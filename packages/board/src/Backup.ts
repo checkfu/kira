@@ -267,6 +267,10 @@ export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyA
 	connection_signins: ["verifier", "redirect"],
 }
 
+/** The columns of a table that a backup holds. */
+export const columnsKept = (sql: Sql, table: (typeof TABLES)[number]): ReadonlyArray<string> =>
+	columnsOf(sql, table).filter((column) => LEFT_OUT_COLUMNS[table]?.includes(column) !== true)
+
 /** The channels ?1 may not read: direct conversations they are not in (the rule). */
 const HIDDEN_CHANNELS = `(SELECT id FROM channels WHERE NOT ${readable.channel("channels", "?1")})`
 /** What was said in them. */
@@ -347,8 +351,7 @@ export const backup = (sql: Sql, reader?: string): Backup =>
 					rows(
 						sql,
 						Row,
-						`SELECT ${columnsOf(sql, table)
-							.filter((column) => LEFT_OUT_COLUMNS[table]?.includes(column) !== true)
+						`SELECT ${columnsKept(sql, table)
 							.map((column) => `"${column}"`)
 							.join(", ")} FROM ${table}${held === undefined ? "" : ` WHERE ${held}`}`,
 						...(held === undefined ? [] : [reader ?? ""]),
@@ -406,9 +409,18 @@ const OWN_TABLES = [...LEFT_OUT.map(({ table }) => table), ...TABLES].filter(
 /**
  * Takes an empty workspace back to how its tables were after `step` migrations, so rows from then
  * go into the tables they came out of. `migrate` brings it on again, moving what later versions
- * moved. Only within `restore`, which checks that it is empty and takes all of this back if it fails.
+ * moved. Only within a restore, which checks that it is empty and takes all of this back if it fails.
  */
-const tablesAsOf = (sql: Sql, step: number) => {
+export const tablesAsOf = (sql: Sql, step: number): void => {
+	if (step > MIGRATIONS.length) {
+		throw refusal(
+			"BadInput",
+			"A newer version of kira took this backup. Upgrade this workspace first, then restore it.",
+		)
+	}
+	if (step === MIGRATIONS.length) {
+		return
+	}
 	for (const { name } of rows(
 		sql,
 		Column,
@@ -437,19 +449,19 @@ const taking = (sql: Sql): ReadonlySet<string> => {
 	)
 }
 
-/** Puts each table's rows in, refusing a table or a column the database doesn't have. */
-const putIn = (sql: Sql, tables: Backup["tables"]) => {
+/** Puts rows into tables, refusing a table or a column the database doesn't have. */
+export const placing = (sql: Sql) => {
 	const known = taking(sql)
-	const filled = Object.entries(tables).filter(([, held]) => held.length > 0)
-	// a table it can't take at all is said before any column of one it can: that is what is lost
-	const unknown = filled.find(([table]) => !known.has(table))?.[0]
-	if (unknown !== undefined) {
-		throw refusal(
-			"BadInput",
-			`The backup has a table this version doesn't, ${unknown.slice(0, 60)}, so what it holds would be lost. Restore it into the version that took it, then upgrade.`,
-		)
+	const mustTake = (table: string) => {
+		if (!known.has(table)) {
+			throw refusal(
+				"BadInput",
+				`The backup has a table this version doesn't, ${table.slice(0, 60)}, so what it holds would be lost. Restore it into the version that took it, then upgrade.`,
+			)
+		}
 	}
-	for (const [table, held] of filled) {
+	const place = (table: string, held: Backup["tables"][string]) => {
+		mustTake(table)
 		const columns = columnsOf(sql, table)
 		for (const row of held) {
 			const given = Object.keys(row)
@@ -461,6 +473,20 @@ const putIn = (sql: Sql, tables: Backup["tables"]) => {
 				...given.map((column) => row[column] ?? null),
 			)
 		}
+	}
+	return { mustTake, place }
+}
+
+/** Puts each table's rows in. */
+const putIn = (sql: Sql, tables: Backup["tables"]) => {
+	const { mustTake, place } = placing(sql)
+	const filled = Object.entries(tables).filter(([, held]) => held.length > 0)
+	// a table it can't take at all is said before any column of one it can: that is what is lost
+	for (const [table] of filled) {
+		mustTake(table)
+	}
+	for (const [table, held] of filled) {
+		place(table, held)
 	}
 }
 
@@ -493,15 +519,7 @@ export const restore = (sql: Sql, from: Backup): void =>
 			)
 			return
 		}
-		if (step > MIGRATIONS.length) {
-			throw refusal(
-				"BadInput",
-				"A newer version of kira took this backup. Upgrade this workspace first, then restore it.",
-			)
-		}
-		if (step < MIGRATIONS.length) {
-			tablesAsOf(sql, step)
-		}
+		tablesAsOf(sql, step)
 		putIn(sql, tables)
 		migrate(sql, MIGRATIONS)
 	})

@@ -10,11 +10,11 @@ import { toldTo } from "../../../packages/board/test/Told.ts"
 import { makeAutomationRunner } from "../src/AutomationRunner.ts"
 import type { HostTurn } from "../src/Checkfu.ts"
 import { Board, Host, Pulse } from "../src/Services.ts"
-import { makeSeedRoute } from "../src/SeedRoute.ts"
+import { SEED_KEY, makeSeedRoute } from "../src/SeedRoute.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
 import type { Alarm } from "../src/Scheduler.ts"
 import type { ClockStorage } from "../src/WorkspaceClocks.ts"
-import { NO_BACKUPS } from "./Backups.ts"
+import { NO_BACKUPS, seedBucket } from "./Backups.ts"
 
 // The workspace's alarm, rung as the object rings it: a change sets it, and when its moment comes
 // the clock that asked for it does its work. The storage is a stand-in; the clocks, their list and
@@ -122,10 +122,7 @@ describe("the workspace's alarm", () => {
 			const { board, alarm, scheduler, ringWhenDue } = workspace(true)
 			const seed = makeSeedRoute(
 				board,
-				{
-					get: () => Effect.succeed({ text: () => Effect.succeed(JSON.stringify(donor.backup())) }),
-					delete: () => Effect.void,
-				},
+				seedBucket(new Map([[SEED_KEY, JSON.stringify(donor.backup())]])),
 				scheduler.wake,
 			)
 			assert.strictEqual((yield* seed).status, 200)
@@ -139,10 +136,7 @@ describe("the workspace's alarm", () => {
 			const again = workspace(true)
 			const restored = yield* makeSeedRoute(
 				again.board,
-				{
-					get: () => Effect.succeed({ text: () => Effect.succeed(JSON.stringify(board.backup())) }),
-					delete: () => Effect.void,
-				},
+				seedBucket(new Map([[SEED_KEY, JSON.stringify(board.backup())]])),
 				again.scheduler.wake,
 			)
 			assert.strictEqual(restored.status, 200)

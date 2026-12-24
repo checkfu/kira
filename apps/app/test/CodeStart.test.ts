@@ -9,6 +9,8 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
+import { KeepLeeway, ReadLeeway } from "../src/SessionLeeway.ts"
+import { Menu } from "../src/ui/uicontext/components/Menu.ts"
 import { HoldForNewSession } from "../src/CodeStartFiles.ts"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -65,8 +67,10 @@ const machine = (id: string, name: string, owner: string, online = true) => ({
 const answered = Command.match({ onSuccess: () => "started", onFailure: () => "failed" })
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
-const start = () => HtmlScene.make(StartSession, { project: null, from: null })
-/** What this browser kept of the ask-first choice: nothing, for one who never chose. */
+/** The form as it opens for one who never chose what a session may do by itself. */
+const opened = (props: Parameters<typeof HtmlScene.make<typeof StartSession>>[1]) =>
+	Effect.map(HtmlScene.make(StartSession, props), (s) => s.resolve(ReadLeeway, "works"))
+const start = () => opened({ project: null, from: null })
 
 /**
  * A session on one of the machine's agents: an agent session of the machine, told which, with the
@@ -103,13 +107,46 @@ describe("starting a session", () => {
 						project: null,
 						model: "sonnet",
 						askedIn: null,
-						// a person's first session asks before it runs commands or changes files
 					}).pipe(answered),
 				)
 				.resolve(HostCode, { id: "code_1" })
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 			// what leaves kira is said before the first word is typed
 			s.expect(HtmlLocator.role("note")).toHaveText(/sent to the agent service/u)
+		})
+	})
+
+	it("starts as its person picked: to plan first, and the next one stands there", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet"])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.childEmit(Menu, "leeway", {
+					_tag: "RequestedPickRadio",
+					group: "leeway",
+					value: "plans_first",
+				})
+				.expectExact(KeepLeeway.make({ leeway: "plans_first" }).pipe(Command.asNoop))
+				.resolve(KeepLeeway, Component.noop)
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Fix the login bug",
+					mode: null,
+					queued: false,
+				})
+				.expectExact(
+					HostCode.make({
+						prompt: "Fix the login bug",
+						project: null,
+						model: "sonnet",
+						askedIn: null,
+						planFirst: true,
+					}).pipe(answered),
+				)
+				.resolve(HostCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 		})
 	})
 
@@ -527,11 +564,7 @@ describe("starting a session", () => {
 			preface: "",
 		}
 		const carrying = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
-			Effect.runSync(
-				Effect.scoped(
-					Effect.map(HtmlScene.make(StartSession, { project: null, from: null, after }), work),
-				),
-			)
+			Effect.runSync(Effect.scoped(Effect.map(opened({ project: null, from: null, after }), work)))
 		// a machine of its person's own is online: one that carries on does not run there
 		carrying((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
@@ -658,7 +691,7 @@ describe("starting a session from a branch or a pull request", () => {
 	}
 	const fromWeb = (work: (s: Effect.Success<ReturnType<typeof begun>>) => void) =>
 		Effect.runSync(Effect.scoped(Effect.map(begun(), work)))
-	const begun = () => HtmlScene.make(StartSession, { project: "p1", from: null })
+	const begun = () => opened({ project: "p1", from: null })
 	const ready = (s: Effect.Success<ReturnType<typeof begun>>) =>
 		s
 			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
@@ -723,7 +756,7 @@ describe("a Local session of a workspace asks where its repository is on that ma
 		}
 		return board.projects.list({}, { take: 1 }).entries
 	}
-	const begun = () => HtmlScene.make(StartSession, { project: "p1", from: null })
+	const begun = () => opened({ project: "p1", from: null })
 	type Scene = Effect.Success<ReturnType<typeof begun>>
 	const on = (
 		work: (s: Scene) => void,

@@ -59,10 +59,12 @@ export const wordsClockOf = (
 					.slice(0, WORDS_A_RING),
 				(conversation) =>
 					wordsOf(conversation).pipe(
-						Effect.map((events) => {
-							board.said.keep(conversation, events)
-							failures.delete(conversation.session)
-						}),
+						Effect.flatMap((events) =>
+							Effect.sync(() => {
+								board.said.keep(conversation, events)
+								failures.delete(conversation.session)
+							}),
+						),
 						Effect.catch((error) => {
 							failures.set(conversation.session, {
 								at: now,

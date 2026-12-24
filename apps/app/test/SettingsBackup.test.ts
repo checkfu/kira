@@ -39,9 +39,8 @@ describe("settings: backup", () => {
 		seen(null, "Download a backup", "Database")
 	})
 
-	it("says how large the last daily backup was, and that a large workspace's may fail", () => {
-		seen(12 * MB, "None yet", "may fail")
+	it("says how large the last daily backup was", () => {
+		seen(12 * MB, "None yet", "4 MB")
 		seen(12 * MB, "4 MB", "None yet", { at: 1, bytes: 4 * MB })
-		seen(48 * MB, "may fail", "None yet", { at: 1, bytes: 40 * MB })
 	})
 })

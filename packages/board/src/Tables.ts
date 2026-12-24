@@ -3195,6 +3195,20 @@ UPDATE code_sessions SET
 	ended_why = CASE WHEN end_asked_at IS NULL THEN ended_why ELSE 'stopped' END
 WHERE state IS NOT 'ended' AND machine IN (SELECT id FROM machines WHERE revoked_at IS NOT NULL);
 `,
+	// a bot may ask its person a question now: each already made is sent its new tool before its next chat
+	`
+UPDATE hosted_bots SET behind = 1 WHERE agent IS NOT NULL;
+`,
+	// what a person or an agent called a design's version, who did and when: one with a label is kept
+	`
+ALTER TABLE design_versions ADD COLUMN label TEXT;
+ALTER TABLE design_versions ADD COLUMN labelled_by TEXT;
+ALTER TABLE design_versions ADD COLUMN labelled_at INTEGER;
+`,
+	// what a session's person moved it to while a turn ran, for its next one
+	`
+ALTER TABLE code_sessions ADD COLUMN leeway_next TEXT;
+`,
 	// what was said in coding sessions and in chats with bots, and the index a search reads it by:
 	// the index holds no copy of the words, and they are never changed, so it has no trigger for that.
 	// `said_at` is when a conversation's row had last moved as its words were read (Said.ts)

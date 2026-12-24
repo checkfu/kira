@@ -8,7 +8,16 @@ import { Locator, TestHost } from "effect/ui/testing"
 import type { Play } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
-import { fitting, followedNow, ledTo, pointsHeard, viewSaid } from "../src/design/Follow.ts"
+import {
+	Following,
+	fitting,
+	followedNow,
+	ledTo,
+	ledToFrame,
+	pointsHeard,
+	stillHere,
+	viewSaid,
+} from "../src/design/Follow.ts"
 import { FIRST_VIEW } from "../src/design/Stage.ts"
 import { Track } from "../src/design/StageTrack.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -124,8 +133,8 @@ describe("where someone leads", () => {
 
 	it("is followed only while the view is where it was led", () => {
 		const camera = { x: 1, y: 2, zoom: 1 }
-		const following = { person: ADA, page: "one", camera }
-		assert.strictEqual(followedNow(following, { page: "one", camera }), ADA)
+		const following = Following.Person({ person: ADA, page: "one", camera })
+		assert.strictEqual(followedNow(following, { page: "one", camera }), following)
 		assert.isNull(followedNow(following, { page: "two", camera }))
 		assert.isNull(followedNow(following, { page: "one", camera: { ...camera, x: 3 } }))
 		assert.isNull(followedNow(null, { page: "one", camera }))
@@ -147,6 +156,106 @@ describe("where someone leads", () => {
 		assert.isNull(longest.gesture)
 		assert.strictEqual(longest.words, "hello")
 		assert.isAtMost(JSON.stringify({ at: longest }).length, SAID_LIMIT)
+	})
+})
+
+describe("where a bot at work leads", () => {
+	const camera = { x: 0, y: 0, zoom: 1 }
+	const following = Following.Bot({ bot: "agent_1", frame: null, page: "one", camera })
+	const box = { x: 1200, y: 100, width: 400, height: 300 }
+
+	it("is all of the frame it is in, once, until that is another or has outgrown the view", () => {
+		const to = ledToFrame(following, { frame: "card", box }, STAGE)
+		assert.deepStrictEqual(to, { x: 900, y: -50, zoom: 1 })
+		const there = { ...following, frame: "card", camera: to ?? camera }
+		const inView = { ...box, x: 300, y: 150 }
+		assert.isUndefined(ledToFrame(there, { frame: "card", box: inView }, STAGE))
+		assert.isDefined(ledToFrame(there, { frame: "other", box: inView }, STAGE))
+		const grown = ledToFrame(there, { frame: "card", box: { ...inView, height: 1008 } }, STAGE)
+		assert.strictEqual(grown?.zoom, 0.5)
+	})
+
+	it("ends with the bot's work, and a person's with their leaving", () => {
+		assert.strictEqual(stillHere(following, [], [{ bot: "agent_1" }]), following)
+		assert.isNull(stillHere(following, ["agent_1"], []))
+		const person = Following.Person({ person: ADA, page: "one", camera })
+		assert.strictEqual(stillHere(person, [ADA], []), person)
+		assert.isNull(stillHere(person, [BEA], [{ bot: ADA }]))
+	})
+})
+
+describe("following a bot at work", () => {
+	const follow = HtmlLocator.role("button", { name: "Follow Claude, working" })
+	const canvas = HtmlLocator.role("application", { name: "Canvas" })
+	const bot = { here: "f", bot: "agent_1", name: "Claude", mark: "blob-orange", done: false }
+	const wheel = { _tag: "ScrolledWheel", x: 0, y: 0, dx: 10, dy: 0, zoom: false } as const
+	const led = (frame: string, width: number) =>
+		({ _tag: "MeasuredLed", frame, box: { x: 2000, y: 0, width, height: 100 } }) as const
+
+	it("goes to the frame it is in, then to a new one on another page once that is read", async () => {
+		const seed = seeded()
+		await together(seed, (page) =>
+			Effect.gen(function* () {
+				yield* seed.work({ ...bot, layers: ["card"] })
+				yield* TestHost.settle
+				yield* page.click(follow)
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "true")
+				yield* page.expect(canvas).toHaveAttribute("data-led", "card")
+				yield* page.mounted(Track, led("card", 1808))
+				yield* page.expect(HtmlLocator.role("button", { name: /50%/u })).toExist()
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "true")
+				yield* seed.work({ ...bot, layers: ["fresh"] })
+				yield* TestHost.settle
+				seed.board.designs.edit(
+					"f",
+					0,
+					[
+						{ id: "p2", _tag: "AddPage", page: "two", name: "Page 2", place: "z" },
+						{
+							id: "p3",
+							_tag: "AddLayer",
+							layer: "fresh",
+							kind: "frame",
+							home: { page: "two" },
+							place: "i",
+							name: "Fresh",
+						},
+					],
+					person(ADA, 6),
+				)
+				yield* seed.nudge("f")
+				yield* TestHost.settle
+				yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toBeAbsent()
+				yield* page.expect(canvas).toHaveAttribute("data-led", "fresh")
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "true")
+			}),
+		)
+	})
+
+	it("stops when the view is moved, at Escape, and when the bot is done", async () => {
+		const seed = seeded()
+		await together(seed, (page) =>
+			Effect.gen(function* () {
+				yield* seed.work({ ...bot, layers: ["card"] })
+				yield* TestHost.settle
+				yield* page.click(follow)
+				yield* page.mounted(Track, wheel)
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "false")
+				yield* page.mounted(Track, led("card", 1808))
+				yield* page.expect(HtmlLocator.role("button", { name: /100%/u })).toExist()
+				yield* page.click(follow)
+				yield* page.press("Escape")
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "false")
+				yield* page.click(follow)
+				yield* seed.work({ ...bot, layers: [], done: true })
+				yield* TestHost.settle
+				yield* page.expect(follow).toBeAbsent()
+				// back at work, it is not followed again unasked
+				yield* seed.work({ ...bot, layers: ["card"] })
+				yield* TestHost.settle
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "false")
+			}),
+		)
 	})
 })
 

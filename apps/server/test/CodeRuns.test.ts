@@ -191,6 +191,7 @@ describe("starting a fork's run (CODE-26)", () => {
 			assert.deepStrictEqual(asked, [])
 			// all it is sent: no vault, no access, no project, and no branch to push
 			assert.deepStrictEqual(Object.keys(forks[0] ?? {}).sort(), [
+				"asks",
 				"at",
 				"attempt",
 				"context",

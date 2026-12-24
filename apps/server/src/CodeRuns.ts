@@ -438,6 +438,7 @@ const forkRun = (
 			at: forked.at,
 			title: titleOfPrompt(prompt),
 			mode: session.mode,
+			asks: session.asks,
 			context: forkedContext(session, forked.session, (project?.repo ?? null) !== null),
 			text: prompt,
 		})

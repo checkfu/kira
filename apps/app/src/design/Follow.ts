@@ -1,22 +1,32 @@
 import { SAID_LIMIT } from "@kira/board/LiveLine"
 import { Schema } from "effect"
-import { Camera, clampZoom } from "../ui/uicontext/components/canvas/Camera.ts"
+import { UiSchema } from "effect/ui"
+import { Camera, clampZoom, fitBounds } from "../ui/uicontext/components/canvas/Camera.ts"
+import { workingIn } from "./AtWork.ts"
+import type { AtWork } from "./AtWork.ts"
 import { pageShown } from "./Layers.ts"
+import type { Box, Layer } from "./StageTypes.ts"
 import type { Placed } from "./Layers.ts"
 import type { CanvasPoint, TabPoint } from "./DesignPageMessages.ts"
 
 // Following someone: the page shown and the part of it in view are theirs, and go where they go,
 // until this person moves the view themselves or presses Escape. Each page tells the others what it
-// shows beside where it points (`view`); the workspace passes it on and keeps nothing.
+// shows beside where it points (`view`); the workspace passes it on and keeps nothing. A bot at work
+// is followed the same way, from frame to frame, until it is done.
 
 /**
  * Whom this page follows, and where they last led it. They are followed for as long as the view is
  * where they led it: whatever else moves it, a pan, a zoom or another page opened, was this person.
+ * A bot sees no view: it leads to the frame it works in, whole, and `frame` is the last it led to.
  */
-export const Following = Schema.Struct({
-	person: Schema.String,
-	page: Schema.NullOr(Schema.String),
-	camera: Camera,
+export const Following = UiSchema.TaggedEnum({
+	Person: { person: Schema.String, page: Schema.NullOr(Schema.String), camera: Camera },
+	Bot: {
+		bot: Schema.String,
+		frame: Schema.NullOr(Schema.String),
+		page: Schema.NullOr(Schema.String),
+		camera: Camera,
+	},
 })
 export type Following = typeof Following.Type
 
@@ -27,15 +37,67 @@ export interface Here {
 }
 
 /** Who is followed now; null when no one is, or this person has moved the view since. */
-export const followedNow = (following: Following | null | undefined, here: Here): string | null =>
+export const followedNow = (
+	following: Following | null | undefined,
+	here: Here,
+): Following | null =>
 	following !== null &&
 	following !== undefined &&
 	following.page === here.page &&
 	following.camera.x === here.camera.x &&
 	following.camera.y === here.camera.y &&
 	following.camera.zoom === here.camera.zoom
-		? following.person
+		? following
 		: null
+
+/** Whom the page goes on following, of who is here and which bots are at work. */
+export const stillHere = (
+	following: Following | null | undefined,
+	people: ReadonlyArray<string>,
+	working: ReadonlyArray<{ readonly bot: string }>,
+): Following | null =>
+	following === null || following === undefined
+		? null
+		: Following.match(following, {
+				Person: (each) => (people.includes(each.person) ? following : null),
+				Bot: (each) => (working.some(({ bot }) => bot === each.bot) ? following : null),
+			})
+
+/** The space kept around a frame a bot leads to, in the stage's pixels. */
+const AROUND = 48
+
+/**
+ * Where a bot leads once the frame it is in is measured, in the stage's own pixels: to all of that
+ * frame, when it is another than the last or has outgrown the view. Undefined while the view has it.
+ */
+export const ledToFrame = (
+	following: Extract<Following, { readonly _tag: "Bot" }>,
+	{ frame, box }: { readonly frame: string; readonly box: Box },
+	stage: Stage,
+): Camera | undefined => {
+	const { camera } = following
+	const inView =
+		box.x >= 0 &&
+		box.y >= 0 &&
+		box.x + box.width <= stage.width &&
+		box.y + box.height <= stage.height
+	if (following.frame === frame && inView) {
+		return undefined
+	}
+	const to = fitBounds(
+		{
+			x: box.x / camera.zoom + camera.x,
+			y: box.y / camera.zoom + camera.y,
+			w: box.width / camera.zoom,
+			h: box.height / camera.zoom,
+		},
+		{ w: stage.width, h: stage.height },
+		{ padding: AROUND, maxZoom: 1 },
+	)
+	// a frame too large for the smallest zoom stays past the edges: it is not fitted again and again
+	const moved = Math.max(Math.abs(to.x - camera.x), Math.abs(to.y - camera.y)) * to.zoom
+	return following.frame === frame && to.zoom === camera.zoom && moved < 2 ? undefined : to
+}
 
 interface Stage {
 	readonly width: number
@@ -99,12 +161,25 @@ export const isBehind = (
 		readonly camera: Camera
 		readonly points: ReadonlyArray<Heard>
 		readonly view: Stage | null
+		readonly atWork?: ReadonlyArray<AtWork> | undefined
 	},
 	pages: ReadonlyArray<Placed>,
+	layers: ReadonlyArray<Layer>,
 ): boolean => {
 	const here = { page: pageShown(pages, model.page)?.id ?? null, camera: model.camera }
-	const person = followedNow(model.following, here)
-	const page = person === null ? undefined : ledTo(model.points, person, model.view)?.page
+	const leader = followedNow(model.following, here)
+	const page =
+		leader === null
+			? undefined
+			: Following.match(leader, {
+					Person: ({ person }) => ledTo(model.points, person, model.view)?.page,
+					Bot: ({ bot }) => {
+						const working = model.atWork?.find((each) => each.bot === bot)
+						return working === undefined
+							? undefined
+							: (workingIn(working, layers)?.page ?? undefined)
+					},
+				})
 	return page !== here.page && pages.some((each) => each.id === page)
 }
 

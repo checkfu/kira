@@ -11,7 +11,7 @@ import type { Board } from "./Board.ts"
 import { digestOf } from "./Docs.ts"
 import type { Note } from "./BotNotes.ts"
 import { emailOf, personOnly } from "./People.ts"
-import { NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
+import { LEEWAY_WORDS, NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import { OPEN } from "./Issues.ts"
@@ -448,6 +448,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 							? [
 									"Runs on: the agent service",
 									`Model: ${given.model ?? "the agent service's first"}`,
+									...(given.leeway === undefined
+										? []
+										: [`${LEEWAY_WORDS[given.leeway].label}: ${LEEWAY_WORDS[given.leeway].means}`]),
 									// what a yes sends out of kira, said where the yes is given
 									SENT_TO_HOST,
 									// a project with a repository: a yes lets the session push a branch there

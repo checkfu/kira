@@ -6,7 +6,6 @@ import {
 	proposedPlanOf,
 	questionOf,
 } from "@kira/board/CodeFeed"
-import type { QuestionAsked } from "@kira/board/CodeFeed"
 import { inputSaid } from "@kira/wire/ToolInput"
 import { Effect, Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
@@ -16,6 +15,7 @@ import { AnswerCodeAsk, AnswerCodePlan, AnswerCodeQuestion, CodeAsks } from "./C
 import type { CodeAsk } from "./CodeRun.ts"
 import { nameOf, People } from "./Kira.ts"
 import { peopleOf } from "./kira/Selectors.ts"
+import { answering, QuestionCard } from "./QuestionCard.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Approval } from "./ui/uicontext/components/Approval.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -31,7 +31,7 @@ import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 // yes it is. The same card a bot's held change is answered with.
 
 const styles = stylex.create({
-	// the agent's question: its words in a quote, so they are not read as kira's
+	// the agent's plan: its words in a quote, so they are not read as kira's
 	quote: {
 		margin: 0,
 		paddingInline: 12,
@@ -47,7 +47,6 @@ const styles = stylex.create({
 	// the plan is markdown, set as the conversation's own text is: its blocks space themselves
 	plan: { whiteSpace: "normal" },
 	askedBy: { margin: 0, color: color.muted, fontSize: font.sm },
-	choices: { display: "flex", flexWrap: "wrap", gap: 6 },
 	answerRow: { display: "flex", gap: 8, alignItems: "center" },
 	// set off from the box it stands over
 	list: { display: "flex", flexDirection: "column", gap: 8, marginBlockEnd: 8 },
@@ -100,21 +99,13 @@ export const readingOf = (input: string): string =>
 		onSome: inputSaid,
 	})
 
-/** The words an answer to the agent's question is sent as: the choices taken, then what was typed. */
-export const answerOf = (chosen: ReadonlyArray<string>, typed: string): string =>
-	[...chosen, typed.trim()].filter((part) => part !== "").join(", ")
-
 const HostAsksMessage = UiSchema.TaggedEnum({
-	/** a choice of the agent's question taken or let go; with `many` not, it replaces the one taken */
-	Chose: { ask: Schema.String, choice: Schema.String, many: Schema.Boolean },
-	/** the free words of an answer */
+	/** the words typed to a plan */
 	Said: { ask: Schema.String, text: Schema.String },
 	/** the answer to the agent's question is sent */
-	Submitted: { ask: Schema.String },
+	Submitted: { ask: Schema.String, answer: Schema.String },
 	/** the plan its agent proposed is approved, approved with the changes typed, or turned down */
 	Decided: { ask: Schema.String, decision: Schema.Literals(["approve", "changes", "reject"]) },
-	/** Escape: the question is folded away, to be opened again */
-	Folded: { ask: Schema.String, folded: Schema.Boolean },
 	Typed: { ask: Schema.String, why: Schema.String },
 	Picked: { ask: Schema.String, allow: Schema.Boolean },
 	Answered: { ask: Schema.String, failed: Schema.Boolean, text: Schema.String },
@@ -142,15 +133,10 @@ export const HostAsks = Html.component({
 	model: Schema.Struct({
 		/** what its person typed as a reason, by ask: told to the agent with a Deny */
 		why: Schema.Record(Schema.String, Schema.String),
-		/** the choices taken of each question, and the words typed to it */
-		chosen: Schema.Record(Schema.String, Schema.Array(Schema.String)).pipe(
-			Schema.withDecodingDefaultKey(Effect.succeed({})),
-		),
+		/** what its person typed to each plan */
 		said: Schema.Record(Schema.String, Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed({})),
 		),
-		/** the questions folded away with Escape */
-		folded: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		outcome: Schema.NullOr(Outcome),
 	}),
 	message: HostAsksMessage,
@@ -160,25 +146,10 @@ export const HostAsks = Html.component({
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ why: {}, chosen: {}, said: {}, folded: [], outcome: null }),
+	init: () => ({ why: {}, said: {}, outcome: null }),
 	update: ($, message) =>
 		HostAsksMessage.match(message, {
-			Chose: ({ ask, choice, many }) => {
-				const taken = $.model.chosen[ask] ?? []
-				const next = taken.includes(choice)
-					? taken.filter((each) => each !== choice)
-					: many
-						? [...taken, choice]
-						: [choice]
-				return $.evolve({ chosen: { ...$.model.chosen, [ask]: next } })
-			},
 			Said: ({ ask, text }) => $.evolve({ said: { ...$.model.said, [ask]: text } }),
-			Folded: ({ ask, folded }) =>
-				$.evolve({
-					folded: folded
-						? [...$.model.folded.filter((each) => each !== ask), ask]
-						: $.model.folded.filter((each) => each !== ask),
-				}),
 			Decided: ({ ask, decision }) => {
 				const note = ($.model.said[ask] ?? "").trim()
 				// changes are said; one decision is sent once, and nothing while one is on its way
@@ -209,10 +180,9 @@ export const HostAsks = Html.component({
 						),
 					)
 			},
-			Submitted: ({ ask }) => {
-				const answer = answerOf($.model.chosen[ask] ?? [], $.model.said[ask] ?? "")
+			Submitted: ({ ask, answer }) => {
 				// one answer is sent once: nothing while it is on its way
-				if (answer === "" || $.model.outcome?._tag === "Pending") {
+				if ($.model.outcome?._tag === "Pending") {
 					return $.model
 				}
 				return $.evolve({ outcome: pending(ask) })
@@ -282,88 +252,6 @@ export const HostAsks = Html.component({
 		const named = h.props.agent ?? "the agent"
 		const person = nameOf(peopleOf(h.queries.people), read.owner)
 		/**
-		 * The agent's question: its words quoted as the agent's, its choices to take, a field for words
-		 * of one's own, and one Answer. Escape folds it away; only the session's owner answers.
-		 */
-		const questionCard = (ask: CodeAsk, question: QuestionAsked) => {
-			const taken = model.chosen[ask.id] ?? []
-			const sending = model.outcome?._tag === "Pending" && model.outcome.request === ask.id
-			const many = question.many === true
-			if (model.folded.includes(ask.id)) {
-				return h.div
-					.key(`ask:${ask.id}`)
-					.attrs(sx(styles.ask))
-					.children(
-						Button(h, { size: "sm", emphasis: "outline" })
-							.on("click", HostAsksMessage.Folded({ ask: ask.id, folded: false }))
-							.children(`Show ${named}'s question`),
-					)
-			}
-			return h.div
-				.key(`ask:${ask.id}`)
-				.attrs({ role: "group", "aria-label": `A question from ${named}`, ...sx(styles.ask) })
-				.on("keydown", ({ key, composing }) =>
-					key === "Escape" && !composing
-						? HostAsksMessage.Folded({ ask: ask.id, folded: true })
-						: undefined,
-				)
-				.children(
-					h.p.attrs(sx(styles.askedBy)).children(`${agent} asks:`),
-					h.blockquote.attrs(sx(styles.quote)).children(question.question),
-					read.answerable
-						? [
-								(question.choices ?? []).length > 0 &&
-									h.div
-										.attrs({
-											role: many ? "group" : "radiogroup",
-											"aria-label": many ? "Choose any" : "Choose one",
-											...sx(styles.choices),
-										})
-										.children(
-											...(question.choices ?? []).map((choice) =>
-												Button(h, {
-													size: "sm",
-													emphasis: taken.includes(choice) ? "solid" : "outline",
-												})
-													.key(`choice:${ask.id}:${choice}`)
-													.attrs({
-														role: many ? "checkbox" : "radio",
-														"aria-checked": taken.includes(choice) ? "true" : "false",
-													})
-													.on("click", HostAsksMessage.Chose({ ask: ask.id, choice, many }))
-													.children(choice),
-											),
-										),
-								h.form
-									.attrs(sx(styles.answerRow))
-									.on("submit", HostAsksMessage.Submitted({ ask: ask.id }), {
-										preventDefault: true,
-									})
-									.children(
-										Input(h, { size: "sm" })
-											.attrs({
-												type: "text",
-												"aria-label": `Your answer to ${named}`,
-												placeholder:
-													(question.choices ?? []).length > 0
-														? "Or in your own words"
-														: "Your answer",
-												maxlength: "2000",
-												autocomplete: "off",
-											})
-											.value(model.said[ask.id] ?? "")
-											.on("input", ({ value }) =>
-												HostAsksMessage.Said({ ask: ask.id, text: value }),
-											),
-										Button(h, { size: "sm", tone: "accent", type: "submit" })
-											.disabled(sending || answerOf(taken, model.said[ask.id] ?? "") === "")
-											.children("Answer"),
-									),
-							]
-						: h.p.attrs(sx(styles.late)).children(`Only ${person} can answer: it's their session`),
-				)
-		}
-		/**
 		 * The plan its agent proposed, in its words: Approve, Approve with changes (the words typed),
 		 * or Not this (the words typed, if any, say why). Only the session's owner decides.
 		 */
@@ -422,7 +310,21 @@ export const HostAsks = Html.component({
 					}
 					const question = ask.tool === ASK_TOOL ? questionOf(ask.input) : undefined
 					if (question !== undefined) {
-						return questionCard(ask, question)
+						return QuestionCard(h, {
+							key: `question:${ask.id}`,
+							props: {
+								question,
+								agent,
+								named,
+								...answering(model.outcome, ask.id),
+								...(read.answerable
+									? {}
+									: { theirs: `Only ${person} can answer: it's their session` }),
+							},
+							onEmit: only({
+								Answered: ({ answer }) => HostAsksMessage.Submitted({ ask: ask.id, answer }),
+							}),
+						})
 					}
 					return h.div
 						.key(`ask:${ask.id}`)

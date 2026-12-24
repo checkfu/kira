@@ -27,6 +27,7 @@ export type DesignAction =
 	| "copyTailwind"
 	| "copyPng"
 	| "copyLink"
+	| "saveVersion"
 	| "toExport"
 	| "toggleHidden"
 	| "toggleLocked"
@@ -436,6 +437,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Copy a link to the selected layer, or to the page with none",
 		action: "copyLink",
 		matches: (pressed) => held(true, false, false)(pressed) && pressed.code === "KeyL",
+	},
+	{
+		keys: "mod+alt+s",
+		label: "Save a version: give the design as it stands a label, so it is kept",
+		action: "saveVersion",
+		matches: (pressed) => held(true, false, true)(pressed) && pressed.code === "KeyS",
 	},
 	{
 		keys: "mod+shift+e",

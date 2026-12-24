@@ -7,7 +7,8 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AnswerCodeAsk, AnswerCodePlan, AnswerCodeQuestion, CodeAsks } from "../src/CodeRun.ts"
-import { answerOf, doingOf, HostAsks, HostAsksEvents, readingOf } from "../src/HostAsks.ts"
+import { doingOf, HostAsks, HostAsksEvents, readingOf } from "../src/HostAsks.ts"
+import { answerOf, QuestionCard } from "../src/QuestionCard.ts"
 import { Approval } from "../src/ui/uicontext/components/Approval.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -203,40 +204,11 @@ describe("what a coding session waits on a yes for", () => {
 			tool: "ask",
 			input: JSON.stringify({ question: "Which branch?", choices: ["main", "dev"] }),
 		}
-		const many = {
-			id: "sevt_m",
-			tool: "ask",
-			input: JSON.stringify({
-				question: "Which checks?",
-				choices: ["lint", "types", "tests"],
-				many: true,
-			}),
-		}
-
-		it("is quoted as the agent's own words, with its choices, to its owner", () => {
+		it("is sent once as its card answers it, and the page is told when it is back", () => {
 			scene(
 				true,
 				(s) => {
-					s.expect(HtmlLocator.role("group", { name: "A question from Pi" }))
-						.toExist()
-						.expect(Locator.text("Which branch?"))
-						.toExist()
-						.expect(HtmlLocator.role("radio", { name: "main" }))
-						.toExist()
-						// nothing taken, nothing typed: nothing to send yet
-						.expect(HtmlLocator.role("button", { name: "Answer" }))
-						.toBeDisabled()
-				},
-				[question],
-			)
-		})
-
-		it("answers with the choice taken, once, and the page is told when it is back", () => {
-			scene(
-				true,
-				(s) => {
-					s.click(HtmlLocator.role("radio", { name: "dev" }))
-						.click(HtmlLocator.role("button", { name: "Answer" }))
+					s.childEmit(QuestionCard, "question:sevt_q", { _tag: "Answered", answer: "dev" })
 						.expectExact(
 							AnswerCodeQuestion.make({ id: SESSION, ask: "sevt_q", answer: "dev" }).pipe(asked),
 						)
@@ -248,55 +220,19 @@ describe("what a coding session waits on a yes for", () => {
 			)
 		})
 
-		it("takes any number of the choices of one that allows many, and words of one's own besides", () => {
-			scene(
-				true,
-				(s) => {
-					s.click(HtmlLocator.role("checkbox", { name: "lint" }))
-						.click(HtmlLocator.role("checkbox", { name: "tests" }))
-						.type(HtmlLocator.label("Your answer to Pi"), "  and the docs  ")
-						.click(HtmlLocator.role("button", { name: "Answer" }))
-						.expectExact(
-							AnswerCodeQuestion.make({
-								id: SESSION,
-								ask: "sevt_m",
-								answer: "lint, tests, and the docs",
-							}).pipe(asked),
-						)
-						.emitted(HostAsksEvents.Answering())
-						.resolve(AnswerCodeQuestion, undefined)
-						.emitted(HostAsksEvents.Answered())
-				},
-				[many],
-			)
-		})
-
 		it("goes away from a second open tab once the first answered it, sending nothing and saying nothing", () => {
 			scene(
 				true,
 				(s) => {
 					// this tab still shows it; another tab of its owner answered, and the next read says nothing waits
-					s.expect(Locator.text("Which branch?"))
+					s.expect(HtmlLocator.role("region"))
 						.toExist()
 						.loaded("asks", { asks: [], owner: ADA, answerable: true })
-						.expect(Locator.text("Which branch?"))
+						.expect(HtmlLocator.role("region"))
 						.toBeAbsent()
 						.expect(HtmlLocator.role("alert"))
 						.toBeAbsent()
 						.expect(HtmlLocator.role("status"))
-						.toBeAbsent()
-				},
-				[question],
-			)
-		})
-
-		it("is shown to anyone else with nothing to answer", () => {
-			scene(
-				false,
-				(s) => {
-					s.expect(Locator.text("Which branch?"))
-						.toExist()
-						.expect(HtmlLocator.role("button", { name: "Answer" }))
 						.toBeAbsent()
 				},
 				[question],
@@ -369,15 +305,14 @@ const TheCard = Html.component({
 const drawn = (
 	answerable: boolean,
 	answer: () => Effect.Effect<void, string> = () => Effect.void,
+	asks = [shell],
 ) => {
 	const { layer } = world((board) => {
 		board.people.invite(ADA, person(BEA, 1))
 		board.people.join(ADA, "Ada", person(ADA, 1))
 	})
 	const host = Layer.mergeAll(
-		CodeAsks.toLayer(
-			Effect.succeed(() => Effect.succeed({ asks: [shell], owner: ADA, answerable })),
-		),
+		CodeAsks.toLayer(Effect.succeed(() => Effect.succeed({ asks, owner: ADA, answerable }))),
 		AnswerCodeAsk.toLayer(Effect.succeed(answer)),
 	)
 	return { host, layer }
@@ -405,6 +340,30 @@ describe("the card, drawn", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Allow" }))
 			yield* page.expect(Locator.text(NO_LONGER)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, host)), Effect.runPromise)
+	})
+
+	it("puts the agent's question to its person, and shows anyone else whose it is to answer", async () => {
+		const question = {
+			id: "sevt_q",
+			tool: "ask",
+			input: JSON.stringify({ question: "Which branch?", choices: ["main", "dev"], many: true }),
+		}
+		const theirs = Locator.text("Only Ada can answer: it's their session")
+		for (const answerable of [true, false]) {
+			const { host, layer } = drawn(answerable, undefined, [question])
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheCard, {})
+				yield* page.expect(Locator.text("Which branch?")).toExist()
+				if (answerable) {
+					yield* page.expect(HtmlLocator.role("checkbox", { name: "main" })).toExist()
+					yield* page.expect(HtmlLocator.role("button", { name: "Answer" })).toBeDisabled()
+					yield* page.expect(theirs).toBeAbsent()
+				} else {
+					yield* page.expect(theirs).toExist()
+					yield* page.expect(HtmlLocator.role("button", { name: "Answer" })).toBeAbsent()
+				}
+			}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, host)), Effect.runPromise)
+		}
 	})
 
 	it("shows anyone else what it waits on and whose yes it is, with nothing to answer", async () => {

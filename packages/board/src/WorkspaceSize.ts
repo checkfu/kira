@@ -9,12 +9,6 @@ export const DATABASE_MOST = 10 * 1024 ** 3
 /** From here it is said as a warning: half of the most. */
 export const DATABASE_WARNS = DATABASE_MOST / 2
 
-/**
- * From here a backup may not fit: one is built whole in the object's memory, which is 128 MB for
- * the rows and their text together.
- */
-export const BACKUP_WARNS = 32 * 1024 ** 2
-
 /** A backup of the whole workspace, kept in its bucket: when, and how large it is. */
 export const BackupKept = Schema.Struct({ at: Schema.Int, bytes: Schema.Int })
 export type BackupKept = typeof BackupKept.Type
