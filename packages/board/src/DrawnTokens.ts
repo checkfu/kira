@@ -10,11 +10,18 @@ import { renamedIn, sameModes } from "./TokenKinds.ts"
 const same = (one: Themed, other: Themed): boolean =>
 	one.value === other.value && one.dark === other.dark && sameModes(one.modes, other.modes)
 
-/** The tokens to make, and the name each token of the drawing goes by in the design. */
+interface TokensBrought {
+	/** the tokens to make */
+	readonly made: ReadonlyArray<Themed>
+	/** the name each token of the drawing goes by in the design */
+	readonly named: ReadonlyMap<string, string>
+}
+
+/** What a drawing's tokens are among those the design has. */
 export const tokensBrought = (
 	held: ReadonlyArray<Token>,
 	brought: ReadonlyArray<Themed>,
-): { readonly made: ReadonlyArray<Themed>; readonly named: ReadonlyMap<string, string> } => {
+): TokensBrought => {
 	const by = new Map<string, Themed>(held.map((token) => [token.name, token]))
 	const named = new Map<string, string>()
 	const made: Array<Themed> = []

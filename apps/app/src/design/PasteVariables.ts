@@ -104,14 +104,14 @@ const modesIn = (set: Rec): ReadonlyArray<Mode> => {
 
 export const readVariables = (nodes: ReadonlyArray<Rec>) => {
 	const variables = new Map(
-		nodes
-			.filter((node) => str(node["type"]) === "VARIABLE")
-			.map((node) => [guidOf(node["guid"]), node]),
+		nodes.flatMap((node) =>
+			str(node["type"]) === "VARIABLE" ? [[guidOf(node["guid"]), node] as const] : [],
+		),
 	)
 	const sets = new Map(
-		nodes
-			.filter((node) => str(node["type"]) === "VARIABLE_SET")
-			.map((node) => [guidOf(node["guid"]), modesIn(node)]),
+		nodes.flatMap((node) =>
+			str(node["type"]) === "VARIABLE_SET" ? [[guidOf(node["guid"]), modesIn(node)] as const] : [],
+		),
 	)
 	const names = new Set<string>()
 	/** each token made, by the variable it was and the way its value is written */

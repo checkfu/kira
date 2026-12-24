@@ -824,9 +824,9 @@ describe("a design system pasted with what uses it", () => {
 		const edit = board.history("doc", "f").findLast((line) => line.field === "canvas")
 		board.undo(edit?.seq ?? 0, person(BEA, 90), "u")
 		assert.deepStrictEqual(
-			[...board.designs.canvas("f").layers.values()]
-				.filter((each) => !each.deleted)
-				.map((each) => each.name),
+			[...board.designs.canvas("f").layers.values()].flatMap((each) =>
+				each.deleted ? [] : [each.name],
+			),
 			["Here"],
 		)
 	})
