@@ -3181,4 +3181,18 @@ CREATE TABLE side_costs (
 	PRIMARY KEY (session, purpose)
 ) STRICT;
 `,
+	// a machine disconnected before that ended its sessions left them as they stood: they are said to be
+	// over, as one disconnected now says it
+	`
+UPDATE notices SET state = 'read' WHERE state = 'unread' AND subject_type = 'code_session' AND subject IN (
+	SELECT s.id FROM code_sessions AS s JOIN machines AS m ON m.id = s.machine
+	WHERE m.revoked_at IS NOT NULL AND s.state IS NOT 'ended'
+);
+UPDATE code_sessions SET
+	state = 'ended',
+	standing_detail = NULL,
+	start_failed = CASE WHEN terminal IS NULL THEN 'other' END,
+	ended_why = CASE WHEN end_asked_at IS NULL THEN ended_why ELSE 'stopped' END
+WHERE state IS NOT 'ended' AND machine IN (SELECT id FROM machines WHERE revoked_at IS NOT NULL);
+`,
 ]

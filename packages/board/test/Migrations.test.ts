@@ -241,6 +241,7 @@ const MERGED: ReadonlyArray<string> = [
 	"4843a800dd1aa43d",
 	"accd57109cbc9cab",
 	"9293f272730d9508",
+	"3c7110852ec27565",
 ]
 
 /**
@@ -956,6 +957,68 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 	})
 
 	// A main bot's check-in stays a task: only the tasks nobody checks in with move over.
+	it("say the sessions of a machine disconnected before are over", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) =>
+			entry.includes("SELECT id FROM machines WHERE revoked_at IS NOT NULL"),
+		)
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		sql.run("INSERT INTO people (email, name, joined_at) VALUES ('ada@example.com', 'Ada', 1)")
+		for (const [id, revoked] of [
+			["gone", 5],
+			["here", null],
+		] as const) {
+			sql.run(
+				`INSERT INTO machines (id, owner, name, connected_at, revoked_at) VALUES (?, 'ada@example.com', ?, 1, ?)`,
+				id,
+				id,
+				revoked,
+			)
+		}
+		for (const [id, machine, terminal, state, asked] of [
+			["ready", "gone", "ready", "idle", null],
+			["asked_to_end", "gone", "asked_to_end", "working", 4],
+			["not_begun", "gone", null, null, null],
+			["elsewhere", "here", "elsewhere", "idle", null],
+		] as const) {
+			sql.run(
+				`INSERT INTO code_sessions (id, owner, title, harness, machine, terminal, state, end_asked_at, created_at, updated_at)
+				VALUES (?, 'ada@example.com', 'Fix', 'acp', ?, ?, ?, ?, 1, 2)`,
+				id,
+				machine,
+				terminal,
+				state,
+				asked,
+			)
+			sql.run(
+				"INSERT INTO notices (person, subject_type, subject, state) VALUES ('ada@example.com', 'code_session', ?, 'unread')",
+				id,
+			)
+		}
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({
+					id: Schema.String,
+					state: Schema.NullOr(Schema.String),
+					failed: Schema.NullOr(Schema.String),
+					why: Schema.NullOr(Schema.String),
+					notice: Schema.String,
+				}),
+				`SELECT s.id, s.state, s.start_failed AS failed, s.ended_why AS why, n.state AS notice
+				FROM code_sessions AS s JOIN notices AS n ON n.subject = s.id ORDER BY s.id`,
+			),
+			[
+				{ id: "asked_to_end", state: "ended", failed: null, why: "stopped", notice: "read" },
+				{ id: "elsewhere", state: "idle", failed: null, why: null, notice: "unread" },
+				{ id: "not_begun", state: "ended", failed: "other", why: null, notice: "read" },
+				{ id: "ready", state: "ended", failed: null, why: null, notice: "read" },
+			],
+		)
+	})
+
 	it("keep a main bot's check-in a task", () => {
 		const sql = memory()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN credential_id"))
