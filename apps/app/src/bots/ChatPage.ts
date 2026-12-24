@@ -67,6 +67,8 @@ import { MakeGroup } from "./GroupCalls.ts"
 import { chatCards } from "./ChatCards.ts"
 import { skillCommands } from "./SkillCommands.ts"
 import { ShowThinking, ThinkingShown } from "./Thinking.ts"
+import { earlierWords } from "../KiraSaid.ts"
+import { quoted, QuoteSelection } from "../QuoteSelection.ts"
 import { shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
 import { chatMenu } from "./ChatMenu.ts"
@@ -210,6 +212,8 @@ const styles = stylex.create({
 		minHeight: 0,
 		display: "flex",
 		flexDirection: "column",
+		// Quote lies over it
+		position: "relative",
 	},
 	dock: {
 		gridColumn: "1",
@@ -301,7 +305,7 @@ const ChatMessage = UiSchema.TaggedEnum({
 	AskedAgain: { text: Schema.String },
 	/** Edit pressed: the words that began the last turn are put in the box, to change and send */
 	Edited: { text: Schema.String },
-	/** Quote pressed: an answer's words go in the box, each line marked as quoted */
+	/** Quote pressed: words of an answer, or all of it, go in the box after what is written, as quoted */
 	Quoted: { text: Schema.String },
 	/** the bot is told its person's answer to what it held: not the composer's message */
 	ToldAnswer: { text: Schema.String },
@@ -356,16 +360,8 @@ const TURN_MOVES = {
 	pin: (turn: string, pinned: boolean) => ChatMessage.Pin({ turn, pinned }),
 	again: (text: string) => ChatMessage.AskedAgain({ text }),
 	edit: (text: string) => ChatMessage.Edited({ text }),
-	quote: (text: string) => ChatMessage.Quoted({ text }),
+	quote: (text: string) => ChatMessage.Quoted({ text: quoted(text) }),
 }
-
-/** An answer's words as a reply quotes them: each line after a mark. */
-const quotedLines = (text: string): string =>
-	text
-		.trim()
-		.split("\n")
-		.map((line) => `> ${line}`)
-		.join("\n")
 
 /** Putting the chat away: not asked, asked whether to, or sent and waiting for its answer. */
 const Archiving = Schema.Union([
@@ -669,7 +665,7 @@ export const BotChatPage = Html.component({
 				$.evolve({ given: { id: `edit:${$.model.edits + 1}`, text }, edits: $.model.edits + 1 }),
 			Quoted: ({ text }) =>
 				$.evolve({
-					given: { id: `edit:${$.model.edits + 1}`, text: `${quotedLines(text)}\n\n` },
+					given: { id: `edit:${$.model.edits + 1}`, text, after: true },
 					edits: $.model.edits + 1,
 				}),
 			ToldAnswer: ({ text }) =>
@@ -1252,6 +1248,11 @@ export const BotChatPage = Html.component({
 						),
 					},
 				}),
+				ended === undefined &&
+					QuoteSelection(h, {
+						key: `quote:${h.props.id}`,
+						onEmit: ({ text }) => ChatMessage.Quoted({ text }),
+					}),
 			),
 			dock.children(
 				...chatCards(h, {
@@ -1290,6 +1291,7 @@ export const BotChatPage = Html.component({
 							label: `Message ${name}`,
 							agentId: `bot-chat-composer:${h.props.id}`,
 							given: model.given,
+							recall: earlierWords(turns),
 							...keptAs(h.queries.me, `bot-chat:${h.props.id}`),
 							placeholder: starting
 								? `${name} is starting…`
