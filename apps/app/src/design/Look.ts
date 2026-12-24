@@ -1,3 +1,4 @@
+import { PicturesHtml } from "@kira/board/CanvasHtml"
 import { LOOK_SIDE } from "@kira/board/Looks"
 import type { LayerDrawn, LookRegion } from "@kira/board/Looks"
 import { pixelsOf } from "./ExportSettings.ts"
@@ -34,9 +35,15 @@ const aloneRules = (layer: string): string => {
  * A frame on its ground, with what a page of a design gives its layers when they say nothing; with
  * `alone`, only that layer of it is seen.
  */
-export const groundOf = (html: string, held: ReadonlyMap<string, string>, alone?: string): string =>
-	`<style>${DRAWN_RULES} [data-ground] > * { flex-shrink: 0; }${alone === undefined ? "" : aloneRules(alone)}</style>` +
-	`<div data-ground="" style="width: ${GROUND}px; display: flex; align-items: flex-start; ${DRAWN_WORDS}">${filled(html, held)}</div>`
+export const groundOf = (
+	html: PicturesHtml,
+	held: ReadonlyMap<string, string>,
+	alone?: string,
+): PicturesHtml =>
+	PicturesHtml.make(
+		`<style>${DRAWN_RULES} [data-ground] > * { flex-shrink: 0; }${alone === undefined ? "" : aloneRules(alone)}</style>` +
+			`<div data-ground="" style="width: ${GROUND}px; display: flex; align-items: flex-start; ${DRAWN_WORDS}">${filled(html, held)}</div>`,
+	)
 
 /** A rectangle on the ground. */
 export interface Rect {
@@ -75,14 +82,18 @@ export const scaleOf = (cut: Rect, scale: number): number =>
 	Math.min(scale, LOOK_SIDE / Math.max(cut.width, cut.height))
 
 /** The cut as an SVG of its size, holding the ground it is cut from. */
-export const lookPicture = (ground: string, cut: Rect, fonts: ReadonlyArray<HeldFont>): string =>
+export const lookPicture = (
+	ground: PicturesHtml,
+	cut: Rect,
+	fonts: ReadonlyArray<HeldFont>,
+): string =>
 	`<svg xmlns="http://www.w3.org/2000/svg" width="${cut.width}" height="${cut.height}" viewBox="${cut.x} ${cut.y} ${cut.width} ${cut.height}">` +
 	`<foreignObject width="${GROUND}" height="${Math.ceil(Math.max(1, cut.y + cut.height))}" style="overflow: visible">` +
 	`<div xmlns="http://www.w3.org/1999/xhtml">${facesOf(fonts)}${ground}</div>` +
 	`</foreignObject></svg>`
 
 /** Lays a ground out in this page, out of sight, for as long as `read` reads it. */
-const laidOut = async <A>(ground: string, read: (root: ShadowRoot) => A): Promise<A> => {
+const laidOut = async <A>(ground: PicturesHtml, read: (root: ShadowRoot) => A): Promise<A> => {
 	const host = document.createElement("div")
 	host.setAttribute("aria-hidden", "true")
 	host.style.cssText =
@@ -119,7 +130,7 @@ const from = (base: Element, element: Element): Rect => {
 }
 
 /** Where a layer is on its ground; undefined when it is not there. */
-export const measured = (ground: string, layer: string): Promise<Rect | undefined> =>
+export const measured = (ground: PicturesHtml, layer: string): Promise<Rect | undefined> =>
 	laidOut(ground, (root) => {
 		const base = root.querySelector("[data-ground]")
 		const element = layersOn(root).get(layer)
@@ -144,7 +155,7 @@ const topOf = (element: Element): Element => {
  * drawn, so one that is hidden, or in one that is, is left out.
  */
 export const layoutOf = (
-	ground: string,
+	ground: PicturesHtml,
 	layers: ReadonlyArray<string>,
 	styles: ReadonlyArray<string>,
 ): Promise<ReadonlyArray<LayerDrawn>> =>

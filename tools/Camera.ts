@@ -17,9 +17,17 @@ export type Size = keyof typeof SIZES
 export const Said = Schema.Struct({ size: Schema.String, kind: Schema.String, text: Schema.String })
 export type Said = typeof Said.Type
 
-/** A fault: thrown by the page, or one the app's runtime met and wrote down as it went on. */
+/** Whether a line of the console says the page did what its policy (PAGE_HEADERS) does not allow. */
+export const isRefused = (text: string): boolean => text.includes("Content Security Policy")
+
+/**
+ * A fault: thrown by the page, one the app's runtime met and wrote down as it went on, or something
+ * its policy does not allow.
+ */
 export const isFault = (said: Said): boolean =>
-	said.kind === "pageerror" || / failed in (?:command|view|update|init|mount)\b/u.test(said.text)
+	said.kind === "pageerror" ||
+	isRefused(said.text) ||
+	/ failed in (?:command|view|update|init|mount)\b/u.test(said.text)
 
 const tried = <A>(doing: string, work: () => Promise<A>) =>
 	Effect.tryPromise({

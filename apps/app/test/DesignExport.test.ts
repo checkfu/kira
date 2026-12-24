@@ -1,3 +1,4 @@
+import { PicturesHtml } from "@kira/board/CanvasHtml"
 import { assert, describe, it } from "vitest"
 import {
 	appFacesIn,
@@ -33,7 +34,12 @@ const pictureOf = (
 	html: string,
 	held: ReadonlyMap<string, string>,
 	fonts: ReadonlyArray<HeldFont> = [],
-) => lookPicture(groundOf(html, held, "layer-1"), { x: 0, y: 0, width: 320, height: 200 }, fonts)
+) =>
+	lookPicture(
+		groundOf(PicturesHtml.make(html), held, "layer-1"),
+		{ x: 0, y: 0, width: 320, height: 200 },
+		fonts,
+	)
 
 describe("a layer as a picture", () => {
 	it("names each stored picture the HTML draws once", () => {
