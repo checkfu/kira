@@ -1,3 +1,5 @@
+import { BotReaction, SAID_MOST } from "./BotReactions.ts"
+import { EmojiMark } from "./Emoji.ts"
 import { Approval } from "./Approvals.ts"
 import { BudgetStanding } from "./BotBudgets.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
@@ -316,6 +318,25 @@ export class BotReplyPin extends Rpc.make("BotReplyPin", {
 		chat: ChatId,
 		turn: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
 		pinned: Schema.Boolean,
+	},
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** The emoji the caller put on the answers in one of their chats. */
+export class BotReplyReactions extends Rpc.make("BotReplyReactions", {
+	payload: { chat: ChatId },
+	success: Schema.Array(BotReaction),
+	error: Refused,
+}) {}
+/** Puts the caller's emoji on an answer, or takes it off; `said` is how the answer begins, for the bot. */
+export class BotReplyReact extends Rpc.make("BotReplyReact", {
+	payload: {
+		chat: ChatId,
+		turn: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
+		emoji: EmojiMark,
+		on: Schema.Boolean,
+		said: Schema.String.check(Schema.isMaxLength(SAID_MOST)),
 	},
 	success: Schema.Void,
 	error: Refused,
@@ -758,6 +779,8 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatsMine,
 	BotReplyPins,
 	BotReplyPin,
+	BotReplyReactions,
+	BotReplyReact,
 	BotChatGet,
 	BotChatMade,
 	BotChatCosts,

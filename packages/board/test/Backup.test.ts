@@ -30,6 +30,18 @@ it("restores only the reader's private reply references from a personal backup",
 })
 
 const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | number | null>>]> = [
+	[
+		"bot_reply_reactions",
+		{
+			person: "ada@example.com",
+			chat: "chat_1",
+			turn: "t1",
+			emoji: "👍",
+			said: "Done",
+			at: 1,
+			told: 0,
+		},
+	],
 	["design_versions", { file: "f", mark: 3, canvas: "{}" }],
 	[
 		"connections",

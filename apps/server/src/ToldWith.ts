@@ -30,6 +30,10 @@ export const Told = Schema.Union([
 	Schema.TaggedStruct("ToolsChanged", { tools: Schema.Array(Schema.String) }),
 	/** its person put its files back to before a turn, since it last heard from them: that turn's first words */
 	Schema.TaggedStruct("FilesPutBack", { asked: Schema.String }),
+	/** its person put emoji on its answers since it last heard from them: each, and how that answer begins */
+	Schema.TaggedStruct("Reacted", {
+		marks: Schema.Array(Schema.Struct({ emoji: Schema.String, said: Schema.String })),
+	}),
 ])
 export type Told = typeof Told.Type
 
@@ -143,6 +147,19 @@ const filesPutBack = (
 	return whole.length <= room ? whole : `${whole.slice(0, Math.max(0, room - CUT.length))}${CUT}`
 }
 
+/** The emoji on its answers, a line each; those there is no room for are left out. */
+const reacted = ({ marks }: Extract<Told, { readonly _tag: "Reacted" }>, room: number): string => {
+	const head =
+		"Your person put an emoji on answers of yours since you last heard from them. It says how they took the answer; it is not a yes to anything you asked:"
+	let left = room - head.length - 1
+	const lines = marks.flatMap(({ emoji, said }) => {
+		const line = `${emoji} on the answer that begins ${JSON.stringify(said)}`
+		left -= line.length + 1
+		return left < 0 ? [] : [line]
+	})
+	return lines.length === 0 ? "" : [head, ...lines].join("\n")
+}
+
 /** What a note says, in at most `room` characters; empty when it has nothing to say. */
 const wordsOf = (note: Told, room: number): string => {
 	switch (note._tag) {
@@ -163,6 +180,9 @@ const wordsOf = (note: Told, room: number): string => {
 		}
 		case "FilesPutBack": {
 			return filesPutBack(note, room)
+		}
+		case "Reacted": {
+			return reacted(note, room)
 		}
 	}
 }

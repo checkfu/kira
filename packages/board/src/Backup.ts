@@ -48,6 +48,7 @@ export const TABLES = [
 	"links",
 	"updates",
 	"bot_reply_pins",
+	"bot_reply_reactions",
 	"stars",
 	"views",
 	"issue_templates",
@@ -294,6 +295,7 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_reply_pins: "person = ?1",
 	// what was said in a chat with a bot is its person's alone; in a coding session, everyone's
 	said: `session IN (SELECT s.id FROM code_sessions AS s WHERE ${mayReadConversation("s", "?1")})`,
+	bot_reply_reactions: "person = ?1",
 	stars: `NOT (record_type = 'channel' AND record IN ${HIDDEN_CHANNELS})`,
 	follows: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
 	read_marks: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
