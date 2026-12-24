@@ -1606,7 +1606,7 @@ const IssuesPageShown = Html.component({
 									// a group's heading adds up its points, while the column is shown
 									...(model.hidden.includes("estimate")
 										? {}
-										: { sums: { key: "estimate", unit: "pts" } }),
+										: { sums: { key: "estimate", one: "pt", other: "pts" } }),
 									// by hand, a row is dragged to where it goes: one order for everyone
 									reorderable: model.ordering === "manual",
 									create: "New issue",

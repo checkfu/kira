@@ -11,6 +11,7 @@ import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import {
 	automationHref,
 	channelHref,
+	cycleHref,
 	docHref,
 	projectHref,
 	rowHref,
@@ -63,6 +64,13 @@ describe("a list of changes, by record", () => {
 				board.tables.addRow({ id: "r1", table: "t1", cells: {} }, person(BEA, 7), "r1")
 				board.automations.create({ id: "a1", title: "Weekly notes" }, person(BEA, 8), "a1")
 				board.automations.edit("a1", "description", "", "Every Monday", person(BEA, 9), "a1d")
+				board.cycles.create(
+					{ id: "y1", name: "Cycle 1", start: 19_700_101, end: 19_700_102 },
+					person(BEA, 10),
+					"y1",
+				)
+				board.cycles.close("y1", { _tag: "Stay" }, person(BEA, 4 * 86_400_000), "y1c")
+				board.cycles.edit("y1", "archived", false, true, person(BEA, 5 * 86_400_000), "y1a")
 			},
 			(s) => {
 				s.expect(heading("Launch"))
@@ -83,6 +91,12 @@ describe("a list of changes, by record", () => {
 					.toExist()
 					.expect(heading("Weekly notes"))
 					.toHaveAttribute("href", automationHref("a1"))
+					.expect(heading("Cycle 1"))
+					.toHaveAttribute("href", cycleHref("y1"))
+					.expect(Locator.text("closed a cycle", { exact: false }))
+					.toExist()
+					.expect(Locator.text("deleted a cycle", { exact: false }))
+					.toExist()
 					// none of them is gone
 					.expect(Locator.text("Erased since"))
 					.toBeAbsent()
