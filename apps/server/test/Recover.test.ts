@@ -1,6 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Cause from "effect/Cause"
@@ -12,25 +11,14 @@ import * as Logger from "effect/Logger"
 import * as References from "effect/References"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
-import { DatabaseSync } from "node:sqlite"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import { makeCodeRoutes } from "../src/CodeRoutes.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
 import { answeringFault } from "../src/Recover.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 const ADA = "ada@example.com"
 const INSIDE = "SELECT token FROM secrets WHERE owner = 'ada'"
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** Runs `work`, answering what it sent (status and body) and what it logged, causes included. */
 const sentAndLogged = <E, R>(work: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>

@@ -8,14 +8,13 @@ import {
 	mailAddressWith,
 	mailSecretIn,
 } from "@kira/board/HookSecret"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
-import { DatabaseSync } from "node:sqlite"
 import { makeAutomationMail, NO_SUCH_ADDRESS, TOO_LONG } from "../src/AutomationMail.ts"
 import { mailOf } from "../src/MailRead.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // An email to an automation: its address is the secret. A wrong, retired or off one is sent back and
 // leaves nothing; a good one starts one run marked outside, however many times it is delivered.
@@ -24,17 +23,6 @@ const ADA = "ada@example.com"
 const BOT = `agent_${"c".repeat(32)}`
 const SECRET = "a".repeat(32)
 const TO = `kira+${SECRET}@example.com`
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const started = (trigger: Definition["trigger"]): Definition => ({
 	trigger,

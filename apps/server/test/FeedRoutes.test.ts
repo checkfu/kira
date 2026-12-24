@@ -1,7 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -9,7 +8,6 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
-import { DatabaseSync } from "node:sqlite"
 import { CheckfuError } from "../src/Checkfu.ts"
 import { makeFeedOpening } from "../src/CodeFeedGate.ts"
 import { feedMatters } from "../src/CodeFeedKeeping.ts"
@@ -18,20 +16,10 @@ import type { Decided } from "../src/FileGate.ts"
 import { feedKinds, makeFeedRoutes } from "../src/FeedRoutes.ts"
 import { chatFeedMatters } from "../src/BotFeedKeeping.ts"
 import type { FeedGate } from "../src/FeedRoutes.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 const ADA = "ada@example.com"
 const SESSION = "code_a"
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const event = (seq: number, type: string, tool: string | null = null): CodeFeedItem => ({
 	_tag: "Event",

@@ -1,7 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER, PLAIN_HEADERS } from "@kira/board/Handlers"
 import { LOOK_BYTES, LOOK_PATH } from "@kira/board/Looks"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -12,26 +11,15 @@ import * as Option from "effect/Option"
 import type * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
-import { DatabaseSync } from "node:sqlite"
 import { DoorTools, doorHandlers } from "../src/DoorTools.ts"
 import { makeLooks } from "../src/Looks.ts"
 import type { Seat } from "../src/Room.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 const ADA = "ada@example.com"
 const EVE = "eve@example.com"
 const AGENT = `agent_${"c".repeat(32)}`
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** The start of a PNG of this size: what the server reads of one. */
 const png = (width: number, height: number) => {

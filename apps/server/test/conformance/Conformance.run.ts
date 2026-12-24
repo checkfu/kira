@@ -1,6 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
 import { PLAIN_HEADERS } from "@kira/board/Handlers"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import * as HttpRouter from "effect/http/HttpRouter"
@@ -10,11 +9,11 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { spawn } from "node:child_process"
 import { createRequire } from "node:module"
 import { createServer } from "node:http"
-import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import { assert, it } from "vitest"
 import { withOlderRevisions } from "../../src/McpRevisions.ts"
 import { conformanceDoor } from "./ConformanceDoor.ts"
+import { memory } from "../../../../packages/board/test/sqlite.ts"
 
 // The official MCP conformance suite, run against the door as a workspace serves it, on a local
 // address: every server scenario passes but the reviewed ones the door does not offer
@@ -22,17 +21,6 @@ import { conformanceDoor } from "./ConformanceDoor.ts"
 
 const ADA = "ada@example.com"
 const AGENT = `agent_${"c".repeat(32)}`
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** The suite's command line, as the installed package names it. */
 const SUITE = createRequire(import.meta.url).resolve(

@@ -1,26 +1,14 @@
 import { makeBoard } from "@kira/board/Board"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Logger from "effect/Logger"
-import { DatabaseSync } from "node:sqlite"
 import { makeMachineTending } from "../src/MachineTending.ts"
 import { Board } from "../src/Services.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 const ADA = "ada@example.com"
 const MINI = { id: `machine_${"a".repeat(32)}`, name: "Studio Mac mini" } as const
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** A board with one session placed on Ada's machine, and machines that note what they are told. */
 const standing = () => {

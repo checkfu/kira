@@ -1,27 +1,15 @@
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
-import { DatabaseSync } from "node:sqlite"
 import { CONNECT_PATH, makeConnectRoute } from "../src/ConnectRoute.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 const ADA = "ada@example.com"
 const EVE = "eve@example.com"
 const APP = `agent_${"a".repeat(32)}`
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const setUp = () => {
 	const board = makeBoard(memory())

@@ -15,7 +15,6 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
-import { DatabaseSync } from "node:sqlite"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { SHOWN_MOST, stateIn } from "@kira/board/CodeSessions"
 import * as Option from "effect/Option"
@@ -31,6 +30,7 @@ import {
 	UNCLAIMED,
 } from "../src/MachineRoutes.ts"
 import { NOT_CONNECTED } from "./offlineMachine.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 /** What a page or a machine sends, as JSON. */
 type Said = Readonly<Record<string, Schema.Json>>
@@ -44,17 +44,6 @@ const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 const MINI = `machine_${"a".repeat(32)}`
 const OTHER = `machine_${"b".repeat(32)}`
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** A store that cannot mark a machine seen while `failing.on`: a passing fault, not a refusal. */
 const failingMemory = () => {

@@ -1,7 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import { START_FILES_KEPT } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -10,7 +9,6 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
-import { DatabaseSync } from "node:sqlite"
 import { TestClock } from "effect/testing"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import { makeCodeRoutes } from "../src/CodeRoutes.ts"
@@ -21,6 +19,7 @@ import { makeAutomationRunner } from "../src/AutomationRunner.ts"
 import { Board, Host, Pulse } from "../src/Services.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
 import type { ClockStorage } from "../src/WorkspaceClocks.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // Files a person gives a session before it begins: kept on the host and held for its start, only by
 // their own hand, under a name that is only a name, and removed a day on when nothing began.
@@ -29,17 +28,6 @@ const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 const NEW = `code_${"b".repeat(32)}`
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** The agent service with nothing behind it: a call a test doesn't stand in for fails the test. */
 const UNASKED = Effect.runSync(

@@ -1,16 +1,15 @@
 import { localSafe } from "@kira/board/AutomationLocal"
 import { makeBoard } from "@kira/board/Board"
 import type { Board } from "@kira/board/Board"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import type * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
-import { DatabaseSync } from "node:sqlite"
 import { recipeDefinition, RECIPES } from "../../app/src/AutomationRecipes.ts"
 import type { Recipe } from "../../app/src/AutomationRecipes.ts"
 import { makeLocalRunner } from "../src/AutomationLocalRunner.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // Every starter a new automation can begin from, as its gallery fills it in: saved, turned on, and
 // started by the thing it says it waits for. One of kira's own actions then runs here to its end,
@@ -24,17 +23,6 @@ const HOUR = 60 * 60_000
 const START = Date.UTC(2026, 11, 14, 8)
 const ada = (at: number) => person(ADA, START + at)
 const FILLED = { channel: "launch", label: "lbl_bug", person: BEA, priority: "high" }
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 /** A workspace with what the starters speak of, and this one on. */
 const turnedOn = (recipe: Recipe) => {

@@ -5,13 +5,11 @@ import { HOOK_OVERLAP } from "@kira/board/Automations"
 import { actorOf } from "@kira/board/Bots"
 import { digestOf } from "@kira/board/HookSecret"
 import { asking } from "@kira/board/Refused"
-import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import { TestClock } from "effect/testing"
-import { DatabaseSync } from "node:sqlite"
 import {
 	AUTOMATION_HOOK_MOST,
 	AUTOMATION_HOOK_PATH,
@@ -23,6 +21,7 @@ import {
 	WHY_NO_SECRET,
 	WHY_SIGNATURE,
 } from "../src/WebhookVerify.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // An automation's webhook: the address is the secret. Wrong, retired or off, it is not found,
 // and nothing is left behind; a good delivery starts one run, marked outside, with its body.
@@ -32,17 +31,6 @@ const BOT = `agent_${"c".repeat(32)}`
 const MAX = `agent_${"d".repeat(32)}`
 const OLD = "a".repeat(64)
 const NEW = "b".repeat(64)
-
-const memory = (): Sql => {
-	const database = new DatabaseSync(":memory:")
-	return {
-		all: (query, ...binds) => database.prepare(query).all(...binds),
-		run: (query, ...binds) => {
-			database.prepare(query).run(...binds)
-		},
-		atomically: (work) => work(),
-	}
-}
 
 const hooked: Definition = {
 	trigger: { kind: "webhook" },
