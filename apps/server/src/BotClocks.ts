@@ -647,5 +647,10 @@ const botClocksOf = (
 			}),
 		tend: (now) => Effect.sync(() => board.connections.expire(now)),
 	}
-	return [tasks, heard, code, named, said, rest, delegated, checks, delivering, pages]
+	const asides: Clock = {
+		name: "side questions put away",
+		nextDue: () => Effect.sync(() => board.hosted.asideEnds()),
+		tend: (now) => Effect.sync(() => board.hosted.endAsides(now)),
+	}
+	return [tasks, heard, code, named, said, rest, delegated, checks, delivering, pages, asides]
 }

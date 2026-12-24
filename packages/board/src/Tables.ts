@@ -3632,4 +3632,10 @@ ALTER TABLE bot_groups ADD COLUMN instructions TEXT NOT NULL DEFAULT '';
 ALTER TABLE bot_group_members ADD COLUMN told_instructions TEXT NOT NULL DEFAULT '';
 ALTER TABLE bot_group_turns ADD COLUMN picked INTEGER NOT NULL DEFAULT 0;
 `,
+	// a side question to a bot, by the conversation it was asked beside (HostedBots.ts)
+	`
+ALTER TABLE code_sessions ADD COLUMN aside_of TEXT;
+ALTER TABLE code_sessions ADD COLUMN feed_after INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX code_sessions_asides ON code_sessions (updated_at) WHERE aside_of IS NOT NULL AND archived = 0;
+`,
 ]

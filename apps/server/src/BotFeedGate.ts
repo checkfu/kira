@@ -24,7 +24,7 @@ export const makeBotFeedGate = (board: Board, checkfu: Checkfu, told: Effect.Eff
 					const at = yield* Clock.currentTimeMillis
 					const actor = yield* askBoard(() => onScreen(board, caller, at))
 					const chat = yield* askBoard(() => board.hosted.readChat(id, actor))
-					return { run: chat.run }
+					return { run: chat.run, after: board.hosted.feedAfter(id) }
 				}),
 			),
 		/** One item of a chat's feed that says something the board keeps (`chatFeedMatters`). */

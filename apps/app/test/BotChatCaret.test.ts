@@ -84,7 +84,9 @@ const layerOf = (running: boolean, feed: Stream.Stream<Heard> = Stream.never) =>
 /** The door's address, which the server gives and the board does not: none, as in local dev. */
 const door = GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null })))
 
-const box = HtmlLocator.role("textbox", { name: "Message Max" })
+// a combobox once it offers commands, which one whose run has begun does
+const box = HtmlLocator.role("combobox", { name: "Message Max" })
+const held = HtmlLocator.role("textbox", { name: "Message Max" })
 
 describe("a bot's chat page, as it opens", () => {
 	it("has the caret in its box once the box takes words, and not while the bot starts", async () => {
@@ -98,8 +100,8 @@ describe("a bot's chat page, as it opens", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePage, {})
-			yield* page.expect(box).toBeDisabled()
-			yield* page.expectMount(box, FocusDraft({ focus: false }))
+			yield* page.expect(held).toBeDisabled()
+			yield* page.expectMount(held, FocusDraft({ focus: false }))
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layerOf(false), door, FetchHttpClient.layer]),

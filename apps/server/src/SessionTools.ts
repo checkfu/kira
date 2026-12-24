@@ -14,7 +14,8 @@ import type { Checkfu } from "./Checkfu.ts"
 // the message goes into that turn, and the tools are given again before the next one.
 //
 // Only the bot's own person's sessions: a teammate's holds the door alone, whatever the agent holds of
-// its owner's connections, and is never given them. What passes through here is names, addresses and
+// its owner's connections, and is never given them. Nor a side question's: it keeps the tools it was
+// asked with, which only read. What passes through here is names, addresses and
 // policies, never a credential.
 
 /** How far back an agent's change is pushed to sessions on its own: a session older than this is given the tools at its next message. */
@@ -40,10 +41,13 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 
 	const countOf = (agent: string) => changed.get(agent) ?? 0
 
-	/** Whether a session is the bot's person's own (a teammate's is not, and nothing here touches it). */
+	/**
+	 * Whether a session follows its bot's tools: one of the bot's person's own (a teammate's does not,
+	 * nor does a side question, and nothing here touches them).
+	 */
 	const ownOf = (session: string) => {
 		const found = board.hosted.chatOnSession(session)
-		if (found === undefined) {
+		if (found === undefined || found.asideOf !== null) {
 			return undefined
 		}
 		const bot = board.hosted.get(found.bot)
