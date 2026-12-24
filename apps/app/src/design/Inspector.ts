@@ -41,6 +41,8 @@ import { ShaderFields } from "./InspectorShader.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { SelectionColors } from "./InspectorSelectionColors.ts"
 import type { Recolor, UsedColor } from "./SelectionColors.ts"
+import { States } from "./InspectorStates.ts"
+import type { State } from "@kira/board/States"
 import { styles } from "./InspectorStyles.ts"
 import { tokening } from "./InspectorTokens.ts"
 import {
@@ -260,6 +262,7 @@ interface InspectorTo<M> {
 	readonly borderSided: (side: BorderSide) => M
 	/** the picker moved: a color to show while it is dragged (live), or to keep */
 	readonly tinted: (props: ReadonlyArray<string>, value: string, live: boolean) => M
+	readonly stateShown: (state: State | null) => M
 	/** the layer goes into this frame, at its end */
 	readonly moved: (frame: string) => M
 	/** the page shown takes this name */
@@ -422,6 +425,9 @@ export const Inspector = <M, R>(
 		readonly connect: View.Content<M, R>
 		/** how the selected layer is saved and copied: the last section */
 		readonly saves: View.Content<M, R> | false
+		/** the state the layer is shown in, and whether it is a button or in one */
+		readonly state?: State | undefined
+		readonly pressable?: boolean
 		/** how many layers are picked, the selected one among them */
 		readonly picked: number
 		/** the fields over a box's sides (Padding, Corners) shown as a field for each side */
@@ -1304,6 +1310,14 @@ export const Inspector = <M, R>(
 				),
 				layer.kind === "frame" && components(),
 			),
+			options.picked === 1 &&
+				States(h, {
+					layer,
+					state: options.state,
+					pressable: options.pressable === true,
+					locked,
+					to,
+				}),
 			group(
 				"Layout",
 				false,

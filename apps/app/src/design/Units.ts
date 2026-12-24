@@ -2,6 +2,8 @@
 // 56 means 56 pixels. Where the property is a length the number gets its pixels, and a turn gets
 // degrees; a property that takes a plain number (line height, opacity, grow, weight) keeps it.
 
+import { readKey } from "@kira/board/States"
+
 /** The properties a lone number is a length of. */
 const LENGTHS = new Set([
 	"font-size",
@@ -72,7 +74,8 @@ export const asPercent = (value: string): string => {
 }
 
 /** `value` as CSS reads what was meant: a lone number with the unit its property needs. */
-export const withUnit = (prop: string, value: string): string => {
+export const withUnit = (key: string, value: string): string => {
+	const { prop } = readKey(key)
 	if (prop === "line-height" && value.toLowerCase() === "auto") {
 		return "normal"
 	}
