@@ -1399,6 +1399,15 @@ export const makeCodeSessions = (
 				return Schema.is(CodeEvent)(parsed) ? [parsed] : []
 			}),
 
+		/** The sessions on a machine that are not over, archived ones too. */
+		unendedOn: (machine: string): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM code_sessions WHERE machine = ? AND state IS NOT 'ended' ORDER BY id",
+				machine,
+			).map(({ id }) => id),
+
 		/** What is kept of what a session's terminal showed; null when nothing is, and on the host. */
 		shown: (id: string): SessionShown | null => {
 			const [row] = rows(

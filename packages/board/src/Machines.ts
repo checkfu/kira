@@ -146,14 +146,6 @@ export const makeMachines = (sql: Sql) => {
 				return own(id, actor)
 			}),
 
-		/** Revokes every machine a person has: they are leaving the workspace. */
-		revokeAllOf: (owner: string, at: number): void =>
-			sql.run(
-				"UPDATE machines SET revoked_at = ? WHERE owner = ? AND revoked_at IS NULL",
-				at,
-				owner,
-			),
-
 		get: (id: string, actor: Actor): Machine => seen(id, actor),
 
 		/** Every machine in the workspace that still stands, the newest first. Only a person looks. */

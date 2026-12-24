@@ -85,6 +85,7 @@ const NOT_MOVES = {
 		"makes a session on a machine: its first state, Starting, is where the second table begins",
 	terminalOf: "a read: how to reach a session's terminal",
 	onMachine: "a read: a machine's sessions",
+	unendedOn: "a read: which of a machine's sessions are not over",
 	liveOnMachines: "a read: the sessions on machines that still stand",
 	seated: "a read: the session a bot already holds for a thread",
 	nextDeadline: "a read",
