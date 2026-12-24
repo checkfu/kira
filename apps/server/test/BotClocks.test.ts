@@ -1288,7 +1288,7 @@ describe("a task or a watch that runs in its person's conversation", () => {
 				// one message names both, and it is no outside words: members' own changes
 				assert.strictEqual(told.length, 1)
 				assert.include(told[0]?.text ?? "", "2 things happened in kira")
-				assert.match(told[0]?.text ?? "", /^Kira run: Watch: Triage them\./u)
+				assert.match(told[0]?.text ?? "", /^Kira run: Watch: Triage them, /u)
 				assert.deepStrictEqual(
 					board.conversationRuns
 						.of("watch", `watch_${"2".repeat(12)}`, 5)
@@ -1356,7 +1356,7 @@ describe("a task or a watch that runs in its person's conversation", () => {
 				)
 				yield* said.tend(NINE + 2 * ASK_EVERY)
 				assert.strictEqual(told.length, 1)
-				assert.match(told[0]?.text ?? "", /^Kira run: Watch: Look into it\./u)
+				assert.match(told[0]?.text ?? "", /^Kira run: Watch: Look into it, /u)
 				// named by the watch and the message that set it off
 				assert.match(told[0]?.once ?? "", /^kira-run-watch-watch_1+-m1$/u)
 				assert.include(told[0]?.text ?? "", "kira here, not your person")
