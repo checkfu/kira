@@ -309,7 +309,7 @@ export const compile = (question: unknown, now: number, offset = 0): Compiled =>
 			? null
 			: question.bucket === "day"
 				? `date(${moment})`
-				: `strftime('%Y-W%W', ${moment})`
+				: `strftime('%G-W%V', ${moment})`
 	const group =
 		question.group === undefined || whole ? null : columnOf(view, question.group, ["text"])
 	const label = bucket ?? group
