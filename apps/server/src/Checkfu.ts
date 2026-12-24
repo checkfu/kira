@@ -832,6 +832,13 @@ const RunSession = Schema.Struct({
 	model_spend_limit_micro_usd: Schema.optional(Schema.Finite),
 })
 
+/** A session as the host lists it: the run, what kira named it by, and whether it is over. */
+const ListedSession = Schema.Struct({
+	id: Schema.String,
+	status: Schema.optional(Schema.String),
+	metadata: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+})
+
 /** A stored session event, with the fields Code reads; the rest are ignored. */
 /**
  * A tool call a session's turn stopped to ask a yes for: the id its answer names, the tool, and
@@ -3815,6 +3822,21 @@ export const makeCheckfu = (
 							),
 					)
 
+		/**
+		 * The run the host has for a session of kira's, by the session's id, which every start carries;
+		 * null when it has none going.
+		 */
+		const startedFor = (kiraId: string): Effect.Effect<string | null, CheckfuError> =>
+			Effect.map(
+				all("/v1/sessions", ListedSession, { metadata: `kira_session=${kiraId}` }),
+				// the name is checked again here: a host that knew no such filter would list every session
+				(sessions) =>
+					sessions.find(
+						({ metadata, status }) =>
+							metadata?.["kira_session"] === kiraId && status !== "terminated",
+					)?.id ?? null,
+			)
+
 		/** A person's yes or no to the step a run waits at. */
 		const resolveApproval = (
 			checkfuRun: string,
@@ -3893,6 +3915,7 @@ export const makeCheckfu = (
 			runAutomation,
 			signal,
 			automationRun,
+			startedFor,
 			stepOutput,
 			runSessions,
 			agentVersion,

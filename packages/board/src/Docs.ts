@@ -569,6 +569,7 @@ export const docType = (sql: Sql): RecordType => ({
 			: undefined,
 })
 
+const ArchivedRow = Schema.Struct({ archived: Flag })
 const ListedRow = Schema.Struct({ ...DocListed.fields, archived: Flag })
 const DocRow = Schema.Struct({
 	...Doc.mapFields(({ hidden: _, ...fields }) => fields).fields,
@@ -1140,6 +1141,13 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 		// a bot's old memory doc is no one's to read: its words moved into notes, which only its person
 		// reads (BotNotes.ts). It is kept, untouched, so nothing is lost
 		get: (id: string) => (memoryOf(sql, id) === null ? read(id) : undefined),
+		/** Whether a doc is there to be opened, and nothing of what is in it: `get` reads its whole body. */
+		flags: (id: string): { readonly archived: boolean; readonly hidden: boolean } | undefined => {
+			const [row] = rows(sql, ArchivedRow, "SELECT archived FROM docs WHERE id = ?", id)
+			return row === undefined || memoryOf(sql, id) !== null
+				? undefined
+				: { archived: row.archived === 1, hidden: archivedAbove(sql, id) !== undefined }
+		},
 		/**
 		 * A bot's memory doc, made the first time the bot asks for it (whoami): an empty doc of its
 		 * own, under the bot. One that has it already is answered it as it is.

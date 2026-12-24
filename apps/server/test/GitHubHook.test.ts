@@ -541,6 +541,8 @@ describe("the code host's webhook", () => {
 				yield* pullRequest(checkRun("failure"), "bad-again", "check_run")
 				assert.strictEqual(board.automations.runs("a1").length, 1)
 				assert.strictEqual(board.automations.runs("a1")[0]?.outside, true)
+				// it is due at once: what follows a delivery sets the alarm for it (WorkspaceWiring.test.ts)
+				assert.strictEqual(board.automations.work().start.length, 1)
 			}),
 	)
 

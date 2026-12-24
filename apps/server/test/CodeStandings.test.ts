@@ -264,7 +264,8 @@ describe("how a live session stands, with no page open", () => {
 			const { board, clock, host, lifeOf, told } = setUp()
 			const before = board.code.get("code_0")
 			host.goes("down")
-			yield* clock.tend(START + MINUTE)
+			// it says it could do nothing, so it is not rung again each second
+			assert.strictEqual((yield* Effect.flip(clock.tend(START + MINUTE)))._tag, "NothingDone")
 			assert.deepStrictEqual(board.code.get("code_0"), before)
 			assert.deepStrictEqual([lifeOf(), told()], ["Started", 0])
 			assert.isAtMost((yield* clock.nextDue(START + MINUTE)) ?? Infinity, START + MINUTE)

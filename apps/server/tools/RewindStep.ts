@@ -20,6 +20,12 @@ export interface RewindWorld {
 	readonly say: (line: string) => void
 }
 
+/**
+ * What the door answers when the workspace could not open. One a newer version of kira ran on opens
+ * for no call, and does the rewind as it is woken: whether it did shows when it is asked again.
+ */
+const NOT_OPEN: ReadonlySet<number> = new Set([500, 503])
+
 /** How long the object is given to restart before its clocks are asked to start. */
 export const RESTART_WAIT = 5000
 /** How many times the clocks are asked for, a few seconds apart, while the workspace is starting. */
@@ -56,11 +62,14 @@ export const requestOf = (args: {
 export const rewind = async (ask: typeof RewindAsk.Type, world: RewindWorld): Promise<boolean> => {
 	await world.put(REWIND_KEY, JSON.stringify(ask))
 	const first = await world.ask()
-	if (first.status !== 200) {
+	const opened = !NOT_OPEN.has(first.status)
+	if (opened && first.status !== 200) {
 		world.say(`Not rewound (${first.status}): ${first.text}`)
 		return false
 	}
-	world.say(first.text)
+	world.say(
+		opened ? first.text : "The workspace did not open. Asking again, to see if it was taken back.",
+	)
 	// the object ends itself a moment after answering, and starts again at the bookmark; each ask
 	// after that finds nothing left to do and starts its clocks, which a rewind may have lost
 	for (let tried = 0; tried < CLOCK_TRIES; tried += 1) {
@@ -70,6 +79,12 @@ export const rewind = async (ask: typeof RewindAsk.Type, world: RewindWorld): Pr
 			world.say("The workspace is back, and its clocks are running.")
 			return true
 		}
+	}
+	if (!opened) {
+		world.say(
+			"Not rewound: the workspace still does not open. Its Worker's log says why; the README's Roll back an upgrade has the order of the steps.",
+		)
+		return false
 	}
 	world.say(
 		"The rewind was set, but the workspace's clocks were not confirmed: ask again with POST <door>/rewind.",

@@ -9,7 +9,7 @@ export const mayOpen = (board: Board, person: string, id: string): boolean => {
 	if (!board.people.member(person)) {
 		return false
 	}
-	const doc = board.docs.get(id)
+	const doc = board.docs.flags(id)
 	if (doc !== undefined) {
 		return !doc.archived && !doc.hidden
 	}

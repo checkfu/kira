@@ -69,9 +69,20 @@ export const stepsDone = (sql: Sql): number => {
 	return (done?.step ?? -1) + 1
 }
 
-/** Statements run once each, in order, and never edited after they ship: add a new one. */
+/** What is said of a database that a newer version of kira has run on: this one cannot read it. */
+export const NEWER_DATABASE =
+	"This workspace was last run by a newer version of kira. Deploy that version again, or rewind the database to a bookmark from before the upgrade (README, Roll back an upgrade)."
+
+/**
+ * Statements run once each, in order, and never edited after they ship: add a new one. A database
+ * with more steps than these is one a newer version changed, and it is refused as it is.
+ */
 export const migrate = (sql: Sql, migrations: ReadonlyArray<string>) => {
-	for (let step = stepsDone(sql); step < migrations.length; step++) {
+	const done = stepsDone(sql)
+	if (done > migrations.length) {
+		throw new Error(NEWER_DATABASE)
+	}
+	for (let step = done; step < migrations.length; step++) {
 		sql.atomically(() => {
 			for (const statement of splitStatements(migrations[step] ?? "")) {
 				sql.run(statement)

@@ -1,4 +1,4 @@
-import { Clock as EffectClock, Effect } from "effect"
+import { Clock as EffectClock, Data, Effect } from "effect"
 import { recovering } from "./Recover.ts"
 
 // A workspace has one alarm. Every piece of work that runs on time is a clock here, and the
@@ -7,13 +7,20 @@ import { recovering } from "./Recover.ts"
 // callbacks (Workspace.ts), so the library's other callbacks (an import's steps) and the clocks
 // share the object's alarm through the library alone.
 
+/**
+ * A clock's word that it is still due and could do none of what was due, as when the agent service
+ * cannot be reached: it rings again after RETRY_AFTER, not after DUE_AFTER. Said only when nothing
+ * got done, so one session the service will not answer for does not hold up the rest.
+ */
+export class NothingDone extends Data.TaggedError("NothingDone")<{ readonly why: string }> {}
+
 /** A piece of work that runs on time. */
 export interface Clock {
 	readonly name: string
 	/** When it next wants to run; null while it has nothing to do. */
 	readonly nextDue: (now: number) => Effect.Effect<number | null>
-	/** Its work, run once it is due. It moves its own next due time on, or clears it. */
-	readonly tend: (now: number) => Effect.Effect<void>
+	/** Its work, run once it is due. It moves its own next due time on, or clears it, or says it could not. */
+	readonly tend: (now: number) => Effect.Effect<void, NothingDone>
 }
 
 /** The one alarm, as the object's storage holds it. */

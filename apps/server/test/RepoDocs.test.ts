@@ -83,6 +83,14 @@ describe("the README", () => {
 		}
 	})
 
+	it("say how to roll back an upgrade: the older release first, then the rewind", () => {
+		const section = /### Roll back an upgrade\n(.*?)\n## /su.exec(read("README.md"))?.[1] ?? ""
+		const deploy = section.indexOf("bun run deploy --version")
+		const rewind = section.indexOf("apps/server/tools/rewind.ts")
+		assert.isAbove(deploy, 0)
+		assert.isAbove(rewind, deploy)
+	})
+
 	it("name no setting that was removed", () => {
 		const text = [read("README.md"), read(".github/workflows/deploy.yml")].join("\n")
 		for (const key of ["KIRA_ALLOW", "KIRA_ACCESS_TEAM"]) {

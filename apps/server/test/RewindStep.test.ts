@@ -70,6 +70,22 @@ describe("the deployer's rewind step", () => {
 		assert.include(one.said[0], "Not rewound (400)")
 	})
 
+	it("asks again when the workspace did not open, since one a newer version ran on rewinds as it is woken", async () => {
+		const one = world([
+			{ status: 500, text: "Internal Server Error" },
+			{ status: 404, text: "Nothing to rewind" },
+		])
+		assert.isTrue(await rewind({ bookmark: "mark-1" }, one.stand))
+		assert.include(one.said.at(-1), "clocks are running")
+	})
+
+	it("says it was not rewound when the workspace never opens", async () => {
+		const one = world([{ status: 500, text: "Internal Server Error" }])
+		assert.isFalse(await rewind({ bookmark: "mark-1" }, one.stand))
+		assert.strictEqual(one.asks(), 1 + CLOCK_TRIES)
+		assert.include(one.said.at(-1), "still does not open")
+	})
+
 	it("stops asking after a few tries when the workspace does not come back, and says what to do", async () => {
 		const one = world([
 			{ status: 200, text: "Rewinding." },

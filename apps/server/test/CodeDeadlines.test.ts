@@ -77,7 +77,7 @@ const setUp = (
 }
 
 /** Runs `work` and answers what it logged, as text, with the fields beside it. */
-const logsOf = (work: Effect.Effect<unknown>) => {
+const logsOf = <E>(work: Effect.Effect<unknown, E>) => {
 	const logged: Array<string> = []
 	return Effect.as(
 		work.pipe(
@@ -107,7 +107,7 @@ describe("deadlines on the host", () => {
 					return Effect.fail(new CheckfuError({ status: 500, message: "it broke" }))
 				},
 			)
-			const logged = yield* logsOf(clock.tend(START + HOUR + 1))
+			const logged = yield* logsOf(Effect.flip(clock.tend(START + HOUR + 1)))
 			// not ended, still due, and a line names the session
 			assert.deepStrictEqual([ended, session()?.life._tag, tries], [[], "Working", 1])
 			assert.isAtMost((yield* clock.nextDue(START + HOUR + 1)) ?? Infinity, START + HOUR + 1)
@@ -116,7 +116,7 @@ describe("deadlines on the host", () => {
 				logged.join("\n"),
 			)
 			// the next ring tries again
-			yield* clock.tend(START + HOUR + 60_001)
+			yield* Effect.flip(clock.tend(START + HOUR + 60_001))
 			assert.strictEqual(tries, 2)
 		}),
 	)
@@ -126,7 +126,7 @@ describe("deadlines on the host", () => {
 			const { clock, ended, session } = setUp(() =>
 				Effect.fail(new CheckfuError({ status: 503, message: "down" })),
 			)
-			const logged = yield* logsOf(clock.tend(START + HOUR + 1))
+			const logged = yield* logsOf(Effect.flip(clock.tend(START + HOUR + 1)))
 			assert.deepStrictEqual([ended, session()?.life._tag], [[], "Started"])
 			assert.isTrue(
 				logged.some((line) => line.includes("code_a") && line.includes("could not be read")),
@@ -355,7 +355,10 @@ describe("deadlines on the host", () => {
 				yield* gone.clock.tend(START + HOUR + 1)
 				assert.strictEqual(gone.session()?.endedWhy, "failed")
 				const down = setUp(() => Effect.fail(new CheckfuError({ status: 503, message: "down" })))
-				yield* down.clock.tend(START + HOUR + 1)
+				assert.strictEqual(
+					(yield* Effect.flip(down.clock.tend(START + HOUR + 1)))._tag,
+					"NothingDone",
+				)
 				const life = down.session()?.life
 				assert.deepStrictEqual([life?._tag === "Ended", down.ended, down.told()], [false, [], 0])
 				// a blip on the host never ends an owner's run: it is still due, so the clock looks again

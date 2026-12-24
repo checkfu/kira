@@ -133,11 +133,32 @@ To import issues from an external tracker, set `TRACKER_API_URL` to its HTTPS Gr
 
 Download a personal JSON backup in **Settings → Backup**. It excludes direct conversations you’re not part of. Uploaded files stay in R2. For full workspace recovery, contact the deployer. To seed an empty workspace with your copy, upload the JSON to R2 as `seed/backup.json` and call `POST <door URL>/seed`.
 
-Upgrades run migrations automatically; back up first. Before each schema migration on Cloudflare, kira saves a 30-day recovery bookmark under `bookmarks/` in R2. To rewind:
+Upgrades run migrations automatically; back up first. Before each schema migration on Cloudflare, kira saves a 30-day recovery bookmark under `bookmarks/` in R2.
 
-```sh
-bun apps/server/tools/rewind.ts --bucket <files bucket> --door <door URL> --bookmark <bookmark>
-```
+### Roll back an upgrade
+
+An older version of kira does not open a database that a newer one has upgraded, so a rollback deploys the older release first, then rewinds the database. You need Cloudflare's `cf` command, signed in to the account that holds the deployment.
+
+1. Find the bookmark from before the upgrade: the newest `bookmarks/<time>-before-step-<number>.txt`. The file holds the bookmark.
+
+   ```sh
+   cf r2 objects list --bucket-name <files bucket> --prefix bookmarks/
+   cf r2 objects get bookmarks/<time>-before-step-<number>.txt --bucket-name <files bucket> --text
+   ```
+
+2. Deploy the older release. The workspace stays closed until the next step.
+
+   ```sh
+   bun run deploy --version <tag>
+   ```
+
+3. Rewind the database.
+
+   ```sh
+   bun apps/server/tools/rewind.ts --bucket <files bucket> --door <door URL> --bookmark <bookmark>
+   ```
+
+If you rewind first, the newer version upgrades the database again as it restarts. Everything written since the bookmark is lost, except files. The rewind notes a bookmark that takes it back, as `bookmarks/<time>-before-rewind.txt`. Bookmarks last 30 days. Releases from before kira refused a newer database can open it and fail in other ways, so rewind at once.
 
 ## Tests
 

@@ -3,7 +3,7 @@ import { shownKey } from "@kira/board/CodeSessions"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
-import { stepsDone } from "@kira/board/Sql"
+import { NEWER_DATABASE, stepsDone } from "@kira/board/Sql"
 import { MIGRATIONS } from "@kira/board/Tables"
 import { digestOf } from "@kira/board/HookSecret"
 import {
@@ -30,6 +30,7 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import { SecureRandom } from "effect/crypto"
 import { RpcSerialization, RpcServer } from "effect/rpc"
+import { makeWrites } from "./AfterWrites.ts"
 import { sqlOf } from "./BoardSql.ts"
 import { mayOpen } from "./MayOpen.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
@@ -164,7 +165,34 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					state
 						.waitUntil(work.pipe(recovering(what, undefined)))
 						.pipe(Effect.provideContext(runtime))
-				const sql = sqlOf(state.raw.storage)
+				const writes = makeWrites()
+				const sql = sqlOf(state.raw.storage, writes.wrote)
+				const storage = state.raw.storage
+				/** The database taken back to a moment its deployer names in the bucket; `restart` ends the object. */
+				const rewindingWith = (restart: Effect.Effect<void>, wake: Effect.Effect<void>) =>
+					makeRewindRoute(
+						{
+							get: (key) => bucket.get(key),
+							put: (key, text) => Effect.asVoid(bucket.put(key, text)),
+							delete: (key) => Effect.asVoid(bucket.delete(key)),
+						},
+						{
+							current: () => storage.getCurrentBookmark(),
+							at: (time) => storage.getBookmarkForTime(time),
+							next: (bookmark) => storage.onNextSessionRestoreBookmark(bookmark),
+							restart,
+						},
+						wake,
+					)
+				const startAgain = Effect.sync(() => {
+					state.raw.abort("rewind: the workspace starts again at its bookmark")
+				})
+				// a database a newer version ran on does not open (`migrate` refuses it), so nothing would
+				// be left to answer a rewind: one asked for is done here, before the refusal
+				if (stepsDone(sql) > MIGRATIONS.length) {
+					yield* Effect.logError(`upgrade: ${NEWER_DATABASE}`)
+					yield* rewindingWith(startAgain, Effect.void)
+				}
 				// before the board is put together, which runs the migrations it has still to run
 				yield* keepBookmark(
 					{ from: stepsDone(sql), to: MIGRATIONS.length },
@@ -539,7 +567,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					tell,
 					Effect.andThen(tendMachines, Effect.andThen(tendRuns, tendBots)),
 				)
-				const storage = state.raw.storage
 				// everything that runs on time, on the one alarm
 				const { scheduler } = yield* makeWorkspaceClocks({
 					storage,
@@ -563,6 +590,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				ringing.ring = scheduler.ring
 				/** After a change: pages and machines hear of it, and the alarm moves for a schedule turned on. */
 				const settled = Effect.andThen(settle, scheduler.wake)
+				/**
+				 * After a call that may have only read. A purge leaves bytes behind, and so does archiving
+				 * a session whose terminal's last words were kept: they are deleted with the rest.
+				 */
+				const settledIfWritten = writes.after(
+					Effect.andThen(settled, Effect.andThen(fileGate.sweep, gate.sweepShown)),
+				)
 				// a defect answers its own call only: by default it ends the whole protocol, and
 				// every read in flight on the page fails with it
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
@@ -682,27 +716,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					},
 					scheduler.wake,
 				)
-				const rewind = makeRewindRoute(
-					{
-						get: (key) => bucket.get(key),
-						put: (key, text) => Effect.asVoid(bucket.put(key, text)),
-						delete: (key) => Effect.asVoid(bucket.delete(key)),
-					},
-					{
-						current: () => storage.getCurrentBookmark(),
-						at: (time) => storage.getBookmarkForTime(time),
-						next: (bookmark) => storage.onNextSessionRestoreBookmark(bookmark),
-						// its answer goes first: ending the object ends every request it holds
-						restart: behind("rewind: the workspace could not be started again")(
-							Effect.sleep("1 second").pipe(
-								Effect.andThen(
-									Effect.sync(() => {
-										state.raw.abort("rewind: the workspace starts again at its bookmark")
-									}),
-								),
-							),
-						),
-					},
+				const rewind = rewindingWith(
+					// its answer goes first: ending the object ends every request it holds
+					behind("rewind: the workspace could not be started again")(
+						Effect.andThen(Effect.sleep("1 second"), startAgain),
+					),
 					scheduler.wake,
 				)
 				const dump = makeDumpRoute(board, {
@@ -801,10 +819,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (path === GITHUB_HOOK_PATH) {
 							// the agent service calls here too, signed its own way: told apart by its headers
 							// a session the host says moved may be what a clock was waiting for: the alarm moves to now
-							return yield* Effect.ensuring(
-								isHostCall(request) ? Effect.tap(hostCall, () => scheduler.wake) : hook,
-								tell,
-							)
+							// a pull request may start an automation or a bot's watch with no page open to settle it
+							return yield* isHostCall(request)
+								? Effect.ensuring(
+										Effect.tap(hostCall, () => scheduler.wake),
+										tell,
+									)
+								: Effect.ensuring(hook, settled)
 						}
 						if (path.startsWith(AUTOMATION_HOOK_PATH)) {
 							return yield* Effect.ensuring(automationHook(path), settled)
@@ -915,12 +936,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							return yield* filed.value
 						}
 						if (path === RPC_PATH) {
-							// a purge leaves bytes behind, and so does archiving a session whose terminal's
-							// last words were kept: they are deleted before the call is over
-							return yield* Effect.ensuring(
-								rpc,
-								Effect.andThen(settled, Effect.andThen(fileGate.sweep, gate.sweepShown)),
-							).pipe(
+							return yield* Effect.ensuring(rpc, settledIfWritten).pipe(
 								limitCall,
 								Effect.provideService(
 									HttpServerRequest,
