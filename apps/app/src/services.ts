@@ -3,7 +3,7 @@ import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { BotChatFiles, ChatFeedOf, HoldForNewChat, SendToBot } from "./bots/Chat.ts"
 import { RetireBot } from "./bots/Retired.ts"
-import { BotLibraryOf } from "./bots/Library.ts"
+import { BotLibraryOf, BotsLibraryOf } from "./bots/Library.ts"
 import { HoldForNewSession } from "./CodeStartFiles.ts"
 import { AnswerBotQuestion, BotAsksOf, DropBotAsk, ReadBotAsks } from "./bots/Asks.ts"
 import { ChatAppOf, ChatAppsOf, LinkChatApp, UnlinkChatApp } from "./bots/ChatApp.ts"
@@ -231,7 +231,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		ChatFeedOf.layer.pipe(Layer.provide(kira)),
 		CodeFeedOf.layer.pipe(Layer.provide(kira)),
 		// every file a bot saved for its person, over their conversations with it
-		BotLibraryOf.layer.pipe(Layer.provide(BotClient.layer)),
+		Layer.merge(BotLibraryOf.layer, BotsLibraryOf.layer).pipe(Layer.provide(BotClient.layer)),
 		// a bot retired, its turns stopped first by the server
 		RetireBot.layer,
 		HoldForNewChat.layer.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),

@@ -72,7 +72,7 @@ import { quoted, QuoteSelection } from "../QuoteSelection.ts"
 import { shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
 import { chatMenu } from "./ChatMenu.ts"
-import { LibraryPanel } from "./Library.ts"
+import { LibraryOf, LibraryPanel } from "./Library.ts"
 import { handOf, HandoffCard, LiveFrame } from "../BrowserPane.ts"
 import { FilesButton, FilesPanel } from "../CodeFiles.ts"
 import { shellOf, ShellPanel } from "../CodeShell.ts"
@@ -1369,8 +1369,10 @@ export const BotChatPage = Html.component({
 							? LibraryPanel(h, {
 									key: `library:${chat.id}`,
 									props: {
-										chat: chat.id,
-										turns: turns.filter((turn) => turn.endedAt !== null).length,
+										of: LibraryOf.Chat({
+											chat: chat.id,
+											turns: turns.filter((turn) => turn.endedAt !== null).length,
+										}),
 									},
 								})
 							: // until its feed has told of anything, what it ran is not known: not "none ran"

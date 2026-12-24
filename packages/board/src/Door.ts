@@ -1,3 +1,4 @@
+import { monthOf, spendWords } from "./BotBudgets.ts"
 import { pageOf, pageRefused } from "./WatchedPages.ts"
 import { CODE_STARTS } from "./CodeStarts.ts"
 import { admitCommand } from "./Gate.ts"
@@ -743,6 +744,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 	}
 	/** How many messages name the agent calling and wait for it. A person has an inbox, not these. */
 	/** What a bot keeps for its person, or null where it keeps none: not its person's, not its own. */
+	const spendOf = (bot: string, at: number) =>
+		spendWords(board.costs.ofBot(bot, monthOf(at).from), board.botBudgets.standing(bot, at))
 	const keptFor = (call: DoorCall) => {
 		const owner = board.bots.get(call.actor.by)?.owner
 		if (
@@ -987,6 +990,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 								})),
 							// what it was told to do, whole: InstructionsSet writes the new words over these
 							instructions: board.hosted.get(call.actor.by)?.instructions ?? "",
+							// what it costs, to its person alone: the limit is theirs to set
+							...(kept === null ? {} : { spend: spendOf(call.actor.by, call.actor.at) }),
 							// where its person's clock is, once kira knows: the zone to set tasks in
 							timezone: board.hosted.zoneOf(person),
 						}),

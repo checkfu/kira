@@ -20,6 +20,7 @@ import {
 	AutomationVersionPage,
 	AutomationsPage,
 	BotActivity,
+	BotsFiles,
 	BotChatPage,
 	BotGroupPage,
 	BotHome,
@@ -318,6 +319,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	BotsConnectors: "bots",
 	BotsSkills: "bots",
 	BotsSharedNotes: "bots",
+	BotsActivity: "bots",
+	BotsLibrary: "bots",
 	BotsImport: "bots",
 	BotsYours: "bots",
 	HostedBot: "bots",
@@ -687,6 +690,17 @@ export const app = createApp({
 					fallback: arriving(h, LoadingShape.List()),
 					key: "bots-skills",
 				})
+			case "BotsLibrary":
+				return BotsFiles(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "bots-library",
+				})
+			case "BotsActivity":
+				return BotActivity(h, {
+					fallback: arriving(h, LoadingShape.List()),
+					key: "bots-activity",
+					props: { id: null },
+				})
 			case "BotsSharedNotes":
 				return SharedNotes(h, {
 					fallback: arriving(h, LoadingShape.List()),
@@ -816,9 +830,13 @@ export const app = createApp({
 								page:
 									route._tag === "Bots" || route._tag === "BotsYours"
 										? "new"
-										: route._tag === "BotsConnectors"
-											? "connectors"
-											: null,
+										: route._tag === "BotsActivity"
+											? "activity"
+											: route._tag === "BotsLibrary"
+												? "files"
+												: route._tag === "BotsConnectors"
+													? "connectors"
+													: null,
 							},
 						}),
 					]
