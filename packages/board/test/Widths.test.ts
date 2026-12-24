@@ -1,3 +1,4 @@
+import { Predicate } from "effect"
 import { assert, describe, it } from "vitest"
 import { applyAll, checkStyle, empty } from "../src/Canvas.ts"
 import type { Canvas, Op } from "../src/Canvas.ts"
@@ -104,7 +105,7 @@ describe("a look from a width up", () => {
 		const read = fromHtml(html)
 		assert(typeof read !== "string")
 		assert.include(
-			JSON.stringify(read, (_, each: unknown) => (each instanceof Map ? [...each] : each)),
+			JSON.stringify(read, (_, each: unknown) => (Predicate.isMap(each) ? [...each] : each)),
 			"wide-tablet+hover:background-color",
 		)
 		assert.include(layerOutline(PRICES, layerOf(PRICES, "prices"), {}), "changes from tablet wide")
