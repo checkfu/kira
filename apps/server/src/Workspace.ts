@@ -721,10 +721,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					head: (key: string) => kept.head(key).pipe(Effect.provideContext(runtime)),
 					get: (key: string) => kept.get(key).pipe(Effect.provideContext(runtime)),
 					put: ((key, bytes, how) =>
-						kept.put(key, bytes, how).pipe(Effect.provideContext(runtime))) satisfies CopyBucket<
-						Cloudflare.R2.R2Error,
-						never
-					>["put"],
+						kept
+							.put(key, bytes, how)
+							.pipe(
+								Effect.provideContext(runtime),
+							)) satisfies CopyBucket<Cloudflare.R2.R2Error>["put"],
 				})
 				const fileCopies = makeFileCopies(board, bucketOf(bucket), bucketOf(second), {
 					going: Effect.promise(async () => (await storage.get(RESTORING)) === true),

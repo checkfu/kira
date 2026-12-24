@@ -34,7 +34,7 @@ const bucketOf = () => {
 	const there = { up: true, puts: 0 }
 	const whenUp = <A>(work: () => A) =>
 		Effect.suspend(() => (there.up ? Effect.sync(work) : Effect.fail("the bucket did not answer")))
-	const bucket: CopyBucket<string, never> = {
+	const bucket: CopyBucket<string> = {
 		head: (key) =>
 			whenUp(() => {
 				const text = held.get(key)

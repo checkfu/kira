@@ -2,8 +2,7 @@ import type { Wanted } from "@kira/board/BlobCopies"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import type * as Stream from "effect/Stream"
-import { NothingDone } from "./Scheduler.ts"
-import type { Clock } from "./Scheduler.ts"
+import type { Clock, NothingDone } from "./Scheduler.ts"
 
 /**
  * Keeps every file's bytes in two buckets, so losing one loses no file. Whichever has them gives them
@@ -21,11 +20,11 @@ interface Held {
 	readonly size: number
 	readonly checksums: { readonly sha256?: ArrayBuffer }
 }
-export interface CopyBucket<E, R> {
-	readonly head: (key: string) => Effect.Effect<Held | null, E, R>
+export interface CopyBucket<E> {
+	readonly head: (key: string) => Effect.Effect<Held | null, E>
 	readonly get: (
 		key: string,
-	) => Effect.Effect<{ readonly body: Stream.Stream<Uint8Array, E> } | null, E, R>
+	) => Effect.Effect<{ readonly body: Stream.Stream<Uint8Array, E> } | null, E>
 	readonly put: (
 		key: string,
 		bytes: Stream.Stream<Uint8Array, E>,
@@ -34,7 +33,7 @@ export interface CopyBucket<E, R> {
 			readonly sha256: string
 			readonly httpMetadata: { readonly contentType: string }
 		},
-	) => Effect.Effect<unknown, E, R>
+	) => Effect.Effect<unknown, E>
 }
 
 const hex = (bytes: ArrayBuffer) =>
@@ -46,17 +45,17 @@ const holds = (held: Held | null, { size, digest }: Wanted) =>
 	held.size === size &&
 	(held.checksums.sha256 === undefined || hex(held.checksums.sha256) === digest)
 
-export const makeFileCopies = <E, R>(
+export const makeFileCopies = <E>(
 	board: Pick<Board, "copies">,
-	files: CopyBucket<E, R>,
-	copies: CopyBucket<E, R>,
+	files: CopyBucket<E>,
+	copies: CopyBucket<E>,
 	/** a restore whose files are still being looked at, and where what came of it is left */
 	restore: {
 		readonly going: Effect.Effect<boolean>
 		readonly over: (report: string) => Effect.Effect<void, NothingDone>
 	},
 ) => {
-	const give = (from: CopyBucket<E, R>, to: CopyBucket<E, R>, file: Wanted) =>
+	const give = (from: CopyBucket<E>, to: CopyBucket<E>, file: Wanted) =>
 		Effect.gen(function* () {
 			const found = yield* from.get(file.blob)
 			if (found === null) {
