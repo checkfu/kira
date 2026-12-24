@@ -24,7 +24,12 @@ describe("a file picked in the page", () => {
 			})
 			// the browser reads the file in its own time, which settling once does not wait for
 			yield* Effect.andThen(
-				Effect.promise(() => new Promise((done) => setTimeout(done, 5))),
+				Effect.promise(
+					() =>
+						new Promise<void>((done) => {
+							setTimeout(done, 5)
+						}),
+				),
 				TestHost.settle,
 			).pipe(Effect.repeat({ until: () => (board.docs.get("d1")?.cover ?? null) !== null }))
 			const cover = board.docs.get("d1")?.cover ?? ""
