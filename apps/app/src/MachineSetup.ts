@@ -108,6 +108,7 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		color: color.muted,
 	},
+	refused: { flexBasis: "100%" },
 	form: { display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: space.sm, minWidth: 0 },
 })
 
@@ -416,6 +417,9 @@ export const MachineSetup = Html.component({
 					.on("click", SetupMessage.Canceled())
 					.children("Cancel"),
 			)
+		const refusal = came._tag === "Refused" && InlineNotice(h, { tone: "danger", text: came.why })
+		// said in the form that was refused, not under what follows it
+		const refusedHere = refusal && h.div.key("refused").attrs(sx(styles.refused)).children(refusal)
 		const folderForm = (
 			editing: { readonly project: string; readonly path: string },
 			fixed: boolean,
@@ -479,6 +483,7 @@ export const MachineSetup = Html.component({
 								.on("input", ({ value }) => SetupMessage.TypedPath({ path: value })),
 						),
 					ends,
+					refusedHere,
 				)
 		const folderRow = ({ project, path, fault }: ArrangedFolder) => {
 			const title = projects.find(({ id }) => id === project.id)?.title ?? project.title
@@ -626,9 +631,10 @@ export const MachineSetup = Html.component({
 									agentField("name", "Name", "omp"),
 									agentField("command", "Command", "omp acp"),
 									ends,
+									refusedHere,
 								),
 				),
-			came._tag === "Refused" && InlineNotice(h, { tone: "danger", text: came.why }),
+			editing._tag === "Nothing" && refusal,
 			came._tag === "Saved" &&
 				h.div
 					.key("saved")
