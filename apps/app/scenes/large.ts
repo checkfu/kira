@@ -133,7 +133,7 @@ const screen = (at: number, teams: number): ReadonlyArray<Change> => {
 				...padded(24),
 				width: "408px",
 				left: `${(at % COLUMNS) * 480}px`,
-				top: `${Math.floor(at / COLUMNS) * (700 + teams * 280)}px`,
+				top: `${Math.floor(at / COLUMNS) * (760 + teams * 300)}px`,
 				"background-color": "#ffffff",
 			},
 		),
