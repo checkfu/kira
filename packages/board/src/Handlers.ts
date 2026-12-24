@@ -232,7 +232,7 @@ export const handlers = (
 	const hosting = hosted ? Effect.void : Effect.fail(refusal("NotAllowedHere", NO_HOST))
 	// a person's yes runs the held command through the door it came in by
 	const door = makeDoor(board, hosted)
-	/** What a doc's home names, for a page to link to: an issue by number, a doc by id. */
+	/** What a doc's home names, for a page to link to: an issue by number, a row or a doc by id. */
 	const underOf = (home: string | null) => {
 		if (home === null) {
 			return null
@@ -248,6 +248,12 @@ export const handlers = (
 						title: issue.title,
 						project: issue.project,
 					}
+		}
+		if (home.startsWith("row:")) {
+			const [row] = board.tables.cardsOf([id])
+			return row === undefined
+				? null
+				: { type: "row" as const, id, title: row.name || "Untitled row" }
 		}
 		const doc = board.docs.get(id)
 		return doc === undefined ? null : { type: "doc" as const, id: doc.id, title: doc.title }
@@ -773,6 +779,7 @@ export const handlers = (
 			acting((actor) => ({
 				doc: found(board.docs.get(id)),
 				under: underOf(found(board.docs.get(id)).home),
+				row: board.docs.rowOver(id),
 				history: board.activityPage("doc", id, null).history,
 				made: board.madeLine("doc", id),
 				outside: [

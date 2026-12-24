@@ -53,6 +53,13 @@ export type Offered = typeof Offered.Type
 /** How many of each kind of record an import brought in. */
 const ImportCounts = Schema.Record(Schema.String, Schema.Int)
 
+/** The most things an import names among those it left behind; past them it only counts. */
+export const LEFT_NAMED = 200
+
+/** Something an import left behind, and why. */
+export const LeftBehind = Schema.Struct({ what: Schema.String, why: Schema.String })
+export type LeftBehind = typeof LeftBehind.Type
+
 /** Each outside person's member address, or null to keep them a contact. */
 export const PeopleMatches = Schema.Record(Schema.String, Schema.NullOr(Schema.String))
 
@@ -81,6 +88,9 @@ export const Import = Schema.Struct({
 	target: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	startedAt: Schema.Int,
 	endedAt: Schema.NullOr(Schema.Int),
+	/** What it left behind, the first so many, and how many in all. */
+	left: Schema.Array(LeftBehind).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	leftInAll: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 })
 export type Import = typeof Import.Type
 
@@ -98,9 +108,11 @@ const Row = Schema.Struct({
 	people: Schema.fromJsonString(PeopleMatches),
 	ticked: Schema.fromJsonString(Schema.Array(Schema.String)),
 	counts: Schema.fromJsonString(ImportCounts),
+	left: Schema.fromJsonString(Schema.Array(LeftBehind)),
+	leftInAll: Schema.Int,
 })
 const COLUMNS =
-	"id, source, by, state, done, total, counts, why, target, started_at AS startedAt, ended_at AS endedAt"
+	"id, source, by, state, done, total, counts, why, target, started_at AS startedAt, ended_at AS endedAt, left_behind AS left, left_in_all AS leftInAll"
 const REVIEW = "offered, people, ticked"
 const OPEN = "state IN ('uploaded', 'running')"
 const LIST_REVIEW = `
@@ -175,6 +187,14 @@ export const makeImports = (sql: Sql) => {
 				}
 				return { _tag: "Applied", value: write() } as const
 			}),
+		/** Who started the open import that reads this upload. */
+		holderOf: (file: string): string | undefined =>
+			rows(
+				sql,
+				Schema.Struct({ by: Schema.String }),
+				"SELECT by FROM imports WHERE file = ? AND state IN ('uploaded', 'running')",
+				file,
+			)[0]?.by,
 		/** Where the bytes of an upload an open import holds are kept; none once it ends. */
 		// The import job's alone: the key never leaves the server.
 		heldBlob: (file: string): string | undefined =>
@@ -295,6 +315,25 @@ export const makeImports = (sql: Sql) => {
 				JSON.stringify(ticked),
 			)
 			return existing(id)
+		},
+
+		/** What the job left behind on its way, each once: a step cut off and run again names it again. */
+		// The import job's alone: no RPC or door command may ever reach this, so it takes no actor.
+		leave: (id: string, left: ReadonlyArray<LeftBehind>): void => {
+			const now = existing(id)
+			const lineOf = ({ what, why }: LeftBehind) => JSON.stringify([what, why])
+			const named = new Set(now.left.map(lineOf))
+			const fresh = Array.from(new Map(left.map((each) => [lineOf(each), each]))).flatMap(
+				([line, each]) => (named.has(line) ? [] : [each]),
+			)
+			if (fresh.length > 0) {
+				sql.run(
+					"UPDATE imports SET left_behind = ?, left_in_all = left_in_all + ? WHERE id = ?",
+					JSON.stringify([...now.left, ...fresh].slice(0, LEFT_NAMED)),
+					fresh.length,
+					id,
+				)
+			}
 		},
 
 		/** The job's progress: it only grows. */

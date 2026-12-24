@@ -66,6 +66,7 @@ import type { JobStore } from "./ImportJob.ts"
 import { IMPORT_START_PATH } from "./ImportRoutes.ts"
 import { makeImportScheduling } from "./ImportScheduling.ts"
 import { uploadBytes } from "./UploadBytes.ts"
+import { UploadUnread } from "./WorkspaceExport.ts"
 import { Machine } from "./Machine.ts"
 import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
@@ -624,6 +625,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					trackerUrl,
 					tell,
 					uploadBytes(bucket, runtime),
+					(blob, bytes, contentType) =>
+						bucket.put(blob, bytes, { httpMetadata: { contentType } }).pipe(
+							Effect.asVoid,
+							Effect.mapError(() => new UploadUnread({})),
+							Effect.provideContext(runtime),
+						),
 					gitHubApp.readToken("issues"),
 				)
 				// the clocks ride on one scheduled callback, as an import's steps do, so the library

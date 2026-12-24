@@ -27,6 +27,8 @@ import {
 import type { JobStore, Next, SourcePage, TrackerSource } from "../src/ImportJob.ts"
 import { makeImportRoutes } from "../src/ImportRoutes.ts"
 import { makeRowsImport } from "../src/RowsImport.ts"
+import { carrying } from "../src/CarriedFiles.ts"
+import type { Carrying } from "../src/CarriedFiles.ts"
 import { chatSource } from "../src/ChatExport.ts"
 import { githubApi } from "../src/GitHubApi.ts"
 import { UploadUnread, workspaceSource } from "../src/WorkspaceExport.ts"
@@ -679,6 +681,24 @@ const openIn = (uploads: ReadonlyMap<string, Uint8Array>, blob: string) => {
 	return bytes === undefined ? null : inHand(bytes)
 }
 
+/** What brings an export's files in, their bytes kept in `uploads` as the bucket keeps them. */
+const carryingIn = (
+	board: () => Board,
+	source: string,
+	uploads: Map<string, Uint8Array>,
+): Carrying => {
+	const here = () =>
+		carrying(board(), source, (blob, bytes) =>
+			Effect.sync(() => {
+				uploads.set(blob, bytes)
+			}),
+		)
+	return {
+		carry: (key, file) => here().carry(key, file),
+		isHere: (type, id) => here().isHere(type, id),
+	}
+}
+
 /** A start of a docs export import from upload `key`. */
 const exportBody = (id: string, key: string) => JSON.stringify({ id, source: "workspace", key })
 
@@ -692,6 +712,7 @@ describe("an import of a docs export", () => {
 					workspace: workspaceSource({
 						blobOf: (file) => board.imports.heldBlob(file),
 						open: (blob) => Effect.succeed(openIn(uploads, blob)),
+						...carryingIn(() => board, "workspace", uploads),
 					}),
 				})
 				const zip = yield* Effect.promise(() =>
@@ -732,7 +753,10 @@ describe("an import of a docs export", () => {
 				const home = board.docs.get(`workspace:${"a".repeat(32)}`)
 				const child = board.docs.get(`workspace:${"b".repeat(32)}`)
 				assert.deepStrictEqual([home?.title, home?.text], ["Home", "Top"])
-				// the picture stays behind, its link left as text
+				// a picture the export doesn't hold stays behind, its link left as text, and is said to
+				assert.deepStrictEqual(done?.left, [
+					{ what: "pic.png", why: "A page links to it, and the export doesn't hold it." },
+				])
 				assert.deepStrictEqual(
 					[child?.home, child?.text],
 					[`doc:workspace:${"a".repeat(32)}`, "![a picture](Child/pic.png)"],
@@ -770,6 +794,7 @@ describe("an import of a docs export", () => {
 				workspace: workspaceSource({
 					blobOf: (file) => board.imports.heldBlob(file),
 					open: () => Effect.succeed(inHand(new TextEncoder().encode("not a zip at all, this"))),
+					...carryingIn(() => board, "workspace", new Map()),
 				}),
 			})
 			board.files.begin(
@@ -782,6 +807,214 @@ describe("an import of a docs export", () => {
 			const ended = board.imports.get("i1")
 			assert.deepStrictEqual([ended?.state, ended?.why], ["failed", "That file isn't a zip."])
 		}),
+	)
+})
+
+const PICTURE = new Uint8Array([137, 80, 78, 71, 1, 2, 3])
+const HEX = (letter: string) => letter.repeat(32)
+const words = (path: string, text: string) => ({ path, bytes: new TextEncoder().encode(text) })
+
+/** A docs export of these files, uploaded and imported as often as asked. */
+const exported = (files: Parameters<typeof zipOf>[0]) =>
+	Effect.gen(function* () {
+		const uploads = new Map<string, Uint8Array>()
+		const made = setUp({
+			workspace: workspaceSource({
+				blobOf: (file) => board.imports.heldBlob(file),
+				open: (blob) => Effect.succeed(openIn(uploads, blob)),
+				...carryingIn(() => board, "workspace", uploads),
+			}),
+		})
+		const { board, start, run } = made
+		const zip = yield* Effect.promise(() => zipOf(files))
+		/** Imports it as `id`, step by step. */
+		const bring = (id: string) =>
+			Effect.gen(function* () {
+				board.files.begin(
+					{
+						id: `f-${id}`,
+						name: "export.zip",
+						kind: "application/zip",
+						size: zip.length,
+						digest: "0".repeat(64),
+					},
+					`blob-${id}`,
+					person(ADA, 0),
+				)
+				uploads.set(`blob-${id}`, zip)
+				assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, exportBody(id, `f-${id}`)), 200)
+				const steps = yield* run(id)
+				return { steps: steps.length, import: board.imports.get(id) }
+			})
+		return { ...made, uploads, bring }
+	})
+
+const TASKS = [
+	words(
+		`Home ${HEX("a")}.md`,
+		`# Home\n\n[One](Home%20${HEX("a")}/Tasks%20${HEX("c")}/One%20${HEX("d")}.md) and [Two](Home%20${HEX("a")}/Tasks%20${HEX("c")}/Two%20${HEX("e")}.md), all in [Tasks](Home%20${HEX("a")}/Tasks%20${HEX("c")}.csv)`,
+	),
+	words(
+		`Home ${HEX("a")}/Tasks ${HEX("c")}_all.csv`,
+		'Name,Done,Cost,Due,Stage,Owner,Code\nOne,Yes,"1,200","March 3, 2024",Later,Ada,007\nTwo,No,3.5,,Later,Ben,008\nTwo,Yes,4,"April 1, 2024",Now,Cy,009\nFour,No,,,Now,Di,010\n',
+	),
+	words(
+		`Home ${HEX("a")}/Tasks ${HEX("c")}/One ${HEX("d")}.md`,
+		`# One\n\nDone: Yes\nCost: 1,200\n\nIts own words ![shot](One%20${HEX("d")}/shot%20(1).png)`,
+	),
+	// says nothing its row doesn't
+	words(`Home ${HEX("a")}/Tasks ${HEX("c")}/Two ${HEX("e")}.md`, "# Two\n\nDone: No\nCost: 3.5"),
+	words(
+		`Home ${HEX("a")}/Tasks ${HEX("c")}/Two ${HEX("f")}.md`,
+		"# Two\n\nDone: Yes\nCost: 4\n\nThe second",
+	),
+	{ path: `Home ${HEX("a")}/Tasks ${HEX("c")}/One ${HEX("d")}/shot (1).png`, bytes: PICTURE },
+	// in a page's folder, with no page showing it
+	{ path: `Home ${HEX("a")}/plan.pdf`, bytes: new Uint8Array([37, 80, 68, 70, 45]) },
+	{ path: "loose.bin", bytes: new Uint8Array([1]) },
+]
+
+describe("an export's tables and files", () => {
+	it.effect("brings a .csv in as a table, and each row's page on its row", () =>
+		Effect.gen(function* () {
+			const { board, bring, uploads } = yield* exported(TASKS)
+			const { import: done } = yield* bring("i1")
+			assert.deepStrictEqual(
+				[done?.state, done?.counts, done?.left],
+				[
+					"done",
+					{ documents: 3, tables: 1, rows: 4, files: 2 },
+					[
+						{
+							what: "loose.bin",
+							why: "It is in no page's folder: it came in only where a page shows it.",
+						},
+					],
+				],
+			)
+			const table = board.tables.get(`workspace:${HEX("c")}`)
+			assert.deepStrictEqual(
+				[table?.title, table?.home, table?.fields.map(({ name, kind }) => [name, kind])],
+				[
+					"Tasks",
+					`doc:workspace:${HEX("a")}`,
+					[
+						["Name", "text"],
+						["Done", "checkbox"],
+						["Cost", "number"],
+						["Due", "date"],
+						["Stage", "choice"],
+						// a name says nobody for certain, and a code is no number
+						["Owner", "text"],
+						["Code", "text"],
+					],
+				],
+			)
+			const rowsHere = board.tables.rows(`workspace:${HEX("c")}`, { take: 10 }).rows
+			const saidOf = (row: (typeof rowsHere)[number]) =>
+				(table?.fields ?? []).map((field) => row.cells[field.id] ?? null)
+			assert.sameDeepMembers(rowsHere.map(saidOf), [
+				["One", "Yes", 1200, "2024-03-03", "Later", "Ada", "007"],
+				["Two", null, 3.5, null, "Later", "Ben", "008"],
+				["Two", "Yes", 4, "2024-04-01", "Now", "Cy", "009"],
+				["Four", null, null, null, "Now", "Di", "010"],
+			])
+			const rowSaying = (code: string) =>
+				rowsHere.find((row) => saidOf(row).at(-1) === code)?.id ?? "none"
+			// each page on the row whose cells it repeats, and only what the row doesn't say
+			const one = board.docs.get(`workspace:${HEX("d")}`)
+			const [shot] = board.files.of("doc", one?.id ?? "")
+			assert.deepStrictEqual(
+				[one?.home, one?.text],
+				[`row:${rowSaying("007")}`, `Its own words ![shot](/api/files/${shot?.id})`],
+			)
+			assert.deepStrictEqual([shot?.name, shot?.kind], ["shot (1).png", "image/png"])
+			const { blob } = board.files.bytesOf(shot?.id ?? "", person(BEN, 200))
+			assert.deepStrictEqual(uploads.get(blob), PICTURE)
+			const second = board.docs.get(`workspace:${HEX("f")}`)
+			assert.deepStrictEqual(
+				[second?.home, second?.text],
+				[`row:${rowSaying("009")}`, "The second"],
+			)
+			// a page's links lead to what each became, and its folder's file is under its words
+			const [plan] = board.files.of("doc", `workspace:${HEX("a")}`)
+			assert.strictEqual(
+				board.docs.get(`workspace:${HEX("a")}`)?.text,
+				`[One](/doc/workspace:${HEX("d")}) and [Two](/row/${rowSaying("008")}), all in [Tasks](/table/workspace:${HEX("c")})\n\n[plan.pdf](/api/files/${plan?.id})`,
+			)
+			// a row's page is read with its row, and is in no list of docs
+			assert.deepStrictEqual(
+				board.docs.list({}).map((doc) => doc.id),
+				[`workspace:${HEX("a")}`],
+			)
+			assert.deepStrictEqual(
+				board.docs.list({ row: rowSaying("007") }).map((doc) => doc.id),
+				[`workspace:${HEX("d")}`],
+			)
+		}),
+	)
+
+	it.effect("makes nothing twice, and stands whole again after an undo", () =>
+		Effect.gen(function* () {
+			const { sql, board, bring } = yield* exported(TASKS)
+			yield* bring("i1")
+			const all = () =>
+				["docs", "data_tables", "data_rows", "files WHERE home IS NOT NULL"].map((from) =>
+					sql.all(`SELECT id FROM ${from}`),
+				)
+			const live = () =>
+				["docs", "data_tables", "data_rows", "files"].map(
+					(from) => sql.all(`SELECT id FROM ${from} WHERE archived = 0`).length,
+				)
+			const once = all()
+			const again = yield* bring("i2")
+			assert.deepStrictEqual(
+				[again.import?.state, again.import?.counts],
+				["done", { documents: 0, tables: 0, rows: 0 }],
+			)
+			assert.deepStrictEqual(all(), once)
+			const undo = { import: "i1" }
+			board.undoGroups.run(
+				board.undoGroups.plan(undo, person(ADA, 300)),
+				person(ADA, 300),
+				"k-undo",
+			)
+			assert.deepStrictEqual(live().slice(0, 3), [0, 0, 0])
+			const back = yield* bring("i3")
+			assert.deepStrictEqual(
+				[back.import?.state, back.import?.counts],
+				["done", { documents: 3, tables: 1, rows: 4, files: 2 }],
+			)
+			assert.deepStrictEqual(all(), once)
+			assert.deepStrictEqual(live().slice(0, 3), [3, 1, 4])
+		}),
+	)
+
+	it.effect(
+		"takes a long table and heavy files over several steps, and names what is too big",
+		() =>
+			Effect.gen(function* () {
+				const MB = 1024 * 1024
+				const count = 1200
+				const { board, bring } = yield* exported([
+					words(
+						`Long ${HEX("1")}.csv`,
+						["Name", ...Array.from({ length: count }, (_, at) => `Row ${at}`)].join("\n"),
+					),
+					words(`Album ${HEX("2")}.md`, "# Album"),
+					...Array.from({ length: 4 }, (_, at) => ({
+						path: `Album ${HEX("2")}/${at}.png`,
+						bytes: new Uint8Array(3 * MB).fill(at + 1),
+					})),
+					{ path: `Album ${HEX("2")}/huge.png`, bytes: new Uint8Array(21 * MB) },
+				])
+				const { steps, import: done } = yield* bring("i1")
+				assert.deepStrictEqual(done?.counts, { documents: 1, tables: 1, rows: count, files: 4 })
+				assert.deepStrictEqual(done?.left, [{ what: "huge.png", why: "It is over 20 MB." }])
+				assert.isAbove(steps, 4)
+				assert.strictEqual(board.tables.get(`workspace:${HEX("1")}`)?.rows, count)
+				assert.strictEqual(board.files.of("doc", `workspace:${HEX("2")}`).length, 4)
+			}),
 	)
 })
 
@@ -803,6 +1036,7 @@ describe("an import of a chat export", () => {
 					chat: chatSource({
 						blobOf: (file) => board.imports.heldBlob(file),
 						open: (blob) => Effect.succeed(openIn(uploads, blob)),
+						...carryingIn(() => board, "chat", uploads),
 						isMember: (email) => board.people.get(email)?.state === "active",
 					}),
 				})
@@ -908,6 +1142,7 @@ describe("an import of a chat export", () => {
 					chat: chatSource({
 						blobOf: (file) => board.imports.heldBlob(file),
 						open: (blob) => Effect.succeed(openIn(uploads, blob)),
+						...carryingIn(() => board, "chat", uploads),
 						isMember: (email) => board.people.get(email)?.state === "active",
 					}),
 				})

@@ -667,6 +667,8 @@ export const DocBody = Html.component({
 		issue: Schema.NullOr(Schema.Struct({ label: Schema.String, href: Schema.String })),
 		/** what it sits under, as the board names it; null at the top */
 		home: Schema.NullOr(Schema.String),
+		/** the row of a table it is on, itself or with the docs above it */
+		row: Schema.optional(Schema.NullOr(Schema.String)),
 		/** this site's address: a line that is a link to one of its issues or docs draws as a card */
 		site: Schema.String,
 		/**
@@ -2360,6 +2362,7 @@ export const DocBody = Html.component({
 				props: {
 					homeType: "doc",
 					home: props.id,
+					row: props.row,
 					readOnly: props.archived,
 					shown: model.blocks.flatMap((block) => {
 						const only = soleLink(block)

@@ -12,6 +12,7 @@ import { Import as ImportSection } from "../src/settings/Import.ts"
 import { ImportsOf, StartExportImport, StartImport } from "../src/Kira.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { LEFT_NAMED } from "@kira/board/Imports"
 import { person } from "@kira/board/Values"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -121,7 +122,7 @@ describe("starting an import from GitHub", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, starts)), Effect.runPromise)
 	})
 
-	it("sends a docs export as the person picks it, saying pictures stay behind", async () => {
+	it("sends a docs export as the person picks it, saying what becomes of its tables and pictures", async () => {
 		const { layer } = world()
 		const sent: Array<string> = []
 		const exports = StartExportImport.toLayer(
@@ -135,7 +136,7 @@ describe("starting an import from GitHub", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheImport, {})
 			yield* page.click(HtmlLocator.role("radio", { name: "Docs (.zip)" }))
-			yield* page.expect(Locator.text("Pictures and other files in it stay behind")).toExist()
+			yield* page.expect(Locator.text("each table of rows as a table")).toExist()
 			// no key to paste for this one
 			yield* page.expect(HtmlLocator.label("API key")).toBeAbsent()
 			yield* page.change(HtmlLocator.label("Docs export"), {
@@ -223,6 +224,28 @@ describe("a past import", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheImport, {})
 			yield* page.expect(HtmlLocator.role("link", { name: "What it brought in" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("names what stayed behind and why, and counts what it doesn't name", async () => {
+		const { layer } = world((board) => {
+			board.imports.start("import1", "workspace", person(BEA, 5))
+			board.imports.confirm("import1", {}, [], person(BEA, 6))
+			board.imports.leave(
+				"import1",
+				Array.from({ length: LEFT_NAMED + 3 }, (_, at) => ({
+					what: `film ${at}.mov`,
+					why: "It is over 20 MB.",
+				})),
+			)
+			board.imports.finish("import1", { counts: { tables: 1, files: 2 } }, 7)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.expect(Locator.text("Brought in 1 table, 2 files")).toExist()
+			yield* page.expect(Locator.text(`Left behind: ${LEFT_NAMED + 3}`)).toExist()
+			yield* page.expect(Locator.text("film 0.mov: It is over 20 MB.")).toExist()
+			yield* page.expect(Locator.text("and 3 more")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

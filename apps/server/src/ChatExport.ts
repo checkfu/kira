@@ -1,12 +1,16 @@
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import type { LeftBehind } from "@kira/board/Imports"
+import { FILES_A_HOME } from "@kira/board/Files"
 import type { Paged, TrackerChannel } from "@kira/board/TrackerImport"
 import * as Effect from "effect/Effect"
 import { SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
-import { MOST_STEP, uploadedFiles, uploadError } from "./WorkspaceExport.ts"
-import type { HeldUpload, UploadUnread } from "./WorkspaceExport.ts"
-import type { ZipError, ZipFile } from "./Zip.ts"
+import { unfit } from "./CarriedFiles.ts"
+import type { CarriedFile } from "./CarriedFiles.ts"
+import { hashOf, MOST_STEP, uploadedFiles, uploadError } from "./WorkspaceExport.ts"
+import type { CarryingUpload, UploadUnread } from "./WorkspaceExport.ts"
+import type { Wanted, ZipError, ZipFile } from "./Zip.ts"
 
 // A chat workspace's export, read: its people, its conversations (public channels, private
 // ones, direct and group messages), and each conversation's messages, a day to a file. Joins,
@@ -48,7 +52,11 @@ const Message = Schema.Struct({
 	ts: Schema.String,
 	thread_ts: Schema.optional(Schema.String),
 	reactions: Schema.optional(Schema.Array(Reaction)),
-	files: Schema.optional(Schema.Array(Schema.Struct({ name: Schema.optional(Schema.String) }))),
+	files: Schema.optional(
+		Schema.Array(
+			Schema.Struct({ id: Schema.optional(Schema.String), name: Schema.optional(Schema.String) }),
+		),
+	),
 })
 const readUsers = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(User)))
 const readConversations = Schema.decodeUnknownOption(
@@ -148,6 +156,7 @@ export interface ChatMessage {
 		readonly emoji: string
 		readonly personIds: ReadonlyArray<string>
 	}>
+	readonly files?: ReadonlyArray<{ readonly id: string; readonly name: string }>
 }
 
 /** A message's time there as milliseconds. */
@@ -196,7 +205,7 @@ const markdownOf = (
 		.replaceAll("&amp;", "&")
 
 /** A file that comes in: the lists at the export's top, and each conversation's days. */
-const comesIn = (path: string) => path.endsWith(".json")
+const comesIn: Wanted = (path) => (/\.json$/iu.test(path) ? true : "carried")
 
 /** Who and what an export is about, and where each conversation's messages are. */
 interface Roster<E> {
@@ -204,6 +213,8 @@ interface Roster<E> {
 	readonly conversations: ReadonlyArray<ChatConversation>
 	/** the days of every conversation, one conversation after another, each in order */
 	readonly days: ReadonlyArray<{ readonly conversation: string; readonly file: ZipFile<E> }>
+	/** the files on messages that the export holds, by the id a message calls each */
+	readonly held: ReadonlyMap<string, ZipFile<E>>
 }
 
 /** The export's lists read, from the folder its people's list is in; none without that list. */
@@ -229,7 +240,10 @@ const rosterOf = <E>(files: ReadonlyArray<ZipFile<E>>) =>
 		}))
 		const names = new Map(people.map((person) => [person.id, person.name]))
 		const nameOf = (id: string) => names.get(id) ?? "someone"
-		const folders = Map.groupBy(files, (file) => file.path.slice(0, file.path.lastIndexOf("/") + 1))
+		const folders = Map.groupBy(
+			files.filter((file) => comesIn(file.path) === true),
+			(file) => file.path.slice(0, file.path.lastIndexOf("/") + 1),
+		)
 		const conversations: Array<ChatConversation> = []
 		const days: Array<Roster<E>["days"][number]> = []
 		const add = (found: typeof Conversation.Type, kind: "public" | "private" | "direct") => {
@@ -273,26 +287,71 @@ const rosterOf = <E>(files: ReadonlyArray<ZipFile<E>>) =>
 				add(each, kind)
 			}
 		}
-		return { people, conversations, days } satisfies Roster<E>
+		return { people, conversations, days, held: filesById(files) } satisfies Roster<E>
 	})
 
+/** A message, with the files on it that the export holds, and those it only names. */
+interface SaidWith<E> {
+	readonly message: ChatMessage
+	readonly files: ReadonlyArray<CarriedFile<E>>
+	readonly left: ReadonlyArray<LeftBehind>
+}
+
+/**
+ * The files an export holds the bytes of, by the id its messages call each: some tools keep them
+ * in a folder of that name, or begin the file's own name with it.
+ */
+const filesById = <E>(files: ReadonlyArray<ZipFile<E>>): ReadonlyMap<string, ZipFile<E>> =>
+	new Map(
+		files.flatMap((file) =>
+			comesIn(file.path) === "carried"
+				? file.path.split(/[\\/]/u).flatMap((part) => {
+						const id = /^([A-Z0-9]{8,})(?=$|[-_.])/u.exec(part)?.[1]
+						return id === undefined ? [] : [[id, file] as const]
+					})
+				: [],
+		),
+	)
+
 /** The messages of one day of a conversation, in the order they were said: a thread's first before its replies. */
-const messagesOf = (
+const messagesOf = <E>(
 	day: string,
 	conversation: string,
 	people: ReadonlyMap<string, string>,
 	channels: ReadonlyMap<string, string>,
-): ReadonlyArray<ChatMessage> =>
+	held: ReadonlyMap<string, ZipFile<E>>,
+): ReadonlyArray<SaidWith<E>> =>
 	Option.getOrElse(readDay(day), (): ReadonlyArray<unknown> => [])
-		.flatMap((each): ReadonlyArray<ChatMessage> => {
+		.flatMap((each): ReadonlyArray<SaidWith<E>> => {
 			const message = Option.getOrUndefined(readMessage(each))
 			if (message === undefined || LEFT_BEHIND.has(message.subtype ?? "")) {
 				return []
 			}
-			const files = (message.files ?? []).map((file) => `[${file.name ?? "a file"}]`)
-			const body = [markdownOf(message.text ?? "", people, channels), ...files]
+			const id = messageIdOf(conversation, message.ts)
+			const files: Array<CarriedFile<E>> = []
+			const left: Array<LeftBehind> = []
+			const named: Array<string> = []
+			for (const [at, given] of (message.files ?? []).entries()) {
+				const name = given.name?.trim().slice(-255) || "a file"
+				const file = given.id === undefined ? undefined : held.get(given.id)
+				const why =
+					file === undefined
+						? "The export holds only its name."
+						: at >= FILES_A_HOME.message
+							? `A message carries at most ${FILES_A_HOME.message} files.`
+							: unfit(name, file.size)
+				if (file === undefined || why !== undefined) {
+					left.push({ what: name, why: why ?? "" })
+					named.push(`[${name}]`)
+				} else {
+					files.push({ id: `in${hashOf(id)}${hashOf(`${at}`)}`, name, file })
+				}
+			}
+			const words = [markdownOf(message.text ?? "", people, channels), ...named]
 				.filter((part) => part.trim() !== "")
 				.join("\n\n")
+			// a message says something: one that was files alone says their names
+			const body = words === "" ? files.map(({ name }) => `[${name}]`).join(" ") : words
 			const thread = message.thread_ts
 			const authorName =
 				message.user === undefined
@@ -300,24 +359,31 @@ const messagesOf = (
 					: undefined
 			return [
 				{
-					id: messageIdOf(conversation, message.ts),
-					channelId: conversation,
-					parentId:
-						thread === undefined || thread === message.ts
-							? null
-							: messageIdOf(conversation, thread),
-					body,
-					authorId: message.user ?? null,
-					...(authorName === undefined ? {} : { authorName }),
-					createdAt: timeOf(message.ts),
-					reactions: (message.reactions ?? []).flatMap((reaction) => {
-						const emoji = emojiOf(reaction.name)
-						return emoji === undefined ? [] : [{ emoji, personIds: reaction.users ?? [] }]
-					}),
+					files,
+					left,
+					message: {
+						id,
+						channelId: conversation,
+						parentId:
+							thread === undefined || thread === message.ts
+								? null
+								: messageIdOf(conversation, thread),
+						body,
+						authorId: message.user ?? null,
+						...(authorName === undefined ? {} : { authorName }),
+						createdAt: timeOf(message.ts),
+						reactions: (message.reactions ?? []).flatMap((reaction) => {
+							const emoji = emojiOf(reaction.name)
+							return emoji === undefined ? [] : [{ emoji, personIds: reaction.users ?? [] }]
+						}),
+						...(files.length === 0
+							? {}
+							: { files: files.map((file) => ({ id: file.id, name: file.name })) }),
+					},
 				},
 			]
 		})
-		.toSorted((a, b) => a.createdAt - b.createdAt)
+		.toSorted((a, b) => a.message.createdAt - b.message.createdAt)
 
 /** How many records one step brings in. */
 const PAGE = 200
@@ -327,7 +393,7 @@ const MOST_DAYS = 100
 const FILE_ID = /^[A-Za-z0-9_-]{1,64}$/u
 
 /** What the source needs: the held upload, as for a docs export, and who is a member here. */
-interface ChatUpload extends HeldUpload {
+interface ChatUpload extends CarryingUpload {
 	readonly isMember: (email: string) => boolean
 }
 
@@ -352,7 +418,12 @@ const placeOf = (after: string | null): Place => {
 }
 
 /** The messages from a place on: a page of them, or fewer when the days read for it were many or large. */
-const messagesFrom = <E extends UploadUnread | ZipError>(roster: Roster<E>, after: string | null) =>
+const messagesFrom = <E extends UploadUnread | ZipError>(
+	roster: Roster<E>,
+	after: string | null,
+	held: ChatUpload,
+	key: string,
+) =>
 	Effect.gen(function* () {
 		const people = new Map(roster.people.map((person) => [person.id, person.name]))
 		const channels = new Map(roster.conversations.map((each) => [each.id, each.name]))
@@ -360,16 +431,49 @@ const messagesFrom = <E extends UploadUnread | ZipError>(roster: Roster<E>, afte
 		const from = placeOf(after)
 		let { day, said } = from
 		let read = 0
-		while (items.length < PAGE && day < roster.days.length && day - from.day < MOST_DAYS) {
+		const left: Array<LeftBehind> = []
+		// one message's files at a time, however large: the step ends once it has read enough
+		let full = false
+		while (!full && items.length < PAGE && day < roster.days.length && day - from.day < MOST_DAYS) {
 			const at = roster.days[day]
 			if (at === undefined || (read > 0 && read + at.file.size > MOST_STEP)) {
 				break
 			}
 			read += at.file.size
-			const all = messagesOf(text.decode(yield* at.file.bytes), at.conversation, people, channels)
-			const some = all.slice(said, said + PAGE - items.length)
-			items.push(...some)
-			said += some.length
+			const all = messagesOf(
+				text.decode(yield* at.file.bytes),
+				at.conversation,
+				people,
+				channels,
+				roster.held,
+			)
+			for (const each of all.slice(said, said + PAGE - items.length)) {
+				const weight = each.files.reduce((sum, { file }) => sum + file.size, 0)
+				if (items.length > 0 && weight > 0 && read + weight > MOST_STEP) {
+					full = true
+					break
+				}
+				// nothing of a conversation that stays out is sent, or named
+				const here =
+					held.isHere("message", each.message.id) || !held.isHere("channel", at.conversation)
+				const missing = new Set<string>()
+				for (const file of here ? [] : each.files) {
+					const behind = yield* held.carry(key, file)
+					if (behind !== null) {
+						left.push(behind)
+						missing.add(file.id)
+					}
+				}
+				read += weight
+				left.push(...(here ? [] : each.left))
+				items.push({
+					...each.message,
+					...(missing.size === 0
+						? {}
+						: { files: (each.message.files ?? []).filter(({ id }) => !missing.has(id)) }),
+				})
+				said += 1
+			}
 			if (said >= all.length) {
 				day += 1
 				said = 0
@@ -379,6 +483,7 @@ const messagesFrom = <E extends UploadUnread | ZipError>(roster: Roster<E>, afte
 		return {
 			items: items.slice(0, Math.max(0, MOST_MESSAGES - from.all)),
 			next: day < roster.days.length && all < MOST_MESSAGES ? `${day}:${said}:${all}` : null,
+			left,
 		} satisfies SourcePage
 	}).pipe(Effect.mapError(uploadError))
 
@@ -433,7 +538,7 @@ export const chatSource =
 							),
 						)
 					: kind === "messages"
-						? Effect.flatMap(read, (found) => messagesFrom(found, after))
+						? Effect.flatMap(read, (found) => messagesFrom(found, after, held, key))
 						: Effect.succeed({ items: [], next: null }),
 		}
 	}

@@ -3528,4 +3528,9 @@ CREATE TRIGGER docs_removed_motions AFTER DELETE ON docs BEGIN
 	DELETE FROM design_motions WHERE file = old.id;
 END;
 `,
+	// what an import left behind and why, the first so many, and how many in all (Imports.ts)
+	`
+ALTER TABLE imports ADD COLUMN left_behind TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE imports ADD COLUMN left_in_all INTEGER NOT NULL DEFAULT 0;
+`,
 ]

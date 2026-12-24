@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { TrackerDocument } from "@kira/board/TrackerImport"
+import { TrackerWritten } from "@kira/board/TrackerImport"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
@@ -9,10 +9,10 @@ import {
 	MOST_ROWS,
 	MOST_STEP,
 	rowsOf,
-	tableOf,
 	workspaceSource,
 } from "../src/WorkspaceExport.ts"
 import { inHand, listZip, MOST_ENTRY } from "../src/Zip.ts"
+import { columnOf } from "../src/ColumnKinds.ts"
 import { everyPage, uploadOf, zipOf } from "./zipOf.ts"
 
 // A document workspace's export: the zip read by hand, and its pages as docs.
@@ -30,12 +30,15 @@ const everyFile = (zip: Uint8Array, budget?: { total: number; entries: number })
 		listZip(inHand(zip), () => true, budget),
 		Effect.forEach((each) => Effect.map(each.bytes, (bytes) => [each.path, words(bytes)])),
 	)
-const readDocs = Schema.decodeUnknownEffect(Schema.Array(TrackerDocument))
+const readDocs = Schema.decodeUnknownEffect(Schema.Array(TrackerWritten))
 /** The docs an import brings in from a zip of these files. */
 const docsIn = (files: Files) =>
 	Effect.gen(function* () {
 		const { held } = uploadOf(yield* zipped(files))
-		return yield* readDocs((yield* everyPage(workspaceSource(held)("f1"), "documents")).flat())
+		const read = yield* readDocs(
+			(yield* everyPage(workspaceSource(held)("f1"), "documents")).flat(),
+		)
+		return read.flatMap((each) => ("_tag" in each ? [] : [each]))
 	})
 
 describe("reading a zip", () => {
@@ -166,27 +169,6 @@ describe("an export's pages as docs", () => {
 		}),
 	)
 
-	it.effect("makes a table of rows a doc with the rows as a table, its pages under it", () =>
-		Effect.gen(function* () {
-			const docs = yield* docsIn([
-				file(`Tasks ${ID(5)}.csv`, "Name,Done\nOne,Yes\n"),
-				file(`Tasks ${ID(5)}_all.csv`, 'Name,Done\nOne,Yes\n"Two, with comma",No\n'),
-				file(`Tasks ${ID(5)}/One ${ID(6)}.md`, "# One\n\nDone: Yes"),
-			])
-			assert.deepStrictEqual(
-				docs.map((doc) => [doc.title, doc.content, doc.parentId]),
-				[
-					[
-						"Tasks",
-						"| Name | Done |\n| --- | --- |\n| One | Yes |\n| Two, with comma | No |",
-						null,
-					],
-					["One", "Done: Yes", ID(5)],
-				],
-			)
-		}),
-	)
-
 	it.effect(
 		"puts a page deeper than five levels under its fifth-level ancestor, saying where it was",
 		() =>
@@ -230,19 +212,55 @@ describe("an export's pages as docs", () => {
 		}),
 	)
 
-	it("brings at most so many rows and fields of a table", () => {
+	it("brings at most so many rows and fields of a table, and counts the rest", () => {
 		const wide = Array.from({ length: MOST_COLUMNS + 5 }, (_, index) => `c${index}`).join(",")
-		const long = Array.from({ length: MOST_ROWS + 10 }, () => wide).join("\n")
-		const rows = rowsOf(long)
-		assert.strictEqual(rows.length, MOST_ROWS)
-		assert.strictEqual(rows[0]?.length, MOST_COLUMNS)
+		const { rows, rowsLeft, fieldsLeft } = rowsOf(
+			[wide, ...Array.from({ length: MOST_ROWS + 10 }, () => "x")].join("\n"),
+		)
+		assert.deepStrictEqual(
+			[rows.length, rows[0]?.length, rowsLeft, fieldsLeft],
+			[MOST_ROWS + 1, MOST_COLUMNS, 10, 5],
+		)
 	})
 
-	it("reads CSV fields with quotes, and writes a table's bars safely", () => {
-		assert.deepStrictEqual(rowsOf('a,"b ""c""",d\r\n1,2,3'), [
+	it("reads CSV fields with quotes", () => {
+		assert.deepStrictEqual(rowsOf('a,"b ""c""",d\r\n1,2,3').rows, [
 			["a", 'b "c"', "d"],
 			["1", "2", "3"],
 		])
-		assert.strictEqual(tableOf([["x|y"], ["1\n2"]]), "| x\\|y |\n| --- |\n| 1 2 |")
+	})
+
+	it("takes a column for more than text only when every value reads as that", () => {
+		const kindOf = (...values: ReadonlyArray<string>) =>
+			columnOf({ id: "c", name: "C" }, values, false).field.kind
+		assert.deepStrictEqual(
+			[
+				kindOf("1", "-2.5", "3,000", ""),
+				kindOf("1", "two"),
+				kindOf("007", "12"),
+				kindOf("12345678901234567890"),
+				kindOf("Yes", "no", ""),
+				kindOf("March 3, 2024", "2024-04-01"),
+				// it says two days, one on each side of the sea
+				kindOf("03/04/2024"),
+				kindOf("February 30, 2024"),
+				kindOf("Now", "Later", "Now", "Later"),
+				kindOf("a, b", "a, b", "a, b"),
+				kindOf("", ""),
+			],
+			[
+				"number",
+				"text",
+				"text",
+				"text",
+				"checkbox",
+				"date",
+				"text",
+				"text",
+				"choice",
+				"text",
+				"text",
+			],
+		)
 	})
 })

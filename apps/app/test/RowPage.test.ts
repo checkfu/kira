@@ -74,6 +74,16 @@ const launch = () =>
 	})
 
 describe("a row's page", () => {
+	it("lists the docs on it, which no other list does", async () => {
+		const { board, layer } = launch()
+		board.docs.create({ id: "d1", title: "Its notes", home: "row:r1" }, person(BEA, 11), "k-d1")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			yield* page.expect(HtmlLocator.role("link", { name: "Its notes" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(board.docs.list({}), [])
+	})
+
 	it("shows its cells and its history, has a thread, and puts a change back", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {

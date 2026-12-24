@@ -27,6 +27,7 @@ import {
 	designHref,
 	designsHref,
 	docHref,
+	rowHref,
 	docsHref,
 	issueHref,
 	projectHref,
@@ -158,12 +159,15 @@ export const DocPage = Html.component({
 					projectId: doc.home === null ? doc.project : null,
 					top: doc.home === null,
 					home: doc.home,
+					row: Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.row ?? null,
 					under:
 						under === undefined || under === null
 							? null
 							: under.type === "doc"
 								? { label: under.title, href: docHref(under.id) }
-								: issue,
+								: under.type === "row"
+									? { label: under.title, href: rowHref(under.id) }
+									: issue,
 					issue,
 				},
 			})
