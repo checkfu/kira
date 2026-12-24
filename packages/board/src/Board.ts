@@ -24,6 +24,7 @@ import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makeBotPlaces } from "./BotPlaces.ts"
 import { makeBotReactions } from "./BotReactions.ts"
+import { makeBotRecall } from "./BotRecall.ts"
 import { makeNoteProposals } from "./BotNoteProposals.ts"
 import { makePins, pinType } from "./Pins.ts"
 import { actProblem } from "./AutomationActs.ts"
@@ -395,6 +396,7 @@ export const makeBoard = (
 	)
 	// what a bot keeps between conversations: its person's alone
 	const botReactions = makeBotReactions(sql, hosted)
+	const botRecall = makeBotRecall(sql)
 	const botPlaces = makeBotPlaces(
 		sql,
 		(item, who) =>
@@ -2006,6 +2008,7 @@ export const makeBoard = (
 		watches,
 		botNotes,
 		botReactions,
+		botRecall,
 		botPlaces,
 		noteProposals,
 		botSuggestions,

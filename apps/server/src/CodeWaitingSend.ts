@@ -30,10 +30,11 @@ const deliver = (
 	checkfu: Pick<Checkfu, "message">,
 	message: WaitingMessage & { readonly sentBefore: number | null },
 	run: string,
+	at: number,
 ): Effect.Effect<Sending> =>
 	Effect.suspend(() => {
 		// a bot's conversation is told what is new for it; a coding session has nothing of the kind
-		const along = chatNotes(board, message.session)
+		const along = chatNotes(board, message.session, message.text, at)
 		return checkfu
 			.message(
 				run,
@@ -75,7 +76,7 @@ export const sendNext = (
 	}
 	const next = board.codeWaiting.next(session)
 	const claimed = next === undefined ? undefined : board.codeWaiting.claim(next.id, at, "byItself")
-	return claimed === undefined ? Effect.succeed("none") : deliver(board, checkfu, claimed, run)
+	return claimed === undefined ? Effect.succeed("none") : deliver(board, checkfu, claimed, run, at)
 }
 
 /**
@@ -90,5 +91,5 @@ export const sendOne = (
 	at: number,
 ): Effect.Effect<Sending> => {
 	const claimed = board.codeWaiting.claim(id, at, "pressed")
-	return claimed === undefined ? Effect.succeed("none") : deliver(board, checkfu, claimed, run)
+	return claimed === undefined ? Effect.succeed("none") : deliver(board, checkfu, claimed, run, at)
 }

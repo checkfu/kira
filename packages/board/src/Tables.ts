@@ -3710,4 +3710,42 @@ CREATE VIEW lake_spend AS
 		)
 	);
 `,
+	// the words of bots' notes and of the shared ones, as whole words with their endings off, for the
+	// notes a message is about (BotRecall.ts): each index reads its notes and holds no copy. And which
+	// notes a conversation was told, of which run of it, as they were saved then
+	`
+CREATE VIRTUAL TABLE bot_note_words USING fts5(path, text, content='bot_notes', tokenize='porter unicode61');
+INSERT INTO bot_note_words (bot_note_words) VALUES ('rebuild');
+CREATE TRIGGER bot_note_words_added AFTER INSERT ON bot_notes BEGIN
+	INSERT INTO bot_note_words (rowid, path, text) VALUES (new.rowid, new.path, new.text);
+END;
+CREATE TRIGGER bot_note_words_removed AFTER DELETE ON bot_notes BEGIN
+	INSERT INTO bot_note_words (bot_note_words, rowid, path, text) VALUES ('delete', old.rowid, old.path, old.text);
+END;
+CREATE TRIGGER bot_note_words_changed AFTER UPDATE OF path, text ON bot_notes BEGIN
+	INSERT INTO bot_note_words (bot_note_words, rowid, path, text) VALUES ('delete', old.rowid, old.path, old.text);
+	INSERT INTO bot_note_words (rowid, path, text) VALUES (new.rowid, new.path, new.text);
+END;
+CREATE VIRTUAL TABLE shared_note_words USING fts5(path, text, content='shared_notes', tokenize='porter unicode61');
+INSERT INTO shared_note_words (shared_note_words) VALUES ('rebuild');
+CREATE TRIGGER shared_note_words_added AFTER INSERT ON shared_notes BEGIN
+	INSERT INTO shared_note_words (rowid, path, text) VALUES (new.rowid, new.path, new.text);
+END;
+CREATE TRIGGER shared_note_words_removed AFTER DELETE ON shared_notes BEGIN
+	INSERT INTO shared_note_words (shared_note_words, rowid, path, text) VALUES ('delete', old.rowid, old.path, old.text);
+END;
+CREATE TRIGGER shared_note_words_changed AFTER UPDATE OF path, text ON shared_notes BEGIN
+	INSERT INTO shared_note_words (shared_note_words, rowid, path, text) VALUES ('delete', old.rowid, old.path, old.text);
+	INSERT INTO shared_note_words (rowid, path, text) VALUES (new.rowid, new.path, new.text);
+END;
+CREATE TABLE bot_recalled (
+	chat TEXT NOT NULL,
+	shared INTEGER NOT NULL,
+	path TEXT NOT NULL,
+	run TEXT NOT NULL,
+	saved INTEGER NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (chat, shared, path)
+) STRICT;
+`,
 ]
