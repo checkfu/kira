@@ -150,19 +150,20 @@ describe("Code's keys", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	}
 
-	it("N starts one, J and K go down and up the sidebar's list, round at its ends", async () => {
-		assert.strictEqual(await leads("working", "n"), "/code")
-		assert.strictEqual(await leads("working", "j"), "/code/asking")
-		assert.strictEqual(await leads("asking", "j"), "/code/inproject")
-		assert.strictEqual(await leads("inproject", "j"), "/code/ended")
-		assert.strictEqual(await leads("ended", "j"), "/code/working")
-		assert.strictEqual(await leads("working", "k"), "/code/ended")
-		assert.strictEqual(await leads(null, "j"), "/code/working")
-	})
-
-	it("U goes to the one that needs you; D to the open one's changes", async () => {
-		assert.strictEqual(await leads("ended", "u"), "/code/asking")
-		assert.strictEqual(await leads("working", "d"), "/code/working/changes")
+	// N starts one, J and K go down and up the sidebar's list, round at its ends; U goes to the one that
+	// needs you, D to the open one's changes. Each opens the app: one a test, for its own time limit
+	it.each([
+		["n", "working", "/code"],
+		["j", "working", "/code/asking"],
+		["j", "asking", "/code/inproject"],
+		["j", "inproject", "/code/ended"],
+		["j", "ended", "/code/working"],
+		["k", "working", "/code/ended"],
+		["j", null, "/code/working"],
+		["u", "ended", "/code/asking"],
+		["d", "working", "/code/working/changes"],
+	] as const)("%s from %s leads to %s", async (key, session, to) => {
+		assert.strictEqual(await leads(session, key), to)
 	})
 
 	it("O opens its pull request in a tab, or says it has none", async () => {
