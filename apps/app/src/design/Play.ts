@@ -1,11 +1,11 @@
 import * as stylex from "@stylexjs/stylex"
 import { DRAWN_RULES, DRAWN_WORDS } from "@kira/board/LookDocument"
 import { Effect, Queue, Schema, Stream } from "effect"
-import { Mount } from "effect/ui"
+import { Component, Mount } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { faceRules, facesHere } from "../PageFaces.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
-import { Button } from "../ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Kbd } from "../ui/uicontext/components/Kbd.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { isHtml } from "./LieOf.ts"
@@ -34,6 +34,7 @@ const styles = stylex.create({
 		visibility: "visible",
 		outline: "none",
 	},
+	alone: { flex: 1, width: "100%", borderWidth: 0 },
 	bar: {
 		position: "absolute",
 		insetBlockEnd: { default: 12, [NARROW]: 72 },
@@ -64,15 +65,15 @@ const styles = stylex.create({
 	},
 })
 
-/**
- * A frame as the page it is played in: nothing round it but the room it may reach into, on no
- * ground, so the canvas shows through as it does round the frame. It runs no script.
- */
-export const playedPage = (html: string, faces: string) =>
+/** Over the canvas: room for the frame to reach into, on no ground, so the canvas shows through round it. */
+const OVER_CANVAS = `html{overflow:hidden}body{background:transparent;padding:${BLEED}px}`
+
+/** A frame as the page it is played in, with what is round it said by `ground`. It runs no script. */
+const playedPage = (html: string, faces: string, ground: string) =>
 	`<!doctype html><html><head><meta charset="utf-8"><style>` +
 	// the scheme of the page it lies in: another one would be drawn on a ground of its own
-	`:root{color-scheme:light dark}html{overflow:hidden}html,body{margin:0;background:transparent}` +
-	`body{display:flex;align-items:flex-start;padding:${BLEED}px;${DRAWN_WORDS}}body>*{flex-shrink:0}` +
+	`:root{color-scheme:light dark}html,body{margin:0}` +
+	`body{display:flex;align-items:flex-start;${DRAWN_WORDS}}body>*{flex-shrink:0}${ground}` +
 	`${DRAWN_RULES}[data-link]{cursor:pointer}</style><style id="faces">${faces}</style></head><body>${html}</body></html>`
 
 /** What is heard from a frame being played. */
@@ -99,7 +100,14 @@ const scrolls = (elements: ReadonlyArray<Element>) =>
  */
 const PlayInside = Mount.makeStream(
 	"Play.PlayInside",
-	{ args: { html: Schema.String, faces: Schema.String } },
+	{
+		args: {
+			html: Schema.String,
+			faces: Schema.String,
+			/** the rules of what is round the frame, in a page of its own; null over the canvas */
+			ground: Schema.NullOr(Schema.String),
+		},
+	},
 	(node: HTMLIFrameElement, first, changes) =>
 		Stream.callback<Played>((queue) => {
 			let drawn = first
@@ -184,7 +192,7 @@ const PlayInside = Mount.makeStream(
 			const listen = Effect.acquireRelease(
 				Effect.sync(() => {
 					node.addEventListener("load", onLoad)
-					node.srcdoc = playedPage(first.html, first.faces)
+					node.srcdoc = playedPage(first.html, first.faces, first.ground ?? OVER_CANVAS)
 					if (frame !== null) {
 						sizes.observe(frame)
 					}
@@ -241,7 +249,36 @@ export const PlayedFrame = <M>(
 			...sx(styles.page),
 		})
 		.onMount(
-			PlayInside({ html: options.html, faces: options.faces }).pipe(Mount.map(options.heard)),
+			PlayInside({ html: options.html, faces: options.faces, ground: null }).pipe(
+				Mount.map(options.heard),
+			),
+		)
+
+/** A frame played in a browser tab of its own: the whole of it, at its own size, on its page's ground. */
+export const PlayedAlone = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly frame: string
+		readonly label: string
+		readonly html: string
+		readonly faces: string
+		readonly ground: string
+		readonly followed: (frame: string) => M
+	},
+) =>
+	h.iframe
+		.key(`play:${options.frame}`)
+		.attrs({ title: options.label, sandbox: "allow-same-origin", ...sx(styles.alone) })
+		.onMount(
+			PlayInside({
+				html: options.html,
+				faces: options.faces,
+				ground: `body{justify-content:safe center;min-height:100vh}${options.ground}`,
+			}).pipe(
+				Mount.map((heard) =>
+					heard._tag === "Followed" ? options.followed(heard.frame) : Component.noop,
+				),
+			),
 		)
 
 const Left = Mount.make("Play.Left", {}, () => Effect.void)
@@ -260,6 +297,8 @@ export const PlayBar = <M>(
 		readonly label: string
 		/** a link was followed: Back goes to the frame it was on */
 		readonly back: boolean
+		/** the frame in a tab of its own */
+		readonly href: string
 		readonly to: { readonly back: M; readonly ended: M }
 	},
 ) =>
@@ -270,6 +309,9 @@ export const PlayBar = <M>(
 			h.span.attrs({ role: "status", ...sx(styles.name) }).children(`Playing ${options.label}`),
 			options.back &&
 				Button(h, { size: "sm", emphasis: "ghost" }).on("click", options.to.back).children("Back"),
+			ButtonLink(h, options.href, { size: "sm", emphasis: "ghost" })
+				.attrs({ target: "_blank", rel: "noopener" })
+				.children("Open in a new tab"),
 			Button(h, { size: "sm", emphasis: "ghost" })
 				.on("click", options.to.ended)
 				.children("Stop", Kbd(h, "Esc", { size: "sm", style: styles.key })),

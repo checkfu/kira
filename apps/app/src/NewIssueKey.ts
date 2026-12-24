@@ -144,7 +144,7 @@ const LISTS_TAKE_C: ReadonlySet<(typeof AppRoute.Type)["_tag"]> = new Set([
  * and the issue lists, whose own New issue takes it.
  */
 export const shellTakesC = (page: (typeof AppRoute.Type)["_tag"]): boolean =>
-	page !== "Whiteboard" && page !== "Design" && !LISTS_TAKE_C.has(page)
+	page !== "Whiteboard" && page !== "Design" && page !== "DesignPlay" && !LISTS_TAKE_C.has(page)
 
 /** Listens for C and holds the issue being written. It shows only its dialog. */
 export const NewIssueKey = Html.component({

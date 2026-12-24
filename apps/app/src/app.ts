@@ -38,6 +38,7 @@ import {
 	DashboardPage,
 	DashboardsPage,
 	DesignPage,
+	DesignPlayPage,
 	DocPage,
 	DocsPage,
 	InboxPage,
@@ -285,6 +286,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Row: "docs",
 	Designs: "designs",
 	Design: "designs",
+	DesignPlay: "designs",
 	Whiteboards: "whiteboards",
 	Whiteboard: "whiteboards",
 	Chat: "chat",
@@ -433,6 +435,13 @@ export const app = createApp({
 						page: route.search.page ?? null,
 						layer: route.search.layer ?? null,
 					},
+				})
+			case "DesignPlay":
+				return DesignPlayPage(h, {
+					fallback: arriving(h, LoadingShape.Canvas()),
+					// one page for every frame of it: a link followed keeps the line to the workspace
+					key: `design-play:${route.params.id}`,
+					props: route.params,
 				})
 			case "Whiteboards":
 				return DocsPage(h, {
@@ -960,62 +969,67 @@ export const app = createApp({
 									key: "for-members",
 									slots: {
 										content:
-											route._tag === "Design"
-												? // a design draws the frame around itself: its side is the sidebar's column, which
-													// only its own page can fill. It gets the rail and the list of designs to put in
-													// the frame; until it has loaded, the frame stands with the list and a loading line
-													SessionsMark(h, {
-														key: "sessions-mark",
-														title: label,
-														view: () =>
-															DesignPage(h, {
-																key: AppRoute.printPath(route),
-																props: {
-																	id: route.params.id,
-																	page: route.search.page ?? null,
-																	layer: route.search.layer ?? null,
-																	framed: true,
-																},
-																slots: { rail, list: sidebarOf() },
-																fallback: (result) =>
-																	AppShell(h, {
-																		key: "shell",
-																		props: { label, ...SHELL_FRAME },
-																		onEmit: {},
-																		slots: {
-																			rail,
-																			sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
-																			main: h.div
-																				.attrs(sx(styles.main))
-																				.children(arriving(h, LoadingShape.Canvas())(result)),
-																		},
-																	}),
-															}),
-													})
-												: AppShell(h, {
-														key: "shell",
-														props: { label, ...SHELL_FRAME },
-														onEmit: {},
-														slots: {
-															rail,
-															sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
-															main: h.div.attrs(sx(styles.main)).children(
-																// the tab's title and icon say how their coding sessions stand, on every page
-																SessionsMark(h, {
-																	key: "sessions-mark",
-																	title: label,
-																	// a whiteboard's steps are sent from here, so leaving its page loses none
-																	view: () =>
-																		WhiteboardSaver(h, {
-																			key: "whiteboard-saver",
-																			open: route._tag === "Whiteboard" ? route.params.id : null,
-																			style: styles.through,
-																			children: staying(h, page),
+											route._tag === "DesignPlay"
+												? // in a tab of its own: none of the frame is drawn round it
+													page
+												: route._tag === "Design"
+													? // a design draws the frame around itself: its side is the sidebar's column, which
+														// only its own page can fill. It gets the rail and the list of designs to put in
+														// the frame; until it has loaded, the frame stands with the list and a loading line
+														SessionsMark(h, {
+															key: "sessions-mark",
+															title: label,
+															view: () =>
+																DesignPage(h, {
+																	key: AppRoute.printPath(route),
+																	props: {
+																		id: route.params.id,
+																		page: route.search.page ?? null,
+																		layer: route.search.layer ?? null,
+																		framed: true,
+																	},
+																	slots: { rail, list: sidebarOf() },
+																	fallback: (result) =>
+																		AppShell(h, {
+																			key: "shell",
+																			props: { label, ...SHELL_FRAME },
+																			onEmit: {},
+																			slots: {
+																				rail,
+																				sidebar: h.div
+																					.attrs(sx(sidebar.frame))
+																					.children(sidebarOf()),
+																				main: h.div
+																					.attrs(sx(styles.main))
+																					.children(arriving(h, LoadingShape.Canvas())(result)),
+																			},
 																		}),
 																}),
-															),
-														},
-													}),
+														})
+													: AppShell(h, {
+															key: "shell",
+															props: { label, ...SHELL_FRAME },
+															onEmit: {},
+															slots: {
+																rail,
+																sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
+																main: h.div.attrs(sx(styles.main)).children(
+																	// the tab's title and icon say how their coding sessions stand, on every page
+																	SessionsMark(h, {
+																		key: "sessions-mark",
+																		title: label,
+																		// a whiteboard's steps are sent from here, so leaving its page loses none
+																		view: () =>
+																			WhiteboardSaver(h, {
+																				key: "whiteboard-saver",
+																				open: route._tag === "Whiteboard" ? route.params.id : null,
+																				style: styles.through,
+																				children: staying(h, page),
+																			}),
+																	}),
+																),
+															},
+														}),
 									},
 								}),
 						}),
