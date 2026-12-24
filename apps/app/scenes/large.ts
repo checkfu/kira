@@ -39,7 +39,7 @@ const layer = (
 	...(content === undefined ? {} : { content }),
 })
 
-const column = (gap: number): Styles => ({
+const column = (gap: number) => ({
 	display: "flex",
 	"flex-direction": "column",
 	"row-gap": `${gap}px`,
@@ -53,7 +53,7 @@ const rounded = (size: number) =>
 		["top-left", "top-right", "bottom-right", "bottom-left"].map((each) => `border-${each}-radius`),
 		size,
 	)
-const words = (size: number, color = "#18181b"): Styles => ({ "font-size": `${size}px`, color })
+const words = (size: number, color = "#18181b") => ({ "font-size": `${size}px`, color })
 
 const instance = (id: string, home: Home, place: string, of: string): ReadonlyArray<Change> => [
 	layer(id, "frame", home, place, "", {}),
@@ -209,7 +209,7 @@ const large = (drawn: number, teams: number): Scene => {
 	}
 }
 
-export const large2000 = large(2_000, 2)
-export const large8000 = large(8_000, 2)
+export const large2000 = large(2000, 2)
+export const large8000 = large(8000, 2)
 /** Just under what a design may draw, most of it by instances */
 export const large19000 = large(19_000, 8)

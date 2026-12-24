@@ -365,6 +365,8 @@ export const MachineSetup = Html.component({
 						return refused(FAULTS[arranged.why])
 					}
 					case "Defaults":
+					// a project's own page tries its tool servers
+					case "Tried":
 						return $.model
 					case "Probe": {
 						// a test's answer, to the test that asked

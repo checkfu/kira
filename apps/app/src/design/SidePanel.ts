@@ -468,7 +468,10 @@ export const SidePanel = <M, R = never, T = never>(
 			.children(FrameIcon(h, "chevronDown", 12))
 	}
 	/** What a row shows, in the element the list gives it. */
-	const drawnRow = ({ layer, parent }: Row, element: Html.Element<M>) =>
+	const drawnRow = (
+		{ layer, parent }: Row,
+		element: Html.Element<M, never, Html.Events, HTMLLIElement, "li">,
+	) =>
 		element.children(
 			options
 				.menuArea(h.div.attrs({ tabindex: "-1" }), menuRowId(layer.id))
