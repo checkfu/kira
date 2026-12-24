@@ -34,6 +34,10 @@ const startingFile = (stage: string) =>
 export const addressIn = (printed: string): string | undefined =>
 	/\bapp["']?\s*[:=]\s*["']?(https?:\/\/[^\s"',}]+)/u.exec(stripVTControlCharacters(printed))?.[1]
 
+/** The door's, printed after the app's. */
+const doorIn = (printed: string): string | undefined =>
+	/\bdoor["']?\s*[:=]\s*["']?(https?:\/\/[^\s"',}]+)/u.exec(stripVTControlCharacters(printed))?.[1]
+
 /** Takes away what an earlier look left in this stage: a scene goes only into an empty workspace. */
 const emptied = (stage: string) =>
 	Effect.gen(function* () {
@@ -46,7 +50,13 @@ const emptied = (stage: string) =>
 		yield* Effect.forEach(left, (each) => files.remove(`${STORED}/${each}`, { recursive: true }))
 	})
 
-/** A local stage of this name, running until the scope closes; answers the app's address. */
+/** Where a running stage answers: the app a person opens, and the door agents and machines come to. */
+interface Addresses {
+	readonly app: string
+	readonly door: string
+}
+
+/** A local stage of this name, running until the scope closes. */
 const started = (stage: string, standin: boolean, startingBackup: string) =>
 	Effect.gen(function* () {
 		yield* emptied(stage)
@@ -128,7 +138,7 @@ const started = (stage: string, standin: boolean, startingBackup: string) =>
 				extendEnv: true,
 			},
 		)
-		const address = yield* Deferred.make<string, LookFailed>()
+		const address = yield* Deferred.make<Addresses, LookFailed>()
 		const said = yield* Ref.make("")
 		yield* dev.all.pipe(
 			Stream.decodeText(),
@@ -137,8 +147,11 @@ const started = (stage: string, standin: boolean, startingBackup: string) =>
 					// LOOK_DEBUG=1 says the stage's own words as they come, for the one debugging a stage
 					Effect.tap(() => (LOOK_DEBUG ? Console.error(text.trimEnd()) : Effect.void)),
 					Effect.flatMap((all) => {
-						const found = addressIn(all)
-						return found === undefined ? Effect.void : Deferred.succeed(address, found)
+						const app = addressIn(all)
+						const door = doorIn(all)
+						return app === undefined || door === undefined
+							? Effect.void
+							: Deferred.succeed(address, { app, door })
 					}),
 				),
 			),
@@ -171,21 +184,24 @@ const started = (stage: string, standin: boolean, startingBackup: string) =>
 	})
 
 /**
- * A running stage that holds these scenes and nothing else; answers the app's address. With
+ * A running stage that holds these scenes and nothing else; answers where it is. With
  * `standin`, the agent service stand-in runs beside it, so pages that read a workspace's model
  * keys show them as the stand-in holds them.
  */
-export const staged = (
+export const stagedWithDoor = (
 	name: string,
 	scenes: ReadonlyArray<Scene>,
 	options?: { readonly standin?: boolean },
 ) =>
 	Effect.gen(function* () {
 		const backup = seeded(makeBoard(memory()), scenes).backup()
-		const app = yield* started(
+		return yield* started(
 			`look_${name.replaceAll("-", "_")}`,
 			options?.standin === true,
 			JSON.stringify(backup),
 		)
-		return app
 	})
+
+/** The same, for one who asks only the app: its address. */
+export const staged = (...given: Parameters<typeof stagedWithDoor>) =>
+	Effect.map(stagedWithDoor(...given), ({ app }) => app)
