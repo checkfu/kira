@@ -612,10 +612,10 @@ export const makeRecords = (
 		})
 
 	/**
-	 * The lines of one type a command wrote under one key, `key` and `key:added-with:n`, with the
-	 * line given: its own alone when it wrote one. `standing` are those nothing has undone, newest first.
+	 * The lines of one type, or of any, a command wrote under one key, `key` and `key:added-with:n`:
+	 * one alone when it wrote one. `standing` are those nothing has undone, newest first.
 	 */
-	const madeWith = (type: string, key: string | undefined): AddedWith => {
+	const madeWith = (type: string | null, key: string | undefined): AddedWith => {
 		const first = key?.split(ADDED_WITH)[0]
 		if (first === undefined) {
 			return { all: 0, standing: [] }
@@ -625,7 +625,8 @@ export const makeRecords = (
 			SeqUndoneRow,
 			// a key range, so the unique key index reads it
 			`SELECT seq, NOT ${stands("c")} AS undone
-			FROM changes AS c WHERE (key = ?1 OR (key >= ?2 AND key < ?3)) AND type = ?4 ORDER BY seq DESC`,
+			FROM changes AS c WHERE (key = ?1 OR (key >= ?2 AND key < ?3))
+				AND (?4 IS NULL OR type = ?4) ORDER BY seq DESC`,
 			first,
 			`${first}${ADDED_WITH}`,
 			`${first}${ADDED_WITH.slice(0, -1)};`,
@@ -1168,17 +1169,29 @@ export const makeRecords = (
 				"issue",
 				rows(sql, KeyRow, "SELECT key FROM changes WHERE seq = ? AND type = 'issue'", seq)[0]?.key,
 			),
-		/** The lines of one move of a doc, its place and its project, with the line given. */
-		movedWith: (seq: number): AddedWith =>
-			madeWith(
-				"doc",
-				rows(
-					sql,
-					KeyRow,
-					"SELECT key FROM changes WHERE seq = ? AND type = 'doc' AND field IN ('home', 'project')",
-					seq,
-				)[0]?.key,
-			),
+		/**
+		 * The lines that go back with the line given whoever asks, as half of them would be a place
+		 * nobody chose: a doc's move, its place and its project; and every line one undo wrote, which
+		 * is what a redo undoes.
+		 */
+		wholeOf: (seq: number): AddedWith => {
+			const [line] = rows(
+				sql,
+				Schema.Struct({ key: Schema.String, undid: Schema.Int }),
+				`SELECT key, undoes IS NOT NULL AS undid FROM changes
+				WHERE seq = ? AND (undoes IS NOT NULL OR (type = 'doc' AND field IN ('home', 'project')))`,
+				seq,
+			)
+			return madeWith(line?.undid === 1 ? null : "doc", line?.key)
+		},
+		/** The first line a command wrote under its key: the key's own, or, were that refused, the next. */
+		firstUnder: (key: string): Change | undefined =>
+			rows(
+				sql,
+				ChangeRow,
+				`SELECT ${CHANGE} WHERE key = ? OR (key >= ? AND key < ?) ORDER BY seq LIMIT 1`,
+				...rowRange(key),
+			)[0],
 
 		/** The import a line came in with, a batch of rows at a time; undefined for any other line. */
 		importOf: (seq: number): string | undefined => {

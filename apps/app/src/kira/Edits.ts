@@ -97,8 +97,8 @@ export const undoToast = (reason: string | null, left?: number, part?: string, w
 }
 
 /** The toast after a redo, as after an undo: done (and what it left alone), or why it couldn't be. */
-export const redoToast = (reason: string | null, left?: number, part?: string) => ({
-	...undoToast(reason, left, part),
+export const redoToast = (reason: string | null, left?: number, part?: string, what?: string) => ({
+	...undoToast(reason, left, part, what),
 	title: reason === null ? "Redone" : "Couldn't redo",
 })
 

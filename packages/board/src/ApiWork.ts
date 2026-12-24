@@ -447,8 +447,8 @@ export const Undone = Schema.Struct({
 	record: Schema.String,
 	left: Schema.optional(Schema.Int),
 	/**
-	 * The line of history the undo wrote, when it wrote one: undoing that line is a redo. A board
-	 * from before, or an undo written as many lines, leaves it out.
+	 * The line of history the undo wrote, the first when it wrote several: undoing that line is a
+	 * redo, of all of them. A board from before leaves it out for several.
 	 */
 	line: Schema.optional(Schema.Int),
 	/** what the undo key put back, in words ("your priority change on KIR-28"); a board from before leaves it out */
