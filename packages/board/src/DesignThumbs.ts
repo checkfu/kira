@@ -32,7 +32,7 @@ const DueRow = Schema.Struct({ id: Schema.String, updatedAt: Schema.Int })
 const KeptRow = Schema.Struct({ mark: Schema.Int, kind: Schema.String, picture: Schema.String })
 
 /** The first frame of the first page that has one, and what draws the top of it. */
-export const thumbLook = (canvas: Canvas): Omit<ThumbLook, "_tag"> | undefined => {
+const thumbLook = (canvas: Canvas): Omit<ThumbLook, "_tag"> | undefined => {
 	const first = pagesOf(canvas)
 		.flatMap((page) => layersIn(canvas, { page: page.id }))
 		.find((layer) => !layer.hidden)
