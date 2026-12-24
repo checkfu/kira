@@ -68,6 +68,7 @@ describe("Settings opened by an address that comes after it is drawn", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Settings, { at: null }), (s) => {
 					s.loaded("me", { email: "bea@example.com", name: "Bea", prefix: "KIR" })
+						.loaded("preferences", { keys: {} })
 						.expectMount(DialogFrame({}))
 						.expectMount(InView({ section: "appearance" }))
 						.expect(HtmlLocator.role("navigation", { name: "Settings" }))
