@@ -632,7 +632,7 @@ const WHEN: ReadonlyMap<string, State | null> = new Map<string, State | null>([
 /** The parts of a class between its colons: none in brackets is one. */
 const PIECES = /(?:\[[^\]]*\]|\([^)]*\)|[^:[(])+/gu
 
-export interface ClassesRead {
+interface ClassesRead {
 	/** as a style attribute says them, one for a state after its name: `hover:color: red` */
 	readonly css: ReadonlyArray<string>
 	/** the classes whose meaning isn't known */

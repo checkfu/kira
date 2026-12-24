@@ -15,7 +15,7 @@ import { readClasses } from "./TailwindRead.ts"
  * Whole libraries come with the parser: load this only when there is source to read.
  */
 
-export interface CodeRead {
+interface CodeRead {
 	readonly html: string
 	/** whether it is components, and what is made of them: frames of their own, not part of one */
 	readonly whole: boolean
@@ -422,7 +422,7 @@ interface Given {
 }
 
 /** Source that does not parse, and the line it stops at. */
-export interface CodeUnread {
+interface CodeUnread {
 	readonly line: number
 }
 
