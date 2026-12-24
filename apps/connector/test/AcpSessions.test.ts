@@ -224,6 +224,35 @@ describe("a session's runner", () => {
 		)
 	}, 60_000)
 
+	// SEEN: an agent's last words were missing from its answer, and began its next one
+	it("says all of a turn's words in that turn, however close its end came", async () => {
+		const seen = world("burst")
+		const ends = () => seen.events.filter((event) => event.type === "session.status_idle").length
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession(yield* seen.make)
+				for (const turn of [1, 2, 3]) {
+					yield* runner.say(`turn ${turn}`)
+					yield* until(() => ends() === turn && seen.told.at(-1) === "idle", `turn ${turn}'s end`)
+				}
+				yield* runner.end
+			}),
+		)
+		assert.deepStrictEqual(
+			seen.events.flatMap((event) =>
+				event.type === "user.message" || event.type === "agent.message" ? [event.text] : [],
+			),
+			[
+				"turn 1",
+				"one two three four five",
+				"turn 2",
+				"one two three four five",
+				"turn 3",
+				"one two three four five",
+			],
+		)
+	}, 60_000)
+
 	it("says what the person says at once, and the turns go in order", async () => {
 		const seen = world("slow", null, 600)
 		const took = await run(

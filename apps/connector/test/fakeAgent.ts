@@ -181,6 +181,17 @@ const onMessage = (message: Wire) => {
 				endTurn(id)
 				return
 			}
+			if (mode === "burst") {
+				// all it has to say and the turn's end at once, as an agent that is quick does
+				for (const part of ["one ", "two ", "three ", "four ", "five"]) {
+					say(sessionId, {
+						sessionUpdate: "agent_message_chunk",
+						content: { type: "text", text: part },
+					})
+				}
+				endTurn(id)
+				return
+			}
 			if (mode === "preview") {
 				const chunks = [
 					"Working.",
