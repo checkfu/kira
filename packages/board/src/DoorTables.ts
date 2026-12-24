@@ -242,6 +242,27 @@ const shownView = (columns: ReadonlyArray<TableField>, view: TableView): TableVi
 	}
 }
 
+/** A table's view by its name, or its first with none given. */
+const findView = (table: DataTable, name: string | undefined): TableView => {
+	if (name === undefined) {
+		return table.views[0]
+	}
+	const wanted = onOneLineText(name).toLowerCase()
+	const found = table.views.filter(
+		(view) => onOneLineText(viewName(view)).toLowerCase() === wanted || view.id === name,
+	)
+	const [one] = found
+	if (one === undefined || found.length > 1) {
+		throw refusal(
+			one === undefined ? "NotFound" : "BadInput",
+			one === undefined
+				? `${table.title} has no view "${name}". Its views: ${named(table.views.map(viewName))}.`
+				: `${table.title} has ${found.length} views named ${name}. Name one by its id: ${named(found.map((view) => view.id))}.`,
+		)
+	}
+	return one
+}
+
 export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 	const { findDoc, findIssue, findProject, keyOf, personNamed } = finders
 
@@ -402,27 +423,6 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		),
 		...(outside.has(row.id) ? { outside: true as const } : {}),
 	})
-
-	/** A table's view by its name, or its first with none given. */
-	const findView = (table: DataTable, name: string | undefined): TableView => {
-		if (name === undefined) {
-			return table.views[0]
-		}
-		const wanted = onOneLineText(name).toLowerCase()
-		const found = table.views.filter(
-			(view) => onOneLineText(viewName(view)).toLowerCase() === wanted || view.id === name,
-		)
-		const [one] = found
-		if (one === undefined || found.length > 1) {
-			throw refusal(
-				one === undefined ? "NotFound" : "BadInput",
-				one === undefined
-					? `${table.title} has no view "${name}". Its views: ${named(table.views.map(viewName))}.`
-					: `${table.title} has ${found.length} views named ${name}. Name one by its id: ${named(found.map((view) => view.id))}.`,
-			)
-		}
-		return one
-	}
 
 	const outsideOf = (table: DataTable) => {
 		const fields = board.outside("table", table.id).filter((field) => field !== "archived")
