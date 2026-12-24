@@ -314,7 +314,7 @@ interface SidePanelTo<M> {
 export const SIDE_TABS = ["design", "theme"] as const
 type SideTab = (typeof SIDE_TABS)[number]
 
-export const SidePanel = <M, R = never>(
+export const SidePanel = <M, R = never, T = never>(
 	h: Html.H<M>,
 	options: {
 		readonly locked: boolean
@@ -323,7 +323,7 @@ export const SidePanel = <M, R = never>(
 		/** what the side shows: the pages and layers, or the theme */
 		readonly tab: SideTab
 		/** the theme, while it is what is shown */
-		readonly theme: ReadonlyArray<View.Content<M, R>>
+		readonly theme: ReadonlyArray<View.Content<M, T>>
 		/** the list of pages, over the layers */
 		readonly pages: View.Content<M, R>
 		/** the components, between them: nothing when there are none */
