@@ -5,6 +5,7 @@ import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
+import { tokenRenamed } from "../src/TokenEdits.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -86,6 +87,36 @@ describe("a token deleted or named at the door", () => {
 	})
 })
 
+it("follows a token renamed, and keeps its color once it is deleted, in a drawing's stroke", () => {
+	const { act, board, call } = door()
+	let keys = 0
+	const run = (command: Parameters<typeof act>[0]["command"], input: unknown) =>
+		act({ command, input, key: `k${++keys}` }, call)
+	const design = run("DesignCreate", { title: "Icons" }).doc?.id ?? ""
+	run("DesignSetToken", { design, token: "color-line", value: "#123456" })
+	run("DesignDraw", {
+		design,
+		html: '<div style="width: 90px"><svg viewBox="0 0 9 9" stroke="var(--color-line)"></svg></div>',
+	})
+	const drawn = () =>
+		[...board.designs.canvas(design).layers.values()].find((each) => each.kind === "vector")
+			?.content ?? ""
+	board.designs.change(
+		design,
+		tokenRenamed(board.designs.edit(design, 0, [], person(ADA, 8)), "color-line", "color-ink").map(
+			(change, at) => ({
+				...change,
+				id: `r${at}`,
+			}),
+		),
+		person(ADA, 9),
+		"r",
+	)
+	assert.include(drawn(), 'stroke="var(--color-ink)"')
+	run("DesignSetToken", { design, token: "color-ink" })
+	assert.include(drawn(), 'stroke="#123456"')
+})
+
 it("updates a dark color alone, preserves it on default edits and clears it separately", () => {
 	const { act, board, call } = door()
 	let keys = 0
@@ -102,6 +133,16 @@ it("updates a dark color alone, preserves it on default edits and clears it sepa
 	run("DesignSetToken", { design, token, dark: null })
 	assert.isUndefined(read()?.dark)
 	assert.strictEqual(read()?.value, "#333333")
+	assert.isFalse(read()?.deleted)
+	run("DesignSetToken", { design, token, modes: { "brand-b": "#ff0000", dark: "#000000" } })
+	assert.deepStrictEqual([read()?.modes, read()?.dark], [{ "brand-b": "#ff0000" }, "#000000"])
+	assert.throws(
+		() => run("DesignSetToken", { design, token, modes: { "Brand B": "#ff0000" } }),
+		/lower case words/u,
+	)
+	assert.throws(() => run("DesignSetToken", { design, token, modes: { compact: "8px" } }), /color/u)
+	run("DesignSetToken", { design, token, modes: { "brand-b": null } })
+	assert.isUndefined(read()?.modes)
 	assert.isFalse(read()?.deleted)
 })
 

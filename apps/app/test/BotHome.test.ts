@@ -1318,6 +1318,7 @@ describe("what a bot costs", () => {
 					lacks: [],
 					machines: null,
 					budgets: false,
+					efforts: null,
 				}),
 			),
 		)

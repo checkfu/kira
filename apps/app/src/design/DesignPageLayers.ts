@@ -514,6 +514,14 @@ export const layersUpdates = {
 			made,
 		})
 	}),
+	PutIcon: DesignPageSpec.update("PutIcon", ($, { html }) =>
+		scopeOf($).pastedHtml(html, $.model.over ?? null),
+	),
+	DroppedIcon: DesignPageSpec.update("DroppedIcon", ($, { html, frame }) =>
+		frame === null
+			? $.evolve({ error: "An icon goes in a frame: let go of it over one." })
+			: scopeOf($).paste({ parent: frame }, html),
+	),
 	DroppedComponent: DesignPageSpec.update(
 		"DroppedComponent",
 		($, { component: id, x, y, frame }) => {

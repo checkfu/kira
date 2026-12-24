@@ -47,6 +47,7 @@ import {
 	spotOnPage,
 	POINT_GAP,
 	COMPONENT_DRAG,
+	ICON_DRAG,
 	onFilesOver,
 	onGesture,
 	onScrolled,
@@ -209,12 +210,23 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 		const onFilesDropped = (event: DragEvent) => {
 			const carried = event.dataTransfer
 			const component = carried?.getData(COMPONENT_DRAG) ?? ""
+			const icon = carried?.getData(ICON_DRAG) ?? ""
+			const under = document
+				.elementFromPoint(event.clientX, event.clientY)
+				?.closest('[data-plane] [data-kind="frame"][data-layer]:not([data-locked])')
+			if (icon !== "") {
+				event.preventDefault()
+				offer(
+					StageMessage.DroppedIcon({
+						html: icon,
+						frame: under?.getAttribute("data-layer") ?? null,
+					}),
+				)
+				return
+			}
 			if (carried !== null && component !== "") {
 				event.preventDefault()
 				const stage = node.getBoundingClientRect()
-				const under = document
-					.elementFromPoint(event.clientX, event.clientY)
-					?.closest('[data-plane] [data-kind="frame"][data-layer]:not([data-locked])')
 				offer(
 					StageMessage.DroppedComponent({
 						component,
@@ -230,11 +242,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 			}
 			event.preventDefault()
 			const stage = node.getBoundingClientRect()
-			const frame = document
-				.elementFromPoint(event.clientX, event.clientY)
-				?.closest('[data-plane] [data-kind="frame"][data-layer]:not([data-locked])')
-			const id = frame?.getAttribute("data-layer") ?? null
-			const box = frame?.getBoundingClientRect()
+			const id = under?.getAttribute("data-layer") ?? null
+			const box = under?.getBoundingClientRect()
 			offer(
 				StageMessage.DroppedPictures({
 					pictures: heldPictures(carried.files),

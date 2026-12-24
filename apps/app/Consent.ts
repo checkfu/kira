@@ -29,7 +29,7 @@ const shell = (title: string, body: string) => `<!doctype html>
 <style>
 	:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
 	body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: light-dark(#f7f7f8, #111113); color: light-dark(#1b1b1f, #ececf0); }
-	main { width: min(420px, calc(100vw - 32px)); background: light-dark(#fff, #1b1b1f); border: 1px solid light-dark(#e4e4e8, #2c2c32); border-radius: 12px; padding: 24px; }
+	main { box-sizing: border-box; width: min(420px, calc(100vw - 32px)); background: light-dark(#fff, #1b1b1f); border: 1px solid light-dark(#e4e4e8, #2c2c32); border-radius: 12px; padding: 24px; }
 	h1 { font-size: 17px; font-weight: 600; margin: 0 0 12px; }
 	p { font-size: 14px; line-height: 1.5; margin: 0 0 12px; color: light-dark(#4a4a55, #b4b4bf); }
 	strong { color: light-dark(#1b1b1f, #ececf0); font-weight: 600; }
@@ -93,8 +93,8 @@ ${origin}
 ${local}
 <form method="post" action="${CONSENT_PATH}">
 	<input type="hidden" name="sign-in" value="${escape(id)}">
-	<label class="choice"><input type="checkbox" name="may-write" checked> <span><strong>Let it change things.</strong> Off, it only reads and posts messages.</span></label>
-	<label class="choice"><input type="checkbox" name="trusted" checked> <span><strong>Trust it.</strong> Off, what it writes is marked as coming from outside until a person takes it over.</span></label>
+	<label class="choice"><input type="checkbox" name="may-write" checked> <span><strong>Let it change things.</strong> Without this, it only reads and posts messages.</span></label>
+	<label class="choice"><input type="checkbox" name="trusted" checked> <span><strong>Trust what it writes.</strong> Without this, its writing is marked as coming from outside until a person takes it over. You can change this later in Settings.</span></label>
 	<div class="row">
 		<button name="answer" value="deny">Deny</button>
 		<button name="answer" value="allow" autofocus>Allow</button>

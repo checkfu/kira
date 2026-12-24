@@ -56,7 +56,8 @@ import { QUIET_AFTER_MS } from "@kira/board/AtWork"
 import { BotFace } from "../bots/Face.ts"
 import { pickedWithin, recoloredBy, usedColors } from "./SelectionColors.ts"
 import { copiesIn, Drag, shownBy } from "./Drag.ts"
-import { tryChoices } from "./PresentChoices.ts"
+import { modesShown } from "./TokensFor.ts"
+import { inMode, tryChoices } from "./PresentChoices.ts"
 import { Mode, armedOf, inHand, penOf, pointsOf, presentingOf, typingOf } from "./Mode.ts"
 import { Side } from "./Side.ts"
 import { FileMenu } from "./FileMenu.ts"
@@ -97,6 +98,7 @@ import { unread } from "./FileUnread.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { fontsOf } from "./Fonts.ts"
+import { IconPicker, iconHtml } from "./IconPicker.ts"
 import { MissingFonts } from "./MissingFonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { PanelTop } from "./PanelTop.ts"
@@ -118,6 +120,8 @@ import { zonesOf } from "./Spacing.ts"
 import { SpacingHandles } from "./SpacingHandles.ts"
 import { PickScreenColor } from "./ScreenColor.ts"
 import { framed } from "./Turn.ts"
+import { buttonOf } from "@kira/board/States"
+import { drawnIn, keyedIn, stateOf } from "./LayerStates.ts"
 import { arranged, loneFrame, FIRST_VIEW, Stage } from "./Stage.ts"
 import { pickedOf } from "./Picked.ts"
 import { ownerOf } from "@kira/board/Instances"
@@ -275,6 +279,8 @@ const DesignPageMade = DesignPageSpec.make({
 						["¡", "design"],
 						["2", "theme"],
 						["™", "theme"],
+						["3", "icons"],
+						["£", "icons"],
 					] as const
 				).map(([key, tab]) => ({
 					key,
@@ -531,7 +537,10 @@ const DesignPageMade = DesignPageSpec.make({
 		const { tops } = arranged(layers, page?.id)
 		// what the canvas draws: each instance filled with its component's layers
 		const drawnAll = drawn(layers)
-		const stage = arranged(drawnAll, page?.id)
+		// and the picked layer in the state it is shown in
+		const looking = drawnIn(drawnAll, model.showing)
+		const stage = arranged(looking, page?.id)
+		const state = stateOf(model.showing, model.selected)
 		// what the list shows dimmed: a part of an instance, where the frame it is drawn at is
 		// no slot of its component
 		const dimmed = new Set(
@@ -557,7 +566,11 @@ const DesignPageMade = DesignPageSpec.make({
 		const preview =
 			presentingFrame === undefined
 				? undefined
-				: tryChoices(engineCanvas(canvas), presentingFrame.id, showing?.trial)
+				: tryChoices(
+						inMode(engineCanvas(canvas), presentingFrame.id, showing?.mode),
+						presentingFrame.id,
+						showing?.trial,
+					)
 		const locked = file?.archived === true
 		// SEEN on the live board: an archived design kept its layer picked, the inspector open and
 		// its fields looking as if they could be changed. An archived file is looked at: nothing
@@ -656,7 +669,7 @@ const DesignPageMade = DesignPageSpec.make({
 		})()
 		// what the inspector shows: an instance with the styles it is drawn with, its component's under
 		// its own, and a text with how the words picked in it are drawn, or all of them
-		const onShow = drawnAll.find((each) => each.id === selected?.id) ?? selected
+		const onShow = looking.find((each) => each.id === selected?.id) ?? selected
 		const also = new Set(locked ? [] : alsoOf(model))
 		// with several picked, what they hold alike is shown and what differs is "Mixed"
 		const inspected =
@@ -1173,12 +1186,15 @@ const DesignPageMade = DesignPageSpec.make({
 					at: followed === undefined ? (showing?.at ?? 0) : null,
 					count: tops.length,
 					choices: preview,
+					modes: modesShown(tokensOf(canvas)),
+					mode: showing?.mode,
 					expired: showing?.trial?.frame === presentingFrame.id && !preview.active,
 					html: aloneHtml(preview.canvas, presentingFrame.id),
 					faces: fontFaces(engineCanvas(canvas)),
 					page: { background: page?.background, tokens: tokensOf(canvas) },
 					to: {
 						tried: (trial) => DesignPageMessage.TriedChoice({ trial }),
+						moded: (mode) => DesignPageMessage.TriedMode({ mode }),
 						closed: () => DesignPageMessage.ClosedPresent(),
 						pressed: (key) => DesignPageMessage.PressedPresentKey({ key }),
 						followed: (frame) => DesignPageMessage.FollowedLink({ frame }),
@@ -1234,6 +1250,7 @@ const DesignPageMade = DesignPageSpec.make({
 								query: model.themeQuery ?? "",
 								describing: model.describing ?? null,
 								tokens: tokensOf(canvas),
+								mode: model.themeMode ?? null,
 								textStyles: textStylesOf(canvas),
 								fonts: fontsOf(canvas),
 								missing: MissingFonts(h, {
@@ -1258,8 +1275,12 @@ const DesignPageMade = DesignPageSpec.make({
 								}),
 								to: {
 									searched: (query) => DesignPageMessage.SearchedTheme({ query }),
-									tokenSet: (name, value, dark) =>
-										DesignPageMessage.SetToken({ name, value, dark }),
+									tokenSet: (name, value) => DesignPageMessage.SetToken({ name, value }),
+									tokenSetInMode: (name, value) =>
+										DesignPageMessage.SetTokenInMode({ name, value }),
+									modePicked: (mode) => DesignPageMessage.PickedThemeMode({ mode }),
+									modeAdded: () => DesignPageMessage.AddedMode(),
+									modeRenamed: (to) => DesignPageMessage.RenamedMode({ to }),
 									tokenAdded: (kind) => DesignPageMessage.AddedToken({ kind }),
 									tokenRenamed: (from, to) => DesignPageMessage.RenamedToken({ from, to }),
 									tokenCopied: (name) => DesignPageMessage.CopiedToken({ name }),
@@ -1275,6 +1296,15 @@ const DesignPageMade = DesignPageSpec.make({
 								},
 							})
 						: [],
+				icons:
+					model.sideTab === "icons" &&
+					IconPicker(h, {
+						key: "icons",
+						props: { locked },
+						onEmit: {
+							PickedIcon: ({ icon }) => DesignPageMessage.PutIcon({ html: iconHtml(icon) }),
+						},
+					}),
 				menuArea: area,
 				components: ComponentList(h, {
 					locked,
@@ -1484,12 +1514,12 @@ const DesignPageMade = DesignPageSpec.make({
 					}),
 					// an open gradient's handles, over the layer's own
 					GradientHandles(h, {
-						layer: drawnAll.find((each) => each.id === selected?.id),
+						layer: looking.find((each) => each.id === selected?.id),
 						picking: model.side._tag === "Inspector" ? model.picking : null,
 						frame: handled,
 						tokens: tokensOf(canvas),
 						tinted: (props, value, live) =>
-							DesignPageMessage.Tinted({ props: [...props], value, live }),
+							DesignPageMessage.Tinted({ props: [...keyedIn(state, props)], value, live }),
 					}),
 					// the pen's keys are not on the screen anywhere else
 					pen !== null &&
@@ -1760,6 +1790,10 @@ const DesignPageMade = DesignPageSpec.make({
 									? (model.borderSide?.side ?? "all")
 									: "all",
 							layer: inspected?.layer,
+							state,
+							pressable:
+								selected !== undefined &&
+								buttonOf(selected, (id) => drawnAll.find((each) => each.id === id)) !== undefined,
 							mixed: inspected?.mixed ?? new Set(),
 							locked,
 							picking: model.picking,
@@ -1906,18 +1940,27 @@ const DesignPageMade = DesignPageSpec.make({
 								screened: (width, height) => DesignPageMessage.Screened({ width, height }),
 								picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
 								eachSide: (label) => DesignPageMessage.ToggledEachSide({ label }),
+								stateShown: (shown) => DesignPageMessage.ShowedState({ state: shown }),
 								borderSided: (side) => DesignPageMessage.PickedBorderSide({ side }),
 								tinted: (props, value, live) =>
-									DesignPageMessage.Tinted({ props: [...props], value, live }),
+									DesignPageMessage.Tinted({ props: [...keyedIn(state, props)], value, live }),
 								named: (name) => DesignPageMessage.Named({ name }),
+								iconSwapped: (icon) => DesignPageMessage.SwappedIcon({ icon }),
 								wrote: (content) => DesignPageMessage.Wrote({ content }),
 								typed: (content) => DesignPageMessage.Typed({ content }),
-								styled: (props, value) => DesignPageMessage.Styled({ props: [...props], value }),
+								styled: (props, value) =>
+									DesignPageMessage.Styled({ props: [...keyedIn(state, props)], value }),
 								absoluted: () => DesignPageMessage.ToggledAbsolute(),
 								sized: (axis, as) => DesignPageMessage.PickedSizing({ axis, as }),
 								constrained: (axis, as) => DesignPageMessage.PickedConstraint({ axis, as }),
 								laidOut: (as) => DesignPageMessage.PickedLayout({ as }),
-								dressed: (styles) => DesignPageMessage.Dressed({ styles: [...styles] }),
+								dressed: (styles) =>
+									DesignPageMessage.Dressed({
+										styles: styles.map(([prop, value]) => [
+											keyedIn(state, [prop])[0] ?? prop,
+											value,
+										]),
+									}),
 								guided: (text) => DesignPageMessage.GuidesSet({ text }),
 								recolored: (from, to, live) => DesignPageMessage.Recolored({ from, to, live }),
 								oriented: (how) => DesignPageMessage.Oriented({ how }),

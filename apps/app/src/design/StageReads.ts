@@ -280,11 +280,14 @@ export const onGesture = (event: Event) => event.preventDefault()
 /** What a component dragged from the panel carries, by its id. */
 export const COMPONENT_DRAG = "application/x-kira-component"
 
+/** What an icon dragged from the panel carries: the HTML that draws it. */
+export const ICON_DRAG = "application/x-kira-icon"
+
 // Files carried over the canvas may be let go on it; without this the browser would leave the
 // design to show the file
 export const onFilesOver = (event: DragEvent) => {
 	const types = event.dataTransfer?.types
-	if (types?.includes("Files") === true || types?.includes(COMPONENT_DRAG) === true) {
+	if (["Files", COMPONENT_DRAG, ICON_DRAG].some((each) => types?.includes(each) === true)) {
 		event.preventDefault()
 		if (event.dataTransfer !== null) {
 			event.dataTransfer.dropEffect = "copy"

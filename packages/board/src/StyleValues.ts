@@ -1,5 +1,15 @@
+import { readKey } from "./States.ts"
 import { isColourText, NOT_A_COLOUR } from "./ColourText.ts"
-import { kindOf, tokensInMode } from "./TokenKinds.ts"
+import {
+	DEFAULT_MODE,
+	isModeName,
+	kindOf,
+	MODE_LIMIT,
+	modesOf,
+	resolved,
+	tokensInMode,
+	valueIn,
+} from "./TokenKinds.ts"
 import type { Tokened } from "./TokenKinds.ts"
 
 // What a layer's sizes, type, corners and turn may be set to, and what a token of each kind may
@@ -108,7 +118,8 @@ const GROUPS: ReadonlyArray<Takes> = [
  * Why a property can't take this value, in the words the field and the door both say; undefined
  * when it can, or when it is a property no check is kept for.
  */
-export const refusedValue = (prop: string, value: string): string | undefined => {
+export const refusedValue = (key: string, value: string): string | undefined => {
+	const { prop } = readKey(key)
 	const group = GROUPS.find((each) => each.props.has(prop))
 	const text = value.trim()
 	const word = text.toLowerCase()
@@ -187,34 +198,33 @@ export const refusedToken = (
 	return kind === "family" ? undefined : refusedValue(STANDS_FOR[kind], value)
 }
 
-// A default alias can close a cycle only in the dark palette.
-export const refusedDark = (tokens: ReadonlyArray<Tokened>): string | undefined => {
-	const palette = tokensInMode(tokens, "dark")
-	const byName = new Map(palette.map((token) => [token.name, token]))
-	for (const token of tokens) {
-		if (token.dark === undefined) {
-			continue
+/**
+ * Why the tokens can't have the values they have in their modes: each is one of its token's kind,
+ * and names none that comes back to it in that mode. Undefined when they can.
+ */
+export const refusedModes = (tokens: ReadonlyArray<Tokened>): string | undefined => {
+	const modes = modesOf(tokens)
+	if (modes.length > MODE_LIMIT) {
+		return `A design has at most ${MODE_LIMIT} modes, dark among them.`
+	}
+	for (const mode of modes) {
+		if (!isModeName(mode)) {
+			return `A mode's name is lower case words joined by hyphens, such as compact or brand-b, and not ${DEFAULT_MODE}.`
 		}
-		if (kindOf(token, tokens) !== "color" || !isColourText(token.value)) {
-			return "Only a color token can have a dark color."
-		}
-		const wrong = refusedToken(token.name, token.dark, palette)
-		if (wrong !== undefined) {
-			return wrong
-		}
-		const seen = new Set<string>()
-		let value = token.dark
-		while (!seen.has(value)) {
-			seen.add(value)
-			const alias = /^var\(\s*--([a-z][a-z0-9-]*)\s*\)$/u.exec(value)?.[1]
-			const target = alias === undefined ? undefined : byName.get(alias)
-			if (target === undefined) {
-				break
+		// a default alias can close a cycle only in one mode's values
+		const palette = tokensInMode(tokens, mode)
+		for (const token of tokens) {
+			const value = valueIn(token, mode)
+			if (value === undefined) {
+				continue
 			}
-			if (!isColourText(target.value)) {
+			const wrong = refusedToken(token.name, value, palette)
+			if (wrong !== undefined) {
+				return wrong
+			}
+			if (kindOf(token, tokens) === "color" && !isColourText(resolved(value, palette))) {
 				return NOT_A_COLOUR
 			}
-			value = target.value
 		}
 	}
 	return undefined

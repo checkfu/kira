@@ -225,6 +225,15 @@ export const ToMachine = Schema.Union([
 	 */
 	Schema.TaggedStruct("stop", { ask: Ask, session: Schema.String.check(Schema.isMaxLength(200)) }),
 	/**
+	 * A session's owner picks how its agent works, by the agent's own name for it (AgentOptions). Sent
+	 * only to a machine that has said it `sets_mode`.
+	 */
+	Schema.TaggedStruct("mode", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		mode: Schema.String.check(Schema.isMaxLength(200)),
+	}),
+	/**
 	 * A session's owner says something to its agent: typed into its terminal now, or turned away. The
 	 * machine holds nothing. `steer` types it at work or at rest; `rest`, and none, only to an agent
 	 * at rest, and is answered `busy` otherwise. Sent only to a machine that has said it can
@@ -338,6 +347,13 @@ export const StopOutcome = Schema.Literals([
 	"no_terminal",
 ])
 export type StopOutcome = typeof StopOutcome.Type
+
+/** What picking how an agent works came to: it does; it said no; or it is not running there. */
+export const ModeOutcome = Schema.Literals(["set", "refused", "not_running"])
+export type ModeOutcome = typeof ModeOutcome.Type
+
+/** What a connector says it can do: tell its agent how to work, and say what the agent offers. */
+export const SETS_MODE = "sets_mode"
 
 /**
  * What saying something to an agent came to: it was typed in to one at rest; it was typed in to one
@@ -484,6 +500,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("patched", { ask: Ask, patch: FilePatch }),
 	/** What a `stop` came to. */
 	Schema.TaggedStruct("stopped", { ask: Ask, outcome: StopOutcome }),
+	/** What a `mode` came to. */
+	Schema.TaggedStruct("moded", { ask: Ask, outcome: ModeOutcome }),
 	/** What a `say` came to. */
 	Schema.TaggedStruct("said", { ask: Ask, outcome: SayOutcome }),
 	Schema.TaggedStruct("committed", { ask: Ask, outcome: CommitOutcome }),

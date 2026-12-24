@@ -1,3 +1,4 @@
+import { STATES } from "@kira/board/States"
 import { Labelling } from "./LabelVersion.ts"
 import { Html } from "effect/ui/html"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
@@ -68,6 +69,10 @@ export const DesignPageSpec = Html.component({
 		picking: Schema.NullOr(Schema.String),
 		/** the inspector's fields over a box's sides shown as a field for each side, by label */
 		eachSide: Schema.optional(Schema.Array(Schema.String)),
+		/** the state the picked layer is shown in, and styled for: see LayerStates.ts */
+		showing: Schema.optional(
+			Schema.NullOr(Schema.Struct({ layer: Schema.String, state: Schema.Literals(STATES) })),
+		),
 		/** the side a layer's border is being changed on; every other layer is at all of them */
 		borderSide: Schema.optional(
 			Schema.Struct({ layer: Schema.String, side: Schema.Literals(BORDER_SIDES) }),
@@ -100,6 +105,8 @@ export const DesignPageSpec = Html.component({
 		given: Schema.optional(Schema.Array(Schema.String)),
 		/** what is looked for in the theme */
 		themeQuery: Schema.optional(Schema.String),
+		/** the mode whose values the theme shows and sets, the default ones when none */
+		themeMode: Schema.optional(Schema.NullOr(Schema.String)),
 		/** the token whose description is being written, though it has none yet */
 		describing: Schema.optional(Schema.NullOr(Schema.String)),
 		/** the row ↑ or ↓ last went to in the layers list: focus is on it */

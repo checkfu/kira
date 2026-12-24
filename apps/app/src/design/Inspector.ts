@@ -17,6 +17,9 @@ import { iconPaths } from "../ui/uicontext/components/icons/paths.ts"
 import { Input, InputGroup, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { Slider } from "../ui/uicontext/components/Slider.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { iconOf } from "@kira/board/Icons"
+import type { Icon } from "@kira/board/Icons"
+import { IconPicker } from "./IconPicker.ts"
 import { lookOf, withLook } from "./Drawing.ts"
 import { leaveOnEscape } from "./LeaveField.ts"
 import { ALIGNMENTS, SPREADS, TIDY } from "./Align.ts"
@@ -38,6 +41,11 @@ import { ShaderFields } from "./InspectorShader.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { SelectionColors } from "./InspectorSelectionColors.ts"
 import type { Recolor, UsedColor } from "./SelectionColors.ts"
+import { DEFAULT_MODE, modesOf } from "@kira/board/TokenKinds"
+import type { Tokened } from "@kira/board/TokenKinds"
+import { modeName } from "./TokensFor.ts"
+import { States } from "./InspectorStates.ts"
+import type { State } from "@kira/board/States"
 import { styles } from "./InspectorStyles.ts"
 import { tokening } from "./InspectorTokens.ts"
 import {
@@ -134,6 +142,7 @@ export const INSPECTOR_SAYS = {
 	padding: "The space between its edge and the layers inside it.",
 	outline: "A line around the layer, outside its edge: it takes no room and moves nothing.",
 	makeComponent: "Turn it into a part you can copy, whose copies follow its changes.",
+	mode: "Which of the design's token values this frame and what is in it are drawn with. Give tokens a value for a mode in Theme.",
 	linkTo: "The frame that opens when this is clicked while you present the design.",
 } as const
 
@@ -223,6 +232,8 @@ interface InspectorTo<M> {
 	/** a color becomes a token, wherever it is used in what is picked */
 	readonly colorNamed: (color: string) => M
 	readonly named: (name: string) => M
+	/** the icon picked in place of the one there */
+	readonly iconSwapped: (icon: Icon) => M
 	readonly wrote: (content: string) => M
 	/** the words for a text as they are typed, before they are written */
 	readonly typed: (content: string) => M
@@ -255,6 +266,7 @@ interface InspectorTo<M> {
 	readonly borderSided: (side: BorderSide) => M
 	/** the picker moved: a color to show while it is dragged (live), or to keep */
 	readonly tinted: (props: ReadonlyArray<string>, value: string, live: boolean) => M
+	readonly stateShown: (state: State | null) => M
 	/** the layer goes into this frame, at its end */
 	readonly moved: (frame: string) => M
 	/** the page shown takes this name */
@@ -345,7 +357,7 @@ export const Inspector = <M, R>(
 		/** the colors the design already uses, the most used first: offered in every picker */
 		readonly colors: ReadonlyArray<string>
 		/** the file's tokens, by name */
-		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
+		readonly tokens: ReadonlyArray<Tokened>
 		/** how many typed colors were turned away: a color field is made anew by each, to show what is kept */
 		readonly refusals: number
 		/** what an instance's change at a path of its component calls that part: its name or words */
@@ -417,6 +429,9 @@ export const Inspector = <M, R>(
 		readonly connect: View.Content<M, R>
 		/** how the selected layer is saved and copied: the last section */
 		readonly saves: View.Content<M, R> | false
+		/** the state the layer is shown in, and whether it is a button or in one */
+		readonly state?: State | undefined
+		readonly pressable?: boolean
 		/** how many layers are picked, the selected one among them */
 		readonly picked: number
 		/** the fields over a box's sides (Padding, Corners) shown as a field for each side */
@@ -581,6 +596,9 @@ export const Inspector = <M, R>(
 	}
 	// a field over a box's sides: one value for them all ("8px", "8px 16px"), or, split, one for each
 	// each side's caption, and what it is called aloud
+	const mode =
+		layer.styles["mode"] ??
+		(layer.parent === null && layer.styles["color-scheme"] === "dark" ? "dark" : "")
 	const sides = (
 		label: string,
 		props: ReadonlyArray<string>,
@@ -745,45 +763,36 @@ export const Inspector = <M, R>(
 		const value = lookOf(layer.content)?.[attr] ?? ""
 		const key = `drawing:${attr}`
 		const open = options.picking === key && !locked
+		const drawn = { colors: options.colors, tokens: options.tokens, refusals: options.refusals }
+		const wrote = (typed: string) => to.wrote(withLook(layer.content, attr, typed))
 		return h.div.attrs(sx(styles.field, styles.wide)).children(
 			h.span.children(label),
 			h.div.attrs(sx(styles.tinted)).children(
-				h.button
-					.attrs({
-						type: "button",
-						"aria-label": `Pick ${label.toLowerCase()}`,
-						"aria-expanded": open ? "true" : "false",
-						disabled: locked ? "" : undefined,
-						...sx(
-							styles.swatch,
-							styles.shade(value === "" || value === "none" ? "transparent" : value),
-						),
-					})
-					.on("click", to.picking(open ? null : key)),
-				Input(h, { size: "sm", style: styles.control })
-					.key(`${layer.id}:${attr}:${value}`)
-					.attrs({
-						"aria-label": label,
-						value,
-						placeholder: "none",
-						disabled: locked ? "" : undefined,
-						spellcheck: "false",
-					})
-					.on("change", ({ value: typed }) => to.wrote(withLook(layer.content, attr, typed))),
+				...ColorCells(h, {
+					key: `${layer.id}:${key}`,
+					label,
+					value,
+					hint: "none",
+					orNone: true,
+					open,
+					locked,
+					palette: drawn,
+					toggled: to.picking(open ? null : key),
+					typed: wrote,
+				}),
 			),
 			open &&
 				PickerOn(h, {
 					key: `pick:${layer.id}:${key}`,
 					value,
 					otherwise: "#18181B",
-					// a drawing stands on its own, outside the design whose tokens these are
-					palette: { colors: options.colors, tokens: [], refusals: options.refusals },
-					tinted: (picked, live) =>
-						live ? undefined : to.wrote(withLook(layer.content, attr, picked)),
-					typed: (picked) => to.wrote(withLook(layer.content, attr, picked)),
+					palette: drawn,
+					tinted: (picked, live) => (live ? undefined : wrote(picked)),
+					typed: wrote,
 				}),
 		)
 	}
+	const icon = layer.kind === "vector" ? iconOf(layer.content) : undefined
 	// what a section's heading offers: "+" gives the layer its first value or one more, and "−" takes
 	// what is in it away. An archived design is only looked at.
 	const adds = (label: string, on: M) => !locked && IconButton(h, { label, icon: "plus", on })
@@ -1308,6 +1317,14 @@ export const Inspector = <M, R>(
 				),
 				layer.kind === "frame" && components(),
 			),
+			options.picked === 1 &&
+				States(h, {
+					layer,
+					state: options.state,
+					pressable: options.pressable === true,
+					locked,
+					to,
+				}),
 			group(
 				"Layout",
 				false,
@@ -1511,16 +1528,35 @@ export const Inspector = <M, R>(
 						}),
 					),
 				layer.kind === "frame" &&
-					options.parent === undefined &&
-					h.div.attrs(sx(styles.wide)).children(
-						Switch(h, {
-							key: `${layer.id}:dark`,
-							checked: layer.styles["color-scheme"] === "dark",
-							disabled: locked,
-							size: "sm",
-							label: "Dark colors",
-							onToggle: (on) => to.styled(["color-scheme"], on ? "dark" : ""),
-						}),
+					h.div.attrs({ title: INSPECTOR_SAYS.mode, ...sx(styles.field, styles.wide) }).children(
+						InputGroup(
+							h,
+							{ quiet: true, start: "Mode", style: styles.frame },
+							Select(h, { size: "sm", style: styles.control })
+								.key(`${layer.id}:mode:${mode}`)
+								.attrs({ "aria-label": "Mode", disabled: locked ? "" : undefined })
+								// a dark color scheme is how a top frame was put in dark before it had a mode
+								.on("change", ({ value }) =>
+									to.dressed([
+										["mode", value],
+										["color-scheme", ""],
+									]),
+								)
+								.children(
+									[
+										["", layer.parent === null ? "Default" : "As its frame"] as const,
+										...(layer.parent === null ? [] : [[DEFAULT_MODE, "Default"] as const]),
+										...[...new Set([...modesOf(options.tokens), mode])].flatMap((each) =>
+											each === "" || each === DEFAULT_MODE ? [] : [[each, modeName(each)] as const],
+										),
+									].map(([value, name]) =>
+										h.option
+											.key(value)
+											.attrs({ value, selected: value === mode ? "" : undefined })
+											.children(name),
+									),
+								),
+						),
 					),
 				// a text cut after so many lines is cut by its overflow: its Max lines says so; a frame
 				// is cut or not by the switch above, and a third way it was given elsewhere is shown
@@ -1565,6 +1601,27 @@ export const Inspector = <M, R>(
 				group(
 					"Vector",
 					false,
+					icon !== undefined &&
+						h.div.attrs(sx(styles.field, styles.wide)).children(
+							h.span.children("Icon"),
+							h.div.attrs(sx(styles.tinted)).children(
+								h.span.attrs(sx(styles.control)).children(icon),
+								!locked &&
+									Button(h, { size: "sm", emphasis: "outline" })
+										.attrs({ "aria-expanded": options.picking === "icon" ? "true" : "false" })
+										.on("click", to.picking(options.picking === "icon" ? null : "icon"))
+										.children("Swap"),
+							),
+							options.picking === "icon" &&
+								!locked &&
+								IconPicker(h, {
+									key: `icon:${layer.id}`,
+									props: { current: icon, locked },
+									onEmit: {
+										PickedIcon: (event) => to.iconSwapped(event.icon),
+									},
+								}),
+						),
 					look("Stroke", "stroke"),
 					h.label.attrs(sx(styles.field)).children(
 						"Stroke width",

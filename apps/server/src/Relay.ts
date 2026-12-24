@@ -4,6 +4,7 @@ import {
 	ATTACHES,
 	CHECKS_PROGRAM,
 	CARRIES,
+	SETS_MODE,
 	TAKES_FILES,
 	KEEPS_TURNS,
 	LANDS,
@@ -31,6 +32,7 @@ import type {
 	PushOutcome,
 	SayOutcome,
 	Size,
+	ModeOutcome,
 	StopOutcome,
 	ToMachine,
 	ToPage,
@@ -121,6 +123,12 @@ export type PatchAnswer =
 export type StopAnswer =
 	| { readonly _tag: "Answered"; readonly outcome: StopOutcome }
 	| { readonly _tag: "Offline" }
+
+/** How having an agent work in another of its ways came out. */
+export type ModeAnswer =
+	| { readonly _tag: "Answered"; readonly outcome: ModeOutcome }
+	| { readonly _tag: "Offline" }
+	| { readonly _tag: "Outdated" }
 
 /**
  * How asking a machine to forget a deleted session came out. `Forgotten`: everything of it is
@@ -426,6 +434,24 @@ export const makeRelay = (lines: Lines, first: number) => {
 					}
 				},
 			),
+		/** Has a session's agent work in one of its ways (see `put`). */
+		askMode: (session: string, mode: string, answer: (answer: ModeAnswer) => void) => {
+			const machine = lines.machine()
+			if (machine === undefined || !machine.can.includes(SETS_MODE)) {
+				answer({ _tag: machine === undefined ? "Offline" : "Outdated" })
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "mode", ask, session, mode }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Offline" })
+					} else if (reply._tag === "moded") {
+						answer({ _tag: "Answered", outcome: reply.outcome })
+					}
+				},
+			)
+		},
 		/** Has the machine say something to a session's agent (see `put`). Nothing of it is kept. */
 		askSay: (session: string, said: Said, answer: (answer: SayAnswer) => void) => {
 			const machine = lines.machine()

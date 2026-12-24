@@ -1,21 +1,16 @@
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { DATABASE_MOST, DATABASE_WARNS } from "@kira/board/WorkspaceSize"
 import type { WorkspaceSize } from "@kira/board/WorkspaceSize"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { bytesWords } from "../CodeFiles.ts"
+import { bytesWords } from "../SizeWords.ts"
 import { ago } from "../Dates.ts"
-import { DownloadBackup, WorkspaceSizeOf } from "../Kira.ts"
+import { WorkspaceSizeOf } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
-import { Button } from "../ui/uicontext/components/Button.ts"
+import { ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { failed, header, part, row } from "./parts.ts"
-
-const BackupMessage = UiSchema.TaggedEnum({
-	ClickedBackup: {},
-	BackedUp: { error: Schema.NullOr(Schema.String) },
-})
+import { header, part, row } from "./parts.ts"
 
 /** What a person reads of how full the database is: what happens at its limit once it is half full. */
 export const sizeWords = (bytes: number): string =>
@@ -32,22 +27,13 @@ const backupWords = ({ backup }: WorkspaceSize, now: number | null): string =>
 export const Backup = Html.component({
 	name: "SettingsBackup",
 	reads: { now: nowSource },
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
-	message: BackupMessage,
+	model: Schema.Struct({}),
+	message: UiSchema.TaggedEnum({}),
 	queries: { size: { query: WorkspaceSizeOf, args: () => ({}) } },
 }).make({
-	init: () => ({ error: null }),
-	update: ($, message) =>
-		BackupMessage.match(message, {
-			ClickedBackup: () =>
-				$.evolve({ error: null }).run(
-					DownloadBackup.make({}).pipe(
-						Command.map(({ error }) => BackupMessage.BackedUp({ error })),
-					),
-				),
-			BackedUp: ({ error }) => $.evolve({ error }),
-		}),
-	view: (h, model) => {
+	init: () => ({}),
+	update: ($) => $,
+	view: (h) => {
 		const size = Option.getOrUndefined(AsyncResult.value(h.queries.size))
 		const bytes = size?.bytes ?? null
 		return h.div
@@ -56,7 +42,7 @@ export const Backup = Html.component({
 				...header(
 					h,
 					"Backup",
-					"Your personal backup excludes direct conversations you’re not part of and other people’s chats with bots. What was said in coding sessions and in your chats with bots is in it. Uploaded files stay in R2. Keep the JSON file somewhere safe. The whole workspace is also backed up every day, for whoever deploys it to recover from.",
+					"Your personal backup excludes direct conversations you’re not part of and other people’s chats with bots. What was said in coding sessions and in your chats with bots is in it. Uploaded files stay in R2. Keep the file somewhere safe. The whole workspace is also backed up every day, for whoever deploys it to recover from.",
 				),
 				h.div
 					.attrs(sx(part.card))
@@ -65,8 +51,8 @@ export const Backup = Html.component({
 							h,
 							"Download a backup",
 							null,
-							Button(h, { size: "sm", emphasis: "outline" })
-								.on("click", BackupMessage.ClickedBackup())
+							ButtonLink(h, "/api/backup", { size: "sm", emphasis: "outline" })
+								.attrs({ download: "" })
 								.children("Download"),
 						),
 						size !== undefined &&
@@ -84,7 +70,6 @@ export const Backup = Html.component({
 								null,
 							),
 					),
-				failed(h, model.error),
 			)
 	},
 })

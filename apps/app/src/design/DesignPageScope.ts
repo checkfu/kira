@@ -64,7 +64,8 @@ import type { CanvasOutcome } from "@kira/board/Designs"
 import { failureText, EditCanvas, PasteCanvas, ExportLayers, CopyLayerPng } from "../Kira.ts"
 import { typedIn, divided, DrawText, marked, wordsTypedIn } from "./TextParts.ts"
 import { notAColour, NOT_A_COLOUR } from "@kira/board/ColourText"
-import { refusedDark, refusedToken, refusedValue } from "@kira/board/StyleValues"
+import { refusedModes, refusedToken, refusedValue } from "@kira/board/StyleValues"
+import { valuesAfter } from "@kira/board/TokenKinds"
 import { cleared } from "./Steps.ts"
 import type { TextMark } from "./TextMarks.ts"
 import { pathIn, reshaped } from "./PathEdit.ts"
@@ -546,13 +547,11 @@ export const scopeOf = ($: PageUpdate) => {
 			if (change.value === null) {
 				palette.delete(change.token)
 			} else {
-				const dark =
-					change.dark === undefined ? palette.get(change.token)?.dark : (change.dark ?? undefined)
 				palette.set(change.token, {
 					name: change.token,
 					value: change.value,
 					deleted: false,
-					...(dark !== undefined && { dark }),
+					...valuesAfter(palette.get(change.token), change),
 				})
 			}
 		}
@@ -572,7 +571,7 @@ export const scopeOf = ($: PageUpdate) => {
 								: [],
 				)
 				.at(0) ??
-			(changes.some((change) => change._tag === "SetToken") ? refusedDark(tokensAfter) : undefined)
+			(changes.some((change) => change._tag === "SetToken") ? refusedModes(tokensAfter) : undefined)
 		if (refused !== undefined) {
 			return $.evolve({ error: refused, refusals: ($.model.refusals ?? 0) + 1 })
 		}
@@ -764,6 +763,7 @@ export const scopeOf = ($: PageUpdate) => {
 			also: { with: picked.selected, layers: [...picked.also] },
 			mode: pointsClosed,
 			picking: null,
+			showing: null,
 			tint: null,
 			recolor: null,
 			resizing: null,

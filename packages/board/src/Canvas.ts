@@ -21,15 +21,24 @@
 // keeps are tested on generated op sequences in test/Canvas.test.ts.
 
 import { Option, Schema } from "effect"
-import { tokensInMode } from "./TokenKinds.ts"
+import {
+	DARK,
+	DEFAULT_MODE,
+	isModeName,
+	sameModes,
+	tokensInMode,
+	valueIn,
+	valuesAfter,
+} from "./TokenKinds.ts"
 import { isRulerGuides } from "./RulerGuides.ts"
 import { inOrder, Run, RUN_PROPS, RUNS_MOST, sameRuns } from "./Runs.ts"
 import { shaderIn } from "./Shader.ts"
 import { FONT_FAMILY, sameFaces } from "./FontFile.ts"
 import { notAColour } from "./ColourText.ts"
-import { refusedDark, refusedValue } from "./StyleValues.ts"
+import { refusedModes, refusedValue } from "./StyleValues.ts"
 import { savedExports } from "./ExportSettings.ts"
 import { guidesKept } from "./LayerGuides.ts"
+import { readKey, SAME_IN_ALL } from "./States.ts"
 import type { FontFaces } from "./FontFile.ts"
 
 export const KINDS = ["frame", "text", "image", "vector", "shader"] as const
@@ -197,6 +206,8 @@ export interface Token {
 	readonly name: string
 	readonly value: string
 	readonly dark?: string | undefined
+	/** its values in the design's other modes, by the mode's name (TokenKinds.ts) */
+	readonly modes?: Readonly<Record<string, string>> | undefined
 	/** what it is for, in words; left out when nothing is said */
 	readonly description?: string | undefined
 	readonly deleted: boolean
@@ -264,17 +275,46 @@ export interface Canvas {
 	readonly seen: ReadonlySet<string>
 }
 
-/** Only the outer frame chooses which set of token values its descendants inherit. */
+/** The mode a layer says it is drawn in, when the design has it: a frame's in none keeps its frame's. */
+export const ownMode = (canvas: Canvas, layer: Layer): string | undefined => {
+	const mode = layer.kind === "frame" ? layer.styles.get("mode") : undefined
+	return mode === DEFAULT_MODE ||
+		mode === DARK ||
+		(mode !== undefined && tokensOf(canvas).some((token) => valueIn(token, mode) !== undefined))
+		? mode
+		: undefined
+}
+
+/**
+ * The mode a layer's tokens have their values in: the nearest frame's that says one. A top frame
+ * with a dark color scheme was in dark before a frame could name its mode, and still is.
+ */
 export const frameMode = (canvas: Canvas, layer: Layer): string | undefined => {
-	let root = layer
-	while (root.parent !== null) {
-		const parent = canvas.layers.get(root.parent)
-		if (parent === undefined) {
-			break
+	let at = layer
+	while (true) {
+		const mode = ownMode(canvas, at)
+		if (mode !== undefined) {
+			return mode
 		}
-		root = parent
+		const parent = at.parent === null ? undefined : canvas.layers.get(at.parent)
+		if (parent === undefined) {
+			return at.styles.get("color-scheme") === DARK ? DARK : undefined
+		}
+		at = parent
 	}
-	return root.styles.get("color-scheme")
+}
+
+/** The color a layer's words are written in: its own, or the nearest one said by a frame it is in. */
+export const colorAround = (canvas: Canvas, layer: Layer): string | undefined => {
+	let at: Layer | undefined = layer
+	while (at !== undefined) {
+		const color = at.styles.get("color")
+		if (color !== undefined) {
+			return color
+		}
+		at = at.parent === null ? undefined : canvas.layers.get(at.parent)
+	}
+	return undefined
 }
 
 /** The CSS variables a layer inherits from its frame, including aliases in that mode. */
@@ -440,6 +480,9 @@ export type Op =
 			readonly value: string | null
 			readonly dark?: string | null | undefined
 			readonly beforeDark?: string | null | undefined
+			/** its values in other modes, null taking one away; a mode left out keeps what it had */
+			readonly modes?: Readonly<Record<string, string | null>> | undefined
+			readonly beforeModes?: Readonly<Record<string, string>> | undefined
 			/** what it is for; "" says nothing, and left out, what was said stays */
 			readonly description?: string | undefined
 	  } & Strict<string | null>)
@@ -537,6 +580,8 @@ const OVERFLOW = ["visible", "hidden", "clip", "auto", "scroll"]
 /** A property whose value is one of a few words: anything else could move a layer off its canvas. */
 export const CANVAS_WORDS: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
 	["color-scheme", ["light", "dark"]],
+	// whether a frame is a button (States.ts)
+	["press", ["button", "disabled"]],
 	["position", POSITION],
 	["display", DISPLAY],
 	["visibility", VISIBILITY],
@@ -550,6 +595,8 @@ const CORNERS = ["top-left", "top-right", "bottom-right", "bottom-left"]
 /** Every property a layer may set. Longhand only: a shorthand is expanded before it gets here. */
 export const PROPERTIES: ReadonlySet<string> = new Set([
 	...CANVAS_WORDS.keys(),
+	// the set of token values a frame is drawn with (TokenKinds.ts)
+	"mode",
 	// layout
 	"flex-direction",
 	"flex-wrap",
@@ -657,6 +704,19 @@ export const PROPERTIES: ReadonlySet<string> = new Set([
 	"stroke-width",
 ])
 
+/** Whether a layer may set this: a property on the list, or one in a state (States.ts). */
+const isStyleKey = (key: string): boolean => {
+	const { state, prop } = readKey(key)
+	return PROPERTIES.has(prop) && (state === undefined || !SAME_IN_ALL.has(prop))
+}
+
+/**
+ * Whether a value ends where it should in a style sheet, where a state's are written: one that
+ * opens a comment or a quote and leaves it open would take the rules after it along.
+ */
+const closes = (value: string): boolean =>
+	!/\/\*|!/u.test(value) && value.split('"').length % 2 === 1 && value.split("'").length % 2 === 1
+
 /** The longest value a property takes: a long gradient or font list fits, a pasted file does not. */
 export const STYLE_LIMIT = 2000
 
@@ -697,18 +757,23 @@ export const loadsNothing: MayLoad = () => false
  * every url in it is one `mayLoad` lets through.
  */
 export const checkStyle = (
-	prop: string,
+	key: string,
 	value: string,
 	mayLoad: MayLoad = loadsNothing,
 ): boolean => {
+	const { state, prop } = readKey(key)
 	if (
-		!PROPERTIES.has(prop) ||
+		!isStyleKey(key) ||
+		(state !== undefined && !closes(value)) ||
 		value.length === 0 ||
 		value.length > STYLE_LIMIT ||
 		notAColour(prop, value) ||
 		refusedValue(prop, value) !== undefined
 	) {
 		return false
+	}
+	if (prop === "mode") {
+		return value === DEFAULT_MODE || isModeName(value)
 	}
 	const words = CANVAS_WORDS.get(prop)
 	if (words !== undefined) {
@@ -1874,13 +1939,13 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			const styles = new Map(layer.styles)
 			if (op.value === null) {
 				// taking off a property that is on no list is still taking nothing off
-				if (!PROPERTIES.has(op.prop)) {
+				if (!isStyleKey(op.prop)) {
 					return refuse("BadStyle")
 				}
 				styles.delete(op.prop)
 			} else {
 				if (!checkStyle(op.prop, op.value, mayLoad)) {
-					return refuse(notAColour(op.prop, op.value) ? "NotAColour" : "BadStyle")
+					return refuse(notAColour(readKey(op.prop).prop, op.value) ? "NotAColour" : "BadStyle")
 				}
 				styles.set(op.prop, op.value)
 			}
@@ -1905,7 +1970,9 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				op.strict === true &&
 				(was !== (op.before ?? null) ||
 					(op.beforeDark !== undefined &&
-						op.beforeDark !== (was === null ? null : (held?.dark ?? null))))
+						op.beforeDark !== (was === null ? null : (held?.dark ?? null))) ||
+					(op.beforeModes !== undefined &&
+						!sameModes(op.beforeModes, was === null ? undefined : held?.modes)))
 			) {
 				return refuse("Changed")
 			}
@@ -1917,17 +1984,19 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			if (!checkTokenValue(op.value)) {
 				return refuse("BadStyle")
 			}
-			const dark =
-				op.dark === undefined ? (was === null ? undefined : held?.dark) : (op.dark ?? undefined)
-			if (dark !== undefined && !checkTokenValue(dark)) {
+			if (op.modes !== undefined && Object.hasOwn(op.modes, DARK)) {
+				return refuse("BadValue")
+			}
+			const byMode = valuesAfter(was === null ? undefined : held, op)
+			if (![byMode.dark ?? "x", ...Object.values(byMode.modes ?? {})].every(checkTokenValue)) {
 				return refuse("BadStyle")
 			}
 			const tokens = tokensOf(canvas)
 			if (
-				(dark !== undefined || tokens.some((token) => token.dark !== undefined)) &&
-				refusedDark([
+				[byMode, ...tokens].some(({ dark, modes }) => dark !== undefined || modes !== undefined) &&
+				refusedModes([
 					...tokens.filter((token) => token.name !== op.token),
-					{ name: op.token, value: op.value, dark },
+					{ name: op.token, value: op.value, ...byMode },
 				]) !== undefined
 			) {
 				return refuse("BadStyle")
@@ -1938,7 +2007,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					name: op.token,
 					value: op.value,
 					...(description !== "" && { description }),
-					...(dark !== undefined && { dark }),
+					...byMode,
 					deleted: false,
 				}),
 			)

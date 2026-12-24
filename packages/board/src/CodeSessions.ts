@@ -10,7 +10,7 @@ import { CodeEvent } from "./CodeFeed.ts"
 import { FILES_BACK, writeFilesBack } from "./FilesBack.ts"
 import { MachineId } from "./Machines.ts"
 import type { FilesBack } from "./FilesBack.ts"
-import type { SessionShown } from "./MachineWords.ts"
+import type { AgentOptions, SessionShown } from "./MachineWords.ts"
 import { Option, Schema } from "effect"
 import type { Machines } from "./Machines.ts"
 import { personOnly } from "./People.ts"
@@ -37,6 +37,7 @@ import {
 	START_FILES_KEPT,
 	START_FILES_MOST,
 	isLive,
+	heldTo,
 	isOver,
 	startFailedWords,
 	runIn,
@@ -72,6 +73,7 @@ import {
 	WAITS_TO_START,
 	codeSessionType,
 	detailIn,
+	optionsIn,
 	ownedBy,
 	readShown,
 	readWork,
@@ -80,6 +82,7 @@ import {
 	shownKey,
 	writeBase,
 	writeDetail,
+	writeOptions,
 	writePlace,
 	writeShown,
 	writeWork,
@@ -610,6 +613,8 @@ export const makeCodeSessions = (
 						throw refusal("BadInput", "This session has no run yet. Fork it once a turn has ended.")
 					}
 					type.check?.("project", first.project)
+					// what its person chose while a turn runs holds here from the first word
+					const { mode, asks } = first.nextLeeway === null ? first : heldTo(first.nextLeeway)
 					sql.run(
 						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, title_by, created_at, updated_at)
 						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -621,10 +626,10 @@ export const makeCodeSessions = (
 						HOSTED_HARNESS,
 						first.model,
 						first.issue,
-						first.asks,
+						asks,
 						first.base === null ? null : writeBase(first.base),
-						first.mode === "plans_first" ? 1 : 0,
-						first.mode === "only_asks" ? 1 : 0,
+						mode === "plans_first" ? 1 : 0,
+						mode === "only_asks" ? 1 : 0,
 						first.id,
 						fork.from.at,
 						// the service copies the limit it holds: one changed since it was told is sent again
@@ -645,7 +650,7 @@ export const makeCodeSessions = (
 							model: first.model,
 							forked_from: first.id,
 							...(first.issue === null ? {} : { issue: first.issue }),
-							...(first.asks === "never" ? {} : { asks: first.asks }),
+							...(asks === "never" ? {} : { asks }),
 							...(first.base === null ? {} : { base: writeBase(first.base) }),
 							...(first.spend_limit === null ? {} : { spend_limit: first.spend_limit }),
 							...(first.effort === null ? {} : { effort: first.effort }),
@@ -855,8 +860,8 @@ export const makeCodeSessions = (
 			sql.run(
 				`UPDATE code_sessions SET planning = ?, asks = ?, leeway_next = NULL, updated_at = ?
 				WHERE id = ? AND ask_only = 0`,
-				leeway === "plans_first" ? 1 : 0,
-				leeway === "asks_first" ? "commands_and_files" : "never",
+				heldTo(leeway).mode === "plans_first" ? 1 : 0,
+				heldTo(leeway).asks,
 				at,
 				id,
 			)
@@ -1347,6 +1352,28 @@ export const makeCodeSessions = (
 			}
 			return existing(id)
 		},
+
+		/** Its machine says what its agent lets its person choose. A reading, as `housed` is. */
+		offers: (id: string, options: AgentOptions, actor: Actor): void => {
+			const session = existing(id)
+			ownedBy(session.owner, actor)
+			if (session.machine === null) {
+				throw refusal("BadInput")
+			}
+			records.beat()
+			sql.run("UPDATE code_sessions SET agent_options = ? WHERE id = ?", writeOptions(options), id)
+		},
+
+		/** What its agent on a machine lets its person choose; null until its machine has said. */
+		agentOptions: (id: string): AgentOptions | null =>
+			optionsIn(
+				rows(
+					sql,
+					Schema.Struct({ options: Schema.NullOr(Schema.String) }),
+					"SELECT agent_options AS options FROM code_sessions WHERE id = ?",
+					id,
+				)[0]?.options ?? null,
+			),
 
 		/**
 		 * Its machine says what its work changed in its worktree: files and line counts, never

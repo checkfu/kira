@@ -83,10 +83,33 @@ const wait = (ms: number) =>
 	})
 
 /** The files a stand-in session's workspace holds, by path. */
+const LAUNCH = `import { readFile } from "node:fs/promises"
+
+/* The launch, by its day.
+   Each step says who does it,
+   and none begins before the one it needs. */
+interface Step {
+	readonly name: string
+	readonly day: number
+}
+
+/** Every step of a plan, the first one first. */
+export const stepsOf = async (path: string): Promise<ReadonlyArray<Step>> => {
+	const text = await readFile(path, "utf8")
+	return text
+		.split("\\n")
+		.filter((line) => /^- \\[[ x]\\]/u.test(line))
+		.map((line, index) => ({ name: line.slice(6), day: index + 1 }))
+}
+
+export const said = (step: Step) => \`Day \${step.day}: \${step.name}\`
+`
+
 const WORKSPACE = new Map<string, string>([
 	["/workspace/README.md", "# Notes\n\nThe launch checklist lives in docs/checklist.md.\n"],
 	["/workspace/docs/checklist.md", "- [x] pricing page\n- [ ] welcome mail\n"],
 	["/workspace/src/a.ts", "export const launch = 1\n"],
+	["/workspace/src/launch.ts", LAUNCH],
 ])
 
 const automations = new Map<
@@ -233,6 +256,68 @@ const answer = async (session: Session, text: string): Promise<void> => {
 		})
 		session.waiting = call.id
 		resting(session, { type: "requires_action", event_ids: [call.id] })
+		return
+	}
+	if (/ponder:/iu.test(text)) {
+		// thoughts, said as they come and stored without their words
+		const thinking = idOf("evt")
+		const tell = (said: { readonly type: string; readonly [field: string]: Json }) => {
+			for (const watcher of session.watchers) {
+				watcher({ ...said, id: thinking, seq: 0 })
+			}
+		}
+		tell({ type: "event_start", event: { id: thinking, type: "agent.thinking" } })
+		for (const piece of ["They ask which day is best. ", "Monday is full, ", "so Tuesday it is."]) {
+			tell({ type: "event_delta", event_id: thinking, delta: { content: { text: piece } } })
+			await wait(600)
+		}
+		log(session, { type: "agent.thinking" }, thinking)
+	}
+	if (/code:/iu.test(text)) {
+		const callId = idOf("evt")
+		log(
+			session,
+			{
+				type: "agent.tool_use",
+				tool_use_id: callId,
+				name: "edit",
+				tool_kind: "edit",
+				input: {
+					path: "/workspace/src/launch.ts",
+					edits: [
+						{
+							oldText: LAUNCH,
+							newText: LAUNCH.replace("who does it", "who does it and when")
+								.replace("index + 1", "index * 2")
+								.replace("Day ", "On day "),
+						},
+					],
+				},
+			},
+			callId,
+		)
+		log(session, {
+			type: "agent.tool_result",
+			tool_use_id: callId,
+			content: message("Edited."),
+			is_error: false,
+		})
+		log(session, {
+			type: "agent.message",
+			content: message(
+				[
+					"Each step now takes two days:",
+					"```ts",
+					LAUNCH.split("\n").slice(9, 17).join("\n"),
+					"```",
+					"Check it with:",
+					"```sh",
+					'for day in 1 2; do bun run launch --day "$day"; done # both days',
+					"```",
+				].join("\n"),
+			),
+		})
+		resting(session, { type: "end_turn" })
 		return
 	}
 	if (/long:/iu.test(text)) {
@@ -453,6 +538,7 @@ const route = async (
 					id,
 					provider: "standin",
 					display_name: id,
+					context_window: 100_000,
 				})),
 				...saved.map((provider) => ({
 					type: "model",
@@ -963,7 +1049,37 @@ const route = async (
 				recorded_since: null,
 			})
 		}
-		if (sub === "usage/requests" || sub === "outputs/history") {
+		if (sub === "usage/requests") {
+			// one request a turn that is over, the newest first: each reads a little more than the last
+			const ended = held.events.filter((each) => each.type === "session.status_idle")
+			const [provider = "", ...model] = (
+				agents.get(held.agent)?.model.id ?? "standin/model-1"
+			).split("/")
+			return ok(
+				page(
+					ended
+						.map((each, index) => ({
+							type: "model_request_usage",
+							id: `request_${index + 1}`,
+							session_id: held.id,
+							turn: index + 1,
+							provider,
+							model: model.join("/"),
+							status: "settled",
+							started_at: each["created_at"] ?? null,
+							settled_at: each["created_at"] ?? null,
+							usage: {
+								input_tokens: 400,
+								output_tokens: 600,
+								cache_read_input_tokens: 24_000 * (index + 1),
+							},
+							cost: { micro_usd: 12_000 },
+						}))
+						.toReversed(),
+				),
+			)
+		}
+		if (sub === "outputs/history") {
 			return ok(page([]))
 		}
 		if (sub === "outputs") {

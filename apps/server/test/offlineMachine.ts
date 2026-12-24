@@ -8,6 +8,7 @@ import type { MachineHand } from "../src/MachineRoutes.ts"
 export const NOT_CONNECTED: MachineHand = {
 	names: () => Effect.succeed([]),
 	stop: () => Effect.succeed({ _tag: "Offline" }),
+	mode: () => Effect.succeed({ _tag: "Offline" }),
 	say: () => Effect.succeed({ _tag: "Offline" }),
 	forget: () => Effect.succeed({ _tag: "Offline" }),
 	online: () => Effect.succeed(false),

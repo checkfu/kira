@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { BotTemplates, CopyBotTemplate, failureText } from "../Kira.ts"
+import { BotTemplates, CopyBot, failureText } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
 import { AppRoute } from "../routes.ts"
 import { font } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -69,7 +69,7 @@ export const Templates = Html.component({
 				return $.model.copying !== null || template === undefined
 					? $.model
 					: $.evolve({ copying: id, error: null }).run(
-							CopyBotTemplate.make({ template }).pipe(
+							CopyBot.make({ from: template.id }).pipe(
 								Command.match({
 									onSuccess: ({ bot }: HostedBotCopied) =>
 										TemplatesMessage.Copied({ id: bot.id, error: null }),

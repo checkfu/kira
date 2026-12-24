@@ -619,6 +619,34 @@ export const automationsRuns = (core: AutomationsCore) => {
 			}
 		},
 
+		/** Why an action this run on the agent service asked for was refused, kept for its page. */
+		actRefused: (run: string, step: string, reason: string, at: number): void =>
+			makeStepOutputs(sql).refused(run, step, at, reason),
+
+		/**
+		 * Why kira last refused the action at each step of a run on the agent service, by the step's
+		 * name. An action a loop does for each item is under the loop's, as that service names it.
+		 */
+		refusalsOf: (run: string): ReadonlyMap<string, string> => {
+			const known = runOf(run)
+			const steps =
+				known === undefined
+					? {}
+					: (version(known.automation, known.version)?.definition.steps ?? {})
+			return new Map(
+				makeStepOutputs(sql)
+					.list(run)
+					.map(localStep)
+					.flatMap(({ step, failed }) => {
+						const loop = Object.keys(steps).find((name) => {
+							const each = steps[name]
+							return each?.kind === "loop" && each.each === step
+						})
+						return failed === null ? [] : [[loop ?? step, failed] as const]
+					}),
+			)
+		},
+
 		/**
 		 * One run, whatever its age, and what it started with, with credentials hidden: any member's
 		 * to read.

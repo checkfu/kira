@@ -25,7 +25,7 @@ import {
 	planProgress,
 	RUN_GONE,
 } from "@kira/board/CodeFeed"
-import type { CodeEvent } from "@kira/board/CodeFeed"
+import type { CodeEvent, TurnTokens } from "@kira/board/CodeFeed"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { NewSecret } from "@kira/board/SecretRefs"
 import * as Cause from "effect/Cause"
@@ -348,6 +348,7 @@ const AgentVersion = Schema.Struct({ version: Schema.Int })
 const AgentModel = Schema.Struct({
 	id: Schema.String,
 	provider_credential_id: Schema.optional(Schema.NullOr(Schema.String)),
+	effort: Schema.optional(Schema.NullOr(Schema.String)),
 })
 
 /** An agent as it stands on the host, with what an update of it has to keep. */
@@ -930,6 +931,7 @@ const providerFromName = (model: string) => {
 const ModelEntry = Schema.Struct({
 	id: Schema.String,
 	provider: Schema.optional(Schema.String),
+	context_window: Schema.optional(Schema.NullOr(Schema.Int)),
 	/** in dollars; one with no known price says why in place of its rates */
 	pricing: Schema.optional(
 		Schema.Struct({
@@ -982,6 +984,9 @@ const onceMore = <A>(change: (again: boolean) => Effect.Effect<A, CheckfuError>)
 			() => change(true),
 		),
 	)
+
+/** What a stream is in the middle of writing, by its event's id: words said, or words thought. */
+type Previews = Map<string, { readonly text: string; readonly thinking?: true }>
 
 /** What an update of a bot's agent says: what it is, or what it is connected to. */
 interface AgentChange {
@@ -1078,7 +1083,46 @@ const Receipt = Schema.Struct({
 	started_at: Schema.String,
 	settled_at: Schema.NullOr(Schema.String),
 	cost: Schema.Struct({ micro_usd: Schema.NullOr(Schema.Finite) }),
+	id: Schema.optional(Schema.String),
+	provider: Schema.optional(Schema.String),
+	model: Schema.optional(Schema.String),
+	usage: Schema.optional(
+		Schema.NullOr(
+			Schema.Struct({
+				input_tokens: Schema.Int,
+				output_tokens: Schema.Int,
+				cache_read_input_tokens: Schema.optional(Schema.Int),
+				cache_creation_input_tokens: Schema.optional(Schema.Int),
+			}),
+		),
+	),
 })
+type Receipt = typeof Receipt.Type
+
+/** What a request read and wrote; none while it goes. What it put in the cache it read in full. */
+const spentBy = ({ usage, model }: Receipt): TurnTokens | undefined =>
+	usage === undefined || usage === null
+		? undefined
+		: {
+				input: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0),
+				output: usage.output_tokens,
+				cached: usage.cache_read_input_tokens ?? 0,
+				model: model ?? null,
+			}
+
+/** The requests of a turn together, under the model of the newest. */
+const spentWith = (newer: TurnTokens | undefined, older: TurnTokens | undefined) =>
+	newer === undefined || older === undefined
+		? (newer ?? older)
+		: {
+				input: newer.input + older.input,
+				output: newer.output + older.output,
+				cached: newer.cached + older.cached,
+				model: newer.model ?? older.model,
+			}
+
+/** A request that shortened the conversation, not one of its turn's own. */
+const COMPACTS = "compact_"
 
 /** How a hosted session's turn stands, and its agent's latest reply, as the host last said. */
 /** A status that says the run rests on its person's yes: at rest, stopped for a tool to be allowed. */
@@ -1571,6 +1615,7 @@ export const makeCheckfu = (
 		/** What this host can do, which how kira asks it is chosen from. */
 		const hostCan = Effect.map(releaseOfHost, (known) => known?.can ?? CURRENT_HOST)
 		const setsMachines = Effect.map(releaseOfHost, (known) => known?.can.machines ?? null)
+		const setsEfforts = Effect.map(releaseOfHost, (known) => known?.can.botEffort ?? null)
 		const setsBudgets = Effect.map(releaseOfHost, (known) => known && takesBudgets(known))
 
 		// A session that asks runs on a second agent of its provider's, made only when one first
@@ -1710,16 +1755,40 @@ export const makeCheckfu = (
 
 		/** Each model's provider, as the host last listed it: a model's never changes. */
 		const providers = new Map<string, string>()
+		/** And how many tokens it reads in one request, null where the host does not know. */
+		const windows = new Map<string, number | null>()
 		/** The models a harness can run here, as Checkfu lists them for the keys it has. */
 		const models = Effect.map(
 			all("/v1/models", ModelEntry, { harness: HOSTED_HARNESS }),
 			(entries) => {
-				for (const { id, provider } of entries) {
+				for (const { id, provider, context_window } of entries) {
 					providers.set(id, provider ?? providerFromName(id))
+					windows.set(id, context_window ?? null)
 				}
 				return entries.map((entry) => entry.id)
 			},
 		)
+		/**
+		 * The context window of the model a request was made to; null where the host can't be asked, or
+		 * lists no such model. It lists one of a provider of the workspace's own as "provider/model".
+		 */
+		const windowOf = ({ provider, model = "" }: Receipt): Effect.Effect<number | null> => {
+			const listed = () => windows.get(model) ?? windows.get(`${provider}/${model}`)
+			return Effect.suspend(() => {
+				const known = listed()
+				return known === undefined
+					? models.pipe(
+							Effect.map(() => {
+								const window = listed() ?? null
+								// one it does not list is not asked for again
+								windows.set(model, window)
+								return window
+							}),
+							Effect.orElseSucceed(() => null),
+						)
+					: Effect.succeed(known)
+			})
+		}
 		/** Whose key pays for a model: the host's word, or its name's where the host doesn't list it. */
 		const providerOf = (model: string) =>
 			Effect.suspend(() => {
@@ -2561,16 +2630,25 @@ export const makeCheckfu = (
 		): Effect.Effect<ReadonlyArray<TurnCost>, CheckfuError> =>
 			Effect.gen(function* () {
 				const turns = new Map<number, TurnCost>()
+				let last: { readonly spent: TurnTokens; readonly by: Receipt } | undefined
 				let older = false
 				const { more } = yield* pagesOf(`/v1/sessions/${session}/usage/requests`, Receipt, {
 					params: { order: "desc" },
 					onPage: (receipts, pages) => {
-						for (const { turn, started_at, settled_at, cost } of receipts) {
+						for (const receipt of receipts) {
+							const { turn, started_at, settled_at, cost } = receipt
+							const spent = spentBy(receipt)
+							// a turn ends on its own agent's request, so its helpers' are never the newest
+							if (last === undefined && spent !== undefined && !receipt.id?.startsWith(COMPACTS)) {
+								last = { spent, by: receipt }
+							}
 							if (from !== null && turn < from) {
 								older = true
 							} else {
 								const sum = turns.get(turn)
+								const together = spentWith(sum?.spent, spent)
 								turns.set(turn, {
+									...(together === undefined ? {} : { spent: together }),
 									turn,
 									micros:
 										cost.micro_usd === null
@@ -2585,7 +2663,18 @@ export const makeCheckfu = (
 						return !older && pages < PAGES_MOST
 					},
 				})
-				const read = [...turns.values()].toSorted((one, other) => one.turn - other.turn)
+				const context =
+					last === undefined
+						? undefined
+						: {
+								used: last.spent.input + last.spent.output + last.spent.cached,
+								size: yield* windowOf(last.by),
+							}
+				const read = [...turns.values()]
+					.toSorted((one, other) => one.turn - other.turn)
+					.map((turn, at, all) =>
+						context !== undefined && at === all.length - 1 ? { ...turn, context } : turn,
+					)
 				// more than is read at once: the oldest turn read came to at least this
 				return !more || older
 					? read
@@ -2901,15 +2990,18 @@ export const makeCheckfu = (
 
 		/**
 		 * A session's events after `after`, as kira's feed: stored events, then live ones with the reply
-		 * previewed as it's written. Checkfu ends each stream after a few minutes; the screen reconnects.
+		 * previewed as it's written, and what the agent thinks where `thoughts` asks. Checkfu ends each stream after a few minutes; the screen reconnects.
 		 */
-		const follow = (session: string, after: number) =>
+		const follow = (session: string, after: number, thoughts = false) =>
 			Stream.unwrap(
 				Effect.map(
 					openStream(
 						HttpClientRequest.get(`/v1/sessions/${session}/events/stream`).pipe(
 							HttpClientRequest.setUrlParam("after", String(after)),
 							HttpClientRequest.setUrlParam("event_deltas[]", "agent.message"),
+							thoughts
+								? HttpClientRequest.appendUrlParam("event_deltas[]", "agent.thinking")
+								: identity,
 							HttpClientRequest.setHeader("accept", "text/event-stream"),
 						),
 					),
@@ -2940,21 +3032,24 @@ export const makeCheckfu = (
 				),
 			).pipe(
 				Stream.mapAccum(
-					() => new Map<string, string>(),
-					(previews, { data }): readonly [Map<string, string>, ReadonlyArray<CodeFeedItem>] => {
+					(): Previews => new Map(),
+					(previews, { data }): readonly [Previews, ReadonlyArray<CodeFeedItem>] => {
 						if ("seq" in data) {
 							previews.delete(data.id)
 							return [previews, [{ _tag: "Event", event: codeEventOf(data) }]]
 						}
 						if (data.type === "event_start") {
 							if (data.event.type === "agent.message") {
-								previews.set(data.event.id, "")
+								previews.set(data.event.id, { text: "" })
+							} else if (data.event.type === "agent.thinking") {
+								previews.set(data.event.id, { text: "", thinking: true })
 							}
 							return [previews, []]
 						}
-						const text = (previews.get(data.event_id) ?? "") + (data.delta.content?.text ?? "")
-						previews.set(data.event_id, text)
-						return [previews, [{ _tag: "Preview", id: data.event_id, text }]]
+						const before = previews.get(data.event_id) ?? { text: "" }
+						const written = { ...before, text: before.text + (data.delta.content?.text ?? "") }
+						previews.set(data.event_id, written)
+						return [previews, [{ _tag: "Preview", id: data.event_id, ...written }]]
 					},
 				),
 			)
@@ -3096,6 +3191,7 @@ export const makeCheckfu = (
 					key,
 				})
 				const { tools, doorOnly } = yield* botToolsHere
+				const effort = (yield* hostCan).botEffort ? (bot.effort ?? null) : null
 				const agent = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/agents").pipe(
@@ -3106,10 +3202,11 @@ export const makeCheckfu = (
 						HttpClientRequest.bodyJsonUnsafe({
 							name: bot.name.slice(0, 200),
 							harness: HOSTED_HARNESS,
-							model:
-								modelKey === null
-									? { id: model.id }
-									: { id: model.id, provider_credential_id: modelKey },
+							model: {
+								id: model.id,
+								...(modelKey === null ? {} : { provider_credential_id: modelKey }),
+								...(effort === null ? {} : { effort }),
+							},
 							system: botSystem(bot, doorOnly),
 							metadata: { kira: "bot", kira_bot: bot.kiraId },
 							mcp_servers: [{ type: "url", name: DOOR_SERVER, url }],
@@ -3579,6 +3676,7 @@ export const makeCheckfu = (
 					return
 				}
 				const model = yield* modelOf(bot.model)
+				const { botEffort } = yield* hostCan
 				yield* onceMore(() =>
 					Effect.gen(function* () {
 						const held = yield* heldNow
@@ -3589,7 +3687,11 @@ export const makeCheckfu = (
 						yield* change(held.version, {
 							name: bot.name.slice(0, 200),
 							// null, not left out: left out, the host keeps a key that is gone
-							model: { id: model.id, provider_credential_id: key },
+							model: {
+								id: model.id,
+								provider_credential_id: key,
+								...(botEffort ? { effort: bot.effort ?? null } : {}),
+							},
 							system: botSystem(bot, doorOnly, appsOfTools(held.tools)),
 							...(bot.skills === undefined
 								? {}
@@ -4478,6 +4580,7 @@ export const makeCheckfu = (
 			setsMachines,
 			/** Whether its release holds an agent to a budget; null when it could not be asked. */
 			setsBudgets,
+			setsEfforts,
 			/** What people here go without on this host's release, each in a sentence; none when it can't be read. */
 			lacks: Effect.map(releaseOfHost, (known) => (known === null ? [] : lacksOf(known))),
 			/**

@@ -8,12 +8,13 @@ import { ASSETS_PATH } from "./apps/app/AssetFiles.ts"
 import { COMPATIBILITY_DATE } from "@kira/server/CompatibilityDate"
 import KiraMail from "@kira/server/KiraMail"
 import KiraServerLive from "@kira/server/KiraServer"
-import { KiraServer, StartingBackupText, VouchingText } from "@kira/server/Server"
+import { KiraServer, SealingKeyText, StartingBackupText, VouchingText } from "@kira/server/Server"
 import { startingBackupText } from "@kira/server/StartingBackup"
 import * as Alchemy from "alchemy"
 import * as accounts from "@distilled.cloud/cloudflare/accounts"
 import * as zeroTrust from "@distilled.cloud/cloudflare/zero-trust"
 import * as Output from "alchemy/Output"
+import { Random } from "alchemy/Random"
 import * as Config from "effect/Config"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
@@ -96,6 +97,8 @@ export default Alchemy.Stack(
 		// The backup a local run's workspace starts from (the look and goldens stages hold their scenes
 		// so): said as a setting, or read from the file one names; a deployment is never given one.
 		const starting = dev ? yield* startingBackupText : ""
+		// made by the first deploy and kept in the stack's own state by every later one
+		const sealing = yield* Random("SealingKey", { bytes: 32 })
 		const server = yield* KiraServer.pipe(
 			Effect.provide(
 				KiraServerLive.pipe(
@@ -103,6 +106,7 @@ export default Alchemy.Stack(
 						Layer.mergeAll(
 							Layer.succeed(VouchingText, vouchingSetting(vouching)),
 							Layer.succeed(StartingBackupText, starting),
+							Layer.succeed(SealingKeyText, { key: sealing.text }),
 						),
 					),
 				),

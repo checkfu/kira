@@ -1,3 +1,4 @@
+import { Hash } from "effect"
 import { CANVAS_WORDS, PROPERTIES, STYLE_LIMIT } from "./Canvas.ts"
 import { DEPTH_LIMIT, NODE_LIMIT } from "./CanvasHtml.ts"
 import { CANVAS_OPS, HTML_LIMIT } from "./Designs.ts"
@@ -49,24 +50,35 @@ const list = (words: ReadonlyArray<string>) => words.join(", ")
 const count = (value: number) => value.toLocaleString("en-US")
 const name = (shorthand: string) => shorthand.slice(0, shorthand.indexOf(":"))
 
-/** The guide, as describe answers it. */
-export const DESIGN_GUIDE = `# Designing in kira
-
-People can have the design open while you work, and see each thing you draw as you draw it.
-
-## How to work
+/** How to work, step by step: what the guide begins with, and all of it an agent's skill holds. */
+export const GUIDE_WORK = `## How to work
 
 1. Look first. get with doc and read: {"what": "overview"} lists the pages, frames, components, tokens, text styles and fonts; {"what": "selection"} says what a person has picked, which is often what they mean by "this".
 2. Say a short brief before you draw: the palette, the type and the spacing steps you will keep to. Follow what the design already has.
 3. Draw one visual group in a call: a header, then a card, then a list. A person can then watch, and stop you early. The first call makes the frame; the next ones go into it with into.
 4. Lay out with display: flex, gap and padding. Keep position: absolute for what lies over something else. Margins, tables and inline layout make a design hard to change: leave them out.
-5. Use the design's tokens, as var(--name), before a value of your own. Set a token with DesignSetToken for a color or a size you use more than twice, and DesignSetTextStyle for type you repeat. Use a component as an instance (DesignChange with instanceOf) instead of drawing it again. The overview lists each component's props (by kind, with a choice's options and its default), its slots, its instance count and where it lives in code: make a text in a component a text prop with DesignChange's prop, set a prop on an instance with DesignChange's given (by the prop's name), draw into a slot with children marked data-slot, and take a variant with DesignCombineVariants.
+5. Use the design's tokens, as var(--name), before a value of your own. Set a token with DesignSetToken for a color or a size you use more than twice, and DesignSetTextStyle for type you repeat. For a dark, compact or branded look, give the tokens a value in that mode and a frame the style mode: dark (or the mode's name), instead of drawing the screen again in other values. Use a component as an instance (DesignChange with instanceOf) instead of drawing it again. The overview lists each component's props (by kind, with a choice's options and its default), its slots, its instance count and where it lives in code: make a text in a component a text prop with DesignChange's prop, set a prop on an instance with DesignChange's given (by the prop's name), draw into a slot with children marked data-slot, and take a variant with DesignCombineVariants.
 6. Check that a font is in the design before you name it: the overview lists those it carries. DesignSetFont adds one from a file you may share. A font it doesn't carry shows only to people who have it: the overview's fonts.missing names those already used.
 7. Look at what you made. After each section, get with doc and picture: {"layer": id} shows it as it is drawn, while a person has the design open. Look for words cut off, uneven gaps, weak contrast and edges that don't line up, and fix them with DesignChange before you go on.
 8. Name the layers people will look for: data-name on an element, or name in DesignChange.
 9. When you are done, run DesignDone. People stop seeing you at work.
 
-To change what is there, change it: DesignChange takes many layers at once, DesignDraw with replace redraws what a frame holds, and DesignDuplicate copies a layer for a variant. Don't draw a second screen over the first. Every edit can be undone by a person. Before a large change, DesignNameVersion keeps the design as it stands under a label.
+To change what is there, change it: DesignChange takes many layers at once, DesignDraw with replace redraws what a frame holds, and DesignDuplicate copies a layer for a variant. Don't draw a second screen over the first. Every edit can be undone by a person. Before a large change, DesignNameVersion keeps the design as it stands under a label.`
+
+/** What the skill made of it is called, and its folder: some agents want the two the same. */
+export const DESIGN_SKILL = "kira-design"
+
+/** The skill's version: it is another whenever its steps are. */
+export const SKILL_VERSION = (Hash.string(GUIDE_WORK) >>> 0).toString(36)
+
+/** The guide, as describe answers it. */
+export const DESIGN_GUIDE = `# Designing in kira
+
+People can have the design open while you work, and see each thing you draw as you draw it.
+
+${GUIDE_WORK}
+
+The skill ${DESIGN_SKILL} holds these steps for an agent to have before it starts: its version is ${SKILL_VERSION}. If yours says another, tell your person that Settings, Connect an AI app has a newer one.
 
 ## What HTML is kept
 
@@ -75,7 +87,9 @@ To change what is there, change it: DesignChange takes many layers at once, Desi
 - Only the style attribute is read, with data-name, alt, and an img's src, width and height. Classes, style sheets, scripts and events are dropped.
 - A style that isn't kept is left out, and the answer names it. Read the answer.
 - Pictures: an img's src, or a background-image, at an https address is read once and kept with the design: ${BROUGHT} in a call, ${BROUGHT_BYTES / 1024 / 1024} MB each, as PNG, JPEG, GIF, WebP or AVIF. Nothing else loads from another site.
+- An icon: an empty svg that names one, <svg data-icon="arrow-right" stroke="var(--color-ink)" style="width: 20px; height: 20px"></svg>. get with icons: "arrow" answers the names there are. It is 24px where no size is said, and takes the color of the words around it where no stroke is. Never draw an icon's path yourself, or leave a box for one.
 - A shader, a box filled with a moving effect: <div data-kind="shader" data-shader='${shaderText(FIRST_SHADER)}' style="width: 320px; height: 200px"></div>. effect is ${list(EFFECTS)}; colors are ${COLORS_LEAST} to ${COLORS_MOST}, each written #rrggbb; speed ${SPEED.min} (still) to ${SPEED.max}, scale ${SCALE.min} to ${SCALE.max}, strength ${STRENGTH.min} to ${STRENGTH.max}. Where it can't be drawn it is a gradient of its colors.
+- A button is a button element: a frame that takes focus and presses. Write how it changes as styles with hover:, focus:, pressed: or disabled: before the property, and what is inside it changes with it: <button data-name="Save" style="display: flex; padding: 10px 16px; background: var(--color-accent); hover:background: var(--color-accent-strong); focus:outline: 2px solid var(--color-ink)"><span style="color: var(--color-surface)">Save</span></button>. DesignChange takes the same names, and press: button or disabled. Don't draw each state as a frame of its own.
 - Shorthands are written out as single properties: ${list(SHORTHANDS.map(name))}. The font shorthand is not read: write font-size, font-weight and line-height.
 - These take only these words: ${[...CANVAS_WORDS].map(([prop, words]) => `${prop} (${list(words)})`).join("; ")}.
 - The properties kept: ${list([...PROPERTIES].filter((prop) => !CANVAS_WORDS.has(prop)))}.

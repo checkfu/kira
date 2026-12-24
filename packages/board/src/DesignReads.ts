@@ -187,6 +187,7 @@ export const DesignAnswer = Schema.Union([
 				name: Schema.String,
 				value: Schema.String,
 				dark: Schema.optional(Schema.String),
+				modes: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 				description: Schema.optional(Schema.String),
 			}),
 		),
@@ -363,10 +364,11 @@ const overview = (canvas: Canvas): DesignAnswer => {
 					]
 				: []
 		}),
-		tokens: tokensOf(canvas).map(({ name, value, dark, description }) => ({
+		tokens: tokensOf(canvas).map(({ name, value, dark, modes, description }) => ({
 			name,
 			value,
 			...(dark !== undefined && { dark }),
+			...(modes !== undefined && { modes }),
 			...(description !== undefined && { description }),
 		})),
 		textStyles: textStylesOf(canvas).map(({ name }) => name),
@@ -421,8 +423,14 @@ const find = (
 					(uses === undefined || uses.test(its)),
 			)
 			const byStyle = style !== undefined || value !== undefined || uses !== undefined
+			// a drawing names a token in its markup
+			const drawn =
+				layer.kind === "vector" &&
+				uses?.test(layer.content) === true &&
+				style === undefined &&
+				value === undefined
 			if (
-				(byStyle && styles.length === 0) ||
+				(byStyle && styles.length === 0 && !drawn) ||
 				(words !== undefined &&
 					!layer.name.toLowerCase().includes(words) &&
 					!(layer.kind === "text" && layer.content.toLowerCase().includes(words)))

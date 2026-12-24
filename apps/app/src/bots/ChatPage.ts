@@ -14,7 +14,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
-import type { ChatLife } from "@kira/board/HostedBots"
+import type { ChatChange, ChatLife } from "@kira/board/HostedBots"
 import { heardIn, isWorking, turnsOf, withAnswers } from "../CodeRun.ts"
 import { BotChatMadeOf } from "../kira/ChatMade.ts"
 import { ApprovalsPastOf } from "../kira/Notices.ts"
@@ -64,6 +64,7 @@ import { askedOf, doorAnswers, madeBy } from "./Made.ts"
 import { BotChatFiles, ChatFeedOf, SendToBot } from "./Chat.ts"
 import { MakeGroup } from "./GroupCalls.ts"
 import { chatCards } from "./ChatCards.ts"
+import { ShowThinking, ThinkingShown } from "./Thinking.ts"
 import { shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
 import { chatMenu } from "./ChatMenu.ts"
@@ -329,6 +330,7 @@ const ChatMessage = UiSchema.TaggedEnum({
 	GaveBrowserBack: {},
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
+	ToggledThinking: { shown: Schema.Boolean },
 	ClickedArchive: {},
 	CanceledArchive: {},
 	ConfirmedArchive: {},
@@ -376,8 +378,14 @@ const RESET_MEANS =
 
 /** What the agent service does with a conversation's computer, said on its page. */
 /** What is said of a bot changed since a conversation began: it reaches only a conversation begun after. */
-const changedWords = (changed: ReadonlyArray<"skills" | "model">): string =>
-	`Changed since this conversation began: ${changed.join(" and ")}. Start afresh to use it.`
+const CHANGED: Readonly<Record<ChatChange, string>> = {
+	skills: "skills",
+	model: "model",
+	effort: "how hard it thinks",
+}
+
+const changedWords = (changed: ReadonlyArray<ChatChange>): string =>
+	`Changed since this conversation began: ${new Intl.ListFormat("en").format(changed.map((each) => CHANGED[each]))}. Start afresh to use it.`
 
 export const CONVERSATION_NOTE =
 	"This is your conversation with it. It goes on from message to message, and the files it saves are kept."
@@ -472,13 +480,21 @@ export const BotChatPage = Html.component({
 					: { bot: chat.bot }
 			},
 		},
+		thinking: { query: ThinkingShown, args: () => ({}) },
 		// what was said in it, followed as it goes. A chat whose run hasn't started has nothing to
 		// follow: it is read again until it has
 		feed: {
 			query: ChatFeedOf,
 			args: ({ queries }) => {
 				const chat = Option.getOrUndefined(AsyncResult.value(queries.chat))
-				return chat === undefined || chat.run === null ? undefined : { id: chat.id }
+				return chat === undefined || chat.run === null
+					? undefined
+					: {
+							id: chat.id,
+							...(Option.getOrElse(AsyncResult.value(queries.thinking), () => false)
+								? { thoughts: true }
+								: {}),
+						}
 			},
 			restore: false,
 			// another chat's words are never shown under this one's name
@@ -704,6 +720,8 @@ export const BotChatPage = Html.component({
 							),
 						)
 			},
+			ToggledThinking: ({ shown }) =>
+				$.run(ShowThinking.make({ shown }).pipe(Command.map(() => Component.noop))),
 			ClickedArchive: () =>
 				$.model.archiving._tag === "Idle" ? $.evolve({ archiving: { _tag: "Asking" } }) : $.model,
 			CanceledArchive: () =>
@@ -914,12 +932,14 @@ export const BotChatPage = Html.component({
 		const browserShown = ended === undefined && (browsed || model.watching)
 		const exportable = turns.length > 0 && !lost
 		// what the header has no room for, or does not need to show: on a phone it holds the buttons too
+		const thinking = Option.getOrElse(AsyncResult.value(h.queries.thinking), () => false)
 		const entries = chatMenu({
 			narrow: model.narrow,
 			main: chat.main === true,
 			ended: ended !== undefined,
 			archived: chat.archived === true,
 			exportable,
+			thinking: chat.run === null ? null : thinking,
 			browser: browserShown ? browserButton(model.watching) : null,
 			addBot: chat.main === true && ownConversation && ended === undefined && !chat.archived,
 		})
@@ -932,6 +952,8 @@ export const BotChatPage = Html.component({
 					return ChatMessage.ToggledBeside({ panel: value })
 				case "add-bot":
 					return ChatMessage.OpenedAddBot({ open: true })
+				case "thinking":
+					return ChatMessage.ToggledThinking({ shown: !thinking })
 				case "export":
 					return ChatMessage.ClickedExport({
 						title: chat.main === true ? `Conversation with ${name}` : chat.title,
@@ -1191,6 +1213,7 @@ export const BotChatPage = Html.component({
 								costs,
 								madeOf,
 								answerer: faced === undefined ? undefined : { bot: faced },
+								thinking,
 							}).map((shown, index) =>
 								h.lazy(
 									turnView,

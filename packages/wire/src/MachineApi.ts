@@ -8,6 +8,7 @@ import {
 	HttpApiSchema,
 } from "effect/http-api"
 import {
+	AgentOptions,
 	ASKED_MOST,
 	ExtraState,
 	ExtraTerminal,
@@ -48,10 +49,19 @@ export * from "@kira/board/StayWords"
 export * from "@kira/board/SessionTurns"
 export * from "@kira/board/RunWords"
 export * from "@kira/board/CarryWords"
-export { CHANGE_TEXT_MOST, CodeChange, CodeEvent, PLAN_TOOL } from "@kira/board/CodeFeed"
+export {
+	CHANGE_TEXT_MOST,
+	CodeChange,
+	CodeEvent,
+	ContextUse,
+	PLAN_LIMIT,
+	PLAN_TOOL,
+	TurnTokens,
+} from "@kira/board/CodeFeed"
 
 /** The board's words, for whoever speaks to kira through this declaration. */
 export {
+	AgentOptions,
 	ASKED_MOST,
 	ExtraState,
 	ExtraTerminal,
@@ -297,6 +307,16 @@ class MachineCalls extends HttpApiGroup.make("machine")
 		HttpApiEndpoint.post("housed", "/housed", {
 			payload: Schema.Struct({ session: Schema.String, place: SessionPlace }),
 			success: Schema.Struct({ place: Schema.NullOr(SessionPlace) }),
+			error: MachineRefused,
+		}),
+		/**
+		 * What a session's agent lets its person choose, as it began and after each change. A call of its
+		 * own for the reason `housed` is: a machine built before it says nothing, and a kira built
+		 * before it answers 404.
+		 */
+		HttpApiEndpoint.post("offers", "/offers", {
+			payload: Schema.Struct({ session: Schema.String, options: AgentOptions }),
+			success: Schema.Struct({ session: Schema.String }),
 			error: MachineRefused,
 		}),
 		/**

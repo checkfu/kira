@@ -150,6 +150,30 @@ export const SessionPlace = Schema.Union([
 ])
 export type SessionPlace = typeof SessionPlace.Type
 
+const AgentWord = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+
+/**
+ * What an agent on a machine lets its person choose, as it said when its session began and after
+ * each change. Its ways of working are its own, by its own names: how far it goes by itself is
+ * its to say, and is never read as one of kira's.
+ */
+export const AgentOptions = Schema.Struct({
+	/** null for an agent that has none to choose */
+	modes: Schema.NullOr(
+		Schema.Struct({
+			current: AgentWord,
+			offered: Schema.Array(
+				Schema.Struct({
+					id: AgentWord,
+					name: AgentWord,
+					description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+				}),
+			).check(Schema.isMaxLength(50)),
+		}),
+	),
+})
+export type AgentOptions = typeof AgentOptions.Type
+
 /** The most files a machine says a session changed; past it, it says how many it left out. */
 export const WORK_FILES_MOST = 200
 

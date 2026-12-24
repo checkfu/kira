@@ -12,6 +12,8 @@ const SITES = {
 	// a bot that isn't ready, or is still answering
 	"packages/board/src/BotGroups.ts": 2,
 	"packages/board/src/BotHandoffs.ts": 1,
+	// another backup is being read
+	"packages/board/src/BackupLines.ts": 2,
 	// a machine not connected just now, a session still starting or carrying on
 	"packages/board/src/CodeCarry.ts": 2,
 	"packages/board/src/CodeScriptRuns.ts": 1,

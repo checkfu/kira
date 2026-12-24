@@ -121,6 +121,10 @@ External services call `<door URL>`, not `app`.
 - **GitHub:** Set `GITHUB_WEBHOOK_SECRET`, redeploy, and add a JSON webhook at `<door URL>/api/code/github` for Pull requests, Pull request reviews, Pull request review comments, Issue comments, and Check runs. PRs mentioning `Fixes KIR-12` move issues automatically.
 - **Automations:** Copy the webhook URL shown when you create an automation.
 
+### Notices while kira is closed
+
+Each person turns them on for a device in **Settings → Notifications**. On an iPhone or iPad, add kira to the Home Screen first and open it from there. They need no setup: the first deploy makes the key that signs them. kira sends them, sealed for the device, through its browser’s own push service.
+
 ### Email to an automation
 
 Use a domain or unused subdomain on your Cloudflare account without existing mail.
@@ -133,9 +137,9 @@ To import issues from an external tracker, set `TRACKER_API_URL` to its HTTPS Gr
 
 ## Backup and upgrades
 
-Download a personal JSON backup in **Settings → Backup**. It excludes direct conversations you’re not part of and other people’s chats with bots. What was said in coding sessions and in chats with bots is kept in the workspace’s database, for search, and is in its backups. Uploaded files stay in R2. For full workspace recovery, contact the deployer. To seed an empty workspace with your copy, upload the JSON to R2 as `seed/backup.json` and call `POST <door URL>/seed`.
+Download a personal backup in **Settings → Backup**. It excludes direct conversations you’re not part of and other people’s chats with bots. What was said in coding sessions and in chats with bots is kept in the workspace’s database, for search, and is in its backups. Uploaded files stay in R2. For full workspace recovery, contact the deployer. To seed an empty workspace with your copy, upload it to R2 as `seed/backup.ndjson` (one from an older kira, as `seed/backup.json`) and call `POST <door URL>/seed`.
 
-kira also backs the whole workspace up every day, as `dump/backup-<time>.ndjson` in R2. To restore one into an empty workspace, copy it to `seed/backup.ndjson` and make the same call. Nobody can use the workspace until it finishes.
+kira also backs the whole workspace up every day, as `dump/backup-<time>.ndjson` in R2. To restore one into an empty workspace, copy it to the same place and make the same call. Nobody can use the workspace until it finishes.
 
 Upgrades run migrations automatically; back up first. Before each schema migration on Cloudflare, kira saves a 30-day recovery bookmark under `bookmarks/` in R2.
 

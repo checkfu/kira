@@ -52,6 +52,7 @@ import { makeDoorFinders } from "./DoorFinders.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import type { StepsRead } from "./DoorRuns.ts"
 import type { QuestionAsked } from "./Questions.ts"
+import type { IconsRead } from "./DoorSchemasReads.ts"
 import { makeDoorTables } from "./DoorTables.ts"
 import { makeDoorRead, projectSummaryOf } from "./DoorRead.ts"
 import { dayOf as utcDayOf, personFor } from "./Values.ts"
@@ -1038,6 +1039,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			given: {
 				readonly mentions?: boolean | undefined
 				readonly library?: boolean | undefined
+				readonly icons?: string | undefined
 				/** An issue's key; `issue` is the same word the commands use for it. */
 				readonly issue?: string | undefined
 				readonly key?: string | undefined
@@ -1063,16 +1065,19 @@ export const makeDoor = (board: Board, hosted = false) => {
 			host?: HostReading,
 			/** For a run on the agent service: its steps, or why they couldn't be read there. */
 			steps?: StepsRead,
+			/** The icons its words find, from the set whoever holds the board has loaded. */
+			icons?: IconsRead,
 		) => {
 			// the commands name an issue `issue`, and act's own `key` is the retry key: get takes the
 			// commands' word, and still `key`, for the clients that send it
 			const { issue: named, ...rest } = given
 			const given_ = { ...rest, key: named ?? rest.key }
-			const found = read(given_, call, steps)
+			const found = read(given_, call, steps, icons)
 			return handing(
 				call,
 				(given_.mentions === true ? "messages that name it" : undefined) ??
 					(given_.library === true ? "the whiteboard library" : undefined) ??
+					(given_.icons === undefined ? undefined : "icons") ??
 					given_.key?.toUpperCase() ??
 					given_.project ??
 					given_.doc ??

@@ -16,6 +16,7 @@ import {
 	DocSummary,
 	CodeInFull,
 	MentionsRead,
+	IconsRead,
 	LibraryRead,
 	ProjectInFull,
 	MessageHit,
@@ -46,6 +47,7 @@ import {
 import { runIn } from "@kira/board/CodeSessions"
 import type { DoorCall } from "@kira/board/Door"
 import { DESIGN_GUIDE } from "@kira/board/DesignGuide"
+import { asksForIcons, iconsIn, iconsRead, withIcons } from "@kira/board/Icons"
 import { DesignAsked } from "@kira/board/DesignReads"
 import { QuestionAsked } from "@kira/board/Questions"
 import type { HostReading } from "@kira/board/DoorSchemas"
@@ -317,6 +319,12 @@ const Get = Tool.make("get", {
 					"true lists the whiteboard library: shapes people put aside to use again, which WhiteboardPlace puts on a whiteboard",
 			}),
 		),
+		icons: Schema.optional(
+			Schema.String.annotate({
+				description:
+					'Words an icon is found by, such as arrow: answers names. DesignDraw draws one where an empty svg names it: <svg data-icon="arrow-right"></svg>',
+			}),
+		),
 		issue: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -435,6 +443,7 @@ const Get = Tool.make("get", {
 		question: Schema.optional(QuestionAnswered),
 		mentions: Schema.optional(MentionsRead),
 		library: Schema.optional(LibraryRead),
+		icons: Schema.optional(IconsRead),
 		picture: Schema.optional(PictureShown),
 		board: Schema.optional(BoardShown),
 		design: Schema.optional(DesignRead),
@@ -491,6 +500,19 @@ const describeOf = <
 		next: "This is the index. Name one command to read what it takes: describe with command, such as IssueFile.",
 	}
 }
+
+/** The icons, loaded when a call first needs them: the set is far larger than any other words here. */
+const ICONS = Effect.map(
+	Effect.promise(() => import("@kira/board/IconSet")),
+	({ ICON_SET }) => iconsIn(ICON_SET),
+)
+
+/** What a drawing's input holds that names icons, and the rest of it as it was sent. */
+const readDrawing = Schema.decodeUnknownOption(
+	Schema.StructWithRest(Schema.Struct({ html: Schema.String }), [
+		Schema.Record(Schema.String, Schema.Unknown),
+	]),
+)
 
 /** The design guide, with the commands it is about and none of the rest. */
 export const designGuideOf = <
@@ -866,6 +888,17 @@ export const doorHandlers = (
 		})
 
 	type OneAct = Parameters<typeof door.act>[0]
+	/** A drawing with the icons it names drawn in it; any other command as it is. */
+	const withItsIcons = (one: OneAct): Effect.Effect<OneAct> => {
+		const drawing =
+			one.command === "DesignDraw" ? Option.getOrUndefined(readDrawing(one.input)) : undefined
+		return drawing === undefined || !asksForIcons(drawing.html)
+			? Effect.succeed(one)
+			: Effect.map(ICONS, (set) => ({
+					...one,
+					input: { ...drawing, html: withIcons(drawing.html, set) },
+				}))
+	}
 	const web = keep === undefined ? undefined : makeFromWeb(board, keep, door.brings, door.attaches)
 	/**
 	 * Runs commands once the pictures and fonts they name by web address are files of the design's.
@@ -873,11 +906,12 @@ export const doorHandlers = (
 	 * its files, for when it runs.
 	 */
 	const withBrought = <A>(
-		commands: ReadonlyArray<OneAct>,
+		asked: ReadonlyArray<OneAct>,
 		work: (ready: ReadonlyArray<OneAct>, caller: DoorCall) => A,
 	) =>
 		Effect.gen(function* () {
 			const caller = yield* call
+			const commands = yield* Effect.forEach(asked, withItsIcons)
 			if (web === undefined) {
 				return yield* Effect.fromResult(answering(() => work(commands, caller)))
 			}
@@ -941,8 +975,11 @@ export const doorHandlers = (
 			Effect.gen(function* () {
 				const reading = yield* readingOf(given.code)
 				const steps = yield* stepsRead(given.run)
+				const words = given.icons
+				const icons =
+					words === undefined ? undefined : yield* Effect.map(ICONS, (set) => iconsRead(set, words))
 				const { answer, caller } = yield* answerRead("get", (asking) => ({
-					answer: told(asking, door.get(given, asking, reading, steps)),
+					answer: told(asking, door.get(given, asking, reading, steps, icons)),
 					caller: asking,
 				}))
 				if (answer.picture !== undefined) {

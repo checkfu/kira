@@ -122,6 +122,8 @@ export const makeArranging = (options: ArrangingOptions) =>
 				offered: [...offered].slice(0, OFFERED_MOST),
 				tools: [],
 				agents: yield* readAgents.pipe(Effect.provideService(FileSystem.FileSystem, files)),
+				// the line knows them, from the sessions it runs
+				plans: {},
 			}
 		})
 

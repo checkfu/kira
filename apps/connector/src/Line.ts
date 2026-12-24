@@ -148,6 +148,8 @@ export const kiraOf = (
 			Effect.asVoid(asking((calls) => calls.placed({ payload: { session, terminal } }))),
 		housed: (session, place) =>
 			Effect.asVoid(asking((calls) => calls.housed({ payload: { session, place } }))),
+		offers: (session, options) =>
+			Effect.asVoid(asking((calls) => calls.offers({ payload: { session, options } }))),
 		setup: (session, state) =>
 			Effect.asVoid(asking((calls) => calls.setup({ payload: { session, state } }))),
 		// the door kira's bots call, with the key made for this session

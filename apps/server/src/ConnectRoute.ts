@@ -27,8 +27,8 @@ export const makeConnectRoute = (board: Board) =>
 		const connected = yield* Effect.fromResult(
 			answering(() =>
 				board.bots.connect(body.bot, body.client, actorOf(person, null, "screen", at), {
-					...(body.mayWrite === undefined ? {} : { mayWrite: body.mayWrite }),
-					...(body.trusted === undefined ? {} : { trusted: body.trusted }),
+					mayWrite: body.mayWrite,
+					trusted: body.trusted,
 				}),
 			),
 		)

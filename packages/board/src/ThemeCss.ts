@@ -1,3 +1,4 @@
+import { isModeName, modesOf, saidByMode, valueIn, valuesAfter } from "./TokenKinds.ts"
 import {
 	checkStyle,
 	checkTokenValue,
@@ -14,6 +15,7 @@ export interface Themed {
 	readonly name: string
 	readonly value: string
 	readonly dark?: string | undefined
+	readonly modes?: Readonly<Record<string, string>> | undefined
 	readonly description?: string | undefined
 }
 
@@ -50,16 +52,13 @@ export const themeCss = (
 			return `  --${name}: ${value};${words === "" ? "" : ` /* ${words} */`}`
 		}),
 		"}",
-		...(tokens.some((t) => t.dark !== undefined)
-			? [
-					"",
-					'[data-theme="dark"] {',
-					...tokens.flatMap(({ name, dark }) =>
-						dark === undefined ? [] : [`  --${name}: ${dark};`],
-					),
-					"}",
-				]
-			: []),
+		...modesOf(tokens).flatMap((mode) => {
+			const values = tokens.flatMap((token) => {
+				const value = valueIn(token, mode)
+				return value === undefined ? [] : [`  --${token.name}: ${value};`]
+			})
+			return values.length === 0 ? [] : ["", `[data-theme="${mode}"] {`, ...values, "}"]
+		}),
 		...styles.flatMap((style) => [
 			"",
 			`@utility type-${style.name} {`,
@@ -141,13 +140,17 @@ export const readTheme = (css: string): ThemeRead => {
 			found.set(name, { name, value, ...(description !== "" && { description }) })
 		}
 	}
-	for (const block of said.matchAll(/\[data-theme="dark"\]\s*\{/gu)) {
-		for (const [, name = "", dark = ""] of directly(said, block.index + block[0].length).matchAll(
+	for (const block of said.matchAll(/\[data-theme="([^"]*)"\]\s*\{/gu)) {
+		const mode = block[1] ?? ""
+		if (!isModeName(mode)) {
+			continue
+		}
+		for (const [, name = "", value = ""] of directly(said, block.index + block[0].length).matchAll(
 			DECLARED,
 		)) {
 			const token = found.get(name)
-			if (token !== undefined && checkTokenValue(dark)) {
-				found.set(name, { ...token, dark })
+			if (token !== undefined && checkTokenValue(value)) {
+				found.set(name, { ...token, ...valuesAfter(token, saidByMode({ [mode]: value })) })
 			}
 		}
 	}

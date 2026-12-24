@@ -39,6 +39,7 @@ const bot = (id: string, name: string, owner: string = BEA, shared = false): Hos
 	remadeAt: null,
 	purpose: "",
 	draft: null,
+	effort: null,
 	skills: [],
 })
 
@@ -66,6 +67,7 @@ const READS = {
 	chats: [chat(MAIN, MAX)],
 	people: [],
 	muted: [],
+	places: { sections: [], places: [] },
 	groups: { groups: [] },
 }
 
