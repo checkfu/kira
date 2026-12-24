@@ -134,6 +134,7 @@ export const world = (
 	const worked = Effect.runSync(PubSub.unbounded<BotAtWork>())
 	const seated: Array<string> = []
 	const presence = Layer.succeed(Presence, {
+		front: () => Effect.void,
 		point: (id: string, at: unknown) =>
 			Effect.sync(() => {
 				sent.push({ here: id, at })

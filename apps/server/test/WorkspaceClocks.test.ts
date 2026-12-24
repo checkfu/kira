@@ -14,7 +14,7 @@ import { SEED_KEY, makeSeedRoute } from "../src/SeedRoute.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
 import type { Alarm } from "../src/Scheduler.ts"
 import type { ClockStorage } from "../src/WorkspaceClocks.ts"
-import { NO_BACKUPS, seedBucket } from "./Backups.ts"
+import { NO_BACKUPS, NO_PUSHES, seedBucket } from "./Backups.ts"
 
 // The workspace's alarm, rung as the object rings it: a change sets it, and when its moment comes
 // the clock that asked for it does its work. The storage is a stand-in; the clocks, their list and
@@ -71,6 +71,7 @@ const workspace = (empty = false) => {
 	const { scheduler } = Effect.runSync(
 		makeWorkspaceClocks({
 			backups: NO_BACKUPS,
+			pushes: NO_PUSHES,
 			erase: () => Effect.succeed(true),
 			storage,
 			alarm: held,
@@ -268,6 +269,7 @@ describe("a step that messages a bot", () => {
 				const { alarm, held, storage } = stored()
 				const { scheduler } = yield* makeWorkspaceClocks({
 					backups: NO_BACKUPS,
+					pushes: NO_PUSHES,
 					erase: () => Effect.succeed(true),
 					storage,
 					alarm: held,
