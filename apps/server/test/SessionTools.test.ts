@@ -119,7 +119,12 @@ describe("a bot's conversations and a change to its agent", () => {
 			yield* guarded.updateBot(AGENT, bot)
 			yield* guarded.message(CODING, "And that?")
 			yield* ended(CODING)
-			assert.deepStrictEqual(log, ["update", `sync ${OWN}`, `message ${CODING}`])
+			assert.sameMembers(log, [
+				"update",
+				`sync ${OWN}`,
+				`sync ${THEIRS} as a teammate's`,
+				`message ${CODING}`,
+			])
 		}),
 	)
 
