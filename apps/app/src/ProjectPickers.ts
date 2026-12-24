@@ -257,6 +257,12 @@ export const ProjectPickers = <M>(
 			unset: { _tag: "Person" } as const,
 		},
 	]
+	// kira's own vault for the project's secrets is held here too, and is never one to pick:
+	// SEEN, its id stood in the row
+	const vaultsShown =
+		host === undefined
+			? []
+			: vaultsOf(host.vaults).filter((held) => host.vaultsToPick.some((each) => each.id === held))
 	const settings =
 		host === undefined
 			? []
@@ -291,8 +297,8 @@ export const ProjectPickers = <M>(
 					{
 						key: "vaults" as const,
 						field: vaultsField(host.vaultsToPick),
-						value: host.vaults ?? "",
-						values: vaultsOf(host.vaults),
+						value: vaultsShown.join(" "),
+						values: vaultsShown,
 						empty: "none",
 						lead: "Passwords and keys",
 						tip: "The passwords and keys this project's coding sessions may use",

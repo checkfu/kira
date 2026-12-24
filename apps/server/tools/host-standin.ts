@@ -515,6 +515,9 @@ const route = async (
 		}
 		if (vault[2] === "credentials" && vault[3] !== undefined) {
 			const found = held.credentials.find((each) => (each as { id?: string }).id === vault[3])
+			if (found !== undefined && vault[4] !== undefined && method === "POST") {
+				held.credentials = held.credentials.filter((each) => each !== found)
+			}
 			return found === undefined ? missing("The credential") : ok(found)
 		}
 	}
