@@ -3785,4 +3785,8 @@ ALTER TABLE code_sessions ADD COLUMN servers_off TEXT;
 -- the shortcuts a person changed, by id, as JSON: only what differs from the app's own
 ALTER TABLE person_settings ADD COLUMN keys TEXT NOT NULL DEFAULT '{}';
 `,
+	`
+-- the colors a person picked for the app, and whether it wears them, as JSON; null until they do
+ALTER TABLE person_settings ADD COLUMN theme TEXT;
+`,
 ]
