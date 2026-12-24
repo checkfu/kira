@@ -65,8 +65,8 @@ describe("a member's own backup", () => {
 			const board = workspace()
 			const answer = yield* asked(board, ADA)
 			board.backupLines(0).close()
-			const read = yield* Effect.exit(Effect.tryPromise(() => answer.text()))
-			assert.strictEqual(read._tag, "Failure")
+			const read = yield* Effect.promise(() => answer.text().catch(() => "broke off"))
+			assert.strictEqual(read, "broke off")
 		}),
 	)
 
