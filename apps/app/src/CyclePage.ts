@@ -2,11 +2,12 @@ import * as stylex from "@stylexjs/stylex"
 import { CycleName, cycleStands, daysText } from "@kira/board/Cycles"
 import type { CycleField, CycleMove } from "@kira/board/Cycles"
 import type { Value } from "@kira/board/Sql"
+import { Day } from "@kira/board/Values"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { daysWords, NAME_REFUSED, pointsWords, standsWords } from "./CycleWords.ts"
+import { daysWith, daysWords, NAME_REFUSED, pointsWords, standsWords } from "./CycleWords.ts"
 import { dayLabel, todayIso } from "./Dates.ts"
 import { LIST_ROW } from "./Density.ts"
 import { keptDrawn } from "./Drawn.ts"
@@ -77,6 +78,10 @@ const CycleMessage = UiSchema.TaggedEnum({
 	TypedName: { name: Schema.String },
 	LeftName: {},
 	PickedDay: { which: Schema.Literals(["start", "end"]), value: Schema.NullOr(Schema.String) },
+	/** the days picked are kept together: they are one thing of a cycle, moved in one change */
+	ClickedMove: {},
+	Moved: { reason: Schema.NullOr(Schema.String) },
+	ClickedKeepDays: {},
 	ChoseMove: { choice: Schema.String },
 	ClickedClose: {},
 	ClickedReopen: {},
@@ -101,7 +106,12 @@ const styles = stylex.create({
 		paddingInline: 16,
 	},
 	row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.md },
-	name: { flexGrow: 1, flexBasis: { default: 200, [NARROW]: "100%" }, minWidth: 0 },
+	name: {
+		flexGrow: 1,
+		flexBasis: { default: 200, [NARROW]: "100%" },
+		minWidth: 0,
+		maxWidth: { default: 420, [NARROW]: "none" },
+	},
 	facts: {
 		display: "flex",
 		flexWrap: "wrap",
@@ -151,6 +161,8 @@ export const CyclePage = Html.component({
 	model: Schema.Struct({
 		/** the name as typed over the cycle's, until it is sent */
 		typed: Schema.NullOr(Schema.String),
+		/** its days as picked over the cycle's, until they are sent or let go */
+		days: Schema.NullOr(Schema.Struct({ start: Day, end: Day })),
 		/** where its unfinished issues go, as chosen in the menu */
 		choice: Schema.String,
 		error: Schema.NullOr(Schema.String),
@@ -171,7 +183,7 @@ export const CyclePage = Html.component({
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
 	},
 }).make({
-	init: () => ({ typed: null, choice: UNSAID, error: null }),
+	init: () => ({ typed: null, days: null, choice: UNSAID, error: null }),
 	subscriptions: () => [
 		onToastAction(UNDO_DELETE, ([id]) =>
 			id === undefined || id === "" ? undefined : CycleMessage.UndoneDelete({ id }),
@@ -197,16 +209,26 @@ export const CyclePage = Html.component({
 			},
 			PickedDay: ({ which, value }) => {
 				const day = dayFromIso(value)
-				if (cycle === undefined || day === null || day === cycle[which]) {
-					return $.model
-				}
-				const start = which === "start" ? day : cycle.start
-				// a first day past the last takes the last with it
-				const end = which === "end" ? day : Math.max(cycle.end, day)
-				return $.evolve({ error: null }).run(
-					edit("days", daysText(cycle.start, cycle.end), daysText(start, end)).pipe(saved),
-				)
+				return cycle === undefined || day === null
+					? $.model
+					: $.evolve({
+							days: daysWith($.model.days ?? { start: cycle.start, end: cycle.end }, which, day),
+							error: null,
+						})
 			},
+			ClickedMove: () => {
+				const { days } = $.model
+				return cycle === undefined || days === null
+					? $.model
+					: $.evolve({ error: null }).run(
+							edit("days", daysText(cycle.start, cycle.end), daysText(days.start, days.end)).pipe(
+								settledAs((reason) => CycleMessage.Moved({ reason })),
+							),
+						)
+			},
+			Moved: ({ reason }) =>
+				reason === null ? $.evolve({ days: null }) : $.evolve({ error: reason }),
+			ClickedKeepDays: () => $.evolve({ days: null, error: null }),
 			ChoseMove: ({ choice }) => $.evolve({ choice, error: null }),
 			ClickedClose: () => {
 				const move = cycle?.unfinished === 0 ? moveOf(STAY) : moveOf($.model.choice)
@@ -274,10 +296,11 @@ export const CyclePage = Html.component({
 		const addedOn = new Map(later.map(({ issue, at }) => [issue, at]))
 		const issues = loadedIssues(h.queries.issues)
 		const row = toItem(prefixShown(h.queries.me))
+		const days = model.days ?? { start: cycle.start, end: cycle.end }
 		const dayField = (which: "start" | "end", label: string) =>
 			DateField(h, {
 				key: which,
-				props: { label, hideLabel: true, value: dayToIso(cycle[which]) },
+				props: { label, hideLabel: true, value: dayToIso(days[which]) },
 				onEmit: {
 					Committed: ({ value }) => CycleMessage.PickedDay({ which, value }),
 					RequestedOpen: () => undefined,
@@ -304,6 +327,14 @@ export const CyclePage = Html.component({
 					dayField("start", "First day"),
 					h.span.children("to"),
 					dayField("end", "Last day"),
+					(days.start !== cycle.start || days.end !== cycle.end) && [
+						Button(h, { size: "sm", tone: "accent" })
+							.on("click", CycleMessage.ClickedMove())
+							.children("Save days"),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", CycleMessage.ClickedKeepDays())
+							.children("Cancel"),
+					],
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attr("aria-label", `Delete ${cycle.name}`)
 						.on("click", CycleMessage.ClickedDelete())
@@ -421,7 +452,7 @@ export const CyclePage = Html.component({
 						columns: [
 							{ key: "priority", at: "start", iconOnly: true },
 							{ key: "status", at: "start", iconOnly: true },
-							{ key: "later" },
+							...(later.length === 0 ? [] : [{ key: "later" }]),
 							{ key: "project", own: true, quiet: true },
 							{ key: "estimate", iconOnly: true },
 							{ key: "assignee", iconOnly: true, quiet: true },

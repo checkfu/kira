@@ -163,7 +163,7 @@ const PATHS: ReadonlyArray<Path> = [
 		name: "makes a cycle, and its page says how it stands",
 		walk: async ({ page, open, checked }) => {
 			const make = page.getByRole("button", { name: "New cycle", exact: true })
-			await open("/cycles", make)
+			await open("/cycles", page.getByText("No cycles yet"))
 			await checked("cycles")
 			await make.click()
 			await seen(page.getByRole("textbox", { name: "Name" }))

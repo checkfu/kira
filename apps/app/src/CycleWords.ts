@@ -40,6 +40,21 @@ const dayOn = (day: Day, days: number): Day => {
 	return iso === null ? day : (dayFromIso(addDays(iso, days)) ?? day)
 }
 
+interface CycleDays {
+	readonly start: Day
+	readonly end: Day
+}
+
+const DAY = 24 * 60 * 60_000
+const daysBetween = ({ start, end }: CycleDays): number =>
+	Math.round((Date.parse(dayToIso(end) ?? "") - Date.parse(dayToIso(start) ?? "")) / DAY)
+
+/** The days once one of them is picked: a first day takes the last along, the cycle as long as it was. */
+export const daysWith = (days: CycleDays, which: "start" | "end", day: Day): CycleDays =>
+	which === "end"
+		? { ...days, end: day }
+		: { start: day, end: dayOn(day, Math.max(0, daysBetween(days))) }
+
 /** What a new cycle is offered as: the next number, two weeks from the day after the last one ends. */
 export const nextCycle = (cycles: ReadonlyArray<CycleListed>, today: Day) => {
 	const last = cycles.reduce((latest, { end }) => Math.max(latest, end), 0)

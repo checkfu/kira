@@ -1152,6 +1152,7 @@ const IssuesPageShown = Html.component({
 					liveProjectsOf($.queries.projects),
 					labelsOf($.queries.labels),
 					botsOf($.queries.bots, $.queries.hosted),
+					Option.getOrElse(AsyncResult.value($.queries.cycles), () => []),
 				).find((e) => e.id === id)
 				if (entry === undefined) {
 					return $.model

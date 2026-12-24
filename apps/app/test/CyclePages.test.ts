@@ -7,9 +7,11 @@ import { assert, describe, it } from "vitest"
 import { CyclePage } from "../src/CyclePage.ts"
 import { CyclesLink } from "../src/CyclesLink.ts"
 import { CyclesPage } from "../src/CyclesPage.ts"
-import { nextCycle } from "../src/CycleWords.ts"
+import { daysWith, nextCycle } from "../src/CycleWords.ts"
 import { today } from "../src/fields.ts"
+import { IssuesPage } from "../src/IssuesPage.ts"
 import type { CycleListed } from "../src/Kira.ts"
+import { chosenOf } from "../src/ListAddress.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -27,7 +29,7 @@ const at = (day: number) => Date.UTC(2026, 0, day, 12)
 /** The part named, under the words, the clock and the notices the shell gives it. */
 const TheCycles = Html.component({
 	name: "TheCycles",
-	props: Schema.Struct({ shows: Schema.Literals(["list", "one", "link"]) }),
+	props: Schema.Struct({ shows: Schema.Literals(["list", "one", "link", "issues"]) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -46,7 +48,17 @@ const TheCycles = Html.component({
 									? CyclesPage(h, { key: "cycles" })
 									: h.props.shows === "one"
 										? CyclePage(h, { key: "cycle", props: { id: "c1" } })
-										: CyclesLink(h, { key: "link", props: { current: false } }),
+										: h.props.shows === "link"
+											? CyclesLink(h, { key: "link", props: { current: false } })
+											: IssuesPage(h, {
+													key: "issues",
+													props: {
+														project: null,
+														list: "all",
+														layout: "list",
+														chosen: chosenOf({}),
+													},
+												}),
 							],
 						}),
 				}),
@@ -105,6 +117,23 @@ describe("a cycle's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("moves to days picked for it once they are saved, both in one change", async () => {
+		const { board, layer } = over()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "one" })
+			const day = Locator.inside(
+				HtmlLocator.role("group", { name: "First day" }),
+				HtmlLocator.role("spinbutton", { name: "Day" }),
+			)
+			yield* page.type(day, "7")
+			assert.strictEqual(board.cycles.get("c1")?.start, 20260105)
+			yield* page.click(HtmlLocator.role("button", { name: "Save days" }))
+			assert.strictEqual(board.cycles.get("c1")?.start, 20260107)
+			assert.strictEqual(board.cycles.get("c1")?.end, 20260120)
+			yield* page.expect(HtmlLocator.role("button", { name: "Save days" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("is renamed, and deleted", async () => {
 		const { board, layer } = over()
 		await Effect.gen(function* () {
@@ -115,6 +144,31 @@ describe("a cycle's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Delete January" }))
 			assert.isTrue(board.cycles.get("c1")?.archived)
 			yield* page.expect(HtmlLocator.role("link", { name: "Go to Cycles" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+describe("issues picked in a list", () => {
+	it("are put in a cycle from Actions, where there is one", async () => {
+		const { board, layer } = world((made) => {
+			made.issues.file({ id: "a", title: "Mix the dough" }, bea(at(1)), "a")
+			made.cycles.create(
+				{ id: "c1", name: "Cycle 1", start: 20270104, end: 20270117 },
+				bea(at(1)),
+				"c",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCycles, { shows: "issues" })
+			yield* page.expect(Locator.text("Mix the dough")).toExist()
+			yield* page.click(HtmlLocator.role("checkbox", { name: /Mix the dough/u }))
+			yield* page.click(HtmlLocator.role("button", { name: "Actions" }))
+			yield* page.type(HtmlLocator.role("combobox", { name: /Type a command/u }), "cycle")
+			yield* page.press("Enter", { code: "Enter" })
+			const field = HtmlLocator.role("combobox", { name: "Put in cycle…" })
+			yield* page.type(field, "Cycle 1")
+			yield* page.press("Enter", { code: "Enter" })
+			assert.strictEqual(board.issues.get("a")?.cycle, "c1")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
@@ -143,6 +197,14 @@ describe("the cycles", () => {
 			yield* page.expect(HtmlLocator.role("link", { name: /Cycles/u })).toExist()
 			yield* page.expect(Locator.text("Ended")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(over().layer)), Effect.runPromise)
+	})
+})
+
+describe("a cycle's days", () => {
+	it("stay as many when the first is moved; the last alone is set as it is picked", () => {
+		const days = { start: 20261224, end: 20270106 }
+		assert.deepStrictEqual(daysWith(days, "start", 20270104), { start: 20270104, end: 20270117 })
+		assert.deepStrictEqual(daysWith(days, "end", 20270110), { start: 20261224, end: 20270110 })
 	})
 })
 

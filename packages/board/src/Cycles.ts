@@ -71,7 +71,7 @@ export const CycleLater = Schema.Struct({
 })
 
 /** Where a cycle stands on a day, for its reader: one with an end nobody has closed asks to be. */
-export type CycleStands = "coming" | "going" | "over" | "closed"
+type CycleStands = "coming" | "going" | "over" | "closed"
 export const cycleStands = (
 	cycle: Pick<Cycle, "start" | "end" | "closed">,
 	today: Day,

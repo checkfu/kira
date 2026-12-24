@@ -5,7 +5,14 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { daysWords, NAME_REFUSED, nextCycle, pointsWords, standsWords } from "./CycleWords.ts"
+import {
+	daysWith,
+	daysWords,
+	NAME_REFUSED,
+	nextCycle,
+	pointsWords,
+	standsWords,
+} from "./CycleWords.ts"
 import { LIST_ROW } from "./Density.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { today } from "./fields.ts"
@@ -33,7 +40,13 @@ import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
-	form: { display: "flex", flexDirection: "column", gap: space.md, padding: 18 },
+	form: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.md,
+		paddingInline: 25,
+		paddingBlock: "4px 20px",
+	},
 	days: { display: "flex", flexWrap: "wrap", gap: space.lg },
 	create: { alignSelf: "flex-end" },
 })
@@ -102,13 +115,7 @@ export const CyclesPage = Html.component({
 				return draft === null || day === null
 					? $.model
 					: $.evolve({
-							draft: {
-								...draft,
-								[which]: day,
-								// a first day past the last takes the last with it
-								...(which === "start" && day > draft.end ? { end: day } : {}),
-								error: null,
-							},
+							draft: { ...draft, ...daysWith(draft, which, day), error: null },
 						})
 			},
 			Submitted: () => {
