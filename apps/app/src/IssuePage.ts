@@ -45,7 +45,7 @@ import { besideSource } from "./ui/uicontext/components/Beside.ts"
 import { BackOr, FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { PickerSearch, slaFact } from "./PropertyPickers.ts"
-import type { OwnPageKey } from "./ui/uicontext/components/OwnKeys.ts"
+import type { OwnKeys, OwnPageKey } from "./ui/uicontext/components/OwnKeys.ts"
 import { keyFor, ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { listFields, originalField, parentField, today } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
@@ -953,6 +953,7 @@ export const IssuePage = Html.component({
 							AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
 							AsyncResult.isSuccess(h.queries.cycles) ? h.queries.cycles.value : [],
 							nowOf(h),
+							ownKeysOf(h),
 						),
 				}),
 			)
@@ -1114,6 +1115,8 @@ const issueView = (
 	cycles: ReadonlyArray<CycleListed>,
 	/** the shell's shared time, for "5m ago" */
 	now: number | null,
+	/** the keys the reader changed */
+	ownKeys: OwnKeys | undefined,
 ) =>
 	RecordLayout(h, {
 		id: issue.id,
@@ -1154,7 +1157,7 @@ const issueView = (
 									label,
 									h.span
 										.attrs(sx(styles.triageKey))
-										.children(Kbd(h, keyFor(ownKeysOf(h), id, key), { size: "sm" })),
+										.children(Kbd(h, keyFor(ownKeys, id, key), { size: "sm" })),
 								),
 						),
 					),
