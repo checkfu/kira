@@ -43,6 +43,7 @@ const HONOURED = new Map<string, string>([
 		"design/LabelVersion.ts",
 		"labelling a version is a dialog the browser opens: the caret was in it three times running",
 	],
+	["design/ImportWeb.ts", "a page's address is typed in a dialog the browser opens"],
 	["ui/uicontext/components/DataGrid.ts", "a column's menu is a popover the browser opens"],
 	["ui/uicontext/components/agent/AgentConfirm.ts", "a confirmation is a dialog the browser opens"],
 ])

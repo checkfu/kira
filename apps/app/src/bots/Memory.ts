@@ -139,7 +139,9 @@ const whoWords = (change: NoteChange, name: string): string =>
 			? "You"
 			: change.kind === "undo"
 				? "You (an undo)"
-				: "Moved from its old memory:"
+				: change.kind === "capture"
+					? `${name}, from a conversation,`
+					: "Moved from its old memory:"
 
 /** What a change did, in words. */
 const didWords = (change: NoteChange): string =>

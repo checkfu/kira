@@ -120,6 +120,30 @@ describe("what a bot said that its person has not read", () => {
 	})
 })
 
+describe("a bot's voice", () => {
+	it("is each person's own, and goes with the bot", () => {
+		const b = board()
+		const chosen = { bot: MAX, voice: "Daniel", speed: 1.25, aloud: true }
+		assert.deepStrictEqual(b.hosted.voices(ADA), [])
+		b.hosted.setVoice(chosen, person(ADA, 11))
+		assert.deepStrictEqual(b.hosted.voices(ADA), [chosen])
+		assert.deepStrictEqual(b.hosted.voices(BOB), [])
+		b.hosted.setVoice({ ...chosen, voice: null, aloud: false }, person(ADA, 12))
+		assert.deepStrictEqual(b.hosted.voices(ADA), [{ ...chosen, voice: null, aloud: false }])
+		// a teammate it is shared with chooses for themselves, and only while it is
+		b.hosted.setVoice(chosen, person(BOB, 13))
+		assert.deepStrictEqual(b.hosted.voices(BOB), [chosen])
+		b.hosted.edit(MAX, { shared: false }, person(ADA, 14))
+		assert.strictEqual(
+			refusedTag(() => b.hosted.setVoice(chosen, person(BOB, 15))),
+			"NotFound",
+		)
+		b.disconnectBot(MAX, person(ADA, 16))
+		b.deleteBot(MAX, person(ADA, 17))
+		assert.deepStrictEqual([b.hosted.voices(ADA), b.hosted.voices(BOB)], [[], []])
+	})
+})
+
 describe("a muted bot", () => {
 	/** What its person was told of the bot's chats: causes, listed or not. */
 	const botCauses = (sql: ReturnType<typeof memory>) =>

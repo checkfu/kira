@@ -35,7 +35,7 @@ export const mayReadConversation = (alias: string, reader = "?") =>
  * A conversation under `s` that is kept: not a chat whose bot was deleted for good, or whose
  * person is no longer a member. Their words went with them, and are not read again.
  */
-const KEPT = `(s.bot IS NULL OR (
+export const KEPT = `(s.bot IS NULL OR (
 	EXISTS (SELECT 1 FROM hosted_bots AS h JOIN bots AS b ON b.id = h.bot WHERE h.bot = s.bot AND ${STAY} <> 'gone')
 	AND EXISTS (SELECT 1 FROM people WHERE people.email = s.owner AND people.state = 'active')))`
 

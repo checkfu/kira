@@ -501,6 +501,7 @@ const calls = (host: Checkfu) =>
 		agentVersion: [host.agentVersion("agent_host_1")],
 		decider: [host.decider(null)],
 		askOnce: [host.askOnce({ beside: null, system: "Name it.", text: "Fix the build" })],
+		askAs: [host.askAs("agent_1", { system: "Learn.", text: "Ada likes tea." })],
 		costOfOne: [host.costOfOne(SESSION)],
 		credentials: [host.credentials("vlt_1")],
 		testTools: [host.testTools(everyStep())],

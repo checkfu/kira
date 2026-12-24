@@ -81,6 +81,7 @@ const makeWorkspace = Effect.fnUntraced(function* () {
 			alarm,
 			runner: yield* makeAutomationRunner(),
 			settle: Effect.void,
+			later: (work) => work,
 			backups: backupClock(board, record, keep, Effect.void),
 			pushes: NO_PUSHES,
 			files: NO_PUSHES,

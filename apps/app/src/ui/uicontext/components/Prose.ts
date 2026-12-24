@@ -152,6 +152,26 @@ export interface ProseOptions<M, R = never> {
 	readonly style?: Style
 }
 
+/** Code as it was written: what a view of code blocks falls back on for one it doesn't draw. */
+export const codeBlockView = <M>(h: Html.H<M>, block: Markdown.CodeBlock) =>
+	h.pre
+		// it scrolls sideways, so it takes focus for the arrow keys, named for what it holds
+		.attrs({
+			dir: "ltr",
+			tabindex: "0",
+			role: "region",
+			"aria-label": Option.match(block.language, {
+				onNone: () => "Code",
+				onSome: (language) => `${language} code`,
+			}),
+			...sx(styles.pre),
+		})
+		.children(
+			h.code
+				.attrs({ "data-language": Option.getOrUndefined(block.language) })
+				.children(...FencedText(h, block.value, Option.getOrUndefined(block.language))),
+		)
+
 /** Prose's own views, which `options.views` are merged over. */
 // Text from people and agents can be in any language: each block takes the direction of its own first
 // letters (`dir="auto"`), so a Hebrew reply reads right to left inside an English page and back.
@@ -171,24 +191,7 @@ export const proseViews = <M, R = never>(): Partial<Markdown.Views<M, R>> => ({
 			})
 			.children(...content),
 	InlineCode: (h, code) => h.code.attrs(sx(styles.code)).children(code.value),
-	CodeBlock: (h, block) =>
-		h.pre
-			// it scrolls sideways, so it takes focus for the arrow keys, named for what it holds
-			.attrs({
-				dir: "ltr",
-				tabindex: "0",
-				role: "region",
-				"aria-label": Option.match(block.language, {
-					onNone: () => "Code",
-					onSome: (language) => `${language} code`,
-				}),
-				...sx(styles.pre),
-			})
-			.children(
-				h.code
-					.attrs({ "data-language": Option.getOrUndefined(block.language) })
-					.children(...FencedText(h, block.value, Option.getOrUndefined(block.language))),
-			),
+	CodeBlock: codeBlockView,
 	Link: (h, link, content) =>
 		h.a
 			.attrs({ href: link.url, target: "_blank", rel: "noopener noreferrer", ...sx(styles.link) })

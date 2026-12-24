@@ -4285,7 +4285,33 @@ export const makeCheckfu = (
 				return { session: run.session_id, said: run.status === "completed" ? run.text : null }
 			})
 
-		/** What a question asked with `askOnce` cost, once the host has counted it. */
+		/**
+		 * Asks a bot's own agent one question, apart from its conversations: its model answers, with no
+		 * tools and none of its keys, in a session the host makes for it and deletes. What it costs
+		 * counts toward the agent's budget, which may refuse it. Sent once, as `askOnce` is.
+		 */
+		const askAs = (agent: string, question: { readonly system: string; readonly text: string }) =>
+			Effect.gen(function* () {
+				const environment_id = yield* botEnvironmentId
+				const run = yield* json(
+					OneRun,
+					HttpClientRequest.post("/v1/runs").pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							agent: {
+								type: "agent",
+								id: agent,
+								overrides: { system: question.system, tools: [], mcp_servers: [] },
+							},
+							environment_id,
+							prompt: question.text,
+							timeout_ms: ONE_ANSWER_WITHIN,
+						}),
+					),
+				)
+				return { session: run.session_id, said: run.status === "completed" ? run.text : null }
+			})
+
+		/** What a question asked with `askOnce` or `askAs` cost, once the host has counted it. */
 		const costOfOne = (session: string) =>
 			json(
 				SessionUsage,
@@ -4468,6 +4494,7 @@ export const makeCheckfu = (
 			agentVersion,
 			decider,
 			askOnce,
+			askAs,
 			costOfOne,
 			credentials,
 			testTools,
