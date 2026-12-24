@@ -179,6 +179,7 @@ export const REACH = {
 		notYet:
 			"an agent takes its own edits back with Undo; choosing an older version is a person's for now",
 	},
+	DesignNameVersion: { act: ["DesignNameVersion"] },
 	WhiteboardGet: "read",
 	WhiteboardItems: "read",
 	// a screen sends the kit's own changes; an agent draws a few plain shapes, on the same board

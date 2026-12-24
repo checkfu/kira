@@ -66,7 +66,7 @@ People can have the design open while you work, and see each thing you draw as y
 8. Name the layers people will look for: data-name on an element, or name in DesignChange.
 9. When you are done, run DesignDone. People stop seeing you at work.
 
-To change what is there, change it: DesignChange takes many layers at once, DesignDraw with replace redraws what a frame holds, and DesignDuplicate copies a layer for a variant. Don't draw a second screen over the first. Every edit can be undone by a person.
+To change what is there, change it: DesignChange takes many layers at once, DesignDraw with replace redraws what a frame holds, and DesignDuplicate copies a layer for a variant. Don't draw a second screen over the first. Every edit can be undone by a person. Before a large change, DesignNameVersion keeps the design as it stands under a label.
 
 ## What HTML is kept
 

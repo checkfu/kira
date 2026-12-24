@@ -182,6 +182,10 @@ export const cameraUpdates = {
 				return copyCode("tailwind")
 			case "copyPng":
 				return copyPng()
+			case "saveVersion":
+				return readFile($.queries)?.archived === true
+					? $.model
+					: $.evolve({ labelling: { was: "" } })
 			case "copyLink":
 				return copyLinkTo("layer")
 			// the inspector shows, and its Export button has the keys: Enter saves

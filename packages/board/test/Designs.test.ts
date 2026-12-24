@@ -647,6 +647,72 @@ describe("a design file", () => {
 		assert.strictEqual(made.designs.versions("f"), VERSIONS)
 	})
 
+	it("keeps a version with a label however many edits come after, lists it, and brings it back", () => {
+		const made = board()
+		const renamed = (step: number) =>
+			made.designs.edit(
+				"f",
+				0,
+				[
+					{
+						id: `s${step}`,
+						_tag: "SetPage",
+						page: FIRST_PAGE,
+						slot: "name",
+						value: `Page ${step}`,
+					},
+				],
+				ada(20 + step),
+			)
+		const name = () => made.designs.canvas("f").pages.get(FIRST_PAGE)?.name
+		// a design nobody has changed has a version to label too
+		const first = made.designs.nameVersion("f", { label: "Empty" }, ada(11))
+		renamed(0)
+		const shown = made.designs.nameVersion("f", { label: "Shown on Tuesday" }, ada(20))
+		for (let step = 1; step <= VERSIONS + 100; step += 1) {
+			renamed(step)
+		}
+		assert.strictEqual(made.designs.versions("f"), VERSIONS + 2)
+		const versions = made.designs.history("f")
+		assert.deepStrictEqual(
+			versions.slice(-2).map(({ mark, label, by, at }) => [mark, label, by, at]),
+			[
+				[shown, "Shown on Tuesday", ADA, 20],
+				[first, "Empty", ADA, 11],
+			],
+		)
+		assert.isTrue(versions[0]?.shown)
+		assert.include(
+			made.designs.compare("f", { _tag: "Version", mark: shown, shown: versions[0]?.mark ?? 0 })
+				.before,
+			"Page 0",
+		)
+		made.designs.restore("f", shown, ada(900), "back")
+		assert.strictEqual(name(), "Page 0")
+		// without its label it is a version like any other, and the next edit lets an old one go
+		made.designs.nameVersion("f", { label: "", mark: first }, ada(901))
+		renamed(999)
+		assert.isFalse(made.designs.history("f").some(({ mark }) => mark === first))
+		assert.throws(() => made.designs.nameVersion("f", { label: "Gone", mark: first }, ada(902)))
+	})
+
+	it("keeps the label a person gave between two of a bot's edits in one sitting", () => {
+		const made = board()
+		const bot = `agent_${"d".repeat(32)}`
+		made.designs.edit("f", 0, [frame], actorOf(ADA, bot, "mcp", 20), "one")
+		const mark = made.designs.nameVersion("f", { label: "Frame only" }, ada(21))
+		made.designs.edit("f", 0, [title], actorOf(ADA, bot, "mcp", 22), "two")
+		assert.deepStrictEqual(
+			made.designs
+				.history("f")
+				.map((version) => [version.mark === mark, version.by, version.label]),
+			[
+				[false, bot, null],
+				[true, ADA, "Frame only"],
+			],
+		)
+	})
+
 	it("is only a design file's: a doc has no canvas", () => {
 		const made = board()
 		made.docs.create({ id: "d", title: "Plan" }, ada(11), "doc")

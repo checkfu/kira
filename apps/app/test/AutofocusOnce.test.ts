@@ -34,6 +34,10 @@ const HONOURED = new Map<string, string>([
 	["settings/Models.ts", "a provider's key is written in a sheet the browser opens"],
 	["RenameFile.ts", "renaming a file from its row is a dialog the browser opens"],
 	["table/ViewTabs.ts", "naming a view is a dialog the browser opens"],
+	[
+		"design/LabelVersion.ts",
+		"labelling a version is a dialog the browser opens: the caret was in it three times running",
+	],
 	["ui/uicontext/components/DataGrid.ts", "a column's menu is a popover the browser opens"],
 	["ui/uicontext/components/agent/AgentConfirm.ts", "a confirmation is a dialog the browser opens"],
 ])

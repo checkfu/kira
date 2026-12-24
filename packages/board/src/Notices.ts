@@ -8,7 +8,6 @@ import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 import { personFor } from "./Values.ts"
-import { BACKUP_WARNS } from "./WorkspaceSize.ts"
 
 /** What a thread or a notice hangs on. */
 export const SubjectType = Schema.Literals([
@@ -1541,22 +1540,14 @@ export const makeNotices = (sql: Sql) => {
 		 * The workspace's owner is told that no backup was kept for a day: once for a run of failures,
 		 * told by when it began.
 		 */
-		fromBackup: (
-			notice: { readonly person: string; readonly since: number },
-			bytes: number | null,
-			at: number,
-		) =>
+		fromBackup: (notice: { readonly person: string; readonly since: number }, at: number) =>
 			toldOn(
 				{
 					person: notice.person,
 					subject: ["workspace", "backup"],
 					reason: "not_backed_up",
 					source: ["backup", "backup"],
-					said: `kira has tried for a day to back this workspace up and couldn't. It keeps trying.${
-						bytes !== null && bytes >= BACKUP_WARNS
-							? ` The database is ${Math.round(bytes / 1024 ** 2)} MB, and one this large may not fit in the memory a backup is made in.`
-							: ""
-					}`,
+					said: "kira has tried for a day to back this workspace up and couldn't. It keeps trying.",
 					key: `not_backed_up:${notice.since}`,
 				},
 				at,

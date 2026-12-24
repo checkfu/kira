@@ -11,6 +11,7 @@ import {
 } from "./CodeSessions.ts"
 import { CODE_STARTS } from "./CodeStarts.ts"
 import { Choice, FieldKind } from "./DataTables.ts"
+import { VersionLabel } from "./Designs.ts"
 import { CHANGED_LAYERS, LayerChange, ONE_CHANGE } from "./DesignWrites.ts"
 import { DueIn, FiledAgain } from "./FiledAgain.ts"
 import { Estimate, SettableStatus, Status } from "./Issues.ts"
@@ -730,6 +731,18 @@ export const Acts = {
 			}),
 			from: Schema.optional(
 				Schema.String.annotate({ description: "The font file's https address" }),
+			),
+		}),
+	},
+	DesignNameVersion: {
+		does: "Give a version of a design a label, so it is kept however many changes come after, and a person can compare with it and bring it back: do it before a large change. It is the design as it stands now unless mark names another version. An empty label takes the label off. Undo doesn't touch labels.",
+		input: Schema.Struct({
+			design: DocId,
+			label: VersionLabel.annotate({
+				description: "A few words, at most 100 characters: Before the new header",
+			}),
+			mark: Schema.optional(
+				Schema.Int.annotate({ description: "The version's number, as this command answered it" }),
 			),
 		}),
 	},

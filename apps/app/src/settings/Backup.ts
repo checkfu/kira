@@ -1,6 +1,6 @@
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { BACKUP_WARNS, DATABASE_MOST, DATABASE_WARNS } from "@kira/board/WorkspaceSize"
+import { DATABASE_MOST, DATABASE_WARNS } from "@kira/board/WorkspaceSize"
 import type { WorkspaceSize } from "@kira/board/WorkspaceSize"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -25,13 +25,9 @@ export const sizeWords = (bytes: number): string =>
 			: ""
 	}`
 
-/** What a person reads of the backup kept every day: when the last was, how large, and that one may not fit. */
-const backupWords = ({ backup, bytes }: WorkspaceSize, now: number | null): string =>
-	`${backup === null ? "None yet" : `${ago(backup.at, now)}, ${bytesWords(backup.bytes)}`}${
-		bytes !== null && bytes >= BACKUP_WARNS
-			? ". A backup is made in memory, so one of a workspace this large may fail. Its owner is told in the inbox after a day without one."
-			: ""
-	}`
+/** What a person reads of the backup kept every day: when the last was, and how large. */
+const backupWords = ({ backup }: WorkspaceSize, now: number | null): string =>
+	backup === null ? "None yet" : `${ago(backup.at, now)}, ${bytesWords(backup.bytes)}`
 
 export const Backup = Html.component({
 	name: "SettingsBackup",
