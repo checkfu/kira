@@ -282,6 +282,8 @@ export const pageMessages = {
 	RenamedMode: { to: Schema.NullOr(Schema.String) },
 	/** the presented frame is drawn in a mode; undefined, as it is */
 	TriedMode: { mode: Schema.optional(Schema.String) },
+	/** the presented frame is shown at a width; undefined, at its own */
+	TriedWidth: { width: Schema.optional(Schema.Number) },
 	AddedToken: { kind: Schema.Literals(TOKEN_KINDS.map((each) => each.kind)) },
 	/** a token given another name, everything that names it following */
 	RenamedToken: { from: Schema.String, to: Schema.String },
@@ -441,6 +443,8 @@ export const pageMessages = {
 	ToggledEachSide: { label: Schema.String },
 	/** the picked layer is shown as it looks in a state, and styled for it; null, as it is at rest */
 	ShowedState: { state: Schema.NullOr(Schema.Literals(STATES)) },
+	/** the top frame of the picked layer is shown at a width, and styled for it and up when `from` names it; null, at its own */
+	ShowedWidth: { width: Schema.NullOr(Schema.Number), from: Schema.optional(Schema.String) },
 	PickedBorderSide: { side: Schema.Literals(BORDER_SIDES) },
 	/** the side's list of versions opened or closed */
 	ComparedVersion: {

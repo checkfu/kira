@@ -120,6 +120,8 @@ export const Mode = UiSchema.TaggedEnum({
 		trial: Schema.optional(Trial),
 		/** the set of token values its frames are shown in, in place of their own */
 		mode: Schema.optional(Schema.String),
+		/** how wide its frames are shown, in place of their own width */
+		width: Schema.optional(Schema.Number),
 		at: Schema.Int,
 		trail: Schema.Array(Schema.String),
 	},

@@ -32,11 +32,11 @@ import { Command } from "effect/ui"
 import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
 import { CopyText } from "../Clipboard.ts"
-import { drawn } from "./Components.ts"
 import { wordsTypedIn } from "./TextParts.ts"
 import { viewBoxOf, withStrokeWidth, refitted } from "./Drawing.ts"
 import { sidesOf, withUnit } from "./Units.ts"
-import { unfilled } from "./Layers.ts"
+import { ownerOf } from "@kira/board/Instances"
+import { topOf, unfilled } from "./Layers.ts"
 import { keptSize, looseSize } from "./FixedSize.ts"
 import { spacedTo } from "./Spacing.ts"
 import { pictured, readFills, writeFills } from "./Fills.ts"
@@ -234,6 +234,20 @@ export const propertiesUpdates = {
 					tint: null,
 				})
 	}),
+	ShowedWidth: DesignPageSpec.update("ShowedWidth", ($, { width, from }) => {
+		const { stored } = scopeOf($)
+		const picked = $.model.selected
+		// a part drawn in an instance is in the frame its instance is in
+		const layer = picked === null ? undefined : stored.find((each) => each.id === ownerOf(picked))
+		const frame = layer === undefined ? undefined : topOf(stored, layer)
+		return frame === undefined
+			? $.model
+			: $.evolve({
+					widths: width === null ? null : { frame: frame.id, width, from },
+					picking: null,
+					tint: null,
+				})
+	}),
 	PickedBorderSide: DesignPageSpec.update("PickedBorderSide", ($, { side }) => {
 		const { selected } = scopeOf($)
 		return selected === undefined ? $.model : $.evolve({ borderSide: { layer: selected.id, side } })
@@ -245,7 +259,7 @@ export const propertiesUpdates = {
 		})
 	}),
 	Recolored: DesignPageSpec.update("Recolored", ($, { from, to, live }) => {
-		const { layers, selected, edit } = scopeOf($)
+		const { stored, selected, edit } = scopeOf($)
 		if (selected === undefined) {
 			return $.model
 		}
@@ -262,8 +276,8 @@ export const propertiesUpdates = {
 		}
 		const changes = live
 			? []
-			: recolorChanges(pickedWithin(layers, [selected.id, ...alsoOf($.model)]), recolor, tokens)
-		return changes.length === 0 ? $.evolve(next) : edit(changes).evolve(next)
+			: recolorChanges(pickedWithin(stored, [selected.id, ...alsoOf($.model)]), recolor, tokens)
+		return changes.length === 0 ? $.evolve(next) : edit(changes, "kept").evolve(next)
 	}),
 	Tinted: DesignPageSpec.update("Tinted", ($, { props, value, live }) => {
 		const { selected, tell, untold, typedNow, edit, alongside } = scopeOf($)
@@ -366,7 +380,7 @@ export const propertiesUpdates = {
 				}
 				const ids = new Set([selected.id, ...alsoOf($.model)])
 				return edit(
-					drawn(layers)
+					seen()
 						.filter((layer) => ids.has(layer.id))
 						.flatMap((layer) => coloredBy(layer, color)),
 				).evolve({ tint: null, recolor: null })
@@ -560,12 +574,12 @@ export const propertiesUpdates = {
 			: $.evolve({ error: "Only a picture can fill a layer." })
 	}),
 	StoredFill: DesignPageSpec.update("StoredFill", ($, { layer, file, reason }) => {
-		const { layers, edit } = scopeOf($)
+		const { seen, edit } = scopeOf($)
 		const state = stateOf($.model.showing, layer)
 		if (file === null) {
 			return $.evolve({ error: reason ?? "That picture could not be stored." })
 		}
-		const held = drawnIn(drawn(layers), $.model.showing).find((each) => each.id === layer)
+		const held = drawnIn(seen(), $.model.showing).find((each) => each.id === layer)
 		if (held?.kind === "image") {
 			return edit(pictureOf(layer, `/api/files/${file}`))
 		}

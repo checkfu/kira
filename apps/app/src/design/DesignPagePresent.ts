@@ -53,6 +53,10 @@ export const presentUpdates = {
 		const showing = presentingOf($.model.mode)
 		return showing === null ? $.model : $.evolve({ mode: Mode.Presenting({ ...showing, mode }) })
 	}),
+	TriedWidth: DesignPageSpec.update("TriedWidth", ($, { width }) => {
+		const showing = presentingOf($.model.mode)
+		return showing === null ? $.model : $.evolve({ mode: Mode.Presenting({ ...showing, width }) })
+	}),
 	ClosedPresent: DesignPageSpec.update("ClosedPresent", ($) => {
 		return $.evolve({ mode: presented })
 	}),

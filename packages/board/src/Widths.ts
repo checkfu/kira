@@ -51,7 +51,7 @@ export const widthNamed = (width: Width, tokens: ReadonlyArray<Tokened>): number
 
 /** What a top frame says of its own place and size: the width it is at can't change with it. */
 const ITS_OWN = /^(?:(?:min-|max-)?width|left|top|right|bottom|position)$/u
-const changesWithWidth = (prop: string, top: boolean): boolean => !(top && ITS_OWN.test(prop))
+export const changesWithWidth = (prop: string, top: boolean): boolean => !(top && ITS_OWN.test(prop))
 
 type Styles = Iterable<readonly [string, string]>
 

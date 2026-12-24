@@ -199,7 +199,7 @@ export const cameraUpdates = {
 			}
 			// a layer's look, copied and put on the layers picked: its styles, not its words
 			case "copyStyles":
-				return selected === undefined ? $.model : $.evolve({ copiedStyles: { ...selected.styles } })
+				return selected === undefined ? $.model : $.evolve({ copiedStyles: { ...storedOf(selected).styles } })
 			case "pasteStyles":
 				return pasteStyles()
 			case "copyReact":

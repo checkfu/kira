@@ -52,23 +52,23 @@ export const layersUpdates = {
 		return edit([{ _tag: "SetLayer", layer, slot, value: held[slot] ? "" : "1" }])
 	}),
 	ClickedResetSlots: DesignPageSpec.update("ClickedResetSlots", ($, { path }) => {
-		const { made, minted, layers, selected, edit } = scopeOf($)
+		const { made, minted, stored, selected, edit } = scopeOf($)
 		if (selected === undefined || selected.master === null) {
 			return $.model
 		}
 		const changes = resetSlots(
-			canvasOfLayers(layers),
+			canvasOfLayers(stored),
 			selected.id,
 			path ?? undefined,
 			`r${minted}-`,
 		)
-		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
+		return changes.length === 0 ? $.model : edit(changes, "kept").evolve({ made })
 	}),
 	DraggedOver: DesignPageSpec.update("DraggedOver", ($, { mark }) => {
 		return $.evolve({ drop: mark })
 	}),
 	DroppedLayer: DesignPageSpec.update("DroppedLayer", ($, drop) => {
-		const { minted, layers, edit, addCopies } = scopeOf($)
+		const { minted, stored, storedOf, layers, edit, addCopies } = scopeOf($)
 		const layer = ownerOf(drop.layer)
 		const own = layers.find((each) => each.id === layer)
 		if (drop.copy === true) {
@@ -79,7 +79,11 @@ export const layersUpdates = {
 			if (own === undefined || spot === undefined) {
 				return $.model
 			}
-			const { changes, made: copies } = copiesOf(layers, [{ layer: own, spot }], `copy-${minted}`)
+			const { changes, made: copies } = copiesOf(
+				stored,
+				[{ layer: storedOf(own), spot }],
+				`copy-${minted}`,
+			)
 			return addCopies(changes, copies)
 		}
 		// one of the layers picked takes the others with it; a locked layer stays where it is
@@ -299,7 +303,9 @@ export const layersUpdates = {
 	MovedLayer: DesignPageSpec.update(
 		"MovedLayer",
 		($, { layer, phase, dx, dy, from, copy, into: entered }) => {
-			const { minted, layers, parentOf, tell, untold, whole, edit, addCopies } = scopeOf($)
+			const scope = scopeOf($)
+			const { minted, layers, stored, storedOf } = scope
+			const { parentOf, tell, untold, whole, edit, addCopies } = scope
 			const zoom = $.model.camera.zoom
 			// A layer its frame lays out followed the pointer for now: it is drawn where it was
 			// taken, and comes back when the carry ends, since only the landing is kept.
@@ -359,12 +365,12 @@ export const layersUpdates = {
 			if (copy === true) {
 				const going = [gesture, ...carried]
 				const { changes, made: copies } = copiesOf(
-					layers,
+					stored,
 					going.flatMap(({ layer: id, styles }) => {
 						const own = layers.find((each) => each.id === id)
 						return own === undefined || heldIn(layers, own, going)
 							? []
-							: [{ layer: own, spot: { ...after(layers, own), styles } }]
+							: [{ layer: storedOf(own), spot: { ...after(layers, own), styles } }]
 					}),
 					`copy-${minted}`,
 				)
@@ -434,29 +440,29 @@ export const layersUpdates = {
 		return used ? $.evolve({ stopComponent: selected.id }) : toggleComponent()
 	}),
 	ConfirmedStopComponent: DesignPageSpec.update("ConfirmedStopComponent", ($) => {
-		const { made, minted, layers, edit } = scopeOf($)
+		const { made, minted, stored, edit } = scopeOf($)
 		// what was asked about when the dialog opened, not what is picked now
 		const stopping = $.model.stopComponent
 		if (stopping === undefined) {
 			return $.model
 		}
-		const instances = layers.filter((each) => !each.deleted && each.master === stopping)
+		const instances = stored.filter((each) => !each.deleted && each.master === stopping)
 		const changes = [
-			...instances.flatMap((each, at) => detached(layers, each, `${stopping}-d${minted}-${at}-`)),
+			...instances.flatMap((each, at) => detached(stored, each, `${stopping}-d${minted}-${at}-`)),
 			{ _tag: "SetLayer" as const, layer: stopping, slot: "component" as const, value: "" },
 		]
-		return edit(changes).evolve({ made, stopComponent: undefined })
+		return edit(changes, "kept").evolve({ made, stopComponent: undefined })
 	}),
 	CanceledStopComponent: DesignPageSpec.update("CanceledStopComponent", ($) => {
 		return $.evolve({ stopComponent: undefined })
 	}),
 	ClickedResetPart: DesignPageSpec.update("ClickedResetPart", ($, { path }) => {
-		const { made, minted, layers, selected, edit } = scopeOf($)
+		const { made, minted, stored, selected, edit } = scopeOf($)
 		if (selected === undefined || selected.master === null) {
 			return $.model
 		}
-		const changes = resetPart(canvasOfLayers(layers), selected.id, path, `p${minted}-`)
-		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
+		const changes = resetPart(canvasOfLayers(stored), selected.id, path, `p${minted}-`)
+		return changes.length === 0 ? $.model : edit(changes, "kept").evolve({ made })
 	}),
 	ClickedResetInstance: DesignPageSpec.update("ClickedResetInstance", ($) => {
 		const { resetted } = scopeOf($)
@@ -468,28 +474,28 @@ export const layersUpdates = {
 			return $.model
 		}
 		const changes = givenSet(selected.id, prop, value ?? null, `g${minted}-`)
-		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
+		return changes.length === 0 ? $.model : edit(changes, "kept").evolve({ made })
 	}),
 	CombinedVariants: DesignPageSpec.update("CombinedVariants", ($) => {
-		const { made, minted, layers, selected, edit } = scopeOf($)
+		const { made, minted, stored, selected, edit } = scopeOf($)
 		const picks = selected === undefined ? [] : [selected.id, ...alsoOf($.model)]
 		if (picks.length < 2) {
 			return $.model
 		}
-		const changes = combined(canvasOfLayers(layers), picks, "Variant", `v${minted}`)
-		return changes.length === 0 ? $.model : edit(changes).evolve({ made })
+		const changes = combined(canvasOfLayers(stored), picks, "Variant", `v${minted}`)
+		return changes.length === 0 ? $.model : edit(changes, "kept").evolve({ made })
 	}),
 	PushedToComponent: DesignPageSpec.update("PushedToComponent", ($) => {
 		const { pushedInstance } = scopeOf($)
 		return pushedInstance()
 	}),
 	AddedInstance: DesignPageSpec.update("AddedInstance", ($) => {
-		const { made, minted, layers, selected, edit } = scopeOf($)
+		const { made, minted, stored, storedOf, selected, edit } = scopeOf($)
 		if (selected === undefined || (!selected.component && selected.master === null)) {
 			return $.model
 		}
 		const fresh = `${selected.id}-i${minted}`
-		return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh, made })
+		return edit(instanced(stored, storedOf(selected), fresh)).evolve({ selected: fresh, made })
 	}),
 	InsertedInstance: DesignPageSpec.update("InsertedInstance", ($, { component: id }) => {
 		const { made, minted, layers, selected, edit, shownPage } = scopeOf($)
