@@ -39,6 +39,20 @@ export const layouts: Scene = {
 		}
 		board.emoji.set("layout_first", "👍", true, bea(5))
 		board.issues.file({ id: "layout_issue", title: LONG }, bea(5), "layout-issue")
+		board.tables.create({ id: "layout_table", title: "Every guest" }, bea(5), "layout-table")
+		board.tables.addField(
+			"layout_table",
+			{ id: "g", name: "Guest", kind: "text" },
+			bea(5),
+			"layout-g",
+		)
+		for (let n = 0; n < 60; n += 1) {
+			board.tables.addRow(
+				{ id: `layout_row_${n}`, table: "layout_table", cells: { g: `Guest ${n}` } },
+				bea(5),
+				`layout-row-${n}`,
+			)
+		}
 		// given to Bea by someone else, which her inbox says
 		board.issues.edit("layout_issue", "assignee", null, BEA, ada(6), "layout-given")
 	},
@@ -90,6 +104,16 @@ const reachOf = async (what: Locator) => {
 }
 
 export const LAYOUTS: ReadonlyArray<Path> = [
+	{
+		// SEEN: past twenty rows the name was cut in half, and past a page of them it was gone
+		name: "a table with more rows than fit still shows its name whole",
+		walk: async ({ page, open }) => {
+			await open("/table/layout_table", page.getByText("Guest 0", { exact: true }))
+			const name = page.getByRole("textbox", { name: "Title" })
+			const [tall, line] = [(await boxOf(name)).height, await pixels(name, "line-height")]
+			must(tall >= line, `The name is ${tall}px tall, and a line of it ${line}px`)
+		},
+	},
 	{
 		// SEEN: a design's header ran 17px past the edge, and approval cards past the list's
 		name: "phone: no page has a control past the screen's edge",

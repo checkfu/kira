@@ -239,7 +239,14 @@ export const record = stylex.create({
 		resize: "none",
 		fieldSizing: "content",
 	},
-	title: { fontSize: font.xxl, fontWeight: 600, lineHeight: 1.25, letterSpacing: "-0.01em" },
+	title: {
+		fontSize: font.xxl,
+		fontWeight: 600,
+		lineHeight: 1.25,
+		letterSpacing: "-0.01em",
+		// above a grid that fills the page, a field would give way until nothing of it showed
+		flexShrink: 0,
+	},
 	archived: { margin: 0, fontSize: font.base, color: color.muted },
 })
 
