@@ -533,6 +533,7 @@ export const ProjectsPage = Html.component({
 							groups: !timeline,
 							properties: timeline ? [] : PROJECT_PROPERTIES,
 							hidden: model.hidden,
+							csv: false,
 						},
 						onEmit: only({
 							ChoseDisplay: ({ choice, value }) =>

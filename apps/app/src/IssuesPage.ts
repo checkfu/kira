@@ -144,6 +144,7 @@ import {
 	failureText,
 	FileIssue,
 	CopyIssue,
+	DownloadIssues,
 	ReorderIssue,
 	GetMe,
 	People,
@@ -283,6 +284,9 @@ const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseOrdering: { value: Schema.String },
 	ChoseSubGrouping: { value: Schema.String },
 	/** sub-issues, or groups with no rows, shown or left out */
+	/** Display's Download as CSV, and what came of it */
+	AskedCsv: {},
+	CsvSaved: { reason: Schema.NullOr(Schema.String) },
 	ToggledShown: { key: Schema.Literals(["subIssues", "emptyGroups"]) },
 	/** a property pressed off or on in Display: the rows show it or leave it out */
 	ToggledProperty: { key: Schema.String },
@@ -909,6 +913,35 @@ const IssuesPageShown = Html.component({
 			ChoseGrouping: ({ value }) => kept({ grouping: groupingOf(value) ?? null }),
 			ChoseOrdering: ({ value }) => kept({ ordering: orderingOf(value) ?? null }),
 			ChoseSubGrouping: ({ value }) => kept({ subGrouping: groupingOf(value) ?? null }),
+			AskedCsv: () => {
+				const read = readBy($)
+				return read === undefined
+					? $.model
+					: $.run(
+							DownloadIssues.make({
+								...read,
+								name:
+									$.props.named ??
+									projectsOf($.queries.projects).find(({ id }) => id === $.props.project)?.title ??
+									"Issues",
+								onlyArchived: archivedChoice($.model.chosen.archived) === "only",
+								hidden: $.model.hidden,
+							}).pipe(
+								Command.match({
+									onSuccess: () => IssuesPageMessage.CsvSaved({ reason: null }),
+									onFailure: (failure) =>
+										IssuesPageMessage.CsvSaved({ reason: failureText(failure) }),
+								}),
+							),
+						)
+			},
+			CsvSaved: ({ reason }) =>
+				reason === null
+					? $.model
+					: $.send(
+							ToastProvider,
+							failedToast("issues-csv", "Couldn't download the issues", reason),
+						),
 			ToggledShown: ({ key }) =>
 				key === "subIssues"
 					? kept({ subIssues: !$.model.subIssues })
@@ -1326,6 +1359,7 @@ const IssuesPageShown = Html.component({
 								!onBoard(h.props.list, h.props.layout) && !onCalendar(h.props.list, h.props.layout),
 							properties: ISSUE_PROPERTIES,
 							hidden: model.hidden,
+							csv: true,
 						},
 						onEmit: only({
 							ChoseDisplay: ({ choice, value }) =>
@@ -1339,6 +1373,7 @@ const IssuesPageShown = Html.component({
 											? IssuesPageMessage.ChoseSubGrouping({ value })
 											: IssuesPageMessage.ChoseOrdering({ value }),
 							ToggledProperty: ({ key }) => IssuesPageMessage.ToggledProperty({ key }),
+							AskedCsv: () => IssuesPageMessage.AskedCsv(),
 							ToggledShown: ({ key }) => IssuesPageMessage.ToggledShown({ key }),
 						}),
 					}),
