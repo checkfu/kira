@@ -167,12 +167,14 @@ export const Doc = Schema.Struct({
 export type Doc = typeof Doc.Type
 
 /** A doc as a list shows it: no text. */
-export const DocListed = Schema.Struct(
-	Doc.mapFields(
+export const DocListed = Schema.Struct({
+	...Doc.mapFields(
 		({ text: _, body: __, hidden: ___, canvas: ____, edits: _____, layout: ______, ...fields }) =>
 			fields,
 	).fields,
-)
+	/** a design's: the canvas its small picture is of (DesignThumbs.ts); null with none, left out before there were any */
+	thumb: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+})
 export type DocListed = typeof DocListed.Type
 
 export const DocFilter = Schema.Struct({
@@ -587,7 +589,8 @@ const DocRow = Schema.Struct({
 })
 /** A listed doc's columns, over `docs` and the doc at the top of its tree as `top`. */
 const LISTED_COLUMNS = `docs.id, docs.kind, docs.title, docs.home, top.project, docs.icon, docs.cover, docs.created_by AS createdBy,
-	docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt`
+	docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt,
+	(SELECT mark FROM design_thumbs WHERE design = docs.id AND picture <> '') AS thumb`
 /** Each doc with the doc at the top of its tree, and the docs put away by an archive above them. */
 const TREE = `WITH RECURSIVE
 	up(id, top) AS (

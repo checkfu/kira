@@ -40,6 +40,8 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	Handoff: "POST /api/bots/chats/:id/messages",
 	// a bot writes its own instructions at the door; its person changes the same on its page (HostedBotEdit)
 	InstructionsSet: "HostedBotEdit",
+	// a bot changes its own name, look, model and effort; its person does on its page
+	SelfSet: "HostedBotEdit",
 	// a bot asks for a secret; a person saves one themselves
 	SecretAsk: "POST /api/automations/secrets",
 	// a bot suggests a task to its person; a person sets one themselves, or presses Add (BotSuggestionAnswer)
@@ -222,6 +224,7 @@ export const REACH = {
 	HostedBotCopy: { person: "MakeBot" },
 	HostedBotEdit: { person: "ChangeBot" },
 	HostedBotRemove: { person: "DisconnectBot" },
+	HostedBotVersions: "read",
 	HostedBotsRetired: "read",
 	HostedBotRestore: { person: "DisconnectBot" },
 	HostedBotDelete: { person: "DisconnectBot" },

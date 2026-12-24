@@ -124,6 +124,8 @@ export interface CheckSeen {
 	readonly conclusion: string | null
 	/** where the code host shows it */
 	readonly url: string | null
+	/** read as it stands, not told of as it happened: it starts no automation */
+	readonly found?: boolean
 }
 
 /** How a check stands from what the code host said of it. */
@@ -159,6 +161,8 @@ export interface PullRequestSeen {
 	readonly told?: number
 	/** the host is telling that it was a draft and now asks for a review */
 	readonly ready?: boolean
+	/** read as it stands, not told of as it happened: it starts no automation and moves no issue */
+	readonly found?: boolean
 }
 
 /** What happened to a pull request that now stands this way. */
@@ -389,6 +393,9 @@ export const makePullRequests = (
 				}
 				board.beat()
 				// told as it comes to stand another way, so one the host sends again starts nothing
+				if (given.found === true) {
+					return []
+				}
 				if (before?.state !== given.state) {
 					happened(id, STANDS_AS[given.state], String(at), at)
 				}
@@ -486,7 +493,7 @@ export const makePullRequests = (
 						last !== undefined &&
 						(last.at > at ||
 							(last.sha === given.sha && checkState(last.status, last.conclusion) === state))
-					if (state !== "running" && !same) {
+					if (state !== "running" && !same && given.found !== true) {
 						happened(
 							change.id,
 							state === "failed" ? "check_failed" : "check_passed",

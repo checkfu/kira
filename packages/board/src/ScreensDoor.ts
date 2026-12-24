@@ -27,7 +27,8 @@ const CONTENT_POLICY = [
 	"connect-src 'self' data: blob: https://api.github.com",
 	"object-src 'none'",
 	"base-uri 'none'",
-	"form-action 'self'",
+	// GitHub is sent the app a member makes there, by a form of theirs
+	"form-action 'self' https://github.com",
 	"frame-src 'self' https:",
 ].join("; ")
 
@@ -75,6 +76,13 @@ export const GITHUB_HOOK_PATH = "/api/code/github"
  */
 export const SIGN_IN_RETURN_PATH = "/api/connections/oauth/callback"
 
+/**
+ * Where GitHub sends a member back with a code for the app they made there: from another site's page, as
+ * above, and taken only from the member who left for it, with the word they left with.
+ */
+export const GITHUB_RETURN_PATH = "/api/github/return"
+const RETURNS = new Set([SIGN_IN_RETURN_PATH, GITHUB_RETURN_PATH])
+
 export const fromAnotherSite = (request: {
 	readonly method: string
 	readonly url: string
@@ -86,7 +94,7 @@ export const fromAnotherSite = (request: {
 	if (
 		(request.method === "GET" || request.method === "HEAD") &&
 		!request.upgrade &&
-		new URL(request.url).pathname === SIGN_IN_RETURN_PATH
+		RETURNS.has(new URL(request.url).pathname)
 	) {
 		return false
 	}

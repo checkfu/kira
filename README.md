@@ -120,7 +120,7 @@ External services call `<door URL>`, not `app`.
 
 ### Webhooks from outside
 
-- **GitHub:** Set `GITHUB_WEBHOOK_SECRET`, redeploy, and add a JSON webhook at `<door URL>/api/code/github` for Pull requests, Pull request reviews, Pull request review comments, Issue comments, and Check runs. PRs mentioning `Fixes KIR-12` move issues automatically.
+- **GitHub:** Open **Settings → GitHub** and press **Connect GitHub**. It makes an app of your workspace’s own on GitHub, and asks which repositories it is for. To set up a webhook by hand instead, set `GITHUB_WEBHOOK_SECRET`, redeploy, and add a JSON webhook at `<door URL>/api/code/github` for Pull requests, Pull request reviews, Pull request review comments, Issue comments, and Check runs. PRs mentioning `Fixes KIR-12` move issues automatically.
 - **Automations:** Copy the webhook URL shown when you create an automation.
 
 ### Notices while kira is closed

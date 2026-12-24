@@ -171,6 +171,11 @@ export interface DoorCall {
 	readonly link: (path: string) => string
 	/** Why each web address this call's commands name was not brought in, by the address (FromWeb.ts). */
 	readonly unread?: Unread | undefined
+	/**
+	 * The models the agent service lists for a bot, each with what a million tokens of it cost, null
+	 * where that is not known; the first is the usual one. Read only for a command that names a model.
+	 */
+	readonly models?: ReadonlyMap<string, number | null> | undefined
 	/** A new record's id. */
 	readonly newId: (
 		type:

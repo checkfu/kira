@@ -1353,7 +1353,7 @@ export const CodeSessionPage = Html.component({
 		)
 		// until its first turn is heard: its person's words, or kira's when it was kira that asked
 		const opening = openedBy({ prompt, kira: card?.sentWith?.kira })
-		const label = card === undefined || card.model === null ? "" : modelLabel(card.model)
+		const label = card === undefined || card.model === null ? undefined : modelLabel(card.model)
 		// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
 		// as every screen names a person: SEEN, "ben" here beside "Ben" on its ask
 		const person = card === undefined ? "" : nameOf(peopleOf(h.queries.people), card.owner)
@@ -1736,7 +1736,7 @@ export const CodeSessionPage = Html.component({
 							h.span
 								.attrs(sx(...factLook()))
 								.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
-						label !== "" &&
+						label !== undefined &&
 							h.span
 								.attrs(sx(...factLook(styles.model)))
 								.children(
@@ -2578,7 +2578,8 @@ const turnShown = <R = never>(
 	h: Html.H<typeof CodeSessionMessage.Type>,
 	turn: Turn,
 	session: string,
-	model: string,
+	/** what runs it; undefined where the host chose and did not say */
+	model: string | undefined,
 	last: boolean,
 	prefixes: ReadonlyArray<string>,
 	bot: string | undefined,
@@ -2618,7 +2619,7 @@ const turnView = <M, R = never>(
 	h: Html.H<M>,
 	session: string,
 	turn: Turn,
-	model: string,
+	model: string | undefined,
 	last: boolean,
 	/** the workspace's prefixes, now and before: an issue's key in what it says is a link to that issue */
 	prefixes: ReadonlyArray<string>,

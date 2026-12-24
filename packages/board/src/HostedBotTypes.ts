@@ -16,6 +16,31 @@ export const Instructions = Schema.String.check(Schema.isMaxLength(BOT_INSTRUCTI
 /** One emoji, or a short mark: what the bot looks like in a list. */
 export const Mark = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(16))
 
+/** The faces a bot is given, by the mark each is kept as: one of each shape, each in its own color. */
+export const LOOKS = [
+	"blob-orange",
+	"drop-blue",
+	"square-green",
+	"cloud-purple",
+	"hexagon-teal",
+	"triangle-brown",
+	"pill-pink",
+	"circle-amber",
+] as const
+
+/** A text a bot was told to do, who wrote it (a member, or the bot itself) and when. */
+export const BotVersion = Schema.Struct({
+	/** which it is, counted from the one it was made with: 1 */
+	number: Schema.Int,
+	text: Schema.String,
+	by: Schema.String,
+	at: Schema.Int,
+})
+export type BotVersion = typeof BotVersion.Type
+
+/** The most versions one list of them holds. */
+export const BOT_VERSIONS_SHOWN = 50
+
 /** A model id, as the host lists them. */
 export const Model = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
@@ -61,6 +86,9 @@ export const HostedBotChanges = Schema.Struct({
 })
 
 export type HostedBotChanges = typeof HostedBotChanges.Type
+
+/** What a bot may change of itself. */
+export type BotSelf = Pick<HostedBotChanges, "name" | "emoji" | "model" | "effort">
 
 /**
  * How a bot stands on the host: waiting to be made there, ready, or refused (with why). A bot
@@ -197,6 +225,8 @@ const Applied = Schema.Struct({
 	model: Schema.String,
 	/** how hard it thinks; absent for the model's own */
 	effort: Schema.optional(CodeEffort),
+	/** its name, as its agent held it or its conversation was last told it; absent before this was kept */
+	name: Schema.optional(Schema.String),
 	/** its instructions, as its agent held them, or as its conversation was last told them; absent before this was kept */
 	instructions: Schema.optional(Schema.String),
 	/** the full names of its connected apps' tools, sorted and joined by commas, as its agent held them or its conversation was last told them; absent until known */
@@ -211,11 +241,13 @@ export const appliedOf = (
 	model: string | null,
 	instructions: string,
 	effort: CodeEffort | null = null,
+	name?: string,
 ): string =>
 	Schema.encodeSync(AppliedText)({
 		skills: skills.toSorted(),
 		model: model ?? "",
 		...(effort === null ? {} : { effort }),
+		...(name === undefined ? {} : { name }),
 		instructions,
 	})
 

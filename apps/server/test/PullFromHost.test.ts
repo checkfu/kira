@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Redacted from "effect/Redacted"
 import { afterEach, vi } from "vitest"
 import { pullFromHost } from "../src/PullFromHost.ts"
 
@@ -65,6 +66,23 @@ const github = (
 const read = pullFromHost("acme/web", 7)
 
 describe("a pull request read from the code host before it is merged", () => {
+	it.effect("is read as the workspace's app where it is on the repository, every part of it", () =>
+		Effect.gen(function* () {
+			const as: Array<string | null> = []
+			github()
+			const answered = globalThis.fetch
+			vi.stubGlobal("fetch", (input: Request | string | URL, init?: RequestInit) => {
+				as.push(new Request(input, init).headers.get("authorization"))
+				return answered(input, init)
+			})
+			yield* pullFromHost("acme/web", 7, () => Effect.succeed(Redacted.make("ghs_app")))
+			assert.deepStrictEqual(as, ["Bearer ghs_app", "Bearer ghs_app", "Bearer ghs_app"])
+			as.length = 0
+			yield* pullFromHost("acme/web", 7, () => Effect.undefined)
+			assert.deepStrictEqual(as, [null, null, null])
+		}),
+	)
+
 	it.effect("is its branch, its head and how the checks on that head stand", () =>
 		Effect.gen(function* () {
 			const asked = github()

@@ -9,6 +9,7 @@ import type {
 } from "@kira/board/TrackerImport"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
+import type { HttpClientError } from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Redacted from "effect/Redacted"
@@ -20,7 +21,7 @@ import type { SourcePage, TrackerSource } from "./ImportJob.ts"
 import { outside } from "./Outside.ts"
 
 // The one file that asks GitHub's public REST API for anything: `getWith`, which PullFromHost.ts
-// reads a pull request with too. Here, issues are read for an import. A public repository is read
+// reads a pull request with too, and `postWith`, which the workspace's own app gets its tokens by. Here, issues are read for an import. A public repository is read
 // with no token. For a private one the person pastes a token on the import screen; it goes only to api.github.com, over https, with redirects refused, and
 // is kept only while the import runs, like any import's key.
 //
@@ -173,10 +174,7 @@ const startOf = (after: string | null) => {
 	return { repo, page }
 }
 
-/**
- * GitHub's API as it is reached here, with a token or none. Only reads go through it, so a request
- * that never got an answer is sent again, twice at most; any answer is GitHub's word and is kept.
- */
+/** GitHub's API as it is reached here, with a token or none. */
 const clientWith = (token: Redacted.Redacted | null) =>
 	Effect.map(outside, (http) =>
 		http.pipe(
@@ -191,60 +189,88 @@ const clientWith = (token: Redacted.Redacted | null) =>
 					token === null ? (same) => same : HttpClientRequest.bearerToken(token),
 				),
 			),
-			HttpClient.retryTransient({
-				retryOn: "errors-only",
-				times: 2,
-				schedule: Schedule.exponential("250 millis"),
-			}),
 		),
+	)
+
+/** A read that never got an answer is sent again, twice at most; any answer is GitHub's word and is kept. */
+const again = (http: HttpClient.HttpClient) =>
+	http.pipe(
+		HttpClient.retryTransient({
+			retryOn: "errors-only",
+			times: 2,
+			schedule: Schedule.exponential("250 millis"),
+		}),
 	)
 
 /** One read of the API, with a token or none: its body, not yet decoded. */
-export const getWith = (token: Redacted.Redacted | null) =>
-	Effect.fn("GitHub.get")(
-		function* (path: string) {
-			const http = yield* clientWith(token)
-			const response = yield* http.get(path)
-			if (response.status === 403 || response.status === 429) {
-				// out of reads for the hour: worth trying again later, unless the token itself was refused
-				const left = response.headers["x-ratelimit-remaining"]
-				return yield* new SourceError({
-					why:
-						left === "0"
-							? "GitHub has no more reads for now. A token gives more; or it goes on later."
-							: "GitHub refused the token.",
-					refused: left !== "0",
-				})
-			}
-			if (response.status === 401) {
-				return yield* new SourceError({ why: "GitHub refused the token.", refused: true })
-			}
-			if (response.status === 404) {
-				return yield* new SourceError({
-					why: "GitHub has no such repository, or it is private and needs a token.",
-					refused: true,
-				})
-			}
-			if (response.status >= 300) {
-				return yield* new SourceError({ why: `GitHub answered ${response.status}.` })
-			}
-			return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
-		},
-		// what failed is said in fixed words: an error's own text could hold the request
-		Effect.mapError((error) =>
-			error instanceof SourceError ? error : new SourceError({ why: "GitHub couldn't be read." }),
+export const getWith = (token: Redacted.Redacted | null) => (path: string) =>
+	answered(Effect.flatMap(clientWith(token), (http) => again(http).get(path)))
+
+/** One request that makes something there, sent once: its answer's body, not yet decoded. */
+export const postWith = (token: Redacted.Redacted | null) => (path: string, body: Schema.Json) =>
+	answered(
+		Effect.flatMap(clientWith(token), (http) =>
+			http.execute(HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body))),
 		),
-		inTime("GitHub"),
 	)
 
-/** A source over GitHub with an import's key; none unless the key names repositories rightly. */
-export const githubApi = (key: string): TrackerSource | undefined => {
+/** GitHub's answer to a request: its body, or why there is none. */
+const answered = Effect.fn("GitHub.ask")(
+	function* (asked: Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError>) {
+		const response = yield* asked
+		if (response.status === 403 || response.status === 429) {
+			// out of reads for the hour: worth trying again later, unless the token itself was refused
+			const later =
+				response.status === 429 ||
+				response.headers["x-ratelimit-remaining"] === "0" ||
+				response.headers["retry-after"] !== undefined
+			return yield* new SourceError({
+				why: later
+					? "GitHub has no more reads for now. A token gives more; or it goes on later."
+					: "GitHub refused the token.",
+				refused: !later,
+			})
+		}
+		if (response.status === 401) {
+			return yield* new SourceError({ why: "GitHub refused the token.", refused: true })
+		}
+		if (response.status === 404) {
+			return yield* new SourceError({
+				why: "GitHub has no such repository, or it is private and needs a token.",
+				refused: true,
+			})
+		}
+		if (response.status >= 300) {
+			return yield* new SourceError({ why: `GitHub answered ${response.status}.` })
+		}
+		return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
+	},
+	// what failed is said in fixed words: an error's own text could hold the request
+	Effect.mapError((error) =>
+		error instanceof SourceError ? error : new SourceError({ why: "GitHub couldn't be read." }),
+	),
+	inTime("GitHub"),
+)
+
+/**
+ * A source over GitHub with an import's key; none unless the key names repositories rightly. With no
+ * token of the person's, a repository the workspace's own app is on is read as that app.
+ */
+export const githubApi = (
+	key: string,
+	appToken: (repo: string) => Effect.Effect<Redacted.Redacted | undefined, SourceError> = () =>
+		Effect.undefined,
+): TrackerSource | undefined => {
 	const read = readKey(key)
 	if (read === undefined) {
 		return undefined
 	}
 	const { repos, token } = read
-	const get = getWith(token === null ? null : Redacted.make(token))
+	const given = token === null ? null : Redacted.make(token)
+	const get = (repo: string, path: string) =>
+		Effect.flatMap(given === null ? appToken(repo) : Effect.succeed(given), (as) =>
+			getWith(as ?? null)(`/repos/${repo}${path}`),
+		)
 
 	/** One page of what a repository lists, and where the next starts. */
 	const pageOf = <A>(
@@ -262,7 +288,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 			if (repo === undefined) {
 				return { items: [], next: null }
 			}
-			const got = yield* shaped(decode(yield* get(path(repo, start.page))))
+			const got = yield* shaped(decode(yield* get(repo, path(repo, start.page))))
 			const full = got.length === PAGE
 			const next = full
 				? `${start.repo}:${start.page + 1}`
@@ -276,7 +302,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 		// the people to match: each repository's assignees, one page of them
 		people: Effect.map(
 			Effect.forEach(repos, (repo) =>
-				Effect.flatMap(get(`/repos/${repo}/assignees?per_page=${PAGE}`), (body) =>
+				Effect.flatMap(get(repo, `/assignees?per_page=${PAGE}`), (body) =>
 					shaped(decodeUsers(body)),
 				),
 			),
@@ -287,7 +313,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 		),
 		teams: Effect.forEach(repos, (repo) =>
 			Effect.map(
-				Effect.flatMap(get(`/repos/${repo}`), (body) => shaped(decodeRepo(body))),
+				Effect.flatMap(get(repo, ""), (body) => shaped(decodeRepo(body))),
 				(found): TrackerTeam => ({
 					id: repo,
 					name: found.full_name,
@@ -300,14 +326,14 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 			switch (kind) {
 				case "labels":
 					return pageOf(
-						(repo, page) => `/repos/${repo}/labels?per_page=${PAGE}&page=${page}`,
+						(repo, page) => `/labels?per_page=${PAGE}&page=${page}`,
 						decodeLabels,
 						trackerLabelOf,
 						after,
 					)
 				case "milestones":
 					return pageOf(
-						(repo, page) => `/repos/${repo}/milestones?state=all&per_page=${PAGE}&page=${page}`,
+						(repo, page) => `/milestones?state=all&per_page=${PAGE}&page=${page}`,
 						decodeMilestones,
 						trackerMilestoneOf,
 						after,
@@ -316,7 +342,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 					// the oldest first, so issues are numbered in the order they were filed
 					return pageOf(
 						(repo, page) =>
-							`/repos/${repo}/issues?state=all&sort=created&direction=asc&per_page=${PAGE}&page=${page}`,
+							`/issues?state=all&sort=created&direction=asc&per_page=${PAGE}&page=${page}`,
 						decodeIssues,
 						trackerIssueOf,
 						after,
@@ -324,7 +350,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 				case "comments":
 					return pageOf(
 						(repo, page) =>
-							`/repos/${repo}/issues/comments?sort=created&direction=asc&per_page=${PAGE}&page=${page}`,
+							`/issues/comments?sort=created&direction=asc&per_page=${PAGE}&page=${page}`,
 						decodeComments,
 						trackerCommentOf,
 						after,

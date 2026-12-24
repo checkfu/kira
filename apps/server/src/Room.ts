@@ -247,6 +247,8 @@ export const makeRoom = (io: {
 				announce(now)
 			}
 		},
+		/** Whether anyone has the record open. */
+		isOpen: (here: string): boolean => io.sitters().some((each) => each.seat.here === here),
 		/**
 		 * Asks one page on a record for something only a page can do: sends it `said`, and answers
 		 * its seat. A page in `passed` was asked already. None there to ask answers undefined.

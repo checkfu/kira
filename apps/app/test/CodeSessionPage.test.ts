@@ -2221,6 +2221,39 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		)
 	})
 
+	it("says how long a turn took and when, and nothing after it, where the host never said its model", async () => {
+		const { layer } = world((board) => {
+			const who = person(BEA, Date.now())
+			board.code.host({ id: "code_one", title: "Fix it", prompt: "Fix it" }, who, "s1")
+			board.code.attach("code_one", "cf_1", who, "a1")
+		}, [])
+		const { host } = asksOf(BEA, true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("All done")).toExist()
+			// one between the two, and none left hanging for a model nobody named
+			yield* page.expect(Locator.text("·")).toHaveCount(1)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				layer,
+				host,
+				serverOf(
+					Layer.succeed(
+						HttpClient.HttpClient,
+						serving([
+							raw(1, "user.message", "Fix it", null),
+							raw(2, "session.status_running", "", null),
+							raw(3, "agent.message", "All done", null),
+							raw(4, "session.status_idle", "end_turn", null),
+						]),
+					),
+				),
+			]),
+			Effect.runPromise,
+		)
+	})
+
 	it("draws what an agent thought as one folded line, and its ask under its call with the agent's own ways", async () => {
 		const { layer } = hosted(BEA, false, "running")
 		const { host } = asksOf(BEA, true, [])

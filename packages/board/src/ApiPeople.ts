@@ -18,6 +18,7 @@ import {
 	BotChat,
 	BotChatField,
 	BotTemplate,
+	BotVersion,
 	ChatId,
 	HostedBot,
 	HostedBotChanges,
@@ -257,6 +258,13 @@ export class HostedBotMake extends Rpc.make("HostedBotMake", {
 export class HostedBotEdit extends Rpc.make("HostedBotEdit", {
 	payload: { id: BotId, edit: HostedBotChanges },
 	success: HostedBot,
+	error: Refused,
+}) {}
+
+/** What a bot was told to do, each text of it, the newest first: for whoever may change it. */
+export class HostedBotVersions extends Rpc.make("HostedBotVersions", {
+	payload: { id: BotId },
+	success: Schema.Array(BotVersion),
 	error: Refused,
 }) {}
 
@@ -789,6 +797,7 @@ export const PeopleCalls = RpcGroup.make(
 	HostedBotMake,
 	HostedBotCopy,
 	HostedBotEdit,
+	HostedBotVersions,
 	HostedBotRemove,
 	HostedBotsRetired,
 	HostedBotRestore,

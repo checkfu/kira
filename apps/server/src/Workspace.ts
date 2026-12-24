@@ -49,6 +49,7 @@ import * as Alchemy from "alchemy"
 import { workspaceRuntime } from "./WorkspaceRuntime.ts"
 import { doorMcp } from "./DoorTools.ts"
 import { makeLooks } from "./Looks.ts"
+import { makeDesignThumbRoute, makeDesignThumbsClock } from "./DesignThumbs.ts"
 import { browserAsked } from "./LookBrowser.ts"
 import { makeLookBrowserHere } from "./LookBrowserHere.ts"
 import { withOlderRevisions } from "./McpRevisions.ts"
@@ -100,6 +101,10 @@ import { makeBotFeedGate } from "./BotFeedGate.ts"
 import { makeCodeFeedGate, makeFeedOpening } from "./CodeFeedGate.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
+import { pullFromHost } from "./PullFromHost.ts"
+import { makeGitHubLends, withLentTokens } from "./GitHubLends.ts"
+import { makeGitHubApp } from "./GitHubApp.ts"
+import { makeGitHubAppRoutes } from "./GitHubAppRoutes.ts"
 import { makeChatAppAdoption } from "./ChatAppAdoption.ts"
 import { makeConnectionSignInRoutes } from "./ConnectionSignInRoutes.ts"
 import { isHostCall, makeHostCall, makeHostHookScreen } from "./HostHook.ts"
@@ -252,11 +257,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				yield* startFrom(board, Option.getOrUndefined(starting))
 				// a bot's task from before schedules were automations becomes one, once (KIR-771)
 				board.movedTasks(yield* Clock.currentTimeMillis)
+				const sealing = makeSealing(board, Option.getOrUndefined(sealingKey))
+				const gitHubApp = makeGitHubApp(board, sealing)
+				const readPull = (repo: string, number: number) =>
+					pullFromHost(repo, number, gitHubApp.readToken("pull_requests"))
+				const lends = makeGitHubLends(board, gitHubApp, hostChecked)
 				// a bot's agent changed, and what its sessions already going hold of it, are kept level here
 				const sessionTools =
 					hostChecked === undefined
 						? undefined
-						: withSessionTools(board, withLeeway(board, hostChecked))
+						: withSessionTools(board, withLeeway(board, withLentTokens(hostChecked, lends.freshen)))
 				const checkfu = sessionTools?.host
 				const fileGate = makeFileGate(board, (keys) => Effect.asVoid(bucket.delete(keys)))
 				// the server's Worker carries files' bytes itself; a Worker from before it did still asks here
@@ -388,7 +398,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.suspend(() => tell),
 							),
 						),
-					undefined,
+					readPull,
 					{
 						set: (session, id, text) => {
 							const of = previews.get(session) ?? new Map<string, string>()
@@ -410,6 +420,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								board,
 								checkfu,
 								Effect.suspend(() => tell),
+								readPull,
 							)
 				// what the server's Worker asks of a session's feed before and as it carries it
 				const codeFeed =
@@ -454,7 +465,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const signInRoutes = yield* makeConnectionSignInRoutes(board, checkfu, web)
 				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
-				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
+				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu, lends)
 				// where a member keeps the model keys that pay for hosted sessions and bots
 				const modelKeyRoutes = yield* makeModelKeyRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
@@ -476,7 +487,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.suspend(() => tell),
 				)
 				// what the code host says of pull requests: signed, or nothing is read
-				const hook = makeGitHubHook(board, secret)
+				const hook = makeGitHubHook(board, secret, gitHubApp)
+				const gitHubRoutes = yield* makeGitHubAppRoutes(board, gitHubApp, {
+					sealing: sealing !== undefined,
+					byHand: Option.isSome(secret),
+				})
 				// an automation's own address: its secret is its only gate
 				const automationHook = makeAutomationHook(board)
 				// an automation's email address: the same, by way of the mail worker
@@ -535,6 +550,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const fonts = yield* makeFontRoutes(board)
 				const logos = yield* makeLogoRoutes(board)
 				const pageTitles = yield* makePageTitleRoutes(board)
+				const thumbRoute = yield* makeDesignThumbRoute(board)
 				let sent = board.pulse()
 				/** Tells every open page the pulse, if it moved since they were last told. */
 				const tell = Effect.sync(() => {
@@ -576,6 +592,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					trackerUrl,
 					tell,
 					uploadBytes(bucket, runtime),
+					gitHubApp.readToken("issues"),
 				)
 				// the clocks ride on one scheduled callback, as an import's steps do, so the library
 				// alone sets the object's alarm; the scheduler is made further down
@@ -626,7 +643,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				const pushes = makePushTending(
 					board,
-					makeSealing(board, Option.getOrUndefined(sealingKey)),
+					sealing,
 					web,
 					room.inFront,
 					behind("workspace: telling a device behind an answer died"),
@@ -659,7 +676,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					backupRecord,
 				).pipe(Effect.provideContext(runtime))
 				// everything that runs on time, on the one alarm
+				const thumbs = makeDesignThumbsClock(
+					board,
+					looks,
+					{ open: room.isOpen, alone: Option.isSome(browser) },
+					behind("workspace: drawing a design's picture behind a ring died"),
+					Effect.suspend(() => Effect.andThen(tell, scheduler.wake)),
+				)
 				const { scheduler } = yield* makeWorkspaceClocks({
+					thumbs,
 					storage,
 					runner,
 					erase: (key) =>
@@ -669,6 +694,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							Effect.orElseSucceed(() => false),
 						),
 					pushes: pushes.clock,
+					gitHub: [gitHubApp.clock, lends.clock],
 					backups: backupClock(board, backupRecord, keepBackup, tell),
 					settle,
 					alarm: clocksAlarm,
@@ -975,6 +1001,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(pushed)) {
 							return pushed.value
 						}
+						const onGitHub = yield* gitHubRoutes
+						if (Option.isSome(onGitHub)) {
+							// a repository found just now has pull requests to be read
+							yield* scheduler.wake
+							return onGitHub.value
+						}
 						const linked = yield* linkRoutes
 						if (Option.isSome(linked)) {
 							return linked.value
@@ -1016,6 +1048,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const titled = yield* pageTitles
 						if (Option.isSome(titled)) {
 							return titled.value
+						}
+						const pictured = yield* thumbRoute
+						if (Option.isSome(pictured)) {
+							return pictured.value
 						}
 						const filed = files.route(path, request.method)
 						if (Option.isSome(filed)) {
@@ -1089,9 +1125,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							}
 							room.said(sitter, message)
 							// what came in front of its person need not stand on their other devices
-							return sitterOf(socket.ws)?.seat.front === sitter.seat.front
-								? Effect.void
-								: pushes.tend
+							const tended =
+								sitterOf(socket.ws)?.seat.front === sitter.seat.front ? Effect.void : pushes.tend
+							// a design just opened can be drawn now, when its small picture waited for a page
+							const here = sitterOf(socket.ws)?.seat.here ?? null
+							return here !== null && here !== sitter.seat.here && here.startsWith("doc_")
+								? Effect.andThen(tended, scheduler.wake)
+								: tended
 						}),
 					webSocketClose: (socket: Cloudflare.WebSocket, code: number, reason: string) =>
 						gone(socket).pipe(

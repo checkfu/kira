@@ -3339,6 +3339,51 @@ CREATE TABLE public_links (
 	`
 ALTER TABLE code_changes ADD COLUMN author TEXT;
 `,
+	// the workspace's own app on GitHub, the repositories it is on, and who is on GitHub's pages for it
+	`
+CREATE TABLE github_app (
+	id INTEGER PRIMARY KEY,
+	slug TEXT NOT NULL,
+	name TEXT NOT NULL,
+	client_id TEXT NOT NULL,
+	made_by TEXT NOT NULL,
+	made_at INTEGER NOT NULL,
+	lost_at INTEGER
+) STRICT;
+CREATE TABLE github_repos (
+	repo TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	installation INTEGER NOT NULL,
+	private INTEGER NOT NULL,
+	read_at INTEGER,
+	retry_at INTEGER
+) STRICT;
+CREATE TABLE github_errands (
+	digest TEXT PRIMARY KEY,
+	person TEXT NOT NULL,
+	errand TEXT NOT NULL,
+	at INTEGER NOT NULL
+) STRICT;
+`,
+	// a small picture of each design's first frame, in base64, and the mark of the canvas it is of
+	`
+CREATE TABLE design_thumbs (
+	design TEXT PRIMARY KEY,
+	mark INTEGER NOT NULL,
+	kind TEXT NOT NULL,
+	picture TEXT NOT NULL
+) STRICT;
+`,
+	// the tokens the app gave projects' hosted sessions: where the agent service holds each, never the token
+	`
+CREATE TABLE github_lent (
+	project TEXT PRIMARY KEY,
+	repo TEXT NOT NULL,
+	vault TEXT NOT NULL,
+	credential TEXT NOT NULL,
+	until INTEGER NOT NULL
+) STRICT;
+`,
 	// what a chart may ask of: finished work, automations' runs, and what models cost (Questions.ts).
 	// A finish is the last move to done that kira itself saw, read from the history while the issue is
 	// done: an import knows no finish. A test of an automation is no run of it.

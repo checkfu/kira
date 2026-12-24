@@ -10,7 +10,7 @@ import {
 } from "@kira/board/LookDocument"
 import type { HeldFont, Lettered } from "@kira/board/LookDocument"
 import { LayerDrawn, LOOK_BYTES } from "@kira/board/Looks"
-import type { LayoutLook, PictureLook } from "@kira/board/Looks"
+import type { LayoutLook, PictureLook, ThumbLook } from "@kira/board/Looks"
 import { refusal } from "@kira/board/Refused"
 import type { Refused } from "@kira/board/Refused"
 import type { Actor } from "@kira/board/Values"
@@ -22,7 +22,7 @@ import { Base64 } from "effect/encoding"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
-import { NOT_DRAWN, pngSizeOf } from "./Looks.ts"
+import { NOT_DRAWN, pngSizeOf, thumbOf } from "./Looks.ts"
 import type { LookAnswer } from "./Looks.ts"
 
 /**
@@ -94,7 +94,10 @@ export type SavedAs = "png" | "jpg" | "webp" | "pdf"
 
 /** `by`: who looks. A stored file they may not read is left out. */
 export interface LookBrowser {
-	readonly look: (asked: PictureLook | LayoutLook, by: Actor) => Effect.Effect<LookAnswer, Refused>
+	readonly look: (
+		asked: PictureLook | LayoutLook | ThumbLook,
+		by: Actor,
+	) => Effect.Effect<LookAnswer, Refused>
 	/** A layer as a file, at the scale asked and no other; undefined when it couldn't be drawn. */
 	readonly save: (
 		asked: PictureLook,
@@ -240,6 +243,20 @@ export const makeLookBrowser = (
 				)
 			: shot(asked, as === "jpg" ? "jpeg" : as, by)
 
+	const answerTo = (
+		asked: PictureLook | LayoutLook | ThumbLook,
+		by: Actor,
+	): Effect.Effect<LookAnswer, BrowserSilent> => {
+		switch (asked._tag) {
+			case "Picture":
+				return pictured(asked, by)
+			case "Layout":
+				return measured(asked, by)
+			case "Thumb":
+				return Effect.map(shot({ ...asked, _tag: "Picture" }, "webp", by), thumbOf)
+		}
+	}
+
 	/** Work in the browser, in its turn and within its bounds; undefined when it came to nothing. */
 	const bounded = <A>(work: Effect.Effect<A, BrowserSilent>) =>
 		Effect.gen(function* () {
@@ -267,11 +284,7 @@ export const makeLookBrowser = (
 		})
 
 	return {
-		look: (asked, by) =>
-			Effect.map(
-				bounded<LookAnswer>(asked._tag === "Picture" ? pictured(asked, by) : measured(asked, by)),
-				(answer) => answer ?? NOT_DRAWN,
-			),
+		look: (asked, by) => Effect.map(bounded(answerTo(asked, by)), (answer) => answer ?? NOT_DRAWN),
 		save: (asked, as, by) => bounded(saved(asked, as, by)),
 	}
 }
