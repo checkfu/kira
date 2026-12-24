@@ -11,7 +11,7 @@ import type { Clock } from "./Scheduler.ts"
 import { Board, Host } from "./Services.ts"
 
 /** The most notes one reading of a conversation keeps, and the longest text of each. */
-export const LEARNED_MOST = 5
+const LEARNED_MOST = 5
 const LEARNED_TEXT_MOST = 1000
 /** How much of the list of notes there are the model is given, in characters. */
 const NOTES_LISTED_MOST = 4000
