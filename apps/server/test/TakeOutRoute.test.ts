@@ -1,0 +1,218 @@
+import { makeBoard } from "@kira/board/Board"
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { TrackerDocument } from "@kira/board/TrackerImport"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Schema from "effect/Schema"
+import * as Stream from "effect/Stream"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { takeOutRoute } from "../src/TakeOutRoute.ts"
+import type { Asked } from "../src/TakeOut.ts"
+import { workspaceSource } from "../src/WorkspaceExport.ts"
+import { inHand, listZip } from "../src/Zip.ts"
+import { everyPage, uploadOf } from "./zipOf.ts"
+
+// What a member's browser gets when it downloads the workspace as files other tools read.
+
+const ADA = "ada@example.com"
+const BEA = "bea@example.com"
+const CAL = "cal@example.com"
+const at = (by: string, time: number) => person(by, Date.UTC(2026, 11, 1) + time)
+
+const workspace = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", at(ADA, 1))
+	for (const [email, name] of [
+		[BEA, "Bea"],
+		[CAL, "Cal"],
+	] as const) {
+		board.people.invite(email, at(ADA, 1))
+		board.people.join(email, name, at(email, 1))
+	}
+	const kept = new Map<string, Uint8Array>()
+	const upload = (id: string, name: string, words: string, by: string) => {
+		const bytes = new TextEncoder().encode(words)
+		const digest = "0".repeat(64)
+		const key = board.files.begin(
+			{ id, name, kind: "text/plain", size: bytes.length, digest },
+			`files/${id}`,
+			at(by, 2),
+		)
+		kept.set(key, bytes)
+		return id
+	}
+	const taken = (email: string | undefined, asked: Asked) =>
+		Effect.map(
+			Effect.provideService(
+				takeOutRoute(
+					board,
+					{
+						get: (key) =>
+							Effect.sync(() => {
+								const bytes = kept.get(key)
+								return bytes === undefined ? null : { body: Stream.succeed(bytes) }
+							}),
+					},
+					asked,
+				),
+				HttpServerRequest.HttpServerRequest,
+				HttpServerRequest.fromWeb(
+					new Request("https://kira.example/api/export", {
+						headers: email === undefined ? {} : { [ACTOR_HEADER]: email },
+					}),
+				),
+			),
+			(answer) => HttpServerResponse.toWeb(answer),
+		)
+	const files = (email: string, asked: Asked) =>
+		Effect.gen(function* () {
+			const answer = yield* taken(email, asked)
+			assert.strictEqual(answer.status, 200)
+			const bytes = new Uint8Array(yield* Effect.promise(() => answer.arrayBuffer()))
+			const read = new Map<string, string>()
+			for (const file of yield* listZip(inHand(bytes), () => true)) {
+				read.set(file.path, new TextDecoder().decode(yield* file.bytes))
+			}
+			return { bytes, read }
+		})
+	return { board, kept, upload, taken, files }
+}
+type Made = ReturnType<typeof workspace>
+
+const doc = ({ board }: Made, id: string, title: string, text: string, home?: string) =>
+	board.docs.create(
+		{ id, title, text, ...(home === undefined ? {} : { home: `doc:${home}` }) },
+		at(ADA, id === "again" ? 4 : 3),
+		`k-${id}`,
+	)
+
+describe("the docs taken out", () => {
+	it.effect(
+		"come back in as they were: their words, their nesting, their links to each other",
+		() =>
+			Effect.gen(function* () {
+				const made = workspace()
+				doc(made, "plan", "Plan: Q1/Q2", "Start with [the notes](/doc/notes).\n\n- one\n- two")
+				doc(made, "notes", "Notes (old)", "Back to [the plan](/doc/plan).", "plan")
+				doc(made, "again", "Plan: Q1/Q2", "Another of the same name.")
+				const { bytes, read } = yield* made.files(ADA, "docs")
+				assert.sameMembers(
+					[...read.keys()],
+					["Plan- Q1-Q2.md", "Plan- Q1-Q2/Notes (old).md", "Plan- Q1-Q2 2.md"],
+				)
+				const [pages] = yield* everyPage(workspaceSource(uploadOf(bytes).held)("up"), "documents")
+				const back = yield* Schema.decodeUnknownEffect(Schema.Array(TrackerDocument))(pages)
+				const [plan, notes] = [
+					back.find(({ content }) => content.startsWith("Start")),
+					back.find(({ title }) => title === "Notes (old)"),
+				]
+				assert.strictEqual(plan?.title, "Plan: Q1/Q2")
+				assert.strictEqual(
+					plan?.content,
+					`Start with [the notes](/doc/workspace:${notes?.id}).\n\n- one\n- two`,
+				)
+				assert.strictEqual(notes?.content, `Back to [the plan](/doc/workspace:${plan?.id}).`)
+				assert.strictEqual(notes?.parentId, plan?.id)
+				assert.lengthOf(back, 3)
+			}),
+	)
+
+	it.effect("have the files they name beside them, and say which could not be found", () =>
+		Effect.gen(function* () {
+			const made = workspace()
+			const here = made.upload("file_here", "a (1).txt", "its bytes", ADA)
+			const gone = made.upload("file_gone", "b.txt", "lost", ADA)
+			doc(made, "d", "Doc", `[one](/api/files/${here}) [two](/api/files/${gone})`)
+			for (const id of [here, gone]) {
+				made.board.files.attach(id, "doc", "d", at(ADA, 4), `k-${id}`)
+			}
+			made.kept.delete("files/file_gone")
+			const { read } = yield* made.files(ADA, "docs")
+			assert.include(read.get("Doc.md"), "[one](Files/a%20%281%29.txt) [two](Files/b.txt)")
+			assert.strictEqual(read.get("Files/a (1).txt"), "its bytes")
+			assert.isFalse(read.has("Files/b.txt"))
+			assert.strictEqual(read.get("Missing files.txt"), "Files/b.txt\n")
+		}),
+	)
+})
+
+describe("the whole workspace taken out", () => {
+	it.effect("has issues and tables as sheets, and each channel with its replies in order", () =>
+		Effect.gen(function* () {
+			const made = workspace()
+			const { board } = made
+			for (let n = 0; n < 205; n += 1) {
+				board.issues.file({ id: `i${n}`, title: `Issue ${n}` }, at(ADA, 5), `k-i${n}`)
+			}
+			board.tables.create({ id: "t", title: "Leads" }, at(ADA, 5), "k-t")
+			board.tables.addField("t", { id: "name", name: "Name", kind: "text" }, at(ADA, 5), "k-n")
+			board.tables.addRow({ id: "r", table: "t", cells: { name: "=1+1" } }, at(ADA, 6), "k-r")
+			board.channels.create({ id: "c", title: "general" }, at(ADA, 5), "k-c")
+			const say = (id: string, body: string, by: string, time: number, parent?: string) =>
+				board.messages.post(
+					{ id, homeType: "channel", home: "c", body, ...(parent === undefined ? {} : { parent }) },
+					at(by, time),
+					`k-${id}`,
+				)
+			for (let n = 0; n < 120; n += 1) {
+				say(`m${n}`, `line ${n}.`, ADA, 100 + n)
+			}
+			say("re", "an answer", BEA, 900, "m3")
+			const { read } = yield* made.files(ADA, "everything")
+			assert.lengthOf((read.get("Issues.csv") ?? "").trim().split("\r\n"), 206)
+			assert.include(read.get("Tables/Leads.csv"), "Name\r\n'=1+1")
+			const channel = read.get("Channels/general.md") ?? ""
+			const order = [...channel.matchAll(/line (\d+)\./gu)].map(([, n]) => Number(n))
+			assert.sameMembers(
+				order,
+				Array.from({ length: 120 }, (_, n) => n),
+			)
+			assert.match(channel, /line 3\.\n\n### Bea, 2026-12-01 00:00 UTC\n\nan answer/u)
+			assert.isTrue(channel.startsWith("# general\n"))
+			// its lines come in the order they were said, a page of them after another
+			const others = order.filter((n) => n !== 3)
+			assert.deepStrictEqual(
+				others,
+				others.toSorted((a, b) => a - b),
+			)
+		}),
+	)
+
+	it.effect(
+		"has only what its reader may read: never others' direct conversations, nor their files",
+		() =>
+			Effect.gen(function* () {
+				const made = workspace()
+				const { board } = made
+				const direct = board.channels.start({ id: "dm", with: [BEA] }, at(ADA, 5), "k-dm")
+				board.messages.post(
+					{ id: "secret", homeType: "channel", home: direct.id, body: "between us" },
+					at(ADA, 6),
+					"k-s",
+				)
+				const file = made.upload("file_dm", "ours.txt", "ours alone", ADA)
+				board.files.attach(file, "message", "secret", at(ADA, 7), "k-f")
+				// even where a doc names it
+				doc(made, "d", "Doc", `[it](/api/files/${file})`)
+				const theirs = yield* made.files(CAL, "everything")
+				const text = new TextDecoder().decode(theirs.bytes)
+				assert.notInclude(text, "between us")
+				assert.notInclude(text, "ours alone")
+				assert.include(theirs.read.get("Docs/Doc.md"), `[it](/api/files/${file})`)
+				const own = yield* made.files(BEA, "everything")
+				assert.include(own.read.get("Direct conversations/Ada, Bea.md"), "between us")
+				assert.strictEqual(own.read.get("Files/ours.txt"), "ours alone")
+			}),
+	)
+
+	it.effect("is refused to a stranger and to anyone signed out", () =>
+		Effect.gen(function* () {
+			const made = workspace()
+			assert.strictEqual((yield* made.taken(undefined, "everything")).status, 401)
+			assert.strictEqual((yield* made.taken("new@example.com", "docs")).status, 403)
+		}),
+	)
+})

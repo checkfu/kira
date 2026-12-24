@@ -225,6 +225,26 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "downloads all docs, and the workspace, each as one zip",
+		walk: async ({ page, open, checked }) => {
+			const everything = page.getByRole("link", { name: "Export workspace" })
+			// the size is the workspace's own answer: it is awake, and the downloads need not wait for it
+			await open("/settings/backup", page.getByText("Last daily backup"))
+			await checked("settings: backup")
+			for (const [link, named, holds] of [
+				[page.getByRole("link", { name: "Download all docs" }), /^kira-docs-.*\.zip$/u, ".md"],
+				[everything, /^kira-export-.*\.zip$/u, "Issues.csv"],
+			] as const) {
+				const saved = page.waitForEvent("download")
+				await link.click()
+				const file = await saved
+				must(named.test(file.suggestedFilename()), "The file has another name")
+				const zip = readFileSync(await file.path())
+				must(zip.includes(holds) && zip.includes("PK\u0005\u0006"), "The zip is not whole")
+			}
+		},
+	},
+	{
 		name: "answers what a bot asked at the door, and what it held is done",
 		walk: async ({ page, door, open, checked }) => {
 			const words = "Water the plants every Monday."
