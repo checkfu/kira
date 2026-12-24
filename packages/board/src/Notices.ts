@@ -1561,7 +1561,14 @@ export const makeNotices = (sql: Sql) => {
 			past([CODE_STANDS, session], [`limit_unsent:${session}`]),
 
 		/** Its person looked a session over: what it told them is read. */
-		codeLookedOver: (person: string, session: string): void => {
+		codeLookedOver: (person: string, session: string, at: number): void => {
+			sql.run(
+				`INSERT INTO read_marks (person, subject_type, subject, at) VALUES (?, 'code_session', ?, ?)
+				ON CONFLICT DO UPDATE SET at = MAX(at, excluded.at)`,
+				person,
+				session,
+				at,
+			)
 			sql.run(
 				"UPDATE notices SET state = 'read' WHERE person = ? AND subject_type = 'code_session' AND subject = ? AND state = 'unread'",
 				person,

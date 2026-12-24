@@ -212,6 +212,15 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "the agent service's webhook and its signing secret: a secret is never in a backup, and a restored workspace registers its own",
 	},
 	{
+		table: "workspace_secrets",
+		why: "secrets sealed with this deployment's own key: a secret is never in a backup, and no other deployment could open them",
+	},
+	{
+		table: "push_devices",
+		why: "the address and keys each person's devices are reached by: whoever holds them could reach the device, and each turns its notices on again",
+	},
+	{ table: "push_shown", why: "what each device was told: gone with the devices" },
+	{
 		table: "webhook_verify_secrets",
 		why: "the signing secrets webhook addresses check deliveries by: a secret is never in a backup, and the person gives each again where it is used",
 	},
