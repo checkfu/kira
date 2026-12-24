@@ -68,6 +68,7 @@ import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { Diff } from "./ui/uicontext/components/Diff.ts"
+import { languageOfPath } from "./ui/uicontext/components/domain/Syntax.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -767,6 +768,7 @@ export const CodeChangesPage = Html.component({
 							before: opened.before,
 							after: opened.after,
 							title: file.path,
+							language: languageOfPath(file.path),
 							layout: model.layout,
 							...(reads && turn === null ? { can: CAN_COMMENT } : {}),
 							comments: markersOf(placed),

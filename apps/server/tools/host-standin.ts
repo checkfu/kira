@@ -83,10 +83,33 @@ const wait = (ms: number) =>
 	})
 
 /** The files a stand-in session's workspace holds, by path. */
+const LAUNCH = `import { readFile } from "node:fs/promises"
+
+/* The launch, by its day.
+   Each step says who does it,
+   and none begins before the one it needs. */
+interface Step {
+	readonly name: string
+	readonly day: number
+}
+
+/** Every step of a plan, the first one first. */
+export const stepsOf = async (path: string): Promise<ReadonlyArray<Step>> => {
+	const text = await readFile(path, "utf8")
+	return text
+		.split("\\n")
+		.filter((line) => /^- \\[[ x]\\]/u.test(line))
+		.map((line, index) => ({ name: line.slice(6), day: index + 1 }))
+}
+
+export const said = (step: Step) => \`Day \${step.day}: \${step.name}\`
+`
+
 const WORKSPACE = new Map<string, string>([
 	["/workspace/README.md", "# Notes\n\nThe launch checklist lives in docs/checklist.md.\n"],
 	["/workspace/docs/checklist.md", "- [x] pricing page\n- [ ] welcome mail\n"],
 	["/workspace/src/a.ts", "export const launch = 1\n"],
+	["/workspace/src/launch.ts", LAUNCH],
 ])
 
 const automations = new Map<
@@ -249,6 +272,53 @@ const answer = async (session: Session, text: string): Promise<void> => {
 			await wait(600)
 		}
 		log(session, { type: "agent.thinking" }, thinking)
+	}
+	if (/code:/iu.test(text)) {
+		const callId = idOf("evt")
+		log(
+			session,
+			{
+				type: "agent.tool_use",
+				tool_use_id: callId,
+				name: "edit",
+				tool_kind: "edit",
+				input: {
+					path: "/workspace/src/launch.ts",
+					edits: [
+						{
+							oldText: LAUNCH,
+							newText: LAUNCH.replace("who does it", "who does it and when")
+								.replace("index + 1", "index * 2")
+								.replace("Day ", "On day "),
+						},
+					],
+				},
+			},
+			callId,
+		)
+		log(session, {
+			type: "agent.tool_result",
+			tool_use_id: callId,
+			content: message("Edited."),
+			is_error: false,
+		})
+		log(session, {
+			type: "agent.message",
+			content: message(
+				[
+					"Each step now takes two days:",
+					"```ts",
+					LAUNCH.split("\n").slice(9, 17).join("\n"),
+					"```",
+					"Check it with:",
+					"```sh",
+					'for day in 1 2; do bun run launch --day "$day"; done # both days',
+					"```",
+				].join("\n"),
+			),
+		})
+		resting(session, { type: "end_turn" })
+		return
 	}
 	if (/long:/iu.test(text)) {
 		const whole = Array.from(
