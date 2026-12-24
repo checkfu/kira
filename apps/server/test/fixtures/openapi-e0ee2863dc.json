@@ -7739,6 +7739,18 @@
 			}
 		},
 		"/v1/webhooks/{webhook_id}": { "delete": {} },
+		"/v1/sessions/{session_id}/compact": {
+			"post": {
+				"body": {
+					"type": "object",
+					"properties": {
+						"instructions": { "type": "string", "minLength": 1, "maxLength": 16384 }
+					},
+					"additionalProperties": false
+				},
+				"required": true
+			}
+		},
 		"/v1/sessions/{session_id}/runtime": {
 			"post": {
 				"body": {

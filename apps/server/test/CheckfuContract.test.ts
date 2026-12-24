@@ -42,6 +42,8 @@ const SESSION = "sess_01hzy3v9k8q4w2m6n7p5r1t0xa"
 
 /** One thing of every kind the client reads: each reader takes its own fields of it. */
 const THING = {
+	// whether a conversation was made shorter
+	changed: true,
 	id: "thing_1",
 	name: "thing",
 	version: 1,
@@ -577,6 +579,7 @@ const calls = (host: Checkfu) =>
 			host.allow(SESSION, { mode, asks: "commands_and_files" }),
 		]),
 		runOn: [host.runOn(SESSION, "claude-sonnet-5")],
+		compact: [host.compact(SESSION)],
 		modelsBeside: [host.modelsBeside(null)],
 		approvePlan: [host.approvePlan(SESSION, "sevt_1", "Ada")],
 		answerQuestion: [host.answerQuestion(SESSION, "sevt_1", "Blue")],
@@ -724,7 +727,10 @@ const USED = {
 // What kira sends that the `checkfu` package here doesn't know and the pinned release does. Each is
 // checked against that release's own document below, and an older host answers it with a 404. With
 // the package moved past the release that brought them this list is empty, and the test asks for that.
-const SINCE_THE_PACKAGE: ReadonlyArray<RegExp> = [/^POST \/v1\/runs: no such route$/u]
+const SINCE_THE_PACKAGE: ReadonlyArray<RegExp> = [
+	/^POST \/v1\/runs: no such route$/u,
+	/^POST \/v1\/sessions\/[^/]+\/compact: no such route$/u,
+]
 
 // Sent under no key, so a lost answer may leave two: a person's own words to a session, and a stop,
 // which is the same said twice. To be emptied, not added to (KIR-554).

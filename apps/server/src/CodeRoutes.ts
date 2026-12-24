@@ -73,6 +73,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   POST /api/code/sessions/:id/merge      { pull, head, anyway? }: its owner merges it at that commit, by its agent
  *   GET  /api/code/sessions/:id/models     the models it can go over to, its own among them → { models }
  *   POST /api/code/sessions/:id/model      { model }: its owner has it run on another, from its next turn
+ *   POST /api/code/sessions/:id/compact    its owner has its older messages made shorter, between turns
  *   POST /api/code/sessions/:id/leeway     { to }: its owner says how much it may do by itself, from its next turn
  *   POST /api/code/sessions/:id/interrupt
  *   POST /api/code/sessions/:id/end        ends its run on the host, for good
@@ -118,6 +119,7 @@ export type Checkfu = Pick<
 	| "latest"
 	| "allow"
 	| "runOn"
+	| "compact"
 	| "modelsBeside"
 	| "turnCosts"
 	| "unanswered"
@@ -984,6 +986,39 @@ export const makeCodeRoutes = (
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
+	/** Its older messages made shorter, so more fits. It asks the model, so one at its limit does not. */
+	const compact = (id: string): Answer =>
+		Effect.gen(function* () {
+			const session = yield* sessionOf(id)
+			const run = yield* heardRun(session)
+			const actor = yield* caller
+			if (session.fromApp || session.life._tag === "Ended") {
+				return yield* new Answered({
+					status: 409,
+					message: "This session can't be compacted.",
+				})
+			}
+			const changed = yield* checkfu.compact(run).pipe(
+				Effect.catchIf(
+					({ status }) => status === 409,
+					() =>
+						new Answered({
+							status: 409,
+							message: "Its agent is working. Compact the conversation once this turn is over.",
+						}),
+				),
+			)
+			if (!changed) {
+				return yield* new Answered({
+					status: 409,
+					message: "The conversation is still short, so there is nothing to compact yet.",
+				})
+			}
+			yield* askBoard(() => board.code.compacted(id, actor))
+			yield* told
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
 	/**
 	 * A file for a session: for one that has begun, given to its run now; for one that has not, its
 	 * person's, for the id the page chose. The size and the
@@ -1062,6 +1097,7 @@ export const makeCodeRoutes = (
 		HttpRouter.add("POST", `${SESSION}/merge`, ofSession(merge)),
 		HttpRouter.add("POST", `${SESSION}/leeway`, ofSession(leeway)),
 		HttpRouter.add("POST", `${SESSION}/model`, ofSession(model)),
+		HttpRouter.add("POST", `${SESSION}/compact`, ofSession(compact)),
 		HttpRouter.add("POST", `${SESSION}/interrupt`, ofSession(interrupt)),
 		HttpRouter.add("POST", `${SESSION}/end`, ofSession(end)),
 		HttpRouter.add("PATCH", `${SESSION}/waiting/:waited`, ofWaiting(waitingEdit)),

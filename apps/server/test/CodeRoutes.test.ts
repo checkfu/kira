@@ -286,6 +286,13 @@ const setUp = (
 						return hostSearch
 					}),
 		modelsBeside: () => Effect.succeed(["m", "m2"]),
+		compact: (run) =>
+			tools.takes
+				? Effect.sync(() => {
+						sent.push(`${run}: compact`)
+						return sent.filter((each) => each === `${run}: compact`).length === 1
+					})
+				: Effect.fail(new CheckfuError({ status: 409, message: "a turn is running" })),
 		runOn: (run, model) =>
 			tools.takes
 				? Effect.sync(() => void sent.push(`${run}: on ${model}`))
@@ -948,6 +955,24 @@ describe("Code's routes", () => {
 			}),
 		)
 	})
+
+	it.effect("makes a conversation shorter for its owner alone, once there is enough of it", () =>
+		Effect.gen(function* () {
+			const path = `/api/code/sessions/${SESSION}/compact`
+			const { ask, board, sent } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			board.code.stood(SESSION, "idle", 4)
+			assert.strictEqual(yield* ask(BEN, "POST", path, {}), 404)
+			assert.deepStrictEqual(sent, [])
+			assert.strictEqual(yield* ask(ADA, "POST", path, {}), 204)
+			// nothing more to shorten: said, and no second line of it
+			assert.strictEqual(yield* ask(ADA, "POST", path, {}), 409)
+			assert.deepStrictEqual(
+				settingsIn(board.history("code_session", SESSION)).map(({ set }) => set),
+				[{ _tag: "Compacted" }],
+			)
+		}),
+	)
 
 	describe("the model a session runs on", () => {
 		const path = `/api/code/sessions/${SESSION}/model`

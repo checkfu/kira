@@ -2,6 +2,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
+import { Button, ButtonLabel } from "./Button.ts"
 import { formatTokenCount } from "./domain/Format.ts"
 import { iconStroke } from "./IconStroke.ts"
 import { labels, localeSource } from "./Locale.ts"
@@ -28,6 +29,8 @@ const { t } = labels(contextMeterLabels)
 // how large the window is, it says the tokens alone.
 //
 //   ContextMeter(h, { props: { used: 74_500, size: 200_000 } })
+//
+// Given `compact`, its numbers have a button that asks for the conversation to be made shorter.
 
 /** From this share on, the oldest of a session is about to go. */
 const CONTEXT_NEAR = 0.8
@@ -106,6 +109,11 @@ const percentText = (share: number) => {
 const ContextMeterMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** the browser opened or closed its numbers */
 	Toggled: { open: Schema.Boolean },
+	ClickedCompact: {},
+})
+const ContextMeterEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
+	/** the conversation is to be made shorter */
+	RequestedCompact: {},
 })
 
 export const ContextMeter = /* @__PURE__ */ Html.component({
@@ -115,15 +123,20 @@ export const ContextMeter = /* @__PURE__ */ Html.component({
 		used: Schema.Int,
 		/** tokens the model's window takes; null where that is not known */
 		size: Schema.NullOr(Schema.Int),
+		/** whether it can be asked for a shorter conversation: now, not while the agent works, or it is under way */
+		compact: Schema.optional(Schema.Literals(["ready", "waits", "compacting"])),
 	}),
 	model: Schema.Struct({ open: Schema.Boolean }),
 	message: ContextMeterMessage,
+	events: ContextMeterEvents,
 	reads: { locale: localeSource },
 	restore: () => ({ open: false }),
 }).make({
 	init: () => ({ open: false }),
 	update: {
 		Toggled: ($, { open }) => $.evolve({ open }),
+		ClickedCompact: ($) =>
+			$.props.compact === "ready" ? $.emit(ContextMeterEvents.RequestedCompact()) : $.model,
 	},
 	view: (h, model) => {
 		const { size } = h.props
@@ -184,31 +197,41 @@ export const ContextMeter = /* @__PURE__ */ Html.component({
 				label: t(h, "contextMeter.contextWindow"),
 				style: styles.popover,
 				children: [
-					h.div
-						.attrs(sx(styles.panel))
-						.children(
-							h.div
-								.attrs(sx(styles.head))
+					h.div.attrs(sx(styles.panel)).children(
+						h.div
+							.attrs(sx(styles.head))
+							.children(
+								h.p.attrs(sx(styles.title)).children(t(h, "contextMeter.contextWindow")),
+								h.span
+									.attrs(sx(styles.total))
+									.children(
+										size === null
+											? t(h, "contextMeter.used", { used })
+											: t(h, "contextMeter.usedOf", { used, size: formatTokenCount(size) }),
+									),
+							),
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								share === 1
+									? t(h, "contextMeter.full")
+									: share !== null && share >= CONTEXT_NEAR
+										? t(h, "contextMeter.near")
+										: t(h, "contextMeter.note"),
+							),
+						h.props.compact !== undefined &&
+							Button(h, { size: "sm" })
+								.disabled(h.props.compact !== "ready")
+								.on("click", ContextMeterMessage.ClickedCompact())
 								.children(
-									h.p.attrs(sx(styles.title)).children(t(h, "contextMeter.contextWindow")),
-									h.span
-										.attrs(sx(styles.total))
-										.children(
-											size === null
-												? t(h, "contextMeter.used", { used })
-												: t(h, "contextMeter.usedOf", { used, size: formatTokenCount(size) }),
-										),
+									ButtonLabel(
+										h,
+										h.props.compact === "compacting",
+										t(h, "contextMeter.compact"),
+										t(h, "contextMeter.compacting"),
+									),
 								),
-							h.p
-								.attrs(sx(styles.note))
-								.children(
-									share === 1
-										? t(h, "contextMeter.full")
-										: share !== null && share >= CONTEXT_NEAR
-											? t(h, "contextMeter.near")
-											: t(h, "contextMeter.note"),
-								),
-						),
+					),
 				],
 			}),
 		)
