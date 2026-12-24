@@ -364,14 +364,27 @@ describe("a project's page", () => {
 			const page = yield* HtmlPlay.make(TheProject, {})
 			yield* page.expect(HtmlLocator.role("button", { name: "Status: Backlog" })).toExist()
 			yield* page.expect(HtmlLocator.role("group", { name: "Settings" })).toBeAbsent()
-			for (const name of [
-				"Repository",
-				"New saved prompt",
-				"Set up session folders",
-				"Add a run script",
-			]) {
+			for (const name of ["New saved prompt", "Set up session folders", "Add a run script"]) {
 				yield* page.expect(HtmlLocator.role("button", { name })).toBeAbsent()
 			}
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("sets the repository whose pull requests move its issues on a project that is no Code workspace", async () => {
+		const { board, layer } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Repository" }))
+			yield* page.change(
+				HtmlLocator.role("textbox", { name: "Repository" }),
+				"https://github.com/acme/api",
+			)
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Repository: github.com/acme/api" }))
+				.toExist()
+			assert.strictEqual(board.projects.get("p1")?.repo, "https://github.com/acme/api")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

@@ -21,9 +21,27 @@ const OPENED: RulesShown = {
 
 const scene = (
 	work: (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof BuiltInRulesPage>>>) => void,
-) => Effect.runSync(Effect.scoped(Effect.map(HtmlScene.make(BuiltInRulesPage, {}), work)))
+) =>
+	Effect.runSync(
+		Effect.scoped(
+			Effect.map(HtmlScene.make(BuiltInRulesPage, {}), (s) => work(s.loaded("me", ME))),
+		),
+	)
+
+const ME = { email: "ada@example.com", name: "Ada", prefix: "ACME" }
 
 describe("the built-in rules", () => {
+	it("says which issues a pull request moves, by a key as this workspace writes them", () => {
+		scene((s) => {
+			s.loaded("projects", [])
+				.loaded("rules", NONE)
+				.expect(Locator.text("“Fixes ACME-12”", { exact: false }))
+				.toExist()
+				.expect(Locator.text("in a project set to the pull request's repository", { exact: false }))
+				.toExist()
+		})
+	})
+
 	it("says each does nothing until it is set, turns one on to the status most wanted, and off again", () => {
 		scene((s) => {
 			s.loaded("projects", [])

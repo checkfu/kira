@@ -15,7 +15,15 @@ import { keptDrawn } from "./Drawn.ts"
 import { statusLabel } from "./Issue.ts"
 import { SlaRules } from "./SlaRules.ts"
 import { StaleRuleRows } from "./StaleRuleRows.ts"
-import { BuiltInRulesOf, Projects, readFailed, SetBuiltInRule, settledAs } from "./Kira.ts"
+import {
+	BuiltInRulesOf,
+	GetMe,
+	prefixShown,
+	Projects,
+	readFailed,
+	SetBuiltInRule,
+	settledAs,
+} from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { automationsHref, builtInRulesHref } from "./routes.ts"
 import { failed, header, part, row } from "./settings/parts.ts"
@@ -112,6 +120,7 @@ export const BuiltInRulesPage = Html.component({
 	queries: {
 		rules: { query: BuiltInRulesOf, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ project: null, error: null }),
@@ -215,7 +224,7 @@ export const BuiltInRulesPage = Html.component({
 				...header(
 					h,
 					"Pull requests",
-					"What a pull request does to the issues its description says it fixes, such as “Fixes KIR-12”. An issue only moves forward, or back when its pull request closes; one a person moved since is left alone.",
+					`What a pull request does to the issues its description says it fixes, such as “Fixes ${prefixShown(h.queries.me)}-12”. The issue has to be in a project set to the pull request's repository. An issue only moves forward, or back when its pull request closes; one a person moved since is left alone.`,
 				),
 				unread
 					? NotLoaded(h, { key: "not-loaded", props: { what: "the built-in rules" } })
