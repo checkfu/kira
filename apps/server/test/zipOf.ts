@@ -91,6 +91,7 @@ export const uploadOf = (bytes: Uint8Array) => {
 					return null
 				}),
 			isHere: (type: string) => type === "channel",
+			cameIn: () => new Set<string>(),
 			open: () =>
 				Effect.succeed({
 					size: kept.size,

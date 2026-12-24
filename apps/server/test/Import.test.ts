@@ -697,6 +697,7 @@ const carryingIn = (
 	return {
 		carry: (key, file) => here().carry(key, file),
 		isHere: (type, id) => here().isHere(type, id),
+		cameIn: (endings) => here().cameIn(endings),
 	}
 }
 
@@ -880,6 +881,30 @@ const TASKS = [
 ]
 
 describe("an export's tables and files", () => {
+	// as kira's own export has them: every file in one folder, beside no page
+	it.effect("says a file stayed behind only when no page brought it in", () =>
+		Effect.gen(function* () {
+			const { bring } = yield* exported([
+				words("Docs/One.md", "# One\n\n![](../Files/shot.png)"),
+				words("Docs/Two.md", "# Two\n\n[plan](../Files/plan.pdf) and [none](../Files/none.txt)"),
+				{ path: "Files/shot.png", bytes: PICTURE },
+				{ path: "Files/plan.pdf", bytes: new Uint8Array([37, 80, 68, 70, 45]) },
+				{ path: "Files/none.txt", bytes: new Uint8Array() },
+				{ path: "Files/unnamed.txt", bytes: new Uint8Array([1]) },
+			])
+			const expected = [
+				{ what: "none.txt", why: "It is empty." },
+				{ what: "Files/unnamed.txt", why: "No page shows it." },
+			]
+			const { import: first } = yield* bring("i1")
+			assert.deepStrictEqual([cameIn(first)["files"], first?.left], [2, expected])
+			// again: they are here already
+			const { import: again } = yield* bring("i2")
+			assert.deepStrictEqual(again?.left.at(-1), expected[1])
+			assert.isFalse(again?.left.some(({ what }) => what.includes("shot") || what.includes("plan")))
+		}),
+	)
+
 	it.effect("brings a .csv in as a table, and each row's page on its row", () =>
 		Effect.gen(function* () {
 			const { board, bring, uploads } = yield* exported(TASKS)
@@ -889,12 +914,7 @@ describe("an export's tables and files", () => {
 				[
 					"done",
 					{ documents: 3, tables: 1, rows: 4, files: 2 },
-					[
-						{
-							what: "loose.bin",
-							why: "It is in no page's folder: it came in only where a page shows it.",
-						},
-					],
+					[{ what: "loose.bin", why: "No page shows it." }],
 				],
 			)
 			const table = board.tables.get(`workspace:${HEX("c")}`)
