@@ -100,6 +100,9 @@ export const automationsRuns = (core: AutomationsCore) => {
 		)[0]?.yes
 		return kept === null || kept === undefined ? null : Option.getOrNull(readYes(kept))
 	}
+	/** Whether what a run's steps gave back is still kept: see AutomationHistory.ts. */
+	const stepsKept = (run: string): boolean =>
+		!any(sql, "SELECT 1 FROM automation_runs WHERE id = ? AND steps_kept = 0", run)
 	const setYes = (run: string, yes: RunYes) =>
 		sql.run("UPDATE automation_runs SET yes = ? WHERE id = ?", writeYes(yes), run)
 	return {
@@ -608,7 +611,12 @@ export const automationsRuns = (core: AutomationsCore) => {
 			}
 			const here = makeStepOutputs(sql).list(run)
 			if (found.checkfuRun === null && here.length === 0) {
-				throw refusal("NotAllowedHere", "It hasn't started, so it has no steps yet.")
+				throw refusal(
+					"NotAllowedHere",
+					stepsKept(run)
+						? "It hasn't started, so it has no steps yet."
+						: "The steps of this run are no longer kept.",
+				)
 			}
 			return {
 				checkfuRun: found.checkfuRun,
@@ -661,6 +669,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 			return {
 				run: found,
 				stillOnHost,
+				stepsKept: stepsKept(run),
 				started: words === null ? { kind: "nothing" } : { kind: "input", words },
 			}
 		},
@@ -746,6 +755,12 @@ export const automationsRuns = (core: AutomationsCore) => {
 						throw refusal(
 							"NotAllowedHere",
 							"That retry never started. Run it again from the start instead.",
+						)
+					}
+					if (!stepsKept(was)) {
+						throw refusal(
+							"NotAllowedHere",
+							"The steps of this run are no longer kept, so a retry can't go on from them. Run it again from the start instead.",
 						)
 					}
 					const next = version(

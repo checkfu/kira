@@ -149,6 +149,12 @@ const clocksOf = ({
 				tell,
 			),
 	}
+	/** What busy automations' old runs leave behind: once a day, or sooner while there is more. */
+	const historyClock: Timed = {
+		name: "automations' old runs",
+		nextDue: (now) => Effect.sync(() => board.automations.history.nextDue(now)),
+		tend: (now) => Effect.sync(() => board.automations.history.tend(now)),
+	}
 	/** Issues nearly past the time a rule gives them, or past it: told of as each comes. */
 	const slaClock: Timed = {
 		name: "SLAs",
@@ -211,6 +217,7 @@ const clocksOf = ({
 		waitingClock,
 		queuesClock,
 		staleClock,
+		historyClock,
 		slaClock,
 		startFilesClock,
 		runsClock,

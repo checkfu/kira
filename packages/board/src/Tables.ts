@@ -3554,6 +3554,35 @@ CREATE TABLE read_sources (
 ALTER TABLE imports ADD COLUMN left_behind TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE imports ADD COLUMN left_in_all INTEGER NOT NULL DEFAULT 0;
 `,
+	// the runs of a busy automation whose rows are gone, in totals by the quarter of an hour they began
+	// in (AutomationHistory.ts), and whether a run's steps are still kept. The view a chart asks of holds
+	// both: `runs` is how many one row stands for, `timed` how many of them have a length, and
+	// `seconds` their mean
+	`
+CREATE TABLE automation_totals (
+	automation TEXT NOT NULL,
+	state TEXT NOT NULL,
+	quarter INTEGER NOT NULL,
+	runs INTEGER NOT NULL,
+	timed INTEGER NOT NULL,
+	took INTEGER NOT NULL,
+	PRIMARY KEY (automation, state, quarter)
+) WITHOUT ROWID;
+CREATE TRIGGER automation_totals_purged AFTER DELETE ON automations BEGIN
+	DELETE FROM automation_totals WHERE automation = old.id;
+END;
+ALTER TABLE automation_runs ADD COLUMN steps_kept INTEGER NOT NULL DEFAULT 1;
+DROP VIEW lake_runs;
+CREATE VIEW lake_runs AS
+	SELECT automation,
+		CASE WHEN state != 'ended' THEN state WHEN filtered_at IS NOT NULL THEN 'filtered' ELSE ended_how END AS state,
+		COALESCE(started_at, created_at) AS started_at,
+		(ended_at - started_at) / 1000.0 AS seconds,
+		1 AS runs, ended_at IS NOT NULL AND started_at IS NOT NULL AS timed
+	FROM automation_runs WHERE dry = 0 AND only_step IS NULL
+	UNION ALL
+	SELECT automation, state, quarter, took / 1000.0 / NULLIF(timed, 0), runs, timed FROM automation_totals;
+`,
 	// cycles (Cycles.ts): the periods issues are planned into, each with its first and last day in one
 	// value, and the one an issue is in, by id: read as none while it is archived. A chart asks of it too
 	`

@@ -1321,7 +1321,7 @@ export const makeBoard = (
 			return edited.all > 1 ? edited.standing : []
 		}
 		if (line.type === "cycle" && line.field === "closed") {
-			return records.closedWith(line.key).standing
+			return records.closedWith(line.seq).standing
 		}
 		if (line.type !== "row" || line.field !== "created") {
 			return []

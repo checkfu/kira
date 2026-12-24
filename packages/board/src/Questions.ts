@@ -258,6 +258,15 @@ const whereOf = (
 	}),
 ]
 
+/**
+ * A measure of automations' runs, where one row may stand for many whose own rows are gone: each
+ * row counts as the runs it stands for, and its length as that of those that have one.
+ */
+const weighed = (column: string | null, mean: boolean): string =>
+	column === null
+		? "COALESCE(SUM(runs), 0)"
+		: `ROUND(SUM(${column} * timed)${mean ? " / SUM(timed)" : ""}, 6)`
+
 /** A question compiled: one SELECT, and the values it binds in order. */
 export interface Compiled {
 	readonly query: string
@@ -290,10 +299,13 @@ export const compile = (question: unknown, now: number, offset = 0): Compiled =>
 	const { measure } = question
 	const measured = "count" in measure ? null : "sum" in measure ? measure.sum : measure.avg
 	// a sum of dollars is kept to the millionth they are priced in
+	const over = measured === null ? null : columnOf(view, measured, ["number", "money"])
 	const value =
-		measured === null
-			? "COUNT(*)"
-			: `ROUND(${"sum" in measure ? "SUM" : "AVG"}(${columnOf(view, measured, ["number", "money"])}), 6)`
+		view === "lake_runs"
+			? weighed(over, "avg" in measure)
+			: over === null
+				? "COUNT(*)"
+				: `ROUND(${"sum" in measure ? "SUM" : "AVG"}(${over}), 6)`
 	const priced = columnsIn(view).some(([column, kind]) => column === measured && kind === "money")
 	// days and weeks are the asker's own: their minutes from UTC, a whole number within a day
 	const shift = `'${Math.max(-MOST_OFFSET, Math.min(MOST_OFFSET, Math.trunc(offset)))} minutes'`

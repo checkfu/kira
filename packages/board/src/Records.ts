@@ -1188,7 +1188,11 @@ export const makeRecords = (
 				rows(sql, KeyRow, "SELECT key FROM changes WHERE seq = ? AND type = 'issue'", seq)[0]?.key,
 			),
 		/** The lines of a cycle's close: it, and every issue it moved. */
-		closedWith: (key: string): AddedWith => madeWith(null, key),
+		closedWith: (seq: number): AddedWith =>
+			madeWith(
+				null,
+				rows(sql, KeyRow, "SELECT key FROM changes WHERE seq = ? AND type = 'cycle'", seq)[0]?.key,
+			),
 		/**
 		 * The lines that go back with the line given whoever asks, as half of them would be a place
 		 * nobody chose: a doc's move, its place and its project; the parts of a table's view or column
