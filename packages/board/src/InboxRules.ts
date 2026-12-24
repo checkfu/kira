@@ -47,6 +47,7 @@ const RULES: ReadonlyArray<Rule> = [
 	{ reason: "automation_offered", when: [{}], asks: true },
 	{ reason: "automation_off", when: [{}], asks: false },
 	{ reason: "triggers_dropped", when: [{}], asks: false },
+	{ reason: "not_backed_up", when: [{}], asks: false },
 	{
 		// what a bot said on its own: a task that stopped, and its limit reached
 		// (not nearing it, and not what a limit left waiting)

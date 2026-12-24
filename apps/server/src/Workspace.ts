@@ -39,7 +39,9 @@ import { keepBookmark, warnOfSize } from "./Recovery.ts"
 import { makeRewindRoute, REWIND_PATH } from "./RewindRoute.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
-import { DUMP_PATH, keysUnder, makeDumpRoute } from "./DumpRoute.ts"
+import { backupClock } from "./BackupClock.ts"
+import { readBackupRecord, readGoing } from "./BackupRecord.ts"
+import { DUMP_PATH, dumpRoute, keysUnder, makeBackupKeeping } from "./DumpRoute.ts"
 import * as Alchemy from "alchemy"
 import { workspaceRuntime } from "./WorkspaceRuntime.ts"
 import { doorMcp } from "./DoorTools.ts"
@@ -205,12 +207,27 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				yield* warnOfSize(bytes())
 				/** a reply being written on a machine, by session and then by the event it will become: transient */
 				const previews = new Map<string, Map<string, string>>()
+				const backupRecord = yield* readBackupRecord({
+					get: Effect.map(
+						Effect.promise(() => storage.get("backups")),
+						readGoing,
+					),
+					put: (going) =>
+						Effect.promise(async () => {
+							await storage.put("backups", going)
+							await storage.sync()
+						}),
+				})
 				const board = makeBoard(
 					sql,
 					(line) => {
 						say(Effect.logError(line))
 					},
-					{ agentService: hostChecked !== undefined, bytes },
+					{
+						agentService: hostChecked !== undefined,
+						bytes,
+						backedUp: () => backupRecord.now().last,
+					},
 				)
 				// a local run's stage: the backup it was started with goes in before anyone asks
 				yield* startFrom(board, Option.getOrUndefined(starting))
@@ -567,6 +584,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					tell,
 					Effect.andThen(tendMachines, Effect.andThen(tendRuns, tendBots)),
 				)
+				const keepBackup = makeBackupKeeping(
+					board,
+					{
+						put: (key, text) => Effect.map(bucket.put(key, text), (kept) => kept?.size ?? 0),
+						list: (prefix) => keysUnder((options) => bucket.list(options), prefix),
+						delete: (keys) => Effect.asVoid(bucket.delete([...keys])),
+					},
+					backupRecord,
+				).pipe(Effect.provideContext(runtime))
 				// everything that runs on time, on the one alarm
 				const { scheduler } = yield* makeWorkspaceClocks({
 					storage,
@@ -577,6 +603,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							Effect.as(true),
 							Effect.orElseSucceed(() => false),
 						),
+					backups: backupClock(board, backupRecord, keepBackup, tell),
 					settle,
 					alarm: clocksAlarm,
 				}).pipe(
@@ -723,11 +750,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					),
 					scheduler.wake,
 				)
-				const dump = makeDumpRoute(board, {
-					put: (key, text) => Effect.asVoid(bucket.put(key, text)),
-					list: (prefix) => keysUnder((options) => bucket.list(options), prefix),
-					delete: (keys) => Effect.asVoid(bucket.delete([...keys])),
-				})
 				/** A page's socket is gone: its seat is given up, and those it sat with are told. */
 				const gone = (socket: Cloudflare.WebSocket) =>
 					Effect.sync(() => {
@@ -741,7 +763,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const request = yield* HttpServerRequest
 						const path = pathOf(request.url)
 						if (path === DUMP_PATH && request.method === "POST") {
-							return yield* dump
+							return yield* dumpRoute(keepBackup)
 						}
 						if (path === REWIND_PATH && request.method === "POST") {
 							return yield* rewind

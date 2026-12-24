@@ -20,6 +20,7 @@ import { Board, Host, Pulse } from "../src/Services.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
 import type { ClockStorage } from "../src/WorkspaceClocks.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { NO_BACKUPS } from "./Backups.ts"
 
 // Files a person gives a session before it begins: kept on the host and held for its start, only by
 // their own hand, under a name that is only a name, and removed a day on when nothing began.
@@ -250,6 +251,7 @@ describe("files given to a session before it begins", () => {
 			}
 			const runner = yield* makeAutomationRunner().pipe(Effect.provideService(Board, board))
 			const { scheduler } = yield* makeWorkspaceClocks({
+				backups: NO_BACKUPS,
 				storage,
 				runner,
 				erase: (key) => Effect.sync(() => erased.push(key) > 0),

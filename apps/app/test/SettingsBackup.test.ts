@@ -6,12 +6,18 @@ import { Backup } from "../src/settings/Backup.ts"
 
 // The Backup section says how full the workspace's database is, and what happens at its limit.
 
+const MB = 1024 ** 2
 const GB = 1024 ** 3
-const seen = (bytes: number | null, there: string, absent: string) =>
+const seen = (
+	bytes: number | null,
+	there: string,
+	absent: string,
+	backup: { readonly at: number; readonly bytes: number } | null = null,
+) =>
 	Effect.runSync(
 		Effect.scoped(
 			Effect.map(HtmlScene.make(Backup, {}), (s) => {
-				s.loaded("size", { bytes })
+				s.loaded("size", { bytes, backup })
 					.expect(Locator.text("direct conversations you’re not part of", { exact: false }))
 					.toExist()
 					.expect(Locator.text("Uploaded files stay in R2", { exact: false }))
@@ -31,5 +37,11 @@ describe("settings: backup", () => {
 		seen(12 * 1024 ** 2, "12 MB of 10.0 GB", "nothing more can be saved")
 		seen(6 * GB, "6.0 GB of 10.0 GB. When it is full, nothing more can be saved", "12 MB")
 		seen(null, "Download a backup", "Database")
+	})
+
+	it("says how large the last daily backup was, and that a large workspace's may fail", () => {
+		seen(12 * MB, "None yet", "may fail")
+		seen(12 * MB, "4 MB", "None yet", { at: 1, bytes: 4 * MB })
+		seen(48 * MB, "may fail", "None yet", { at: 1, bytes: 40 * MB })
 	})
 })

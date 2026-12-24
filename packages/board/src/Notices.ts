@@ -8,6 +8,7 @@ import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 import { personFor } from "./Values.ts"
+import { BACKUP_WARNS } from "./WorkspaceSize.ts"
 
 /** What a thread or a notice hangs on. */
 export const SubjectType = Schema.Literals([
@@ -22,6 +23,8 @@ export const SubjectType = Schema.Literals([
 	"bot",
 	// a coding session, telling its person it rests, needs them, or is over
 	"code_session",
+	// the workspace itself, telling its owner it can't be backed up
+	"workspace",
 ])
 export type SubjectType = typeof SubjectType.Type
 
@@ -68,6 +71,8 @@ const NoticeReason = Schema.Literals([
 	"suggested",
 	"unassigned",
 	"reply",
+	// no backup was kept for a day
+	"not_backed_up",
 ])
 type NoticeReason = typeof NoticeReason.Type
 /** A reason this version knows; one from a newer version is not. */
@@ -400,7 +405,7 @@ const linesNaming = (text: string, members: ReadonlyArray<Member>): ReadonlyMap<
 /** The rows the inbox holds, newest first: past the take, the newest are the ones that stay. */
 const inboxRowsSql = (take: number): string => {
 	return `SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject, n.snoozed_until AS snoozedUntil,
-		COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
+		COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title, CASE n.subject_type WHEN 'workspace' THEN 'Backup' END) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
 		MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest,
 		EXISTS (SELECT 1 FROM notice_causes AS ask_c
 			WHERE ask_c.notice = n.id AND ask_c.live = 1 AND ${inboxAsksSql("n", "ask_c")}) AS asks,
@@ -409,20 +414,21 @@ const inboxRowsSql = (take: number): string => {
 		SUM(COALESCE(c.at, caused.at, 0) > COALESCE(read_mark.at, -1)) AS count,
 		-- what an automation told them is by Automations, when it told them, in its own words
 		-- and what a bot said on its own is by the bot
-		CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task', 'bot_limit', 'bot_left') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
-		CASE WHEN last.source_type IN ('automation', 'bot_chat', 'bot_task', 'bot_limit', 'bot_left', '${CODE_STANDS}') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
+		CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task', 'bot_limit', 'bot_left') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' WHEN last.source_type = 'backup' THEN 'kira' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
+		CASE WHEN last.source_type IN ('automation', 'bot_chat', 'bot_task', 'bot_limit', 'bot_left', 'backup', '${CODE_STANDS}') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
 		COALESCE(last.at, latest.at) AS at,
 		-- a session's words are kira's own sentences, said whole; a person's words are cut
 		CASE WHEN last.source_type = '${CODE_STANDS}' THEN
 			-- what came to rest says how the session stands now once it has ended, as a person last left it
 			CASE WHEN last.why = '${TOLD_WORDS.ready}' AND told_sessions.reviewed = 1 THEN '${STANDS_NOW.reviewed}' WHEN last.why IN ('${TOLD_WORDS.ready}', '${TOLD_WORDS.needs_you}') AND told_sessions.state = 'ended' THEN '${STANDS_NOW.ended}' ELSE last.why END
+		WHEN last.source_type = 'backup' THEN last.why
 		ELSE substr(COALESCE(messages.body, updates.description, suggestions.summary, last.why), 1, ${EXCERPT}) END AS excerpt,
 		-- only a message cause joins a message: a status change or an update names none
 		messages.id AS message,
 		CASE n.subject_type WHEN 'automation' THEN
 			-- what it told of one of its runs (its source is the run, as a1.3) opens that run
 			'/automation/' || n.subject || CASE WHEN last.source_type = 'automation' AND last.source != n.subject THEN '/run/' || substr(last.source, length(n.subject) + 2) ELSE '' END
-		WHEN 'code_session' THEN '/code/' || n.subject WHEN 'bot' THEN
+		WHEN 'workspace' THEN '/settings/backup' WHEN 'code_session' THEN '/code/' || n.subject WHEN 'bot' THEN
 			-- what it said in a chat opens the chat; what became of a task opens the bot, where its tasks are
 			CASE last.source_type WHEN 'bot_task' THEN '/bots/yours/' || n.subject WHEN 'bot_limit' THEN '/bots/yours/' || n.subject WHEN 'bot_left' THEN '/bots/yours/' || n.subject ELSE '/bots/chats/' || last.source END
 		END AS path
@@ -456,7 +462,7 @@ const inboxRowsSql = (take: number): string => {
 			WHERE kept.notice = n.id AND kept.live = 1 AND ${inboxKeepsSql("n", "kept")})
 		-- a direct conversation's notices only while the person may read it
 		AND (channels.id IS NULL OR ${readable.channel("channels", "?2")})
-		AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected) = 0
+		AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected, CASE n.subject_type WHEN 'workspace' THEN 0 END) = 0
 		GROUP BY n.id
 		ORDER BY at DESC, n.id DESC
 		LIMIT ${take}`
@@ -1565,6 +1571,34 @@ export const makeNotices = (sql: Sql) => {
 				stillSo.map((told) => `${all}:${told}`),
 			)
 		},
+
+		/**
+		 * The workspace's owner is told that no backup was kept for a day: once for a run of failures,
+		 * told by when it began.
+		 */
+		fromBackup: (
+			notice: { readonly person: string; readonly since: number },
+			bytes: number | null,
+			at: number,
+		) =>
+			toldOn(
+				{
+					person: notice.person,
+					subject: ["workspace", "backup"],
+					reason: "not_backed_up",
+					source: ["backup", "backup"],
+					said: `kira has tried for a day to back this workspace up and couldn't. It keeps trying.${
+						bytes !== null && bytes >= BACKUP_WARNS
+							? ` The database is ${Math.round(bytes / 1024 ** 2)} MB, and one this large may not fit in the memory a backup is made in.`
+							: ""
+					}`,
+					key: `not_backed_up:${notice.since}`,
+				},
+				at,
+			),
+
+		/** A backup was kept: that there was none is no longer so. */
+		backedUp: (): void => past(["backup", "backup"], ["not_backed_up"]),
 
 		/** A session's limit is on the service: that it could not be put there is no longer so. */
 		codeLimitKept: (session: string): void =>

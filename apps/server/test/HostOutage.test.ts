@@ -11,6 +11,7 @@ import { LATE_AFTER } from "../src/CodeLateStarts.ts"
 import type { Alarm } from "../src/Scheduler.ts"
 import { Board, Host, Pulse } from "../src/Services.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
+import { NO_BACKUPS } from "./Backups.ts"
 
 // The agent service away, with work on it. What cannot be done is tried again in a minute, not each
 // second: a workspace that rang every second would never sleep, and would crowd the service as it
@@ -39,6 +40,7 @@ const workspace = (host: Partial<Checkfu>, erase: () => Effect.Effect<boolean>) 
 			clear: Effect.sync(() => void (alarm.at = null)),
 		}
 		const { scheduler } = yield* makeWorkspaceClocks({
+			backups: NO_BACKUPS,
 			erase,
 			storage: {
 				get: () => Promise.resolve(undefined),
