@@ -117,6 +117,8 @@ const PAGES: Readonly<Record<Paged, ReadonlyArray<SourcePage>>> = {
 	],
 	comments: [{ items: [], next: null }],
 	relations: [{ items: [], next: null }],
+	labels: [{ items: [], next: null }],
+	milestones: [{ items: [], next: null }],
 	documents: [
 		{
 			items: [
@@ -1000,6 +1002,8 @@ const privateGitHub = (refuse: boolean) => {
 	const pages = new Map<string, unknown>([
 		[repo, { full_name: "acme/secret", private: true }],
 		[`${repo}/assignees`, [{ login: "octo" }]],
+		[`${repo}/labels`, []],
+		[`${repo}/milestones`, []],
 		[
 			`${repo}/issues`,
 			[
@@ -1486,6 +1490,110 @@ describe("rows for a table, from the person's own upload", () => {
 			const { start } = withRows(many(1))
 			const gone = JSON.stringify({ id: "i2", source: "table-rows", key: "f1", target: "nope" })
 			assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, gone), 404)
+		}),
+	)
+})
+
+describe("an import from GitHub", () => {
+	const REPO = "/repos/acme/app"
+	const bug = { id: 1, name: "Bug", color: "d73a4a" }
+	const docs = { id: 2, name: "docs", color: "0075ca" }
+	const beta = {
+		number: 4,
+		title: "Beta",
+		due_on: "2027-03-31T07:00:00Z",
+		created_at: "2026-01-01T00:00:00Z",
+	}
+	const first = {
+		number: 12,
+		title: "Crashes on start",
+		body: "It does.",
+		state: "open",
+		created_at: "2026-01-02T00:00:00Z",
+		user: { login: "octo" },
+		assignee: { login: "mona" },
+		assignees: [{ login: "mona" }, { login: "hubot" }],
+		labels: [bug, docs],
+		milestone: beta,
+	}
+	const ANSWERS: ReadonlyMap<string, unknown> = new Map<string, unknown>([
+		[REPO, { full_name: "acme/app", private: false }],
+		[`${REPO}/assignees`, [{ login: "mona" }]],
+		[`${REPO}/labels`, [bug, docs, { id: 3, name: "unused", color: "ededed" }]],
+		[`${REPO}/milestones`, [beta, { ...beta, number: 5, title: "Later", due_on: null }]],
+		[`${REPO}/issues`, [first]],
+		[`${REPO}/issues/comments`, []],
+	])
+	const answering = () =>
+		vi.stubGlobal("fetch", (input: Request | string | URL) =>
+			Promise.resolve(Response.json(ANSWERS.get(new URL(new Request(input).url).pathname))),
+		)
+	const bringIn = (made: ReturnType<typeof setUp>, id: string, target?: string) =>
+		Effect.gen(function* () {
+			const body = { id, source: "github", key: "acme/app", ...(target ? { target } : {}) }
+			assert.strictEqual(yield* made.start({ [ACTOR_HEADER]: ADA }, JSON.stringify(body)), 200)
+			yield* made.run(id)
+			made.board.imports.confirm(id, { mona: BEN }, [], person(ADA, 150))
+			yield* made.run(id)
+			return made.board.imports.get(id)
+		})
+	afterEach(() => {
+		vi.unstubAllGlobals()
+	})
+
+	it.effect(
+		"brings labels, milestones and the other assignees, and nothing new a second time",
+		() =>
+			Effect.gen(function* () {
+				answering()
+				const made = setUp({ github: githubApi })
+				const { board } = made
+				board.projects.create({ id: "p1", title: "App" }, person(ADA, 5), "p1")
+				board.labels.create({ id: "l_bug", name: "bug", color: "purple" }, person(ADA, 6), "l1")
+				const done = yield* bringIn(made, "g1", "p1")
+				assert.strictEqual(done?.state, "done")
+				assert.deepStrictEqual(
+					board.labels.list().map(({ name, color }) => [name, color]),
+					[
+						// the one here already keeps its name and colour
+						["bug", "purple"],
+						["docs", "blue"],
+						["unused", "gray"],
+					],
+				)
+				assert.deepStrictEqual(
+					board.milestones.of("p1").map(({ name, target, issues }) => [name, target, issues]),
+					[
+						["Beta", 20270331, 1],
+						["Later", null, 0],
+					],
+				)
+				const brought = board.issues.byNumber(1)
+				assert.deepStrictEqual(
+					[brought?.project, brought?.assignee, brought?.description],
+					["p1", BEN, "It does.\n\nAlso assigned there: hubot"],
+				)
+				assert.lengthOf(brought?.labels ?? [], 2)
+				assert.isTrue(brought?.labels.includes("l_bug"))
+				const again = yield* bringIn(made, "g2", "p1")
+				assert.deepStrictEqual(
+					Object.values(again?.counts ?? { none: 1 }).filter((count) => count > 0),
+					[],
+				)
+				assert.lengthOf(board.labels.list(), 3)
+				assert.lengthOf(board.milestones.of("p1"), 2)
+			}),
+	)
+
+	it.effect("leaves milestones out with no project, and is refused into one that is gone", () =>
+		Effect.gen(function* () {
+			answering()
+			const made = setUp({ github: githubApi })
+			yield* bringIn(made, "g1")
+			assert.lengthOf(made.board.milestones.of(), 0)
+			assert.lengthOf(made.board.issues.byNumber(1)?.labels ?? [], 2)
+			const body = JSON.stringify({ id: "g2", source: "github", key: "acme/app", target: "nope" })
+			assert.strictEqual(yield* made.start({ [ACTOR_HEADER]: ADA }, body), 404)
 		}),
 	)
 })

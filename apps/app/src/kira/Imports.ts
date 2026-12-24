@@ -43,6 +43,8 @@ export class StartImport extends AppCommand.Service<StartImport>()("kira/StartIm
 		key: Schema.Redacted(Schema.String),
 		/** where it reads from: another tracker (the default), or GitHub's issues */
 		source: Schema.optional(Schema.Literals(["tracker", "github"])),
+		/** for GitHub: the project its issues go into, if one was picked */
+		project: Schema.optional(Schema.String),
 	},
 	success: Settled,
 	invalidates: () => [ImportsOf],
@@ -51,7 +53,7 @@ export class StartImport extends AppCommand.Service<StartImport>()("kira/StartIm
 		Effect.gen(function* () {
 			const random = yield* SecureRandom.SecureRandom
 			const http = yield* HttpClient.HttpClient
-			return ({ key, source }) =>
+			return ({ key, source, project }) =>
 				Effect.gen(function* () {
 					const id = (yield* random.uuidV4()).replaceAll("-", "")
 					const answer = yield* http.execute(
@@ -60,6 +62,7 @@ export class StartImport extends AppCommand.Service<StartImport>()("kira/StartIm
 								id,
 								source: source ?? "tracker",
 								key: Redacted.value(key).trim(),
+								...(project === undefined ? {} : { target: project }),
 							}),
 						),
 					)

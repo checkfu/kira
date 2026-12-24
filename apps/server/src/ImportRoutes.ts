@@ -7,7 +7,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { TABLE_ROWS } from "@kira/board/Imports"
+import { GITHUB_ISSUES, TABLE_ROWS } from "@kira/board/Imports"
 import { answerFor } from "./Answered.ts"
 import type { ImportJob, SourceFor } from "./ImportJob.ts"
 import type { RowsImport } from "./RowsImport.ts"
@@ -32,7 +32,7 @@ const Start = Schema.Struct({
 	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/u)),
 	source: Schema.String,
 	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1000)),
-	/** the table rows go into: only for rows */
+	/** the table rows go into, or the project picked for GitHub's issues */
 	target: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
 })
 
@@ -131,7 +131,9 @@ export const makeImportRoutes = (
 							? "That table is gone, or the upload is gone or not yours."
 							: "That upload is gone, or not yours. Upload it again.",
 					)
-				: say(outcome, "That import can't start.")
+				: outcome === 404 && body.source === GITHUB_ISSUES
+					? say(404, "That project is gone. Pick another.")
+					: say(outcome, "That import can't start.")
 		}
 		if (outcome.state !== "uploaded") {
 			return say(409, "That import has already started.")
