@@ -174,6 +174,13 @@ export interface Drawn {
 	}>
 }
 
+/** Names as a chart tells them apart: two automations of one title are two bars, the second "(2)". */
+const apart = (names: ReadonlyArray<string>): ReadonlyArray<string> =>
+	names.map((name, at) => {
+		const before = names.slice(0, at).filter((each) => each === name).length
+		return before === 0 ? name : `${name} (${before + 1})`
+	})
+
 /**
  * The rows as series to draw: each row's label an x (in the rows' order), each distinct series a
  * line or a set of bars. An x a series has no row for reads as no reading, not as zero.
@@ -183,20 +190,20 @@ export const drawnOf = (
 	labelOf: (value: string | null) => string,
 	seriesOf: (value: string | null) => string,
 ): Drawn => {
-	const xs = [...new Set(answers.map((row) => labelOf(row.label)))]
+	const labels = [...new Set(answers.map((row) => row.label))]
+	const xs = apart(labels.map(labelOf))
 	const names = [...new Set(answers.map((row) => row.series))]
+	const said = apart(names.map(seriesOf))
 	return {
 		xs,
-		series: names.map((name) => {
+		series: names.map((name, at) => {
 			const value = new Map(
-				answers.flatMap((row) =>
-					row.series === name ? [[labelOf(row.label), row.value] as const] : [],
-				),
+				answers.flatMap((row) => (row.series === name ? [[row.label, row.value] as const] : [])),
 			)
 			return {
 				id: name ?? "all",
-				label: seriesOf(name),
-				points: xs.map((x) => ({ x, y: value.get(x) ?? null })),
+				label: said[at] ?? "",
+				points: labels.map((label, x) => ({ x: xs[x] ?? "", y: value.get(label) ?? null })),
 			}
 		}),
 	}
@@ -243,5 +250,5 @@ export const leftOutWords = (answers: ReadonlyArray<Answer>): string | null => {
 	const unpriced = answers.reduce((sum, row) => sum + row.unpriced, 0)
 	return unpriced === 0
 		? null
-		: `The model service gave no price for ${unpriced === 1 ? "one request" : `${unpriced.toLocaleString("en")} requests`}: ${unpriced === 1 ? "it is" : "they are"} left out here.`
+		: `The agent service gave no price for ${unpriced === 1 ? "one request" : `${unpriced.toLocaleString("en")} requests`}: ${unpriced === 1 ? "it is" : "they are"} left out here.`
 }

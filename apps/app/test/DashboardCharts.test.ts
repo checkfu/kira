@@ -53,6 +53,20 @@ describe("a chart drawn from its rows", () => {
 		)
 	})
 
+	// SEEN: two automations of one title were one bar, with the last one's count alone
+	it("keeps two things of one name apart", () => {
+		const row = (label: string, value: number) => ({ label, series: null, value, unpriced: 0 })
+		const drawn = drawnOf(
+			[row("auto_a", 3), row("auto_b", 2)],
+			() => "Nightly",
+			() => "Count",
+		)
+		assert.deepStrictEqual(drawn.series[0]?.points, [
+			{ x: "Nightly", y: 3 },
+			{ x: "Nightly (2)", y: 2 },
+		])
+	})
+
 	// an amount nobody priced is never $0, on its own or among others
 	it("says an amount that is not known as not known, and what an amount leaves out", () => {
 		const cost: Question = { ...blankQuestion("lake_spend"), measure: { sum: "amount" } }
@@ -70,7 +84,7 @@ describe("a chart drawn from its rows", () => {
 		assert.strictEqual(leftOutWords([row(1.5, 0)]), null)
 		assert.strictEqual(
 			leftOutWords([row(1.5, 2), row(null, 1)]),
-			"The model service gave no price for 3 requests: they are left out here.",
+			"The agent service gave no price for 3 requests: they are left out here.",
 		)
 	})
 
