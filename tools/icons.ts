@@ -18,7 +18,7 @@ const at = mkdtempSync(join(tmpdir(), "kira-icons-"))
 execFileSync("npm", ["pack", `lucide-static@${version}`, "--silent"], { cwd: at })
 execFileSync("tar", ["-xzf", `lucide-static-${version}.tgz`], { cwd: at })
 const read = (name: string) => readFileSync(join(at, "package", name), "utf8")
-const shapes = Schema.decodeUnknownSync(
+const shapes = Schema.decodeSync(
 	Schema.fromJsonString(
 		Schema.Record(
 			Schema.String,
@@ -26,7 +26,7 @@ const shapes = Schema.decodeUnknownSync(
 		),
 	),
 )(read("icon-nodes.json"))
-const tags = Schema.decodeUnknownSync(
+const tags = Schema.decodeSync(
 	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 )(read("tags.json"))
 
