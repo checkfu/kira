@@ -313,7 +313,7 @@
 	},
 	"BotNoteGet": {
 		"payload": "7c39f05da23659a0",
-		"success": "1a32d9984a86f36a",
+		"success": "8b1a42c1a10f1ca7",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -337,7 +337,7 @@
 	},
 	"BotNoteSave": {
 		"payload": "7ae72f959d4840cb",
-		"success": "7006a83749f54a25",
+		"success": "fe6f3e91bcbcf72d",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -355,7 +355,7 @@
 	},
 	"BotNotes": {
 		"payload": "ccdd59766258beae",
-		"success": "ebf95322bf7d276c",
+		"success": "77c47d9968a8077f",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

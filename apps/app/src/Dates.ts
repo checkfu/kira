@@ -91,6 +91,10 @@ export const ago = (at: number, now: number | null) => {
 export const todayIso = (now = new Date()): IsoDate =>
 	`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
 
+/** Whether a day, "2027-03-31", is over by the clock of UTC. */
+export const isOver = (day: string, now = new Date()): boolean =>
+	day < now.toISOString().slice(0, 10)
+
 /** 20270331 as "Mar 31", with the year when it isn't this one. */
 export const dayLabel = (day: Day | null, now = new Date()) => {
 	if (day === null) {
