@@ -1375,6 +1375,31 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN: a loop offered every kind of step and a second one, then refused the draft once saved
+	it("offers in a loop what one runs, and one step of it", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^Add a step at the end$/u }))
+			yield* pickStep(page, "Flow", "Loop")
+			const inside = HtmlLocator.role("button", { name: /in Loop, path 1$/u })
+			yield* page.click(inside)
+			yield* page.fire(HtmlLocator.role("menuitem", { name: "Outside kira" }), "keydown", {
+				key: "ArrowRight",
+			})
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "App action" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Web request" }))
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 3, Web" })).toExist()
+			// one step is all it runs: no other beside it, and no path for when that one fails
+			yield* page.expect(inside).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Add what it does if it fails" }))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// KIR-332: where paths come together again is said above the step they all go on to
 	it("says 'then' over the step its paths continue to, and not when nothing follows", async () => {
 		const { layer } = world((made) => {

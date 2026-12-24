@@ -63,6 +63,9 @@ export const STEP_UI = {
 
 export const ADDABLE = FORM_KINDS.filter((kind) => STEP_UI[kind].group !== "catalog")
 
+/** What a loop runs for each item: one step, of one of these kinds. */
+export const LOOPED: ReadonlySet<FormKind> = new Set(["agent", "act", "web", "code"])
+
 export const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const
 
 const ToolRef = Schema.Struct({ connection: Schema.String, tool: Schema.String })

@@ -766,9 +766,9 @@ export const Board = Html.component({
 			ClickedPaste: () => (still ? m : $.set(m).run(ReadClipboard.make({}))),
 			ReadClipboard: ({ what }) =>
 				$.evolve({ paste: { ask: (m.paste?.ask ?? 0) + 1, menu: true, what } }),
-			// the image tool first asks which picture
+			// the image tool first asks which picture, and asks again when pressed while one waits
 			PickedTool: ({ tool }) =>
-				tool === "image" && m.picture._tag === "None"
+				tool === "image" && (m.picture._tag === "None" || m.canvas.tool === "image")
 					? $.set(m).run(HtmlCommand.showPicker(PictureInput, () => BoardMessage.Opened()))
 					: stepped(withTool(m.canvas, tool)),
 			Opened: () => m,

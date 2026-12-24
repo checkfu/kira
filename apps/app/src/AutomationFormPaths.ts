@@ -159,6 +159,10 @@ export const endsAt = (form: Form, owner: string): Ends => {
 			: endsAt(form, within.owner)
 }
 
+/** Whether a list of steps is a loop's: the one step it runs for each item. */
+export const isLooped = (form: Form, within: Within | undefined): boolean =>
+	within !== undefined && allSteps(form).find((step) => step.id === within.owner)?.kind === "loop"
+
 /** Whether a step follows this one, for its paths to go on to: in its list, or after the steps around it. */
 const isFollowed = (form: Form, id: string): boolean => {
 	const at = locate(form, id)

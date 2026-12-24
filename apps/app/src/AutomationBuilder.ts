@@ -33,6 +33,7 @@ import { eventPicked, fieldChoices, isWaiting, startsEntries } from "./Automatio
 import type { Form, FormEdit, FormKind, FormStep, FormTrigger, Within } from "./AutomationForm.ts"
 import {
 	ADDABLE,
+	LOOPED,
 	caretKey,
 	cronAt,
 	cronPicked,
@@ -73,7 +74,7 @@ import { APP_ICONS } from "./AutomationCatalog.ts"
 import { stepEntries, stepPicked } from "./AutomationStepPick.ts"
 import { AutomationPick, heldProblem } from "./AutomationPick.ts"
 import type { Pickable } from "./AutomationPick.ts"
-import { branchesHeld, locate, stepNumbers, stepsIn } from "./AutomationFormPaths.ts"
+import { branchesHeld, isLooped, locate, stepNumbers, stepsIn } from "./AutomationFormPaths.ts"
 import { chatPicked, chatPickedBy } from "./AutomationChatPick.ts"
 import { ConditionsPart } from "./AutomationConditions.ts"
 import { columnChoices, columnsIn, tablePicked, tablePickedBy } from "./AutomationRowPick.ts"
@@ -1713,6 +1714,11 @@ const stepFields = <M>(
 		case "loop":
 			return [
 				stepText(h, options_, step, at, "items", "The list it goes through", "line", within),
+				h.p
+					.attrs(sx(styles.note))
+					.children(
+						"One value the trigger or an earlier step gave, such as {{trigger.body.items}}. The step inside runs once for each item in it.",
+					),
 				h.label.attrs(sx(kit.label)).children(
 					"Most items it takes",
 					Input(h)
@@ -1813,7 +1819,7 @@ const link = <M>(
 								hint: `It comes to ${options_.nodes} steps with the ones kira adds, and the agent service takes at most ${NODES_MOST}.`,
 							}
 						: {}),
-					entries: stepEntries(last),
+					entries: stepEntries(last, isLooped(options_.form, within)),
 					// by what a step does, across every app: the list is long, and walked app by app
 					search: {
 						placeholder: last
@@ -2343,9 +2349,12 @@ const stepPanel = <M>(
 				.children(
 					options(
 						h,
-						[...new Set<FormKind>([...ADDABLE, step.kind])].map(
-							(kind) => [kind, STEP_UI[kind].label] as const,
-						),
+						[
+							...new Set<FormKind>([
+								...ADDABLE.filter((kind) => !isLooped(options_.form, within) || LOOPED.has(kind)),
+								step.kind,
+							]),
+						].map((kind) => [kind, STEP_UI[kind].label] as const),
 						step.kind,
 					),
 				),
@@ -2401,9 +2410,16 @@ const listPart = <M>(
 ): View.Children<M, never> => {
 	const steps = stepsIn(options_.form, within)
 	const endsWithEnd = steps.at(-1)?.kind === "end"
+	// a loop runs one step for each item: with one in it, there is nowhere to add another
+	const full = steps.length > 0 && isLooped(options_.form, within)
 	return [
 		...steps.flatMap((step, place) => [
-			link(h, options_, place, false, within),
+			full
+				? h.li
+						.key(`link-${placed(within, place)}`)
+						.attrs({ "aria-hidden": "true", ...sx(flow.joint) })
+						.children(h.span.attrs(sx(flow.line, flow.short)))
+				: link(h, options_, place, false, within),
 			stepCard(h, options_, step, place, within),
 			...BranchColumns(h, {
 				form: options_.form,
@@ -2430,7 +2446,7 @@ const listPart = <M>(
 				? [joinMark(h, step, place, within)]
 				: []),
 		]),
-		!endsWithEnd && link(h, options_, steps.length, true, within),
+		!endsWithEnd && !full && link(h, options_, steps.length, true, within),
 	]
 }
 

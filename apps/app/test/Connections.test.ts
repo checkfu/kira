@@ -80,6 +80,11 @@ describe("the connections screen", () => {
 			yield* page.expect(policy).toHaveValue("always")
 			assert.strictEqual(board.connections.get("c1")?.tools[0]?.policy, "always")
 			yield* page.click(HtmlLocator.role("button", { name: "Disconnect" }))
+			// asked first, as its key is lost with it: kept, its drawer is open again
+			yield* page.expect(Locator.text("Its key or sign-in is gone", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Disconnect" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Disconnect" }))
 			// it leaves the cards, and the drawer with it: a disconnected one has no key and nothing to do
 			yield* page.expect(Locator.text("Nothing is connected yet.")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: /Disconnect/u })).toHaveCount(0)
