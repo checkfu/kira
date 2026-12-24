@@ -156,7 +156,7 @@ const serving = (
 		GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null }))),
 		BotChatFiles.toLayer(Effect.succeed(() => Effect.succeed([]))),
 		ChatFeedOf.toLayer(({ id }) =>
-			Stream.make({ events: feeds[id] ?? [], preview: null, lost: false }).pipe(
+			Stream.make({ events: feeds[id] ?? [], preview: null, lost: false, gone: false }).pipe(
 				Stream.concat(Stream.never),
 			),
 		),

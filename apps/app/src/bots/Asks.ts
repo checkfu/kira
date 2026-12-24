@@ -285,7 +285,7 @@ export const BotAsks = Html.component({
 					h.p
 						.attrs({ role: "status", ...sx(styles.late) })
 						.children(
-							"It is waiting on a question that can't be shown: the agent service no longer has it. Drop it and the conversation rests, and you can write to it again.",
+							"It is waiting on a question that can't be shown: the agent service no longer has it. Drop it and the conversation rests.",
 						),
 					model.dropFailed !== null && InlineNotice(h, { tone: "danger", text: model.dropFailed }),
 					Button(h, { size: "sm", emphasis: "ghost" })

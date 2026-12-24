@@ -72,9 +72,9 @@ describe("following a feed", () => {
 			readonly [
 				"live" | "whole",
 				Asking,
-				"heard" | "ended" | "broke",
+				"heard" | "ended" | "broke" | "gone",
 				Asking | { readonly _tag: "Read" },
-				"Broken" | "Mended" | null,
+				"Broken" | "Mended" | "Gone" | null,
 			]
 		> = [
 			// a feed that says something, or ends as the server ends them, is asked a second later
@@ -98,6 +98,10 @@ describe("following a feed", () => {
 			["whole", STEADY, "broke", backing(1000), "Broken"],
 			["whole", backing(4000), "broke", backing(8000), null],
 			["whole", backing(4000), "ended", { _tag: "Read" }, "Mended"],
+			// a run the agents' host does not have is never asked for again
+			["live", STEADY, "gone", { _tag: "Read" }, "Gone"],
+			["live", backing(4000), "gone", { _tag: "Read" }, "Gone"],
+			["whole", { _tag: "Opening" }, "gone", { _tag: "Read" }, "Gone"],
 		]
 		for (const [read, from, asked, next, says] of rows) {
 			assert.deepStrictEqual(
@@ -116,6 +120,13 @@ describe("following a feed", () => {
 			[0, 1, 3, 7, 15, 31, 63, 123, 183, 243].map((second) => second * 1000),
 		)
 		assert.deepStrictEqual(news, ["Broken"])
+	})
+
+	// SEEN after the agent service was emptied: the page said kira keeps trying, for ever
+	it("stops asking for a run the agent service says it does not have", async () => {
+		const { asks, news } = await following([line({ _tag: "Broke", status: 410 })], "live", 5)
+		assert.deepStrictEqual(asks, [0])
+		assert.deepStrictEqual(news, ["Gone"])
 	})
 
 	it("backs off the same when kira's own server cannot give the feed", async () => {
@@ -178,12 +189,12 @@ describe("what a page has heard of a feed", () => {
 
 	it("says a feed is broken that broke on its first ask", async () => {
 		const [first] = await given([503], "live", 1)
-		assert.deepStrictEqual(first, { events: [], preview: null, lost: true })
+		assert.deepStrictEqual(first, { events: [], preview: null, lost: true, gone: false })
 	})
 
 	it("says one that is over was read, though it held nothing", async () => {
 		assert.deepStrictEqual(await given([""], "whole", 2), [
-			{ events: [], preview: null, lost: false },
+			{ events: [], preview: null, lost: false, gone: false },
 		])
 	})
 

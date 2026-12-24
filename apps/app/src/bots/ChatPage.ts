@@ -14,6 +14,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
+import type { ChatLife } from "@kira/board/HostedBots"
 import { heardIn, isWorking, turnsOf, withAnswers } from "../CodeRun.ts"
 import { BotChatMadeOf } from "../kira/ChatMade.ts"
 import { ApprovalsPastOf } from "../kira/Notices.ts"
@@ -33,6 +34,7 @@ import {
 	readFailed,
 	refusedAs,
 	RetryBotChat,
+	RetryHostedBot,
 	settledAs,
 } from "../Kira.ts"
 import { Given, WaitingMessages } from "../WaitingMessages.ts"
@@ -259,6 +261,10 @@ const atWork = (turns: ReadonlyArray<Turn>, working: boolean, sentAfter: number 
 export const CHAT_FEED_BROKEN =
 	"Can't hear this chat right now. kira keeps trying, less often the longer it takes."
 
+/** What it says instead once the agent service has no such conversation, and how to go on. */
+export const chatGone = (main: boolean) =>
+	`The agent service no longer has this conversation. To go on, ${main ? "choose Reset conversation in the ⋯ menu above" : "start a new conversation"}.`
+
 /** What the host says a turn ended with when it stopped at a spending limit. */
 const LIMIT_STOPS: ReadonlySet<string> = new Set(["budget_reached", "budget_unavailable"])
 
@@ -306,6 +312,8 @@ const ChatMessage = UiSchema.TaggedEnum({
 		error: Schema.NullOr(Schema.String),
 	},
 	ClickedRetry: {},
+	/** its bot could not be made, so the chat can't start: the bot is tried again */
+	ClickedRetryBot: { bot: Schema.String },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	/** a bot is asked to join this conversation: the chat grows into a group of theirs */
 	OpenedAddBot: { open: Schema.Boolean },
@@ -646,6 +654,12 @@ export const BotChatPage = Html.component({
 						settledAs((reason) => ChatMessage.Settled({ reason })),
 					),
 				),
+			ClickedRetryBot: ({ bot }) =>
+				$.evolve({ error: null }).run(
+					RetryHostedBot.make({ id: bot }).pipe(
+						settledAs((reason) => ChatMessage.Settled({ reason })),
+					),
+				),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 			OpenedAddBot: ({ open }) => $.evolve({ adding: open }),
 			ClickedAddBot: ({ bot }) => {
@@ -763,7 +777,7 @@ export const BotChatPage = Html.component({
 					: h.p.attrs(sx(styles.note)).children("Loading…"),
 			)
 		}
-		const { events, preview, lost } = heardIn(h.queries.feed)
+		const { events, preview, lost, gone } = heardIn(h.queries.feed)
 		const bot = [
 			...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
 			...Option.getOrElse(AsyncResult.value(h.queries.shared), () => []),
@@ -830,7 +844,9 @@ export const BotChatPage = Html.component({
 			Option.getOrElse(AsyncResult.value(h.queries.approvals), () => []),
 		)
 		const found =
-			model.finding === null ? undefined : findIn(turns, { events, preview, lost }, model.finding)
+			model.finding === null
+				? undefined
+				: findIn(turns, { events, preview, lost, gone }, model.finding)
 		const pins = AsyncResult.isSuccess(h.queries.pins)
 			? new Set(h.queries.pins.value.filter((pin) => pin.chat === chat.id).map((pin) => pin.turn))
 			: undefined
@@ -859,10 +875,15 @@ export const BotChatPage = Html.component({
 		const inKira = Option.getOrElse(AsyncResult.value(h.queries.made), () => [])
 		const madeOf = (calls: ReadonlyArray<{ readonly id: string }>) => madeBy(inKira, answers, calls)
 		// one state at a time: what the board holds, with the feed's word on whether it is at work
-		const life = chatLifeSeen(
+		const seen = chatLifeSeen(
 			chatLifeOf(chat),
 			atWork(turns, chatLifeOf(chat)._tag === "Working", model.sentAfter),
 		)
+		// it waits for its bot, which could not be made: nothing starts until the bot is tried again
+		const unmade = seen._tag === "Starting" && bot?.state === "failed"
+		const life: ChatLife = unmade
+			? { _tag: "NotStarted", why: bot.failure ?? `The agent service couldn't make ${name}.` }
+			: seen
 		// a message of this page's is on its way and the feed has yet to tell of it: Try again waits for it
 		const sending = model.sentAfter !== null && heardOf(events) <= model.sentAfter
 		const starting = life._tag === "Starting"
@@ -885,7 +906,9 @@ export const BotChatPage = Html.component({
 		const lacking = ended === undefined ? lacksWords(hostLacks(events)) : null
 		// said once, before the first word, and gone with it
 		const notes = [
-			ended === undefined && chat.main === true && turns.length === 0 ? CONVERSATION_NOTE : null,
+			ended === undefined && chat.main === true && turns.length === 0 && !gone
+				? CONVERSATION_NOTE
+				: null,
 			lacking,
 		].filter((note) => note !== null)
 		const browserShown = ended === undefined && (browsed || model.watching)
@@ -1128,9 +1151,19 @@ export const BotChatPage = Html.component({
 								InlineNotice(h, {
 									tone: "danger",
 									text: life.why,
-									action: Button(h, { size: "sm" })
-										.on("click", ChatMessage.ClickedRetry())
-										.children("Try again"),
+									// a teammate's bot is its person's to try again
+									...(unmade && !mine
+										? {}
+										: {
+												action: Button(h, { size: "sm" })
+													.on(
+														"click",
+														unmade
+															? ChatMessage.ClickedRetryBot({ bot: chat.bot })
+															: ChatMessage.ClickedRetry(),
+													)
+													.children("Try again"),
+											}),
 								}),
 							// it never began, and now it won't
 							turns.length === 0 &&
@@ -1140,6 +1173,7 @@ export const BotChatPage = Html.component({
 							turns.length === 0 &&
 								life._tag !== "NotStarted" &&
 								!lost &&
+								!gone &&
 								(ended === undefined || chat.run !== null) &&
 								h.p
 									.attrs({ role: "status", ...sx(styles.starting) })
@@ -1173,6 +1207,7 @@ export const BotChatPage = Html.component({
 								),
 							),
 							lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),
+							gone && h.p.attrs(sx(styles.error)).children(chatGone(chat.main === true)),
 						),
 					},
 				}),

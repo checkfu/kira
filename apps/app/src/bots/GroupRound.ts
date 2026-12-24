@@ -120,7 +120,12 @@ export const GroupRound = Html.component({
 						to: name,
 						by: group.members.find((other) => other.bot === each.from)?.name ?? "a bot",
 					}
-		const { events, preview, lost } = heardIn(h.queries.feed)
+		const { events, preview, lost, gone } = heardIn(h.queries.feed)
+		const unheard = lost
+			? `Can't hear ${name} right now. kira keeps trying.`
+			: gone
+				? `The agent service no longer has ${name}'s part of this conversation.`
+				: null
 		const turns = withAnswers(
 			turnsOf(events, preview, undefined, "a bot's chat"),
 			events,
@@ -152,15 +157,14 @@ export const GroupRound = Html.component({
 						: h.p
 								.attrs({ role: "status", ...sx(styles.note) })
 								.children(
-									lost
-										? `Can't hear ${name} right now. kira keeps trying.`
-										: coming
+									unheard ??
+										(coming
 											? life?._tag === "Starting"
 												? `Starting ${name}…`
 												: `${name} is answering…`
 											: events.length === 0
 												? "Reading the answer…"
-												: `${name} has no answer to this.`,
+												: `${name} has no answer to this.`),
 								),
 				)
 		}
@@ -189,10 +193,7 @@ export const GroupRound = Html.component({
 				.map((each) =>
 					h.lazy(turnView, each, chat.id, each.id === turns.at(-1)?.id, keyPrefixes(h.queries.me)),
 				),
-			lost &&
-				h.p
-					.attrs({ role: "status", ...sx(styles.note) })
-					.children(`Can't hear ${name} right now. kira keeps trying.`),
+			unheard !== null && h.p.attrs({ role: "status", ...sx(styles.note) }).children(unheard),
 		)
 	},
 })

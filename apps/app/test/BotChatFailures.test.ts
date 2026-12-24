@@ -7,9 +7,9 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { SendToBot } from "../src/bots/Chat.ts"
-import { BotChatPage, CHAT_FEED_BROKEN } from "../src/bots/ChatPage.ts"
+import { BotChatPage, CHAT_FEED_BROKEN, chatGone } from "../src/bots/ChatPage.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
-import { RetryBotChat } from "../src/Kira.ts"
+import { RetryBotChat, RetryHostedBot } from "../src/Kira.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 import { NOTHING_HEARD } from "../src/CodeRun.ts"
@@ -27,7 +27,7 @@ const asked = Command.match({ onSuccess: () => "settled", onFailure: () => "fail
 const again = HtmlLocator.role("button", { name: "Try again" })
 
 /** A chat whose bot is made, with its start refused by the host or not. */
-const chatOf = (failed: boolean) => {
+const chatOf = (failed: boolean, unmade: boolean) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
@@ -36,11 +36,14 @@ const chatOf = (failed: boolean) => {
 	if (failed) {
 		board.hosted.failChat(CHAT, WHY, 6)
 	}
+	if (unmade) {
+		board.hosted.failed(MAX, WHY, 6)
+	}
 	return { chat: board.hosted.ownChat(CHAT, person(BEA, 7)), bots: board.hosted.of(BEA) }
 }
 
-const page = (failed: boolean) => {
-	const { chat, bots } = chatOf(failed)
+const page = (failed: boolean, unmade = false) => {
+	const { chat, bots } = chatOf(failed, unmade)
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		// with no run yet there are no files to read
 		s
@@ -60,6 +63,23 @@ describe("a chat the host would not start", () => {
 			Effect.scoped(
 				Effect.map(page(false), (s) => {
 					s.expect(Locator.text("Starting Max…")).toExist().expect(again).toBeAbsent()
+				}),
+			),
+		)
+	})
+
+	// SEEN after the agent service lost the bot twice within the hour: "Starting Max…", for ever
+	it("says why its bot could not be made while it waits for it, and tries the bot again", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(page(false, true), (s) => {
+					s.expect(Locator.text(WHY))
+						.toExist()
+						.expect(Locator.text("Starting Max…"))
+						.toBeAbsent()
+						.click(again)
+						.expectExact(RetryHostedBot.make({ id: MAX }).pipe(asked))
+						.resolve(RetryHostedBot, undefined)
 				}),
 			),
 		)
@@ -203,6 +223,12 @@ describe("a chat's feed", () => {
 						.expect(Locator.text(CHAT_FEED_BROKEN))
 						.toExist()
 						.loaded("feed", hears({ _tag: "Mended" }))
+						.expect(Locator.text(CHAT_FEED_BROKEN))
+						.toBeAbsent()
+						// the agent service says it has no such conversation: nothing is being tried
+						.loaded("feed", hears(broke, { _tag: "Gone" }))
+						.expect(Locator.text(chatGone(false)))
+						.toExist()
 						.expect(Locator.text(CHAT_FEED_BROKEN))
 						.toBeAbsent()
 				}),

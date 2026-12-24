@@ -19,6 +19,7 @@ import {
 	callStates,
 	CodeEvent,
 	CodeFeedLine,
+	RUN_GONE,
 	pathIn,
 	PLAN_TOOL,
 	PROPOSE_PLAN_TOOL,
@@ -868,9 +869,10 @@ export const CodeCommands = Layer.mergeAll(
 
 /**
  * What the screen hears from a session: the feed's items, that the feed broke and is being
- * asked for less often (said once, however long it stays broken), or that it is back.
+ * asked for less often (said once, however long it stays broken), that it is back, or that the
+ * agents' host no longer has the run, so nothing more will be heard.
  */
-export type CodeFeedNews = CodeFeedItem | { readonly _tag: "Broken" } | { readonly _tag: "Mended" }
+export type CodeFeedNews = CodeFeedItem | { readonly _tag: "Broken" | "Mended" | "Gone" }
 
 /**
  * How a feed is read. A session that is going is followed `live`: the server ends each answer
@@ -882,7 +884,7 @@ export type FeedRead = "live" | "whole"
 /**
  * Where following a feed stands between asks: about to ask for the first time; asking a second
  * after each answer, as a feed that works is; asking after a wait that doubles, as one that
- * broke is; or read whole, and not asked again.
+ * broke is; or read whole, or gone, and not asked again.
  */
 export type Asking =
 	| { readonly _tag: "Opening" }
@@ -912,21 +914,26 @@ const waitOf = (asking: Asking): number => {
 }
 
 /** Where following stands next, and what the screen is told of getting there. */
-const stood = (next: Asking, says: "Broken" | "Mended" | null) => ({ next, says })
+const stood = (next: Asking, says: "Broken" | "Mended" | "Gone" | null) => ({ next, says })
+
+type Asked = "heard" | "ended" | "broke" | "gone"
 
 /**
  * Where following stands after what an ask did: it said something (`heard`), it ended as the
  * server ends a feed (`ended`), or it broke: the server could not be reached, or said the host
- * would not give the feed. And what to tell the screen, if anything: a break once, at its
- * first; that it is back, once it is.
+ * would not give the feed; or the host has no such run (`gone`). And what to tell the screen, if
+ * anything: a break once, at its first; that it is back, once it is.
  */
-export const afterAsk = (read: FeedRead, asking: Asking, asked: "heard" | "ended" | "broke") => {
+export const afterAsk = (read: FeedRead, asking: Asking, asked: Asked) => {
 	const broken = asking._tag === "Backing"
 	switch (asked) {
 		case "broke": {
 			return broken
 				? stood({ _tag: "Backing", wait: Math.min(asking.wait * 2, ASK_AGAIN_MOST) }, null)
 				: stood({ _tag: "Backing", wait: ASK_AGAIN }, "Broken")
+		}
+		case "gone": {
+			return stood({ _tag: "Read" }, "Gone")
 		}
 		case "heard": {
 			return stood({ _tag: "Steady" }, broken ? "Mended" : null)
@@ -969,7 +976,7 @@ export const feedSaid = (
 			const after = yield* Ref.make(heardTo)
 			const asking = yield* Ref.make<Asking>({ _tag: "Opening" })
 			/** Where following stands after this, and what the screen is told of it. */
-			const said = (asked: "heard" | "ended" | "broke") =>
+			const said = (asked: Asked) =>
 				Ref.modify(asking, (from) => {
 					const { next, says } = afterAsk(read, from, asked)
 					const news: ReadonlyArray<CodeFeedNews> = says === null ? [] : [{ _tag: says }]
@@ -1014,7 +1021,11 @@ export const feedSaid = (
 			).pipe(
 				Stream.concat(Stream.fromEffect(said("ended"))),
 				// a failure only: caught as a cause, the page closing would read as a break too
-				Stream.catch(() => Stream.fromEffect(said("broke"))),
+				Stream.catch((error) =>
+					Stream.fromEffect(
+						said(error._tag === "FeedBroke" && error.status === RUN_GONE ? "gone" : "broke"),
+					),
+				),
 			)
 			return ask.pipe(
 				Stream.forever,
@@ -1034,11 +1045,13 @@ export const FeedHeard = Schema.Struct({
 	preview: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
 	/** it is broken, and asked for again: what came since is not here */
 	lost: Schema.Boolean,
+	/** the agents' host no longer has the run: this is all there will be */
+	gone: Schema.Boolean,
 })
 export type FeedHeard = typeof FeedHeard.Type
 
 /** A feed nothing has been heard of yet. */
-export const NOTHING_HEARD: FeedHeard = { events: [], preview: null, lost: false }
+export const NOTHING_HEARD: FeedHeard = { events: [], preview: null, lost: false, gone: false }
 
 /** What a page has heard of the feed it asks for: nothing, until it has said something. */
 export const heardIn = (feed: AsyncResult.AsyncResult<FeedHeard, unknown>): FeedHeard =>
@@ -1048,7 +1061,7 @@ export const heardIn = (feed: AsyncResult.AsyncResult<FeedHeard, unknown>): Feed
 export const heardAlso = (from: FeedHeard, news: ReadonlyArray<CodeFeedNews>): FeedHeard => {
 	const added: Array<CodeEvent> = []
 	const seen = new Set(from.events.map((event) => event.seq))
-	let { preview, lost } = from
+	let { preview, lost, gone } = from
 	for (const item of news) {
 		switch (item._tag) {
 			case "Event": {
@@ -1073,11 +1086,16 @@ export const heardAlso = (from: FeedHeard, news: ReadonlyArray<CodeFeedNews>): F
 				lost = false
 				break
 			}
+			case "Gone": {
+				lost = false
+				gone = true
+				break
+			}
 		}
 	}
-	return added.length === 0 && preview === from.preview && lost === from.lost
+	return added.length === 0 && preview === from.preview && lost === from.lost && gone === from.gone
 		? from
-		: { events: added.length === 0 ? from.events : [...from.events, ...added], preview, lost }
+		: { events: added.length === 0 ? from.events : [...from.events, ...added], preview, lost, gone }
 }
 
 /**
@@ -1090,8 +1108,8 @@ export const feedHeard = (
 	read: FeedRead,
 	already: FeedHeard = NOTHING_HEARD,
 ): Stream.Stream<FeedHeard> => {
-	// whether it is broken is for this read to say
-	const start: FeedHeard = { ...already, lost: false }
+	// whether it is broken or gone is for this read to say
+	const start: FeedHeard = { ...already, lost: false, gone: false }
 	const told = feedSaid(
 		client,
 		path,

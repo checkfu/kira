@@ -598,8 +598,8 @@ export const makeHostedBots = (
 		 * emptied. In one write the bot lets go of what it held there (its agent, its vault, its door
 		 * key's digest, and every teammate's key), so it is made there again as if new, its teammates'
 		 * keys after it. Only while it still holds the agent the host forgot: one made again since is
-		 * kept. Made again within the hour and forgotten again, it fails instead, saying so, rather
-		 * than be made over and over. Answers whether it is to be made again.
+		 * kept. Made again within the hour and forgotten again, it fails too, saying so, rather than be
+		 * made over and over: its person trying again makes it. Answers whether it is to be made again.
 		 */
 		hostLost: (id: string, agent: string, at: number): boolean =>
 			sql.atomically(() => {
@@ -608,20 +608,12 @@ export const makeHostedBots = (
 					return false
 				}
 				const { again } = lifeOfRow(found)
-				if (again !== null && at - again < REMADE_AGAIN_AFTER) {
-					sql.run(
-						"UPDATE hosted_bots SET failure = ?, updated_at = ? WHERE bot = ?",
-						HOST_FORGOT_AGAIN,
-						at,
-						id,
-					)
-					beat()
-					return false
-				}
+				const tooSoon = again !== null && at - again < REMADE_AGAIN_AFTER
 				sql.run(
 					`UPDATE hosted_bots SET agent = NULL, vault = NULL, key_digest = NULL, applied = NULL, behind = 0,
-						failure = NULL, remade_at = ?, updated_at = ? WHERE bot = ?`,
-					at,
+						failure = ?, remade_at = ?, updated_at = ? WHERE bot = ?`,
+					tooSoon ? HOST_FORGOT_AGAIN : null,
+					tooSoon ? again : at,
 					at,
 					id,
 				)
@@ -631,7 +623,7 @@ export const makeHostedBots = (
 					id,
 				)
 				beat()
-				return true
+				return !tooSoon
 			}),
 
 		/** Its person asks for it to be made again, after a failure. */
