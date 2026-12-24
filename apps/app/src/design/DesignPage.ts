@@ -34,14 +34,7 @@ import { WORDS_STAY, WordsSaying } from "./CursorChat.ts"
 import { styles } from "./DesignPageStyles.ts"
 import { copiedHtml } from "@kira/board/CopiedWords"
 import { componentsOf, drawn, textsOf } from "./Components.ts"
-import {
-	atWidths,
-	seenAt,
-	triedOn,
-	tryingOf,
-	widthChanges,
-	widthsOffered,
-} from "./LayerWidths.ts"
+import { atWidths, seenAt, triedOn, tryingOf, widthChanges, widthsOffered } from "./LayerWidths.ts"
 import { Present } from "./Present.ts"
 import { heardOnRow, keysOf } from "./Keys.ts"
 import type { CanvasVersion } from "@kira/board/Designs"
