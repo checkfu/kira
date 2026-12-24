@@ -35,8 +35,13 @@ const workspace = (issues: number) => {
 }
 
 /** Every line, with what happens between two stretches. */
-const linesOf = (sql: Sql, most?: number, between: (turn: number) => void = () => {}) => {
-	const lines = backupLines(sql, most)
+const linesOf = (
+	sql: Sql,
+	most?: number,
+	between: (turn: number) => void = () => {},
+	reader?: string,
+) => {
+	const lines = backupLines(sql, reader, most)
 	const turns: Array<string> = []
 	try {
 		for (let text = lines.next(); text !== undefined; text = lines.next()) {
@@ -128,12 +133,58 @@ describe("a backup in lines", () => {
 		assert.deepStrictEqual(backup(restored(turns)), stood)
 	})
 
+	it("of one person's is what they could read at the first line, and nothing that lost its privacy since", () => {
+		const { sql, board } = workspace(40)
+		board.channels.start({ id: "dm", with: [ADA] }, ada(600), "dm")
+		board.messages.post(
+			{ id: "said", homeType: "channel", home: "dm", body: "heron" },
+			ada(601),
+			"s",
+		)
+		const [own, others] = [backup(sql, ADA), backup(sql, BEN)]
+		assert.include(JSON.stringify(own), "heron")
+		assert.notInclude(JSON.stringify(others), "heron")
+		const erase = (turn: number) => {
+			// the conversation's rows are gone, and only they said its messages were private
+			if (turn === 1) {
+				sql.run("DELETE FROM channel_members WHERE channel = 'dm'")
+				sql.run("DELETE FROM channels WHERE id = 'dm'")
+				sql.run("UPDATE messages SET body = body || '!'")
+			}
+		}
+		const turns = linesOf(sql, 2000, erase, BEN)
+		assert.isAbove(turns.length, 10)
+		assert.include(JSON.stringify(backup(sql, BEN)), "heron!")
+		assert.notInclude(turns.join(""), "heron")
+		assert.deepStrictEqual(backup(restored(turns)), others)
+	})
+
+	it("is read one at a time: the workspace's own ends a person's, and theirs waits", () => {
+		const { sql, board } = workspace(5)
+		const before = named(sql)
+		const own = board.ownBackup(ada(1000))
+		assert.isString(own.next(1000))
+		assert.match(String(refusedWith(() => board.ownBackup(ada(2000)))), /being made just now/u)
+		// one nobody has read from for a minute has stalled
+		const second = board.ownBackup(ada(61_000))
+		assert.match(String(refusedWith(() => own.next(61_000))), /Another backup began/u)
+		// closing one that was ended leaves the one being read alone
+		own.close()
+		const whole = board.backupLines(62_000)
+		assert.match(String(refusedWith(() => second.next(62_000))), /Another backup began/u)
+		assert.match(String(refusedWith(() => board.ownBackup(ada(900_000)))), /being made just now/u)
+		assert.isString(whole.next(62_000))
+		whole.close()
+		board.ownBackup(ada(900_000)).close()
+		assert.deepStrictEqual(named(sql), before)
+	})
+
 	it("leaves nothing behind in the workspace, nor does one that ended with its object", () => {
 		const { sql } = workspace(10)
 		const before = named(sql)
 		linesOf(sql, 1000)
 		assert.deepStrictEqual(named(sql), before)
-		const cut = backupLines(sql, 1000)
+		const cut = backupLines(sql, undefined, 1000)
 		cut.next()
 		assert.notDeepEqual(named(sql), before)
 		// woken again

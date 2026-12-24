@@ -278,7 +278,7 @@ const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE home_type = 'channel' AN
  * history); what others said of the files on their own machines, and which files they looked at.
  * The whole workspace is the deployer's dump, and the database's.
  */
-const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
+export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	channels: `id NOT IN ${HIDDEN_CHANNELS}`,
 	channel_members: `channel NOT IN ${HIDDEN_CHANNELS}`,
 	channel_mutes: `channel NOT IN ${HIDDEN_CHANNELS}`,
@@ -330,8 +330,8 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 }
 
 /**
- * Everything the workspace holds; for a person, what they may read of it (see HELD_BACK). The
- * deployer's dump takes it with no person: all of it.
+ * Everything the workspace holds; for a person, what they may read of it (see HELD_BACK). It is held
+ * whole in memory: a workspace's own is read as lines (BackupLines.ts), which say the same.
  */
 export const backup = (sql: Sql, reader?: string): Backup =>
 	sql.atomically(() => ({

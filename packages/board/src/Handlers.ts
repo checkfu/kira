@@ -795,12 +795,6 @@ export const handlers = (
 		TableDiscard: ({ id, key }) => acting((actor) => board.tables.discard(id, actor, key)),
 
 		WorkspaceSizeGet: () => acting(() => board.size()),
-		BackupTake: (_) =>
-			acting((actor) => {
-				personOnly("TakeBackup", actor)
-				// a person's own copy: the direct conversations they are not in are left out
-				return board.backup(actor.by)
-			}),
 		CodePurge: ({ id, key }) =>
 			Effect.flatMap(
 				acting((actor) => {

@@ -43,6 +43,7 @@ import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { STARTING_BACKUP_KEY, startFrom } from "./StartingBackup.ts"
 import { backupClock } from "./BackupClock.ts"
 import { readBackupRecord, readGoing } from "./BackupRecord.ts"
+import { BACKUP_PATH, backupRoute } from "./BackupRoute.ts"
 import { DUMP_PATH, dumpRoute, keysUnder, makeBackupKeeping } from "./DumpRoute.ts"
 import * as Alchemy from "alchemy"
 import { workspaceRuntime } from "./WorkspaceRuntime.ts"
@@ -773,6 +774,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const path = pathOf(request.url)
 						if (path === DUMP_PATH && request.method === "POST") {
 							return yield* dumpRoute(keepBackup)
+						}
+						if (path === BACKUP_PATH && request.method === "GET") {
+							return yield* backupRoute(board)
 						}
 						if (path === REWIND_PATH && request.method === "POST") {
 							return yield* rewind

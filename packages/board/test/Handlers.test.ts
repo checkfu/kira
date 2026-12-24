@@ -4,7 +4,6 @@ import { RpcTest } from "effect/rpc"
 import { actorOf } from "../src/Bots.ts"
 import { Api } from "../src/Api.ts"
 import type { Definition } from "../src/AutomationDefinition.ts"
-import { Backup } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import {
@@ -387,11 +386,9 @@ describe("the server's answers", () => {
 			Effect.gen(function* () {
 				const api = yield* clientOf(makeBoard(memory()))
 				const stranger = { headers: { [ACTOR_HEADER]: "new@example.com" } }
-				const [list, backup, bots, code, stars, me] = yield* Effect.all(
+				const [list, bots, code, stars, me] = yield* Effect.all(
 					[
 						Effect.flip(api.IssueList({ filter: {}, order: "board", take: 10 }, stranger)),
-						// the one that would hand over everything: Settings draws its button for anyone
-						Effect.flip(api.BackupTake(undefined, stranger)),
 						Effect.flip(api.Bots(undefined, stranger)),
 						Effect.flip(api.CodeList({ filter: {}, take: 10 }, stranger)),
 						Effect.flip(api.Stars(undefined, stranger)),
@@ -399,7 +396,7 @@ describe("the server's answers", () => {
 					],
 					{ concurrency: "unbounded" },
 				)
-				for (const refused of [list, backup, bots, code, stars]) {
+				for (const refused of [list, bots, code, stars]) {
 					assert.strictEqual(refused._tag === "Refused" ? refused.tag : refused._tag, "NotAMember")
 				}
 				// nobody has joined this board: the first to sign in may start it
@@ -628,49 +625,11 @@ describe("the server's answers", () => {
 				api.IssueFile({ issue: { id: "b", title: "B" }, key: "k7" }),
 			)
 			assert.strictEqual(signedOut.tag, "SignedOut")
-			const taken = yield* api.BackupTake(undefined, ADA)
-			assert.strictEqual(taken.tables["issues"]?.length, 1)
-			assert.strictEqual((yield* Effect.flip(api.BackupTake(undefined, CLAUDE))).tag, "PeopleOnly")
 			const { line, ...undone } = yield* api.Undo({ seq: 2, key: "k8" }, ADA)
 			assert.deepStrictEqual(undone, { type: "issue", record: "a" })
 			// it names the line it wrote: undoing that one is the redo
 			assert.isAbove(line ?? 0, 2)
 		}),
-	)
-
-	it.effect(
-		"a backup saved as a file and restored by the deployer into a new workspace matches the old one",
-		() =>
-			Effect.gen(function* () {
-				const old = yield* clientOf(joined())
-				yield* old.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k1" }, ADA)
-				yield* old.IssueFile(
-					{ issue: { id: "a", title: "Fix the login page", project: "p" }, key: "k2" },
-					ADA,
-				)
-				yield* old.IssueEdit(
-					{ id: "a", field: "priority", was: "none", to: "high", key: "k3" },
-					CLAUDE,
-				)
-				const taken = yield* old.BackupTake(undefined, ADA)
-				// what the app saves, and what it reads back from the file the owner picks
-				const file = JSON.stringify(taken)
-				const read = yield* Schema.decodeEffect(Schema.fromJsonString(Backup))(file)
-
-				// the deployer's seed: the board takes it while it holds nothing
-				const empty = makeBoard(memory())
-				empty.restore(read)
-				const fresh = yield* clientOf(empty)
-				assert.deepStrictEqual(yield* fresh.BackupTake(undefined, ADA), taken)
-				assert.deepStrictEqual(
-					yield* fresh.IssueGet({ number: 1 }, ADA),
-					yield* old.IssueGet({ number: 1 }, ADA),
-				)
-				assert.deepStrictEqual(
-					yield* fresh.ProjectList({ filter: {}, take: 10 }, ADA),
-					yield* old.ProjectList({ filter: {}, take: 10 }, ADA),
-				)
-			}),
 	)
 
 	it.effect("given names of its own, the server takes no caller's word under the plain ones", () =>
@@ -1099,7 +1058,7 @@ describe("the server's answers", () => {
 						CLAUDE,
 					),
 				),
-				TakeBackup: refusedTag(api.BackupTake(undefined, CLAUDE)),
+				TakeBackup: thrown(() => board.ownBackup(claude)),
 				PurgeProject: refusedTag(api.ProjectPurge({ id: "p", key: "x" }, CLAUDE)),
 				PurgeIssue: refusedTag(api.IssuePurge({ id: "t", key: "y" }, CLAUDE)),
 				PurgeDoc: refusedTag(api.DocPurge({ id: "d", key: "y2" }, CLAUDE)),
