@@ -236,12 +236,13 @@ describe("a row someone else archives while a cell of it is being typed in", () 
 
 describe("a column someone else takes away while a cell of it is being typed in", () => {
 	const RETIRED = `${RETIRED_UNDER_EDIT} Your words are still here: copy them.`
-	const typing = Effect.fn(function* (page: HtmlPlay.HtmlPlay<never, never>) {
+	const typing = Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(TheTable, {})
 		yield* page.click(HtmlLocator.role("gridcell", { name: /^3$/u }))
 		yield* page.press("Enter")
 		const editor = HtmlLocator.role("textbox", { name: /Size/u })
 		yield* page.type(editor, "57")
-		return editor
+		return { page, editor }
 	})
 
 	// SEEN: the editor went with its column, the grid's focus fell to the row's name, and the rest of
@@ -249,8 +250,7 @@ describe("a column someone else takes away while a cell of it is being typed in"
 	it("stays with its editor and the words typed once it is retired, and sends them nowhere", async () => {
 		const { board, layer, pulse } = launch()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheTable, {})
-			const editor = yield* typing(page)
+			const { page, editor } = yield* typing
 			board.tables.editField("t1", "f_size", { retired: true }, person(BEA, 30), "k-retire")
 			yield* pulse
 			yield* TestHost.settle
@@ -272,8 +272,7 @@ describe("a column someone else takes away while a cell of it is being typed in"
 	it("stays, and saves, when the view everyone shares is made to hide it", async () => {
 		const { board, layer, pulse } = launch()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheTable, {})
-			const editor = yield* typing(page)
+			const { page, editor } = yield* typing
 			board.tables.changeView(
 				"t1",
 				{ _tag: "Shown", view: "first", field: "f_size", shown: false },
