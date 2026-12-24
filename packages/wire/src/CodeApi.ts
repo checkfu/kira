@@ -224,6 +224,12 @@ const CodeSessionGroup = HttpApiGroup.make("session").add(
 		success: AsksListed,
 		error: CodeRefused,
 	}),
+	/** The models a session on the host can go over to while it goes: those its provider's key pays for. */
+	HttpApiEndpoint.get("models", "/api/code/sessions/:id/models", {
+		params: { id: CodeSessionId },
+		success: ModelsListed,
+		error: CodeRefused,
+	}),
 	/** Whether its owner may fork it on its host. */
 	HttpApiEndpoint.get("forkOffered", "/api/code/sessions/:id/fork", {
 		params: { id: CodeSessionId },

@@ -267,7 +267,10 @@ describe("how an agent works, from kira", () => {
 				const seen = yield* setUpWith(
 					{
 						arranging: agentsOf(() => [
-							{ ...FAKE_AGENT, command: `FAKE_ACP_MODES=1 ${FAKE_AGENT.command}` },
+							{
+								...FAKE_AGENT,
+								command: `FAKE_ACP_MODES=1 FAKE_ACP_OPTIONS=1 ${FAKE_AGENT.command}`,
+							},
 						]),
 					},
 					() => ({ offers: (_, options) => Effect.sync(() => void offers.push(options)) }),
@@ -282,6 +285,18 @@ describe("how an agent works, from kira", () => {
 					[{ _tag: "moded", ask: 7, outcome: "set" }],
 				)
 				assert.strictEqual(offers.at(-1)?.modes?.current, "plan")
+				yield* line.send({
+					_tag: "option",
+					ask: 9,
+					session: "s1",
+					option: "model",
+					value: "large",
+				})
+				yield* until(
+					() => line.said.some((each) => each._tag === "moded" && each.ask === 9),
+					"the model's answer",
+				)
+				assert.strictEqual(offers.at(-1)?.options[0]?.current, "large")
 				yield* line.send({ _tag: "mode", ask: 8, session: "none", mode: "plan" })
 				yield* until(
 					() => line.said.some((each) => each._tag === "moded" && each.outcome === "not_running"),

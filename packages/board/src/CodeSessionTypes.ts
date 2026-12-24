@@ -712,6 +712,8 @@ export const CodeSession = Schema.Struct({
 	nextLeeway: Schema.NullOr(LeewayWhileGoing).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
+	/** The model its person moved it to while a turn ran, on the host: it runs on it from the next one. */
+	nextModel: Schema.NullOr(CodeModel).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The most it may spend on the host, in millionths of a dollar; null for no limit (SpendLimits.ts). */
 	spend_limit: Schema.NullOr(SpendLimit).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** How hard its agent thinks, set as it starts; null for the model's own. A level added since reads as none. */

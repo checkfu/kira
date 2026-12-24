@@ -1,4 +1,5 @@
 import type { SentWith } from "@kira/board/SentWith"
+import { settingsIn } from "@kira/board/SettingChanged"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import { filesBackIn } from "@kira/board/FilesBack"
 import { NO_SUCH_TURN, NOTHING_BEFORE, STOP_IT_FIRST } from "../src/FilesBack.ts"
@@ -284,6 +285,11 @@ const setUp = (
 						hostAsked.push(`search ${query} ${path} ${limit}`)
 						return hostSearch
 					}),
+		modelsBeside: () => Effect.succeed(["m", "m2"]),
+		runOn: (run, model) =>
+			tools.takes
+				? Effect.sync(() => void sent.push(`${run}: on ${model}`))
+				: Effect.fail(new CheckfuError({ status: 400, message: "no such model" })),
 		allow: (run, { mode, asks }) =>
 			tools.takes
 				? Effect.sync(
@@ -939,6 +945,55 @@ describe("Code's routes", () => {
 				)
 				assert.deepStrictEqual(sent, ["cf_1: Use UTF-8"])
 				assert.deepStrictEqual(attachedNames, [[]])
+			}),
+		)
+	})
+
+	describe("the model a session runs on", () => {
+		const path = `/api/code/sessions/${SESSION}/model`
+		const going = (state: "working" | "idle") => {
+			const made = setUp()
+			made.board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			made.board.code.stood(SESSION, state, 4)
+			const stands = () => {
+				const session = made.board.code.get(SESSION)
+				return [session?.model, session?.nextModel]
+			}
+			const said = () =>
+				settingsIn(made.board.history("code_session", SESSION)).map(({ set }) => set)
+			return { ...made, stands, said }
+		}
+		it.effect("changes at once while it rests, for its owner alone, and its history says so", () =>
+			Effect.gen(function* () {
+				const { ask, sent, stands, said } = going("idle")
+				assert.strictEqual(yield* ask(BEN, "POST", path, { model: "m2" }), 404)
+				assert.strictEqual(yield* ask(ADA, "POST", path, {}), 400)
+				// another provider's: its key would not pay for it
+				assert.strictEqual(yield* ask(ADA, "POST", path, { model: "other/m" }), 409)
+				assert.deepStrictEqual(said(), [])
+				assert.strictEqual(yield* ask(ADA, "POST", path, { model: "m2" }), 204)
+				assert.deepStrictEqual(stands(), ["m2", null])
+				assert.deepStrictEqual(sent, ["cf_1: on m2"])
+				assert.deepStrictEqual(said(), [{ _tag: "Model", model: "m2", from: "m" }])
+			}),
+		)
+		it.effect("waits for the turn to be over while one runs, and can be taken back", () =>
+			Effect.gen(function* () {
+				const { ask, sent, stands } = going("working")
+				assert.strictEqual(yield* ask(ADA, "POST", path, { model: "m2" }), 204)
+				assert.deepStrictEqual(stands(), ["m", "m2"])
+				assert.strictEqual(yield* ask(ADA, "POST", path, { model: "m" }), 204)
+				assert.deepStrictEqual(stands(), ["m", null])
+				assert.deepStrictEqual(sent, [])
+			}),
+		)
+		it.effect("stays the one it was where the service will not take the other, and says so", () =>
+			Effect.gen(function* () {
+				const { ask, stands, said, tools } = going("idle")
+				tools.takes = false
+				assert.strictEqual(yield* ask(ADA, "POST", path, { model: "m2" }), 502)
+				assert.deepStrictEqual(stands(), ["m", null])
+				assert.deepStrictEqual(said(), [{ _tag: "ModelRefused", model: "m2" }])
 			}),
 		)
 	})

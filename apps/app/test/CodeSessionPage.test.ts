@@ -20,6 +20,7 @@ import {
 	ReadPatch,
 	RetryCode,
 	saidBy,
+	SessionModels,
 	LookAtPull,
 	MergePull,
 	PickCodeAsk,
@@ -27,6 +28,8 @@ import {
 } from "../src/CodeRun.ts"
 import { SendCode } from "../src/CodeSend.ts"
 import { MoveLeeway, PickAgentMode } from "../src/SessionLeeway.ts"
+import { CodeClient } from "../src/CodeClient.ts"
+import { MoveModel, PickAgentOption } from "../src/SessionModel.ts"
 import type { AgentOptions } from "@kira/board/MachineWords"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -36,7 +39,7 @@ import { Html } from "effect/ui/html"
 import { Refused } from "@kira/board/Refused"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { assert, describe, it, vi } from "vitest"
 import { ABOUT_SESSION } from "@kira/board/CodeFeed"
 import type { CodeChange, CodeEvent } from "@kira/board/CodeFeed"
 import { SESSION_OUTSIDE_TITLE } from "../src/Outside.ts"
@@ -738,6 +741,69 @@ describe("A hosted session's page", () => {
 		)
 	})
 
+	it("lets its owner alone move it to another model, and says when that holds", async () => {
+		const asked = Deferred.makeUnsafe<string>()
+		const http = HttpClient.make((request) =>
+			request.url.endsWith("/models")
+				? Effect.succeed(
+						HttpClientResponse.fromWeb(
+							request,
+							Response.json({ models: ["gpt-6.2-sol", "gpt-6"] }),
+						),
+					)
+				: request.url.endsWith("/model") && request.body._tag === "Uint8Array"
+					? Deferred.succeed(asked, new TextDecoder().decode(request.body.body)).pipe(
+							Effect.as(HttpClientResponse.fromWeb(request, Response.json({}))),
+						)
+					: Effect.never,
+		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		const over = (next: string | null, owner = BEA) =>
+			Effect.provide([
+				world(
+					(board) => {
+						board.code.host(
+							{ id: "code_one", title: "Fix it", prompt: "Fix it", model: "gpt-6" },
+							person(owner, Date.now()),
+							"s1",
+						)
+						board.code.attach("code_one", "cf_1", person(owner, Date.now()), "s2")
+						board.code.modelNext("code_one", next)
+					},
+					["gpt-6"],
+				).layer,
+				Layer.provideMerge(
+					Layer.fresh(
+						Layer.merge(
+							MoveModel.layer,
+							SessionModels.layer.pipe(
+								Layer.provide(CodeClient.layer),
+								Layer.provide(Layer.succeed(HttpClient.HttpClient, http)),
+							),
+						),
+					),
+					serverOf(Layer.succeed(HttpClient.HttpClient, http)),
+				),
+			])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: "GPT-6" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "GPT-6.2 Sol" }))
+			assert.strictEqual(yield* Deferred.await(asked), '{"model":"gpt-6.2-sol"}')
+		}).pipe(Effect.scoped, over(null), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "GPT-6.2 Sol, after this turn" }))
+				.toExist()
+		}).pipe(Effect.scoped, over("gpt-6.2-sol"), Effect.runPromise)
+		// a teammate reads it, and is offered nothing to change
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "GPT-6" })).toBeAbsent()
+		}).pipe(Effect.scoped, over(null, "ada@example.com"), Effect.runPromise)
+	})
+
 	it("lets its owner alone say how much it may do by itself, and says when that holds", async () => {
 		const asked = Deferred.makeUnsafe<string>()
 		const http = HttpClient.make((request) =>
@@ -837,12 +903,13 @@ describe("A hosted session's page", () => {
 
 	describe("an agent on its owner's machine", () => {
 		const MINI = `machine_${"a".repeat(32)}`
-		const asked = Deferred.makeUnsafe<string>()
+		const asked: Array<string> = []
 		const http = HttpClient.make((request) =>
-			request.url.endsWith("/mode") && request.body._tag === "Uint8Array"
-				? Deferred.succeed(asked, new TextDecoder().decode(request.body.body)).pipe(
-						Effect.as(HttpClientResponse.fromWeb(request, Response.json({}))),
-					)
+			/\/(mode|option)$/u.test(request.url) && request.body._tag === "Uint8Array"
+				? Effect.sync(() => {
+						asked.push(new TextDecoder().decode(request.body.body))
+						return HttpClientResponse.fromWeb(request, Response.json({}))
+					})
 				: Effect.never,
 		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
 		const over = (options: AgentOptions | null, up = true, begun = true) =>
@@ -871,7 +938,7 @@ describe("A hosted session's page", () => {
 					up ? [MINI] : [],
 				).layer,
 				Layer.provideMerge(
-					Layer.fresh(PickAgentMode.layer),
+					Layer.fresh(Layer.merge(PickAgentMode.layer, PickAgentOption.layer)),
 					serverOf(Layer.succeed(HttpClient.HttpClient, http)),
 				),
 			])
@@ -883,6 +950,28 @@ describe("A hosted session's page", () => {
 					{ id: "plan", name: "Plan mode", description: "Reads and proposes" },
 				],
 			},
+			options: [
+				{
+					id: "model",
+					name: "Model",
+					kind: "model",
+					current: "small",
+					choices: [
+						{ id: "small", name: "Small 5" },
+						{ id: "large", name: "Large 5" },
+					],
+				},
+				{
+					id: "reasoning",
+					name: "Reasoning effort",
+					kind: "effort",
+					current: "low",
+					choices: [
+						{ id: "low", name: "Low" },
+						{ id: "high", name: "High" },
+					],
+				},
+			],
 		}
 		const older = Locator.text(OLDER_CONNECTOR("Studio"))
 
@@ -891,8 +980,10 @@ describe("A hosted session's page", () => {
 				const page = yield* HtmlPlay.make(Page, {})
 				yield* page.click(HtmlLocator.role("button", { name: "Accept edits" }))
 				yield* page.click(HtmlLocator.role("menuitemradio", { name: /Plan mode/u }))
-				assert.strictEqual(yield* Deferred.await(asked), '{"mode":"plan"}')
 				yield* page.expect(older).toBeAbsent()
+				yield* Effect.promise(() =>
+					vi.waitFor(() => assert.deepStrictEqual(asked, ['{"mode":"plan"}'])),
+				)
 				// how full its context is, by its numbers; and what that means once it is nearly full
 				const meter = HtmlLocator.role("button", {
 					name: "Context: 85% used, 170K of 200K tokens",
@@ -906,6 +997,20 @@ describe("A hosted session's page", () => {
 						),
 					)
 					.toExist()
+			}).pipe(Effect.scoped, over(options), Effect.runPromise)
+		})
+
+		it("offers its models and how hard it thinks, by its own names, from one button", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Small 5 · Low" }))
+				yield* page.expect(HtmlLocator.role("menuitemradio", { name: "Large 5" })).toExist()
+				yield* page.click(HtmlLocator.role("menuitemradio", { name: "High" }))
+				yield* Effect.promise(() =>
+					vi.waitFor(() =>
+						assert.strictEqual(asked.at(-1), '{"option":"reasoning","value":"high"}'),
+					),
+				)
 			}).pipe(Effect.scoped, over(options), Effect.runPromise)
 		})
 
@@ -930,7 +1035,7 @@ describe("A hosted session's page", () => {
 				const page = yield* HtmlPlay.make(Page, {})
 				yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
 				yield* page.expect(older).toBeAbsent()
-			}).pipe(Effect.scoped, over({ modes: null }), Effect.runPromise)
+			}).pipe(Effect.scoped, over({ modes: null, options: [] }), Effect.runPromise)
 		})
 
 		it("still starting has not had the time to say, so its connector is not called old", async () => {
@@ -1175,6 +1280,7 @@ describe("A hosted session's page", () => {
 						.keepPending("feed")
 						.keepPending("work")
 						.keepPending("forkable")
+						.keepPending("models")
 						.expectMount(DialogFrame({}))
 						.click(HtmlLocator.role("button", { name: "End session" }))
 						.expect(dialog)
@@ -2771,7 +2877,12 @@ const read = (seed: (board: Board) => void = () => undefined) => {
 			.keepPending("work")
 			.expectMount(DialogFrame({}))
 		// whether it may be forked is asked once it has a run, and not before
-		return runIn(detail.session.life) === null ? page : page.keepPending("forkable")
+		const { life } = detail.session
+		if (runIn(life) === null) {
+			return page
+		}
+		page.keepPending("forkable")
+		return life._tag === "Ended" ? page : page.keepPending("models")
 	})
 }
 const driven = (

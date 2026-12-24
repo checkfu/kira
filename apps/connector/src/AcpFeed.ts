@@ -353,6 +353,7 @@ export const make = (
 					context = update.use
 					return []
 				case "mode":
+				case "options":
 				case "limits":
 					return []
 			}
