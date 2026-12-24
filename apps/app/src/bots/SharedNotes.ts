@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { NotePath } from "@kira/board/BotNotes"
 import { RULES_NOTE, SHARED_TEXT_MOST } from "@kira/board/SharedNotes"
 import type { SharedNote, SharedNoteLine, SharedProposal } from "@kira/board/SharedNotes"
@@ -279,6 +280,7 @@ const didWords = (line: Change): string =>
 /** The workspace's shared notes, what is proposed for them, and what the person says of themselves. */
 export const SharedNotes = Html.component({
 	name: "BotsSharedNotes",
+	reads: { looking: lookingSource },
 	props: Schema.Struct({}),
 	model: Schema.Struct({ open: Open, leaving: Leaving, asked: Asked }),
 	message: NotesMessage,
@@ -403,6 +405,7 @@ export const SharedNotes = Html.component({
 		const failed = failureOf(model.asked)
 		const busy = isBusy(model.asked) ? "" : undefined
 		const unsaved = unsavedIn(open)
+		const looking = lookingOf(h)
 		const writes = page?.writes === true
 		const writer = page?.writer ?? ""
 		// what the note being changed says now, where that is neither what it said when this began nor
@@ -458,7 +461,8 @@ export const SharedNotes = Html.component({
 				h.h2.attrs(sx(styles.title)).children(note.path),
 				h.p.attrs(sx(styles.text)).children(note.text),
 				h.div.attrs(sx(styles.buttons)).children(
-					!note.archived &&
+					!looking &&
+						!note.archived &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", NotesMessage.ClickedChange({ was: wordsOf(note) }))
 							.children(writes ? "Change" : "Propose a change"),
@@ -526,7 +530,8 @@ export const SharedNotes = Html.component({
 								label: `What would change in ${path}`,
 							}),
 					h.div.attrs(sx(styles.buttons)).children(
-						(writes || !proposal.sent) &&
+						!looking &&
+							(writes || !proposal.sent) &&
 							Button(h, { size: "sm" })
 								.attrs({
 									"aria-label": proposal.sent ? `Add ${path}` : `Send on ${path}`,
@@ -534,13 +539,14 @@ export const SharedNotes = Html.component({
 								})
 								.on("click", NotesMessage.Answered({ id, yes: true }))
 								.children(proposal.sent ? "Add" : `Send to ${writer}`),
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({
-								"aria-label": `${mine && !writes ? "Take back" : "Dismiss"} ${path}`,
-								disabled: busy,
-							})
-							.on("click", NotesMessage.Answered({ id, yes: false }))
-							.children(mine && !writes ? "Take back" : "Dismiss"),
+						!looking &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({
+									"aria-label": `${mine && !writes ? "Take back" : "Dismiss"} ${path}`,
+									disabled: busy,
+								})
+								.on("click", NotesMessage.Answered({ id, yes: false }))
+								.children(mine && !writes ? "Take back" : "Dismiss"),
 					),
 				)
 		}
@@ -573,6 +579,7 @@ export const SharedNotes = Html.component({
 					h.p.attrs(sx(part.hint)).children(LEDE),
 					page !== null &&
 						!writes &&
+						!looking &&
 						h.p
 							.attrs(sx(part.hint))
 							.children(`An admin adds them: ask ${writer}. Or propose one, or ask a bot to.`),
@@ -605,6 +612,7 @@ export const SharedNotes = Html.component({
 							.attrs({ "aria-label": "Proposed", ...sx(part.list, styles.column) })
 							.children(page.proposals.map(proposed)),
 					page !== null &&
+						!looking &&
 						h.div.attrs(sx(styles.buttons)).children(
 							Button(h, { size: "sm" })
 								.on("click", NotesMessage.ClickedNew({ path: hasRules ? "" : RULES_NOTE }))
@@ -632,6 +640,7 @@ export const SharedNotes = Html.component({
 					away.length > 0 && h.p.attrs(sx(part.hint)).children("Put away: no bot reads these."),
 					away.length > 0 && listed("Put away", away),
 					page !== null &&
+						!looking &&
 						AboutYou(h, {
 							key: "about-you",
 							props: { saved: page.about.text, before: page.about.before },

@@ -182,7 +182,7 @@ export const CodeSidebar = Html.component({
 				key: "sessions",
 				props: {
 					label: "Workspaces",
-					groups,
+					groups: lookingOf(h) ? groups.map((group) => ({ ...group, readOnly: true })) : groups,
 					...(lookingOf(h) ? { can: [] } : { can: ["archive"], newRowLabel: "New session" }),
 					agentId: "code-sessions",
 					...(h.props.current === null ? {} : { current: h.props.current }),
