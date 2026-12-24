@@ -32,7 +32,11 @@ const event = (seq: number, type: string, text: string): CodeEvent => ({
 
 describe("a chart in a bot's answer", () => {
 	it("is read from a chart block that says one", () => {
-		const chart = { title: "Issues closed", shape: "line", rows: rows(200, (at) => `S${at % 8}`) }
+		const chart = {
+			title: "Issues closed",
+			shape: "line" as const,
+			rows: rows(200, (at) => `S${at % 8}`),
+		}
 		assert.deepStrictEqual(block(chart), chart)
 	})
 
