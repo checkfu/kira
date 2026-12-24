@@ -33,6 +33,7 @@ import {
 	PictureShown,
 	RowFilters,
 	RowSorts,
+	SheetPage,
 	RowsMade,
 	TableHit,
 	DashboardHit,
@@ -237,6 +238,12 @@ const Search = Tool.make("search", {
 			}),
 		),
 		limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
+		format: Schema.optional(
+			Schema.Literal("csv").annotate({
+				description:
+					"The issues alone, as the text of a CSV file, to hand a person as a sheet: 200 a page unless limit says",
+			}),
+		),
 		channelAfter: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -251,6 +258,9 @@ const Search = Tool.make("search", {
 	}),
 	success: Schema.Struct({
 		issues: Schema.Array(IssueSummary),
+		csv: Schema.optional(SheetPage).annotate({
+			description: "With format csv, in place of issues: this page of them",
+		}),
 		more: Schema.Boolean.annotate({ description: "Whether more issues match" }),
 		cursor: Schema.NullOr(Schema.String).annotate({
 			description: "Pass as after for the next issue page. Null on the last.",

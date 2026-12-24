@@ -573,6 +573,48 @@ describe("a table read as a sheet", () => {
 	})
 })
 
+describe("issues found as a sheet", () => {
+	it("answers the issues alone, a page at a time, by name, and only those asked for", () => {
+		const made = door()
+		for (let n = 0; n < 5; n += 1) {
+			made.act("IssueFile", {
+				title: `Fix ${n}`,
+				status: n === 4 ? "done" : "todo",
+				assignee: "Bea",
+			})
+		}
+		const first = made.search({ text: "Fix", status: "open", format: "csv", limit: 3 }, made.call())
+		assert.deepStrictEqual(first.issues, [])
+		const last = made.search(
+			{
+				text: "Fix",
+				status: "open",
+				format: "csv",
+				limit: 3,
+				after: first.cursor ?? assert.fail("one page"),
+			},
+			made.call(),
+		)
+		assert.isNull(last.cursor)
+		const lines = `${first.csv?.text}${last.csv?.text}`.trim().split("\r\n")
+		assert.lengthOf(lines, 5)
+		assert.match(lines[0] ?? "", /Key,Title,Status,Priority,Assignee/u)
+		assert.isTrue(lines.slice(1).every((line) => /^KIR-\d+,Fix [0-3],Todo,.*,Bea,/u.test(line)))
+		// words alone find everything else too; a sheet is of issues
+		leads(made)
+		assert.deepStrictEqual(made.search({ text: "Leads", format: "csv" }, made.call()).tables, [])
+	})
+
+	it("says when an issue in it was written from outside, and marks the agent that read it", () => {
+		const made = door()
+		const { actor } = made.call()
+		made.board.issues.file({ id: "theirs", title: "Theirs" }, { ...actor, outside: true }, "k-1")
+		assert.isUndefined(made.board.bots.marked(CLAUDE, made.call().actor.at))
+		assert.isTrue(made.search({ format: "csv" }, made.call()).csv?.outside)
+		assert.isDefined(made.board.bots.marked(CLAUDE, made.call().actor.at))
+	})
+})
+
 describe("the door's search and a table's rows", () => {
 	it("finds a row by its words with its table, and an automation by its name", () => {
 		const made = door()

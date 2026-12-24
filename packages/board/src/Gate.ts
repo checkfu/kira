@@ -481,8 +481,8 @@ const stampFree = (input: unknown) => {
 }
 
 /**
- * Check 6: a read-only agent reads everything and may post; it changes nothing else. A table asked
- * of `get` as csv is a read too: the same rows in another writing, and no file is made or kept.
+ * Check 6: a read-only agent reads everything and may post; it changes nothing else. `get`
+ * and `search` asked for csv are reads too: the same rows in another writing, and no file is made or kept.
  */
 const writes = (
 	actor: Actor,

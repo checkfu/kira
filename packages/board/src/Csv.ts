@@ -25,12 +25,18 @@ const cell = (value: string | number): string => {
 
 type Sheet = ReadonlyArray<ReadonlyArray<string | number>>
 
-/** Rows to put after others already written. */
-export const csvLines = (rows: Sheet): string =>
+/** How many rows one read at the door answers as a sheet, which is wanted whole: the most it may ask. */
+export const ROWS_IN_A_SHEET = 200
+
+const csvLines = (rows: Sheet): string =>
 	rows.map((row) => `${row.map(cell).join(",")}\r\n`).join("")
 
 /** The rows as one text. It begins with the mark by which a spreadsheet knows it is UTF-8. */
 export const csvOf = (rows: Sheet): string => `\uFEFF${csvLines(rows)}`
+
+/** One page of a sheet read in pages: only the first has the columns' names, so together they are one file. */
+export const csvPage = (rows: Sheet, first: boolean): string =>
+	first ? csvOf(rows) : csvLines(rows.slice(1))
 
 /** A cell in words, as its column is read: people, links and choices by name. */
 const said = (field: TableField, row: DataRow, called: Called): string | number => {
@@ -124,16 +130,19 @@ const ISSUE_COLUMNS: ReadonlyArray<readonly [name: string, cell: IssueCell, prop
 ]
 
 /** Issues as a sheet, in the order given, without the properties the list hides. */
-export const issuesCsv = (
+export const issuesSheet = (
 	issues: ReadonlyArray<IssueListed>,
 	hidden: ReadonlyArray<string>,
 	names: IssueNames,
-): string => {
+): Sheet => {
 	const columns = ISSUE_COLUMNS.filter(
 		([, , property]) => property === undefined || !hidden.includes(property),
 	)
-	return csvOf([
+	return [
 		columns.map(([name]) => name),
 		...issues.map((issue) => columns.map(([, cellOf]) => cellOf(issue, names))),
-	])
+	]
 }
+
+export const issuesCsv = (...asked: Parameters<typeof issuesSheet>): string =>
+	csvOf(issuesSheet(...asked))

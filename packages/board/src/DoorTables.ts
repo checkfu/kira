@@ -24,7 +24,7 @@ import type {
 	TableSummary,
 	TableViewShown,
 } from "./DoorSchemas.ts"
-import { csvLines, csvOf, tableSheet } from "./Csv.ts"
+import { csvPage, ROWS_IN_A_SHEET, tableSheet } from "./Csv.ts"
 import { ADDED_WITH } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { passesFilters, rowOrdering } from "./RowsAsked.ts"
@@ -40,8 +40,6 @@ import type { SortBy, TableView, ViewChange } from "./TableViews.ts"
 
 /** How many rows one read of a table answers, unless it asks for fewer or more. */
 const ROWS_READ = 50
-/** And as a sheet, which is wanted whole: the most one read may ask. */
-const ROWS_IN_A_SHEET = 200
 /** How many tables a search lists. */
 const TABLES_FOUND = 20
 
@@ -608,7 +606,7 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			return {
 				rows: [],
 				csv: {
-					text: wanted.after === undefined ? csvOf(lines) : csvLines(lines.slice(1)),
+					text: csvPage(lines, wanted.after === undefined),
 					...(shown.some((row) => outside.has(row.id)) ? { outside: true as const } : {}),
 				},
 			}
