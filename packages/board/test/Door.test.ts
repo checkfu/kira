@@ -3405,6 +3405,19 @@ describe("the door", () => {
 			act({ command: "DocMove", input: { doc: id, top: true } }, call).doc?.issue,
 			null,
 		)
+		// its place and its project in one, and a project only where a doc may name one
+		act({ command: "DocMove", input: { doc: id, issue: "KIR-1" } }, call)
+		const placed = act(
+			{ command: "DocMove", input: { doc: id, top: true, project: "Launch" } },
+			call,
+		).doc
+		assert.deepStrictEqual([placed?.issue, placed?.project], [null, "Launch"])
+		assert.strictEqual(
+			refusedBy(() =>
+				act({ command: "DocMove", input: { doc: id, issue: "KIR-1", project: "Launch" } }, call),
+			)?.tag,
+			"BadInput",
+		)
 		assert.isTrue(act({ command: "DocArchive", input: { doc: id } }, call).doc?.archived)
 		assert.isFalse(act({ command: "DocRestore", input: { doc: id } }, call).doc?.archived)
 		assert.strictEqual(board.docs.get(id)?.title, "The plan")
