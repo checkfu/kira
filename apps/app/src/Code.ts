@@ -2,7 +2,7 @@ import { rowOf } from "@kira/board/ModelProviders"
 import { UiRpc } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { MachineHarness } from "@kira/board/CodeSessions"
+import { MachineHarness, titleOfPrompt } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { MachineId, MachineName } from "@kira/board/Machines"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
@@ -39,12 +39,6 @@ export const harnessLabel = (harness: SessionHarness) => HARNESS_LABELS[harness]
 
 /** A session that was started: where to go to see it. */
 export const CodeStarted = Schema.Struct({ id: Schema.String })
-
-/** A title from the first line of the prompt, as the session is first called. */
-export const titleOf = (prompt: string) => {
-	const line = prompt.trim().split("\n")[0]?.trim() ?? ""
-	return line.length > 80 ? `${line.slice(0, 77).trimEnd()}…` : line || "New session"
-}
 
 /** Start a session in a terminal on one of your machines. Its first words go to its coding agent. */
 export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode", {
@@ -97,7 +91,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 					yield* client.CodeStart({
 						session: {
 							id,
-							title: titleOf(asked),
+							title: titleOfPrompt(asked),
 							prompt,
 							project,
 							machine,

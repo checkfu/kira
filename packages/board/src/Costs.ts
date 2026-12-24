@@ -44,6 +44,9 @@ export interface TurnCost extends Priced {
 	readonly at: number
 }
 
+/** What kira itself asks a model for, beside its agents' turns. */
+type SidePurpose = "title"
+
 /** What a turn cost, and when. */
 export const TurnSpent = Schema.Struct({ turn: Schema.Int, at: Schema.Int, cost: Cost })
 export type TurnSpent = typeof TurnSpent.Type
@@ -96,6 +99,23 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 			return changed.length > 0
 		}),
 
+	/** What a question of kira's own to a model cost, asked for a session: it is part of what the session cost. */
+	keepSide: (
+		session: string,
+		purpose: SidePurpose,
+		{ micros, unpriced, at }: Omit<TurnCost, "turn">,
+	): void => {
+		sql.run(
+			"INSERT OR REPLACE INTO side_costs (session, purpose, micros, unpriced, at) VALUES (?, ?, ?, ?, ?)",
+			session,
+			purpose,
+			micros,
+			unpriced,
+			at,
+		)
+		beat()
+	},
+
 	/** The last turn kept: the next reading goes back no further. Null before any. */
 	lastTurn: (session: string): number | null =>
 		rows(
@@ -105,13 +125,16 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 			session,
 		)[0]?.turn ?? null,
 
-	/** What a session cost so far. */
+	/** What a session cost so far: its turns, and what kira asked a model for it. */
 	of: (session: string): Cost =>
 		costOf(
 			rows(
 				sql,
 				PricedRow,
-				"SELECT SUM(micros) AS micros, COALESCE(SUM(unpriced), 0) AS unpriced FROM code_turn_costs WHERE session = ?",
+				`SELECT SUM(micros) AS micros, COALESCE(SUM(unpriced), 0) AS unpriced FROM (
+					SELECT micros, unpriced FROM code_turn_costs WHERE session = ?1
+					UNION ALL SELECT micros, unpriced FROM side_costs WHERE session = ?1
+				)`,
 				session,
 			)[0] ?? { micros: null, unpriced: 0 },
 		),

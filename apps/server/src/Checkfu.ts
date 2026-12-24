@@ -922,7 +922,37 @@ const providerFromName = (model: string) => {
 }
 
 /** A model the host can run with the keys it has. Its provider is said by newer releases only. */
-const ModelEntry = Schema.Struct({ id: Schema.String, provider: Schema.optional(Schema.String) })
+const ModelEntry = Schema.Struct({
+	id: Schema.String,
+	provider: Schema.optional(Schema.String),
+	/** in dollars; one with no known price says why in place of its rates */
+	pricing: Schema.optional(
+		Schema.Struct({
+			per_million_tokens: Schema.optional(
+				Schema.Struct({ input: Schema.Finite, output: Schema.Finite }),
+			),
+		}),
+	),
+})
+
+/** What one prompt run by itself came to: its session is gone again by the time it is answered. */
+const OneRun = Schema.Struct({
+	session_id: Schema.String,
+	status: Schema.String,
+	text: Schema.NullOr(Schema.String),
+})
+
+/** What a session cost, from the workspace's own count: it stays when the session is deleted. */
+const SessionUsage = Schema.Struct({
+	totals: Schema.Struct({
+		unpriced_requests: Schema.optional(Schema.Int),
+		requests: Schema.Int,
+		cost_micro_usd: Schema.Finite,
+	}),
+})
+
+/** How long a question of kira's own waits for its answer, under what any call may take. */
+const ONE_ANSWER_WITHIN = 30_000
 
 /** How long an agent of Code's is used before its provider's saved key is looked at again. */
 const AGENT_KEY_KEPT = 60_000
@@ -3750,53 +3780,127 @@ export const makeCheckfu = (
 				),
 			)
 
-		/** The version an agent is at on the host now: a node that names the agent pins it. */
+		/**
+		 * An agent of kira's own that can only answer: one for each model and job, made when it is
+		 * first needed.
+		 */
+		const answerer = (
+			job: "decider" | "asker",
+			model: { readonly id: string; readonly provider: string },
+			made: { readonly name: string; readonly [setting: string]: Schema.Json },
+		) => {
+			const find = Effect.map(all("/v1/agents", Agent), (agents) =>
+				agents.find(
+					(agent) =>
+						!agent.archived_at &&
+						agent.metadata?.["kira"] === job &&
+						agent.metadata["kira_model"] === model.id,
+				),
+			)
+			return keptAs(
+				`${job}:${model.id}`,
+				Effect.gen(function* () {
+					const existing = yield* find
+					if (existing !== undefined) {
+						yield* paidNow(find, existing, model.provider)
+						return existing.id
+					}
+					const key = yield* keyFor(model.provider)
+					const { id } = yield* making(
+						Created,
+						HttpClientRequest.post("/v1/agents").pipe(
+							HttpClientRequest.bodyJsonUnsafe({
+								...made,
+								name: `${made.name} (${model.id})`.slice(0, 200),
+								harness: HOSTED_HARNESS,
+								model:
+									key === null ? { id: model.id } : { id: model.id, provider_credential_id: key },
+								metadata: { kira: job, kira_model: model.id },
+							}),
+						),
+					)
+					return id
+				}),
+				AGENT_KEY_KEPT,
+			)
+		}
+
 		/**
 		 * The agent that answers an automation's decisions, at the version the host has now: the bot's
-		 * model with no tool of the host's or anyone's, so it can only answer. One for each model, made
-		 * when the first decision of one is sent.
+		 * model with no tool of the host's or anyone's.
 		 */
 		const decider = (wanted: string | null) =>
 			Effect.gen(function* () {
-				const model = yield* modelOf(wanted)
-				const find = Effect.map(all("/v1/agents", Agent), (agents) =>
-					agents.find(
-						(agent) =>
-							!agent.archived_at &&
-							agent.metadata?.["kira"] === "decider" &&
-							agent.metadata["kira_model"] === model.id,
-					),
-				)
-				const agent = yield* keptAs(
-					`decider:${model.id}`,
-					Effect.gen(function* () {
-						const existing = yield* find
-						if (existing !== undefined) {
-							yield* paidNow(find, existing, model.provider)
-							return existing.id
-						}
-						const key = yield* keyFor(model.provider)
-						const made = yield* making(
-							Created,
-							HttpClientRequest.post("/v1/agents").pipe(
-								HttpClientRequest.bodyJsonUnsafe({
-									name: `kira decisions (${model.id})`.slice(0, 200),
-									harness: HOSTED_HARNESS,
-									model:
-										key === null ? { id: model.id } : { id: model.id, provider_credential_id: key },
-									system: DECIDER_SYSTEM,
-									tools: [{ type: "agent_toolset", default_config: { enabled: false } }],
-									metadata: { kira: "decider", kira_model: model.id },
-								}),
-							),
-						)
-						return made.id
-					}),
-					AGENT_KEY_KEPT,
-				)
+				const agent = yield* answerer("decider", yield* modelOf(wanted), {
+					name: "kira decisions",
+					system: DECIDER_SYSTEM,
+					tools: [{ type: "agent_toolset", default_config: { enabled: false } }],
+				})
 				return { agent, version: yield* agentVersion(agent) }
 			})
 
+		/**
+		 * The cheapest model of the provider a model is from, by the host's prices; the model itself
+		 * where none is known. Of the same provider, so what was said to one is told to no other.
+		 */
+		const cheapestBeside = (model: string | null) =>
+			Effect.gen(function* () {
+				const { id, provider } = yield* modelOf(model)
+				const priced = (yield* all("/v1/models", ModelEntry, { harness: HOSTED_HARNESS })).flatMap(
+					(entry) => {
+						const rates = entry.pricing?.per_million_tokens
+						return rates === undefined ||
+							(entry.provider ?? providerFromName(entry.id)) !== provider
+							? []
+							: [{ id: entry.id, rate: rates.input + rates.output }]
+					},
+				)
+				const [cheapest] = priced.toSorted((one, other) => one.rate - other.rate)
+				return { id: cheapest?.id ?? id, provider }
+			})
+
+		/**
+		 * Asks a model one question and answers with its words and the session it was asked in, for
+		 * `costOfOne`: on an agent with no machine and no tools, in a session the host makes for it and
+		 * deletes. Sent once: the host has no name to know a second try by, and would run it again.
+		 */
+		const askOnce = (question: {
+			readonly beside: string | null
+			readonly system: string
+			readonly text: string
+		}) =>
+			Effect.gen(function* () {
+				const model = yield* cheapestBeside(question.beside)
+				const agent = yield* answerer("asker", model, { name: "kira asks", replies_only: true })
+				const run = yield* json(
+					OneRun,
+					HttpClientRequest.post("/v1/runs").pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							agent: { type: "agent", id: agent, overrides: { system: question.system } },
+							prompt: question.text,
+							timeout_ms: ONE_ANSWER_WITHIN,
+						}),
+					),
+				)
+				return { session: run.session_id, said: run.status === "completed" ? run.text : null }
+			})
+
+		/** What a question asked with `askOnce` cost, once the host has counted it. */
+		const costOfOne = (session: string) =>
+			json(
+				SessionUsage,
+				HttpClientRequest.get("/v1/usage").pipe(
+					HttpClientRequest.setUrlParams({ session_id: session, limit: "1" }),
+				),
+			).pipe(
+				Effect.map(({ totals: { requests, unpriced_requests: unpriced = 0, cost_micro_usd } }) => ({
+					micros: requests > unpriced ? Math.round(cost_micro_usd) : null,
+					// none counted yet is one whose price is not known
+					unpriced: requests === 0 ? 1 : unpriced,
+				})),
+			)
+
+		/** The version an agent is at on the host now: a node that names the agent pins it. */
 		const agentVersion = (agent: string) =>
 			json(AgentVersion, HttpClientRequest.get(`/v1/agents/${agent}`)).pipe(
 				Effect.map((found) => found.version),
@@ -3938,6 +4042,8 @@ export const makeCheckfu = (
 			runSessions,
 			agentVersion,
 			decider,
+			askOnce,
+			costOfOne,
 			credentials,
 			testTools,
 			cancelRun,

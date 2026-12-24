@@ -431,6 +431,26 @@ const route = async (
 			]),
 		)
 	}
+	if (method === "POST" && path === "/v1/runs") {
+		// one question, answered at once: the first words of what was asked, as a name would be
+		const asked = String(body["prompt"] ?? "")
+		const words = asked
+			.replaceAll(/<[^>]*>/gu, " ")
+			.trim()
+			.split(/\s+/u)
+			.slice(0, 5)
+			.join(" ")
+		return ok({
+			type: "session_run",
+			id: idOf("run"),
+			session_id: idOf("ses"),
+			status: "completed",
+			text: `About: ${words}`,
+		})
+	}
+	if (method === "GET" && path === "/v1/usage") {
+		return ok({ totals: { requests: 1, unpriced_requests: 0, cost_micro_usd: 900 } })
+	}
 	if (path === "/v1/environments" && method === "GET") {
 		return ok(page([...environments.values()].map(environmentJson)))
 	}

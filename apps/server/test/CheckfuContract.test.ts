@@ -128,6 +128,8 @@ interface Lists {
 // a single answer is bare, as the host sends it; only a list is wrapped in `data` (KIR-1083)
 const WHOLE: ReadonlySet<string> = new Set([
 	"/v1/catalog_entries/mail/openapi_document",
+	"/v1/runs",
+	"/v1/usage",
 	"/v1/automations/test",
 ])
 
@@ -453,6 +455,8 @@ const calls = (host: Checkfu) =>
 		archiveAgent: [host.archiveAgent("agent_host_1")],
 		agentVersion: [host.agentVersion("agent_host_1")],
 		decider: [host.decider(null)],
+		askOnce: [host.askOnce({ beside: null, system: "Name it.", text: "Fix the build" })],
+		costOfOne: [host.costOfOne(SESSION)],
 		credentials: [host.credentials("vlt_1")],
 		testTools: [host.testTools(everyStep())],
 		cancelRun: [host.cancelRun("arun_1")],
@@ -606,6 +610,8 @@ const calls = (host: Checkfu) =>
 
 /** What a host needs before anything can run on it: a model, and here a key for its provider. */
 const NEW = {
+	"/v1/runs": { session_id: SESSION, status: "completed", text: "Fix the build" },
+	"/v1/usage": { totals: { requests: 1, unpriced_requests: 0, cost_micro_usd: 12 } },
 	"/v1/models": [{ id: "anthropic/claude-sonnet-5-5" }],
 	"/v1/provider_credentials": [
 		{ id: "pcrd_0123456789abcdef0123456789abcdef", provider: "anthropic" },
@@ -695,10 +701,10 @@ const USED = {
 	],
 }
 
-// What kira sends that the release pinned here doesn't know and 0.0.6 does. Each was read against
-// 0.0.6 by hand; on an older host the routes say so in words (README, "Agent service"). With the
-// pin moved to 0.0.7 this list is empty, and the test asks for that.
-const SINCE_0_0_6: ReadonlyArray<RegExp> = []
+// What kira sends that the `checkfu` package here doesn't know and the pinned release does. Each is
+// checked against that release's own document below, and an older host answers it with a 404. With
+// the package moved past the release that brought them this list is empty, and the test asks for that.
+const SINCE_THE_PACKAGE: ReadonlyArray<RegExp> = [/^POST \/v1\/runs: no such route$/u]
 
 // Sent under no key, so a lost answer may leave two: a person's own words to a session, and a stop,
 // which is the same said twice. To be emptied, not added to (KIR-554).
@@ -803,12 +809,12 @@ describe("what kira sends the agent service", () => {
 				}
 
 				assert.deepStrictEqual(
-					refused.filter((why) => !SINCE_0_0_6.some((known) => known.test(why))),
+					refused.filter((why) => !SINCE_THE_PACKAGE.some((known) => known.test(why))),
 					[],
 				)
 				// one the pinned release takes now is not left excused
 				assert.deepStrictEqual(
-					SINCE_0_0_6.filter((known) => !refused.some((why) => known.test(why))),
+					SINCE_THE_PACKAGE.filter((known) => !refused.some((why) => known.test(why))),
 					[],
 				)
 			}),

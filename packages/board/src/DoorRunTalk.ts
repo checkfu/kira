@@ -6,7 +6,8 @@ import { mentionsByEmail } from "./Notices.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
-import { shapeSaid, titleOfPrompt } from "./DoorRunCore.ts"
+import { titleOfPrompt } from "./CodeSessionTypes.ts"
+import { shapeSaid } from "./DoorRunCore.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 
 type TalkCommand = Extract<

@@ -29,7 +29,7 @@ import {
 import type { AttachedName } from "@kira/board/Attached"
 import { SentFiles } from "@kira/board/SentWith"
 import type { KiraNote, SentFile } from "@kira/board/SentWith"
-import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
+import { CodeAsks as AskChoice, titleOfPrompt } from "@kira/board/CodeSessions"
 import { CodeEffort, SpendLimit } from "@kira/board/SpendLimits"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import type { Approval } from "@kira/board/Approvals"
@@ -39,7 +39,7 @@ import { SecureRandom } from "effect/crypto"
 import { AppCommand } from "./AppCommand.ts"
 import { CodeClient, refusalWords } from "./CodeClient.ts"
 import { HttpApiClientError } from "effect/http-api"
-import { CodeStarted, titleOf } from "./Code.ts"
+import { CodeStarted } from "./Code.ts"
 import {
 	CodeListed,
 	CodeSessions,
@@ -181,7 +181,7 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 					yield* client.CodeHost({
 						session: {
 							id,
-							title: titleOf(asked),
+							title: titleOfPrompt(asked),
 							prompt: asked,
 							project,
 							model,
@@ -723,7 +723,7 @@ export class ForkCode extends AppCommand.Service<ForkCode>()("kira/ForkCode", {
 						HttpClientRequest.post(`/api/code/sessions/${from}/fork`).pipe(
 							HttpClientRequest.bodyJsonUnsafe({
 								id,
-								title: titleOf(prompt),
+								title: titleOfPrompt(prompt),
 								prompt: prompt.trim(),
 								at,
 								key,
