@@ -10,7 +10,6 @@ export const VIEWS: ReadonlyArray<{ readonly view: LakeView; readonly label: str
 	{ view: "lake_issues", label: "Issues" },
 	{ view: "lake_sessions", label: "Coding sessions" },
 	{ view: "lake_changes", label: "Changes" },
-	{ view: "lake_error_counts", label: "Errors" },
 ]
 
 /** The editor's word for each column. */
@@ -27,9 +26,6 @@ const COLUMN_WORDS = new Map<string, string>(
 		field: "Field",
 		by: "By",
 		kind: "Person or bot",
-		source: "Worker",
-		release: "Release",
-		count: "Count",
 	}),
 )
 
@@ -37,11 +33,11 @@ const COLUMN_WORDS = new Map<string, string>(
 export const columnWords = (column: string): string => COLUMN_WORDS.get(column) ?? column
 
 /** A view's columns of a kind: what may split it, or be summed. */
-export const columnsOf = (view: LakeView, kind: "text" | "number"): ReadonlyArray<string> =>
+export const columnsOf = (view: Question["view"], kind: "text" | "number"): ReadonlyArray<string> =>
 	columnsIn(view).flatMap(([column, each]) => (each === kind ? [column] : []))
 
 /** The view's time column, which `since` and a bucket read. */
-export const timeColumnOf = (view: LakeView): string | undefined =>
+export const timeColumnOf = (view: Question["view"]): string | undefined =>
 	columnsIn(view).find(([, each]) => each === "time")?.[0]
 
 /** A question with nothing chosen yet, of a view: a count of everything in it. */
@@ -76,19 +72,6 @@ export const EXAMPLES: ReadonlyArray<{ readonly title: string; readonly question
 			bucket: "day",
 			group: "kind",
 			filters: [{ column: "at", op: "since", value: 30 }],
-			order: "label",
-			limit: 1000,
-			shape: "line",
-		},
-	},
-	{
-		title: "Errors a day, by Worker",
-		question: {
-			...blankQuestion("lake_error_counts"),
-			bucket: "day",
-			group: "source",
-			measure: { sum: "count" },
-			filters: [{ column: "at", op: "since", value: 14 }],
 			order: "label",
 			limit: 1000,
 			shape: "line",

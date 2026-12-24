@@ -236,6 +236,27 @@ describe("dashboards", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says a chart's source is gone, and lets another be picked for it", async () => {
+		const { board, layer } = world((board) => {
+			const gone = { ...blankQuestion(), view: "lake_error_counts" as const }
+			board.dashboards.create(
+				{ id: "dash_1", title: "Work", charts: [{ title: "Errors", question: gone }] },
+				person(BEA, 2),
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboard, {})
+			yield* page.expect(Locator.text("This source is no longer available.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Change Errors" }))
+			const view = HtmlLocator.label("Counts")
+			yield* page.expect(view).toHaveValue("lake_error_counts")
+			yield* page.change(view, "lake_issues")
+			yield* page.click(HtmlLocator.role("button", { name: "Save chart" }))
+			assert.strictEqual(board.dashboards.get("dash_1")?.charts[0]?.question.view, "lake_issues")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("returns to the preset counts in both the preview and reopened chart", async () => {
 		const { board, layer } = world((board) => {
 			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 2), "d1")
@@ -246,7 +267,7 @@ describe("dashboards", () => {
 			const view = HtmlLocator.label("Counts")
 			const group = HtmlLocator.label("Split by")
 			yield* page.change(view, "lake_sessions")
-			yield* page.change(view, "lake_error_counts")
+			yield* page.change(view, "lake_changes")
 			yield* page.change(HtmlLocator.label("Start from"), "1")
 			yield* page.expect(HtmlLocator.label("Preview")).toExist()
 			yield* page.expect(view).toHaveValue("lake_sessions")

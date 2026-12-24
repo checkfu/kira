@@ -1,8 +1,11 @@
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
+import { TABLES } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
 import { compile, MOST_ROWS } from "../src/Questions.ts"
 import type { Question } from "../src/Questions.ts"
 import { isRefused } from "../src/Refused.ts"
+import { rows } from "../src/Sql.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -55,6 +58,48 @@ const many = (first: string) => [
 ]
 
 describe("saved questions", () => {
+	it("read only tables the workspace still writes", () => {
+		const sql = memory()
+		makeBoard(sql)
+		const views = rows(
+			sql,
+			Schema.Struct({ name: Schema.String, sql: Schema.String }),
+			"SELECT name, sql FROM sqlite_master WHERE type = 'view' AND name GLOB 'lake_*'",
+		)
+		assert.isNotEmpty(views)
+		const kept: ReadonlyArray<string> = TABLES
+		for (const view of views) {
+			const read = [...view.sql.matchAll(/\b(?:FROM|JOIN) (\w+)/gu)].map(([, table]) => table ?? "")
+			assert.isTrue(
+				read.length > 0 && read.every((table) => kept.includes(table)),
+				`${view.name} reads ${read.join(", ")}`,
+			)
+		}
+	})
+
+	it("on a source that is gone still read, and the rest of the dashboard with them", () => {
+		const made = board()
+		made.dashboards.create(
+			{
+				id: "dash",
+				title: "Work",
+				charts: [
+					{ title: "Errors", question: question({ view: "lake_error_counts", group: "source" }) },
+					{ title: "Issues", question: question() },
+				],
+			},
+			ada(2),
+			"k1",
+		)
+		const dash = made.dashboards.get("dash")
+		assert.isDefined(dash)
+		const answered = dash === undefined ? [] : made.dashboards.answered(dash, NOW)
+		assert.deepStrictEqual(
+			answered.map(({ failed }) => failed),
+			["This source is no longer available.", null],
+		)
+	})
+
 	it("refuse an unknown view, an unknown column, a bad op and more than a thousand rows", () => {
 		assert.strictEqual(refusedFor({ ...question(), view: "issues" }), "BadInput")
 		assert.strictEqual(refusedFor(question({ group: "title" })), "BadInput")

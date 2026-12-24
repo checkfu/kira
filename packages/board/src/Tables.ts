@@ -3155,4 +3155,15 @@ CREATE TABLE group_undos (
 	`
 ALTER TABLE code_changes ADD COLUMN told_at INTEGER;
 `,
+	// the errors and the deploys of before: nothing has written them since that page went, and a
+	// notice of one had nothing left to open
+	`
+DROP VIEW lake_error_counts;
+DROP TABLE error_samples;
+DROP TABLE error_counts;
+DROP TABLE error_groups;
+DROP TABLE deploys;
+DELETE FROM notice_causes WHERE notice IN (SELECT id FROM notices WHERE subject_type = 'error');
+DELETE FROM notices WHERE subject_type = 'error';
+`,
 ]
