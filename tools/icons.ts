@@ -1,6 +1,7 @@
 // The icons a design offers, written from the package they come in: `bun tools/icons.ts <version>`.
 // It writes packages/board/src/IconSet.ts, one line an icon, and never runs again by itself: the set
 // is as pinned as the file is.
+import { Schema } from "effect"
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -17,11 +18,17 @@ const at = mkdtempSync(join(tmpdir(), "kira-icons-"))
 execFileSync("npm", ["pack", `lucide-static@${version}`, "--silent"], { cwd: at })
 execFileSync("tar", ["-xzf", `lucide-static-${version}.tgz`], { cwd: at })
 const read = (name: string) => readFileSync(join(at, "package", name), "utf8")
-const shapes: Record<
-	string,
-	ReadonlyArray<readonly [string, Readonly<Record<string, string>>]>
-> = JSON.parse(read("icon-nodes.json"))
-const tags: Record<string, ReadonlyArray<string>> = JSON.parse(read("tags.json"))
+const shapes = Schema.decodeUnknownSync(
+	Schema.fromJsonString(
+		Schema.Record(
+			Schema.String,
+			Schema.Array(Schema.Tuple([Schema.String, Schema.Record(Schema.String, Schema.String)])),
+		),
+	),
+)(read("icon-nodes.json"))
+const tags = Schema.decodeUnknownSync(
+	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Array(Schema.String))),
+)(read("tags.json"))
 
 const lines = Object.entries(shapes)
 	.toSorted(([one], [other]) => (one < other ? -1 : 1))
@@ -57,4 +64,4 @@ ${read("LICENSE").trim()}
 export const ICON_SET = \`${lines.join("\n")}\`
 `,
 )
-console.log(`${lines.length} icons of Lucide ${version}`)
+process.stdout.write(`${lines.length} icons of Lucide ${version}\n`)
