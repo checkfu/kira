@@ -1,4 +1,4 @@
-import { fontsOf, isGenericFamily, partAt, TEXT_STYLE_PARTS, tokensOf } from "./Canvas.ts"
+import { fontsOf, isGenericFamily, partAt, tokensOf } from "./Canvas.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 import type { CanvasChange } from "./Designs.ts"
 import { ownerOf } from "./Instances.ts"

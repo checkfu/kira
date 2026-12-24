@@ -1,6 +1,6 @@
 import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Component, Subscription, UiSchema } from "effect/ui"
+import { Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { FontsFrom, GoogleFonts } from "../kira/DesignFonts.ts"
@@ -12,7 +12,6 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { FontField } from "./FontField.ts"
 import { FONT_FILES } from "./Fonts.ts"
 import { notInstalled } from "./InstalledFonts.ts"
-import { side } from "./SideRows.ts"
 
 // The fonts a design names that neither it nor this computer has, at the top of its fonts: their
 // words are drawn in another font, as wide as that one makes them. Each can be brought to the

@@ -108,7 +108,7 @@ const finds = (query: string, ...words: ReadonlyArray<string>): boolean => {
 }
 
 /** The Theme tab: what the side shows in place of the pages and layers. */
-export const Theme = <M>(
+export const Theme = <M, R = never>(
 	h: Html.H<M>,
 	options: {
 		readonly locked: boolean
@@ -119,10 +119,10 @@ export const Theme = <M>(
 		readonly textStyles: ReadonlyArray<TextStyleValue & { readonly name: string }>
 		readonly fonts: ReadonlyArray<{ readonly family: string }>
 		/** the fonts it names and nobody brought, over those it carries */
-		readonly missing: View.Content<M>
+		readonly missing: View.Content<M, R>
 		readonly to: ThemeTo<M>
 	},
-): ReadonlyArray<View.Content<M>> => {
+): ReadonlyArray<View.Content<M, R>> => {
 	const { locked, query, tokens, to } = options
 	const searching = query.trim() !== ""
 
@@ -366,7 +366,7 @@ export const Theme = <M>(
 						),
 					)
 
-	const sections: ReadonlyArray<View.Content<M, never> | false> = [
+	const sections: ReadonlyArray<View.Content<M, R> | false> = [
 		...TOKEN_KINDS.map(({ kind, label }) =>
 			group(label, kind, plus(`New ${label.toLowerCase()} token`, to.tokenAdded(kind))),
 		),

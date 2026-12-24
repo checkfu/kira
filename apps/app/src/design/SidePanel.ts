@@ -323,7 +323,7 @@ export const SidePanel = <M, R = never>(
 		/** what the side shows: the pages and layers, or the theme */
 		readonly tab: SideTab
 		/** the theme, while it is what is shown */
-		readonly theme: ReadonlyArray<View.Content<M>>
+		readonly theme: ReadonlyArray<View.Content<M, R>>
 		/** the list of pages, over the layers */
 		readonly pages: View.Content<M, R>
 		/** the components, between them: nothing when there are none */
