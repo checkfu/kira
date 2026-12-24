@@ -1,12 +1,28 @@
+import { Command } from "effect/ui"
 import { HtmlCommand } from "effect/ui/html"
 import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { PictureSpot, missedWords, pictureLayers } from "./Pictures.ts"
-import { withComing, AROUND, anchors } from "./DesignPageRead.ts"
+import { withComing, AROUND, anchors, readFile } from "./DesignPageRead.ts"
 import { arranged } from "./Stage.ts"
 import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
+import { leftOut, PageRead, ResolveFiles } from "./StyledPage.ts"
+import type { PageSpot } from "./StyledPage.ts"
 import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
-import { PictureInput, AROUND_ROOM } from "./DesignPageParts.ts"
+import { PageInput, PictureInput, AROUND_ROOM } from "./DesignPageParts.ts"
+
+const opened = (
+	$: Parameters<typeof scopeOf>[0],
+	files: ReadonlyArray<globalThis.File>,
+	at: PageSpot,
+) =>
+	readFile($.queries)?.archived === true
+		? $.model
+		: $.evolve({ error: null }).run(
+				ResolveFiles.make({ files, at }).pipe(
+					Command.map((read) => DesignPageMessage.ReadHtml({ read, near: null })),
+				),
+			)
 
 /** What the design page does on each message of the pictures group: one handler for each. */
 export const picturesUpdates = {
@@ -39,6 +55,44 @@ export const picturesUpdates = {
 						room: frame.width / camera.zoom,
 					}),
 		)
+	}),
+	PressedImportHtml: DesignPageSpec.update("PressedImportHtml", ($) =>
+		$.set($.model).run(HtmlCommand.showPicker(PageInput, () => DesignPageMessage.Pointed())),
+	),
+	PickedHtml: DesignPageSpec.update("PickedHtml", ($, { files }) => opened($, files, null)),
+	DroppedHtml: DesignPageSpec.update("DroppedHtml", ($, { files, x, y }) => {
+		const { camera } = $.model
+		return opened($, files, { x: camera.x + x / camera.zoom, y: camera.y + y / camera.zoom })
+	}),
+	ReadHtml: DesignPageSpec.update("ReadHtml", ($, { read, near }) =>
+		PageRead.match(read, {
+			Unread: ({ reason }) => scopeOf($).said(reason),
+			Resolved: ({ html, left, whole }) => {
+				const { pastedHtml, onThePage } = scopeOf($)
+				const drawn = whole ? onThePage(html) : pastedHtml(html, near)
+				const title = leftOut(left)
+				return title === undefined
+					? drawn
+					: drawn.send(ToastProvider, showToast({ id: "page:left", title }))
+			},
+		}),
+	),
+	DrewInParts: DesignPageSpec.update("DrewInParts", ($, { layer, refused }) => {
+		const drawn = $.evolve({
+			error: null,
+			selected: layer ?? $.model.selected,
+			seeking: layer,
+		})
+		return refused === 0
+			? drawn
+			: drawn.send(
+					ToastProvider,
+					showToast({
+						id: "page:refused",
+						title: `${refused} ${refused === 1 ? "part" : "parts"} of it couldn't be drawn.`,
+						variant: "danger",
+					}),
+				)
 	}),
 	BroughtPictures: DesignPageSpec.update("BroughtPictures", ($, { brought, spot }) => {
 		const { made, minted, layers, adding, shownPage } = scopeOf($)

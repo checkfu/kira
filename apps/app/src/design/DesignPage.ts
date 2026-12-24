@@ -85,6 +85,7 @@ import { layerEntries, layerPicked } from "./LayerMenu.ts"
 import { OpenTab } from "../OpenTab.ts"
 import { boxAround, sizedBy, sizeSaid } from "./Resize.ts"
 import { ACCEPTED_PICTURES, heldPictures } from "./Pictures.ts"
+import { PAGE_FILES } from "./StyledPage.ts"
 import { FileTitle, NAME_SHOWN, NameStep } from "./FileTitle.ts"
 import { KeepPlace, ReadPlaces } from "./ViewKept.ts"
 import { ComponentList } from "./ComponentList.ts"
@@ -160,6 +161,7 @@ import { DesignPageSpec } from "./DesignPageSpec.ts"
 import { labelOf } from "./LayerLabels.ts"
 import {
 	HINT_STAYS,
+	PageInput,
 	PictureInput,
 	PickMint,
 	ReadDeep,
@@ -177,6 +179,7 @@ import {
 	PIXEL_SNAP,
 	NUDGE,
 	SAVE_VERSION,
+	IMPORT_PAGE,
 	LAYOUT_GUIDES,
 	RULERS,
 	POINTERS,
@@ -1007,6 +1010,7 @@ const DesignPageMade = DesignPageSpec.make({
 							// picked they are off, and say why
 							exports: [
 								{ value: SAVE_VERSION, label: "Save a version", disabled: false },
+								{ value: IMPORT_PAGE, label: "Import HTML", disabled: false },
 								...SAVES.map(({ value, label }) => {
 									const none =
 										selected === undefined
@@ -1084,6 +1088,24 @@ const DesignPageMade = DesignPageSpec.make({
 								? DesignPageMessage.Naming({ step: NameStep.Opened({ was: event.was }) })
 								: exportOf(event.value),
 					}),
+				// where the menu's Import HTML chooses its files
+				file !== undefined &&
+					!locked &&
+					h.input
+						.key("page")
+						.attrs({
+							type: "file",
+							accept: PAGE_FILES,
+							multiple: "",
+							tabindex: "-1",
+							"aria-label": "Import a page",
+							...sx(visuallyHidden),
+						})
+						.value("")
+						.ref(PageInput)
+						.on("change", ({ files }) =>
+							files.length === 0 ? undefined : DesignPageMessage.PickedHtml({ files: [...files] }),
+						),
 				// with no design read there is nothing to present, talk about or copy
 				...(canvas === undefined
 					? []
