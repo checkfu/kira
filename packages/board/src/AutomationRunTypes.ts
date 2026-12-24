@@ -343,6 +343,8 @@ export const RunRead = Schema.Struct({
 	started: StartedWith,
 	/** It was stopped here, and the agent service has not stopped it yet: it may still be spending. */
 	stillOnHost: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** What its steps gave back is still kept; not for an old run of a busy automation. */
+	stepsKept: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 })
 export type RunRead = typeof RunRead.Type
 

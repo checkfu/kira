@@ -88,6 +88,7 @@ export const TABLES = [
 	"automation_runs",
 	"automation_run_spends",
 	"automation_step_outputs",
+	"automation_totals",
 	"automation_hooks",
 	"automation_secrets",
 	"secret_asks",
