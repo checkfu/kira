@@ -1,7 +1,6 @@
 import type { Value } from "../ui/uicontext/components/canvas/Kiwi.ts"
 import {
 	guidOf,
-	hex8,
 	hugs,
 	list,
 	matrixOf,
@@ -20,6 +19,14 @@ import { graded, solid, writeFills } from "./Fills.ts"
 import type { Fill } from "./Fills.ts"
 import { fontStack } from "./Fonts.ts"
 import type { GradientShape } from "./Gradient.ts"
+import { hiddenIn, shownOnly, writePieces } from "./PastePieces.ts"
+import type { Piece } from "./PastePieces.ts"
+import { readVariables } from "./PasteVariables.ts"
+import type { Variables } from "./PasteVariables.ts"
+import type { Came } from "./ReadLayers.ts"
+import { CANVAS_OPS } from "@kira/board/Designs"
+import { themeCss } from "@kira/board/ThemeCss"
+import { DEFAULT_MODE } from "@kira/board/TokenKinds"
 
 // Layers copied in another design app, as the HTML a design is drawn from: a frame that lays its
 // layers out is a flex box, one that does not holds them by their left and top, and fills, strokes,
@@ -27,8 +34,9 @@ import type { GradientShape } from "./Gradient.ts"
 //
 // What cannot come across comes as near as CSS has it:
 // - a picture's file is not on the clipboard, so it is an empty picture, or gray under other layers;
-// - a component's instance is the layers it shows, and a variable the value it has;
-// - hidden layers and masks are left out, and said;
+// - an instance is one of its component where that was copied too, else the layers it shows;
+// - a variable is a token where it comes to the value drawn, else that value (PasteVariables.ts);
+// - a mask that is one plain shape under all a group holds clips it; any other is left out, and said;
 // - a stroke is one color, and dashes are CSS's own; a diamond gradient is radial;
 // - a text of several styles is all in its first.
 
@@ -47,38 +55,12 @@ interface CopiedLayers {
 	readonly html: string
 	/** how many layers they are, with those inside them */
 	readonly count: number
-	/** pictures whose files did not come with them */
-	readonly pictures: number
-	/** hidden layers and masks that were left out */
-	readonly left: number
+	readonly came: Came
 }
 
 type Styles = ReadonlyArray<readonly [string, string]>
 
 const px = (n: number) => `${r2(n)}px`
-
-const escaped = (text: string) =>
-	text
-		.replaceAll("&", "&amp;")
-		.replaceAll("<", "&lt;")
-		.replaceAll(">", "&gt;")
-		.replaceAll('"', "&quot;")
-
-const element = (
-	kind: "frame" | "text" | "vector",
-	name: string,
-	styles: Styles,
-	inside: string,
-): string =>
-	`<div data-kind="${kind}"${name === "" ? "" : ` data-name="${escaped(name)}"`} style="${styleText(styles)}">${inside}</div>`
-
-const styleText = (styles: Styles) =>
-	escaped(
-		styles
-			.filter(([, value]) => value !== "")
-			.map(([prop, value]) => `${prop}: ${value}`)
-			.join("; "),
-	)
 
 // ---- Paint ----------------------------------------------------------------------------------
 
@@ -148,12 +130,19 @@ const runOf = (paint: Rec, width: number, height: number): GradientRun => {
 		: { shape: { _tag: "Radial", center, radius: percents(reach) }, along: percent }
 }
 
+/** The color something with one is drawn in: a token where a variable gave it. */
+type Tint = (holder: Rec, color: Rec | undefined, opacity?: number) => string
+const tintIn =
+	(variables: Variables, mode: string): Tint =>
+	(holder, color, opacity = 1) =>
+		variables.color(holder["colorVar"], color, opacity, mode)
+
 /** One paint as a fill; none for a kind a design has no paint for. */
-const fillOf = (paint: Rec, width: number, height: number): ReadonlyArray<Fill> => {
+const fillOf = (tint: Tint, paint: Rec, width: number, height: number): ReadonlyArray<Fill> => {
 	const type = str(paint["type"])
 	const opacity = num(paint["opacity"], 1)
 	if (type === "SOLID") {
-		return [solid(hex8(rec(paint["color"]), opacity))]
+		return [solid(tint(paint, rec(paint["color"]), opacity))]
 	}
 	if (isPicture(paint)) {
 		return [solid(GRAY)]
@@ -163,12 +152,13 @@ const fillOf = (paint: Rec, width: number, height: number): ReadonlyArray<Fill> 
 		return []
 	}
 	const { shape, along } = runOf(paint, width, height)
+	const ties = recs(paint["stopsVar"])
 	return [
 		graded({
 			shape,
 			space: null,
-			stops: stops.map((stop) => ({
-				color: hex8(rec(stop["color"]), opacity),
+			stops: stops.map((stop, nth) => ({
+				color: tint(ties[nth] ?? stop, rec(stop["color"]), opacity),
 				at: along(num(stop["position"])),
 			})),
 		}),
@@ -176,20 +166,29 @@ const fillOf = (paint: Rec, width: number, height: number): ReadonlyArray<Fill> 
 }
 
 /** A layer's fills as a design keeps them: the one on top first. */
-const fillsOf = (paints: Value | undefined, width: number, height: number): ReadonlyArray<Fill> =>
+const fillsOf = (
+	tint: Tint,
+	paints: Value | undefined,
+	width: number,
+	height: number,
+): ReadonlyArray<Fill> =>
 	visible(paints)
-		.flatMap((paint) => fillOf(paint, width, height))
+		.flatMap((paint) => fillOf(tint, paint, width, height))
 		.toReversed()
 
 /** The one color a stroke is drawn in: its top paint's, or the first of a gradient's. */
-const strokeColor = (node: Rec): string | undefined => {
+const strokeColor = (tint: Tint, node: Rec): string | undefined => {
 	const paint = visible(node["strokePaints"]).at(-1)
 	if (paint === undefined) {
 		return undefined
 	}
 	return isPicture(paint)
 		? GRAY
-		: hex8(rec(paint["color"]) ?? rec(recs(paint["stops"])[0]?.["color"]), num(paint["opacity"], 1))
+		: tint(
+				paint,
+				rec(paint["color"]) ?? rec(recs(paint["stops"])[0]?.["color"]),
+				num(paint["opacity"], 1),
+			)
 }
 
 const BLENDS = new Set([
@@ -211,7 +210,7 @@ const BLENDS = new Set([
 ])
 
 /** Shadows, blurs, opacity and blending, as the CSS for what the layer is. */
-const looksOf = (node: Rec, on: "box" | "text" | "drawing"): Styles => {
+const looksOf = (tint: Tint, node: Rec, on: "box" | "text" | "drawing"): Styles => {
 	const shadows: Array<string> = []
 	const filters: Array<string> = []
 	const behind: Array<string> = []
@@ -219,7 +218,7 @@ const looksOf = (node: Rec, on: "box" | "text" | "drawing"): Styles => {
 		const type = str(effect["type"])
 		const offset = rec(effect["offset"])
 		const blur = num(effect["radius"])
-		const color = hex8(rec(effect["color"]))
+		const color = tint(effect, rec(effect["color"]))
 		const shadow = `${px(num(offset?.["x"]))} ${px(num(offset?.["y"]))} ${px(blur)}`
 		if (type === "DROP_SHADOW" && on === "drawing") {
 			// half: a filter's blur is the spread of it, a shadow's is how far it reaches
@@ -280,8 +279,8 @@ interface Stroke {
 	readonly takes: Sides
 }
 
-const strokeOf = (node: Rec): Stroke => {
-	const color = strokeColor(node)
+const strokeOf = (tint: Tint, node: Rec): Stroke => {
+	const color = strokeColor(tint, node)
 	const all = num(node["strokeWeight"], 1)
 	const each = node["borderStrokeWeightsIndependent"] === true
 	const side = (key: string) => (each ? num(node[`border${key}Weight`]) : all)
@@ -417,10 +416,14 @@ const sizingOf = (node: Rec, around: Around): Sizings => {
 }
 
 /** What a layer is in: the page, the flow of a frame, or a frame that holds it by its left and top. */
-type Around =
+type Around = (
 	| { readonly _tag: "Page" }
 	| { readonly _tag: "Flow"; readonly row: boolean; readonly takes: Sides }
 	| { readonly _tag: "At"; readonly takes: Sides }
+) & {
+	/** the mode it is drawn in */
+	readonly mode: string
+}
 
 /** Its size, as a design writes each way of sizing (Layers.ts `sizedAs`). */
 const sizeStyles = (sizing: Sizings, width: number, height: number, around: Around): Styles => {
@@ -539,7 +542,7 @@ const typeOf = (node: Rec): Styles => {
  * An outline as path data, and how far it reaches: 0 closes it, 1 moves, 2 draws a line, 3 a curve
  * through one handle, 4 through two.
  */
-const outlineOf = (blob: Uint8Array) => {
+const outlineOf = (blob: Uint8Array, [a, b, c, d, e, f]: Matrix = [1, 0, 0, 1, 0, 0]) => {
 	const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength)
 	const parts: Array<string> = []
 	const points: Array<{ readonly x: number; readonly y: number }> = []
@@ -557,10 +560,11 @@ const outlineOf = (blob: Uint8Array) => {
 		if (step === undefined || at + step.points * 8 > blob.length) {
 			break
 		}
-		const taken = Array.from({ length: step.points }, (_, nth) => ({
-			x: view.getFloat32(at + nth * 8, true),
-			y: view.getFloat32(at + nth * 8 + 4, true),
-		}))
+		const taken = Array.from({ length: step.points }, (_, nth) => {
+			const x = view.getFloat32(at + nth * 8, true)
+			const y = view.getFloat32(at + nth * 8 + 4, true)
+			return { x: a * x + c * y + e, y: b * x + d * y + f }
+		})
 		at += step.points * 8
 		points.push(...taken)
 		parts.push(`${step.letter}${taken.map((point) => `${r2(point.x)} ${r2(point.y)}`).join(" ")}`)
@@ -568,10 +572,14 @@ const outlineOf = (blob: Uint8Array) => {
 	return { path: parts.join(""), points }
 }
 
-const outlinesOf = (geometry: Value | undefined, blobs: ReadonlyArray<Uint8Array>) =>
+const outlinesOf = (
+	geometry: Value | undefined,
+	blobs: ReadonlyArray<Uint8Array>,
+	matrix?: Matrix,
+) =>
 	recs(geometry).flatMap((each) => {
 		const blob = blobs[num(each["commandsBlob"], -1)]
-		const outline = blob === undefined ? undefined : outlineOf(blob)
+		const outline = blob === undefined ? undefined : outlineOf(blob, matrix)
 		return outline === undefined || outline.path === ""
 			? []
 			: [{ ...outline, odd: str(each["windingRule"]) === "ODD" }]
@@ -625,18 +633,19 @@ const inkOf = (fill: Fill, name: string): Ink => {
  * Undefined when it draws nothing.
  */
 const drawingOf = (
+	tint: Tint,
 	node: Rec,
 	blobs: ReadonlyArray<Uint8Array>,
 	width: number,
 	height: number,
 ): { readonly svg: string; readonly over: number } | undefined => {
 	const shape = outlinesOf(node["fillGeometry"], blobs)
-	const stroke = strokeColor(node)
+	const stroke = strokeColor(tint, node)
 	const edge = stroke === undefined ? [] : outlinesOf(node["strokeGeometry"], blobs)
 	const weight = num(node["strokeWeight"], 1)
 	const name = `fill-${guidOf(node["guid"]).replaceAll(":", "-")}`
 	// the first painted is the lowest
-	const inks = fillsOf(node["fillPaints"], width, height)
+	const inks = fillsOf(tint, node["fillPaints"], width, height)
 		.toReversed()
 		.map((fill, nth) => inkOf(fill, `${name}-${nth}`))
 	// painted in one color, it says so on the svg itself, where the inspector reads and sets it
@@ -694,12 +703,62 @@ const DRAWINGS = new Set([
 	"ELLIPSE",
 ])
 const NOTES = new Set(["STICKY", "SHAPE_WITH_TEXT"])
+const NOT_LAYERS = new Set(["VARIABLE", "VARIABLE_SET", "VARIABLE_OVERRIDE"])
 
-/** A layer as HTML, and whether it is a frame, as a page takes. */
-interface Made {
-	readonly framed: boolean
-	readonly html: string
+/** A style too long for a layer to keep. */
+const LONG = 2000
+
+/**
+ * What a mask lets through of the frame it is in, as a clip-path; undefined for one CSS can't clip
+ * by: one that is faded, or drawn in more than one outline.
+ */
+const clipOf = (
+	mask: Rec,
+	blobs: ReadonlyArray<Uint8Array>,
+	within: { readonly width: number; readonly height: number },
+): string | undefined => {
+	const solidly = visible(mask["fillPaints"]).some(
+		(paint) =>
+			isPicture(paint) ||
+			(str(paint["type"]) === "SOLID" &&
+				num(paint["opacity"], 1) * num(rec(paint["color"])?.["a"], 1) >= 0.999),
+	)
+	if (
+		!solidly ||
+		str(mask["maskType"]) === "LUMINANCE" ||
+		num(mask["opacity"], 1) < 0.999 ||
+		visible(mask["effects"]).length > 0
+	) {
+		return undefined
+	}
+	const type = str(mask["type"])
+	const matrix = matrixOf(mask)
+	const [a, b, c, d, left, top] = matrix
+	const size = rec(mask["size"])
+	const width = num(size?.["x"])
+	const height = num(size?.["y"])
+	const straight = [a - 1, b, c, d - 1].every((each) => Math.abs(each) < 0.001)
+	if (straight && BOXES.has(type)) {
+		const corners = CORNERS.map(([, key]) =>
+			px(num(mask[`rectangle${key}CornerRadius`], num(mask["cornerRadius"]))),
+		)
+		const sides = [top, within.width - left - width, within.height - top - height, left].map(px)
+		return `inset(${sides.join(" ")}${corners.every((each) => each === "0px") ? "" : ` round ${corners.join(" ")}`})`
+	}
+	if (straight && type === "ELLIPSE" && whole(mask)) {
+		return `ellipse(${px(width / 2)} ${px(height / 2)} at ${px(left + width / 2)} ${px(top + height / 2)})`
+	}
+	const [outline, ...others] = outlinesOf(mask["fillGeometry"], blobs, matrix)
+	const clip =
+		outline === undefined || others.length > 0
+			? undefined
+			: `path(${outline.odd ? "evenodd, " : ""}"${outline.path}")`
+	return clip === undefined || clip.length > LONG ? undefined : clip
 }
+
+const LAYER = { _tag: "Layer" } as const
+/** Styles as a layer keeps them: the last said of each, and none that is empty. */
+const styled = (styles: Styles) => new Map(styles.filter(([, value]) => value !== ""))
 
 /** What an instance changes in its component's layers, each by the way to it. */
 interface Changed {
@@ -757,11 +816,6 @@ const byPosition = (one: Rec, other: Rec) =>
 const isPage = (node: Rec | undefined) =>
 	node === undefined || ["CANVAS", "DOCUMENT"].includes(str(node["type"]))
 
-const framed = (name: string, styles: Styles, inside: string): Made => ({
-	framed: true,
-	html: element("frame", name, styles, inside),
-})
-
 /**
  * The layers in a paste's archive as HTML, for where they go. Throws an Error whose message
  * says what was wrong.
@@ -783,9 +837,7 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 	}
 	const inside = (node: Rec): ReadonlyArray<Rec> => held.get(guidOf(node["guid"])) ?? []
 
-	let count = 0
-	let pictures = 0
-	let left = 0
+	const variables = readVariables(nodes)
 
 	/** `seen` holds the components being shown, so one that shows itself ends. */
 	const draw = (
@@ -794,12 +846,10 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 		changes: ReadonlyArray<Changed>,
 		seen: ReadonlySet<string>,
 		extra: Styles = [],
-	): Made | undefined => {
+	): Piece | undefined => {
 		const node = changed(given, changes)
-		if (node["visible"] === false || node["mask"] === true) {
-			left += 1
-			return undefined
-		}
+		const mode = variables.modeOf(node, around.mode)
+		const tint = tintIn(variables, mode)
 		const type = str(node["type"])
 		const size = rec(node["size"])
 		const width = r2(Math.max(0, num(size?.["x"])))
@@ -808,42 +858,51 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 		const name = str(node["name"]).trim()
 		const put: Around =
 			around._tag === "Flow" && str(node["stackPositioning"]) === "ABSOLUTE"
-				? { _tag: "At", takes: around.takes }
+				? { _tag: "At", takes: around.takes, mode: around.mode }
 				: around
 		const placed: Styles = [...placeStyles(put, spot), ...spot.turned, ...extra]
 		const sized = (of: Rec) => sizeStyles(sizingOf(of, put), width, height, put)
-		count += 1
+		const pictures = visible(node["fillPaints"]).filter(isPicture).length
+		const piece = (
+			kind: Piece["kind"],
+			called: string,
+			styles: Styles,
+			more: Partial<Piece> = {},
+			of: Rec = node,
+		): Piece => ({
+			kind,
+			id: guidOf(node["guid"]),
+			name: called,
+			styles: styled(variables.styles(of, styles, mode)),
+			content: "",
+			inside: [],
+			hidden: node["visible"] === false,
+			is: LAYER,
+			pictures,
+			masks: [],
+			...more,
+		})
 
 		if (type === "TEXT" || NOTES.has(type)) {
 			const words = str(rec(node["textData"])?.["characters"], str(node["characters"]))
-			const inked = NOTES.has(type) ? [] : fillsOf(node["fillPaints"], width, height)
-			const text = (styles: Styles) =>
-				element(
-					"text",
-					name === words ? "" : name,
-					[
-						...styles,
-						...typeOf(node),
-						...writeFills(inked.length > 0 ? inked : [solid("#000000")], true),
-					],
-					words
-						.split(/\r\n|[\n\r\u2028\u2029]/u)
-						.map(escaped)
-						.join("<br>"),
-				)
+			const inked = NOTES.has(type) ? [] : fillsOf(tint, node["fillPaints"], width, height)
+			const written: Styles = [
+				...typeOf(node),
+				...writeFills(inked.length > 0 ? inked : [solid("#000000")], true),
+			]
+			const content = words.split(/\r\n|[\n\r\u2028\u2029]/u).join("\n")
 			if (!NOTES.has(type)) {
-				if (words.trim() === "") {
-					count -= 1
-					return undefined
-				}
-				pictures += visible(node["fillPaints"]).filter(isPicture).length
-				return {
-					framed: false,
-					html: text([...placed, ...sized(node), ...looksOf(node, "text")]),
-				}
+				return words.trim() === ""
+					? undefined
+					: piece(
+							"text",
+							name === words ? "" : name,
+							[...placed, ...sized(node), ...looksOf(tint, node, "text"), ...written],
+							{ content },
+						)
 			}
-			count += words.trim() === "" ? 0 : 1
-			return framed(
+			return piece(
+				"frame",
 				name === "" ? "Note" : name,
 				[
 					...placed,
@@ -853,45 +912,50 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 					["align-items", "center"],
 					["justify-content", "center"],
 					...SIDES.map((side) => [`padding-${side}`, "16px"] as const),
-					...writeFills(fillsOf(node["fillPaints"], width, height), false),
+					...writeFills(fillsOf(tint, node["fillPaints"], width, height), false),
 					...cornersOf(node),
-					...looksOf(node, "box"),
+					...looksOf(tint, node, "box"),
 				],
-				words.trim() === "" ? "" : text([]),
+				{
+					pictures: 0,
+					inside:
+						words.trim() === ""
+							? []
+							: [
+									{
+										...piece("text", name === words ? "" : name, written, { content }),
+										id: `${guidOf(node["guid"])}-words`,
+										hidden: false,
+										pictures: 0,
+									},
+								],
+				},
 			)
 		}
 
 		if (BOXES.has(type) || (type === "ELLIPSE" && whole(node))) {
 			const paints = visible(node["fillPaints"])
-			const shown = paints.filter(isPicture).length
-			pictures += shown
-			const { styles: stroke } = strokeOf(node)
+			const { styles: stroke } = strokeOf(tint, node)
 			const box: Styles = [
 				...placed,
 				...sized(node),
 				["box-sizing", "border-box"],
 				...cornersOf(node),
 				...stroke,
-				...looksOf(node, "box"),
+				...looksOf(tint, node, "box"),
 			]
 			// nothing but a picture: a picture with no file yet, for its person to choose one
-			return shown === 1 && paints.length === 1
-				? {
-						framed: false,
-						html: `<img alt="${escaped(name)}" style="${styleText([...box, ["object-fit", "cover"]])}">`,
-					}
-				: framed(
-						name === "" ? (type === "ELLIPSE" ? "Ellipse" : "Rectangle") : name,
-						[...box, ...writeFills(fillsOf(node["fillPaints"], width, height), false)],
-						"",
-					)
+			return pictures === 1 && paints.length === 1
+				? piece("image", name, [...box, ["object-fit", "cover"]])
+				: piece("frame", name === "" ? (type === "ELLIPSE" ? "Ellipse" : "Rectangle") : name, [
+						...box,
+						...writeFills(fillsOf(tint, node["fillPaints"], width, height), false),
+					])
 		}
 
 		if (DRAWINGS.has(type)) {
-			pictures += visible(node["fillPaints"]).filter(isPicture).length
-			const drawing = drawingOf(node, blobs, width, height)
+			const drawing = drawingOf(tint, node, blobs, width, height)
 			if (drawing === undefined) {
-				count -= 1
 				return undefined
 			}
 			const { svg, over } = drawing
@@ -899,7 +963,7 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 				put._tag === "Flow" && over > 0
 					? SIDES.map((side) => [`margin-${side}`, px(-over)] as const)
 					: []
-			const html = element(
+			return piece(
 				"vector",
 				name === "" ? "Vector" : name,
 				[
@@ -913,11 +977,10 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 						put,
 					),
 					...margins,
-					...looksOf(node, "drawing"),
+					...looksOf(tint, node, "drawing"),
 				],
-				svg,
+				{ content: svg },
 			)
-			return { framed: false, html }
 		}
 
 		// a frame, a group, or anything else that holds layers
@@ -929,7 +992,6 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 		const shows = guidOf(symbol?.["guid"])
 		const own = inside(node)
 		if (!FRAMES.has(type) && own.length === 0) {
-			count -= 1
 			return undefined
 		}
 		const borrowed =
@@ -939,31 +1001,50 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 						...Object.fromEntries(Object.entries(symbol).filter(([key]) => !OWN.has(key))),
 						...node,
 					}
-		const takes = strokeOf(borrowed)
+		const takes = strokeOf(tint, borrowed)
 		const holds = holdsOf(borrowed)
 		const within: Around =
 			holds._tag === "Flex"
-				? { _tag: "Flow", row: holds.row, takes: takes.takes }
-				: { _tag: "At", takes: takes.takes }
-		pictures += visible(borrowed["fillPaints"]).filter(isPicture).length
+				? { _tag: "Flow", row: holds.row, takes: takes.takes, mode }
+				: { _tag: "At", takes: takes.takes, mode }
 		const overlap = Math.min(0, num(borrowed["stackSpacing"]))
-		const layers =
-			own.length > 0 || symbol === undefined || seen.has(shows)
-				? drawAll(own, within, changes, seen, overlap)
-				: drawAll(
-						inside(symbol),
-						within,
-						[
-							{ by: changesOf(borrowed), way: [] },
-							...changes.map((one) => ({ ...one, way: [...one.way, keyOf(given)] })),
-						],
-						new Set([...seen, shows]),
-						overlap,
-					)
+		const itself = own.length > 0 || symbol === undefined || seen.has(shows)
+		const holding = itself ? own : inside(symbol)
+		const told = itself
+			? changes
+			: [
+					{ by: changesOf(borrowed), way: [] },
+					...changes.map((one) => ({ ...one, way: [...one.way, keyOf(given)] })),
+				]
+		const isMask = (one: Rec) => {
+			const now = changed(one, told)
+			return now["mask"] === true && now["visible"] !== false
+		}
+		const layers = drawAll(
+			holding.filter((one) => !isMask(one)),
+			within,
+			told,
+			itself ? seen : new Set([...seen, shows]),
+			overlap,
+		)
 		const group = type === "FRAME" && node["resizeToFit"] === true
 		const clips = FRAMES.has(type) && !group && borrowed["frameMaskDisabled"] !== true
-		const fills = fillsOf(borrowed["fillPaints"], width, height)
-		return framed(
+		const fills = fillsOf(tint, borrowed["fillPaints"], width, height)
+		// clipping the frame is masking what it holds only while it draws nothing of its own
+		const masks = holding.filter(isMask).map((one) => changed(one, told))
+		const [mask] = masks
+		const clip =
+			mask !== undefined &&
+			masks.length === 1 &&
+			holding[0] !== undefined &&
+			isMask(holding[0]) &&
+			fills.length === 0 &&
+			takes.styles.length === 0 &&
+			visible(borrowed["effects"]).length === 0
+				? clipOf(mask, blobs, { width, height })
+				: undefined
+		return piece(
+			"frame",
 			name === "" ? "Frame" : name,
 			[
 				// what it holds by left and top is placed from its corner
@@ -974,13 +1055,26 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 				...layoutOf(borrowed, takes.takes),
 				["overflow-x", clips ? "hidden" : ""],
 				["overflow-y", clips ? "hidden" : ""],
+				["clip-path", clip ?? ""],
 				...writeFills(fills, false),
 				...cornersOf(borrowed),
 				...takes.styles,
 				// with nothing painted, its shadow is that of what is in it
-				...looksOf(borrowed, fills.length === 0 ? "drawing" : "box"),
+				...looksOf(tint, borrowed, fills.length === 0 ? "drawing" : "box"),
+				["mode", mode === around.mode ? "" : mode],
 			],
-			layers.map((each) => each.html).join(""),
+			{
+				inside: layers,
+				pictures: visible(borrowed["fillPaints"]).filter(isPicture).length,
+				masks: clip === undefined ? masks.map((one) => str(one["name"]).trim() || "Mask") : [],
+				is:
+					type === "SYMBOL"
+						? { _tag: "Component" }
+						: symbol === undefined
+							? LAYER
+							: { _tag: "Instance", of: shows },
+			},
+			borrowed,
 		)
 	}
 
@@ -991,8 +1085,8 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 		changes: ReadonlyArray<Changed>,
 		seen: ReadonlySet<string>,
 		overlap: number,
-	): ReadonlyArray<Made> => {
-		const made: Array<Made> = []
+	): ReadonlyArray<Piece> => {
+		const made: Array<Piece> = []
 		let flowing = false
 		for (const each of those) {
 			const flows = around._tag === "Flow" && str(each["stackPositioning"]) !== "ABSOLUTE"
@@ -1013,7 +1107,12 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 	const tops = nodes
 		.filter((node) => {
 			const home = byGuid.get(homeOf(node))
-			return !isPage(node) && isPage(home) && home?.["internalOnly"] !== true
+			return (
+				!isPage(node) &&
+				!NOT_LAYERS.has(str(node["type"])) &&
+				isPage(home) &&
+				home?.["internalOnly"] !== true
+			)
 		})
 		.toSorted(byPosition)
 		.map((node) => {
@@ -1032,10 +1131,11 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 				Math.max(...tops.map((top) => top.top + top.height))) /
 			2,
 	}
-	const html = tops.flatMap(({ node, left, top }): ReadonlyArray<string> => {
-		if (spot._tag === "Into") {
-			const made = draw(node, { _tag: "Page" }, [], new Set())
-			return made === undefined ? [] : [made.html]
+	const page: Around = { _tag: "Page", mode: DEFAULT_MODE }
+	const pieces = tops.flatMap(({ node, left, top }): ReadonlyArray<Piece> => {
+		const made = node["mask"] === true ? undefined : draw(node, page, [], new Set())
+		if (made === undefined || spot._tag === "Into") {
+			return made === undefined ? [] : [made]
 		}
 		const at: Styles =
 			spot.middle === null
@@ -1044,24 +1144,52 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 						["left", `${Math.round(left - middle.x + spot.middle.x)}px`],
 						["top", `${Math.round(top - middle.y + spot.middle.y)}px`],
 					]
-		const made = draw(node, { _tag: "Page" }, [], new Set())
-		if (made === undefined) {
-			return []
+		if (made.kind === "frame") {
+			return [{ ...made, styles: new Map([...at, ...made.styles]) }]
 		}
 		// what is no frame comes in one of its own, as large as it
-		const name = str(node["name"]).trim()
 		return [
-			made.framed
-				? made.html.replace(' style="', ` style="${at.length === 0 ? "" : `${styleText(at)}; `}`)
-				: framed(
-						name === "" ? "Frame" : name,
-						[...at, ["display", "flex"], ["width", "fit-content"], ["height", "fit-content"]],
-						made.html,
-					).html,
+			{
+				...made,
+				kind: "frame",
+				id: `${made.id}-frame`,
+				name: str(node["name"]).trim() || "Frame",
+				styles: styled([
+					...at,
+					["display", "flex"],
+					["width", "fit-content"],
+					["height", "fit-content"],
+				]),
+				content: "",
+				inside: [{ ...made, hidden: false }],
+				pictures: 0,
+			},
 		]
 	})
-	if (html.length === 0) {
+	if (pieces.length === 0) {
 		throw new Error("Nothing in that paste can be drawn here.")
 	}
-	return { html: html.join("\n"), count, pictures, left }
+	const full = writePieces(pieces)
+	// too much with what is hidden, it may still come without
+	const pruned = full.count > CANVAS_OPS ? shownOnly(pieces) : pieces
+	const written = pruned === pieces || pruned.length === 0 ? full : writePieces(pruned)
+	const tokens = variables.namedIn(written.html)
+	return {
+		html: `${tokens.length === 0 ? "" : `<style>${themeCss(tokens)}</style>\n`}${written.html}`,
+		count: written.count,
+		came: {
+			components: written.components,
+			tokens: tokens.length,
+			pictures: written.pictures,
+			copies: written.copies,
+			masks: [
+				...tops.flatMap(({ node }) =>
+					node["mask"] === true ? [str(node["name"]).trim() || "Mask"] : [],
+				),
+				...written.masks,
+			],
+			hidden: written === full ? 0 : hiddenIn(pieces),
+			plain: variables.plain(),
+		},
+	}
 }

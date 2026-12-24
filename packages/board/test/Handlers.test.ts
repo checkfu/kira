@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Cause, Effect, Exit, Logger, Schema } from "effect"
+import { Cause, Effect, Exit, Logger } from "effect"
 import { RpcTest } from "effect/rpc"
 import { actorOf } from "../src/Bots.ts"
 import { Api } from "../src/Api.ts"

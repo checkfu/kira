@@ -12,6 +12,8 @@ import {
 	ImportsOf,
 	People,
 	peopleOf,
+	Projects,
+	liveProjectsOf,
 	isOpenImport,
 	StartExportImport,
 	StartImport,
@@ -41,6 +43,9 @@ import type { Paged } from "@kira/board/TrackerImport"
 /** A person there, as a member here or kept as a contact (""). */
 const CONTACT = ""
 
+/** No project picked for GitHub's issues. */
+const NO_PROJECT = ""
+
 /** No key typed. */
 const NO_KEY = Redacted.make("")
 
@@ -50,6 +55,7 @@ const ImportTrackerMessage = UiSchema.TaggedEnum({
 	ChoseSource: { source: Source },
 	TypedRepos: { repos: Schema.String },
 	PickedExport: { file: Schema.instanceOf(File) },
+	PickedProject: { project: Schema.String },
 	TypedKey: { key: Schema.Redacted(Schema.String) },
 	ClickedStart: {},
 	Started: { error: Schema.NullOr(Schema.String) },
@@ -91,6 +97,8 @@ const styles = stylex.create({
 
 /** One of each kind an import counts, as its count says it: "1 channel". */
 const ONE: Record<Paged | "rows", string> = {
+	labels: "label",
+	milestones: "milestone",
 	projects: "project",
 	issues: "issue",
 	comments: "comment",
@@ -162,6 +170,8 @@ export const ImportTracker = Html.component({
 		source: Source,
 		/** for GitHub: the repositories, owner/name, one or more */
 		repos: Schema.String,
+		/** for GitHub: the project the issues go into, "" for none */
+		project: Schema.String,
 		key: Schema.Redacted(Schema.String),
 		/** what was last asked about an import: on its way, or why it did not happen */
 		asked: Asked,
@@ -173,11 +183,13 @@ export const ImportTracker = Html.component({
 	queries: {
 		imports: { query: ImportsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		projects: { query: Projects, args: () => ({}) },
 	},
 }).make({
 	init: () => ({
 		source: "tracker" as const,
 		repos: "",
+		project: NO_PROJECT,
 		key: NO_KEY,
 		asked: IDLE,
 		review: null,
@@ -201,6 +213,7 @@ export const ImportTracker = Html.component({
 								source: $.model.source === "chat" ? "chat" : "workspace",
 							}).pipe(Command.map(({ error }) => ImportTrackerMessage.Started({ error }))),
 						),
+			PickedProject: ({ project }) => $.evolve({ project, asked: withoutFailure }),
 			TypedKey: ({ key }) => $.evolve({ key, asked: withoutFailure }),
 			ClickedStart: () => {
 				const github = $.model.source === "github"
@@ -215,6 +228,7 @@ export const ImportTracker = Html.component({
 									key: Redacted.make(
 										githubKey(reposIn($.model.repos), Redacted.value($.model.key)),
 									),
+									...($.model.project === NO_PROJECT ? {} : { project: $.model.project }),
 								}
 							: { key: $.model.key },
 					).pipe(Command.map(({ error }) => ImportTrackerMessage.Started({ error }))),
@@ -223,7 +237,7 @@ export const ImportTracker = Html.component({
 			// the key leaves the page as soon as the workspace answers, whatever it says
 			Started: ({ error }) =>
 				error === null
-					? $.evolve({ asked: IDLE, key: NO_KEY, repos: "", review: null })
+					? $.evolve({ asked: IDLE, key: NO_KEY, repos: "", project: NO_PROJECT, review: null })
 					: $.evolve({ asked: ended(error), key: NO_KEY }),
 			PickedPerson: ({ job, id, email }) => {
 				if (open?.id !== job) {
@@ -333,7 +347,7 @@ export const ImportTracker = Html.component({
 							.attrs(sx(styles.hint))
 							.children(
 								github
-									? "Name the repositories, owner/name. A public one needs nothing more. For a private one, paste a token that can read its issues: kira keeps it only while the import runs, then forgets it. Pull requests, labels and milestones stay behind."
+									? "Name the repositories, owner/name. A public one needs nothing more. For a private one, paste a token that can read its issues: kira keeps it only while the import runs, then forgets it. Issues come in with their comments and labels; pull requests stay behind."
 									: "Paste an API key from the tracker you're leaving. kira keeps it only while the import runs, then forgets it.",
 							),
 					!exported &&
@@ -367,9 +381,40 @@ export const ImportTracker = Html.component({
 									.on("input", ({ value }) =>
 										ImportTrackerMessage.TypedKey({ key: Redacted.make(value) }),
 									),
+								github &&
+									Select(h)
+										.attrs({ "aria-label": "Project", disabled: busy ? "" : undefined })
+										.on("change", ({ value }) =>
+											ImportTrackerMessage.PickedProject({ project: value }),
+										)
+										.children(
+											h.option
+												.attrs({
+													value: NO_PROJECT,
+													selected: model.project === NO_PROJECT ? "" : undefined,
+												})
+												.children("No project"),
+											...liveProjectsOf(h.queries.projects).map((project) =>
+												h.option
+													.key(project.id)
+													.attrs({
+														value: project.id,
+														selected: model.project === project.id ? "" : undefined,
+													})
+													.children(project.title),
+											),
+										),
 								Button(h, { size: "sm", emphasis: "outline", type: "submit" })
 									.attrs({ disabled: busy || !startable(model) ? "" : undefined })
 									.children(busy ? "Starting…" : "Start"),
+							),
+					github &&
+						h.p
+							.attrs(sx(styles.hint))
+							.children(
+								model.project === NO_PROJECT
+									? "Milestones belong to a project: with none picked, they are left out."
+									: "The issues go into this project, and the repositories' milestones with them.",
 							),
 				]
 			}

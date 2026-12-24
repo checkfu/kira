@@ -67,9 +67,9 @@ describe("a drawing that brings its own components", () => {
 		const used = named("Used")?.id ?? ""
 		const drawn = drawnOf(canvas(), used)
 		assert.include(
-			[...drawn.layers.values()]
-				.filter((each) => each.id.startsWith(`${used}~`))
-				.map((each) => each.content),
+			[...drawn.layers.values()].flatMap((each) =>
+				each.id.startsWith(`${used}~`) ? [each.content] : [],
+			),
 			"y",
 		)
 	})
@@ -81,9 +81,9 @@ describe("a drawing that brings its own components", () => {
 				<div data-instance-of="Card" data-name="Used" data-overrides='{"${path}": {"content": "y"}}'></div>`)
 			const used = named("Used")?.id ?? ""
 			assert.include(
-				[...drawnOf(canvas(), used).layers.values()]
-					.filter((each) => each.id.startsWith(`${used}~`))
-					.map((each) => each.content),
+				[...drawnOf(canvas(), used).layers.values()].flatMap((each) =>
+					each.id.startsWith(`${used}~`) ? [each.content] : [],
+				),
 				"y",
 			)
 		}

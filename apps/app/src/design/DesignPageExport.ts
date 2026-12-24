@@ -1,6 +1,6 @@
 import { withKept, leftBehind } from "./Pictures.ts"
 import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
-import { ReadAs, cameWithout } from "./ReadLayers.ts"
+import { ReadAs, whatCame } from "./ReadLayers.ts"
 import { savedExports, WIDEST } from "@kira/board/ExportSettings"
 import { ExportSize, asRead, baseName } from "./ExportSettings.ts"
 import { readFile, alsoOf, linkTarget } from "./DesignPageRead.ts"
@@ -42,7 +42,7 @@ export const exportUpdates = {
 			Unread: ({ reason }) => said(reason),
 			Layers: (layers) => {
 				const drawn = paste(home, layers.html)
-				const title = cameWithout(layers)
+				const title = whatCame(layers.came)
 				return title === undefined
 					? drawn
 					: drawn.send(ToastProvider, showToast({ id: "layers:left", title }))

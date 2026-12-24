@@ -30,7 +30,11 @@ export const stepsTo = (inside: Drawn, step: string): ReadonlyArray<Drawn> | und
 		}
 	}
 	visit(inside, [])
-	return all.find((way) => way.at(-1)?.was === step) ?? all.find((way) => way.at(-1)?.name === step)
+	// the nearest: one component shown twice in another has the same ids in both
+	const near = all.toSorted((one, other) => one.length - other.length)
+	return (
+		near.find((way) => way.at(-1)?.was === step) ?? near.find((way) => way.at(-1)?.name === step)
+	)
 }
 
 /** The edits that change what an instance's component draws, each part by its path. */
