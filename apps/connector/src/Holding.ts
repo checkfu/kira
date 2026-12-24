@@ -7,25 +7,31 @@ import type { KiraError } from "./Bridge.ts"
 import type { LineEnded } from "./Line.ts"
 
 // Holding the line to kira: the line is got anew for every try. A line that dropped is dialed
-// again, a little later each time. Only a sign-in that is over ends it all.
+// again, a little later each time. Only a sign-in that is over, or a connector too old, ends it all.
 
 /** This machine's sign-in is over: dialing again cannot help. */
 export class SignedOut extends Data.TaggedError("SignedOut")<{ readonly message: string }> {}
 
+/** This connector is older than kira takes: only updating it helps. */
+class TooOld extends Data.TaggedError("TooOld")<{ readonly message: string }> {}
+
 /**
- * What a first call kira refused means for this try: a sign-in that is over (401) ends them all; one
+ * What a first call kira refused means for this try: a sign-in that is over (401), or a
+ * connector too old for this kira (426), ends them all; one
  * kira refused for a reason that may pass (403: a workspace nobody has started yet, say) says why and
  * is made again; an answer not heard, or any other, leaves the try to go on.
  */
 export const refusedFirst = (
 	failure: KiraError,
 	signedOut: string,
-): SignedOut | KiraError | undefined =>
+): SignedOut | TooOld | KiraError | undefined =>
 	failure.status === 401
 		? new SignedOut({ message: signedOut })
-		: failure.status === 403
-			? failure
-			: undefined
+		: failure.status === 426
+			? new TooOld({ message: failure.message })
+			: failure.status === 403
+				? failure
+				: undefined
 
 /** The line went too soon to be counted as one that held: the next try waits longer. */
 export class Dropped extends Data.TaggedError("Dropped")<{ readonly message: string }> {}
@@ -46,7 +52,7 @@ interface Passing {
 }
 
 /** Whether another try may go better. */
-const passes = (error: Passing): boolean => error._tag !== "SignedOut"
+const passes = (error: Passing): boolean => error._tag !== "SignedOut" && error._tag !== "TooOld"
 
 export const holding = <E extends Passing, R>({
 	start,
@@ -56,13 +62,13 @@ export const holding = <E extends Passing, R>({
 	/** Dials, and answers once the line is up; `ended` settles when it goes or is of no more use. */
 	readonly start: () => Effect.Effect<
 		{ readonly ended: Effect.Effect<LineEnded, E> },
-		E | SignedOut,
+		E | SignedOut | TooOld,
 		R
 	>
 	/** when to try again after a try that failed, or a line that soon went; one that ends, ends it all */
 	readonly again: Schedule.Schedule<unknown>
 	readonly say: (line: string) => Effect.Effect<void>
-}): Effect.Effect<never, E | Dropped | SignedOut, Exclude<R, Scope.Scope>> => {
+}): Effect.Effect<never, E | Dropped | SignedOut | TooOld, Exclude<R, Scope.Scope>> => {
 	const once = Effect.gen(function* () {
 		const { ended } = yield* start()
 		const [up, { code, reason }] = yield* Effect.timed(ended)

@@ -1,4 +1,5 @@
 import { person } from "@kira/board/Values"
+import { CONNECTOR_VERSION } from "@kira/wire/ConnectorInstall"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -99,6 +100,24 @@ describe("The Machines screen", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: /^Copy: (3|To start)/u })).toBeAbsent()
 			yield* page.expect(Locator.text("bun run dev prints", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, local]), Effect.runPromise)
+	})
+
+	it("says which machine's connector is behind this kira, and how to update it", async () => {
+		const { board, layer } = world()
+		board.people.invite(ADA, person(BEA, 1))
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		const ada = person(ADA, 5)
+		board.machines.connect({ id: STUDIO, name: "Studio" }, ada)
+		board.machines.connect({ id: BOX, name: "Box" }, ada)
+		board.machines.saidConnector(STUDIO, "0.1.0")
+		board.machines.saidConnector(BOX, CONNECTOR_VERSION)
+		const behind = Locator.text("Its connector is older than this kira.", { exact: false })
+		const card = (name: string) => HtmlLocator.role("region", { name })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(behind.pipe(Locator.inside(card("Studio")))).toExist()
+			yield* page.expect(behind.pipe(Locator.inside(card("Box")))).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
 	it("connects a machine in three commands: get the clone, prepare, then connect", async () => {

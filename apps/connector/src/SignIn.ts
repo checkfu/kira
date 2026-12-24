@@ -53,24 +53,36 @@ export type Kept = typeof Kept.Type
 
 const KeptFile = Schema.fromJsonString(Kept)
 
-/** Where the sign-in is kept: `~/.config/kira/machine.json`, or under `KIRA_CONFIG_DIR`. */
-export const keptPath = () =>
-	join(process.env["KIRA_CONFIG_DIR"] ?? join(homedir(), ".config", "kira"), "machine.json")
+/** What a sign-in is for: the door gives a token for one of these, and it opens nothing of the other. */
+interface For {
+	readonly file: string
+	readonly resource: string
+	readonly scope: string
+}
+/** To hold this machine's line, and nothing of the board. */
+const MACHINE: For = { file: "machine.json", resource: "/machine", scope: "machine offline_access" }
+/** To call kira's tools as an agent of its person's, as any AI app they connect does. */
+export const AGENT: For = { file: "mcp.json", resource: "/mcp", scope: "kira offline_access" }
 
-export const readKept = Effect.gen(function* () {
-	const files = yield* FileSystem.FileSystem
-	const stored = yield* Effect.option(files.readFileString(keptPath()))
-	return Option.flatMap(stored, Schema.decodeOption(KeptFile))
-})
+/** Where a sign-in is kept: under `~/.config/kira`, or `KIRA_CONFIG_DIR`. */
+export const keptPath = ({ file }: For = MACHINE) =>
+	join(process.env["KIRA_CONFIG_DIR"] ?? join(homedir(), ".config", "kira"), file)
 
-const writeKept = (kept: Kept) =>
+export const readKept = (what: For = MACHINE) =>
 	Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
-		const path = keptPath()
+		const stored = yield* Effect.option(files.readFileString(keptPath(what)))
+		return Option.flatMap(stored, Schema.decodeOption(KeptFile))
+	})
+
+const writeKept = (kept: Kept, what: For) =>
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const path = keptPath(what)
 		yield* files.makeDirectory(dirname(path), { recursive: true, mode: 0o700 })
 		yield* files.writeFileString(path, `${JSON.stringify(kept, null, "\t")}\n`, { mode: 0o600 })
 		yield* files.chmod(path, 0o600)
-	}).pipe(Effect.mapError(() => failed(`Could not write ${keptPath()}`)))
+	}).pipe(Effect.mapError(() => failed(`Could not write ${keptPath(what)}`)))
 
 const Metadata = Schema.Struct({
 	authorization_endpoint: Schema.String,
@@ -209,8 +221,10 @@ export const signIn = Effect.fn("SignIn.signIn")(function* (
 		readonly say: (line: string) => Effect.Effect<void>
 		/** What this machine is called in kira. */
 		readonly name?: string
+		readonly what?: For
 	},
 ) {
+	const what = options.what ?? MACHINE
 	const door = doorOf(address)
 	if (door === undefined) {
 		return yield* failed(
@@ -247,13 +261,13 @@ export const signIn = Effect.fn("SignIn.signIn")(function* (
 	)
 	const verifier = base64url(randomBytes(32))
 	const state = base64url(randomBytes(16))
-	const resource = `${door}/machine`
+	const resource = `${door}${what.resource}`
 	const to = new URL(metadata.authorization_endpoint)
 	to.search = new URLSearchParams({
 		response_type: "code",
 		client_id: registered.client_id,
 		redirect_uri: redirect,
-		scope: "machine offline_access",
+		scope: what.scope,
 		state,
 		code_challenge: base64url(createHash("sha256").update(verifier).digest()),
 		code_challenge_method: "S256",
@@ -283,16 +297,21 @@ export const signIn = Effect.fn("SignIn.signIn")(function* (
 		}),
 	)
 	const kept = keptFrom(door, registered.client_id, tokens, yield* options.now)
-	yield* writeKept(kept)
+	yield* writeKept(kept, what)
 	return kept
 }, Effect.scoped)
 
 /** A token that works now: the kept one, or a new one traded for its refresh token. */
-export const fresh = (kept: Kept, now: Effect.Effect<number>) =>
+export const fresh = (kept: Kept, now: Effect.Effect<number>, what: For = MACHINE) =>
 	Effect.gen(function* () {
 		const at = yield* now
 		if (kept.expires - at > 60_000) {
 			return kept
+		}
+		// another run of this program, one for each agent, may have renewed it: what renews it works once
+		const stored = Option.getOrUndefined(yield* readKept(what))
+		if (stored?.client === kept.client && stored.expires - at > 60_000) {
+			return stored
 		}
 		if (kept.refresh === null) {
 			return yield* new SignInError({
@@ -316,11 +335,11 @@ export const fresh = (kept: Kept, now: Effect.Effect<number>) =>
 				grant_type: "refresh_token",
 				refresh_token: kept.refresh,
 				client_id: kept.client,
-				resource: `${kept.door}/machine`,
+				resource: `${kept.door}${what.resource}`,
 			}),
 		)
 		const renewed = keptFrom(kept.door, kept.client, { refresh_token: kept.refresh, ...tokens }, at)
-		yield* writeKept(renewed)
+		yield* writeKept(renewed, what)
 		return renewed
 	})
 
@@ -341,6 +360,7 @@ export interface SignedIn {
 export const signedInAs = (
 	kept: Kept,
 	now: Effect.Effect<number>,
+	what: For = MACHINE,
 ): Effect.Effect<SignedIn, never, FileSystem.FileSystem> =>
 	Effect.gen(function* () {
 		// what a renewal writes with is taken here, so what `current` asks for is only the client
@@ -349,7 +369,7 @@ export const signedInAs = (
 		return {
 			door: kept.door,
 			current: SynchronizedRef.updateAndGetEffect(ref, (held) =>
-				Effect.provideContext(fresh(held, now), files),
+				Effect.provideContext(fresh(held, now, what), files),
 			).pipe(
 				Effect.timeoutOrElse({
 					duration: RENEWAL_WAIT,

@@ -20,6 +20,7 @@ import {
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import type { Failure } from "./kira/Client.ts"
 import { codeSessionHref } from "./routes.ts"
+import { CONNECTOR_VERSION, isBefore, UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { ConnectMachine } from "./CodeConnect.ts"
 import { MachineSetup } from "./MachineSetup.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
@@ -358,6 +359,11 @@ export const CodeMachinesPage = Html.component({
 														.children("Disconnect"),
 										),
 								),
+								machine.connector !== null &&
+									isBefore(machine.connector, CONNECTOR_VERSION) &&
+									h.p
+										.attrs(sx(styles.note))
+										.children(`Its connector is older than this kira. ${UPDATE_CONNECTOR}`),
 								// its owner's alone, and read from the machine: only while it is there to answer
 								machine.owner === me?.email &&
 									up &&

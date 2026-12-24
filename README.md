@@ -90,6 +90,7 @@ bun install
 bun connector connect <door URL>
 bun connector run                          # reconnect
 bun connector folder "<project>" <folder>  # map a project
+bun connector mcp <door URL>               # give kira's tools to an agent that only starts local programs
 ```
 
 Repository sessions use isolated Git worktrees (`kira/<session id>`). Changes stay local by default. As the session owner, you can publish in two ways.

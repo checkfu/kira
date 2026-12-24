@@ -11,6 +11,7 @@ import type { HttpClient } from "effect/http/HttpClient"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import type { WebSocketConstructor } from "effect/socket/Socket"
+import * as Stdio from "effect/Stdio"
 import * as Terminal from "effect/Terminal"
 import { paths } from "./Paths.ts"
 import { isAgreed, isArchiveAgreed, keepAgreed } from "./Agreed.ts"
@@ -25,10 +26,11 @@ import { foldersPath, keepFolder } from "./Folders.ts"
 import { holding, REDIAL, refusedFirst, SignedOut } from "./Holding.ts"
 import { makeLanding, runningHere } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
+import { passing } from "./Mcp.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
 import { makePlaces } from "./Places.ts"
-import { doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
+import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
 
 const { resolve } = paths
@@ -41,6 +43,7 @@ const { resolve } = paths
  *   bun connector run [--dir <folder>]
  *   bun connector folder "<project name>" <folder>
  *   bun connector setup
+ *   bun connector mcp <kira's door address>
  *
  * Each takes `--help`; what may be typed is declared in Cli.ts.
  *
@@ -51,6 +54,8 @@ const { resolve } = paths
  * `setup` shows what a project would run and copy here before a session's agent
  * starts, what it runs when you press Run, and what it would run when one is archived, and asks
  * whether it may. Nothing of it runs until it was allowed this way.
+ * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
+ * door and back (Mcp.ts), on a sign-in of its own.
  * Where that folder is a git repository, each session works in a worktree and
  * on a branch of its own (see Places.ts); otherwise in the folder itself.
  *
@@ -77,6 +82,12 @@ const withRecovery = (address: string) =>
 
 const now = Clock.currentTimeMillis
 
+/** How this program is started from any folder: by Bun from a clone, or as a program of its own. */
+const itself = () => {
+	const [, script = ""] = process.argv
+	return script.startsWith("/$bunfs/") ? process.execPath : `${process.execPath} ${script}`
+}
+
 /** Asks whoever sits at this terminal. One that closes instead has answered nothing. */
 const asking = (terminal: Terminal.Terminal) => (line: string) =>
 	Effect.andThen(terminal.display(line), terminal.readLine).pipe(Effect.orElseSucceed(() => ""))
@@ -89,7 +100,7 @@ const saying = Effect.mapError(
 
 /** The sign-in kept from before. */
 const signedIn = Effect.flatMap(
-	readKept,
+	readKept(),
 	Option.match({
 		onNone: () => notDone(`This machine is not connected yet. ${CONNECT_HELP}`),
 		onSome: Effect.succeed,
@@ -212,6 +223,29 @@ const cli = runCli<CliError.UserError, Needs>({
 			ask: asking(yield* Terminal.Terminal),
 		})
 	}).pipe(saying),
+	mcp: (address, name) =>
+		Effect.gen(function* () {
+			const stdio = yield* Stdio.Stdio
+			// a person at a terminal signs in; an agent that started this is answered
+			if (yield* stdio.stdinIsTerminal) {
+				const kept = yield* signIn(address, {
+					now,
+					what: AGENT,
+					say: (line) => Console.log(line),
+					...(name === null ? {} : { name }),
+				})
+				return yield* Console.log(
+					`Signed in. Kept in ${keptPath(AGENT)}.\n\nHave your agent start this:\n\n  ${itself()} mcp ${kept.door}`,
+				)
+			}
+			const door = doorOf(address)
+			const kept = Option.getOrUndefined(yield* readKept(AGENT))
+			const again = `In a terminal, run: ${itself()} mcp ${door ?? "<door address>"}`
+			if (kept === undefined || kept.door !== door) {
+				return yield* notDone(`Nobody signed in to kira for this agent. ${again}`)
+			}
+			return yield* passing(yield* signedInAs(kept, now, AGENT), again)
+		}).pipe(saying),
 })
 
 BunRuntime.runMain(

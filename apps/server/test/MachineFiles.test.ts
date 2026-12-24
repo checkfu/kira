@@ -29,7 +29,7 @@ const OTHER = `machine_${"b".repeat(32)}`
 const NEW = `code_${"b".repeat(32)}`
 const BYTES = Uint8Array.from([0, 255, 137, 80, 10, 13, 0])
 
-const setUp = () => {
+const setUp = (oldest?: string) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BEN, person(ADA, 1))
@@ -70,6 +70,7 @@ const setUp = () => {
 			clear: (session, id) => previewed.push(`clear ${session} ${id}`),
 			forget: (session) => previewed.push(`forget ${session}`),
 		},
+		oldest,
 	)
 	const give = (
 		name: string,
@@ -143,6 +144,37 @@ const setUp = () => {
 		)
 	return { board, kept, line, give, asMachine, start, previewed }
 }
+
+describe("the connector a machine runs", () => {
+	it.effect("is kept as it says, and one from before it could say is the oldest there is", () =>
+		Effect.gen(function* () {
+			const { board, asMachine } = setUp()
+			const version = () => board.machines.get(MINI, person(ADA, 9)).connector
+			assert.isNull(version())
+			yield* (yield* asMachine(MINI, ACP_SESSIONS)).sessions()
+			assert.strictEqual(version(), "0.0.0")
+			yield* (yield* asMachine(MINI, `${ACP_SESSIONS},connector=1.10.0`)).sessions()
+			assert.strictEqual(version(), "1.10.0")
+			assert.isTrue(board.machines.saidAcpOf(MINI))
+		}),
+	)
+
+	it.effect("is refused, and told how to update, when it is older than kira takes", () =>
+		Effect.gen(function* () {
+			const { board, asMachine } = setUp("1.10.0")
+			for (const said of [undefined, "connector=1.9.9", "connector=words"]) {
+				const refused = yield* Effect.flip((yield* asMachine(MINI, said)).sessions())
+				assert.strictEqual(refused._tag, "MachineTooOld")
+				assert.include(refused.message + JSON.stringify(refused), "git pull")
+			}
+			yield* (yield* asMachine(MINI, "connector=1.10.0")).sessions()
+			yield* (yield* asMachine(MINI, "connector=2.0.0")).sessions()
+			// refused, it is still said on the Machines page
+			yield* Effect.flip((yield* asMachine(OTHER, "connector=1.0.0")).sessions())
+			assert.strictEqual(board.machines.get(OTHER, person(ADA, 9)).connector, "1.0.0")
+		}),
+	)
+})
 
 describe("a file for a session on a person's machine", () => {
 	it.effect(

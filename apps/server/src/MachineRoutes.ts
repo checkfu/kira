@@ -1,3 +1,9 @@
+import {
+	CONNECTOR_OLDEST,
+	isBefore,
+	UPDATE_CONNECTOR,
+	versionIn,
+} from "@kira/wire/ConnectorInstall"
 import type { Board } from "@kira/board/Board"
 import { CarryWanted } from "@kira/board/CarryWords"
 import { NewRun } from "@kira/board/CodeScriptRuns"
@@ -42,6 +48,7 @@ import {
 	MACHINE_BODY_MOST,
 	MachineBadInput,
 	MachineConflict,
+	MachineTooOld,
 	MachineNotAllowed,
 	MachineNotFound,
 	MachineSignedOut,
@@ -209,6 +216,7 @@ const REFUSED = {
 	403: MachineNotAllowed,
 	404: MachineNotFound,
 	409: MachineConflict,
+	426: MachineTooOld,
 } as const
 const isDeclared = (status: number): status is keyof typeof REFUSED => status in REFUSED
 
@@ -645,6 +653,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	readPull?: typeof pullFromHost,
 	/** a reply being written on a machine, for the live page: transient, never stored; unsaid, none is kept */
 	previews: Previews = { set: () => {}, clear: () => {}, forget: () => {} },
+	/** a connector before this version is refused, and told how to update */
+	oldest: string = CONNECTOR_OLDEST,
 ) => {
 	const merging = makePullMerging(board, readPull)
 	const waiting = makeMachineWaiting(board, hand, behind)
@@ -728,12 +738,22 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const { id } = yield* asked(() => admitted(machine, owner, nameIn(request.headers), at))
 			// what it can do, said on every call: a kira starts an agent session only where it is said
 			const can = Option.getOrUndefined(Headers.get(request.headers, MACHINE_CAN_HEADER))
+			const said = (can ?? "").split(",")
+			const connector = versionIn(said)
 			if (can !== undefined) {
-				const acp = can.split(",").includes(ACP_SESSIONS)
+				const acp = said.includes(ACP_SESSIONS)
 				yield* asked(() => {
 					if (board.machines.saidAcpOf(id) !== acp) {
 						board.machines.saidAcp(id, acp)
 					}
+				})
+			}
+			yield* asked(() => {
+				board.machines.saidConnector(id, connector)
+			})
+			if (isBefore(connector, oldest)) {
+				return yield* new MachineTooOld({
+					error: `This connector is too old for this kira. ${UPDATE_CONNECTOR}`,
 				})
 			}
 			return yield* Effect.provideService(answering, CallingMachine, { machine: id, owner, at })

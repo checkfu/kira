@@ -34,6 +34,8 @@ export const Machine = Schema.Struct({
 	connectedAt: Schema.Int,
 	/** When its line last came up or went down. Null until it first connects. */
 	lastSeenAt: Schema.NullOr(Schema.Int),
+	/** The version of the connector it last called with; null until it has called since kira kept it. */
+	connector: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Set once its person revoked it: it may not connect again. */
 	revokedAt: Schema.NullOr(Schema.Int),
 })
@@ -47,7 +49,7 @@ export const NewMachine = Schema.Struct({ id: MachineId, name: MachineName })
 export type NewMachine = typeof NewMachine.Type
 
 const SELECT =
-	"SELECT id, owner, name, connected_at AS connectedAt, last_seen_at AS lastSeenAt, revoked_at AS revokedAt, can_acp AS canAcp FROM machines"
+	"SELECT id, owner, name, connected_at AS connectedAt, last_seen_at AS lastSeenAt, revoked_at AS revokedAt, can_acp AS canAcp, connector FROM machines"
 
 /**
  * Machines: the computers people connected. Everyone in the workspace sees
@@ -202,6 +204,15 @@ export const makeMachines = (sql: Sql) => {
 		/** What it said it can do at its hello: that it runs agent sessions that are not terminals. */
 		saidAcp: (id: string, can: boolean): void =>
 			sql.run("UPDATE machines SET can_acp = ? WHERE id = ?", can ? 1 : 0, id),
+
+		/** Which connector it runs, said on every call: written only as it changes. */
+		saidConnector: (id: string, version: string): void =>
+			sql.run(
+				"UPDATE machines SET connector = ? WHERE id = ? AND connector IS NOT ?",
+				version,
+				id,
+				version,
+			),
 
 		/** Whether the machine has said it runs agent sessions that are not terminals. */
 		saidAcpOf: (id: string): boolean => (read(id)?.canAcp ?? 0) === 1,

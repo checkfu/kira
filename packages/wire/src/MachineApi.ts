@@ -193,6 +193,12 @@ export class MachineConflict extends Schema.TaggedError<
 	{ readonly brand: unique symbol }
 >()("MachineConflict", said, { httpApiStatus: 409 }) {}
 
+/** Its connector is older than this kira takes: the answer says how to update it. */
+export class MachineTooOld extends Schema.TaggedError<
+	MachineTooOld,
+	{ readonly brand: unique symbol }
+>()("MachineTooOld", said, { httpApiStatus: 426 }) {}
+
 /** Every way kira refuses a machine, each with the status it has always had. */
 export const MachineRefused = [
 	MachineSignedOut,
@@ -200,6 +206,7 @@ export const MachineRefused = [
 	MachineNotFound,
 	MachineBadInput,
 	MachineConflict,
+	MachineTooOld,
 ] as const
 export type MachineRefused = InstanceType<(typeof MachineRefused)[number]>
 
