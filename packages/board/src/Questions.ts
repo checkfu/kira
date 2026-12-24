@@ -31,6 +31,7 @@ const LAKE = {
 		assignee: "text",
 		project: "text",
 		milestone: "text",
+		cycle: "text",
 		estimate: "number",
 		created_at: "time",
 		updated_at: "time",
@@ -138,7 +139,7 @@ export const QuestionAsked = Schema.Struct({
 			)
 			.join(
 				"; ",
-			)}. A project, a milestone and an automation are their ids, a person their email. finished_at is the last move to done, for an issue that is done now. amount is in dollars, unknown where the model had no price, and billed is own_plan for work on a person's own plan, which has tokens and no amount`,
+			)}. A project, a milestone, a cycle and an automation are their ids, a person their email. finished_at is the last move to done, for an issue that is done now. amount is in dollars, unknown where the model had no price, and billed is own_plan for work on a person's own plan, which has tokens and no amount`,
 	}),
 	filters: Schema.optional(Question.fields.filters).annotate({
 		description:

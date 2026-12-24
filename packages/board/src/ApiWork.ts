@@ -49,6 +49,7 @@ import { AgentOptions, SessionShown, SessionWork } from "./MachineWords.ts"
 import { ContextUse } from "./CodeFeed.ts"
 import { MessageFound } from "./Messages.ts"
 import { PrefixShown } from "./Prefixes.ts"
+import { Cycle, CycleField, CycleListed, CycleMove, NewCycle } from "./Cycles.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { PullRequest, PullToStart, SessionPull } from "./PullRequests.ts"
@@ -610,6 +611,43 @@ export class Milestones extends Rpc.make("Milestones", {
 	error: Refused,
 }) {}
 
+/** The workspace's cycles, the earliest first, each with how far along it is. */
+export class Cycles extends Rpc.make("Cycles", {
+	success: Schema.Array(CycleListed),
+	error: Refused,
+}) {}
+
+/**
+ * The issues put in a cycle after its first day, the newest first, read from the history. `offset`
+ * is the reader's minutes from UTC: the day ends when theirs does.
+ */
+export class CycleAdded extends Rpc.make("CycleAdded", {
+	payload: { id: Id, offset: Schema.Int },
+	success: Schema.Array(Schema.Struct({ issue: Id, at: Schema.Int })),
+	error: Refused,
+}) {}
+
+/** Makes a cycle. Refused where it would share a day with another. */
+export class CycleCreate extends Rpc.make("CycleCreate", {
+	payload: { cycle: NewCycle, key: Key },
+	success: Cycle,
+	error: Refused,
+}) {}
+
+/** Renames a cycle, moves its days, opens it again, or deletes it (archives) or brings it back. */
+export class CycleEdit extends Rpc.make("CycleEdit", {
+	payload: { id: Id, field: CycleField, was: Value, to: Value, key: Key },
+	success: Cycle,
+	error: Refused,
+}) {}
+
+/** Closes a cycle, its unfinished issues going where the person says. */
+export class CycleClose extends Rpc.make("CycleClose", {
+	payload: { id: Id, move: CycleMove, key: Key },
+	success: Cycle,
+	error: Refused,
+}) {}
+
 /** Makes a milestone, last among its project's. */
 export class MilestoneCreate extends Rpc.make("MilestoneCreate", {
 	payload: { milestone: NewMilestone, key: Key },
@@ -790,6 +828,11 @@ export const WorkCalls = RpcGroup.make(
 	Milestones,
 	MilestoneCreate,
 	MilestoneEdit,
+	Cycles,
+	CycleAdded,
+	CycleCreate,
+	CycleEdit,
+	CycleClose,
 	CodeNotes,
 	CodeCommentAdd,
 	CodeCommentEdit,

@@ -730,6 +730,7 @@ export const EVENT_FIELDS: ReadonlyMap<string, ReadonlySet<string>> = new Map<
 			"delegate",
 			"due",
 			"estimate",
+			"cycle",
 			"archived",
 			"created_at",
 			"updated_at",

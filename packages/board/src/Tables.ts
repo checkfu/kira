@@ -3554,4 +3554,33 @@ CREATE TABLE read_sources (
 ALTER TABLE imports ADD COLUMN left_behind TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE imports ADD COLUMN left_in_all INTEGER NOT NULL DEFAULT 0;
 `,
+	// cycles (Cycles.ts): the periods issues are planned into, each with its first and last day in one
+	// value, and the one an issue is in, by id: read as none while it is archived. A chart asks of it too
+	`
+CREATE TABLE cycles (
+	id TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	days TEXT NOT NULL,
+	closed INTEGER NOT NULL DEFAULT 0,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+ALTER TABLE issues ADD COLUMN cycle TEXT;
+CREATE INDEX issues_cycle ON issues (cycle) WHERE cycle IS NOT NULL;
+DROP VIEW lake_issues;
+CREATE VIEW lake_issues AS
+	SELECT id, status, priority, assignee, project, milestone,
+		(SELECT cycles.id FROM cycles WHERE cycles.id = issues.cycle AND cycles.archived = 0) AS cycle,
+		estimate, created_at, updated_at,
+		unixepoch(substr(due, 1, 4) || '-' || substr(due, 5, 2) || '-' || substr(due, 7, 2)) * 1000 AS due,
+		CASE WHEN status = 'done' THEN (
+			SELECT line.at FROM changes AS line
+			WHERE line.type = 'issue' AND line.record = issues.id AND line.door != 'import'
+				AND ((line.field = 'status' AND line.now = '"done"')
+					OR (line.field = 'created' AND json_extract(line.now, '$.status') = 'done'))
+			ORDER BY line.seq DESC LIMIT 1
+		) END AS finished_at
+	FROM issues WHERE archived = 0;
+`,
 ]

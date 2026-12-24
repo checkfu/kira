@@ -29,6 +29,7 @@ import type {
 	CodeInFull,
 	PullRequestLine,
 	IconsRead,
+	CyclesRead,
 	LibraryRead,
 	PictureAsked,
 	RowsWanted,
@@ -37,7 +38,7 @@ import type {
 import type { DesignAsked } from "./DesignReads.ts"
 import { tokensOf } from "./Canvas.ts"
 import { labelIdsOf } from "./Labels.ts"
-import { dayText } from "./FieldWords.ts"
+import { dayText, dayWritten } from "./FieldWords.ts"
 import { THREAD_SHOWN, fieldSaid, linkWordOf } from "./DoorSchemas.ts"
 import { linksWhole, tablesNamed } from "./DocLinks.ts"
 import { makeDoorDashboards } from "./DoorDashboards.ts"
@@ -136,7 +137,7 @@ const viaRun = (by: string, line: Change): { readonly by: string; readonly run?:
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), library: true (the whiteboard library) or icons (words an icon is found by)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), library: true (the whiteboard library) or icons (words an icon is found by)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -184,6 +185,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		estimate: issue.estimate,
 		milestone:
 			issue.milestone === null ? null : (board.milestones.get(issue.milestone)?.name ?? null),
+		cycle: issue.cycle === null ? null : (board.cycles.get(issue.cycle)?.name ?? null),
 		archived: issue.archived,
 		updatedAt: new Date(issue.updatedAt).toISOString(),
 		url: call.link(`/issue/${keyOf(issue.number)}`),
@@ -352,6 +354,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		if (type === "milestone") {
 			return milestoneSaid(record)
 		}
+		if (type === "cycle") {
+			return board.cycles.get(record)?.name ?? nameInHistory("cycle", record)
+		}
 		if (type === "template") {
 			return nameInHistory("template", record)
 		}
@@ -405,6 +410,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		// a milestone by its name, as the commands take it
 		if (field === "milestone" && typeof value === "string") {
 			return board.milestones.get(value)?.name ?? nameInHistory("milestone", value) ?? value
+		}
+		if (field === "cycle" && typeof value === "string") {
+			return board.cycles.get(value)?.name ?? nameInHistory("cycle", value) ?? value
 		}
 		// labels by their names, as the commands take them: never the ids an agent can't read back
 		if (field === "labels" && typeof value === "string") {
@@ -755,6 +763,17 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}
 	}
 
+	/** The workspace's cycles, as the door lists them. */
+	const cyclesOf = (): CyclesRead =>
+		board.cycles.list().map((cycle) => ({
+			name: cycle.name,
+			start: dayWritten(cycle.start),
+			end: dayWritten(cycle.end),
+			closed: cycle.closed,
+			progress: { done: cycle.done, total: cycle.issues },
+			points: { done: cycle.pointsDone, total: cycle.points },
+		}))
+
 	/** The whiteboard library, as the door lists it. */
 	const libraryOf = (): LibraryRead =>
 		board.whiteboardItems.list().map((item) => {
@@ -804,6 +823,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	const read = (
 		given: {
 			readonly mentions?: boolean | undefined
+			readonly cycles?: boolean | undefined
 			readonly library?: boolean | undefined
 			readonly icons?: string | undefined
 			readonly key?: string | undefined
@@ -841,6 +861,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.automation,
 			given.run,
 			given.mentions === true ? "mentions" : undefined,
+			given.cycles === true ? "cycles" : undefined,
 			given.library === true ? "library" : undefined,
 			given.icons === undefined ? undefined : "icons",
 		].filter((subject) => subject !== undefined)
@@ -968,6 +989,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}
 		if (given.mentions === true) {
 			return { mentions: mentionsOf(call) }
+		}
+		if (given.cycles === true) {
+			return { cycles: cyclesOf() }
 		}
 		if (given.library === true) {
 			return { library: libraryOf() }

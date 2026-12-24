@@ -163,6 +163,8 @@ export const HISTORY_IN_A_DIRECT = {
 	label: "never",
 	// a project's steps: issues of the project belong to one, never a conversation
 	milestone: "never",
+	// the workspace's cycles: issues are planned into them, never a conversation
+	cycle: "never",
 	// what a bot was told: bots are the workspace's, never a conversation's
 	hosted_bot: "never",
 	// a group of a person's own bots: theirs alone, never a conversation

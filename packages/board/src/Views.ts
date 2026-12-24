@@ -38,6 +38,7 @@ export const ViewChosen = Schema.Struct({
 	/** a project's member, saved after: none for a view from before */
 	member: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	milestone: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	cycle: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	due: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	created: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	updated: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
@@ -70,7 +71,17 @@ export const chosenText = (chosen: ViewChosen): string =>
 		...Object.fromEntries(OLD_FIELDS.map((field) => [field, chosen[field]])),
 		...Object.fromEntries(
 			(
-				["creator", "member", "milestone", "due", "created", "updated", "title", "not"] as const
+				[
+					"creator",
+					"member",
+					"milestone",
+					"cycle",
+					"due",
+					"created",
+					"updated",
+					"title",
+					"not",
+				] as const
 			).flatMap((field) => (chosen[field].length === 0 ? [] : [[field, chosen[field]]])),
 		),
 	})
