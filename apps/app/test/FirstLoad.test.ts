@@ -50,9 +50,13 @@ describe("the first load", () => {
 		)
 	})
 
-	it("has no canvas, terminal or zip", () => {
+	it("has no canvas, terminal or zip, no Markdown, no diff and no colours of code", () => {
 		assert.deepStrictEqual(
-			[...from.keys()].filter((file) => file.includes("canvas/Viewport")),
+			[...from].filter(([file]) =>
+				/canvas\/Viewport|\/(?:Prose|Diff|CodeText|Syntax)\.ts$/u.test(
+					file.replace("components/domain/Diff.ts", ""),
+				),
+			),
 			[],
 		)
 		assert.deepStrictEqual(
