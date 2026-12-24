@@ -421,7 +421,7 @@
 	},
 	"BotTemplates": {
 		"payload": "3eacb7e067800267",
-		"success": "320dce2c2b5551fc",
+		"success": "55ab4ee4cd92abb7",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -996,7 +996,7 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"HostedBotCopy": {
-		"payload": "600a627ad9b7859d",
+		"payload": "d172ebc13960ac55",
 		"success": "9f6188b0299da3b5",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]

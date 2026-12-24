@@ -1,3 +1,4 @@
+import { READY_BOTS } from "./ReadyBots.ts"
 import { lineHolding } from "./DocLine.ts"
 import { makeReadSources } from "./ReadSources.ts"
 import { makeActivity } from "./Activity.ts"
@@ -2131,15 +2132,19 @@ export const makeBoard = (
 		 * tasks. Its memory, chats and connections stay behind.
 		 *
 		 * A teammate's tasks come on, in the caller's time zone. One's own come off, in the zone they had,
-		 * and so do its watches: the first bot still has them, and each would run twice.
+		 * and so do its watches: the first bot still has them, and each would run twice. What one of
+		 * kira's ready bots does on its own comes off too, for its person to turn on.
 		 */
 		copyBot: (from: string, id: string, zone: string, actor: Actor, door: string | null) =>
 			sql.atomically(() => {
 				const mine = hosted.of(personFor(actor)).find((each) => each.id === from)
+				const ready = READY_BOTS.find((each) => each.id === from)
 				const template =
-					mine === undefined
+					ready ??
+					(mine === undefined
 						? hosted.templates(personFor(actor)).find((each) => each.id === from)
-						: { ...mine, by: mine.owner }
+						: { ...mine, by: mine.owner })
+				const off = mine !== undefined || ready !== undefined
 				if (template === undefined) {
 					throw refusal("NotFound", "That isn't offered as a template.")
 				}
@@ -2172,7 +2177,31 @@ export const makeBoard = (
 						hosted.edit(id, { limit }, actor)
 					}
 				}
-				const copied = templateParts(template.id, template.by, actor.at, zone)
+				if (ready !== undefined) {
+					hosted.edit(id, { purpose: ready.purpose }, actor)
+				}
+				const copied =
+					ready === undefined
+						? templateParts(template.id, template.by, actor.at, zone)
+						: {
+								tasks: ready.tasks.map((task, index) => ({
+									...task,
+									source: "automation" as const,
+									id: `${ready.id}:${index}`,
+									timezone: zone,
+									catchUp: undefined,
+									through: undefined,
+								})),
+								watches: ready.watches.map((watch) => ({
+									kind: "phrase" as const,
+									phrase: "",
+									event: null,
+									page: null,
+									filters: [],
+									...watch,
+								})),
+								left: [],
+							}
 				copied.tasks.forEach((each) => {
 					const task = botSchedule(
 						{ kind: "copy", source: each.source, id: each.id },
@@ -2187,7 +2216,7 @@ export const makeBoard = (
 						},
 						actor,
 					)
-					if (mine !== undefined) {
+					if (off) {
 						automations.turnOff(task, actor, `auto:${task}:copy:off`)
 					}
 				})
@@ -2213,7 +2242,7 @@ export const makeBoard = (
 						},
 						actor,
 					)
-					if (mine !== undefined) {
+					if (off) {
 						watches.pause(watch.id, true, actor)
 					}
 				})

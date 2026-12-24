@@ -201,7 +201,11 @@ export class BotTemplates extends UiRpc.QueryService<BotTemplates>()("kira/BotTe
  * told and its model, its tasks and its watches. Its memory, chats and connections stay behind.
  */
 export class CopyBot extends AppCommand.Service<CopyBot>()("kira/CopyBot", {
-	args: { from: BotId },
+	args: {
+		from: BotId,
+		/** only for one who never had a bot: a person who has one is answered with it */
+		first: Schema.optional(Schema.Boolean),
+	},
 	success: HostedBotCopied,
 	error: Failure,
 	invalidates: () => [...MADE_BOTS, Bots, BotNames],
@@ -209,13 +213,14 @@ export class CopyBot extends AppCommand.Service<CopyBot>()("kira/CopyBot", {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, _keyed, newId) =>
-				({ from }) =>
+				({ from, first }) =>
 					UiRpc.wrap(
 						Effect.gen(function* () {
 							// one call: the bot, its tasks (in this person's time zone) and its watches are made
 							// all together or not at all, and what did not come with it is named in the answer
 							return yield* client.HostedBotCopy({
 								from,
+								...(first === undefined ? {} : { first }),
 								id: yield* newId("agent"),
 								zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 							})
