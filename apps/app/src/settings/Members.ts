@@ -60,6 +60,8 @@ const inviteRefusal = (failure: Parameters<typeof failureText>[0]) =>
  */
 /** Under the page's name: what it is for, in one line. */
 export const MEMBERS_LEDE = "Invite people to this workspace and see who is in it."
+/** The same, for someone who can't invite. */
+const MEMBERS_LEDE_LOOKING = "Who is in this workspace, and what each of them is."
 
 /** By the invite field: what an invitation gives the person who takes it up. */
 export const JOINED_CAN =
@@ -232,7 +234,7 @@ const MembersShown = Html.component({
 								),
 						)
 		return h.div.attrs(sx(part.section)).children(
-			...header(h, "Members", MEMBERS_LEDE),
+			...header(h, "Members", runs ? MEMBERS_LEDE : MEMBERS_LEDE_LOOKING),
 			// the board checks an address and says why in the page's words: the browser's own bubble
 			// is not this page's look, and says less
 			runs &&
