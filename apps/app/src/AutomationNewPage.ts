@@ -689,7 +689,7 @@ export const AutomationNewPage = Html.component({
 							.children(
 								h.option
 									.attrs({ value: "", selected: shown.bot === "" ? "" : undefined })
-									.children("Choose a local identity"),
+									.children("Pick a bot"),
 								choices
 									.filter((each) => each.runs)
 									.map((each) =>

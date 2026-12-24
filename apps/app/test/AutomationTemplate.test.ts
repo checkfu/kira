@@ -51,7 +51,7 @@ it("rejects added fields, bad graphs, invalid input and untrusted references", (
 	assert.include(
 		templateOf({ ...source, steps: { greet: { kind: "sub", automation: "private", next: null } } })
 			.error ?? "",
-		"greet",
+		"“Greet”",
 	)
 })
 
