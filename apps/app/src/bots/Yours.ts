@@ -476,6 +476,14 @@ const YoursShown = Html.component({
 					),
 				// what it may not do is for a person who has one: the first page is to make one
 				bots.length > 0 && h.p.attrs(sx(part.lede)).children(AS_YOU_MEANS),
+				bots.length > 0 &&
+					h.p
+						.attrs(sx(part.lede))
+						.children(
+							"A skill says how a job is done, for any bot: ",
+							h.a.attrs({ href: AppRoute.BotsSkills.href() }).children("Skills"),
+							".",
+						),
 				// once the dialog's Discard let a new bot go: "Discarded." and Undo, which opens it again
 				model.letGo._tag === "Discarded" &&
 					h.div

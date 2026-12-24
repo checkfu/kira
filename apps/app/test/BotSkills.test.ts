@@ -1,0 +1,158 @@
+import type { Board } from "@kira/board/Board"
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { skillCommands } from "../src/bots/SkillCommands.ts"
+import { BotSkills, draftWords, Skills } from "../src/bots/Skills.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// Skills: written on their page, a bot's draft saved only once a person read it, each change
+// undone there, and given to a bot with a switch on its page.
+
+const MAX = `agent_${"a".repeat(32)}`
+const REPORT = {
+	name: "weekly-report",
+	when: "When someone asks for the weekly report",
+	text: "Read what closed.",
+}
+
+const SkillsStage = Html.component({
+	name: "SkillsStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => Skills(h, { key: "skills", props: {} }),
+})
+const SwitchStage = Html.component({
+	name: "SwitchStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => BotSkills(h, { key: "has", props: { bot: MAX, name: "Max", has: [] } }),
+})
+
+const seeded = (seed: (made: Board) => void) => {
+	const { layer, board } = world(
+		(made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host", vault: "vlt", keyDigest: "d" }, 4)
+			seed(made)
+		},
+		["anthropic/model-1"],
+	)
+	return { layer, board }
+}
+const button = (name: string) => HtmlLocator.role("button", { name })
+const field = (name: string) => HtmlLocator.role("textbox", { name })
+
+describe("the Skills page", () => {
+	it("writes a skill, saved as it is made", async () => {
+		const { layer, board } = seeded(() => undefined)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SkillsStage, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("No skills yet")).toExist()
+			yield* page.click(button("New skill"))
+			yield* page.type(field("Name"), REPORT.name)
+			yield* page.type(field("When to use it"), REPORT.when)
+			yield* page.type(field("Instructions"), REPORT.text)
+			yield* page.click(button("Save skill"))
+			yield* TestHost.settle
+			yield* page.expect(button("weekly-report")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.skills.list(false, BEA)
+		assert.deepStrictEqual([made?.name, made?.when, made?.saved], [REPORT.name, REPORT.when, BEA])
+	})
+
+	it("shows a bot's draft whole, with where it came from, and saves it on a person's press", async () => {
+		const source = "https://example.com/how"
+		const { layer, board } = seeded((made) => {
+			made.skills.propose(
+				{ id: "s1", ...REPORT },
+				source,
+				{ by: MAX, kind: "agent", for: BEA, door: "mcp", at: 5 },
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SkillsStage, {})
+			yield* TestHost.settle
+			yield* page.click(button("weekly-report, a draft"))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(REPORT.text)).toExist()
+			yield* page.expect(Locator.text(draftWords("Bea via Max", source))).toExist()
+			yield* page.click(button("Save for bots to use"))
+			yield* TestHost.settle
+			yield* page.expect(button("Save for bots to use")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.skills.get("s1")?.saved, BEA)
+	})
+
+	it("changes one, and undoes the change from its history", async () => {
+		const { layer, board } = seeded((made) => {
+			made.skills.make({ id: "s1", ...REPORT }, person(BEA, 5), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SkillsStage, {})
+			yield* TestHost.settle
+			yield* page.click(button("weekly-report"))
+			yield* TestHost.settle
+			yield* page.click(button("Change"))
+			yield* page.type(field("Instructions"), "Ask first.")
+			yield* page.click(button("Save skill"))
+			yield* TestHost.settle
+			assert.strictEqual(board.skills.get("s1")?.text, "Ask first.")
+			yield* page.click(button("Undo: Bea changed its instructions"))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.skills.get("s1")?.text, REPORT.text)
+	})
+})
+
+describe("a bot's skills on its page", () => {
+	it("are a switch for each saved skill, and no draft is offered", async () => {
+		const { layer, board } = seeded((made) => {
+			made.skills.make({ id: "s1", ...REPORT }, person(BEA, 5), "k1")
+			made.skills.propose(
+				{ id: "s2", ...REPORT, name: "a-draft" },
+				undefined,
+				{ by: MAX, kind: "agent", for: BEA, door: "mcp", at: 6 },
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(SwitchStage, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("a-draft")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("switch", { name: "weekly-report for Max" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(board.hosted.get(MAX)?.skills, ["s1"])
+		assert.isTrue(board.hosted.get(MAX)?.behind)
+	})
+})
+
+describe("a bot's skills in its message box", () => {
+	it("are slash commands, each putting in words that ask for it; a skill it has not is none", () => {
+		const { board } = seeded((made) => {
+			made.skills.make({ id: "s1", ...REPORT }, person(BEA, 5), "k1")
+			made.skills.make({ id: "s2", ...REPORT, name: "triage" }, person(BEA, 6), "k2")
+		})
+		const listed = AsyncResult.success(board.skills.list(false, BEA))
+		assert.deepStrictEqual(skillCommands(listed, ["s1"]), [
+			{ name: REPORT.name, description: REPORT.when, text: "Use the skill weekly-report: " },
+		])
+	})
+})

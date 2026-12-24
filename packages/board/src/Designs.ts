@@ -10,6 +10,7 @@ import {
 	PropDefJson,
 	TEXT_STYLE_PARTS,
 	TEXT_STYLE_PROPS,
+	tokensOf as tokensInCanvas,
 } from "./Canvas.ts"
 import type { Canvas, Home, Layer, Op, PartOverride, Writable } from "./Canvas.ts"
 import { DRAWN_MOST, drawnCount, withWords } from "./Instances.ts"
@@ -17,6 +18,9 @@ import { DESCRIPTION_LIMIT } from "./ThemeCss.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
 import { outlineOf } from "./CanvasOutline.ts"
 import type { Drawn } from "./CanvasHtml.ts"
+import { flagged, partOps, stepsTo } from "./DrawnInstances.ts"
+import { drawnWith, tokensBrought } from "./DrawnTokens.ts"
+import type { Themed } from "./ThemeCss.ts"
 import {
 	canvasOf,
 	dropOld,
@@ -1124,6 +1128,8 @@ export const makeDesigns = (
 			key: string,
 			/** takes what the home holds off first, in the same edit */
 			replace = false,
+			/** the tokens it is drawn with, made in the same edit where the design has none such */
+			theme: ReadonlyArray<Themed> = [],
 		): ReadonlyArray<string> =>
 			sql.atomically(() => {
 				const stem = stemOf(key)
@@ -1144,9 +1150,115 @@ export const makeDesigns = (
 					: []
 				// drawn on what is left: a component taken off has no new instances
 				const canvas = ops.reduce((before, op) => apply(before, op).canvas, held)
+				const { made: tokens, named } = tokensBrought(tokensInCanvas(canvas), theme)
+				ops.push(
+					...tokens.map(({ name, value, dark, modes, description }): Op => ({
+						_tag: "SetToken",
+						id: `${stem}token:${name}`,
+						token: name,
+						value,
+						...(dark !== undefined && { dark }),
+						...(modes !== undefined && { modes }),
+						...(description !== undefined && { description }),
+					})),
+				)
+				// a component of this drawing is made whole before what is an instance of it says so
+				const own = new Map<string, Drawn>()
+				const finding = (layer: Drawn): void => {
+					if (layer.component !== undefined && !own.has(layer.component)) {
+						own.set(layer.component, layer)
+					}
+					layer.inside.forEach(finding)
+				}
+				const layers = drawnWith(drawn, named)
+				layers.forEach(finding)
+				/** the ids the layers of this drawing are given, by the layer */
+				const ids = new Map<Drawn, string>()
+				const later: Array<() => void> = []
+				/** what instances change, once every instance there is one */
+				const changes: Array<() => void> = []
+				const masterNamed = (of: string): string => {
+					const drawnHere = own.get(of)
+					return (drawnHere === undefined ? undefined : ids.get(drawnHere)) ?? of
+				}
+				/** Where a part is, by the ids the drawing wrote or the layers' names, as the ids they are given. */
+				const partIn = (component: Drawn, path: string): string => {
+					let from: Drawn | undefined = component
+					return path
+						.split(DRAWN_APART)
+						.flatMap((step) => {
+							const way: ReadonlyArray<Drawn> | undefined =
+								from === undefined ? undefined : stepsTo(from, step)
+							const found = way?.at(-1)
+							from = found?.instance === undefined ? found : own.get(found.instance.of)
+							return way === undefined ? [step] : way.map((each) => ids.get(each) ?? step)
+						})
+						.join(DRAWN_APART)
+				}
 				const add = (layer: Drawn, into: Home, place: string): string => {
 					made += 1
 					const name = `${stem}${made}`
+					ids.set(layer, name)
+					if (layer.hidden === true) {
+						later.push(() => ops.push(flagged(name, "hidden")))
+					}
+					const drawnAs = layer.instance === undefined ? undefined : own.get(layer.instance.of)
+					if (layer.instance !== undefined && drawnAs !== undefined) {
+						const { overrides, given } = layer.instance
+						ops.push({
+							_tag: "AddLayer",
+							id: `add:${name}`,
+							layer: name,
+							kind: "frame",
+							home: into,
+							place,
+							name: layer.name,
+							content: "",
+							styles: Object.fromEntries([
+								// where the component stands on its page is not where this does
+								...["left", "top", "right", "bottom"].flatMap((side) =>
+									drawnAs.styles.has(side) ? [[side, "auto"] as const] : [],
+								),
+								...[...layer.styles].filter(([prop, value]) => drawnAs.styles.get(prop) !== value),
+							]),
+						})
+						later.push(() => {
+							const master = ids.get(drawnAs)
+							if (master === undefined) {
+								return
+							}
+							ops.push({
+								_tag: "SetLayer",
+								id: `master:${name}`,
+								layer: name,
+								slot: "master",
+								value: master,
+							})
+							changes.push(() =>
+								ops.push(
+									...partOps(
+										name,
+										Object.entries(overrides ?? {}).map(([path, change]) => [
+											partIn(drawnAs, path),
+											{
+												...change,
+												...(change.master !== undefined && {
+													master: masterNamed(change.master),
+												}),
+											},
+										]),
+									),
+								),
+							)
+							if (given !== undefined && Object.keys(given).length > 0) {
+								throw refusal(
+									"BadInput",
+									`${layer.instance?.of ?? ""} is made in this drawing and has no props yet: say what an instance changes with data-overrides, by the layer's name.`,
+								)
+							}
+						})
+						return name
+					}
 					const component =
 						layer.instance === undefined ? undefined : canvas.layers.get(layer.instance.of)
 					if (layer.instance !== undefined && component?.component === true && !component.deleted) {
@@ -1186,59 +1298,7 @@ export const makeDesigns = (
 							},
 						)
 						// what the HTML says it changed of what its component draws, each change its own op
-						for (const [path, change] of Object.entries(overrides)) {
-							for (const [prop, value] of Object.entries(change.styles ?? {})) {
-								ops.push({
-									_tag: "SetPartStyle",
-									id: `part:${name}:${path}:${prop}`,
-									layer: name,
-									part: path,
-									prop,
-									value,
-								})
-							}
-							if (change.content !== undefined) {
-								ops.push({
-									_tag: "SetPartLayer",
-									id: `part:${name}:${path}:content`,
-									layer: name,
-									part: path,
-									slot: "content",
-									value: change.content,
-									...(change.runs !== undefined && { runs: change.runs }),
-								})
-							}
-							if (change.hidden !== undefined) {
-								ops.push({
-									_tag: "SetPartLayer",
-									id: `part:${name}:${path}:hidden`,
-									layer: name,
-									part: path,
-									slot: "hidden",
-									value: change.hidden ? "1" : "",
-								})
-							}
-							if (change.master !== undefined) {
-								ops.push({
-									_tag: "SetPartLayer",
-									id: `part:${name}:${path}:master`,
-									layer: name,
-									part: path,
-									slot: "master",
-									value: change.master,
-								})
-							}
-							for (const [prop, value] of Object.entries(change.given ?? {})) {
-								ops.push({
-									_tag: "SetGiven",
-									id: `part:${name}:${path}:given:${prop}`,
-									layer: name,
-									part: path,
-									prop,
-									value,
-								})
-							}
-						}
+						ops.push(...partOps(name, Object.entries(overrides)))
 						// what the HTML gave the component's props, by the prop's id or its name, and
 						// what it drew into the component's slots, at the drawn paths those frames have
 						const defs = component.props ?? []
@@ -1305,6 +1365,9 @@ export const makeDesigns = (
 						...(layer.around === true && { around: true }),
 						styles: Object.fromEntries(layer.styles),
 					})
+					if (layer.component !== undefined && own.get(layer.component) === layer) {
+						later.unshift(() => ops.push(flagged(name, "component")))
+					}
 					// a text drawn with a style this design has uses it again, while its type is that style's
 					const style =
 						layer.textStyle === undefined ? undefined : canvas.textStyles.get(layer.textStyle)
@@ -1347,10 +1410,12 @@ export const makeDesigns = (
 					return name
 				}
 				let last = layersIn(canvas, home).at(-1)?.place ?? ""
-				const tops = drawn.map((layer) => {
+				const tops = layers.map((layer) => {
 					last = placeBetween(last, null)
 					return add(layer, home, last)
 				})
+				later.forEach((each) => each())
+				changes.forEach((each) => each())
 				if (ops.length > CANVAS_OPS) {
 					throw refusal(
 						"BadInput",
@@ -1382,7 +1447,10 @@ export const makeDesigns = (
 				throw refusal("BadInput", "There is nothing to draw in that HTML.")
 			}
 			const by = pasting(sql, copiedFromIn(html), actor)
-			return { layers: designs.draw(id, home, read.layers, by, key, replace), left: read.left }
+			return {
+				layers: designs.draw(id, home, read.layers, by, key, replace, read.tokens),
+				left: read.left,
+			}
 		},
 
 		/**
