@@ -574,7 +574,8 @@ export const Models = Html.component({
 										}),
 									)
 									.attrs({
-										"aria-label": `${row.state === "key" ? "Replace" : "Add"} ${row.label} key`,
+										"aria-label":
+											row.state === "key" ? `Replace ${row.label} key` : `Add key for ${row.label}`,
 									})
 									.children(row.state === "key" ? "Replace" : "Add key")
 							: null,

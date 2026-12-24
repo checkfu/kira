@@ -1,1 +1,15 @@
-{}
+{
+	"inbox": {
+		"label-content-name-mismatch": 2
+	},
+	"issues": {},
+	"new issue": {},
+	"issue": {},
+	"doc": {},
+	"channel": {},
+	"table": {},
+	"bot": {},
+	"settings: AI models": {},
+	"add a model key": {},
+	"remove a model key": {}
+}

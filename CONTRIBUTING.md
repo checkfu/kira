@@ -41,6 +41,7 @@ Your own machine's sessions work against the local `door` as they do against a d
 bun run check:changed                                     # what your branch changes, in about two minutes
 bun run --cwd packages/board test test/PullRequests.test.ts  # one test file
 bun run look <scene> [path]                               # a page in a browser, as pictures under .look
+bun run paths                                             # the main paths in a browser, with an accessibility check
 ```
 
 `bun run check` runs the format, the whole lint, the types and every test, and takes much longer. A pull request runs the tests its change can reach, and four things that `check` leaves out: `bun run exports` (exports nothing uses), `bun run --cwd apps/server conformance` (the MCP conformance suite), the site's build, and the tests of the scripts in `tools/`. Main also runs the models in `specs/`.
@@ -48,6 +49,8 @@ bun run look <scene> [path]                               # a page in a browser,
 Add a test that fails without your change. The database's migrations run by position, so a new one goes last and one that is merged is never edited; a test holds both.
 
 ### Pictures
+
+`bun run paths` runs on a pull request that touches the app or its server. A new screen adds its path to `tools/paths.ts`. An accessibility problem that is not in `tools/paths-accessibility.json` fails it, and that list may only get shorter. Run it with no other stage of the same checkout up: two of them share the app's built dependencies.
 
 `bun run goldens` draws five scenes of the design canvas and compares each with the picture kept in `apps/app/scenes/goldens`. It runs on main when what draws a design changes, not on a pull request. Where they differ, `.look/goldens/diff` shows it.
 

@@ -1,10 +1,14 @@
 import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
+import { setTimeout } from "node:timers/promises"
 import { parseArgs } from "node:util"
+import { Api } from "@kira/board/Api"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import axe from "axe-core"
-import { Console, Effect, Schema } from "effect"
+import { Console, Effect, Layer, Schema } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
+import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { Locator, Page } from "playwright-core"
 import * as pages from "../apps/app/scenes/pages.ts"
 import { bea } from "../apps/app/scenes/scene.ts"
@@ -69,7 +73,12 @@ interface Path {
 }
 
 /** The bot calls a tool at the door with a key, as an agent does: the answer's status and words. */
-const asBot = async (door: string, key: string, tool: string, given: object) => {
+const asBot = async (
+	door: string,
+	key: string,
+	tool: string,
+	given: Record<string, Schema.Json>,
+) => {
 	const answer = await fetch(`${door}/bot/mcp`, {
 		method: "POST",
 		headers: {
@@ -86,6 +95,20 @@ const asBot = async (door: string, key: string, tool: string, given: object) => 
 	})
 	return { status: answer.status, text: await answer.text() }
 }
+
+/** What Settings reads of the workspace's size and its last backup, asked as the app asks it. */
+const sizeOf = (app: string) =>
+	RpcClient.make(Api).pipe(
+		Effect.flatMap((client) => client.WorkspaceSizeGet()),
+		Effect.scoped,
+		Effect.provide(
+			RpcClient.layerProtocolHttp({
+				url: `${app}/api/rpc`,
+				transformClient: HttpClient.mapRequest(HttpClientRequest.setHeader("origin", app)),
+			}).pipe(Layer.provide([RpcSerialization.layerNdjson, FetchHttpClient.layer])),
+		),
+		Effect.runPromise,
+	)
 
 const seen = (what: Locator) => what.first().waitFor({ state: "visible", timeout: 15_000 })
 const gone = (what: Locator) => what.first().waitFor({ state: "hidden", timeout: 15_000 })
@@ -164,8 +187,10 @@ const PATHS: ReadonlyArray<Path> = [
 				input: { text: words },
 			})
 			must(asked.text.includes("waits for"), `The bot was not told to wait: ${asked.text}`)
-			await open("/inbox", page.getByText(/what it should do/u))
+			const row = page.getByRole("link", { name: /Change what it should do/u })
+			await open("/inbox", row)
 			await checked("inbox")
+			await row.first().click()
 			const approve = page.getByRole("button", { name: "Approve", exact: true })
 			await approve.first().click()
 			await gone(approve)
@@ -177,7 +202,7 @@ const PATHS: ReadonlyArray<Path> = [
 		// SEEN (#3776): Escape did nothing in a confirmation opened over a dialog
 		name: "Escape closes a confirmation, and then the dialog under it",
 		walk: async ({ page, open, checked }) => {
-			const add = page.getByRole("button", { name: "Add OpenAI key" })
+			const add = page.getByRole("button", { name: "Add key for OpenAI" })
 			await open("/settings/models", add)
 			await checked("settings: AI models")
 			await add.click()
@@ -191,7 +216,7 @@ const PATHS: ReadonlyArray<Path> = [
 			await page.keyboard.press("Enter")
 			const remove = page.getByRole("button", { name: "Remove OpenAI key" })
 			await remove.click()
-			const confirm = page.getByRole("alertdialog")
+			const confirm = page.getByRole("dialog", { name: "Remove the OpenAI key?" })
 			await seen(confirm)
 			await checked("remove a model key")
 			await page.keyboard.press("Escape")
@@ -235,6 +260,19 @@ const SERVER: ReadonlyArray<{
 			}
 		},
 	},
+	{
+		// the daily backup is due as the workspace wakes with someone in it, and only its alarm makes it
+		name: "server: the workspace's alarm rings with no page open, and its clocks do their work",
+		holds: async ({ app }) => {
+			for (let tries = 0; tries < 20; tries += 1) {
+				if ((await sizeOf(app)).backup !== null) {
+					return
+				}
+				await setTimeout(500)
+			}
+			throw new Error("No daily backup was kept in ten seconds")
+		},
+	},
 ]
 
 /** Counts of the elements that break each rule on the page as it is now. */
@@ -254,7 +292,10 @@ const breaks = async (page: Page): Promise<Record<string, number>> => {
 	})
 	mkdirSync(OUT, { recursive: true })
 	for (const each of found) {
-		details.set(each.id, [...(details.get(each.id) ?? []), `${each.help}\n${each.where.join("\n")}`])
+		details.set(each.id, [
+			...(details.get(each.id) ?? []),
+			`${each.help}\n${each.where.join("\n")}`,
+		])
 	}
 	return Object.fromEntries(found.map(({ id, where }) => [id, where.length]))
 }
@@ -267,10 +308,6 @@ const { values } = parseArgs({
 
 const named = ({ name }: { readonly name: string }) =>
 	name.toLowerCase().includes((values.grep ?? "").toLowerCase())
-if (![...SERVER, ...PATHS].some(named)) {
-	console.error(USAGE)
-	process.exit(1)
-}
 
 /** What the counts say beside those kept: each rule that breaks more often, and each that breaks less. */
 const compared = (kept: Counts, now: Counts) => {
@@ -289,6 +326,9 @@ const compared = (kept: Counts, now: Counts) => {
 }
 
 const main = Effect.gen(function* () {
+	if (![...SERVER, ...PATHS].some(named)) {
+		return yield* new LookFailed({ message: `No path is called that.\n${USAGE}` })
+	}
 	const at = yield* stagedWithDoor("paths", [pages.issues, pages.chat, pages.table, extra], {
 		standin: true,
 	})
@@ -309,6 +349,20 @@ const main = Effect.gen(function* () {
 	for (const { name, holds } of SERVER.filter(named)) {
 		yield* tried(name, () => holds(at))
 	}
+	// a checker that finds nothing anywhere proves nothing: it is shown a page that breaks two rules first
+	yield* tried("the accessibility checker finds what is wrong", async () => {
+		const page = await open.newPage()
+		await page.setContent(
+			'<html lang="en"><title>x</title><img src="x"><p style="color:#bbb;background:#fff">Faint</p></html>',
+		)
+		const found = await breaks(page)
+		await page.close()
+		details.clear()
+		must(
+			found["image-alt"] === 1 && found["color-contrast"] === 1,
+			`It found ${JSON.stringify(found)}`,
+		)
+	})
 	for (const path of PATHS.filter(named)) {
 		yield* tried(path.name, async () => {
 			const context = await open.newContext({
@@ -342,7 +396,7 @@ const main = Effect.gen(function* () {
 			}
 		})
 	}
-	const kept = Schema.decodeUnknownSync(Schema.fromJsonString(Counts))(readFileSync(KEPT, "utf8"))
+	const kept = yield* Schema.decodeEffect(Schema.fromJsonString(Counts))(readFileSync(KEPT, "utf8"))
 	const now = Object.fromEntries(counts)
 	const { worse, better } = compared(kept, now)
 	if (worse.length > 0) {

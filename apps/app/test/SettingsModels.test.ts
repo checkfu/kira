@@ -84,7 +84,7 @@ const serving = (state: ModelKeysListed, sent: Array<string>, failRemove = false
 	)
 
 /** A provider's own button, and the key field of the sheet it opens. */
-const addAnthropic = HtmlLocator.role("button", { name: "Add Anthropic key" })
+const addAnthropic = HtmlLocator.role("button", { name: "Add key for Anthropic" })
 const replaceOpenai = HtmlLocator.role("button", { name: "Replace OpenAI key" })
 // a password field has no textbox role; its placeholder is the one thing that names it alone
 const sheetKey = () => HtmlLocator.placeholder("sk-…")
