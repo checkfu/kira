@@ -217,6 +217,31 @@ const together = (
 
 const cells = (count: number) => `${count} ${count === 1 ? "cell" : "cells"}`
 
+/** A view with its columns by name, as an agent would send it. */
+const shownView = (columns: ReadonlyArray<TableField>, view: TableView): TableViewShown => {
+	const nameOf = (id: string) => columns.find((field) => field.id === id)?.name
+	const names = (ids: ReadonlyArray<string>) => ids.flatMap((id) => nameOf(id) ?? [])
+	const filter = view.filters.flatMap(({ field, op, value }) => {
+		const column = nameOf(field)
+		return column === undefined ? [] : [{ column, op, value }]
+	})
+	const sort = view.sort.flatMap(({ field, direction }) => {
+		const column = nameOf(field)
+		return column === undefined ? [] : [{ column, direction }]
+	})
+	const group = view.group === null ? undefined : nameOf(view.group)
+	const others = columns.flatMap(({ id }) => (view.order.includes(id) ? [] : [id]))
+	return {
+		name: viewName(view),
+		layout: view.layout,
+		columns: names([...view.order, ...others].filter((id) => !view.hidden.includes(id))),
+		...(view.hidden.length === 0 ? {} : { hidden: names(view.hidden) }),
+		...(filter.length === 0 ? {} : { filter }),
+		...(sort.length === 0 ? {} : { sort }),
+		...(group === undefined ? {} : { group }),
+	}
+}
+
 export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 	const { findDoc, findIssue, findProject, keyOf, personNamed } = finders
 
@@ -378,30 +403,6 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 		...(outside.has(row.id) ? { outside: true as const } : {}),
 	})
 
-	/** A view with its columns by name, as an agent would send it. */
-	const shownView = (columns: ReadonlyArray<TableField>, view: TableView): TableViewShown => {
-		const nameOf = (id: string) => columns.find((field) => field.id === id)?.name
-		const names = (ids: ReadonlyArray<string>) => ids.flatMap((id) => nameOf(id) ?? [])
-		const filter = view.filters.flatMap(({ field, op, value }) => {
-			const column = nameOf(field)
-			return column === undefined ? [] : [{ column, op, value }]
-		})
-		const sort = view.sort.flatMap(({ field, direction }) => {
-			const column = nameOf(field)
-			return column === undefined ? [] : [{ column, direction }]
-		})
-		const group = view.group === null ? undefined : nameOf(view.group)
-		const others = columns.flatMap(({ id }) => (view.order.includes(id) ? [] : [id]))
-		return {
-			name: viewName(view),
-			layout: view.layout,
-			columns: names([...view.order, ...others].filter((id) => !view.hidden.includes(id))),
-			...(view.hidden.length === 0 ? {} : { hidden: names(view.hidden) }),
-			...(filter.length === 0 ? {} : { filter }),
-			...(sort.length === 0 ? {} : { sort }),
-			...(group === undefined ? {} : { group }),
-		}
-	}
 	/** A table's view by its name, or its first with none given. */
 	const findView = (table: DataTable, name: string | undefined): TableView => {
 		if (name === undefined) {
