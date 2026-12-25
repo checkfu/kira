@@ -97,7 +97,7 @@ const THING = {
 	path: "/v1/channels/thing_1",
 	kinds: ["mcp"],
 	categories: [],
-	agent: { id: "agent_1" },
+	agent: { id: "agent_1", model: { id: "house/a" } },
 }
 
 const queryOf = (request: HttpClientRequest.HttpClientRequest) => {

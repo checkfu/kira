@@ -49,6 +49,8 @@ export const BotBackups = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: BackupsMessage,
+	// a pick on its way is not asked again by Back: the list is read as the board has it
+	restore: false,
 	queries: { offered: { query: BackupModels, args: ({ props }) => ({ model: props.model }) } },
 }).make({
 	init: () => ({ saving: Option.none(), error: null }),
@@ -72,7 +74,7 @@ export const BotBackups = Html.component({
 		const backups = Option.getOrElse(model.saving, () => h.props.backups)
 		// nothing can take over, and nothing is set to: there is no choice to show
 		if (offered === undefined || (offered.length === 0 && backups.length === 0)) {
-			return null
+			return h.div.attrs({ hidden: "" })
 		}
 		const choices = modelChoices(offered)
 		// one picker more than it has, while there is a model left to pick
