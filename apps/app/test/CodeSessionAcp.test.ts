@@ -1,6 +1,6 @@
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { changesOf } from "../src/CodeChanges.ts"
-import { AGENT_STARTED_OVER, SAID_BEFORE, turnsOf } from "../src/CodeRun.ts"
+import { AGENT_STARTED_OVER, SAID_BEFORE, firstWaiting, turnsOf } from "../src/CodeRun.ts"
 import { describe, expect, it } from "vitest"
 
 // The chat view reads an ACP session's events exactly as it reads a hosted
@@ -252,6 +252,13 @@ describe("the chat view on an ACP session's events", () => {
 			ev(6, "agent.tool_use", { ...gone, text: "b.ts", gate: "asked", ask: { ...asked, id: "8" } }),
 			ev(7, "session.status_idle", { text: "requires_action" }),
 		]
+		const waitingIn = (more: ReadonlyArray<CodeEvent>) =>
+			turnsOf([...events, ...more], null, undefined, "a coding session", false).map(firstWaiting)
+		// where "Show what it asks" leads: the next one still waiting once the first is answered
+		expect(waitingIn([])).toEqual([asked.id])
+		expect(waitingIn([ev(8, "user.tool_confirmation", { toolId: "t1", gate: "allowed" })])).toEqual(
+			["8"],
+		)
 		const drawn = turnsOf(events, null, undefined, "a coding session", false)[0]?.items.map(
 			(each) =>
 				each._tag === "Tools"

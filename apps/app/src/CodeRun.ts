@@ -1886,6 +1886,12 @@ export const helpersAtWork = (turns: ReadonlyArray<Pick<Turn, "items">>): Readon
 export const helpersWords = (helpers: ReadonlyArray<string>): string =>
 	`${plural(helpers.length, "helper", "helpers")} at work: ${helpers.join(", ")}. Stop ends the whole turn.`
 
+/** The first yes in a turn that nobody has given yet, by its ask; null when it waits on none. */
+export const firstWaiting = ({ items }: Pick<Turn, "items">): string | null =>
+	items.flatMap((item) =>
+		item._tag === "Approval" && item.standing === "Waiting" ? [item.ask.id] : [],
+	)[0] ?? null
+
 /** A session's events, as turns: each message the person sent and what the agent did with it. */
 export const turnsOf = (
 	events: ReadonlyArray<CodeEvent>,
