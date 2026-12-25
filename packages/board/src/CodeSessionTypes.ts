@@ -490,6 +490,10 @@ export const liveRunIn = (life: CodeLife): string | null => (isLive(life) ? runI
 /** Whether nothing more will happen in it: its run on the host, or its terminal on its machine, is over. */
 export const isOver = (life: CodeLife): boolean => life._tag === "Ended" || life._tag === "Closed"
 
+/** Whether no agent is at work in it, nor about to be: it rests between two turns, never started, or is over. */
+export const isAtRest = (life: CodeLife): boolean =>
+	isOver(life) || life._tag === "NotStarted" || standingIn(life) === "idle"
+
 /** A life in the one word a row keeps for it; null before any is kept. */
 export const stateIn = (life: CodeLife): CodeState | null => {
 	switch (life._tag) {
@@ -644,6 +648,13 @@ export const ForkedFrom = Schema.Struct({
 
 export type ForkedFrom = typeof ForkedFrom.Type
 
+/**
+ * The session a new one goes on from: another agent, or another place, takes up its work. `here`: on the
+ * same machine, so its folder and its branch are the new one's from then on, and the earlier one ends.
+ */
+export const GoesOn = Schema.Struct({ session: Id, here: Schema.Boolean })
+export type GoesOn = typeof GoesOn.Type
+
 export const CodeSession = Schema.Struct({
 	id: Id,
 	owner: Email,
@@ -676,6 +687,8 @@ export const CodeSession = Schema.Struct({
 	base: Schema.NullOr(SessionBase).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The session it was made from and the turn of it, when it was forked; null for every other. */
 	forked: Schema.NullOr(ForkedFrom).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** The session it goes on from, when it was started so; null for every other. */
+	goesOn: Schema.NullOr(GoesOn).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Whether its person keeps it at the top of their list. */
 	pinned: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/**
@@ -793,6 +806,8 @@ export const NewCodeSession = Schema.Struct({
 	mayStart: Schema.optionalKey(Schema.Boolean),
 	/** The project's tool servers its person left out of it (serverKey); left out, none. */
 	without: Schema.optionalKey(LeftOut),
+	/** The session of the caller's own it goes on from. */
+	after: Schema.optionalKey(Id),
 })
 
 export type NewCodeSession = typeof NewCodeSession.Type
@@ -823,6 +838,8 @@ export const NewHostedSession = Schema.Struct({
 	attached: Schema.optional(SentFiles),
 	/** The project's tool servers its person left out of it (serverKey); left out, none. */
 	without: Schema.optionalKey(LeftOut),
+	/** The session of the caller's own it goes on from. */
+	after: Schema.optionalKey(Id),
 })
 
 export type NewHostedSession = typeof NewHostedSession.Type

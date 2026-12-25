@@ -127,6 +127,13 @@ describe("a session that starts another", () => {
 		assert.deepStrictEqual(board.code.beginsAs(id), { mode: "plan", set: { model: "big" } })
 	})
 
+	it("is told the new one's id, which CodeSay and get take", () => {
+		const { door, callOf, helpers } = led()
+		const started = door.act({ command: "CodeStart", input: { prompt: "Do it" } }, callOf("lead"))
+		assert.isDefined(started.code)
+		assert.strictEqual(started.code, helpers()[0]?.id)
+	})
+
 	it("is refused where its person did not let it, and one that was started starts none", () => {
 		const off = led(false)
 		assert.include(off.start("one"), "may not start others")
