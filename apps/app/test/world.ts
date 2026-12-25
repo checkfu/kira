@@ -191,6 +191,20 @@ export const world = (
 							Effect.succeed(new Set(machines.filter((id) => up.includes(id)))),
 						// with a host, a session waits for a run that nothing here starts: it stays starting
 						hosted: models.length > 0,
+						// what goes on from a session: any machine takes it up, and its run said this one thing
+						goingOn: {
+							takesUp: () => Effect.succeed(true),
+							saidIn: () =>
+								Effect.succeed([
+									{
+										id: "said",
+										seq: 1,
+										type: "agent.message",
+										createdAt: 1,
+										payload: { content: [{ type: "text", text: "Half of it is done." }] },
+									},
+								]),
+						},
 						...(steps === null
 							? {}
 							: { stepsOf: (run: string) => Effect.sync(() => steps(run).map(ranStep)) }),

@@ -41,10 +41,13 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	DocMentionedIn: { none: "a page's list of links back" },
 	DocSuggestions: { by: "get doc" },
 	CodePromptSearch: { none: "finds earlier prompts for a person's message box" },
-	CodeList: { none: "sessions aren't listed for an agent yet" },
+	CodeList: { by: "get codes" },
 	CodeGet: { by: "get code" },
 	SessionPulls: { by: "get code" },
 	PullsOpen: { by: "get pulls" },
+	PullGet: {
+		none: "a pull request's own page: an agent lists them, and what is written on one is outside words",
+	},
 	PullsToStart: {
 		none: "what a person picks from; an agent gives CodeStart the number it was told",
 	},

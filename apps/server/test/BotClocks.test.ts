@@ -1,5 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
 import { WORKSPACE } from "@kira/board/Connections"
+import { FORM_TOOL, serverFormOf } from "@kira/board/ServerForms"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -25,7 +26,7 @@ import type { SentWith } from "@kira/board/SentWith"
 import { makeDoor } from "@kira/board/Door"
 import { actorOf } from "@kira/board/Bots"
 import { CheckfuError } from "../src/Checkfu.ts"
-import type { HostTurn } from "../src/Checkfu.ts"
+import type { HostAsk, HostTurn } from "../src/Checkfu.ts"
 
 const ADA = "ada@example.com"
 const MAX = `agent_${"a".repeat(32)}`
@@ -94,7 +95,9 @@ const setUp = (
 	/** what the host's events say of a turn that ended `retries_exhausted`; and what it was sent */
 	const cap = { read: { capped: false, carried: 0 } }
 	/** the calls the host holds the run for a yes on, and the answers it was given */
-	const held: Array<{ id: string; tool: string; input: string }> = []
+	const held: Array<HostAsk> = []
+	/** what the host was told in answer to a form */
+	const replied: Array<{ readonly ask: string; readonly text: string }> = []
 	const failures = new Set<string>()
 	const afterDenial: Array<() => void> = []
 	const down = new CheckfuError({ status: 503, message: "Unavailable" })
@@ -135,6 +138,14 @@ const setUp = (
 							failures.has("asks")
 								? Effect.fail(down)
 								: Effect.succeed(held.map((each) => ({ ...each }))),
+						answerQuestion: (_run: string, ask: string, text: string) =>
+							Effect.sync(() => {
+								held.splice(
+									held.findIndex((item) => item.id === ask),
+									1,
+								)
+								replied.push({ ask, text })
+							}),
 						confirm: (run: string, ask: string, allow: boolean, why: string | null) =>
 							failures.has(ask)
 								? Effect.fail(down)
@@ -200,6 +211,7 @@ const setUp = (
 		cap,
 		carriedOn,
 		held,
+		replied,
 		failures,
 		afterDenial,
 		answered,
@@ -540,6 +552,53 @@ describe("the clocks of bots that live in kira", () => {
 				)
 				assert.isNull(yield* heard.nextDue(NINE))
 			}),
+	)
+
+	it.effect(
+		"declines a server's form at once where nobody is to fill it in, and tells its person once",
+		() =>
+			Effect.gen(function* () {
+				const { board, tasks, heard, held, replied, stopped, answered } = setUp(() =>
+					Effect.succeed({ turn: "ready", said: null, asks: true, at: NINE + 1000 }),
+				)
+				const form = serverFormOf("book", { input_requests: {} })
+				assert.isDefined(form)
+				held.push(
+					{ id: "ask_f", tool: FORM_TOOL, input: "", server: "air", form },
+					{ id: "ask_1", tool: "bash", input: "ls" },
+				)
+				yield* tasks.tend(NINE)
+				const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
+				board.hosted.attach(chat ?? "", "sesn_1", NINE + 1000)
+				yield* heard.tend(NINE + 5 * ASK_EVERY)
+				yield* heard.tend(NINE + 6 * ASK_EVERY)
+				assert.deepStrictEqual(replied, [{ ask: "ask_f", text: '{"action":"decline"}' }])
+				const told = toldOf(board).join(" ")
+				assert.include(told, "waiting for your yes to use bash")
+				assert.notInclude(told, "and 1 more")
+				// the command beside it still waits for its yes
+				assert.deepStrictEqual([stopped, answered], [[], []])
+				assert.isNotNull(yield* heard.nextDue(NINE + 8 * ASK_EVERY))
+			}),
+	)
+
+	it.effect("goes on after a form alone was declined, its person told what became of it", () =>
+		Effect.gen(function* () {
+			const { board, tasks, heard, held, replied, stopped } = setUp(() =>
+				Effect.succeed({ turn: "ready", said: null, asks: true, at: NINE + 1000 }),
+			)
+			const form = serverFormOf("book", { input_requests: {} })
+			assert.isDefined(form)
+			held.push({ id: "ask_f", tool: FORM_TOOL, input: "", server: "air", form })
+			yield* tasks.tend(NINE)
+			const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
+			board.hosted.attach(chat ?? "", "sesn_1", NINE + 1000)
+			yield* heard.tend(NINE + 5 * ASK_EVERY)
+			assert.strictEqual(replied.length, 1)
+			assert.include(toldOf(board).join(" "), "It was declined, and nothing was sent")
+			assert.deepStrictEqual(stopped, [])
+			assert.isNotNull(yield* heard.nextDue(NINE + 6 * ASK_EVERY))
+		}),
 	)
 
 	it.effect(

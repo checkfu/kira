@@ -4,10 +4,9 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { branchOf } from "@kira/board/CodeSessions"
 import { keptDrawn } from "./Drawn.ts"
 import { codeSessionsOf } from "./Code.ts"
-import { askedFirst, carryOnOf, carryOnPreface } from "./CodeCarryOn.ts"
+import { askedAgain, carryOnOf } from "./CodeCarryOn.ts"
 import { DISPLAY, pullsBySession, rowOf, standingOf, waitsOnReader } from "./CodeRows.ts"
 import { CodeFirstRun } from "./CodeFirstRun.ts"
 import { CodeModels } from "./CodeRun.ts"
@@ -307,7 +306,7 @@ export const CodeHome = Html.component({
 									h.props.goneWhat === "issue"
 										? "That issue isn't there to work on: it may be archived or gone."
 										: h.props.goneWhat === "session"
-											? "That session isn't yours to carry on: only a session of your own on the agent service, once it is over, can be."
+											? "That session can't be gone on from: only one of your own can be, while its agent rests or once it is over."
 											: "That message is gone, so there is nothing to start from.",
 								),
 						StartSession(h, {
@@ -525,10 +524,9 @@ export const CodeFromIssue = Html.component({
 })
 
 /**
- * Code's start, carrying on a session that is over: the session is read first, so the field
- * holds what it was asked, on its project and its model, when it appears. One that cannot be
- * carried on (not the caller's, on a machine, still going, or not there) starts from nothing,
- * and says so.
+ * Code's start, going on from a session: it is read first, so the form stands where that one ran, on
+ * its project and its model, as it appears. One that can't be gone on from (not the caller's, at work,
+ * or not there) starts from nothing, and says so.
  */
 export const CodeAfter = Html.component({
 	name: "CodeAfter",
@@ -558,38 +556,26 @@ export const CodeAfter = Html.component({
 		if (found === undefined || me === undefined || !AsyncResult.isSuccess(h.queries.projects)) {
 			return h.div
 		}
-		const session = found.session
-		if (carryOnOf({ session, me: me.email })._tag === "None" || session.prompt === null) {
+		const { session, wentOnIn } = found
+		if (carryOnOf({ session, me: me.email, wentOnIn })._tag === "None") {
 			return gone
 		}
-		const project = liveProjectsOf(h.queries.projects).find((each) => each.id === session.project)
-		const pull = found.pullRequests[0]
+		const pull = found.pullRequests.find(({ state }) => state === "open")
 		return CodeHome(h, {
 			key: "home",
 			props: {
-				// a project that is gone since is not one to start in
-				project: project?.id ?? null,
+				project: session.project,
 				from: null,
+				// what it pushed is there to begin from, wherever the new one runs
+				startFrom: pull === undefined ? "" : `#${pull.number}`,
 				after: {
 					id: session.id,
 					title: session.title,
 					path: codeSessionHref(session.id),
-					// one that finished, or that its person ended, is carried on with what comes next,
-					// which only its person knows; any other end (it failed, ran out of time or budget,
-					// was refused, stopped waiting for a yes, never started) left the work undone, so
-					// it is asked again
-					asked:
-						session.endedWhy === "finished" || session.endedWhy === "stopped"
-							? ""
-							: askedFirst(session.prompt),
+					asked: askedAgain(session),
 					model: session.model,
-					preface: carryOnPreface({
-						id: session.id,
-						title: session.title,
-						endedWhy: session.endedWhy,
-						branch: project === undefined || project.repo === null ? null : branchOf(session.id),
-						pull: pull === undefined ? null : { number: pull.number, url: pull.url },
-					}),
+					machine: session.machine,
+					pull: pull?.number ?? null,
 				},
 			},
 		})

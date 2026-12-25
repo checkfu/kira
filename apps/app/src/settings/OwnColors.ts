@@ -11,10 +11,15 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { ColorPicker } from "../ui/uicontext/components/canvas/ColorPicker.ts"
 import { inNotation, parseColor, writeColor } from "../ui/uicontext/components/canvas/CssColor.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { color, corner, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { ownColorsLabels } from "./locale/en/ownColors.ts"
 import { failed, part, row } from "./parts.ts"
+
+const { t: say } = wordsOf(ownColorsLabels)
 
 // The three colors of a person's own theme, under Appearance while they have it on: ready-made
 // ones to start from, a picker for each, what is hard to read, and the theme as text.
@@ -22,16 +27,21 @@ import { failed, part, row } from "./parts.ts"
 const Which = Schema.Literals(PICKED)
 type Which = typeof Which.Type
 
-const NAMES: Readonly<Record<Which, string>> = {
-	background: "Background",
-	text: "Text",
-	accent: "Accent",
-}
-const HINTS: Readonly<Record<Which, string>> = {
-	background: "Light or dark, by how light it is",
-	text: "Quieter words are worked out from it",
-	accent: "Buttons, links and what is picked",
-}
+const NAMES = {
+	background: "settings.ownColors.background",
+	text: "settings.ownColors.text",
+	accent: "settings.ownColors.accent",
+} as const satisfies Record<Which, string>
+const HINTS = {
+	background: "settings.ownColors.backgroundHint",
+	text: "settings.ownColors.textHint",
+	accent: "settings.ownColors.accentHint",
+} as const satisfies Record<Which, string>
+const PICKS = {
+	background: "settings.ownColors.pickBackground",
+	text: "settings.ownColors.pickText",
+	accent: "settings.ownColors.pickAccent",
+} as const satisfies Record<Which, string>
 
 const Colors = Schema.Struct({
 	background: Schema.String,
@@ -123,6 +133,7 @@ const styles = stylex.create({
 
 export const OwnColors = Html.component({
 	name: "SettingsOwnColors",
+	reads: { locale: localeSource },
 	props: Colors,
 	model: Schema.Struct({
 		/** what is shown while it is dragged or on its way to be kept */
@@ -168,7 +179,10 @@ export const OwnColors = Html.component({
 				// not kept: the colors go back to those that are
 				Saved: ({ reason }) =>
 					reason === null ? $.model : $.evolve({ draft: null, error: reason }),
-				ClickedCopy: () => $.run(CopyText.make({ text: themeText(now), title: "Theme copied" })),
+				ClickedCopy: () =>
+					$.run(
+						CopyText.make({ text: themeText(now), title: say($, "settings.ownColors.copied") }),
+					),
 				CopySettled: ({ title, copied }) =>
 					$.send(
 						ToastProvider,
@@ -181,9 +195,13 @@ export const OwnColors = Html.component({
 			const now: Picked = model.draft ?? h.props
 			const poor = hardToRead(now)
 			return h.div.attrs(sx(part.section)).children(
-				h.h3.attrs(sx(part.heading)).children("Your colors"),
+				h.h3.attrs(sx(part.heading)).children(say(h, "settings.ownColors.title")),
 				h.div
-					.attrs({ role: "group", "aria-label": "Ready-made themes", ...sx(styles.ready) })
+					.attrs({
+						role: "group",
+						"aria-label": say(h, "settings.ownColors.ready"),
+						...sx(styles.ready),
+					})
 					.children(
 						...READY.map((each) => {
 							const worn = PICKED.every((which) => each[which] === now[which])
@@ -217,12 +235,12 @@ export const OwnColors = Html.component({
 					...PICKED.flatMap((which) => [
 						row(
 							h,
-							NAMES[which],
-							h.span.attrs(sx(part.hint, part.hintWrap)).children(HINTS[which]),
+							say(h, NAMES[which]),
+							h.span.attrs(sx(part.hint, part.hintWrap)).children(say(h, HINTS[which])),
 							h.button
 								.attrs({
 									type: "button",
-									"aria-label": `Pick the ${which} color, ${now[which]}`,
+									"aria-label": say(h, PICKS[which], { color: now[which] }),
 									"aria-expanded": model.open === which ? "true" : "false",
 									...sx(styles.pick),
 								})
@@ -249,16 +267,17 @@ export const OwnColors = Html.component({
 				),
 				poor.length > 0 &&
 					h.div.attrs({ role: "status", ...sx(part.note) }).children(
-						h.p
-							.attrs(sx(part.noteText))
-							.children(
-								poor
-									.map(
-										({ which, ratio }) =>
-											`${NAMES[which]} is hard to read on this background: ${ratio.toFixed(1)} to 1, where ${WORDS} reads well.`,
-									)
-									.join(" "),
-							),
+						h.p.attrs(sx(part.noteText)).children(
+							poor
+								.map(({ which, ratio }) =>
+									say(h, "settings.ownColors.hardToRead", {
+										name: say(h, NAMES[which]),
+										ratio: ratio.toFixed(1),
+										enough: WORDS,
+									}),
+								)
+								.join(" "),
+						),
 						// in the colors it offers: the theme's own text can't be read here
 						Button(h, {
 							size: "sm",
@@ -275,13 +294,13 @@ export const OwnColors = Html.component({
 									}),
 								}),
 							)
-							.children("Make it readable"),
+							.children(say(h, "settings.ownColors.makeReadable")),
 					),
 				h.div.attrs(sx(part.note)).children(
 					Input(h, { size: "sm", style: styles.paste })
 						.attrs({
-							"aria-label": "Paste a theme",
-							placeholder: "Paste a theme",
+							"aria-label": say(h, "settings.ownColors.paste"),
+							placeholder: say(h, "settings.ownColors.paste"),
 							autocomplete: "off",
 							spellcheck: "false",
 						})
@@ -289,12 +308,12 @@ export const OwnColors = Html.component({
 						.on("input", ({ value }) => Message.Pasted({ text: value })),
 					Button(h, { size: "sm", emphasis: "outline" })
 						.on("click", Message.ClickedCopy())
-						.children("Copy theme"),
+						.children(say(h, "settings.ownColors.copy")),
 				),
 				model.pasted !== "" &&
 					h.p
 						.attrs({ role: "status", ...sx(part.noteText) })
-						.children(`A theme names three colors, as in: ${themeText(now)}`),
+						.children(say(h, "settings.ownColors.noTheme", { theme: themeText(now) })),
 				failed(h, model.error),
 			)
 		},

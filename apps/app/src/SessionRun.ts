@@ -154,6 +154,14 @@ export class RunLogOf extends Query.StreamService<RunLogOf>()("kira/RunLogOf", {
 	)
 }
 
+/** Which log to follow, as the session's run stands: none before its script began. */
+export const runLogWanted = (id: string, shown: AsyncResult.AsyncResult<RunShown, string>) => {
+	const run = Option.getOrUndefined(AsyncResult.value(shown))?.run ?? null
+	return run === null || run.state._tag === "Sent" || run.state._tag === "Asks"
+		? undefined
+		: { id, run: run.id }
+}
+
 /** The machine's owner runs the project's run script in a session there. */
 export class StartRun extends AppCommand.Service<StartRun>()("kira/StartRun", {
 	args: { id: Schema.String },
@@ -329,6 +337,7 @@ const ButtonsMessage = UiSchema.TaggedEnum({
 	PressedRun: {},
 	PressedStop: { run: Schema.String },
 	PressedLog: {},
+	PressedPreview: {},
 	Started: {},
 	Settled: { why: Schema.NullOr(Schema.String) },
 })
@@ -336,8 +345,9 @@ const ButtonsMessage = UiSchema.TaggedEnum({
 export const RunEvents = UiSchema.TaggedEnum({
 	/** it was started: its panel opens */
 	Started: {},
-	/** the panel is opened or closed */
+	/** the log's panel, or the app's, is opened or closed */
 	Toggled: {},
+	ToggledPreview: {},
 	/** why the press did nothing; null as the next is made */
 	Refused: { why: Schema.NullOr(Schema.String) },
 })
@@ -351,8 +361,8 @@ export const RunButtons = Html.component({
 		up: Schema.Boolean,
 		/** whether the session is over: nothing is started in it */
 		over: Schema.Boolean,
-		/** whether the panel is open */
-		open: Schema.Boolean,
+		/** which of its panels is open */
+		open: Schema.NullOr(Schema.Literals(["log", "preview"])),
 	}),
 	model: Schema.Struct({
 		/** a press is on its way: no second one meanwhile */
@@ -394,6 +404,7 @@ export const RunButtons = Html.component({
 								),
 							),
 			PressedLog: () => $.set($.model).emit(RunEvents.Toggled()),
+			PressedPreview: () => $.set($.model).emit(RunEvents.ToggledPreview()),
 			Started: () => $.evolve({ sending: false }).emit(RunEvents.Started()),
 			Settled: ({ why }) => $.evolve({ sending: false }).emit(RunEvents.Refused({ why })),
 		})
@@ -422,10 +433,16 @@ export const RunButtons = Html.component({
 					.disabled(sending || run.stopping)
 					.on("click", ButtonsMessage.PressedStop({ run: run.id }))
 					.children(run.stopping ? "Stopping run" : "Stop run"),
-			(run !== null || open) &&
+			((goes && run.state._tag === "Going") || open === "preview") &&
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.key("preview")
+					.attrs({ "aria-pressed": open === "preview" ? "true" : "false" })
+					.on("click", ButtonsMessage.PressedPreview())
+					.children("Preview"),
+			(run !== null || open === "log") &&
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.key("log")
-					.attrs({ "aria-pressed": open ? "true" : "false" })
+					.attrs({ "aria-pressed": open === "log" ? "true" : "false" })
 					.on("click", ButtonsMessage.PressedLog())
 					.children("Run log"),
 		)
@@ -503,15 +520,7 @@ export const RunPanel = Html.component({
 		run: { query: CodeRunOf, args: ({ props }) => ({ id: props.id }) },
 		log: {
 			query: RunLogOf,
-			args: ({ props, queries }) => {
-				const run = Option.getOrUndefined(AsyncResult.value(queries.run))?.run
-				return run === undefined ||
-					run === null ||
-					run.state._tag === "Sent" ||
-					run.state._tag === "Asks"
-					? undefined
-					: { id: props.id, run: run.id }
-			},
+			args: ({ props, queries }) => runLogWanted(props.id, queries.run),
 			restore: false,
 		},
 	},

@@ -1,7 +1,8 @@
 import { Schema } from "effect"
 import { branchOf } from "./CodeSessions.ts"
 import type { CodeSession } from "./CodeSessions.ts"
-import { onGitHub } from "./PullRequests.ts"
+import { MergeMethod } from "./PullMerge.ts"
+import { onGitHub, PullListed } from "./PullRequests.ts"
 import { refusal } from "./Refused.ts"
 import { noteOf } from "./SentWith.ts"
 import type { KnownNote } from "./SentWith.ts"
@@ -23,7 +24,7 @@ export const PULL_COMMENT_MOST = 8000
 export const PULL_MESSAGE_MOST = 16_000
 /** The most of one comment a message quotes, its marks counted: one always fits a message. */
 const QUOTED_MOST = 12_000
-/** The most comments a session's page is given: the newest. */
+/** The most comments a page is given, a session's or a pull request's: the newest. */
 export const PULL_COMMENTS_SHOWN = 100
 /** The most kept of one pull request: anyone may write on a public one. The oldest go. */
 const PULL_COMMENTS_KEPT = 500
@@ -70,6 +71,21 @@ export type PullComment = typeof PullComment.Type
 /** What was written on a session's pull requests, oldest first. */
 export const PullCommentsRead = Schema.Struct({ comments: Schema.Array(PullComment) })
 type PullCommentsRead = typeof PullCommentsRead.Type
+
+/** One pull request as its own page opens it, with what was written on it since kira was told of such things. */
+export const PullOpened = Schema.Struct({
+	pull: PullListed,
+	/** how it is merged from its page */
+	method: MergeMethod,
+	/** the newest, oldest of them first */
+	comments: Schema.Array(PullComment),
+})
+
+/** The code host's own number for a comment on a line, which a reply is sent to; null for any other. */
+export const lineNumberOf = ({ id }: Pick<PullComment, "id">): number | null => {
+	const found = /\/line:(\d+)$/u.exec(id)
+	return found === null ? null : Number(found[1])
+}
 
 /** What the code host said of a comment or a review. Every word of it is outside text. */
 export interface PullCommentSeen {
@@ -288,6 +304,16 @@ export const makePullComments = (
 				).map(shaped),
 			}
 		},
+
+		/** What was written on one pull request, by its id: the newest, oldest of them first. */
+		on: (pull: string): ReadonlyArray<PullComment> =>
+			rows(
+				sql,
+				Row,
+				`SELECT * FROM (${SELECT} WHERE c.change = ? ORDER BY c.at DESC, c.id DESC LIMIT ?) ORDER BY at, id`,
+				pull,
+				PULL_COMMENTS_SHOWN,
+			).map(shaped),
 
 		/** Whether a session's agent was sent any of this: what it did since was done having read it. */
 		reached: (session: string): boolean =>

@@ -1,8 +1,8 @@
+import { isBefore } from "@kira/board/Versions"
 import {
 	CONNECTOR,
 	CONNECTOR_OLDEST,
 	UPDATE_CONNECTOR,
-	isBefore,
 	versionIn,
 } from "@kira/wire/ConnectorInstall"
 import type { Board } from "@kira/board/Board"
@@ -11,12 +11,13 @@ import { RunLogWant } from "@kira/board/RunWords"
 import type { RunLogTold } from "@kira/board/RunWords"
 import { NewSessionTerminal } from "@kira/board/CodeTerminals"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
-import type { ForkedFrom } from "@kira/board/CodeSessions"
+import type { ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { ArrangeChange } from "@kira/board/MachineArranging"
 import { machineServers, toolServersIn } from "@kira/board/ToolServers"
 import type { Arranged, StartBranches } from "@kira/board/MachineArranging"
+import type { MachineConversations } from "@kira/board/MachineConversations"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import { fileQuery, trackedName, holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
@@ -61,6 +62,7 @@ import type {
 	FilesTold,
 	FilesWant,
 	MachineArchiving,
+	MachineSession,
 	TurnTold,
 	TurnWant,
 } from "@kira/wire/MachineApi"
@@ -93,6 +95,7 @@ import type {
 	ArrangeAnswer,
 	Arranging,
 	BranchesOf,
+	ConversationsOf,
 	ForgetAnswer,
 	LandAnswer,
 	Said,
@@ -116,7 +119,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  * answered here. The door forwards them once it has checked the machine's
  * sign-in and named the machine and its owner in the headers:
  *
- *   GET  /machine/sessions   the live sessions on this machine → { sessions }
+ *   GET  /machine/sessions   the live sessions on this machine, and its own id → { machine, sessions }
  *   GET  /machine/projects?name=…  the live projects with that name → { projects: [{ id, title }] }
  *   GET  /machine/file?session=…&file=…  the bytes of a file its person gave a session before it began
  *   POST /machine/placed     { session, terminal }: the machine started its terminal
@@ -145,6 +148,8 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *                                      to begin on that machine, its owner's alone → { name }
  *   GET /api/code/machines/:id/branches?project=…   the branches a session of a project can start from
  *                                      there, read from it now, for its owner alone → StartBranches
+ *   GET /api/code/machines/:id/conversations?project=…&agent=…   the conversations its owner had with
+ *                                      an agent there, for them alone → MachineConversations
  *   GET /api/code/sessions/:id/patch?path=…   one file its work changed, read from its
  *                                      machine now, for the person whose session and machine
  *                                      it is, and nobody else
@@ -353,12 +358,18 @@ export interface MachineHand {
 	) => Effect.Effect<LandAnswer<FilesTold>>
 	/** The branches a session of a project can start from on a machine. */
 	readonly branches: (machine: string, of: BranchesOf) => Effect.Effect<LandAnswer<StartBranches>>
+	/** The conversations a machine's owner had with an agent there. */
+	readonly conversations: (
+		machine: string,
+		of: ConversationsOf,
+	) => Effect.Effect<LandAnswer<MachineConversations>>
 	/** Reads or changes how a machine is set up. */
 	readonly arrange: (machine: string, asked: Arranging) => Effect.Effect<ArrangeAnswer>
 	/** The board has something new for the machine: it looks, if its line is up. */
 	readonly poke: (machine: string) => Effect.Effect<void>
 }
 const ARRANGE_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/setup$/u
+const CONVERSATIONS_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/conversations$/u
 const BRANCHES_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/branches$/u
 const FOLDER_NAMES_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/names$/u
 const GIVE_ROUTE =
@@ -688,6 +699,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		files: () => Effect.succeed({ _tag: "Offline" }),
 		runLog: () => Effect.succeed({ _tag: "Offline" }),
 		branches: () => Effect.succeed({ _tag: "Offline" }),
+		conversations: () => Effect.succeed({ _tag: "Offline" }),
 		arrange: () => Effect.succeed({ _tag: "Offline" }),
 		poke: () => Effect.void,
 	},
@@ -878,6 +890,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		const agent = board.code.agentOf(session)
 		return agent === null ? {} : { agent }
 	}
+	/** How the agent of a session another one started is to work, told until it has started. */
+	const beginsOf = (session: string) => {
+		const begins = board.code.beginsAs(session)
+		return begins === null ? {} : { begins }
+	}
 	/** What a session made from a turn of another begins with, told until its agent has started. */
 	const forkOf = ({ forked }: { readonly forked: ForkedFrom | null }) =>
 		forked === null
@@ -889,6 +906,15 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						soFar: board.code.soFar(forked.session, forked.at),
 					},
 				}
+	/** What a session that goes on from another begins with, told until its agent has started. */
+	const goesOnOf = ({
+		id,
+		goesOn,
+	}: {
+		readonly id: string
+		readonly goesOn: GoesOn | null
+	}): Pick<MachineSession, "goesOn"> =>
+		goesOn === null ? {} : { goesOn: { ...goesOn, told: board.code.toldOf(id) ?? "" } }
 	/** Its own machine's word only: a session on another machine is not this one's to speak of. */
 	const own = (session: string, machine: string) => {
 		if (board.code.get(session)?.machine !== machine) {
@@ -900,6 +926,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		handlers.handleAll({
 			sessions: () =>
 				Effect.map(CallingMachine, ({ machine }) => ({
+					machine,
 					sessions: board.code.onMachine(machine).flatMap((session) =>
 						// a session on a machine runs one of the machine's tools, never the host's agent
 						session.harness === HOSTED_HARNESS
@@ -930,6 +957,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											: {}),
 										...(terminalIn(session.life) === null ? startOf(session) : {}),
 										...(terminalIn(session.life) === null ? forkOf(session) : {}),
+										...(terminalIn(session.life) === null ? goesOnOf(session) : {}),
+										...(terminalIn(session.life) === null ? beginsOf(session.id) : {}),
 										...(terminalIn(session.life) === null ? filesOf(session) : {}),
 										...(terminalIn(session.life) === null &&
 										session.sentWith?.attached !== undefined
@@ -1028,7 +1057,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							detail,
 						)
 						return { state: stateIn(life) }
-					}).pipe(Effect.tap(() => waiting.deliver(session))),
+					}).pipe(
+						Effect.tap(() => waiting.deliver(session)),
+						// one that another session started: that one, at rest, goes on from how this one stands
+						Effect.tap(() => {
+							const lead = board.code.get(session)?.startedBy ?? null
+							return lead === null ? Effect.void : waiting.deliver(lead)
+						}),
+					),
 				),
 			extra: ({ payload: { session, id, terminal, state } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, at }) =>
@@ -1329,6 +1365,33 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						? "This machine is not connected right now."
 						: asked._tag === "Outdated"
 							? "Update the connector on this machine to pick from its branches."
+							: "This machine did not answer in time.",
+				)
+			}
+			return HttpServerResponse.jsonUnsafe(asked.outcome, {
+				headers: { "cache-control": "private, no-store" },
+			})
+		})
+
+	/**
+	 * The conversations the asker had with one of the agents on their own machine, in a project's folder
+	 * there. Their names tell what was said in them, so nobody else is told of them.
+	 */
+	const conversations = (id: string) =>
+		Effect.gen(function* () {
+			yield* personsPress("Only a person looks for their conversations from kira.")
+			const { of, params } = yield* folderAsked(id)
+			const agent = params.get("agent") ?? ""
+			if (agent === "" || agent.length > 200) {
+				return yield* new Answered({ status: 400, message: "Say which agent." })
+			}
+			const asked = yield* hand.conversations(id, { ...of, agent })
+			if (asked._tag !== "Answered") {
+				return yield* not(
+					asked._tag === "Offline"
+						? "This machine is not connected right now."
+						: asked._tag === "Outdated"
+							? "Update the connector on this machine to go on from a conversation there."
 							: "This machine did not answer in time.",
 				)
 			}
@@ -2004,6 +2067,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				return Option.map(
 					Option.fromUndefinedOr(method === "GET" ? branches(branchesOf) : undefined),
 					(found) => answering({ method, path }, found, "kira couldn't read those branches."),
+				)
+			}
+			const [, conversationsOf] = CONVERSATIONS_ROUTE.exec(path) ?? []
+			if (conversationsOf !== undefined) {
+				return Option.map(
+					Option.fromUndefinedOr(method === "GET" ? conversations(conversationsOf) : undefined),
+					(found) => answering({ method, path }, found, "kira couldn't read those conversations."),
 				)
 			}
 			const [, folderNamesOf] = FOLDER_NAMES_ROUTE.exec(path) ?? []

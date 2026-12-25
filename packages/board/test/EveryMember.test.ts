@@ -801,8 +801,8 @@ const RESTRICTED = {
 		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend and putting files back are theirs; CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSessions.ts": {
-		count: 27,
-		why: "only a person can search their own original prompts. The session owner controls machine reads, pins, reviews, forks, compacting, spending, tool access and permanent deletion. See CodeSessions.test.ts",
+		count: 29,
+		why: "only a person can search their own original prompts. The session owner controls machine reads, pins, reviews, forks, going on from one elsewhere, compacting, spending, tool access and permanent deletion. See CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSetup.ts": {
 		count: 2,

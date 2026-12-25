@@ -169,6 +169,10 @@ export const waitingWords = (what: string | null, count: number, name: string) =
 const unansweredWords = (what: string | null, count: number) =>
 	`Stopped: nobody answered in ${ASK_WAIT / 60_000} minutes, so it did not ${what === null ? "do what it asked to" : `use ${what.slice(0, 40)}`}${count > 1 ? ` (nor ${count - 1} other ${count === 2 ? "call" : "calls"})` : ""}. Open the chat and ask it again to go on.`
 
+/** What its person reads of a form nobody was there to fill in: who asked, and that nothing was sent. */
+const declinedWords = (from: string) =>
+	`${from === "" ? "A connected server" : from.slice(0, 80)} asked for a few details while nobody was here to give them. It was declined, and nothing was sent.`
+
 /** Whether a run was stopped short: it asked for what nobody could give, kept hitting the cap, or went unanswered. */
 const stopped = (heard: Heard): boolean => heard._tag !== "Said" && heard._tag !== "Silent"
 
@@ -1076,6 +1080,24 @@ export const makeBotTasks = (
 				},
 				at,
 			)
+			beat()
+		},
+
+		/**
+		 * A connected server asked for details in a chat kira woke its bot in, where nobody is to give
+		 * them: it was declined at once and the bot goes on, which its person is told once.
+		 */
+		formDeclined: (chat: string, ask: string, from: string, at: number): void => {
+			const [found] = rows(
+				sql,
+				Schema.Struct({ bot: BotId, person: Email }),
+				"SELECT bot, owner AS person FROM code_sessions WHERE id = ? AND bot IS NOT NULL",
+				chat,
+			)
+			if (found === undefined) {
+				return
+			}
+			notices.fromBot({ ...found, chat, said: declinedWords(from), key: `bot_form:${ask}` }, at)
 			beat()
 		},
 

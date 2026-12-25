@@ -3,6 +3,7 @@ import { BotId } from "./Bots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
+import { checkedOwnSecret } from "./ProjectSecrets.ts"
 import { checkedSecret, NewSecret } from "./SecretRefs.ts"
 import type { Connection } from "./Connections.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -15,7 +16,8 @@ import { personFor } from "./Values.ts"
 // it); the value is never in it. The person gives the value to a card in the bot's chat, which
 // sends it to the agent service by the ask's id (apps/server, AutomationSecretRoutes), so what is
 // kept is what the card showed: a site named in the ask can't be swapped for another at Save. A
-// person's secrets are theirs: who may use one stays as it is (AutomationSecrets.ts).
+// person's secrets are theirs: who may use one stays as it is (AutomationSecrets.ts). One asked for as
+// the bot's `own` goes in the bot's vault instead, for its commands (apps/server, BotSecretRoutes).
 
 /** How many asks a person has open at once, across their bots. */
 const SECRET_ASKS_MOST = 10
@@ -37,6 +39,8 @@ export const SecretAskShown = Schema.Struct({
 	connection: Schema.NullOr(Schema.String).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
+	/** to be the bot's own, which its commands use, sent to any address of the site's host */
+	own: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type SecretAskShown = typeof SecretAskShown.Type
 
@@ -49,9 +53,10 @@ const Row = Schema.Struct({
 	askedAt: Schema.Int,
 	outside: Flag,
 	connection: Schema.NullOr(Schema.String),
+	own: Flag,
 })
 
-const SELECT = `SELECT id, bot, person, name, site, header, before, why, asked_at AS askedAt, outside, connection
+const SELECT = `SELECT id, bot, person, name, site, header, before, why, asked_at AS askedAt, outside, connection, own
 	FROM secret_asks`
 
 /** What a bot asks for. */
@@ -61,18 +66,22 @@ export const NewSecretAsk = Schema.Struct({
 	why: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(WHY_MOST)),
 	/** one of the bot's own connections: then the address is its, whatever address the bot gave */
 	connection: Schema.optional(Schema.String),
+	/** for the bot's own commands, not its person's automations */
+	own: Schema.optional(Schema.Boolean),
 })
 export type NewSecretAsk = typeof NewSecretAsk.Type
 
-const shown = ({ person: _person, outside, ...ask }: typeof Row.Type): SecretAskShown => ({
+const shown = ({ person: _person, outside, own, ...ask }: typeof Row.Type): SecretAskShown => ({
 	...ask,
 	outside: outside === 1,
+	own: own === 1,
 })
 
-/** A secret to keep, and the connection it is for, if the bot asked for one. */
+/** A secret to keep, and the connection it is for or the bot whose own it is, if it was asked for as one. */
 interface ToSave {
 	readonly secret: NewSecret
 	readonly connection: string | null
+	readonly ownOf: string | null
 }
 
 export const makeSecretAsks = (
@@ -110,7 +119,8 @@ export const makeSecretAsks = (
 	return {
 		/**
 		 * A bot asks its person for a secret. Answers the ask, or `saved` where they already have
-		 * one of that name (nothing to ask). Asked again while open, it answers the open one.
+		 * one of that name (nothing to ask). Asked again while open, it answers the open one; asked for
+		 * another use while open, it is refused.
 		 */
 		ask: (
 			given: NewSecretAsk,
@@ -124,6 +134,13 @@ export const makeSecretAsks = (
 					"A secret's name is capital letters, digits and _, and why is a sentence.",
 				)
 			}
+			const own = given.own === true
+			if (own && given.connection !== undefined) {
+				throw refusal(
+					"BadInput",
+					"A connection's key is the connection's: ask for that, or for one of your own, not both.",
+				)
+			}
 			// for one of the bot's own connections: where the key goes is that connection's address,
 			// whatever the bot says, and the connection must be the bot's and still there
 			const target = given.connection === undefined ? undefined : connectionOf(given.connection)
@@ -133,15 +150,18 @@ export const makeSecretAsks = (
 			) {
 				throw refusal("NotFound", "That isn't one of your connections.")
 			}
-			const made = checkedSecret(
-				target === undefined ? given.secret : { ...given.secret, site: target.server },
-			)
+			const made = own
+				? checkedOwnSecret(given.secret)
+				: checkedSecret(
+						target === undefined ? given.secret : { ...given.secret, site: target.server },
+					)
 			if ("why" in made) {
 				throw refusal("BadInput", made.why)
 			}
 			return sql.atomically(() => {
 				if (
 					given.connection === undefined &&
+					!own &&
 					any(
 						sql,
 						"SELECT 1 FROM automation_secrets WHERE owner = ? AND name = ?",
@@ -160,6 +180,13 @@ export const makeSecretAsks = (
 					made.secret.name,
 				)[0]
 				if (standing !== undefined) {
+					// the open card would be saved as what it says, not as what is asked for now
+					if ((standing.own === 1) !== own || standing.connection !== (given.connection ?? null)) {
+						throw refusal(
+							"NotAllowedHere",
+							`Your person has an open card for ${made.secret.name} that is for something else: ${standing.own === 1 ? "a secret of your own" : standing.connection === null ? "their automations" : "one of your connections"}. Wait for their answer, or ask under another name.`,
+						)
+					}
 					return { ask: shown(standing) }
 				}
 				const count = rows(
@@ -173,8 +200,8 @@ export const makeSecretAsks = (
 				}
 				const outside = actor.outside === true || actor.untrusted === true
 				sql.run(
-					`INSERT INTO secret_asks (id, bot, person, name, site, header, before, why, asked_at, outside, connection)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO secret_asks (id, bot, person, name, site, header, before, why, asked_at, outside, connection, own)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					given.id,
 					bot,
 					person,
@@ -186,6 +213,7 @@ export const makeSecretAsks = (
 					actor.at,
 					outside ? 1 : 0,
 					given.connection ?? null,
+					own ? 1 : 0,
 				)
 				return {
 					ask: {
@@ -196,6 +224,7 @@ export const makeSecretAsks = (
 						askedAt: actor.at,
 						outside,
 						connection: given.connection ?? null,
+						own,
 					},
 				}
 			})
@@ -224,7 +253,7 @@ export const makeSecretAsks = (
 				before: found.before,
 			}
 			if (found.connection === null) {
-				return { secret, connection: null }
+				return { secret, connection: null, ownOf: found.own === 1 ? found.bot : null }
 			}
 			// for a connection: as it is now, not as it was when the bot asked. If it is gone, is
 			// another bot's, or is at another address than the card showed, nothing is sent
@@ -243,14 +272,21 @@ export const makeSecretAsks = (
 					"That connection has changed since the card was shown, so nothing was sent. Ask the bot again.",
 				)
 			}
-			return { secret, connection: found.connection }
+			return { secret, connection: found.connection, ownOf: null }
 		},
 
-		/** The secret was kept: the ask is answered, and so is any other open one of that name. */
+		/**
+		 * The secret was kept: the ask is answered. One for the person's automations answers any other
+		 * open one of that name too; a connection's key or a bot's own is that bot's alone.
+		 */
 		saved: (id: string, actor: Actor): void => {
 			const found = ownOpen(id, actor)
+			if (found.connection !== null || found.own === 1) {
+				sql.run("UPDATE secret_asks SET ended_at = ?, ended = 'saved' WHERE id = ?", actor.at, id)
+				return
+			}
 			sql.run(
-				"UPDATE secret_asks SET ended_at = ?, ended = 'saved' WHERE person = ? AND name = ? AND ended_at IS NULL",
+				"UPDATE secret_asks SET ended_at = ?, ended = 'saved' WHERE person = ? AND name = ? AND connection IS NULL AND own = 0 AND ended_at IS NULL",
 				actor.at,
 				found.person,
 				found.name,

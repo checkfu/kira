@@ -10,6 +10,9 @@
  */
 export const BOOT_SCRIPT = "sha256-bQNT0SJwUFbQU7SQwYHQk7mKPvW5oazsMBo3aFGDFFY="
 
+/** What a frame in a page of kira's may load. */
+const FRAMED = "'self' https: http://localhost:* http://127.0.0.1:*"
+
 /**
  * What a page of kira's may run, load and talk to, should something in it ever be taken for markup:
  * scripts only from kira's own files, and nothing sent but to kira. The one address beside it is the
@@ -29,7 +32,7 @@ const CONTENT_POLICY = [
 	"base-uri 'none'",
 	// GitHub is sent the app a member makes there, by a form of theirs
 	"form-action 'self' https://github.com",
-	"frame-src 'self' https:",
+	`frame-src ${FRAMED}`,
 ].join("; ")
 
 /**
@@ -37,11 +40,12 @@ const CONTENT_POLICY = [
  *
  * No page of kira's is shown inside another site's page: a yes is never clicked through a frame.
  * And a frame in kira's page loads only kira's own address or an https one (the agents' live view, a
- * doc's embedded page, its PDF): never http, data: or blob:. A design's present mode is a document of
+ * doc's embedded page, its PDF), or the reader's own computer (the app a coding session runs there):
+ * never http from anywhere else, data: or blob:. A design's present mode is a document of
  * its own text (srcdoc), which no frame rule applies to.
  */
 export const PAGE_HEADERS = {
-	"Content-Security-Policy": "frame-ancestors 'none'; frame-src 'self' https:",
+	"Content-Security-Policy": `frame-ancestors 'none'; frame-src ${FRAMED}`,
 	// told of and not yet refused, for one release: then it is the policy itself
 	"Content-Security-Policy-Report-Only": CONTENT_POLICY,
 	"X-Frame-Options": "DENY",

@@ -10,7 +10,6 @@ import { assert, describe, it } from "vitest"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { CodeAfter, CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
 import { READ_BY_ALL } from "../src/CodeStart.ts"
-import { carriedFrom } from "../src/CodeCarryOn.ts"
 import { AppRoute, codeNewHref, codeSessionHref, codeWorkspaceHref } from "../src/routes.ts"
 import { CodeModels } from "../src/CodeRun.ts"
 import { MachineSetupOf } from "../src/MachineSetup.ts"
@@ -764,13 +763,11 @@ describe("Carrying a session on from Code's home", () => {
 			[started.project, started.model, started.machine, started.title],
 			["p1", "opus", null, "Fix the login bug"],
 		)
-		const asked = board.code.get(started.id)?.prompt ?? null
-		assert.strictEqual(
-			asked,
-			'Fix the login bug\nand the logout one\n\n---\nThis carries on from an earlier session, "Fix the login bug" (code_one), which ran out of time.\nIts work was on the branch kira/code_one. If that branch is on the repository, begin your own branch from it and go on from what is there. If it is not there, that work was never pushed and is gone: begin again from what is asked above.',
-		)
-		// which is how the new session's page finds the earlier one
-		assert.deepStrictEqual(carriedFrom(asked), { id: "code_one", title: "Fix the login bug" })
+		const next = board.code.get(started.id)
+		assert.strictEqual(next?.prompt, "Fix the login bug\nand the logout one")
+		// which session it goes on from is kept, and its agent is told what was said there
+		assert.deepStrictEqual(next.goesOn, { session: "code_one", here: false })
+		assert.include(board.code.toldOf(started.id) ?? "", "Agent: Half of it is done.")
 	})
 
 	it("starts empty after one that finished: what comes next is its person's to say, not the same ask again", async () => {
@@ -793,7 +790,7 @@ describe("Carrying a session on from Code's home", () => {
 				yield* page
 					.expect(
 						Locator.text(
-							"That session isn't yours to carry on: only a session of your own on the agent service, once it is over, can be.",
+							"That session can't be gone on from: only one of your own can be, while its agent rests or once it is over.",
 						),
 					)
 					.toExist()

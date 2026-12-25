@@ -119,6 +119,9 @@ export const Update = Schema.Union([
 ])
 export type Update = typeof Update.Type
 
+/** One thing of a conversation from before, as its agent says it again: what its person said, or an update. */
+export type Replayed = Update | { readonly _tag: "asked"; readonly text: string }
+
 /** The agent asks to run something gated: the call it is on, and its own words for the choice. */
 export interface PermissionAsk {
 	readonly id: number | string
@@ -144,6 +147,8 @@ interface AgentAbout {
 	readonly protocolVersion: number
 	readonly authMethods: ReadonlyArray<string>
 	readonly loadSession: boolean
+	/** whether it can list the conversations it keeps */
+	readonly listsSessions: boolean
 	/** whether it takes an MCP server over HTTP, as kira's tools are */
 	readonly mcpHttp: boolean
 	/** whether it says what is used of the plan it runs on */
@@ -174,6 +179,8 @@ const mcpServersOf = (tools: KiraTools | null, servers: ReadonlyArray<AgentServe
 /** How long hello or a session may take. A turn itself takes as long as it takes: its
  * person sees it move, and the agent's death ends a hung one. */
 const HANDSHAKE_TAKES = Duration.seconds(15)
+/** How long a conversation may take to be opened with all that was said in it. */
+const REPLAY_TAKES = Duration.seconds(60)
 
 /** The most kept of what an agent wrote, for a word after it died. */
 const TAIL_KEPT = 4 * 1024
@@ -235,6 +242,13 @@ const readPrintedPart = Schema.decodeUnknownOption(PrintedPart)
 /** What an adapter adds to a helper's updates: the call that started the helper. */
 const readHelped = Schema.decodeUnknownOption(
 	Schema.Struct({ claudeCode: Schema.Struct({ parentToolUseId: Schema.String }) }),
+)
+/** What the person said, as an agent says a conversation again; live, it is only an echo and is not read. */
+const readAsked = Schema.decodeUnknownOption(
+	Schema.Struct({
+		sessionUpdate: Schema.Literal("user_message_chunk"),
+		content: TextContent,
+	}),
 )
 const parentOf = (meta: unknown): string | undefined =>
 	Option.getOrUndefined(readHelped(meta))?.claudeCode.parentToolUseId
@@ -538,6 +552,9 @@ const InitializeAnswer = Schema.Struct({
 		Schema.NullOr(
 			Schema.Struct({
 				loadSession: Schema.optionalKey(Schema.Boolean),
+				sessionCapabilities: Schema.optionalKey(
+					Schema.NullOr(Schema.Struct({ list: Schema.optionalKey(Schema.Unknown) })),
+				),
 				quota: Schema.optionalKey(Schema.Unknown),
 				mcpCapabilities: Schema.optionalKey(
 					Schema.NullOr(Schema.Struct({ http: Schema.optionalKey(Schema.Boolean) })),
@@ -591,6 +608,25 @@ interface Opened {
 	readonly sessionId: string
 	readonly options: AgentOptions
 }
+
+/** A page of the conversations an agent keeps. */
+const SessionList = Schema.Struct({
+	sessions: Schema.Array(
+		Schema.Struct({
+			sessionId: Schema.String,
+			cwd: Schema.String,
+			title: NullableString,
+			updatedAt: NullableString,
+		}),
+	),
+	nextCursor: NullableString,
+})
+type ListedSession = (typeof SessionList.Type)["sessions"][number]
+/** The most pages asked for: an agent may leave a folder's out of a page after it has cut the page. */
+const LIST_PAGES_MOST = 10
+
+/** The most of a conversation from before that is said again: past it, only its end. */
+const REPLAY_MOST = 10_000
 
 const NewSessionAnswer = Schema.Struct({ sessionId: Schema.String })
 const readPromptAnswer = Schema.decodeUnknownOption(
@@ -668,6 +704,21 @@ interface AcpConnection {
 		tools?: KiraTools | null,
 		servers?: ReadonlyArray<AgentServer>,
 	) => Effect.Effect<Opened | null, AcpError>
+	/** A conversation kira was not in, opened, with all that was said in it. Null where the agent refused. */
+	readonly openConversation: (
+		sessionId: string,
+		cwd: string,
+		tools?: KiraTools | null,
+		servers?: ReadonlyArray<AgentServer>,
+	) => Effect.Effect<
+		{ readonly opened: Opened; readonly said: ReadonlyArray<Replayed> } | null,
+		AcpError
+	>
+	/** The conversations it keeps of a folder, as it lists them: about this many. */
+	readonly listSessions: (
+		cwd: string,
+		most: number,
+	) => Effect.Effect<ReadonlyArray<ListedSession>, AcpError>
 	/** Has the session work in one of the ways the agent offers, from now on, also in a turn. */
 	readonly setMode: (sessionId: string, mode: string) => Effect.Effect<void, AcpError>
 	/** Sets one of the things the agent lets be set, and answers how they all stand after. */
@@ -788,6 +839,8 @@ export const makeAcp = Effect.gen(function* () {
 			const updates = yield* Queue.bounded<Update, Cause.Done>(UPDATES_MOST)
 			const asks = yield* Queue.bounded<PermissionAsk, Cause.Done>(ASKS_MOST)
 			const ended = yield* Deferred.make<"closed" | "died">()
+			/** what is said again of a conversation being opened; null while none is, and only the reader adds to it */
+			const replayed = yield* Ref.make<Array<Replayed> | null>(null)
 
 			const broken = yield* Deferred.make<void>()
 			const pipeFailed = Effect.asVoid(Deferred.succeed(broken, undefined))
@@ -991,7 +1044,19 @@ export const makeAcp = Effect.gen(function* () {
 					// it says a thing of the session
 					if (message.method === "session/update") {
 						const { replaying } = yield* Ref.get(conn)
-						const update = readUpdateParams(message.params).pipe(
+						const keeping = yield* Ref.get(replayed)
+						const heard = readUpdateParams(message.params)
+						if (keeping !== null) {
+							const asked = Option.getOrUndefined(
+								Option.flatMap(heard, ({ update }) => readAsked(update)),
+							)
+							const text = asked === undefined ? null : textOf(asked.content)
+							if (text !== null) {
+								keeping.push({ _tag: "asked", text })
+								return
+							}
+						}
+						const update = heard.pipe(
 							Option.flatMap((params) => readUpdate(params.update)),
 							Option.flatMap((wire) => Option.fromNullishOr(updateOf(wire))),
 						)
@@ -1006,6 +1071,13 @@ export const makeAcp = Effect.gen(function* () {
 								}
 								return { ...state, kinds }
 							})
+						}
+						// not through the queue: nobody reads that until the conversation is open
+						if (keeping !== null && Option.isSome(update) && update.value._tag !== "commands") {
+							keeping.push(update.value)
+							if (keeping.length > 2 * REPLAY_MOST) {
+								keeping.splice(0, keeping.length - REPLAY_MOST)
+							}
 						}
 						// the commands it takes are what stands now, not its history
 						if (Option.isSome(update) && (!replaying || update.value._tag === "commands")) {
@@ -1084,6 +1156,29 @@ export const makeAcp = Effect.gen(function* () {
 			const takeBack = (id: RequestId) =>
 				send({ jsonrpc: "2.0", id, result: { outcome: { outcome: "cancelled" } } })
 
+			const load = (
+				sessionId: string,
+				cwd: string,
+				tools: KiraTools | null,
+				servers: ReadonlyArray<AgentServer>,
+				takes?: Duration.Input,
+			) =>
+				Ref.update(conn, (state) => ({ ...state, replaying: true })).pipe(
+					Effect.andThen(
+						call(
+							"session/load",
+							{ sessionId, cwd, mcpServers: mcpServersOf(tools, servers) },
+							Schema.Unknown,
+							takes,
+						).pipe(
+							Effect.map((answer) => ({ sessionId, options: optionsOf(answer) })),
+							// only the agent's own refusal is "it cannot": a lost or dead agent is not
+							Effect.catchTag("AcpRefused", () => Effect.succeed(null)),
+						),
+					),
+					Effect.ensuring(Ref.update(conn, (state) => ({ ...state, replaying: false }))),
+				)
+
 			const killKindly = child
 				.kill({ killSignal: "SIGTERM", forceKillAfter: STOP_TAKES })
 				.pipe(Effect.ignore)
@@ -1109,6 +1204,7 @@ export const makeAcp = Effect.gen(function* () {
 							each.name === undefined ? [] : [each.name],
 						),
 						loadSession: answer.agentCapabilities?.loadSession === true,
+						listsSessions: (answer.agentCapabilities?.sessionCapabilities?.list ?? null) !== null,
 						mcpHttp: answer.agentCapabilities?.mcpCapabilities?.http === true,
 						saysLimits:
 							answer.agentCapabilities?.quota !== undefined &&
@@ -1144,21 +1240,38 @@ export const makeAcp = Effect.gen(function* () {
 					cwd: string,
 					tools: KiraTools | null = null,
 					servers: ReadonlyArray<AgentServer> = [],
+				) => load(sessionId, cwd, tools, servers),
+				openConversation: (
+					sessionId: string,
+					cwd: string,
+					tools: KiraTools | null = null,
+					servers: ReadonlyArray<AgentServer> = [],
 				) =>
-					Ref.update(conn, (state) => ({ ...state, replaying: true })).pipe(
-						Effect.andThen(
-							call(
-								"session/load",
-								{ sessionId, cwd, mcpServers: mcpServersOf(tools, servers) },
-								Schema.Unknown,
-							).pipe(
-								Effect.map((answer) => ({ sessionId, options: optionsOf(answer) })),
-								// only the agent's own refusal is "it cannot": a lost or dead agent is not
-								Effect.catchTag("AcpRefused", () => Effect.succeed(null)),
-							),
-						),
-						Effect.ensuring(Ref.update(conn, (state) => ({ ...state, replaying: false }))),
-					),
+					Effect.gen(function* () {
+						const said: Array<Replayed> = []
+						yield* Ref.set(replayed, said)
+						// a long conversation is read back whole before the agent answers
+						const opened = yield* load(sessionId, cwd, tools, servers, REPLAY_TAKES)
+						return opened === null ? null : { opened, said: said.slice(-REPLAY_MOST) }
+					}).pipe(Effect.ensuring(Ref.set(replayed, null))),
+				listSessions: (cwd: string, most: number) =>
+					Effect.gen(function* () {
+						const found: Array<ListedSession> = []
+						let cursor: string | null = null
+						for (let page = 0; page < LIST_PAGES_MOST && found.length < most; page += 1) {
+							const answer: typeof SessionList.Type = yield* call(
+								"session/list",
+								{ cwd, ...(cursor === null ? {} : { cursor }) },
+								SessionList,
+							)
+							found.push(...answer.sessions)
+							cursor = answer.nextCursor ?? null
+							if (cursor === null) {
+								break
+							}
+						}
+						return found
+					}),
 				setMode: (sessionId: string, mode: string) =>
 					Effect.asVoid(call("session/set_mode", { sessionId, modeId: mode }, Schema.Unknown)),
 				setOption: (sessionId: string, option: string, value: string) =>

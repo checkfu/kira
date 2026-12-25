@@ -140,6 +140,7 @@ const ROWS = {
 	},
 	SessionPulls: { none: "the pull requests of sessions' branches" },
 	PullsOpen: { none: "the pull requests of the projects' repositories" },
+	PullGet: { none: "a pull request and what the code host says was written on it" },
 	PullsToStart: { none: "the pull requests of a project's repository" },
 	CodePullComments: {
 		none: "what was written on a session's pull request: never a conversation's",
@@ -263,6 +264,8 @@ const ROWS = {
 	HostedBotEdit: { none: "bots" },
 	HostedBotCopy: { none: "bots" },
 	BotFileGet: { none: "bots: a file holds no conversation" },
+	BotFileLook: { none: "bots" },
+	BotFileBring: { none: "bots" },
 	BotNoteProposals: {
 		none: "notes proposed for a bot: its person's alone, from teammates' conversations with it, never a direct conversation's",
 	},

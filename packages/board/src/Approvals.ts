@@ -267,6 +267,8 @@ export const makeApprovals = (
 				readonly shown: string
 				/** The message that asked the bot for it, if one did. */
 				readonly askedIn?: string
+				/** The coding session whose own key asked, if one did: the yes runs it as that one's. */
+				readonly session?: string | undefined
 			},
 			at: number,
 		): Approval => {
@@ -275,18 +277,19 @@ export const makeApprovals = (
 				sql,
 				Approval,
 				`SELECT ${APPROVAL_COLUMNS} FROM approvals
-				WHERE bot = ? AND day = ? AND command = ? AND input = ? AND state = 'asked'`,
+				WHERE bot = ? AND day = ? AND command = ? AND input = ? AND session IS ? AND state = 'asked'`,
 				asked.bot,
 				asked.day,
 				asked.held.command,
 				asked.held.input,
+				asked.session ?? null,
 			)
 			if (open !== undefined) {
 				return open
 			}
 			sql.run(
-				`INSERT INTO approvals (id, bot, "for", day, command, input, key, why, shown, asked_in, state, asked_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'asked', ?)`,
+				`INSERT INTO approvals (id, bot, "for", day, command, input, key, why, shown, asked_in, session, state, asked_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'asked', ?)`,
 				asked.id,
 				asked.bot,
 				asked.for,
@@ -297,6 +300,7 @@ export const makeApprovals = (
 				asked.why,
 				asked.shown,
 				asked.askedIn ?? null,
+				asked.session ?? null,
 				at,
 			)
 			beat()
@@ -344,7 +348,7 @@ export const makeApprovals = (
 		},
 
 		/** The command an open approval holds; refused once it is settled. */
-		held: (id: string, at: number): Held => {
+		held: (id: string, at: number): Held & { readonly session?: string } => {
 			expire(at)
 			const [row] = rows(
 				sql,
@@ -352,9 +356,10 @@ export const makeApprovals = (
 					command: Schema.String,
 					input: Schema.NullOr(Schema.String),
 					key: Schema.String,
+					session: Schema.NullOr(Schema.String),
 					state: ApprovalState,
 				}),
-				"SELECT command, input, key, state FROM approvals WHERE id = ?",
+				"SELECT command, input, key, session, state FROM approvals WHERE id = ?",
 				id,
 			)
 			if (row === undefined) {
@@ -366,7 +371,12 @@ export const makeApprovals = (
 					`This was already ${row.state === "asked" ? "answered" : row.state}.`,
 				)
 			}
-			return { command: row.command, input: row.input, key: row.key }
+			return {
+				command: row.command,
+				input: row.input,
+				key: row.key,
+				...(row.session === null ? {} : { session: row.session }),
+			}
 		},
 
 		/** Settles an open approval and erases the command it held. One already settled, or past its time, keeps what it is. */
