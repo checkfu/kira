@@ -15,13 +15,7 @@ import { KeepLeeway, ReadLeeway } from "../src/SessionLeeway.ts"
 import { Menu } from "../src/ui/uicontext/components/Menu.ts"
 import { HoldForNewSession } from "../src/CodeStartFiles.ts"
 import { AsyncResult } from "effect/reactivity"
-import {
-	agentChoices,
-	offeredOn,
-	runsOf,
-	StartSession,
-	StartSessionEvents,
-} from "../src/CodeStart.ts"
+import { offeredOn, runsOf, StartSession, StartSessionEvents } from "../src/CodeStart.ts"
 import { ArrangeMachine } from "../src/MachineSetup.ts"
 import { codeMachinesHref } from "../src/routes.ts"
 import { StartFromPicker } from "../src/StartFromPicker.ts"
@@ -54,6 +48,8 @@ const setUp = (agents: ReadonlyArray<{ id: string; name: string; command: string
 	},
 })
 const SET_UP = setUp(AGENTS)
+/** What opens the ticks of what a session is given besides its workspace. */
+const gives = HtmlLocator.role("button", { name: "Change what it is given" })
 /** What a person sends to start: the words alone. */
 const sent = { _tag: "Sent" as const, text: "Tidy up", mode: null, queued: false }
 
@@ -220,12 +216,21 @@ describe("starting a session", () => {
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
+				// nobody has to choose any of it before a first session: it is said in a line, and folded
+				.expect(TOOLS)
+				.toBeAbsent()
+				.expect(Locator.text("It is given nothing from kira."))
+				.toExist()
+				.click(gives)
 				.expect(TOOLS)
 				.toBeChecked(false)
 				.childEmit(KitCheckbox, "kira-tools", { _tag: "Toggled", checked: true })
 				.expect(TOOLS)
 				.toBeChecked()
 				.expect(Locator.text("This key only reads kira and comments.", { exact: false }))
+				.toExist()
+				.click(gives)
+				.expect(Locator.text("It is also given kira's tools."))
 				.toExist()
 				.childEmit(Composer, "start", sent)
 				.expectExact(
@@ -249,7 +254,7 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet", "other"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.expect(TOOLS)
+				.expect(gives)
 				.toBeAbsent()
 		})
 	})
@@ -263,6 +268,7 @@ describe("starting a session", () => {
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", SET_UP)
+				.click(gives)
 				// it does so with kira's tools: without those there is nothing to tick
 				.expect(MAY_START)
 				.toBeAbsent()
@@ -302,6 +308,7 @@ describe("starting a session", () => {
 					.loaded("models", [])
 					.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 					.loaded("setup", setup)
+					.click(gives)
 				if (setup === SET_UP) {
 					s.expect(BROWSER).toBeAbsent()
 					return
@@ -371,6 +378,11 @@ describe("starting a session", () => {
 		// in the cloud: the one allowed there, the other said to wait, and no program
 		inWeb((s) => {
 			ready(s, [], ["sonnet"])
+				.expect(Locator.text("It is also given mcp.errors.example."))
+				.toExist()
+				.expect(Locator.text("Not yet: mcp.notes.example."))
+				.toExist()
+				.click(gives)
 				.expect(tick("mcp.errors.example"))
 				.toBeChecked()
 				.expect(
@@ -397,6 +409,7 @@ describe("starting a session", () => {
 		inWeb((s) => {
 			ready(s, [machine(STUDIO, "Studio", BEA)], [])
 				.loaded("setup", SET_UP)
+				.click(gives)
 				.expect(tick("mcp.notes.example"))
 				.toBeChecked()
 				.childEmit(KitCheckbox, "program:database", { _tag: "Toggled", checked: false })
@@ -418,7 +431,7 @@ describe("starting a session", () => {
 	})
 
 	// a session on a machine is an agent's, in the chat: never a tool in a terminal (KIR-744)
-	it("on a machine that keeps no agent, starts nothing and says its connector needs an update", () => {
+	it("on a machine that keeps no agent, starts nothing and says to add one or update its connector", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
@@ -426,7 +439,11 @@ describe("starting a session", () => {
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loaded("setup", setUp([]))
-				.expect(Locator.text("Studio offers no agent: its connector needs an update."))
+				.expect(
+					Locator.text(
+						"Studio has no agent to run this. Add one, or update its connector, under Machines.",
+					),
+				)
 				.toExist()
 				.childEmit(Composer, "start", sent)
 				.expectNone()
@@ -441,6 +458,12 @@ describe("starting a session", () => {
 				.loaded("models", [])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.loadFailed("setup", "The machine's connector is an earlier one.")
+				.expect(
+					Locator.text(
+						"Studio can't start a session now: The machine's connector is an earlier one.",
+					),
+				)
+				.toExist()
 				.childEmit(Composer, "start", sent)
 				.expectNone()
 		})
@@ -488,9 +511,38 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.expect(Locator.text("Machine offline"))
+				.expect(Locator.text("Studio is offline"))
 				.toExist()
 		})
+	})
+
+	it("with nothing in the cloud there is no Cloud to pick, and the machine it runs on is named", () => {
+		for (const more of [[], [machine(LAPTOP, "Laptop", BEA)]]) {
+			scene((s) => {
+				s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+					.loaded("machines", [machine(STUDIO, "Studio", BEA), ...more])
+					.loaded("projects", [])
+					.loaded("models", [])
+					.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+					.loaded("setup", SET_UP)
+					.expect(HtmlLocator.role("radio", { name: "Cloud" }))
+					.toBeAbsent()
+				if (more.length === 0) {
+					s.expect(Locator.text("On Studio")).toExist()
+					return
+				}
+				// nothing was picked, and still it says which of the two it starts on
+				s.expect(HtmlLocator.role("button", { name: /^Studio/u }))
+					.toExist()
+					.childEmit(Menu, "machine", {
+						_tag: "RequestedPickRadio",
+						group: "machine",
+						value: LAPTOP,
+					})
+					.expect(HtmlLocator.role("button", { name: /^Laptop/u }))
+					.toExist()
+			})
+		}
 	})
 
 	it("with two machines of yours, Local runs on one, and says which when there are more", () => {
@@ -547,7 +599,7 @@ describe("starting a session", () => {
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 			// who can read it and who types is said as on the host
 			s.expect(HtmlLocator.role("note")).toHaveText(
-				/watch the session\. Only you can message it\./u,
+				/^Everyone in this workspace can read what you ask and what it does\. Only you can message it\.$/u,
 			)
 		})
 	})
@@ -705,7 +757,7 @@ describe("starting a session", () => {
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
-					/^Nothing here can run a session yet\. Connect a machine of your own: your computer, or any machine or container that runs the kira connector \(the small program that links a machine to kira\), with the coding tools signed in there\.Connect a machineOr ask whoever runs kira here to turn on the agent service, which runs sessions in the cloud for everyone\.$/u,
+					/^Nothing here can run a session yet\. Connect a machine of your own: this computer, or any other\. Sessions run there, on the coding tools signed in there\.Connect a machineOr ask whoever runs kira here to turn on the agent service, which runs sessions in the cloud for everyone\.$/u,
 				)
 				.expect(HtmlLocator.role("link", { name: "Connect a machine" }))
 				.toHaveAttribute("href", codeMachinesHref())
@@ -725,7 +777,7 @@ describe("starting a session", () => {
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
-					/^The agent service could not be reached, so a session cannot start there now\. Reload to try again\.Or run sessions on a machine of your own: your computer, or any machine or container that runs the kira connector \(the small program that links a machine to kira\)\.Connect a machine$/u,
+					/^The agent service could not be reached, so a session cannot start there now\. Reload to try again\.Or run sessions on a machine of your own\.Connect a machine$/u,
 				)
 				.expect(Locator.text("CHECKFU_URL"))
 				.toBeAbsent()
@@ -1130,6 +1182,7 @@ describe("a Local session of a workspace asks where its repository is on that ma
 				})
 				s.expect(Locator.text("Studio has no folder of acme/api, acme/docs yet", { exact: false }))
 					.toExist()
+					.click(gives)
 					.click(HtmlLocator.role("checkbox", { name: "Give it acme/docs too" }))
 					.childEmit(Composer, "start", sent)
 					.expectExact(arranging({ _tag: "Clone", project: at("api"), repo: at("api") }))
@@ -1249,11 +1302,11 @@ describe("what a machine offers to start a session on", () => {
 			agents: AGENTS,
 		})
 		// the tools installed there are not somewhere a session starts: only an agent is
-		assert.deepStrictEqual(read(setUp([])), { _tag: "None", why: "no_agents" })
-		assert.deepStrictEqual(offeredOn(AsyncResult.initial()), { _tag: "None", why: "reading" })
+		assert.deepStrictEqual(read(setUp([])), { _tag: "NoAgent" })
+		assert.deepStrictEqual(offeredOn(AsyncResult.initial()), { _tag: "Reading" })
 		assert.deepStrictEqual(offeredOn(AsyncResult.fail("an earlier connector")), {
-			_tag: "None",
-			why: "no_agents",
+			_tag: "Unread",
+			said: "an earlier connector",
 		})
 	})
 
@@ -1267,22 +1320,5 @@ describe("what a machine offers to start a session on", () => {
 			_tag: "Agent",
 			id: "omp",
 		})
-	})
-
-	it("names its agents in the picker apart from the host", () => {
-		const offered = read(setUp(AGENTS))
-		if (offered._tag !== "Agents") {
-			throw new Error("a machine that keeps agents offers them")
-		}
-		const choices = agentChoices(offered, {
-			_tag: "Agent",
-			id: "helper",
-		})
-		assert.deepStrictEqual(choices.agents, [
-			{ id: "agent:omp", name: "omp" },
-			{ id: "agent:helper", name: "Helper" },
-		])
-		assert.deepStrictEqual(choices.models, [{ id: "agent:helper", name: "Helper" }])
-		assert.strictEqual(choices.value.harness, "agent:helper")
 	})
 })

@@ -1,5 +1,6 @@
 import { ArrangeChange, Arranged, CommandLine, ProbeResult } from "@kira/board/MachineArranging"
 import type { ArrangedFolder, PlanLimit } from "@kira/board/MachineArranging"
+import { CONNECTOR } from "@kira/wire/ConnectorInstall"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -493,6 +494,8 @@ export const MachineSetup = Html.component({
 								})
 								.value(editing.path)
 								.on("input", ({ value }) => SetupMessage.TypedPath({ path: value })),
+							projects.some(({ id, repo }) => id === editing.project && repo !== null) &&
+								"Left empty, its repository is cloned here.",
 						),
 					ends,
 					refusedHere,
@@ -575,9 +578,6 @@ export const MachineSetup = Html.component({
 					h.h3.attrs(sx(styles.head)).children("Folders"),
 					h.p
 						.attrs(sx(styles.note))
-						.children("Leave the folder empty on a project with a repository to clone it here."),
-					h.p
-						.attrs(sx(styles.note))
 						.children(
 							`A project's sessions start in its folder. Every other session starts in ${arrangement.start}.`,
 						),
@@ -600,7 +600,7 @@ export const MachineSetup = Html.component({
 					h.p
 						.attrs(sx(styles.note))
 						.children(
-							"An agent starts coding sessions on this machine, by its command. Test runs the command and says what it found. For a second account of an agent, run bun connector agent add --help on the machine.",
+							`Each session here runs on one of these. Test starts it and says what it found, such as that it needs you to sign in there. What a project may run here, and whether kira may open a terminal or a browser, you say on the machine itself: run ${CONNECTOR} setup.`,
 						),
 					arrangement.agents.length > 0 &&
 						h.ul.attrs(sx(styles.list)).children(
@@ -612,13 +612,12 @@ export const MachineSetup = Html.component({
 											.children(
 												agent.name,
 												h.span.attrs(sx(styles.path)).children(agent.command),
-												h.span
-													.attrs(sx(styles.note))
-													.children(
-														(arrangement.plans[agent.id] ?? []).length === 0
-															? "Plan use: not reported"
-															: (arrangement.plans[agent.id] ?? []).map(planWords).join(" · "),
-													),
+												(arrangement.plans[agent.id] ?? []).length > 0 &&
+													h.span
+														.attrs(sx(styles.note))
+														.children(
+															(arrangement.plans[agent.id] ?? []).map(planWords).join(" · "),
+														),
 												(agent.variables ?? []).length > 0 &&
 													h.span
 														.attrs(sx(styles.note))
@@ -657,6 +656,12 @@ export const MachineSetup = Html.component({
 									agentField("command", "Command", "omp acp"),
 									ends,
 									refusedHere,
+									h.p
+										.key("account")
+										.attrs(sx(styles.note))
+										.children(
+											`For a second account of an agent, run ${CONNECTOR} agent add --help on the machine.`,
+										),
 								),
 				),
 			editing._tag === "Nothing" && refusal,
