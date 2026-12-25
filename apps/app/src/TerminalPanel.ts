@@ -433,41 +433,43 @@ export const TerminalPanel = Html.component({
 					}),
 				opens("here", "New terminal"),
 			),
-			h.div.attrs({ role: "group", "aria-label": nameOf(inUse), ...sx(styles.bar) }).children(
-				panes.length === 1
-					? [opens("right", "Split right"), opens("down", "Split down")]
-					: Button(h, { size: "sm", emphasis: "ghost" })
-							.key("alone")
-							.on("click", PanelMessage.PressedAlone({ shell: inUse }))
-							.children("Show one"),
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.key("find")
-					.attrs({ "aria-pressed": finding === null ? "false" : "true" })
-					.on("click", PanelMessage.ToggledFind())
-					.children("Find"),
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.key("clear")
-					.attrs({ title: "Lets go of the lines shown here above the one you type in" })
-					.on("click", PanelMessage.PressedClear({ shell: inUse }))
-					.children("Clear"),
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.key("rename")
-					.on("click", PanelMessage.PressedRename({ name: nameOf(inUse) }))
-					.children("Rename"),
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.key("close")
-					.attrs({ title: "Ends it, and what runs in it" })
-					.disabled(busy)
-					.on("click", PanelMessage.PressedClose({ shell: inUse }))
-					.children("Close"),
-				picked !== null &&
-					panes.includes(picked) &&
-					Button(h, { size: "sm", emphasis: "outline" })
-						.key("add")
-						.on("mousedown", PanelMessage.HeldSelection(), { preventDefault: true })
-						.on("click", PanelMessage.PressedAdd({ shell: picked }))
-						.children("Add selection to message"),
-			),
+			h.div
+				.attrs({ role: "group", "aria-label": `Buttons for ${nameOf(inUse)}`, ...sx(styles.bar) })
+				.children(
+					panes.length === 1
+						? [opens("right", "Split right"), opens("down", "Split down")]
+						: Button(h, { size: "sm", emphasis: "ghost" })
+								.key("alone")
+								.on("click", PanelMessage.PressedAlone({ shell: inUse }))
+								.children("Show one"),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.key("find")
+						.attrs({ "aria-pressed": finding === null ? "false" : "true" })
+						.on("click", PanelMessage.ToggledFind())
+						.children("Find"),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.key("clear")
+						.attrs({ title: "Lets go of the lines shown here above the one you type in" })
+						.on("click", PanelMessage.PressedClear({ shell: inUse }))
+						.children("Clear"),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.key("rename")
+						.on("click", PanelMessage.PressedRename({ name: nameOf(inUse) }))
+						.children("Rename"),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.key("close")
+						.attrs({ title: "Ends it, and what runs in it" })
+						.disabled(busy)
+						.on("click", PanelMessage.PressedClose({ shell: inUse }))
+						.children("Close"),
+					picked !== null &&
+						panes.includes(picked) &&
+						Button(h, { size: "sm", emphasis: "outline" })
+							.key("add")
+							.on("mousedown", PanelMessage.HeldSelection(), { preventDefault: true })
+							.on("click", PanelMessage.PressedAdd({ shell: picked }))
+							.children("Add selection to message"),
+				),
 			finding !== null &&
 				h.form
 					.key("find-form")

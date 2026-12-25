@@ -39,10 +39,10 @@ import { STARTING_BACKUP_KEY } from "./StartingBackup.ts"
 import { CONNECT_PATH, Files, MCP_PATH, pathOf, RPC_PATH, workspace } from "./Workspace.ts"
 
 /**
- * A page's line to a shell in a session's folder (SessionShellRoutes.ts). It is matched by hand here, not by HttpRouter (SRV-7): it
- * is a socket the entry hands straight on to the machine's own object once the board has said the
- * caller may reach it, and never an HTTP answer built in the workspace, which is all a router's
- * routes are.
+ * A page's line to a shell in a session's folder (SessionShellRoutes.ts). It is matched by hand here,
+ * not by HttpRouter (SRV-7): it is a socket the entry hands straight on to the machine's own object
+ * once the board has said the caller may reach it, and never an HTTP answer built in the workspace,
+ * which is all a router's routes are.
  */
 const SHELL_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/shells\/(shell_[0-9a-z]{16,40})\/line$/u
