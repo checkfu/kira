@@ -219,7 +219,6 @@ export const ROUTE_ROLES = {
 	"POST /api/code/sessions/:id/files/content": "member",
 	"POST /api/code/sessions/:id/asks/:ask": "member",
 	"POST /api/code/sessions/:id/shells": "member",
-	"POST /api/code/sessions/:id/terminals": "member",
 	"POST /api/code/sessions/:id/setup": "member",
 	"POST /api/code/sessions/:id/run": "member",
 	"POST /api/code/sessions/:id/run/:run/shared": "member",
@@ -233,7 +232,6 @@ export const ROUTE_ROLES = {
 	"PATCH /api/code/sessions/:id/waiting/:waited": "member",
 	"DELETE /api/code/sessions/:id/waiting/:waited": "member",
 	"DELETE /api/code/sessions/:id/shells/:shell": "member",
-	"DELETE /api/code/sessions/:id/terminals/:terminal": "member",
 	"DELETE /api/code/sessions/:id/run/:run": "member",
 
 	// an app at the door: its person's role is read by the door's own gate, on each call

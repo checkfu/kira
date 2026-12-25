@@ -231,9 +231,7 @@ const CodeKeysShown = Html.component({
 		return h.div.attrs(sx(styles.root)).children(
 			ArchiveConfirm(h, {
 				session:
-					detail?.session.id === archiving && detail !== undefined
-						? { ...detail.session, otherTerminals: detail.terminals?.length ?? 0 }
-						: undefined,
+					detail?.session.id === archiving && detail !== undefined ? detail.session : undefined,
 				machines: Option.getOrElse(AsyncResult.value(h.queries.machines), () => []),
 				onCancel: CodeKeysMessage.CanceledArchive(),
 				onConfirm: CodeKeysMessage.ConfirmedArchive(),

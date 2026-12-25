@@ -294,7 +294,7 @@ export const PreviewPanel = Html.component({
 		const run = shown?.run ?? null
 		const yours = shown?.yours === true
 		// whether a machine is connected is its owner's to see
-		const up = h.props.up || !yours
+		const up = h.props.up || (shown !== undefined && !yours)
 		const ports = yours
 			? (Option.getOrUndefined(AsyncResult.value(h.queries.log))?.ports ?? [])
 			: run?.state._tag === "Going"

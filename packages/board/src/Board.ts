@@ -8,7 +8,6 @@ import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
 import { helperWords, makeCodeHelpers } from "./CodeHelpers.ts"
 import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
-import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
 import { makeCosts } from "./Costs.ts"
@@ -578,7 +577,6 @@ export const makeBoard = (
 	const helpers = makeCodeHelpers(sql, code, machines)
 	const codeKeys = makeCodeSessionKeys(sql)
 	const scriptKeys = makeScriptKeys(sql, bots)
-	const codeTerminals = makeCodeTerminals(sql, records, code)
 	const codeScriptRuns = makeCodeScriptRuns(
 		sql,
 		records,
@@ -2119,7 +2117,6 @@ export const makeBoard = (
 					}
 				}),
 		},
-		codeTerminals,
 		codeScriptRuns,
 		codeSetup,
 		codeKeys,
