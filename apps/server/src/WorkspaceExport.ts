@@ -162,18 +162,24 @@ export const rowsOf = (csv: string): Sheet => {
 /** Words as they are compared: a file's name and a cell say the same thing with other spaces. */
 const plain = (words: string) => words.replaceAll(/\s+/gu, " ").trim()
 
-/** A table of the export as it comes in: its columns, and its rows each with an id of its own. */
+/** A row of a table of the export, with an id of its own. */
+interface TableRow {
+	readonly id: string
+	readonly name: string
+	/** the folder its docs are in, in an export of ours */
+	readonly folder: string
+	/** what each column says, by its name, as it is written there */
+	readonly said: ReadonlyMap<string, string>
+	readonly cells: Cells
+}
+
+/** A table of the export as it comes in. */
 interface TableRead {
 	readonly fields: ReadonlyArray<NewField>
-	readonly rows: ReadonlyArray<{
-		readonly id: string
-		readonly name: string
-		/** the folder its docs are in, in an export of ours */
-		readonly folder: string
-		/** what each column says, by its name, as it is written there */
-		readonly said: ReadonlyMap<string, string>
-		readonly cells: Cells
-	}>
+	readonly rows: ReadonlyArray<TableRow>
+	/** its rows by name, and the first with each folder: a page of a row's asks for them */
+	readonly named: ReadonlyMap<string, ReadonlyArray<TableRow>>
+	readonly inFolder: ReadonlyMap<string, TableRow>
 	readonly left: ReadonlyArray<LeftBehind>
 }
 
@@ -210,7 +216,7 @@ export const tableIn = (stem: string, csv: string): TableRead => {
 	const seen = new Map<string, number>()
 	const folderOf = rowFolders()
 	let cut = 0
-	const read = body.map((row) => {
+	const read = body.map((row): TableRow => {
 		const name = plain(row[0] ?? "") || "Untitled"
 		const before = seen.get(name) ?? 0
 		seen.set(name, before + 1)
@@ -243,6 +249,8 @@ export const tableIn = (stem: string, csv: string): TableRead => {
 	return {
 		fields: columns.map(({ field }) => field),
 		rows: read,
+		named: Map.groupBy(read, (row) => row.name),
+		inFolder: new Map(read.toReversed().map((row) => [row.folder, row])),
 		left: left.flatMap(([count, what, why]) =>
 			count > 0 ? [{ what: `${title}: ${what}`, why }] : [],
 		),
@@ -251,21 +259,21 @@ export const tableIn = (stem: string, csv: string): TableRead => {
 
 /** The rows a page of a table's folder may be of: those of its name, whose cells it repeats. */
 const rowsFor = (table: TableRead, title: string, content: string) => {
-	const named = table.rows.filter((row) => row.name === (plain(title) || "Untitled"))
-	const lines = content.split("\n")
-	const alike = named.filter((row) => {
-		for (const line of lines) {
-			const [, column = "", value = ""] = /^([^:]+): (.*)$/u.exec(line) ?? []
-			const cell = row.said.get(column.trim())
-			if (cell === undefined) {
-				return true
-			}
-			if (cell !== plain(value)) {
-				return false
-			}
+	const named = table.named.get(plain(title) || "Untitled") ?? []
+	// what its top lines say of the row, each once, up to the first that names no column
+	const said = new Map<string, readonly [column: string, value: string]>()
+	for (const line of named.length === 0 ? [] : content.split("\n")) {
+		const [, column = "", value = ""] = /^([^:]+): (.*)$/u.exec(line) ?? []
+		if (named[0]?.said.has(column.trim()) !== true) {
+			break
 		}
-		return true
-	})
+		const cell = [column.trim(), plain(value)] as const
+		said.set(cell.join(": "), cell)
+	}
+	const cells = Array.from(said.values())
+	const alike = named.filter((row) =>
+		cells.every(([column, value]) => row.said.get(column) === value),
+	)
 	return alike.length > 0 ? alike : named
 }
 
@@ -326,21 +334,29 @@ interface Layout<E> {
 	readonly loose: ReadonlyArray<string>
 }
 
-/** The nearest folder up that `is` one of the export's own here. */
-const aboveOf = (stem: string, is: ReadonlyMap<string, unknown> | ReadonlySet<string>) => {
-	const parts = stem.split("/")
-	for (let depth = parts.length - 1; depth > 0; depth -= 1) {
-		const above = parts.slice(0, depth).join("/")
-		if (is.has(above)) {
-			return above
+/**
+ * What finds the nearest folder up from a path that `is` one of the export's own. A folder as long as
+ * none of those is not looked for: a path may have thousands.
+ */
+const nearestOf = (is: ReadonlyMap<string, unknown> | ReadonlySet<string>) => {
+	const lengths = new Set(Array.from(is.keys(), (path) => path.length))
+	return (path: string): string | undefined => {
+		for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) {
+			const above = lengths.has(at) ? path.slice(0, at) : undefined
+			if (above !== undefined && is.has(above)) {
+				return above
+			}
 		}
+		return undefined
 	}
-	return undefined
 }
 
-/** The pages above a page, from the highest down, and the table whose row that one is on, if it is. */
+/** The pages above a page, and the table whose row the highest is on, if it is. */
 interface Chain {
+	/** from the highest down, as many as a doc may sit under */
 	readonly pages: ReadonlyArray<string>
+	/** the one it is right under */
+	readonly nearest: string | undefined
 	readonly rowOf: string | undefined
 }
 
@@ -366,21 +382,31 @@ const placed = <E>(files: ReadonlyArray<ZipFile<E>>): Layout<E> => {
 		}
 	}
 	const stems = new Set([...pages.keys(), ...sheets.keys()])
+	const aboveOf = nearestOf(stems)
+	const pageAbove = nearestOf(pages)
+	const chains = new Map<string, Chain>()
 	/** The pages above a page, down from the top or from the row whose page is the highest of them. */
 	const chainOf = (stem: string): Chain => {
-		const chain: Array<string> = []
-		let above = aboveOf(stem, stems)
-		while (above !== undefined && !sheets.has(above)) {
-			chain.unshift(above)
-			above = aboveOf(above, stems)
+		const above = aboveOf(stem)
+		if (above === undefined || sheets.has(above)) {
+			return { pages: [], nearest: undefined, rowOf: above }
 		}
-		return { pages: chain, rowOf: above }
+		// what is above comes first below, so its own is known
+		const its = chains.get(above)
+		const higher = its?.pages ?? []
+		return {
+			pages: higher.length < DEPTH ? [...higher, above] : higher,
+			nearest: above,
+			rowOf: its?.rowOf,
+		}
 	}
-	const held = new Set(Array.from(stems, (stem) => aboveOf(stem, stems)))
-	const all = Array.from(stems)
-		.toSorted((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))
-		.flatMap((stem): ReadonlyArray<Placed<E>> => {
-			const { pages: chain, rowOf } = chainOf(stem)
+	const held = new Set(Array.from(stems, aboveOf))
+	const all = Array.from(stems, (stem) => ({ stem, depth: stem.split("/").length }))
+		.toSorted((a, b) => a.depth - b.depth || a.stem.localeCompare(b.stem))
+		.flatMap(({ stem }): ReadonlyArray<Placed<E>> => {
+			const its = chainOf(stem)
+			chains.set(stem, its)
+			const { pages: chain, nearest, rowOf } = its
 			// too deep: under the ancestor at the last level a doc may sit
 			const deep = chain.length >= DEPTH
 			const sheet = sheets.get(stem)?.file
@@ -396,14 +422,14 @@ const placed = <E>(files: ReadonlyArray<ZipFile<E>>): Layout<E> => {
 								parent: deep
 									? chain[DEPTH - 2]
 									: // a row's page whose row isn't found goes where its table is
-										(chain.at(-1) ??
-										(rowOf === undefined || pages.has(rowOf) ? rowOf : aboveOf(rowOf, pages))),
+										(nearest ??
+										(rowOf === undefined || pages.has(rowOf) ? rowOf : pageAbove(rowOf))),
 								rowOf: chain.length === 0 ? rowOf : undefined,
 								rowFolder:
 									chain.length === 0 && rowOf !== undefined
 										? /^(.+?)\//u.exec(stem.slice(rowOf.length + 1))?.[1]
 										: undefined,
-								was: deep ? chain.at(-1) : undefined,
+								was: deep ? nearest : undefined,
 								holds: sheet !== undefined || held.has(stem),
 							},
 						]),
@@ -415,7 +441,7 @@ const placed = <E>(files: ReadonlyArray<ZipFile<E>>): Layout<E> => {
 								stem,
 								file: sheet,
 								// in its own page, or the one it is in the folder of
-								parent: page === undefined ? aboveOf(stem, pages) : stem,
+								parent: page === undefined ? pageAbove(stem) : stem,
 								rowOf: undefined,
 								rowFolder: undefined,
 								was: undefined,
@@ -427,11 +453,16 @@ const placed = <E>(files: ReadonlyArray<ZipFile<E>>): Layout<E> => {
 	const beside = new Map<string, Array<string>>()
 	const loose: Array<string> = []
 	for (const path of others.keys()) {
-		const owner = aboveOf(path, stems)
+		const owner = aboveOf(path)
 		if (owner === undefined || !pages.has(owner)) {
 			loose.push(path)
 		} else {
-			beside.set(owner, [...(beside.get(owner) ?? []), path])
+			const own = beside.get(owner)
+			if (own === undefined) {
+				beside.set(owner, [path])
+			} else {
+				own.push(path)
+			}
 		}
 	}
 	return {
@@ -518,8 +549,7 @@ const reading = <E>(layout: Layout<E>) => {
 			tables.set(stem, read)
 			return read
 		})
-	/** A page of the export: its words, and the rows it may be the page of. */
-	const pageFor = (page: Placed<E>) =>
+	const readPage = (page: Placed<E>) =>
 		Effect.gen(function* () {
 			const { title, content } = yield* pageAt(page.stem)
 			if (page.rowOf === undefined) {
@@ -527,7 +557,7 @@ const reading = <E>(layout: Layout<E>) => {
 			}
 			const table = yield* tableAt(page.rowOf)
 			// a doc in a folder of the row's is on it, whatever the doc is called
-			const its = table.rows.find((row) => row.folder === page.rowFolder)
+			const its = page.rowFolder === undefined ? undefined : table.inFolder.get(page.rowFolder)
 			if (its !== undefined) {
 				return { title, content, rows: [its], bare: false, sure: true }
 			}
@@ -545,6 +575,14 @@ const reading = <E>(layout: Layout<E>) => {
 					(layout.beside.get(page.stem) ?? []).length === 0,
 				sure: false,
 			}
+		})
+	const found = new Map<string, Effect.Success<ReturnType<typeof readPage>>>()
+	/** A page of the export: its words, and the rows it may be the page of. */
+	const pageFor = (page: Placed<E>) =>
+		Effect.gen(function* () {
+			const read = found.get(page.stem) ?? (yield* readPage(page))
+			found.set(page.stem, read)
+			return read
 		})
 	return { pageAt, tableAt, pageFor }
 }

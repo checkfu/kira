@@ -10,12 +10,18 @@ const fileName = (title: string) =>
 /** Gives each file a path nobody else has, whatever the case: "Notes", then "Notes 2". */
 export const namer = () => {
 	const taken = new Set<string>()
+	/** by a name, the last number given after it: those before it are taken, and not tried again */
+	const last = new Map<string, number>()
 	return (folder: string, title: string, ending: string) => {
 		const name = `${folder}${fileName(title)}`
+		const same = `${name}${ending}`.toLowerCase()
 		let path = name
-		for (let again = 2; taken.has(`${path}${ending}`.toLowerCase()); again += 1) {
+		let again = last.get(same) ?? 1
+		while (taken.has(`${path}${ending}`.toLowerCase())) {
+			again += 1
 			path = `${name} ${again}`
 		}
+		last.set(same, again)
 		taken.add(`${path}${ending}`.toLowerCase())
 		return path
 	}
