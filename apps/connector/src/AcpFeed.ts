@@ -113,6 +113,8 @@ const INPUT_MOST = 4000
 const inputOf = (text: string): string => cutSaying(said(text).trim(), INPUT_MOST)
 /** The most of it where its person is asked: they say yes to what they read. */
 const ASK_SHOWN_MOST = 20_000
+/** The most of it that is looked through for secrets: past what is shown, and no more, as an agent may ask with a whole file. */
+const ASK_READ_MOST = 2 * ASK_SHOWN_MOST
 
 /** The kinds of answer the page knows a way by; a way of another kind is a yes, once. */
 const isWay = Schema.is(
@@ -382,13 +384,18 @@ export const make = (
 			const call = ask.toolCallId === null ? undefined : tools.get(ask.toolCallId)
 			// all that a yes would run: what the ask says, else what its call last said
 			const whole = (ask.rawInput ?? "").trim() || call?.asked || ask.title
-			const shown = askable(whole)
+			const shown = askable(whole.slice(0, ASK_READ_MOST))
+			const unread = Math.max(0, whole.length - ASK_READ_MOST)
 			const meta = {
 				toolCallId: ask.toolCallId,
-				title: askable(ask.title),
+				title: cutSaying(
+					askable(ask.title.slice(0, ASK_READ_MOST)),
+					ASK_SHOWN_MOST,
+					Math.max(0, ask.title.length - ASK_READ_MOST),
+				),
 				kind: call?.kind ?? "execute",
 			}
-			const isCut = shown.length > ASK_SHOWN_MOST
+			const isCut = unread > 0 || shown.length > ASK_SHOWN_MOST
 			// a yes to what is not all shown is for that once; to a command cut short there is none here
 			const isWhole = !isCut && shown === whole && meta.title === ask.title
 			const choices = ask.options
@@ -402,7 +409,7 @@ export const make = (
 			asks.set(ask.id, meta)
 			const card = event({
 				type: FEED_TYPES.toolUse,
-				text: cutSaying(shown, ASK_SHOWN_MOST),
+				text: cutSaying(shown, ASK_SHOWN_MOST, unread),
 				tool: meta.title,
 				// the gate lands on the card of the call it belongs to
 				toolId: meta.toolCallId ?? `ask_${String(ask.id)}`,

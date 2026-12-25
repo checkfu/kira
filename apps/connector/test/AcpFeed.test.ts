@@ -382,6 +382,18 @@ describe("the ACP feed mapping", () => {
 		expect(ways("y".repeat(30_000), "edit")).toEqual(["once", "no"])
 	})
 
+	it("says how much of a very long ask is not shown, and offers no yes to it", () => {
+		const options = [
+			{ id: "once", name: "Allow", kind: "allow_once" },
+			{ id: "no", name: "Deny", kind: "reject_once" },
+		]
+		const rawInput = "y".repeat(100_000)
+		const asking = { id: 1, sessionId: "s", toolCallId: null, title: "Terminal", rawInput, options }
+		const card = make(at).ask(asking)[0]
+		expect(card?.text).toBe(`${"y".repeat(19_999)}…\n(80,001 more characters are not shown)`)
+		expect(card?.ask?.choices.map(({ id }) => id)).toEqual(["no"])
+	})
+
 	it("the ask lands on the call it belongs to, and the answer says its gate", () => {
 		const feed = make(at)
 		// the call is said first, as the agent said it
