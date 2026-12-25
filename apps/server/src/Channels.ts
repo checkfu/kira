@@ -99,6 +99,39 @@ export const makeChannels = (lines: DataLines, first: number) => {
 		}
 	}
 
+	/** Passes what a machine said on to the page's socket of that channel. */
+	const passOn = (channel: number, frame: Frame) => {
+		const socket = socketOf(channel)
+		if (socket === undefined) {
+			// nobody hears it: whoever did left, or the object that knew of them has slept
+			if (frame._tag !== "End" && frame._tag !== "Close") {
+				tell(channel, { _tag: "Close", reason: "Nobody hears it any more" })
+			}
+			return
+		}
+		switch (frame._tag) {
+			case "Text":
+			case "Bytes": {
+				const message = frame._tag === "Text" ? frame.text : frame.bytes
+				socket.send(message)
+				// a socket says nothing of how fast it is read: what was handed to it has gone
+				tell(channel, { _tag: "More", bytes: sizeOf(message) })
+				return
+			}
+			case "End": {
+				socket.close(ENDED, "")
+				return
+			}
+			case "Close": {
+				socket.close(BROKE, frame.reason)
+				return
+			}
+			case "Open":
+			case "Opened":
+			case "More":
+		}
+	}
+
 	/** Gives a request's body to the machine, up to the most it may carry. */
 	const carry = async (channel: number, body: ReadableStream<Uint8Array> | null) => {
 		if (body !== null) {
@@ -309,38 +342,5 @@ export const makeChannels = (lines: DataLines, first: number) => {
 			}
 			lines.data()?.close(reason)
 		},
-	}
-
-	/** Passes what a machine said on to the page's socket of that channel. */
-	function passOn(channel: number, frame: Frame) {
-		const socket = socketOf(channel)
-		if (socket === undefined) {
-			// nobody hears it: whoever did left, or the object that knew of them has slept
-			if (frame._tag !== "End" && frame._tag !== "Close") {
-				tell(channel, { _tag: "Close", reason: "Nobody hears it any more" })
-			}
-			return
-		}
-		switch (frame._tag) {
-			case "Text":
-			case "Bytes": {
-				const message = frame._tag === "Text" ? frame.text : frame.bytes
-				socket.send(message)
-				// a socket says nothing of how fast it is read: what was handed to it has gone
-				tell(channel, { _tag: "More", bytes: sizeOf(message) })
-				return
-			}
-			case "End": {
-				socket.close(ENDED, "")
-				return
-			}
-			case "Close": {
-				socket.close(BROKE, frame.reason)
-				return
-			}
-			case "Open":
-			case "Opened":
-			case "More":
-		}
 	}
 }

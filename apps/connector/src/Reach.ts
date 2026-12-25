@@ -1,5 +1,5 @@
 import { RESPONSE_MOST } from "@kira/wire/DataLine"
-import type { Headers, Open } from "@kira/wire/DataLine"
+import type { HeaderList, Open } from "@kira/wire/DataLine"
 import * as Effect from "effect/Effect"
 import * as Socket from "effect/socket/Socket"
 import * as Stream from "effect/Stream"
@@ -42,7 +42,7 @@ const OUR_COOKIE = /^__Host-kira-preview/u
 const homeOf = (port: number) => `localhost:${port}`
 
 /** What the app is asked with: what the reader's browser sent, less what is kira's own. */
-export const askedWith = (port: number, headers: Headers): Record<string, string> => {
+export const askedWith = (port: number, headers: HeaderList): Record<string, string> => {
 	const asked: Record<string, string> = {}
 	for (const [name, value] of headers) {
 		const lower = name.toLowerCase()
@@ -97,7 +97,7 @@ export const answeredWith = (
 	port: number,
 	raw: ReadonlyArray<string>,
 	unpacked: boolean,
-): Headers =>
+): HeaderList =>
 	Array.from({ length: raw.length / 2 }, (_, at) => at * 2).flatMap((at) => {
 		const name = (raw[at] ?? "").toLowerCase()
 		const value = raw[at + 1] ?? ""

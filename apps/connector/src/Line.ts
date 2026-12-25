@@ -245,9 +245,9 @@ const silence = (ping: Effect.Effect<void>, pongs: Queue.Dequeue<void>) => {
 }
 
 /**
- * Dials the machine's line, or with `path` another of its lines. Answers once it is up; `ended` settles when it
- * goes. Its token rides in the subprotocol list, the one place a WebSocket
- * can carry it from every runtime.
+ * Dials the machine's line, or with `path` another of its lines. Answers
+ * once it is up; `ended` settles when it goes. Its token rides in the
+ * subprotocol list, the one place a WebSocket can carry it from every runtime.
  */
 export const dial = Effect.fn("Line.dial")(function* (kept: Kept, path = "/machine/socket") {
 	const incoming = yield* Queue.unbounded<string | Uint8Array, Cause.Done>()

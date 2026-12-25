@@ -33,8 +33,8 @@ export const CHANNELS_MOST = 128
 
 const Port = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65_535 }))
 /** Headers in the order they came: a name may come more than once. */
-const Headers = Schema.Array(Schema.Tuple([Schema.String, Schema.String]))
-export type Headers = typeof Headers.Type
+const HeaderList = Schema.Array(Schema.Tuple([Schema.String, Schema.String]))
+export type HeaderList = typeof HeaderList.Type
 
 /** A port of the app a session runs. */
 const App = {
@@ -44,7 +44,7 @@ const App = {
 	picked: Schema.Boolean,
 	/** the path and what is asked of it, from its "/" on */
 	path: Schema.String.check(Schema.isStartingWith("/"), Schema.isMaxLength(16_000)),
-	headers: Headers,
+	headers: HeaderList,
 }
 
 /** What kira opens on a machine. */
@@ -58,7 +58,7 @@ export type Open = typeof Open.Type
 
 /** What a machine says once a channel is open, before anything else on it. */
 const Opened = Schema.Union([
-	Schema.TaggedStruct("Response", { status: Schema.Int, headers: Headers }),
+	Schema.TaggedStruct("Response", { status: Schema.Int, headers: HeaderList }),
 	/** `protocol` is the one the app took of those offered; "" for none */
 	Schema.TaggedStruct("Socket", { protocol: Schema.String }),
 ])
