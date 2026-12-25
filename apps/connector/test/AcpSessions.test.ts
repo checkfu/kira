@@ -1323,7 +1323,7 @@ describe("a session's runner", () => {
 				writes = 2
 				assert.deepStrictEqual(yield* named, full)
 				assert.lengthOf(said(), 1)
-				assert.isTrue(seen.events.some(({ text }) => text === full.why))
+				yield* until(() => seen.events.some(({ text }) => text === full.why), "said under them")
 				yield* until(() => seen.told.at(-1) === "idle", "at rest")
 				assert.isFalse(existsSync(prompts))
 				// there is room again: the same message goes, once
