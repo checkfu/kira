@@ -329,6 +329,7 @@ export const HostAsks = Html.component({
 										{ label: doingOf(ask.tool).label, value: readingOf(ask.input), kind: "code" },
 									],
 									digest: ask.id,
+									among: asks.map(({ id }) => id).join(" "),
 									actor: { id: h.props.session, name: agent, kind: "agent" },
 									choices: CHOICES,
 									can: read.answerable ? ["answer"] : [],
@@ -339,22 +340,27 @@ export const HostAsks = Html.component({
 									askedAbove: true,
 									outcome: model.outcome,
 								},
+								slots: {
+									beforeAnswer:
+										read.answerable &&
+										Input(h, { size: "sm" })
+											.attrs({
+												type: "text",
+												"aria-label": `Why not, told to ${named} with a Deny`,
+												placeholder: "Why not (optional, sent with Deny)",
+												maxlength: "2000",
+												autocomplete: "off",
+											})
+											.value(model.why[ask.id] ?? "")
+											.on("input", ({ value }) =>
+												HostAsksMessage.Typed({ ask: ask.id, why: value }),
+											),
+								},
 								onEmit: only({
 									RequestedPick: ({ choice }) =>
 										HostAsksMessage.Picked({ ask: ask.id, allow: choice === "allow" }),
 								}),
 							}),
-							read.answerable &&
-								Input(h, { size: "sm" })
-									.attrs({
-										type: "text",
-										"aria-label": `Why not, told to ${named} with a Deny`,
-										placeholder: "Why not (optional, sent with Deny)",
-										maxlength: "2000",
-										autocomplete: "off",
-									})
-									.value(model.why[ask.id] ?? "")
-									.on("input", ({ value }) => HostAsksMessage.Typed({ ask: ask.id, why: value })),
 						)
 				}),
 			)
