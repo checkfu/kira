@@ -4077,6 +4077,10 @@ DROP TABLE code_terminals;
 	`
 ALTER TABLE code_script_runs ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
 `,
+	// which websites a bot may read, ask about or never read, as JSON (BotSites.ts)
+	`
+ALTER TABLE hosted_bots ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
+`,
 	// the repositories a project has beside its first, and those a session of several was given
 	// (ProjectRepos.ts)
 	`

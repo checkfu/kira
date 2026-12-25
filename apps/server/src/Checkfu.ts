@@ -3537,10 +3537,11 @@ export const makeCheckfu = (
 			mode = "free",
 			toolsOff = [],
 			secrets = false,
+			sites = [],
 		}: Partial<BotOnHost> = {}) =>
 			Effect.map(hostCan, ({ botTools: web }) =>
 				web
-					? { tools: botToolsFor(mode, toolsOff, secrets), doorOnly: false }
+					? { tools: botToolsFor(mode, toolsOff, secrets, sites.length > 0), doorOnly: false }
 					: { tools: doorTools, doorOnly: true },
 			)
 		const makeBot = (bot: BotOnHost, door: string, key: string) =>
@@ -4190,6 +4191,7 @@ export const makeCheckfu = (
 				readonly door: string
 				readonly mode: BotMode
 				readonly toolsOff: ToolsOff
+				readonly pagesHeld: boolean
 			}
 			/** the sign-ins of its connected apps, each named: the vaults they are in are not the session's */
 			readonly signIns?: ReadonlyArray<SignIn>
@@ -4251,7 +4253,12 @@ export const makeCheckfu = (
 																	url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
 																},
 															],
-															tools: botToolsFor(options.teammate.mode, options.teammate.toolsOff),
+															tools: botToolsFor(
+																options.teammate.mode,
+																options.teammate.toolsOff,
+																false,
+																options.teammate.pagesHeld,
+															),
 														}),
 											},
 										},
@@ -4286,6 +4293,8 @@ export const makeCheckfu = (
 			readonly text: string
 			/** what its bot goes without */
 			readonly toolsOff: ToolsOff
+			/** whether each page it reads is held, for its bot's list of websites to answer */
+			readonly pagesHeld: boolean
 		}) =>
 			Effect.gen(function* () {
 				const { doorOnly } = yield* botToolsHere()
@@ -4300,7 +4309,10 @@ export const makeCheckfu = (
 					HttpClientRequest.post(`/v1/sessions/${made.id}`).pipe(
 						HttpClientRequest.bodyJsonUnsafe({
 							// a host that reads no web has the door alone
-							tools: asideToolsFor(options.toolsOff).slice(0, doorOnly ? 1 : undefined),
+							tools: asideToolsFor(options.toolsOff, options.pagesHeld).slice(
+								0,
+								doorOnly ? 1 : undefined,
+							),
 							metadata: { kira_chat: options.kiraId },
 						}),
 					),

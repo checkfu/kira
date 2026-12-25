@@ -11,6 +11,7 @@ const STAY_WORDS = {
 	partial: "only a part of its repository is checked out in it",
 	worktree_inside: "there is another folder in it",
 	repository_inside: "there is another repository in it",
+	loose_files: "there are files in its folder that are in none of its repositories",
 	filtered: "git changes some of its files as it saves them",
 	staged_unsaved: "git could not save what is staged in it",
 	files_unsaved: "git could not save its files",

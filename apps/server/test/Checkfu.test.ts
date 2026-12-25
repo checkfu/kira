@@ -986,6 +986,7 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 			const checkfu = yield* client(layer)
 			const asked = {
 				toolsOff: [],
+				pagesHeld: false,
 				kiraId: "chat_aside",
 				attempt: "a1",
 				from: "sesn_1",
@@ -1575,23 +1576,25 @@ describe("an agent changed on the host", () => {
 		}),
 	)
 
+	/** The host's tools that wait for a yes, of what a bot was given. */
+	const asksFirst = (tools: (typeof UpdateSent.Type)["tools"]) =>
+		(tools ?? []).flatMap((tool) =>
+			Option.match(Schema.decodeUnknownOption(Asking)(tool), {
+				onNone: () => [],
+				onSome: ({ configs }) =>
+					configs.flatMap((each) =>
+						each.permission_policy?.type === "always_ask" ? [each.name] : [],
+					),
+			}),
+		)
+
 	it.effect("asks before each command and each step in its browser when it is careful", () =>
 		Effect.gen(function* () {
-			const asked = (tools: (typeof UpdateSent.Type)["tools"]) =>
-				(tools ?? []).flatMap((tool) =>
-					Option.match(Schema.decodeUnknownOption(Asking)(tool), {
-						onNone: () => [],
-						onSome: ({ configs }) =>
-							configs.flatMap((each) =>
-								each.permission_policy?.type === "always_ask" ? [each.name] : [],
-							),
-					}),
-				)
 			for (const mode of ["free", "usual", "reviewed", "careful"] as const) {
 				const { updates, host } = holding({ pinned: null, keys: [] })
 				yield* (yield* client(host)).updateBot("agent_1", { ...BOT, mode })
 				assert.deepStrictEqual(
-					asked(updates[0]?.tools),
+					asksFirst(updates[0]?.tools),
 					mode === "careful"
 						? ["browser", "bash", "process_start", "process_write", "codemode"]
 						: [],
@@ -1599,6 +1602,25 @@ describe("an agent changed on the host", () => {
 				)
 			}
 		}),
+	)
+
+	it.effect(
+		"has each page it reads held where it has a list of websites, and is told the list",
+		() =>
+			Effect.gen(function* () {
+				const { updates, host } = holding({ pinned: null, keys: [] })
+				yield* (yield* client(host)).updateBot("agent_1", {
+					...BOT,
+					sites: [
+						{ host: "example.com", says: "block" },
+						{ host: "bank.test", says: "ask" },
+					],
+				})
+				assert.deepStrictEqual(asksFirst(updates[0]?.tools), ["web_fetch"])
+				const said = updates[0]?.system ?? ""
+				assert.include(said, "all under them: example.com.")
+				assert.include(said, "under them: bank.test.")
+			}),
 	)
 
 	it.effect("goes without what its person turned off, and is told so", () =>

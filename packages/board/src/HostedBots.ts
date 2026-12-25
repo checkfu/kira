@@ -7,6 +7,7 @@ import { BotId, trustOf } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import type { Bot } from "./Bots.ts"
+import { Sites, SITES_MOST, sitesAfter, sitesOf, sitesText } from "./BotSites.ts"
 import { switched, toolsOffOf, toolsOffText } from "./BotTools.ts"
 import { BotMode } from "./Outward.ts"
 import { DOES_WORK, emailOf, personOnly } from "./People.ts"
@@ -15,6 +16,7 @@ import { refusal } from "./Refused.ts"
 import { keepWith, KeptWithColumn } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import { digestOf } from "./TextDigest.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import {
@@ -134,7 +136,7 @@ export const makeHostedBots = (
 			Schema.Struct({ value: Schema.String }),
 			"SELECT value FROM settings WHERE name = 'door_url'",
 		)[0]?.value ?? null
-	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before, what it goes without and whether it sets up others. */
+	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before, what it goes without, which websites it may read and whether it sets up others. */
 	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = [
 		"shared",
 		"offered",
@@ -143,6 +145,7 @@ export const makeHostedBots = (
 		"backups",
 		"mode",
 		"tools",
+		"sites",
 		"pictures",
 		"mayManage",
 	]
@@ -310,7 +313,8 @@ export const makeHostedBots = (
 	/**
 	 * Makes a bot for a person. One another of their bots asked for (`by`) starts with the least: it
 	 * changes nothing in kira, asks before each step, and its person doesn't trust it yet. What its
-	 * person turned off for the one that asked, and the most that one may spend, hold for it too.
+	 * person turned off for the one that asked, the websites they hold it to, and the most it may
+	 * spend, hold for the new one too.
 	 */
 	const insertBot = (
 		input: NewHostedBot,
@@ -350,8 +354,8 @@ export const makeHostedBots = (
 				trustOf(!least),
 			)
 			sql.run(
-				`INSERT INTO hosted_bots (bot, name, emoji, instructions, model, effort, door, mode, tools_off, spend_limit, made_by, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO hosted_bots (bot, name, emoji, instructions, model, effort, door, mode, tools_off, sites, spend_limit, made_by, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				input.id,
 				input.name,
 				input.emoji,
@@ -361,6 +365,7 @@ export const makeHostedBots = (
 				made.door,
 				least ? "careful" : "free",
 				toolsOffText(by === undefined ? [] : toolsOffOf(by.toolsOff)),
+				by?.sites ?? sitesText([]),
 				by?.limit ?? null,
 				made.by,
 				made.at,
@@ -480,6 +485,24 @@ export const makeHostedBots = (
 						actor,
 						`${actor.by}:bot-pictures:${actor.at}:${id}`,
 					)
+				}
+				if (edit.sites !== undefined) {
+					const sites = sitesAfter(sitesOf(before.sites), edit.sites)
+					if (!Schema.is(Sites)(sites)) {
+						throw refusal("BadInput", `A bot's list holds ${SITES_MOST} websites at most.`)
+					}
+					const text = sitesText(sites)
+					if (text !== before.sites) {
+						// named by the list too: two of its websites may be changed in one moment
+						changed(
+							id,
+							"sites",
+							before.sites,
+							text,
+							actor,
+							`${actor.by}:bot-sites:${actor.at}:${id}:${digestOf(text)}`,
+						)
+					}
 				}
 				set("backups", before.backups, backupsKept(edit.backups))
 				sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ?", actor.at, id)
@@ -1362,6 +1385,7 @@ export const makeHostedBots = (
 					ownModel: Schema.NullOr(Schema.String),
 					mode: BotMode,
 					toolsOff: Schema.String,
+					sites: Schema.String,
 					teammate: Flag,
 					door: Schema.NullOr(Schema.String),
 					from: Schema.NullOr(Schema.String),
@@ -1369,7 +1393,7 @@ export const makeHostedBots = (
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
 					NULL AS madeWith, NULL AS applied, NULL AS askedBy, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, c.starting, h.agent,
-					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, c.model AS ownModel, h.mode, h.tools_off AS toolsOff,
+					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, c.model AS ownModel, h.mode, h.tools_off AS toolsOff, h.sites,
 					c.owner <> b.owner AS teammate, h.door AS door, c.aside_of AS asideOf,
 					(SELECT p.checkfu FROM code_sessions p WHERE p.id = c.aside_of) AS "from"
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
@@ -1390,6 +1414,7 @@ export const makeHostedBots = (
 					ownModel,
 					mode,
 					toolsOff,
+					sites,
 					teammate,
 					door,
 					from,
@@ -1415,6 +1440,7 @@ export const makeHostedBots = (
 					ownModel,
 					mode,
 					toolsOff: toolsOffOf(toolsOff),
+					pagesHeld: sitesOf(sites).length > 0,
 				}),
 			),
 
