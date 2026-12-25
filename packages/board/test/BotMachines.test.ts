@@ -108,6 +108,27 @@ describe("where a bot runs", () => {
 		)
 	})
 
+	it("is the agent service for a chat somebody else woke, with none of the machine's folders, tried again too", () => {
+		const board = setUp()
+		board.hosted.edit(MAX, { engine: ENGINE }, ada())
+		board.channels.create({ id: "c1", title: "general" }, ada(), "c1")
+		board.messages.post(
+			{ id: "m1", homeType: "channel", home: "c1", body: `@${MAX} hello` },
+			person(BOB, NINE),
+			"m1",
+		)
+		const [chat = ""] = board.tasks.wakeNamed(NINE)
+		board.hosted.keyMade(MAX, ADA, { vault: "vlt_bare", keyDigest: "d_bare" })
+		const where = () => [
+			board.hosted.unstarted(5).map((each) => [each.chat.id, each.vault]),
+			board.botMachines.onMachine(MINI),
+		]
+		assert.deepStrictEqual(where(), [[[chat, "vlt_bare"]], []])
+		board.hosted.failChat(chat, "No room", NINE + 1)
+		board.hosted.retryChat(chat, ada(NINE + 2))
+		assert.deepStrictEqual(where(), [[[chat, "vlt_bare"]], []])
+	})
+
 	it("is never a machine while it is shared, nor is one there shared", () => {
 		const board = setUp()
 		board.hosted.edit(MAX, { shared: true }, ada())
