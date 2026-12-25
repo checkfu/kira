@@ -123,12 +123,14 @@ export const severalRefusedOn = (
 
 /** The most events a conversation is told again from: the newest, far past what its words have room for. */
 const SO_FAR_EVENTS = 2000
-/** What a session leaves behind that goes with it when it is purged, each keyed by its session. */
+/**
+ * What a session leaves behind that goes with it when it is purged, each keyed by its session. Its
+ * comments have a history of their own, so the records erase them, as they do the session.
+ */
 const PURGED_WITH = [
 	"said",
 	"session_events",
 	"code_says",
-	"code_comments",
 	"code_viewed",
 	"code_waiting",
 	"code_change_tells",
@@ -2157,20 +2159,22 @@ export const makeCodeSessions = (
 		},
 
 		/**
-		 * A session is gone for good: its row, its feed events, its leftovers. Only an archived
+		 * A session is gone for good: its row, its feed events, its leftovers, and what the lines of
+		 * its history held, by the records' one way of erasing (`Records.purge`). Only an archived
 		 * one, and only its person's to purge — a going one is archived first. The branch on the
 		 * code host is not touched: what was pushed stays pushed.
 		 */
 		purge: (id: string, actor: Actor, key: string): void => {
-			const session = existing(id)
-			ownedBy(session.owner, actor)
-			if (!session.archived) {
-				throw refusal(
-					"BadInput",
-					"Archive it first: a going session is not deleted, it is archived.",
-				)
-			}
+			// asked again after its answer was lost, it is gone already: that is no refusal
 			records.once(key, () => {
+				const session = existing(id)
+				ownedBy(session.owner, actor)
+				if (!session.archived) {
+					throw refusal(
+						"BadInput",
+						"Archive it first: a going session is not deleted, it is archived.",
+					)
+				}
 				// what it cost stays counted, as `lake_spend` counted it, with none of its words
 				sql.run(KEEP_COSTS, id)
 				for (const table of PURGED_WITH) {
@@ -2186,7 +2190,7 @@ export const makeCodeSessions = (
 					WHERE code_sessions.continues = ?1 AND code_sessions.continues_here = 1`,
 					id,
 				)
-				sql.run("DELETE FROM code_sessions WHERE id = ?", id)
+				records.purge("code_session", id, actor, key)
 				// its machine removes what it holds of the session when it hears: a row kept for it
 				// here, in this same write, so one that is away then hears of it when it is next in touch
 				if (session.machine !== null) {
@@ -2198,7 +2202,6 @@ export const makeCodeSessions = (
 						session.project,
 					)
 				}
-				records.beat()
 				return id
 			})
 		},
