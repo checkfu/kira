@@ -641,21 +641,23 @@ const botClocksOf = (
 		tend: (now) =>
 			Effect.forEach(
 				board.watches.pagesDue(PAGES_A_RING).filter(({ due }) => due <= now),
-				({ watch, url }) =>
-					bytesAt(url, PAGE_BYTES).pipe(
-						Effect.match({
-							onSuccess: ({ bytes, headers }) =>
-								board.watches.pageRead(
-									watch,
-									new TextDecoder().decode(bytes),
-									/html/iu.test(
-										Option.getOrElse(Headers.get(headers, "content-type"), () => "html"),
-									),
-									now,
-								),
-							onFailure: ({ why }) => board.watches.pageUnread(watch, why, now),
-						}),
-					),
+				({ watch, url, refused }) =>
+					refused === undefined
+						? bytesAt(url, PAGE_BYTES).pipe(
+								Effect.match({
+									onSuccess: ({ bytes, headers }) =>
+										board.watches.pageRead(
+											watch,
+											new TextDecoder().decode(bytes),
+											/html/iu.test(
+												Option.getOrElse(Headers.get(headers, "content-type"), () => "html"),
+											),
+											now,
+										),
+									onFailure: ({ why }) => board.watches.pageUnread(watch, why, now),
+								}),
+							)
+						: Effect.sync(() => board.watches.pageUnread(watch, refused, now)),
 				{ discard: true, concurrency: PAGES_A_RING },
 			),
 	}
