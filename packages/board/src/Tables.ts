@@ -4055,6 +4055,10 @@ CREATE VIEW lake_spend AS
 		WHERE picture.state <> 'refused'
 	);
 `,
+	// whether a bot may make pictures, which cost the workspace money: off until its person turns it on
+	`
+ALTER TABLE hosted_bots ADD COLUMN pictures INTEGER NOT NULL DEFAULT 0;
+`,
 	// what runs a bot's conversations with its person: the coding tool on a machine of theirs it names
 	// (BotEngine.ts), or none, the agent service; whether a machine's connector said it can run one; and
 	// when the machine last said how the agent of such a conversation stands

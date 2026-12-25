@@ -164,8 +164,8 @@ const Came = Schema.Union([
 	Schema.TaggedStruct("Sending", { change: ArrangeChange, back: ArrangeChange }),
 	Schema.TaggedStruct("Saved", { change: ArrangeChange, back: ArrangeChange }),
 	Schema.TaggedStruct("Refused", { why: Schema.String }),
-	/** what the machine found when an agent's command was tested */
-	Schema.TaggedStruct("Tested", { command: Schema.String, result: ProbeResult }),
+	/** what the machine found when an agent of its was tested, by the agent's id: two may have one command */
+	Schema.TaggedStruct("Tested", { agent: Schema.String, result: ProbeResult }),
 ])
 
 /** An id for a new agent from its name, one that no agent here has. */
@@ -295,8 +295,8 @@ export const MachineSetup = Html.component({
 				return agent === undefined
 					? refused("The agent is gone from this machine's list.")
 					: send(
-							{ _tag: "TestAgent", command: agent.command },
-							{ _tag: "TestAgent", command: agent.command },
+							{ _tag: "TestAgent", command: agent.command, agent: id },
+							{ _tag: "TestAgent", command: agent.command, agent: id },
 						)
 			},
 			ClickedRemoveAgent: ({ id }) => {
@@ -375,7 +375,7 @@ export const MachineSetup = Html.component({
 							? $.evolve({
 									came: {
 										_tag: "Tested",
-										command: came.change.command,
+										agent: came.change.agent ?? "",
 										result: arranged.result,
 									} as const,
 								})
@@ -527,13 +527,13 @@ export const MachineSetup = Html.component({
 			)
 		}
 		const adding = editing._tag === "Agent" ? AgentValidation.validate(editing.form).fields : null
-		// what a test of an agent's command stands at, by the command it was run for
+		// what a test of an agent stands at, by the agent it was run for
 		const testing = came._tag === "Sending" && came.change._tag === "TestAgent"
-		const testedWords = (command: string): string | null => {
-			if (testing && came.change._tag === "TestAgent" && came.change.command === command) {
+		const testedWords = (agent: string): string | null => {
+			if (testing && came.change._tag === "TestAgent" && came.change.agent === agent) {
 				return "Testing…"
 			}
-			return came._tag === "Tested" && came.command === command ? probeWords(came.result) : null
+			return came._tag === "Tested" && came.agent === agent ? probeWords(came.result) : null
 		}
 		const agentField = (name: "name" | "command", label: string, placeholder: string) => {
 			const field = adding?.[name]
@@ -599,7 +599,7 @@ export const MachineSetup = Html.component({
 					h.p
 						.attrs(sx(styles.note))
 						.children(
-							"An agent starts coding sessions on this machine, by its command. Test runs the command and says what it found.",
+							"An agent starts coding sessions on this machine, by its command. Test runs the command and says what it found. For a second account of an agent, run bun connector agent add --help on the machine.",
 						),
 					arrangement.agents.length > 0 &&
 						h.ul.attrs(sx(styles.list)).children(
@@ -618,10 +618,16 @@ export const MachineSetup = Html.component({
 															? "Plan use: not reported"
 															: (arrangement.plans[agent.id] ?? []).map(planWords).join(" · "),
 													),
-												testedWords(agent.command) !== null &&
+												(agent.variables ?? []).length > 0 &&
+													h.span
+														.attrs(sx(styles.note))
+														.children(
+															`Started with its own ${(agent.variables ?? []).join(", ")}, set on this machine. kira can't see the values.`,
+														),
+												testedWords(agent.id) !== null &&
 													h.span
 														.attrs({ role: "status", ...sx(styles.note) })
-														.children(testedWords(agent.command)),
+														.children(testedWords(agent.id)),
 											),
 										h.span.attrs(sx(styles.tools)).children(
 											press("Test", `Test the agent ${agent.name}`)

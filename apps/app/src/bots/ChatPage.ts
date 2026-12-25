@@ -1383,8 +1383,16 @@ export const BotChatPage = Html.component({
 							turn: callTurn(latest, preview),
 							heard: heardOf(events),
 						},
-						onEmit: (event) =>
-							event._tag === "Spoke" ? ChatMessage.Spoke() : ChatMessage.ToggledCall({ on: false }),
+						onEmit: (event) => {
+							switch (event._tag) {
+								case "Spoke":
+									return ChatMessage.Spoke()
+								case "Answered":
+									return ChatMessage.ToldAnswer({ text: event.tell })
+								case "Ended":
+									return ChatMessage.ToggledCall({ on: false })
+							}
+						},
 					}),
 				ended === undefined &&
 					Composer(h, {
