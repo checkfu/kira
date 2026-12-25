@@ -350,7 +350,7 @@ describe("an undo after a redo", () => {
 		const line = newest(made)
 		const standing = () => ({
 			shown: made.timeline
-				.of({ bot: bot, kind: "changes", take: 10 }, person(ADA, 50))
+				.of({ bot, kind: "changes", take: 10 }, person(ADA, 50))
 				.did.flatMap((each) => (each._tag === "Changed" ? [each.line.standing] : [])),
 			planned: made.undoGroups.plan(group, person(ADA, 50)).run.undone,
 		})

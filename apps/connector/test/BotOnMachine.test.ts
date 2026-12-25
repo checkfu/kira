@@ -154,10 +154,12 @@ const setUp = () => {
 				}),
 			)
 		}).pipe(Effect.provideService(Scope.Scope, life))
-		return Effect.suspend(() => {
-			line = undefined
-			return Scope.close(life, Exit.void)
-		})
+		return {
+			stop: Effect.suspend(() => {
+				line = undefined
+				return Scope.close(life, Exit.void)
+			}),
+		}
 	})
 
 	/** The words its agent was given, a turn each. */
@@ -187,7 +189,7 @@ describe("a bot on its person's machine", () => {
 				const { board, host, connector, reachedService, given, ran, talk } = setUp()
 				const asks = () => board.botMachines.asks(CHAT)
 
-				const stop = yield* connector
+				const { stop } = yield* connector
 				yield* until(() => asks().length === 1, "the first ask")
 				const [first] = yield* host.asks(RUN)
 				assert.include(first?.input ?? "", "date +%A")
