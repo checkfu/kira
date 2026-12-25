@@ -28,6 +28,7 @@ import type { Answer } from "./RouteAnswers.ts"
 import { notOurs, orNotOurs, ownOrigin } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
 import { stillConnected, tellBots } from "./ConnectionKeyRoutes.ts"
+import { listSignedIn } from "./McpTools.ts"
 import { leavingWith } from "./ToolCredentials.ts"
 
 /**
@@ -430,6 +431,13 @@ export const makeConnectionSignInRoutes = (
 		)
 		// disconnected while the service was asked: this one goes too
 		board.hostKeys.kept(connection.id)
+		yield* listSignedIn(
+			board,
+			web,
+			connection,
+			{ header: "authorization", value: Redacted.make(`Bearer ${tokens.access_token}`) },
+			actor,
+		)
 		board.signIns.answered(state, "connected", null, at)
 		// the agents that hold it are told at the next look: it may now be used
 		tellBots(board, connection, at)

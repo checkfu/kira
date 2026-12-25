@@ -1,3 +1,8 @@
+import type { Board } from "@kira/board/Board"
+import type { Connection } from "@kira/board/Connections"
+import { webAddress } from "@kira/board/FromWeb"
+import type { Actor } from "@kira/board/Values"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Sse from "effect/encoding/Sse"
 import * as HttpClient from "effect/http/HttpClient"
@@ -6,14 +11,16 @@ import * as Sink from "effect/Sink"
 import * as Stream from "effect/Stream"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
-import { publicHttps } from "./ConnectionSignInRoutes.ts"
+import { askBoard } from "./Answered.ts"
 
 /**
- * The tools a server lists, asked of the server itself, with no key: for one that needs none. kira says hello
- * the way an MCP client does (initialize, then initialized, then tools/list), over https to a public address
- * only (the rule the account sign-in holds to), and reads names alone. A server that wants a key, answers
- * badly or is not reachable is none: undefined, never a guess. What it says is data, shown as text.
+ * The tools a server lists, asked of the server itself: with no key, for one that needs none, or with the one
+ * its person gave a moment ago (`listSignedIn`), as kira keeps none to ask with later. kira says hello the way
+ * an MCP client does (initialize, then initialized, then tools/list), over https to a public address only (the
+ * rule the account sign-in holds to), and reads names alone. A server that wants a key, answers badly or is
+ * not reachable is none: undefined, never a guess. What it says is data, shown as text.
  */
 
 /** What one call of the asking came to: the server's words, that it asks for a key, or none. */
@@ -103,6 +110,12 @@ export interface Listed {
 	readonly inputSchema: Schema.Json
 }
 
+/** What signs a request in: the header it goes in, and all that header says. */
+interface SignedInWith {
+	readonly header: string
+	readonly value: Redacted.Redacted
+}
+
 /** A name kira can hold: letters, digits and . _ - only, up to 64 (a connection's tool). */
 const NAME = /^[A-Za-z0-9_.-]{1,64}$/u
 
@@ -123,8 +136,9 @@ export const askTools = (
 export const listTools = (
 	web: HttpClient.HttpClient,
 	server: string,
+	signIn?: SignedInWith,
 ): Effect.Effect<ReadonlyArray<Listed> | "key" | Refused | undefined> => {
-	if (publicHttps(server) === undefined) {
+	if (webAddress(server, { anyPort: true }) === undefined) {
 		return Effect.undefined
 	}
 	const post = (
@@ -139,6 +153,10 @@ export const listTools = (
 		const hello = HttpClientRequest.post(server).pipe(
 			HttpClientRequest.setHeader("accept", "application/json, text/event-stream"),
 			HttpClientRequest.bodyJsonUnsafe(body),
+			(asking) =>
+				signIn === undefined
+					? asking
+					: HttpClientRequest.setHeader(asking, signIn.header, Redacted.value(signIn.value)),
 		)
 		return HttpClient.withScope(web)
 			.execute(
@@ -236,3 +254,49 @@ export const listTools = (
 		return names.slice(0, NAMES_MOST)
 	})
 }
+
+/** How long a person who gave a key, or came back from an app's page, waits for its tools to be listed. */
+const LISTED_WITHIN = "10 seconds"
+
+/**
+ * Lists a connection's tools with the key or sign-in it was given just now, for a person to confirm: the
+ * agent service, which holds it from here on, lists none. The key goes to the connection's own address, where
+ * it was given to go. For one still being checked, or that broke and is checked again by this; a server that
+ * won't list leaves it as it was, to have a tool typed by name. It never fails: the key is kept either way.
+ */
+export const listSignedIn = (
+	board: Pick<Board, "connections">,
+	web: HttpClient.HttpClient,
+	{ id, server }: Pick<Connection, "id" | "server">,
+	signIn: SignedInWith,
+	actor: Actor,
+): Effect.Effect<void> =>
+	Effect.gen(function* () {
+		const waits = () => {
+			const state = board.connections.get(id)?.state
+			return state === "checking" || state === "broken"
+		}
+		if (!waits()) {
+			return
+		}
+		const listed = yield* listTools(web, server, signIn).pipe(
+			Effect.timeout(LISTED_WITHIN),
+			Effect.orElseSucceed(() => undefined),
+		)
+		if (
+			listed === undefined ||
+			listed === "key" ||
+			"refused" in listed ||
+			listed.length === 0 ||
+			!waits()
+		) {
+			return
+		}
+		const at = yield* Clock.currentTimeMillis
+		yield* askBoard(() => {
+			if (board.connections.get(id)?.state === "broken") {
+				board.connections.reconnect(id, { ...actor, at }, `connection:${id}:signed-in:${at}`)
+			}
+			board.connections.listed(id, listed, at)
+		})
+	}).pipe(Effect.ignore)

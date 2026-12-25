@@ -203,6 +203,11 @@ const setUp = (
 					options.archiving?.() ?? Effect.void,
 					Effect.sync(() => void archived.push(agent)),
 				),
+			archiveAutomation: (copy: string) =>
+				Effect.andThen(
+					options.archiving?.() ?? Effect.void,
+					Effect.sync(() => void archived.push(copy)),
+				),
 		}
 		const tend = yield* makeBotTending(
 			checkfu,
@@ -288,6 +293,7 @@ describe("tending bots that live in kira", () => {
 					attempt: "kira-chat-chat_00000002",
 					from: "sesn_1",
 					title: "What day is it?",
+					toolsOff: [],
 					text: "What day is it?",
 				},
 			])
@@ -934,6 +940,29 @@ describe("tending a bot its person shares", () => {
 			assert.deepStrictEqual(archived, [agent])
 			assert.deepStrictEqual(board.hosted.agentsGone(5), [])
 		}),
+	)
+
+	it.effect(
+		"archives what the host kept for a watch that is gone, asked again until it answers",
+		() =>
+			Effect.gen(function* () {
+				let down = true
+				const { board, archived, tend, land } = yield* setUp({
+					archiving: () =>
+						down
+							? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+							: Effect.void,
+				})
+				// a copy made for a watch that went while it was being made
+				board.watches.appCopied("watch_gone", "auto_1", "digest")
+				yield* tend
+				yield* land
+				assert.deepStrictEqual([archived, board.watches.copiesGone(5)], [[], ["auto_1"]])
+				down = false
+				yield* tend
+				yield* land
+				assert.deepStrictEqual([archived, board.watches.copiesGone(5)], [["auto_1"], []])
+			}),
 	)
 
 	for (const order of ["the old vault dropped first", "the old vault dropped with the new key"]) {
@@ -1816,6 +1845,32 @@ describe("a bot's agent and its connections", () => {
 			}),
 		)
 
+		it.effect("lists those of a server no bot takes yet, and asks none whose key is kept", () =>
+			Effect.gen(function* () {
+				const asked: Array<string> = []
+				const { board, tend, land, creds } = yield* setUp({
+					lists: (server) =>
+						Effect.sync(() => {
+							asked.push(server)
+							return both
+						}),
+				})
+				board.settings.sayWorkspaceVaultId("vlt_workspace")
+				creds.push({ ...KEY, vault: "vlt_workspace", metadata: { kira_connection: "c_keyed" } })
+				for (const [id, server] of [
+					["c_open", "https://open.example.com/mcp"],
+					["c_keyed", SERVER],
+				] as const) {
+					board.connections.start({ id, owner: "workspace", server }, person(ADA, 10), id)
+				}
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(asked, ["https://open.example.com/mcp"])
+				assert.strictEqual(board.connections.get("c_open")?.found.length, 2)
+				assert.isNull(board.connections.get("c_keyed")?.foundDigest)
+			}),
+		)
+
 		it.effect("leaves a server that won't list to a typed name, and a key's to the same", () =>
 			Effect.gen(function* () {
 				const wont = yield* setUp({ lists: () => Effect.undefined })
@@ -2062,7 +2117,11 @@ describe("a bot's agent and its connections", () => {
 				creds.push(KEY)
 				board.people.invite(BEN, person(ADA, 4))
 				board.people.join(BEN, "Ben", person(BEN, 4))
-				board.hosted.edit(MAX, { shared: true }, person(ADA, 5))
+				board.hosted.edit(
+					MAX,
+					{ shared: true, tools: [{ tool: "browser", on: false }] },
+					person(ADA, 5),
+				)
 				board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(ADA, 30))
 				board.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Hello" }, person(BEN, 31))
 				board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben", keyDigest: "digest_ben" })
@@ -2072,7 +2131,11 @@ describe("a bot's agent and its connections", () => {
 				yield* land
 				const byId = (id: string) => started.find((each) => each.kiraId === id)
 				assert.isUndefined(byId("chat_00000001")?.teammate)
-				assert.deepStrictEqual(byId("chat_00000002")?.teammate, { door: DOOR, mode: "free" })
+				assert.deepStrictEqual(byId("chat_00000002")?.teammate, {
+					door: DOOR,
+					mode: "free",
+					toolsOff: ["browser"],
+				})
 				assert.strictEqual(byId("chat_00000002")?.vault, "vlt_ben")
 			}),
 	)

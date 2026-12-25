@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
+import * as Redacted from "effect/Redacted"
 import { TestClock } from "effect/testing"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
@@ -17,13 +18,21 @@ const serving = (options: {
 	readonly pages?: ReadonlyArray<ReadonlyArray<string>>
 	readonly refuse?: boolean
 }) => {
-	const seen: Array<{ readonly method: string; readonly session: string | null }> = []
+	const seen: Array<{
+		readonly method: string
+		readonly session: string | null
+		readonly signedIn: string | null
+	}> = []
 	const web = HttpClient.make((request, _url, signal) =>
 		Effect.sync(() => {
 			const body = JSON.parse(
 				request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "{}",
 			)
-			seen.push({ method: body.method, session: request.headers["mcp-session-id"] ?? null })
+			seen.push({
+				method: body.method,
+				session: request.headers["mcp-session-id"] ?? null,
+				signedIn: request.headers["x-api-key"] ?? null,
+			})
 			const reply = (status: number, said: unknown, headers: Record<string, string> = {}) => {
 				const text = JSON.stringify(said)
 				return HttpClientResponse.fromWeb(
@@ -60,6 +69,26 @@ const serving = (options: {
 	)
 	return { web, seen }
 }
+
+describe("asking a server for its tools, with the key it was given", () => {
+	it.effect("sends it in its header with every call, and with none where none is given", () =>
+		Effect.gen(function* () {
+			const { web, seen } = serving({ pages: [["search"]] })
+			const listed = yield* listTools(web, SERVER, {
+				header: "X-Api-Key",
+				value: Redacted.make("key-of-ada"),
+			})
+			assert.deepStrictEqual(Array.isArray(listed) ? listed.map((tool) => tool.name) : listed, [
+				"search",
+			])
+			assert.deepStrictEqual([...new Set(seen.map((each) => each.signedIn))], ["key-of-ada"])
+			assert.strictEqual(seen.length, 3)
+			seen.length = 0
+			yield* listTools(web, SERVER)
+			assert.deepStrictEqual([...new Set(seen.map((each) => each.signedIn))], [null])
+		}),
+	)
+})
 
 describe("asking a server for its tools, with no key", () => {
 	it.effect("takes only the requested reply and releases an open event stream", () =>

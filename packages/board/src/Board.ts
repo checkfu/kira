@@ -19,6 +19,7 @@ import type { CycleMove } from "./Cycles.ts"
 import { makeBotChatChannels } from "./BotChatChannels.ts"
 import { makeConnectionSignIns } from "./ConnectionSignIns.ts"
 import { makeProjectChatApp } from "./ProjectChatApp.ts"
+import { makeBotAsks } from "./BotAsks.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makeBotPlaces } from "./BotPlaces.ts"
@@ -40,6 +41,7 @@ import { EventOn } from "./AutomationEvents.ts"
 import type { Happening } from "./AutomationEvents.ts"
 import { startedWords } from "./FieldWords.ts"
 import type { TaskHappened } from "./BotTasks.ts"
+import { makeBotBackups } from "./BotBackups.ts"
 import { budgetNotice, HELD_REPLY, leftWords, makeBotBudgets, monthOf } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
@@ -297,9 +299,10 @@ export const makeBoard = (
 			hearing.automations?.happened(it)
 			watches.happened(it)
 		})
-	const bots = makeBots(sql, people, (bot, event, actor) =>
-		toBot(bot, event, String(actor.at), actor),
-	)
+	const bots = makeBots(sql, people, (bot, event, actor) => {
+		botAsks.turnedOff(bot, actor.at)
+		toBot(bot, event, String(actor.at), actor)
+	})
 	// what a chat said stays between its person and the bot: only which task it was is told
 	const taskHappened: TaskHappened = ({ bot, person: whose, task, chat }, event, at) =>
 		toBot(bot, event, `${chat}:${at}`, actorOf(whose, bot, "system", at), { about: { task } })
@@ -314,6 +317,7 @@ export const makeBoard = (
 		openedEarly,
 	)
 	const botBudgets = makeBotBudgets(sql, () => records.beat())
+	const botBackups = makeBotBackups(sql, botBudgets)
 	/**
 	 * Ends a bot's access, and leaves it no work: the open issues it was delegated lose it, each a
 	 * change in history by its person. The same for a connected app and a bot that lives here.
@@ -394,6 +398,7 @@ export const makeBoard = (
 				{ person, bot, task: watch, said, key: `watch_stopped:${watch}:${at}` },
 				at,
 			),
+		(bot) => connections.listForBot(bot),
 	)
 	// one bot hands work to another of its person's: the first is told in its chat when it stops
 	const handoffs = makeBotHandoffs(
@@ -576,6 +581,19 @@ export const makeBoard = (
 			? code.get(id)
 			: { owner: chat.person, archived: chat.archived === true }
 	})
+	// an app connected from outside kira talks to its person's bots, in conversations of theirs
+	const botAsks = makeBotAsks(
+		sql,
+		hosted,
+		bots,
+		codeWaiting,
+		(app) => {
+			const bot = bots.get(app)
+			return bot === undefined ? undefined : connectionName(bots.of(bot.owner), bot)
+		},
+		botBudgets.stopped,
+		() => records.beat(),
+	)
 	const costs = makeCosts(sql, () => records.beat())
 	const conversations = makeSaid(sql)
 	const botLearning = makeBotLearning(sql, {
@@ -1039,11 +1057,14 @@ export const makeBoard = (
 			...(theirs.watches.some((each) => each.kind === "hook")
 				? ["A watch that starts on a webhook: its address is its owner's"]
 				: []),
+			...(theirs.watches.some((each) => each.kind === "app")
+				? ["A watch on a connected app: connect the app, then set it again"]
+				: []),
 			"Its memory, its chats, and its connections with their keys: connect them again",
 		]
 		return {
 			tasks: theirs.tasks.filter((each) => !each.once && !each.ended),
-			watches: theirs.watches.filter((each) => each.kind !== "hook"),
+			watches: theirs.watches.filter((each) => each.kind !== "hook" && each.kind !== "app"),
 			left,
 		}
 	}
@@ -1866,6 +1887,7 @@ export const makeBoard = (
 					return goesOn
 				}),
 		},
+		botBackups,
 		botBudgets: {
 			...botBudgets,
 			/**
@@ -2120,6 +2142,7 @@ export const makeBoard = (
 		skills,
 		sharedNotes,
 		handoffs,
+		botAsks,
 		botGroups,
 		botFiles,
 		timeline,
@@ -2469,7 +2492,15 @@ export const makeBoard = (
 					if (held.length > 0) {
 						skills.give(id, [], held, actor, `${id}:copy:skills`)
 					}
-					hosted.edit(id, { mode: mine.mode }, actor)
+					hosted.edit(
+						id,
+						{
+							mode: mine.mode,
+							tools: mine.toolsOff.map((tool) => ({ tool, on: false })),
+							backups: mine.backups,
+						},
+						actor,
+					)
 					if (mine.purpose !== "") {
 						hosted.edit(id, { purpose: mine.purpose }, actor)
 					}

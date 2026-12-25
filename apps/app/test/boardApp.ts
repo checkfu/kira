@@ -137,6 +137,7 @@ export const clientOver = (
 
 const SERVER = (board: Board, models: ReadonlyArray<string>) => ({
 	"/api/code/models": { models },
+	"/api/code/models/backups": { models: models.slice(1) },
 	"/api/code/offers": { savedFiles: true },
 	"/api/code/environments": { environments: [] },
 	"/api/code/vaults": { vaults: [] },

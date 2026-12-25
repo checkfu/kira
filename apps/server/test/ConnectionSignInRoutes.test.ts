@@ -110,6 +110,15 @@ const setUp = (server = SERVER) =>
 								token_type: "Bearer",
 							})
 				}
+				if (`${url.origin}${url.pathname}` === SERVER) {
+					return request.headers["authorization"] === `Bearer ${ACCESS}`
+						? answer(200, {
+								jsonrpc: "2.0",
+								id: JSON.parse(body).id ?? 0,
+								result: { tools: [{ name: "search", description: "Finds things." }] },
+							})
+						: answer(401, {})
+				}
 				return answer(404, {})
 			}),
 		)
@@ -274,6 +283,12 @@ describe("signing in to an app with an account", () => {
 				const traded = asked.find((each) => each.line === "POST https://auth.example.com/token")
 				assert.include(traded?.body ?? "", `code=${CODE}`)
 				assert.strictEqual(board.signIns.standing("c1", ADA, 0), "connected")
+				// its tools are listed as it is signed in to, for the person to confirm: none is on
+				assert.deepStrictEqual(
+					board.connections.get("c1")?.found.map((tool) => tool.name),
+					["search"],
+				)
+				assert.deepStrictEqual(board.connections.get("c1")?.tools, [])
 				for (const said of [back.said, back.location ?? "", everything()]) {
 					for (const secret of [ACCESS, REFRESH, CODE]) {
 						assert.notInclude(said, secret)
