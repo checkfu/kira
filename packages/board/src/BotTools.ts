@@ -17,6 +17,24 @@ export const ToolsOff = Schema.Array(BotTool).check(
 )
 export type ToolsOff = typeof ToolsOff.Type
 
+/** One of them turned on or off, as its person's switch says: the others stay as they are. */
+export const ToolSwitch = Schema.Struct({ tool: BotTool, on: Schema.Boolean })
+/** What is off once these are switched. */
+export const switched = (
+	off: ToolsOff,
+	switches: ReadonlyArray<typeof ToolSwitch.Type>,
+): ToolsOff => {
+	const now = new Set(off)
+	for (const { tool, on } of switches) {
+		if (on) {
+			now.delete(tool)
+		} else {
+			now.add(tool)
+		}
+	}
+	return [...now]
+}
+
 const ToolsOffJson = Schema.fromJsonString(ToolsOff)
 /** They as a bot's row keeps them, in one spelling. */
 export const toolsOffText = (tools: ToolsOff): string =>

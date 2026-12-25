@@ -1,5 +1,6 @@
 import { CONNECTIONS_MOST, serverNameOf } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
+import type { SignIn } from "./ToolCredentials.ts"
 import { modeAnswer } from "@kira/board/Outward"
 import type { BotMode } from "@kira/board/Outward"
 
@@ -69,6 +70,8 @@ export const toolsetsOf = (connections: ReadonlyArray<AgentConnection>) =>
 		})),
 	}))
 
-/** What a bot's agent holds of them, as one value to tell a change by. */
-export const digestOfConnections = (connections: ReadonlyArray<AgentConnection>): string =>
-	JSON.stringify([serversOf(connections), toolsetsOf(connections)])
+/** What a bot's agent and its conversations hold of them, as one value to tell a change by. */
+export const digestOfConnections = (
+	connections: ReadonlyArray<AgentConnection>,
+	signIns: ReadonlyArray<SignIn>,
+): string => JSON.stringify([serversOf(connections), toolsetsOf(connections), signIns])

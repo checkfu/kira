@@ -58,10 +58,12 @@ const setUp = (
 				log.push(`message ${session}`)
 				return "asked" as const
 			}),
-		syncSession: (session: string, _agent: string, teammate = false) =>
+		syncSession: (session: string, _agent: string, given?: unknown) =>
 			(options.sync?.(session) ?? Effect.succeed("synced" as const)).pipe(
 				Effect.tap(() =>
-					Effect.sync(() => void log.push(`sync ${session}${teammate ? " as a teammate's" : ""}`)),
+					Effect.sync(
+						() => void log.push(`sync ${session}${given === "teammate" ? " as a teammate's" : ""}`),
+					),
 				),
 			),
 	}

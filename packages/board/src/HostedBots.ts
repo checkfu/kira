@@ -4,7 +4,7 @@ import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import type { Bot } from "./Bots.ts"
-import { toolsOffOf, toolsOffText } from "./BotTools.ts"
+import { switched, toolsOffOf, toolsOffText } from "./BotTools.ts"
 import { BotMode } from "./Outward.ts"
 import { DOES_WORK, emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
@@ -130,7 +130,7 @@ export const makeHostedBots = (
 		"limit",
 		"effort",
 		"mode",
-		"toolsOff",
+		"tools",
 	]
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
 	const mayEdit = (id: string, actor: Actor, edit: HostedBotChanges) => {
@@ -327,7 +327,7 @@ export const makeHostedBots = (
 				// its person changes all of it; any other member, what a shared bot is and is told
 				const before = mayEdit(id, actor, edit)
 				const set = (
-					field: "name" | "emoji" | "model" | "effort" | "mode" | "tools_off",
+					field: "name" | "emoji" | "model" | "effort" | "mode",
 					was: string | null,
 					to: string | null | undefined,
 				) => {
@@ -340,8 +340,19 @@ export const makeHostedBots = (
 				set("model", before.model, edit.model)
 				set("effort", before.effort, edit.effort)
 				set("mode", before.mode, edit.mode)
-				if (edit.toolsOff !== undefined) {
-					set("tools_off", before.toolsOff, toolsOffText(edit.toolsOff))
+				if (edit.tools !== undefined) {
+					const off = toolsOffText(switched(toolsOffOf(before.toolsOff), edit.tools))
+					if (off !== before.toolsOff) {
+						// named by what is off too: two switches may be flipped in one moment
+						changed(
+							id,
+							"tools_off",
+							before.toolsOff,
+							off,
+							actor,
+							`${actor.by}:bot-tools:${actor.at}:${id}:${off}`,
+						)
+					}
 				}
 				sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ?", actor.at, id)
 				// its instructions are a record of their own: a line says what they were and became. A bot that
@@ -1329,6 +1340,18 @@ export const makeHostedBots = (
 				names.toSorted().join(","),
 				bot,
 			)
+		},
+		/** The names of the servers those tools are on. */
+		appsHeld: (bot: string): ReadonlyArray<string> => {
+			const [found] = rows(
+				sql,
+				Schema.Struct({ tools: Schema.NullOr(Schema.String) }),
+				"SELECT json_extract(applied, '$.tools') AS tools FROM hosted_bots WHERE bot = ?",
+				bot,
+			)
+			return [
+				...new Set((found?.tools ?? "").split(",").flatMap((name) => name.split("__")[1] ?? [])),
+			]
 		},
 		/**
 		 * The tools of its bot's connected apps, when they are not those this conversation began with or

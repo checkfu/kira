@@ -145,6 +145,9 @@ export const BotConnections = Html.component({
 		const workspace = connections?.filter((each) => each.owner === WORKSPACE) ?? []
 		const taken = workspace.filter((each) => each.attached.includes(h.props.bot))
 		const rest = workspace.filter((each) => !each.attached.includes(h.props.bot))
+		/** Someone else's own account serves their bots alone: here it is only let go. */
+		const theirs = (connection: BotConnection) =>
+			connection.ownAccount !== null && connection.ownAccount !== me?.email
 		const line = (connection: BotConnection, mark?: string) =>
 			h.div.attrs(sx(styles.row)).children(
 				logo(h, connection.id, connection.server, hostOf(connection.server)),
@@ -154,7 +157,7 @@ export const BotConnections = Html.component({
 				h.span.attrs(sx(styles.spread)).children(
 					// the workspace's are the ones to take and let go: one already this bot's
 					// own is only named here
-					connection.owner === WORKSPACE
+					connection.owner === WORKSPACE && (!theirs(connection) || taken.includes(connection))
 						? Switch(h, {
 								ariaLabel: `Take ${withAccount(connection.server, connection.label)}`,
 								checked: taken.some((each) => each.id === connection.id),
@@ -163,22 +166,17 @@ export const BotConnections = Html.component({
 						: h.span.attrs({ hidden: "" }),
 				),
 			)
-		/** Its line, with the plain word under it when the bot acts as someone else. */
+		/** Its line, with the plain word under it when it is someone else's account. */
 		const row = (connection: BotConnection, mark?: string) =>
 			h.li
 				.key(connection.id)
 				.children(
 					line(connection, mark),
-					taken.includes(connection) &&
-						connection.ownAccount !== null &&
-						connection.ownAccount !== me?.email &&
+					connection.ownAccount !== null &&
+						theirs(connection) &&
 						h.p
 							.attrs(sx(styles.note, styles.underRow))
-							.children(
-								`This bot will act as ${personName(connection.ownAccount)} in ${
-									hostOf(connection.server) ?? connection.server
-								}.`,
-							),
+							.children(`Only ${personName(connection.ownAccount)}'s bots can use it.`),
 				)
 		return h.div.attrs({}).children(
 			connections === undefined

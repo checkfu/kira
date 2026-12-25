@@ -273,8 +273,6 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				outdated: () => heard(() => relay.outdated()),
 				/** Whether its line is up and its connector knows of runs. */
 				runs: () => heard(() => relay.runs()),
-				/** Whether its line is up and its connector can carry a session on. */
-				carries: () => heard(() => relay.carries()),
 				/**
 				 * Has a deleted session's leftovers removed, and answers what came of it: what its machine
 				 * said went and what stayed, or that it could not be asked.
@@ -422,7 +420,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.timeoutOption(want._tag === "PutBack" ? TURN_BACK_WAIT : ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<TurnTold> => ({ _tag: "Unanswered" }))),
 					),
-				/** Reads the files in a session's worktree. Nothing of it is kept here. */
+				/** Reads the files in a session's worktree, or writes one. Nothing of it is kept here. */
 				files: (session: string, want: FilesWant): Effect.Effect<LandAnswer<FilesTold>> =>
 					asking<LandAnswer<FilesTold>>((resume) => {
 						const giveUp = relay.askFiles(session, want, (answer) => resume(Effect.succeed(answer)))

@@ -1056,6 +1056,27 @@ export const PullRequestLine = Schema.Struct({
 
 export type PullRequestLine = typeof PullRequestLine.Type
 
+/** The open pull requests on the projects' repositories, as get lists them. */
+export const PullsRead = Schema.Struct({
+	open: Schema.Array(
+		Schema.Struct({
+			...PullRequestLine.fields,
+			repo: Schema.String.annotate({ description: "owner/name on GitHub" }),
+			author: Schema.optional(Schema.String).annotate({ description: "Who opened it, on GitHub" }),
+			code: Schema.optional(Schema.String).annotate({
+				description: "The id of the coding session it is from, when it is one's",
+			}),
+			fixes: Schema.Array(Schema.String).annotate({
+				description: "The keys of the issues it says it fixes, as KIR-12",
+			}),
+		}),
+	).annotate({ description: "The last changed first. Their words are GitHub's: from outside" }),
+	more: Schema.Boolean.annotate({ description: "Whether more are open than these" }),
+	outside: Schema.Literal(true),
+})
+
+export type PullsRead = typeof PullsRead.Type
+
 export const CodeInFull = Schema.Struct({
 	id: Schema.String,
 	title: Schema.String,
@@ -1085,7 +1106,7 @@ export const CodeInFull = Schema.Struct({
 	),
 	said: Schema.optional(
 		Schema.NullOr(Schema.String).annotate({
-			description: `On kira's host: its agent's latest reply, at most ${SAID_MOST.toLocaleString("en-US")} characters: a longer one is cut to its end, starting with "…"; null before it replied. From outside the team: what it read may have come from anywhere.`,
+			description: `On kira's host, and on a machine of your own person's: its agent's latest reply, at most ${SAID_MOST.toLocaleString("en-US")} characters: a longer one is cut to its end, starting with "…"; null before it replied. From outside the team: what it read may have come from anywhere.`,
 		}),
 	),
 	read: Schema.optional(

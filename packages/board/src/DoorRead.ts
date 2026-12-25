@@ -31,6 +31,7 @@ import type {
 	ConversationHit,
 	ConversationInFull,
 	PullRequestLine,
+	PullsRead,
 	IconsRead,
 	CyclesRead,
 	LibraryRead,
@@ -42,7 +43,7 @@ import type { DesignAsked } from "./DesignReads.ts"
 import { tokensOf } from "./Canvas.ts"
 import { labelIdsOf } from "./Labels.ts"
 import { dayText, dayWritten } from "./FieldWords.ts"
-import { THREAD_SHOWN, fieldSaid, linkWordOf } from "./DoorSchemas.ts"
+import { THREAD_SHOWN, fieldSaid, linkWordOf, saidOf } from "./DoorSchemas.ts"
 import { linksWhole, tablesNamed } from "./DocLinks.ts"
 import { makeDoorDashboards } from "./DoorDashboards.ts"
 import { makeDoorRuns } from "./DoorRuns.ts"
@@ -144,7 +145,7 @@ const CONVERSATION_PAGE = 12_000
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), conversation (an earlier conversation of yours), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), library: true (the whiteboard library) or icons (words an icon is found by)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), conversation (an earlier conversation of yours), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), pulls: true (the open pull requests), library: true (the whiteboard library) or icons (words an icon is found by)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -834,6 +835,22 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			points: { done: cycle.pointsDone, total: cycle.points },
 		}))
 
+	/** The open pull requests, as the door lists them. */
+	const pullsOf = (): PullsRead => {
+		const { open, more } = board.pullRequests.listed()
+		return {
+			open: open.map(({ pullRequest, author, from, fixes }) => ({
+				...pullRequestLine(pullRequest),
+				repo: pullRequest.repo,
+				...(author === null ? {} : { author }),
+				...(from === null ? {} : { code: from.id }),
+				fixes: fixes.map((issue) => keyOf(issue.number)),
+			})),
+			more,
+			outside: true,
+		}
+	}
+
 	/** The whiteboard library, as the door lists it. */
 	const libraryOf = (): LibraryRead =>
 		board.whiteboardItems.list().map((item) => {
@@ -884,6 +901,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		given: {
 			readonly mentions?: boolean | undefined
 			readonly cycles?: boolean | undefined
+			readonly pulls?: boolean | undefined
 			readonly library?: boolean | undefined
 			readonly icons?: string | undefined
 			readonly key?: string | undefined
@@ -924,6 +942,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.run,
 			given.mentions === true ? "mentions" : undefined,
 			given.cycles === true ? "cycles" : undefined,
+			given.pulls === true ? "pulls" : undefined,
 			given.library === true ? "library" : undefined,
 			given.icons === undefined ? undefined : "icons",
 		].filter((subject) => subject !== undefined)
@@ -1062,6 +1081,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		if (given.cycles === true) {
 			return { cycles: cyclesOf() }
 		}
+		if (given.pulls === true) {
+			return { pulls: pullsOf() }
+		}
 		if (given.library === true) {
 			return { library: libraryOf() }
 		}
@@ -1179,6 +1201,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			}
 			const worksOn = session.issue === null ? undefined : board.issues.get(session.issue)
 			const pulls = board.pullRequests.ofSession(session.id)
+			// on a machine kira holds what its agent said, which may quote its person's computer: read by
+			// the agents that act for them alone, and as outside words, as a reply from the host is
+			const reply =
+				session.machine === null || personFor(call.actor) !== session.owner
+					? null
+					: board.code.lastReply(session.id)
 			const code: CodeInFull = {
 				id: session.id,
 				title: session.title,
@@ -1199,8 +1227,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					: {
 							pullRequests: pulls.map(pullRequestLine),
 						}),
+				...(reply === null ? {} : { said: saidOf(reply) }),
 				// what GitHub says is from outside, as anything else that came from there
-				...(board.outside("code_session", session.id).length > 0 || pulls.length > 0
+				...(board.outside("code_session", session.id).length > 0 ||
+				pulls.length > 0 ||
+				reply !== null
 					? { outside: true }
 					: {}),
 			}

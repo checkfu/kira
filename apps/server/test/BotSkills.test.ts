@@ -229,7 +229,7 @@ describe("a bot's skills on the agent service", () => {
 			yield* checkfu.updateBot(
 				"agent_1",
 				{ kiraId: MAX, name: "Max", instructions: "", model: null, person: "Ada", again: null },
-				{ door: "https://door.example", connections: [] },
+				{ door: "https://door.example", connections: [], signIns: [] },
 			)
 			// told what it holds of connections, and no skills entry: the host keeps the ones it has
 			assert.strictEqual(told.length, before + 1)

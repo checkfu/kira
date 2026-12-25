@@ -328,6 +328,7 @@ const chatted = {
 	files: [{ file: "file_1", path: "chat/notes.txt" }],
 }
 const apps = {
+	signIns: [],
 	door: DOOR,
 	connections: [
 		{
@@ -372,7 +373,7 @@ const calls = (host: Checkfu) =>
 			host.addKey(
 				"vlt_1",
 				{
-					server: "https://mcp.example.com/v1",
+					connection: { id: "c1", server: "https://mcp.example.com/v1" },
 					header: "Authorization",
 					before: "Bearer ",
 					by: "Ada",
@@ -385,7 +386,7 @@ const calls = (host: Checkfu) =>
 			host.addOAuthCredential(
 				"vlt_1",
 				{
-					server: "https://mcp.example.com/mcp",
+					connection: { id: "c1", server: "https://mcp.example.com/mcp" },
 					by: "Ada",
 					attempt: "kira-oauth-signin_1",
 					clientId: "client_kira_1",
@@ -666,7 +667,9 @@ const calls = (host: Checkfu) =>
 		dropFile: [host.dropFile("file_1")],
 		liveView: [host.liveView(SESSION)],
 		end: [host.end(SESSION)],
-		syncSession: [host.syncSession(SESSION, "agent_1")],
+		syncSession: [
+			host.syncSession(SESSION, "agent_1", [{ mcp_server_name: "kira", credential_id: "vcrd_1" }]),
+		],
 		follow: [
 			Stream.runDrain(host.follow(SESSION, 0)),
 			Stream.runDrain(host.follow(SESSION, 0, true)),

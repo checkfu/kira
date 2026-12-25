@@ -41,3 +41,36 @@ export const scrubbed = (text: string): string =>
 			.replaceAll(/[\w+/-]{32,}={0,2}/gu, "…"),
 		SAMPLE_BYTES,
 	)
+
+/** A sign-in inside an address: https://name:password@host. */
+const SIGN_IN = /(https?:\/\/)[^\s/@:]+:[^\s/@]+@/giu
+/** A person's address; not the "git@" a repository's address begins with. */
+const ADDRESS = /(?<![\w.+-])(?!git@)[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu
+/** What a key looks like in words a person wrote: narrower than `scrubbed`, which may take too much. */
+const KEYS: ReadonlyArray<RegExp> = [
+	/\beyJ[\w-]+\.[\w-]+\.[\w-]+/gu,
+	/\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|glpat|xapp|xox[abp])[-_][\w-]{8,}/giu,
+	/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/giu,
+	// twenty letters and digits together, both among them: no word, date or path is
+	/(?<![A-Za-z0-9])(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{20,}={0,2}/gu,
+]
+
+/**
+ * A person's own words with each address of a person's and each thing that looks like a key put as
+ * "…", and whether there were any: what leaves the workspace in a file. Never longer than it was.
+ */
+export const withoutKeys = (
+	text: string,
+): { readonly text: string; readonly keys: boolean; readonly addresses: boolean } => {
+	const signedOut = text
+		.replaceAll(SIGN_IN, "$1…@")
+		.replaceAll(/\b(bearer|basic)\s+(?=\S*\d)[\w.~+/=-]{8,}/giu, "$1 …")
+		.replaceAll(SECRET_PAIR, "$1=…")
+		.replaceAll(
+			/\b((?:token|key|secret|password|passwd|pwd|apikey)\s*:\s*)(?=\S*\d)\S{6,}/giu,
+			"$1…",
+		)
+	const unkeyed = KEYS.reduce((left, key) => left.replaceAll(key, "…"), signedOut)
+	const unaddressed = unkeyed.replaceAll(ADDRESS, "…")
+	return { text: unaddressed, keys: unkeyed !== text, addresses: unaddressed !== unkeyed }
+}

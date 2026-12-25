@@ -27,6 +27,8 @@ import { answeringPageWith, answeringWith, ofConnectionWith, shown } from "./Rou
 import type { Answer } from "./RouteAnswers.ts"
 import { notOurs, orNotOurs, ownOrigin } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
+import { tellBots } from "./ConnectionKeyRoutes.ts"
+import { credentialsOf } from "./ToolCredentials.ts"
 
 /**
  * Where a person signs in to an app with an account, at the app's own page, for a connection of theirs:
@@ -44,7 +46,10 @@ import { memberCalling } from "./Callers.ts"
  * the person is at the app's page): one that came back after ten minutes says so, and is tried again.
  */
 
-type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "addOAuthCredential">
+type Checkfu = Pick<
+	Effect.Success<ReturnType<typeof makeCheckfu>>,
+	"addOAuthCredential" | "credentials" | "removeKey"
+>
 
 /** How long a proof is held, and so how long an app's page may take. */
 const HELD = 10 * 60 * 1000
@@ -387,11 +392,19 @@ export const makeConnectionSignInRoutes = (
 				? Redacted.make(tokens.refresh_token)
 				: undefined
 		const name = board.people.list().find((each) => each.email === emailOf(actor.by))?.name
+		const { connection, vault } = found.success
+		// what signed it in before: this one stands in its place
+		const before = yield* checkfu.credentials(vault).pipe(
+			Effect.map((held) =>
+				credentialsOf(held, connection, board.connections.list(connection.owner)),
+			),
+			Effect.orElseSucceed(() => []),
+		)
 		const kept = yield* Effect.result(
 			checkfu.addOAuthCredential(
-				found.success.vault,
+				vault,
 				{
-					server: found.success.connection.server,
+					connection,
 					by: name ?? "A teammate",
 					attempt: `kira-oauth-${state}`,
 					clientId: attempt.clientId,
@@ -409,11 +422,14 @@ export const makeConnectionSignInRoutes = (
 		if (kept._tag === "Failure") {
 			return yield* refused(WORDS.unreached)
 		}
+		yield* Effect.forEach(
+			before.filter(({ id }) => id !== kept.success),
+			({ id }) => Effect.ignore(checkfu.removeKey(vault, id)),
+			{ discard: true },
+		)
 		board.signIns.answered(state, "connected", null, at)
-		// the bot's agent is told at the next look: its connection may now be used
-		if (found.success.bot !== null) {
-			board.hosted.nudge(found.success.bot, at)
-		}
+		// the agents that hold it are told at the next look: it may now be used
+		tellBots(board, connection, at)
 		return back(attempt.returnTo)
 	})
 

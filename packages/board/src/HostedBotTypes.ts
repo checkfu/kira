@@ -1,5 +1,5 @@
 import { BotId, ClientName, cannotRun } from "./Bots.ts"
-import { ToolsOff } from "./BotTools.ts"
+import { ToolSwitch, ToolsOff } from "./BotTools.ts"
 import { BotMode } from "./Outward.ts"
 import type { Bot } from "./Bots.ts"
 import { SentFiles } from "./SentWith.ts"
@@ -48,7 +48,7 @@ export const Model = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLeng
 
 /** What a member says when they make a bot. */
 /** The longest a bot's line of what it is for. */
-const PURPOSE_MOST = 140
+export const PURPOSE_MOST = 140
 
 export const NewHostedBot = Schema.Struct({
 	id: BotId,
@@ -87,8 +87,8 @@ export const HostedBotChanges = Schema.Struct({
 	effort: Schema.optional(Schema.NullOr(CodeEffort)),
 	/** How much it does without asking. */
 	mode: Schema.optional(BotMode),
-	/** What it goes without, of the web, a browser and its computer. */
-	toolsOff: Schema.optional(ToolsOff),
+	/** The web, a browser and its computer, each turned on or off; one not named stays as it is. */
+	tools: Schema.optional(Schema.Array(ToolSwitch)),
 })
 
 export type HostedBotChanges = typeof HostedBotChanges.Type
@@ -490,6 +490,10 @@ export const ChatStart = Schema.Struct({
 			toolsOff: ToolsOff.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		}),
 	),
+	/** which credential on the service signs in each of its bot's apps */
+	signIns: Schema.Array(
+		Schema.Struct({ mcp_server_name: Schema.String, credential_id: Schema.String }),
+	).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type ChatStart = typeof ChatStart.Type
 

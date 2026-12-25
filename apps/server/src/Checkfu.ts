@@ -1,6 +1,7 @@
 import { SAID_IN_ONE_MOST, SAID_MESSAGE_MOST, SAID_TYPES } from "@kira/board/Said"
 import { configOf, hasUsualMachine, withUsualMachine } from "@kira/board/CloudEnvironment"
 import type { CloudEnvironment, CloudStored } from "@kira/board/CloudEnvironment"
+import type { Connection } from "@kira/board/Connections"
 import type { KeptOnHost } from "@kira/board/HostedBotTypes"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import { labelOf } from "@kira/board/ModelProviders"
@@ -56,6 +57,8 @@ import * as Stream from "effect/Stream"
 import { SKILL_FILE } from "./SkillFile.ts"
 import { serversOf, toolsetsOf } from "./AgentConnections.ts"
 import type { AgentConnection } from "./AgentConnections.ts"
+import { KEPT_FOR } from "./ToolCredentials.ts"
+import type { SignIn } from "./ToolCredentials.ts"
 import { NOTHING, unpriced } from "./AutomationSpend.ts"
 import type { SessionSpend } from "./AutomationSpend.ts"
 import type { TurnCost } from "@kira/board/Costs"
@@ -3508,7 +3511,7 @@ export const makeCheckfu = (
 		const addKey = (
 			vault: string,
 			key: {
-				readonly server: string
+				readonly connection: Pick<Connection, "id" | "server">
 				readonly header: string
 				readonly before: string
 				readonly by: string
@@ -3519,11 +3522,15 @@ export const makeCheckfu = (
 				Created,
 				HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
 					HttpClientRequest.bodyJsonUnsafe({
-						display_name: `Key for ${key.server}`.slice(0, 200),
-						metadata: { kira_key: "connection", kira_set_by: key.by.slice(0, 100) },
+						display_name: `Key for ${key.connection.server}`.slice(0, 200),
+						metadata: {
+							kira_key: "connection",
+							[KEPT_FOR]: key.connection.id,
+							kira_set_by: key.by.slice(0, 100),
+						},
 						auth: {
 							type: "static_secret",
-							scope: { match: "exact", targets: [key.server] },
+							scope: { match: "exact", targets: [key.connection.server] },
 							send: { type: "header", name: key.header, value: `${key.before}{token}` },
 							token: Redacted.value(value),
 						},
@@ -3699,7 +3706,7 @@ export const makeCheckfu = (
 		const addOAuthCredential = (
 			vault: string,
 			grant: {
-				readonly server: string
+				readonly connection: Pick<Connection, "id" | "server">
 				readonly by: string
 				/** one for each sign-in: sent again after a lost answer, it is the same credential, never a second */
 				readonly attempt: string
@@ -3720,11 +3727,15 @@ export const makeCheckfu = (
 				HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
 					HttpClientRequest.setHeader("idempotency-key", grant.attempt),
 					HttpClientRequest.bodyJsonUnsafe({
-						display_name: `Sign-in for ${grant.server}`.slice(0, 200),
-						metadata: { kira_key: "oauth", kira_set_by: grant.by.slice(0, 100) },
+						display_name: `Sign-in for ${grant.connection.server}`.slice(0, 200),
+						metadata: {
+							kira_key: "oauth",
+							[KEPT_FOR]: grant.connection.id,
+							kira_set_by: grant.by.slice(0, 100),
+						},
 						auth: {
 							type: "mcp_oauth",
-							mcp_server_url: grant.server,
+							mcp_server_url: grant.connection.server,
 							access_token: Redacted.value(tokens.access),
 							expires_at: grant.expiresAt,
 							...(tokens.refresh === undefined
@@ -3822,7 +3833,12 @@ export const makeCheckfu = (
 			 * it changes; left out, it is told what it is, and its servers and their tools stay as they
 			 * were. A host that cannot read tools named so is told the door alone.
 			 */
-			apps?: { readonly door: string; readonly connections: ReadonlyArray<AgentConnection> },
+			apps?: {
+				readonly door: string
+				readonly connections: ReadonlyArray<AgentConnection>
+				/** which credential signs in each: an agent keeps none, its conversations are given them */
+				readonly signIns: ReadonlyArray<SignIn>
+			},
 		) =>
 			Effect.gen(function* () {
 				const { tools, doorOnly } = yield* botToolsHere(bot.mode, bot.toolsOff)
@@ -3922,6 +3938,8 @@ export const makeCheckfu = (
 				readonly mode: BotMode
 				readonly toolsOff: ToolsOff
 			}
+			/** the sign-ins of its connected apps, each named: the vaults they are in are not the session's */
+			readonly signIns?: ReadonlyArray<SignIn>
 		}) =>
 			Effect.gen(function* () {
 				const environment_id = yield* botEnvironmentId
@@ -3981,6 +3999,9 @@ export const makeCheckfu = (
 							title: options.title,
 							metadata: { kira_chat: options.kiraId },
 							vault_ids: [options.vault],
+							...((options.signIns ?? []).length === 0
+								? {}
+								: { mcp_server_credentials: options.signIns }),
 							...(resources.length > 0 ? { resources } : {}),
 							initial_events: opening.map(({ text, sent }, index) =>
 								userMessage(text, [], undefined, null, sent, index === first ? told : null),
@@ -4601,22 +4622,32 @@ export const makeCheckfu = (
 			 * Gives a session its agent's tools and servers as the agent holds them now. A session is pinned to
 			 * the agent version it began on, so a tool turned off, made stricter or newly connected reaches
 			 * it only this way. The host takes it between turns: while a turn runs it answers 409, and this
-			 * answers "busy", for the caller to try again after the turn. Only names, urls and policies are
-			 * sent: no credential passes through here. A teammate's session is given none of the servers but
-			 * the door, and none of their tools: those are the bot's person's.
+			 * answers "busy", for the caller to try again after the turn. Only names, urls, policies and
+			 * the ids of credentials are sent: no secret passes through here. A teammate's session is given
+			 * none of the servers but the door, and none of their tools or sign-ins: those are the bot's
+			 * person's.
 			 */
-			syncSession: (session: string, agent: string, teammate = false) =>
+			syncSession: (
+				session: string,
+				agent: string,
+				given: "teammate" | ReadonlyArray<SignIn> = [],
+			) =>
 				Effect.gen(function* () {
 					const held = yield* json(AgentHeld, HttpClientRequest.get(`/v1/agents/${agent}`))
+					const servers = new Set((held.mcp_servers ?? []).map((server) => server["name"]))
+					const signsIn =
+						given === "teammate" ? [] : given.filter((each) => servers.has(each.mcp_server_name))
 					// what the host did not say is left as the session has it: an agent read without its
 					// tools never empties a session's
 					const body = {
-						...(held.mcp_servers === undefined || teammate
+						...(held.mcp_servers === undefined || given === "teammate"
 							? {}
 							: { mcp_servers: held.mcp_servers }),
 						...(held.tools === undefined
 							? {}
-							: { tools: teammate ? held.tools.filter(isBots) : held.tools }),
+							: { tools: given === "teammate" ? held.tools.filter(isBots) : held.tools }),
+						// one it does not name stays as the session has it
+						...(signsIn.length === 0 ? {} : { mcp_server_credentials: signsIn }),
 					}
 					if (Object.keys(body).length === 0) {
 						return "synced"

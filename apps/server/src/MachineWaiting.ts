@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import { waitingName } from "@kira/board/CodeWaiting"
+import { saidByAgent, waitingName } from "@kira/board/CodeWaiting"
 import type { WaitingMessage } from "@kira/board/CodeWaiting"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -47,7 +47,10 @@ export const makeMachineWaiting = (
 			}
 			board.beat()
 			const asked = yield* hand.say(machine, claimed.session, {
-				text: claimed.text,
+				text:
+					claimed.by === board.code.get(claimed.session)?.owner
+						? claimed.text
+						: saidByAgent(board.botName(claimed.by) ?? "another program", claimed.text),
 				mode: "rest",
 				id: waitingName(claimed.id),
 				...(claimed.sentWith?.attached === undefined

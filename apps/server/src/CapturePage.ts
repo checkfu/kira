@@ -1,12 +1,14 @@
 import { fromHtml } from "@kira/board/CanvasHtml"
 import type { Refused } from "@kira/board/Refused"
 import { resolveGiven } from "@kira/board/ResolveGiven"
+import { picturesIn } from "@kira/board/FromWeb"
 import { imagesNamed } from "@kira/board/WebPage"
 import { layPage } from "@kira/board/WebPageLay"
 import { SecureRandom } from "effect/crypto"
 import { Base64 } from "effect/encoding"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import type { LookBrowser } from "./LookBrowser.ts"
 import type { WebPages } from "./WebPageRoutes.ts"
@@ -59,6 +61,21 @@ const drawingIn = (bytes: Uint8Array): string | undefined => {
 		: read.layers.find((layer) => layer.kind === "vector")?.content
 }
 
+/** The markup of a drawing written into a page as its own address. */
+const writtenDrawing = (address: string): string | undefined => {
+	const [, how = "", said = ""] = /^data:([^,]*),([^]*)$/u.exec(address) ?? []
+	return Option.getOrUndefined(
+		Option.flatMap(
+			/;base64$/iu.test(how)
+				? Result.getSuccess(Base64.decode(said))
+				: Option.map(Option.liftThrowable(decodeURIComponent)(said), (text) =>
+						new TextEncoder().encode(text),
+					),
+			(bytes) => Option.fromUndefinedOr(drawingIn(bytes)),
+		),
+	)
+}
+
 export const makeCapturePage =
 	(web: WebPages, browser: Pick<LookBrowser, "told">) => (address: string, width: number) =>
 		Effect.gen(function* () {
@@ -105,6 +122,25 @@ export const makeCapturePage =
 				return yield* new NotLaidOut({
 					why: "kira's own browser couldn't lay that page out just now. Try again in a moment.",
 				})
+			}
+			// a drawing only a sheet names is known once the page is laid out: as markup, like the others
+			yield* Effect.forEach(
+				picturesIn(said.html)
+					.filter((each) => each.startsWith("https:") && /\.svg(?:[?#]|$)/iu.test(each))
+					.filter((each) => !drawings.has(each))
+					.slice(0, PICTURES_FIRST),
+				(each) =>
+					web.picture(each).pipe(
+						Effect.map(({ bytes, kind }) => keep(each, bytes, kind)),
+						Effect.ignore,
+					),
+				{ concurrency: 6, discard: true },
+			).pipe(Effect.timeoutOption(PICTURES_WITHIN))
+			for (const each of picturesIn(said.html)) {
+				const drawing = /^data:image\/svg/iu.test(each) ? writtenDrawing(each) : undefined
+				if (drawing !== undefined) {
+					drawings.set(each, drawing)
+				}
 			}
 			const sheets =
 				unread === 0

@@ -3799,6 +3799,10 @@ ALTER TABLE person_settings ADD COLUMN theme TEXT;
 	`
 ALTER TABLE connections ADD COLUMN label TEXT;
 `,
+	// when the copy a public link's guests see was made; null for a link that shows its item as it is
+	`
+ALTER TABLE public_links ADD COLUMN kept_at INTEGER;
+`,
 	// which of the web, a browser and its computer a bot goes without, as JSON (BotTools.ts)
 	`
 ALTER TABLE hosted_bots ADD COLUMN tools_off TEXT NOT NULL DEFAULT '[]';

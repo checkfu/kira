@@ -410,11 +410,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.runs()
 								.pipe(Effect.orElseSucceed(() => false)),
-						carries: (machine) =>
-							machines
-								.getByName(machine)
-								.carries()
-								.pipe(Effect.orElseSucceed(() => false)),
 						forget: (machine, session) =>
 							machines
 								.getByName(machine)

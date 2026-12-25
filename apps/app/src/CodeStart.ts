@@ -43,6 +43,7 @@ import {
 	liveProjectsOf,
 	Machines,
 	ProjectGet,
+	PullsToStart,
 } from "./Kira.ts"
 import { hostedUse } from "@kira/board/ProjectTools"
 import { notOnMachines, serverKey, toolServersIn } from "@kira/board/ToolServers"
@@ -764,6 +765,8 @@ export const StartSession = Html.component({
 		issue: Schema.optional(Schema.NullOr(StartIssue)),
 		/** Words the box starts with, for its person to change: never sent by themselves. */
 		draft: Schema.optional(Schema.String),
+		/** Where it starts from at first, as a person would type it: "#12" for a pull request. */
+		startFrom: Schema.optional(Schema.String),
 		/**
 		 * The page's Getting started says how to get somewhere to run a session, with its link: while
 		 * there is nowhere, nothing more is said here (KIR-1379). A machine that is offline still is.
@@ -815,6 +818,14 @@ export const StartSession = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 		// what the workspace's keys pay for: said when the host has nothing to run a session on
 		keys: { query: ModelKeysOf, args: () => ({}) },
+		// the pull request it starts from, where it was not picked from the list that says it is a fork's
+		pulls: {
+			query: PullsToStart,
+			args: ({ props, model }) =>
+				props.project !== null && pullTyped(model.startFrom) && model.fork === null
+					? { project: props.project }
+					: undefined,
+		},
 		// the project's tool servers, and what each connection among them is
 		detail: {
 			query: ProjectGet,
@@ -884,7 +895,7 @@ export const StartSession = Html.component({
 				outcome: null,
 				typed: "",
 				held: [],
-				startFrom: "",
+				startFrom: $.props.startFrom ?? "",
 				fork: null,
 				offIssue: false,
 				notGiven: [],
@@ -1152,6 +1163,12 @@ export const StartSession = Html.component({
 		},
 		view: (h, model) => {
 			const mine = mineOf(h.queries)
+			const fork =
+				model.fork ??
+				Option.getOrElse(AsyncResult.value(h.queries.pulls), () => []).find(
+					({ number }) => `#${number}` === model.startFrom.trim(),
+				)?.fork ??
+				null
 			const models = modelsOf(h.queries.models)
 			// the service is there and takes keys from kira: a session with nothing to run on is a
 			// key to be added, not a service to be set up
@@ -1436,7 +1453,7 @@ export const StartSession = Html.component({
 				...(() => {
 					const reads = onHost && model.leeway === "only_asks"
 					const offered =
-						machine === undefined || reads || (pullTyped(model.startFrom) && model.fork !== false)
+						machine === undefined || reads || (pullTyped(model.startFrom) && fork !== false)
 							? []
 							: offeredTools(h.queries, machine === null ? "cloud" : "machine")
 					return offered.length === 0
@@ -1466,14 +1483,14 @@ export const StartSession = Html.component({
 				})(),
 				// a pull request from a fork is someone else's code: said before the session starts
 				pullTyped(model.startFrom) &&
-					model.fork !== false &&
+					fork !== false &&
 					h.p
 						.attrs({
 							role: "status",
 							"aria-label": "Starting from a pull request",
 							...sx(styles.note, styles.shared),
 						})
-						.children(model.fork === true ? FORK_WORDS : MAYBE_FORK_WORDS),
+						.children(fork === true ? FORK_WORDS : MAYBE_FORK_WORDS),
 				// said before the first word is typed: a session is the team's to read
 				h.div.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
 					onHost

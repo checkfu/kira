@@ -1,6 +1,7 @@
 import { connectionAtOf, covers, toolProblem } from "@kira/board/AutomationTools"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { Board } from "@kira/board/Board"
+import { isServerOf } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
@@ -11,18 +12,9 @@ type Node = Graph["nodes"][string]
 
 /** What the host is asked of a tool: the credentials of a vault, and whether a graph's tools can be reached. */
 interface Host {
-	readonly credentials: (vault: string) => Effect.Effect<
-		ReadonlyArray<{
-			readonly id: string
-			readonly auth: {
-				readonly mcp_server_url?: string | undefined
-				readonly scope?:
-					| { readonly match: string; readonly targets: ReadonlyArray<string> }
-					| undefined
-			}
-		}>,
-		CheckfuError
-	>
+	readonly credentials: (
+		vault: string,
+	) => Effect.Effect<ReadonlyArray<KeptCredential>, CheckfuError>
 	readonly testTools: (graph: Graph) => Effect.Effect<
 		{
 			readonly checked: number
@@ -46,7 +38,7 @@ export const hasTools = (graph: Graph): boolean =>
  * Whether a credential is for a server: an app's own sign-in names the server, a secret names the
  * addresses it is sent to, exactly or by prefix. Compared as addresses, never as text.
  */
-export const credentialCovers = (
+const credentialCovers = (
 	auth: {
 		readonly mcp_server_url?: string | undefined
 		readonly scope?: { readonly match: string; readonly targets: ReadonlyArray<string> } | undefined
@@ -59,33 +51,129 @@ export const credentialCovers = (
 			covers(target, server, auth.scope?.match === "prefix" ? "prefix" : "exact"),
 		))
 
+/** What kira writes beside a credential it keeps for a connection: which one it is for. */
+export const KEPT_FOR = "kira_connection"
+
+/** A credential of a vault, as far as finding a connection's own goes. */
+export interface KeptCredential {
+	readonly id: string
+	readonly created_at?: string | undefined
+	readonly auth: Parameters<typeof credentialCovers>[0]
+	readonly metadata?: Readonly<Record<string, string>> | null | undefined
+}
+
+type Account = Pick<Connection, "id" | "server" | "createdAt" | "state" | "updatedAt">
+
+/** Whether a credential could be a connection's though it names none: not one kira keeps for something else. */
+const mayBeUnnamed = ({ metadata }: KeptCredential) =>
+	metadata?.[KEPT_FOR] === undefined &&
+	[undefined, "connection", "oauth"].includes(metadata?.["kira_key"])
+
 /**
- * The credential the host holds for a server, in the vault of the bot the connection belongs to,
- * found now: exactly one, or why not, in words. Nothing of it is kept.
+ * Whose a credential with no name is, of the connections ever made at its address. Where there was
+ * one, its. Where there were more, the oldest of those connected when it was kept: never one made
+ * since, which may be another person's account. Nobody's where that can't be told.
+ */
+const holderOf = (
+	credential: KeptCredential,
+	there: ReadonlyArray<Account>,
+): Account | undefined => {
+	if (there.length === 1) {
+		return there[0]
+	}
+	const kept = Date.parse(credential.created_at ?? "")
+	return there
+		.filter(
+			(each) => each.createdAt <= kept && (each.state !== "disconnected" || each.updatedAt > kept),
+		)
+		.toSorted((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+		.at(0)
+}
+
+/**
+ * The credentials a vault holds for one connection. Two connections may be two accounts at the same
+ * address, so the address alone does not say whose a credential is: kira names the connection when it
+ * keeps one. `all` is every connection of the same owner, disconnected ones too: one with no name
+ * (kept before that, or put there by hand) is found among them.
+ */
+export const credentialsOf = <C extends KeptCredential>(
+	held: ReadonlyArray<C>,
+	connection: Pick<Connection, "id" | "server">,
+	all: ReadonlyArray<Account>,
+): ReadonlyArray<C> => {
+	const covering = held.filter((each) => credentialCovers(each.auth, connection.server))
+	const named = covering.filter((each) => each.metadata?.[KEPT_FOR] === connection.id)
+	if (named.length > 0) {
+		return named
+	}
+	const there = all.filter((each) => covers(each.server, connection.server, "exact"))
+	return covering.filter(
+		(each) => mayBeUnnamed(each) && holderOf(each, there)?.id === connection.id,
+	)
+}
+
+/** Of a connection's credentials, the last kept: where it was signed in to again, that one stands. */
+const newestOf = (credentials: ReadonlyArray<KeptCredential>): KeptCredential | undefined =>
+	credentials.toSorted((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "")).at(0)
+
+/** Which credential signs in each of an agent's servers, as the host takes it. */
+export interface SignIn {
+	readonly mcp_server_name: string
+	readonly credential_id: string
+}
+
+/**
+ * The sign-ins of the servers an agent holds, each named: two accounts of one app have one address,
+ * and the vault it is in is not the session's. One that needs no sign-in has none here. `kept` is what
+ * the vault of a connection's owner holds.
+ */
+export const signInsOf = (
+	board: Pick<Board, "connections">,
+	servers: ReadonlyArray<{ readonly name: string }>,
+	connections: ReadonlyArray<Connection>,
+	kept: (owner: string) => ReadonlyArray<KeptCredential>,
+): ReadonlyArray<SignIn> =>
+	servers.flatMap(({ name }) => {
+		const connection = connections.find((each) => isServerOf(each, name))
+		if (connection === undefined) {
+			return []
+		}
+		const { owner } = connection
+		const found = newestOf(credentialsOf(kept(owner), connection, board.connections.list(owner)))
+		return found === undefined ? [] : [{ mcp_server_name: name, credential_id: found.id }]
+	})
+
+/**
+ * The credential the host holds for a connection, in the vault of the bot it belongs to, found now:
+ * exactly one, or why not, in words. Nothing of it is kept.
  */
 const credentialFor = (
 	board: Board,
 	host: Host,
-	owner: string,
-	server: string,
+	{ id, owner, server }: Connection,
 ): Effect.Effect<
 	| { readonly server: string; readonly vault: string; readonly credential: string }
 	| { readonly why: string; readonly keyless?: true },
 	CheckfuError
 > =>
 	Effect.gen(function* () {
+		/** Its own, one: of several kira kept for it the last, but of several from elsewhere no guess. */
+		const its = (held: ReadonlyArray<KeptCredential>) => {
+			const found = credentialsOf(held, { id, server }, board.connections.list(owner))
+			return found.some((each) => each.metadata?.[KEPT_FOR] === id)
+				? found.filter((each) => each === newestOf(found))
+				: found
+		}
 		// the workspace's own connections keep their credential in the workspace's vault on the
 		// agent service, whose id the workspace remembers; null until it was made there once
 		if (owner === "workspace") {
-			const id = board.settings.workspaceVaultId()
-			if (id === null) {
+			const vault = board.settings.workspaceVaultId()
+			if (vault === null) {
 				return {
 					why: `The connection to ${server} is the workspace's, and the workspace has no vault on the agent service yet: connect the app again, or ask for it to be made.`,
 				}
 			}
-			const credentials = (yield* host.credentials(id)).filter((credential) =>
-				credentialCovers(credential.auth, server),
-			)
+			const credentials = its(yield* host.credentials(vault))
 			if (credentials.length !== 1) {
 				return credentials.length === 0
 					? {
@@ -96,7 +184,7 @@ const credentialFor = (
 							why: `${credentials.length} credentials in the workspace's vault are for ${server}: keep one, so a call can't be signed with the wrong one.`,
 						}
 			}
-			return { server, vault: id, credential: credentials[0]?.id ?? "" }
+			return { server, vault, credential: credentials[0]?.id ?? "" }
 		}
 		const on = board.hosted.onHost(owner)
 		if (on === null) {
@@ -104,9 +192,7 @@ const credentialFor = (
 				why: `The connection to ${server} belongs to a bot that is not on the agent service, so a tool step can't call it.`,
 			}
 		}
-		const credentials = (yield* host.credentials(on.vault)).filter((credential) =>
-			credentialCovers(credential.auth, server),
-		)
+		const credentials = its(yield* host.credentials(on.vault))
 		if (credentials.length !== 1) {
 			return credentials.length === 0
 				? {
@@ -137,7 +223,7 @@ export const checkTool = (
 	ask?: (server: string) => Effect.Effect<ReadonlyArray<string> | undefined>,
 ): Effect.Effect<string | null> =>
 	Effect.gen(function* () {
-		const given = yield* credentialFor(board, host, connection.owner, connection.server)
+		const given = yield* credentialFor(board, host, connection)
 		if ("why" in given) {
 			if (given.keyless === true && ask !== undefined) {
 				const listed = yield* ask(connection.server)
@@ -227,7 +313,7 @@ export const withTools = (
 			if (held === undefined) {
 				return { why: `The connection ${connection} is gone: a tool step uses it.` }
 			}
-			const given = yield* credentialFor(board, host, held.owner, held.server)
+			const given = yield* credentialFor(board, host, held)
 			if ("why" in given) {
 				return given
 			}

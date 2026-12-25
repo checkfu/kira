@@ -101,19 +101,13 @@ export const BotChoices = Html.component({
 						settledAs((reason) => ChoicesMessage.Settled({ reason })),
 					),
 				),
-			SwitchedTool: ({ tool, to }) => {
-				const off = Option.getOrElse(AsyncResult.value($.queries.hosted), () => []).find(
-					(each) => each.id === $.props.bot,
-				)?.toolsOff
-				return off === undefined
-					? $.model
-					: $.evolve({ asked: IDLE }).run(
-							EditHostedBot.make({
-								id: BotId.make($.props.bot),
-								edit: { toolsOff: to ? off.filter((each) => each !== tool) : [...off, tool] },
-							}).pipe(settledAs((reason) => ChoicesMessage.Settled({ reason }))),
-						)
-			},
+			SwitchedTool: ({ tool, to }) =>
+				$.evolve({ asked: IDLE }).run(
+					EditHostedBot.make({
+						id: BotId.make($.props.bot),
+						edit: { tools: [{ tool, on: to }] },
+					}).pipe(settledAs((reason) => ChoicesMessage.Settled({ reason }))),
+				),
 			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
 	view: (h, model) => {
