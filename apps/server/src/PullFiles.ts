@@ -106,6 +106,7 @@ const shownWithin = (before: string, after: string): FilePatch =>
 /** One file's change, at the version of it its reader was shown (`mark`) on the commit they were shown. */
 export const fileOfPull = (
 	tokenFor: ReadToken,
+	contentsFor: ReadToken,
 	repo: string,
 	number: number,
 	want: { readonly path: string; readonly head: string; readonly mark: string },
@@ -135,7 +136,11 @@ export const fileOfPull = (
 			return before === null ? BINARY : shownWithin(before, "")
 		}
 		const path = file.filename.split("/").map(encodeURIComponent).join("/")
-		const now = yield* asked(get, `/repos/${repo}/contents/${path}?ref=${want.head}`, Contents)
+		const now = yield* asked(
+			yield* reading(contentsFor, repo),
+			`/repos/${repo}/contents/${path}?ref=${want.head}`,
+			Contents,
+		)
 		if (now.sha !== want.mark) {
 			return MOVED
 		}

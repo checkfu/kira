@@ -25,6 +25,8 @@ export class SourceError extends Data.TaggedError("SourceError")<{
 	readonly refused?: boolean
 	/** The person's own upload can't be brought in as it is: `why` is what they are told. */
 	readonly unusable?: boolean
+	/** It understood what was asked and won't give it as asked: GitHub's 422. */
+	readonly declined?: boolean
 }> {}
 
 /** How long a source may take over one read, answer and all, before it counts as not answering. */
