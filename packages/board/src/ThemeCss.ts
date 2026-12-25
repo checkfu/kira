@@ -7,6 +7,8 @@ import {
 	TOKEN_NAME,
 } from "./Canvas.ts"
 import type { TextStyleValue } from "./Canvas.ts"
+import { nextAt } from "./NextAt.ts"
+import { upToLast } from "./UpToLast.ts"
 
 // A design's tokens and text styles as a style sheet's theme, to copy into a project, and read back from one.
 
@@ -67,34 +69,85 @@ export const themeCss = (
 		]),
 	].join("\n")
 
-/** What is directly in a block, what is in blocks within it (`@keyframes`) left out. */
-const directly = (css: string, from: number): string => {
-	let depth = 1
-	let kept = ""
-	for (const char of css.slice(from)) {
-		depth += char === "{" ? 1 : char === "}" ? -1 : 0
-		if (depth === 0) {
-			return kept
+/**
+ * What is directly in each block of a style sheet, by where what is in it starts: what is in blocks
+ * within it (`@keyframes`) is left out. Every letter is read once, however deep the blocks go.
+ */
+const directlyIn = (css: string): ReadonlyMap<number, string> => {
+	const blocks = new Map<number, string>()
+	const open: Array<{ readonly from: number; kept: string }> = []
+	let from = 0
+	for (const { index } of css.matchAll(/[{}]/gu)) {
+		const inside = open.at(-1)
+		if (inside !== undefined) {
+			inside.kept += css.slice(from, index)
 		}
-		if (depth === 1) {
-			kept += char === "}" ? ";" : char
+		from = index + 1
+		if (css[index] === "{") {
+			open.push({ from, kept: "" })
+		} else if (inside !== undefined) {
+			open.pop()
+			blocks.set(inside.from, inside.kept)
+			const around = open.at(-1)
+			if (around !== undefined) {
+				around.kept += ";"
+			}
 		}
 	}
-	return kept
+	// what is never closed goes on to the end
+	const last = open.at(-1)
+	if (last !== undefined) {
+		last.kept += css.slice(from)
+	}
+	for (const each of open) {
+		blocks.set(each.from, each.kept)
+	}
+	return blocks
 }
 
-const BLOCK = /(?:@theme[^{;]*|:root\s*)\{/gu
-const DECLARED = /--([\w-]+)\s*:\s*([^;]*?)\s*(?:;|$)(?:[^\S\n]*\/\*([\s\S]*?)\*\/)?/gu
+// In each, an end that is missing is matched as missing: the same words are not begun on again.
+const BLOCK = /(?:@theme[^{;]*|:root\s*)(\{)?/gu
+const DECLARED = /--([\w-]+)(?:\s*(:)([^;]*);?)?/gu
+const REMARK = /[^\S\n]*\/\*/uy
 /** A comment that is not one after a value on its own line says nothing of a token. */
-const LOOSE = /(?<=(?:^|[{}\n])\s*)\/\*[\s\S]*?\*\//gu
+const LOOSE = /\/\*(?<=(?:^|[{}\n])\s*\/\*)[\s\S]*?\*\//gu
+
+interface Declared {
+	readonly name: string
+	readonly value: string
+	/** the comment after it on its line */
+	readonly words: string | undefined
+}
+
+/** The custom properties a block sets, in order. */
+const declaredIn = (block: string): ReadonlyArray<Declared> => {
+	const all: Array<Declared> = []
+	const remarkEnds = nextAt(block, /\*\//gu)
+	DECLARED.lastIndex = 0
+	for (let found = DECLARED.exec(block); found !== null; found = DECLARED.exec(block)) {
+		const [, name = "", colon, value = ""] = found
+		if (colon === undefined) {
+			continue
+		}
+		REMARK.lastIndex = DECLARED.lastIndex
+		const from = REMARK.test(block) ? REMARK.lastIndex : undefined
+		const to = from === undefined ? Number.POSITIVE_INFINITY : remarkEnds(from)
+		const words = from !== undefined && to < block.length ? block.slice(from, to) : undefined
+		if (words !== undefined) {
+			DECLARED.lastIndex = to + 2
+		}
+		all.push({ name, value: value.trim(), words })
+	}
+	return all
+}
 
 const TEXT_STYLE = /@utility\s+type-([\w-]+)\s*\{/gu
-const SET = /(?:^|;)\s*([a-z-]+)\s*:\s*([^;]*?)\s*(?=;|$)/gu
+const SET = /(?:^|;)\s*([a-z-]+)\s*:([^;]*)/gu
 
 /** The text style a `type-` class is, once it says every part of one. */
 const textIn = (name: string, block: string): ThemedText | undefined => {
 	const said = new Map(
-		[...block.matchAll(SET)].map(([, prop = "", value = ""]) => [prop, value] as const),
+		[...block.matchAll(SET)].map(([, prop = "", value = ""]) => [prop, value.trim()] as const),
 	)
 	const part = (key: keyof TextStyleValue) => said.get(TEXT_STYLE_PROPS[key]) ?? ""
 	return TOKEN_NAME.test(name) &&
@@ -123,14 +176,15 @@ interface ThemeRead {
  * bare list of; the last said of a name wins. What no token can be is counted, not taken.
  */
 export const readTheme = (css: string): ThemeRead => {
-	const said = css.replaceAll("\r\n", "\n").replaceAll(LOOSE, "")
-	const blocks = [...said.matchAll(BLOCK)].map((block) =>
-		directly(said, block.index + block[0].length),
+	const said = upToLast(css.replaceAll("\r\n", "\n"), "*/", (head) => head.replaceAll(LOOSE, ""))
+	const inside = directlyIn(said)
+	const blocks = [...said.matchAll(BLOCK)].flatMap((block) =>
+		block[1] === undefined ? [] : [inside.get(block.index + block[0].length) ?? ""],
 	)
 	const found = new Map<string, Themed>()
 	const skipped = new Set<string>()
 	for (const block of blocks.length === 0 ? (said.includes("{") ? [] : [said]) : blocks) {
-		for (const [, name = "", written = "", words] of block.matchAll(DECLARED)) {
+		for (const { name, value: written, words } of declaredIn(block)) {
 			const value = written.replaceAll(/\s+/gu, " ")
 			if (!TOKEN_NAME.test(name) || !checkTokenValue(value)) {
 				skipped.add(name)
@@ -145,9 +199,7 @@ export const readTheme = (css: string): ThemeRead => {
 		if (!isModeName(mode)) {
 			continue
 		}
-		for (const [, name = "", value = ""] of directly(said, block.index + block[0].length).matchAll(
-			DECLARED,
-		)) {
+		for (const { name, value } of declaredIn(inside.get(block.index + block[0].length) ?? "")) {
 			const token = found.get(name)
 			if (token !== undefined && checkTokenValue(value)) {
 				found.set(name, { ...token, ...valuesAfter(token, saidByMode({ [mode]: value })) })
@@ -155,7 +207,7 @@ export const readTheme = (css: string): ThemeRead => {
 		}
 	}
 	const classes = [...said.matchAll(TEXT_STYLE)].map((each) =>
-		textIn(each[1] ?? "", directly(said, each.index + each[0].length)),
+		textIn(each[1] ?? "", inside.get(each.index + each[0].length) ?? ""),
 	)
 	const styles = new Map(
 		classes.flatMap((style) => (style === undefined ? [] : [[style.name, style] as const])),

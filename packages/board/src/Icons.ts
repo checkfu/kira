@@ -1,3 +1,5 @@
+import { emptySvgs } from "./EmptySvgs.ts"
+
 /**
  * The icons a design offers, by name. One in a design is a drawing like any other, whose svg says
  * which it is (`data-icon`): it takes a color, a size and a stroke width as every drawing does.
@@ -72,8 +74,6 @@ const SET = "lucide/"
 const ICON = /\sdata-icon\s*=\s*(?:"([^"]*)"|'([^']*)')/iu
 /** An svg's opening tag: what is in it, and whether it closes itself. */
 const OPEN = /^(\s*<svg\b)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/iu
-/** An svg with nothing in it. */
-const EMPTY = /<svg\b((?:[^>"']|"[^"]*"|'[^']*')*?)(?:\/>|>\s*<\/svg\s*>)/giu
 
 const bare = (name: string) => name.trim().toLowerCase().replace(SET, "")
 
@@ -118,26 +118,36 @@ const sized = (attributes: string, style: string, side: "width" | "height"): str
 
 /** Whether HTML asks for an icon by name: only then is the set needed. */
 export const asksForIcons = (html: string): boolean =>
-	[...html.matchAll(EMPTY)].some(([svg]) => iconOf(svg) !== undefined)
+	emptySvgs(html).some(({ whole }) => iconOf(whole) !== undefined)
+
+/** An empty svg drawn as the icon it names; as it was when it names none of them. */
+const asIcon = (svg: string, attributes: string, icons: ReadonlyArray<Icon>): string => {
+	const name = iconOf(svg)
+	const icon = name === undefined ? undefined : icons.find((each) => each.name === name)
+	if (icon === undefined) {
+		return svg
+	}
+	const style = valueOf(attributes, "style") ?? ""
+	const own = [
+		...LOOK.filter(([key]) => valueOf(attributes, key) === undefined),
+		...(valueOf(attributes, "data-name") === undefined ? [["data-name", icon.name]] : []),
+	]
+	const rest = attributes
+		.replace(ICON, "")
+		.replaceAll(/\s(?:style|width|height)\s*=\s*(?:"[^"]*"|'[^']*')/giu, "")
+	return `<svg${rest} data-icon="${SET}${icon.name}"${own.map(([key, value]) => ` ${key}="${value}"`).join("")} style="${sized(attributes, style, "width")}${sized(attributes, style, "height")}${style.replaceAll('"', "&quot;")}">${icon.shapes}</svg>`
+}
 
 /**
  * HTML with each empty svg that names an icon drawn as that icon. What the svg says of its look
  * stays. One naming no icon is left empty, for what reads the HTML to say so.
  */
-export const withIcons = (html: string, icons: ReadonlyArray<Icon>): string =>
-	html.replaceAll(EMPTY, (svg: string, attributes: string) => {
-		const name = iconOf(svg)
-		const icon = name === undefined ? undefined : icons.find((each) => each.name === name)
-		if (icon === undefined) {
-			return svg
-		}
-		const style = valueOf(attributes, "style") ?? ""
-		const own = [
-			...LOOK.filter(([key]) => valueOf(attributes, key) === undefined),
-			...(valueOf(attributes, "data-name") === undefined ? [["data-name", icon.name]] : []),
-		]
-		const rest = attributes
-			.replace(ICON, "")
-			.replaceAll(/\s(?:style|width|height)\s*=\s*(?:"[^"]*"|'[^']*')/giu, "")
-		return `<svg${rest} data-icon="${SET}${icon.name}"${own.map(([key, value]) => ` ${key}="${value}"`).join("")} style="${sized(attributes, style, "width")}${sized(attributes, style, "height")}${style.replaceAll('"', "&quot;")}">${icon.shapes}</svg>`
-	})
+export const withIcons = (html: string, icons: ReadonlyArray<Icon>): string => {
+	let drawn = ""
+	let from = 0
+	for (const { at, whole, attributes } of emptySvgs(html)) {
+		drawn += html.slice(from, at) + asIcon(whole, attributes, icons)
+		from = at + whole.length
+	}
+	return drawn + html.slice(from)
+}

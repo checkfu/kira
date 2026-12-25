@@ -1,4 +1,6 @@
 import { readTheme } from "./ThemeCss.ts"
+import { nextAt } from "./NextAt.ts"
+import { upToLast } from "./UpToLast.ts"
 import type { Themed } from "./ThemeCss.ts"
 import { Option, Schema } from "effect"
 import { alone } from "./Alone.ts"
@@ -674,7 +676,16 @@ const read = (html: string, most: number): ReadonlyArray<Node> | ReadFailure => 
 			// words, up to the next tag; a lone "<" is a word
 			const next = rest.indexOf("<", 1)
 			const words = next === -1 ? rest : rest.slice(0, next)
-			into().push({ _tag: "Words", text: decodeText(words) })
+			const siblings = into()
+			const before = siblings.at(-1)
+			// words that go on after a lone "<", a comment or a stray end tag are the same words, as a page has them
+			if (before?._tag === "Words") {
+				siblings.pop()
+			}
+			siblings.push({
+				_tag: "Words",
+				text: `${before?._tag === "Words" ? before.text : ""}${decodeText(words)}`,
+			})
 			rest = rest.slice(words.length)
 			continue
 		}
@@ -708,6 +719,9 @@ const read = (html: string, most: number): ReadonlyArray<Node> | ReadFailure => 
 			rest = rest.slice(inner.length)
 			if (tag === "svg") {
 				count += 1
+				if (count > most) {
+					return "TooMany"
+				}
 				into().push({
 					_tag: "Element",
 					tag,
@@ -1071,7 +1085,7 @@ export const readStyles = (text: string, mayLoad: MayLoad = loadsNothing): Style
 				? ""
 				: declaration
 						.slice(colon + 1)
-						.replace(/\s*!important\s*$/iu, "")
+						.replace(/(?<!\s)\s*!important\s*$/iu, "")
 						.trim()
 		// a token's definition, as an export writes it: the file's own tokens say what it is
 		if (prop.startsWith("--")) {
@@ -1209,12 +1223,11 @@ const KEYFRAMES = /@keyframes\s+["']?([\w-]+)["']?\s*\{((?:[^{}]+\{[^{}]*\})*)[^
 const readMotions = (css: string) => {
 	const left: Array<string> = []
 	const motions = new Map<string, Moved>()
-	for (const [, name = "", body = ""] of css
-		.replaceAll(/\/\*[\s\S]*?\*\//gu, "")
-		.matchAll(KEYFRAMES)) {
+	const said = upToLast(css, "*/", (head) => head.replaceAll(/\/\*[\s\S]*?\*\//gu, ""))
+	for (const [, name = "", body = ""] of said.matchAll(KEYFRAMES)) {
 		const steps = new Map<number, MotionStep>()
-		for (const [, where = "", said = ""] of body.matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
-			const read = readStyles(said)
+		for (const [, where = "", step = ""] of body.matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
+			const read = readStyles(step)
 			const styles = [...read.styles].filter(([prop]) => inAStep(prop))
 			left.push(
 				...read.left,
@@ -1593,14 +1606,12 @@ export const fromHtml = (
 	const draw = (node: Node): ReadonlyArray<Drawn> =>
 		node._tag === "Words" ? loose(node.text) : marked(node, linked(node, layer(node)), mayLoad)
 	const layers = nodes.flatMap(draw)
-	const themes = [...html.matchAll(STYLE_ELEMENT)].flatMap(([, css = ""]) =>
-		css.includes("@theme") ? [css] : [],
-	)
-	const { tokens, skipped } = readTheme(themes.join("\n"))
+	const sheets = sheetsIn(html)
+	const { tokens, skipped } = readTheme(sheets.filter((css) => css.includes("@theme")).join("\n"))
 	if (skipped > 0) {
 		left.push(`${skipped} of the theme's names, which no token can have`)
 	}
-	const moved = readMotions([...html.matchAll(STYLE_ELEMENT)].map(([, css = ""]) => css).join("\n"))
+	const moved = readMotions(sheets.join("\n"))
 	return { layers, left: [...left, ...moved.left], tokens, motions: moved.motions }
 }
 
@@ -1685,7 +1696,25 @@ const controlFrom = (
 	}
 }
 
-const STYLE_ELEMENT = /<style\b[^>]*>([\s\S]*?)<\/style>/giu
+/** What is in each style element, in order. One that never ends is none, and nor is any after it. */
+const sheetsIn = (html: string): ReadonlyArray<string> => {
+	const sheets: Array<string> = []
+	const tagEnd = nextAt(html, />/gu)
+	const nextEnd = nextAt(html, /<\/style>/giu)
+	let past = 0
+	for (const { index } of html.matchAll(/<style\b/giu)) {
+		if (index < past) {
+			continue
+		}
+		const from = tagEnd(index) + 1
+		const to = nextEnd(from)
+		if (to < html.length) {
+			sheets.push(html.slice(from, to))
+			past = to
+		}
+	}
+	return sheets
+}
 
 /** An element's link (data-link) kept on the one layer it became; the board says whether it goes anywhere. */
 const linked = (element: Element, drawn: ReadonlyArray<Drawn>): ReadonlyArray<Drawn> => {
