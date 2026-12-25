@@ -99,6 +99,8 @@ const led = (mayStart = true) => {
 		start(key)
 		const id = helpers().at(-1)?.id ?? ""
 		board.code.placed(id, "agent", ada(10), `placed:${id}`)
+		// its machine says how its agent works, as it began
+		board.code.offers(id, WORKS, ada(11))
 		board.code.told(id, "working", ada(11), 11)
 		board.code.told(id, "idle", ada(12), 12)
 		return id
