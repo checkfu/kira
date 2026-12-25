@@ -13,9 +13,7 @@ export const CONNECTOR_VERSION = "0.2.2"
  */
 export const CONNECTOR_OLDEST = "0.0.0"
 
-/** What brings a connector up to date, in words. */
-export const UPDATE_CONNECTOR =
-	"In its kira folder, run git pull and bun install, then start it again."
+export { UPDATE_CONNECTOR } from "@kira/board/Versions"
 
 const SAID = /^connector=(\d{1,5}\.\d{1,5}\.\d{1,5})$/u
 /** This connector's version, as one of the things a connector says of itself on every call. */

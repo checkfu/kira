@@ -58,6 +58,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // One saved version of an automation, read: its flow as it was, what is different in it from
 // another version, and saving it again as the next draft. Nothing here turns a version on.
@@ -243,7 +244,7 @@ export const AutomationVersionPage = Html.component({
 			query: Docs,
 			args: ({ props, queries }) =>
 				docsNamed(
-					AsyncResult.getOrElse(queries.detail, () => undefined)?.versions.find(
+					Option.getOrElse(stillOpen(queries.detail), () => undefined)?.versions.find(
 						(each) => String(each.number) === props.number,
 					)?.definition.trigger,
 				),
@@ -266,7 +267,7 @@ export const AutomationVersionPage = Html.component({
 				),
 			Downloaded: ({ text }) => $.run(DownloadTemplate.make({ text }).pipe(Command.asNoop)),
 			ClickedRestore: () => {
-				const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
+				const detail = Option.getOrUndefined(stillOpen($.queries.detail))
 				const version = detail?.versions.find((each) => String(each.number) === number)
 				return detail === undefined || version === undefined || isBusy($.model.asked)
 					? $.model
@@ -294,7 +295,7 @@ export const AutomationVersionPage = Html.component({
 	},
 	head: (h) => [
 		Head.title(
-			Option.match(AsyncResult.value(h.queries.detail), {
+			Option.match(stillOpen(h.queries.detail), {
 				onNone: () => `Version ${h.props.number}`,
 				onSome: ({ automation }) => `Version ${h.props.number} · ${automation.title}`,
 			}),
@@ -302,7 +303,7 @@ export const AutomationVersionPage = Html.component({
 	],
 	view: keptDrawn((h, model) => {
 		const { props } = h
-		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+		const detail = Option.getOrUndefined(stillOpen(h.queries.detail))
 		const find = (number: string | null): AutomationVersion | undefined =>
 			detail?.versions.find((each) => String(each.number) === number)
 		const version = find(props.number)
@@ -342,17 +343,17 @@ export const AutomationVersionPage = Html.component({
 			people: peopleOf(h.queries.people),
 			actors,
 			projects: projectsOf(h.queries.projects),
-			labels: AsyncResult.getOrElse(h.queries.labels, () => []),
-			cycles: AsyncResult.getOrElse(h.queries.cycles, () => []),
-			channels: AsyncResult.getOrElse(h.queries.channels, () => []),
-			tables: AsyncResult.getOrElse(h.queries.tables, () => []),
-			docs: AsyncResult.getOrElse(h.queries.docs, () => []),
+			labels: Option.getOrElse(stillOpen(h.queries.labels), () => []),
+			cycles: Option.getOrElse(stillOpen(h.queries.cycles), () => []),
+			channels: Option.getOrElse(stillOpen(h.queries.channels), () => []),
+			tables: Option.getOrElse(stillOpen(h.queries.tables), () => []),
+			docs: Option.getOrElse(stillOpen(h.queries.docs), () => []),
 			issues: detail.issues,
 			prefix: prefixShown(h.queries.me),
 		})
 		const startsWords = (trigger: typeof definition.trigger) =>
 			capitalized(triggerWords(trigger, nameIn(names), (table) => columnsFor(names, table)))
-		const hosted = AsyncResult.getOrElse(h.queries.hosted, () => [])
+		const hosted = Option.getOrElse(stillOpen(h.queries.hosted), () => [])
 		const newest = version.number === automation.latest
 		const turnedOn = onVersion(automation)
 		const on = turnedOn === version.number
@@ -485,7 +486,7 @@ export const AutomationVersionPage = Html.component({
 								name === props.step && h.mark.onMount(ShowCall()).children("Calls this automation"),
 							starts: startsWords(definition.trigger),
 							titled: (id) =>
-								AsyncResult.getOrElse(h.queries.automations, () => []).find(
+								Option.getOrElse(stillOpen(h.queries.automations), () => []).find(
 									(each) => each.id === id,
 								)?.title,
 							named: (id) => hosted.find((bot) => bot.id === id)?.name,

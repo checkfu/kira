@@ -1,7 +1,6 @@
 import { chatLifeOf } from "@kira/board/HostedBots"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { heardIn, turnsOf } from "../CodeRun.ts"
@@ -13,6 +12,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { ChatFeedOf } from "./Chat.ts"
 import { shownTurns, turnLook, turnView } from "./TurnView.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A side question and its answer, beside the conversation it was asked in: read from a chat of its
 // own, that knew the conversation as it stood and that the conversation never hears of.
@@ -62,7 +62,7 @@ export const AsidePanel = Html.component({
 		feed: {
 			query: ChatFeedOf,
 			args: ({ queries }) => {
-				const chat = Option.getOrUndefined(AsyncResult.value(queries.chat))
+				const chat = Option.getOrUndefined(stillOpen(queries.chat))
 				return chat === undefined || chat.run === null ? undefined : { id: chat.id }
 			},
 			restore: false,
@@ -76,7 +76,7 @@ export const AsidePanel = Html.component({
 			ClickedSend: ({ text }) => $.set($.model).emit(AsideEvents.RequestedSend({ text })),
 		}),
 	view: (h) => {
-		const chat = Option.getOrUndefined(AsyncResult.value(h.queries.chat))
+		const chat = Option.getOrUndefined(stillOpen(h.queries.chat))
 		const life = chat === undefined ? undefined : chatLifeOf(chat)
 		const { events, preview, lost } = heardIn(h.queries.feed)
 		const turns = turnsOf(events, preview, undefined, "a bot's chat")
@@ -103,7 +103,7 @@ export const AsidePanel = Html.component({
 			h.div.attrs(sx(turnLook.transcript)).children(
 				shownTurns(events, turns, {
 					tools: new Map(events.map((event) => [event.id, event.tool])),
-					costs: Option.getOrElse(AsyncResult.value(h.queries.costs), () => []),
+					costs: Option.getOrElse(stillOpen(h.queries.costs), () => []),
 					madeOf: () => [],
 					answerer: undefined,
 				}).map((shown) =>

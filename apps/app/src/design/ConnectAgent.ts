@@ -14,6 +14,7 @@ import { localeSource } from "../ui/uicontext/components/locale/key.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { styles } from "./InspectorStyles.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // How an agent of one's own comes to draw on this design, where a person would look for it: in the
 // inspector, while nothing is picked. Settings has the same address with more about it. A person
@@ -29,7 +30,7 @@ const ownApp = (
 ): OwnApp =>
 	AsyncResult.isFailure(bots)
 		? "None"
-		: Option.isNone(AsyncResult.value(bots))
+		: Option.isNone(stillOpen(bots))
 			? "Reading"
 			: botsOf(bots, hosted).some((bot) => bot.connected && bot.emoji === undefined)
 				? "Connected"

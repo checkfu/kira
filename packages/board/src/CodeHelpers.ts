@@ -159,11 +159,7 @@ export const makeCodeHelpers = (
 		 * whether it works as that one does now. Its person may have moved either since, and what may do
 		 * more than its starter is told nothing by it without their yes.
 		 */
-		helper: (
-			id: string,
-			lead: string,
-			actor: Actor,
-		): { readonly session: CodeSession; readonly asLead: boolean } => {
+		helper: (id: string, lead: string, actor: Actor) => {
 			leading(lead, actor)
 			const session = code.get(id)
 			if (session === undefined || session.startedBy !== lead) {

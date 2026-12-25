@@ -4,7 +4,6 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AsyncResult } from "effect/reactivity"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import {
 	AnswerSuggestion,
@@ -23,6 +22,7 @@ import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, weight } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a bot suggests, as cards in its conversation: a task it would do on its own, or an issue it
 // would take. Each is added or dismissed with one press, and either can be undone from the card for
@@ -132,7 +132,7 @@ export const Suggestions = Html.component({
 				$.evolve({ answer: reason === null ? RESTING : { _tag: "Failed", reason } }),
 		}),
 	view: (h, model) => {
-		const cards = Option.getOrElse(AsyncResult.value(h.queries.suggestions), () => [])
+		const cards = Option.getOrElse(stillOpen(h.queries.suggestions), () => [])
 		const prefix = prefixShown(h.queries.me)
 		if (cards.length === 0 && model.answer._tag !== "Failed") {
 			return h.div.attrs({ hidden: "" })
@@ -229,7 +229,7 @@ export const CheckIn = Html.component({
 			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
 	view: (h, model) => {
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.checkIn))
+		const read = Option.getOrUndefined(stillOpen(h.queries.checkIn))
 		if (read === undefined) {
 			return h.div.attrs({ hidden: "" })
 		}

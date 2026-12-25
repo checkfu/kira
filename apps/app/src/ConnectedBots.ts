@@ -4,7 +4,6 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import {
 	Bots,
 	DisconnectBot,
@@ -27,6 +26,7 @@ import { CHOICE_HINTS, sinceText } from "./bots/parts.ts"
 import { part as settings } from "./settings/parts.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The apps a person has connected as bots, the newest connection first: each with who it acts
 // for and when it was connected, and its person's choices about it. kira keeps no time of an
@@ -141,9 +141,9 @@ export const ConnectedBots = Html.component({
 	view: (h, model) => {
 		const people = peopleOf(h.queries.people)
 		const made = new Set(
-			Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []).map((bot) => bot.id),
+			Option.getOrElse(stillOpen(h.queries.hosted), () => []).map((bot) => bot.id),
 		)
-		const bots: ReadonlyArray<Bot> = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const bots: ReadonlyArray<Bot> = Option.getOrElse(stillOpen(h.queries.bots), () => [])
 			// a bot made here is not an app that signed in: its choices are on its own page, and
 			// disconnecting it here would leave it on the host with nothing able to reach it
 			.filter((bot) => bot.connected && !made.has(bot.id))
@@ -151,7 +151,7 @@ export const ConnectedBots = Html.component({
 		// an app connected more than once: its newest connection is the latest, the rest likely stale
 		const latest = latestOf(bots)
 		const repeated = latest.size > 0
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
 		// a row as Settings draws one: what it is, with what it does under it, and its switch at the end
 		const choice = (
 			bot: Bot,

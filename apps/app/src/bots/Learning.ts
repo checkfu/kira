@@ -2,7 +2,6 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AsyncResult } from "effect/reactivity"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { costWords } from "../CostWords.ts"
 import { BotLearning, SetBotLearning, settledAs } from "../Kira.ts"
@@ -10,6 +9,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const LearningMessage = UiSchema.TaggedEnum({
 	Toggled: { on: Schema.Boolean },
@@ -43,7 +43,7 @@ export const Learning = Html.component({
 			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
 	view: (h, model) => {
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.learning))
+		const read = Option.getOrUndefined(stillOpen(h.queries.learning))
 		if (read === undefined) {
 			return h.div.attrs({ hidden: "" })
 		}

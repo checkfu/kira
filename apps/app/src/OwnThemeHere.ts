@@ -1,6 +1,5 @@
 import type { Preferences } from "@kira/board/Preferences"
 import { Effect, Option, Schema, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlHead } from "effect/ui/html"
@@ -8,6 +7,7 @@ import { AppCommand } from "./AppCommand.ts"
 import { ownKeysQuery } from "./OwnKeysHere.ts"
 import { cssOf, isDark, themeIn, themeText } from "./OwnTheme.ts"
 import type { Picked } from "./OwnTheme.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Puts a person's own theme on the page, for everything in it. The theme is kept with their other
 // preferences, which take a moment to come, so this browser also keeps the last one it wore:
@@ -61,7 +61,7 @@ const Owner = Html.component({
 	update: ($, { theme }) =>
 		$.evolve({ kept: theme }).run(KeepTheme.make({ theme }).pipe(Command.asNoop)),
 	subscriptions: ($) => {
-		const read = Option.getOrUndefined(AsyncResult.value($.queries.preferences))
+		const read = Option.getOrUndefined(stillOpen($.queries.preferences))
 		return [
 			read !== undefined &&
 				Subscription.make("own-theme", keptText(wornBy(read)), (theme: string) =>
@@ -70,7 +70,7 @@ const Owner = Html.component({
 		]
 	},
 	head: ({ model, queries }) => {
-		const read = Option.getOrUndefined(AsyncResult.value(queries.preferences))
+		const read = Option.getOrUndefined(stillOpen(queries.preferences))
 		const worn = read === undefined ? themeIn(model.kept) : wornBy(read)
 		return worn === null ? [] : [HtmlHead.style(cssOf(worn), { key: "own-theme" })]
 	},

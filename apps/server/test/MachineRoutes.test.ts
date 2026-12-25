@@ -173,6 +173,35 @@ describe("the gates in front of a machine", () => {
 			}),
 	)
 
+	it.effect("tells a machine its sign-in is over once its person has no work here", () =>
+		Effect.gen(function* () {
+			const { board, gate } = setUp()
+			const send = yield* sending(gate)
+			const asks = Effect.map(
+				send("GET", "/machine/sessions", undefined, BEN),
+				({ status }) => status,
+			)
+			assert.isTrue(gate.admit(MINI, BEN, "Ben's", 5))
+			assert.strictEqual(yield* asks, 200)
+			// 401 alone has a connector stop, and its agents with it: any other is asked again
+			board.setRole(BEN, "viewer", person(ADA, 6))
+			assert.strictEqual(yield* asks, 401)
+			board.removePerson(BEN, person(ADA, 7), "gone")
+			assert.strictEqual(yield* asks, 401)
+		}),
+	)
+
+	it.effect("never takes a machine back under an id that was disconnected", () =>
+		Effect.gen(function* () {
+			const { board, gate } = setUp()
+			const send = yield* sending(gate)
+			assert.isTrue(gate.admit(MINI, BEN, "Ben's", 5))
+			board.setRole(BEN, "viewer", person(ADA, 6))
+			board.setRole(BEN, "member", person(ADA, 7))
+			assert.strictEqual((yield* send("GET", "/machine/sessions", undefined, BEN)).status, 401)
+		}),
+	)
+
 	it("a fault while admitting is no sign-out: it is thrown, and the machine stays connected", () => {
 		const { sql, failing } = failingMemory()
 		const board = makeBoard(sql)
@@ -1188,12 +1217,12 @@ describe("a connector built before the calls were declared", () => {
 			assert.strictEqual(yield* status("GET", "/machine/sessions", undefined, BEN), 404)
 			// a call there is none of
 			assert.strictEqual(yield* status("GET", "/machine/nothing"), 404)
-			// and once its person disconnects it, there is no such machine any more
+			// and once its person disconnects it, its sign-in is over
 			board.machines.revoke(MINI, person(ADA, 9))
-			assert.strictEqual(yield* status("GET", "/machine/sessions"), 404)
+			assert.strictEqual(yield* status("GET", "/machine/sessions"), 401)
 			assert.strictEqual(
 				yield* status("POST", "/machine/told", { session: "s2", state: "idle" }),
-				404,
+				401,
 			)
 		}),
 	)
@@ -1659,7 +1688,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			line.outdated = true
 			const old = yield* route("mode", ADA, "s1", { mode: "plan" })
 			assert.strictEqual(old.status, 409)
-			assert.match(old.said, /Run the connect command there again/u)
+			assert.match(old.said, /run git pull and bun install/u)
 			board.code.told("s1", "ended", person(ADA, 6), 6)
 			assert.strictEqual((yield* route("mode", ADA, "s1", { mode: "plan" })).status, 409)
 		}),

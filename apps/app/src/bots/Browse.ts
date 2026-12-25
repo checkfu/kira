@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { HostedBotsShared } from "../Kira.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -8,6 +7,7 @@ import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { hostedBotHref } from "../routes.ts"
 import { BotFace } from "./Face.ts"
 import { part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What teammates share, with what each is for: a bot a teammate shares answers to every member, each in
 // chats of their own. What it is for is the line its person wrote about it.
@@ -28,7 +28,7 @@ export const Browse = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const shared = Option.getOrElse(AsyncResult.value(h.queries.shared), () => [])
+		const shared = Option.getOrElse(stillOpen(h.queries.shared), () => [])
 		return shared.length === 0
 			? h.div.attrs({ hidden: "" })
 			: h.section.attrs({ "aria-label": "Shared by teammates", ...sx(styles.section) }).children(

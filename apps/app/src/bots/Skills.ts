@@ -6,7 +6,6 @@ import { SkillsImported } from "@kira/board/SkillImport"
 import type { Change } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
@@ -55,6 +54,7 @@ import {
 } from "../UnsavedText.ts"
 import { ChangedUnder } from "./ChangedUnder.ts"
 import { notRead, part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // Skills: how a job is done, written once and given to any bot. The page lists them, drafts first;
 // one opened is read whole, changed, put away, and each of its changes undone. A bot's page has a
@@ -386,12 +386,9 @@ export const Skills = Html.component({
 		const looking = lookingOf(h)
 		const { open } = model
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
-		const listed: ReadonlyArray<SkillLine> = Option.getOrElse(
-			AsyncResult.value(h.queries.skills),
-			() => [],
-		)
+		const listed: ReadonlyArray<SkillLine> = Option.getOrElse(stillOpen(h.queries.skills), () => [])
 		const unread = notRead(h, h.queries.skills)
-		const read = Option.getOrNull(AsyncResult.value(h.queries.skill))
+		const read = Option.getOrNull(stillOpen(h.queries.skill))
 		const failed = failureOf(model.asked)
 		const busy = isBusy(model.asked) ? "" : undefined
 		const unsaved = unsavedIn(open)
@@ -446,7 +443,7 @@ export const Skills = Html.component({
 							.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
 					}),
 				)
-		const hosted = Option.getOrElse(AsyncResult.value(h.queries.hosted), () => [])
+		const hosted = Option.getOrElse(stillOpen(h.queries.hosted), () => [])
 		const importing = (address: string) =>
 			h.form
 				.attrs({ "aria-label": "Import skills", ...sx(styles.open) })
@@ -530,7 +527,7 @@ export const Skills = Html.component({
 			const goes = (over?.files ?? []).filter(
 				(file) => skill.origin !== null && !skill.files.some(({ path }) => path === file.path),
 			)
-			const text = Option.getOrUndefined(AsyncResult.value(shownFile))
+			const text = Option.getOrUndefined(stillOpen(shownFile))
 			return (
 				skill.files.length + goes.length > 0 &&
 				h.ul.attrs({ "aria-label": "Its files", ...sx(part.list) }).children(
@@ -825,7 +822,7 @@ export const BotSkills = Html.component({
 			Settled: ({ reason }) => $.evolve({ asked: reason === null ? IDLE : ended(reason) }),
 		}),
 	view: (h, model) => {
-		const listed = Option.getOrElse(AsyncResult.value(h.queries.skills), () => []).filter(
+		const listed = Option.getOrElse(stillOpen(h.queries.skills), () => []).filter(
 			(skill) => skill.saved !== null,
 		)
 		const unread = notRead(h, h.queries.skills)

@@ -270,12 +270,12 @@ export const listSignedIn = (
 	{ id, server }: Pick<Connection, "id" | "server">,
 	signIn: SignedInWith,
 	actor: Actor,
-): Effect.Effect<void> =>
-	Effect.gen(function* () {
-		const waits = () => {
-			const state = board.connections.get(id)?.state
-			return state === "checking" || state === "broken"
-		}
+): Effect.Effect<void> => {
+	const waits = () => {
+		const state = board.connections.get(id)?.state
+		return state === "checking" || state === "broken"
+	}
+	return Effect.gen(function* () {
 		if (!waits()) {
 			return
 		}
@@ -300,3 +300,4 @@ export const listSignedIn = (
 			board.connections.listed(id, listed, at)
 		})
 	}).pipe(Effect.ignore)
+}

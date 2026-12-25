@@ -29,6 +29,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { sharedLabels } from "./locale/en/shared.ts"
 import { labelsLabels } from "./locale/en/labels.ts"
 import { failed, header, part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf({ ...sharedLabels, ...labelsLabels })
 
@@ -119,10 +120,7 @@ export const Labels = Html.component({
 }).make({
 	init: () => ({ draft: EMPTY, names: {}, error: null }),
 	update: ($, message) => {
-		const labels = Option.getOrElse(
-			AsyncResult.value($.queries.labels),
-			(): ReadonlyArray<Label> => [],
-		)
+		const labels = Option.getOrElse(stillOpen($.queries.labels), (): ReadonlyArray<Label> => [])
 		const saved = settledAs((reason) => LabelsMessage.Saved({ reason }))
 		return LabelsMessage.match(message, {
 			TypedNew: ({ name }) =>
@@ -207,10 +205,7 @@ export const Labels = Html.component({
 	},
 	view: (h, model) => {
 		const looking = lookingOf(h)
-		const labels = Option.getOrElse(
-			AsyncResult.value(h.queries.labels),
-			(): ReadonlyArray<Label> => [],
-		)
+		const labels = Option.getOrElse(stillOpen(h.queries.labels), (): ReadonlyArray<Label> => [])
 		const rowOf = (label: Label) => {
 			const name = model.names[label.id]?.name ?? label.name
 			const apart = namedApart(h, label, labels)

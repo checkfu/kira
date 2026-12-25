@@ -3,7 +3,7 @@ import { IssueStop } from "@kira/board/IssuePlace"
 import type { PlaceInList } from "@kira/board/IssuePlace"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { AppCommand } from "../AppCommand.ts"
 import { Kept } from "../Kept.ts"
 import type { KeptValue } from "../Kept.ts"
@@ -12,6 +12,7 @@ import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // Going from one issue to the next without going back to the list. A list (or board) that opens an
 // issue keeps the issues it showed, in the order it showed them, and what it reads them by; the
@@ -83,7 +84,7 @@ export const countIn = (
 	counts: AsyncResult.AsyncResult<Readonly<Record<string, number>>, unknown>,
 	statuses: ReadonlyArray<string> | undefined,
 ): { readonly of?: number } =>
-	Option.match(AsyncResult.value(counts), {
+	Option.match(stillOpen(counts), {
 		onNone: () => ({}),
 		onSome: (held) => ({
 			of: Object.entries(held).reduce(

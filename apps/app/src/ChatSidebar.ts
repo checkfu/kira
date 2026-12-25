@@ -65,6 +65,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { plural } from "./Plural.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Chat's sidebar: the channels by name, each with how much is new to the reader, a field to make
 // one; the reader's direct conversations, named by who else is in them, and a field to start one;
@@ -219,7 +220,7 @@ const foundView = <M>(
 		return h.p.attrs(sx(styles.note)).children("Searching…")
 	}
 	const hits =
-		Option.getOrElse(AsyncResult.value(found), () => undefined)?.messages.flatMap((message) => {
+		Option.getOrElse(stillOpen(found), () => undefined)?.messages.flatMap((message) => {
 			const place = chatPlace(message, named)
 			return place === undefined ? [] : [{ message, ...place }]
 		}) ?? []
@@ -652,18 +653,18 @@ export const ChatSidebar = Html.component({
 			const failed = failureOf(model.asked)
 			// every channel the reader may read, archived ones too: a found message's home is named
 			// from these, and only the live ones are listed above the foot
-			const every = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
+			const every = Option.getOrElse(stillOpen(h.queries.channels), () => [])
 			const live = every.filter((channel) => !channel.archived)
 			const channels = live.filter((channel) => !channel.direct)
 			// a direct conversation archived stays out of sight: it is its people's, not a channel
 			const archived = every.filter((channel) => channel.archived && !channel.direct)
 			const people = peopleOf(h.queries.people)
-			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
+			const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email ?? null
 			const named = (home: { id: string; title: string }) => homeLabel(home, every, me, people)
 			const projects = liveProjectsOf(h.queries.projects)
-			const talked = Option.getOrElse(AsyncResult.value(h.queries.talked), () => [])
+			const talked = Option.getOrElse(stillOpen(h.queries.talked), () => [])
 			// threads with replies new to the person; a muted channel's wait until they look
-			const fresh = Option.getOrElse(AsyncResult.value(h.queries.threads), () => []).filter(
+			const fresh = Option.getOrElse(stillOpen(h.queries.threads), () => []).filter(
 				(thread) => thread.unread > 0 && !thread.muted,
 			).length
 			const finding = model.query.trim() !== ""

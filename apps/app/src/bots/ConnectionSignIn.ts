@@ -2,7 +2,6 @@ import { ConnectionSignInApi, SignInStand } from "@kira/wire/ConnectionSignInApi
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiHttpApi, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { AppCommand } from "../AppCommand.ts"
@@ -14,6 +13,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // Signing in to an app with an account: the person presses, goes to the app's own page, and comes back
 // to this page. What they come back to is said in words (connected, refused, or never finished). This
@@ -157,7 +157,7 @@ export const ConnectionSignIn = Html.component({
 			),
 	],
 	view: (h, model) => {
-		const stand = Option.getOrNull(AsyncResult.value(h.queries.stand))
+		const stand = Option.getOrNull(stillOpen(h.queries.stand))
 		// not its person's: nothing is offered
 		if (stand === null || (h.props.broken === true && stand.standing === "none")) {
 			return h.div.attrs({ hidden: "" })

@@ -6,7 +6,7 @@ import { HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { runMessage } from "@kira/board/ConversationRuns"
 import { assert, describe, it } from "vitest"
-import { nameWords, spoken, targetWords } from "../src/bots/CallWords.ts"
+import { nameWords, spoken, spokenInSession, targetWords } from "../src/bots/CallWords.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { ToolCall } from "../src/ui/uicontext/components/domain/ToolCall.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -258,6 +258,51 @@ describe("a bot's steps in its chat", () => {
 			spoken({ id: "c", kind: "run", target: "ls", status: "succeeded", duration: 2500 }).duration,
 			2500,
 		)
+	})
+})
+
+describe("a coding session's calls to kira", () => {
+	const shown = (tool: string, target: string, kind: ToolCall["kind"] = "other") => {
+		const { label, target: on } = spokenInSession(
+			{ id: "c", kind, target, status: "succeeded", label: `Called ${tool}` },
+			tool,
+		)
+		return [label, on]
+	}
+
+	it("read in words by the name they have now and the one before, in both shapes", () => {
+		const filed = '{"command":"IssueFile","input":{"title":"Login fails"}}'
+		for (const door of ["mcp__kira_session__", "kira_session: ", "mcp__kira__", "kira: "]) {
+			assert.deepStrictEqual(shown(`${door}act`, filed), ["Filed an issue", ""])
+			assert.deepStrictEqual(shown(`${door}get`, '{"key":"KIR-12"}'), ["Read", "KIR-12"])
+			assert.deepStrictEqual(shown(`${door}whoami`, `${door}whoami`), [
+				"Checked who it acts as",
+				"",
+			])
+			// some agents say every tool server's call as one that runs
+			assert.deepStrictEqual(shown(`${door}act`, filed, "run"), ["Filed an issue", ""])
+		}
+		assert.deepStrictEqual(shown("kira_session: act", '{"input":{"title":"cut sh…'), [
+			"Made a change",
+			"",
+		])
+	})
+
+	it("never hide a command an agent ran under a name of kira's, and leave any other call as it is", () => {
+		for (const ran of [
+			"rm -rf build",
+			'{"command":"rm -rf build"}',
+			'{"cmd":"rm"}',
+			'{"command":"rm',
+		]) {
+			assert.strictEqual(shown("kira_session: act", ran, "run")[1], ran)
+			assert.strictEqual(shown("kira: whoami", ran, "run")[1], ran)
+		}
+		assert.deepStrictEqual(shown("mcp__tracker__get", "KIR-1"), [
+			"Called mcp__tracker__get",
+			"KIR-1",
+		])
+		assert.deepStrictEqual(shown("get", "KIR-1"), ["Called get", "KIR-1"])
 	})
 })
 

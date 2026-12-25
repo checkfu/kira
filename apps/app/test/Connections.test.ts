@@ -1,3 +1,4 @@
+import type { Board } from "@kira/board/Board"
 import { POLICY_WORDS } from "@kira/board/Outward"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
@@ -407,6 +408,107 @@ describe("the connections screen", () => {
 			yield* page.expect(HtmlLocator.label("send: each call")).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Disconnect" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Always allow this" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("shows what a teammate's bot holds on a shared account, with nothing to change", async () => {
+		const ADA = "ada@example.com"
+		const HERS = `agent_${"d".repeat(32)}`
+		const { layer } = world((made) => {
+			made.people.invite(ADA, person(BEA, 2))
+			made.people.join(ADA, "Ada", person(ADA, 3))
+			made.bots.connect(HERS, "Claude", person(ADA, 4))
+			made.connections.start(
+				{ id: "c1", owner: HERS, server: "https://mail.example.com/mcp" },
+				person(ADA, 5),
+				"k-c1",
+			)
+			made.connections.listed(
+				"c1",
+				[{ name: "send", description: "Sends mail.", readOnly: false }],
+				6,
+			)
+			made.connections.confirm(
+				"c1",
+				made.connections.get("c1")?.foundDigest ?? "",
+				["send"],
+				person(ADA, 7),
+				"k-ok",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(
+				HtmlLocator.role("button", { name: /https:\/\/mail\.example\.com\/mcp, Working/u }),
+			)
+			// the same server may still be connected for the workspace
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Connect for the workspace" }))
+				.toExist()
+			yield* page.expect(HtmlLocator.label("send: each call")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Disconnect" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	const GONE = "ada@example.com"
+	/** A bot of Ada's holds a connection of its own, and Ada is removed. */
+	const leftBehind = (made: Board, by: string) => {
+		const hers = `agent_${"d".repeat(32)}`
+		made.bots.connect(hers, "Claude", person(GONE, 4))
+		made.connections.start(
+			{ id: "c1", owner: hers, server: "https://mail.example.com/mcp" },
+			person(GONE, 5),
+			"k-c1",
+		)
+		made.connections.listed(
+			"c1",
+			[{ name: "send", description: "Sends mail.", readOnly: false }],
+			6,
+		)
+		made.connections.confirm(
+			"c1",
+			made.connections.get("c1")?.foundDigest ?? "",
+			["send"],
+			person(GONE, 7),
+			"k-ok",
+		)
+		made.removePerson(GONE, person(by, 8), "gone")
+	}
+	const CARD = HtmlLocator.role("button", { name: /https:\/\/mail\.example\.com\/mcp, Working/u })
+
+	it("offers an admin the end of a bot's own connection once its person has gone, and nothing else", async () => {
+		const { board, layer } = world((made) => {
+			made.people.invite(GONE, person(BEA, 2))
+			made.people.join(GONE, "Ada", person(GONE, 3))
+			leftBehind(made, BEA)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(CARD)
+			yield* page.expect(HtmlLocator.label("send: each call")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Disconnect" }))
+			// asked first, as any is
+			yield* page.click(HtmlLocator.role("button", { name: "Disconnect" }))
+			yield* page.expect(CARD).toBeAbsent()
+			assert.strictEqual(board.connections.get("c1")?.state, "disconnected")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offers a member no end of it", async () => {
+		const CARA = "cara@example.com"
+		const { layer } = world((made) => {
+			made.people.invite(CARA, person(BEA, 1))
+			made.people.join(CARA, "Cara", person(CARA, 1))
+			made.people.setRole(CARA, "owner", person(BEA, 1))
+			made.people.invite(GONE, person(BEA, 2))
+			made.people.join(GONE, "Ada", person(GONE, 3))
+			made.people.setRole(BEA, "member", person(CARA, 3))
+			leftBehind(made, CARA)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(CARD)
+			yield* page.expect(HtmlLocator.role("button", { name: "Disconnect" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

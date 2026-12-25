@@ -2,7 +2,6 @@ import type { File } from "@kira/board/Files"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AsyncResult } from "effect/reactivity"
 import { ArchiveFile, AttachFiles, failureText, FilesOf, settledAs } from "./Kira.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -12,6 +11,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import * as stylex from "@stylexjs/stylex"
 import { HeldFile } from "./kira/Messages.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 /** The most a file may weigh, whatever it is: the board holds pictures and fonts to less, and says so. */
 const MAX_BYTES = 100 * 1024 * 1024
@@ -122,10 +122,7 @@ export const FilesOn = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const files = Option.getOrElse(
-			AsyncResult.value(h.queries.files),
-			(): ReadonlyArray<File> => [],
-		)
+		const files = Option.getOrElse(stillOpen(h.queries.files), (): ReadonlyArray<File> => [])
 		const shown = files.filter((file) => !file.archived)
 		return h.section
 			.attrs({ "aria-label": "Files", ...sx(styles.root, h.props.quiet === true && quiet.part) })

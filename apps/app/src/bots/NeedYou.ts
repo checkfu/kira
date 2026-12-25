@@ -2,7 +2,7 @@ import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import { chatLifeOf } from "@kira/board/HostedBots"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import {
@@ -21,6 +21,7 @@ import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { botsListed, groupUnread } from "./Sidebar.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // How many bots wait on their person, on the main navigation's Bots: the ones the Bots sidebar
 // lists under Needs you, counted from the same reading of them. With none waiting, a dot while one
@@ -81,10 +82,7 @@ export const BotsNeedYouMessage = UiSchema.TaggedEnum({
 const botsOf = (queries: {
 	readonly bots: AsyncResult.AsyncResult<ReadonlyArray<HostedBot>, unknown>
 	readonly shared: AsyncResult.AsyncResult<ReadonlyArray<HostedBot>, unknown>
-}) =>
-	[queries.bots, queries.shared].flatMap((read) =>
-		Option.getOrElse(AsyncResult.value(read), () => []),
-	)
+}) => [queries.bots, queries.shared].flatMap((read) => Option.getOrElse(stillOpen(read), () => []))
 
 export const BotsNeedYou = Html.component({
 	name: "BotsNeedYou",
@@ -108,7 +106,7 @@ export const BotsNeedYou = Html.component({
 			query: BotChatsMine,
 			args: ({ queries }) =>
 				[queries.bots, queries.shared].some(
-					(read) => Option.getOrElse(AsyncResult.value(read), () => []).length > 0,
+					(read) => Option.getOrElse(stillOpen(read), () => []).length > 0,
 				)
 					? {}
 					: undefined,
@@ -130,14 +128,14 @@ export const BotsNeedYou = Html.component({
 			Waits: ({ chats }) => {
 				const known = $.model.known
 				const next = $.evolve({ known: chats })
-				const browser = Option.getOrUndefined(AsyncResult.value($.queries.notify))?.browser === true
+				const browser = Option.getOrUndefined(stillOpen($.queries.notify))?.browser === true
 				// in front, the count and the page say it
 				if (known === null || $.model.visible || !browser) {
 					return next
 				}
 				const waiting = waitingChats(
 					botsOf($.queries),
-					Option.getOrElse(AsyncResult.value($.queries.chats), () => []),
+					Option.getOrElse(stillOpen($.queries.chats), () => []),
 				)
 				const fresh = waiting.filter(({ chat }) => chats.includes(chat) && !known.includes(chat))
 				return next.run(
@@ -179,14 +177,13 @@ export const BotsNeedYou = Html.component({
 				),
 		}),
 	subscriptions: ($) => {
-		const chats = Option.getOrUndefined(AsyncResult.value($.queries.chats))
+		const chats = Option.getOrUndefined(stillOpen($.queries.chats))
 		const open = chats?.find((chat) => chat.id === $.props.open)
 		// the members of the open conversation that said something, each with when
-		const lanes = Option.getOrUndefined(AsyncResult.value($.queries.group))?.members.flatMap(
-			(member) =>
-				member.chat !== null && member.unreadAt !== null
-					? [{ chat: member.chat, at: member.unreadAt }]
-					: [],
+		const lanes = Option.getOrUndefined(stillOpen($.queries.group))?.members.flatMap((member) =>
+			member.chat !== null && member.unreadAt !== null
+				? [{ chat: member.chat, at: member.unreadAt }]
+				: [],
 		)
 		return [
 			HtmlSubscription.onVisibility((visible: boolean) => BotsNeedYouMessage.Shown({ visible })),
@@ -225,13 +222,13 @@ export const BotsNeedYou = Html.component({
 		]
 	},
 	view: (h) => {
-		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
-		const muted = Option.getOrElse(AsyncResult.value(h.queries.muted), () => [])
+		const chats = Option.getOrElse(stillOpen(h.queries.chats), () => [])
+		const muted = Option.getOrElse(stillOpen(h.queries.muted), () => [])
 		const listed = botsListed(botsOf(h.queries), chats, null, muted)
 		const waiting = listed.filter(({ doing }) => doing._tag === "NeedsYou").length
 		const unread =
 			listed.some((bot) => bot.unread) ||
-			(Option.getOrUndefined(AsyncResult.value(h.queries.groups))?.groups ?? []).some((group) =>
+			(Option.getOrUndefined(stillOpen(h.queries.groups))?.groups ?? []).some((group) =>
 				groupUnread(group, muted),
 			)
 		return waiting === 0

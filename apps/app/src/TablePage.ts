@@ -11,7 +11,6 @@ import { whenHidden } from "./WhenHidden.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { withColors } from "@kira/board/DataTables"
 import { LabelColor } from "@kira/board/Labels"
 import { choiceColorList, choiceOptions } from "./table/Choices.ts"
@@ -150,6 +149,7 @@ import {
 } from "./table/ColumnForm.ts"
 import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Columns.ts"
 import { plural } from "./Plural.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
 // the frozen title column. A cell is written in place, as one write of that cell as the writer saw
@@ -847,9 +847,9 @@ export const TablePage = Html.component({
 		linking: null,
 	}),
 	subscriptions: ($) => {
-		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
-		const rows = Option.getOrUndefined(AsyncResult.value($.queries.rows))
-		const archivedRows = Option.getOrUndefined(AsyncResult.value($.queries.archivedRows))
+		const table = Option.getOrUndefined(stillOpen($.queries.table))
+		const rows = Option.getOrUndefined(stillOpen($.queries.rows))
+		const archivedRows = Option.getOrUndefined(stillOpen($.queries.archivedRows))
 		return [
 			// this page is on the table while it shows it, and hears who else is
 			table !== undefined &&
@@ -907,7 +907,7 @@ export const TablePage = Html.component({
 		]
 	},
 	update: ($, message) => {
-		const table: DataTable | undefined = Option.getOrUndefined(AsyncResult.value($.queries.table))
+		const table: DataTable | undefined = Option.getOrUndefined(stillOpen($.queries.table))
 		const fieldDone = Command.match({
 			onSuccess: () => TablePageMessage.FieldDone({ reason: null }),
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
@@ -979,7 +979,7 @@ export const TablePage = Html.component({
 			Edited: ({ request, item, key, value, before }) => {
 				const write = writeOf({
 					table,
-					row: Option.getOrUndefined(AsyncResult.value($.queries.rows))?.items.find(
+					row: Option.getOrUndefined(stillOpen($.queries.rows))?.items.find(
 						(each) => each.id === item,
 					),
 					key,
@@ -1335,7 +1335,7 @@ export const TablePage = Html.component({
 			ToggledArchivedRows: () =>
 				$.evolve({ rowsShown: $.model.rowsShown === "live" ? "withArchived" : "live" }),
 			MovedCard: ({ item, field, to }) => {
-				const row = Option.getOrUndefined(AsyncResult.value($.queries.rows))?.items.find(
+				const row = Option.getOrUndefined(stillOpen($.queries.rows))?.items.find(
 					(each) => each.id === item,
 				)
 				return row === undefined
@@ -1545,18 +1545,18 @@ export const TablePage = Html.component({
 			AskedMore: ({ of }) => {
 				const list =
 					of === "rows"
-						? Option.getOrUndefined(AsyncResult.value($.queries.rows))
-						: Option.getOrUndefined(AsyncResult.value($.queries.archivedRows))
+						? Option.getOrUndefined(stillOpen($.queries.rows))
+						: Option.getOrUndefined(stillOpen($.queries.archivedRows))
 				const more = list?.more._tag
 				return more === "Available" || more === "Failed" ? $.set($.model).loadMore(of) : $.model
 			},
 		})
 	},
 	head: ({ queries }) => [
-		Head.title(Option.getOrUndefined(AsyncResult.value(queries.table))?.title ?? "Table"),
+		Head.title(Option.getOrUndefined(stillOpen(queries.table))?.title ?? "Table"),
 	],
 	view: keptDrawn((h, model) => {
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.table))
+		const read = Option.getOrUndefined(stillOpen(h.queries.table))
 		// as the page shows it: archived at once, while its archive is on its way
 		const table =
 			read === undefined
@@ -1584,7 +1584,7 @@ export const TablePage = Html.component({
 		const view = shownView(table, h.props.view)
 		const filtering = filteringOf(model.filtering, view.id)
 		const people = peopleOf(h.queries.people).filter(isMember)
-		const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.rows))
+		const loaded = Option.getOrUndefined(stillOpen(h.queries.rows))
 		const rows = (loaded?.items ?? []).filter((row) => !leaving(model.rowsArchiving, row.id))
 		const prefix = prefixShown(h.queries.me)
 		const linksFor = (field: TableField) =>
@@ -1592,7 +1592,7 @@ export const TablePage = Html.component({
 				field,
 				[...(loaded?.items ?? []), ...archivedRows],
 				h.queries,
-				Option.getOrUndefined(AsyncResult.value(h.queries.found))?.rows ?? [],
+				Option.getOrUndefined(stillOpen(h.queries.found))?.rows ?? [],
 				model.linking,
 				prefix,
 			)
@@ -1600,7 +1600,7 @@ export const TablePage = Html.component({
 		const archivedRows =
 			model.rowsShown === "live" || table.archived
 				? []
-				: (Option.getOrUndefined(AsyncResult.value(h.queries.archivedRows))?.items ?? []).filter(
+				: (Option.getOrUndefined(stillOpen(h.queries.archivedRows))?.items ?? []).filter(
 						(row) => !leaving(model.rowsArchiving, row.id),
 					)
 		const properties = columns.map((field) => propertyOf(field, people, linksFor))
@@ -1628,7 +1628,7 @@ export const TablePage = Html.component({
 		const archivedRead =
 			model.rowsShown === "live" || table.archived
 				? undefined
-				: Option.getOrUndefined(AsyncResult.value(h.queries.archivedRows))
+				: Option.getOrUndefined(stillOpen(h.queries.archivedRows))
 		const reading =
 			loaded !== undefined && readsWhole(table, h.props, model, loaded.items)
 				? readingOf([

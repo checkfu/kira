@@ -271,8 +271,8 @@ describe("the ACP feed mapping", () => {
 		// a line of a script stays a line, and a cut one says so
 		const script = `echo one\nrm -rf ${"x".repeat(500)} /last`
 		expect(feed.ask({ ...asking, id: 3, rawInput: script })[0]?.text).toBe(script)
-		expect(feed.ask({ ...asking, id: 4, rawInput: "y".repeat(9000) })[0]?.text.endsWith("…")).toBe(
-			true,
+		expect(feed.ask({ ...asking, id: 4, rawInput: "y".repeat(9000) })[0]?.text).toBe(
+			`${"y".repeat(3999)}…\n(5,001 more characters are not shown)`,
 		)
 	})
 

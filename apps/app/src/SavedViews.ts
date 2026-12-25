@@ -49,6 +49,7 @@ import { AppRoute } from "./routes.ts"
 import { sidebar, sidebarLink } from "./Sidebar.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { failedToast } from "./Toasts.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Saved views: a list as its reader left it (the tab, the filters, the layout), kept under a
 // name. They are the reader's own until they share one: then every member sees it and may change
@@ -75,7 +76,7 @@ const styles = stylex.create({
 })
 
 export const viewsOf = (views: AsyncResult.AsyncResult<ReadonlyArray<SavedView>, unknown>) =>
-	Option.getOrElse(AsyncResult.value(views), (): ReadonlyArray<SavedView> => [])
+	Option.getOrElse(stillOpen(views), (): ReadonlyArray<SavedView> => [])
 
 const Naming = Schema.NullOr(
 	// delete: asked to confirm, as a view's filters are not kept once it is deleted
@@ -201,7 +202,7 @@ export const SavedViews = Html.component({
 					: AppRoute.ProjectIssues({ params: { id: $.props.home } })
 		const current = () => viewsOf($.queries.views).find((view) => view.id === $.props.current)
 		const myEmail = () =>
-			Option.getOrUndefined(Option.map(AsyncResult.value($.queries.me), ({ email }) => email))
+			Option.getOrUndefined(Option.map(stillOpen($.queries.me), ({ email }) => email))
 		const failed = (reason: string) =>
 			$.evolve({ asked: IDLE }).send(ToastProvider, failedToast("saved-view", reason))
 		return SavedViewsMessage.match(message, {
