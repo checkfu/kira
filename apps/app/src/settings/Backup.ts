@@ -20,7 +20,7 @@ import { header, part, row } from "./parts.ts"
 const { t: say } = wordsOf({ ...sharedLabels, ...backupLabels })
 
 /** What a person reads of how full the database is: what happens at its limit once it is half full. */
-export const sizeWords = (from: LabelSource, bytes: number): string => {
+const sizeWords = (from: LabelSource, bytes: number): string => {
 	const sizes = { size: bytesWords(bytes), most: bytesWords(DATABASE_MOST) }
 	return bytes >= DATABASE_WARNS
 		? say(from, "settings.backup.sizeFull", sizes)

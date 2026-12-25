@@ -7,27 +7,36 @@ import { assert, describe, it } from "vitest"
 import { Labels } from "../src/settings/Labels.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { withOutside } from "./outside.ts"
 import { StageMessage, world } from "./world.ts"
 
-// The screens whose words are all in a table (settings/locale/en), so a translation reaches every one.
-// A file here may write no words in place; one is added as its words move, and none is taken off.
-const MOVED = [
-	"settings/Backup.ts",
-	"settings/DesignSkill.ts",
-	"settings/Import.ts",
-	"settings/Labels.ts",
-	"settings/Mcp.ts",
-	"settings/Profile.ts",
-	"settings/PublicLinks.ts",
+// Every file of Settings has its words in a table (settings/locale/en), so a translation reaches
+// each one. These have not moved yet: a file leaves this list as its words do, and none joins it.
+const NOT_YET = [
+	"Appearance.ts",
+	"Door.ts",
+	"GitHub.ts",
+	"HostHook.ts",
+	"McpClients.ts",
+	"Members.ts",
+	"Models.ts",
+	"Notifications.ts",
+	"OwnColors.ts",
+	"Workspace.ts",
 ]
 
-const SRC = new URL("../src/", import.meta.url)
+const SETTINGS = new URL("../src/settings/", import.meta.url)
+const TABLES = new URL("locale/en/", SETTINGS)
+const read = (file: string, from = SETTINGS) => readFileSync(new URL(file, from), "utf8")
+const MOVED = readdirSync(SETTINGS).filter(
+	(file) => file.endsWith(".ts") && !NOT_YET.includes(file),
+)
 
 /** Names of products, which are the same in every language. */
 const NAMES = new Set(["Claude Code", "Codex", "VS Code", "Gemini CLI"])
 
-/** Text a person would read: a capital and a small letter, then more words or a one-word label. */
-const TEXT = /(["`])([A-Z][a-z]+(?:[^"`\n]*[ .…][^"`\n]*)?)\1/gu
+/** Text a person would read: one capitalised word, or a sentence, which may start with kira's name. */
+const TEXT = /(["'`])([A-Z][a-z]+[.…]?|(?:[A-Z]|kira )(?:(?!\1).)*[ …](?:(?!\1).)*)\1/gu
 /** Where a capitalised word is a name in the code: a message's or a state's tag. */
 const CODE = /(?:_tag(?::| ===| !==) |TaggedStruct\()$/u
 
@@ -66,7 +75,7 @@ describe("words on a screen", () => {
 			yield* page.expect(Locator.text("Wozu Etiketten da sind.")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Anlegen" })).toExist()
 			yield* page.expect(HtmlLocator.label("New label's name")).toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
 	it("knows words written in place from names in the code", () => {
@@ -74,29 +83,46 @@ describe("words on a screen", () => {
 			wordsInPlace(`
 				// "Said in a comment"
 				h.p.children("No labels yet."), h.button.children(on ? "Archive" : "Restore")
+				h.p.children("A label's name."), h.p.children('kira says "yes"'), h.span.children("SKILL.md")
 				h.p.children(\`Rename \${name}\`), { _tag: "Typing" }, x._tag === "Sending", "settings.copy"
 			`),
-			["No labels yet.", "Archive", "Restore", "Rename ${name}"],
+			[
+				"No labels yet.",
+				"Archive",
+				"Restore",
+				"A label's name.",
+				'kira says "yes"',
+				"Rename ${name}",
+			],
 		)
 	})
 
-	it.each(MOVED)("%s writes none in place", (file) => {
-		assert.deepStrictEqual(wordsInPlace(readFileSync(new URL(file, SRC), "utf8")), [])
+	it.each(MOVED)("settings/%s writes none in place", (file) => {
+		assert.deepStrictEqual(wordsInPlace(read(file)), [])
+	})
+
+	it.each(NOT_YET)("settings/%s still does, or leaves the list", (file) => {
+		assert.isNotEmpty(wordsInPlace(read(file)))
+	})
+
+	// without it a component's words stay English whatever the reader's language
+	it("reads the locale in every component that has words in a table", () => {
+		const deaf = MOVED.filter((file) => {
+			const source = read(file)
+			return (
+				source.includes("wordsOf(") &&
+				source.split("Html.component({").length !== source.split("locale: localeSource").length
+			)
+		})
+		assert.deepStrictEqual(deaf, [])
 	})
 
 	it("gives each key once, and every key a use", () => {
-		const tables = new URL("settings/locale/en/", SRC)
-		const keys = readdirSync(tables).flatMap((file) =>
-			Array.from(
-				readFileSync(new URL(file, tables), "utf8").matchAll(/"(settings\.[\w.]+)":/gu),
-				([, key]) => key ?? "",
-			),
+		const keys = readdirSync(TABLES).flatMap((file) =>
+			Array.from(read(file, TABLES).matchAll(/"(settings\.[\w.]+)":/gu), ([, key]) => key ?? ""),
 		)
-		assert.deepStrictEqual(
-			keys.filter((key, at) => keys.indexOf(key) !== at),
-			[],
-		)
-		const screens = MOVED.map((file) => readFileSync(new URL(file, SRC), "utf8")).join("\n")
+		assert.strictEqual(new Set(keys).size, keys.length)
+		const screens = MOVED.map((file) => read(file)).join("\n")
 		assert.deepStrictEqual(
 			keys.filter((key) => !screens.includes(`"${key}"`)),
 			[],
