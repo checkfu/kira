@@ -3,9 +3,11 @@ import { createInterface } from "node:readline"
 import { Schema } from "effect"
 
 // A coding agent with no model, for the walk of a person's own computer (pathsMachine.ts): it speaks
-// the agent protocol over its stdio, one message a line, and does only what its words say. "Change
-// note.txt to blue" asks first, and on a yes writes the file; two such in one message are asked about
-// at once. To anything else it answers with what note.txt says where it works.
+// the agent protocol over its stdio, one message a line, and does only what its words say.
+//   "Change note.txt to blue"                  asks, and on a yes writes the file; two such are asked at once
+//   "Change list.txt: tea to milk, then a to b"    one call that says a second edit after the first
+//   "Change list.txt: tea to milk, rather tea to b"  one call that says another edit in place of the first
+// To anything else it answers with what note.txt says where it works.
 
 /** Where it says what it was told, one JSON line each: the walk reads where it works and who it is. */
 const LOG = process.env["SCRIPTED_AGENT_LOG"]
@@ -70,10 +72,15 @@ const endTurn = () => {
 	}
 }
 
-const ask = (file: string, word: string) => {
+interface Edit {
+	readonly before: string
+	readonly after: string
+}
+
+/** Says a call that changes a file, once for each telling of its edits, and asks about it by its name alone. */
+const ask = (file: string, tellings: ReadonlyArray<ReadonlyArray<Edit>>) => {
 	asked += 1
 	const id = `ask-${asked}`
-	const after = `${word}\n`
 	// a call's name is its own, also where its session was begun by another run of this program
 	const call = `call-${process.pid}-${asked}`
 	const about = {
@@ -81,11 +88,26 @@ const ask = (file: string, word: string) => {
 		title: `Edit ${file}`,
 		kind: "edit",
 		status: "pending",
-		rawInput: { file_path: file, content: after },
-		content: [{ type: "diff", path: file, oldText: readFileSync(file, "utf8"), newText: after }],
+		rawInput: { file_path: file },
 	}
+	for (const [at, edits] of tellings.entries()) {
+		update({
+			sessionUpdate: at === 0 ? "tool_call" : "tool_call_update",
+			...about,
+			content: edits.map(({ before, after }) => ({
+				type: "diff",
+				path: file,
+				oldText: before,
+				newText: after,
+			})),
+		})
+	}
+	// the last telling is all it does
+	const after = (tellings.at(-1) ?? []).reduce(
+		(text, edit) => text.replace(edit.before, edit.after),
+		readFileSync(file, "utf8"),
+	)
 	wanted.set(id, { call, file, after })
-	update({ sessionUpdate: "tool_call", ...about })
 	send({
 		id,
 		method: "session/request_permission",
@@ -98,6 +120,22 @@ const ask = (file: string, word: string) => {
 			],
 		},
 	})
+}
+
+const TWO_EDITS = /(\w+\.txt): (\w+) to (\w+), (then|rather) (\w+) to (\w+)/u
+
+/** Asks for every change these words name. */
+const askFor = (words: string) => {
+	const [, file, before = "", after = "", how, before2 = "", after2 = ""] =
+		TWO_EDITS.exec(words) ?? []
+	if (file !== undefined) {
+		const first = { before, after }
+		const second = { before: before2, after: after2 }
+		ask(file, [[first], how === "then" ? [first, second] : [second]])
+	}
+	for (const [, whole = "", word = ""] of words.matchAll(/(\w+\.txt) to (\w+)/gu)) {
+		ask(whole, [[{ before: readFileSync(whole, "utf8"), after: `${word}\n` }]])
+	}
 }
 
 const answered = (id: typeof Id.Type, option: string | undefined) => {
@@ -151,9 +189,7 @@ const hear = ({ id, method, params, result }: Heard) => {
 		case "session/prompt": {
 			turn = id
 			const words = (params?.prompt ?? []).map(({ text = "" }) => text).join("\n")
-			for (const [, file = "", word = ""] of words.matchAll(/(\w+\.txt) to (\w+)/gu)) {
-				ask(file, word)
-			}
+			askFor(words)
 			if (wanted.size === 0) {
 				const says = readFileSync("note.txt", "utf8").trim()
 				say(`${again ? "Here again" : "Hello"}: note.txt says ${says}.`)

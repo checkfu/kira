@@ -7,10 +7,11 @@ import {
 	readlinkSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import { setTimeout } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { stripVTControlCharacters } from "node:util"
@@ -142,7 +143,12 @@ const Noted = Schema.fromJsonString(
 )
 const readNoted = Schema.decodeUnknownSync(Noted)
 
-const BEFORE = { "note.txt": "red", "left.txt": "west", "right.txt": "east" } as const
+const BEFORE = {
+	"note.txt": "red",
+	"left.txt": "west",
+	"right.txt": "east",
+	"list.txt": "bread\ntea\nmilk",
+} as const
 type File = keyof typeof BEFORE
 
 /** A home, a repository and a sign-in of nobody's, and how the connector is run among them. */
@@ -151,16 +157,21 @@ const computer = (bun: string) => {
 	const home = join(at, "home")
 	const repository = join(at, "shop")
 	const config = join(at, "kira")
-	mkdirSync(home)
-	mkdirSync(repository)
+	const bin = join(at, "bin")
+	for (const folder of [home, repository, bin]) {
+		mkdirSync(folder)
+	}
+	symlinkSync(process.execPath, join(bin, "node"))
+	symlinkSync(bun, join(bin, "bun"))
 	writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = Bea\n\temail = bea@example.com\n")
 	const env = {
 		...process.env,
 		HOME: home,
 		KIRA_CONFIG_DIR: config,
 		SCRIPTED_AGENT_LOG: join(OUT, "agent.log"),
-		// the tools a session needs and no other: a coding agent installed here is not offered
-		PATH: [dirname(process.execPath), dirname(bun), "/usr/bin", "/bin"].join(":"),
+		// the tools a session needs and no other. With npx beside node, a real coding agent was offered
+		// first, and a session started without a pick would have fetched it
+		PATH: [bin, "/usr/bin", "/bin"].join(":"),
 	}
 	const git = (...args: ReadonlyArray<string>) =>
 		execFileSync("git", args, { cwd: repository, env, encoding: "utf8" })
@@ -204,21 +215,28 @@ const lastRun = (computer: Computer) => {
 	return run
 }
 
-const holds = ({ computer }: Here, file: File, word: string, when: string) => {
-	const now = readFileSync(join(lastRun(computer).cwd, file), "utf8").trim()
-	must(now === word, `${when}, ${file} says "${now}" on disk and not "${word}"`)
+const onDisk = ({ computer }: Here, file: File) =>
+	readFileSync(join(lastRun(computer).cwd, file), "utf8").trim()
+
+const holds = (here: Here, file: File, words: string, when: string) => {
+	const now = onDisk(here, file)
+	must(now === words, `${when}, ${file} says "${now}" on disk and not "${words}"`)
 }
 
+/** The field of this name: a plain one, or one that offers files as they are named in it. */
+const field = (page: Page, label: string) => page.getByLabel(label).and(page.locator("textarea"))
+
 const tell = async (page: Page, words: string) => {
-	await page.getByRole("textbox", { name: "Message the agent" }).fill(words)
+	await field(page, "Message the agent").fill(words)
 	await page.getByRole("button", { name: "Send", exact: true }).click()
 }
 
-/** The answer on the card that asks about this file. */
+/** The card that asks about this file. */
+const card = (page: Page, file: File) =>
+	page.getByRole("group", { name: `Approval for Edit ${file}`, exact: true })
+
 const answer = (page: Page, file: File, label: "Allow once" | "Deny") =>
-	page
-		.getByRole("group", { name: new RegExp(file.replace(".", String.raw`\.`), "u") })
-		.getByRole("button", { name: label, exact: true })
+	card(page, file).getByRole("button", { name: label, exact: true })
 
 /** One word for a shell. */
 const quoted = (word: string) => `'${word.replaceAll("'", String.raw`'\''`)}'`
@@ -285,7 +303,7 @@ const STEPS: ReadonlyArray<Step> = [
 		name: "a session started on the page is answered from the computer",
 		walk: async ({ page, app, computer }) => {
 			await page.goto(`${app}/code`, { timeout: 120_000 })
-			const box = page.getByRole("textbox", { name: "Start a session" })
+			const box = field(page, "Start a session")
 			await box.waitFor({ state: "visible", timeout: 60_000 })
 			await seen(page.getByText(AGENT_NAME, { exact: true }))
 			await box.fill("What does the note say?")
@@ -337,6 +355,39 @@ const STEPS: ReadonlyArray<Step> = [
 			await seen(page.getByText("I left left.txt as it was."))
 			holds(here, "left.txt", "west", "After its own no")
 			holds(here, "right.txt", "south", "After the other's no")
+		},
+	},
+	{
+		name: "one call's two edits are both on the card before the yes, and both on disk after it",
+		walk: async (here) => {
+			const { page } = here
+			await tell(page, "Change list.txt: bread to cake, then tea to coffee.")
+			await seen(answer(page, "list.txt", "Allow once"))
+			for (const word of ["bread", "cake", "tea", "coffee"]) {
+				await seen(card(page, "list.txt").filter({ hasText: word }))
+			}
+			holds(here, "list.txt", "bread\ntea\nmilk", "Before the answer")
+			await answer(page, "list.txt", "Allow once").click()
+			await seen(page.getByText("I changed list.txt."))
+			holds(here, "list.txt", "cake\ncoffee\nmilk", "After Allow once")
+		},
+	},
+	{
+		name: "an edit said again otherwise is asked about, and written, as it was last said",
+		walk: async (here) => {
+			const { page } = here
+			await tell(page, "Change list.txt: milk to cream, rather milk to juice.")
+			await seen(answer(page, "list.txt", "Allow once"))
+			await seen(card(page, "list.txt").filter({ hasText: "juice" }))
+			const says = await card(page, "list.txt").innerText()
+			must(!says.includes("cream"), `The card still says the edit it gave up:\n${says}`)
+			await answer(page, "list.txt", "Allow once").click()
+			// the agent says the same words as after the change before, so its file is waited for
+			await until(
+				() => onDisk(here, "list.txt") !== "cake\ncoffee\nmilk",
+				() => "list.txt was not changed after Allow once",
+			)
+			holds(here, "list.txt", "cake\ncoffee\njuice", "After Allow once")
 		},
 	},
 	{
