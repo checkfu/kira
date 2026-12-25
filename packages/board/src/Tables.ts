@@ -4282,4 +4282,8 @@ CREATE INDEX code_changes_open ON code_changes (repo) WHERE state = 'open';
 CREATE INDEX code_changes_head ON code_changes (head);
 CREATE INDEX docs_designs ON docs (archived) WHERE kind = 'design';
 `,
+	// the coding tools a machine says can run a bot, a JSON list of their ids (BotMachines.ts)
+	`
+ALTER TABLE machines ADD COLUMN for_bots TEXT;
+`,
 ]

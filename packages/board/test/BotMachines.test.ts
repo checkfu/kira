@@ -88,6 +88,22 @@ describe("where a bot runs", () => {
 		assert.deepStrictEqual(board.hosted.get(MAX)?.engine, ENGINE)
 	})
 
+	it("is never a coding tool its machine doesn't say can run one, once it has said", () => {
+		const board = setUp()
+		const set = (tool: string) =>
+			refusedAs(() => board.hosted.edit(MAX, { engine: { ...ENGINE, tool } }, ada()))
+		board.botMachines.saidForBots(MINI, ["claude"])
+		assert.strictEqual(set("codex"), "BadInput")
+		assert.isNull(board.hosted.get(MAX)?.engine)
+		assert.strictEqual(set("claude"), "none")
+		// started by another command since, which is not known to ask: no conversation begins on it
+		board.botMachines.saidForBots(MINI, [])
+		assert.strictEqual(
+			refusedAs(() => board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, ada())),
+			"BadInput",
+		)
+	})
+
 	it("is never a machine while it is shared, nor is one there shared", () => {
 		const board = setUp()
 		board.hosted.edit(MAX, { shared: true }, ada())
