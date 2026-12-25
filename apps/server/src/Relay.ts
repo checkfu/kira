@@ -22,7 +22,9 @@ import {
 	COMMITS_AT_REST,
 	TAKES_SERVERS,
 	PULL_WORDS,
+	PICKS_ELEMENTS,
 	RUN_LOGS,
+	SHELLS,
 	RUNS_BOTS,
 	ACTS_IN_FOLDERS,
 	MAX_KEYS,
@@ -53,6 +55,7 @@ import type {
 import type { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
 import type { MachineConversations } from "@kira/board/MachineConversations"
 import type { LeftBehind } from "@kira/board/CodeSessions"
+import type { PickTold, PickWant } from "@kira/board/PickWords"
 import type { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import type {
 	FilePatch,
@@ -60,24 +63,24 @@ import type {
 	FilesWant,
 	FolderActAsked,
 	FolderActTold,
+	ShellsTold,
+	ShellsWant,
 	TurnTold,
 	TurnWant,
 } from "@kira/wire/MachineApi"
 
 /**
- * The relay between one machine's line and the pages showing its terminals.
+ * The relay between one machine's line and the pages showing its shells.
  * It decides who is sent what, and nothing else: it holds no sockets and
  * keeps no bytes. The Machine object gives it the lines it has.
  *
  * The rules it keeps:
  *
- * - A page's keys and resizes reach the machine only when the gate said the
- *   page may steer. A page that only watches is never heard.
- * - A view opens when its page has said how big it draws, and the machine
- *   is told again whenever its line comes back.
+ * - A page's line is its session's owner's, as the gate decided before it opened: nobody else has
+ *   one, so nobody watches. When that may have changed, every line is dropped and asked for again.
+ * - A view opens when its page has said how big it draws and the machine has said that it keeps
+ *   shells, and again whenever the machine's line comes back.
  * - Bytes from the machine go to the one page whose view they name.
- * - Who may watch and who may type is decided when a line opens. When that
- *   may have changed, every line is dropped and asked for again.
  * - What is asked of the machine (a changed file, to stop an agent) is asked
  *   under a number, and the machine's answer goes to whoever asked under that
  *   number, once. The server decided who may ask before it came here.
@@ -112,11 +115,16 @@ const writesFiles = ({ can }: MachineLine) => can.includes(WRITES_FILES)
 const keepsTurns = ({ can }: MachineLine) => can.includes(KEEPS_TURNS)
 const landsPull = ({ can }: MachineLine) => can.includes(LANDS_PULL)
 
-/** A page showing one terminal. */
+const keepsShells = ({ can }: MachineLine) => can.includes(SHELLS)
+
+/** Said of a shell on a machine whose connector is from before them. */
+const NO_SHELLS = "Update the connector on that machine to use a terminal here."
+
+/** A page showing one shell of a session, to its owner. */
 export interface PageLine {
 	readonly view: number
-	readonly terminal: string
-	readonly steer: boolean
+	readonly session: string
+	readonly shell: string
 	/** The size the page last said, once it has said one. */
 	readonly size: Size | null
 	readonly send: (message: Message) => void
@@ -136,8 +144,8 @@ const open = (line: MachineLine, page: PageLine, size: Size) =>
 	toMachine(line, {
 		_tag: "open",
 		view: page.view,
-		terminal: page.terminal,
-		steer: page.steer,
+		session: page.session,
+		shell: page.shell,
 		...size,
 	})
 
@@ -286,12 +294,24 @@ export const makeRelay = (lines: Lines, first: number) => {
 				? undefined
 				: ({ _tag: "Outdated" } as const)
 	}
+	/** Ends a page's view, with why. */
+	const end = (page: PageLine, reason: string) => {
+		toPage(page, { _tag: "ended", reason })
+		page.close(reason)
+	}
+	/** The machine keeps shells: the page hears it is there, and is shown its own. */
+	const show = (machine: MachineLine, page: PageLine) => {
+		toPage(page, { _tag: "state", online: true })
+		if (page.size !== null) {
+			open(machine, page, page.size)
+		}
+	}
 	const gone = () => {
 		for (const ask of asking.keys()) {
 			settle(ask, null)
 		}
 		for (const page of lines.pages()) {
-			toPage(page, { _tag: "state", online: false, steer: page.steer })
+			toPage(page, { _tag: "state", online: false })
 		}
 	}
 	return {
@@ -304,19 +324,6 @@ export const makeRelay = (lines: Lines, first: number) => {
 			if (machine !== undefined && isSilent(machine.pinged, now)) {
 				machine.close("Nothing was heard from this machine")
 				gone()
-			}
-		},
-		/** The machine's line is up: every page hears so, and every open view is asked for again. */
-		machineJoined: () => {
-			const machine = lines.machine()
-			if (machine === undefined) {
-				return
-			}
-			for (const page of lines.pages()) {
-				toPage(page, { _tag: "state", online: true, steer: page.steer })
-				if (page.size !== null) {
-					open(machine, page, page.size)
-				}
 			}
 		},
 		/** The machine's line is gone: pages stay, and wait for it. What was asked of it is not answered. */
@@ -340,6 +347,15 @@ export const makeRelay = (lines: Lines, first: number) => {
 			}
 			if (words._tag === "hello") {
 				lines.machine()?.saidCan(words.can)
+				// only now is it known whether this connector keeps shells
+				const machine = lines.machine()
+				for (const page of lines.pages()) {
+					if (machine !== undefined && keepsShells(machine)) {
+						show(machine, page)
+					} else {
+						end(page, NO_SHELLS)
+					}
+				}
 				return
 			}
 			if ("ask" in words) {
@@ -350,47 +366,56 @@ export const makeRelay = (lines: Lines, first: number) => {
 			if (page === undefined) {
 				return
 			}
-			if (words._tag === "sized") {
-				toPage(page, { _tag: "sized", cols: words.cols, rows: words.rows })
+			if (words._tag === "opened") {
+				toPage(page, { _tag: "opened", bytes: words.bytes })
 				return
 			}
-			toPage(page, { _tag: "ended", reason: words.reason })
-			page.close(words.reason)
+			end(page, words.reason)
 		},
 		pageJoined: (page: PageLine) => {
-			toPage(page, { _tag: "state", online: lines.machine() !== undefined, steer: page.steer })
+			const machine = lines.machine()
+			// one that has said nothing yet is still to say hello
+			if (machine !== undefined && machine.can.length > 0 && !keepsShells(machine)) {
+				end(page, NO_SHELLS)
+				return
+			}
+			toPage(page, { _tag: "state", online: machine !== undefined && keepsShells(machine) })
 		},
 		pageSaid: (page: PageLine, message: Message) => {
-			const machine = lines.machine()
+			const line = lines.machine()
+			const machine = line !== undefined && keepsShells(line) ? line : undefined
 			if (typeof message !== "string") {
-				// keys: only from a page that may steer, and only into a view that is open
-				if (page.steer && page.size !== null && message.length <= MAX_KEYS) {
+				// keys: only into a view that is open
+				if (page.size !== null && message.length <= MAX_KEYS) {
 					machine?.send(packView(page.view, message))
 				}
 				return
 			}
-			const size = readFromPage(message)
-			if (size === undefined) {
+			const words = readFromPage(message)
+			if (words === undefined) {
 				return
 			}
-			const next = { cols: size.cols, rows: size.rows }
-			if (page.size === null) {
-				page.resized(next)
-				if (machine !== undefined) {
-					open(machine, page, next)
+			if (words._tag === "drew") {
+				if (page.size !== null && machine !== undefined) {
+					toMachine(machine, { _tag: "drew", view: page.view, bytes: words.bytes })
 				}
 				return
 			}
-			if (page.steer) {
-				page.resized(next)
-				if (machine !== undefined) {
-					toMachine(machine, { _tag: "resize", view: page.view, ...next })
-				}
+			const size = { cols: words.cols, rows: words.rows }
+			const first = page.size === null
+			page.resized(size)
+			if (machine === undefined) {
+				return
+			}
+			if (first) {
+				open(machine, page, size)
+			} else {
+				toMachine(machine, { _tag: "resize", view: page.view, ...size })
 			}
 		},
 		pageLeft: (page: PageLine) => {
 			const machine = lines.machine()
-			if (page.size !== null && machine !== undefined) {
+			if (page.size !== null && machine !== undefined && keepsShells(machine)) {
 				toMachine(machine, { _tag: "close", view: page.view })
 			}
 		},
@@ -730,6 +755,28 @@ export const makeRelay = (lines: Lines, first: number) => {
 				},
 			)
 		},
+		/** Asks the machine about the shells in a session's folder (see `put`). */
+		askShells: (
+			session: string,
+			want: ShellsWant,
+			answer: (answer: LandAnswer<ShellsTold>) => void,
+		) => {
+			const not = cannot(keepsShells)
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "shells", ask, session, want }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "shelled") {
+						answer({ _tag: "Answered", outcome: reply.told })
+					}
+				},
+			)
+		},
 		/** Has the machine do one thing for a bot in a folder of its person's (see `put`). */
 		askFolderAct: (asked: FolderActAsked, answer: (answer: LandAnswer<FolderActTold>) => void) => {
 			const not = cannot(({ can }) => can.includes(ACTS_IN_FOLDERS))
@@ -765,6 +812,24 @@ export const makeRelay = (lines: Lines, first: number) => {
 					if (reply === null) {
 						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "runLogged") {
+						answer({ _tag: "Answered", outcome: reply.told })
+					}
+				},
+			)
+		},
+		/** Asks the machine to show a session's app with the picker in it (see `put`). */
+		askPick: (session: string, want: PickWant, answer: (answer: LandAnswer<PickTold>) => void) => {
+			const not = cannot(({ can }) => can.includes(PICKS_ELEMENTS))
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "pick", ask, session, want }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "picking") {
 						answer({ _tag: "Answered", outcome: reply.told })
 					}
 				},

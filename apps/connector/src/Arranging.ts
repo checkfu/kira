@@ -22,12 +22,14 @@ import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
 import { homedir } from "node:os"
 import { paths } from "./Paths.ts"
 import { dropFolder, folderOf, keepFolder, keptFolders } from "./Folders.ts"
-import { readAgents, writeAgents } from "./Agents.ts"
+import { readAgents, shownAgent, withWhatIsSet, writeAgents } from "./Agents.ts"
+import type { KeptAgent } from "./Agents.ts"
 import { makeAcp, probeWith } from "./Acp.ts"
 import type { FoldersError } from "./Folders.ts"
 import { makeGit } from "./Machine.ts"
@@ -121,6 +123,8 @@ export const makeArranging = (options: ArrangingOptions) =>
 		const probeAgent = probeWith(acp)
 		/** one change at a time: each reads the file it writes */
 		const one = yield* Semaphore.make(1)
+		/** those with something set that were taken out from kira while this runs: put back there, they have it again */
+		const takenOut = yield* Ref.make<ReadonlyArray<KeptAgent>>([])
 		const here = <A, E>(work: Effect.Effect<A, E, FileSystem.FileSystem>) =>
 			Effect.provideService(work, FileSystem.FileSystem, files)
 
@@ -191,7 +195,7 @@ export const makeArranging = (options: ArrangingOptions) =>
 				folders,
 				offered: [...offered].slice(0, OFFERED_MOST),
 				tools: [],
-				agents: yield* readAgents.pipe(Effect.provideService(FileSystem.FileSystem, files)),
+				agents: (yield* here(readAgents)).map(shownAgent),
 				// the line knows them, from the sessions it runs
 				plans: {},
 			}
@@ -238,11 +242,23 @@ export const makeArranging = (options: ArrangingOptions) =>
 					return { _tag: "Defaults", source: { folder, revision, scripts } } as const
 				}
 				if (wanted._tag === "Agents") {
-					yield* writeAgents(wanted.agents)
+					const known = [...(yield* here(readAgents)), ...(yield* Ref.get(takenOut))]
+					const next = withWhatIsSet(wanted.agents, known)
+					yield* here(writeAgents(next))
+					yield* Ref.set(
+						takenOut,
+						known.filter(
+							({ id, env }) => env !== undefined && !next.some((each) => each.id === id),
+						),
+					)
 					return null
 				}
 				if (wanted._tag === "TestAgent") {
-					const result = yield* probeAgent(wanted.command, options.start)
+					// what is set for one agent is given to its own command and to no other sent from kira
+					const env = (yield* here(readAgents)).find(
+						({ id, command }) => id === wanted.agent && command === wanted.command,
+					)?.env
+					const result = yield* probeAgent(wanted.command, options.start, env)
 					return { _tag: "Probe", result } as const
 				}
 				if (wanted._tag === "Clone") {
@@ -379,7 +395,7 @@ export const makeArranging = (options: ArrangingOptions) =>
 					if (runs === undefined) {
 						return { _tag: "Failed", why: "That agent isn't set up on this machine." } as const
 					}
-					const connection = yield* acp.run({ command: runs.command, cwd: folder })
+					const connection = yield* acp.run({ command: runs.command, cwd: folder, env: runs.env })
 					const about = yield* connection.initialize
 					if (!about.loadSession || !about.listsSessions) {
 						return { _tag: "CantList" } as const

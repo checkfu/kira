@@ -140,6 +140,8 @@ interface AcpRunnerOptions {
 	readonly title: string
 	/** the start command, looked up from the machine's agents by the session's agent; null when the machine has no such agent */
 	readonly command: string | null
+	/** what this machine's owner set for that agent: given to it as it starts, and said nowhere */
+	readonly env?: Readonly<Record<string, string>> | undefined
 	/** the agent's own id, for the words when it is missing */
 	readonly agentName: string | null
 	/** why the session may not start here at all: said in its chat, and it ends; null when it may */
@@ -398,7 +400,7 @@ export const runAcpSession = (
 		const connection = yield* options.run.run({
 			command: options.command,
 			cwd: options.cwd,
-			env: { KIRA_SESSION: options.session },
+			env: { ...options.env, KIRA_SESSION: options.session },
 		})
 
 		/** the agent could not do what was asked: its person is told in words with one thing to do, and the runner fails */

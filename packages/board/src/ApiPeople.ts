@@ -851,7 +851,12 @@ export class ApprovalsPast extends Rpc.make("ApprovalsPast", {
 
 /** A person's yes or no to a held command. On a yes it runs once, as the bot that sent it. */
 export class ApprovalAnswer extends Rpc.make("ApprovalAnswer", {
-	payload: { id: Id, yes: Schema.Boolean },
+	payload: {
+		id: Id,
+		yes: Schema.Boolean,
+		/** said in a call with the bot: taken only where the approval may be answered `aloud` */
+		spoken: Schema.optional(Schema.Boolean),
+	},
 	success: Schema.Struct({
 		...Approval.fields,
 		/** the public link the yes made: this answer alone holds it, as kira keeps none */
