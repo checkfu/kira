@@ -133,6 +133,25 @@ describe("the gate in front of the board", () => {
 		assert.strictEqual(sent.length, 0)
 	})
 
+	it("refuses a line another site's page opens, as to a browser someone is signed in to", async () => {
+		const { sent, ask } = setUp()
+		const line = "/api/code/sessions/code_one/browser/line"
+		for (const headers of [
+			{ origin: "https://elsewhere.example" },
+			{ "sec-fetch-site": "cross-site" },
+			// a line says where it is from, or is not from a page of kira's
+			{ upgrade: "websocket" },
+		]) {
+			const answer = await ask(
+				line,
+				{ headers: { upgrade: "websocket", ...headers } },
+				signedIn("ada@example.com"),
+			)
+			assert.strictEqual(answer.status, 403)
+		}
+		assert.strictEqual(sent.length, 0)
+	})
+
 	it("serves the page from static files, never to be framed by another site", async () => {
 		const { sent, ask } = setUp()
 		const answer = await ask("/projects", { method: "GET" }, {})

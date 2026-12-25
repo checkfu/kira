@@ -7,11 +7,12 @@ import {
 } from "@kira/wire/ConnectorInstall"
 import type { Board } from "@kira/board/Board"
 import { NewRun } from "@kira/board/CodeScriptRuns"
-import { RunLogWant, RunShared } from "@kira/board/RunWords"
-import { entering } from "./Previews.ts"
+import { isKeptPort, RunLogWant, RunShared } from "@kira/board/RunWords"
+import type { RunShown } from "@kira/board/RunWords"
+import { entering, shownAt } from "./Previews.ts"
 import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
-import { PickWant } from "@kira/board/PickWords"
-import type { PickTold } from "@kira/board/PickWords"
+import { PickAsked, PickWant } from "@kira/board/PickWords"
+import type { PickOpened, PickTold } from "@kira/board/PickWords"
 import type { RunLogTold } from "@kira/board/RunWords"
 import { ownOrigin } from "./RouteCalls.ts"
 import { botSystem } from "./CheckfuTools.ts"
@@ -126,7 +127,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  * The gates, asked by the server before it hands a line to a machine's
  * object:
  *
- *   shellReach  may this person have a line to a shell of this session: its owner alone
+ *   shellReach  may this person have a line to a shell or the browser of this session: its owner alone
  *   admit    is this still the machine its sign-in was for
  *
  * The machine's own calls, declared in the wire package's `MachineApi` and
@@ -184,16 +185,18 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
  *   GET, POST, DELETE /api/code/sessions/:id/shells…   the shells in its folder (SessionShellRoutes.ts)
  *   GET /api/code/sessions/:id/run          { script, run, yours }: its project's run script, and how
- *                                           the session's run of it stands
+ *                                           the session's run of it stands; to a member it is shared
+ *                                           with, `answers`: the ports kept for it that answer now
  *   POST /api/code/sessions/:id/run         { id } runs it where the session works, its owner's alone
  *   DELETE /api/code/sessions/:id/run/:run  stops that run
  *   GET /api/code/sessions/:id/run/:run/log?after=  RunLogTold: what it wrote from that line on, and
  *                                           where it answers, its owner's alone, from the machine
  *   POST /api/code/sessions/:id/run/:run/shared  { shared } lets members open its app, or no more
- *   GET /api/code/sessions/:id/run/:run/preview?port=&to=&picked=  sends a browser on to that app, at
+ *   GET /api/code/sessions/:id/run/:run/preview?port=&to=&picked=&pick=  sends a browser on to that app, at
  *                                           an address of its own on another domain (Previews.ts)
- *   POST /api/code/sessions/:id/run/:run/pick  { port } → { port, token }: that app once more, at an
- *                                           address of its machine's own computer, with the picker in it
+ *   POST /api/code/sessions/:id/run/:run/pick  { port, away? } → { port, token, origin }: that app once
+ *                                           more, at an address of its machine's own computer, with the
+ *                                           picker in it; away, `origin` is where kira shows it
  *   POST /api/code/sessions/:id/push        its machine pushes its branch and opens its pull request →
  *                                           { url, left }: where it is, and how many changed files
  *                                           were not committed, so are only on that machine
@@ -419,7 +422,6 @@ const SETUP_UNREAD =
 const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
 const RUN_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64})(?:\/(log|shared|preview|pick))?)?$/u
-const PickAsked = Schema.Struct({ port: Schema.Int })
 const LAND_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(commit|review|push|push-to-pull|merge)$/u
 const AgentWord = Schema.String.check(Schema.isMaxLength(200))
@@ -1670,6 +1672,28 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			})
 		})
 
+	/**
+	 * For a member a run is shared with: which of the ports kept for it answer, asked of its machine.
+	 * Nothing else of what the machine says is passed on: no other port, and no line of its log.
+	 */
+	const answersOf = (id: string, { run, yours, away }: RunShown, actor: () => Actor) =>
+		Effect.gen(function* () {
+			if (yours || !away || run?.shared !== true || run.state._tag !== "Going") {
+				return undefined
+			}
+			const { port: first } = run.state
+			const machine = yield* askBoard(() =>
+				board.codeScriptRuns.viewable(id, run.id, { port: first, picked: false }, actor()),
+			)
+			const asked = yield* hand.runLog(machine, id, { run: run.id, after: 0, last: 1 })
+			return asked._tag === "Answered" && asked.outcome._tag === "Log"
+				? asked.outcome.log.ports.flatMap(({ port }) => (isKeptPort(first, port) ? [port] : []))
+				: undefined
+		}).pipe(
+			// it is over by now, or shared no more: its next reading says so
+			Effect.orElseSucceed(() => undefined),
+		)
+
 	/** Its project's run script, and how the session's run of it stands. */
 	const runShown = (id: string) =>
 		Effect.gen(function* () {
@@ -1677,7 +1701,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const shown = yield* askBoard(() =>
 				board.codeScriptRuns.shown(id, actor(), shows !== undefined),
 			)
-			return HttpServerResponse.jsonUnsafe(shown, {
+			const answers = yield* answersOf(id, shown, actor)
+			const told =
+				answers === undefined || shown.run === null
+					? shown
+					: { ...shown, run: { ...shown.run, answers } }
+			return HttpServerResponse.jsonUnsafe(told, {
 				headers: { "cache-control": "private, no-store" },
 			})
 		})
@@ -1760,19 +1789,26 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			}
 			const asked = new URL(request.url, "http://kira").searchParams
 			const port = Number(asked.get("port"))
-			if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+			const pick = asked.has("pick") ? Number(asked.get("pick")) : undefined
+			if (
+				![port, pick ?? port].every((each) => Number.isInteger(each) && each > 0 && each < 65_536)
+			) {
 				return yield* Effect.fail(new Answered({ status: 400, message: "That is no port." }))
 			}
 			const picked = asked.get("picked") === "yes"
 			const by = yield* askBoard(() => {
 				const looker = actor()
 				board.codeScriptRuns.viewable(id, run, { port, picked }, looker)
+				// only whoever runs it points at something in it, though they share it
+				if (pick !== undefined) {
+					board.code.steered(id, looker)
+				}
 				return looker.by
 			})
 			const location = yield* entering(
 				shows.keys,
 				shows.domain,
-				{ session: id, run, person: by, port, picked },
+				{ session: id, run, person: by, port, picked, ...(pick === undefined ? {} : { pick }) },
 				asked.get("to") ?? "/",
 			)
 			return HttpServerResponse.empty({
@@ -1790,16 +1826,23 @@ export const makeMachineRoutes = <E, R, BodyE>(
 
 	/**
 	 * Its owner points at something in the app it started: where that is shown on its machine's own
-	 * computer with the picker in it, which speaks to the page that asked and to no other.
+	 * computer with the picker in it, which speaks to the page that asked and to no other. From another
+	 * device it is asked for through kira, at the address the app is shown at anyway.
 	 */
 	const runPicked = (id: string, run: string) =>
 		Effect.gen(function* () {
 			const { request, actor } = yield* asking
-			const { machine } = yield* askBoard(() => board.code.steered(id, actor()))
+			const { machine, by } = yield* askBoard(() => {
+				const owner = actor()
+				return { machine: board.code.steered(id, owner).machine, by: owner.by }
+			})
 			const asked = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(PickAsked)),
 				() => new Answered({ status: 400, message: "Say which port to pick on." }),
 			)
+			if (asked.away && shows === undefined) {
+				return yield* not("This kira shows an app only on the computer it runs on.")
+			}
 			const want = yield* Effect.mapError(
 				Schema.decodeUnknownEffect(PickWant)({ run, port: asked.port, to: ownOrigin(request) }),
 				() => new Answered({ status: 400, message: "Pick from kira's own page." }),
@@ -1812,12 +1855,31 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					return yield* not("Update the connector on that machine to pick from its app.")
 				case "Unanswered":
 					return yield* not("Its machine did not answer in time.")
-				case "Answered":
-					return told.outcome._tag === "Gone"
-						? yield* not("The app is not running on that port any more.")
-						: HttpServerResponse.jsonUnsafe(told.outcome, {
-								headers: { "cache-control": "private, no-store" },
-							})
+				case "Answered": {
+					if (told.outcome._tag === "Gone") {
+						return yield* not(
+							"The app is not running on that port, or another program there has the same one.",
+						)
+					}
+					const { port, token, relayed } = told.outcome
+					if (asked.away && !relayed) {
+						return yield* not(
+							"Update the connector on that machine to pick from another device, or show the app from This computer there.",
+						)
+					}
+					const origin =
+						asked.away && shows !== undefined
+							? yield* shownAt(shows.keys, shows.domain, {
+									session: id,
+									person: by,
+									port: asked.port,
+								})
+							: null
+					const opened: PickOpened = { _tag: "Picking", port, token, origin }
+					return HttpServerResponse.jsonUnsafe(opened, {
+						headers: { "cache-control": "private, no-store" },
+					})
+				}
 			}
 		})
 
@@ -2250,7 +2312,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		poke: hand.poke,
 	})
 
-	/** The machine of a session whose shells this person may use: their own, on their own computer. */
+	/** The machine of a session whose shells and browser this person may use: their own, on their own computer. */
 	const shellMachine = (id: string, actor: Actor) => {
 		board.people.needs("member", actor)
 		return board.code.steered(id, actor, "Its agent has not started yet, so there is no terminal.")
@@ -2471,7 +2533,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				"Warn",
 			),
 		),
-		/** Which machine a page's line to a shell of this session goes to, for its owner alone. */
+		/** Which machine a page's lines of this session go to (PageLines.ts), for its owner alone. */
 		shellReach: (session: string, email: string, at: number) =>
 			gated(() => {
 				const { machine, over } = shellMachine(session, onScreen(board, email, at))

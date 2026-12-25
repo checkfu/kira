@@ -224,6 +224,7 @@ it("keeps repeated visits to the same chat distinct after later replies", async 
 				person: BEA,
 				title: "Same title",
 				chat,
+				outside: false,
 				origin: { automation: "a1", run: "a1." + number, number, step: "ask", visit: 1 },
 			},
 			TUESDAY + number,

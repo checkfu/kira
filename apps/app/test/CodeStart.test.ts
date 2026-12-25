@@ -761,6 +761,7 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", SET_UP)
 				.expect(Locator.text("works in the same folder, on the same branch"))
 				.toExist()
 		})

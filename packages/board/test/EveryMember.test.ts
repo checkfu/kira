@@ -807,6 +807,10 @@ const RESTRICTED = {
 		count: 3,
 		why: "comments on a machine's work are readable by who may read it; only its writer changes a comment's words",
 	},
+	"packages/board/src/CodeScriptRuns.ts": {
+		count: 2,
+		why: "a running app acts on its owner's computer: members open it once its owner shares it, and a viewer never does",
+	},
 	"packages/board/src/CodeSessionRows.ts": {
 		count: 5,
 		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend and putting files back are theirs; CodeSessions.test.ts",
@@ -860,8 +864,8 @@ const RESTRICTED = {
 		why: "only the bot that made an automation from its chat pauses, resumes or stops it (TaskChange, TaskRemove); SharedBots.test.ts",
 	},
 	"packages/board/src/DoorRunTalk.ts": {
-		count: 2,
-		why: "an agent hands work on, and proposes notes, only for its own person, not from a teammate's conversation; and an agent undoes only what it changed itself today",
+		count: 3,
+		why: "an agent hands work on, starts helpers and proposes notes only for its own person, not from a teammate's conversation; and an agent undoes only what it changed itself today",
 	},
 	"packages/board/src/Emoji.ts": { count: 1, why: "a person's reaction (PERSON_ONLY Emoji)" },
 	"packages/board/src/Files.ts": { count: 3, why: "only whoever uploaded a file attaches it" },
