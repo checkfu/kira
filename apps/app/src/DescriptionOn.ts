@@ -28,6 +28,7 @@ import {
 	prefixShown,
 	Projects,
 } from "./Kira.ts"
+import { unreached } from "./kira/Client.ts"
 import type { Failure } from "./kira/Client.ts"
 import { Brought } from "./kira/DesignPictures.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
@@ -128,7 +129,12 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	 * write may be tried again as it is: its answer was lost on the way (it may or may not have
 	 * been kept), or the board held other words than the write was made over.
 	 */
-	Settled: { reason: Schema.NullOr(Schema.String), again: Schema.Boolean },
+	Settled: {
+		reason: Schema.NullOr(Schema.String),
+		again: Schema.Boolean,
+		/** the board gave no answer: it is asked until it does, however long that takes */
+		unreached: Schema.Boolean,
+	},
 	/** a refused write that may be tried again waited long enough: it goes again, over what the board holds */
 	AgainDue: {},
 	/** the page was hidden with writes on their way: what is typed over them goes now, whatever is waiting */
@@ -195,9 +201,13 @@ const Save = Schema.Union([
 		/** how many writes are sent and not answered: each goes over the one before it */
 		waiting: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
 		/** a write was refused while others were on their way: once they are all answered, it is said, or tried again */
-		owed: Schema.NullOr(Schema.Struct({ reason: Schema.String, again: Schema.Boolean })).pipe(
-			Schema.withDecodingDefaultKey(Effect.succeed(null)),
-		),
+		owed: Schema.NullOr(
+			Schema.Struct({
+				reason: Schema.String,
+				again: Schema.Boolean,
+				unreached: Schema.optional(Schema.Boolean),
+			}),
+		).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	Schema.TaggedStruct("Saved", {}),
 	Schema.TaggedStruct("Failed", {
@@ -206,6 +216,8 @@ const Save = Schema.Union([
 		reason: Schema.String,
 		/** the write may be tried again as it is: it goes by itself, a little later */
 		again: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** the board was not reached: it goes by itself until it is */
+		unreached: Schema.optional(Schema.Boolean),
 	}),
 ])
 type Save = typeof Save.Type
@@ -285,19 +297,27 @@ const NEVER_KEPT = "These words were not saved before this page was closed."
 const recall = (key: string) =>
 	ReadKeptWords.make({ key }).pipe(Command.map((draft) => DescriptionMessage.Recalled({ draft })))
 
-/** How long a write that may be tried again waits, and how many times it is tried by itself. */
+/** How long a write that may be tried again waits, and how many refusals it is tried after by itself. */
 const RETRY_AFTER = 2000
 const RETRIES_MOST = 8
 
+/**
+ * Whether a write not kept goes again by itself. SEEN: each try while offline counted as a refusal,
+ * so after 16 seconds the words were never sent, though the person was back and told they would be.
+ */
+const goesAgain = (save: Save, retries: number): boolean =>
+	save._tag === "Failed" && save.again && (save.unreached === true || retries < RETRIES_MOST)
+
 const write = (home: DescribedRecord, was: string, to: string) => {
 	const settled = Command.match({
-		onSuccess: () => DescriptionMessage.Settled({ reason: null, again: false }),
+		onSuccess: () => DescriptionMessage.Settled({ reason: null, again: false, unreached: false }),
 		onFailure: (failure: typeof Failure.Type) =>
 			DescriptionMessage.Settled({
 				reason: failureText(failure),
 				// a board that could not be reached may have kept it; one that held other words than
 				// the write was made over may be holding this page's own earlier words
 				again: failure._tag !== "Refused" || failure.tag === "Changed",
+				unreached: unreached(failure),
 			}),
 	})
 	return home._tag === "Issue"
@@ -419,10 +439,8 @@ const DescriptionShown = Html.component({
 			heldOf(save) !== null &&
 				whenLeaving("description-page-leaving", DescriptionMessage.PageLeaving()),
 			// a write that may be tried again goes by itself, over what the board holds by then
-			save._tag === "Failed" &&
-				save.again &&
+			goesAgain(save, $.model.retries) &&
 				waiting &&
-				$.model.retries < RETRIES_MOST &&
 				Subscription.make(`description-again:${$.model.retries}`, "", () =>
 					Stream.fromEffect(Effect.sleep(`${RETRY_AFTER} millis`)).pipe(
 						Stream.map(() => DescriptionMessage.AgainDue()),
@@ -693,14 +711,14 @@ const DescriptionShown = Html.component({
 							},
 						})
 			},
-			Settled: ({ reason, again }) => {
+			Settled: ({ reason, again, unreached }) => {
 				const save = $.model.save
 				if (save._tag !== "Saving") {
 					return $.evolve({})
 				}
 				// a refusal is held until the writes sent with it are all answered: they may be refused too,
 				// or kept, and what is said, or tried again, is said once, over what the board holds then
-				const owed = reason === null ? save.owed : { reason, again }
+				const owed = reason === null ? save.owed : { reason, again, unreached }
 				const keep =
 					owed === null
 						? []
@@ -718,6 +736,7 @@ const DescriptionShown = Html.component({
 							from: save.from,
 							reason: owed.reason,
 							again: owed.again,
+							unreached: owed.unreached,
 						},
 						leaving: null,
 					}).run(...keep)
@@ -748,7 +767,9 @@ const DescriptionShown = Html.component({
 			AgainDue: () => {
 				const save = $.model.save
 				return save._tag === "Failed" && save.again && !metOthers(save, $.props.text, $.model.mine)
-					? sendHeld(save, $.model.leaving).evolve({ retries: $.model.retries + 1 })
+					? sendHeld(save, $.model.leaving).evolve({
+							retries: save.unreached === true ? $.model.retries : $.model.retries + 1,
+						})
 					: $.evolve({})
 			},
 			SavedFaded: () =>
@@ -792,7 +813,7 @@ const DescriptionShown = Html.component({
 		const shown = heldOf(save) ?? h.props.text
 		const met = metOthers(save, h.props.text, model.mine)
 		// a write that is being tried again by itself is not yet a failure: it is still being saved
-		const trying = save._tag === "Failed" && save.again && model.retries < RETRIES_MOST
+		const trying = goesAgain(save, model.retries)
 		const files = Option.getOrElse(stillOpen(h.queries.files), (): ReadonlyArray<File> => [])
 		const pictures = new Set(
 			files
