@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync, unlinkSync, writeFileSync } from 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { makeLanding, NOT_THERE, runHere, saidBy } from "../src/Landing.ts"
-import type { Ran } from "../src/Landing.ts"
+import type { Ran, Run } from "../src/Landing.ts"
 import type { ReviewOutcome } from "@kira/wire/Machine"
 import { makePlaces, worktreesPath } from "../src/Places.ts"
 import { makeSessionPlaces } from "../src/SessionPlaces.ts"
@@ -90,7 +90,7 @@ const scratch = (
 					},
 		)
 		const asked: Array<ReadonlyArray<string>> = []
-		const landing = makeLanding(places, (program, at, args) =>
+		const landing = makeLanding(makeSessionPlaces(here), (program, at, args) =>
 			program === "git"
 				? Effect.provide(runHere(program, at, args), NodeServices.layer)
 				: Effect.sync(() => {
@@ -595,15 +595,23 @@ describe("landing each of a session's several repositories", () => {
 		const pulls = new Map<string, string>()
 		const refusing = new Set<string>()
 		const strangers = new Set<string>()
-		const landing = makeLanding(places, (program, at, args) =>
+		/** the branches it was asked the open pull requests of */
+		const heads: Array<string> = []
+		const run: Run = (program, at, args) =>
 			program === "git"
 				? Effect.provide(runHere(program, at, args), NodeServices.layer)
 				: Effect.sync(() => {
 						const name = at.split("/").at(-1) ?? ""
 						const url = `https://github.com/acme/${name}/pull/7`
 						const body = args[args.indexOf("--body") + 1] ?? ""
+						if (args[0] === "api") {
+							const [, of = ""] = /^repos\/acme\/(\w+)\/pulls\/7$/u.exec(args[3] ?? "") ?? []
+							pulls.set(of, args.at(-1)?.replace(/^body=/u, "") ?? "")
+							return DONE
+						}
 						switch (args[1]) {
 							case "list": {
+								heads.push(args[args.indexOf("--head") + 1] ?? "")
 								const said = pulls.get(name)
 								const from = headIn(strangers.has(name) ? "someone" : "acme", name)
 								return said === undefined ? listed() : listed({ url, body: said, ...from })
@@ -614,10 +622,6 @@ describe("landing each of a session's several repositories", () => {
 								}
 								pulls.set(name, body)
 								return { ...DONE, out: `${url}\n` }
-							}
-							case "edit": {
-								pulls.set(name, body)
-								return DONE
 							}
 							case "view": {
 								if (args[0] === "repo") {
@@ -630,8 +634,8 @@ describe("landing each of a session's several repositories", () => {
 								return DONE
 							}
 						}
-					}),
-		)
+					})
+		const landing = makeLanding(places, run)
 		const commit = (name: string, words: string) => {
 			writeFileSync(join(cwd, name, "new.txt"), `${words}\n`)
 			sh(join(cwd, name), "add", ".")
@@ -639,7 +643,7 @@ describe("landing each of a session's several repositories", () => {
 		}
 		const there = (at: number) =>
 			sh(repos[at]?.remote ?? "", "for-each-ref", "--format=%(refname:short)", "refs/heads")
-		return { commit, cwd, landing, pulls, refusing, strangers, there }
+		return { commit, cwd, heads, landing, places, pulls, refusing, run, strangers, there }
 	})
 	const snapshotOf = (seen: ReviewOutcome) => (seen._tag === "Reviewed" ? seen.snapshot : undefined)
 
@@ -714,6 +718,37 @@ describe("landing each of a session's several repositories", () => {
 				_tag: "Opened",
 			})
 			expect(Object.fromEntries(pulls)).toEqual({ api: "Fixes KIR-12", web: "Theirs" })
+		}),
+	)
+
+	it.effect("names the pull request its first repository started from, and leaves its words", () =>
+		Effect.gen(function* () {
+			const { commit, heads, places, pulls, run } = yield* several
+			const from = { number: 7, branch: "fix/login", fork: false }
+			const started = Effect.fnUntraced(function* (session: string) {
+				const each = yield* places.landings(session)
+				return each.map((at, index) => (index === 0 ? { ...at, pull: from } : at))
+			})
+			pulls.set("api", "Someone's words")
+			commit("web", "Show it sooner")
+			const landing = makeLanding({ ...places, landings: started }, run)
+			expect(yield* landing.push("code_a", null, undefined, {}, "web")).toMatchObject({
+				_tag: "Opened",
+			})
+			expect(heads).toContain("fix/login")
+			expect(pulls.get("web")).toContain("Goes with https://github.com/acme/api/pull/7")
+			expect(pulls.get("api")).toBe("Someone's words")
+		}),
+	)
+
+	it.effect("merges the second's once the first is put away", () =>
+		Effect.gen(function* () {
+			const { places, run } = yield* several
+			const left = (session: string) =>
+				Effect.map(places.landings(session), (each) => each.slice(1))
+			const landing = makeLanding({ ...places, landings: left }, run)
+			const pull = { repo: "acme/web", number: 7, method: "squash", head: HEAD } as const
+			expect(yield* landing.merge("code_a", pull)).toEqual({ _tag: "Taken" })
 		}),
 	)
 

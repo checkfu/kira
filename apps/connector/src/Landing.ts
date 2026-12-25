@@ -123,10 +123,7 @@ interface NotSaid {
 const defaultIn = (symref: string): string | undefined =>
 	/^ref: refs\/heads\/(\S+)\tHEAD$/mu.exec(symref)?.[1]
 
-type Landed = NonNullable<Effect.Success<ReturnType<Places["landing"]>>> & {
-	/** the names of the session's other repositories, where it has several */
-	readonly beside?: ReadonlyArray<string>
-}
+type Landed = NonNullable<Effect.Success<ReturnType<Places["landing"]>>>
 /** Where a session's branch is, to land it from: of several repositories, the first or the one named. */
 export interface LandPlaces {
 	readonly landing: (
@@ -134,6 +131,8 @@ export interface LandPlaces {
 		review?: boolean,
 		repo?: string,
 	) => Effect.Effect<Landed | undefined>
+	/** each of its worktrees that can be landed from, in the order of its repositories */
+	readonly landings: (session: string) => Effect.Effect<ReadonlyArray<Landed>>
 }
 
 /** The repository a pull request's branch is in: one in a stranger's fork may have the same name. */
@@ -154,6 +153,8 @@ const readPull = Schema.decodeOption(
 const LINK_WAIT = "20 seconds"
 
 const PULL = /https:\/\/\S+\/pull\/\d+/u
+/** The repository and the number in a pull request's address. */
+const PULL_IN = /^https:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/(\d+)$/u
 
 /** Whether a text has the address of a pull request, and not of one whose number only begins so. */
 const isNamed = (text: string, url: string) =>
@@ -234,42 +235,45 @@ export const makeLanding = (places: LandPlaces, run: Run) => {
 		})
 	/**
 	 * Has the open pull requests from a session's branches, one in each of its repositories, name each
-	 * other. One that can't be read or changed is left: the next press to open one tries it again.
+	 * other. The one it started from is named and not changed: that may be someone else's. One that
+	 * can't be read or changed is left: the next press to open one tries it again.
 	 */
-	const link = (session: string, repos: ReadonlyArray<string | undefined>) =>
+	const link = (session: string) =>
 		Effect.gen(function* () {
-			const pulls: Array<{ readonly path: string; readonly url: string; readonly body: string }> =
-				[]
-			for (const repo of repos) {
-				const at = yield* places.landing(session, false, repo)
-				const pull = at && (yield* openPull(at))
-				if (at !== undefined && pull !== undefined) {
-					pulls.push({ path: at.path, ...pull })
+			const each = yield* places.landings(session)
+			if (each.length < 2) {
+				return
+			}
+			const pulls: Array<{
+				readonly path: string
+				readonly url: string
+				readonly body: string
+				readonly its: boolean
+			}> = []
+			for (const { path, branch, pull: from } of each) {
+				const its = from === undefined || from.fork
+				const pull = yield* openPull({ path, branch: its ? branch : from.branch })
+				if (pull !== undefined) {
+					pulls.push({ path, url: pull.url, body: pull.body, its })
 				}
 			}
-			for (const { path, url, body } of pulls) {
+			for (const { path, url, body, its } of pulls) {
 				const missing = pulls.filter((other) => other.url !== url && !isNamed(body, other.url))
-				if (missing.length > 0) {
+				const [, repo, number] = PULL_IN.exec(url) ?? []
+				if (its && missing.length > 0 && repo !== undefined && number !== undefined) {
 					const lines = missing.map((other) => `Goes with ${other.url}`).join("\n")
-					yield* run("gh", path, ["pr", "edit", url, "--body", `${body}\n\n${lines}`.trim()])
+					// the host's own API: `gh pr edit` asks for project boards too, which can refuse it
+					yield* run("gh", path, [
+						"api",
+						"--method",
+						"PATCH",
+						`repos/${repo}/pulls/${number}`,
+						"-f",
+						`body=${`${body}\n\n${lines}`.trim()}`,
+					])
 				}
 			}
 		}).pipe(Effect.timeoutOption(LINK_WAIT), Effect.asVoid)
-	/** Whether a pull request is from one of a session's branches, in that branch's own repository. */
-	const isItsPull = (
-		session: string,
-		first: Landed,
-		pull: typeof HeadOf.Type & { readonly headRefName: string },
-	) =>
-		Effect.gen(function* () {
-			for (const name of [undefined, ...(first.beside ?? [])]) {
-				const at = name === undefined ? first : yield* places.landing(session, false, name)
-				if (at?.branch === pull.headRefName && (yield* isFromHere(at.path, pull))) {
-					return true
-				}
-			}
-			return false
-		})
 	return {
 		review,
 		commit: (session: string, request: LocalCommit, repo?: string): Effect.Effect<CommitOutcome> =>
@@ -301,8 +305,8 @@ export const makeLanding = (places: LandPlaces, run: Run) => {
 				if (at === undefined) {
 					return refused("no_worktree")
 				}
-				const { path, branch, base, beside = [] } = at
-				const linked = beside.length === 0 ? Effect.void : link(session, [repo, ...beside])
+				const { path, branch, base } = at
+				const linked = link(session)
 				const git = (...args: ReadonlyArray<string>) => run("git", path, args)
 				if ((yield* git("remote", "get-url", "origin")).code !== 0) {
 					return refused("no_remote")
@@ -469,7 +473,8 @@ export const makeLanding = (places: LandPlaces, run: Run) => {
 			{ repo, number, method, head }: MergeWords,
 		): Effect.Effect<MergeOutcome> =>
 			Effect.gen(function* () {
-				const at = yield* places.landing(session)
+				const each = yield* places.landings(session)
+				const [at] = each
 				if (at === undefined) {
 					return refused("no_worktree")
 				}
@@ -491,7 +496,11 @@ export const makeLanding = (places: LandPlaces, run: Run) => {
 					return refused("merge_failed", saidBy(seen))
 				}
 				const pull = Option.getOrUndefined(readPull(seen.out))
-				if (pull === undefined || !(yield* isItsPull(session, at, pull))) {
+				const its = each.filter(({ branch }) => branch === pull?.headRefName)
+				if (
+					pull === undefined ||
+					!(yield* Effect.forEach(its, ({ path }) => isFromHere(path, pull))).includes(true)
+				) {
 					return refused("not_its_pull")
 				}
 				const merged = yield* run("gh", at.path, [

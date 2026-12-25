@@ -313,17 +313,19 @@ export const makePullRequests = (
 	})
 	/**
 	 * Whether another open pull request says it fixes an issue, from this session's branches where one
-	 * is named: one closed beside it stops nothing.
+	 * is named: one closed beside it stops nothing, nor one on a repository no project has any more,
+	 * as no news of that one is taken and it would stay open here for good.
 	 */
 	const fixedElsewhere = (issue: string, change: string, session: string | null = null): boolean =>
-		any(
+		rows(
 			sql,
-			`SELECT 1 FROM code_change_fixes AS f JOIN code_changes AS c ON c.id = f.change
+			Schema.Struct({ repo: Schema.String }),
+			`SELECT DISTINCT c.repo FROM code_change_fixes AS f JOIN code_changes AS c ON c.id = f.change
 			WHERE f.issue = ? AND c.id != ? AND c.state = 'open' AND c.session IS coalesce(?, c.session)`,
 			issue,
 			change,
 			session,
-		)
+		).some(({ repo }) => board.projectsOn(repo).length > 0)
 	/** Whether another of a session's pull requests that fixes an issue merged since one opened, and so waited for it. */
 	const mergedBeside = (issue: string, change: string, session: string, openedAt: number) =>
 		any(
