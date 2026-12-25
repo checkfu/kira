@@ -11,6 +11,7 @@ import * as FileSystem from "effect/FileSystem"
 import type { Scope } from "effect/Scope"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import {
+	existsSync,
 	mkdtempSync,
 	readFileSync,
 	readdirSync,
@@ -1179,6 +1180,64 @@ describe("a session's runner", () => {
 			}),
 		)
 	}, 60_000)
+	it("words are not given to the agent while what is kept of the session can't be written, and are said to be so", async () => {
+		const prompts = join(mkdtempSync(join(tmpdir(), "kira-prompts-")), "prompts")
+		const seen = world("ok", null, 500, `FAKE_ACP_PROMPTS=${prompts} bun ${FAKE}`)
+		let writes = Number.POSITIVE_INFINITY
+		await run(
+			Effect.gen(function* () {
+				const made = yield* seen.make
+				const runner = yield* runAcpSession({
+					...made,
+					keptWrite: (kept) =>
+						Effect.suspend(() => {
+							writes -= 1
+							return writes < 0
+								? Effect.fail(
+										systemError({
+											_tag: "Unknown",
+											module: "FileSystem",
+											method: "writeFile",
+											cause: Object.assign(new Error("no space left"), { code: "ENOSPC" }),
+										}),
+									)
+								: made.keptWrite(kept)
+						}),
+				})
+				yield* until(() => seen.told.at(-1) === "idle", "ready")
+				const deliver = yield* makeDeliveries
+				const named = deliver("s", "say_1", (attempt) =>
+					Effect.gen(function* () {
+						const came = yield* runner.say("named", [], [], attempt)
+						return typeof came === "object" ? came : yield* attempt.answer
+					}),
+				)
+				const full = {
+					_tag: "NotGiven",
+					why: "Its machine's disk is full, so this was not given to the agent. Free some space there, then send it again.",
+				} as const
+				const said = () => seen.events.filter(({ type }) => type === FEED_TYPES.userMessage)
+				writes = 0
+				assert.deepStrictEqual(yield* named, full)
+				assert.deepStrictEqual(yield* runner.say("unnamed"), full)
+				assert.lengthOf(said(), 0)
+				// full only once the words were shown: that is said under them
+				writes = 2
+				assert.deepStrictEqual(yield* named, full)
+				assert.lengthOf(said(), 1)
+				assert.isTrue(seen.events.some(({ text }) => text === full.why))
+				yield* until(() => seen.told.at(-1) === "idle", "at rest")
+				assert.isFalse(existsSync(prompts))
+				// there is room again: the same message goes, once
+				writes = Number.POSITIVE_INFINITY
+				assert.strictEqual(yield* named, "sent")
+				yield* until(() => existsSync(prompts), "the agent was asked")
+				assert.include(readFileSync(prompts, "utf8"), "named")
+				yield* runner.end
+			}),
+		)
+	}, 60_000)
+
 	it("a message taken before the connector was started again is answered for, and begins no second turn", async () => {
 		const first = world("ok")
 		await run(
