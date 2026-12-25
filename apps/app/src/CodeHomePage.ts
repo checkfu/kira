@@ -90,8 +90,8 @@ const CodeHomeMessage = UiSchema.TaggedEnum({
 	/** A session to go to: one just started, or one of the recent ones. */
 	RequestedOpen: { id: Schema.String },
 	ToggledArchived: { open: Schema.Boolean },
-	/** An archived workspace to go to: its page is where it is restored. */
-	RequestedWorkspace: { id: Schema.String },
+	/** An archived project to go to: its page is where it is restored. */
+	RequestedProject: { id: Schema.String },
 })
 
 /** A row was opened: the session its address names. */
@@ -124,7 +124,7 @@ export const CodeHome = Html.component({
 	reads: { looking: lookingSource, now: nowSource },
 	model: Schema.Struct({
 		project: Schema.NullOr(Schema.String),
-		/** the person picked one (or none): until they do, the workspace last used is the one */
+		/** the person picked one (or none): until they do, the project last used is the one */
 		chosen: Schema.Boolean,
 		archivedOpen: Schema.Boolean,
 	}),
@@ -148,9 +148,9 @@ export const CodeHome = Html.component({
 		CodeHomeMessage.match(message, {
 			PickedProject: ({ project }) => $.evolve({ project, chosen: true }),
 			ToggledArchived: ({ open }) => $.evolve({ archivedOpen: open }),
-			RequestedWorkspace: ({ id }) =>
+			RequestedProject: ({ id }) =>
 				$.run(
-					Router.push(AppRoute, AppRoute.CodeWorkspace({ params: { project: id } })).pipe(
+					Router.push(AppRoute, AppRoute.CodeProject({ params: { project: id } })).pipe(
 						Command.asNoop,
 					),
 				),
@@ -161,13 +161,13 @@ export const CodeHome = Html.component({
 	view: keptDrawn((h, rendered) => {
 		const live = liveProjectsOf(h.queries.projects)
 		const issue = h.props.issue ?? null
-		// where the page itself says the workspace, there is nothing to pick; one an issue led to is a guess
+		// where the page itself says the project, there is nothing to pick; one an issue led to is a guess
 		const picks = h.props.project === null || issue !== null
-		const archivedWorkspaces = projectsOf(h.queries.projects).filter((p) => p.archived)
+		const archivedProjects = projectsOf(h.queries.projects).filter((p) => p.archived)
 		const now = nowOf(h)
 		// your latest sessions, in this project when one is picked
 		const mine = codeSessionsOf(h.queries.sessions)
-		// the workspace a session starts in: the one picked here or by the page; until one is, the
+		// the project a session starts in: the one picked here or by the page; until one is, the
 		// one their latest session was in, if it is still there; else none
 		const lastUsed =
 			mine
@@ -249,30 +249,30 @@ export const CodeHome = Html.component({
 								picked: model.project,
 							}),
 						),
-				// with no workspace to start in, said once: a session would have no repository and no branch
+				// with no project to start in, said once: a session would have no repository and no branch
 				!lookingOf(h) &&
 					picks &&
 					live.length === 0 &&
 					!firstRun &&
 					AsyncResult.isSuccess(h.queries.projects) &&
 					h.p
-						.key("no-workspace")
+						.key("no-project")
 						.attrs({ role: "status", ...sx(styles.gone) })
 						.children(
-							"No workspace is active, so a session starts with no repository. ",
-							h.a.attrs({ href: codeNewHref(), ...sx(styles.link) }).children("New workspace"),
+							"No project is active, so a session starts with no repository. ",
+							h.a.attrs({ href: codeNewHref(), ...sx(styles.link) }).children("New project"),
 							".",
 						),
-				// Code's own page names no workspace: a session started here with none has no repository
+				// Code's own page names no project: a session started here with none has no repository
 				// and no branch, so the person says which one it is for
 				picks &&
 					live.length > 0 &&
 					h.div
-						.key("workspace")
+						.key("project")
 						.attrs(sx(styles.column))
 						.children(
 							Select(h, { size: "sm" })
-								.attrs({ "aria-label": "Workspace" })
+								.attrs({ "aria-label": "Project" })
 								.value(model.project ?? "")
 								.on("change", ({ value }) =>
 									CodeHomeMessage.PickedProject({ project: value === "" ? null : value }),
@@ -281,7 +281,7 @@ export const CodeHome = Html.component({
 									h.option
 										.key("none")
 										.attrs({ value: "", selected: model.project === null ? "" : undefined })
-										.children("No workspace"),
+										.children("No project"),
 									liveProjectsOf(h.queries.projects).map((each) =>
 										h.option
 											.key(each.id)
@@ -373,23 +373,23 @@ export const CodeHome = Html.component({
 								onEmit: only({ RequestedOpen: ({ href }) => opened(href) }),
 							}),
 						),
-				// the archived workspaces, folded and last: where one is found to be restored, never between the
+				// the archived projects, folded and last: where one is found to be restored, never between the
 				// question and the field it is asked in
 				h.props.project === null &&
-					archivedWorkspaces.length > 0 &&
+					archivedProjects.length > 0 &&
 					h.div
-						.key("archived-workspaces")
+						.key("archived-projects")
 						.attrs(sx(styles.column))
 						.children(
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ "aria-expanded": model.archivedOpen ? "true" : "false" })
 								.on("click", CodeHomeMessage.ToggledArchived({ open: !model.archivedOpen }))
-								.children(`Archived workspaces (${archivedWorkspaces.length})`),
+								.children(`Archived projects (${archivedProjects.length})`),
 							model.archivedOpen &&
-								archivedWorkspaces.map((each) =>
+								archivedProjects.map((each) =>
 									Button(h, { size: "sm", emphasis: "ghost" })
 										.key(each.id)
-										.on("click", CodeHomeMessage.RequestedWorkspace({ id: each.id }))
+										.on("click", CodeHomeMessage.RequestedProject({ id: each.id }))
 										.children(each.title),
 								),
 						),
@@ -439,23 +439,23 @@ export const CodeFromMessage = Html.component({
 })
 
 /**
- * The Code workspace an issue is worked on in: its project, where that is one; else the workspace
- * of its project's repository. Null for neither, and the person picks.
+ * The project of Code an issue is worked on in: its own project, where that is one; else the one of
+ * its project's repository. Null for neither, and the person picks.
  */
-const workspaceFor = (
+const codeProjectFor = (
 	project: string | null,
-	workspaces: ReadonlyArray<{ readonly id: string; readonly repo: string | null }>,
+	codeProjects: ReadonlyArray<{ readonly id: string; readonly repo: string | null }>,
 	projects: ReadonlyArray<{ readonly id: string; readonly repo: string | null }>,
 ): string | null => {
 	const repo = projects.find((each) => each.id === project)?.repo ?? null
 	return (
-		workspaces.find((each) => each.id === project || (repo !== null && each.repo === repo))?.id ??
+		codeProjects.find((each) => each.id === project || (repo !== null && each.repo === repo))?.id ??
 		null
 	)
 }
 
 /**
- * Code's start, for an issue: the issue is read first, so the field and the workspace are its own
+ * Code's start, for an issue: the issue is read first, so the field and the project are its own
  * when it appears. The words name the issue, and what a message names of kira goes with it, so the
  * session reads the issue. One that is archived or gone starts from nothing, and says so.
  */
@@ -473,7 +473,7 @@ export const CodeFromIssue = Html.component({
 				return number === undefined ? undefined : { number }
 			},
 		},
-		workspaces: { query: CodeProjects, args: () => ({}) },
+		codeProjects: { query: CodeProjects, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 	},
 }).make({
@@ -492,11 +492,11 @@ export const CodeFromIssue = Html.component({
 				props: { project: null, from: null, gone: true, goneWhat: "issue" },
 			})
 		}
-		// nothing until the issue and the workspaces are read: the field takes its first words once
+		// nothing until the issue and the projects are read: the field takes its first words once
 		if (
 			found === undefined ||
 			AsyncResult.isInitial(h.queries.me) ||
-			AsyncResult.isInitial(h.queries.workspaces) ||
+			AsyncResult.isInitial(h.queries.codeProjects) ||
 			AsyncResult.isInitial(h.queries.projects)
 		) {
 			return h.div
@@ -505,9 +505,9 @@ export const CodeFromIssue = Html.component({
 		return CodeHome(h, {
 			key: "home",
 			props: {
-				project: workspaceFor(
+				project: codeProjectFor(
 					found.project,
-					liveProjectsOf(h.queries.workspaces),
+					liveProjectsOf(h.queries.codeProjects),
 					projectsOf(h.queries.projects),
 				),
 				from: null,

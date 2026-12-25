@@ -62,10 +62,10 @@ export const CodeAfter = lazyPage("CodeAfter", () =>
 	import("./CodeHomePage.ts").then((module) => module.CodeAfter),
 )
 export const CodeNewPage = lazyPage("CodeNewPage", () =>
-	import("./NewWorkspace.ts").then((module) => module.NewWorkspace),
+	import("./NewCodeProject.ts").then((module) => module.NewCodeProject),
 )
-export const CodeWorkspacePage = lazyPage("CodeWorkspacePage", () =>
-	import("./CodeWorkspacePage.ts").then((module) => module.CodeWorkspacePage),
+export const CodeProjectPage = lazyPage("CodeProjectPage", () =>
+	import("./CodeProjectPage.ts").then((module) => module.CodeProjectPage),
 )
 export const CodeFromMessage = lazyPage("CodeFromMessage", () =>
 	import("./CodeHomePage.ts").then((module) => module.CodeFromMessage),

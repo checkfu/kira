@@ -1867,7 +1867,7 @@ const inProject = (repo: string | null) => ({
 	repo,
 })
 
-describe("where a session of a workspace starts", () => {
+describe("where a session of a project starts", () => {
 	it("ends only the affected session when folder lookup fails and keeps paths local", async () => {
 		await run(
 			Effect.gen(function* () {
@@ -1901,9 +1901,9 @@ describe("where a session of a workspace starts", () => {
 		)
 	}, 30_000)
 
-	// SEEN (KIR-836): a workspace made from a repository address ran its Local session in the
+	// SEEN (KIR-836): a project made from a repository address ran its Local session in the
 	// folder the connector was launched from, an empty repository, and the agent had no code
-	it("never in the connector's launch folder for a workspace with a repository: it says there is no folder for it and does not start", async () => {
+	it("never in the connector's launch folder for a project with a repository: it says there is no folder for it and does not start", async () => {
 		await run(
 			Effect.gen(function* () {
 				const seen = yield* setUpWith({ arranging: keepingFolders({}) })
@@ -1924,7 +1924,7 @@ describe("where a session of a workspace starts", () => {
 		)
 	})
 
-	it("starts in the folder kept for the workspace on this machine, when it is a clone of the workspace's repository", async () => {
+	it("starts in the folder kept for the project on this machine, when it is a clone of the project's repository", async () => {
 		await run(
 			Effect.gen(function* () {
 				const root = scratch()
@@ -1940,7 +1940,7 @@ describe("where a session of a workspace starts", () => {
 		)
 	}, 30_000)
 
-	// KIR-749: a folder kept for a workspace is looked at before a session runs in it
+	// KIR-749: a folder kept for a project is looked at before a session runs in it
 	for (const [what, make, said] of [
 		[
 			"is gone",
@@ -2032,7 +2032,7 @@ describe("where a session of a workspace starts", () => {
 		)
 	}, 30_000)
 
-	it("starts in the launch folder with no workspace", async () => {
+	it("starts in the launch folder with no project", async () => {
 		await run(
 			Effect.gen(function* () {
 				const seen = yield* setUpWith({ arranging: keepingFolders({}) })
@@ -2043,7 +2043,7 @@ describe("where a session of a workspace starts", () => {
 		)
 	}, 30_000)
 
-	it("starts in the launch folder for a workspace that has no repository: nothing could be cloned for it", async () => {
+	it("starts in the launch folder for a project that has no repository: nothing could be cloned for it", async () => {
 		await run(
 			Effect.gen(function* () {
 				const seen = yield* setUpWith({ arranging: keepingFolders({}) })

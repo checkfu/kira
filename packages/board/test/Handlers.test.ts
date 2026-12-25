@@ -863,7 +863,7 @@ describe("the server's answers", () => {
 		}),
 	)
 
-	it.effect("a workspace's page reads what machines said stayed of its deleted sessions", () =>
+	it.effect("a project's page reads what machines said stayed of its deleted sessions", () =>
 		Effect.gen(function* () {
 			const board = joined()
 			const api = yield* clientOf(board)
@@ -890,7 +890,7 @@ describe("the server's answers", () => {
 			assert.deepStrictEqual((yield* api.ProjectGet({ id: "p" }, ADA)).left, [
 				{ machine, session: "s1", title: "Fix login", left },
 			])
-			// another workspace's page says nothing of it
+			// another project's page says nothing of it
 			assert.deepStrictEqual((yield* api.ProjectGet({ id: "q" }, ADA)).left, [])
 		}),
 	)

@@ -268,7 +268,7 @@ export const makeArranging = (options: ArrangingOptions) =>
 				if (wanted._tag === "Clone") {
 					// cloned where this machine keeps what it clones, ~/kira-code/<owner>/<repo>, with the
 					// machine's own git: it is the person's machine, so their credentials are theirs to use
-					// what git is run on is an address the server sent: only a workspace's own kind of address,
+					// what git is run on is an address the server sent: only a project's own kind of address,
 					// and a place that stays inside the folder clones go in, are ever given to it
 					const root = join(homedir(), "kira-code")
 					const name = wanted.repo.slice("https://github.com/".length)
@@ -302,7 +302,7 @@ export const makeArranging = (options: ArrangingOptions) =>
 				if (fault !== null) {
 					return fault
 				}
-				// a folder for a workspace is a clone of its repository, not another project's
+				// a folder for a project is a clone of its repository, not another project's
 				if (wanted.repo !== undefined && !(yield* isCloneOf(path, wanted.repo))) {
 					return "other_repo" as const
 				}
@@ -327,8 +327,8 @@ export const makeArranging = (options: ArrangingOptions) =>
 					one.withPermits(1),
 				),
 			/**
-			 * Whether a folder kept for a workspace is fit to run a session in: it is there, it is a git
-			 * repository, and its origin is the workspace's repository. None when it is.
+			 * Whether a folder kept for a project is fit to run a session in: it is there, it is a git
+			 * repository, and its origin is the project's repository. None when it is.
 			 */
 			checkFolder: (path: string, repo: string) =>
 				Effect.gen(function* () {

@@ -14,11 +14,11 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { stillOpen } from "./StillOpen.ts"
 
-// New workspace: paste a repository's address, and kira makes a project for it.
+// New project: paste a repository's address, and kira makes a project for it.
 // The address must be a GitHub repository; a project that has the address
 // already is opened, not made twice.
 
-/** Where the making of a workspace stands: nothing asked, GitHub being asked, or the repository not seen. */
+/** Where the making of a project stands: nothing asked, GitHub being asked, or the repository not seen. */
 const Check = Schema.Union([
 	Schema.TaggedStruct("Idle", {}),
 	Schema.TaggedStruct("Looking", { repo: Schema.String }),
@@ -72,8 +72,8 @@ const styles = stylex.create({
 	},
 })
 
-export const NewWorkspace = Html.component({
-	name: "NewWorkspace",
+export const NewCodeProject = Html.component({
+	name: "NewCodeProject",
 	reads: { locale: localeSource },
 	props: Schema.Struct({}),
 	model: Schema.Struct({
@@ -84,12 +84,12 @@ export const NewWorkspace = Html.component({
 	}),
 	message: Message,
 	queries: {
-		workspaces: { query: CodeProjects, args: () => ({}) },
+		projects: { query: CodeProjects, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ typed: "", reason: null, check: IDLE }),
 	update: ($, message) => {
-		/** The workspace for a repository, made now. */
+		/** The project for a repository, made now. */
 		const create = (repo: string) =>
 			$.evolve({ check: IDLE }).run(
 				CreateProject.make({
@@ -109,7 +109,7 @@ export const NewWorkspace = Html.component({
 					const taken =
 						repo === undefined
 							? undefined
-							: Option.getOrUndefined(stillOpen($.queries.workspaces))?.find(
+							: Option.getOrUndefined(stillOpen($.queries.projects))?.find(
 									(each) => each.repo !== null && each.repo.toLowerCase() === repo.toLowerCase(),
 								)
 					if (repo === undefined && $.model.typed.trim() === "") {
@@ -134,20 +134,20 @@ export const NewWorkspace = Html.component({
 				$.model.check._tag === "Unseen" ? create($.model.check.repo) : $.model,
 			Opened: ({ id }) =>
 				$.run(
-					Router.push(AppRoute, AppRoute.CodeWorkspace({ params: { project: id } })).pipe(
+					Router.push(AppRoute, AppRoute.CodeProject({ params: { project: id } })).pipe(
 						Command.asNoop,
 					),
 				),
 			Created: ({ id }) =>
 				$.run(
-					Router.push(AppRoute, AppRoute.CodeWorkspace({ params: { project: id } })).pipe(
+					Router.push(AppRoute, AppRoute.CodeProject({ params: { project: id } })).pipe(
 						Command.asNoop,
 					),
 				),
 			Settled: ({ reason }) => $.evolve({ reason }),
 		})
 	},
-	head: () => [Head.title("New workspace")],
+	head: () => [Head.title("New project")],
 	view: (h, model) => {
 		const address = model.typed.trim()
 		const repo = address === "" ? undefined : repoFrom(address)
@@ -155,17 +155,17 @@ export const NewWorkspace = Html.component({
 		const taken =
 			repo === undefined
 				? undefined
-				: Option.getOrUndefined(stillOpen(h.queries.workspaces))?.find(
+				: Option.getOrUndefined(stillOpen(h.queries.projects))?.find(
 						(each) => each.repo !== null && each.repo.toLowerCase() === repo.toLowerCase(),
 					)
 		const busy = h.isRunning(CreateProject) || model.check._tag === "Looking"
 		return Page(
 			h,
-			{ trail: [{ label: "Code" }, { label: "New workspace" }] },
+			{ trail: [{ label: "Code" }, { label: "New project" }] },
 			h.div.attrs(sx(styles.column)).children(
-				h.h1.attrs(sx(styles.headline)).children("New workspace"),
+				h.h1.attrs(sx(styles.headline)).children("New project"),
 				h.form
-					.attrs({ "aria-label": "New workspace" })
+					.attrs({ "aria-label": "New project" })
 					.on("submit", Message.Submitted(), { preventDefault: true })
 					.children(
 						h.div.attrs(sx(styles.row)).children(
@@ -211,7 +211,7 @@ export const NewWorkspace = Html.component({
 								h.p.children(
 									Button(h, { size: "sm", emphasis: "outline" })
 										.on("click", Message.ConfirmedUnseen())
-										.children("Make the workspace anyway"),
+										.children("Make the project anyway"),
 									" or change the address above.",
 								),
 							),

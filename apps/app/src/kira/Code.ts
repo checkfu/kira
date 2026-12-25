@@ -42,7 +42,7 @@ export class CodeListed extends UiRpc.QueryService<CodeListed>()("kira/CodeListe
 	staleTime: "1 minute",
 }) {}
 
-/** The projects that are Code workspaces, newest first: Code's own side of the projects. */
+/** Code's own projects, newest first: Issues lists the others. */
 export class CodeProjects extends Query.Service<CodeProjects>()("kira/CodeProjects", {
 	success: Schema.Array(ProjectListed),
 	error: Schema.Union([Refused, UiRpc.UiRpcError]),
