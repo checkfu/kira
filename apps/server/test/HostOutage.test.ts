@@ -46,6 +46,7 @@ const workspace = (host: Partial<Checkfu>, erase: () => Effect.Effect<boolean>) 
 			gitHub: [],
 			pictures: NO_PUSHES,
 			machines: NO_PUSHES,
+			machineActs: NO_PUSHES,
 			thumbs: NO_THUMBS,
 			erase,
 			storage: {

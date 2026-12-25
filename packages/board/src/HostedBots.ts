@@ -164,6 +164,11 @@ export const makeHostedBots = (
 		"engine",
 		"machineFolder",
 	]
+	/**
+	 * A bot as anyone else reads it. Why the host failed it is about its person's setup, theirs to read:
+	 * a teammate hears it failed. Which folders of its person's it works in is theirs alone.
+	 */
+	const toTeammate = (bot: HostedBot): HostedBot => ({ ...bot, failure: null, machineFolders: [] })
 	/** A bot as its own person reads it: with whom they chose to share it with. */
 	const toItsPerson = (bot: HostedBot): HostedBot => ({
 		...bot,
@@ -705,7 +710,7 @@ export const makeHostedBots = (
 					share(before, { _tag: edit.shared ? "Everyone" : "Mine" }, actor.at)
 				}
 				const now = get(id) ?? shownBot(before)
-				return before.owner === emailOf(actor.by) ? toItsPerson(now) : now
+				return before.owner === emailOf(actor.by) ? toItsPerson(now) : toTeammate(now)
 			}),
 
 		/**
@@ -874,9 +879,7 @@ export const makeHostedBots = (
 				emailOf(person),
 			)
 				.map(shownBot)
-				// why the host failed it is about its person's setup, theirs to read: a teammate hears it failed
-				// and which folders of its person's it works in is theirs alone
-				.map((bot) => ({ ...bot, failure: null, machineFolders: [] })),
+				.map(toTeammate),
 
 		/**
 		 * The bot of a person who ever had one: the newest that is still theirs. One who retired every
