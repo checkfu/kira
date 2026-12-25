@@ -91,6 +91,10 @@ const LineAt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 export const RunLogWant = Schema.Struct({
 	run: Schema.String.check(Schema.isMaxLength(200)),
 	after: LineAt,
+	/** no more than this many, the last ones: a reader who wants only the end */
+	last: Schema.optionalKey(
+		Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: RUN_LINES_AT_ONCE })),
+	),
 })
 export type RunLogWant = typeof RunLogWant.Type
 

@@ -4,9 +4,12 @@ import { shortOf } from "./BotTasks.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import { mentionsByEmail } from "./Notices.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
+import type { Board } from "./Board.ts"
+import type { RunAsked } from "./CodeScriptRuns.ts"
 import { refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
 import { startsWith, titleOfPrompt } from "./CodeSessionTypes.ts"
+import { offeredOf } from "./ConnectionOffers.ts"
 import { shapeSaid } from "./DoorRunCore.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 
@@ -14,15 +17,36 @@ type TalkCommand = Extract<
 	Command,
 	| "MessagePost"
 	| "CodeSay"
+	| "CodeRun"
+	| "CodeStop"
 	| "CodeStart"
 	| "MessageEdit"
 	| "MessagePin"
 	| "Propose"
 	| "Handoff"
+	| "HelpersStart"
 	| "BotAsk"
 	| "BotSay"
 	| "SecretAsk"
+	| "ConnectionOffer"
 >
+
+/** What a CodeRun asks of its session's run. A machine nobody looked at is taken to be able. */
+export const runAskedOf = (
+	given: typeof Acts.CodeRun.input.Type,
+	call: Pick<DoorCall, "newId" | "runsOn">,
+	board: Pick<Board, "code">,
+): RunAsked => {
+	if (given.do === "stop") {
+		return { do: "stop" }
+	}
+	const machine = board.code.get(given.code)?.machine ?? null
+	return {
+		do: "start",
+		id: call.newId("run"),
+		can: call.runsOn === undefined || (machine !== null && call.runsOn.has(machine)),
+	}
+}
 
 /** The door's talk commands. */
 export const makeTalkActs = (core: DoorCore) => {
@@ -177,6 +201,9 @@ export const makeTalkActs = (core: DoorCore) => {
 			case "CodeSay": {
 				// from the agent, or from what its person said yes to; checked again, as things may have moved since
 				const given = decode(Acts.CodeSay.input, input)
+				if (call.code !== undefined) {
+					board.code.helpers.helper(given.code, call.code, call.actor)
+				}
 				const session = board.code.say(
 					given.code,
 					{ id: call.newId("say"), text: given.text },
@@ -188,6 +215,37 @@ export const makeTalkActs = (core: DoorCore) => {
 						session.machine === null
 							? `Said it to "${session.title}" on kira's host: ${call.link(`/code/${session.id}`)}`
 							: `Kept for "${session.title}", which reads it once its agent rests: ${call.link(`/code/${session.id}`)}`,
+					code: session.id,
+				}
+			}
+			case "CodeRun": {
+				// checked again, as CodeSay is: a yes may come long after it was asked
+				const given = decode(Acts.CodeRun.input, input)
+				board.codeScriptRuns.asked(given.code, runAskedOf(given, call, board), call.actor, key)
+				const title = board.code.get(given.code)?.title ?? "that session"
+				const at = call.link(`/code/${given.code}`)
+				return {
+					done:
+						given.do === "start"
+							? `Asked its machine to run the project's script in "${title}": ${at}. Read it with get and code in a few seconds.`
+							: `Asked its machine to stop the run in "${title}": ${at}`,
+				}
+			}
+			case "CodeStop": {
+				const given = decode(Acts.CodeStop.input, input)
+				const { title } = board.code.stoppable(given.code, call.actor)
+				// whoever holds the board asked its machine or its host first, and this is what came of it
+				const why = call.stopped?.get(given.code)
+				if (why === undefined) {
+					throw refusal("NotAllowedHere", "A session can't be stopped from here.")
+				}
+				if (why !== null) {
+					throw refusal("Unavailable", why)
+				}
+				board.code.stopped(given.code, call.actor, key)
+				return {
+					done: `Stopped the agent in "${title}". It rests: ${call.link(`/code/${given.code}`)}`,
+					code: given.code,
 				}
 			}
 			case "CodeStart": {
@@ -198,6 +256,24 @@ export const makeTalkActs = (core: DoorCore) => {
 				const project =
 					given.project === undefined ? (issue?.project ?? null) : findProject(given.project).id
 				const worksOn = issue === undefined ? {} : { issue: issue.id }
+				if (call.code !== undefined) {
+					const helper = board.code.startHelper(
+						call.code,
+						{
+							id: call.newId("code"),
+							title: given.title ?? titleOfPrompt(given.prompt),
+							prompt: given.prompt,
+							...(given.base === undefined ? {} : { base: given.base }),
+							...worksOn,
+						},
+						call.actor,
+						key,
+					)
+					return {
+						done: `Started "${helper.title}": ${call.link(`/code/${helper.id}`)}`,
+						code: helper.id,
+					}
+				}
 				// checked when it was asked (Door.ts); a message retracted since still asked it, a purged one did not
 				const askedIn =
 					given.askedIn !== undefined && board.messages.get(given.askedIn) !== undefined
@@ -208,6 +284,7 @@ export const makeTalkActs = (core: DoorCore) => {
 				if (sitting !== undefined) {
 					return {
 						done: `Already working on this thread's ask in "${sitting.title}": ${call.link(`/code/${sitting.id}`)}. Say more to it with CodeSay; once it ends, asking here starts another.`,
+						code: sitting.id,
 					}
 				}
 				// asked of the finders, which refuse what does not go together: the host, or a machine's tool
@@ -235,6 +312,7 @@ export const makeTalkActs = (core: DoorCore) => {
 					}
 					return {
 						done: `Started "${hostedSession.title}" on kira's host: ${call.link(`/code/${hostedSession.id}`)}`,
+						code: hostedSession.id,
 					}
 				}
 				const machine = machineFor(personFor(call.actor), given.machine)
@@ -257,6 +335,7 @@ export const makeTalkActs = (core: DoorCore) => {
 				)
 				return {
 					done: `Started "${session.title}" on ${machine.name}: ${call.link(`/code/${session.id}`)}`,
+					code: session.id,
 				}
 			}
 			case "MessagePin": {
@@ -325,6 +404,16 @@ export const makeTalkActs = (core: DoorCore) => {
 					done: `Handed the work to ${handed.name}. It does it in a chat of its own, and you are told here when it stops: tell your person what came of it.`,
 				}
 			}
+			case "HelpersStart": {
+				const { helpers } = decode(Acts.HelpersStart.input, input)
+				if (call.actor.for === null) {
+					throw refusal("NotYours", "A bot starts helpers for its person.")
+				}
+				board.helpers.start(key, call.actor.by, call.actor.for, helpers, call.actor.at)
+				return {
+					done: `Started ${helpers.length} helpers, each in a chat of its own. You are told here, once, what they all said when the last has stopped, or after thirty minutes. Leave their parts to them; end your turn if you have nothing else to do.`,
+				}
+			}
 			case "BotAsk": {
 				const given = decode(Acts.BotAsk.input, input)
 				const { chat, name } = board.botAsks.ask(key, given.bot, given.message, call.actor)
@@ -341,6 +430,20 @@ export const makeTalkActs = (core: DoorCore) => {
 					chat,
 				}
 			}
+			case "ConnectionOffer": {
+				const given = decode(Acts.ConnectionOffer.input, input)
+				const offered = offeredOf(given, call.apps)
+				const card = board.connectionOffers.offer(
+					{ id: call.newId("offer"), why: given.why, ...offered },
+					call.actor,
+				)
+				return {
+					done:
+						card === "held"
+							? `You have ${offered.name} already. If you see none of its tools, your person has yet to finish connecting it: tell them so.`
+							: `Offered ${offered.name}: a card in this chat. Nothing is connected until they say yes. You are told here when they answer, and its tools are yours from your next turn.`,
+				}
+			}
 			case "SecretAsk": {
 				const given = decode(Acts.SecretAsk.input, input)
 				const asked = board.secretAsks.ask(
@@ -354,6 +457,7 @@ export const makeTalkActs = (core: DoorCore) => {
 						},
 						why: given.why,
 						...(given.connection === undefined ? {} : { connection: given.connection }),
+						...(given.own === undefined ? {} : { own: given.own }),
 					},
 					call.actor.by,
 					call.actor,
@@ -362,7 +466,7 @@ export const makeTalkActs = (core: DoorCore) => {
 					done:
 						"saved" in asked
 							? `${given.name} is already saved: use it as {{secrets.${given.name}}} in an automation's web step.`
-							: `Asked your person for ${asked.ask.name}: they see a card in this chat saying it goes to ${asked.ask.site} in the ${asked.ask.header} header. You are told here when they save or decline. Wait for that; you never see the value.`,
+							: `Asked your person for ${asked.ask.name}: they see a card in this chat saying it goes to ${asked.ask.site} in the ${asked.ask.header} header. You are told here when they save or decline. Wait for that; you never see the value.${asked.ask.own ? " Your commands have it in conversations begun after it is saved, not in this one." : ""}`,
 				}
 			}
 		}

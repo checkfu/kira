@@ -36,10 +36,14 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	// an agent asks for a public link and a person's yes makes it; a person makes one themselves
 	DesignShare: "POST /api/links",
 	CodeSay: "POST /api/code/sessions/:id/messages",
+	CodeRun: "POST /api/code/sessions/:id/run",
+	CodeStop: "POST /api/code/sessions/:id/interrupt",
 	// a bot reads one of its notes whole; its person reads the same note on the Memory tab (a read, BotNoteGet)
 	Recall: "BotNoteGet",
 	// a bot hands work to another of its person's; the person writes to that bot in a chat of their own
 	Handoff: "POST /api/bots/chats/:id/messages",
+	// a bot splits work among helpers; the person starts as many chats with it as they like
+	HelpersStart: "BotChatStart",
 	// a connected app writes to a bot for its person; a person writes to it themselves
 	BotAsk: "BotChatStart",
 	BotSay: "POST /api/bots/chats/:id/messages",
@@ -49,6 +53,8 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	SelfSet: "HostedBotEdit",
 	// a bot asks for a secret; a person saves one themselves
 	SecretAsk: "POST /api/automations/secrets",
+	// a bot offers to use an app; a person connects one themselves
+	ConnectionOffer: "ConnectionStart",
 	// a bot suggests a task to its person; a person sets one themselves, or presses Add (BotSuggestionAnswer)
 	TaskSuggest: "BotSuggestionAnswer",
 	// a bot offers to take an issue; a person gives it one themselves, or presses Go ahead
@@ -163,6 +169,7 @@ export const REACH = {
 	CodePurge: { person: "PurgeSession" },
 	SessionPulls: "read",
 	PullsOpen: "read",
+	PullGet: "read",
 	PullsToStart: "read",
 	CodeNotes: "read",
 	CodePullComments: "read",
@@ -302,6 +309,8 @@ export const REACH = {
 	HostedBotCopy: { person: "MakeBot" },
 	// a bot takes no bot out of the workspace, itself or another
 	BotFileGet: { person: "MakeBot" },
+	BotFileLook: { person: "MakeBot" },
+	BotFileBring: { person: "MakeBot" },
 	HostedBotEdit: { person: "ChangeBot" },
 	HostedBotRemove: { person: "DisconnectBot" },
 	HostedBotVersions: "read",
@@ -318,6 +327,8 @@ export const REACH = {
 	BotChatGet: "read",
 	BotChatMade: "read",
 	BotChatHandoffs: "read",
+	BotChatHelpers: "read",
+	BotHelpersStop: { person: "ChatWithBot" },
 	BotChatCosts: "read",
 	BotSpend: "read",
 	BotChatStart: { person: "ChatWithBot" },
@@ -566,6 +577,9 @@ export const REACH = {
 	ConversationOpen: { person: "ChatWithBot" },
 	ConnectionGet: "read",
 	ConnectionStart: { person: "Connection" },
+	ConnectionOffers: "read",
+	ConnectionOfferTake: { person: "Connection" },
+	ConnectionOfferDecline: { person: "Connection" },
 	ConnectionConfirm: { person: "Connection" },
 	ConnectionToolName: { person: "Connection" },
 	ConnectionLabel: { person: "Connection" },
@@ -649,8 +663,14 @@ export const admitCommand = (
 	actor: Actor,
 	input: unknown,
 	board: Known,
+	/** the coding session whose own key the call came with */
+	code?: string,
 ): void => {
 	stampFree(input)
 	board.people.needs("member", actor)
-	writes(actor, command, board)
+	// a session's key changes nothing in kira; whether it starts another, or says more to one it started,
+	// is its person's word on that session, which each of the two reads itself (CodeHelpers.ts)
+	if (code === undefined || (command !== "CodeStart" && command !== "CodeSay")) {
+		writes(actor, command, board)
+	}
 }

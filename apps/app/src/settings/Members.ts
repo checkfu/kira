@@ -26,10 +26,15 @@ import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { localeSource } from "../ui/uicontext/components/Locale.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { countLabel, labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
+import type { LabelSource } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import { membersLabels } from "./locale/en/members.ts"
 import { header, part } from "./parts.ts"
+
+const { t: say } = wordsOf(membersLabels)
 
 const MembersMessage = UiSchema.TaggedEnum({
 	TypedInvite: { email: Schema.String },
@@ -51,47 +56,28 @@ const MembersMessage = UiSchema.TaggedEnum({
 type MembersMessage = typeof MembersMessage.Type
 
 /** A refused invitation, said for this screen: an address that's already a member reads as that. */
-const inviteRefusal = (failure: Parameters<typeof failureText>[0]) =>
+const inviteRefusal = (from: LabelSource, failure: Parameters<typeof failureText>[0]) =>
 	failure._tag === "Refused" && failure.tag === "NameTaken"
-		? "They are already a member."
+		? say(from, "settings.members.already")
 		: failureText(failure)
 
-/**
- * What an invited person is told, by the one who invited them: kira sends no email, and an
- * invitation is taken up by signing in at this workspace's address as the address invited
- * (People.invite and its join on first sign-in, in the board).
- */
-/** Under the page's name: what it is for, in one line. */
-export const MEMBERS_LEDE = "Invite people to this workspace and see who is in it."
-/** The same, for someone who can't invite. */
-const MEMBERS_LEDE_LOOKING = "Who is in this workspace, and what each of them is."
-
-/** By the invite field: what each role an invitation can give may do. */
-export const JOINED_CAN =
-	"A viewer reads everything and changes nothing. A member does all the work there is. An admin runs the workspace."
-
-/** To an owner who has made nobody an admin yet: what no one else here can do. */
-export const ONLY_OWNERS =
-	"Members can't invite or remove people, connect an app for the workspace, import, or delete for good. Make someone an admin below to share that."
-
-const ROLE_NAMES = { viewer: "Viewer", member: "Member", admin: "Admin", owner: "Owner" }
-
-/** Under the invite field: who needs no invitation, and so who does. */
-export const JOIN_WITHOUT_INVITE =
-	"People on the Cloudflare account kira runs on join without an invitation. Anyone else needs one."
-
-export const INVITE_NEXT =
-	"kira sends no email. Send them this workspace's address; they join by signing in there with the email invited, within 7 days."
-
-/** What a person made a viewer is about to lose: said before it is done. */
-export const LOWERED_SAYS =
-	"They can read everything and change nothing. Their agents and machines are disconnected, the coding sessions they have running stop, and their tasks, watches and automations turn off; you are asked to take over the automations. Issues assigned to them stay theirs. Made a member again, they connect and turn on each one themself."
+const ROLE_NAMES = {
+	viewer: "settings.members.viewer",
+	member: "settings.members.member",
+	admin: "settings.members.admin",
+	owner: "settings.members.owner",
+} as const satisfies Record<Role, string>
 
 /** What stops when someone is removed, by name: the automations that act as them. */
-const stoppingWords = (automations: ReadonlyArray<{ readonly title: string }>): string =>
-	automations.length === 1
-		? `${automations[0]?.title ?? "One automation"} runs as them and turns off. It stays off until someone takes it over with a bot of their own.`
-		: `${automations.length} automations run as them and turn off: ${automations.map(({ title }) => title).join(", ")}. Each stays off until someone takes it over with a bot of their own.`
+const stoppingWords = (
+	from: LabelSource,
+	automations: ReadonlyArray<{ readonly title: string }>,
+): string => {
+	const titles = automations.map(({ title }) => title).join(", ")
+	return automations.length === 1
+		? say(from, "settings.members.stopsOne", { title: titles })
+		: say(from, "settings.members.stops", { count: automations.length, titles })
+}
 
 const MembersShown = Html.component({
 	name: "SettingsMembers",
@@ -144,7 +130,7 @@ const MembersShown = Html.component({
 									onSuccess: () => MembersMessage.PeopleChanged({ reason: null, invited: true }),
 									onFailure: (failure) =>
 										MembersMessage.PeopleChanged({
-											reason: inviteRefusal(failure),
+											reason: inviteRefusal($, failure),
 											invited: false,
 										}),
 								}),
@@ -180,7 +166,7 @@ const MembersShown = Html.component({
 				$.evolve(invited ? { error: reason, invite: "", inviteRole: "member" } : { error: reason }),
 			// the workspace's own address: where an invited person signs in
 			ClickedCopyInvite: () =>
-				$.run(CopyText.make({ text: "/", title: "Invite link copied", here: true })),
+				$.run(CopyText.make({ text: "/", title: say($, "settings.members.copied"), here: true })),
 			CopySettled: ({ title, copied }) =>
 				$.send(
 					ToastProvider,
@@ -198,7 +184,19 @@ const MembersShown = Html.component({
 		const runs = hasRole(mine, "admin")
 		const invited = everyone.filter((person) => person.state === "invited")
 		const inviterOf = (email: string | null) =>
-			email === null ? "someone" : nameOf(everyone, email)
+			email === null ? say(h, "settings.members.someone") : nameOf(everyone, email)
+		/** Under someone invited: what they will be, by whom, and when where that is known. */
+		const inviteWords = (person: (typeof everyone)[number]) => {
+			const role = say(h, ROLE_NAMES[roleOf(person)])
+			const name = inviterOf(person.invitedBy ?? null)
+			return person.invitedAt === null || person.invitedAt === undefined
+				? say(h, "settings.members.invitedBy", { role, name })
+				: say(h, "settings.members.invitedByWhen", {
+						role,
+						name,
+						when: ago(person.invitedAt, now),
+					})
+		}
 		const removing = everyone.find((person) => person.email === model.removing)
 		const lowering = everyone.find((person) => person.email === model.lowering)
 		// an owner makes an owner, an admin the rest
@@ -216,7 +214,7 @@ const MembersShown = Html.component({
 				h.option
 					.key(role)
 					.attrs({ value: role, selected: role === picked ? "" : undefined })
-					.children(ROLE_NAMES[role]),
+					.children(say(h, ROLE_NAMES[role])),
 			)
 		const personRow = (
 			person: (typeof everyone)[number],
@@ -242,9 +240,9 @@ const MembersShown = Html.component({
 								emphasis: "ghost",
 							})
 								.attrs({
-									title: `What ${person.name} changed in the last day, to look over or put back`,
+									title: say(h, "settings.members.changesNamed", { name: person.name }),
 								})
-								.children("What they changed"),
+								.children(say(h, "settings.members.changes")),
 						person.state === "active" && roleMenu(person),
 						end,
 					),
@@ -252,9 +250,9 @@ const MembersShown = Html.component({
 		/** What someone may be made, by the reader: an owner makes and lowers an owner, an admin the rest. */
 		const roleMenu = (person: (typeof everyone)[number]) =>
 			!runs || (roleOf(person) === "owner" && mine !== "owner")
-				? h.span.attrs(sx(part.hint)).children(ROLE_NAMES[roleOf(person)])
+				? h.span.attrs(sx(part.hint)).children(say(h, ROLE_NAMES[roleOf(person)]))
 				: Select(h, { size: "sm" })
-						.attrs({ "aria-label": `Role of ${person.name}` })
+						.attrs({ "aria-label": say(h, "settings.members.roleOf", { name: person.name }) })
 						.value(roleOf(person))
 						.on("change", ({ value }) =>
 							MembersMessage.PickedRole({
@@ -264,25 +262,33 @@ const MembersShown = Html.component({
 						)
 						.children(roleOptions(roleOf(person)))
 		return h.div.attrs(sx(part.section)).children(
-			...header(h, "Members", runs ? MEMBERS_LEDE : MEMBERS_LEDE_LOOKING),
+			...header(
+				h,
+				say(h, "settings.members.title"),
+				say(h, runs ? "settings.members.lede" : "settings.members.ledeLooking"),
+			),
 			// the board checks an address and says why in the page's words: the browser's own bubble
 			// is not this page's look, and says less
 			runs &&
 				h.form
-					.attrs({ "aria-label": "Invite someone", novalidate: "", ...sx(part.inviteForm) })
+					.attrs({
+						"aria-label": say(h, "settings.members.inviteSomeone"),
+						novalidate: "",
+						...sx(part.inviteForm),
+					})
 					.on("submit", MembersMessage.SubmittedInvite(), { preventDefault: true })
 					.children(
 						Input(h, { size: "sm" })
 							.attrs({
 								type: "email",
-								"aria-label": "Email to invite",
+								"aria-label": say(h, "settings.members.email"),
 								placeholder: "name@example.com",
 								autocomplete: "off",
 							})
 							.value(model.invite)
 							.on("input", ({ value }) => MembersMessage.TypedInvite({ email: value })),
 						Select(h, { size: "sm" })
-							.attrs({ "aria-label": "Role to invite them as" })
+							.attrs({ "aria-label": say(h, "settings.members.inviteRole") })
 							.value(model.inviteRole)
 							.on("change", ({ value }) =>
 								MembersMessage.PickedInviteRole({
@@ -292,14 +298,19 @@ const MembersShown = Html.component({
 							.children(roleOptions(model.inviteRole)),
 						Button(h, { size: "sm", tone: "accent", type: "submit" })
 							.disabled(model.invite.trim() === "")
-							.children("Invite"),
+							.children(say(h, "settings.members.invite")),
 					),
 			// said where it matters: by the field an invitation starts from
-			runs && h.p.attrs(sx(part.formHint)).children(JOINED_CAN, " ", JOIN_WITHOUT_INVITE),
+			runs &&
+				h.p
+					.attrs(sx(part.formHint))
+					.children(say(h, "settings.members.roles"), " ", say(h, "settings.members.whoNeeds")),
 			model.error === null
 				? null
 				: h.p.attrs({ role: "alert", ...sx(part.empty) }).children(model.error),
-			invited.length === 0 ? null : h.h3.attrs(sx(part.heading)).children("Invited"),
+			invited.length === 0
+				? null
+				: h.h3.attrs(sx(part.heading)).children(say(h, "settings.members.invited")),
 			invited.length === 0
 				? null
 				: h.div.attrs(sx(part.card, part.afterHeading)).children(
@@ -308,10 +319,14 @@ const MembersShown = Html.component({
 								person,
 								runs &&
 									Button(h, { size: "sm", emphasis: "outline" })
-										.attrs({ "aria-label": `Withdraw the invite for ${person.email}` })
+										.attrs({
+											"aria-label": say(h, "settings.members.withdrawNamed", {
+												email: person.email,
+											}),
+										})
 										.on("click", MembersMessage.ClickedWithdraw({ email: person.email }))
-										.children("Withdraw"),
-								`${ROLE_NAMES[roleOf(person)]}, invited by ${inviterOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt, now)}`}`,
+										.children(say(h, "settings.members.withdraw")),
+								inviteWords(person),
 							),
 						),
 					),
@@ -320,24 +335,22 @@ const MembersShown = Html.component({
 				: h.div
 						.attrs(sx(part.note))
 						.children(
-							h.p.attrs(sx(part.noteText)).children(INVITE_NEXT),
+							h.p.attrs(sx(part.noteText)).children(say(h, "settings.members.inviteNext")),
 							Button(h, { size: "sm", emphasis: "outline" })
 								.on("click", MembersMessage.ClickedCopyInvite())
-								.children("Copy invite link"),
+								.children(say(h, "settings.members.copy")),
 						),
 			// not the page's own name again: who is invited, then how many have joined
-			h.h3
-				.attrs(sx(part.heading))
-				.children(members.length === 1 ? "1 person" : `${members.length} people`),
+			h.h3.attrs(sx(part.heading)).children(countLabel(h, members.length, "person")),
 			mine === "owner" &&
 				members.length > 1 &&
 				!members.some((person) => person.email !== me?.email && roleOf(person) !== "member") &&
-				h.p.attrs(sx(part.formHint)).children(ONLY_OWNERS),
+				h.p.attrs(sx(part.formHint)).children(say(h, "settings.members.onlyOwners")),
 			h.div.attrs(sx(part.card, part.afterHeading)).children(
 				nothingRead(h.queries.directory)
-					? NotLoaded(h, { key: "not-loaded", props: { what: "the people" } })
+					? NotLoaded(h, { key: "not-loaded", props: { what: say(h, "settings.members.what") } })
 					: members.length === 0
-						? h.p.attrs(sx(part.empty)).children("No one has joined yet.")
+						? h.p.attrs(sx(part.empty)).children(say(h, "settings.members.empty"))
 						: members.map((person) =>
 								personRow(
 									person,
@@ -347,10 +360,17 @@ const MembersShown = Html.component({
 										(roleOf(person) === "owner" && mine !== "owner")
 										? null
 										: Button(h, { size: "sm", emphasis: "outline" })
-												.attrs({ "aria-label": `Remove ${person.name}` })
+												.attrs({
+													"aria-label": say(h, "settings.members.removeNamed", {
+														name: person.name,
+													}),
+												})
 												.on("click", MembersMessage.ClickedRemove({ email: person.email }))
-												.children("Remove"),
-									[person.email, ...(person.email === me?.email ? ["you"] : [])].join(" · "),
+												.children(say(h, "settings.members.remove")),
+									[
+										person.email,
+										...(person.email === me?.email ? [say(h, "settings.members.you")] : []),
+									].join(" · "),
 								),
 							),
 			),
@@ -358,33 +378,35 @@ const MembersShown = Html.component({
 				ConfirmDialog(h, {
 					key: "lower-member",
 					open: true,
-					title: `Make ${lowering.name} a viewer?`,
-					description: LOWERED_SAYS,
-					confirmLabel: "Make viewer",
+					title: say(h, "settings.members.lower", { name: lowering.name }),
+					description: say(h, "settings.members.lowerHint"),
+					confirmLabel: say(h, "settings.members.makeViewer"),
 					onCancel: MembersMessage.CanceledLowering(),
 					onConfirm: MembersMessage.ConfirmedLowering(),
 				}),
 			ConfirmDialog(h, {
 				key: "remove-member",
 				open: removing !== undefined,
-				title: `Remove ${removing?.name ?? "this member"}?`,
-				description:
-					"Their bots are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. The removal itself can't be undone: invite them again to bring them back. The changes it makes are yours in history, each to put back on its own.",
+				title:
+					removing === undefined
+						? say(h, "settings.members.removeAsk")
+						: say(h, "settings.members.removeAskNamed", { name: removing.name }),
+				description: say(h, "settings.members.removeHint"),
 				...(stopping.length === 0
 					? {}
 					: {
 							body: [
-								h.p.attrs(sx(part.noteText)).children(stoppingWords(stopping)),
+								h.p.attrs(sx(part.noteText)).children(stoppingWords(h, stopping)),
 								PersonSelect(h, {
 									id: "automations-to",
-									label: "Ask to take them over",
+									label: say(h, "settings.members.heir"),
 									people: heirs,
 									picked: model.heir ?? me?.email ?? "",
 									onPick: (email) => MembersMessage.PickedHeir({ email }),
 								}),
 							],
 						}),
-				confirmLabel: "Remove",
+				confirmLabel: say(h, "settings.members.remove"),
 				onCancel: MembersMessage.CanceledRemove(),
 				onConfirm: MembersMessage.ConfirmedRemove(),
 			}),

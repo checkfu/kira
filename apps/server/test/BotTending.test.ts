@@ -108,6 +108,8 @@ const setUp = (
 		readonly folder?: (attempt: string) => Effect.Effect<string, CheckfuError>
 		/** How the host answers being asked to archive an agent: by default, it does. */
 		readonly archiving?: () => Effect.Effect<void, CheckfuError>
+		/** How the host answers being asked to remove a key: by default, it does. */
+		readonly removing?: () => Effect.Effect<void, CheckfuError>
 		/** How the host answers being asked to revoke a chat app link: by default, it does. */
 		readonly revoking?: () => Effect.Effect<void, CheckfuError>
 		/** The tools a server lists when asked with no key: by default, none (it wants a key, or is down). */
@@ -132,6 +134,7 @@ const setUp = (
 		const teammates: Array<{ bot: string; life: string; key: string }> = []
 		const dropped: Array<string> = []
 		const archived: Array<string> = []
+		const removed: Array<readonly [vault: string, id: string]> = []
 		/** what the host's vault of the bot holds, and what its agent was told of connections */
 		const creds: Array<{
 			readonly id: string
@@ -175,6 +178,17 @@ const setUp = (
 			},
 			workspaceVault: () => Effect.succeed("vlt_workspace"),
 			dropVault: (vault: string) => Effect.sync(() => void dropped.push(vault)),
+			removeKey: (vault: string, id: string) =>
+				Effect.andThen(
+					options.removing?.() ?? Effect.void,
+					Effect.sync(() => {
+						removed.push([vault, id])
+						const at = creds.findIndex((each) => each.id === id)
+						if (at !== -1) {
+							creds.splice(at, 1)
+						}
+					}),
+				),
 			makeFolder: (attempt: string) =>
 				options.folder?.(attempt) ?? Effect.succeed(`store_${attempt}`),
 			keptOutputs: (run: string) => Effect.succeed(options.kept?.(run) ?? []),
@@ -184,6 +198,14 @@ const setUp = (
 					Effect.sync(() => void dropped.push(channel)),
 				),
 			dropFolder: (folder: string) => Effect.sync(() => void dropped.push(folder)),
+			modelsBeside: () => Effect.succeed(["house/usual", "house/fast", "house/unpriced"]),
+			prices: Effect.succeed(
+				new Map([
+					["house/usual", 10],
+					["house/fast", 2],
+					["house/unpriced", null],
+				]),
+			),
 			archiveAgent: (agent: string) =>
 				Effect.andThen(
 					options.archiving?.() ?? Effect.void,
@@ -223,6 +245,7 @@ const setUp = (
 			teammates,
 			dropped,
 			archived,
+			removed,
 			tend,
 			land,
 			creds,
@@ -313,6 +336,37 @@ describe("tending bots that live in kira", () => {
 				aside?.failure,
 				"The agent service no longer has this conversation, so there is nothing to ask on the side.",
 			)
+		}),
+	)
+
+	it.effect("starts an automation's own chat on the model its step names, or says why not", () =>
+		Effect.gen(function* () {
+			const { board, started, tend, land } = yield* setUp()
+			board.automations.create({ id: "a1", title: "Daily" }, person(ADA, 3), "a1")
+			const asks = (number: number, model: string | null) =>
+				Effect.gen(function* () {
+					const run = board.automations.chatOfStep(
+						{ id: `a1.${number}`, automation: "a1", number, forPerson: ADA, outside: false },
+						{ name: "chat", visit: 1, prompt: "Is it up?", bot: MAX, runsIn: "local", model },
+						"UTC",
+						3 + number,
+					)
+					yield* tend
+					yield* land
+					return board.hosted.chat(board.conversationRuns.get(run)?.chat ?? "")
+				})
+			assert.isNull((yield* asks(1, "house/fast"))?.failure)
+			assert.strictEqual(started.at(-1)?.model, "house/fast")
+			assert.strictEqual(started.at(-1)?.sent?.kira?.line, "Automation: Daily, on fast")
+			yield* asks(2, null)
+			assert.isUndefined(started.at(-1)?.model)
+			assert.lengthOf(started, 2)
+			// another provider's, or no longer listed
+			assert.include((yield* asks(3, "other/x"))?.failure ?? "", "can't run on other/x")
+			// a cost that can't be held to the bot's limit
+			board.hosted.edit(MAX, { limit: 5_000_000 }, person(ADA, 20))
+			assert.include((yield* asks(30, "house/unpriced"))?.failure ?? "", "no known price")
+			assert.lengthOf(started, 2)
 		}),
 	)
 
@@ -595,7 +649,7 @@ describe("tending a bot its person shares", () => {
 					revoking: () =>
 						down ? Effect.fail(new CheckfuError({ status: 500, message: "down" })) : Effect.void,
 				})
-				const link = { type: "chatapp", space: "D0", path: "/p", application: "A0", team: "T0" }
+				const link = { type: "chatapp", sender: "U0", path: "/p", application: "A0", team: "T0" }
 				board.chatChannels.made({ ...link, id: "inc_bot", bot: MAX, person: BEN }, 6)
 				board.projectChat.made(
 					{ ...link, id: "inc_project", project: "p", agent: "agent_code", person: BEN },
@@ -981,6 +1035,97 @@ describe("tending a bot its person shares", () => {
 			}),
 		)
 	}
+})
+
+describe("the key of a connection that was disconnected", () => {
+	const SHARED = "https://mcp.example.com/mcp"
+	/** The workspace's connections to one app, each with its own sign-in in the workspace's vault. */
+	const connected = (options: Parameters<typeof setUp>[0] = {}) =>
+		Effect.gen(function* () {
+			const all = yield* setUp(options)
+			const { board, creds, tend, land } = all
+			board.settings.sayWorkspaceVaultId("vlt_workspace")
+			yield* tend
+			yield* land
+			for (const [at, id] of ["c1", "c2"].entries()) {
+				board.connections.start(
+					{ id, owner: "workspace", server: SHARED },
+					person(ADA, 10 + at),
+					`k-${id}`,
+				)
+				creds.push({
+					id: `cred_${id}`,
+					auth: { type: "static_secret", scope: { match: "exact", targets: [SHARED] } },
+					metadata: { kira_key: "connection", kira_connection: id },
+					vault: "vlt_workspace",
+				})
+			}
+			return all
+		})
+
+	it.effect("is removed on the host, and the other account's at the same address stays", () =>
+		Effect.gen(function* () {
+			const { board, creds, removed, tend, land } = yield* connected()
+			board.connections.disconnect("c1", person(ADA, 20), "gone")
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(removed, [["vlt_workspace", "cred_c1"]])
+			assert.deepStrictEqual(
+				creds.map(({ id }) => id),
+				["cred_c2"],
+			)
+			// done: the host is not asked again
+			yield* tend
+			yield* land
+			assert.strictEqual(removed.length, 1)
+			assert.deepStrictEqual([board.hostKeys.disconnected(5), board.hostKeys.gone(5)], [[], []])
+		}),
+	)
+
+	it.effect("is asked for again until the host has removed it", () =>
+		Effect.gen(function* () {
+			let down = true
+			const { board, removed, tend, land } = yield* connected({
+				removing: () =>
+					down ? Effect.fail(new CheckfuError({ status: 503, message: "down" })) : Effect.void,
+			})
+			board.connections.disconnect("c1", person(ADA, 20), "gone")
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(removed, [])
+			assert.deepStrictEqual(board.hostKeys.gone(5), [
+				{ vault: "vlt_workspace", credential: "cred_c1" },
+			])
+			down = false
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(removed, [["vlt_workspace", "cred_c1"]])
+			assert.deepStrictEqual(board.hostKeys.gone(5), [])
+		}),
+	)
+
+	it.effect("kept as it was being disconnected, goes too; one still connected is left alone", () =>
+		Effect.gen(function* () {
+			const { board, creds, removed, tend, land } = yield* connected()
+			board.connections.disconnect("c1", person(ADA, 20), "gone")
+			yield* tend
+			yield* land
+			creds.push({
+				id: "cred_late",
+				auth: { type: "static_secret", scope: { match: "exact", targets: [SHARED] } },
+				metadata: { kira_key: "connection", kira_connection: "c1" },
+				vault: "vlt_workspace",
+			})
+			board.hostKeys.kept("c1")
+			board.hostKeys.kept("c2")
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(
+				removed.map(([, id]) => id),
+				["cred_c1", "cred_late"],
+			)
+		}),
+	)
 })
 
 /** What a replaced host answers for an agent it never made, as the host words it. */

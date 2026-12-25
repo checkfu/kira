@@ -44,6 +44,8 @@ const Wire = Schema.Struct({
 		Schema.Struct({
 			sessionId: Schema.optionalKey(Schema.String),
 			modeId: Schema.optionalKey(Schema.String),
+			cwd: Schema.optionalKey(Schema.String),
+			cursor: Schema.optionalKey(Schema.String),
 			configId: Schema.optionalKey(Schema.String),
 			value: Schema.optionalKey(Schema.String),
 			mcpServers: Schema.optionalKey(Schema.Unknown),
@@ -266,6 +268,7 @@ const onMessage = (message: Wire) => {
 				authMethods: [],
 				agentCapabilities: {
 					loadSession: mode.startsWith("load"),
+					...(mode === "load-history" ? { sessionCapabilities: { list: {} } } : {}),
 					mcpCapabilities: { http: takesHttp },
 					...(usage === undefined ? {} : { quota: {} }),
 				},
@@ -293,6 +296,26 @@ const onMessage = (message: Wire) => {
 			sayCommands("fake_session_1")
 			return
 		}
+		case "session/list": {
+			// two pages, the second with one of another folder
+			const cwd = message.params?.cwd ?? ""
+			const at = "2026-12-20T10:00:00Z"
+			answer(
+				id,
+				message.params?.cursor === undefined
+					? {
+							sessions: [{ sessionId: "one", cwd, title: "Fix  the\nlogin", updatedAt: at }],
+							nextCursor: "2",
+						}
+					: {
+							sessions: [
+								{ sessionId: "two", cwd, updatedAt: "2026-12-21T10:00:00Z" },
+								{ sessionId: "other", cwd: "/somewhere/else", title: "Not here", updatedAt: at },
+							],
+						},
+			)
+			return
+		}
 		case "session/load": {
 			if (serversFile !== undefined) {
 				appendFileSync(serversFile, `${JSON.stringify(message.params?.mcpServers ?? null)}\n`)
@@ -312,6 +335,24 @@ const onMessage = (message: Wire) => {
 						options: [{ optionId: "allow_once", name: "Allow once", kind: "allow_once" }],
 					},
 				})
+			}
+			if (mode === "load-history") {
+				// what the two agents offered by name say again of a conversation had in their own tools
+				const old = message.params?.sessionId ?? "old_session"
+				const words = (sessionUpdate: string, text: string) =>
+					say(old, { sessionUpdate, content: { type: "text", text } })
+				words("user_message_chunk", "Fix the login")
+				words("agent_message_chunk", "Looking.")
+				say(old, {
+					sessionUpdate: "tool_call",
+					toolCallId: "t1",
+					title: "Read login.ts",
+					kind: "read",
+					status: "completed",
+				})
+				words("agent_message_chunk", "Fixed.")
+				words("user_message_chunk", "Now the tests")
+				words("agent_message_chunk", "Done.")
 			}
 			sayCommands(message.params?.sessionId ?? "old_session")
 			answer(id, { ...(ways === "new" ? {} : modes), ...settings() })

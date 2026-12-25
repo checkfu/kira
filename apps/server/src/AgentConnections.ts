@@ -24,7 +24,8 @@ export interface AgentConnection {
  * The connections a bot's agent holds: the working ones that have a key on the host (`keyed`, by
  * connection id), each with the tools a person confirmed and not turned off. "Off" is no tool;
  * "each" asks every time; "ask" runs unless the bot's day is marked, which the agent cannot tell,
- * so it asks too unless the tool only reads; "always" runs. A careful bot asks for the first two.
+ * so it asks too unless the tool only reads; "always" runs. A careful bot asks for the first two;
+ * a reviewed one asks as any other does, and kira has what waits looked at first (BotReviewing.ts).
  */
 export const agentConnections = (
 	connections: ReadonlyArray<Connection>,
@@ -44,7 +45,7 @@ export const agentConnections = (
 					: [
 							{
 								name: tool.name,
-								ask: modeAnswer(mode, tool.policy, !tool.readOnly) === "ask",
+								ask: modeAnswer(mode, tool.policy, !tool.readOnly) !== "run",
 							},
 						],
 			)

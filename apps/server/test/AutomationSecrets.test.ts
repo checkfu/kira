@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema"
 import { rows } from "../../../packages/board/src/Sql.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeAutomationSecretRoutes, SECRETS_PATH } from "../src/AutomationSecretRoutes.ts"
+import { makeBotSecretRoutes } from "../src/BotSecretRoutes.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 
@@ -89,6 +90,7 @@ const setUp = () =>
 				HttpClient.make((request) =>
 					Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}", { status: 401 }))),
 				),
+				makeBotSecretRoutes(board, checkfu).keepFor,
 			),
 		)
 		const ask = (who: string, path: string, body: unknown) =>

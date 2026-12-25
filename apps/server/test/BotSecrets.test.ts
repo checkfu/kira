@@ -90,7 +90,7 @@ const setUp = () => {
 				held = held.filter((each) => each.id !== credential)
 			}),
 	}
-	const routes = builtOf(makeBotSecretRoutes(board, service))
+	const routes = builtOf(makeBotSecretRoutes(board, service).calls)
 	const call = (who: string, method: string, path: string, body?: unknown) =>
 		Effect.flatMap(
 			answeredBy(
@@ -248,6 +248,7 @@ describe("a bot's own secrets", () => {
 		assert.isFalse(asks("usual"))
 		assert.isTrue(asks("usual", [], true))
 		assert.isTrue(asks("careful", [], true))
+		assert.isTrue(asks("reviewed", [], true))
 		assert.isFalse(asks("free", [], true))
 		// one whose computer is off has no command to ask about
 		assert.isFalse(asks("usual", ["computer"], true))

@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema"
 import { paths } from "./Paths.ts"
 import { keptPath } from "./SignIn.ts"
 
-const { dirname, join } = paths
+const { dirname, join, sep } = paths
 
 /**
  * The folders this machine keeps for projects: a project's sessions start
@@ -73,3 +73,13 @@ export const dropFolder = (project: string) =>
 /** The folder kept for a project, if one is. Read each time, so a folder kept while this runs is used. */
 export const folderOf = (project: string) =>
 	Effect.map(keptFolders, (folders: Folders): string | undefined => folders[project]?.path)
+
+/** The projects whose folder this one is, or is in: the nearest folder's, more than one where they share it. */
+export const projectsAt = (folder: string) =>
+	Effect.map(keptFolders, (folders: Folders): ReadonlyArray<string> => {
+		const around = Object.entries(folders).filter(
+			([, { path }]) => folder === path || folder.startsWith(join(path, sep)),
+		)
+		const nearest = Math.max(...around.map(([, { path }]) => path.length))
+		return around.flatMap(([project, { path }]) => (path.length === nearest ? [project] : []))
+	})

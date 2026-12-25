@@ -121,6 +121,8 @@ export const TABLES = [
 	"connection_signins",
 	"chat_app_sessions",
 	"bot_handoffs",
+	"bot_helper_sets",
+	"bot_helpers",
 	"bot_asks",
 	"script_keys",
 	"bot_note_proposals",
@@ -129,6 +131,7 @@ export const TABLES = [
 	"bot_learning",
 	"bot_learned",
 	"bot_model_moves",
+	"bot_reviews",
 	"skills",
 	"skill_files",
 	"shared_notes",
@@ -140,6 +143,7 @@ export const TABLES = [
 	"connections",
 	"connection_tools",
 	"connection_bots",
+	"connection_offers",
 	"standing_approvals",
 	"standing_uses",
 	"code_changes",
@@ -214,6 +218,14 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{
 		table: "hosted_vaults_gone",
 		why: "vaults the server has still to drop on the host: a chore, not content",
+	},
+	{
+		table: "host_keys_gone",
+		why: "keys the server has still to remove on the host: a chore, not content",
+	},
+	{
+		table: "connections_gone",
+		why: "disconnected connections whose keys the server has still to find on the host: a chore, not content",
 	},
 	{
 		table: "host_folders_gone",
@@ -397,12 +409,17 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	connection_signins: "person = ?1",
 	// which of a person's bots handed work to which: theirs alone
 	bot_handoffs: "person = ?1",
+	// what a person's bot split among helpers, and what each said: theirs alone
+	bot_helper_sets: "person = ?1",
+	bot_helpers: "helper_set IN (SELECT id FROM bot_helper_sets WHERE person = ?1)",
 	// what a person's connected apps asked bots: theirs alone
 	bot_asks: "person = ?1",
 	// which of a person's connected apps are keys for their scripts: theirs alone
 	script_keys: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// which of a person's bots take a workspace connection's tools: theirs alone
 	connection_bots: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
+	// which apps a bot offered its person to use: theirs alone
+	connection_offers: "person = ?1",
 	// a note proposed from a teammate's conversation: its text is theirs and the bot's person's alone
 	bot_note_proposals: "from_person = ?1 OR bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// a shared note proposed and not sent on yet is its person's alone, as is what they say of themselves
@@ -414,6 +431,8 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_learning: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	bot_learned: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
 	bot_model_moves: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
+	// what a second model said of a bot's calls: its person's alone, as the conversation is
+	bot_reviews: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
 	// what a watch is waiting to start on, which may hold what was delivered to it: its person's alone
 	bot_watch_hits: "watch IN (SELECT id FROM bot_watches WHERE person = ?1)",
 	// what a page said when a watch last read it: its person's alone, as the watch is

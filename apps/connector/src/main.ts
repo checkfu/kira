@@ -1,18 +1,21 @@
 #!/usr/bin/env bun
+import { DATA_PATH } from "@kira/wire/DataLine"
 import { makeDeliveries } from "./Deliveries.ts"
 import { BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
 import * as Clock from "effect/Clock"
-import { CliError } from "effect/cli"
+import { CliError, Prompt } from "effect/cli"
 import * as Console from "effect/Console"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import type { HttpClient } from "effect/http/HttpClient"
 import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
 import * as Result from "effect/Result"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
-import type { WebSocketConstructor } from "effect/socket/Socket"
+import { WebSocketConstructor } from "effect/socket/Socket"
 import * as Stdio from "effect/Stdio"
+import * as Stream from "effect/Stream"
 import * as Terminal from "effect/Terminal"
 import { paths } from "./Paths.ts"
 import { isAgreed, isArchiveAgreed, keepAgreed } from "./Agreed.ts"
@@ -20,11 +23,14 @@ import type { ProjectText } from "./Agreed.ts"
 import { allowing } from "./Allowing.ts"
 import { makeArchiveScripts } from "./ArchiveScripts.ts"
 import { makeArranging } from "./Arranging.ts"
+import { listBots, sayTo, waitFor } from "./Bots.ts"
 import { makeBridge } from "./Bridge.ts"
 import { runCli } from "./Cli.ts"
 import type { Going } from "./Cli.ts"
 import { foldersPath, keepFolder } from "./Folders.ts"
+import { keepHere } from "./Here.ts"
 import { holding, REDIAL, refusedFirst, SignedOut } from "./Holding.ts"
+import { plainly } from "./KeyCalls.ts"
 import { makeLanding, runningHere } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { passing } from "./Mcp.ts"
@@ -32,8 +38,20 @@ import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
 import { tryServer } from "./ToolServers.ts"
 import { makePlaces } from "./Places.ts"
+import { keepScriptKey, scriptKey, scriptKeyOf, scriptKeyPath } from "./ScriptKey.ts"
+import {
+	followSession,
+	listSessions,
+	sayToSession,
+	showSession,
+	sinceThen,
+	startSession,
+	stopSession,
+} from "./Sessions.ts"
+import type { Standing } from "./Sessions.ts"
 import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
+import { randomUUID } from "node:crypto"
 
 const { resolve } = paths
 
@@ -46,6 +64,9 @@ const { resolve } = paths
  *   bun connector folder "<project name>" <folder>
  *   bun connector setup
  *   bun connector mcp <kira's door address>
+ *   bun connector key <kira's door address>
+ *   bun connector bot list | say <bot> "<words>" | wait <conversation> [--json]
+ *   bun connector session start "<prompt>" | say <session> "<words>" | list | show <session> [--json]
  *
  * Each takes `--help`; what may be typed is declared in Cli.ts.
  *
@@ -58,6 +79,9 @@ const { resolve } = paths
  * servers its agents would use, and asks whether it may. Nothing of it runs until it was allowed this way.
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
  * door and back (Mcp.ts), on a sign-in of its own.
+ * `key` keeps a key for scripts (ScriptKey.ts), and `bot` talks to kira's bots on it (Bots.ts),
+ * and `session` starts and follows coding sessions (Sessions.ts). What
+ * a script reads goes to standard output alone, and what is said beside it to standard error.
  * Where that folder is a git repository, each session works in a worktree and
  * on a branch of its own (see Places.ts); otherwise in the folder itself.
  *
@@ -100,6 +124,37 @@ const saying = Effect.mapError(
 	(error: { readonly message: string }) => new CliError.UserError({ cause: error.message }),
 )
 
+/** Says what a start or a message came to: the session's id alone where a script reads it. */
+const toldOf = (
+	did:
+		| { readonly _tag: "Waits"; readonly why: string }
+		| { readonly _tag: "Did"; readonly done: string; readonly code?: string },
+	json: boolean,
+) =>
+	Effect.gen(function* () {
+		if (did._tag === "Waits") {
+			if (json) {
+				yield* Console.log(JSON.stringify({ waits: did.why }))
+			}
+			return yield* notDone(plainly(did.why))
+		}
+		if (json) {
+			return yield* Console.log(JSON.stringify({ session: did.code ?? null, done: did.done }))
+		}
+		yield* Console.error(plainly(did.done))
+		return yield* did.code === undefined ? Effect.void : Console.log(plainly(did.code))
+	})
+
+/** Why a session that was followed goes no further by itself; null where it is simply done. */
+const STOPPED: Readonly<Record<Standing, string | null>> = {
+	going: null,
+	rests: null,
+	ended: null,
+	asks: "It waits for you to answer it in kira:",
+	held: "What was said to it waits for you to send it in kira:",
+	failed: "It ended before its agent said anything:",
+}
+
 /** The sign-in kept from before. */
 const signedIn = Effect.flatMap(
 	readKept(),
@@ -118,6 +173,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 		const cwd = resolve(dir ?? ".")
 		const files = yield* Effect.context<FileSystem.FileSystem>()
 		const reach = yield* Effect.context<HttpClient | ChildProcessSpawner>()
+		const connect = yield* WebSocketConstructor
 		const signedIn = yield* signedInAs(signed, now)
 		const kira = kiraOf(signedIn)
 		const places = makePlaces(yield* thisMachine)
@@ -140,6 +196,12 @@ const hold = (signed: Kept, { dir }: Going) =>
 				Effect.provideContext(isArchiveAgreed(project, script), files),
 			),
 			pictures: yield* makePictures(picturesPath(signedIn.door)),
+			data: {
+				dial: Effect.flatMap(signedIn.current, (current) =>
+					Effect.provideService(dial(current, DATA_PATH), WebSocketConstructor, connect),
+				).pipe(Effect.provideContext(reach)),
+				connect,
+			},
 			log: (line) => Console.log(line),
 		})
 		const start = () =>
@@ -151,6 +213,11 @@ const hold = (signed: Kept, { dir }: Going) =>
 					: undefined
 				if (refused !== undefined) {
 					return yield* Effect.fail(refused)
+				}
+				const machine = yield* kira.machine
+				if (machine !== undefined) {
+					// for the session commands alone: a line is held just as well without it
+					yield* Effect.ignore(Effect.provideContext(keepHere(signedIn.door, machine), files))
 				}
 				const { line, ended } = yield* dial(yield* signedIn.current)
 				yield* Console.log(`Connected to ${signedIn.door}. Sessions start in ${cwd}.`)
@@ -253,6 +320,133 @@ const cli = runCli<CliError.UserError, Needs>({
 				return yield* notDone(`Nobody signed in to kira for this agent. ${again}`)
 			}
 			return yield* passing(yield* signedInAs(kept, now, AGENT), again)
+		}).pipe(saying),
+	key: (address) =>
+		Effect.gen(function* () {
+			const stdio = yield* Stdio.Stdio
+			const typed = (yield* stdio.stdinIsTerminal)
+				? Redacted.value(
+						yield* Effect.mapError(
+							Prompt.run(Prompt.Password({ message: "The key" })),
+							() => new CliError.UserError({ cause: "Nothing was kept." }),
+						),
+					)
+				: yield* Stream.mkString(Stream.decodeText(stdio.stdin))
+			const held = yield* scriptKeyOf(address, typed)
+			// one that opens nothing is said now, not when a script first needs it
+			yield* listBots(held)
+			yield* keepScriptKey(held)
+			return yield* Console.log(`Kept in ${scriptKeyPath()}.`)
+		}).pipe(saying),
+	bots: (json) =>
+		Effect.gen(function* () {
+			const bots = yield* listBots(yield* scriptKey)
+			if (json) {
+				return yield* Console.log(JSON.stringify(bots))
+			}
+			return yield* Console.log(
+				bots.length === 0
+					? "You have no bot in kira to talk to."
+					: bots
+							.map(({ id, name, purpose }) =>
+								plainly([name, id, ...(purpose === "" ? [] : [purpose])].join("  ")),
+							)
+							.join("\n"),
+			)
+		}).pipe(saying),
+	say: ({ to, message, once, json }) =>
+		Effect.gen(function* () {
+			const sent = yield* sayTo(yield* scriptKey, to, message, once ?? randomUUID())
+			if (json) {
+				return yield* Console.log(JSON.stringify(sent))
+			}
+			yield* Console.error(`Sent. You can read it at ${plainly(sent.url)}`)
+			return yield* Console.log(plainly(sent.chat))
+		}).pipe(saying),
+	wait: (chat, after, json) =>
+		Effect.gen(function* () {
+			const { more: _, ...read } = yield* waitFor(yield* scriptKey, chat, after)
+			const answer = read.said.at(-1)
+			if (json) {
+				yield* Console.log(JSON.stringify(read))
+			} else if (answer !== undefined) {
+				yield* Console.log(plainly(answer.text))
+			}
+			return yield* read.state === "ready"
+				? Effect.void
+				: notDone(
+						plainly(
+							`${read.bot} is not done (${read.state}). ${read.why ?? "It goes no further."} ${read.url}`,
+						),
+					)
+		}).pipe(saying),
+	sessionStart: ({ dir, json, once, ...typed }) =>
+		Effect.gen(function* () {
+			const starting = { ...typed, dir: resolve(dir ?? "."), once: once ?? randomUUID() }
+			return yield* toldOf(yield* startSession(yield* scriptKey, starting), json)
+		}).pipe(saying),
+	sessionSay: ({ session, message, once, json }) =>
+		Effect.gen(function* () {
+			const key = once ?? randomUUID()
+			return yield* toldOf(yield* sayToSession(yield* scriptKey, session, message, key), json)
+		}).pipe(saying),
+	sessionStop: (session, json) =>
+		Effect.gen(function* () {
+			return yield* toldOf(yield* stopSession(yield* scriptKey, session, randomUUID()), json)
+		}).pipe(saying),
+	sessions: (json) =>
+		Effect.gen(function* () {
+			const { sessions, more, whole } = yield* listSessions(yield* scriptKey)
+			if (json) {
+				return yield* Console.log(JSON.stringify(whole))
+			}
+			yield* Console.log(
+				sessions.length === 0
+					? "You have no coding session in kira."
+					: sessions
+							.map(({ id, state, title, project }) =>
+								plainly(
+									[
+										id,
+										state ?? "starting",
+										title,
+										...(project === undefined ? [] : [project]),
+									].join("  "),
+								),
+							)
+							.join("\n"),
+			)
+			return yield* more ? Console.error("There are older ones in kira.") : Effect.void
+		}).pipe(saying),
+	sessionShow: (session, follow, json) =>
+		Effect.gen(function* () {
+			const held = yield* scriptKey
+			if (!follow) {
+				const shown = yield* showSession(held, session)
+				if (json) {
+					return yield* Console.log(JSON.stringify(shown.whole))
+				}
+				yield* Console.error(plainly(`${shown.title}: ${shown.state ?? "starting"}. ${shown.url}`))
+				return yield* (shown.said ?? null) === null
+					? Effect.void
+					: Console.log(plainly(shown.said ?? ""))
+			}
+			// each look that says something new: its line for a script, the new words for a person
+			let last = ""
+			const { shown, standing } = yield* followSession(held, session, (look) =>
+				Effect.suspend(() => {
+					const { said, state, turn, unread, whole } = look
+					const now = json ? JSON.stringify([state, turn, unread, said]) : (said ?? "")
+					if (now === last || now === "") {
+						return Effect.void
+					}
+					const words = json ? JSON.stringify(whole) : plainly(sinceThen(last, now))
+					last = now
+					return Console.log(words)
+				}),
+			)
+			const why = STOPPED[standing]
+			return yield* why === null ? Effect.void : notDone(plainly(`${why} ${shown.url}`))
 		}).pipe(saying),
 })
 

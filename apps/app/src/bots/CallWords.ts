@@ -123,6 +123,8 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	UndoSession: ["Undoing today's changes", "Undid today's changes"],
 	CodeStart: ["Starting a coding session", "Started a coding session"],
 	CodeSay: ["Messaging a coding session", "Messaged a coding session"],
+	CodeRun: ["Running a project's script", "Ran a project's script"],
+	CodeStop: ["Stopping a coding session", "Stopped a coding session"],
 	AutomationCreate: ["Making an automation", "Made an automation"],
 	AutomationSaveDraft: ["Saving an automation's draft", "Saved an automation's draft"],
 	AutomationTurnOff: ["Turning off an automation", "Turned off an automation"],
@@ -138,6 +140,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	InstructionsSet: ["Updating what it should do", "Updated what it should do"],
 	SelfSet: ["Changing its own settings", "Changed its own settings"],
 	Handoff: ["Handing work to another bot", "Handed work to another bot"],
+	HelpersStart: ["Splitting work among helpers", "Split work among helpers"],
 	BotAsk: ["Asking a bot", "Asked a bot"],
 	BotSay: ["Writing to a bot", "Wrote to a bot"],
 	Remember: ["Keeping a note", "Kept a note"],
@@ -147,6 +150,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	SkillPropose: ["Drafting a skill", "Drafted a skill"],
 	ProposeShared: ["Proposing a shared note", "Proposed a shared note"],
 	SecretAsk: ["Asking for a secret", "Asked for a secret"],
+	ConnectionOffer: ["Offering to use an app", "Offered to use an app"],
 }
 
 /** The door's own tools, by name: act and act_many are said by what they run. */
@@ -258,6 +262,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["BotVoiceSet", "Choosing a bot's voice"],
 	["BotChatRetry", "Retrying a chat"],
 	["BotSuggestionAnswer", "Answering a suggestion"],
+	["BotHelpersStop", "Stopping a bot's helpers"],
 	["BotCheckInSet", "Changing a check-in"],
 	["BotLearningSet", "Changing whether a bot keeps what it learns"],
 	["BotWatchAdd", "Adding a watch"],
@@ -308,6 +313,8 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["ChannelPurge", "Erasing a channel"],
 	["LabelCreate", "Making a label"],
 	["ConnectionStart", "Adding a connection"],
+	["ConnectionOfferTake", "Giving a bot an app"],
+	["ConnectionOfferDecline", "Answering a bot's offer to use an app"],
 	["ConnectionConfirm", "Confirming a connection's tools"],
 	["ConnectionToolName", "Confirming a tool by its name"],
 	["ConnectionLabel", "Naming a connection's account"],

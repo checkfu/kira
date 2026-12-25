@@ -108,6 +108,7 @@ const formStep = (id: string, payload: Payload): Option.Option<FormStep> => {
 				prompt: payload.prompt,
 				...(payload.bot === undefined ? {} : { bot: payload.bot }),
 				...(payload.runsIn === "local" ? { runsIn: payload.runsIn } : {}),
+				...(payload.model === undefined ? {} : { model: payload.model }),
 			})
 		case "tool": {
 			const picked = typeof payload.action === "object" && payload.action !== null

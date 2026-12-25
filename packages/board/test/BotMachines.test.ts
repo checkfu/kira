@@ -238,7 +238,7 @@ const stepOf = (board: Made, definition: Definition, outside = false) => {
 	}
 	const id = board.automations.chatOfStep(
 		{ ...run, forPerson: ADA, outside },
-		{ name: "say", visit: 1, bot: MAX, prompt: "Read my inbox", runsIn: "chat" },
+		{ name: "say", visit: 1, bot: MAX, prompt: "Read my inbox", runsIn: "chat", model: null },
 		"UTC",
 		NINE,
 	)

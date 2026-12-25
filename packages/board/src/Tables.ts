@@ -3873,6 +3873,105 @@ CREATE TABLE script_keys (
 	digest TEXT UNIQUE
 ) STRICT;
 `,
+	// a bot offering to use an app, as a card in its person's chat (ConnectionOffers.ts): the chat it
+	// was in, and the connection its person began for it
+	`
+CREATE TABLE connection_offers (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	chat TEXT,
+	app TEXT,
+	name TEXT NOT NULL,
+	address TEXT NOT NULL,
+	why TEXT NOT NULL,
+	asked_at INTEGER NOT NULL,
+	outside INTEGER NOT NULL DEFAULT 0,
+	connection TEXT,
+	ended_at INTEGER,
+	ended TEXT
+) STRICT;
+CREATE INDEX connection_offers_bot ON connection_offers (bot, person, asked_at);
+`,
+	// whether a secret a bot asked for is to be its own, for its commands, not its person's automations
+	`
+ALTER TABLE secret_asks ADD COLUMN own INTEGER NOT NULL DEFAULT 0;
+`,
+	// keys the agent service holds that kira let go of, until the service has removed them, and the
+	// connections whose own have still to be found there (HostKeys.ts). Those disconnected before this
+	// left theirs behind, so they are looked for too
+	`
+CREATE TABLE host_keys_gone (
+	vault TEXT NOT NULL,
+	credential TEXT NOT NULL,
+	PRIMARY KEY (vault, credential)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE connections_gone (connection TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+CREATE TRIGGER connections_gone_disconnected AFTER UPDATE OF state ON connections
+WHEN new.state = 'disconnected' BEGIN
+	INSERT OR IGNORE INTO connections_gone (connection) VALUES (new.id);
+END;
+INSERT INTO connections_gone (connection) SELECT id FROM connections WHERE state = 'disconnected';
+`,
+	`
+-- a session its person let start others; the session that started one, and how that one worked, as JSON
+-- (AgentBegins in MachineWords.ts); and the session that asked for a yes
+ALTER TABLE code_sessions ADD COLUMN may_start INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE code_sessions ADD COLUMN started_by TEXT;
+ALTER TABLE code_sessions ADD COLUMN begins TEXT;
+CREATE INDEX code_sessions_started_by ON code_sessions (started_by) WHERE started_by IS NOT NULL;
+ALTER TABLE approvals ADD COLUMN session TEXT;
+`,
+	// the session one goes on from, whether in that one's folder on its machine, and what its agent is
+	// told of it as it begins: the conversation in words
+	`
+ALTER TABLE code_sessions ADD COLUMN continues TEXT;
+ALTER TABLE code_sessions ADD COLUMN continues_here INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE code_sessions ADD COLUMN so_far TEXT;
+`,
+	// a chat app's link hears one person, by their own ID in the app, where it was to be one conversation
+	`
+ALTER TABLE bot_chat_channels RENAME COLUMN space TO sender;
+ALTER TABLE project_chat_channels RENAME COLUMN space TO sender;
+`,
+	// what a second model said of the calls it looked at before a bot's person was asked (BotReviews.ts):
+	// the app and the tool, never what the call held
+	`
+CREATE TABLE bot_reviews (
+	session TEXT NOT NULL,
+	call TEXT NOT NULL,
+	address TEXT NOT NULL,
+	tool TEXT NOT NULL,
+	state TEXT NOT NULL,
+	why TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (session, call)
+) STRICT, WITHOUT ROWID;
+`,
+	// work a bot split among helpers that run side by side (BotHelpers.ts). A set is told to the bot
+	// once, in the chat it was working in; `stop_at` is when its person asked for them all to stop. Each
+	// helper is a chat of its own, and a hand-off (bot_handoffs) by the same id; `state` is how it ended
+	`
+CREATE TABLE bot_helper_sets (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	chat TEXT NOT NULL,
+	asked_at INTEGER NOT NULL,
+	stop_at INTEGER,
+	told_at INTEGER
+) STRICT;
+CREATE INDEX bot_helper_sets_chat ON bot_helper_sets (chat, asked_at);
+CREATE INDEX bot_helper_sets_open ON bot_helper_sets (asked_at) WHERE told_at IS NULL;
+CREATE TABLE bot_helpers (
+	session TEXT PRIMARY KEY,
+	helper_set TEXT NOT NULL,
+	place INTEGER NOT NULL,
+	state TEXT NOT NULL DEFAULT 'running',
+	said TEXT
+) STRICT;
+CREATE INDEX bot_helpers_set ON bot_helpers (helper_set, place);
+`,
 	// what runs a bot's conversations with its person: the coding tool on a machine of theirs it names
 	// (BotEngine.ts), or none, the agent service; whether a machine's connector said it can run one; and
 	// when the machine last said how the agent of such a conversation stands

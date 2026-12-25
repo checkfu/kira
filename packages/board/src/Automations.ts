@@ -1,4 +1,5 @@
 import { keepWith, noteOf } from "./SentWith.ts"
+import { shortModel } from "./CarryOn.ts"
 import { SEND_GIVE_UP, runIdOf, runMessage } from "./ConversationRuns.ts"
 import { shortOf, timeOf } from "./BotTasks.ts"
 import { any, rows } from "./Sql.ts"
@@ -189,6 +190,8 @@ export const makeAutomations = (
 				readonly prompt: string
 				readonly bot: string
 				readonly runsIn: "chat" | "local"
+				/** what a chat of its own runs on; null for its bot's model */
+				readonly model: string | null
 			},
 			/** the time zone the message's moment is named in */
 			zone: string,
@@ -203,7 +206,8 @@ export const makeAutomations = (
 			}
 			const title = existing(run.automation).title
 			const id = runIdOf("automation", `${run.id}:${step.name}:${step.visit}`, at)
-			const own = ownWords(run, step)
+			// one that names a model names one of the agent service's: it runs there, on that
+			const own = step.model === null && ownWords(run, step)
 			const main = mainOf(step.bot, run.forPerson)
 			// words that are not their own never go into a conversation on their machine; nor is there one
 			// to go to before they began it: each has a chat of its own then
@@ -235,18 +239,24 @@ export const makeAutomations = (
 				const chat = `chat_${shortOf(`kira-chat-${run.id}-${step.name}-${step.visit}`)}a`
 				if (!any(sql, "SELECT 1 FROM code_sessions WHERE id = ?", chat)) {
 					sql.run(
-						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, woken_at, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, model, woken_at, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
 						chat,
 						step.bot,
 						run.forPerson,
 						title,
 						step.prompt,
+						step.model,
 						at,
 						at,
 						at,
 					)
-					keepWith(sql, chat, { kira: noteOf("automation", `Automation: ${title}`) })
+					keepWith(sql, chat, {
+						kira: noteOf(
+							"automation",
+							`Automation: ${title}${step.model === null ? "" : `, on ${shortModel(step.model)}`}`,
+						),
+					})
 					if (there) {
 						machines.begin(chat, step.bot, run.forPerson)
 					}

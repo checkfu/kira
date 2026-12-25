@@ -20,6 +20,15 @@ const typed = (...words: ReadonlyArray<string>) =>
 				folder: (project, folder) => did("folder", project, folder),
 				setup: did("setup"),
 				mcp: (address, name) => did("mcp", address, name),
+				key: (address) => did("key", address),
+				bots: (json) => did("bots", json),
+				say: (said) => did("say", said),
+				wait: (chat, after, json) => did("wait", chat, after, json),
+				sessionStart: (start) => did("start", start),
+				sessionSay: (said) => did("tell", said),
+				sessionStop: (session, json) => did("stop", session, json),
+				sessions: (json) => did("sessions", json),
+				sessionShow: (session, follow, json) => did("show", session, follow, json),
 			})(words),
 		)
 		return { asked, taken: Exit.isSuccess(exit) }
@@ -46,6 +55,67 @@ describe("what is typed after bun connector", () => {
 				taken: true,
 			})
 			assert.deepStrictEqual(yield* typed("setup"), { asked: [["setup"]], taken: true })
+		}),
+	)
+
+	it.effect("takes the bot commands, and never a key among its words", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* typed("key", DOOR), { asked: [["key", DOOR]], taken: true })
+			assert.deepStrictEqual(yield* typed("key", DOOR, "ksk_typed"), { asked: [], taken: false })
+			assert.deepStrictEqual(yield* typed("bot", "list", "--json"), {
+				asked: [["bots", true]],
+				taken: true,
+			})
+			assert.deepStrictEqual(yield* typed("bot", "say", "Max", "Is main green?"), {
+				asked: [["say", { to: "Max", message: "Is main green?", json: false, once: null }]],
+				taken: true,
+			})
+			assert.deepStrictEqual(yield* typed("bot", "wait", "chat_1", "--after", "4"), {
+				asked: [["wait", "chat_1", "4", false]],
+				taken: true,
+			})
+		}),
+	)
+
+	it.effect("takes the session commands, and refuses places that do not go together", () =>
+		Effect.gen(function* () {
+			const nothing = { title: null, project: null, dir: null, issue: null, once: null }
+			const start = { ...nothing, prompt: "Tidy up", from: null, json: false }
+			for (const [words, wanted] of [
+				[[], { ...start, place: { _tag: "Unsaid" } }],
+				[
+					["--tool", "claude"],
+					{ ...start, place: { _tag: "Machine", name: null, tool: "claude" } },
+				],
+				[
+					["--host", "--model", "big", "--pull", "7"],
+					{ ...start, place: { _tag: "Host", model: "big" }, from: { kind: "pull", number: 7 } },
+				],
+			] as const) {
+				assert.deepStrictEqual(yield* typed("session", "start", "Tidy up", ...words), {
+					asked: [["start", wanted]],
+					taken: true,
+				})
+			}
+			for (const words of [
+				["--host", "--tool", "claude"],
+				["--model", "big"],
+				["--branch", "next", "--pull", "7"],
+			]) {
+				assert.deepStrictEqual(
+					yield* typed("session", "start", "Tidy up", ...words),
+					{ asked: [], taken: false },
+					words.join(" "),
+				)
+			}
+			assert.deepStrictEqual(yield* typed("session", "show", "code_1"), {
+				asked: [["show", "code_1", false, false]],
+				taken: true,
+			})
+			assert.deepStrictEqual(yield* typed("session", "show", "code_1", "--follow"), {
+				asked: [["show", "code_1", true, false]],
+				taken: true,
+			})
 		}),
 	)
 

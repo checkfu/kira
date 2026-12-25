@@ -18,6 +18,7 @@ import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
+import { workingIn } from "./WorkingIn.ts"
 
 /**
  * What a bot that lives in kira does on its own, on a schedule: "every weekday at 9, tell me
@@ -169,6 +170,10 @@ export const waitingWords = (what: string | null, count: number, name: string) =
 /** What its person reads once nobody answered: what was not done, so they can ask again. */
 const unansweredWords = (what: string | null, count: number) =>
 	`Stopped: nobody answered in ${ASK_WAIT / 60_000} minutes, so it did not ${what === null ? "do what it asked to" : `use ${what.slice(0, 40)}`}${count > 1 ? ` (nor ${count - 1} other ${count === 2 ? "call" : "calls"})` : ""}. Open the chat and ask it again to go on.`
+
+/** What its person reads of a form nobody was there to fill in: who asked, and that nothing was sent. */
+const declinedWords = (from: string) =>
+	`${from === "" ? "A connected server" : from.slice(0, 80)} asked for a few details while nobody was here to give them. It was declined, and nothing was sent.`
 
 /** Whether a run was stopped short: it asked for what nobody could give, kept hitting the cap, or went unanswered. */
 const stopped = (heard: Heard): boolean => heard._tag !== "Said" && heard._tag !== "Silent"
@@ -1150,6 +1155,24 @@ export const makeBotTasks = (
 				beat()
 			}),
 
+		/**
+		 * A connected server asked for details in a chat kira woke its bot in, where nobody is to give
+		 * them: it was declined at once and the bot goes on, which its person is told once.
+		 */
+		formDeclined: (chat: string, ask: string, from: string, at: number): void => {
+			const [found] = rows(
+				sql,
+				Schema.Struct({ bot: BotId, person: Email }),
+				"SELECT bot, owner AS person FROM code_sessions WHERE id = ? AND bot IS NOT NULL",
+				chat,
+			)
+			if (found === undefined) {
+				return
+			}
+			notices.fromBot({ ...found, chat, said: declinedWords(from), key: `bot_form:${ask}` }, at)
+			beat()
+		},
+
 		/** The host says a chat is at work: whatever yes it waited on was given or refused. */
 		waitsNoMore: (chat: string): void => {
 			if (notices.botWaits(chat)) {
@@ -1349,22 +1372,13 @@ export const makeBotTasks = (
 		 * its latest chat with them when the session stops, and answers there.
 		 */
 		followCode: (code: string, bot: string, person: string, at: number): void => {
-			const [chat] = rows(
-				sql,
-				Schema.Struct({ id: Schema.String }),
-				`SELECT id FROM code_sessions WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL
-					-- what another agent says never goes to its person's machine
-					AND machine IS NULL
-				ORDER BY updated_at DESC, created_at DESC LIMIT 1`,
-				bot,
-				emailOf(person),
-			)
+			const chat = workingIn(sql, bot, person)
 			if (chat !== undefined) {
 				sql.run(
 					"INSERT OR IGNORE INTO bot_code (code, bot, chat, created_at) VALUES (?, ?, ?, ?)",
 					code,
 					bot,
-					chat.id,
+					chat,
 					at,
 				)
 			}

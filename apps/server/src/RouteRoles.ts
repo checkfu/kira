@@ -70,9 +70,20 @@ export const ROUTE_ROLES = {
 	"DELETE /api/github/me": "viewer",
 	"GET /api/github/signed-in": "member",
 
+	// a pull request's own page: what is written goes by the caller's own sign-in to GitHub
+	"GET /api/pulls/:owner/:name/:number": "viewer",
+	"GET /api/pulls/:owner/:name/:number/now": "viewer",
+	"GET /api/pulls/:owner/:name/:number/file": "viewer",
+	"POST /api/pulls/:owner/:name/:number/review": "member",
+	"POST /api/pulls/:owner/:name/:number/reply": "member",
+	"POST /api/pulls/:owner/:name/:number/merge": "member",
+
 	"GET /api/models/keys": "viewer",
 	"PUT /api/models/keys/:provider": "admin",
 	"DELETE /api/models/keys/:provider/:id": "admin",
+	"GET /api/pictures/key": "viewer",
+	"PUT /api/pictures/key": "admin",
+	"DELETE /api/pictures/key": "admin",
 
 	// the workspace's own connection is an admin's: said where the connection is read
 	"GET /api/connections/:id/key": "viewer",
@@ -158,6 +169,7 @@ export const ROUTE_ROLES = {
 	"PUT /api/code/projects/:project/cloud": "member",
 	"GET /api/code/machines/:machine/setup": "viewer",
 	"GET /api/code/machines/:machine/branches": "viewer",
+	"GET /api/code/machines/:machine/conversations": "viewer",
 	"GET /api/code/machines/:machine/names": "viewer",
 	"POST /api/code/machines/:machine/setup": "member",
 	"POST /api/code/machines/:machine/uploads/:session": "member",

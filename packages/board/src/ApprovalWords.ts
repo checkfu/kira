@@ -24,6 +24,22 @@ export const HELD_WORDS: Readonly<
 		does: "say more to a coding session",
 		many: (n) => `say more to ${n} coding sessions`,
 	},
+	CodeRun: {
+		does: "run a project's script in a coding session",
+		many: (n) => `start or stop ${n} runs of a project's script`,
+	},
+	Handoff: {
+		does: "hand work to another of your bots",
+		many: (n) => `hand work to your bots ${n} times`,
+	},
+	HelpersStart: {
+		does: "split work among helpers that run at once",
+		many: (n) => `split work among helpers ${n} times`,
+	},
+	Propose: {
+		does: "propose a note for its own memory",
+		many: (n) => `propose ${n} notes for its own memory`,
+	},
 	InstructionsSet: {
 		does: "change what it should do",
 		many: () => "change what it should do",
@@ -191,9 +207,24 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 		case "CodeStart":
 		case "CodeSay":
 			return sentence(`${does}${askedQuote(said)}`)
+		case "CodeRun":
+			return sentence(
+				onlyField("Run", head) === "stop" ? "stop a project's script in a coding session" : does,
+			)
+		case "Handoff": {
+			const to = onlyField("To", head)
+			return sentence(`${to === undefined ? does : `hand work to ${to}`}${askedQuote(said)}`)
+		}
+		case "HelpersStart": {
+			const many = onlyField("Helpers", head)
+			return sentence(
+				many === undefined ? does : `split work among ${many} helpers that run at once`,
+			)
+		}
 		case "InstructionsSet":
 		case "SelfSet":
 		case "WatchAdd":
+		case "Propose":
 			return sentence(does)
 		case "act_many":
 			return sentence(batchWords(shown))

@@ -25,6 +25,8 @@ export const WorkspaceRow = /* @__PURE__ */ Schema.Struct({
 	unread: Schema.optional(Schema.Boolean),
 	/** the person keeps it at the top of their list: a row says it only where it can be pinned: its own (the "pin" action offers to pin or let it go) */
 	pinned: Schema.optional(Schema.Boolean),
+	/** another row started it, and it is drawn a step in, right after that one */
+	under: Schema.optional(Schema.Boolean),
 	/** whose workspace it is, when it isn't yours: "Mei Tan" */
 	owner: Schema.optional(Schema.String),
 	additions: Schema.optional(Schema.Finite),

@@ -138,8 +138,13 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "ProjectCreate":
 		case "ProjectArchive":
 		case "InstructionsSet":
+		case "Handoff":
 		case "act_many":
 			return told()
+		case "HelpersStart":
+			return told(facts(["Price", fields.get("Price")]))
+		case "Propose":
+			return told(facts(["Path", fields.get("Path")], ["Read by", fields.get("Read by")]))
 		case "WatchAdd":
 			return told(facts(["Page", fields.get("Page")], ["Read", fields.get("Read")]))
 		case "SelfSet":
@@ -193,6 +198,14 @@ export const saidOf = (approval: HeldCommand): Said => {
 		}
 		case "CodeSay":
 			return told(facts(["Session", fields.get("Session")], ["Machine", fields.get("Machine")]))
+		case "CodeRun":
+			return told(
+				facts(
+					["Session", fields.get("Session")],
+					["Machine", fields.get("Machine")],
+					["Project", fields.get("Project")],
+				),
+			)
 		case "automation_step":
 			return told(
 				facts(["Automation", head[0]], ["Step", inWords(fields.get("step"))]),

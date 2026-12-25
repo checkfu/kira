@@ -294,6 +294,8 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	UndoSession: "Puts back what an agent did on a day: its own, by its own key (Sessions.ts)",
 	CodeStart: NEEDS_A_HOST,
 	CodeSay: "A session is its person's: ownedBy (CodeSessions.ts), CodeSessions.test.ts",
+	CodeRun: "Same, and on its person's machine alone: CodeRunDoor.test.ts",
+	CodeStop: "Only one the agent started itself: CodesDoor.test.ts",
 	AutomationCreate: "An automation runs as a person: Automations.ts, Automations.test.ts",
 	AutomationSaveDraft: "Same: Automations.test.ts",
 	AutomationTurnOff: "Same: Automations.test.ts",
@@ -309,7 +311,9 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	InstructionsSet: OF_THE_AGENT,
 	SelfSet: OF_THE_AGENT,
 	SecretAsk: OF_THE_AGENT,
+	ConnectionOffer: OF_THE_AGENT,
 	Handoff: OF_THE_AGENT,
+	HelpersStart: OF_THE_AGENT,
 	BotAsk: NEEDS_A_HOST_APP,
 	BotSay: NEEDS_A_HOST_APP,
 	Remember: OF_THE_AGENT,
@@ -763,6 +767,10 @@ const RESTRICTED = {
 		count: 1,
 		why: "an emoji on a bot's answer is its person's own word to the bot",
 	},
+	"packages/board/src/BotHelpers.ts": {
+		count: 1,
+		why: "a bot's helpers are stopped by its person, in their own chat; BotHelpers.test.ts",
+	},
 	"packages/board/src/BotSuggestions.ts": {
 		count: 3,
 		why: "a bot suggests only to its own person",
@@ -794,8 +802,8 @@ const RESTRICTED = {
 		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend and putting files back are theirs; CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSessions.ts": {
-		count: 27,
-		why: "only a person can search their own original prompts. The session owner controls machine reads, pins, reviews, forks, compacting, spending, tool access and permanent deletion. See CodeSessions.test.ts",
+		count: 29,
+		why: "only a person can search their own original prompts. The session owner controls machine reads, pins, reviews, forks, going on from one elsewhere, compacting, spending, tool access and permanent deletion. See CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSetup.ts": {
 		count: 2,
@@ -808,6 +816,10 @@ const RESTRICTED = {
 	"packages/board/src/ProjectTools.ts": {
 		count: 3,
 		why: "a yes to a connection's use by a project's cloud sessions lends someone's sign-in: whoever signed in to it says it, or an admin; one on a person's own account is theirs alone (yoursAlone); ProjectTools.test.ts",
+	},
+	"packages/board/src/ConnectionOffers.ts": {
+		count: 2,
+		why: "a bot's offer to use an app is answered by its person; ConnectionOffers.test.ts",
 	},
 	"packages/board/src/Connections.ts": {
 		count: 15,

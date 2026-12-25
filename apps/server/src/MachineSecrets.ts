@@ -31,7 +31,7 @@ type SecretsOf =
 	| { readonly kira_key: "bot_secret"; readonly kira_bot: string }
 
 /** A secret as it is kept, but for its value. */
-interface Secret {
+export interface Secret {
 	readonly name: string
 	readonly hosts: ReadonlyArray<string>
 	readonly header: string

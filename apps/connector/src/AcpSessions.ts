@@ -1,6 +1,6 @@
 import type { Attempt } from "./Deliveries.ts"
 import type { AttachedItem, ModeOutcome } from "@kira/wire/Machine"
-import type { AgentOptions, PlanLimit, SessionState } from "@kira/wire/MachineApi"
+import type { AgentOptions, MachineSession, PlanLimit, SessionState } from "@kira/wire/MachineApi"
 import { CodeEvent, MACHINE_EVENTS_MOST, MACHINE_BODY_MOST } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
@@ -20,10 +20,10 @@ import { dirname, join } from "node:path"
 import type { AgentServer } from "./ToolServers.ts"
 import type { AcpError, AcpFactory, KiraTools, PermissionAsk, Update } from "./Acp.ts"
 import { AcpRefused, PLAN_USED_UP, wantsSignIn } from "./Acp.ts"
-import { make as makeFeed } from "./AcpFeed.ts"
+import { fromBefore, make as makeFeed } from "./AcpFeed.ts"
 import { withoutSecrets } from "./Secrets.ts"
 import { keptPath } from "./SignIn.ts"
-import { botNote, forkedNote } from "./TurnNotes.ts"
+import { botNote } from "./TurnNotes.ts"
 
 // An agent session that is not in a terminal: the agent speaks the protocol
 // over its stdio, and this carries its words to kira as feed events, and the
@@ -145,17 +145,21 @@ interface AcpRunnerOptions {
 	/** why the session may not start here at all: said in its chat, and it ends; null when it may */
 	readonly refusal?: string | null
 	readonly cwd: string
+	/** the conversation its person had with the agent before, by the agent's own name for it, that it opens */
+	readonly conversation?: string | undefined
 	/** the words the session was started with: the first turn of a new session */
 	readonly prompt: string | null
 	/** what kira read of what the first words name, for the agent (Attached.ts) */
 	readonly attached?: ReadonlyArray<AttachedItem> | undefined
-	/** what was said in the session this one was made from, for the agent; left out for any other */
-	readonly soFar?: string | undefined
+	/** said to the agent ahead of the first words, and never shown: what it is told of an earlier session */
+	readonly before?: string | undefined
 	/** what a bot is told of itself, ahead of the first words of each session of its agent; left out for a coding session */
 	readonly about?: string | undefined
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
 	readonly lastSeq?: number | undefined
+	/** how it is to work from its first word, or not run: another session, which works so, started it */
+	readonly begins?: MachineSession["begins"] | undefined
 	/** kira's tools, asked for once the agent says it takes them; left out for a session not given them */
 	readonly tools?: Effect.Effect<KiraTools | null> | undefined
 	/** the project's tool servers this agent is given, and why each other one is not; `http`: it takes those over HTTP */
@@ -337,8 +341,7 @@ export const runAcpSession = (
 		const now = () => new Date(clock.currentTimeMillisUnsafe()).toISOString()
 		// the feed continues where the last run of this session stopped: a restart never
 		// restarts the count, or the server would drop everything said after it
-		const seed = options.lastSeq ?? options.kept?.lastSeq ?? 0
-		const feed = makeFeed({ seq: seed + 1, id: options.session }, now)
+		const stood = options.lastSeq ?? options.kept?.lastSeq ?? 0
 
 		const scope = yield* Effect.scope
 		const phase = yield* Ref.make<Phase>({ _tag: "Idle" })
@@ -358,13 +361,17 @@ export const runAcpSession = (
 			)
 
 		const startupFailure = (words: string) =>
-			uploadFeed(options.session, feed.died(words), options.said, (lastSeq) =>
-				options.keptWrite({
-					sessionId: options.kept?.sessionId ?? null,
-					loadSession: options.kept?.loadSession ?? false,
-					lastSeq,
-					...(options.kept?.mode === undefined ? {} : { mode: options.kept.mode }),
-				}),
+			uploadFeed(
+				options.session,
+				makeFeed({ seq: stood + 1, id: options.session }, now).died(words),
+				options.said,
+				(lastSeq) =>
+					options.keptWrite({
+						sessionId: options.kept?.sessionId ?? null,
+						loadSession: options.kept?.loadSession ?? false,
+						lastSeq,
+						...(options.kept?.mode === undefined ? {} : { mode: options.kept.mode }),
+					}),
 			).pipe(Effect.catch((error) => log(error.message)))
 		// a session that may not start, or no command for the agent it names: it ends with why
 		if ((options.refusal ?? null) !== null || options.command === null || options.command === "") {
@@ -444,8 +451,32 @@ export const runAcpSession = (
 				: yield* connection
 						.loadSession(keptId, options.cwd, tools, servers.given)
 						.pipe(Effect.catch(failed))
+		// a conversation from before is opened once, with all that was said in it: nothing is kept of the
+		// session until kira has that, so one cut off on the way opens it again
+		const conversation = keptId === null ? options.conversation : undefined
+		const earlier =
+			conversation === undefined || !about.loadSession
+				? null
+				: yield* connection
+						.openConversation(conversation, options.cwd, tools, servers.given)
+						.pipe(Effect.catch(failed))
+		if (conversation !== undefined && earlier === null) {
+			return yield* failed(
+				new AcpRefused({
+					message: `${agent} could not open that conversation again. It is still there in ${agent} itself.`,
+					tail: "",
+				}),
+			)
+		}
+		const history = earlier === null ? [] : fromBefore(options.session, earlier.said, now)
+		yield* uploadFeed(options.session, history, options.said, () => Effect.void).pipe(
+			Effect.catch(({ message }) => failed(new AcpRefused({ message, tail: "" }))),
+		)
+		const seed = Math.max(stood, history.at(-1)?.seq ?? 0)
+		const feed = makeFeed({ seq: seed + 1, id: options.session }, now)
 		const opened =
 			loaded ??
+			earlier?.opened ??
 			(yield* connection.newSession(options.cwd, tools, servers.given).pipe(Effect.catch(failed)))
 		const { sessionId } = opened
 		const offered = yield* Ref.make(opened.options)
@@ -477,13 +508,14 @@ export const runAcpSession = (
 		// started again, it stands as it begins anew: it is put back to how it last worked, or an agent
 		// that was only planning would go on to change files. An agent need not say its ways when it
 		// loads a session, so it is asked all the same, and one that refuses does not run
-		const before = asksFirst ?? kept?.mode
+		const begins = kept === null ? options.begins : undefined
+		const before = asksFirst ?? kept?.mode ?? begins?.mode
 		if (before !== undefined && opened.options.modes?.current !== before) {
 			yield* connection.setMode(sessionId, before).pipe(Effect.catch(failed))
 			yield* modeIs(before)
 		}
 		/** what its person set of the agent's options: what it stands at now, where the agent moved it since */
-		const set = new Map(Object.entries(kept?.set ?? {}))
+		const set = new Map(Object.entries(kept?.set ?? begins?.set ?? {}))
 		const optionsAre = (settings: AgentOptions["options"]) => {
 			for (const { id, current } of settings) {
 				if (set.has(id)) {
@@ -504,7 +536,10 @@ export const runAcpSession = (
 				yield* connection.setOption(sessionId, option, value).pipe(
 					Effect.flatMap((after) => Ref.update(offered, (from) => ({ ...from, options: after }))),
 					Effect.catchTag("AcpRefused", (error) =>
-						log(`The agent was not set as it was before. ${error.message}`),
+						// one another session started never works otherwise than that one does
+						begins === undefined
+							? log(`The agent was not set as it was before. ${error.message}`)
+							: Effect.fail(error),
 					),
 					Effect.catch(failed),
 				)
@@ -958,7 +993,7 @@ export const runAcpSession = (
 			yield* Queue.offer(waiting, {
 				text: first,
 				attached: options.attached ?? [],
-				...(options.soFar === undefined ? {} : { before: forkedNote(options.soFar) }),
+				...(options.before === undefined ? {} : { before: options.before }),
 			})
 		}
 

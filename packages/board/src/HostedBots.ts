@@ -3,6 +3,7 @@ import { Option, Schema } from "effect"
 import { backupsText } from "./BotBackups.ts"
 import { engineOf, engineText } from "./BotEngine.ts"
 import type { Backups } from "./BotBackups.ts"
+import { reachedBy } from "./BotReach.ts"
 import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
@@ -112,10 +113,17 @@ export const makeHostedBots = (
 		const found = row(id)
 		return found?.stay === "live" ? found : undefined
 	}
+	/** Whether a bot is a person's own, or one shared with them: see `reachedBy`. */
+	const reaches = (id: string, person: string): boolean =>
+		any(
+			sql,
+			`SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot WHERE h.bot = ?1 AND ${reachedBy("?2")}`,
+			id,
+			person,
+		)
 	/** Refuses a bot the person cannot reach: it is theirs, or one shared with them. */
 	const reached = (id: string, person: string): void => {
-		const bot = live(id)
-		if (bot === undefined || (bot.owner !== person && bot.shared !== 1)) {
+		if (live(id) === undefined || !reaches(id, person)) {
 			throw refusal("NotFound")
 		}
 	}
@@ -143,8 +151,8 @@ export const makeHostedBots = (
 		if (
 			found !== undefined &&
 			found.stay === "live" &&
-			found.shared === 1 &&
 			found.owner !== emailOf(actor.by) &&
+			reaches(id, emailOf(actor.by)) &&
 			people.has(actor.by) &&
 			PERSON_ONLY.every((field) => edit[field] === undefined)
 		) {
@@ -180,7 +188,8 @@ export const makeHostedBots = (
 		if (found === undefined) {
 			throw refusal("NotFound")
 		}
-		if (found.owner !== emailOf(actor.by) && (found.shared !== 1 || !people.has(actor.by))) {
+		const person = emailOf(actor.by)
+		if (found.owner !== person && !(people.has(actor.by) && reaches(id, person))) {
 			throw refusal("NotYours")
 		}
 		return found
@@ -251,7 +260,7 @@ export const makeHostedBots = (
 			bot === undefined ||
 			found.person !== emailOf(actor.by) ||
 			// a teammate has a chat with a live bot only while its person shares it
-			(bot.stay === "live" && bot.owner !== found.person && bot.shared !== 1)
+			(bot.stay === "live" && !reaches(bot.id, found.person))
 		) {
 			return undefined
 		}
@@ -347,6 +356,8 @@ export const makeHostedBots = (
 
 	return {
 		get,
+
+		reaches,
 
 		/** A bot's name, whatever became of it: what it did is told under it. */
 		nameOf: (id: string): string | undefined => row(id)?.name,
@@ -634,7 +645,7 @@ export const makeHostedBots = (
 			rows(
 				sql,
 				BotRow,
-				`${BOT_SELECT} WHERE h.shared = 1 AND b.owner <> ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
+				`${BOT_SELECT} WHERE b.owner <> ?1 AND ${reachedBy("?1")} AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
 				emailOf(person),
 			)
 				.map(shownBot)
@@ -865,7 +876,7 @@ export const makeHostedBots = (
 				SELECT k.bot, k.person FROM hosted_bot_keys k
 				JOIN hosted_bots h ON h.bot = k.bot JOIN bots b ON b.id = k.bot
 				JOIN people p ON p.email = k.person JOIN people o ON o.email = b.owner
-				WHERE k.key_digest = ?1 AND h.shared = 1 AND b.connected = 1
+				WHERE k.key_digest = ?1 AND ${reachedBy("k.person")} AND b.connected = 1
 					AND p.state = 'active' AND o.state = 'active'
 				LIMIT 1`,
 				keyDigest,
@@ -884,7 +895,7 @@ export const makeHostedBots = (
 				`SELECT k.bot, k.person, 'key-' || k.rowid || '-' || k.created_at AS life, h.name, h.door
 				FROM hosted_bot_keys k JOIN hosted_bots h ON h.bot = k.bot
 				JOIN bots b ON b.id = k.bot
-				WHERE k.key_digest IS NULL AND k.failure IS NULL AND h.shared = 1 AND b.connected = 1
+				WHERE k.key_digest IS NULL AND k.failure IS NULL AND ${reachedBy("k.person")} AND b.connected = 1
 					AND h.agent IS NOT NULL
 				ORDER BY k.created_at, k.bot, k.person LIMIT ?`,
 				take,
@@ -1217,7 +1228,7 @@ export const makeHostedBots = (
 				`${CHAT_SELECT} WHERE bot = ?1 AND owner = ?2 AND archived = 0 AND ${notALane("id")}
 				-- and with one that is retired or gone, their own are still theirs to read
 				AND EXISTS (SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
-					WHERE h.bot = ?1 AND (b.owner = ?2 OR h.shared = 1 OR b.connected = 0))
+					WHERE h.bot = ?1 AND (b.connected = 0 OR ${reachedBy("?2")}))
 				ORDER BY updated_at DESC, id LIMIT 200`,
 				bot,
 				emailOf(person),
@@ -1232,7 +1243,7 @@ export const makeHostedBots = (
 				sql,
 				ChatRow,
 				`${CHAT_SELECT} WHERE bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot
-					WHERE b.connected = 1 AND (b.owner = ?1 OR h.shared = 1))
+					WHERE b.connected = 1 AND ${reachedBy("?1")})
 				AND owner = ?1 AND archived = 0 AND aside_of IS NULL AND ${notALane("id")} ORDER BY updated_at DESC, id LIMIT ?2`,
 				emailOf(person),
 				CHATS_LISTED,
@@ -1295,6 +1306,7 @@ export const makeHostedBots = (
 					agent: Schema.String,
 					vault: Schema.String,
 					model: Schema.NullOr(Schema.String),
+					ownModel: Schema.NullOr(Schema.String),
 					mode: BotMode,
 					toolsOff: Schema.String,
 					teammate: Flag,
@@ -1304,14 +1316,14 @@ export const makeHostedBots = (
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
 					NULL AS madeWith, NULL AS applied, NULL AS askedBy, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, c.starting, h.agent,
-					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, h.mode, h.tools_off AS toolsOff,
+					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, c.model AS ownModel, h.mode, h.tools_off AS toolsOff,
 					c.owner <> b.owner AS teammate, h.door AS door, c.aside_of AS asideOf,
 					(SELECT p.checkfu FROM code_sessions p WHERE p.id = c.aside_of) AS "from"
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
 				LEFT JOIN hosted_bot_keys k ON k.bot = c.bot AND k.person = c.owner
 				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND c.machine IS NULL AND ${LIVE}
 					-- a teammate's chat starts on their own key, never its person's: once it is made
-					AND (c.owner = b.owner OR (h.shared = 1 AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
+					AND (c.owner = b.owner OR (${reachedBy("c.owner")} AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
 				ORDER BY c.created_at, c.id LIMIT ?`,
 				take,
 			).map(
@@ -1322,6 +1334,7 @@ export const makeHostedBots = (
 					agent,
 					vault,
 					model,
+					ownModel,
 					mode,
 					toolsOff,
 					teammate,
@@ -1346,6 +1359,7 @@ export const makeHostedBots = (
 					agent,
 					vault,
 					model,
+					ownModel,
 					mode,
 					toolsOff: toolsOffOf(toolsOff),
 				}),

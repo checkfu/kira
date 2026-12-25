@@ -113,6 +113,8 @@ describe("a run script", () => {
 				assert.strictEqual(first.log.lines[0], "601")
 				assert.isTrue(first.log.more)
 			}
+			const end = yield* scripts.log("s1", { run: "run_s1", after: 0, last: 2 })
+			assert.deepStrictEqual(end._tag === "Log" ? end.log.lines : [], ["2599", "2600"])
 			yield* scripts.stop("s1")
 		}).pipe(tested),
 	)
@@ -179,6 +181,7 @@ describe("a session's run, over the bridge", () => {
 		arrange: () => Effect.die("not asked of a bridge"),
 		folderOf: () => Effect.undefined,
 		branches: () => Effect.die("not asked of a bridge"),
+		conversations: () => Effect.die("not asked of a bridge"),
 		names: () => Effect.die("not asked of a bridge"),
 		checkFolder: () => Effect.die("not asked of a bridge"),
 		agentsOf: Effect.succeed([

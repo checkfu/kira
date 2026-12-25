@@ -80,6 +80,40 @@ const styles = stylex.create({
 	},
 })
 
+/** Who wrote it, what they said of the pull request, where, and when. `placed`: with the line it is on. */
+export const PullCommentHead = <M>(
+	h: Html.H<M>,
+	comment: PullComment,
+	{ placed, now }: { readonly placed: boolean; readonly now: number | null },
+) =>
+	h.div.attrs(sx(styles.head)).children(
+		h[comment.url === null ? "span" : "a"]
+			.attrs({
+				...(comment.url === null
+					? {}
+					: { href: comment.url, target: "_blank", rel: "noopener noreferrer" }),
+				...sx(styles.who),
+			})
+			.children(comment.author),
+		comment.verdict !== null && h.span.children(VERDICT_WORDS[comment.verdict]),
+		comment.path !== null &&
+			placed &&
+			h.span
+				.attrs(sx(styles.where))
+				.children(`${comment.path}${comment.line === null ? "" : `, line ${comment.line}`}`),
+		h.span.children(
+			relativeTime(
+				new Date(comment.at).toISOString(),
+				now === null ? undefined : new Date(now).toISOString(),
+			),
+		),
+		OutsideMark(h),
+	)
+
+/** Its words, as plain text; nothing for a review with none. */
+export const PullCommentBody = <M>(h: Html.H<M>, { body }: PullComment) =>
+	body !== "" && h.p.attrs(sx(styles.body)).children(body)
+
 const Message = UiSchema.TaggedEnum({
 	Ticked: { id: Schema.String, on: Schema.Boolean },
 	ClickedSend: {},
@@ -135,32 +169,12 @@ export const PullComments = Html.component({
 			return h.span.attrs({ hidden: "" })
 		}
 		const now = nowOf(h)
-		const nowIso = now === null ? undefined : new Date(now).toISOString()
 		const busy = isBusy(model.asked)
 		const failure = failureOf(model.asked)
 		// one sent, or taken back at the code host, since it was ticked goes no more
 		const ticked = comments.filter(
 			({ id, state }) => state._tag !== "Sent" && model.ticked.includes(id),
 		)
-		const head = (comment: PullComment) =>
-			h.div.attrs(sx(styles.head)).children(
-				h[comment.url === null ? "span" : "a"]
-					.attrs({
-						...(comment.url === null
-							? {}
-							: { href: comment.url, target: "_blank", rel: "noopener noreferrer" }),
-						...sx(styles.who),
-					})
-					.children(comment.author),
-				comment.verdict !== null && h.span.children(VERDICT_WORDS[comment.verdict]),
-				comment.path !== null &&
-					on === null &&
-					h.span
-						.attrs(sx(styles.where))
-						.children(`${comment.path}${comment.line === null ? "" : `, line ${comment.line}`}`),
-				h.span.children(relativeTime(new Date(comment.at).toISOString(), nowIso)),
-				OutsideMark(h),
-			)
 		const item = (comment: PullComment) => {
 			const words = STATE_WORDS[comment.state._tag]
 			return h.li
@@ -177,9 +191,9 @@ export const PullComments = Html.component({
 								ariaLabel: `Pick ${comment.author}'s comment`,
 								onToggle: (picked) => Message.Ticked({ id: comment.id, on: picked }),
 							}),
-						head(comment),
+						PullCommentHead(h, comment, { placed: on === null, now }),
 					),
-					comment.body !== "" && h.p.attrs(sx(styles.body)).children(comment.body),
+					PullCommentBody(h, comment),
 					words !== null && h.p.attrs(sx(styles.note)).children(words),
 				)
 		}
