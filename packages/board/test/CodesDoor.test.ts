@@ -61,7 +61,7 @@ describe("an agent reads the coding sessions of its person", () => {
 			more: false,
 		})
 		assert.deepStrictEqual(get({ codes: true }, callOf(BENS, BEN)).codes?.sessions, [])
-		board.code.archive(code ?? "", true, person(ADA, 101), "away")
+		board.code.edit(code ?? "", "archived", false, true, person(ADA, 101), "away")
 		assert.deepStrictEqual(get({ codes: true }, call).codes?.sessions, [])
 	})
 
