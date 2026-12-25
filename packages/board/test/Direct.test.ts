@@ -292,6 +292,8 @@ const ROWS = {
 	SkillArchive: { none: "the workspace's skills" },
 	HostedBotSkills: { none: "bots" },
 	BotChatHandoffs: { none: "a bot's chat: not a direct conversation" },
+	BotChatHelpers: { none: "a bot's chat: not a direct conversation" },
+	BotHelpersStop: { none: "a bot's chat: not a direct conversation" },
 	HostedBotRemove: { none: "bots" },
 	HostedBotVersions: { none: "bots" },
 	HostedBotsRetired: { none: "bots" },

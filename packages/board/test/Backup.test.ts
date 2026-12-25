@@ -181,6 +181,23 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			at: 5,
 		},
 	],
+	// a bot split work among helpers, one of which has ended (BotHelpers.ts)
+	[
+		"bot_helper_sets",
+		{
+			id: "helpers_1",
+			bot: "agent_1",
+			person: "ada@example.com",
+			chat: "chat_0",
+			asked_at: 5,
+			stop_at: null,
+			told_at: 9,
+		},
+	],
+	[
+		"bot_helpers",
+		{ session: "chat_1h", helper_set: "helpers_1", place: 0, state: "done", said: "Read it." },
+	],
 	// an app outside kira asked one of its person's bots something (BotAsks.ts)
 	[
 		"bot_asks",
@@ -234,6 +251,19 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 		},
 	],
 	["main_bots", { person: "ada@example.com", bot: "agent_1", task: "task_checkin_1", at: 5 }],
+	// a second model looked at a bot's call before its person was asked (BotReviews.ts)
+	[
+		"bot_reviews",
+		{
+			session: "chat_1",
+			call: "call_1",
+			address: "https://notes.example/mcp",
+			tool: "send",
+			state: "referred",
+			why: "You named nobody to send it to.",
+			at: 5,
+		},
+	],
 	// a bot offered its person to use an app (ConnectionOffers.ts)
 	[
 		"connection_offers",
@@ -474,6 +504,8 @@ describe("a backup", () => {
 				"owner, name, site, header, before, vault, credential, made_at, replaced_at",
 			// a workspace's model keys: the agent service keeps the key, and this names it alone
 			model_keys: "id, provider, by, created_at, updated_at",
+			// a second model's look at a bot's call: the app and the tool, never what the call held
+			bot_reviews: "session, call, address, tool, state, why, at",
 			// a bot's offer to use an app: its words, and which connection
 			connection_offers:
 				"id, bot, person, chat, app, name, address, why, asked_at, outside, connection, ended_at, ended",

@@ -112,6 +112,7 @@ The same key starts and follows coding sessions:
 bun connector session start "Fix the login test" --dir <folder>   # prints the session's id
 bun connector session show <session> --follow                     # prints replies until its agent rests
 bun connector session say <session> "Now the docs"
+bun connector session stop <session>                              # one this key started; it can be told more
 bun connector session list
 ```
 

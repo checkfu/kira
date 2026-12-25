@@ -171,7 +171,7 @@ export const botToolsFor = (mode: BotMode, off: ToolsOff = [], secrets = false) 
 		configs: [
 			...(off.includes("computer")
 				? [...COMMANDS, ...WRITES].map((name) => ({ name, enabled: false }))
-				: mode === "careful" || (secrets && mode === "usual")
+				: mode === "careful" || (secrets && mode !== "free")
 					? COMMANDS.map((name) => ({ name, permission_policy: ASKS }))
 					: []),
 			...webTools(off),

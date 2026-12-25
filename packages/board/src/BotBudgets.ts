@@ -336,11 +336,9 @@ export const makeBotBudgets = (sql: Sql, beat: () => void) => {
 
 		/** Whether a bot is stopped at its limit: when the month turns, what waited for it goes. */
 		anyStopped: (now: number): boolean =>
-			rows(
-				sql,
-				Schema.Struct({ bot: Schema.String }),
-				"SELECT DISTINCT bot FROM bot_budgets",
-			).some(({ bot }) => holds(one(bot, now)?.told, now)),
+			rows(sql, Schema.Struct({ bot: Schema.String }), "SELECT DISTINCT bot FROM bot_budgets").some(
+				({ bot }) => holds(one(bot, now)?.told, now),
+			),
 	}
 }
 export type BotBudgets = ReturnType<typeof makeBotBudgets>

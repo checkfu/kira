@@ -138,8 +138,13 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "ProjectCreate":
 		case "ProjectArchive":
 		case "InstructionsSet":
+		case "Handoff":
 		case "act_many":
 			return told()
+		case "HelpersStart":
+			return told(facts(["Price", fields.get("Price")]))
+		case "Propose":
+			return told(facts(["Path", fields.get("Path")], ["Read by", fields.get("Read by")]))
 		case "WatchAdd":
 			return told(facts(["Page", fields.get("Page")], ["Read", fields.get("Read")]))
 		case "SelfSet":

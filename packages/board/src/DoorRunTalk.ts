@@ -19,11 +19,13 @@ type TalkCommand = Extract<
 	| "MessagePost"
 	| "CodeSay"
 	| "CodeRun"
+	| "CodeStop"
 	| "CodeStart"
 	| "MessageEdit"
 	| "MessagePin"
 	| "Propose"
 	| "Handoff"
+	| "HelpersStart"
 	| "BotAsk"
 	| "BotSay"
 	| "PictureMake"
@@ -231,6 +233,23 @@ export const makeTalkActs = (core: DoorCore) => {
 							: `Asked its machine to stop the run in "${title}": ${at}`,
 				}
 			}
+			case "CodeStop": {
+				const given = decode(Acts.CodeStop.input, input)
+				const { title } = board.code.stoppable(given.code, call.actor)
+				// whoever holds the board asked its machine or its host first, and this is what came of it
+				const why = call.stopped?.get(given.code)
+				if (why === undefined) {
+					throw refusal("NotAllowedHere", "A session can't be stopped from here.")
+				}
+				if (why !== null) {
+					throw refusal("Unavailable", why)
+				}
+				board.code.stopped(given.code, call.actor, key)
+				return {
+					done: `Stopped the agent in "${title}". It rests: ${call.link(`/code/${given.code}`)}`,
+					code: given.code,
+				}
+			}
 			case "CodeStart": {
 				// from the agent, or from what a person said yes to (there the machine is named by its id)
 				const given = decode(Acts.CodeStart.input, input)
@@ -385,6 +404,16 @@ export const makeTalkActs = (core: DoorCore) => {
 				)
 				return {
 					done: `Handed the work to ${handed.name}. It does it in a chat of its own, and you are told here when it stops: tell your person what came of it.`,
+				}
+			}
+			case "HelpersStart": {
+				const { helpers } = decode(Acts.HelpersStart.input, input)
+				if (call.actor.for === null) {
+					throw refusal("NotYours", "A bot starts helpers for its person.")
+				}
+				board.helpers.start(key, call.actor.by, call.actor.for, helpers, call.actor.at)
+				return {
+					done: `Started ${helpers.length} helpers, each in a chat of its own. You are told here, once, what they all said when the last has stopped, or after thirty minutes. Leave their parts to them; end your turn if you have nothing else to do.`,
 				}
 			}
 			case "BotAsk": {

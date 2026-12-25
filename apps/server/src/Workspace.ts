@@ -314,8 +314,14 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					put: (key, bytes, how) => bucket.put(key, bytes, how),
 					get: (key, part) => bucket.get(key, part),
 				})
-				// the run of a project's script on a person's machine, for its routes and for the door
-				const scriptRuns: Pick<MachineHand, "runs" | "runLog"> = {
+				// asked of a person's machine by its routes and by the door alike: the run of a project's
+				// script there, and to stop an agent
+				const onMachines: Pick<MachineHand, "runs" | "runLog" | "stop"> = {
+					stop: (machine, session) =>
+						machines
+							.getByName(machine)
+							.stop(session)
+							.pipe(Effect.orElseSucceed((): StopAsked => ({ _tag: "Offline" }))),
 					runs: (machine) =>
 						machines
 							.getByName(machine)
@@ -351,11 +357,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.folderNames(of, query)
 								.pipe(Effect.orElseSucceed(() => [])),
-						stop: (machine, session) =>
-							machines
-								.getByName(machine)
-								.stop(session)
-								.pipe(Effect.orElseSucceed((): StopAsked => ({ _tag: "Offline" }))),
 						// it may have been set before the way back failed
 						setting: (machine, session, asked) =>
 							machines
@@ -430,7 +431,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.outdated()
 								.pipe(Effect.orElseSucceed(() => false)),
-						...scriptRuns,
+						...onMachines,
 						forget: (machine, session) =>
 							machines
 								.getByName(machine)
@@ -498,7 +499,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						: makeBotFeedGate(
 								board,
 								checkfu,
-								Effect.suspend(() => tell),
+								// a chat that came to wait may hold a call to review: its clock is due at once
+								Effect.suspend(() => Effect.andThen(tell, scheduler.wake)),
 							)
 				/** The bytes kept in the bucket under a key; null where there are none, or it can't be read. */
 				const bytesKept = (blob: string) =>
@@ -764,7 +766,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.andThen(tell, pushes.tend),
 					Effect.andThen(
 						tendMachines,
-						Effect.andThen(tendRuns, Effect.andThen(tendBots, Effect.andThen(pictures.tend, tendNames))),
+						Effect.andThen(
+							tendRuns,
+							Effect.andThen(tendBots, Effect.andThen(pictures.tend, tendNames)),
+						),
 					),
 				)
 				const keepBackup = makeBackupKeeping(
@@ -960,7 +965,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						looks,
 						keepBytes,
 						still === undefined ? undefined : makeCapturePage(webReads, still),
-						scriptRuns,
+						onMachines,
 						pictures,
 					),
 				).pipe(Effect.orDie)

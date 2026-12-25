@@ -62,6 +62,9 @@ export const ConnectionsMessage = UiSchema.TaggedEnum({
 		was: OutwardPolicy,
 		to: OutwardPolicy,
 	},
+	/** whether what it reads may carry words from outside */
+	ToggledOutside: { connection: Schema.String, to: Schema.Boolean },
+	SettledOutside: { error: Schema.NullOr(Schema.String) },
 	ClickedReconnect: { connection: Schema.String },
 	/** asked first: its key is lost with it, and the bots that take it lose it */
 	ClickedDisconnect: { id: Schema.String, server: Schema.String },
@@ -203,6 +206,9 @@ export const styles = stylex.create({
 	body: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
 	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
 })
+
+/** What a person says of an app others can write to, such as one that reads mail. */
+const BRINGS_OUTSIDE = "What it reads may carry words from outside"
 
 /** How a connection stands, as its pill says it. */
 const STATE_PILL: Readonly<
@@ -453,6 +459,15 @@ export const connectionDetail = (
 		connection.tools.length === 0
 			? h.div.attrs({ hidden: "" })
 			: h.p.attrs(sx(styles.warn)).children(writeWords(connection.tools)),
+		// off, a bot that holds it counts as reading nothing from outside through it
+		connection.tools.length === 0 || theirs
+			? h.div.attrs({ hidden: "" })
+			: Switch(h, {
+					label: BRINGS_OUTSIDE,
+					checked: connection.bringsOutside,
+					disabled: view.busy,
+					onToggle: (to) => ConnectionsMessage.ToggledOutside({ connection: connection.id, to }),
+				}),
 		connection.tools.length === 0
 			? h.div.attrs({ hidden: "" })
 			: h.ul.attrs({ "aria-label": "Tools", ...sx(styles.tools) }).children(
@@ -721,7 +736,7 @@ export const CustomServerForm = Html.component({
 						"A server that wants a key (or a sign-in) is given it on its card once it is connected: a key is kept on the agent service, sent to that address alone, and never shown again.",
 					),
 				Switch(h, {
-					label: "What it reads may carry words from outside",
+					label: BRINGS_OUTSIDE,
 					checked: model.bringsOutside,
 					onToggle: (on) => FormMessage.ToggledOutside({ on }),
 				}),

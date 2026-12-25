@@ -49,6 +49,7 @@ import {
 	isLive,
 	branchOf,
 	heldTo,
+	isGoing,
 	isOver,
 	startFailedWords,
 	runIn,
@@ -125,6 +126,8 @@ const PURGED_WITH = [
 	"side_costs",
 	"bot_learned",
 	"bot_model_moves",
+	"bot_reviews",
+	"bot_helpers",
 	"code_script_runs",
 	"chat_app_sessions",
 ] as const
@@ -334,6 +337,27 @@ export const makeCodeSessions = (
 		if (found.limitStop !== null) {
 			throw refusal("NotAllowedHere", LIMIT_STOPPED[found.limitStop])
 		}
+	}
+	/** The session an agent may stop: one it started itself, for its person, that has begun and not ended. */
+	const stoppable = (id: string, actor: Actor): CodeSession => {
+		const found = existing(id)
+		const made = records.history("code_session", id).find((line) => line.field === "created")
+		if (found.owner !== personFor(actor) || made?.by !== actor.by) {
+			throw refusal(
+				"NotYours",
+				"You stop only a session you started yourself. Its person stops any other on its page.",
+			)
+		}
+		if (found.archived) {
+			throw refusal("Archived")
+		}
+		if (isOver(found.life) || found.endAskedAt !== null) {
+			throw refusal("BadInput", "This session has ended.")
+		}
+		if (!isGoing(found.life)) {
+			throw refusal("BadInput", "This session has not started, so there is nothing to stop.")
+		}
+		return found
 	}
 	const keptOptions = (id: string): AgentOptions | null =>
 		optionsIn(
@@ -1404,6 +1428,17 @@ export const makeCodeSessions = (
 			),
 
 		sayable,
+
+		stoppable,
+
+		/** An agent stopped what it was doing: a line of its history, as its standing is its machine's or its host's word. */
+		stopped: (id: string, actor: Actor, key: string): void => {
+			records.once(key, () => {
+				stoppable(id, actor)
+				records.noted("code_session", id, "stopped", null, null, actor, key)
+				return id
+			})
+		},
 
 		/**
 		 * Its files were put back to before a turn, or that was undone: kept in its

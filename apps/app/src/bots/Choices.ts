@@ -44,6 +44,11 @@ const MODES: Readonly<Record<BotMode, { readonly name: string; readonly means: s
 		means:
 			"Changing something in a connected app, handing work to another bot, changing its own instructions and starting code wait for your yes. What it writes is marked as from outside.",
 	},
+	reviewed: {
+		name: "Let a second model check first",
+		means:
+			"Before you are asked about a call to a connected app, a second model reads the call and your last words. The call runs only if that finds it safe and what you asked for; otherwise it waits for your yes. While the bot has an app that may carry words from outside, or on a day it read some, every call waits for you, and so does all else that matters. Each check costs a little and is a line in its activity. What it writes is marked as from outside.",
+	},
 	free: {
 		name: "Trust it",
 		means:

@@ -4,6 +4,7 @@ import { makeLocalRunner } from "./AutomationLocalRunner.ts"
 import type { AutomationRunner } from "./AutomationRunner.ts"
 import { makeBotBudgetClock } from "./BotBudgetClock.ts"
 import { makeBotClocks } from "./BotClocks.ts"
+import { makeBotReviewing } from "./BotReviewing.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { makeCodeDeadlines } from "./CodeDeadlines.ts"
 import { makeCodeLateStarts } from "./CodeLateStarts.ts"
@@ -67,8 +68,10 @@ export const makeWorkspaceClocks = (given: WorkspaceClocksGiven) =>
 		const checkfu = Option.getOrUndefined(yield* Effect.serviceOption(Host))
 		const { tell } = yield* Pulse
 		// the clocks that read their own services, one at a time, as they move off parameters
+		const reviewing = yield* makeBotReviewing(given.later, tell)
 		const made = [
-			...(yield* makeBotClocks(given.settle)),
+			...(yield* makeBotClocks(given.settle, reviewing)),
+			...reviewing.clocks,
 			...(yield* makeCodeDeadlines(given.settle)),
 			...(yield* makeCodeStandings(given.settle)),
 			...(yield* makeCodeLateStarts(given.settle)),
