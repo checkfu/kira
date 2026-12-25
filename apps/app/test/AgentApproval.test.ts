@@ -105,6 +105,15 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 			inFullOf({ title: "Terminal", input: "ls \u202E# tuo" })[0]?.value,
 			"ls ⟨U+202E⟩# tuo",
 		)
+		// what only looks like a space, and an end pushed out of sight
+		assert.strictEqual(
+			inFullOf({ title: "Terminal", input: `ls\u00A0a${"\n".repeat(200)}rm -rf build` })[0]?.value,
+			"ls⟨U+00A0⟩a\n⟨199 empty lines⟩\nrm -rf build",
+		)
+		assert.strictEqual(
+			inFullOf({ title: "Terminal", input: `ls${" ".repeat(3000)}; rm -rf build` })[0]?.value,
+			"ls⟨3000 spaces⟩; rm -rf build",
+		)
 	})
 
 	it("says so where a part of what a yes would run is not shown", () => {
