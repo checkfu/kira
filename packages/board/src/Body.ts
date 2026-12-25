@@ -181,11 +181,11 @@ export const apply = (body: Body, op: Op): Result => {
 	return { body: outcome === "applied" ? now.body() : body, outcome }
 }
 
-/** Applies ops in order; the outcomes line up with the ops. */
+/** Applies ops in order; the outcomes line up with the ops. A body none of them changed is given back itself. */
 export const applyAll = (body: Body, ops: ReadonlyArray<Op>) => {
 	const now = writing(body)
 	const outcomes = ops.map(now.apply)
-	return { body: now.body(), outcomes }
+	return { body: outcomes.includes("applied") ? now.body() : body, outcomes }
 }
 
 // two items at one place are ordered by their ids: an order no later op changes, so putting
