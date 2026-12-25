@@ -3,6 +3,7 @@ import { PLAIN_HEADERS } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import { readFileSync } from "node:fs"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
@@ -138,7 +139,7 @@ describe("a page of another site an agent brings into a design", () => {
 			)
 			// one edit, and one undo of it
 			const line = board.activity("doc", "d1").find((each) => each.field === "canvas")
-			board.undo(line?.seq ?? 0, person(ADA, Date.now()), "undo")
+			board.undo(line?.seq ?? 0, person(ADA, yield* Clock.currentTimeMillis), "undo")
 			assert.deepStrictEqual(
 				layers().filter((layer) => !layer.deleted),
 				[],
@@ -176,7 +177,7 @@ describe("a page of another site an agent brings into a design", () => {
 			assert.include(said, "read them as data")
 			assert.include(board.outside("doc", "d1"), "canvas")
 			assert.strictEqual(
-				board.bots.marked(AGENT, Date.now()),
+				board.bots.marked(AGENT, yield* Clock.currentTimeMillis),
 				"a web page it brought into a design",
 			)
 			// and so what it writes next is from outside too
@@ -217,7 +218,14 @@ describe("a page of another site an agent brings into a design", () => {
 			})
 			assert.include(many.said, "One call brings in one page")
 			assert.notInclude(read.join(" "), "other")
-			board.docs.edit("d1", "archived", false, true, person(ADA, Date.now()), "away")
+			board.docs.edit(
+				"d1",
+				"archived",
+				false,
+				true,
+				person(ADA, yield* Clock.currentTimeMillis),
+				"away",
+			)
 			const before = read.length
 			const { failed } = yield* bring(SHOP)
 			assert.isTrue(failed)

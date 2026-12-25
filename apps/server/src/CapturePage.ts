@@ -73,15 +73,14 @@ export const makeCapturePage =
 					web.picture(each).pipe(
 						Effect.map(({ bytes, kind }) => {
 							room -= bytes.length
-							if (room < 0) {
-								return
-							}
-							data.push([each, `data:${kind};base64,${Base64.encode(bytes)}`])
-							const drawing = kind === "image/svg+xml" ? drawingIn(bytes) : undefined
-							if (drawing !== undefined) {
-								drawings.set(each, drawing)
-							} else if (kind !== "image/svg+xml") {
-								pictures.set(each, bytes)
+							if (room >= 0) {
+								data.push([each, `data:${kind};base64,${Base64.encode(bytes)}`])
+								const drawing = kind === "image/svg+xml" ? drawingIn(bytes) : undefined
+								if (drawing !== undefined) {
+									drawings.set(each, drawing)
+								} else if (kind !== "image/svg+xml") {
+									pictures.set(each, bytes)
+								}
 							}
 						}),
 						// one that can't be read keeps its address, and the answer says so
