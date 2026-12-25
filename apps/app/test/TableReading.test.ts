@@ -7,7 +7,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
-import { READ_AT_ONCE, readingOf, readingWords } from "../src/table/Reading.ts"
+import { PAGES_AT_ONCE, readingOf, readingWords, readsOn } from "../src/table/Reading.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -188,22 +188,31 @@ describe("what is said of a table's reading", () => {
 		read: number,
 		total: number | null,
 		more: "End" | "Available" | "Loading" | "Failed",
-	) => readingWords(readingOf([{ read, total, more }]), 3)
+	) => readingWords(readingOf([{ read, pages: read / 200, total, more }]), 3)
 	it("says how far it is until every row is read, and how far it got when it stops short", () => {
 		assert.strictEqual(said(200, 1240, "Available"), "Looking through 200 of 1,240 rows")
 		assert.strictEqual(said(400, 1240, "Loading"), "Looking through 400 of 1,240 rows")
 		assert.strictEqual(said(1240, 1240, "End"), "3 of 1,240 rows")
-		assert.strictEqual(said(READ_AT_ONCE, 12_000, "Available"), "3 found in 5,000 of 12,000 rows")
+		assert.strictEqual(said(5000, 12_000, "Available"), "3 found in 5,000 of 12,000 rows")
 		assert.strictEqual(
 			said(400, 1240, "Failed"),
 			"3 found in 400 of 1,240 rows: the rest couldn't be read",
 		)
 		assert.strictEqual(said(200, null, "Available"), "Looking through the first 200 rows")
 	})
+	it("reads as many again once one more page was asked for, however many rows left meanwhile", () => {
+		const on = (pages: number, read = pages * 200) =>
+			readsOn({ read, pages, total: 12_000, more: "Available" })
+		assert.isTrue(on(PAGES_AT_ONCE - 1))
+		assert.isFalse(on(PAGES_AT_ONCE))
+		assert.isFalse(on(PAGES_AT_ONCE, 4990))
+		assert.isTrue(on(PAGES_AT_ONCE + 1))
+		assert.isFalse(on(2 * PAGES_AT_ONCE))
+	})
 	it("sorted or grouped alone, says so only while rows are missing", () => {
 		const words = (more: "End" | "Available", read: number) =>
-			readingWords(readingOf([{ read, total: 12_000, more }]), null)
+			readingWords(readingOf([{ read, pages: read / 200, total: 12_000, more }]), null)
 		assert.isNull(words("End", 450))
-		assert.strictEqual(words("Available", READ_AT_ONCE), "Shows 5,000 of 12,000 rows")
+		assert.strictEqual(words("Available", 5000), "Shows 5,000 of 12,000 rows")
 	})
 })

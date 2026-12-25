@@ -1944,13 +1944,15 @@ export const TablePage = Html.component({
 												? // a filter that keeps nothing of rows that are there: say so, not that there are none
 													reading?._tag === "Going"
 													? { title: "No match so far", hint: "Still looking through the rows." }
-													: {
-															title: "No rows match",
-															hint:
-																reading?._tag === "Short"
-																	? "Not every row was looked through: Show more rows reads on."
-																	: "Change the filters or the words, or clear them.",
-														}
+													: reading?._tag === "Short"
+														? {
+																title: "No match so far",
+																hint: "Not every row was looked through: Show more rows reads on.",
+															}
+														: {
+																title: "No rows match",
+																hint: "Change the filters or the words, or clear them.",
+															}
 												: { title: "No rows yet", hint: "Add one with New row." },
 									),
 									outcomes: model.outcomes,
