@@ -1425,7 +1425,7 @@ export const makeBoard = (
 		if (
 			lead !== null &&
 			speaker !== undefined &&
-			by === "host" &&
+			by !== "owner" &&
 			events.length > 0 &&
 			helpers.hears(lead)
 		) {
@@ -1928,7 +1928,7 @@ export const makeBoard = (
 				at: number,
 				why?: CodeStartFailed,
 				/** whose doing it was, where the server knows: one its owner stopped rests by their own hand */
-				by: Doer = "host",
+				by: Doer = "machine",
 				detail?: StandingDetail,
 			): CodeSession =>
 				telling(
