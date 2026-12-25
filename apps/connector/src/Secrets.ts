@@ -24,7 +24,7 @@ const PLAIN = new Set(
 )
 
 /** The secrets in some texts, as they may stand again without what says they are one. */
-const secretsIn = (texts: ReadonlyArray<string>): ReadonlySet<string> => {
+export const secretsIn = (texts: ReadonlyArray<string>): ReadonlySet<string> => {
 	const found = new Set<string>()
 	for (const text of texts) {
 		SECRETS.reduce(
@@ -71,14 +71,11 @@ const withoutWords = (text: string, words: ReadonlySet<string>): string =>
 	})
 
 /**
- * Takes the secrets of some texts that are said together out of each, wherever they stand again too: a
- * command may give one to a name and then use it. For everybody's eyes only, as it may hide too much.
+ * A text with what looks like a secret taken out, and these secrets wherever they stand again: a command
+ * may give one to a name and then use it. For everybody's eyes only, as it may hide too much.
  */
-export const hidingIn = (texts: ReadonlyArray<string>): ((text: string) => string) => {
-	const secrets = secretsIn(texts)
-	return (text) =>
-		secrets.size === 0 ? withoutSecrets(text) : withoutWords(withoutSecrets(text), secrets)
-}
+export const withoutThese = (text: string, secrets: ReadonlySet<string>): string =>
+	secrets.size === 0 ? withoutSecrets(text) : withoutWords(withoutSecrets(text), secrets)
 
 /** Whether a value can only be a key: long, and letters and digits mixed as no word or path has them. */
 const isRandom = (value: string): boolean =>
