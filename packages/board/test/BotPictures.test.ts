@@ -343,4 +343,19 @@ describe("a picture a bot asks for", () => {
 			micros: 43_000,
 		})
 	})
+
+	it("stays in its conversation, which nobody deletes, once its bot is deleted for good", () => {
+		const { board, asked } = world()
+		const id = asked("a")
+		board.pictures.begin(id, DAY)
+		board.pictures.made(id, { blob: "pictures/1", size: 9, micros: 43_000 })
+		board.disconnectBot(MAX, person(ADA, DAY + 1))
+		board.deleteBot(MAX, person(ADA, DAY + 2))
+		assert.strictEqual(
+			refusedAs(() => board.code.purge(CHAT, person(ADA, DAY + 3), "purge")),
+			"NotFound",
+		)
+		assert.strictEqual(board.pictures.bytesOf(CHAT, id)?.blob, "pictures/1")
+		assert.deepStrictEqual(board.files.sweep(DAY + 4), [])
+	})
 })

@@ -1,5 +1,5 @@
 /** An svg with nothing in it: where it is in the text, and what its tag says. */
-export interface EmptySvg {
+interface EmptySvg {
 	readonly at: number
 	readonly whole: string
 	readonly attributes: string

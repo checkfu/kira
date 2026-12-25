@@ -71,6 +71,31 @@ describe("a person's own words, before they leave in a file", () => {
 		}
 	})
 
+	it("keep what closes the words a key stands in, and are the same gone through again", () => {
+		for (const [text, left] of [
+			[
+				"Sign in with `password: madeup0123`, then go on.",
+				"Sign in with `password: …`, then go on.",
+			],
+			["**token: madeup0123** (key: madeup0123).", "**token: …** (key: …)."],
+			[
+				"[the page](https://x.example/?token=madeup0123) it is",
+				"[the page](https://x.example/?token=…) it is",
+			],
+			['{"note":"api key: madeup0123"}', '{"note":"api key: …"}'],
+			// an address with a port is no sign-in, whoever is named after it
+			[
+				'{"url":"https://x.example:8080","by":"ada@x.example"}',
+				'{"url":"https://x.example:8080","by":"…"}',
+			],
+			["password=)))))) and on", "password=… and on"],
+		] as const) {
+			const out = withoutKeys(text).text
+			assert.strictEqual(out, left)
+			assert.deepStrictEqual(withoutKeys(out), { text: left, keys: false, addresses: false })
+		}
+	})
+
 	it("are otherwise left as they are", () => {
 		for (const text of [
 			"Read https://code.test/Acme/Project2026/blob/main/README.md?tab=readme#top at 09:30.",

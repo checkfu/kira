@@ -103,11 +103,11 @@ export class Machines extends UiRpc.QueryService<Machines>()("kira/Machines", {
 	staleTime: "15 seconds",
 	// A machine that connects is pushed; one that goes away is not (only its own object knows, and
 	// not always at once). So while one is said to be online it is asked again: this is how soon an
-	// open page learns that it left.
+	// open page learns that it left. An answer that failed says nothing of them: asked again too.
 	refetchInterval: (result) =>
-		AsyncResult.isSuccess(result) && result.value.some((machine) => machine.online)
-			? "15 seconds"
-			: undefined,
+		AsyncResult.isSuccess(result) && !result.value.some((machine) => machine.online)
+			? undefined
+			: "15 seconds",
 }) {}
 
 /** The caller's coding sessions, archived ones too, newest first. */

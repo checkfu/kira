@@ -398,6 +398,24 @@ describe("a question the agent service can no longer show", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says a chat stopped at the service's limit goes on with a word, and names no question", async () => {
+		const dropped: Array<string> = []
+		const layer = Layer.provideMerge(
+			Layer.mergeAll(
+				BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [], atLimit: true }))),
+				DropBotAsk.toLayer(Effect.succeed(({ id }) => Effect.sync(() => void dropped.push(id)))),
+			),
+			world().layer,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text("tried too many times", { exact: false })).toExist()
+			yield* page.expect(Locator.text("can't be shown", { exact: false })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Let it rest" }))
+			assert.deepStrictEqual(dropped, [CHAT])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says nothing where the host answers and holds a question, or the chat is not waiting", async () => {
 		const { layer } = server([{ id: "ask_1", tool: "bash", input: '{"command":"ls"}' }])
 		await Effect.gen(function* () {

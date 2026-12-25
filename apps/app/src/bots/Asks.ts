@@ -47,7 +47,9 @@ export class BotAsksOf extends UiHttpApi.QueryService<BotAsksOf>()("kira/BotAsks
 	request: ({ id }) => ({ params: { id } }),
 	staleTime: 0,
 	refetchInterval: (result) =>
-		AsyncResult.isSuccess(result) && result.value.asks.length > 0 ? ASKS_HELD : ASKS_AWAITED,
+		AsyncResult.isSuccess(result) && (result.value.asks.length > 0 || result.value.atLimit === true)
+			? ASKS_HELD
+			: ASKS_AWAITED,
 }) {}
 
 /**
@@ -359,19 +361,25 @@ export const BotAsks = Html.component({
 				)
 		}
 		if (waiting && read?.asks.length === 0 && read.answering !== true) {
+			const atLimit = read.atLimit === true
 			return h.section
-				.attrs({ "aria-label": "A question that can't be shown", ...sx(styles.list) })
+				.attrs({
+					"aria-label": atLimit ? "It stopped" : "A question that can't be shown",
+					...sx(styles.list),
+				})
 				.children(
 					h.p
 						.attrs({ role: "status", ...sx(styles.late) })
 						.children(
-							"It is waiting on a question that can't be shown: the agent service no longer has it. Drop it and the conversation rests.",
+							atLimit
+								? "It stopped because it tried too many times. Write to it and it goes on, or let it rest."
+								: "It is waiting on a question that can't be shown: the agent service no longer has it. Drop it and the conversation rests.",
 						),
 					model.dropFailed !== null && InlineNotice(h, { tone: "danger", text: model.dropFailed }),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ disabled: model.dropping ? "" : undefined })
 						.on("click", BotAsksMessage.ClickedDrop({ run: read.run }))
-						.children(model.dropping ? "Dropping…" : "Drop the question"),
+						.children(atLimit ? "Let it rest" : model.dropping ? "Dropping…" : "Drop the question"),
 				)
 		}
 		if (read === undefined || asks.length === 0) {

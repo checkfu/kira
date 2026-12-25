@@ -2202,11 +2202,7 @@ const toolStepFields = <M>(
 				field.kind._tag === "Long" || field.kind._tag === "List" || field.kind._tag === "Text"
 					? h.div.children(control, fillRow(h, options_, step, at, within, field.path, put))
 					: control
-			made.push(
-				h.div
-					.attrs(sx(styles.row))
-					.children(h.label.attrs(sx(kit.label)).children(label, withFill)),
-			)
+			made.push(h.label.attrs(sx(kit.label)).children(label, withFill))
 		}
 	} else {
 		made.push(

@@ -45,7 +45,7 @@ export const scrubbed = (text: string): string =>
 	)
 
 /** A sign-in inside an address: https://name:password@host. */
-const SIGN_IN = /(https?:\/\/)[^\s/@:]+:[^\s/@]+@/giu
+const SIGN_IN = /(https?:\/\/)[^\s/@:"<>]+:[^\s/@"<>]+@/giu
 /** A person's address; not the "git@" a repository's address begins with. */
 const ADDRESS = /(?<![\w.+-])(?!git@)[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu
 /** What a key looks like in words a person wrote: narrower than `scrubbed`, which may take too much. */
@@ -59,6 +59,18 @@ const KEYS: ReadonlyArray<RegExp> = [
 /** A signed token, or only its first part: that is taken with it, so it is looked through once. */
 const SIGNED = /\beyJ[\w-]+(\.[\w-]+\.[\w-]+)?/gu
 
+/** What closes the words around a value: it is theirs, and not the end of a key. */
+const CLOSERS = new Set("\"'`)]}>*,;.")
+
+/** A key's value put as "…", with what closes the words it stands in left after it. */
+const valueHidden = (value: string): string => {
+	let end = value.length
+	while (end > 0 && CLOSERS.has(value.charAt(end - 1))) {
+		end -= 1
+	}
+	return end === 0 ? "…" : `…${value.slice(end)}`
+}
+
 /** Words with the value of each `token: …` and its kin put as "…", where a digit is in the value. */
 const withoutNamed = (text: string): string => {
 	const named = /\b(?:token|key|secret|password|passwd|pwd|apikey)\s*:\s*(?=\S{6})/giu
@@ -70,7 +82,7 @@ const withoutNamed = (text: string): string => {
 		const value = named.lastIndex
 		const end = Math.min(spaceAt(value), text.length)
 		if (digitAt(value) < end) {
-			kept.push(text.slice(at, value), "…")
+			kept.push(text.slice(at, value), valueHidden(text.slice(value, end)))
 			at = end
 			named.lastIndex = end
 		}
@@ -94,7 +106,10 @@ export const withoutKeys = (text: string): Unkeyed => {
 		text
 			.replaceAll(SIGN_IN, "$1…@")
 			.replaceAll(/\b(bearer|basic)\s+(?=\S*\d)[\w.~+/=-]{8,}/giu, "$1 …")
-			.replaceAll(SECRET_PAIR, "$1=…"),
+			.replaceAll(
+				SECRET_PAIR,
+				(pair, name: string) => `${name}=${valueHidden(pair.slice(name.length + 1))}`,
+			),
 	).replaceAll(SIGNED, (found, rest?: string) => (rest === undefined ? found : "…"))
 	const unkeyed = KEYS.reduce((left, key) => left.replaceAll(key, "…"), signedOut)
 	const unaddressed = unkeyed.replaceAll(ADDRESS, "…")

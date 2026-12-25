@@ -24,6 +24,7 @@ const MEMBERS = [
 
 const READERS: ReadonlyArray<readonly [name: string, read: () => void]> = [
 	["a text whose keys are hidden: names", () => withoutKeys(over("token:"))],
+	["a text whose keys are hidden: what closes one", () => withoutKeys(over("key=)))"))],
 	["a text whose keys are hidden: signed tokens", () => withoutKeys(over("eyJ-"))],
 	["the secrets a text names", () => secretsIn(over("{{secrets."))],
 	["a header", () => hiddenHeader("x-other", over("{{", 4000))],

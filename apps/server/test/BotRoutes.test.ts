@@ -91,6 +91,8 @@ const setUp = () => {
 	const cantStop = new Set<string>()
 	/** the runs the host has forgotten: it answers nothing of them */
 	const forgotten = new Set<string>()
+	/** the runs the host stopped at its own limit */
+	const capped = new Set<string>()
 	const lookup = new Map<string, CheckfuError>()
 	const duringLookup: Array<() => void> = []
 	const unknownRun = (run: string) =>
@@ -237,6 +239,15 @@ const setUp = () => {
 				? Effect.fail(unknownRun(run))
 				: Effect.succeed(held.map((each) => ({ ...each, input: "{}" })))
 		},
+		latest: (run) =>
+			forgotten.has(run)
+				? Effect.fail(unknownRun(run))
+				: Effect.succeed({
+						turn: "ready",
+						said: null,
+						asks: false,
+						stopped: capped.has(run) ? "retries_exhausted" : "end_turn",
+					}),
 		answerQuestion: (run, ask, answer) =>
 			Effect.sync(() => {
 				questions.push({ run, ask, answer })
@@ -332,6 +343,7 @@ const setUp = () => {
 		history,
 		stopped,
 		cantStop,
+		capped,
 		forgotten,
 		lookup,
 		duringLookup,
@@ -1153,6 +1165,24 @@ describe("a held question the agent service can no longer show", () => {
 				409,
 			)
 			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "working")
+		}),
+	)
+	it.effect("is told apart from a run that stopped at the host's own limit", () =>
+		Effect.gen(function* () {
+			const { board, capped, forgotten, held, read } = setUp()
+			const asks = `/api/bots/chats/${CHAT}/asks`
+			held.length = 0
+			board.hosted.stood(CHAT, "waiting", 6)
+			assert.deepStrictEqual((yield* read(ADA, asks)).body, { asks: [], run: "sesn_1" })
+			capped.add("sesn_1")
+			assert.deepStrictEqual((yield* read(ADA, asks)).body, {
+				asks: [],
+				run: "sesn_1",
+				atLimit: true,
+			})
+			// the host forgot the run: whatever it stopped for is lost with it
+			forgotten.add("sesn_1")
+			assert.deepStrictEqual((yield* read(ADA, asks)).body, { asks: [], run: "sesn_1" })
 		}),
 	)
 	it.effect("is dropped by its person alone, once the host holds nothing on the run", () =>
