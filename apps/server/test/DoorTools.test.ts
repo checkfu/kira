@@ -6,11 +6,13 @@ import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Logger from "effect/Logger"
 import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
 import type { CodeEvent } from "@kira/board/CodeFeed"
+import type { AskedReading } from "@kira/board/DoorAsked"
 import { designGuideOf, DoorTools, doorHandlers } from "../src/DoorTools.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 
@@ -552,5 +554,95 @@ describe("the door's tools", () => {
 				assert.notInclude(said, "AQID")
 				assert.strictEqual(words?.type === "text" ? words.text : null, said)
 			}),
+	)
+})
+
+describe("an app waiting for a bot's answer", () => {
+	const MAX = `agent_${"d".repeat(32)}`
+	/** Ada's bot Max, her connected app, and a bot that answers as a test says. */
+	const setUp = Effect.gen(function* () {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 2), null)
+		board.hosted.made(MAX, { agent: "agent_h", vault: "vlt", keyDigest: "d" }, 3)
+		board.bots.connect(AGENT, "Claude", person(ADA, 2))
+		const now: { reading: AskedReading; asked: number } = {
+			reading: { turn: "working", asks: false, said: [] },
+			asked: 0,
+		}
+		const tools = yield* DoorTools.pipe(
+			Effect.provide(
+				doorHandlers(board, PLAIN_HEADERS, true, {
+					latest: () => Effect.succeed({ turn: "ready", said: null, asks: false }),
+					calls: () => Effect.succeed({ events: [], more: false }),
+					askedSince: () =>
+						Effect.sync(() => {
+							now.asked += 1
+							return now.reading
+						}),
+				}),
+			),
+		)
+		const last = <E, R>(
+			handled: Effect.Effect<Stream.Stream<{ readonly result: unknown }, E>, E, R>,
+		) =>
+			handled.pipe(
+				Effect.flatMap(Stream.runCollect),
+				Effect.map((results) => [...results].at(-1)?.result),
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					HttpServerRequest.fromWeb(
+						new Request("http://kira/mcp", {
+							headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+						}),
+					),
+				),
+			)
+		yield* last(
+			tools.handle("act", {
+				command: "BotAsk",
+				input: { bot: "Max", message: "Is it ready?" },
+				key: "k1",
+			}),
+		)
+		const chat = board.hosted.unstarted(1)[0]?.chat.id ?? ""
+		board.hosted.attach(chat, "run_1", 5)
+		const read = (wait: number) => last(tools.handle("get", { chat, wait }))
+		return { board, now, read }
+	})
+
+	it.effect("hears it as soon as the bot is done, and no later than it said it would wait", () =>
+		Effect.gen(function* () {
+			const { now, read } = yield* setUp
+			const early = yield* Effect.forkChild(read(50))
+			yield* TestClock.adjust("9 seconds")
+			assert.isUndefined(early.pollUnsafe())
+			now.reading = {
+				turn: "ready",
+				asks: false,
+				said: [{ seq: 7, text: "It is ready.", at: null }],
+			}
+			yield* TestClock.adjust("2 seconds")
+			assert.include(JSON.stringify(yield* Fiber.join(early)), "It is ready.")
+			// one that never is done answers that it is at work, once the time is over
+			now.reading = { turn: "working", asks: false, said: [] }
+			const late = yield* Effect.forkChild(read(10))
+			yield* TestClock.adjust("10 seconds")
+			assert.include(JSON.stringify(yield* Fiber.join(late)), '"state":"working"')
+		}),
+	)
+
+	it.effect("is answered no more once its person pauses it, in the middle of a wait", () =>
+		Effect.gen(function* () {
+			const { board, now, read } = yield* setUp
+			const waits = yield* Effect.forkChild(read(50))
+			yield* TestClock.adjust("3 seconds")
+			board.bots.set(AGENT, "paused", true, person(ADA, 9))
+			now.reading = { turn: "ready", asks: false, said: [{ seq: 7, text: "Secret", at: null }] }
+			yield* TestClock.adjust("2 seconds")
+			const answer = JSON.stringify(yield* Fiber.join(waits))
+			assert.include(answer, "Paused")
+			assert.notInclude(answer, "Secret")
+		}),
 	)
 })

@@ -1186,13 +1186,16 @@ const BotHomeShown = Html.component({
 															.children(
 																h.span.attrs(sx(part.label, chatRow.title)).children(chat.title),
 																// how it stands and when it last moved: the newest is first
-																h.span
-																	.attrs(sx(part.hint, chatRow.end))
-																	.children(
-																		[chatState(chat), ago(chat.updatedAt, nowOf(h))]
-																			.filter((each) => each !== null && each !== "")
-																			.join(" · "),
-																	),
+																h.span.attrs(sx(part.hint, chatRow.end)).children(
+																	[
+																		// a connected app's conversation, which its person never began
+																		chat.askedBy ? `from ${chat.askedBy}` : null,
+																		chatState(chat),
+																		ago(chat.updatedAt, nowOf(h)),
+																	]
+																		.filter((each) => each !== null && each !== "")
+																		.join(" · "),
+																),
 															),
 													),
 												),
