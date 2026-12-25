@@ -71,7 +71,8 @@ export class MakePublicLink extends AppCommand.Service<MakePublicLink>()("kira/M
 	},
 	success: Schema.String,
 	error: Schema.String,
-	invalidates: () => [PublicLinksOf],
+	// refused as the design changed since its hidden lines were read, those are read again
+	invalidates: () => [PublicLinksOf, LinkHidesOf],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
@@ -109,7 +110,7 @@ export class RefreshPublicLink extends AppCommand.Service<RefreshPublicLink>()(
 		},
 		success: Schema.Unknown,
 		error: Schema.String,
-		invalidates: () => [PublicLinksOf],
+		invalidates: () => [PublicLinksOf, LinkHidesOf],
 	},
 ) {
 	static readonly layer = this.toLayer(

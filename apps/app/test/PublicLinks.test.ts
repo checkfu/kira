@@ -224,6 +224,47 @@ describe("sharing with people who aren't members", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("shows a design's hidden lines as they are now when it changed under the box, and asks again", async () => {
+		const LOOK = "This changed since you looked at the key in it. Look again."
+		const { layer } = kira({ on: true, offers: ["design"], links: [link("one")] })
+		let drawn = 1
+		const asked: Array<string> = []
+		const answer = (keys: string | null) =>
+			Effect.suspend(() => {
+				asked.push(keys ?? "none")
+				return keys === null || keys === `h${drawn}` ? Effect.succeed(ADDRESS) : Effect.fail(LOOK)
+			})
+		const changing = Layer.mergeAll(
+			layer,
+			LinkHidesOf.toLayer(
+				Effect.succeed(() =>
+					Effect.sync(() => ({ lines: [`Key ${drawn}: …`], digest: `h${drawn}` })),
+				),
+			),
+			MakePublicLink.toLayer(Effect.succeed(({ keys }) => answer(keys))),
+			RefreshPublicLink.toLayer(Effect.succeed(({ keys }) => answer(keys))),
+		)
+		const box = (line: number) =>
+			HtmlLocator.role("checkbox", {
+				name: `Show what looks like a key or a password in it: “Key ${line}: …”. Guests see “…” there unless this is ticked when you make or update a link.`,
+			})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ShareMenu, share)
+			yield* page.click(button("Public"))
+			for (const press of ["Update Public link", "Make another link"]) {
+				yield* page.click(box(drawn))
+				drawn += 1
+				yield* page.click(button(press))
+				yield* page.expect(Locator.text(LOOK)).toExist()
+				yield* page.expect(box(drawn)).toBeChecked(false)
+			}
+			yield* page.click(box(drawn))
+			yield* page.click(button("Make another link"))
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Public link" })).toHaveValue(ADDRESS)
+			expect(asked).toEqual(["h1", "h2", "h3"])
+		}).pipe(Effect.scoped, Effect.provide(changing), Effect.runPromise)
+	})
+
 	it("offers no update of a design's link where nothing is hidden: it shows the design as it is", async () => {
 		const { layer } = kira({ on: true, offers: ["design"], links: [link("one")] })
 		await Effect.gen(function* () {
