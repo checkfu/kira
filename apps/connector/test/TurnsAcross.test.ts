@@ -28,6 +28,10 @@ const repo = (
 				kept.push([tree, as])
 				return as ?? 5
 			}),
+		unkeep: (number) =>
+			Effect.sync(() => {
+				kept.splice(0, kept.length, ...kept.filter(([, as]) => as !== number))
+			}),
 		move: (target) =>
 			Effect.sync(() => {
 				const came = goes(target)
@@ -64,6 +68,8 @@ it.effect(
 			const [api, web] = [repo("api"), repo("web", breaks)]
 			assert.deepStrictEqual(yield* back([api.turns, web.turns]), { _tag: "Not", why: "failed" })
 			assert.deepStrictEqual([api.files.are, web.files.are], [NOW, NOW])
+			// what is as it was says nothing of files put back
+			assert.deepStrictEqual(api.kept, [])
 			assert.deepStrictEqual(web.kept, [
 				[NOW, 4],
 				["half way", undefined],
@@ -83,5 +89,6 @@ it.effect("names one that was written to meanwhile, and leaves it as it is", () 
 			left: ["api"],
 		})
 		assert.deepStrictEqual([api.files.are, web.files.are], [THEN, NOW])
+		assert.deepStrictEqual(api.kept, [[NOW, 4]])
 	}),
 )
