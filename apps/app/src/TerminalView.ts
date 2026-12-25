@@ -217,6 +217,13 @@ export const ClearTerminal = AppCommand.make(
 		}),
 )
 
+/** Has a shell shown typed into. */
+export const FocusTerminal = AppCommand.make(
+	"FocusTerminal",
+	{ args: { shell: ShellId } },
+	({ shell }) => onScreen(shell, undefined, ({ focus }) => focus()),
+)
+
 /** Selects the next place that has the text, and says whether there is one. */
 export const FindInTerminal = AppCommand.make(
 	"FindInTerminal",
