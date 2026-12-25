@@ -153,6 +153,7 @@ const NOT_MOVES = {
 	asideEnds: "a read: when the next side question is put away",
 	endAsides: "puts side questions away, as their person could: how each stands is not changed",
 	firstOf: "a read: the bot of a person who ever had one",
+	reaches: "a read: whether a person may use a bot",
 	doorSeen: "a read: the door address any request through the door last said",
 	seenDoor: "the workspace's door address, kept in its settings: nothing of a bot or a chat",
 	open: "the person has a chat open: where they last were, nothing of a bot or a chat",

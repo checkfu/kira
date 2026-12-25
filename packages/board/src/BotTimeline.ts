@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 import { approvalLifeOf, ApprovalState } from "./Approvals.ts"
 import { BotId } from "./Bots.ts"
+import { REVIEW_WITHIN, ReviewState } from "./BotReviews.ts"
 import { TaskRunState, wokenState } from "./BotTasks.ts"
 import { AutomationVisit, RunSource, RunState } from "./ConversationRuns.ts"
 import { emailOf } from "./People.ts"
@@ -74,6 +75,18 @@ export const BotDid = Schema.Union([
 		command: Schema.String,
 		why: Schema.String,
 		state: ApprovalState,
+	}),
+	/** a call to an app a second model looked at before its person was asked; what it held is not kept */
+	Schema.TaggedStruct("Reviewed", {
+		bot: OfBot,
+		id: Schema.String,
+		at: Schema.Int,
+		/** the app's host, such as mcp.example.com */
+		app: Schema.String,
+		tool: Schema.String,
+		state: ReviewState,
+		/** the reviewer's reason, or why it gave none */
+		why: Schema.String,
 	}),
 ])
 export type BotDid = typeof BotDid.Type
@@ -150,6 +163,15 @@ const Ask = Schema.Struct({
 	answeredBy: Schema.NullOr(Schema.String),
 	answeredAt: Schema.NullOr(Schema.Int),
 	result: Schema.NullOr(Schema.String),
+})
+
+const Review = Schema.Struct({
+	call: Schema.String,
+	at: Schema.Int,
+	address: Schema.String,
+	tool: Schema.String,
+	state: ReviewState,
+	why: Schema.String,
 })
 
 const Named = Schema.Struct({ id: Schema.String, name: Schema.String })
@@ -353,9 +375,40 @@ export const makeBotTimeline = (
 			}
 		})
 
-	const READS = { runs, changes, refused, asked } satisfies Readonly<
-		Record<DidKind, (span: Span) => ReadonlyArray<BotDid>>
-	>
+	/** Its calls a second model looked at, each once. One that never finished was left to its person. */
+	const reviewed = ({ bot, owner, from, until, take, now }: Span) =>
+		rows(
+			sql,
+			Review,
+			`SELECT r.call, r.at, r.address, r.tool, r.state, r.why
+			FROM bot_reviews AS r JOIN code_sessions AS s ON s.id = r.session
+			WHERE s.bot = ? AND s.owner = ? AND r.at >= ? AND r.at < ?
+			ORDER BY r.at DESC, r.call DESC LIMIT ?`,
+			bot,
+			owner,
+			from,
+			until,
+			take,
+		).map(({ call, at, address, tool, state, why }): BotDid => {
+			const unfinished = state === "asking" && at <= now - REVIEW_WITHIN
+			return {
+				_tag: "Reviewed",
+				bot,
+				id: `review_${call}`,
+				at,
+				app: URL.canParse(address) ? new URL(address).host : address,
+				tool,
+				state: unfinished ? "referred" : state,
+				why: unfinished ? "The review never finished." : why,
+			}
+		})
+
+	const READS = {
+		runs,
+		changes,
+		refused,
+		asked: (span: Span) => [...asked(span), ...reviewed(span)],
+	} satisfies Readonly<Record<DidKind, (span: Span) => ReadonlyArray<BotDid>>>
 
 	return {
 		/**

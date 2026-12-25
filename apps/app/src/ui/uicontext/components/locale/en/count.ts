@@ -67,6 +67,8 @@ export const countLabels = {
 	"count.message.other": "{n} messages",
 	"count.minute.one": "{n} minute",
 	"count.minute.other": "{n} minutes",
+	"count.model.one": "{n} model",
+	"count.model.other": "{n} models",
 	"count.moreChange.one": "{n} more change",
 	"count.moreChange.other": "{n} more changes",
 	"count.moreLine.one": "{n} more line",

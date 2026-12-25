@@ -5,6 +5,7 @@ import { Approval } from "./Approvals.ts"
 import { BudgetStanding } from "./BotBudgets.ts"
 import { BotFile, BotFileLooked, BotFileMade, BotFileOf, BotsBrought } from "./BotFile.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
+import { HelperSet } from "./BotHelpers.ts"
 import { NoteProposal } from "./BotNoteProposals.ts"
 import { Note, NoteChange, NoteLine, NotePath, NoteMatches, NoteQuery } from "./BotNotes.ts"
 import { BotLearning as Learning } from "./BotLearning.ts"
@@ -334,6 +335,20 @@ export class HostedBotSkills extends Rpc.make("HostedBotSkills", {
 export class BotChatHandoffs extends Rpc.make("BotChatHandoffs", {
 	payload: { id: Schema.String },
 	success: Schema.Array(HandoffCard),
+	error: Refused,
+}) {}
+
+/** The helpers a chat's bot split its work among, set by set: whose each is, its part, and how it stands. */
+export class BotChatHelpers extends Rpc.make("BotChatHelpers", {
+	payload: { id: Schema.String },
+	success: Schema.Array(HelperSet),
+	error: Refused,
+}) {}
+
+/** Stops every helper of a set that is still at work; its bot is then told what there is. Only its person. */
+export class BotHelpersStop extends Rpc.make("BotHelpersStop", {
+	payload: { set: Id },
+	success: Schema.Void,
 	error: Refused,
 }) {}
 
@@ -1027,6 +1042,8 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatCosts,
 	BotSpend,
 	BotChatHandoffs,
+	BotChatHelpers,
+	BotHelpersStop,
 	BotChatStart,
 	BotChatEdit,
 	BotChatSeen,

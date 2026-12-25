@@ -12,7 +12,8 @@ import { CodeRefused, listOf } from "./CodeApi.ts"
 /** A member's link, if they have one. */
 export const ChatLink = Schema.Struct({
 	type: Schema.String,
-	space: Schema.String,
+	/** the member's own ID in the chat app, the only one it hears */
+	sender: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 	path: Schema.String,
 	at: Schema.Int,
 })
@@ -22,6 +23,8 @@ export const LinkState = Schema.Struct({
 	link: Schema.NullOr(ChatLink).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** when messages last came in by the app, newest first as the service gives them */
 	conversations: listOf(Schema.Struct({ at: Schema.String })),
+	/** what is left to do in the app's own settings, until a message has come in by it */
+	steps: listOf(Schema.String),
 	groups: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type LinkState = typeof LinkState.Type

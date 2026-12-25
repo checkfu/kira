@@ -1,10 +1,8 @@
-import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
-import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Option from "effect/Option"
-import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
+import { isPassing, keyCall, KeyCallError, understood } from "./KeyCalls.ts"
 import type { ScriptKey } from "./ScriptKey.ts"
 
 /**
@@ -34,49 +32,26 @@ const Read = Schema.Struct({
 export type Read = typeof Read.Type
 const Refusal = Schema.fromJsonString(Schema.Struct({ error: Schema.String }))
 
-export class BotCallError extends Data.TaggedError("BotCallError")<{
-	readonly message: string
-	/** nothing was decided: the same call may do later */
-	readonly again: boolean
-}> {}
-
 /** The most seconds one read waits, as the server allows. */
 const WAIT = "50"
 
-/** A call to the door, asked again a few times where kira could not be reached or could not answer. */
 const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	schema: S,
-	{ door, key }: ScriptKey,
+	held: ScriptKey,
 	request: (address: string) => HttpClientRequest.HttpClientRequest,
 ) =>
-	Effect.gen(function* () {
-		const http = yield* HttpClient.HttpClient
-		const unreached = () =>
-			new BotCallError({ message: `kira could not be reached at ${door}.`, again: true })
-		const response = yield* Effect.mapError(
-			http.execute(request(`${door}/api/bots`).pipe(HttpClientRequest.bearerToken(key))),
-			unreached,
-		)
-		const body = yield* Effect.mapError(response.text, unreached)
-		if (response.status !== 200) {
-			return yield* new BotCallError({
-				message: Option.match(Schema.decodeOption(Refusal)(body), {
-					onNone: () => `kira would not do that (${response.status}).`,
-					onSome: ({ error }) => error,
-				}),
-				again: response.status === 429 || response.status >= 500,
-			})
-		}
-		return yield* Effect.mapError(
-			Schema.decodeEffect(Schema.fromJsonString(schema))(body),
-			() => new BotCallError({ message: "kira's answer was not understood.", again: false }),
-		)
-	}).pipe(
-		Effect.retry({
-			while: ({ again }) => again,
-			times: 4,
-			schedule: Schedule.exponential("1 second"),
-		}),
+	keyCall(held, request(`${held.door}/api/bots`), (status, body) =>
+		status === 200
+			? understood(schema, body)
+			: Effect.fail(
+					new KeyCallError({
+						message: Option.match(Schema.decodeOption(Refusal)(body), {
+							onNone: () => `kira would not do that (${status}).`,
+							onSome: ({ error }) => error,
+						}),
+						again: isPassing(status),
+					}),
+				),
 	)
 
 export const listBots = (held: ScriptKey) =>
@@ -117,6 +92,3 @@ export const waitFor = (held: ScriptKey, chat: string, after: string | null) =>
 		} while (read.more === true || read.state === "starting" || read.state === "working")
 		return { ...read, said }
 	})
-
-/** Words from kira as a terminal may show them: nothing in them moves its cursor or sets its title. */
-export const plainly = (text: string): string => text.replaceAll(/(?![\n\t])\p{Cc}/gu, "")

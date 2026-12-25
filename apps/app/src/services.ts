@@ -80,6 +80,7 @@ import {
 } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
 import { MachineBranches } from "./MachineBranches.ts"
+import { PullLayers } from "./PullAtHost.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
 import { ShowThinking, ThinkingShown } from "./bots/Thinking.ts"
 import { OpenInEditor, ReadEditor } from "./OpenIn.ts"
@@ -153,6 +154,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// how a person's own machine is set up: read from it and changed there
 		MachineSetupLayers,
 		MachineBranches.layer,
+		// a pull request's own page: its files, and the reader's review and merge
+		PullLayers,
 		// the turns of a session on a person's machine, and putting its files back to before one
 		TurnLayers,
 		// running a project's run script in a session on a person's machine

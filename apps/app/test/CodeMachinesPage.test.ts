@@ -8,7 +8,8 @@ import { assert, describe, it } from "vitest"
 import type { ArrangeChange, Arranged, Arrangement } from "@kira/board/MachineArranging"
 import { CodeMachinesPage } from "../src/CodeMachinesPage.ts"
 import { ArrangeMachine, MachineSetupOf } from "../src/MachineSetup.ts"
-import { DOOR_UNREAD, GetDoor } from "../src/settings/Door.ts"
+import { GetDoor } from "../src/settings/Door.ts"
+import { doorLabels } from "../src/settings/locale/en/door.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -86,7 +87,7 @@ describe("The Machines screen", () => {
 		const failed = GetDoor.toLayer(Effect.succeed(() => Effect.fail("unread" as const)))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text(DOOR_UNREAD)).toExist()
+			yield* page.expect(Locator.text(doorLabels["settings.door.unread"])).toExist()
 			yield* page.expect(Locator.text("bun connector connect", { exact: false })).toBeAbsent()
 			yield* page.expect(Locator.text("bun run dev prints", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, failed]), Effect.runPromise)

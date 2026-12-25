@@ -37,10 +37,13 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	DesignShare: "POST /api/links",
 	CodeSay: "POST /api/code/sessions/:id/messages",
 	CodeRun: "POST /api/code/sessions/:id/run",
+	CodeStop: "POST /api/code/sessions/:id/interrupt",
 	// a bot reads one of its notes whole; its person reads the same note on the Memory tab (a read, BotNoteGet)
 	Recall: "BotNoteGet",
 	// a bot hands work to another of its person's; the person writes to that bot in a chat of their own
 	Handoff: "POST /api/bots/chats/:id/messages",
+	// a bot splits work among helpers; the person starts as many chats with it as they like
+	HelpersStart: "BotChatStart",
 	// a connected app writes to a bot for its person; a person writes to it themselves
 	BotAsk: "BotChatStart",
 	BotSay: "POST /api/bots/chats/:id/messages",
@@ -166,6 +169,7 @@ export const REACH = {
 	CodePurge: { person: "PurgeSession" },
 	SessionPulls: "read",
 	PullsOpen: "read",
+	PullGet: "read",
 	PullsToStart: "read",
 	CodeNotes: "read",
 	CodePullComments: "read",
@@ -323,6 +327,8 @@ export const REACH = {
 	BotChatGet: "read",
 	BotChatMade: "read",
 	BotChatHandoffs: "read",
+	BotChatHelpers: "read",
+	BotHelpersStop: { person: "ChatWithBot" },
 	BotChatCosts: "read",
 	BotSpend: "read",
 	BotChatStart: { person: "ChatWithBot" },

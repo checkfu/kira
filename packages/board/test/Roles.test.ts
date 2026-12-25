@@ -219,7 +219,7 @@ describe("roles", () => {
 
 	it("lets go of the chat app links of someone who does no work here now, and of nobody else's", () => {
 		const { board } = world("member")
-		const link = { type: "chatapp", space: "D0", path: "/p", application: "A0", team: "T0" }
+		const link = { type: "chatapp", sender: "U0", path: "/p", application: "A0", team: "T0" }
 		board.chatChannels.made({ ...link, id: "inc_ben", bot: BOT, person: BEN }, 5)
 		board.chatChannels.made({ ...link, id: "inc_cy", bot: BOT, person: CY }, 5)
 		const inProject = { ...link, project: "p", agent: "agent_code" }

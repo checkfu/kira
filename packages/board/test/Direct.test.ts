@@ -140,6 +140,7 @@ const ROWS = {
 	},
 	SessionPulls: { none: "the pull requests of sessions' branches" },
 	PullsOpen: { none: "the pull requests of the projects' repositories" },
+	PullGet: { none: "a pull request and what the code host says was written on it" },
 	PullsToStart: { none: "the pull requests of a project's repository" },
 	CodePullComments: {
 		none: "what was written on a session's pull request: never a conversation's",
@@ -291,6 +292,8 @@ const ROWS = {
 	SkillArchive: { none: "the workspace's skills" },
 	HostedBotSkills: { none: "bots" },
 	BotChatHandoffs: { none: "a bot's chat: not a direct conversation" },
+	BotChatHelpers: { none: "a bot's chat: not a direct conversation" },
+	BotHelpersStop: { none: "a bot's chat: not a direct conversation" },
 	HostedBotRemove: { none: "bots" },
 	HostedBotVersions: { none: "bots" },
 	HostedBotsRetired: { none: "bots" },

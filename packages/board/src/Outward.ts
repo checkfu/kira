@@ -41,15 +41,26 @@ export const answer = (policy: OutwardPolicy, marked: boolean): Answer => {
  * How much a bot that lives in kira does without asking, as its person chose:
  * - "careful": a yes first for each call out, but those set to always run;
  * - "usual": what it writes is marked as from outside, so what waits for a marked actor waits;
+ * - "reviewed": as usual, but a call to an app that would wait is looked at by a second model first,
+ *   and runs if that finds it safe and asked for (BotReviews.ts);
  * - "free": what it writes counts as its person's, until it reads something from outside.
  * None of them lets it do what its person turned off.
  */
-export const BotMode = Schema.Literals(["careful", "usual", "free"])
+export const BotMode = Schema.Literals(["careful", "usual", "reviewed", "free"])
 export type BotMode = typeof BotMode.Type
 
-/** What a policy answers for a call of a bot in a mode. */
-export const modeAnswer = (mode: BotMode, policy: OutwardPolicy, marked: boolean): Answer =>
-	answer(policy, marked || mode === "careful")
+/**
+ * What a policy answers for a call of a bot in a mode. "review" stands only where a clean bot would
+ * have asked every time: the reviewer never overrides "off", and never answers for a marked one.
+ */
+export const modeAnswer = (
+	mode: BotMode,
+	policy: OutwardPolicy,
+	marked: boolean,
+): Answer | "review" =>
+	mode === "reviewed" && policy === "each" && !marked
+		? "review"
+		: answer(policy, marked || mode === "careful")
 
 /** The kinds of outward action, each named where it goes out. */
 type OutwardKind =
