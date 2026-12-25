@@ -11,6 +11,7 @@ import { Effect, Schema } from "effect"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { hookAddress } from "./Automations.ts"
+import { ChatAppOf } from "./ChatApps.ts"
 import { Failure, KiraClient, together, held, madeOnce, refreshed, withClient } from "./Client.ts"
 import { BotNames, Bots } from "./Workspace.ts"
 
@@ -35,7 +36,8 @@ export class SetHostedBot extends UiRpc.CommandService<SetHostedBot>()("kira/Set
 	group: Api,
 	client: KiraClient,
 	tag: "BotSet",
-	invalidates: () => [Bots, BotNames, ...MADE_BOTS],
+	// paused, it answers no chat app linked to it either
+	invalidates: () => [Bots, BotNames, ChatAppOf, ...MADE_BOTS],
 }) {}
 
 /** The bots teammates share with the caller, newest first: theirs to chat with, not to change. */
@@ -252,7 +254,8 @@ export class EditHostedBot extends UiRpc.CommandService<EditHostedBot>()("kira/E
 	group: Api,
 	client: KiraClient,
 	tag: "HostedBotEdit",
-	invalidates: () => [...MADE_BOTS, Bots, BotNames, BotSpend, HostedBotVersions],
+	// its monthly limit too, at which a chat app linked to it rests
+	invalidates: () => [...MADE_BOTS, Bots, BotNames, BotSpend, HostedBotVersions, ChatAppOf],
 }) {}
 
 /** Has the key of a bot on its person's machine forgotten: its conversations there end at once. */

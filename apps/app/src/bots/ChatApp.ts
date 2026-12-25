@@ -4,13 +4,13 @@ import type { LinkState } from "@kira/wire/ChatAppApi"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { HttpApiClientError } from "effect/http-api"
-import { Command, Query, UiHttpApi, UiSchema } from "effect/ui"
+import { Command, UiHttpApi, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "../AppCommand.ts"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
-import { ChatAppClient, ProjectChatAppClient } from "../ChatAppClient.ts"
+import { ChatAppClient } from "../ChatAppClient.ts"
 import { askAnAdmin, GetMe, People } from "../Kira.ts"
+import { ChatAppOf } from "../kira/ChatApps.ts"
 import { problemOf } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
@@ -40,37 +40,6 @@ export class ChatAppsOf extends UiHttpApi.QueryService<ChatAppsOf>()("kira/ChatA
 
 /** Where a link is kept: a bot's, or a project's (a base path the server gave the card). */
 const PATH = (where: string) => `${where}/chat-app`
-
-const linkSchemas = UiHttpApi.schemas({ api: ChatAppApi, group: "chatApps", endpoint: "bot" })
-
-/** The base path of a link is a bot's or a project's: the one it is, and its id. */
-const whereOf = (where: string) => {
-	const [, , kind, id] = where.split("/")
-	return { kind: kind === "projects" ? "project" : "bot", id: id ?? "" } as const
-}
-
-/** A member's link of the chat app to a bot or a project, if they have one. */
-export class ChatAppOf extends Query.Service<ChatAppOf>()("kira/ChatApp", {
-	args: { where: Schema.String },
-	success: linkSchemas.success,
-	error: linkSchemas.error,
-	staleTime: "1 minute",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const bots = yield* ChatAppClient
-			const projects = yield* ProjectChatAppClient
-			return ({ where }) => {
-				const { kind, id } = whereOf(where)
-				return HttpApiClientError.wrap(
-					kind === "project"
-						? projects.projectChatApp.project({ params: { id } })
-						: bots.chatApps.bot({ params: { bot: id } }),
-				)
-			}
-		}),
-	)
-}
 
 const Settled = Schema.Struct({ error: Schema.NullOr(Schema.String) })
 
@@ -144,12 +113,25 @@ const styles = stylex.create({
 	steps: { margin: 0, paddingInlineStart: "1.25rem", overflowWrap: "anywhere" },
 })
 
-/** What is said of a link while its bot rests: the service drops what is written, so none of it comes later. */
 const RESTS = {
-	paused: (name: string) =>
-		`${name} is paused, so what you write there isn't read, now or later. It reads you there again once it is resumed.`,
-	limit: (name: string) =>
-		`${name} is at its monthly limit, so what you write there isn't read, now or later. It reads you there again once the limit is raised, or next month.`,
+	paused: { is: "is paused", until: "once it is resumed" },
+	limit: { is: "is at its monthly limit", until: "once the limit is raised, or next month" },
+}
+
+/**
+ * What is said of a link while its bot rests, and until the agent service, which hears it, was told
+ * that it rests or goes on. Once it rests there, what is written is dropped, so none of it comes later.
+ */
+const restWords = ({ rests, untold = false }: LinkState, name: string): string | null => {
+	if (rests === undefined) {
+		return untold
+			? `${name} goes on again. The agent service is being told: until it has been, what you write there may not be read, now or later.`
+			: null
+	}
+	const { is, until } = RESTS[rests]
+	return untold
+		? `${name} ${is}. The agent service is being told: until it has been, ${name} may still answer there for a moment.`
+		: `${name} ${is}, so what you write there isn't read, now or later. It reads you there again ${until}.`
 }
 
 /**
@@ -180,7 +162,7 @@ export const linkWords = (
 		.at(0)
 	return [
 		`Your private conversation with the app is linked, as ${state.link.sender}: ${reaches}. The app's token and signing secret are never shown again.`,
-		state.rests === undefined ? null : RESTS[state.rests](name),
+		restWords(state, name),
 		last === undefined ? null : `Last message from the app: ${fullMoment(last.getTime())}.`,
 	]
 		.filter((part) => part !== null)

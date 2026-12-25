@@ -6,7 +6,6 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	ChatApp,
-	ChatAppOf,
 	ChatAppsOf,
 	LinkChatApp,
 	linkWords,
@@ -15,6 +14,7 @@ import {
 	WRONG_TOKEN,
 } from "../src/bots/ChatApp.ts"
 import type { LinkState } from "../src/bots/ChatApp.ts"
+import { ChatAppOf } from "../src/kira/ChatApps.ts"
 import { beaIsMember, StageMessage, world } from "./world.ts"
 
 // A member's own private conversation in the team's chat app, linked to a bot: said as linked or not;
@@ -117,6 +117,17 @@ describe("a member's chat app linked to a bot", () => {
 		)
 		assert.include(linkWords({ ...linked, rests: "limit" }, "Max"), "Max is at its monthly limit")
 		assert.notInclude(linkWords(linked, "Max"), "isn't read")
+	})
+
+	it("says a paused bot may still answer until the agent service was told, and the same way round once it goes on", () => {
+		const pausing = linkWords({ ...linked, rests: "paused", untold: true }, "Max")
+		assert.include(pausing, "Max may still answer there for a moment")
+		assert.notInclude(pausing, "isn't read")
+		assert.include(
+			linkWords({ ...linked, rests: "limit", untold: true }, "Max"),
+			"Max is at its monthly limit. The agent service is being told",
+		)
+		assert.include(linkWords({ ...linked, untold: true }, "Max"), "may not be read")
 	})
 
 	it("says no chat app is set up, and where to set one up, when the agent service lists none", async () => {
