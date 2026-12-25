@@ -20,6 +20,8 @@ export const archivedWords = (what: string): string => `This ${what} is archived
 interface ArchivedBannerOptions<M> {
 	/** what the record is called: "issue", "doc", "conversation" */
 	readonly what: string
+	/** what archiving it did that a reader would not know, in a sentence */
+	readonly note?: string
 	/** Restore, when the person may bring it back: what a press sends, and whether it waits now */
 	readonly restore?: { readonly pressed: M; readonly busy?: boolean }
 	/** what else is said or offered after Restore: why it can't be restored here, Delete for good */
@@ -32,9 +34,13 @@ export const ArchivedBanner = <M>(
 	options: ArchivedBannerOptions<M>,
 ): View.Content<M> =>
 	InlineNotice(h, {
-		text: archivedWords(options.what),
-		// SEEN across the apps: the sentence keeps one line and gives way with "…", Restore beside it
-		oneLine: true,
+		text:
+			options.note === undefined
+				? archivedWords(options.what)
+				: `${archivedWords(options.what)} ${options.note}`,
+		// SEEN across the apps: the sentence keeps one line and gives way with "…", Restore beside it.
+		// With a note there are two, and all of both is shown
+		oneLine: options.note === undefined,
 		...(options.restore === undefined && options.more === undefined
 			? {}
 			: {
