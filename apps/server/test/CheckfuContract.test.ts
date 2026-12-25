@@ -470,6 +470,7 @@ const calls = (host: Checkfu) =>
 				title: "What is that flag?",
 				text: "What is that flag?",
 				toolsOff: [],
+				pagesHeld: false,
 			}),
 		],
 		startChat: [
@@ -478,7 +479,7 @@ const calls = (host: Checkfu) =>
 			host.startChat({
 				...chatted,
 				folder: "memstore_1",
-				teammate: { door: DOOR, mode: "free", toolsOff: [] },
+				teammate: { door: DOOR, mode: "free", toolsOff: [], pagesHeld: false },
 			}),
 		],
 		twin: [null, { agent: "agent_host_1", vault: "vlt_1" }].flatMap((as) =>

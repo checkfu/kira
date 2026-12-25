@@ -188,13 +188,14 @@ export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
 
 	/**
 	 * Writes a file as its person changed it, where it still holds what they began from. `writing` is
-	 * done just before, with the file's name. What is there already is saved: an answer that was lost
-	 * is asked for again.
+	 * done just before, with the file's name, and nothing is written where it fails: `in_none` is a file
+	 * in none of a session's repositories. What is there already is saved: an answer that was lost is
+	 * asked for again.
 	 */
 	const write = (
 		root: string,
 		{ path, was, text }: FileSave,
-		writing: (name: string) => Effect.Effect<void, PlatformError>,
+		writing: (name: string) => Effect.Effect<void, PlatformError | "in_none">,
 	): Effect.Effect<FilesTold> =>
 		Effect.gen(function* () {
 			const bytes = new TextEncoder().encode(text)
@@ -282,7 +283,7 @@ export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
 	return (
 		root: string,
 		want: FilesWant,
-		writing: (name: string) => Effect.Effect<void, PlatformError>,
+		writing: (name: string) => Effect.Effect<void, PlatformError | "in_none">,
 	): Effect.Effect<FilesTold> => {
 		switch (want._tag) {
 			case "Folder":

@@ -59,6 +59,7 @@ import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { BOT_VERSIONS_SHOWN, titleOf } from "./HostedBotTypes.ts"
 import type { BotVersion, NewBotChat } from "./HostedBotTypes.ts"
 import { makeBotReviews } from "./BotReviews.ts"
+import { makeBotSites } from "./BotSiteAnswers.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -584,7 +585,14 @@ export const makeBoard = (
 	const helpers = makeCodeHelpers(sql, code, machines)
 	const codeKeys = makeCodeSessionKeys(sql)
 	const scriptKeys = makeScriptKeys(sql, bots)
-	const codeScriptRuns = makeCodeScriptRuns(sql, records, code, projects, machines.steers)
+	const codeScriptRuns = makeCodeScriptRuns(
+		sql,
+		records,
+		code,
+		projects,
+		machines.steers,
+		people.works,
+	)
 	const codeSetup = makeCodeSetup(sql, records, code, projects, machines.steers, {
 		nameOf: (owner, machine) =>
 			machines.of(owner, { revoked: true }).find((each) => each.id === machine)?.name ??
@@ -841,6 +849,7 @@ export const makeBoard = (
 	const connections = makeConnections(sql, records)
 	const hostKeys = makeHostKeys(sql)
 	const connectionOffers = makeConnectionOffers(sql, hosted, connections)
+	const botSites = makeBotSites(sql)
 	const botReviews = makeBotReviews(sql, {
 		bots,
 		connections,
@@ -2312,6 +2321,7 @@ export const makeBoard = (
 		botFiles,
 		timeline,
 		botReviews,
+		botSites,
 		conversationRuns,
 
 		/**
@@ -2663,6 +2673,7 @@ export const makeBoard = (
 						{
 							mode: mine.mode,
 							tools: mine.toolsOff.map((tool) => ({ tool, on: false })),
+							sites: mine.sites,
 							backups: mine.backups,
 						},
 						actor,

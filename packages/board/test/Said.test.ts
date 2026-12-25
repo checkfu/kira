@@ -280,6 +280,17 @@ describe("what was said in conversations", () => {
 		assert.strictEqual(kept.last, 16)
 	})
 
+	it("keeps the comments a person sent on a session's changes, which kira put together", () => {
+		const { read, found } = setUp()
+		read("s", [
+			asked(1, "Fix the cart"),
+			asked(2, "A comment on your changes: zebra", {
+				kira: { kind: "comments", line: "A comment on its changes" },
+			}),
+		])
+		assert.lengthOf(found("zebra"), 1)
+	})
+
 	it("forgets a bot's conversations when it is deleted for good, and does not read them again", () => {
 		const { board, read, found } = setUp()
 		read(CHAT, [asked(1, "Remind me of the surprise party")])
