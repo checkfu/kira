@@ -411,6 +411,10 @@ const changedWords = (changed: ReadonlyArray<ChatChange>): string =>
 export const CONVERSATION_NOTE =
 	"This is your conversation with it. It goes on from message to message, and the files it saves are kept."
 
+/** And in a conversation with a teammate's bot: who sees what of it. */
+export const SHARED_CONVERSATION_NOTE =
+	"Only you read it. The bot's person sees what it costs, and like everyone here what the bot changes in kira."
+
 /** Said once its browser has opened: what becomes of it. */
 export const BROWSER_NOTE = "Its browser closes after ten idle minutes and forgets its sign-ins."
 
@@ -1024,7 +1028,11 @@ export const BotChatPage = Html.component({
 		// said once, before the first word, and gone with it
 		const notes = [
 			ended === undefined && chat.main === true && turns.length === 0 && !gone
-				? CONVERSATION_NOTE
+				? Option.getOrElse(stillOpen(h.queries.shared), () => []).some(
+						(each) => each.id === chat.bot,
+					)
+					? `${CONVERSATION_NOTE} ${SHARED_CONVERSATION_NOTE}`
+					: CONVERSATION_NOTE
 				: null,
 			lacking,
 		].filter((note) => note !== null)

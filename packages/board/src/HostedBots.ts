@@ -1828,9 +1828,11 @@ export const makeHostedBots = (
 					madeWith: Schema.NullOr(Schema.String),
 					applied: Schema.NullOr(Schema.String),
 				}),
-				// those are on the service: one on its person's machine never has them
+				// those are on the service: one on its person's machine never has them, nor has a teammate's
+				// or one somebody else woke
 				`SELECT c.made_with AS madeWith, h.applied FROM code_sessions c
-				JOIN hosted_bots h ON h.bot = c.bot WHERE c.id = ? AND c.machine IS NULL`,
+				JOIN hosted_bots h ON h.bot = c.bot
+				WHERE c.id = ? AND c.machine IS NULL AND c.personal = 1`,
 				chat,
 			)
 			const made =

@@ -17,6 +17,8 @@ import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { PERSONS_ONLY } from "@kira/board/DoorSchemas"
+import { bareSystem } from "../src/CheckfuTools.ts"
 import { BOT_DOOR_PATH, CheckfuError, failureOf, botSystem, makeCheckfu } from "../src/Checkfu.ts"
 import type { AgentConnection } from "../src/AgentConnections.ts"
 import type { BotOnHost, Checkfu } from "../src/Checkfu.ts"
@@ -1695,6 +1697,45 @@ describe("a bot on the host", () => {
 	})
 })
 
+describe("what a shared bot is told in a teammate's conversation", () => {
+	const system = bareSystem({
+		name: "Max",
+		instructions: "Be kind.",
+		toolsOff: ["browser"],
+		sites: [{ host: "example.com", says: "block" }],
+		owner: "Ada",
+		person: "Ben",
+	})
+
+	it("says that it acts for the teammate, and has nothing of its owner's to tell", () => {
+		assert.include(system, "Here you act for Ben, not for Ada")
+		assert.include(system, "You have nothing of Ada's own here")
+		assert.notInclude(system, "a personal bot for Ada")
+		assert.isTrue(system.endsWith("Be kind."))
+	})
+
+	it("says in one that somebody else woke whom it acts for, and offers nothing kept of theirs", () => {
+		const woken = bareSystem({ name: "Max", instructions: "", owner: "Ada", person: null })
+		assert.include(woken, '"your person" is Ada')
+		assert.include(woken, "Somebody other than Ada started this conversation")
+		assert.include(woken, "You have nothing of Ada's own here")
+		assert.notInclude(woken, "conversations: true")
+		assert.notInclude(woken, "outputs/kept")
+	})
+
+	it("names no command kira refuses it there", () => {
+		for (const command of PERSONS_ONLY) {
+			assert.notInclude(system, command)
+		}
+	})
+
+	it("keeps to what its owner turned off and blocked, saying whose choice that is", () => {
+		assert.include(system, "Ada blocked these websites, and all under them: example.com.")
+		assert.include(system, "Ada turned off what you would need to use a browser.")
+		assert.notInclude(system, "use your browser: your person can watch")
+	})
+})
+
 describe("what a bot is told of the apps it is connected to", () => {
 	const bot = {
 		kiraId: MAX,
@@ -2424,12 +2465,15 @@ describe("a bot's agent and its connections", () => {
 				yield* land
 				const byId = (id: string) => started.find((each) => each.kiraId === id)
 				assert.isUndefined(byId("chat_00000001")?.teammate)
-				assert.deepStrictEqual(byId("chat_00000002")?.teammate, {
+				const { system, ...alone } = byId("chat_00000002")?.teammate ?? {}
+				assert.deepStrictEqual(alone, {
 					door: DOOR,
 					mode: "free",
 					toolsOff: ["browser"],
 					pagesHeld: false,
 				})
+				// and told whose conversation it is, not that it is its owner's own bot
+				assert.include(system ?? "", "Here you act for Ben, not for Ada")
 				assert.strictEqual(byId("chat_00000002")?.vault, "vlt_ben")
 			}),
 	)

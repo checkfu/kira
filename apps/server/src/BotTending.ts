@@ -8,6 +8,7 @@ import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import { keptOpening } from "./HostMessages.ts"
 import { forgets } from "./Checkfu.ts"
+import { bareSystem } from "./CheckfuTools.ts"
 import type { BotOnHost, Checkfu } from "./Checkfu.ts"
 import { gatherKept, keptToGive } from "./KeptFiles.ts"
 import { agentConnections, digestOfConnections } from "./AgentConnections.ts"
@@ -866,6 +867,27 @@ const tending = (
 		}).pipe(Effect.timeout(ASK_FOR))
 
 	/**
+	 * What a bot is told in a teammate's conversation, or one that somebody else woke. Its agent's own
+	 * words are for its person's: they tell it of notes and tasks, and name the tools of their apps.
+	 */
+	const toldInPlace = (id: string, person: string): { readonly system?: string } => {
+		const bot = board.hosted.get(id)
+		const nameOf = (email: string) => board.people.get(email)?.name || email
+		return bot === undefined
+			? {}
+			: {
+					system: bareSystem({
+						name: bot.name,
+						instructions: bot.instructions,
+						toolsOff: bot.toolsOff,
+						sites: bot.sites,
+						owner: nameOf(bot.owner),
+						person: bot.owner === person ? null : nameOf(person),
+					}),
+				}
+	}
+
+	/**
 	 * What a conversation's own session starts with: what its bot keeps and knows for its person now. One
 	 * that somebody else woke is told and given none of that, and holds the door alone.
 	 */
@@ -896,7 +918,10 @@ const tending = (
 				folder,
 				files: [...files, ...keptToGive(kept, files.length)],
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
-				teammate: alone && door !== null ? { door, mode, toolsOff, pagesHeld } : null,
+				teammate:
+					alone && door !== null
+						? { door, mode, toolsOff, pagesHeld, ...toldInPlace(chat.bot, chat.person) }
+						: null,
 				signIns: alone ? [] : yield* signInsNow(chat.bot, vault),
 				model: ownModel,
 			}
