@@ -13,10 +13,10 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Schema from "effect/Schema"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { withMachineRuns } from "../src/BotMachineRuns.ts"
-import { CheckfuError } from "../src/Checkfu.ts"
 import type { SayAsked } from "../src/Machine.ts"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
 import type { Said } from "../src/Relay.ts"
+import { service } from "./noAgentService.ts"
 import { NOT_CONNECTED } from "./offlineMachine.ts"
 
 // A bot's conversation on its person's machine, as the server carries it: what the machine is told and
@@ -29,36 +29,6 @@ const MINI = `machine_${"a".repeat(32)}`
 const BENS = `machine_${"b".repeat(32)}`
 const CHAT = "chat_00000001"
 const RUN = machineRun(CHAT)
-
-const NOT_ASKED = Effect.fail(new CheckfuError({ status: 500, message: "The service was asked." }))
-/** An agent service none of this is to reach: every call of it fails, and says which run it was for. */
-const service = (asked: Array<string>): Parameters<typeof withMachineRuns>[1] => {
-	const not = (run: string | null) =>
-		Effect.suspend(() => {
-			asked.push(run ?? "no session")
-			return NOT_ASKED
-		})
-	return {
-		message: not,
-		interrupt: not,
-		latest: not,
-		asks: not,
-		confirm: not,
-		answerQuestion: not,
-		wanted: not,
-		used: not,
-		turnCosts: not,
-		attach: not,
-		attachedFile: not,
-		liveView: not,
-		outputs: not,
-		keptOutputs: not,
-		outputHistory: not,
-		workspaceFile: not,
-		workspaceFolder: not,
-		workspaceSearch: not,
-	}
-}
 
 const bucket = {
 	put: () => Effect.void,

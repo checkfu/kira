@@ -385,8 +385,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 	const whyAsks = ({ actor }: DoorCall): string | null => {
 		const bot = board.bots.get(actor.by)
 		const more =
-			bot?.trusted === true && bot.owner === actor.for && actor.outside === true
-				? asksMore(board, actor.by, false, actor.at)
+			bot?.trusted === true && bot.owner === actor.for && !board.bots.mayActUnasked(actor)
+				? asksMore(board, actor.by, actor.at)
 				: undefined
 		return more === undefined ? null : asksMoreWords(more)
 	}
@@ -426,8 +426,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 	/** Whether a session's words to one it starts or started need no yes: none from outside, few today. */
 	const goesAtOnce = (code: string, actor: Actor, day: string): boolean =>
 		board.bots.get(actor.by)?.trusted === true &&
-		actor.untrusted !== true &&
-		actor.outside !== true &&
+		board.bots.mayActUnasked(actor) &&
 		board.outside("code_session", code).length === 0 &&
 		board.sessions.codeStarted(actor.by, day) < CODE_STARTS
 	/** The session a start asked again without a key already made, told as such; none for any other start. */
@@ -732,8 +731,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			if (
 				board.bots.get(actor.by)?.trusted === true &&
 				board.bots.get(to.id)?.trusted === true &&
-				actor.untrusted !== true &&
-				actor.outside !== true
+				board.bots.mayActUnasked(actor)
 			) {
 				return
 			}
@@ -786,7 +784,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const usually =
 				price === undefined &&
 				[actor.by, ...to.map((bot) => bot.id)].every((id) => board.bots.get(id)?.trusted === true)
-			if (usually && actor.untrusted !== true && actor.outside !== true) {
+			if (usually && board.bots.mayActUnasked(actor)) {
 				return
 			}
 			const name = board.botName(actor.by) ?? "This bot"
@@ -878,7 +876,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				board.bots.get(actor.by)?.trusted === true &&
 				trustOf(base) === "own" &&
 				started < CODE_STARTS
-			if (usually && actor.untrusted !== true && actor.outside !== true) {
+			if (usually && board.bots.mayActUnasked(actor)) {
 				return
 			}
 			const name = board.botName(actor.by) ?? "This agent"
@@ -946,7 +944,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			board.sessions.codeStarted(actor.by, day) < CODE_STARTS
 		/** The same now: never where its words may be from outside. */
 		const speaksFreely = (session: string, onMachine: boolean): boolean =>
-			actor.untrusted !== true && actor.outside !== true && speaksUsually(session, onMachine)
+			board.bots.mayActUnasked(actor) && speaksUsually(session, onMachine)
 		if (command === "CodeSay") {
 			// it speaks for the person in their session: it waits for them, as a start does
 			const given = decode(Acts.CodeSay.input, input)
@@ -1085,9 +1083,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 			// words it leaves itself come back to it as its person's own: they wait for them where they may
 			// be someone else's. A bot its person doesn't trust acts as marked whenever they do
 			const called = board.tasks.wokenByOthers(actor.by)
-			const read = board.bots.get(actor.by)?.trusted === true && actor.outside === true
+			const heard = board.bots.get(actor.by)?.trusted === true && !board.bots.mayActUnasked(actor)
 			const asked =
-				called || read
+				called || heard
 					? standingAsked(board, command, input, call, whyAsks(call) ?? (called ? CALLED : null))
 					: undefined
 			if (asked !== undefined) {
@@ -1100,7 +1098,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 						bot: actor.by,
 						for: actor.for,
 						day,
-						why: `${name} asks to ${asked.does}, and ${called ? "a message or an issue had it start, not you in its conversation" : "it has read words from outside"}. Only ${whose} can answer.`,
+						why: `${name} asks to ${asked.does}, and ${called ? "a message or an issue had it start, not you in its conversation" : "words from outside may have reached it"}. Only ${whose} can answer.`,
 						held: { command, input: asked.input, key },
 						shown: asked.shown,
 					},
@@ -1108,7 +1106,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				)
 				throw refusal(
 					"NeedsApproval",
-					`This waits for ${whose}'s yes in kira: ${called ? "a message or an issue had you start, not they in your conversation" : "you have read words from outside"}, and these words would come back to you as theirs ${whereYes(call, approval.id, "they")}`,
+					`This waits for ${whose}'s yes in kira: ${called ? "a message or an issue had you start, not they in your conversation" : "words from outside may have reached you"}, and these words would come back to you as theirs ${whereYes(call, approval.id, "they")}`,
 				)
 			}
 		}
@@ -1128,7 +1126,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				)
 			}
 			// a page's address, asked for over and over, can carry out what the bot was told
-			const outside = actor.untrusted === true || actor.outside === true
+			const outside = !board.bots.mayActUnasked(actor)
 			if (!outside && says !== "ask") {
 				return
 			}
@@ -1138,7 +1136,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					bot: actor.by,
 					for: actor.for,
 					day,
-					why: `${board.botName(actor.by) ?? "This bot"} asks to watch a page, and ${outside ? "it has read words from outside" : "it is to ask before it reads this website"}. Only ${whose} can answer.`,
+					why: `${board.botName(actor.by) ?? "This bot"} asks to watch a page, and ${outside ? "words from outside may have reached it" : "it is to ask before it reads this website"}. Only ${whose} can answer.`,
 					held: { command, input: JSON.stringify(given), key },
 					shown: cardOf(
 						[
@@ -1154,7 +1152,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for ${whose}'s yes in kira: ${outside ? "you have read words from outside, and a page's address is sent out each time it is read" : "you are to ask before you read this website"} ${whereYes(call, approval.id, "they")}`,
+				`This waits for ${whose}'s yes in kira: ${outside ? "words from outside may have reached you, and a page's address is sent out each time it is read" : "you are to ask before you read this website"} ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (isBotCommand(command) || isMachineCommand(command)) {
@@ -1192,8 +1190,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					: selfAsked(input, board.hosted.get(actor.by) ?? { model: null, backups: [] }, call)
 			if (
 				board.bots.get(actor.by)?.trusted === true &&
-				actor.untrusted !== true &&
-				actor.outside !== true &&
+				board.bots.mayActUnasked(actor) &&
 				!board.tasks.wokenByOthers(actor.by) &&
 				held.price === null
 			) {

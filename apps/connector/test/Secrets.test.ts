@@ -82,3 +82,16 @@ describe("a command its person is asked to allow", () => {
 		assert.strictEqual(withoutSecrets(`npx ${KEYS[0]}`), "npx [hidden]")
 	})
 })
+
+describe("a long word an agent prints", () => {
+	it("holds nothing up, and what comes after it is still read", () => {
+		// each took from seconds to for ever while a name was tried at every letter of a word
+		for (const word of ["key".repeat(20_000), "-".repeat(60_000), "aB3x-_9Q".repeat(10_000)]) {
+			const text = `${word} --token hunter2 api_key=hunter2`
+			const from = performance.now()
+			assert.strictEqual(withoutSecrets(text), `${word} --token [hidden] api_key=[hidden]`)
+			assert.strictEqual(withoutKeys(text), text)
+			assert.isBelow(performance.now() - from, 1000)
+		}
+	})
+})

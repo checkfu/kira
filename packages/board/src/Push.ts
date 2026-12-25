@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { isOnTheirComputer } from "./Approvals.ts"
 import type { Approval } from "./Approvals.ts"
 import { askedFor } from "./ApprovalWords.ts"
 import { mayReadHome } from "./Channels.ts"
@@ -168,7 +169,7 @@ const approvalWaits = (approval: Approval, nameOf: (bot: string) => string): Wai
 	words: (details) => ({
 		title: `${approval.client ?? nameOf(approval.bot)} needs your answer`,
 		body: !details ? "" : saysAll(approval) ? approval.shown : cut(askedFor(approval)),
-		answers: details && saysAll(approval) ? approval.id : null,
+		answers: details && saysAll(approval) && !isOnTheirComputer(approval) ? approval.id : null,
 	}),
 })
 

@@ -140,6 +140,48 @@ describe("what a bot may use", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says once, under what it uses, why it asks while an app may bring it words from outside", async () => {
+		const { layer } = world((made) => {
+			made.hosted.make(
+				{ id: BOT, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 2),
+				null,
+			)
+			made.connections.start(
+				{ id: "c1", owner: "workspace", server: "https://mail.example.com/mcp" },
+				person(BEA, 3),
+				"k-c1",
+			)
+			made.connections.checked(
+				"c1",
+				{
+					attempt: 1,
+					ok: true,
+					tools: [{ name: "search", description: "Finds mail.", readOnly: true }],
+				},
+				4,
+			)
+			made.connections.confirm(
+				"c1",
+				made.connections.get("c1")?.foundDigest ?? "",
+				["search"],
+				person(BEA, 5),
+				"k-confirm",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			const why = Locator.text("mail.example.com may bring it words from outside", { exact: false })
+			const take = HtmlLocator.role("switch", { name: "Take https://mail.example.com/mcp" })
+			// connected for the workspace alone, it is no reason to ask
+			yield* page.expect(why).toHaveCount(0)
+			yield* page.click(take)
+			yield* page.expect(why).toHaveCount(1)
+			yield* page.click(take)
+			yield* page.expect(why).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("reads a connection the bot was given, and connects a server by its address from the same wall", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Max", person(BEA, 2))

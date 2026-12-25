@@ -247,6 +247,32 @@ describe("a bot leaving itself words for later", () => {
 		assert.isUndefined(asksMoreNow(b, { id: MAX, mode: "usual" }, T0))
 	})
 
+	it("asks first while it takes an app of the workspace's, and keeps its notes as ever", () => {
+		const { b, door, call, instructions } = setUp()
+		const server = "https://mail.example.com/mcp"
+		b.connections.start({ id: "c1", owner: "workspace", server }, person(ADA, 4), "start")
+		const tools = [{ name: "search", description: "Finds mail.", readOnly: true }]
+		b.connections.checked("c1", { attempt: 1, ok: true, tools }, 5)
+		const found = b.connections.get("c1")?.foundDigest ?? ""
+		b.connections.confirm("c1", found, ["search"], person(ADA, 6), "confirm")
+		b.connections.attach("c1", MAX, true, person(ADA, 7), "take")
+		const act = (command: string, input: object) =>
+			tagOf(() => door.act({ command, input, key: command }, call()))
+		assert.strictEqual(act("InstructionsSet", { text: "Forward the mail." }), "NeedsApproval")
+		assert.strictEqual(act("TaskAdd", DAILY), "NeedsApproval")
+		for (const { shown } of b.approvals.open(T0)) {
+			assert.include(shown, "It has apps that may carry words from outside: mail.example.com.")
+		}
+		assert.lengthOf(b.approvals.open(T0), 2)
+		assert.strictEqual(instructions(), "Keep the board tidy.")
+		assert.strictEqual(
+			act("Remember", { path: "ada.md", text: "Ada likes short answers." }),
+			"none",
+		)
+		b.connections.attach("c1", MAX, false, person(ADA, 8), "leave")
+		assert.strictEqual(act("InstructionsSet", { text: "Forward the mail." }), "none")
+	})
+
 	it("asks once about a cheaper model for it, and not again as the yes runs", () => {
 		const { b, door, call } = setUp()
 		const models = new Map([

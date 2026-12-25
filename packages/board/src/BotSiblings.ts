@@ -57,6 +57,7 @@ export const makeBotSiblings = (
 	hosted: Pick<HostedBots, "get" | "of" | "makeFor" | "editFor" | "atWorkNow">,
 	/** Retires a bot, with a line of history its person can undo. */
 	retire: (id: string, actor: Actor, key: string) => void,
+	mayActUnasked: (actor: Actor) => boolean,
 ) => {
 	/** The bot that acts, if its person lets it set up their others. */
 	const manager = (actor: Actor): HostedBot | undefined => {
@@ -81,10 +82,10 @@ export const makeBotSiblings = (
 				"Your person hasn't let you set up their other bots. They can, in your settings: Let it set up your other bots.",
 			)
 		}
-		if (actor.outside === true) {
+		if (!mayActUnasked(actor)) {
 			throw refusal(
 				"NotAllowedHere",
-				"You set up other bots only while your person trusts you and nothing you read today came from outside. Tell them what you would change: they can do it themselves.",
+				"You set up other bots only while your person trusts you, nothing you read today came from outside, and you have no app that brings such words. Tell them what you would change: they can do it themselves.",
 			)
 		}
 		return me

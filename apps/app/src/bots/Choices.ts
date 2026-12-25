@@ -66,23 +66,42 @@ const MODES: Readonly<Record<BotMode, { readonly name: string; readonly means: s
 }
 
 /**
- * Why a bot that mostly goes ahead asks now, what made it so and when that is over: under how it
- * asks. Null once the day it was marked for is past, on a page left open.
+ * What a bot that mostly goes ahead asks for, or can't do, while words from outside may have reached
+ * it. `marked`: what it writes counts as from outside too, which an app of the workspace's alone
+ * doesn't make it: it then keeps its notes and makes pictures as ever.
+ */
+const asksThen = (mode: BotMode, marked: boolean): string =>
+	mode === "reviewed"
+		? "every call that would wait for you does, with no second model"
+		: `it also asks before it starts code or speaks in a coding session, hands work on, ${marked ? "makes a picture, " : ""}changes its own instructions or settings, or sets itself a schedule or a watch. It ${marked ? "keeps no notes, and " : ""}can't use your computer or set up your other bots`
+
+/**
+ * Why a bot that mostly goes ahead asks while it has apps that may bring it words from outside, and
+ * what ends it: under the apps it uses (BotConnections.ts). Null where none may, and for a bot set
+ * to ask on any day. `own`: one of them is the bot's own. `admins`: turning it off is an admin's.
+ */
+export const holdsNote = (
+	mode: BotMode,
+	apps: ReadonlyArray<string>,
+	{ own, admins }: { readonly own: boolean; readonly admins: boolean },
+): string | null => {
+	if (apps.length === 0 || (mode !== "free" && mode !== "reviewed")) {
+		return null
+	}
+	const each = apps.length > 1 ? "each of them" : "it"
+	return `${apps.join(", ")} may bring it words from outside, so ${asksThen(mode, own)}. This ends when ${admins ? "an admin turns" : "you turn"} off “${BRINGS_OUTSIDE}” for ${each}, under Connections, or the bot no longer uses ${each}.`
+}
+
+/**
+ * Why a bot that mostly goes ahead asks on a day it read words from outside, and when that is over:
+ * under how it asks. Null once that day is past, on a page left open, and where its apps are why.
  */
 export const asksMoreNote = (mode: BotMode, more: AsksMore, now: number): string | null => {
-	const asks =
-		mode === "reviewed"
-			? "every call that would wait for you does, with no second model"
-			: "it also asks before it starts code, hands work on, makes a picture, changes its own instructions or sets itself a schedule or a watch, and it keeps no notes"
-	if (more._tag === "Holds") {
-		const each = more.apps.length > 1 ? "each app" : "that app"
-		return `For now, ${asks}. ${more.apps.join(", ")} may bring it words from outside. This ends when you turn off “${BRINGS_OUTSIDE}” for ${each}, under Connections.`
-	}
-	if (more.until <= now) {
+	if (more._tag === "Holds" || more.until <= now) {
 		return null
 	}
 	const ends = `${sameDay(more.until, now) ? "today" : "tomorrow"} at ${clockTime(more.until)}`
-	return `Today, ${asks}. It read words from outside, ${more.what}. This ends ${ends}.`
+	return `Today, ${asksThen(mode, true)}. It read words from outside, ${more.what}. This ends ${ends}.`
 }
 
 /** What a bot has beside kira and its apps, by name, and what it can do with each. */
@@ -114,7 +133,7 @@ const TOOLS_THERE: Readonly<Record<BotTool, string>> = {
 /** What letting it make pictures comes to. */
 const PICTURES = `An image model makes them, ${PICTURES_A_DAY} a day at most, with the workspace's ${PICTURE_SERVICE} key, which an admin gives in Settings → AI models. Each counts against this bot's monthly limit. What it asks for is sent to ${PICTURE_SERVICE}: that waits for a yes where kira knows its words may be from outside, which it can't tell of what the bot read with its own web search or browser.`
 /** What letting it set up its person's other bots comes to, and when it can't, whatever the switch says. */
-const MANAGES = `In a conversation with you, it can ask to make, change or retire a bot. You see the whole of it, and nothing happens until you say yes. It can ask only while How it asks is "${MODES.free.name}", and not on a day kira handed it words from outside. kira can't tell what it read on the web by itself, so read what it asks for.`
+const MANAGES = `In a conversation with you, it can ask to make, change or retire a bot. You see the whole of it, and nothing happens until you say yes. It can ask only while How it asks is "${MODES.free.name}", and not on a day kira handed it words from outside or while it has an app that may carry them. kira can't tell what it read on the web by itself, so read what it asks for.`
 
 /**
  * One bot's switches and its mode, for its person: rows as Settings draws them, what each is at
