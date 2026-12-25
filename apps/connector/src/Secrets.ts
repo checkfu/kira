@@ -1,6 +1,8 @@
 /** A text with what looks like a secret taken out: a value given to a name that says it is one, a
  * sign-in in a header or an address, and the long tokens services hand out. It knows the usual
- * shapes and no others, so what is left is still for the machine's own person alone. */
+ * shapes and no others, so what is left is still for the machine's own person alone. A name is read
+ * from its first letter and is under 200 long: tried at each letter of a long word, such as a file an
+ * agent printed in base64, it held up every session on the machine. */
 export const withoutSecrets = (text: string): string =>
 	text
 		.replaceAll(
@@ -8,11 +10,11 @@ export const withoutSecrets = (text: string): string =>
 			"[hidden]",
 		)
 		.replaceAll(
-			/([\w-]*(?:key|token|secret|passw(?:or)?d|credential)[\w-]*["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s"']+)/giu,
+			/((?<![\w-])(?![\w-]{200})[\w-]*(?:key|token|secret|passw(?:or)?d|credential)[\w-]*["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s"']+)/giu,
 			"$1[hidden]",
 		)
 		.replaceAll(
-			/(--[\w-]*(?:key|token|secret|passw(?:or)?d)[\w-]*\s+)(?:"[^"]*"|'[^']*'|[^\s"']+)/giu,
+			/((?<![\w-])(?![\w-]{200})--[\w-]*(?:key|token|secret|passw(?:or)?d)[\w-]*\s+)(?:"[^"]*"|'[^']*'|[^\s"']+)/giu,
 			"$1[hidden]",
 		)
 		.replaceAll(/\b(bearer|basic)\s+[\w.~+/=-]{8,}/giu, "$1 [hidden]")
@@ -29,8 +31,8 @@ const isRandom = (value: string): boolean =>
 
 /** Each place a key is given in: what says it is one, then the key, with nothing in it a shell acts on. */
 const GIVEN = [
-	/((?<![\w-])[\w-]*(?:key|token|secret|passw(?:or)?d|credential)[\w-]*["']?\s*[=:]\s*["']?)([\w+/=.~-]{20,})(?=$|[\s"',;)}&|])/giu,
-	/((?<![\w-])--[\w-]*(?:key|token|secret|passw(?:or)?d)[\w-]*\s+["']?)([\w+/=.~-]{20,})(?=$|[\s"',;)}&|])/giu,
+	/((?<![\w-])(?![\w-]{200})[\w-]*(?:key|token|secret|passw(?:or)?d|credential)[\w-]*["']?\s*[=:]\s*["']?)([\w+/=.~-]{20,})(?=$|[\s"',;)}&|])/giu,
+	/((?<![\w-])(?![\w-]{200})--[\w-]*(?:key|token|secret|passw(?:or)?d)[\w-]*\s+["']?)([\w+/=.~-]{20,})(?=$|[\s"',;)}&|])/giu,
 	/(\bauthorization["']?\s*:\s*["']?bearer\s+)([\w+/=.~-]{20,})(?=$|[\s"',;)}&|])/giu,
 	/(:\/\/(?:[\w.-]+:)?)([\w+.~-]{20,})(?=@)/gu,
 ]
