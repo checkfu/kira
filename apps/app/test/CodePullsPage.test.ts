@@ -109,7 +109,9 @@ describe("The page of all pull requests", () => {
 				yield* page.expect(link("Session: Fix login")).toHaveAttribute("href", "/code/s1")
 				yield* page.expect(link("Fixes KIR-1")).toExist()
 				yield* page.expect(Locator.text("Checks failing")).toHaveCount(2)
-				yield* page.expect(link("Work on #8")).toHaveAttribute("href", "/code/project/p2?pull=8")
+				yield* page
+					.expect(link("Work on this, #8"))
+					.toHaveAttribute("href", "/code/project/p2?pull=8")
 			}),
 		))
 

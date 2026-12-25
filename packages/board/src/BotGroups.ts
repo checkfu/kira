@@ -41,7 +41,7 @@ export const GROUP_TITLE_MOST = 80
 /** The longest a bot's note on a suggestion may be. */
 const PASS_NOTE_MOST = 2000
 
-const GroupTitle = Schema.String.check(
+export const GroupTitle = Schema.String.check(
 	Schema.isTrimmed(),
 	Schema.isMinLength(1),
 	Schema.isMaxLength(GROUP_TITLE_MOST),
@@ -49,7 +49,7 @@ const GroupTitle = Schema.String.check(
 
 /** The most a group's own instructions may be. */
 export const GROUP_INSTRUCTIONS_MOST = 2000
-const GroupInstructions = Schema.String.check(Schema.isMaxLength(GROUP_INSTRUCTIONS_MOST))
+export const GroupInstructions = Schema.String.check(Schema.isMaxLength(GROUP_INSTRUCTIONS_MOST))
 
 /** Who answers a message that names no bot: the lead, each in turn, nobody, or the one kira picks. */
 export const GroupAnswers = Schema.Literals(["lead", "everyone", "mentions", "automatic"])

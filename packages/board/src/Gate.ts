@@ -162,6 +162,7 @@ export const REACH = {
 	PullsOpen: "read",
 	PullsToStart: "read",
 	CodeNotes: "read",
+	CodePullComments: "read",
 	Search: "read",
 	Refusals: "read",
 	Sessions: "read",
@@ -295,6 +296,8 @@ export const REACH = {
 	HostedBotsShared: "read",
 	HostedBotMake: { person: "MakeBot" },
 	HostedBotCopy: { person: "MakeBot" },
+	// a bot takes no bot out of the workspace, itself or another
+	BotFileGet: { person: "MakeBot" },
 	HostedBotEdit: { person: "ChangeBot" },
 	HostedBotRemove: { person: "DisconnectBot" },
 	HostedBotVersions: "read",

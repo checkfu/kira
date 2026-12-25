@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { SAMPLE_BYTES, scrubbed } from "../src/Scrubbed.ts"
+import { SAMPLE_BYTES, scrubbed, withoutKeys } from "../src/Scrubbed.ts"
 
 describe("a text from outside, before it is kept", () => {
 	it("keeps no query string, secret header, token or key", () => {
@@ -49,5 +49,36 @@ describe("a text from outside, before it is kept", () => {
 		const wide = scrubbed("é ".repeat(3000))
 		assert.isAtMost(new TextEncoder().encode(wide).length, SAMPLE_BYTES)
 		assert.isFalse(wide.endsWith("\uFFFD"))
+	})
+})
+
+describe("a person's own words, before they leave in a file", () => {
+	it("keep no key or address", () => {
+		for (const [text, secret] of [
+			["ask ada.l+ops@example.co.uk", "example.co.uk"],
+			["use sk-ant-REDACTED", "abc123"],
+			["key AKIAIOSFODNN7EXAMPLE1", "AKIA"],
+			["get https://ada:pa55@host.test/x", "pa55"],
+			["Authorization: Bearer abcdefgh12345", "abcdefgh"],
+			["The password: hunter22", "hunter22"],
+			["post to https://hooks.test/services/T0/B0/a1B2c3D4e5F6g7H8i9J0k1", "a1B2c3"],
+			["id 0b7e7f3a-3c1b-4c52-9a53-0d3a7f1c2b4d", "4c52"],
+		] as const) {
+			const out = withoutKeys(text)
+			assert.notInclude(out.text, secret, text)
+			assert.isTrue(out.keys || out.addresses, text)
+			assert.isAtMost(out.text.length, text.length)
+		}
+	})
+
+	it("are otherwise left as they are", () => {
+		for (const text of [
+			"Read https://code.test/Acme/Project2026/blob/main/README.md?tab=readme#top at 09:30.",
+			"Clone git@code.test:team/app.git, then run the 2026-12-24-launch-plan-for-everyone script.",
+			"Key: ask before anything big. Password: never ask for one.",
+			"Priority = urgent, 12345678901234567890 rows, a basic understanding of internationalization",
+		]) {
+			assert.deepStrictEqual(withoutKeys(text), { text, keys: false, addresses: false })
+		}
 	})
 })

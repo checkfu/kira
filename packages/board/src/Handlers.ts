@@ -494,6 +494,7 @@ export const handlers = (
 					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
 				)
 			}),
+		BotFileGet: ({ of }) => acting((actor) => board.botFiles.of(of, actor)),
 		HostedBotEdit: ({ id, edit }) => acting((actor) => board.hosted.edit(id, edit, actor)),
 		HostedBotRemove: ({ id }) =>
 			acting((actor) => {
@@ -948,10 +949,14 @@ export const handlers = (
 					pullRequests: board.pullRequests.ofSession(id),
 					waitsForSlot: board.code.waitsForSlot(id, actor.at),
 					// what it was sent from its pull request is from outside too
-					outside: [...board.outside("code_session", id)],
+					outside: [
+						...board.outside("code_session", id),
+						...(board.pullComments.reached(id) ? ["pull_request"] : []),
+					],
 				}
 			}),
 		CodeNotes: ({ session }) => acting((actor) => board.codeComments.of(session, actor)),
+		CodePullComments: ({ session }) => acting(() => board.pullComments.of(session)),
 		CodeCommentAdd: ({ comment, key }) =>
 			acting((actor) => board.codeComments.add(comment, actor, key)),
 		CodeCommentEdit: ({ id, field, was, to, key }) =>

@@ -1,9 +1,13 @@
+import { FileSaved, FileVersion } from "@kira/board/MachineWords"
 import { CodeApi } from "@kira/wire/CodeApi"
 import { Effect, Layer, Schema } from "effect"
+import { HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClientError } from "effect/http-api"
 import { Query, UiHttpApi } from "effect/ui"
+import { AppCommand } from "./AppCommand.ts"
 import { BotClient } from "./BotClient.ts"
 import { CodeClient } from "./CodeClient.ts"
+import { call } from "./CodeRun.ts"
 
 // What is read of the files the agents' host saved, or a session's machine has. Apart from the panel
 // that shows them (CodeFiles.ts): every visit loads the reads, and only one that opens it loads that.
@@ -103,10 +107,37 @@ export class FoundIn extends Query.Service<FoundIn>()("kira/FoundIn", {
 	)
 }
 
-/** The reads the Files panel makes, wired once with the app's other Code services. */
+/**
+ * Saves a file its person changed, over the version they began from: where that is not what is there
+ * any more, nothing is written and the answer is what is.
+ */
+export class SaveFile extends AppCommand.Service<SaveFile>()("kira/SaveFile", {
+	args: { id: Schema.String, path: Schema.String, was: FileVersion, text: Schema.String },
+	success: FileSaved,
+	error: Schema.String,
+	invalidates: () => [FileOf, FolderOf, FoundIn],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, path, was, text }) =>
+					call(
+						http,
+						HttpClientRequest.post(`/api/code/sessions/${id}/files/content`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ path, was, text }),
+						),
+						FileSaved,
+					),
+		),
+	)
+}
+
+/** What the Files panel asks, wired once with the app's other Code services. */
 export const CodeFilesReads = Layer.mergeAll(
 	HostOffers.layer.pipe(Layer.provide(CodeClient.layer)),
 	FolderOf.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
 	FileOf.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
 	FoundIn.layer.pipe(Layer.provide([CodeClient.layer, BotClient.layer])),
+	SaveFile.layer,
 )

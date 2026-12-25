@@ -2,7 +2,11 @@ import {
 	COPIES_MOST,
 	copiesIn,
 	copyRefused,
+	CheckoutPaths,
 	CopyFiles,
+	folderRefused,
+	FOLDERS_MOST,
+	foldersOf,
 	SCRIPT_MOST,
 	SetupScript,
 } from "@kira/board/SetupWords"
@@ -27,7 +31,13 @@ import { color, family, font } from "./ui/uicontext/components/tokens.stylex.ts"
 // of the project, so a change of one is a line of its history and is undone like any. Where nothing is
 // set it is a small button.
 
-const Field = Schema.Literals(["setup_script", "copy_files", "archive_script", "run_script"])
+const Field = Schema.Literals([
+	"setup_script",
+	"copy_files",
+	"checkout_paths",
+	"archive_script",
+	"run_script",
+])
 type Field = typeof Field.Type
 
 const FIELDS = {
@@ -41,6 +51,12 @@ const FIELDS = {
 		hint: ".env\nconfig/*.json",
 		about:
 			"Files git ignores, one name or pattern on each line. With none set, the .env files are copied. A .worktreeinclude file in the repository goes before these.",
+	},
+	checkout_paths: {
+		label: "Folders to check out",
+		hint: "apps/web\npackages/ui",
+		about:
+			"For a large repository: one folder on each line. A new session has these, and the files directly in the folders above them. With none set it has everything. Sessions in the cloud always check out everything.",
 	},
 	archive_script: {
 		label: "Archive script",
@@ -117,11 +133,16 @@ const styles = stylex.create({
 
 const isScript = Schema.is(SetupScript)
 const isCopies = Schema.is(CopyFiles)
+const isFolders = Schema.is(CheckoutPaths)
 
 /** Why what is written can't be kept, if it can't. Nothing written is none, which can. */
 const wrongWith = (field: Field, text: string): string | null => {
 	if (text.trim() === "") {
 		return null
+	}
+	if (field === "checkout_paths") {
+		const refused = foldersOf(text).flatMap((folder) => folderRefused(folder) ?? [])
+		return refused[0] ?? (isFolders(text) ? null : `Name ${FOLDERS_MOST} folders at most.`)
 	}
 	if (field !== "copy_files") {
 		return isScript(text) ? null : `A script has ${SCRIPT_MOST} characters at most.`
@@ -135,6 +156,7 @@ const Script = Html.ref("ProjectSetup.script", "textarea")
 const OPENERS = {
 	setup_script: Html.ref("ProjectSetup.setup_script", "button"),
 	copy_files: Html.ref("ProjectSetup.copy_files", "button"),
+	checkout_paths: Html.ref("ProjectSetup.checkout_paths", "button"),
 	archive_script: Html.ref("ProjectSetup.archive_script", "button"),
 	run_script: Html.ref("ProjectSetup.run_script", "button"),
 }
@@ -275,7 +297,7 @@ export const ProjectSetup = Html.component({
 				(field) => held(field) !== null || (writing._tag === "Writing" && writing.field === field),
 			)
 		const isSetUp =
-			isShown("setup_script", "copy_files", "archive_script") ||
+			isShown("setup_script", "copy_files", "checkout_paths", "archive_script") ||
 			detail.project.delete_branch === true
 		const isRun = isShown("run_script")
 		const adds = (field: Field, words: string) =>
@@ -413,6 +435,7 @@ export const ProjectSetup = Html.component({
 							),
 						row("setup_script"),
 						row("copy_files"),
+						row("checkout_paths"),
 						row("archive_script"),
 						Checkbox(h, {
 							key: "delete-branch",
