@@ -3860,4 +3860,9 @@ WHEN old.copy IS NOT NULL BEGIN
 	INSERT OR IGNORE INTO bot_watch_copies_gone (copy) VALUES (old.copy);
 END;
 `,
+	// whether a bot's vault holds a secret of its own: neither its name nor anything of its value, which
+	// the agent service keeps. What it asks before may follow from it (HostedBots.ts, holdsSecrets)
+	`
+ALTER TABLE hosted_bots ADD COLUMN secrets INTEGER NOT NULL DEFAULT 0;
+`,
 ]
