@@ -1,7 +1,6 @@
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import type { Pause } from "@kira/board/Automations"
 import { READ_BACK } from "../Archiving.ts"
 import { issueKey } from "../Issue.ts"
@@ -9,6 +8,7 @@ import {
 	AutomationsPausedOf,
 	failureText,
 	GetMe,
+	isAdmin,
 	PauseAutomations,
 	People,
 	prefixShown,
@@ -26,6 +26,7 @@ import { PublicLinks } from "./PublicLinks.ts"
 import { HearFromHost } from "./HostHook.ts"
 import { generalLabels } from "./locale/en/general.ts"
 import { failed, header, part, row } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf(generalLabels)
 
@@ -176,15 +177,15 @@ export const Workspace = Html.component({
 	view: (h, model) => {
 		const prefix = prefixShown(h.queries.me)
 		const prefixing = model.prefixing
-		const shown = Option.getOrUndefined(AsyncResult.value(h.queries.prefix))
+		const shown = Option.getOrUndefined(stillOpen(h.queries.prefix))
 		// what the next issue will be called, under the letters typed once they are a prefix
 		const typed =
 			prefixing._tag === "AsSaved" || prefixing.letters === "" ? prefix : prefixing.letters
 		// undefined while it loads
-		const pause = Option.getOrUndefined(AsyncResult.value(h.queries.paused))
+		const pause = Option.getOrUndefined(stillOpen(h.queries.paused))
 		const paused = pause === undefined ? undefined : pause._tag === "Paused"
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
-		const people = Option.getOrUndefined(AsyncResult.value(h.queries.directory)) ?? []
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
+		const people = Option.getOrUndefined(stillOpen(h.queries.directory)) ?? []
 		return h.div.attrs(sx(part.section)).children(
 			...header(h, say(h, "settings.general.title"), say(h, "settings.general.lede")),
 			h.div.attrs(sx(part.card)).children(
@@ -228,7 +229,9 @@ export const Workspace = Html.component({
 				),
 			),
 			failed(h, model.error),
-			h.div.attrs(sx(part.card)).children(HearFromHost(h, { key: "hear-from-host" })),
+			// how the deployment hears of its agents: an admin's to set, and nothing to anyone else
+			isAdmin(h.queries.me, h.queries.directory) &&
+				h.div.attrs(sx(part.card)).children(HearFromHost(h, { key: "hear-from-host" })),
 			PublicLinks(h, { key: "public-links" }),
 		)
 	},

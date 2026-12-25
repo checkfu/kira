@@ -216,7 +216,7 @@ describe("the inbox's approval cards", () => {
 			yield* page
 				.expect(
 					HtmlLocator.role("link", {
-						name: "Every one it made that day, and still stands",
+						name: "Every one it made that day until it asked, and still stands",
 					}),
 				)
 				.toHaveAttribute("href", changesSinceHref(CLAUDE, Date.parse(today)))

@@ -2,7 +2,7 @@ import { MachineConversations } from "@kira/board/MachineConversations"
 import { Effect, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Query } from "effect/ui"
-import { call } from "./CodeRun.ts"
+import { readFrom, Unread } from "./CodeRun.ts"
 
 /**
  * The conversations the reader had with an agent on a machine of theirs, in the folder it keeps for a
@@ -14,7 +14,7 @@ export class ConversationsThere extends Query.Service<ConversationsThere>()(
 		args: { machine: Schema.String, project: Schema.String, agent: Schema.String },
 		success: MachineConversations,
 		/** the server's words for why not */
-		error: Schema.String,
+		error: Unread,
 		staleTime: "30 seconds",
 	},
 ) {
@@ -23,7 +23,7 @@ export class ConversationsThere extends Query.Service<ConversationsThere>()(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ machine, project, agent }) =>
-					call(
+					readFrom(
 						http,
 						HttpClientRequest.get(`/api/code/machines/${machine}/conversations`).pipe(
 							HttpClientRequest.setUrlParam("project", project),

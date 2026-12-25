@@ -12,6 +12,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font, weight } from "../ui/uicontext/components/tokens.stylex.ts"
 import { fullMoment } from "../Dates.ts"
 import { plural } from "../Plural.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What the Bots app's screens share: their look, and how they name a session.
 
@@ -107,7 +108,7 @@ export const loading = <M>(h: Html.H<M>, result: AsyncResult.AsyncResult<unknown
  * may the list say it is empty. "Nothing yet" beside a list still being read is not so.
  */
 export const notRead = <M>(h: Html.H<M>, result: AsyncResult.AsyncResult<unknown, unknown>) =>
-	Option.isSome(AsyncResult.value(result))
+	Option.isSome(stillOpen(result))
 		? null
 		: h.p
 				.attrs(sx(part.hint))
@@ -172,7 +173,8 @@ export const ModelPicker = <M>(h: Html.H<M>, options: ModelPickerOptions<M>) => 
  */
 export const CHOICE_HINTS = {
 	/** a bot made here: it answers chats and runs automations itself */
-	pausedHere: "Paused, it answers no chat, and its automations wait.",
+	pausedHere:
+		"Paused, it answers no chat here, and its automations wait. A chat app linked to it still reaches it until you unlink it.",
 	/** a connected app: it calls kira */
 	pausedConnected: "Paused, its calls are refused until you resume it. It stays signed in.",
 	mayWrite: "Off, it only reads and posts messages, and runs no automation.",

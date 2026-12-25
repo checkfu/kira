@@ -36,7 +36,7 @@ import { CodeEffort, SpendLimit } from "@kira/board/SpendLimits"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import type { Approval } from "@kira/board/Approvals"
 import { TrackedNames, FilePatch } from "@kira/board/MachineWords"
-import { CodeApi, HostThing } from "@kira/wire/CodeApi"
+import { CodeApi, CodeNotAllowed, CodeNotFound, HostThing } from "@kira/wire/CodeApi"
 import { SecureRandom } from "effect/crypto"
 import { AppCommand } from "./AppCommand.ts"
 import { plural } from "./Plural.ts"
@@ -53,11 +53,12 @@ import {
 	ChannelThreadOf,
 } from "./Kira.ts"
 import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
-import { Failure, problemOf } from "./kira/Client.ts"
+import { Failure, MAYBE_UPDATING, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
 import { Commit, Doubt, PullNow } from "@kira/board/PullMerge"
 import { CodeNotesOf, PullCommentsOf } from "./kira/CodeNotes.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A session that runs on the agents' host: start it, talk to it, and follow what its agent does.
 // Every call goes to kira's server, which passes it on to the host.
@@ -114,25 +115,71 @@ export class CodeHostSettings extends Query.Service<CodeHostSettings>()("kira/Co
 	)
 }
 
-/** Sends a request; a refusal becomes the server's words for it. */
-export const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
+/** Why a request came to nothing: the words for it, and the status the server refused it with. */
+interface Unanswered {
+	readonly words: string
+	/** null where that was not kira's own refusal: it was not heard, or does not know the address yet */
+	readonly status: number | null
+}
+
+const answerOf = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	http: HttpClient.HttpClient,
 	request: HttpClientRequest.HttpClientRequest,
 	success: S,
 ) =>
 	http.execute(request).pipe(
-		Effect.mapError(() => "Couldn't reach the server."),
+		Effect.mapError((): Unanswered => ({ words: "Couldn't reach the server.", status: null })),
 		Effect.flatMap((response) =>
 			response.status < 300
-				? Effect.mapError(
-						HttpClientResponse.schemaBodyJson(success)(response),
-						() => "The server answered something unexpected.",
-					)
+				? Effect.mapError(HttpClientResponse.schemaBodyJson(success)(response), (): Unanswered => ({
+						words: "The server answered something unexpected.",
+						status: null,
+					}))
 				: Effect.flatMap(problemOf(response), (said) =>
-						Effect.fail(said ?? `The server answered ${response.status}.`),
+						Effect.fail<Unanswered>({
+							words: said ?? `The server answered ${response.status}.`,
+							status: said === null || said === MAYBE_UPDATING ? null : response.status,
+						}),
 					),
 		),
 	)
+
+/** Sends a request a Command makes; a refusal becomes the server's words for it. */
+export const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
+	http: HttpClient.HttpClient,
+	request: HttpClientRequest.HttpClientRequest,
+	success: S,
+) => Effect.mapError(answerOf(http, request, success), ({ words }) => words)
+
+/**
+ * Why a query's read failed: the server's words, and by its kind whether it is not there for this
+ * reader, which takes what they had read off an open page (StillOpen.ts).
+ */
+export const Unread = Schema.Union([Schema.String, CodeNotAllowed, CodeNotFound])
+export type Unread = typeof Unread.Type
+
+/** The words of it, for the page that shows them. */
+export const unreadWords = (why: Unread): string => (typeof why === "string" ? why : why.error)
+
+/** Sends a request a query reads with. */
+export const readFrom = <S extends Schema.Top & { readonly DecodingServices: never }>(
+	http: HttpClient.HttpClient,
+	request: HttpClientRequest.HttpClientRequest,
+	success: S,
+) =>
+	Effect.mapError(answerOf(http, request, success), ({ words, status }): Unread => {
+		switch (status) {
+			case 403: {
+				return new CodeNotAllowed({ error: words })
+			}
+			case 404: {
+				return new CodeNotFound({ error: words })
+			}
+			default: {
+				return words
+			}
+		}
+	})
 
 /** Start a session on the agents' host: it is recorded as yours, then the server asks the host to run it. */
 export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
@@ -756,7 +803,7 @@ export class ReadPatch extends AppCommand.Service<ReadPatch>()("kira/ReadPatch",
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id, path, hosted }) =>
-					readPatch(http, id, path, hosted === true),
+					Effect.mapError(readPatch(http, id, path, hosted === true), unreadWords),
 		),
 	)
 }
@@ -894,7 +941,7 @@ const Named = Schema.Struct({
 export class SessionNames extends Query.Service<SessionNames>()("kira/SessionNames", {
 	args: { id: Schema.String, machine: Schema.String, query: Schema.String },
 	success: Named,
-	error: Schema.String,
+	error: Unread,
 	staleTime: 0,
 }) {
 	static readonly layer = this.toLayer(
@@ -902,7 +949,7 @@ export class SessionNames extends Query.Service<SessionNames>()("kira/SessionNam
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id, query }) =>
-					call(
+					readFrom(
 						http,
 						HttpClientRequest.get(`/api/code/sessions/${id}/names`).pipe(
 							HttpClientRequest.setUrlParam("query", query),
@@ -917,7 +964,7 @@ export class SessionNames extends Query.Service<SessionNames>()("kira/SessionNam
 export class FolderNames extends Query.Service<FolderNames>()("kira/FolderNames", {
 	args: { project: Schema.String, machine: Schema.String, query: Schema.String },
 	success: Named,
-	error: Schema.String,
+	error: Unread,
 	staleTime: 0,
 }) {
 	static readonly layer = this.toLayer(
@@ -925,7 +972,7 @@ export class FolderNames extends Query.Service<FolderNames>()("kira/FolderNames"
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ project, machine, query }) =>
-					call(
+					readFrom(
 						http,
 						HttpClientRequest.get(`/api/code/machines/${machine}/names`).pipe(
 							HttpClientRequest.setUrlParams({ project, query }),
@@ -945,7 +992,7 @@ const readPatch = (
 	/** as that turn of a session on a machine changed it, and not all its work */
 	turn?: number,
 ) =>
-	call(
+	readFrom(
 		http,
 		HttpClientRequest.get(
 			hosted
@@ -979,7 +1026,7 @@ export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPat
 		patch: FilePatch,
 	}),
 	/** the server's words for why not */
-	error: Schema.String,
+	error: Unread,
 	// never shown from before: a machine's worktree moves without telling
 	staleTime: 0,
 }) {
@@ -1220,7 +1267,7 @@ export const NOTHING_HEARD: FeedHeard = { events: [], preview: null, lost: false
 
 /** What a page has heard of the feed it asks for: nothing, until it has said something. */
 export const heardIn = (feed: AsyncResult.AsyncResult<FeedHeard, unknown>): FeedHeard =>
-	Option.getOrElse(AsyncResult.value(feed), () => NOTHING_HEARD)
+	Option.getOrElse(stillOpen(feed), () => NOTHING_HEARD)
 
 /** What a page has heard once these are told too: the very same where they say nothing new. */
 export const heardAlso = (from: FeedHeard, news: ReadonlyArray<CodeFeedNews>): FeedHeard => {

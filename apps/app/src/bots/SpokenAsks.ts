@@ -3,10 +3,11 @@ import { askedFor } from "@kira/board/ApprovalWords"
 import type { Connection } from "@kira/board/Connections"
 import type { HeldCall } from "@kira/wire/BotApi"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { detailsOf } from "../ApprovalCards.ts"
 import { askWords } from "./Asks.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What waits for a person's yes, as a call with the bot can put it to them. Only what the server says
 // may be answered `aloud`, and only what can be read out whole: nothing is allowed by voice that was
@@ -89,17 +90,17 @@ export const waitingFor = (
 	read: Read,
 ): ReadonlyArray<Waiting> => {
 	if (standing === "asking") {
-		const connections = Option.getOrUndefined(AsyncResult.value(read.connections))
+		const connections = Option.getOrUndefined(stillOpen(read.connections))
 		return connections === undefined
 			? []
-			: Option.match(AsyncResult.value(read.asks), {
+			: Option.match(stillOpen(read.asks), {
 					onNone: () => [],
 					onSome: ({ asks }) => asks.map((ask) => ({ id: ask.id, ask: ofCall(ask, connections) })),
 				})
 	}
-	const me = Option.getOrUndefined(AsyncResult.value(read.me))?.email
+	const me = Option.getOrUndefined(stillOpen(read.me))?.email
 	return standing === "over"
-		? Option.getOrElse(AsyncResult.value(read.approvals), () => []).flatMap((approval) =>
+		? Option.getOrElse(stillOpen(read.approvals), () => []).flatMap((approval) =>
 				approval.state === "asked" && approval.bot === bot && approval.for === me
 					? [{ id: approval.id, ask: ofCommand(approval) }]
 					: [],

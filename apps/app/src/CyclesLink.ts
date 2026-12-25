@@ -1,7 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import { cycleStands } from "@kira/board/Cycles"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { today } from "./fields.ts"
 import { CyclesOf } from "./Kira.ts"
@@ -9,6 +8,7 @@ import { cyclesHref } from "./routes.ts"
 import { sidebarLink } from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
 	ended: { marginInlineStart: "auto", fontSize: font.base, color: color.muted },
@@ -28,7 +28,7 @@ export const CyclesLink = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const cycles = Option.getOrElse(AsyncResult.value(h.queries.cycles), () => [])
+		const cycles = Option.getOrElse(stillOpen(h.queries.cycles), () => [])
 		return cycles.length === 0
 			? h.span.attrs({ hidden: "" })
 			: sidebarLink(

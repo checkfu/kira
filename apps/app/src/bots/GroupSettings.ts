@@ -1,7 +1,6 @@
 import { GROUP_INSTRUCTIONS_MOST, GroupAnswers } from "@kira/board/BotGroups"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
@@ -13,6 +12,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { EditGroup, GroupOf } from "./GroupCalls.ts"
 import { SaveFile } from "./SaveFile.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // Who answers in a conversation of several bots, and what its person asks of all of them there.
 
@@ -84,7 +84,7 @@ export const GroupSettings = Html.component({
 			ChoseAnswers: ({ answers }) => $.evolve({ answers }),
 			Typed: ({ text }) => $.evolve({ instructions: text }),
 			ClickedSave: () => {
-				const group = Option.getOrUndefined(AsyncResult.value($.queries.group))
+				const group = Option.getOrUndefined(stillOpen($.queries.group))
 				if (group === undefined || isBusy($.model.asked)) {
 					return $.model
 				}
@@ -112,7 +112,7 @@ export const GroupSettings = Html.component({
 			Failed: ({ error }) => $.evolve({ asked: ended(error) }),
 		}),
 	view: (h, model) => {
-		const group = Option.getOrUndefined(AsyncResult.value(h.queries.group))
+		const group = Option.getOrUndefined(stillOpen(h.queries.group))
 		if (group === undefined) {
 			return h.div.attrs({ hidden: "" })
 		}

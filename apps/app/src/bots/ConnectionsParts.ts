@@ -8,7 +8,6 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Badge } from "../ui/uicontext/components/Badge.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
@@ -34,6 +33,7 @@ import { StandingList } from "./StandingList.ts"
 import { ConnectionKey } from "./ConnectionKey.ts"
 import { ConnectionSignIn } from "./ConnectionSignIn.ts"
 import { hostOf, logo } from "./AppWall.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // Connectors' parts: what one connection shows, and what a server by its address asks. The page
 // (Connections.ts) holds the state and the calls; these are what its view is built of, each with
@@ -208,7 +208,7 @@ export const styles = stylex.create({
 })
 
 /** What a person says of an app others can write to, such as one that reads mail. */
-const BRINGS_OUTSIDE = "What it reads may carry words from outside"
+export const BRINGS_OUTSIDE = "What it reads may carry words from outside"
 
 /** How a connection stands, as its pill says it. */
 const STATE_PILL: Readonly<
@@ -222,6 +222,12 @@ const STATE_PILL: Readonly<
 	broken: { words: "Needs attention", tone: "warning" },
 	disconnected: { words: "Disconnected", tone: "neutral" },
 }
+
+/** How a connection stands: one whose check has passed waits for a person to confirm its tools. */
+export const pillOf = (connection: Pick<Connection, "state" | "foundDigest">) =>
+	connection.state === "checking" && connection.foundDigest !== null
+		? ({ words: "Tools to confirm", tone: "warning" } as const)
+		: STATE_PILL[connection.state]
 
 /** Whether a server can change things, said plainly where its tools are read: from what each tool says of itself. */
 const writeWords = (tools: ReadonlyArray<{ readonly readOnly: boolean }>): string => {
@@ -306,6 +312,10 @@ export const foundTools = <M>(
 /** What the page's view gives the parts: who is here, and the choices already made. */
 export type View = {
 	readonly me: { readonly email: string } | undefined
+	/** whether they are an admin: a bot's own connection is theirs to end once its person has gone */
+	readonly admin: boolean
+	/** whether they may only look: they read a connection and change none */
+	readonly looking: boolean
 	readonly bots: ReadonlyArray<{
 		readonly id: string
 		readonly client: string
@@ -332,7 +342,7 @@ export const connectionCard = (
 	connection: Connection,
 	ownWordsOf?: string,
 ) => {
-	const pill = STATE_PILL[connection.state]
+	const pill = pillOf(connection)
 	const host = hostOf(connection.server)
 	return h.li.key(connection.id).children(
 		h.button
@@ -384,11 +394,14 @@ export const connectionDetail = (
 ) => {
 	const out = new Set(view.model.leftOut[connection.id] ?? [])
 	// someone's own account, and a teammate's bot's own connection, are theirs to change: anyone else
-	// sees it, and changes nothing
+	// sees it, and changes nothing, as one who only looks does with every one
 	const theirAccount = connection.ownAccount !== null && connection.ownAccount !== view.me?.email
 	const theirs =
+		view.looking ||
 		theirAccount ||
 		(connection.owner !== WORKSPACE && !view.bots.some((each) => each.id === connection.owner))
+	/** Its bot's person has gone, and an admin is looking: theirs to end, and nothing else of it. */
+	const left = theirs && !theirAccount && connection.personGone === true && view.admin
 	return h.div.attrs(sx(styles.body)).children(
 		connection.why === null
 			? h.div.attrs({ hidden: "" })
@@ -569,7 +582,10 @@ export const connectionDetail = (
 			: h.div.attrs({ hidden: "" }),
 		// a bot's own connection connects again as the workspace's: the same server, its
 		// tools to read and confirm afresh
-		connection.owner === WORKSPACE || theirAccount || connection.state === "disconnected"
+		connection.owner === WORKSPACE ||
+			theirAccount ||
+			view.looking ||
+			connection.state === "disconnected"
 			? h.div.attrs({ hidden: "" })
 			: h.div.attrs(sx(styles.actions)).children(
 					Button(h, { size: "sm" })
@@ -577,10 +593,17 @@ export const connectionDetail = (
 						.on("click", ConnectionsMessage.ClickedForWorkspace({ connection: connection.id }))
 						.children("Connect for the workspace"),
 				),
-		connection.state === "disconnected" || theirs
+		left && connection.state !== "disconnected"
+			? h.p
+					.attrs(sx(styles.hint))
+					.children(
+						"The person this bot worked for is no longer here. As an admin, you can disconnect it.",
+					)
+			: h.div.attrs({ hidden: "" }),
+		connection.state === "disconnected" || (theirs && !left)
 			? h.div.attrs({ hidden: "" })
 			: h.div.attrs(sx(styles.actions)).children(
-					connection.state === "broken"
+					connection.state === "broken" && !theirs
 						? Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ disabled: view.busy ? "" : undefined })
 								.on("click", ConnectionsMessage.ClickedReconnect({ connection: connection.id }))
@@ -674,7 +697,7 @@ export const CustomServerForm = Html.component({
 				}
 				const names = namesGiven(
 					$.model.names,
-					Option.getOrElse(AsyncResult.value($.queries.connections), () => []),
+					Option.getOrElse(stillOpen($.queries.connections), () => []),
 					server,
 					$.props.me,
 				)
@@ -728,7 +751,7 @@ export const CustomServerForm = Html.component({
 				),
 				nameFields(h, {
 					names: model.names,
-					connections: Option.getOrElse(AsyncResult.value(h.queries.connections), () => []),
+					connections: Option.getOrElse(stillOpen(h.queries.connections), () => []),
 					server: model.server.trim(),
 					me: h.props.me,
 					typed: (names) => FormMessage.TypedAccountNames({ names }),

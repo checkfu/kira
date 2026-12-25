@@ -1,12 +1,12 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { BotChatHandoffs } from "../Kira.ts"
 import { botChatHref } from "../routes.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { BotFace } from "./Face.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a bot handed to another of its person's, shown in its chat as a card: the other bot's face
 // and name, what it was handed in a line, how its chat stands, and a link to read its run.
@@ -57,7 +57,7 @@ export const HandoffCards = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const handoffs = Option.getOrElse(AsyncResult.value(h.queries.handoffs), () => [])
+		const handoffs = Option.getOrElse(stillOpen(h.queries.handoffs), () => [])
 		return handoffs.length === 0
 			? h.div.attrs({ hidden: "" })
 			: h.ul.attrs({ "aria-label": "Work handed to other bots", ...sx(styles.list) }).children(

@@ -3,7 +3,6 @@ import { Html } from "effect/ui/html"
 import { DATABASE_MOST, DATABASE_WARNS } from "@kira/board/WorkspaceSize"
 import type { WorkspaceSize } from "@kira/board/WorkspaceSize"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { bytesWords } from "../SizeWords.ts"
 import { ago } from "../Dates.ts"
 import { WorkspaceSizeOf } from "../Kira.ts"
@@ -16,6 +15,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { sharedLabels } from "./locale/en/shared.ts"
 import { backupLabels } from "./locale/en/backup.ts"
 import { header, part, row } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf({ ...sharedLabels, ...backupLabels })
 
@@ -46,7 +46,7 @@ export const Backup = Html.component({
 	init: () => ({}),
 	update: ($) => $,
 	view: (h) => {
-		const size = Option.getOrUndefined(AsyncResult.value(h.queries.size))
+		const size = Option.getOrUndefined(stillOpen(h.queries.size))
 		const bytes = size?.bytes ?? null
 		return h.div.attrs(sx(part.section)).children(
 			...header(h, say(h, "settings.backup.title"), say(h, "settings.backup.lede")),

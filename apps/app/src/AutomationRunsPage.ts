@@ -38,6 +38,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Every automation's runs: those going first, the oldest first, then the newest ended. Each opens
 // its own page, where its steps are read, and it is stopped, retried or run again. The address holds
@@ -188,7 +189,7 @@ export const AutomationRunsPage = Html.component({
 			PickedDays: ({ started }) => chose({ ...$.props.chosen, started }, RunFilterMenu.Closed()),
 			ClearedFilters: () => chose(runsChosenOf({}), RunFilterMenu.Closed()),
 			RequestedMore: () =>
-				Option.getOrUndefined(AsyncResult.value($.queries.runs))?.more._tag === "Available"
+				Option.getOrUndefined(stillOpen($.queries.runs))?.more._tag === "Available"
 					? $.set($.model).loadMore("runs")
 					: $.model,
 		})
@@ -198,13 +199,13 @@ export const AutomationRunsPage = Html.component({
 		const { chosen } = h.props
 		const failed = readFailed(h.queries.runs)
 		const now = nowOf(h)
-		const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.runs))
+		const loaded = Option.getOrUndefined(stillOpen(h.queries.runs))
 		const runs = loaded?.items ?? []
 		const search = runSearchOf(chosen)
 		const view = VIEWS[runsViewOf(search)]
 		const narrowed = Object.keys(search).length > 0
 		const automations = [h.queries.automations, h.queries.archived].flatMap((each) =>
-			AsyncResult.getOrElse(each, () => []),
+			Option.getOrElse(stillOpen(each), () => []),
 		)
 		const records = runs.map((run) => itemOf(run, now))
 		return Page(

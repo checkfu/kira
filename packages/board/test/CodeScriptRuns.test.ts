@@ -13,7 +13,7 @@ const MINI = `machine_${"a".repeat(32)}`
 const ada = (at: number) => person(ADA, at)
 const ben = (at: number) => person(BEN, at)
 const can = true
-const GOING: RunState = { _tag: "Going", port: 20_000 }
+const GOING = { _tag: "Going", port: 20_000 } satisfies RunState
 const OVER: RunState = { _tag: "Over", why: "exited", code: 1, output: "no such file /home/ada/x" }
 
 /** Ada's session at work in t1 on her machine, filed under a project, with Ben in the workspace. */
@@ -126,6 +126,24 @@ describe("a project's run in a session", () => {
 		runs.stop("s1", "r1", ada(8), 8)
 		assert.isNull(runs.shown("s1", ada(8)).run)
 	})
+
+	for (const [became, change] of [
+		["made a viewer", (made) => made.setRole(ADA, "viewer", ben(10))],
+		["removed", (made) => made.removePerson(ADA, ben(10), "gone")],
+	] satisfies ReadonlyArray<readonly [string, (made: ReturnType<typeof makeBoard>) => unknown]>) {
+		it(`is shared with members no more once whoever runs it is ${became}`, () => {
+			const { made, runs } = board()
+			made.setRole(BEN, "owner", ada(6))
+			runs.start("s1", "r1", ada(7), 7, can)
+			runs.told("s1", "r1", GOING)
+			runs.share("s1", "r1", true, ada(8))
+			const opened = () => runs.viewable("s1", "r1", { port: GOING.port, picked: false }, ben(11))
+			assert.strictEqual(opened(), MINI)
+			change(made)
+			assert.strictEqual(refusedAs(opened), "NotYours")
+			assert.deepStrictEqual(runs.sharing(), [{ id: "r1", machine: MINI, shared: 0 }])
+		})
+	}
 
 	it("keeps an archived session with its machine until what it ran is stopped there", () => {
 		const { made, runs } = board()

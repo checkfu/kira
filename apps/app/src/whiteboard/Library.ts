@@ -1,6 +1,5 @@
 import type { WhiteboardItem } from "@kira/board/WhiteboardItems"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -22,6 +21,7 @@ import { color, corner, font, space, stroke } from "../ui/uicontext/components/t
 import { chrome } from "../ui/uicontext/components/whiteboard/chrome.ts"
 import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The library beside the board: what the workspace put aside to use again. Pressing an item puts a
 // copy in the middle of the view, and dragging one puts it where it is let go.
@@ -220,7 +220,7 @@ export const Library = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const read = AsyncResult.value(h.queries.items)
+		const read = stillOpen(h.queries.items)
 		const items = drawnOf(Option.getOrElse(read, () => []))
 		return h.aside.attrs({ "aria-label": "Library", ...sx(chrome.island, styles.panel) }).children(
 			h.div.attrs(sx(styles.head)).children(

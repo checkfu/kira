@@ -12,7 +12,6 @@ import {
 } from "@kira/board/SetupWords"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { ScriptReview, ScriptSource } from "@kira/board/MachineArranging"
 import { ArrangeMachine } from "./MachineSetup.ts"
 import { mineOf } from "./CodeStart.ts"
@@ -25,6 +24,7 @@ import { Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // What a project runs on a person's machine, on the project's page: what makes a new worktree of its
 // repository ready and puts it away, and what starts its app there. Each is a field
@@ -187,7 +187,7 @@ export const ProjectSetup = Html.component({
 }).make({
 	init: () => ({ preview: null, busy: false, writing: NOTHING, error: null }),
 	update: ($, message) => {
-		const project = Option.getOrNull(AsyncResult.value($.queries.detail))?.project
+		const project = Option.getOrNull(stillOpen($.queries.detail))?.project
 		const { writing } = $.model
 		const set = (field: Field, to: string | null) =>
 			EditProject.make({ id: $.props.project, field, was: project?.[field] ?? null, to }).pipe(
@@ -285,7 +285,7 @@ export const ProjectSetup = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const detail = Option.getOrNull(AsyncResult.value(h.queries.detail))
+		const detail = Option.getOrNull(stillOpen(h.queries.detail))
 		if (detail === null) {
 			return h.div
 		}

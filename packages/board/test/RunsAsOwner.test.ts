@@ -439,6 +439,43 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 		assert.deepStrictEqual(his.problems, [])
 	})
 
+	it("one already on whose bot is someone else's is turned off in words when it is next sent", () => {
+		const sql = memory()
+		const board = world({}, sql)
+		board.automations.create({ id: "old", title: "Old" }, person(BEN, 20), "old")
+		const saved = board.automations.saveDraft(
+			"old",
+			0,
+			{
+				...DAILY,
+				start: "sort",
+				steps: {
+					sort: { kind: "decide", question: "Is it urgent?", paths: { yes: null, no: null } },
+				},
+			},
+			person(BEN, 21),
+			"old:v",
+		)
+		assert.deepStrictEqual(saved.problems, [])
+		board.automations.turnOn("old", 1, saved.digest, {}, person(BEN, 22), "old:on")
+		const sending = () =>
+			board.automations.work().send.find((each) => each.id === "old")?.translated
+		const his = sending()
+		assert.isTrue(his !== undefined && "graph" in his)
+		// as one stands that Cara turned on before a run had to act as its bot's own person
+		sql.run("UPDATE automations SET turned_on_by = ? WHERE id = 'old'", CARA)
+		const hers = sending()
+		const problems = hers !== undefined && "problems" in hers ? hers.problems : []
+		assert.deepStrictEqual(
+			problems.map((each) => each.step),
+			["sort"],
+		)
+		board.automations.unsendable("old", problems, 30)
+		assert.isFalse(board.automations.get("old")?.on)
+		assert.include(board.automations.offWhy("old") ?? "", "someone else's")
+		assert.isUndefined(sending())
+	})
+
 	it("says who asked for a run by hand, and runs as Ben", () => {
 		const board = world()
 		board.automations.runNow("a1", person(CARA, 20), "hers")

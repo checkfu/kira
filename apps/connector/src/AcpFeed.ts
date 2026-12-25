@@ -3,6 +3,7 @@ import {
 	CHANGE_TEXT_MOST,
 	CodeChange,
 	CodeEvent,
+	cutSaying,
 	PLAN_LIMIT,
 	PLAN_TOOL,
 } from "@kira/wire/MachineApi"
@@ -105,10 +106,7 @@ const said = (text: string): string => withoutSecrets(text)
 /** The most of a call's input the feed carries: a person allows it by this, so a cut one says so. */
 const INPUT_MOST = 4000
 /** A call's input as it was given, its lines kept: joined, a script would read as another one. */
-const inputOf = (text: string): string => {
-	const input = said(text).trim()
-	return input.length > INPUT_MOST ? `${input.slice(0, INPUT_MOST - 1)}…` : input
-}
+const inputOf = (text: string): string => cutSaying(said(text).trim(), INPUT_MOST)
 
 /** The kinds of answer the page knows a way by; a way of another kind is a yes, once. */
 const isWay = Schema.is(

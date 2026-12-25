@@ -17,6 +17,7 @@ import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A connection's key: given to the bot's own vault on the agent service, for that server's address
 // alone. It is typed here and sent, and never shown again: the page says only that one is set, for
@@ -188,7 +189,7 @@ export const ConnectionKey = Html.component({
 				$.evolve({ asked: ended(error), open: error === null ? false : $.model.open }),
 		}),
 	view: (h, model) => {
-		const key = Option.getOrNull(AsyncResult.value(h.queries.key))
+		const key = Option.getOrNull(stillOpen(h.queries.key))
 		// not its person's, or no host to keep one: nothing is offered. The agent service refusing to say is
 		// said, with its reason, where the card would be
 		if (key === null) {

@@ -22,7 +22,7 @@ import * as Schema from "effect/Schema"
 type Message = string | Uint8Array
 
 /** The machine's data line. */
-export interface DataSocket {
+interface DataSocket {
 	readonly send: (message: Uint8Array) => void
 	readonly close: (reason: string) => void
 }
@@ -34,7 +34,7 @@ export interface ChannelSocket {
 	readonly close: (code: number, reason: string) => void
 }
 
-export interface DataLines {
+interface DataLines {
 	readonly data: () => DataSocket | undefined
 	readonly sockets: () => ReadonlyArray<ChannelSocket>
 }
@@ -58,7 +58,7 @@ interface Hearing {
 }
 
 /** A channel whose WebSocket is open on the machine, and whose page's socket is still to be made. */
-export interface SocketOpened {
+interface SocketOpened {
 	readonly channel: number
 	readonly protocol: string
 	/** The page's socket is made, and has the number: what came before it goes to it first. */

@@ -68,6 +68,7 @@ import {
 	weight,
 } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A channel: its name and topic, then what was said in it, with the composer. The messages are
 // the same thread panel an issue has, on the channel as its home. Opening it, and staying on it,
@@ -450,7 +451,7 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 
 /** The channels read so far that are not archived. */
 const liveOf = (channels: AsyncResult.AsyncResult<ReadonlyArray<Channel>, unknown>) =>
-	Option.getOrElse(AsyncResult.value(channels), (): ReadonlyArray<Channel> => []).filter(
+	Option.getOrElse(stillOpen(channels), (): ReadonlyArray<Channel> => []).filter(
 		(each) => !each.archived,
 	)
 
@@ -561,7 +562,7 @@ export const ChatPage = Html.component({
 				),
 		],
 		update: ($, message) => {
-			const channel = Option.getOrUndefined(AsyncResult.value($.queries.channels))?.find(
+			const channel = Option.getOrUndefined(stillOpen($.queries.channels))?.find(
 				(each) => each.id === $.props.id,
 			)
 			// shown at once, sent once: see Archiving.ts
@@ -706,7 +707,7 @@ export const ChatPage = Html.component({
 					}
 					// where they had looked is kept before any mark moves: once a visit
 					const kept = { ...$.model, since: watched($.model.since, channel).visit }
-					const replies = Option.getOrElse(AsyncResult.value($.queries.threads), () => [])
+					const replies = Option.getOrElse(stillOpen($.queries.threads), () => [])
 						.filter((thread) => thread.channel === channel.id && thread.unread > 0)
 						.map((thread) => SeeReplies.make({ top: thread.top }).pipe(Command.asNoop))
 					const [first, ...rest] = replies
@@ -793,16 +794,16 @@ export const ChatPage = Html.component({
 		},
 		// a channel's tab says its "#" name, a direct conversation's who else is in it; Chat's own, Chat
 		head: ({ props, queries }) => {
-			const channel = Option.getOrElse(AsyncResult.value(queries.channels), () => []).find(
+			const channel = Option.getOrElse(stillOpen(queries.channels), () => []).find(
 				(each) => each.id === props.id,
 			)
-			const me = Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null
-			const people = Option.getOrElse(AsyncResult.value(queries.people), () => [])
+			const me = Option.getOrUndefined(stillOpen(queries.me))?.email ?? null
+			const people = Option.getOrElse(stillOpen(queries.people), () => [])
 			return [Head.title(channel === undefined ? "Chat" : channelLabel(channel, me, people))]
 		},
 		view: keptDrawn((h, model) => {
 			const loaded = AsyncResult.isSuccess(h.queries.channels)
-			const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
+			const channels = Option.getOrElse(stillOpen(h.queries.channels), () => [])
 			const read = channels.find((each) => each.id === h.props.id)
 			// as the page shows it: archived at once, while its archive is on its way
 			const channel =
@@ -810,10 +811,10 @@ export const ChatPage = Html.component({
 					? undefined
 					: { ...read, archived: archivedShown(model.archiving, read.id, read.archived) }
 			const projects = liveProjectsOf(h.queries.projects)
-			const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
-			const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
+			const bots = Option.getOrElse(stillOpen(h.queries.bots), () => [])
+			const people = Option.getOrElse(stillOpen(h.queries.people), () => [])
 			const live = channels.filter((each) => !each.archived)
-			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
+			const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email ?? null
 			const now = nowOf(h)
 			/** A row of Chat's own list: a channel by its "#" and name, a direct one by who else is in it. */
 			const row = (each: (typeof live)[number]) =>
