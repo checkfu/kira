@@ -5,7 +5,7 @@ import { Effect, Layer, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Query } from "effect/ui"
 import { AppCommand } from "./AppCommand.ts"
-import { call } from "./CodeRun.ts"
+import { call, readFrom, Unread } from "./CodeRun.ts"
 import { problemOf } from "./kira/Client.ts"
 import { PullOf, PullsOpen } from "./Kira.ts"
 
@@ -28,7 +28,7 @@ export class PullAtHost extends Query.Service<PullAtHost>()("kira/PullAtHost", {
 	args: { of: OfPull, changed: Schema.String },
 	success: PullRead,
 	/** the server's words for why not */
-	error: Schema.String,
+	error: Unread,
 	staleTime: "30 seconds",
 }) {
 	static readonly layer = this.toLayer(
@@ -36,7 +36,7 @@ export class PullAtHost extends Query.Service<PullAtHost>()("kira/PullAtHost", {
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ of }) =>
-					call(http, HttpClientRequest.get(at(of)), PullRead),
+					readFrom(http, HttpClientRequest.get(at(of)), PullRead),
 		),
 	)
 }
@@ -45,7 +45,7 @@ export class PullAtHost extends Query.Service<PullAtHost>()("kira/PullAtHost", {
 export class PullFile extends Query.Service<PullFile>()("kira/PullFile", {
 	args: { of: OfPull, path: Schema.String, head: Schema.String, mark: Schema.String },
 	success: Schema.Struct({ path: Schema.String, patch: FilePatch }),
-	error: Schema.String,
+	error: Unread,
 	staleTime: "5 minutes",
 }) {
 	static readonly layer = this.toLayer(
@@ -54,7 +54,7 @@ export class PullFile extends Query.Service<PullFile>()("kira/PullFile", {
 			(http) =>
 				({ of, path, head, mark }) =>
 					Effect.map(
-						call(
+						readFrom(
 							http,
 							HttpClientRequest.get(`${at(of)}/file`).pipe(
 								HttpClientRequest.setUrlParams({ path, head, mark }),
