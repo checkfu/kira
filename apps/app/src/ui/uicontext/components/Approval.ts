@@ -114,6 +114,8 @@ const styles = stylex.create({
 		fontWeight: weight.semibold,
 		color: color.fg,
 		letterSpacing: tracking.title,
+		// the card clips: a long path or address would run under its edge and be read as shorter
+		overflowWrap: "anywhere",
 	},
 	asker: {
 		display: "flex",
@@ -169,13 +171,11 @@ const styles = stylex.create({
 		fontVariantLigatures: "none",
 		fontSize: font.xs,
 		lineHeight: leading.body,
+		// all of it, at any width: a yes is for every line, and a box that scrolled inside the card cut
+		// a long command where nothing on a phone says there is more. Where the card is, scrolls
 		whiteSpace: "pre-wrap",
-		maxHeight: 200,
-		overflow: "auto",
-		overscrollBehavior: "contain",
+		overflowWrap: "anywhere",
 	},
-	// the card is the page: the page scrolls, not a box in it
-	codeFull: { maxHeight: "none" },
 	long: { whiteSpace: "pre-wrap" },
 	// the request word for word, closed until asked for: quiet, in line with the facts
 	details: {
@@ -609,11 +609,7 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 								.attrs({
 									id: detailsId,
 									dir: "auto",
-									...sx(
-										styles.code,
-										h.props.inFull === true && styles.codeFull,
-										styles.detailsOpen,
-									),
+									...sx(styles.code, styles.detailsOpen),
 								})
 								.children(h.props.details),
 					),
