@@ -50,11 +50,16 @@ const setUp = (
 	const keys = keysOf(key)
 	const passed: Array<{ readonly machine: string; readonly open: Open }> = []
 	let looks: Looks = { ok: true, machine: "m1" }
-	const previews = makePreviews(keys, may ?? (() => Effect.sync(() => looks)), (machine, open) =>
-		Effect.sync(() => {
-			passed.push({ machine, open })
-			return HttpServerResponse.text("app")
-		}),
+	let reach: Effect.Effect<"up" | "came" | "away"> = Effect.succeed("up")
+	const previews = makePreviews(
+		keys,
+		may ?? (() => Effect.sync(() => looks)),
+		() => Effect.suspend(() => reach),
+		(machine, open) =>
+			Effect.sync(() => {
+				passed.push({ machine, open })
+				return HttpServerResponse.text("app")
+			}),
 	)
 	/** Asks as a browser would, at an address and with what it holds. */
 	const ask = (url: string, headers: Record<string, string> = {}, method = "GET") =>
@@ -80,6 +85,9 @@ const setUp = (
 		passed,
 		now: (next: Looks) => {
 			looks = next
+		},
+		reaching: (next: typeof reach) => {
+			reach = next
 		},
 	}
 }
@@ -202,6 +210,34 @@ describe("a running app shown on another device", () => {
 			assert.strictEqual(refused.status, 403)
 			assert.strictEqual(yield* Effect.promise(() => refused.text()), "The app is not running now.")
 			assert.lengthOf(passed, 3)
+		}),
+	)
+})
+
+describe("a machine whose line has to be waited for", () => {
+	it.effect("is sent nothing for someone who may look no more once it is up", () =>
+		Effect.gen(function* () {
+			const { ask, come, enter, now, passed, reaching } = setUp()
+			const { at, cookie } = yield* come(yield* enter())
+			reaching(Effect.succeed("came"))
+			assert.strictEqual((yield* ask(`${at}/`, { cookie })).status, 200)
+			assert.lengthOf(passed, 1)
+			reaching(
+				Effect.sync(() => {
+					now({ ok: false, status: 403, error: "It is shared no more." })
+					return "came" as const
+				}),
+			)
+			for (const headers of [{ cookie }, { cookie, upgrade: "websocket", origin: at }]) {
+				now({ ok: true, machine: "m1" })
+				const refused = yield* ask(`${at}/`, headers)
+				assert.strictEqual(refused.status, 403)
+				assert.strictEqual(yield* Effect.promise(() => refused.text()), "It is shared no more.")
+			}
+			now({ ok: true, machine: "m1" })
+			reaching(Effect.succeed("away"))
+			assert.strictEqual((yield* ask(`${at}/`, { cookie })).status, 503)
+			assert.lengthOf(passed, 1)
 		}),
 	)
 })
