@@ -402,6 +402,7 @@ export const docType = (sql: Sql): RecordType => ({
 	name: "doc",
 	table: "docs",
 	fields: DocFields,
+	undoneInPart: ["body", "canvas"],
 	check: (field, value, back = false) => {
 		if (field === "project" && typeof value === "string") {
 			openProject(sql, value, "There's no such project.", back)

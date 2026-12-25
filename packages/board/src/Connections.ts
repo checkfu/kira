@@ -334,6 +334,8 @@ export const connectionType = (sql: Sql): RecordType => ({
 		"tools_digest",
 		"attached",
 	],
+	// it is disconnected: put away it would go on working
+	neverPutAway: true,
 	checkChange: (record) => {
 		if (record["state"] === "disconnected") {
 			throw refusal(
@@ -381,6 +383,8 @@ export const toolType = (sql: Sql): RecordType => ({
 	name: "tool",
 	table: "connection_tools",
 	fields: { policy: OutwardPolicy },
+	// its server says which tools there are
+	neverPutAway: true,
 	checkChange: (record) => {
 		if (record["archived"] === 1) {
 			throw refusal("NotFound", "That tool isn't listed: confirm it on its connection first.")

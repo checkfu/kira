@@ -313,6 +313,9 @@ export const hostedBotType = (
 		engine: Schema.NullOr(EngineText),
 		machine_folders: MachineFoldersText,
 	},
+	notes: ["deleted"],
+	// it is retired, a field of its own that clears again
+	neverPutAway: true,
 	mayChange: (record, actor, field, undoing) => {
 		const [owned] = rows(
 			sql,
@@ -350,13 +353,6 @@ export const hostedBotType = (
 		) {
 			personOnly("ChangeBot", actor)
 		}
-		// it is put on a machine only where its person reads what it is told first: an undo shows none of it
-		if (field === "engine" && undoing === true && record["engine"] === null) {
-			throw refusal(
-				"NotAllowedHere",
-				"Pick the machine under Runs on, on its page: it shows what the bot is told before it goes there.",
-			)
-		}
 		if (field === "retired_at") {
 			// one its person lets set up their others retires one, on their yes; only they bring it back
 			if (record["retired_at"] !== null || !setsUp(sql, String(record["bot"]), actor)) {
@@ -366,18 +362,16 @@ export const hostedBotType = (
 			throw refusal("NotFound", RETIRED_FIRST)
 		}
 	},
-	// others may have changed what it is told since that line: writing unasked is given on its page alone
-	checkChange: (record, field, to, back) => {
-		if (
-			field === "machine_folders" &&
-			back === true &&
-			letsMore(machineFoldersOf(String(record[field])), machineFoldersOf(String(to)))
-		) {
-			throw refusal(
-				"NotAllowedHere",
-				"An undo can't let it change files without asking. Set that on its page, under Folders on your computer.",
-			)
+	notByUndo: (field, from, to) => {
+		// it is put on a machine only where its person reads what it is told first: an undo shows none of it
+		if (field === "engine" && from === null) {
+			return "Pick the machine under Runs on, on its page: it shows what the bot is told before it goes there."
 		}
+		// others may have changed what it is told since that line: writing unasked is given on its page alone
+		return field === "machine_folders" &&
+			letsMore(machineFoldersOf(String(from)), machineFoldersOf(String(to)))
+			? "An undo can't let it change files without asking. Set that on its page, under Folders on your computer."
+			: undefined
 	},
 	follow: (record, field, to, actor) => {
 		const bot = String(record["bot"])

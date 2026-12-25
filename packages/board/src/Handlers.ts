@@ -754,7 +754,7 @@ export const handlers = (
 				}
 				return {
 					skill,
-					history: board.history("skill", id),
+					history: board.records.withUndo(board.history("skill", id)),
 					over: board.skills.over(skill) ?? null,
 					cautions:
 						skill.source === null
@@ -781,7 +781,7 @@ export const handlers = (
 				if (note === undefined) {
 					throw refusal("NotFound")
 				}
-				return { note, history: board.history("shared_note", id) }
+				return { note, history: board.records.withUndo(board.history("shared_note", id)) }
 			}),
 		SharedNoteMake: ({ note, key }) => acting((actor) => board.sharedNotes.make(note, actor, key)),
 		SharedNoteEdit: ({ change: edit, key }) =>
@@ -1626,7 +1626,7 @@ export const handlers = (
 					line.field === "cells" ? [cellsOf(line.was), cellsOf(line.now)] : [],
 				)
 				const links = board.tables.linksIn([row.cells, ...before])
-				return { row: { ...row, links }, table, history }
+				return { row: { ...row, links }, table, history: board.records.withUndo(history) }
 			}),
 		RowsPaste: ({ paste }) => acting((actor) => board.tables.pasteRows(paste, actor)),
 		RowAdd: ({ row, key }) => acting((actor) => board.tables.addRow(row, actor, key)),
