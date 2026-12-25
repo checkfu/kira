@@ -1,3 +1,4 @@
+import type { KeptAgent } from "./Agents.ts"
 import { makeDeliveries } from "./Deliveries.ts"
 import type { Attempt, Deliveries } from "./Deliveries.ts"
 import type {
@@ -52,6 +53,7 @@ import {
 	PULL_WORDS,
 	KEEPS_TURNS,
 	READS_FILES,
+	PICKS_ELEMENTS,
 	RUN_LOGS,
 	WRITES_FILES,
 	SETS_MODE,
@@ -101,6 +103,7 @@ import type { Landing } from "./Landing.ts"
 import { deliverToAgent } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Places } from "./Places.ts"
+import { makePickServer } from "./PickServer.ts"
 import { reaching } from "./Reach.ts"
 import { makeRunScripts } from "./RunScripts.ts"
 import { makeSetupScripts, setupFailedWords } from "./SetupScripts.ts"
@@ -552,7 +555,7 @@ export const makeBridge = (
 			start: (
 				session: MachineSession,
 				cwd: string,
-				agents: ReadonlyArray<{ readonly id: string; readonly command: string }>,
+				agents: ReadonlyArray<KeptAgent>,
 				/** why it may not start here: said in its chat, and it ends */
 				refusal: string | null = null,
 				/** what its agent is told ahead of its first words, of the session it was made from */
@@ -572,13 +575,14 @@ export const makeBridge = (
 							Effect.gen(function* () {
 								// kira takes how a session stands only once it has its place
 								const placed = yield* Deferred.make<void>()
+								// the agent the session names, of this machine's
+								const runs = agents.find((each) => each.id === (session.agent ?? ""))
 								const runner = yield* runAcpSession({
 									session: session.id,
 									title: session.title,
-									// the command of the agent the session names, in this machine's agents; one that
-									// is not among them runs none, and the session says so
-									command:
-										agents.find((each) => each.id === (session.agent ?? ""))?.command ?? null,
+									// an agent that is not among this machine's runs none, and the session says so
+									command: runs?.command ?? null,
+									env: runs?.env,
 									agentName: session.agent ?? null,
 									refusal,
 									cwd,
@@ -779,6 +783,7 @@ export const makeBridge = (
 		const runScripts = yield* makeRunScripts((session, run, state) =>
 			toldRun(kira, session, run, state),
 		)
+		const pick = yield* makePickServer(runScripts.listens)
 
 		const runStart = (session: MachineSession, run: RunWanted, cwd: string) =>
 			Effect.gen(function* () {
@@ -1262,6 +1267,7 @@ export const makeBridge = (
 						GOES_ON,
 						RUNS_BOTS,
 						RUN_LOGS,
+						PICKS_ELEMENTS,
 						...(options.data === undefined ? [] : [DATA_LINE]),
 						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
@@ -1587,6 +1593,24 @@ export const makeBridge = (
 							return Effect.forkScoped(
 								Effect.flatMap(runScripts.log(words.session, words.want), (told) =>
 									say({ _tag: "runLogged", ask: words.ask, told }),
+								),
+							)
+						}
+						case "pick": {
+							const { run, port } = words.want
+							const goes = runScripts.of(words.session)?.id === run
+							return Effect.forkScoped(
+								Effect.flatMap(
+									goes
+										? pick(words.session, words.want)
+										: Effect.succeed({ _tag: "Gone" } as const),
+									(told) =>
+										Effect.andThen(
+											told._tag === "Gone"
+												? Effect.void
+												: log(`The app on port ${port} is shown for picking on port ${told.port}`),
+											say({ _tag: "picking", ask: words.ask, told }),
+										),
 								),
 							)
 						}
