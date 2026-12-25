@@ -1,3 +1,4 @@
+import { digestOf } from "@kira/board/TextDigest"
 import { Schema } from "effect"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -15,7 +16,7 @@ import {
 
 /** Says these words were not kept, and why. `what` is what they were typed as: "the title". */
 export const lostWordsToast = (lost: {
-	/** the same words lost twice are said once */
+	/** what they were typed in: the same words lost there twice are said once, others beside them */
 	readonly id: string
 	readonly what: string
 	/** none where nothing was written: a cell emptied, or a link picked */
@@ -23,7 +24,7 @@ export const lostWordsToast = (lost: {
 	readonly reason: string
 }) =>
 	showToast({
-		id: `words:lost:${lost.id}`,
+		id: `words:lost:${lost.id}:${digestOf(lost.words ?? "")}`,
 		title: `Couldn't save ${lost.what}. ${lost.reason}`,
 		variant: "danger",
 		...(lost.words !== null && {

@@ -1,3 +1,4 @@
+import { digestOf } from "@kira/board/TextDigest"
 import { WhiteboardChange } from "@kira/board/Whiteboards"
 import { Effect, Option, Schema, Stream } from "effect"
 import { Command, Component, Head, Mount, Subscription, UiSchema } from "effect/ui"
@@ -118,9 +119,15 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	Changed: { changes: Schema.Array(Schema.Json) },
 })
 
-/** What the toast says of words typed in a shape someone else took away: the words, to keep. */
-const lostWords = (text: string) =>
-	`Someone else removed that while you were typing. Your words weren't kept: “${text.trim()}”`
+/** Says words typed in a shape someone else took away weren't kept: each once, one beside another. */
+export const lostOnBoardToast = (text: string) =>
+	showToast({
+		id: `board:lost-words:${digestOf(text)}`,
+		title: `Someone else removed that while you were typing. Your words weren't kept: “${text.trim()}”`,
+		variant: "danger",
+		timeout: UNTIL_CLOSED,
+		action: { label: "Copy words", event: COPY_WORDS, detail: [text] },
+	})
 
 /** Narrower than this the page is a phone's. As the board's own NARROW says. */
 const NARROW = "@media (max-width: 639px)"
@@ -354,17 +361,7 @@ const WhiteboardPageShown = Html.component({
 					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 				),
 			CanceledComment: () => $.evolve({ side: cleared }),
-			LostWords: ({ text }) =>
-				$.set($.model).send(
-					ToastProvider,
-					showToast({
-						id: "board:lost-words",
-						title: lostWords(text),
-						variant: "danger",
-						timeout: UNTIL_CLOSED,
-						action: { label: "Copy words", event: COPY_WORDS, detail: [text] },
-					}),
-				),
+			LostWords: ({ text }) => $.set($.model).send(ToastProvider, lostOnBoardToast(text)),
 			Refused: ({ reason }) =>
 				$.set($.model).send(
 					ToastProvider,
