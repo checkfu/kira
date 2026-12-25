@@ -273,8 +273,6 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				outdated: () => heard(() => relay.outdated()),
 				/** Whether its line is up and its connector knows of runs. */
 				runs: () => heard(() => relay.runs()),
-				/** Whether its line is up and its connector can carry a session on. */
-				carries: () => heard(() => relay.carries()),
 				/**
 				 * Has a deleted session's leftovers removed, and answers what came of it: what its machine
 				 * said went and what stayed, or that it could not be asked.

@@ -488,9 +488,6 @@ export const WRITES_FILES = "writes_files"
 /** What a connector says it can do: run a project's run script in a session, and stop it. */
 export const RUNS = "runs"
 
-/** What a connector says it can do: carry on a session where its agent left it. */
-export const CARRIES = "carries"
-
 /**
  * What a connector says it can do: fetch the files a person gave a session before it began, and say
  * where each is in its first words. Files are taken only for a machine that says so.
