@@ -92,8 +92,8 @@ export const world = (
 		  ) => ReadonlyArray<Pick<TraceStep, "step"> & Partial<Omit<TraceStep, "step">>>)
 		| null = null,
 	/**
-	 * What a design's edit waits for before the board takes it: a test holds the answer back to
-	 * see the screen while it waits. Nothing by default: the edit is taken at once.
+	 * What a design's edit, and a read of its canvas, wait for before the board takes them: a test
+	 * holds the answer back to see the screen while it waits. Nothing by default: taken at once.
 	 */
 	designEdits: Effect.Effect<void> | null = null,
 	/** What a whiteboard's change waits for before the board takes it, as `designEdits` is for a design. */
@@ -198,6 +198,8 @@ export const world = (
 					return {
 						...answers,
 						...(designEdits !== null && {
+							DesignGet: (...args: Parameters<typeof answers.DesignGet>) =>
+								Effect.andThen(designEdits, answers.DesignGet(...args)),
 							DesignEdit: (...args: Parameters<typeof answers.DesignEdit>) =>
 								Effect.andThen(designEdits, answers.DesignEdit(...args)),
 						}),
