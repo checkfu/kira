@@ -338,12 +338,36 @@ type Detail = AsyncResult.AsyncResult<
 		readonly links: ReadonlyArray<LinkShown>
 		readonly hook?: HookHeard
 		readonly moreHooks?: ReadonlyArray<{ readonly repo: string; readonly hook: HookHeard }>
+		readonly answers?: string | null
 	},
 	unknown
 >
 
 /** what coding sessions need (base branch, setup, spend, saved prompts) is for a project of Code, or a project that already has a repository */
 const codes = (project: DetailedProject): boolean => project.code || project.repo !== null
+
+/** Who alone sets where its sessions run, when that is not who is looking; null when it is, or is not known. */
+const answersOther = (detail: Detail, me: Parameters<typeof prefixShown>[0]): string | null => {
+	const answers = Option.getOrUndefined(stillOpen(detail))?.answers ?? null
+	const email = Option.getOrUndefined(stillOpen(me))?.email
+	return email === undefined || answers === email ? null : answers
+}
+
+/** Said where its sessions' settings stand, to someone who may not change them: who does. */
+const whoGives = (
+	project: Pick<DetailedProject, "lead" | "environment" | "vaults" | "cloud">,
+	answers: string | null,
+	people: ReadonlyArray<Person>,
+): string | undefined => {
+	if (answers === null) {
+		return undefined
+	}
+	const name = people.find(({ email }) => email === answers)?.name ?? "someone who has left"
+	const gives = [project.environment, project.vaults, project.cloud].some(
+		(each) => each !== null && each !== undefined,
+	)
+	return `Only ${name}, who ${project.lead === null ? "made" : "leads"} this project, sets where its code runs and the passwords, keys, access and secrets its sessions get${gives ? ", and who leads it" : ""}.`
+}
 
 const projectOf = (detail: Detail): Option.Option<DetailedProject> =>
 	Option.map(stillOpen(detail), ({ project }) => project)
@@ -740,6 +764,7 @@ export const ProjectPage = Html.component({
 							(automation) => automation.project === h.props.id,
 						),
 						AsyncResult.isInitial(h.queries.open),
+						answersOther(h.queries.detail, h.queries.me),
 					),
 			}),
 		)
@@ -954,8 +979,12 @@ const projectView = (
 	automations: ReadonlyArray<Automation>,
 	/** whether the open issues are still on their way: their empty words wait for the answer */
 	loadingOpen: boolean,
+	/** who alone sets where its sessions run and what they are given, for a reader who is not them */
+	answers: string | null,
 ) => {
 	const coding = codes(project)
+	// a viewer or an archived project is told so already, and changes nothing here
+	const closed = project.archived ? undefined : whoGives(project, answers, people)
 	return RecordLayout(h, {
 		id: project.id,
 		kind: "project",
@@ -1167,23 +1196,37 @@ const projectView = (
 										.children("Open its webhooks"),
 								),
 						),
-						host !== undefined &&
-							project.repo !== null &&
-							ProjectPickers(h, {
-								...pickersOf(project, people, model.picker, "side"),
-								look: "rows",
-								parts: "host",
-								// its menus are its own: the properties above have theirs under "side"
-								place: "setup",
-								host: {
-									environment: project.environment,
-									vaults: project.vaults,
-									sessionHours: project.session_hours ?? null,
-									mergeMethod: project.merge_method ?? null,
-									environments: host.environments,
-									vaultsToPick: host.vaults,
-								},
-							}),
+						closed !== undefined && h.p.attrs(sx(styles.limitNote)).children(closed),
+						...(host === undefined || project.repo === null
+							? []
+							: (
+									[
+										[
+											["environment", "vaults"],
+											"given",
+											closed === undefined ? "changes" : "reads",
+										],
+										[["session_hours", "merge_method"], "setup", "changes"],
+									] as const
+								).map(([only, place, access]) =>
+									ProjectPickers(h, {
+										...pickersOf(project, people, model.picker, "side"),
+										look: "rows",
+										parts: "host",
+										only,
+										// its menus are its own: the properties above have theirs under "side"
+										place,
+										access,
+										host: {
+											environment: project.environment,
+											vaults: project.vaults,
+											sessionHours: project.session_hours ?? null,
+											mergeMethod: project.merge_method ?? null,
+											environments: host.environments,
+											vaultsToPick: host.vaults,
+										},
+									}),
+								)),
 						// what the time limit means, under those rows: it is read when a session is looked at
 						host !== undefined &&
 							project.repo !== null &&
@@ -1196,6 +1239,7 @@ const projectView = (
 								archived: project.archived,
 								stored: project.cloud ?? null,
 								picked: (project.environment ?? null) !== null,
+								closed,
 							},
 						}),
 						// the token its sessions use for the repository, and the secrets they may use: the lead's to set
@@ -1203,13 +1247,13 @@ const projectView = (
 							project.repo !== null &&
 							ProjectRepoAccess(h, {
 								key: `repo-access:${project.id}`,
-								props: { id: project.id, archived: project.archived, repo: project.repo },
+								props: { id: project.id, archived: project.archived, repo: project.repo, closed },
 							}),
 						host !== undefined &&
 							project.repo !== null &&
 							Secrets(h, {
 								key: `secrets:${project.id}`,
-								props: { of: "projects", id: project.id, archived: project.archived },
+								props: { of: "projects", id: project.id, archived: project.archived, closed },
 							}),
 						// each member's own private conversation in the team's chat app, which starts a session of the project
 						host !== undefined &&
