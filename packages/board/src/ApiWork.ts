@@ -315,6 +315,8 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		agentOptions: Schema.NullOr(AgentOptions).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
+		/** Its person gave its agent a browser on its machine, which they may watch there and take over. */
+		browser: Schema.optionalKey(Schema.Literal(true)),
 		/** The session it goes on from, and the last that went on from it (`here`: in its folder); null for none. */
 		wentOnFrom: Schema.NullOr(OtherSession).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),

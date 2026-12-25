@@ -26,6 +26,8 @@ export interface RepoTurns {
 	readonly against: (target: string, shown: string) => Effect.Effect<NotPut | undefined>
 	/** keeps files as they were when some were put back, under `as` or its next number */
 	readonly keep: (tree: string, as?: number) => Effect.Effect<number | undefined>
+	/** lets one of those go again */
+	readonly unkeep: (number: number) => Effect.Effect<void>
 	readonly move: (target: string, shown: string) => Effect.Effect<Moved>
 }
 
@@ -148,8 +150,12 @@ const putBack = (repos: ReadonlyArray<RepoTurns>, turn: number, now: string) =>
 		}
 		const last = yield* Effect.forEach(repos, ({ list }) => list)
 		const number = Math.max(0, ...last.map(([newest]) => newest?.number ?? 0)) + 1
+		/** Every file is as it was, so nothing is to say that files were put back. */
+		const unkept = (all: ReadonlyArray<Move>) =>
+			Effect.forEach(all, ({ repo }) => repo.unkeep(number), { discard: true })
 		for (const { repo, from } of moves) {
 			if ((yield* repo.keep(from, number)) === undefined) {
+				yield* unkept(moves)
 				return not("failed")
 			}
 		}
@@ -169,6 +175,10 @@ const putBack = (repos: ReadonlyArray<RepoTurns>, turn: number, now: string) =>
 				if ((yield* repo.move(from, put))._tag !== "Moved") {
 					left.push(repo.name)
 				}
+			}
+			if (left.length === 0) {
+				// the one git stopped in keeps both: how it was, and what it had come to
+				yield* unkept(came._tag === "Broke" ? moves.filter((each) => each !== move) : moves)
 			}
 			return not(came._tag === "Not" ? came.why : "failed", left)
 		}

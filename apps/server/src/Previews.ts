@@ -7,6 +7,8 @@ import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import type { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { onItsLine } from "./OnItsLine.ts"
+import type { Leave, ReachLine } from "./OnItsLine.ts"
 import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
 
 /**
@@ -24,10 +26,6 @@ const TO_STAY = Duration.hours(12)
 
 /** The longest path that is passed on. */
 const PATH_MOST = 16_000
-
-export type Looks =
-	| { readonly ok: true; readonly machine: string }
-	| { readonly ok: false; readonly status: number; readonly error: string }
 
 const words = (status: number, said: string) =>
 	HttpServerResponse.text(said, {
@@ -64,9 +62,8 @@ export const makePreviews =
 	(
 		keys: PreviewKeys,
 		/** whether this person may look at that port of that run, and on which machine it is */
-		may: (grant: Grant) => Effect.Effect<Looks>,
-		/** has that machine's data line up, and says whether it had to be waited for */
-		reach: (machine: string) => Effect.Effect<"up" | "came" | "away">,
+		may: (grant: Grant) => Effect.Effect<Leave>,
+		reach: ReachLine,
 		/** passes a request on to the app, over that line; refused where it went again since */
 		pass: (
 			machine: string,
@@ -130,16 +127,7 @@ export const makePreviews =
 			if (path.length > PATH_MOST) {
 				return words(414, "That address is too long to pass on.")
 			}
-			const first = yield* may(grant)
-			if (!first.ok) {
-				return words(first.status, first.error)
-			}
-			const line = yield* reach(first.machine)
-			if (line === "away") {
-				return words(503, "This machine can't be reached.")
-			}
-			// what let them look may have ended while the line was waited for
-			const looks = line === "came" ? yield* may(grant) : first
+			const looks = yield* onItsLine(may(grant), reach)
 			if (!looks.ok) {
 				return words(looks.status, looks.error)
 			}

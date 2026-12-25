@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { reposOf } from "./ProjectRepos.ts"
 import { repoName } from "./Projects.ts"
 import { dropGitHubPeople } from "./SealedSecrets.ts"
 import { any, rows } from "./Sql.ts"
@@ -89,9 +90,9 @@ export const makeGitHubApps = (
 		new Set(
 			rows(
 				sql,
-				Schema.Struct({ repo: Schema.String }),
-				"SELECT repo FROM projects WHERE archived = 0 AND repo IS NOT NULL",
-			).map(({ repo }) => repoName(repo).toLowerCase()),
+				Schema.Struct({ repo: Schema.String, more_repos: Schema.NullOr(Schema.String) }),
+				"SELECT repo, more_repos FROM projects WHERE archived = 0 AND repo IS NOT NULL",
+			).flatMap((project) => reposOf(project).map(({ repo }) => repoName(repo).toLowerCase())),
 		)
 	/** Those of them whose open pull requests were not read since they were connected. */
 	const unread = () => {
