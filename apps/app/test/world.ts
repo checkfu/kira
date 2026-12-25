@@ -48,6 +48,10 @@ export const beaIsMember = (board: Board) => {
 	board.people.setRole(BEA, "member", person(ada, 1))
 }
 
+/** Has a session on a machine be one from when they ran in a terminal: none starts so now. */
+export const inTerminal = (sql: Sql, id: string) =>
+	sql.run("UPDATE code_sessions SET harness = 'codex' WHERE id = ?", id)
+
 /**
  * A whole kira in memory for a screen under test: a real board on a real
  * database, answered by the real handlers, reached through the app's own

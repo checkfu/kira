@@ -14,11 +14,12 @@ export const ToolCallKind = /* @__PURE__ */ Schema.Literals([
 	"fetch",
 	"browse",
 	"think",
+	"helper",
 	"other",
 ])
 export type ToolCallKind = typeof ToolCallKind.Type
 
-export const ToolCall = /* @__PURE__ */ Schema.Struct({
+const Step = {
 	id: Schema.String,
 	kind: ToolCallKind,
 	/** what it acted on: a path, a command, a query, a URL */
@@ -33,5 +34,12 @@ export const ToolCall = /* @__PURE__ */ Schema.Struct({
 	output: Schema.optional(Schema.String),
 	/** words in place of the kind's own, past tense: "Took a screenshot" */
 	label: Schema.optional(Schema.String),
+	/** what is said at the row's end once it is over, in place of how long it took */
+	note: Schema.optional(Schema.String),
+}
+export const ToolCall = /* @__PURE__ */ Schema.Struct({
+	...Step,
+	/** for a helper the agent started: what the helper did, in order */
+	steps: Schema.optional(Schema.Array(Schema.Struct(Step))),
 })
 export type ToolCall = typeof ToolCall.Type

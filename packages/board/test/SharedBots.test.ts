@@ -4,7 +4,6 @@ import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
-import { MachineHarness } from "../src/CodeSessions.ts"
 import { PERSONS_ONLY } from "../src/DoorSchemas.ts"
 import type { Command } from "../src/DoorSchemas.ts"
 import type { RefusalTag } from "../src/Refused.ts"
@@ -532,6 +531,11 @@ const ROWS = {
 		}),
 		expect: "answered",
 	},
+	// allowed as drawing is; no page is laid out here, and the board says so
+	DesignCapture: {
+		input: (made) => ({ design: made.design, address: "https://example.com/" }),
+		expect: "NotAllowedHere",
+	},
 	DesignChange: {
 		input: (made) => ({ design: made.design, layer: made.layers[0], name: "Named" }),
 		expect: "answered",
@@ -827,6 +831,7 @@ describe("a shared bot, on what it made in a teammate's chat", () => {
 		const made = world()
 		const forBen = made.callFor(BEN, DAY + 3000)
 		made.board.machines.connect({ id: `machine_${"b".repeat(32)}`, name: "Studio" }, ada(DAY))
+		made.board.machines.saidAcp(`machine_${"b".repeat(32)}`, true)
 		const doc = made.act("DocCreate", { title: "Ben's", markdown: "Hi" }, forBen).doc?.id ?? ""
 		const body = made.board.docs.get(doc)?.body ?? ""
 		assert.strictEqual(
@@ -843,7 +848,7 @@ describe("a shared bot, on what it made in a teammate's chat", () => {
 			refusedAs(() =>
 				made.act(
 					"CodeStart",
-					{ prompt: "Fix it", machine: "Studio", harness: MachineHarness.literals[0] },
+					{ prompt: "Fix it", machine: "Studio", harness: "acp", agent: "codex" },
 					forBen,
 				),
 			),

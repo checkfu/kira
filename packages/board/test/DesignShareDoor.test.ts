@@ -1,6 +1,6 @@
 import { inspect } from "node:util"
 import { assert, describe, it } from "@effect/vitest"
-import { Clock, Effect, Logger, Option } from "effect"
+import { Clock, Effect, Logger, Option, Schema } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -11,6 +11,7 @@ import type { DoorCall } from "../src/Door.ts"
 import { ACTOR_HEADER, DOOR_URL_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { FIRST_PAGE } from "../src/Designs.ts"
 import { digestOf } from "../src/HookSecret.ts"
+import { rows } from "../src/Sql.ts"
 import { dayOf, person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -131,9 +132,11 @@ describe("a public link an agent asks for", () => {
 			)
 			const link = settled.link ?? ""
 			assert.isTrue(yield* opens(link))
-			const tables = sql
-				.all("SELECT name FROM sqlite_master WHERE type = 'table'")
-				.map(({ name }) => JSON.stringify([name, sql.all(`SELECT * FROM "${String(name)}"`)]))
+			const tables = rows(
+				sql,
+				Schema.Struct({ name: Schema.String }),
+				"SELECT name FROM sqlite_master WHERE type = 'table'",
+			).map(({ name }) => JSON.stringify([name, sql.all(`SELECT * FROM "${name}"`)]))
 			const lines = backupLines(sql)
 			let backedUp = ""
 			for (let next = lines.next(); next !== undefined; next = lines.next()) {
@@ -173,7 +176,7 @@ describe("a public link an agent asks for", () => {
 				{ commands: [{ command: "DesignShare", input: { design: "home" } }] },
 				call(),
 			)
-			assert.strictEqual(many[0]?.refused, "NeedsApproval")
+			assert.include(many[0], { refused: "NeedsApproval" })
 			yield* answered(false)
 			assert.strictEqual(why("DesignShare", { version: 1 }), "NotFound")
 			board.publicLinks.turn(false)

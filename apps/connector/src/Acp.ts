@@ -105,6 +105,10 @@ export const Update = Schema.Union([
 		diffs: Schema.optional(Schema.Array(Diff)),
 		output: Schema.optional(Schema.String),
 		rawInput: Schema.optional(Schema.String),
+		/** the call that started the helper which made this one */
+		parent: Schema.optional(Schema.String),
+		/** a command it leaves running in the background */
+		background: Schema.optional(Schema.Literal(true)),
 	}),
 	Schema.TaggedStruct("plan", { entries: Schema.Array(Schema.String) }),
 	Schema.TaggedStruct("commands", { commands: Schema.Array(AgentCommand) }),
@@ -226,11 +230,21 @@ const PrintedPart = Schema.Struct({
 const readDiffPart = Schema.decodeUnknownOption(DiffPart)
 const readPrintedPart = Schema.decodeUnknownOption(PrintedPart)
 
+/** What an adapter adds to a helper's updates: the call that started the helper. */
+const readHelped = Schema.decodeUnknownOption(
+	Schema.Struct({ claudeCode: Schema.Struct({ parentToolUseId: Schema.String }) }),
+)
+const parentOf = (meta: unknown): string | undefined =>
+	Option.getOrUndefined(readHelped(meta))?.claudeCode.parentToolUseId
+/** A call's input that asks for its command to be left running. */
+const isBackground = Schema.is(Schema.Struct({ run_in_background: Schema.Literal(true) }))
+
 /** What the agent says of the session as it works, by its `sessionUpdate`. */
 const WireUpdate = Schema.Union([
 	Schema.Struct({
 		sessionUpdate: Schema.Literal("agent_message_chunk"),
 		content: TextContent,
+		_meta: Schema.optionalKey(Schema.Unknown),
 	}),
 	Schema.Struct({
 		sessionUpdate: Schema.Literal("agent_thought_chunk"),
@@ -244,6 +258,7 @@ const WireUpdate = Schema.Union([
 		status: NullableString,
 		rawInput: Schema.optionalKey(Schema.Unknown),
 		content: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.Unknown))),
+		_meta: Schema.optionalKey(Schema.Unknown),
 	}),
 	Schema.Struct({
 		sessionUpdate: Schema.Literal("plan"),
@@ -366,7 +381,8 @@ const updateOf = (wire: WireUpdate): Update | null => {
 	switch (wire.sessionUpdate) {
 		case "agent_message_chunk": {
 			const text = textOf(wire.content)
-			return text === null ? null : { _tag: "message", text }
+			// a helper's words are for the agent that started it, not its reply to the person
+			return text === null || parentOf(wire._meta) !== undefined ? null : { _tag: "message", text }
 		}
 		case "agent_thought_chunk": {
 			const text = textOf(wire.content)
@@ -388,6 +404,7 @@ const updateOf = (wire: WireUpdate): Update | null => {
 				.map((part) => textOf(part.content))
 				.find((text) => text !== null)
 			const rawInput = inputSaid(wire.rawInput)
+			const parent = parentOf(wire._meta)
 			return {
 				_tag: "tool_call",
 				id: wire.toolCallId,
@@ -399,6 +416,8 @@ const updateOf = (wire: WireUpdate): Update | null => {
 				...(diffs.length > 0 ? { diffs } : {}),
 				...(output === undefined || output === null ? {} : { output }),
 				...(rawInput === "" ? {} : { rawInput }),
+				...(parent === undefined ? {} : { parent }),
+				...(isBackground(wire.rawInput) ? { background: true as const } : {}),
 			}
 		}
 		case "plan":

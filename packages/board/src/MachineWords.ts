@@ -296,7 +296,8 @@ export const FILE_READ_MOST = 1_048_576
 export const FileRead = Schema.Union([
 	Schema.TaggedStruct("Text", { path: Schema.String, size: Schema.Int, text: Schema.String }),
 	Schema.TaggedStruct("Binary", { path: Schema.String, size: Schema.Int }),
-	Schema.TaggedStruct("TooLarge", { path: Schema.String }),
+	/** `most`: the bytes that are read where it is; FILE_READ_MOST where nothing is said */
+	Schema.TaggedStruct("TooLarge", { path: Schema.String, most: Schema.optionalKey(Schema.Int) }),
 	Schema.TaggedStruct("Hidden", { path: Schema.String }),
 	Schema.TaggedStruct("Gone", { path: Schema.String }),
 ])
@@ -311,6 +312,41 @@ export const FilesFound = Schema.Struct({
 	truncated: Schema.Boolean,
 })
 export type FilesFound = typeof FilesFound.Type
+
+/** The most of one file a machine sends of a session's worktree, in bytes. */
+export const MACHINE_FILE_MOST = 204_800
+/** The most of a folder a machine answers with at once. */
+export const FOLDER_PAGE = 200
+/** The most lines a search of a machine's worktree answers with. */
+export const FILES_FOUND_MOST = 50
+
+const AskedPath = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000))
+/** What is searched for: one line of text, as it is written. */
+const FilesQuery = Schema.String.check(
+	Schema.isMinLength(1),
+	Schema.isMaxLength(500),
+	Schema.makeFilter((query) => !/[\n\r\0]/u.test(query)),
+)
+
+/**
+ * What its owner asks of the files in a session's worktree on their machine, read there and then.
+ * Paths are from the worktree's top: `/src/app.ts`.
+ */
+export const FilesWant = Schema.Union([
+	Schema.TaggedStruct("Folder", { path: AskedPath, page: Schema.NullOr(Schema.String) }),
+	Schema.TaggedStruct("File", { path: AskedPath }),
+	Schema.TaggedStruct("Find", { query: FilesQuery }),
+])
+export type FilesWant = typeof FilesWant.Type
+
+/** What the machine answers, each to the want of its kind; or why not, in its words. */
+export const FilesTold = Schema.Union([
+	Schema.TaggedStruct("Folder", { read: FolderRead }),
+	Schema.TaggedStruct("File", { read: FileRead }),
+	Schema.TaggedStruct("Find", { found: FilesFound }),
+	Schema.TaggedStruct("Not", { why: Schema.String.check(Schema.isMaxLength(300)) }),
+])
+export type FilesTold = typeof FilesTold.Type
 
 /** The most that is kept of what a session's terminal showed, in bytes: its end, about a quarter of a megabyte. */
 export const SHOWN_MOST = 262_144

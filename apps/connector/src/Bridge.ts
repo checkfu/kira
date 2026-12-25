@@ -39,6 +39,7 @@ import {
 	TAKES_SERVERS,
 	PULL_WORDS,
 	KEEPS_TURNS,
+	READS_FILES,
 	SETS_MODE,
 	SETS_OPTIONS,
 	TAKES_FILES,
@@ -1143,7 +1144,7 @@ export const makeBridge = (
 						ATTACHES,
 						SETS_MODE,
 						SETS_OPTIONS,
-						...(places === undefined ? [] : [NAMES, KEEPS_TURNS]),
+						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined
 							? []
@@ -1403,6 +1404,18 @@ export const makeBridge = (
 							return Effect.forkScoped(
 								Effect.flatMap(acpSessions.turns(words.session, words.want), (told) =>
 									say({ _tag: "turned", ask: words.ask, told }),
+								),
+							)
+						}
+						case "files": {
+							return Effect.forkScoped(
+								Effect.flatMap(
+									places?.files(words.session, words.want) ??
+										Effect.succeed({
+											_tag: "Not",
+											why: "This machine keeps no worktrees.",
+										} as const),
+									(told) => say({ _tag: "filed", ask: words.ask, told }),
 								),
 							)
 						}

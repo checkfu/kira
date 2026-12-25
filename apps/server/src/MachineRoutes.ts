@@ -55,7 +55,13 @@ import {
 	MachineNotFound,
 	MachineSignedOut,
 } from "@kira/wire/MachineApi"
-import type { MachineArchiving, TurnTold, TurnWant } from "@kira/wire/MachineApi"
+import type {
+	FilesTold,
+	FilesWant,
+	MachineArchiving,
+	TurnTold,
+	TurnWant,
+} from "@kira/wire/MachineApi"
 import { bytes } from "effect/ByteSize"
 import * as Clock from "effect/Clock"
 import { SecureRandom } from "effect/crypto"
@@ -90,6 +96,7 @@ import type {
 	Said,
 } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
+import { makeSessionFiles } from "./SessionFileRoutes.ts"
 import { makeSessionTurns } from "./SessionTurnRoutes.ts"
 import { givenFile } from "./UploadedFiles.ts"
 import { onScreen, signedInAs } from "./Callers.ts"
@@ -333,6 +340,12 @@ export interface MachineHand {
 		session: string,
 		want: TurnWant,
 	) => Effect.Effect<LandAnswer<TurnTold>>
+	/** Reads the files in a session's worktree. */
+	readonly files: (
+		machine: string,
+		session: string,
+		want: FilesWant,
+	) => Effect.Effect<LandAnswer<FilesTold>>
 	/** The branches a session of a project can start from on a machine. */
 	readonly branches: (machine: string, of: BranchesOf) => Effect.Effect<LandAnswer<StartBranches>>
 	/** Reads or changes how a machine is set up. */
@@ -669,6 +682,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		pushTo: () => Effect.succeed({ _tag: "Offline" }),
 		merge: () => Effect.succeed({ _tag: "Offline" }),
 		turns: () => Effect.succeed({ _tag: "Offline" }),
+		files: () => Effect.succeed({ _tag: "Offline" }),
 		branches: () => Effect.succeed({ _tag: "Offline" }),
 		arrange: () => Effect.succeed({ _tag: "Offline" }),
 		poke: () => Effect.void,
@@ -1938,6 +1952,21 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		ask: hand.turns,
 	})
 
+	const sessionFiles = makeSessionFiles({
+		machineOf: (id) =>
+			Effect.gen(function* () {
+				const { actor } = yield* asking
+				return (yield* askBoard(() =>
+					board.code.steered(
+						id,
+						actor(),
+						"Its agent has not started yet, so there are no files to read.",
+					),
+				)).machine
+			}),
+		ask: hand.files,
+	})
+
 	const isOnMachine = (session: string) => (board.code.get(session)?.machine ?? null) !== null
 
 	return {
@@ -2038,6 +2067,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					Option.fromUndefinedOr(isOnMachine(turn.session) ? turn.answers : undefined),
 					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
+			}
+			const files = sessionFiles(path, method)
+			if (files !== undefined && isOnMachine(files.session)) {
+				return Option.some(answering({ method, path }, files.answers, "kira couldn't do that."))
 			}
 			const [, landOf, land] = LAND_ROUTE.exec(path) ?? []
 			if (landOf !== undefined) {

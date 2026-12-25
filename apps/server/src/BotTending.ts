@@ -676,22 +676,15 @@ const tending = (
 
 	/**
 	 * Which credentials sign in the apps its bot's agent holds now, for a conversation about to start:
-	 * only those the agent was told of, as the host refuses one for a server it does not have.
+	 * only those the agent was told of, by the names it was told, as the host refuses one for a server
+	 * it does not have.
 	 */
 	const signInsNow = (bot: string, vault: string) => {
-		const told = new Set(board.hosted.appsHeld(bot))
-		const working = board.connections
-			.listForBot(bot)
-			.filter((each) => each.state === "working" && told.has(serverNameOf(each)))
-		return working.length === 0
+		const told = board.hosted.appsHeld(bot).map((name) => ({ name }))
+		const working = board.connections.listForBot(bot).filter((each) => each.state === "working")
+		return told.length === 0 || working.length === 0
 			? Effect.succeed([])
-			: Effect.map(vaultsWith(vault), (vaults) =>
-					signInsIn(
-						working.map((each) => ({ name: serverNameOf(each) })),
-						working,
-						vaults,
-					),
-				)
+			: Effect.map(vaultsWith(vault), (vaults) => signInsIn(told, working, vaults))
 	}
 
 	/** What a conversation's own session starts with: what its bot keeps and knows for its person now. */

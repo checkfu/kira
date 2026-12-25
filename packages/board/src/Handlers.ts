@@ -866,10 +866,8 @@ export const handlers = (
 			acting((actor) => board.suggestions.accept(suggestion, i, force === true, actor, key)),
 		HunkReject: ({ suggestion, i }) =>
 			acting((actor) => board.suggestions.reject(suggestion, i, actor)),
-		DesignEdit: ({ id, since, ops }) =>
-			ops.length === 0
-				? acting((actor) => board.designs.edit(id, since, ops, actor))
-				: acting((actor) => board.designs.edit(id, since, ops, actor)),
+		DesignEdit: ({ id, since, ops, pasted }) =>
+			acting((actor) => board.designs.edit(id, since, ops, board.designs.pasting(pasted, actor))),
 		DesignPaste: ({ id, home, html, key }) =>
 			acting((actor) => board.designs.paste(id, home, html, actor, key)),
 		DesignCompare: ({ id, target }) => acting(() => board.designs.compare(id, target)),
@@ -1078,6 +1076,8 @@ export const handlers = (
 							: Effect.fail(refusal("BadInput", problem)),
 					),
 			),
+		ConnectionLabel: ({ id, was, to, key }) =>
+			acting((actor) => board.connections.label(id, was, to, actor, key)),
 		ConnectionBringsOutside: ({ id, was, to, key }) =>
 			acting((actor) => board.connections.bringsOutside(id, was, to, actor, key)),
 		ToolPolicySet: ({ connection, tool, was, to, key }) =>

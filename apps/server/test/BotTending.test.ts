@@ -1496,7 +1496,7 @@ describe("a bot's agent and its connections", () => {
 						metadata: { kira_connection: id },
 						vault: "vlt_workspace",
 					})
-					return { mcp_server_name: serverNameOf({ id }), credential_id: `cred_${id}` }
+					return { mcp_server_name: serverNameOf({ id, label: null }), credential_id: `cred_${id}` }
 				}
 				const signIns = [take("cwork", 13), take("chome", 14)]
 				yield* tend
@@ -1507,6 +1507,18 @@ describe("a bot's agent and its connections", () => {
 				yield* tend
 				yield* land
 				assert.deepStrictEqual(started[0]?.signIns?.toSorted(byServer), signIns.toSorted(byServer))
+				// a new name for an account is a new name for its server, signed in as before
+				const work = board.connections.label("cwork", null, "Work", person(ADA, 20), "name")
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(
+					apps.at(-1)?.signIns,
+					signIns.map((each) =>
+						each.credential_id === "cred_cwork"
+							? { ...each, mcp_server_name: serverNameOf(work) }
+							: each,
+					),
+				)
 				// a teammate's conversation with the same bot is signed in nowhere
 				board.people.invite(BEN, person(ADA, 21))
 				board.people.join(BEN, "Ben", person(BEN, 22))

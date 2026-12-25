@@ -2,6 +2,8 @@ import { fromHtml } from "@kira/board/CanvasHtml"
 import type { Canvas, Home, Op } from "@kira/board/Canvas"
 import { CANVAS_OPS, HTML_LIMIT } from "@kira/board/Designs"
 import { drawnOps } from "@kira/board/DrawOps"
+import { pastedFrom } from "@kira/board/CopiedWords"
+import type { PastedFrom } from "@kira/board/CopiedWords"
 
 // A drawing with more in it than one call takes, as calls that each do: a saved design file's, and
 // a page's brought in with its style sheets.
@@ -37,6 +39,8 @@ interface Parts {
 	readonly calls: ReadonlyArray<ReadonlyArray<Op>>
 	/** the layers put straight in the home */
 	readonly tops: ReadonlyArray<string>
+	/** where the HTML was copied from: a part says nothing of it */
+	readonly pasted: PastedFrom
 }
 
 /** HTML too much for one drawing, as the changes that draw it; undefined for what one takes. */
@@ -57,5 +61,5 @@ export const inParts = (
 	})
 	return ops.length <= CANVAS_OPS && html.length <= HTML_LIMIT
 		? undefined
-		: { calls: callsOf(ops), tops }
+		: { calls: callsOf(ops), tops, pasted: pastedFrom(html) }
 }

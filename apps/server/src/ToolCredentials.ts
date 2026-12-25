@@ -1,7 +1,7 @@
 import { connectionAtOf, covers, toolProblem } from "@kira/board/AutomationTools"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { Board } from "@kira/board/Board"
-import { serverNameOf } from "@kira/board/Connections"
+import { isServerOf } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
@@ -111,7 +111,7 @@ export const signInsOf = (
 	kept: (owner: string) => ReadonlyArray<KeptCredential>,
 ): ReadonlyArray<SignIn> =>
 	servers.flatMap(({ name }) => {
-		const connection = connections.find((each) => serverNameOf(each) === name)
+		const connection = connections.find((each) => isServerOf(each, name))
 		if (connection === undefined) {
 			return []
 		}

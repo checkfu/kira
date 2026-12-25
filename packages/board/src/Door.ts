@@ -611,7 +611,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 										? []
 										: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
 								]
-							: [`Machine: ${machine.name}`, `Tool: ${tool ?? ""}`, `Folder: the machine's own`]),
+							: [`Machine: ${machine.name}`, `Tool: ${tool}`, `Folder: the machine's own`]),
 						...(project === undefined ? [] : [`Project: ${project.title}`]),
 						...(base === null ? [] : [`Starts from: ${baseWords(base)}`]),
 						...(issue === undefined ? [] : [`Issue: ${keyOf(issue.number)} ${issue.title}`]),
@@ -816,19 +816,15 @@ export const makeDoor = (board: Board, hosted = false) => {
 			},
 			call: DoorCall,
 		): string | undefined => {
-			if (asked.command !== "DesignDraw" && asked.command !== "DesignSetFont") {
+			const { command } = asked
+			if (command !== "DesignDraw" && command !== "DesignSetFont" && command !== "DesignCapture") {
 				return undefined
 			}
 			if (asked.key !== undefined && board.ran(`${call.actor.by}:${asked.key}`) !== undefined) {
 				return undefined
 			}
 			const allowed = answering(() => {
-				admitCommand(
-					asked.command === "DesignDraw" ? "DesignDraw" : "DesignSetFont",
-					call.actor,
-					asked.input,
-					board,
-				)
+				admitCommand(command, call.actor, asked.input, board)
 				const input = readDesignOf(asked.input)
 				const doc = input._tag === "None" ? undefined : findDoc(input.value.design)
 				return doc?.kind === "design" && !doc.archived ? doc.id : undefined

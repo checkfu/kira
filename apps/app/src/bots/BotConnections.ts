@@ -11,6 +11,7 @@ import { peopleOf } from "../kira/Selectors.ts"
 import type { Failure } from "../kira/Client.ts"
 import { AppWall, hostOf, logo } from "./AppWall.ts"
 import { ConnectForm } from "./ConnectApp.ts"
+import { withAccount } from "./AccountNames.ts"
 import { CustomServerForm } from "./ConnectionsParts.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -150,7 +151,7 @@ export const BotConnections = Html.component({
 		const line = (connection: BotConnection, mark?: string) =>
 			h.div.attrs(sx(styles.row)).children(
 				logo(h, connection.id, connection.server, hostOf(connection.server)),
-				h.span.attrs(sx(styles.server)).children(connection.server),
+				h.span.attrs(sx(styles.server)).children(withAccount(connection.server, connection.label)),
 				h.span.attrs(sx(styles.ownMark)).children(accountWords(connection.ownAccount)),
 				mark !== undefined && h.span.attrs(sx(styles.ownMark)).children(mark),
 				h.span.attrs(sx(styles.spread)).children(
@@ -158,7 +159,7 @@ export const BotConnections = Html.component({
 					// own is only named here
 					connection.owner === WORKSPACE && (!theirs(connection) || taken.includes(connection))
 						? Switch(h, {
-								ariaLabel: `Take ${connection.server}`,
+								ariaLabel: `Take ${withAccount(connection.server, connection.label)}`,
 								checked: taken.some((each) => each.id === connection.id),
 								onToggle: (on) => BotConnectionsMessage.ToggledTake({ id: connection.id, on }),
 							})

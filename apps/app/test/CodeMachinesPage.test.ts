@@ -108,7 +108,9 @@ describe("The Machines screen", () => {
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		const ada = person(ADA, 5)
 		board.machines.connect({ id: STUDIO, name: "Studio" }, ada)
+		board.machines.saidAcp(STUDIO, true)
 		board.machines.connect({ id: BOX, name: "Box" }, ada)
+		board.machines.saidAcp(BOX, true)
 		board.machines.saidConnector(STUDIO, "0.1.0")
 		board.machines.saidConnector(BOX, CONNECTOR_VERSION)
 		const behind = Locator.text("Its connector is older than this kira.", { exact: false })
@@ -208,11 +210,14 @@ describe("The Machines screen", () => {
 				board.people.invite(ADA, person(BEA, 1))
 				board.people.join(ADA, "Ada", person(ADA, 1))
 				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+				board.machines.saidAcp(STUDIO, true)
 				board.machines.connect({ id: BOX, name: "Build box" }, person(BEA, 3))
+				board.machines.saidAcp(BOX, true)
 				board.machines.connect(
 					{ id: `machine_${"c".repeat(32)}`, name: "Ada's laptop" },
 					person(ADA, 4),
 				)
+				board.machines.saidAcp(`machine_${"c".repeat(32)}`, true)
 			},
 			[],
 			undefined,
@@ -253,9 +258,11 @@ describe("The Machines screen", () => {
 			board.people.invite(ADA, person(BEA, 1))
 			board.people.join(ADA, "Ada", person(ADA, 1))
 			board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+			board.machines.saidAcp(STUDIO, true)
 			board.machines.connect({ id: laptop, name: "Ada's laptop" }, person(ADA, 2))
+			board.machines.saidAcp(laptop, true)
 			const start = (id: string, title: string, machine: string, who: string) => {
-				board.code.start({ id, title, machine, harness: "codex" }, person(who, 3), `s-${id}`)
+				board.code.start({ id, title, machine, harness: "acp" }, person(who, 3), `s-${id}`)
 				board.code.placed(id, `t-${id}`, person(who, 4), `p-${id}`)
 				board.code.housed(
 					id,
@@ -288,7 +295,9 @@ describe("The Machines screen", () => {
 	it("renames one in its place, and disconnects one", async () => {
 		const { board, layer } = world((board) => {
 			board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+			board.machines.saidAcp(STUDIO, true)
 			board.machines.connect({ id: BOX, name: "Build box" }, person(BEA, 3))
+			board.machines.saidAcp(BOX, true)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
@@ -407,7 +416,9 @@ describe("The Machines screen", () => {
 				board.people.invite(ADA, person(BEA, 1))
 				board.people.join(ADA, "Ada", person(ADA, 1))
 				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+				board.machines.saidAcp(STUDIO, true)
 				board.machines.connect({ id: BOX, name: "Ada's laptop" }, person(ADA, 2))
+				board.machines.saidAcp(BOX, true)
 				board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 3), "k1")
 			},
 			[],
@@ -472,6 +483,7 @@ describe("The Machines screen", () => {
 		const { layer } = world(
 			(board) => {
 				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+				board.machines.saidAcp(STUDIO, true)
 				board.projects.create(
 					{ id: "p2", title: "acme/web", repo: "https://github.com/acme/web", code: true },
 					person(BEA, 3),

@@ -4,10 +4,9 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { serverNameOf } from "@kira/board/Connections"
+import { appNameOf, serverNameOf } from "@kira/board/Connections"
 import {
 	AnswerBotQuestion,
-	appNameOf,
 	askWords,
 	BotAsks,
 	botWait,
@@ -197,14 +196,20 @@ describe("a held call of a connected app", () => {
 	const connection = {
 		id: "connection_0123456789abcdef0123456789abcdef",
 		server: "https://mcp.example.com/v1",
+		label: null,
 	}
 	it("is said by the app's name and the tool's, with where it goes taken from the connection", () => {
 		const server = serverNameOf(connection)
-		assert.strictEqual(appNameOf(connection.server), "mcp.example.com")
+		assert.strictEqual(appNameOf(connection), "mcp.example.com")
 		assert.deepStrictEqual(askWords({ tool: "send_message", server }, [connection]), {
 			title: "It wants to use mcp.example.com: send_message",
 			goesTo: connection.server,
 		})
+		// a call asked for before its account was named goes to it all the same, said by that name
+		assert.deepStrictEqual(
+			askWords({ tool: "send_message", server }, [{ ...connection, label: "Work" }]).title,
+			"It wants to use mcp.example.com · Work: send_message",
+		)
 		// the host's own tool, or a server kira has no connection for: said as before, and no address
 		assert.deepStrictEqual(askWords({ tool: "bash" }, [connection]), {
 			title: "It wants to run a command",

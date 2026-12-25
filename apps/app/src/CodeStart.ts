@@ -46,6 +46,7 @@ import {
 } from "./Kira.ts"
 import { hostedUse } from "@kira/board/ProjectTools"
 import { notOnMachines, serverKey, toolServersIn } from "@kira/board/ToolServers"
+import { appNameOf } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import type { Failure } from "./kira/Client.ts"
 import { FAULTS, isPath, PATH_WORDS, cloneFolder } from "./MachineFolder.ts"
@@ -119,9 +120,8 @@ const machineOf = (mine: ReadonlyArray<Mine>, where: Where) =>
  * What a start carries of what it runs on: an agent session of the machine's, with the name its
  * person knows it by, kept on the session from then on.
  */
-const harnessOf = (runs: Runs, offered: Offered) =>
+const agentOf = (runs: Runs, offered: Offered) =>
 	({
-		harness: "acp",
 		agent: runs.id,
 		agentName:
 			offered._tag === "Agents"
@@ -731,7 +731,11 @@ const offeredTools = (
 				? connections.find(({ id }) => id === server.connection)
 				: undefined
 		const name =
-			server._tag === "Program" ? server.name : URL.parse(connection?.server ?? "")?.hostname
+			server._tag === "Program"
+				? server.name
+				: connection === undefined
+					? undefined
+					: appNameOf(connection)
 		if (!server.on || name === undefined || project === undefined) {
 			return []
 		}
@@ -938,7 +942,7 @@ export const StartSession = Html.component({
 					prompt: text,
 					project: $.props.project,
 					machine,
-					...harnessOf(runsOf($.model.runs, offered), offered),
+					...agentOf(runsOf($.model.runs, offered), offered),
 					askedIn: $.props.from?.id ?? null,
 					...worksOn,
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),

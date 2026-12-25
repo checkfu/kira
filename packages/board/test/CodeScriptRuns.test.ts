@@ -28,10 +28,11 @@ const board = (script: string | null = "bun dev") => {
 	made.people.invite(BEN, ada(1))
 	made.people.join(BEN, "Ben", ben(1))
 	made.machines.connect({ id: MINI, name: "Studio" }, ada(2))
+	made.machines.saidAcp(MINI, true)
 	made.projects.create({ id: "p1", title: "Kiosk" }, ada(2), "k0")
 	made.projects.edit("p1", "run_script", null, script, ada(2), "k01")
 	made.code.start(
-		{ id: "s1", title: "Fix login", machine: MINI, harness: "claude-code", project: "p1" },
+		{ id: "s1", title: "Fix login", machine: MINI, harness: "acp", project: "p1" },
 		ada(3),
 		"k1",
 	)
@@ -148,7 +149,7 @@ describe("a project's run in a session", () => {
 	it("says which session has it, where its project has one at a time on a machine", () => {
 		const { made, runs } = board()
 		made.code.start(
-			{ id: "s2", title: "Sign-up", machine: MINI, harness: "codex", project: "p1" },
+			{ id: "s2", title: "Sign-up", machine: MINI, harness: "acp", project: "p1" },
 			ada(6),
 			"k4",
 		)
