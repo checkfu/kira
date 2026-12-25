@@ -345,6 +345,40 @@ export const placesBetween = (
 	return places
 }
 
+/** The nth of an endless line of endings that sort in order, the first ones shortest; none ends in the lowest digit. */
+const endingAt = (nth: number): string => {
+	let left = nth
+	let digits = 1
+	let room = BASE - 1
+	while (left >= room) {
+		left -= room
+		digits += 1
+		room *= BASE
+	}
+	// how many digits follow, then the digits: a longer one sorts after every shorter one
+	const last = DIGITS.charAt((left % (BASE - 1)) + 1)
+	const rest = Math.floor(left / (BASE - 1))
+	return (
+		DIGITS.charAt(digits) +
+		(digits === 1 ? "" : rest.toString(BASE).padStart(digits - 1, "0")) +
+		last
+	)
+}
+
+/**
+ * That many places in order, all after `after` and before `before`, each the same however many
+ * follow it: lines sent again after a lost answer, with more typed under them, ask for the places
+ * they asked for before. A few digits each, a little longer than `placesBetween` gives.
+ */
+export const placesInTurn = (
+	after: string,
+	before: string | null,
+	count: number,
+): ReadonlyArray<string> => {
+	const first = placeBetween(after, before)
+	return Array.from({ length: count }, (_, at) => (at === 0 ? first : first + endingAt(at - 1)))
+}
+
 /**
  * That many places under the item at `at` of a line of items (above them all for -1), and above the
  * next. Two people adding at one spot at once give their items one place: any that shares the place

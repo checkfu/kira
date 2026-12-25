@@ -1,4 +1,4 @@
-import { blocksOf, placesBetween } from "@kira/board/Body"
+import { blocksOf, placesInTurn } from "@kira/board/Body"
 import { Schema } from "effect"
 import type { Op } from "@kira/board/Body"
 import { digestOf } from "@kira/board/TextDigest"
@@ -183,7 +183,8 @@ export const withStableIds = (seq: number, ops: ReadonlyArray<Op>): ReadonlyArra
 
 /**
  * The place of each wanted item. One that is still under the last that stayed keeps its own; the
- * new and moved ones up to it are spread between the two, so a long paste has short places.
+ * new and moved ones up to it go between the two, in short places that do not change when more
+ * are typed under them.
  */
 const placesFor = (
 	want: ReadonlyArray<Wanted>,
@@ -193,7 +194,7 @@ const placesFor = (
 	let last = ""
 	let waiting = 0
 	const spread = (before: string | null) => {
-		for (const place of placesBetween(last, before, waiting)) {
+		for (const place of placesInTurn(last, before, waiting)) {
 			places.push(place)
 		}
 		waiting = 0

@@ -1010,6 +1010,45 @@ describe("a save whose answer was lost on the way back", () => {
 			[],
 		)
 	})
+
+	const lineOf = (id: string): Block => ({
+		id,
+		type: "paragraph",
+		content: [{ text: `Line ${id}.` }],
+	})
+	it("takes new lines that landed, and lines added under them before it is sent again", async () => {
+		const { board, layer } = seeded()
+		const { line, layer: lostAnswer } = lostOnce(board)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(
+				typing(board, heldOf(board), 0, "One.", { added: ["a", "b", "c"].map(lineOf) }),
+			)
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(line.asked, 1)
+			const blocks = page.root.model()?.blocks ?? []
+			page.root.send(
+				DocBodyMessage.ChangedBlocks({ blocks: [...blocks, lineOf("d"), lineOf("e")] }),
+			)
+			yield* TestHost.settle
+			yield* TestClock.adjust("1 minute")
+			yield* TestHost.settle
+			// asked for at other places, the lines that landed were refused, and the page said they
+			// were not saved
+			assert.strictEqual(line.asked, 2)
+			assert.notInclude(line.outcomes.at(1) ?? [], "Refused")
+			assert.isNull(page.root.model()?.error)
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), lostAnswer]),
+			Effect.runPromise,
+		)
+		assert.strictEqual(
+			board.docs.get("d")?.text,
+			"One.\n\nTwo.\n\nLine a.\n\nLine b.\n\nLine c.\n\nLine d.\n\nLine e.\n",
+		)
+	})
 })
 
 /** A doc's edits and reads as the app sends them, one of the two over a line the test cuts. */
