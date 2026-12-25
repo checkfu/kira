@@ -80,6 +80,8 @@ describe("a design's page, by who reads it", () => {
 				yield* page.expect(Locator.text("This design is archived.", { exact: false })).toExist()
 				const restore = page.expect(HtmlLocator.role("button", { name: "Restore" }))
 				yield* role === "member" ? restore.toExist() : restore.toBeAbsent()
+				const wayBack = page.expect(Locator.text("Restore it", { exact: false }))
+				yield* role === "member" ? wayBack.toExist() : wayBack.toBeAbsent()
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		})
 	}

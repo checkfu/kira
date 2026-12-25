@@ -365,6 +365,8 @@ export const Inspector = <M, R>(
 		readonly locked: boolean
 		/** the design is archived, which is why it is locked */
 		readonly archived: boolean
+		/** its reader may bring it back: said beside why it is locked, and to nobody else */
+		readonly restores: boolean
 		/** the words being typed for a text, kept by the page until they are written */
 		readonly typing: { readonly layer: string; readonly words: string } | null
 		/** the color property whose picker is open */
@@ -539,15 +541,16 @@ export const Inspector = <M, R>(
 					),
 				!locked && options.connect,
 				// an archived design is looked at: nothing in it is picked, and this says the way back
-				h.p
-					.attrs(sx(styles.none))
-					.children(
-						options.archived
-							? "This design is archived. Restore it to change it."
-							: locked
-								? "Select a layer to see its styles."
-								: "Select a layer to see and change its styles.",
-					),
+				(!options.archived || options.restores) &&
+					h.p
+						.attrs(sx(styles.none))
+						.children(
+							options.archived
+								? "This design is archived. Restore it to change it."
+								: locked
+									? "Select a layer to see its styles."
+									: "Select a layer to see and change its styles.",
+						),
 			)
 	}
 	// what the layer is drawn with where every one of `props` agrees, or nothing
