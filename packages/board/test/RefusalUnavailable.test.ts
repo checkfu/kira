@@ -33,8 +33,6 @@ const SITES = {
 	"packages/board/src/DoorRunTalk.ts": 1,
 	"packages/board/src/DoorAsked.ts": 1,
 	"apps/server/src/Workspace.ts": 3,
-	// a machine that is away, or did not answer in time
-	"apps/server/src/MachineRoutes.ts": 2,
 	"apps/server/src/AutomationRunner.ts": 1,
 	// a machine that is away, or did not answer in time, as a bot's program there was checked
 	"apps/server/src/MachineRoutes.ts": 2,
