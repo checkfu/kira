@@ -5,7 +5,7 @@ import type { AsyncResult } from "effect/reactivity"
 import { Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { BotVoicesOf, SetBotVoice, settledAs } from "../Kira.ts"
-import { failed, part as settings, row } from "../settings/parts.ts"
+import { failed, part as settings, row, wideRow } from "../settings/parts.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Select } from "../ui/uicontext/components/FormControls.ts"
 import { canSpeak, deviceVoices, speak } from "../ui/uicontext/components/Speaking.ts"
@@ -32,7 +32,7 @@ const styles = stylex.create({
 	section: { marginBlockStart: 24 },
 	title: { margin: 0, marginBlockEnd: 8, fontSize: font.base, fontWeight: 600 },
 	picks: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 },
-	voice: { inlineSize: "min(220px, 42vw)" },
+	voice: { inlineSize: { default: 220, "@media (max-width: 639px)": "100%" }, flexShrink: 0 },
 	speed: { inlineSize: 120, flexShrink: 0 },
 })
 
@@ -133,7 +133,7 @@ export const VoiceSettings = Html.component({
 		return h.section.attrs({ "aria-label": "Voice", ...sx(styles.section) }).children(
 			h.h2.attrs(sx(styles.title)).children("Voice"),
 			h.div.attrs(sx(settings.card, settings.afterHeading)).children(
-				row(
+				wideRow(
 					h,
 					"Reads answers in",
 					hint(

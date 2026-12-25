@@ -120,6 +120,22 @@ export const row = <M>(h: Html.H<M>, label: string, hint: View.Input<M>, control
 			control,
 		)
 
+/** The same for a control as wide as the longest of its names: on a phone it goes under the words. */
+export const wideRow = <M>(
+	h: Html.H<M>,
+	label: string,
+	hint: View.Input<M>,
+	control: View.Input<M>,
+) =>
+	h.div
+		.attrs(sx(part.row, part.person))
+		.children(
+			h.div
+				.attrs(sx(part.rowText, part.personText))
+				.children(h.span.attrs(sx(part.label)).children(label), hint),
+			control,
+		)
+
 /** What a section could not do, said once under it. */
 export const failed = <M>(h: Html.H<M>, error: string | null) =>
 	error === null ? null : h.p.attrs({ role: "alert", ...sx(part.error) }).children(error)

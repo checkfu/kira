@@ -66,7 +66,17 @@ const styles = stylex.create({
 		gap: 8,
 		paddingBlock: 4,
 	},
+	// on a phone what is said of an app goes under its name, which is never squeezed out
+	words: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "baseline",
+		columnGap: 8,
+		flexGrow: 1,
+		minWidth: 0,
+	},
 	server: {
+		maxWidth: "100%",
 		fontSize: font.base,
 		color: color.fg,
 		minWidth: 0,
@@ -170,17 +180,21 @@ export const BotConnections = Html.component({
 		const line = (connection: BotConnection, mark?: string) =>
 			h.div.attrs(sx(styles.row)).children(
 				logo(h, connection.id, connection.server, hostOf(connection.server)),
-				h.span.attrs(sx(styles.server)).children(withAccount(connection.server, connection.label)),
-				h.span.attrs(sx(styles.ownMark)).children(accountWords(connection.ownAccount)),
-				mark !== undefined && h.span.attrs(sx(styles.ownMark)).children(mark),
-				// its key, its sign-in and its tools are given on its card there
-				connection.state !== "working" &&
-					h.a
-						.attrs({
-							href: AppRoute.BotsConnections.href(),
-							...sx(styles.ownMark, settings.inlineLink),
-						})
-						.children(`${pillOf(connection).words}, in Connections`),
+				h.span.attrs(sx(styles.words)).children(
+					h.span
+						.attrs(sx(styles.server))
+						.children(withAccount(connection.server, connection.label)),
+					h.span.attrs(sx(styles.ownMark)).children(accountWords(connection.ownAccount)),
+					mark !== undefined && h.span.attrs(sx(styles.ownMark)).children(mark),
+					// its key, its sign-in and its tools are given on its card there
+					connection.state !== "working" &&
+						h.a
+							.attrs({
+								href: AppRoute.BotsConnections.href(),
+								...sx(styles.ownMark, settings.inlineLink),
+							})
+							.children(`${pillOf(connection).words}, in Connections`),
+				),
 				h.span.attrs(sx(styles.spread)).children(
 					// the workspace's are the ones to take and let go: one already this bot's
 					// own is only named here

@@ -19,8 +19,14 @@ export interface Machine {
 
 /** How long git is given. */
 const GIT_TIME = "30 seconds"
+/**
+ * How long it is given to write a checkout: a large repository, or its person's own checkout hooks,
+ * can take minutes, and a session without its folder is not started.
+ */
+const CHECKOUT_TIME = "5 minutes"
+const CHECKS_OUT: ReadonlySet<string> = new Set(["worktree", "sparse-checkout", "checkout"])
 
-/** git on this machine, as the person: never asking at a prompt, and given half a minute. */
+/** git on this machine, as the person: never asking at a prompt, and given only so long. */
 export const makeGit =
 	(spawner: ChildProcessSpawner["Service"]): Git =>
 	(cwd, args, more) =>
@@ -42,7 +48,7 @@ export const makeGit =
 			}),
 		).pipe(
 			Effect.timeoutOrElse({
-				duration: GIT_TIME,
+				duration: CHECKS_OUT.has(args[0] ?? "") ? CHECKOUT_TIME : GIT_TIME,
 				orElse: () => Effect.succeed({ code: -1, out: "" }),
 			}),
 			Effect.orElseSucceed(() => ({ code: -1, out: "" })),
