@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { siblingNamed } from "./BotSiblings.ts"
 import { shortOf } from "./BotTasks.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBot, HostedBots } from "./HostedBots.ts"
@@ -105,26 +106,7 @@ export const makeBotHandoffs = (
 				"Only a bot that lives in kira hands work on, and only to another of its own person's bots.",
 			)
 		}
-		const wanted = named.trim().toLowerCase()
-		const candidates = hosted
-			.of(owner)
-			.filter(
-				(each) =>
-					each.id !== from && (each.id === named.trim() || each.name.toLowerCase() === wanted),
-			)
-		if (candidates.length > 1) {
-			throw refusal(
-				"Ambiguous",
-				`More than one of your person's bots is called "${named.trim()}": give its id.`,
-			)
-		}
-		const to = candidates[0]
-		if (to === undefined) {
-			throw refusal(
-				"NotFound",
-				"That isn't another of your person's bots. whoami's bots lists the ones you may hand work to.",
-			)
-		}
+		const to = siblingNamed(hosted, from, owner, named)
 		if (to.state !== "ready" || to.paused) {
 			throw refusal(
 				"Unavailable",

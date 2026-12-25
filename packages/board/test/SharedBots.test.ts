@@ -687,6 +687,9 @@ const ROWS = {
 	WatchRemove: { input: () => ({ watch: "watch_1" }), expect: "NotYours" },
 	InstructionsSet: { input: () => ({ text: "Be terse." }), expect: "NotYours" },
 	SelfSet: { input: () => ({ name: "Scout" }), expect: "NotYours" },
+	BotMake: { input: () => ({ name: "Scout", instructions: "Scout" }), expect: "NotYours" },
+	BotChange: { input: () => ({ bot: "Another", name: "Scout" }), expect: "NotYours" },
+	BotRetire: { input: () => ({ bot: "Another" }), expect: "NotYours" },
 	ConnectionOffer: {
 		input: () => ({ server: "https://tools.example.com/mcp", why: "To read it" }),
 		expect: "NotYours",

@@ -19,7 +19,7 @@ import { SkillIdsText, skillIdsOf } from "./Skills.ts"
 import { CodeEffort, SpendLimit } from "./SpendLimits.ts"
 import { Flag, any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Email } from "./Values.ts"
+import { Email, person } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import { BotMode } from "./Outward.ts"
 import { Schema } from "effect"
@@ -54,6 +54,7 @@ export const BotRow = Schema.Struct({
 	skills: Schema.String,
 	backups: Schema.String,
 	secrets: Flag,
+	mayManage: Flag,
 })
 
 /**
@@ -64,7 +65,7 @@ export const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS 
 
 export const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
 	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
-	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups, h.secrets
+	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups, h.secrets, h.may_manage AS mayManage
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -159,6 +160,7 @@ export const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	effort: row.effort,
 	mode: row.mode,
 	toolsOff: toolsOffOf(row.toolsOff),
+	mayManage: row.mayManage === 1,
 	backups: backupsOf(row.backups),
 	skills: skillIdsOf(row.skills),
 })
@@ -211,6 +213,19 @@ const memberReaches = (sql: Sql, bot: string, actor: Actor): boolean =>
 		emailOf(actor.by),
 	)
 
+/** Whether a bot acts for its person on another of theirs, and they let it set those up. */
+const setsUp = (sql: Sql, bot: string, actor: Actor): boolean =>
+	actor.kind === "agent" &&
+	actor.for !== null &&
+	actor.by !== bot &&
+	any(
+		sql,
+		`SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
+		WHERE h.bot = ? AND h.may_manage = 1 AND b.connected = 1 AND b.owner = ?`,
+		actor.by,
+		emailOf(actor.for),
+	)
+
 /** What any member may change of a bot that is shared. */
 const MEMBERS_FIELDS: ReadonlySet<string> = new Set(["name", "emoji", "model", "instructions"])
 
@@ -242,9 +257,10 @@ export const hostedBotType = (
 		effort: Schema.NullOr(CodeEffort),
 		mode: BotMode,
 		tools_off: ToolsOffText,
+		may_manage: Flag,
 		backups: BackupsText,
 	},
-	mayChange: (record, actor, field) => {
+	mayChange: (record, actor, field, undoing) => {
 		const [owned] = rows(
 			sql,
 			Schema.Struct({ owner: Email, stay: BotStay }),
@@ -262,12 +278,26 @@ export const hostedBotType = (
 		if (owned?.stay === "gone") {
 			throw refusal("NotFound", "The bot was deleted for good")
 		}
-		// what it may spend, what it asks before and what it goes without are not for the bot itself to change
-		if (field === "spend_limit" || field === "mode" || field === "tools_off") {
+		// an undo asks nobody, and what is asked of its person before a bot changes another is not undone
+		// or done again without them
+		if (undoing === true && actor.by !== String(record["bot"])) {
+			personOnly("ChangeBot", actor)
+		}
+		// what it may spend, what it asks before, what it goes without and whether it sets up others are
+		// not for the bot itself to change
+		if (
+			field === "spend_limit" ||
+			field === "mode" ||
+			field === "tools_off" ||
+			field === "may_manage"
+		) {
 			personOnly("ChangeBot", actor)
 		}
 		if (field === "retired_at") {
-			personOnly("DisconnectBot", actor)
+			// one its person lets set up their others retires one, on their yes; only they bring it back
+			if (record["retired_at"] !== null || !setsUp(sql, String(record["bot"]), actor)) {
+				personOnly("DisconnectBot", actor)
+			}
 		} else if (owned?.stay === "retired") {
 			throw refusal("NotFound", RETIRED_FIRST)
 		}
@@ -278,7 +308,11 @@ export const hostedBotType = (
 			if (to === null) {
 				access.giveBack(bot, actor)
 			} else {
-				access.end(bot, actor)
+				// its access is its person's to end: a bot that retires it does so on their yes
+				access.end(
+					bot,
+					actor.kind === "agent" && actor.for !== null ? person(actor.for, actor.at) : actor,
+				)
 			}
 			return
 		}
@@ -308,6 +342,7 @@ export type HostedBotChanged = (
 		| "effort"
 		| "mode"
 		| "tools_off"
+		| "may_manage"
 		| "backups",
 	was: string | number | null,
 	to: string | number | null,
