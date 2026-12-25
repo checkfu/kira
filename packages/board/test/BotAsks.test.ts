@@ -18,7 +18,7 @@ const agent = (letter: string) => `agent_${letter.repeat(32)}`
 const [MAX, OWL, FOX, CI, OTHER] = [agent("a"), agent("b"), agent("c"), agent("d"), agent("e")]
 const DAY = Date.UTC(2026, 11, 14, 8, 0)
 
-const refused = (work: () => unknown): string => {
+const refused = (work: () => void): string => {
 	try {
 		work()
 		return "ran"

@@ -829,7 +829,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				// the door names both on every call it lets through: without them the fault is ours
 				return yield* Effect.die("A machine's call named no machine or no person")
 			}
-			const { id } = yield* asked(() => admitted(machine, owner, nameIn(request.headers), at))
+			const { id } = yield* asked(() => admitted(machine, owner, nameIn(request.headers), at)).pipe(
+				// a connector asks again after any other refusal, with its agents still at work there
+				Effect.mapError((refused) =>
+					board.machines.revoked(machine)
+						? new MachineSignedOut({ error: "This machine is no longer connected to kira" })
+						: refused,
+				),
+			)
 			// what it can do, said on every call: a kira starts an agent session only where it is said
 			const can = Option.getOrUndefined(Headers.get(request.headers, MACHINE_CAN_HEADER))
 			const said = (can ?? "").split(",")
@@ -1792,7 +1799,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const { machine } = yield* askBoard(() => board.code.steered(id, actor()))
 			const after = new URL(request.url, "http://kira").searchParams.get("after") ?? "0"
 			const want = yield* Effect.mapError(
-				Schema.decodeUnknownEffect(RunLogWant)({ run, after: Number(after) }),
+				Schema.decodeEffect(RunLogWant)({ run, after: Number(after) }),
 				() => new Answered({ status: 400, message: "Say which line to read from." }),
 			)
 			const asked = yield* hand.runLog(machine, id, want)

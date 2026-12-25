@@ -18,6 +18,7 @@ import { effortName } from "./ui/uicontext/components/domain/AgentDefault.ts"
 import type { LinkShown } from "@kira/board/Links"
 import type { ActivityLine, Actor } from "./Issue.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 /**
  * A field's value as a sentence names it: its option's label ("In Progress",
@@ -534,7 +535,7 @@ export const historyRead = <A extends ActivityLine>(
 	pages: AsyncResult.AsyncResult<Component.InfiniteData<typeof ActivityPages>, unknown>,
 ): HistoryRead => {
 	const history = newest?.history ?? []
-	const read = Option.getOrUndefined(AsyncResult.value(pages))
+	const read = Option.getOrUndefined(stillOpen(pages))
 	if (read === undefined) {
 		return {
 			history,

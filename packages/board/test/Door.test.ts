@@ -11,6 +11,7 @@ import { memoryId } from "../src/Docs.ts"
 import { forFiling } from "../src/IssueTemplates.ts"
 import { answering, HELD_UNREADABLE, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
+import { CARD_CHANGED } from "../src/DoorStill.ts"
 import { dayOf, person } from "../src/Values.ts"
 import { RefusalTag, refusal } from "../src/Refused.ts"
 import { memory } from "./sqlite.ts"
@@ -730,6 +731,36 @@ describe("the door", () => {
 		assert.match(asked?.shown ?? "", /Undo 21 changes/u)
 		answer(asked?.id ?? "", true, person(ADA, call.actor.at + 1))
 		assert.strictEqual(board.issues.get("p")?.priority, "none")
+	})
+
+	it("undoes on a yes what stood when it asked: nothing it did since, though the day is over", () => {
+		const { board, call, act, answer } = door()
+		const asking = (at: number): DoorCall => ({ ...call, actor: { ...call.actor, at } })
+		const start = call.actor.at
+		board.issues.file({ id: "p", title: "A person's" }, person(ADA, start - 10), "p1")
+		for (let index = 0; index < 21; index += 1) {
+			act(
+				{
+					command: "IssueSetPriority",
+					input: { issue: "KIR-1", priority: index % 2 === 0 ? "high" : "low" },
+					key: `q${index}`,
+				},
+				asking(start),
+			)
+		}
+		const id = approvalIn(() =>
+			act({ command: "UndoSession", input: {}, key: "s" }, asking(start + 1)),
+		)
+		const day = 86_400_000
+		const rename = (title: string, at: number) =>
+			act({ command: "IssueRename", input: { issue: "KIR-1", title }, key: title }, asking(at))
+		rename("The same day", start + 2)
+		// the next day in UTC, while the question is still open
+		const next = Math.floor(start / day) * day + day
+		rename("The next day", next)
+		assert.strictEqual(answer(id, true, person(ADA, next + 1)).state, "used")
+		assert.strictEqual(board.issues.get("p")?.priority, "none")
+		assert.strictEqual(board.issues.get("p")?.title, "The next day")
 	})
 
 	it("undoes one change by the number its activity line shows, and says so in the activity", () => {
@@ -4063,6 +4094,34 @@ describe("the door", () => {
 			)
 		})
 
+		it("starts nothing on a yes once the project gives more than the card said, or is another", () => {
+			const { act, answer, board, call } = door(true)
+			board.projects.create({ id: "p", title: "Launch" }, person(ADA, 2), "p")
+			board.issues.file({ id: "i", title: "Flaky test" }, person(ADA, 2), "i")
+			const asked = (input: Record<string, string>, key: string) =>
+				approvalIn(() =>
+					act({ command: "CodeStart", input: { ...start, title: "Flaky", ...input }, key }, call),
+				)
+			const named = asked({ project: "Launch" }, "s1")
+			const byIssue = asked({ issue: "KIR-1" }, "s2")
+			assert.include(board.approvals.get(named)?.shown ?? "", "Title: Flaky")
+			// someone puts the workspace's secrets in the project, and the issue in it, while it waits
+			board.projects.edit("p", "vaults", null, "vault_gh", person(ADA, 21), "v")
+			board.issues.edit("i", "project", null, "p", person(ADA, 21), "m")
+			for (const id of [named, byIssue]) {
+				const answered = answer(id, true, person(ADA, 22))
+				assert.deepStrictEqual([answered.state, answered.result], ["failed", CARD_CHANGED])
+			}
+			assert.strictEqual(sessionsOn(board).length, 0)
+			// asked again, the card says it, and the yes holds for the project it named, whatever it is called
+			const again = asked({ project: "Launch" }, "s3")
+			assert.include(board.approvals.get(again)?.shown ?? "", "secrets saved in 1 vault")
+			board.projects.edit("p", "title", "Launch", "Landing", person(ADA, 23), "t1")
+			board.projects.create({ id: "p2", title: "Launch" }, person(ADA, 23), "p2")
+			assert.strictEqual(answer(again, true, person(ADA, 24)).state, "used")
+			assert.strictEqual(sessionsOn(board)[0]?.project, "p")
+		})
+
 		it("runs without asking once its person says it may, on the host's first model when none is named", () => {
 			const { act, get, board, call } = door(true)
 			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 5))
@@ -4219,6 +4278,27 @@ describe("the door", () => {
 			const sessions = () => board.code.list(null, {}, { take: 50 }).entries
 			return { ...made, sessions, approvalIn }
 		}
+
+		it("says before a yes that its connector is too old for several repositories, and takes some left out", () => {
+			const { act, answer, board, call, sessions, approvalIn } = setup()
+			const [web, api] = ["https://github.com/acme/web", "https://github.com/acme/api"]
+			board.projects.create({ id: "p", title: "Shop", repo: web, code: true }, person(ADA, 5), "p")
+			board.projects.edit("p", "more_repos", null, api, person(ADA, 5), "m")
+			board.machines.saidConnector(MAC, "0.2.1")
+			const input = { ...start, project: "Shop" }
+			assert.include(
+				refusedBy(() => act({ command: "CodeStart", input, key: "s" }, call))?.message ?? "",
+				"too old to work on several repositories",
+			)
+			const id = approvalIn(() =>
+				act({ command: "CodeStart", input: { ...input, withoutRepos: [api] }, key: "t" }, call),
+			)
+			answer(id, true, person(ADA, 20))
+			assert.isDefined(sessions()[0])
+			assert.isUndefined(sessions()[0]?.repos)
+			board.machines.saidConnector(MAC, "0.2.2")
+			approvalIn(() => act({ command: "CodeStart", input, key: "u" }, call))
+		})
 
 		it("waits for its person's yes, and runs exactly what they read", () => {
 			const { act, answer, board, call, sessions, approvalIn } = setup()

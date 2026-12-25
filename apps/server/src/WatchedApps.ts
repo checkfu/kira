@@ -51,7 +51,10 @@ export const watchedApps = (board: Board, checkfu: Asks): Clock => {
 	const ask = (due: AppDue) =>
 		Effect.gen(function* () {
 			const as = board.hosted.onHost(due.bot)
-			const filled = yield* withTools(board, checkfu, graphOf(due), due.bot)
+			const filled = yield* withTools(board, checkfu, graphOf(due), {
+				bot: due.bot,
+				person: board.bots.get(due.bot)?.owner,
+			})
 			if ("why" in filled) {
 				// said without the step's own name, which nobody outside this file knows
 				const why = filled.why.startsWith(`${STEP}: `)

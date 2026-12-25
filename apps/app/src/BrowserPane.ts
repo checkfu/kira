@@ -13,6 +13,7 @@ import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The browser an agent drives, watched and handed over, built once for a code session and a bot's
 // chat: the live view in a frame, and the agent's request for its person to take over. The link is a
@@ -178,7 +179,7 @@ export const LiveFrame = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const link = Option.getOrUndefined(AsyncResult.value(h.queries.link))
+		const link = Option.getOrUndefined(stillOpen(h.queries.link))
 		return h.div.attrs(sx(styles.panel)).children(
 			link === undefined
 				? AsyncResult.isFailure(h.queries.link)

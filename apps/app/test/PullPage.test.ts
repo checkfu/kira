@@ -83,27 +83,30 @@ const server = (
 		head: HEAD,
 		checks: over.checks ?? "passing",
 	}
-	const answers: Readonly<Record<string, Schema.Json>> = {
-		[AT]: {
-			now,
-			body: "<b>It</b> logs people in.",
-			work: {
-				files: [
-					{ path: "src/login.ts", kind: "changed", lines: { added: 1, removed: 1 }, mark: "m1" },
-					{ path: "logo.png", kind: "added", lines: null, mark: "m2" },
-				],
-				more: 0,
+	const answers = new Map<string, Schema.Json>([
+		[
+			AT,
+			{
+				now,
+				body: "<b>It</b> logs people in.",
+				work: {
+					files: [
+						{ path: "src/login.ts", kind: "changed", lines: { added: 1, removed: 1 }, mark: "m1" },
+						{ path: "logo.png", kind: "added", lines: null, mark: "m2" },
+					],
+					more: 0,
+				},
 			},
-		},
-		[`${AT}/now`]: now,
-		[`${AT}/file`]: { _tag: "Shown", before: "one\n", after: "two\n" },
-	}
+		],
+		[`${AT}/now`, now],
+		[`${AT}/file`, { _tag: "Shown", before: "one\n", after: "two\n" }],
+	])
 	const client = HttpClient.make((request) =>
 		Effect.sync(() => {
 			const { pathname } = new URL(request.url, "http://kira")
 			const answer = (response: Response) => HttpClientResponse.fromWeb(request, response)
 			if (request.method === "GET") {
-				const said = over.unread === true ? undefined : answers[pathname]
+				const said = over.unread === true ? undefined : answers.get(pathname)
 				return answer(
 					said === undefined ? new Response("{}", { status: 404 }) : Response.json(said),
 				)
@@ -178,9 +181,9 @@ const Stage = Html.component({
 })
 
 const make = (number = 7) => HtmlPlay.make(Stage, { number })
-const opened = (
+const opened = <E>(
 	made: ReturnType<typeof server>,
-	steps: (page: Effect.Success<ReturnType<typeof make>>) => Effect.Effect<void, unknown>,
+	steps: (page: Effect.Success<ReturnType<typeof make>>) => Effect.Effect<void, E>,
 	over: {
 		readonly you?: string | null
 		readonly seed?: (board: Board) => void
@@ -192,9 +195,7 @@ const opened = (
 		yield* steps(yield* make(over.number))
 	}).pipe(
 		Effect.scoped,
-		Effect.provide(
-			Layer.mergeAll(layer, github(over.you === undefined ? "bea-gh" : over.you), made.layer),
-		),
+		Effect.provide([layer, github(over.you === undefined ? "bea-gh" : over.you), made.layer]),
 		Effect.runPromise,
 	)
 }

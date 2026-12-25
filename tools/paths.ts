@@ -556,7 +556,9 @@ const PATHS: ReadonlyArray<Path> = [
 			const connect = page
 				.getByRole("region", { name: "Where it runs" })
 				.getByRole("link", { name: "connect a machine" })
-			await open(`/bots/yours/${BOT}`, connect)
+			const more = page.getByText(/^More about Ivy/u)
+			await open(`/bots/yours/${BOT}`, more)
+			await more.click()
 			await connect.click()
 			await page.waitForURL(/\/code\/machines/u)
 		},

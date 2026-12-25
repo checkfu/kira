@@ -3,7 +3,7 @@ import { Command, Router, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import type { InboxNotice } from "@kira/board/Notices"
 import { Channels, GetMe, GetMessage, InboxOf, People, peopleOf, prefixShown } from "./Kira.ts"
 import { channelTitle } from "./Chat.ts"
@@ -19,6 +19,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
 	frame: { height: "100%", minHeight: 0 },
@@ -34,8 +35,7 @@ type InboxSubjectMessage = typeof InboxSubjectMessage.Type
 const noticeIn = <E>(
 	inbox: AsyncResult.AsyncResult<{ readonly entries: ReadonlyArray<InboxNotice> }, E>,
 	id: string,
-) =>
-	Option.getOrUndefined(AsyncResult.value(inbox))?.entries.find((entry) => String(entry.id) === id)
+) => Option.getOrUndefined(stillOpen(inbox))?.entries.find((entry) => String(entry.id) === id)
 
 /** A notice that something was said in a direct conversation: news of the conversation itself. */
 const saidDirectly = (notice: Pick<InboxNotice, "subjectType" | "reason">) =>
@@ -101,7 +101,7 @@ export const InboxSubject = Html.component({
 		}),
 	subscriptions: () => [pageKeys([{ key: "Escape", message: InboxSubjectMessage.PressedClose() }])],
 	view: (h) => {
-		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
+		const inbox = Option.getOrUndefined(stillOpen(h.queries.inbox))
 		const found = noticeIn(h.queries.inbox, h.props.notice)
 		const notice =
 			found?.subjectType === "channel"
@@ -109,8 +109,8 @@ export const InboxSubject = Html.component({
 						...found,
 						title: channelTitle(
 							{ id: found.subject, title: found.title },
-							Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
-							Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null,
+							Option.getOrElse(stillOpen(h.queries.channels), () => []),
+							Option.getOrUndefined(stillOpen(h.queries.me))?.email ?? null,
 							peopleOf(h.queries.people),
 						),
 					}
@@ -132,7 +132,7 @@ export const InboxSubject = Html.component({
 		// on its own page too, it opens at the message behind it (in a channel, with the message's
 		// thread beside it; a direct conversation's opens the conversation: channelNoticeHref)
 		// a direct conversation's message: the one it replies to, if it is a reply in a thread
-		const saidIn = Option.getOrUndefined(AsyncResult.value(h.queries.said))?.message.parent ?? null
+		const saidIn = Option.getOrUndefined(stillOpen(h.queries.said))?.message.parent ?? null
 		const href =
 			page === undefined || notice === undefined
 				? undefined
@@ -186,7 +186,7 @@ export const InboxSubject = Html.component({
 								homeType: "channel",
 								home: about.subject,
 								archived:
-									Option.getOrElse(AsyncResult.value(h.queries.channels), () => []).find(
+									Option.getOrElse(stillOpen(h.queries.channels), () => []).find(
 										(channel) => channel.id === about.subject,
 									)?.archived ?? false,
 								place: "inbox",

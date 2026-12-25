@@ -3,7 +3,6 @@ import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { BotTemplates, CopyBot, failureText } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
 import { AppRoute } from "../routes.ts"
@@ -15,6 +14,7 @@ import { BotFace } from "./Face.ts"
 import { part } from "./parts.ts"
 import { quiet } from "../QuietRow.ts"
 import { plural } from "../Plural.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // Bots to begin from: those kira has ready, and those teammates offer as templates. A copy is a bot of your own with the same name, instructions,
 // tasks and watches. Nothing of the teammate's bot comes with it: not its memory, its chats, or
@@ -80,7 +80,7 @@ export const Templates = Html.component({
 	update: ($, message) =>
 		TemplatesMessage.match(message, {
 			ClickedCopy: ({ id }) => {
-				const template = Option.getOrElse(AsyncResult.value($.queries.templates), () => []).find(
+				const template = Option.getOrElse(stillOpen($.queries.templates), () => []).find(
 					(each) => each.id === id,
 				)
 				return $.model.copying !== null || template === undefined
@@ -104,7 +104,7 @@ export const Templates = Html.component({
 						),
 		}),
 	view: (h, model) => {
-		const templates = Option.getOrElse(AsyncResult.value(h.queries.templates), () => [])
+		const templates = Option.getOrElse(stillOpen(h.queries.templates), () => [])
 		/** One list of them, a row each as Your bots lists them, with the copy as the row's quiet action. */
 		const listOf = (title: string, hint: string, listed: ReadonlyArray<BotTemplateWhole>) =>
 			listed.length > 0 &&

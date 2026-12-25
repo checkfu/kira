@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ago } from "./Dates.ts"
@@ -14,6 +13,7 @@ import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { headerPopover } from "./HeaderPopover.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { fileHref } from "./thread/PictureViewer.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A channel's files, in one list: what was sent there, newest first, each with who sent it and when.
 // It reads the files on the channel's messages, so a direct conversation lists only to its people.
@@ -46,7 +46,7 @@ export const ChannelFiles = Html.component({
 		ChannelFilesMessage.match(message, { Toggled: ({ open }) => $.evolve({ open }) }),
 	view: (h, model) => {
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
-		const files = Option.getOrUndefined(AsyncResult.value(h.queries.files))
+		const files = Option.getOrUndefined(stillOpen(h.queries.files))
 		const now = nowOf(h)
 		return h.div.children(
 			PopoverTrigger(h, {

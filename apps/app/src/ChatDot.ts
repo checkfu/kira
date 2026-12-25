@@ -1,10 +1,10 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { Channels } from "./Kira.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
 	dot: {
@@ -36,7 +36,7 @@ export const ChatDot = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) =>
-		Option.getOrElse(AsyncResult.value(h.queries.channels), () => []).some(
+		Option.getOrElse(stillOpen(h.queries.channels), () => []).some(
 			(channel) => channel.unread > 0 && !channel.muted,
 		)
 			? railDot(h, "chat")

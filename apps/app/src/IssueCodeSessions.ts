@@ -1,5 +1,4 @@
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { SHOWN, standingOf } from "./CodeRows.ts"
 import { START_SESSION } from "./Issue.ts"
@@ -8,6 +7,7 @@ import { quiet, quietList } from "./QuietRow.ts"
 import { codeFromIssueHref, codeSessionHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Under an issue's description: the coding sessions that work on it, everyone's, each with how it
 // stands; and the way to start one. It asks on its own, so the issue does not wait for it.
@@ -38,11 +38,11 @@ export const IssueCodeSessions = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const sessions = Option.match(AsyncResult.value(h.queries.sessions), {
+		const sessions = Option.match(stillOpen(h.queries.sessions), {
 			onNone: () => [],
 			onSome: (page) => page.entries,
 		})
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
 		const start = h.a.attrs({
 			href: codeFromIssueHref(h.props.issueKey),
 			"aria-label": START_SESSION.label,

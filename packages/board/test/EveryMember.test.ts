@@ -836,8 +836,8 @@ const RESTRICTED = {
 		why: "a bot's offer to use an app is answered by its person; ConnectionOffers.test.ts",
 	},
 	"packages/board/src/Connections.ts": {
-		count: 15,
-		why: "a connection is a person's keys and sign-ins; one on an account of their own is theirs alone (yoursAlone); the workspace's own is an admin's to change; taking it for a bot is the person's (attach), and someone's own account serves their own bots alone; Connections.test.ts, Roles.test.ts",
+		count: 16,
+		why: "a connection is a person's keys and sign-ins; one on an account of their own is theirs alone (yoursAlone); a bot's own is its person's (botsPersonAlone); the workspace's own is an admin's to change; taking it for a bot is the person's (attach), and someone's own account serves their own bots alone; Connections.test.ts, Roles.test.ts",
 	},
 	"packages/board/src/Contacts.ts": {
 		count: 2,

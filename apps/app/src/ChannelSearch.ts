@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ago } from "./Dates.ts"
@@ -16,6 +15,7 @@ import { focusOpened } from "./ui/uicontext/components/PageKeys.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Search inside one conversation: the box in a channel's header finds what was said there, newest
 // first, and a hit opens the channel at that message. It asks the board's own search, scoped to the
@@ -90,8 +90,8 @@ export const ChannelSearch = Html.component({
 			Typed: ({ query }) => $.evolve({ query }),
 		}),
 	view: (h, model) => {
-		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
-		const found = Option.getOrUndefined(AsyncResult.value(h.queries.found))
+		const people = Option.getOrElse(stillOpen(h.queries.people), () => [])
+		const found = Option.getOrUndefined(stillOpen(h.queries.found))
 		const now = nowOf(h)
 		const asked = model.query.trim() !== ""
 		return h.div.children(

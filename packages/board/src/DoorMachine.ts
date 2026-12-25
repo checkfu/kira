@@ -1,5 +1,6 @@
-import { unseenWritten } from "./Approvals.ts"
+import { cardOf, unseenWritten } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
+import { linesOf } from "./ApprovalWords.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, DoorCall } from "./DoorSchemas.ts"
 import type { MachineAsk } from "./MachineActs.ts"
@@ -29,9 +30,28 @@ export const machineAsked = (command: MachineCommand, input: unknown): MachineAs
 	}
 }
 
-/** A path or a name on one line, so none reads as another line of the card. */
-const onOneLine = (text: string) =>
-	unseenWritten(text).replaceAll("\n", "⟨U+000A⟩").replaceAll("\t", "⟨U+0009⟩")
+/** A path as it is, whole: a card draws spaces as one, and two files may differ in nothing else. */
+const exactly = (path: string): string =>
+	unseenWritten(path).replaceAll(/^\s+|\s+$|\s{2,}|[^\S ]/gu, (spaces) =>
+		[...spaces]
+			.map(
+				(each) => `⟨U+${(each.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`,
+			)
+			.join(""),
+	)
+
+/** Where an act is, as its card says it. */
+const folderField = ({ folder, machine }: { readonly folder: string; readonly machine: string }) =>
+	["Folder", `${folder} on ${machine}`] as const
+
+/** What a card says of an act and its held input does not: its folder is held by its ids. */
+export const machineRests = (
+	board: Pick<Board, "machineActs">,
+	command: MachineCommand,
+	input: unknown,
+	actor: DoorCall["actor"],
+): ReadonlyArray<string> =>
+	linesOf(cardOf([folderField(board.machineActs.where(machineAsked(command, input), actor))])).head
 
 /** A question to a bot's person: the command's input as it will run, what it asks to do, and the card's words. */
 interface MachineHeld {
@@ -52,12 +72,13 @@ export const machineHeld = (
 	if (board.machineActs.has(key, asked)) {
 		return undefined
 	}
-	const { folder, machine, machineId, project, asks } = board.machineActs.plan(asked, actor)
-	if (!asks) {
+	const plan = board.machineActs.plan(asked, actor)
+	if (!plan.asks) {
 		return undefined
 	}
 	const { act } = asked
-	const where = `Folder: ${onOneLine(`${folder} on ${machine}`)}`
+	const { folder, machineId, project } = plan
+	const where = folderField(plan)
 	// where it is by id: a machine may have another name by the time they answer
 	const at = { folder: project, machine: machineId }
 	switch (act._tag) {
@@ -65,22 +86,23 @@ export const machineHeld = (
 			return {
 				input: JSON.stringify({ ...at, path: act.path, from: act.from }),
 				does: `read in ${folder} on your computer`,
-				shown: [
+				shown: cardOf([
 					where,
-					`File: ${act.path === "" ? "the list of its files" : onOneLine(act.path)}`,
-				].join("\n"),
+					["File", act.path === "" ? "the list of its files" : exactly(act.path)],
+					["From line", act.from === 1 ? null : String(act.from)],
+				]),
 			}
 		case "Write":
 			return {
 				input: JSON.stringify({ ...at, path: act.path, text: act.text }),
 				does: `write a file in ${folder} on your computer`,
-				shown: [where, `File: ${onOneLine(act.path)}`, "", unseenWritten(act.text)].join("\n"),
+				shown: cardOf([where, ["File", exactly(act.path)]], act.text),
 			}
 		case "Run":
 			return {
 				input: JSON.stringify({ ...at, command: act.command }),
 				does: `run a command in ${folder} on your computer`,
-				shown: [where, "", unseenWritten(act.command)].join("\n"),
+				shown: cardOf([where], act.command),
 			}
 	}
 }

@@ -90,6 +90,9 @@ const json = Flag.Boolean("json").pipe(
 	Flag.withDefault(false),
 )
 
+const words = (name: string, description: string) =>
+	Flag.String(name).pipe(Flag.withDescription(description), Flag.optional)
+
 /** Runs the command these words name. `words` are what was typed after the program's name. */
 export const runCli = <E, R>(doing: Doing<E, R>) => {
 	const connect = Command.make(
@@ -205,8 +208,6 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 		Command.withDescription("Talk to your bots in kira, on a key for scripts."),
 		Command.withSubcommands([list, say, wait]),
 	)
-	const words = (name: string, description: string) =>
-		Flag.String(name).pipe(Flag.withDescription(description), Flag.optional)
 	const onceFlag = (what: string) =>
 		words(
 			"once",

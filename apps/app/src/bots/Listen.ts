@@ -1,7 +1,7 @@
 import type { BotVoice } from "@kira/board/HostedBots"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { BotChatGet, BotVoicesOf } from "../Kira.ts"
@@ -11,6 +11,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { footerAction } from "../ui/uicontext/components/TurnFooter.ts"
 import { spokenAnswer } from "./Spoken.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const styles = stylex.create({
 	root: {
@@ -50,7 +51,7 @@ const ListenButton = Html.ref("Listen.button", "button")
 const chosenVoice = (queries: {
 	readonly chat: AsyncResult.AsyncResult<{ readonly bot: string }, unknown>
 	readonly voices: AsyncResult.AsyncResult<ReadonlyArray<BotVoice>, unknown>
-}) => voiceOf(queries.voices, Option.getOrUndefined(AsyncResult.value(queries.chat))?.bot)
+}) => voiceOf(queries.voices, Option.getOrUndefined(stillOpen(queries.chat))?.bot)
 
 /**
  * Reads one answer aloud, with the voice its person chose for the bot. Nothing where the browser

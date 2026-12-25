@@ -2,7 +2,6 @@ import { hasRole, Role } from "@kira/board/People"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { CopyText } from "../Clipboard.ts"
 import { ago, DAY } from "../Dates.ts"
 import { PersonSelect } from "../AutomationHandOver.ts"
@@ -33,6 +32,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { membersLabels } from "./locale/en/members.ts"
 import { header, part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf(membersLabels)
 
@@ -177,7 +177,7 @@ const MembersShown = Html.component({
 	view: (h, model) => {
 		// the shell's shared time, for "5m ago" and "since yesterday"
 		const now = nowOf(h)
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const everyone = peopleOf(h.queries.directory)
 		const members = everyone.filter((person) => person.state === "active")
 		const mine = members.find((person) => person.email === me?.email)?.role ?? "member"
@@ -201,7 +201,7 @@ const MembersShown = Html.component({
 		const lowering = everyone.find((person) => person.email === model.lowering)
 		// an owner makes an owner, an admin the rest
 		const givable = Role.literals.filter((role) => role !== "owner" || mine === "owner")
-		const stopping = AsyncResult.getOrElse(h.queries.automations, () => []).filter(
+		const stopping = Option.getOrElse(stillOpen(h.queries.automations), () => []).filter(
 			(each) =>
 				each.on &&
 				removing !== undefined &&
