@@ -798,6 +798,11 @@ const reposEnv = (repos: ReadonlyArray<{ readonly name: string; readonly path: s
 	return env
 }
 
+/** Variables by name: a session's own, and one for each of its repositories. */
+interface PlaceVariables {
+	readonly [name: string]: string
+}
+
 /** What a script run in a session's folder is told of it. */
 const placeEnv = (
 	first: {
@@ -807,7 +812,7 @@ const placeEnv = (
 		readonly base: string
 	},
 	repos: ReadonlyArray<{ readonly name: string; readonly path: string }>,
-) => ({
+): PlaceVariables => ({
 	KIRA_WORKTREE: first.path,
 	KIRA_ROOT: first.root,
 	KIRA_BRANCH: first.branch,

@@ -52,8 +52,11 @@ const ThePage = Html.component({
 
 type Heard = ReturnType<ReturnType<typeof hearing>>
 
-/** Bea's new chat with Max, with its run on the host when `running`; its feed says nothing yet. */
-const layerOf = (running: boolean, feed: Stream.Stream<Heard> = Stream.never) =>
+/** Bea's new chat with Max, its run on the host, on its way or refused there; its feed says nothing yet. */
+const layerOf = (
+	run: "stands" | "starting" | "refused",
+	feed: Stream.Stream<Heard> = Stream.never,
+) =>
 	Layer.mergeAll(
 		SendToBot.layer,
 		BrowserLink.layer,
@@ -74,8 +77,11 @@ const layerOf = (running: boolean, feed: Stream.Stream<Heard> = Stream.never) =>
 					{ id: CHAT, bot: MAX, text: "What is stuck?", main: true },
 					person(BEA, 5),
 				)
-				if (running) {
+				if (run === "stands") {
 					board.hosted.attach(CHAT, "run_1", 6)
+				}
+				if (run === "refused") {
+					board.hosted.failChat(CHAT, "The host could not be reached.", 6)
 				}
 			}).layer,
 		),
@@ -89,13 +95,31 @@ const box = HtmlLocator.role("combobox", { name: "Message Max" })
 const held = HtmlLocator.role("textbox", { name: "Message Max" })
 
 describe("a bot's chat page, as it opens", () => {
+	it("says by its box why it takes no words: the bot is starting, or did not start", async () => {
+		const why = {
+			starting: "Wait for Max to start.",
+			refused: "Max didn't start. Try again above.",
+		}
+		for (const run of ["starting", "refused"] as const) {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(ThePage, {})
+				yield* page.expect(held).toBeDisabled()
+				yield* page.expect(Locator.text(why[run])).toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([layerOf(run), door, FetchHttpClient.layer]),
+				Effect.runPromise,
+			)
+		}
+	})
+
 	it("has the caret in its box once the box takes words, and not while the bot starts", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePage, {})
 			yield* page.expectMount(box, FocusDraft({ focus: true, fine: true }))
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layerOf(true), door, FetchHttpClient.layer]),
+			Effect.provide([layerOf("stands"), door, FetchHttpClient.layer]),
 			Effect.runPromise,
 		)
 		await Effect.gen(function* () {
@@ -104,7 +128,7 @@ describe("a bot's chat page, as it opens", () => {
 			yield* page.expectMount(held, FocusDraft({ focus: false }))
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layerOf(false), door, FetchHttpClient.layer]),
+			Effect.provide([layerOf("starting"), door, FetchHttpClient.layer]),
 			Effect.runPromise,
 		)
 	})
@@ -127,7 +151,7 @@ describe("a bot's chat page, as it opens", () => {
 			yield* page.expectMount(box, FocusDraft({ focus: true, fine: true }))
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layerOf(true), door, FetchHttpClient.layer]),
+			Effect.provide([layerOf("stands"), door, FetchHttpClient.layer]),
 			Effect.runPromise,
 		)
 		vi.unstubAllGlobals()
@@ -167,7 +191,7 @@ describe("a bot's chat page, as it opens", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([
-				layerOf(true, Stream.fromEffect(Deferred.await(first))),
+				layerOf("stands", Stream.fromEffect(Deferred.await(first))),
 				door,
 				FetchHttpClient.layer,
 			]),
