@@ -4438,4 +4438,9 @@ DROP TABLE side_costs_before;
 	`
 CREATE TABLE bot_note_tells (session TEXT PRIMARY KEY, seq INTEGER NOT NULL) STRICT;
 `,
+	// when what a session's turns cost is to be read again (CostClock.ts)
+	`
+ALTER TABLE code_sessions ADD COLUMN costs_due INTEGER;
+CREATE INDEX code_sessions_costs_due ON code_sessions (costs_due) WHERE costs_due IS NOT NULL;
+`,
 ]
