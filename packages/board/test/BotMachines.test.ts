@@ -80,8 +80,8 @@ describe("where a bot runs", () => {
 		const board = setUp()
 		const set = (engine: typeof ENGINE, by = ada()) =>
 			refusedAs(() => board.hosted.edit(MAX, { engine }, by))
-		assert.notStrictEqual(set(ENGINE, person(BOB, T0)), "none")
-		assert.notStrictEqual(set(ENGINE, actorOf(ADA, MAX, "mcp", T0)), "none")
+		assert.strictEqual(set(ENGINE, person(BOB, T0)), "NotYours")
+		assert.strictEqual(set(ENGINE, actorOf(ADA, MAX, "mcp", T0)), "PeopleOnly")
 		assert.strictEqual(set({ ...ENGINE, machine: BOBS }), "BadInput")
 		// one whose connector is from before this, or went back to it
 		board.machines.saidRunsBots(MINI, false)
@@ -144,14 +144,14 @@ describe("where a bot runs", () => {
 			)
 		assert.strictEqual(engine(T0), "none")
 		board.disconnectBot(MAX, ada(T0 + 1))
-		assert.notStrictEqual(shared(T0 + 2), "none")
+		assert.strictEqual(shared(T0 + 2), "NotFound")
 		board.restoreBot(MAX, ada(T0 + 3))
 		assert.strictEqual(shared(T0 + 4), "BadInput")
 		board.hosted.edit(MAX, { engine: { ...ENGINE, tool: "codex" } }, ada(T0 + 5))
 		board.hosted.edit(MAX, { engine: null }, ada(T0 + 6))
 		assert.strictEqual(shared(T0 + 7), "none")
 		board.disconnectBot(MAX, ada(T0 + 8))
-		assert.notStrictEqual(engine(T0 + 9), "none")
+		assert.strictEqual(engine(T0 + 9), "NotFound")
 		board.restoreBot(MAX, ada(T0 + 10))
 		assert.strictEqual(engine(T0 + 11), "BadInput")
 		// sharing has no line to undo, and none of where it ran puts it back there
@@ -286,10 +286,13 @@ describe("a conversation on a machine", () => {
 
 	it("has its keys forgotten by its person alone", () => {
 		const board = running()
-		for (const by of [person(BOB, T0), actorOf(ADA, MAX, "mcp", T0)]) {
-			assert.notStrictEqual(
+		for (const [by, why] of [
+			[person(BOB, T0), "NotYours"],
+			[actorOf(ADA, MAX, "mcp", T0), "PeopleOnly"],
+		] as const) {
+			assert.strictEqual(
 				refusedAs(() => board.botMachines.forgetKeys(MAX, by)),
-				"none",
+				why,
 			)
 		}
 		assert.isDefined(board.botMachines.byKey("k1"))
@@ -653,9 +656,9 @@ describe("what goes to a machine by itself", () => {
 
 	it("is nothing of another member's, who can't write to the bot at all", () => {
 		const board = running()
-		assert.notStrictEqual(
+		assert.strictEqual(
 			refusedAs(() => board.hosted.startChat({ id: NEXT, bot: MAX, text: "Hi" }, person(BOB, T0))),
-			"none",
+			"NotYours",
 		)
 	})
 })

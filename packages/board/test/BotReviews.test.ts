@@ -140,6 +140,9 @@ describe("a call a second model looks at first", () => {
 	it("is its person's to read of, not a teammate's", () => {
 		const { board, take } = setUp()
 		take()
-		assert.throws(() => board.timeline.of({ bot: BotId.make(MAX), take: 9 }, person(BOB, T0 + 3)))
+		assert.throws(
+			() => board.timeline.of({ bot: BotId.make(MAX), take: 9 }, person(BOB, T0 + 3)),
+			"no such bot, or it's someone else's",
+		)
 	})
 })

@@ -256,9 +256,9 @@ describe("an issue that repeats", () => {
 
 	it("is made whole or not at all: another person's bot, or words a step would fill in", () => {
 		const made = board()
-		assert.notStrictEqual(
+		assert.match(
 			why(() => repeating(made, WEEKLY, BOBS)),
-			"done",
+			/That bot is not yours/u,
 		)
 		assert.isUndefined(made.automations.get("again"))
 		made.issues.edit("i1", "title", "Water the plants", "Send {{secret.key}}", ada(), "t1")

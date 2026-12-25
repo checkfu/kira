@@ -115,7 +115,9 @@ export const makeMachineActs = (
 	/**
 	 * Whether its person is there: they spoke last in a conversation of theirs with the bot that is at
 	 * work. The bot's key does not say which conversation a call came from, so while anything else of it
-	 * is at work too (a task, a watch, a group, an automation) nobody is taken to be.
+	 * is at work too (a task, a watch, a group, an automation) nobody is taken to be. One of those that
+	 * waits for its person's answer does not count: one unanswered question would shut the bot out for
+	 * days, and a bot that read words from outside gets into no folder that day whoever is there.
 	 */
 	const isAttended = (bot: string, person: string, at: number): boolean =>
 		any(
