@@ -824,7 +824,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				// the door names both on every call it lets through: without them the fault is ours
 				return yield* Effect.die("A machine's call named no machine or no person")
 			}
-			const { id } = yield* asked(() => admitted(machine, owner, nameIn(request.headers), at))
+			const { id } = yield* asked(() => admitted(machine, owner, nameIn(request.headers), at)).pipe(
+				// a connector asks again after any other refusal, with its agents still at work there
+				Effect.mapError((refused) =>
+					board.machines.revoked(machine)
+						? new MachineSignedOut({ error: "This machine is no longer connected to kira" })
+						: refused,
+				),
+			)
 			// what it can do, said on every call: a kira starts an agent session only where it is said
 			const can = Option.getOrUndefined(Headers.get(request.headers, MACHINE_CAN_HEADER))
 			const said = (can ?? "").split(",")
