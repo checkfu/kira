@@ -184,6 +184,7 @@ const tending = (
 		model: work.bot.model,
 		effort: work.bot.effort,
 		mode: work.bot.mode,
+		secrets: work.secrets,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})

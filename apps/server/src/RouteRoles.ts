@@ -94,6 +94,10 @@ export const ROUTE_ROLES = {
 	"POST /api/bots/:bot/chat-app": "admin",
 	// one's own link, which nobody else can end
 	"DELETE /api/bots/:bot/chat-app": "member",
+	// only its person's: said where the bot is read
+	"GET /api/bots/:bot/secrets": "viewer",
+	"PUT /api/bots/:bot/secrets/:name": "member",
+	"DELETE /api/bots/:bot/secrets/:name": "member",
 	"GET /api/projects/:id/chat-app": "viewer",
 	"POST /api/projects/:id/chat-app": "admin",
 	"DELETE /api/projects/:id/chat-app": "member",

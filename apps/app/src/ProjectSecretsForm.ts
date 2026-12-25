@@ -5,6 +5,7 @@ import {
 	SecretValue,
 } from "@kira/board/ProjectSecrets"
 import type { RepoAccessShown } from "@kira/board/ProjectSecrets"
+import { SecretHeader } from "@kira/board/SecretRefs"
 import { Schema } from "effect"
 import { linesOf } from "./ProjectCloudForm.ts"
 
@@ -35,6 +36,8 @@ type SecretFrom =
 			readonly name: string
 			readonly value: string
 			readonly hosts: ReadonlyArray<string>
+			/** the header it travels in; none, Authorization */
+			readonly header?: string
 	  }
 	| { readonly _tag: "Invalid"; readonly why: string }
 
@@ -50,6 +53,7 @@ export const secretFrom = (draft: {
 	readonly name: string
 	readonly value: string
 	readonly hosts: string
+	readonly header: string
 }): SecretFrom => {
 	const name = draft.name.trim()
 	if (!/^[A-Z_][A-Z0-9_]*$/u.test(name) || name.length > 64) {
@@ -77,7 +81,14 @@ export const secretFrom = (draft: {
 	if (bad !== undefined) {
 		return invalid(`Hosts: "${bad}" is not an exact host name (no wildcard, scheme or path).`)
 	}
-	return { _tag: "Valid", name, value: value.value, hosts }
+	const header = draft.header.trim()
+	if (header === "") {
+		return { _tag: "Valid", name, value: value.value, hosts }
+	}
+	if (!Schema.is(SecretHeader)(header)) {
+		return invalid(`Header: "${header}" can't carry a secret. It is a name such as X-Api-Key.`)
+	}
+	return { _tag: "Valid", name, value: value.value, hosts, header }
 }
 
 const dayOf = (at: string | null): string => {
@@ -130,3 +141,7 @@ export const accessWords = (shown: RepoAccessShown | undefined, repo: string): s
 /** The agent service's own note on where a secret goes. */
 export const SECRETS_NOTE =
 	"A session's machine holds only a placeholder for each secret. The agent service adds the real value, outside the machine, to https requests to the hosts named here, and to no others. Where the cloud environment's network lists hosts, a secret reaches the machine only if one of its hosts is listed there. Saving a name that is already there replaces it."
+
+/** The same for a bot's own, with who gets it and from when. */
+export const BOT_SECRETS_NOTE =
+	"The bot never reads a secret: its computer holds only a placeholder, and the agent service adds the real value, outside it, to https requests to the hosts named here, and to no others. A secret reaches your conversations begun after it is saved, so reset one to use it there, and automations this bot runs. A teammate's conversations never get it. While it has one, the bot asks before each command, unless you chose Trust it. Taking one away stops it everywhere at once. Saving a name that is already there replaces it."

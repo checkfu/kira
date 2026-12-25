@@ -1,19 +1,21 @@
 import { REPO_ACCESS_HELP } from "@kira/board/ProjectSecrets"
 import { ProjectApi } from "@kira/wire/ProjectApi"
 import { Effect, Option, Redacted, Schema } from "effect"
-import { Command, UiHttpApi, UiSchema } from "effect/ui"
+import { Command, Query, UiHttpApi, UiSchema } from "effect/ui"
 import { HttpClient, HttpClientRequest } from "effect/http"
+import { HttpApiClientError } from "effect/http-api"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AppCommand } from "./AppCommand.ts"
-import { ProjectClient } from "./ProjectClient.ts"
+import { BotSecretClient, ProjectClient } from "./ProjectClient.ts"
 import { call } from "./CodeRun.ts"
 import { ProjectGet } from "./Kira.ts"
 import { pickerEmpty, pickerIcon, pickerTrigger } from "./PropertyPickers.ts"
 import {
 	accessSummary,
 	accessWords,
+	BOT_SECRETS_NOTE,
 	secretFrom,
 	SECRETS_NOTE,
 	setBy,
@@ -28,12 +30,12 @@ import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// A project's repository access and its secrets, given in its page. A value is typed here once and
-// goes in one request to kira's server, which passes it straight to the agent service's vault for
-// this project; kira keeps no part of it, so what a page shows after is a name, the hosts, who set it
-// and when. Who may change them is the project's lead's (or, with none, its maker's), asked of the
-// server before anything is sent on. The typed value is held only while the sheet is open and is let
-// go of the moment it is sent.
+// A project's repository access and its secrets, given in its page, and a bot's own secrets, given in
+// the bot's. A value is typed here once and goes in one request to kira's server, which passes it
+// straight to the agent service's vault for this project or bot; kira keeps no part of it, so what a
+// page shows after is a name, the hosts, who set it and when. A project's are its lead's to change
+// (or, with none, its maker's) and a bot's its person's, asked of the server before anything is sent
+// on. The typed value is held only while the sheet is open and is let go of the moment it is sent.
 
 /** Whether a project's repository has access, for which address, by whom. */
 export class RepoAccessOf extends UiHttpApi.QueryService<RepoAccessOf>()("kira/RepoAccessOf", {
@@ -47,16 +49,34 @@ export class RepoAccessOf extends UiHttpApi.QueryService<RepoAccessOf>()("kira/R
 	staleTime: "10 seconds",
 }) {}
 
-/** The names of the secrets a project has, and the hosts each goes to. */
-export class SecretsOf extends UiHttpApi.QueryService<SecretsOf>()("kira/SecretsOf", {
-	api: ProjectApi,
-	client: ProjectClient,
-	group: "secrets",
-	endpoint: "secrets",
-	args: { id: Schema.String },
-	request: ({ id }) => ({ params: { project: id } }),
+/** Whose secrets: a project's sessions use them, or one bot in its person's conversations. The path's own word. */
+const SecretsFor = Schema.Literals(["projects", "bots"])
+
+const secretsRead = UiHttpApi.schemas({ api: ProjectApi, group: "secrets", endpoint: "secrets" })
+
+/** The names of the secrets a project or a bot has, and the hosts each goes to. */
+export class SecretsOf extends Query.Service<SecretsOf>()("kira/SecretsOf", {
+	args: { of: SecretsFor, id: Schema.String },
+	success: secretsRead.success,
+	error: secretsRead.error,
 	staleTime: "10 seconds",
-}) {}
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const projects = yield* ProjectClient
+			const bots = yield* BotSecretClient
+			return ({ of, id }) =>
+				HttpApiClientError.wrap(
+					of === "projects"
+						? projects.secrets.secrets({ params: { project: id } })
+						: bots.botSecrets.secrets({ params: { bot: id } }),
+				)
+		}),
+	)
+}
+
+const secretPath = (of: typeof SecretsFor.Type, id: string, name: string) =>
+	`/api/${of}/${encodeURIComponent(id)}/secrets/${encodeURIComponent(name)}`
 
 /** Gives a project's repository access a token, or a new one. */
 export class SetRepoAccess extends AppCommand.Service<SetRepoAccess>()("kira/SetRepoAccess", {
@@ -133,25 +153,30 @@ export class RemoveRepoAccess extends AppCommand.Service<RemoveRepoAccess>()(
 /** Sets a secret, or replaces the one of that name. */
 export class SetSecret extends AppCommand.Service<SetSecret>()("kira/SetSecret", {
 	args: {
+		of: SecretsFor,
 		id: Schema.String,
 		name: Schema.String,
 		value: Schema.Redacted(Schema.String),
 		hosts: Schema.Array(Schema.String),
+		header: Schema.optional(Schema.String),
 	},
 	success: Schema.Void,
 	error: Schema.String,
-	invalidates: ({ id }) => [SecretsOf.entry({ id }), ProjectGet.entry({ id })],
+	invalidates: ({ of, id }) => [
+		SecretsOf.entry({ of, id }),
+		...(of === "projects" ? [ProjectGet.entry({ id })] : []),
+	],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, name, value, hosts }) =>
+				({ of, id, name, value, hosts, header }) =>
 					call(
 						http,
-						HttpClientRequest.put(
-							`/api/projects/${encodeURIComponent(id)}/secrets/${encodeURIComponent(name)}`,
-						).pipe(HttpClientRequest.bodyJsonUnsafe({ value: Redacted.value(value), hosts })),
+						HttpClientRequest.put(secretPath(of, id, name)).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ value: Redacted.value(value), hosts, header }),
+						),
 						Schema.Unknown,
 					).pipe(Effect.asVoid),
 		),
@@ -160,23 +185,19 @@ export class SetSecret extends AppCommand.Service<SetSecret>()("kira/SetSecret",
 
 /** Takes a secret away. (An automation's own is another command: kira/AutomationSecrets.ts.) */
 export class RemoveSecret extends AppCommand.Service<RemoveSecret>()("kira/RemoveProjectSecret", {
-	args: { id: Schema.String, name: Schema.String },
+	args: { of: SecretsFor, id: Schema.String, name: Schema.String },
 	success: Schema.Void,
 	error: Schema.String,
-	invalidates: ({ id }) => [SecretsOf.entry({ id })],
+	invalidates: ({ of, id }) => [SecretsOf.entry({ of, id })],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, name }) =>
-					call(
-						http,
-						HttpClientRequest.delete(
-							`/api/projects/${encodeURIComponent(id)}/secrets/${encodeURIComponent(name)}`,
-						),
-						Schema.Unknown,
-					).pipe(Effect.asVoid),
+				({ of, id, name }) =>
+					call(http, HttpClientRequest.delete(secretPath(of, id, name)), Schema.Unknown).pipe(
+						Effect.asVoid,
+					),
 		),
 	)
 }
@@ -390,36 +411,41 @@ export const ProjectRepoAccess = Html.component({
 	},
 })
 
+/** A secret's boxes with nothing in them. */
+const EMPTY = { name: "", value: NOTHING, hosts: "", header: "" }
+
 const SecretsMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
-	Typed: { field: Schema.Literals(["name", "hosts"]), value: Schema.String },
+	Typed: { field: Schema.Literals(["name", "hosts", "header"]), value: Schema.String },
 	TypedValue: { value: Schema.Redacted(Schema.String) },
 	ClickedSave: {},
 	ClickedRemove: { name: Schema.String },
 	Settled: { error: Schema.NullOr(Schema.String), kept: Schema.Boolean },
 })
 
-/** The project's secrets: a row in its side panel, and the sheet that lists and sets them. */
-export const ProjectSecrets = Html.component({
-	name: "ProjectSecrets",
-	props: Schema.Struct({ id: Schema.String, archived: Schema.Boolean }),
+/** A project's secrets, or a bot's: a row on its page, and the sheet that lists and sets them. */
+export const Secrets = Html.component({
+	name: "Secrets",
+	props: Schema.Struct({ of: SecretsFor, id: Schema.String, archived: Schema.Boolean }),
 	model: Schema.Struct({
 		open: Schema.Boolean,
 		name: Schema.String,
 		value: Schema.Redacted(Schema.String),
 		hosts: Schema.String,
+		header: Schema.String,
 		save: SaveField,
 	}),
 	message: SecretsMessage,
 	// a value being typed is never written to the browser's history: Back finds the sheet shut
 	restore: false,
-	queries: { secrets: { query: SecretsOf, args: ({ props }) => ({ id: props.id }) } },
+	queries: {
+		secrets: { query: SecretsOf, args: ({ props }) => ({ of: props.of, id: props.id }) },
+	},
 }).make({
-	init: () => ({ open: false, name: "", value: NOTHING, hosts: "", save: IDLE }),
+	init: () => ({ open: false, ...EMPTY, save: IDLE }),
 	update: ($, message) =>
 		SecretsMessage.match(message, {
-			ChangedOpen: ({ open }) =>
-				$.evolve({ open, name: "", value: NOTHING, hosts: "", save: IDLE }),
+			ChangedOpen: ({ open }) => $.evolve({ open, ...EMPTY, save: IDLE }),
 			Typed: ({ field, value }) => $.evolve({ [field]: value, save: cleared }),
 			TypedValue: ({ value }) => $.evolve({ value, save: cleared }),
 			ClickedSave: () => {
@@ -433,10 +459,12 @@ export const ProjectSecrets = Html.component({
 				// the value is let go of as it is sent; the name and hosts stay to try again
 				return $.evolve({ save: SAVING, value: NOTHING }).run(
 					SetSecret.make({
+						of: $.props.of,
 						id: $.props.id,
 						name: made.name,
 						value: Redacted.make(made.value),
 						hosts: made.hosts,
+						...(made.header === undefined ? {} : { header: made.header }),
 					}).pipe(
 						Command.match({
 							onSuccess: () => SecretsMessage.Settled({ error: null, kept: true }),
@@ -449,7 +477,7 @@ export const ProjectSecrets = Html.component({
 				isSaving($.model.save)
 					? $.model
 					: $.evolve({ save: SAVING }).run(
-							RemoveSecret.make({ id: $.props.id, name }).pipe(
+							RemoveSecret.make({ of: $.props.of, id: $.props.id, name }).pipe(
 								Command.match({
 									onSuccess: () => SecretsMessage.Settled({ error: null, kept: false }),
 									onFailure: (error: string) => SecretsMessage.Settled({ error, kept: false }),
@@ -460,7 +488,7 @@ export const ProjectSecrets = Html.component({
 				error !== null
 					? $.evolve({ save: failed(error) })
 					: kept
-						? $.evolve({ save: IDLE, name: "", value: NOTHING, hosts: "" })
+						? $.evolve({ save: IDLE, ...EMPTY })
 						: $.evolve({ save: IDLE }),
 		}),
 	view: (h, model) => {
@@ -476,7 +504,10 @@ export const ProjectSecrets = Html.component({
 				.attrs({
 					type: "button",
 					"aria-label": `Secrets: ${count === 0 ? "none" : count}`,
-					title: "Values its sessions' machines may use, each sent only to the hosts you name",
+					title:
+						h.props.of === "projects"
+							? "Values its sessions' machines may use, each sent only to the hosts you name"
+							: "Values its commands may use without reading them, each sent only to the hosts you name",
 					...(h.props.archived ? { disabled: "" } : {}),
 					...pickerTrigger("rows"),
 				})
@@ -497,7 +528,7 @@ export const ProjectSecrets = Html.component({
 				side: "end",
 				size: "md",
 				title: "Secrets",
-				description: SECRETS_NOTE,
+				description: h.props.of === "projects" ? SECRETS_NOTE : BOT_SECRETS_NOTE,
 				onOpenChange: (open) => SecretsMessage.ChangedOpen({ open }),
 				children: [
 					form.children(
@@ -513,7 +544,7 @@ export const ProjectSecrets = Html.component({
 												.attrs(sx(styles.grow))
 												.children(
 													h.span.attrs(sx(styles.mono)).children(secret.name),
-													` → ${secret.hosts.join(", ")} · set ${setBy(secret.by, secret.at)}`,
+													` → ${secret.hosts.join(", ")}${secret.header === undefined ? "" : ` in ${secret.header}`} · set ${setBy(secret.by, secret.at)}`,
 												),
 											Button(h, { size: "sm", emphasis: "ghost" })
 												.attrs({
@@ -567,6 +598,18 @@ export const ProjectSecrets = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children("No wildcards. A secret with no host cannot be saved."),
+						h.label.attrs(sx(styles.field)).children(
+							"Header (empty: Authorization, as a bearer token)",
+							Input(h, { size: "sm", style: styles.mono })
+								.attrs({
+									placeholder: "X-Api-Key",
+									autocomplete: "off",
+									spellcheck: "false",
+									...(locked ? { disabled: "" } : {}),
+								})
+								.value(model.header)
+								.on("input", ({ value }) => SecretsMessage.Typed({ field: "header", value })),
+						),
 						why !== null && InlineNotice(h, { tone: "danger", text: why }),
 					),
 				],

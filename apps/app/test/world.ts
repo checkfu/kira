@@ -20,6 +20,7 @@ import type { Moved, Pointed } from "../src/PulseLine.ts"
 import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { CodeAsks, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import { ConnectionKeyOf } from "../src/bots/ConnectionKey.ts"
+import { SecretsOf } from "../src/ProjectSecrets.ts"
 import { KeptFilesOf } from "../src/bots/LibraryReads.ts"
 import { BotAsksOf, ReadBotAsks } from "../src/bots/Asks.ts"
 import { GroupOf, GroupsOf } from "../src/bots/GroupCalls.ts"
@@ -291,6 +292,8 @@ export const world = (
 			Effect.succeed(({ id }) => Effect.sync(() => board.botGroups.view(id, person(BEA, 9)))),
 		),
 		KeptFilesOf.toLayer(Effect.succeed(() => Effect.succeed({ made: false, files: [] }))),
+		// a project's or a bot's secrets: none
+		SecretsOf.toLayer(Effect.succeed(() => Effect.succeed({ secrets: [] }))),
 		// as where no host is set up
 		ConnectionKeyOf.toLayer(
 			Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: "No host is set up." }))),

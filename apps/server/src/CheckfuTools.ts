@@ -118,8 +118,10 @@ const COMMANDS = ["bash", "process_start", "process_write", "codemode"] as const
  * What a bot that lives in kira may use: kira through its door, every call allowed (the door
  * decides what a bot may do), the web, to search it and read its pages, and a question to its person. A careful
  * one asks before each command and each step in the browser; reading, and its own files, wait for nobody.
+ * With a secret of its own (`secrets`) any command may send it to its hosts, so each is a call out: it
+ * asks first in every mode but free, as such a call of a marked bot does.
  */
-export const botToolsFor = (mode: BotMode) => [
+export const botToolsFor = (mode: BotMode, secrets = false) => [
 	doorToolset,
 	// a browser it drives itself; its person watches, or takes over, through the chat's live view, and
 	// it may ask them to take it over (the host holds that call until they answer)
@@ -133,7 +135,9 @@ export const botToolsFor = (mode: BotMode) => [
 	{
 		type: "agent_toolset",
 		configs: [
-			...(mode === "careful" ? COMMANDS.map((name) => ({ name, permission_policy: ASKS })) : []),
+			...(mode === "careful" || (secrets && mode === "usual")
+				? COMMANDS.map((name) => ({ name, permission_policy: ASKS }))
+				: []),
 			{ name: "web_search", enabled: true, permission_policy: { type: "always_allow" } },
 			{ name: "web_fetch", enabled: true, permission_policy: { type: "always_allow" } },
 			// The host's own tool for messaging outside channels waits for a yes before each send. A
@@ -286,6 +290,8 @@ export interface BotOnHost {
 	readonly effort?: CodeEffort | null
 	/** How much it does without asking; as before modes were, where it is not said. */
 	readonly mode?: BotMode
+	/** Whether its vault holds a secret of its own, or is about to. */
+	readonly secrets?: boolean
 	/** Its person's name, as kira knows it. */
 	readonly person: string
 	/**
