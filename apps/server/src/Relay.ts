@@ -28,6 +28,7 @@ import {
 	readFromPage,
 	unpackView,
 } from "@kira/wire/Machine"
+import { DATA_LINE } from "@kira/wire/DataLine"
 import { isSilent } from "./MachinePing.ts"
 import type {
 	FromMachine,
@@ -389,6 +390,15 @@ export const makeRelay = (lines: Lines, first: number) => {
 		goesOn: (): boolean => lines.machine()?.can.includes(GOES_ON) === true,
 		/** Whether its line is up and its connector fetches the files given to a session. */
 		takesFiles: (): boolean => lines.machine()?.can.includes(TAKES_FILES) === true,
+		/** Has the machine dial its data line. False for one that is offline, or doesn't know of it. */
+		dial: (): boolean => {
+			const machine = lines.machine()
+			if (machine?.can.includes(DATA_LINE) !== true) {
+				return false
+			}
+			toMachine(machine, { _tag: "dial" })
+			return true
+		},
 		/** The board has something new for the machine. */
 		poke: () => {
 			const machine = lines.machine()
