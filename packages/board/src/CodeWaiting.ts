@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { AttachedItems } from "./Attached.ts"
+import { reachedBy } from "./BotReach.ts"
 import type { CodeSession } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
 import {
@@ -429,7 +430,7 @@ export const makeCodeWaiting = (
 				LEFT JOIN hosted_bot_keys k ON k.bot = s.bot AND k.person = s.owner
 				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND s.archived = 0 AND b.connected = 1
 				-- a teammate's chat goes on only while its person shares the bot, as one is begun
-				AND (s.owner = b.owner OR (h.shared = 1 AND k.key_digest IS NOT NULL))
+				AND (s.owner = b.owner OR (${reachedBy("s.owner")} AND k.key_digest IS NOT NULL))
 				AND (SELECT w.held IS NULL AND w.sending_at IS NULL FROM code_waiting w
 					WHERE w.session = s.id ORDER BY w.at, w.rowid LIMIT 1) = 1
 				ORDER BY s.updated_at, s.id LIMIT ?`,
