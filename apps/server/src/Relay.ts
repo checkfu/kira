@@ -3,6 +3,7 @@ import {
 	ACP_SESSIONS,
 	ATTACHES,
 	CHECKS_PROGRAM,
+	GOES_ON,
 	SETS_MODE,
 	SETS_OPTIONS,
 	TAKES_FILES,
@@ -392,6 +393,8 @@ export const makeRelay = (lines: Lines, first: number) => {
 		},
 		/** Whether its line is up and its connector knows of runs. */
 		runs: (): boolean => lines.machine()?.can.includes(RUN_LOGS) === true,
+		/** Whether its line is up and its connector can go on from a session. */
+		goesOn: (): boolean => lines.machine()?.can.includes(GOES_ON) === true,
 		/** Whether its line is up and its connector fetches the files given to a session. */
 		takesFiles: (): boolean => lines.machine()?.can.includes(TAKES_FILES) === true,
 		/** The board has something new for the machine. */

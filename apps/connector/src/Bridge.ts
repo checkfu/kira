@@ -1,3 +1,4 @@
+import { goesOnNote } from "@kira/board/SoFar"
 import { makeDeliveries } from "./Deliveries.ts"
 import type { Attempt, Deliveries } from "./Deliveries.ts"
 import type {
@@ -29,6 +30,7 @@ import {
 	ACP_SESSIONS,
 	ATTACHES,
 	ARRANGES,
+	GOES_ON,
 	LANDS,
 	LANDS_PULL,
 	LISTS_BRANCHES,
@@ -90,6 +92,7 @@ import type { Places } from "./Places.ts"
 import { makeRunScripts } from "./RunScripts.ts"
 import { makeSetupScripts, setupFailedWords } from "./SetupScripts.ts"
 import { worktreesPath } from "./Places.ts"
+import { forkedNote } from "./TurnNotes.ts"
 import type { Stays } from "./Archiving.ts"
 
 const noFiles = (why: string): FilesTold => ({ _tag: "Not", why })
@@ -257,6 +260,10 @@ const noFolderWords = (title: string, repo: string): string => {
 /** What a person is told where a session made from a turn of another has nothing to begin from. */
 const NO_FORK =
 	"This session could not begin from that turn: this machine no longer has the files as they were then, or git could not put them in a folder of their own. The earlier session is as it was. Fork a later turn of it."
+
+/** What a person is told where a session that goes on from another can't have that one's folder. */
+const NO_FOLDER =
+	"This session could not go on in the folder of the earlier one: that folder is not on this machine any more, or could not be taken over, so its files would be missing. Look for it in the earlier session."
 
 /** What a person is told when the folder kept for their workspace on this machine will not do. */
 const keptFolderWords = (repo: string, fault: FolderFault): string => {
@@ -525,6 +532,8 @@ export const makeBridge = (
 				agents: ReadonlyArray<{ readonly id: string; readonly command: string }>,
 				/** why it may not start here: said in its chat, and it ends */
 				refusal: string | null = null,
+				/** what its agent is told ahead of its first words, of the session it was made from */
+				before?: string,
 			) =>
 				Effect.gen(function* () {
 					if (yield* FiberMap.has(running, session.id)) {
@@ -553,12 +562,13 @@ export const makeBridge = (
 									conversation: session.conversation,
 									prompt: session.prompt ?? null,
 									attached: session.attached,
-									soFar: session.fork?.soFar,
+									before,
 									about: session.bot?.about,
 									lastSeq: session.lastSeq,
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
 									),
+									begins: session.begins,
 									tools:
 										session.tools === true && kira.tools !== undefined
 											? kira.tools(session.id).pipe(
@@ -1077,23 +1087,39 @@ export const makeBridge = (
 						}
 					}
 					const folder = kept ?? options.cwd
+					const goesOn = session.goesOn
+					// the folder of the session it goes on from, once that one's agent is over
+					if (goesOn?.here === true && (yield* acpSessions.has(goesOn.session))) {
+						yield* acpSessions.end(goesOn.session)
+					}
+					const taken =
+						goesOn?.here === true && places !== undefined
+							? yield* places.takeUp(session.id, goesOn.session)
+							: "none"
 					// in a worktree and on a branch of its own, where the folder is a repository
 					const housed =
-						// a conversation from before goes on where it was had: what it changed is there
-						places === undefined || session.conversation !== undefined
-							? { place: { _tag: "Folder", path: folder } as const, cwd: folder }
-							: session.fork === undefined
-								? yield* places.house(session.id, folder, session.start)
-								: yield* places.fork(session.id, session.fork)
+						taken === "gone"
+							? undefined
+							: taken !== "none"
+								? taken
+								: // one its person has work in, as in a conversation from before, is worked in as it is
+									places === undefined || session.inPlace === true
+									? { place: { _tag: "Folder", path: folder } as const, cwd: folder }
+									: session.fork === undefined
+										? yield* places.house(session.id, folder, session.start)
+										: yield* places.fork(session.id, session.fork)
 					if (housed === undefined) {
-						yield* log(`"${oneLine(session.title)}": ${NO_FORK}`)
-						yield* acpSessions.start(session, options.cwd, agents, NO_FORK)
+						const words = taken === "gone" ? NO_FOLDER : NO_FORK
+						yield* log(`"${oneLine(session.title)}": ${words}`)
+						yield* acpSessions.start(session, options.cwd, agents, words)
 						continue
 					}
 					cwds.set(session.id, housed.cwd)
-					// a folder of its person's own is as they have it: no setup is run in it
+					// a folder taken over was made ready for the session before, and no setup is run in a person's own
 					const ready =
-						session.conversation === undefined ? yield* readied(session, housed.cwd) : NOW
+						typeof taken === "string" && session.inPlace !== true
+							? yield* readied(session, housed.cwd)
+							: NOW
 					if (ready._tag === "NotYet") {
 						yield* house(session.id, housed.place)
 						continue
@@ -1104,7 +1130,21 @@ export const makeBridge = (
 						yield* house(session.id, housed.place)
 						continue
 					}
-					yield* acpSessions.start(session, housed.cwd, agents)
+					yield* acpSessions.start(
+						session,
+						housed.cwd,
+						agents,
+						null,
+						session.fork !== undefined
+							? forkedNote(session.fork.soFar)
+							: goesOn === undefined
+								? undefined
+								: goesOnNote(
+										goesOn.told,
+										// one worked in as it is, with no worktree, is that one's too
+										typeof taken !== "string" || (goesOn.here && housed.place._tag === "Folder"),
+									),
+					)
 					yield* house(session.id, housed.place)
 					if ("note" in housed && housed.note !== undefined) {
 						yield* log(`"${session.title}": ${housed.note}`)
@@ -1174,6 +1214,7 @@ export const makeBridge = (
 						ATTACHES,
 						SETS_MODE,
 						SETS_OPTIONS,
+						GOES_ON,
 						RUNS_BOTS,
 						RUN_LOGS,
 						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),

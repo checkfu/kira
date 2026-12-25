@@ -331,6 +331,31 @@ describe("how an agent works", () => {
 			}),
 		))
 
+	it("is how the session that started it works, from its first word", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = withModes("ok")
+				const runner = yield* runAcpSession({
+					...(yield* seen.make),
+					begins: { mode: "plan", set: {} },
+				})
+				assert.deepStrictEqual(seen.asked(), ["plan"])
+				assert.strictEqual(modesOf(yield* runner.options), "plan")
+				assert.strictEqual(seen.written.at(-1)?.mode, "plan")
+			}),
+		))
+
+	it("starts nothing where the agent can't work as the session that started it does", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = withModes("ok")
+				yield* Effect.flip(
+					runAcpSession({ ...(yield* seen.make), begins: { mode: "nope", set: {} } }),
+				)
+				assert.strictEqual(seen.written.length, 0)
+			}),
+		))
+
 	it("is said when the agent changes it by itself", () =>
 		run(
 			Effect.gen(function* () {
@@ -460,6 +485,17 @@ describe("what an agent lets its person set", () => {
 				const seen = settable("load", SET, "one")
 				const runner = yield* runAcpSession(yield* seen.make)
 				assert.deepStrictEqual(standing(yield* runner.options), ["model:small", "effort:low"])
+			}),
+		))
+
+	it("is what the session that started it is set to, or it does not start", () =>
+		run(
+			Effect.gen(function* () {
+				const seen = settable("ok")
+				const begins = { set: { effort: "high", model: "large" } }
+				const runner = yield* runAcpSession({ ...(yield* seen.make), begins })
+				assert.deepStrictEqual(standing(yield* runner.options), ["model:large", "effort:high"])
+				yield* Effect.flip(runAcpSession({ ...(yield* settable("ok", null, "one").make), begins }))
 			}),
 		))
 

@@ -3,14 +3,8 @@ import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import {
-	ForgetHostHook,
-	HearFromHost,
-	HOOK_LOCAL,
-	HOOK_WORDS,
-	LACKS_UNTIL,
-	RegisterHostHook,
-} from "../src/settings/HostHook.ts"
+import { ForgetHostHook, HearFromHost, RegisterHostHook } from "../src/settings/HostHook.ts"
+import { hostHookLabels as WORDS } from "../src/settings/locale/en/hostHook.ts"
 
 // KIR-520: registering the agent service's webhook is a person's press in Settings, never by itself.
 const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed" })
@@ -46,7 +40,7 @@ const start = (
 describe("hearing from the agent service at once", () => {
 	it("says how kira asks now, and a press registers at the door's address", () => {
 		scene({ state: "off", registeredAt: null, heardAt: null }, DOOR, (s) => {
-			s.expect(Locator.text(HOOK_WORDS.off))
+			s.expect(Locator.text(WORDS["settings.hostHook.off"]))
 				.toExist()
 				.click(press)
 				.expectExact(RegisterHostHook.make({ door: DOOR }).pipe(asked))
@@ -56,7 +50,7 @@ describe("hearing from the agent service at once", () => {
 
 	it("cannot be pressed with no public address, and says why", () => {
 		scene({ state: "off", registeredAt: null, heardAt: null }, null, (s) => {
-			s.expect(Locator.text(HOOK_LOCAL, { exact: false }))
+			s.expect(Locator.text(WORDS["settings.hostHook.local"], { exact: false }))
 				.toExist()
 				.expect(press)
 				.toBeDisabled()
@@ -65,7 +59,7 @@ describe("hearing from the agent service at once", () => {
 
 	it("once registered offers to stop, and stopping takes it away", () => {
 		scene({ state: "hearing", registeredAt: 1, heardAt: 2 }, DOOR, (s) => {
-			s.expect(Locator.text(HOOK_WORDS.hearing))
+			s.expect(Locator.text(WORDS["settings.hostHook.hearing"]))
 				.toExist()
 				.expect(press)
 				.toBeAbsent()
@@ -79,10 +73,10 @@ describe("hearing from the agent service at once", () => {
 		const without = "A hosted session's files can't be opened."
 		const hook = { state: "off", registeredAt: null, heardAt: null } as const
 		scene({ ...hook, lacks: [without] }, DOOR, (s) => {
-			s.expect(Locator.text(`${without} ${LACKS_UNTIL}`)).toExist()
+			s.expect(Locator.text(`${without} ${WORDS["settings.hostHook.lacksUntil"]}`)).toExist()
 		})
 		scene(hook, DOOR, (s) => {
-			s.expect(Locator.text(LACKS_UNTIL, { exact: false })).toBeAbsent()
+			s.expect(Locator.text(WORDS["settings.hostHook.lacksUntil"], { exact: false })).toBeAbsent()
 		})
 	})
 })

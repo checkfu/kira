@@ -120,6 +120,11 @@ export const NewBotWatch = Schema.Struct({
 	runsIn: Schema.optional(RunsIn),
 })
 export type NewBotWatch = typeof NewBotWatch.Type
+/** A watch before it is a bot's: what starts it, and what the bot is asked then. */
+export type WatchAsked = Omit<NewBotWatch, "id" | "bot">
+
+const filterLines = ({ filters = [] }: WatchAsked): ReadonlyArray<string> =>
+	filters.map((line) => line.trim()).filter((line) => line !== "")
 
 export const BotWatch = Schema.Struct({
 	id: WatchId,
@@ -208,7 +213,7 @@ export const triggerOf = (
 }
 
 /** The words of an event, as its picker says them. */
-const eventWords = (event: string): string =>
+export const eventWords = (event: string): string =>
 	EVENT_CATALOG.find((each) => each.id === event)?.words ?? event
 
 /** A page to read: whose watch it is, its address, and when. */
@@ -581,7 +586,41 @@ export const makeBotWatches = (
 			return [{ found, matched, due }]
 		})
 
+	/** Why a watch would never start as it is asked for, in words; undefined when it can be set. */
+	const cannotWatch = (input: WatchAsked): string | undefined => {
+		const kind = input.kind ?? "phrase"
+		const filters = filterLines(input)
+		if (kind === "phrase" && (input.phrase ?? "").trim().length < 2) {
+			return "A phrase watch needs the words a message must say."
+		}
+		if (kind === "event") {
+			const trigger = input.event === undefined ? undefined : triggerOf(input.event, filters)
+			if (trigger === undefined) {
+				return "Pick one of the events kira knows."
+			}
+			const bad = filters.find((line) => !FILTER_LINE.test(line))
+			if (bad !== undefined) {
+				return `"${bad}" isn't a filter: write it as field = value.`
+			}
+			const never = events()?.typedTrigger(trigger).never
+			if (never !== undefined) {
+				return never
+			}
+		} else if (input.event !== undefined || filters.length > 0) {
+			return "Only a watch that starts on an event has an event and filters."
+		}
+		if ((kind === "page") !== (input.page !== undefined)) {
+			return "A watch on a page needs its address, and no other watch has one."
+		}
+		if ((kind === "app") !== (input.app !== undefined)) {
+			return "A watch on an app needs what to ask it, and no other watch has that."
+		}
+		return input.page === undefined ? undefined : pageRefused(input.page)
+	}
+
 	return {
+		cannotWatch,
+
 		/** A bot's watches, as its person sees them: oldest first. */
 		of: (bot: string, person: string): ReadonlyArray<BotWatch> =>
 			rows(
@@ -601,57 +640,22 @@ export const makeBotWatches = (
 				if (!Schema.is(NewBotWatch)(input)) {
 					throw refusal("BadInput")
 				}
+				const wrong = cannotWatch(input)
+				if (wrong !== undefined) {
+					throw refusal("BadInput", wrong)
+				}
 				const kind = input.kind ?? "phrase"
-				const filters = (input.filters ?? [])
-					.map((line) => line.trim())
-					.filter((line) => line !== "")
-				if (kind === "phrase" && (input.phrase ?? "").trim().length < 2) {
-					throw refusal("BadInput", "A phrase watch needs the words a message must say.")
-				}
-				if (kind === "event") {
-					const trigger = input.event === undefined ? undefined : triggerOf(input.event, filters)
-					if (trigger === undefined) {
-						throw refusal("BadInput", "Pick one of the events kira knows.")
-					}
-					const bad = filters.find((line) => !FILTER_LINE.test(line))
-					if (bad !== undefined) {
-						throw refusal("BadInput", `"${bad}" isn't a filter: write it as field = value.`)
-					}
-					const never = events()?.typedTrigger(trigger).never
-					if (never !== undefined) {
-						throw refusal("BadInput", never)
-					}
-				} else if (input.event !== undefined || filters.length > 0) {
-					throw refusal(
-						"BadInput",
-						"Only a watch that starts on an event has an event and filters.",
-					)
-				}
-				if ((kind === "page") !== (input.page !== undefined)) {
-					throw refusal(
-						"BadInput",
-						"A watch on a page needs its address, and no other watch has one.",
-					)
-				}
-				if ((kind === "app") !== (input.app !== undefined)) {
-					throw refusal(
-						"BadInput",
-						"A watch on an app needs what to ask it, and no other watch has that.",
-					)
-				}
+				const filters = filterLines(input)
 				const person = own(input.bot, actor)
-				const unwatchable =
-					input.page === undefined
-						? input.app === undefined
-							? undefined
-							: callRefused(input.bot, input.app)
-						: pageRefused(input.page)
-				if (unwatchable !== undefined) {
-					throw refusal("BadInput", unwatchable)
-				}
-				// what is asked of an app over and over, with nobody looking, is a person's to choose
-				if (input.app !== undefined && actor.kind !== "person") {
-					throw refusal("PeopleOnly")
+				if (input.app !== undefined) {
+					const refused = callRefused(input.bot, input.app)
+					if (refused !== undefined) {
+						throw refusal("BadInput", refused)
+					}
+					// what is asked of an app over and over, with nobody looking, is a person's to choose
+					if (actor.kind !== "person") {
+						throw refusal("PeopleOnly")
+					}
 				}
 				const before = watch(input.id)
 				if (before !== undefined) {

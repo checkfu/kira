@@ -17,6 +17,8 @@ import { BotApi, HeldCalls } from "@kira/wire/BotApi"
 import { BotClient } from "../BotClient.ts"
 import { doingOf, readingOf } from "../CallReading.ts"
 import { answering, QuestionCard } from "../QuestionCard.ts"
+import { FormCard } from "../FormCard.ts"
+import type { FormShown } from "@kira/board/ServerForms"
 import { Approval } from "../ui/uicontext/components/Approval.ts"
 import { accepted, Outcome, pending, refused } from "../ui/uicontext/components/domain/Outcome.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -127,9 +129,19 @@ interface AskWords {
  * what the call carries, which is the bot's.
  */
 export const askWords = (
-	ask: { readonly tool: string; readonly server?: string | undefined },
+	ask: {
+		readonly tool: string
+		readonly server?: string | undefined
+		readonly form?: Pick<FormShown, "from" | "goesTo"> | undefined
+	},
 	connections: ReadonlyArray<Pick<Connection, "id" | "server" | "label">>,
 ): AskWords => {
+	if (ask.form !== undefined) {
+		return {
+			title: `It has a form for you from ${ask.form.from === "" ? "a connected server" : ask.form.from}`,
+			goesTo: ask.form.goesTo,
+		}
+	}
 	const connection =
 		ask.server === undefined
 			? undefined
@@ -170,6 +182,8 @@ const BotAsksMessage = UiSchema.TaggedEnum({
 	/** the answer to the bot's question is sent */
 	Submitted: { ask: Schema.String, answer: Schema.String },
 	Answered: { ask: Schema.String, failed: Schema.Boolean, text: Schema.String },
+	/** a server's form was answered on its own card */
+	FormAnswered: { ask: Schema.String },
 	ClickedRetry: {},
 	Retried: {},
 	ClickedDrop: { run: Schema.optional(Schema.String) },
@@ -270,6 +284,8 @@ export const BotAsks = Html.component({
 					outcome: failed ? refused(ask, text) : accepted(ask),
 					answered: failed ? $.model.answered : [...$.model.answered, ask],
 				}),
+			FormAnswered: ({ ask }) =>
+				$.evolve({ outcome: accepted(ask), answered: [...$.model.answered, ask] }),
 			ClickedRetry: () =>
 				$.set($.model).run(
 					RetryAsks.make({ id: $.props.id }).pipe(Command.as(BotAsksMessage.Retried())),
@@ -345,7 +361,7 @@ export const BotAsks = Html.component({
 		}
 		return h.section
 			.attrs({
-				"aria-label": asks.every((ask) => ask.tool === ASK_TOOL)
+				"aria-label": asks.every((ask) => ask.tool === ASK_TOOL || ask.form !== undefined)
 					? "Waiting for your answer"
 					: "Waiting for your approval",
 				...sx(styles.list),
@@ -353,6 +369,13 @@ export const BotAsks = Html.component({
 			.children(
 				late !== null && h.p.attrs({ role: "status", ...sx(styles.late) }).children(late),
 				...asks.map((ask) => {
+					if (ask.form !== undefined) {
+						return FormCard(h, {
+							key: `form:${ask.id}`,
+							props: { of: "chat", id: h.props.id, ask: ask.id, form: ask.form },
+							onEmit: only({ Answered: () => BotAsksMessage.FormAnswered({ ask: ask.id }) }),
+						})
+					}
 					const question = ask.tool === ASK_TOOL ? questionOf(ask.input) : undefined
 					if (question !== undefined) {
 						return QuestionCard(h, {

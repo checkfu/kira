@@ -6,19 +6,20 @@ import { assert, describe, it } from "vitest"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
 import {
-	CLIENTS,
+	clientsOf,
 	COMMON_CLIENTS,
 	ConnectClients,
 	DOOR_LOCAL_COMMAND,
-	DOOR_LOCAL_PRINTED,
-	DOOR_LOCAL_SETS,
-	DOOR_UNKNOWN,
 	MCP_GAP,
-	SIGN_IN_ONCE,
 } from "../src/settings/McpClients.ts"
+import { doorLabels } from "../src/settings/locale/en/door.ts"
+import { mcpClientsLabels } from "../src/settings/locale/en/mcpClients.ts"
 
 // Every app Settings offers is one entry of data: its text for an address holds the address, and
 // the entries that are a settings file read back as what they say they are.
+
+/** Each app, in English: read with no words of another language above it. */
+const CLIENTS = clientsOf({})
 
 const SAMPLE = "https://door.example.com/mcp"
 
@@ -73,10 +74,10 @@ describe("the address and the blocks of the apps", () => {
 				.toHaveCount(1)
 				.expect(Locator.text("bun", { exact: false }))
 				.toBeAbsent()
-				.expect(Locator.text(DOOR_UNKNOWN))
+				.expect(Locator.text(doorLabels["settings.door.unknown"]))
 				.toBeAbsent()
 				// the sign-in is the same for every app, and said once
-				.expect(Locator.text(SIGN_IN_ONCE))
+				.expect(Locator.text(mcpClientsLabels["settings.mcpClients.once"]))
 				.toHaveCount(1)
 		})
 	})
@@ -120,13 +121,13 @@ describe("the address and the blocks of the apps", () => {
 	it("tells a run on this machine where the address is, with the blocks' gap and the setting", () => {
 		scene((s) => {
 			s.loaded("door", { url: null, local: true })
-				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.expect(Locator.text(doorLabels["settings.door.localPrinted"]))
 				.toExist()
 				.expect(Locator.text(DOOR_LOCAL_COMMAND))
 				.toExist()
-				.expect(Locator.text(DOOR_LOCAL_SETS))
+				.expect(Locator.text(doorLabels["settings.door.localSets"]))
 				.toExist()
-				.expect(Locator.text(DOOR_UNKNOWN))
+				.expect(Locator.text(doorLabels["settings.door.unknown"]))
 				.toBeAbsent()
 				// a text with a gap in it is not one to copy
 				.expect(HtmlLocator.role("button", { name: /^Copy/ }))
@@ -137,7 +138,7 @@ describe("the address and the blocks of the apps", () => {
 			s.loaded("door", { url: "http://localhost:1337", local: true })
 				.expect(Locator.text("http://localhost:1337/mcp"))
 				.toExist()
-				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.expect(Locator.text(doorLabels["settings.door.localPrinted"]))
 				.toBeAbsent()
 		})
 	})
@@ -146,7 +147,7 @@ describe("the address and the blocks of the apps", () => {
 		scene((s) => {
 			s.loaded("door", { url: null, local: false })
 				.expect(HtmlLocator.role("status"))
-				.toHaveText(DOOR_UNKNOWN)
+				.toHaveText(doorLabels["settings.door.unknown"])
 				.expect(HtmlLocator.role("button", { name: /^Copy/ }))
 				.toBeAbsent()
 				.expect(HtmlLocator.role("region", { name: "Claude Code" }))
@@ -154,7 +155,7 @@ describe("the address and the blocks of the apps", () => {
 				// nothing a person on a deployed workspace cannot act on: no README, no commands
 				.expect(Locator.text("README", { exact: false }))
 				.toBeAbsent()
-				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.expect(Locator.text(doorLabels["settings.door.localPrinted"]))
 				.toBeAbsent()
 		})
 	})

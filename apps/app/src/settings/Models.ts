@@ -19,23 +19,21 @@ import { Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Sheet } from "../ui/uicontext/components/Sheet.ts"
 import { cleared, failed, IDLE, isSaving, SAVING, SaveField, whyOf } from "../Save.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { countLabel, labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
+import type { LabelSource } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { modelsLabels } from "./locale/en/models.ts"
 import { header, part } from "./parts.ts"
+
+const { t: say } = wordsOf(modelsLabels)
 
 // The workspace's model keys, kept by the agent service (Checkfu) and never by kira. A key is
 // typed here once, sent to kira's server, which sends it to the service under the member's name,
 // and is let go of: what the page shows afterwards is what the service keeps of it — a provider,
 // how many models run on it, who set it and when. Each provider's row says how it stands, and a
 // sheet saves a key, replaces one, or describes a provider of the workspace's own.
-
-/** By the Z.ai row: what its keys can't do there yet, so a choice of it is made knowing. */
-const ZAI_LIMITS =
-	"Z.ai's keys are taken as they come: their turns count as unpriced under a spend limit, and they take text only, without reasoning levels, for now."
-
-/** Under a provider of the workspace's own: what it can't do there yet, and what is fixed. */
-const CUSTOM_LIMITS =
-	"A provider described here has the same limits as Z.ai's: its turns count as unpriced under a spend limit, and it takes text only. Its address is fixed once saved: to change it, take the key away and save it again."
 
 /** What a key is typed into: nothing, until the sheet is open. */
 const NOTHING = Redacted.make("")
@@ -52,18 +50,28 @@ const NOTHING_DRAFT: Draft = {
 	header: "x-api-key",
 }
 
+/** Who set a key, and when. */
+const setWords = (from: LabelSource, by: string | null, at: string | null): string =>
+	say(from, "settings.models.set", { by: setBy(by, at) })
+
 /** How a provider's row stands, as the row words it. */
-const statusOf = (row: ModelProviderShown): string => {
+const statusOf = (from: LabelSource, row: ModelProviderShown): string => {
 	if (row.state === "key") {
-		const who = row.key === undefined ? "" : ` · set ${setBy(row.key.by, row.key.at)}`
-		return `Connected · ${row.models} ${row.models === 1 ? "model" : "models"}${who}`
+		return [
+			say(from, "settings.models.connected"),
+			countLabel(from, row.models, "model"),
+			...(row.key === undefined ? [] : [setWords(from, row.key.by, row.key.at)]),
+		].join(" · ")
 	}
-	return row.state === "service_key" ? "Using the agent service's own key" : "No key"
+	return say(
+		from,
+		row.state === "service_key" ? "settings.models.serviceKey" : "settings.models.noKey",
+	)
 }
 
 /** What taking a key away would stop, said before it is done. */
-const removalWords = (row: ModelProviderShown): string =>
-	`Sessions, bots and automations using ${row.label} models will stop working unless the agent service has its own ${row.label} key.`
+const removalWords = (from: LabelSource, row: ModelProviderShown): string =>
+	say(from, "settings.models.removeHint", { name: row.label })
 
 /** Whether an id may be a provider of the workspace's own: the service's own rule for one. */
 const isOwnId = (id: string): boolean => /^[a-z][a-z0-9-]{0,63}$/u.test(id)
@@ -104,6 +112,7 @@ interface Draft {
 
 /** The first thing wrong with a provider of the workspace's own and its key, or what to send. */
 const draftFrom = (
+	from: LabelSource,
 	draft: Draft,
 	typed: string,
 ):
@@ -112,27 +121,27 @@ const draftFrom = (
 	if (!isOwnId(draft.id)) {
 		return {
 			_tag: "Invalid",
-			why: "The id is lowercase letters, digits and dashes, beginning with a letter.",
+			why: say(from, "settings.models.badId"),
 		}
 	}
 	if (MODEL_PROVIDERS.some((each) => each.id === draft.id || each.variants.includes(draft.id))) {
 		return {
 			_tag: "Invalid",
-			why: `${labelOf(draft.id)} is one the agent service knows: choose an id of your own.`,
+			why: say(from, "settings.models.knownId", { name: labelOf(draft.id) }),
 		}
 	}
 	if (draft.name.trim() === "") {
-		return { _tag: "Invalid", why: "Give it a name." }
+		return { _tag: "Invalid", why: say(from, "settings.models.noName") }
 	}
 	if (draft.url.trim().startsWith("https://") === false) {
-		return { _tag: "Invalid", why: "The address is public and https." }
+		return { _tag: "Invalid", why: say(from, "settings.models.badUrl") }
 	}
 	if (draft.auth === "header" && draft.header.trim() === "") {
-		return { _tag: "Invalid", why: "Name the header the key is sent in." }
+		return { _tag: "Invalid", why: say(from, "settings.models.noHeader") }
 	}
 	const isFormat = Schema.is(ModelProviderDefinition.fields.format)
 	if (isFormat(draft.format) === false) {
-		return { _tag: "Invalid", why: "Choose the format the endpoint speaks." }
+		return { _tag: "Invalid", why: say(from, "settings.models.noFormat") }
 	}
 	const checked = valueFrom(typed)
 	if (checked._tag === "Invalid") {
@@ -168,6 +177,7 @@ const styles = stylex.create({
 
 export const Models = Html.component({
 	name: "SettingsModels",
+	reads: { locale: localeSource },
 	model: Schema.Struct({
 		/** the provider whose sheet is open; "custom" for a provider of the workspace's own */
 		open: Schema.NullOr(Schema.String),
@@ -235,7 +245,7 @@ export const Models = Html.component({
 					return $.model
 				}
 				if ($.model.open === "custom") {
-					const described = draftFrom($.model.draft, Redacted.value($.model.typed))
+					const described = draftFrom($, $.model.draft, Redacted.value($.model.typed))
 					if (described._tag === "Invalid") {
 						return $.evolve({ save: failed(described.why) })
 					}
@@ -295,11 +305,7 @@ export const Models = Html.component({
 			},
 		}),
 	view: (h, model) => {
-		const heading = header(
-			h,
-			"AI models",
-			"Keys are kept by the agent service, never by kira. kira only sees a key while it is saving it.",
-		)
+		const heading = header(h, say(h, "settings.models.title"), say(h, "settings.models.lede"))
 		const listed = AsyncResult.getOrElse(h.queries.keys, () => undefined)
 		if (listed === undefined) {
 			return h.div
@@ -312,12 +318,14 @@ export const Models = Html.component({
 								.children(
 									h.p
 										.attrs({ role: "alert", ...sx(part.empty) })
-										.children("Couldn't load AI models."),
+										.children(say(h, "settings.models.unread")),
 									Button(h, { size: "sm" })
 										.on("click", ModelsMessage.ClickedRetry())
-										.children("Try again"),
+										.children(say(h, "settings.models.retry")),
 								)
-						: h.p.attrs({ role: "status", ...sx(part.empty) }).children("Loading AI models…"),
+						: h.p
+								.attrs({ role: "status", ...sx(part.empty) })
+								.children(say(h, "settings.models.reading")),
 				)
 		}
 		const { service } = listed
@@ -345,9 +353,8 @@ export const Models = Html.component({
 				open: model.open === id,
 				side: "end",
 				size: "sm",
-				title: `${row.label} key`,
-				description:
-					"kira keeps none of it: the key goes to the agent service, which checks it as it is saved.",
+				title: say(h, "settings.models.keyOf", { name: row.label }),
+				description: say(h, "settings.models.keptWhere"),
 				onOpenChange: (open) =>
 					ModelsMessage.ChangedOpen({ open: open ? id : null, variant: null }),
 				children: [
@@ -355,7 +362,7 @@ export const Models = Html.component({
 						provider === undefined
 							? null
 							: h.p.attrs(sx(styles.note)).children(
-									"Where do I get this? ",
+									`${say(h, "settings.models.whereFrom")} `,
 									h.a
 										.attrs({
 											href: provider.keyUrl,
@@ -367,35 +374,37 @@ export const Models = Html.component({
 								),
 						id === "zai"
 							? field(
-									"Which Z.ai",
+									say(h, "settings.models.whichZai"),
 									Select(h, { size: "sm" })
-										.attrs({ "aria-label": "Which Z.ai" })
+										.attrs({ "aria-label": say(h, "settings.models.whichZai") })
 										.on("change", ({ value }) => ModelsMessage.PickedVariant({ variant: value }))
 										.children(
 											h.option
 												.key("zai")
 												.attrs({ value: "zai", selected: model.variant === "zai" ? "" : undefined })
-												.children("General"),
+												.children(say(h, "settings.models.zaiGeneral")),
 											h.option
 												.key("zai-coding-plan")
 												.attrs({
 													value: "zai-coding-plan",
 													selected: model.variant === "zai-coding-plan" ? "" : undefined,
 												})
-												.children("Coding plan"),
+												.children(say(h, "settings.models.zaiCoding")),
 										),
 								)
 							: null,
-						id === "zai" ? h.p.attrs(sx(styles.note)).children(ZAI_LIMITS) : null,
+						id === "zai"
+							? h.p.attrs(sx(styles.note)).children(say(h, "settings.models.zaiLimits"))
+							: null,
 						field(
-							"Key",
+							say(h, "settings.models.key"),
 							Input(h, { size: "sm" })
 								.attrs({
 									type: "password",
 									autofocus: "",
 									autocomplete: "off",
 									spellcheck: "false",
-									"aria-label": `${row.label} key`,
+									"aria-label": say(h, "settings.models.keyOf", { name: row.label }),
 									placeholder: "sk-…",
 									...(locked ? { disabled: "" } : {}),
 								})
@@ -410,7 +419,16 @@ export const Models = Html.component({
 				footer: [
 					Button(h, { size: "sm", type: "submit" })
 						.attrs({ form: formId, "aria-disabled": locked ? "true" : "false" })
-						.children(isSaving(model.save) ? "Saving…" : row.state === "key" ? "Replace" : "Save"),
+						.children(
+							say(
+								h,
+								isSaving(model.save)
+									? "settings.models.saving"
+									: row.state === "key"
+										? "settings.models.replace"
+										: "settings.models.save",
+							),
+						),
 				],
 			})
 		}
@@ -422,18 +440,17 @@ export const Models = Html.component({
 			open: model.open === "custom",
 			side: "end",
 			size: "sm",
-			title: "A provider of your own",
-			description:
-				"Any endpoint that speaks one of these formats. The agent service sends the key there and nowhere else.",
+			title: say(h, "settings.models.own"),
+			description: say(h, "settings.models.ownHint"),
 			onOpenChange: (open) =>
 				ModelsMessage.ChangedOpen({ open: open ? "custom" : null, variant: null }),
 			children: [
 				customForm.children(
 					field(
-						"Id",
+						say(h, "settings.models.id"),
 						Input(h, { size: "sm" })
 							.attrs({
-								"aria-label": "Provider id",
+								"aria-label": say(h, "settings.models.idLabel"),
 								autofocus: "",
 								placeholder: "my-provider",
 								autocomplete: "off",
@@ -443,17 +460,17 @@ export const Models = Html.component({
 							.on("input", ({ value }) => ModelsMessage.TypedDraft({ field: "id", value })),
 					),
 					field(
-						"Name",
+						say(h, "settings.models.name"),
 						Input(h, { size: "sm" })
-							.attrs({ "aria-label": "Provider name", autocomplete: "off" })
+							.attrs({ "aria-label": say(h, "settings.models.nameLabel"), autocomplete: "off" })
 							.value(model.draft.name)
 							.on("input", ({ value }) => ModelsMessage.TypedDraft({ field: "name", value })),
 					),
 					field(
-						"Base URL",
+						say(h, "settings.models.url"),
 						Input(h, { size: "sm" })
 							.attrs({
-								"aria-label": "Base URL",
+								"aria-label": say(h, "settings.models.url"),
 								placeholder: "https://",
 								autocomplete: "off",
 								spellcheck: "false",
@@ -462,9 +479,9 @@ export const Models = Html.component({
 							.on("input", ({ value }) => ModelsMessage.TypedDraft({ field: "url", value })),
 					),
 					field(
-						"Format",
+						say(h, "settings.models.format"),
 						Select(h, { size: "sm" })
-							.attrs({ "aria-label": "Format" })
+							.attrs({ "aria-label": say(h, "settings.models.format") })
 							.on("change", ({ value }) => ModelsMessage.PickedFormat({ format: value }))
 							.children(
 								FORMATS.map((format) =>
@@ -479,9 +496,9 @@ export const Models = Html.component({
 							),
 					),
 					field(
-						"The key is sent as",
+						say(h, "settings.models.sentAs"),
 						Select(h, { size: "sm" })
-							.attrs({ "aria-label": "How the key is sent" })
+							.attrs({ "aria-label": say(h, "settings.models.sentAsLabel") })
 							.on("change", ({ value }) =>
 								ModelsMessage.PickedAuth({ auth: value === "header" ? "header" : "bearer" }),
 							)
@@ -492,22 +509,22 @@ export const Models = Html.component({
 										value: "bearer",
 										selected: model.draft.auth === "bearer" ? "" : undefined,
 									})
-									.children("A bearer token"),
+									.children(say(h, "settings.models.bearer")),
 								h.option
 									.key("header")
 									.attrs({
 										value: "header",
 										selected: model.draft.auth === "header" ? "" : undefined,
 									})
-									.children("In a header, bare"),
+									.children(say(h, "settings.models.inHeader")),
 							),
 					),
 					model.draft.auth === "header"
 						? field(
-								"Header",
+								say(h, "settings.models.header"),
 								Input(h, { size: "sm" })
 									.attrs({
-										"aria-label": "Header name",
+										"aria-label": say(h, "settings.models.headerLabel"),
 										placeholder: "x-api-key",
 										autocomplete: "off",
 										spellcheck: "false",
@@ -517,19 +534,19 @@ export const Models = Html.component({
 							)
 						: null,
 					field(
-						"Key",
+						say(h, "settings.models.key"),
 						Input(h, { size: "sm" })
 							.attrs({
 								type: "password",
 								autocomplete: "off",
 								spellcheck: "false",
-								"aria-label": "Key",
+								"aria-label": say(h, "settings.models.key"),
 								...(isSaving(model.save) ? { disabled: "" } : {}),
 							})
 							.value(Redacted.value(model.typed))
 							.on("input", ({ value }) => ModelsMessage.TypedKey({ value: Redacted.make(value) })),
 					),
-					h.p.attrs(sx(styles.note)).children(CUSTOM_LIMITS),
+					h.p.attrs(sx(styles.note)).children(say(h, "settings.models.ownLimits")),
 					whyOf(model.save) !== null &&
 						InlineNotice(h, { tone: "danger", text: whyOf(model.save) ?? "" }),
 				),
@@ -540,7 +557,9 @@ export const Models = Html.component({
 						form: "key-custom-form",
 						"aria-disabled": isSaving(model.save) ? "true" : "false",
 					})
-					.children(isSaving(model.save) ? "Saving…" : "Save"),
+					.children(
+						say(h, isSaving(model.save) ? "settings.models.saving" : "settings.models.save"),
+					),
 			],
 		})
 		const removesOf = (row: ModelProviderShown): ReadonlyArray<string> =>
@@ -555,16 +574,22 @@ export const Models = Html.component({
 				.children(
 					h.div.attrs(sx(part.rowText)).children(
 						h.span.attrs(sx(part.label)).children(row.label),
-						h.span.attrs(sx(part.hint)).children(statusOf(row)),
+						h.span.attrs(sx(part.hint)).children(statusOf(h, row)),
 						h.div.attrs(sx(styles.others)).children(
 							row.others.map((other) =>
 								h.span
 									.key(other.id)
 									.attrs(sx(part.hint))
 									.children(
-										`${
-											other.ours === true ? "Saved from kira" : "Added in the agent service"
-										}${other.by === null ? "" : ` · set ${setBy(other.by, other.at)}`}`,
+										[
+											say(
+												h,
+												other.ours === true
+													? "settings.models.fromKira"
+													: "settings.models.fromService",
+											),
+											...(other.by === null ? [] : [setWords(h, other.by, other.at)]),
+										].join(" · "),
 									),
 							),
 						),
@@ -582,16 +607,22 @@ export const Models = Html.component({
 									)
 									.attrs({
 										"aria-label":
-											row.state === "key" ? `Replace ${row.label} key` : `Add key for ${row.label}`,
+											row.state === "key"
+												? say(h, "settings.models.replaceNamed", { name: row.label })
+												: say(h, "settings.models.addNamed", { name: row.label }),
 									})
-									.children(row.state === "key" ? "Replace" : "Add key")
+									.children(
+										say(h, row.state === "key" ? "settings.models.replace" : "settings.models.add"),
+									)
 							: null,
 						removesOf(row).map((id) =>
 							h.div.key(id).children(
 								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-label": `Remove ${row.label} key` })
+									.attrs({
+										"aria-label": say(h, "settings.models.removeNamed", { name: row.label }),
+									})
 									.on("click", ModelsMessage.ClickedRemove({ provider: row.id, id }))
-									.children("Remove"),
+									.children(say(h, "settings.models.remove")),
 							),
 						),
 					),
@@ -611,9 +642,9 @@ export const Models = Html.component({
 			service.connected && canChange
 				? h.div.attrs(sx(styles.adding)).children(
 						Button(h, { size: "sm", emphasis: "outline" })
-							.attrs({ "aria-label": "Describe a provider of your own" })
+							.attrs({ "aria-label": say(h, "settings.models.describe") })
 							.on("click", ModelsMessage.ChangedOpen({ open: "custom", variant: null }))
-							.children(FrameIcon(h, "plus", 14), "A provider of your own…"),
+							.children(FrameIcon(h, "plus", 14), say(h, "settings.models.ownMore")),
 					)
 				: null,
 			model.open === "custom" ? customSheet : null,
@@ -621,9 +652,9 @@ export const Models = Html.component({
 			ConfirmDialog(h, {
 				key: "remove-model-key",
 				open: removalRow !== undefined,
-				title: `Remove the ${removalRow?.label ?? ""} key?`,
-				description: removalRow === undefined ? "" : removalWords(removalRow),
-				confirmLabel: "Remove",
+				title: say(h, "settings.models.removeAsk", { name: removalRow?.label ?? "" }),
+				description: removalRow === undefined ? "" : removalWords(h, removalRow),
+				confirmLabel: say(h, "settings.models.remove"),
 				onCancel: ModelsMessage.CanceledRemove(),
 				onConfirm: ModelsMessage.ConfirmedRemove(),
 			}),
