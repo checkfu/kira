@@ -4,9 +4,8 @@ import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AppCommand } from "./AppCommand.ts"
 import { Kept } from "./Kept.ts"
-import type { KeptValue } from "./Kept.ts"
+import { KeepPreview, keptFor, Looked, Width } from "./PreviewKept.ts"
 import { PickHeard, pickedName, pickedWords, Picking } from "./SessionPick.ts"
 import { CodeRunOf, previewHref, RunLogOf, runLogWanted, ShareRun } from "./SessionRun.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
@@ -28,32 +27,11 @@ const WIDTHS = {
 	tablet: "Tablet",
 	desktop: "Desktop",
 } as const
-const Width = Schema.Literals(["fit", "phone", "tablet", "desktop"])
-type Width = typeof Width.Type
 const isWidth = Schema.is(Width)
 
-/** What a session's panel shows, kept while its tab is open. */
-const Looked = Schema.Struct({
-	/** the port picked; null for the first the app answers on */
-	port: Schema.NullOr(Schema.Int),
-	/** the paths opened from the bar, oldest first, and which of them is shown */
-	trail: Schema.NonEmptyArray(Schema.String),
-	at: Schema.Int,
-	width: Width,
-	/** from localhost, though kira could show it from anywhere */
-	here: Schema.Boolean,
-})
-type Looked = typeof Looked.Type
 const START: Looked = { port: null, trail: ["/"], at: 0, width: "fit", here: false }
 /** The most paths Back goes through. */
 const TRAIL_MOST = 50
-
-const keptFor = (id: string): KeptValue<Looked, null> => ({
-	key: `session-preview:${id}`,
-	where: "tab",
-	as: Schema.fromJsonString(Looked),
-	otherwise: null,
-})
 
 /** The path an address in the bar means on this port; undefined for one that is somewhere else. */
 export const previewPath = (typed: string, port: number): string | undefined => {
@@ -98,13 +76,6 @@ export const PreviewEvents = UiSchema.TaggedEnum({
 	/** an element was picked, in words: for the message box, where its person reads and sends it */
 	Picked: { tag: Schema.String, text: Schema.String },
 })
-
-const KeepLooked = AppCommand.make(
-	"kira/KeepPreview",
-	{ args: { id: Schema.String, looked: Looked } },
-	({ id, looked }) =>
-		Effect.flatMap(Effect.service(Kept), (store) => store.keep(keptFor(id), looked)),
-)
 
 const styles = stylex.create({
 	panel: {
@@ -248,7 +219,7 @@ export const PreviewPanel = Html.component({
 		const { looked } = $.model
 		const show = (next: Looked) =>
 			$.evolve({ looked: next, typed: null, elsewhere: false }).run(
-				KeepLooked.make({ id: $.props.id, looked: next }).pipe(Command.asNoop),
+				KeepPreview.make({ id: $.props.id, looked: next }).pipe(Command.asNoop),
 			)
 		/** Another port's app, from its first page. */
 		const onPort = (port: number): Looked => ({ ...looked, trail: ["/"], at: 0, port })
@@ -271,7 +242,7 @@ export const PreviewPanel = Html.component({
 			Reloaded: () => $.evolve({ loads: (loads) => loads + 1 }),
 			PickedPort: ({ port }) =>
 				$.evolve({ typed: null, elsewhere: false, picking: null, looked: onPort(port) }).run(
-					KeepLooked.make({ id: $.props.id, looked: onPort(port) }).pipe(Command.asNoop),
+					KeepPreview.make({ id: $.props.id, looked: onPort(port) }).pipe(Command.asNoop),
 				),
 			PickedWidth: ({ width }) => show({ ...looked, width }),
 			PressedPick: ({ run, port }) =>
@@ -300,7 +271,7 @@ export const PreviewPanel = Html.component({
 					elsewhere: false,
 					picking: null,
 				}).run(
-					KeepLooked.make({ id: $.props.id, looked: { ...looked, here } }).pipe(Command.asNoop),
+					KeepPreview.make({ id: $.props.id, looked: { ...looked, here } }).pipe(Command.asNoop),
 				),
 			Allowed: ({ port }) => $.evolve({ allowed: port }),
 			Shared: ({ run, shared }) =>
@@ -323,7 +294,7 @@ export const PreviewPanel = Html.component({
 		const run = shown?.run ?? null
 		const yours = shown?.yours === true
 		// whether a machine is connected is its owner's to see
-		const up = h.props.up || !yours
+		const up = h.props.up || shown?.yours === false
 		const ports = yours
 			? (Option.getOrUndefined(AsyncResult.value(h.queries.log))?.ports ?? [])
 			: run?.state._tag === "Going"
@@ -333,7 +304,13 @@ export const PreviewPanel = Html.component({
 		const shownPort =
 			ports.find((each) => each.port === looked.port) ?? ports.find((each) => each.kept) ?? ports[0]
 		const port = shownPort?.port
-		if (!yours && run?.shared !== true) {
+		const read = h.queries.run
+		if (up && shown === undefined && AsyncResult.isFailure(read)) {
+			return h.p
+				.attrs({ role: "status", ...sx(styles.words) })
+				.children(Option.getOrElse(AsyncResult.error(read), () => "Its run couldn't be read."))
+		}
+		if (shown !== undefined && !yours && run?.shared !== true) {
 			return EmptyState(h, {
 				title: "This isn't shared with you",
 				hint: "Whoever runs it can share it with members from their preview.",
@@ -351,9 +328,9 @@ export const PreviewPanel = Html.component({
 					? "What runs there can be seen when it is back."
 					: appRuns(shown)
 						? "It is shown here as soon as it does. Run log has what it wrote."
-						: yours
-							? "Run starts it, and it is shown here once it answers."
-							: "It is shown here once whoever runs it starts it again.",
+						: shown?.yours === false
+							? "It is shown here once whoever runs it starts it again."
+							: "Run starts it, and it is shown here once it answers.",
 				density: "compact",
 			})
 		}

@@ -96,8 +96,10 @@ describe("a running app shown on another device", () => {
 					assert.strictEqual((yield* come(yield* enter(LOOKS, to))).to, `${at}/`, to)
 				}
 				// a path that reads as another address by itself stays at this one
-				const slashes = (yield* come(yield* enter(LOOKS, "/.//evil.example/"))).to ?? ""
-				assert.strictEqual(new URL(slashes, at).origin, at)
+				for (const to of ["/.//evil.example", ".//evil.example", "//evil.example"]) {
+					const sent = (yield* come(yield* enter(LOOKS, to))).to ?? ""
+					assert.strictEqual(new URL(sent, at).origin, at, to)
+				}
 			}),
 	)
 

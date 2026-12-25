@@ -161,6 +161,21 @@ describe("the app a session runs, beside its conversation", () => {
 			Effect.runPromise,
 		)
 	})
+
+	it("doesn't say the app isn't running where that couldn't be read", async () => {
+		const unread = CodeRunOf.toLayer(
+			Effect.succeed(() => Effect.fail("Its machine did not answer in time.")),
+		)
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.expect(Locator.text("Its machine did not answer in time.")).toExist()
+			yield* play.expect(Locator.text("The app isn't running")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.mergeAll(layerOf([39_400]), unread)),
+			Effect.runPromise,
+		)
+	})
 })
 
 const SAVE = {
