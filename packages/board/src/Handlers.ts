@@ -542,6 +542,7 @@ export const handlers = (
 					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
 				)
 			}),
+		BotFileGet: ({ of }) => acting((actor) => board.botFiles.of(of, actor)),
 		HostedBotEdit: ({ id, edit }) => acting((actor) => board.hosted.edit(id, edit, actor)),
 		HostedBotRemove: ({ id }) =>
 			acting((actor) => {

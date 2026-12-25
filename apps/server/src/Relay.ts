@@ -9,6 +9,7 @@ import {
 	TAKES_FILES,
 	KEEPS_TURNS,
 	READS_FILES,
+	WRITES_FILES,
 	LISTS_BRANCHES,
 	LANDS,
 	LANDS_PULL,
@@ -92,6 +93,7 @@ const lands = ({ can }: MachineLine) => can.includes(LANDS)
 const arranges = ({ can }: MachineLine) => can.includes(ARRANGES)
 const listsBranches = ({ can }: MachineLine) => can.includes(LISTS_BRANCHES)
 const readsFiles = ({ can }: MachineLine) => can.includes(READS_FILES)
+const writesFiles = ({ can }: MachineLine) => can.includes(WRITES_FILES)
 const keepsTurns = ({ can }: MachineLine) => can.includes(KEEPS_TURNS)
 const landsPull = ({ can }: MachineLine) => can.includes(LANDS_PULL)
 
@@ -666,13 +668,13 @@ export const makeRelay = (lines: Lines, first: number) => {
 				},
 			)
 		},
-		/** Asks the machine for the files in a session's worktree (see `put`). */
+		/** Asks the machine for the files in a session's worktree, or to write one (see `put`). */
 		askFiles: (
 			session: string,
 			want: FilesWant,
 			answer: (answer: LandAnswer<FilesTold>) => void,
 		) => {
-			const not = cannot(readsFiles)
+			const not = cannot(want._tag === "Write" ? writesFiles : readsFiles)
 			if (not !== undefined) {
 				answer(not)
 				return () => {}

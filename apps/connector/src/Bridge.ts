@@ -21,6 +21,8 @@ import type {
 	StartFailed,
 	StandingDetail,
 	TurnTold,
+	FilesTold,
+	FilesWant,
 	TurnWant,
 } from "@kira/wire/MachineApi"
 import { isSamePlan, NAMED_MOST, oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
@@ -42,6 +44,7 @@ import {
 	PULL_WORDS,
 	KEEPS_TURNS,
 	READS_FILES,
+	WRITES_FILES,
 	SETS_MODE,
 	SETS_OPTIONS,
 	TAKES_FILES,
@@ -87,6 +90,7 @@ import { worktreesPath } from "./Places.ts"
 import { forkedNote } from "./TurnNotes.ts"
 import type { Stays } from "./Archiving.ts"
 
+const noFiles = (why: string): FilesTold => ({ _tag: "Not", why })
 const noTurn = (why: NoTurn): TurnTold => ({ _tag: "Not", why })
 
 /**
@@ -298,6 +302,8 @@ export const makeBridge = (
 		const files = yield* FileSystem.FileSystem
 		const one = yield* Semaphore.make(1)
 		const publishing = yield* Semaphore.make(1)
+		/** Two saves of a file never both find what they began from. */
+		const saving = yield* Semaphore.make(1)
 		const publish = <A, E, R>(work: Effect.Effect<A, E, R>) =>
 			Effect.forkScoped(publishing.withPermits(1)(work))
 
@@ -675,6 +681,20 @@ export const makeBridge = (
 						noTurn("working"),
 					)
 				}).pipe(Effect.orElseSucceed(() => noTurn("failed"))),
+			/** Reads its files at any time, and writes one only between two turns of its agent. */
+			files: (session: string, want: FilesWant): Effect.Effect<FilesTold> =>
+				Effect.gen(function* () {
+					if (places === undefined) {
+						return noFiles("This machine keeps no worktrees.")
+					}
+					const asked = places.files(session, want)
+					if (want._tag !== "Write") {
+						return yield* asked
+					}
+					return Option.getOrElse(yield* betweenTurns(session, saving.withPermits(1)(asked)), () =>
+						noFiles("Its agent is at work. Wait for it to finish, or stop it, then save."),
+					)
+				}).pipe(Effect.orElseSucceed(() => noFiles("Its machine could not do that."))),
 			/** Has its agent changed while it goes; one that is not running here is said to be so. */
 			setting: (
 				session: string,
@@ -1195,7 +1215,7 @@ export const makeBridge = (
 						SETS_MODE,
 						SETS_OPTIONS,
 						GOES_ON,
-						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES]),
+						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined
 							? []
@@ -1460,13 +1480,8 @@ export const makeBridge = (
 						}
 						case "files": {
 							return Effect.forkScoped(
-								Effect.flatMap(
-									places?.files(words.session, words.want) ??
-										Effect.succeed({
-											_tag: "Not",
-											why: "This machine keeps no worktrees.",
-										} as const),
-									(told) => say({ _tag: "filed", ask: words.ask, told }),
+								Effect.flatMap(acpSessions.files(words.session, words.want), (told) =>
+									say({ _tag: "filed", ask: words.ask, told }),
 								),
 							)
 						}

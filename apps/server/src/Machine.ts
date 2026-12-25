@@ -422,7 +422,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.timeoutOption(want._tag === "PutBack" ? TURN_BACK_WAIT : ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<TurnTold> => ({ _tag: "Unanswered" }))),
 					),
-				/** Reads the files in a session's worktree. Nothing of it is kept here. */
+				/** Reads the files in a session's worktree, or writes one. Nothing of it is kept here. */
 				files: (session: string, want: FilesWant): Effect.Effect<LandAnswer<FilesTold>> =>
 					asking<LandAnswer<FilesTold>>((resume) => {
 						const giveUp = relay.askFiles(session, want, (answer) => resume(Effect.succeed(answer)))

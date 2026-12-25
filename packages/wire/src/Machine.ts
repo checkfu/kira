@@ -378,8 +378,8 @@ export const ToMachine = Schema.Union([
 		want: TurnWant,
 	}),
 	/**
-	 * A session's owner reads the files in its worktree. Sent only to a machine that has said it
-	 * `reads_files`.
+	 * A session's owner reads the files in its worktree, or writes one. Sent only to a machine that
+	 * has said it `reads_files`, and to write, `writes_files`.
 	 */
 	Schema.TaggedStruct("files", {
 		ask: Ask,
@@ -484,6 +484,9 @@ export const READS_FILES = "reads_files"
 
 /** What a connector says it can do: start a session that goes on from another, in its folder where that is there. */
 export const GOES_ON = "goes_on"
+
+/** What a connector says it can do: write a file its owner changed in kira, between two turns. */
+export const WRITES_FILES = "writes_files"
 
 /** What a connector says it can do: run a project's run script in a session, and stop it. */
 export const RUNS = "runs"
