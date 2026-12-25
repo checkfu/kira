@@ -32,6 +32,7 @@ import type {
 	StartBranches,
 	TurnTold,
 } from "@kira/wire/MachineApi"
+import { DATA_LINE } from "@kira/wire/DataLine"
 import { assert, describe, it } from "@effect/vitest"
 import { SILENT_AFTER } from "../src/MachinePing.ts"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
@@ -268,6 +269,18 @@ describe("the relay between a machine and its pages", () => {
 		setOnline(true)
 		relay.machineSaid(JSON.stringify({ _tag: "hello", can: [SHELLS] }))
 		assert.deepStrictEqual(said(owner).at(-1), { _tag: "state", online: true })
+	})
+
+	it("asks for a data line only of a connector that knows of one, and says which it was", () => {
+		const knows = setUp({ online: true, can: [ACP_SESSIONS, DATA_LINE] })
+		assert.strictEqual(knows.relay.dial(), "asked")
+		assert.deepStrictEqual(knows.sent, [JSON.stringify({ _tag: "dial" })])
+		const old = setUp({ online: true, can: [ACP_SESSIONS] })
+		assert.strictEqual(old.relay.dial(), "old")
+		assert.deepStrictEqual(old.sent, [])
+		assert.strictEqual(setUp({ online: false }).relay.dial(), "away")
+		// one that has not said yet what it can do is not called old
+		assert.strictEqual(setUp({ online: true, can: [] }).relay.dial(), "away")
 	})
 
 	it("never takes a connector from before pings for a silent one", () => {

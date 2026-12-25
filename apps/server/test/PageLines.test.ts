@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { LINE_HEADER, openHeaders, SESSION_HEADER, SHELL_HEADER } from "../src/Machine.ts"
-import type { Leave } from "../src/OnItsLine.ts"
+import type { Leave, LineReached } from "../src/OnItsLine.ts"
 import { makePageLines, pageLineOf } from "../src/PageLines.ts"
 
 // The lines a page may have to a session's machine, by their paths. Who may have one is the board's to
@@ -40,7 +40,7 @@ const BROWSER = "/api/code/sessions/code_one/browser/line"
 const TERMINAL = `/api/code/sessions/code_one/shells/${SHELL}/line`
 
 /** The gate before a machine, whose data line stands as `line` says once it was asked for. */
-const gate = (line: "up" | "came" | "away", ...leaves: ReadonlyArray<Leave>) => {
+const gate = (line: LineReached, ...leaves: ReadonlyArray<Leave>) => {
 	const did: Array<string> = []
 	let asks = 0
 	const lines = makePageLines(
@@ -89,6 +89,10 @@ describe("who has a page's line opened", () => {
 			const away = gate("away")
 			assert.strictEqual(yield* away.ask(BROWSER), 503)
 			assert.deepStrictEqual(away.did, [MAY, "reach m1"])
+			// connected, and from before data lines: another try does nothing, and updating it does
+			const old = gate("old")
+			assert.strictEqual(yield* old.ask(BROWSER), 409)
+			assert.deepStrictEqual(old.did, [MAY, "reach m1"])
 			// a terminal's goes over the machine's first line
 			const terminal = gate("away")
 			assert.strictEqual(yield* terminal.ask(TERMINAL), 200)
