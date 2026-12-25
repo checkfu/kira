@@ -895,6 +895,9 @@ export const BotChatPage = Html.component({
 						(each) => each.id === chat.bot,
 					)
 				: undefined
+		// on a machine its bot was moved from, or where its agent stopped: read, and gone on with elsewhere
+		const over = ended === undefined && chat.place?.over === true
+		const closed = ended !== undefined || over
 		const faced: Faced | undefined = bot ?? ended
 		const name = bot?.name ?? ended?.name ?? "Your bot"
 		const costs = Option.getOrElse(stillOpen(h.queries.costs), () => [])
@@ -946,7 +949,7 @@ export const BotChatPage = Html.component({
 				),
 		)
 		const turns = withAnswers(
-			turnsOf(events, preview, undefined, "a bot's chat"),
+			turnsOf(events, preview, undefined, "a bot's chat", closed),
 			events,
 			Option.getOrElse(stillOpen(h.queries.approvals), () => []),
 		)
@@ -1022,7 +1025,7 @@ export const BotChatPage = Html.component({
 		const exportable = turns.length > 0 && !lost
 		const callable =
 			canCall() &&
-			ended === undefined &&
+			!closed &&
 			chat.archived !== true &&
 			bot?.paused !== true &&
 			!starting &&
@@ -1110,14 +1113,16 @@ export const BotChatPage = Html.component({
 				h.span
 					.attrs(sx(...factLook()))
 					.children(
-						FrameIcon(h, chat.archived === true || ended !== undefined ? "archive" : "pulse", 12),
+						FrameIcon(h, chat.archived === true || closed ? "archive" : "pulse", 12),
 						ended !== undefined
 							? ended.stay === "retired"
 								? "Retired"
 								: "Deleted"
 							: chat.archived === true
 								? "Archived"
-								: state,
+								: over
+									? "Over"
+									: state,
 					),
 				h.div.attrs(sx(styles.tools)).children(
 					Button(h, { size: "sm", emphasis: "ghost" })
@@ -1368,7 +1373,7 @@ export const BotChatPage = Html.component({
 									chat.id,
 									index === turns.length - 1,
 									keyPrefixes(h.queries.me),
-									ended === undefined,
+									!closed,
 									TURN_MOVES,
 									sending,
 									limitSays,
@@ -1383,7 +1388,7 @@ export const BotChatPage = Html.component({
 						),
 					},
 				}),
-				ended === undefined &&
+				!closed &&
 					QuoteSelection(h, {
 						key: `quote:${h.props.id}`,
 						onEmit: ({ text }) => ChatMessage.Quoted({ text }),
@@ -1396,7 +1401,7 @@ export const BotChatPage = Html.component({
 					bot: chat.bot,
 					name,
 					files: h.queries.files,
-					over: ended !== undefined,
+					over: closed,
 					asked: turns.at(-1)?.state === "asked",
 					waiting: chat.standing === "waiting",
 					onTold: (text) => ChatMessage.ToldAnswer({ text }),
@@ -1407,7 +1412,7 @@ export const BotChatPage = Html.component({
 				ended === undefined &&
 					WaitingMessages(h, {
 						key: `waiting:${chat.id}`,
-						props: { id: chat.id, tick: model.latest, ended: false, kind: "bot" },
+						props: { id: chat.id, tick: model.latest, ended: over, kind: "bot" },
 						onEmit: ({ given }) => ChatMessage.TookBack({ given }),
 					}),
 				ended !== undefined &&
@@ -1418,6 +1423,20 @@ export const BotChatPage = Html.component({
 							size: "sm",
 							emphasis: "ghost",
 						}).children(`About ${name}`),
+					}),
+				over &&
+					InlineNotice(h, {
+						tone: "info",
+						text: `This conversation on ${chat.place?.machine ?? "your machine"} is over. You can still read it and export it.`,
+						action:
+							chat.main === true
+								? Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", ChatMessage.ClickedArchive())
+										.children("Start afresh")
+								: ButtonLink(h, hostedBotHref(chat.bot), {
+										size: "sm",
+										emphasis: "ghost",
+									}).children(`Write to ${name}`),
 					}),
 				calling &&
 					Call(h, {
@@ -1440,7 +1459,7 @@ export const BotChatPage = Html.component({
 							}
 						},
 					}),
-				ended === undefined &&
+				!closed &&
 					Composer(h, {
 						key: h.props.id,
 						props: {
