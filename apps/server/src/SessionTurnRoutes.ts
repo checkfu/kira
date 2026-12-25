@@ -56,6 +56,10 @@ const WHY: Readonly<Record<NoTurn, string>> = {
 	failed: "git couldn't do that on its machine, so look at the files there.",
 }
 
+/** Said where a session with several repositories was left with some of them changed. */
+const leftWords = (left: ReadonlyArray<string>) =>
+	`git stopped on the way, and couldn't bring back every repository. These have files that changed all the same: ${left.join(", ")}. Look at what would change again before you go on.`
+
 const not = (message: string, status = 409) => Effect.fail(new Answered({ status, message }))
 
 /** The machine's answer, or why there is none. */
@@ -75,9 +79,12 @@ const told = (asked: LandAnswer<TurnTold>, want: TurnWant) => {
 			)
 		}
 		case "Answered": {
-			return asked.outcome._tag === "Not"
-				? not(WHY[asked.outcome.why])
-				: Effect.succeed(asked.outcome)
+			const { outcome } = asked
+			if (outcome._tag !== "Not") {
+				return Effect.succeed(outcome)
+			}
+			const { left = [], why } = outcome
+			return not(left.length > 0 ? leftWords(left) : WHY[why])
 		}
 	}
 }

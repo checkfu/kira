@@ -49,6 +49,7 @@ import type { SinceTurn } from "./TurnNotes.ts"
 import { makeEditedFiles } from "./EditedFiles.ts"
 import { makeSessionFiles } from "./SessionFiles.ts"
 import { makeTurnReading } from "./TurnReading.ts"
+import type { RepoTurns } from "./TurnsAcross.ts"
 import { copyIgnored } from "./Copying.ts"
 import { fill, fillWhole, foldersIn, goTo } from "./Partial.ts"
 import { keptPath } from "./SignIn.ts"
@@ -456,6 +457,14 @@ export const makePlaces = (machine: Machine) => {
 		join(worktreesPath(), `${session}.edited`),
 	)
 	const readTurns = makeTurnReading(run, checkpoints)
+	/** A session's worktree while it stands on this machine, whether or not its agent is over. */
+	const standingAt = (session: string) =>
+		Effect.gen(function* () {
+			const record = isKey(session) ? yield* read(session) : undefined
+			return (record?.state === "open" || record?.state === "kept") && (yield* isThere(record.path))
+				? record
+				: undefined
+		})
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
 	 * branch began, committed or not, then the new ones git does not ignore. Names and line
@@ -1410,12 +1419,27 @@ export const makePlaces = (machine: Machine) => {
 		/** Answers what its owner asks of a session's turns. Whether its agent is at work is not looked at. */
 		turns: (session: string, want: TurnWant): Effect.Effect<TurnTold> =>
 			Effect.gen(function* () {
-				const record = isKey(session) ? yield* read(session) : undefined
-				return (record?.state === "open" || record?.state === "kept") &&
-					(yield* isThere(record.path))
-					? yield* readTurns(record, session, want)
-					: { _tag: "Not", why: "no_worktree" }
+				const record = yield* standingAt(session)
+				return record === undefined
+					? { _tag: "Not", why: "no_worktree" }
+					: yield* readTurns(record, session, want)
 			}),
+
+		/** The turns of a worktree that is one of its session's several, to be answered with the others'. */
+		turnsIn: (session: string): Effect.Effect<Omit<RepoTurns, "name"> | undefined> =>
+			Effect.map(standingAt(session), (record) =>
+				record === undefined
+					? undefined
+					: {
+							list: checkpoints.list(record, session),
+							read: (want, until) => readTurns(record, session, want, until),
+							treeOf: (turn) => checkpoints.treeOf(record, session, turn),
+							treeNow: checkpoints.treeNow(record),
+							against: (target, shown) => checkpoints.against(record, target, shown),
+							keep: (tree, as) => checkpoints.keepPutBack(record, session, tree, as),
+							move: (target, shown) => checkpoints.move(record, target, shown),
+						},
+			),
 
 		/**
 		 * Reads the files in a session's worktree for its owner, as they are now, or writes one. Whether
