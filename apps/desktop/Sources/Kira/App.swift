@@ -24,7 +24,7 @@ import WebKit
 		window.contentMinSize = NSSize(width: 480, height: 400)
 		window.delegate = self
 		window.center()
-		window.setFrameAutosaveName("kira")
+		window.setFrameAutosaveName(kept.frame)
 		NSApp.mainMenu = mainMenu()
 		bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 		let menu = NSMenu()
@@ -280,7 +280,7 @@ import WebKit
 	}
 
 	func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
-		guard running.standing.isRunning else { return .terminateNow }
+		guard running.isRunning else { return .terminateNow }
 		Task {
 			await running.stop()
 			app.reply(toApplicationShouldTerminate: true)
@@ -294,7 +294,7 @@ import WebKit
 		let name =
 			switch running.standing {
 			case .connected: "bolt.horizontal.circle.fill"
-			case .retrying, .ended: "exclamationmark.circle"
+			case .retrying, .ended, .signedOut: "exclamationmark.circle"
 			default: "bolt.horizontal.circle"
 			}
 		bar.button?.image = NSImage(
@@ -314,7 +314,9 @@ import WebKit
 		if running.standing.isRunning {
 			add("Stop Connector", #selector(stopConnector))
 		} else {
-			add("Start Connector", #selector(startConnector))
+			add(
+				running.standing == .signedOut ? "Connect Again…" : "Start Connector",
+				#selector(startConnector))
 		}
 		if kept.door != nil, !running.standing.isRunning {
 			add("Change Door Address…", #selector(changeDoor))

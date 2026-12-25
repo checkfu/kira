@@ -20,6 +20,23 @@ private let door = Address("https://kira-door.example.com")!
 		#expect(heard("Open this in a browser and say yes:", onError: false, door: door) == .nothing)
 	}
 
+	@Test func knowsASignInThatIsOver() {
+		#expect(
+			heard("\(Said.signedOut) To reconnect, run bun connector", onError: true, door: door) == .signedOut)
+		#expect(!Standing.signedOut.isRunning)
+	}
+
+	/// The connector is written in another language: its words are held to these here.
+	@Test func readsTheConnectorsWordsAsItsSourceHasThem() throws {
+		let source = URL(filePath: #filePath).deletingLastPathComponent()
+			.appending(path: "../../../connector/src").standardized
+		let files = try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
+		let all = try files.filter { $0.pathExtension == "ts" }
+			.map { try String(contentsOf: $0, encoding: .utf8) }.joined()
+		#expect(all.contains("`\(Said.connected)${"))
+		#expect(all.contains(Said.signedOut))
+	}
+
 	@Test func signsInOnlyWhereItsKeptSignInIsForAnotherDoor() {
 		#expect(connectorWords(door: door, folder: "/w", keptFor: door.origin) == ["run", "--dir", "/w"])
 		for kept in [nil, "https://other.example.com"] {

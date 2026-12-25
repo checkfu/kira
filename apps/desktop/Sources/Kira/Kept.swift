@@ -41,6 +41,9 @@ import WebKit
 		nonmutating set { store.set(newValue, forKey: "shortcutOff") }
 	}
 
+	/// What the window's place on the screen is kept as.
+	var frame: String { profile.map { "kira-\($0)" } ?? "kira" }
+
 	var saved: SavedPages {
 		SavedPages(
 			in: URL.applicationSupportDirectory.appending(

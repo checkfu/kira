@@ -11,10 +11,12 @@ public enum Standing: Equatable, Sendable {
 	case retrying(String)
 	/// It ended by itself, and why.
 	case ended(String)
+	/// Its sign-in is over: starting it signs in anew.
+	case signedOut
 
 	public var isRunning: Bool {
 		switch self {
-		case .off, .ended: false
+		case .off, .ended, .signedOut: false
 		default: true
 		}
 	}
@@ -27,6 +29,7 @@ public enum Standing: Equatable, Sendable {
 		case .connected: "Connected: sessions can run here"
 		case .retrying: "Connector is trying again"
 		case .ended: "Connector stopped"
+		case .signedOut: "This Mac's connection to kira ended"
 		}
 	}
 
@@ -45,14 +48,22 @@ public enum Heard: Equatable, Sendable {
 	case page(URL)
 	case connected
 	case trouble(String)
+	/// Its sign-in is over: only signing in again helps.
+	case signedOut
 	case nothing
+}
+
+/// The connector's own words the app acts on; a test holds them to its source.
+enum Said {
+	static let connected = "Connected to "
+	static let signedOut = "This machine was disconnected from kira, or its sign-in ended."
 }
 
 public func heard(_ line: String, onError: Bool, door: Address) -> Heard {
 	let words = line.trimmingCharacters(in: .whitespaces)
 	if words.isEmpty { return .nothing }
-	if onError { return .trouble(words) }
-	if words.hasPrefix("Connected to \(door.origin).") { return .connected }
+	if onError { return words.contains(Said.signedOut) ? .signedOut : .trouble(words) }
+	if words.hasPrefix("\(Said.connected)\(door.origin).") { return .connected }
 	// the browser is sent to the door this app asked for and nowhere else
 	if words.hasPrefix("http"), let url = URL(string: words), door.holds(url) { return .page(url) }
 	return .nothing

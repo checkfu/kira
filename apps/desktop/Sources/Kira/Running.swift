@@ -10,6 +10,8 @@ import KiraDesktop
 	private(set) var log: [String] = []
 
 	private var process: Process?
+	/// Whether there is one to wait for, whatever it last said.
+	var isRunning: Bool { process != nil || standing.isRunning }
 	private var stopping: [CheckedContinuation<Void, Never>] = []
 
 	private static var program: URL? { Bundle.main.url(forAuxiliaryExecutable: "kira-connector") }
@@ -21,7 +23,8 @@ import KiraDesktop
 	}
 
 	func start(door: Address, folder: URL) async {
-		guard !standing.isRunning else { return }
+		guard !isRunning else { return }
+		let mustSignIn = standing == .signedOut
 		guard let program = Running.program else {
 			standing = .ended("The connector is missing from this copy of the app. Install it again.")
 			return
@@ -30,7 +33,7 @@ import KiraDesktop
 		let environment = await Running.shellEnvironment()
 		// stopped while its environment was read
 		guard standing == .starting, process == nil else { return }
-		let kept = (try? Data(contentsOf: Running.keptSignIn)).flatMap(keptDoor)
+		let kept = mustSignIn ? nil : (try? Data(contentsOf: Running.keptSignIn)).flatMap(keptDoor)
 		let run = Process()
 		run.executableURL = program
 		run.arguments = connectorWords(door: door, folder: folder.path, keptFor: kept)
@@ -87,6 +90,7 @@ import KiraDesktop
 			NSWorkspace.shared.open(page)
 		case .connected: standing = .connected
 		case .trouble(let why): standing = .retrying(why)
+		case .signedOut: standing = .signedOut
 		case .nothing: break
 		}
 	}
@@ -94,6 +98,7 @@ import KiraDesktop
 	private func ended(run: Process, status: Int32) {
 		guard process === run else { return }
 		process = nil
+		if standing == .signedOut, stopping.isEmpty { return }
 		if stopping.isEmpty {
 			standing = .ended(standing.why ?? log.last { !$0.isEmpty } ?? "It ended with \(status).")
 		} else {
