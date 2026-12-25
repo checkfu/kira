@@ -1,5 +1,7 @@
 import type { Opened } from "./Opened.ts"
 import { Option, Schema } from "effect"
+import { backupsText } from "./BotBackups.ts"
+import type { Backups } from "./BotBackups.ts"
 import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
@@ -129,6 +131,7 @@ export const makeHostedBots = (
 		"offered",
 		"limit",
 		"effort",
+		"backups",
 		"mode",
 		"tools",
 	]
@@ -288,6 +291,10 @@ export const makeHostedBots = (
 		return found
 	}
 
+	/** Backup models as the record holds them. */
+	const backupsKept = (backups: Backups | undefined) =>
+		backups === undefined ? undefined : backupsText(backups)
+
 	/** Makes a bot for the member who asks, on a screen. See `make` below for what it answers. */
 	const makeBot = (input: NewHostedBot, actor: Actor, door: string | null): HostedBot =>
 		sql.atomically(() => {
@@ -363,7 +370,7 @@ export const makeHostedBots = (
 				// its person changes all of it; any other member, what a shared bot is and is told
 				const before = mayEdit(id, actor, edit)
 				const set = (
-					field: "name" | "emoji" | "model" | "effort" | "mode",
+					field: "name" | "emoji" | "model" | "effort" | "mode" | "backups",
 					was: string | null,
 					to: string | null | undefined,
 				) => {
@@ -390,6 +397,7 @@ export const makeHostedBots = (
 						)
 					}
 				}
+				set("backups", before.backups, backupsKept(edit.backups))
 				sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ?", actor.at, id)
 				// its instructions are a record of their own: a line says what they were and became. A bot that
 				// is shared takes an edit as a draft, which waits for Publish, so teammates never get half of one
@@ -473,14 +481,14 @@ export const makeHostedBots = (
 			}),
 
 		/**
-		 * A bot changes its own name, look, model or effort, as its person told it to in a chat: each a
+		 * A bot changes its own name, look, model, effort or backup models, as its person told it to in a chat: each a
 		 * line of history. Only the bot itself, acting for its person. Answers with the bot as it is.
 		 */
 		setSelf: (id: string, to: BotSelf, actor: Actor, key: string): HostedBot =>
 			sql.atomically(() => {
 				const found = itself(id, actor)
-				for (const field of ["name", "emoji", "model", "effort"] as const) {
-					const value = to[field]
+				for (const field of ["name", "emoji", "model", "effort", "backups"] as const) {
+					const value = field === "backups" ? backupsKept(to.backups) : to[field]
 					if (value !== undefined && value !== found[field]) {
 						changed(id, field, found[field], value, actor, `${key}:${field}`)
 					}
