@@ -10,6 +10,7 @@ import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 import { personFor } from "./Values.ts"
+import { workingIn } from "./WorkingIn.ts"
 
 // A bot asking its person for a secret: the key to a service it needs, which only the person can
 // give. The ask is words (what it is called, where it would be sent, how, and why the bot wants
@@ -89,6 +90,8 @@ export const makeSecretAsks = (
 	hosted: Pick<HostedBots, "get">,
 	/** a connection as it is now, by id */
 	connectionOf: (id: string) => Pick<Connection, "id" | "owner" | "server" | "state"> | undefined,
+	/** moves the workspace's pulse: the chat an ask is in waits from now, or no longer does */
+	beat: () => void,
 ) => {
 	const open = (id: string) => rows(sql, Row, `${SELECT} WHERE id = ? AND ended_at IS NULL`, id)[0]
 
@@ -200,8 +203,8 @@ export const makeSecretAsks = (
 				}
 				const outside = actor.outside === true || actor.untrusted === true
 				sql.run(
-					`INSERT INTO secret_asks (id, bot, person, name, site, header, before, why, asked_at, outside, connection, own)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO secret_asks (id, bot, person, name, site, header, before, why, asked_at, outside, connection, own, chat)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					given.id,
 					bot,
 					person,
@@ -214,7 +217,9 @@ export const makeSecretAsks = (
 					outside ? 1 : 0,
 					given.connection ?? null,
 					own ? 1 : 0,
+					workingIn(sql, bot, person) ?? null,
 				)
+				beat()
 				return {
 					ask: {
 						id: given.id,
@@ -281,6 +286,7 @@ export const makeSecretAsks = (
 		 */
 		saved: (id: string, actor: Actor): void => {
 			const found = ownOpen(id, actor)
+			beat()
 			if (found.connection !== null || found.own === 1) {
 				sql.run("UPDATE secret_asks SET ended_at = ?, ended = 'saved' WHERE id = ?", actor.at, id)
 				return
@@ -297,6 +303,7 @@ export const makeSecretAsks = (
 		declined: (id: string, actor: Actor): SecretAskShown => {
 			const found = ownOpen(id, actor)
 			sql.run("UPDATE secret_asks SET ended_at = ?, ended = 'declined' WHERE id = ?", actor.at, id)
+			beat()
 			return shown(found)
 		},
 	}

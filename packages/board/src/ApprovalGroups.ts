@@ -1,5 +1,13 @@
 import type { Approval, Holdable } from "./Approvals.ts"
-import { batchOf, HELD_WORDS, isHoldable, nameIn, onlyField, sentence } from "./ApprovalWords.ts"
+import {
+	askedFor,
+	batchOf,
+	HELD_WORDS,
+	isHoldable,
+	nameIn,
+	onlyField,
+	sentence,
+} from "./ApprovalWords.ts"
 
 // What one agent asks for in many requests, as one. An agent that files 88 issues sends them a few
 // to a call, and each call waits on its own: read apart they are fourteen rows that say the same.
@@ -19,6 +27,22 @@ const DONE: Readonly<Record<Together, string>> = {
 
 const isTogether = (command: string): command is Together =>
 	TOGETHER.some((each) => each === command)
+
+/**
+ * The commands read as one row when a bot asks for several, and answered one by one: each costs,
+ * reaches or shows something of its own, so there is no yes to all of them. Only those whose words
+ * for many stay true whatever the requests name.
+ */
+const LISTED: ReadonlyArray<string> = [
+	"PictureMake",
+	"Handoff",
+	"Propose",
+	"WatchAdd",
+	"TaskAdd",
+	"DesignShare",
+	"BotMake",
+	"BotRetire",
+]
 
 /** One record a request would make or archive: its name, and the project it would be in. */
 interface AskedOne {
@@ -69,16 +93,20 @@ const hashed = (text: string): string => {
 	return hash.toString(36)
 }
 
+/** Whether requests like this one may be answered with one yes; if not, each has its own. */
+export const isOneAnswer = (approval: Pick<Approval, "command" | "shown">): boolean =>
+	askedOf(approval) !== undefined
+
 /**
  * Which group a request is in: the same agent, for the same person, asked in the same message if
  * in one, for the same kind of thing. Undefined for one that stands alone whatever else waits: a
  * coding session, an undo, a batch of several kinds.
  */
 export const groupOf = (approval: Approval): string | undefined => {
-	const asked = askedOf(approval)
-	return asked === undefined
+	const kind = askedOf(approval)?.command ?? LISTED.find((command) => command === approval.command)
+	return kind === undefined
 		? undefined
-		: `${GROUP}${hashed([approval.bot, approval.for, approval.askedIn ?? "", asked.command].join("\n"))}`
+		: `${GROUP}${hashed([approval.bot, approval.for, approval.askedIn ?? "", kind].join("\n"))}`
 }
 
 /** Open requests as a list shows them: one by itself, or several of a kind together. */
@@ -109,8 +137,14 @@ export const waitingIn = (approvals: ReadonlyArray<Approval>): ReadonlyArray<Wai
 	}))
 }
 
-/** What requests of one kind ask for together: "File 88 issues in Alpha Launch". */
+/** What requests of one kind ask for together: "File 88 issues in Alpha Launch", "Make 5 pictures". */
 export const askedTogether = (approvals: ReadonlyArray<Approval>): string => {
+	const [first] = approvals
+	if (first !== undefined && isHoldable(first.command) && !isOneAnswer(first)) {
+		return approvals.length === 1
+			? askedFor(first)
+			: sentence(HELD_WORDS[first.command].many(approvals.length))
+	}
 	const all = approvals.flatMap((approval) => askedOf(approval) ?? [])
 	const asks = all.flatMap((each) => each.asks)
 	const command: Holdable = all[0]?.command ?? "act_many"

@@ -1374,7 +1374,7 @@ const PUT_BACK_ROOM = 700
  * Whether the host took a send under this key before, with other words in it. A message's account of
  * lost turns is read anew each time it is sent, so the second send of one that landed can differ.
  */
-const tookItAlready = (error: CheckfuError) =>
+export const tookItAlready = (error: CheckfuError) =>
 	error.status === 409 && error.note?.code === "idempotency_key_reused"
 
 /** Whether a session of this project may use this credential for this repository. */

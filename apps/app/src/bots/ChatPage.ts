@@ -297,6 +297,8 @@ const ChatMessage = UiSchema.TaggedEnum({
 		text: Schema.String,
 		files: Schema.Array(Schema.String),
 		request: Schema.String,
+		/** the composer's name for the message, the same when it is sent again */
+		said: Schema.optional(Schema.String),
 		/** Stop and send: the run is stopped first */
 		interrupts: Schema.Boolean,
 		/** while the bot works: steering its turn, or waiting for it to end */
@@ -646,7 +648,7 @@ export const BotChatPage = Html.component({
 							}),
 						)
 			},
-			SentMessage: ({ text, files, request, interrupts, how }) => {
+			SentMessage: ({ text, files, request, said, interrupts, how }) => {
 				const pictures = filesFor($.model.held, files)
 				if (pictures === null) {
 					return $.evolve({ send: sendEnded(request, missingPicture) })
@@ -665,6 +667,8 @@ export const BotChatPage = Html.component({
 								files: pictures,
 								...(interrupts ? { interrupt: true } : {}),
 								...(how === undefined || interrupts ? {} : { how }),
+								// one that stops the run first would, sent again, stop its own turn and then be no new message
+								...(said === undefined || interrupts ? {} : { said }),
 							}).pipe(
 								Command.match({
 									onSuccess: () => ChatMessage.SentTo({ request, error: null, released: files }),
@@ -1459,6 +1463,7 @@ export const BotChatPage = Html.component({
 											files: (event.files ?? []).map((file) => file.id),
 											// the composer names every send
 											request: event.request ?? "",
+											...(event.id === undefined ? {} : { said: event.id }),
 											interrupts: event.interrupts === true,
 											...(event.how === undefined ? {} : { how: event.how }),
 										})

@@ -5,6 +5,7 @@
  * the bytes are, and the same command with the files in their place.
  */
 import { beginsAsPdf, PDF } from "./Files.ts"
+import { isStoredFile } from "./StoredFile.ts"
 
 /** The most of them one call brings in, and the most bytes of one. */
 export const BROUGHT = 20
@@ -13,8 +14,6 @@ export const BROUGHT_BYTES = 10 * 1024 * 1024
 export const ATTACHED_BYTES = 5 * 1024 * 1024
 /** How long an address is when an answer quotes it. */
 const QUOTED = 120
-
-const STORED = /^\/api\/files\/[\w-]{1,80}$/u
 
 /** Names no site on the web has: a machine's own, and those of a network of one's own. */
 const NOT_PUBLIC =
@@ -151,7 +150,7 @@ export const picturesIn = (html: string): ReadonlyArray<string> => {
 	const found = new Set<string>()
 	addressed(html, (address) => {
 		// a # names a part of the same drawing, not a picture
-		if (address !== "" && !address.startsWith("#") && !STORED.test(address)) {
+		if (address !== "" && !address.startsWith("#") && !isStoredFile(address)) {
 			found.add(address)
 		}
 		return undefined

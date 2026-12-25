@@ -1,4 +1,4 @@
-import { askedTogether, groupOf, whyTogether } from "@kira/board/ApprovalGroups"
+import { askedTogether, groupOf, isOneAnswer, whyTogether } from "@kira/board/ApprovalGroups"
 import type { Approval as HeldCommand } from "@kira/board/Approvals"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -48,7 +48,7 @@ const styles = stylex.create({
 	},
 	line: { margin: 0, marginBlockStart: 4, fontSize: font.base, color: color.muted },
 	answers: { display: "flex", gap: 8, marginInlineStart: "auto" },
-	said: { margin: 0, paddingBlockEnd: 16, fontSize: font.base, color: color.fg },
+	said: { margin: 0, paddingBlock: 8, fontSize: font.base, color: color.fg },
 })
 
 /** Where the answer for all of them is. */
@@ -142,11 +142,6 @@ export const ApprovalGroup = Html.component({
 		const ids = open.map((each) => each.id)
 		const whys = whyTogether(open)
 		return h.div.children(
-			answer._tag === "Said" &&
-				h.p
-					.key("said")
-					.attrs({ role: "status", ...sx(styles.said) })
-					.children(answer.said),
 			first === undefined
 				? answer._tag === "None" &&
 						!AsyncResult.isInitial(h.queries.approvals) &&
@@ -171,6 +166,7 @@ export const ApprovalGroup = Html.component({
 										...whys.map((why) => h.p.key(why).attrs(sx(styles.line)).children(why)),
 									),
 								open.length > 1 &&
+									isOneAnswer(first) &&
 									h.div.attrs(sx(styles.answers)).children(
 										Button(h, { size: "sm", emphasis: "outline" })
 											.on("click", ApprovalGroupMessage.PickedAll({ yes: false, ids }))
@@ -188,6 +184,12 @@ export const ApprovalGroup = Html.component({
 								}),
 							}),
 						),
+			// below them: a line that came in above would move every answer under the press
+			answer._tag === "Said" &&
+				h.p
+					.key("said")
+					.attrs({ role: "status", ...sx(styles.said) })
+					.children(answer.said),
 		)
 	},
 })

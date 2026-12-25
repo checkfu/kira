@@ -6,6 +6,7 @@ import {
 	countIn,
 	groupOf,
 	isGroup,
+	isOneAnswer,
 	kindOf,
 	namesIn,
 	waitingIn,
@@ -55,6 +56,19 @@ const styles = stylex.create({
 		color: color.muted,
 	},
 	list: { display: "flex", flexDirection: "column", gap: 8, paddingBlockEnd: 8 },
+	// a chat's stand over the box its person writes in, and grow upward from it: the first asked is
+	// nearest the thumb and stays where it is as others come in. They never push the box off a phone
+	docked: {
+		flexDirection: "column-reverse",
+		maxBlockSize: "55dvh",
+		overflowY: "auto",
+		overscrollBehavior: "contain",
+		// room for a card's focus ring, which this would clip
+		marginInline: -4,
+		paddingInline: 4,
+		paddingBlockStart: 4,
+	},
+	count: { margin: 0, paddingBlockEnd: 8, fontSize: font.sm, color: color.muted },
 	// the inbox's: rows of the list the notices under them are, a hairline between
 	rows: { gap: 0, minWidth: 0 },
 	// several asked for together: their card, and under it what opens each with its own answer
@@ -696,6 +710,11 @@ export const ApprovalCards = Html.component({
 						: open.filter((approval) => approval.bot === chat.bot && approval.for === me)
 		const { forAll } = model
 		const inChat = chat !== undefined && alone === undefined && together === undefined
+		// those an answer is on its way for are said in a line, however the list is read meanwhile;
+		// those it settled are gone, though the list was last read before that
+		const sent = new Set([...model.settled, ...(forAll._tag === "Sent" ? forAll.ids : [])])
+		const waiting = inChat ? shown.filter((approval) => !sent.has(approval.id)) : shown
+		const among = waiting.map((approval) => approval.id).join(" ")
 		/** One request's card, or its row when it is one of several in a list. */
 		const cardOf = (approval: HeldCommand, look: "card" | "row", inGroup: boolean) =>
 			Approval(h, {
@@ -722,6 +741,7 @@ export const ApprovalCards = Html.component({
 					also: leftToDetails(approval),
 					expires: expiresWords(approval.askedAt, now),
 					digest: approval.id,
+					among,
 					actor: { id: approval.bot, name: askerOf(approval, actors, me), kind: "agent" },
 					askedAbove: inGroup,
 					choices: CHOICES,
@@ -768,6 +788,7 @@ export const ApprovalCards = Html.component({
 							details: `${whyTogether(held).join("\n")}\n\n${names.join("\n")}`,
 							expires: expiresWords(first.askedAt, now),
 							digest: id,
+							among,
 							actor: { id: first.bot, name: askerOf(first, actors, me), kind: "agent" },
 							choices: CHOICES_FOR_ALL,
 							can: forAll._tag === "None" ? ["answer"] : [],
@@ -795,17 +816,14 @@ export const ApprovalCards = Html.component({
 							.children(...held.map((each) => cardOf(each, "row", true))),
 				)
 		}
-		// those an answer is on its way for are said in a line, however the list is read meanwhile;
-		// those it settled are gone, though the list was last read before that
-		const sent = new Set([...model.settled, ...(forAll._tag === "Sent" ? forAll.ids : [])])
 		const cards = inChat
-			? waitingIn(shown.filter((approval) => !sent.has(approval.id))).map((waiting) =>
-					isGroup(waiting.id)
-						? groupCard(waiting.id, waiting.approvals)
-						: cardOf(waiting.approvals[0], "card", false),
+			? waitingIn(waiting).flatMap(({ id, approvals }) =>
+					isGroup(id) && isOneAnswer(approvals[0])
+						? [groupCard(id, approvals)]
+						: approvals.map((approval) => cardOf(approval, "card", false)),
 				)
 			: // several together, rows of one list; open alone beside the inbox, a card
-				shown.map((approval) =>
+				waiting.map((approval) =>
 					cardOf(approval, alone === undefined ? "row" : "card", together !== undefined),
 				)
 		return cards.length === 0 && forAll._tag === "None"
@@ -815,7 +833,7 @@ export const ApprovalCards = Html.component({
 			: h.section
 					.attrs({
 						"aria-label": chat === undefined ? "Waiting for approval" : "Waiting for your approval",
-						...sx(styles.list, chat === undefined && alone === undefined && styles.rows),
+						...sx(!inChat && styles.list, chat === undefined && alone === undefined && styles.rows),
 					})
 					.children(
 						forAll._tag === "Sent" &&
@@ -823,7 +841,21 @@ export const ApprovalCards = Html.component({
 								.key("sent")
 								.attrs({ role: "status", ...sx(styles.sent) })
 								.children(`${forAll.yes ? "Approving" : "Denying"} ${forAll.ids.length} requests…`),
-						...cards,
+						// the last of several may be out of sight
+						inChat &&
+							cards.length > 1 &&
+							h.p
+								.key("count")
+								.attrs(sx(styles.count))
+								.children(`${waiting.length} requests wait for your yes`),
+						...(inChat
+							? [
+									h.div
+										.key("cards")
+										.attrs(sx(styles.list, styles.docked))
+										.children(...cards),
+								]
+							: cards),
 					)
 	},
 })
