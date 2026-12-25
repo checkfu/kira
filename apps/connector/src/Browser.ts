@@ -405,7 +405,7 @@ export const makeSessionBrowser = (
 		const doing = (act: Act): Effect.Effect<Did, BrowserError> =>
 			Effect.gen(function* () {
 				const now = yield* Ref.get(running)
-				if (now !== null && (yield* Ref.get(now.held))) {
+				if (now !== null && act._tag !== "Read" && (yield* Ref.get(now.held))) {
 					return yield* new BrowserError({ message: HELD })
 				}
 				yield* letGo
