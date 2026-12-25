@@ -555,7 +555,8 @@ describe("the bridge over agent sessions", () => {
 					[
 						{
 							type: "http",
-							name: "kira",
+							// not "kira", which is what a person calls their own
+							name: "kira_session",
 							url: "https://door.example/bot/mcp",
 							headers: [{ name: "Authorization", value: "Bearer kbt_s1" }],
 						},
