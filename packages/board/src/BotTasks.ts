@@ -734,6 +734,8 @@ export const makeBotTasks = (
 							person: found.person,
 							title: titleOf(found.prompt),
 							chat,
+							// a task's words are its person's own
+							outside: false,
 						},
 						actor.at,
 					)
