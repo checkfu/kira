@@ -9,13 +9,15 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part } from "./parts.ts"
 
 // The websites a bot may read, asks about or never reads, for its person to set: a row for each, and a
 // field to add one.
 
 const styles = stylex.create({
-	box: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 8 },
+	box: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 16 },
+	title: { margin: 0, fontSize: font.base, fontWeight: 500 },
 	add: { display: "flex", alignItems: "flex-end", gap: 8 },
 	field: { flexGrow: 1, minWidth: 0 },
 	host: { overflowWrap: "anywhere" },
@@ -27,8 +29,10 @@ const SAYS: Readonly<Record<SiteSays, string>> = {
 	ask: "Asks you first",
 	block: "Never reads",
 }
+const NONE = "It may read any website. Add one here to block it, or to have the bot ask you first."
+/** What the list holds the bot to, and what it doesn't: said once there is a list. */
 const MEANS =
-	"Name a website, and it counts with everything under it. This holds for each page the bot reads, and for one it asks to watch. It is told the same for searching, its browser and commands on its computer, but only turning those off above makes sure. A page may also send it on to another site. In an automation's Bot step it reads no page at all while the list has anything on it. A conversation begun before the list had anything on it isn't held to it: start a new one."
+	"Each counts with everything under it, for the pages the bot reads and those it asks to watch. For searching, its browser and commands on its computer the bot is only told of the list: turn those off above to be sure. A page may also send it on to another site. While anything is on the list, an automation's Bot step reads no page at all. A conversation begun before the list had anything on it isn't held to it: start a new one."
 
 const SitesMessage = UiSchema.TaggedEnum({
 	Typed: { value: Schema.String },
@@ -85,7 +89,8 @@ export const BotSites = Html.component({
 		const { sites } = h.props
 		const busy = model.saving ? "" : undefined
 		return h.section.attrs({ "aria-label": "Websites", ...sx(styles.box) }).children(
-			h.p.attrs(sx(part.hint)).children(MEANS),
+			h.h3.attrs(sx(styles.title)).children("Websites"),
+			h.p.attrs(sx(part.hint)).children(sites.length === 0 ? NONE : MEANS),
 			sites.length > 0 &&
 				h.div.attrs(sx(settings.card, settings.afterHeading)).children(
 					sites.map(({ host, says }) =>

@@ -202,7 +202,7 @@ describe("a machine's data line", () => {
 				path: "/",
 				headers: [],
 			} as const
-			const { signal } = new AbortController()
+			const signal = yield* Effect.abortSignal
 			for (const other of [{ port: port + 1 }, { session: "s2" }]) {
 				assert.strictEqual(
 					yield* refusal(channels.request({ ...open, ...other }, null, signal)),
@@ -318,7 +318,7 @@ describe("a machine's data line", () => {
 			channels.socketSaid(page, "hi")
 			assert.strictEqual(yield* Queue.take(heard), "echo hi")
 			channels.socketSaid(page, new Uint8Array([1, 2]))
-			assert.deepStrictEqual([...(yield* Queue.take(heard))], [1, 2])
+			assert.deepStrictEqual(Array.from(yield* Queue.take(heard)), [1, 2])
 			for (const socket of live.clients) {
 				socket.close(1000)
 			}

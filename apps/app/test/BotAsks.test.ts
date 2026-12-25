@@ -197,7 +197,7 @@ describe("the bot's question", () => {
 })
 
 describe("a connected server's form", () => {
-	const formOf = (properties: Readonly<Record<string, object>>): FormShown => {
+	const formOf = (properties: Readonly<Record<string, Schema.JsonObject>>): FormShown => {
 		const form = serverFormOf("book", {
 			input_requests: {
 				a: {

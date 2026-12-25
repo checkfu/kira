@@ -479,7 +479,7 @@ const runnerOf = (
 			// a tool step is signed by the credential the host holds for its connection's server, found
 			// now; and the host is asked whether it can reach the tool
 			if (hasTools(graph)) {
-				const toolled = yield* Effect.result(withTools(board, checkfu, graph, each.bot))
+				const toolled = yield* Effect.result(withTools(board, checkfu, graph, each))
 				if (toolled._tag === "Failure") {
 					yield* Effect.logWarning("automations: a run could not be sent", {
 						run: each.id,

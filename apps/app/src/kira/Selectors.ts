@@ -281,6 +281,16 @@ export const refusedAs = (result: AsyncResult.AsyncResult<unknown, unknown>, tag
 		onSome: (error) => Schema.is(Refused)(error) && error.tag === tag,
 	})
 
+/**
+ * What a read last gave, while the board still lets its reader have it. A read that fails keeps what
+ * it gave before, and a page goes on showing that while kira can't be reached. Once the board says it
+ * is not there for them (they were taken off it, say), an open page shows what one opened now would.
+ */
+export const stillOpen = <A>(result: Loaded<A>): Option.Option<A> =>
+	refusedAs(result, "NotFound") || refusedAs(result, "NotYours")
+		? Option.none()
+		: AsyncResult.value(result)
+
 /** What the board said as it refused a read; nothing for one that failed another way. */
 export const refusalWords = (result: AsyncResult.AsyncResult<unknown, unknown>): string => {
 	const error = AsyncResult.isFailure(result)
