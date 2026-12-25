@@ -26,7 +26,11 @@ try() {
 lane() {
 	local status=0 command
 	for command in "$@"; do
-		try "$command" || status=1
+		# one that fails in silence is named too
+		try "$command" || {
+			status=1
+			echo "failed: $command"
+		}
 	done
 	return "$status"
 }
