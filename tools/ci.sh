@@ -26,7 +26,11 @@ try() {
 lane() {
 	local status=0 command
 	for command in "$@"; do
-		try "$command" || status=1
+		# one that fails in silence is named too
+		try "$command" || {
+			status=1
+			echo "failed: $command"
+		}
 	done
 	return "$status"
 }
@@ -95,7 +99,7 @@ lane_lint_rest() {
 
 # a branch on its way to a merge: the files it changes, whose lines are its own to mend
 lane_lint_changed() {
-	lane "bun run format:check" "bun tools/exports.ts" "bun run --cwd apps/www build" "bash tools/changed.test.sh" "bash tools/changed-tests.test.sh" "bash tools/changed-lint.test.sh" "bash tools/changed-lint.sh"
+	lane "bun run format:check" "bun tools/exports.ts" "bun run --cwd apps/www build" "bash tools/changed.test.sh" "bash tools/quick.test.sh" "bash tools/changed-tests.test.sh" "bash tools/changed-lint.test.sh" "bash tools/changed-lint.sh"
 }
 
 # The official MCP conformance suite against the door on a local address (KIR-128): every server

@@ -1,0 +1,12 @@
+{
+	// The two rules of `bun run check:quick` (tools/quick.ts), which read no types. The whole lint is
+	// oxlint.config.ts.
+	"plugins": ["import"],
+	"categories": { "correctness": "off" },
+	"rules": { "no-undef": "error", "import/no-cycle": "error" },
+	"env": { "browser": true, "node": true, "es2024": true, "worker": true, "serviceworker": true },
+	"overrides": [
+		// Astro injects the `Astro` global in component frontmatter
+		{ "files": ["**/*.astro"], "globals": { "Astro": "readonly" } }
+	]
+}

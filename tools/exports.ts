@@ -1,6 +1,6 @@
 // `bun tools/exports.ts`: an export that no other file names is dead weight or a private thing made
 // public. Each is listed with its line; the fix is to drop the `export`, or the code if nothing in its
-// own file uses it either. A name is looked for in every tracked source and test file but its own, so a
+// own file uses it either. A name is looked for in every source and test file but its own, so a
 // test that imports it, or a file that names it only in a comment, keeps it: the check never calls a
 // used export unused. Not looked at: the vendored kit (apps/app/src/ui/uicontext), which is a library's
 // surface, and a worker's entry module, whose exports the platform reads by name.
@@ -19,10 +19,17 @@ declare const Bun: {
 	readonly file: (path: string) => { readonly text: () => Promise<string> }
 }
 
-const tracked = Bun.spawnSync(["git", "ls-files", "*.ts", "*.tsx", "*.mjs"])
-	.stdout.toString()
-	.split("\n")
-	.filter((path) => path !== "")
+const listed = (...which: ReadonlyArray<string>) =>
+	Bun.spawnSync(["git", "ls-files", ...which, "*.ts", "*.tsx", "*.mjs"])
+		.stdout.toString()
+		.split("\n")
+		.filter((path) => path !== "")
+// as the files stand, committed or not: one just written may be what uses an export, one just
+// deleted has nothing to read
+const gone = new Set(listed("--deleted"))
+const tracked = listed("--cached", "--others", "--exclude-standard").filter(
+	(path) => !gone.has(path),
+)
 
 const WATCHED = /^(?:apps|packages)\/[^/]+\/src\/.*\.tsx?$/u
 const isWatched = (path: string) =>
