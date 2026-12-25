@@ -111,6 +111,12 @@ describe("a member's chat app linked to a bot", () => {
 		assert.include(linkWords(linked, "Max"), "never shown again")
 		assert.include(linkWords(linked, "Max"), "Last message from the app: ")
 		assert.notInclude(linkWords(none, "Max"), "Last message")
+		assert.include(
+			linkWords({ ...linked, rests: "paused" }, "Max"),
+			"Max is paused, so what you write there isn't read",
+		)
+		assert.include(linkWords({ ...linked, rests: "limit" }, "Max"), "Max is at its monthly limit")
+		assert.notInclude(linkWords(linked, "Max"), "isn't read")
 	})
 
 	it("says no chat app is set up, and where to set one up, when the agent service lists none", async () => {

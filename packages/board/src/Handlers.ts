@@ -1200,14 +1200,16 @@ export const handlers = (
 				}
 				return found
 			}),
-		ConnectionStart: ({ connection, offer, key }) =>
+		ConnectionStart: ({ connection, offer, bot, key }) =>
 			acting((actor) =>
 				board.atomically(() => {
 					const begun = board.connections.start(connection, actor, key)
 					if (offer !== undefined) {
 						board.connectionOffers.begun(offer, begun, actor, key)
 					}
-					return begun
+					return bot === undefined
+						? begun
+						: board.connections.attach(begun.id, bot, true, actor, `${key}:bot`)
 				}),
 			),
 		ConnectionOffers: ({ bot }) => acting((actor) => board.connectionOffers.of(bot, actor)),

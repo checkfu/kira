@@ -1,5 +1,6 @@
 import { askedTogether } from "@kira/board/ApprovalGroups"
 import type { Waiting } from "@kira/board/ApprovalGroups"
+import { WHY_IT_ASKS } from "@kira/board/ApprovalWords"
 import { isNoticeReason, isSubjectType } from "@kira/board/Notices"
 import type { InboxNotice } from "@kira/board/Notices"
 import type { RowCard } from "@kira/board/DataTables"
@@ -178,10 +179,13 @@ const heldRow = (
 	const [approval] = approvals
 	const client = approval.client ?? nameOf(actors, approval.bot)
 	const many = approvals.length
+	// what it touches or costs, before it is opened: the first thing its card says
+	const [fact] =
+		many === 1 ? saidOf(approval).facts.filter(({ label }) => label !== WHY_IT_ASKS) : []
 	return {
 		id: approvalRow(id),
 		title: many === 1 ? saidOf(approval).title : askedTogether(approvals),
-		summary: `Asked by ${askerOf(approval, actors)}${many === 1 ? "" : `, in ${many} requests`}`,
+		summary: `Asked by ${askerOf(approval, actors, me)}${many === 1 ? "" : `, in ${many} requests`}${fact === undefined ? "" : ` · ${fact.label}: ${fact.value}`}`,
 		actor: { id: approval.bot, name: client, kind: "agent" },
 		href: approvalHref(id),
 		at: new Date(approval.askedAt).toISOString(),

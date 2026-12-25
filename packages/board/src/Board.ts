@@ -445,7 +445,7 @@ export const makeBoard = (
 		() => records.beat(),
 	)
 	// a member's private conversation in a team chat app, linked to a bot: a channel of their own
-	const chatChannels = makeBotChatChannels(sql)
+	const chatChannels = makeBotChatChannels(sql, botBudgets.stopped)
 	// the same for a project's code agent, and the sessions kira took up by such a channel
 	const projectChat = makeProjectChatApp(sql)
 	// a person's sign-in to an app, at the app's own page, for a connection of theirs
