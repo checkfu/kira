@@ -4,11 +4,11 @@ import type {
 	AutomationRun,
 	Pause,
 	Definition,
-	EndedHow,
 	RunFrom,
 	RunLife,
 	Standing,
 } from "@kira/board/Automations"
+import { ENDED } from "@kira/board/ChartWords"
 import type { Actor } from "./Issue.ts"
 import { actorName } from "./kira/Selectors.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
@@ -58,14 +58,6 @@ export const standingIn = (automation: Automation, pause: Pause | undefined): st
 export const standingDot = (automation: Automation): "on" | "off" | "failing" => {
 	const now = standing(automation)
 	return now._tag === "On" ? "on" : now._tag === "Failing" ? "failing" : "off"
-}
-
-/** How a run ended, in a word. */
-export const ENDED: Readonly<Record<EndedHow, string>> = {
-	done: "Done",
-	failed: "Failed",
-	stopped: "Stopped",
-	over_budget: "Over budget",
 }
 
 /** Where a run is: the board's answer, or worked out the same way from one before it. */

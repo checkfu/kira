@@ -7,9 +7,9 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { keptDrawn } from "./Drawn.ts"
+import { columnWords } from "@kira/board/ChartWords"
 import {
 	blankQuestion,
-	columnWords,
 	EXAMPLES,
 	groupsOf,
 	measuresOf,

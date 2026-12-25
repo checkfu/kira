@@ -5,7 +5,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { PublicLinksOf } from "./PublicLinks.ts"
-import { ShareOutside, ShareVersion } from "./ShareOutside.ts"
+import { ShareDoubt, ShareOutside, ShareVersion } from "./ShareOutside.ts"
 import { ago } from "./Dates.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { nowOf, nowSource } from "./Now.ts"
@@ -62,6 +62,8 @@ export const ShareMenu = Html.component({
 		warning: Schema.optional(Schema.String),
 		/** the versions of it a link for people who aren't members may stay at */
 		versions: Schema.optional(Schema.Array(ShareVersion)),
+		/** what of it a guest isn't shown unless the member says so */
+		doubt: Schema.optional(Schema.NullOr(ShareDoubt)),
 	}),
 	events: ShareMenuEvents,
 	model: Schema.Struct({ sharing: Schema.Boolean }),
@@ -79,7 +81,7 @@ export const ShareMenu = Html.component({
 			ClosedOutside: () => $.set({ sharing: false }),
 		}),
 	view: (h, model) => {
-		const { rows, outside, warning, versions } = h.props
+		const { rows, outside, warning, versions, doubt } = h.props
 		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.links))
 		const item =
 			outside !== undefined && listed?.offers.includes(outside.kind) === true ? outside : undefined
@@ -112,31 +114,42 @@ export const ShareMenu = Html.component({
 			},
 			onEmit: only({ RequestedPick: ({ value }) => ShareMenuMessage.Picked({ value }) }),
 		})
-		return item === undefined
-			? menu
-			: h.span.attrs(sx(styles.both)).children(
-					links.length > 0 &&
+		// with no link of the app's own to copy here, Share is that one thing
+		const alone = rows.length === 0
+		if (item === undefined) {
+			// drawn as an element while there is nothing to offer yet, so what comes later has a place
+			return alone ? h.span.attrs({ hidden: "" }) : menu
+		}
+		return h.span.attrs(sx(styles.both)).children(
+			links.length > 0 &&
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.attrs({
+						"aria-label": "Public",
+						title: `Anyone with the link can view this, ${opened === 0 ? "and nobody has opened it yet" : `last opened ${ago(opened, nowOf(h))}`}`,
+					})
+					.on("click", ShareMenuMessage.OpenedOutside())
+					.children(
+						h.span.attrs(sx(styles.word)).children("Public"),
+						h.span.attrs(sx(styles.globe)).children(FrameIcon(h, "globe")),
+					),
+			alone
+				? links.length === 0 &&
+						!lookingOf(h) &&
 						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({
-								"aria-label": "Public",
-								title: `Anyone with the link can view this, ${opened === 0 ? "and nobody has opened it yet" : `last opened ${ago(opened, nowOf(h))}`}`,
-							})
 							.on("click", ShareMenuMessage.OpenedOutside())
-							.children(
-								h.span.attrs(sx(styles.word)).children("Public"),
-								h.span.attrs(sx(styles.globe)).children(FrameIcon(h, "globe")),
-							),
-					menu,
-					ShareOutside(h, {
-						key: "outside",
-						props: {
-							item,
-							open: model.sharing,
-							warning: warning ?? null,
-							versions: versions ?? [],
-						},
-						onEmit: () => ShareMenuMessage.ClosedOutside(),
-					}),
-				)
+							.children("Share")
+				: menu,
+			ShareOutside(h, {
+				key: "outside",
+				props: {
+					item,
+					open: model.sharing,
+					warning: warning ?? null,
+					versions: versions ?? [],
+					doubt: doubt ?? null,
+				},
+				onEmit: () => ShareMenuMessage.ClosedOutside(),
+			}),
+		)
 	},
 })
