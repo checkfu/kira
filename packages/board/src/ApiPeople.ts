@@ -816,6 +816,13 @@ export class PersonSetRole extends Rpc.make("PersonSetRole", {
 	error: Refused,
 }) {}
 
+/** Deletes now what the bots of a removed person can sign in to; left alone, it goes 30 days after they left. */
+export class PersonEndSignIns extends Rpc.make("PersonEndSignIns", {
+	payload: { email: Schema.String },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /**
  * Removes a member: their bots are disconnected, their work is unassigned, and the automations that
  * run as them turn off. Not the last member.
@@ -1129,6 +1136,7 @@ export const PeopleCalls = RpcGroup.make(
 	PersonWithdraw,
 	PersonSetRole,
 	PersonRemove,
+	PersonEndSignIns,
 	BotSet,
 	Approvals,
 	ApprovalsPast,

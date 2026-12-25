@@ -1026,7 +1026,9 @@ const tending = (
 	}).pipe(Effect.orElseSucceed(() => false))
 
 	const tend: Effect.Effect<void> = Effect.gen(function* () {
-		board.hosted.foldersLeft(yield* Clock.currentTimeMillis)
+		const now = yield* Clock.currentTimeMillis
+		board.hosted.foldersLeft(now)
+		board.signInsLeft(now)
 		const jobs = [
 			["workspace:vault", tendWorkspaceVault] as const,
 			...(board.connections.unlisted().length === 0

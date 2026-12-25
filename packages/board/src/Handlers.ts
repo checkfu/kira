@@ -532,6 +532,7 @@ export const handlers = (
 		PersonInvite: ({ email, role }) => acting((actor) => board.people.invite(email, actor, role)),
 		PersonWithdraw: ({ email }) => acting((actor) => board.people.withdraw(email, actor)),
 		PersonSetRole: ({ email, role }) => acting((actor) => board.setRole(email, role, actor)),
+		PersonEndSignIns: ({ email }) => acting((actor) => board.endSignIns(email, actor)),
 		PersonRemove: ({ email, key, automationsTo }) =>
 			acting((actor) => board.removePerson(email, actor, key, automationsTo)),
 		Bots: (_) =>

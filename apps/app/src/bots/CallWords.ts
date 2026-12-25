@@ -312,6 +312,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["PersonWithdraw", "Withdrawing an invitation"],
 	["PersonSetRole", "Changing what someone may do"],
 	["PersonRemove", "Removing someone from the workspace"],
+	["PersonEndSignIns", "Deleting the sign-ins of a removed person's bots"],
 	["BotSet", "Changing a bot's settings"],
 	["ApprovalAnswer", "Answering an approval"],
 	["MachineRename", "Renaming a machine"],
