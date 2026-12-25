@@ -11,7 +11,7 @@ import { Asked, askedAtRest, ended, failureOf, IDLE } from "../Asked.ts"
 import { clockTime, sameDay } from "../Dates.ts"
 import { Bots, EditHostedBot, HostedBots, SetHostedBot, settledAs } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
-import { part as settings, row } from "../settings/parts.ts"
+import { part as settings, row, wideRow } from "../settings/parts.ts"
 import { BRINGS_OUTSIDE } from "./ConnectionsParts.ts"
 import { CHOICE_HINTS } from "./parts.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -36,7 +36,8 @@ const ChoicesMessage = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 8 },
-	mode: { inlineSize: "min(210px, 42vw)", flexShrink: 0 },
+	// on a phone it is on a line of its own, and says the whole of what was picked
+	mode: { inlineSize: { default: 210, "@media (max-width: 639px)": "100%" }, flexShrink: 0 },
 	// what holds today stands out from what always does
 	now: { color: color.fg },
 })
@@ -233,15 +234,14 @@ export const BotChoices = Html.component({
 				),
 				mode !== undefined &&
 					// its pick is as wide as its longest name: on a phone it goes under the words
-					h.div.attrs(sx(settings.row, settings.person)).children(
-						h.div
-							.attrs(sx(settings.rowText, settings.personText))
-							.children(
-								h.span.attrs(sx(settings.label)).children("How it asks"),
-								h.span.attrs(sx(settings.hint, settings.hintWrap)).children(MODES[mode].means),
-								note !== null &&
-									h.span.attrs(sx(settings.hint, settings.hintWrap, styles.now)).children(note),
-							),
+					wideRow(
+						h,
+						"How it asks",
+						[
+							h.span.attrs(sx(settings.hint, settings.hintWrap)).children(MODES[mode].means),
+							note !== null &&
+								h.span.attrs(sx(settings.hint, settings.hintWrap, styles.now)).children(note),
+						],
 						Select(h, { size: "sm", style: styles.mode })
 							.attrs({ "aria-label": "How it asks" })
 							.value(mode)

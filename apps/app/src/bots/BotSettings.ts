@@ -67,6 +67,8 @@ const styles = stylex.create({
 	// the pick, then in words whose it is
 	modelRow: { marginBlockEnd: 16, display: "flex", flexDirection: "column", gap: 4 },
 	modelIs: { margin: 0, display: "flex", gap: 8, alignItems: "baseline" },
+	// what a control comes to, set off from it
+	under: { marginBlockStart: 8 },
 	// a link to one comes to rest with room above it
 	title: {
 		margin: 0,
@@ -272,7 +274,7 @@ export const BotSettings = Html.component({
 							},
 						}),
 						h.p
-							.attrs(sx(part.hint))
+							.attrs(sx(part.hint, styles.under))
 							.children(
 								`Each chats with ${name} in chats of their own. ${TEAMMATE_TRUST} They can read its instructions, and change them, its name and its look, so keep anything private out of those. Its watches, automations, memory and connected apps stay yours. You see what their chats cost, not what they say. Any member can still name ${name} in a message or give it an issue: it then works for you.`,
 							),
