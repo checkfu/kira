@@ -865,7 +865,6 @@ export const TablePage = Html.component({
 			// a table pressed into being and left as it was is removed on the way out
 			table !== undefined &&
 				rows !== undefined &&
-				!lookingOf($) &&
 				asMade(table, rows.items.length, $.model) &&
 				Router.blocked(`table:${table.id}`, (attempt) => TablePageMessage.Leaving({ attempt })),
 			// what answers about the whole table reads the rest of it, a page after another
@@ -897,7 +896,7 @@ export const TablePage = Html.component({
 			),
 			// F opens the filter, as on a list of issues: a cell's own keys come first where one has focus
 			table !== undefined &&
-				!isLocked(table, $) &&
+				!table.archived &&
 				pageKeys(
 					ownPresses(ownKeysOf($), [{ ...FILTER_KEY, message: TablePageMessage.OpenedFilter() }]),
 				),
@@ -1273,10 +1272,13 @@ export const TablePage = Html.component({
 			TypedFind: ({ words }) =>
 				$.evolve({ filter: { _tag: "Filtered", words }, filtering: { ...filtering, kept: [] } }),
 			ClearedFind: () => $.evolve({ filter: UNFILTERED, filtering: { ...filtering, kept: [] } }),
+			// F is heard whoever reads it
 			OpenedFilter: () =>
-				$.evolve({
-					filtering: { ...filtering, menu: TableFilterMenu.Fields({ query: "" }) },
-				}),
+				lookingOf($)
+					? $.model
+					: $.evolve({
+							filtering: { ...filtering, menu: TableFilterMenu.Fields({ query: "" }) },
+						}),
 			ClosedFilter: () => $.evolve({ filtering: { ...filtering, menu: TableFilterMenu.Closed() } }),
 			TypedFilter: ({ query }) => {
 				const { menu } = filtering

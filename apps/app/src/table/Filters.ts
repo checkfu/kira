@@ -15,7 +15,7 @@ import { Html } from "effect/ui/html"
 import { WEEK_STARTS_ON } from "@kira/board/ChosenFilter"
 import { dayLabel, todayIso, dayFromIso } from "../Dates.ts"
 import { chipInput, chipNote, chipValue, FilterButton, FilterChipRow } from "../FilterParts.ts"
-import type { FilterButtonMessages } from "../FilterParts.ts"
+import type { FilterButtonMessages, FilterChip } from "../FilterParts.ts"
 import type { ChoicePickerItem } from "../ui/uicontext/components/ChoicePicker.ts"
 import { IsoDate } from "../ui/uicontext/components/DateField.ts"
 import { DatePicker, datePickerTrigger } from "../ui/uicontext/components/DatePicker.ts"
@@ -464,7 +464,7 @@ export const filterPills = <M>(
 		is: false,
 		asks: { how: chipNote(h, why), value: null },
 	}))
-	const applied = pillsOf(of, filtering).flatMap((filter) => {
+	const applied = pillsOf(of, filtering).flatMap((filter): ReadonlyArray<FilterChip<string, M>> => {
 		const field = of.fields.find((each) => each.id === filter.field)
 		if (field === undefined) {
 			return []
