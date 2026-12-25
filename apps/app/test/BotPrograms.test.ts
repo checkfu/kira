@@ -11,20 +11,26 @@ const STUDIO = `machine_${"1".repeat(32)}`
 const NOTES = `program_${"1".repeat(32)}`
 const bea = person(BEA, 3)
 
-/** Max, on a machine of Bea's. */
-const max = () =>
-	world((board) => {
-		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, bea, null)
-		board.hosted.made(MAX, { agent: "agent_1", vault: "vlt_1", keyDigest: "d1" }, 4)
-		board.machines.connect({ id: STUDIO, name: "Studio" }, bea)
-		board.machines.saidRunsBots(STUDIO, true)
-		board.hosted.edit(MAX, { engine: { machine: STUDIO, tool: "claude", name: "Claude" } }, bea)
-	})
+/** Max, on a machine of Bea's, which is connected now unless said. */
+const max = (up: ReadonlyArray<string> = [STUDIO]) =>
+	world(
+		(board) => {
+			board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, bea, null)
+			board.hosted.made(MAX, { agent: "agent_1", vault: "vlt_1", keyDigest: "d1" }, 4)
+			board.machines.connect({ id: STUDIO, name: "Studio" }, bea)
+			board.machines.saidRunsBots(STUDIO, true)
+			board.hosted.edit(MAX, { engine: { machine: STUDIO, tool: "claude", name: "Claude" } }, bea)
+		},
+		[],
+		undefined,
+		null,
+		up,
+	)
 
 const button = (name: string) => HtmlLocator.role("button", { name })
 const field = (name: string) => HtmlLocator.role("textbox", { name })
 const words = (text: string) => Locator.text(text, { exact: false })
-const props = { bot: MAX, machine: "Studio", online: true }
+const props = { bot: MAX, machine: STUDIO }
 
 describe("a bot's programs on its machine", () => {
 	it("adds one by its command and the names of its variables, then says to allow it there", async () => {
@@ -80,13 +86,13 @@ describe("a bot's programs on its machine", () => {
 	})
 
 	it("says its machine is away, and has nothing checked there", async () => {
-		const { layer, board } = max()
+		const { layer, board } = max([])
 		board.botPrograms.add(
 			{ id: NOTES, bot: MAX, name: "notes", command: "npx", args: [], values: [] },
 			bea,
 		)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(BotPrograms, { ...props, online: false })
+			const page = yield* HtmlPlay.make(BotPrograms, props)
 			yield* page.expect(words("Studio is away")).toExist()
 			yield* page.expect(button("Check notes")).toBeDisabled()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

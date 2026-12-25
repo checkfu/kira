@@ -14,7 +14,6 @@ import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { part } from "./parts.ts"
-import { BotPrograms } from "./Programs.ts"
 
 // What runs a bot's conversations with its person: the agent service, or a coding tool on a machine of
 // theirs, on the plan they pay for there. A machine is picked, then its tool, and nothing changes until
@@ -36,7 +35,7 @@ const meansOf = (machine: string, tool: string): ReadonlyArray<string> => [
 	"What anything else starts (a watch, a mention, another bot, a webhook) runs on the agent service, not there.",
 	`It asks you before each command and each change to a file, except what ${tool} is already set up there to do without asking. The tool servers you set up there are its to use too.`,
 	`Its key to kira is kept on ${machine} while a conversation is open there.`,
-	"It goes without what the agent service gives it: connected apps, skills, the browser, files you attach and side questions. Once it runs there, you can give it programs of that machine for their tools.",
+	"It goes without what the agent service gives it: connected apps, skills, the browser, files you attach and side questions. Once it runs there, you can give it programs of that machine for their tools, beside its connected apps.",
 	"A time that comes while the machine is away waits an hour, and is then skipped.",
 ]
 
@@ -307,11 +306,6 @@ export const BotRunsOn = Html.component({
 						.children(
 							"Its key to kira on that machine stops working at once, and its conversations there end. The next one gets a new key.",
 						),
-					machine !== undefined &&
-						BotPrograms(h, {
-							key: `programs:${machine.id}`,
-							props: { bot: h.props.bot, machine: machine.name, online: machine.online },
-						}),
 				],
 			model.forgot &&
 				InlineNotice(h, { tone: "info", text: "Its key on that machine is forgotten." }),

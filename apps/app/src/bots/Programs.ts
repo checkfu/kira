@@ -11,6 +11,7 @@ import {
 	BotProgramsOf,
 	CheckBotProgram,
 	ConfirmBotProgram,
+	Machines,
 	RemoveBotProgram,
 	settledAs,
 } from "../Kira.ts"
@@ -22,7 +23,8 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part } from "./parts.ts"
 
-// The programs a person gives a bot of theirs that runs on their machine (Engine.ts), for its tools.
+// The programs a person gives a bot of theirs that runs on their machine (Engine.ts), for its tools:
+// on its page beside the apps it takes (BotConnections.ts).
 // One is added here and allowed there, at that machine; then it is checked, which starts it and lists
 // its tools, and its person says which of them the bot has.
 
@@ -81,9 +83,8 @@ export const BotPrograms = Html.component({
 	name: "BotPrograms",
 	props: Schema.Struct({
 		bot: Schema.String,
-		/** what its person calls the machine it runs on */
+		/** the machine it runs on */
 		machine: Schema.String,
-		online: Schema.Boolean,
 	}),
 	model: Schema.Struct({
 		draft: Schema.NullOr(TypedProgram),
@@ -97,6 +98,7 @@ export const BotPrograms = Html.component({
 	restore: (model) => ({ ...model, busy: null }),
 	queries: {
 		programs: { query: BotProgramsOf, args: ({ props }) => ({ bot: props.bot }) },
+		machines: { query: Machines, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ draft: null, busy: null, ticked: [], error: null }),
@@ -157,11 +159,15 @@ export const BotPrograms = Html.component({
 			Settled: ({ reason }) => $.evolve({ busy: null, error: reason }),
 		}),
 	view: (h, { draft, busy, ticked, error }) => {
-		const { machine, online } = h.props
 		const programs = Option.getOrUndefined(AsyncResult.value(h.queries.programs))
-		if (programs === undefined) {
+		const on = Option.getOrUndefined(AsyncResult.value(h.queries.machines))?.find(
+			(each) => each.id === h.props.machine && each.revokedAt === null,
+		)
+		// none stands on a machine that is no longer connected: where it runs says so (Engine.ts)
+		if (programs === undefined || on === undefined) {
 			return h.div.attrs({ hidden: "" })
 		}
+		const { name: machine, online } = on
 		return h.section.attrs({ "aria-label": "Programs", ...sx(styles.box) }).children(
 			h.h3.attrs(sx(styles.title)).children(`Programs on ${machine}`),
 			h.p
