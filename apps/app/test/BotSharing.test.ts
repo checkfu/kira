@@ -25,7 +25,12 @@ interface Props {
 	readonly name: string
 	readonly shared: boolean
 	readonly people: ReadonlyArray<string>
-	readonly members: ReadonlyArray<{ readonly email: string; readonly name: string }>
+	readonly members: ReadonlyArray<{
+		readonly email: string
+		readonly name: string
+		readonly viewer?: boolean
+	}>
+	readonly unread?: "Loading" | "Failed"
 }
 const make = (props: Props) => HtmlScene.make(BotSharing, props)
 const scene = (props: Props, work: (s: Effect.Success<ReturnType<typeof make>>) => void) =>
@@ -80,6 +85,31 @@ describe("who may chat with a bot", () => {
 				.expect(button("Save"))
 				.toBeAbsent()
 		})
+	})
+
+	it("says of someone chosen who is a viewer now that they can't, and does not count them", () => {
+		const now = [members[0] ?? { email: BEN, name: "Ben" }, { email: CY, name: "Cy", viewer: true }]
+		scene({ ...mine, shared: true, people: [BEN, CY], members: now }, (s) => {
+			s.expect(tick("Ben")).toExist().expect(tick("Cy, a viewer: can't chat")).toExist()
+		})
+		const people = { _tag: "People", people: [BEN, CY] } as const
+		assert.strictEqual(usedByWords("Max", people, now), "Only you and Ben can chat with Max.")
+		// nobody is read yet: no addresses in place of names
+		assert.strictEqual(
+			usedByWords("Max", people, null),
+			"Only you and the people you chose can chat with Max.",
+		)
+	})
+
+	it("says the people here are not loaded, not that there is nobody", () => {
+		for (const [unread, words] of [
+			["Loading", "Loading the people here…"],
+			["Failed", "The people here could not be loaded. Look again in a moment."],
+		] as const) {
+			scene({ ...mine, members: [], unread }, (s) => {
+				s.click(pick("Chosen people")).expect(Locator.text(words)).toExist()
+			})
+		}
 	})
 
 	it("is said plainly", () => {

@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { hasRole } from "@kira/board/People"
 import { REFUSALS } from "@kira/board/Refused"
+import { SIGN_OUT_PATH } from "@kira/board/ScreensDoor"
 import { JoinWorkspace, Machines, People, peopleOf, RefreshAll, Whoami } from "./Kira.ts"
 import { ImportsOf } from "./kira/Imports.ts"
 import { ModelKeysOf } from "./ModelKeys.ts"
@@ -233,21 +234,23 @@ export const Welcome = Html.component({
 		}
 		if (standing._tag === "Outside") {
 			// signed in, but not invited (or, in a workspace not yet started, not of the account that
-			// may start it): say so, and offer nothing to fill in
-			return h.div
-				.attrs(sx(styles.cover))
-				.children(
-					h.section
-						.attrs({ "aria-label": "Not invited", ...sx(styles.card) })
+			// may start it): say so, and offer only the way to come back as somebody else
+			return h.div.attrs(sx(styles.cover)).children(
+				h.section.attrs({ "aria-label": "Not invited", ...sx(styles.card) }).children(
+					h.h1.attrs(sx(styles.heading)).children("Welcome to kira"),
+					h.p
+						.attrs(sx(styles.hint))
 						.children(
-							h.h1.attrs(sx(styles.heading)).children("Welcome to kira"),
-							h.p
-								.attrs(sx(styles.hint))
-								.children(
-									`You're signed in as ${me.email}. ${me.claiming ? NOT_STARTED : REFUSALS.NotInvited}`,
-								),
+							`You're signed in as ${me.email}. ${me.claiming ? NOT_STARTED : REFUSALS.NotInvited}`,
 						),
-				)
+					h.div.attrs(sx(styles.row)).children(
+						// the browser follows it, not the app: it ends the sign-in, and asks for another
+						ButtonLink(h, SIGN_OUT_PATH, { emphasis: "outline" })
+							.attrs({ rel: "external" })
+							.children("Sign in as somebody else"),
+					),
+				),
+			)
 		}
 		const name = model.name ?? nameFromEmail(me.email)
 		const claiming = standing._tag === "Claiming"
@@ -433,8 +436,10 @@ export const ForMembers = Html.component({
 		const onEnd = {
 			Answered: () => ForMembersMessage.Finish(),
 		}
+		// one place for the app, whether or not first steps stand beside it: moved to another, it would
+		// start again, and what was being typed in it would be gone
 		if (me === undefined) {
-			return h.slots.content
+			return h.div.attrs(sx(styles.contents)).children(h.slots.content)
 		}
 		switch (model.open) {
 			case "key":
@@ -460,30 +465,29 @@ export const ForMembers = Html.component({
 		const pending = remaining(model.setup).filter(
 			(step) => role !== undefined && hasRole(role, STEP_ROLES[step]) && !configured[step],
 		)
-		return pending.length === 0
-			? h.slots.content
-			: h.div
-					.attrs(sx(styles.contents))
-					.children(
-						h.slots.content,
-						h.aside
-							.attrs(sx(styles.checklist))
-							.children(
-								h.strong.children("Finish setting up"),
-								...pending.map((step) =>
-									step === "import"
-										? bringIn(h)
-										: h.div.children(
-												Button(h, { emphasis: "ghost", type: "button" })
-													.on("click", ForMembersMessage.Open({ step }))
-													.children(choices[step][0]),
-												h.p.attrs(sx(styles.hint)).children(choices[step][1]),
-											),
-								),
-								Button(h, { emphasis: "ghost", type: "button" })
-									.on("click", ForMembersMessage.Dismiss())
-									.children("Dismiss"),
+		return h.div
+			.attrs(sx(styles.contents))
+			.children(
+				h.slots.content,
+				pending.length > 0 &&
+					h.aside
+						.attrs(sx(styles.checklist))
+						.children(
+							h.strong.children("Finish setting up"),
+							...pending.map((step) =>
+								step === "import"
+									? bringIn(h)
+									: h.div.children(
+											Button(h, { emphasis: "ghost", type: "button" })
+												.on("click", ForMembersMessage.Open({ step }))
+												.children(choices[step][0]),
+											h.p.attrs(sx(styles.hint)).children(choices[step][1]),
+										),
 							),
-					)
+							Button(h, { emphasis: "ghost", type: "button" })
+								.on("click", ForMembersMessage.Dismiss())
+								.children("Dismiss"),
+						),
+			)
 	},
 })

@@ -4,6 +4,7 @@ import { BotAtWork } from "@kira/board/AtWork"
 import { POINT_GAP_MS } from "@kira/board/LiveLine"
 import { AppCommand } from "./AppCommand.ts"
 import { KiraClient } from "./Kira.ts"
+import { waitToRetry } from "./RetryWait.ts"
 
 /** Where open pages hold their WebSocket: it sends the last change's number as text when it moves. */
 export const LIVE_PATH = "/api/live"
@@ -303,7 +304,7 @@ const pulses = (line: Line) =>
 					Effect.ensuring(Ref.set(open, false)),
 					Effect.andThen(Ref.getAndUpdate(downs, (count) => count + 1)),
 					Effect.flatMap((count) =>
-						Effect.sleep(Math.min(FIRST_RECONNECT * 2 ** count, LONGEST_RECONNECT)),
+						waitToRetry(Math.min(FIRST_RECONNECT * 2 ** count, LONGEST_RECONNECT)),
 					),
 					Effect.forever,
 				)

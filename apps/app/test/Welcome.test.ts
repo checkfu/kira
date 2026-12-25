@@ -21,6 +21,7 @@ const person = {
 }
 
 const join = HtmlLocator.role("button", { name: "Join" })
+const another = HtmlLocator.role("link", { name: "Sign in as somebody else" })
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
 const start = () => HtmlScene.make(Welcome, {})
@@ -218,16 +219,23 @@ describe("the welcome screen", () => {
 				.toBeAbsent()
 				.expect(HtmlLocator.role("button", { name: "Start workspace" }))
 				.toBeAbsent()
+				.expect(another)
+				.toExist()
 		})
 	})
 
-	it("tells someone who was not invited so, and offers nothing to fill in", () => {
+	it("tells someone who was not invited so, and offers only to sign in as somebody else", () => {
 		scene((s) => {
 			s.loaded("whoami", { ...person, mayJoin: false })
 				.expect(Locator.text("haven't been invited"))
 				.toExist()
 				.expect(join)
 				.toBeAbsent()
+				.expect(another)
+				.toHaveAttribute("href", "/api/sign-out")
+				// left to the browser: the app's own routes would take it for a page of theirs
+				.expect(another)
+				.toHaveAttribute("rel", "external")
 		})
 	})
 })

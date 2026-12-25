@@ -1,3 +1,4 @@
+import { waitingName } from "@kira/board/CodeWaiting"
 import { digestOf } from "@kira/board/HookSecret"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
@@ -12,10 +13,6 @@ export const SaidName = Schema.optional(
 	Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
 )
 
-/** The name the host takes a message of a conversation once under. */
-export const saidOnce = (to: string, said: string | undefined): string | undefined =>
-	said === undefined ? undefined : `kira-said-${to}-${said}`
-
 /** The id a message waits under here: the same for the same message. */
 export const waitsAs = (to: string, said: string | undefined): Effect.Effect<string> =>
 	said === undefined
@@ -27,3 +24,11 @@ export const waitsAs = (to: string, said: string | undefined): Effect.Effect<str
 				(ulid) => `wait_${ulid.toLowerCase()}`,
 			)
 		: Effect.map(digestOf(`${to} ${said}`), (digest) => `wait_${digest.slice(0, 32)}`)
+
+/**
+ * The name the host takes a message of a conversation once under. The one it would wait under goes
+ * to the host by too: sent at once, and again to wait its turn as its agent works on it already, it
+ * is still one message.
+ */
+export const saidOnce = (to: string, said: string | undefined): Effect.Effect<string | undefined> =>
+	said === undefined ? Effect.succeed(undefined) : Effect.map(waitsAs(to, said), waitingName)

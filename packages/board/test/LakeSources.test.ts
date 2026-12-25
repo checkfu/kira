@@ -222,6 +222,37 @@ describe("what models cost", () => {
 		assert.include(plan, "automation_run_spends_session")
 	})
 
+	it("stays what it was when a session is deleted, and names nothing of it", () => {
+		const { sql, board, ask, run, session } = setUp()
+		session("code_1")
+		session("code_2")
+		const spent = { input: 70, output: 30, cached: 900, model: "big" }
+		board.costs.keep("code_1", [
+			{ turn: 1, micros: 1_100_000, unpriced: 0, at: NOW, spent },
+			{ turn: 2, micros: null, unpriced: 2, at: NOW, spent },
+		])
+		board.costs.keepSide("code_1", "title", { micros: 1000, unpriced: 0, at: NOW })
+		// a run worked in the other: its spend is not counted beside its turns, before or after
+		run("r1", "auto_a", 1, { how: "done" })
+		board.costs.keep("code_2", [{ turn: 1, micros: 300_000, unpriced: 0, at: NOW, spent }])
+		board.runSpends.most("r1", "host_code_2", 300_000)
+		const all = () =>
+			["kind", "model", "person", "automation", "purpose", "billed"].map((group) =>
+				ask({ ...spend, group, order: "label" }),
+			)
+		const before = all()
+		for (const id of ["code_1", "code_2"]) {
+			board.code.edit(id, "archived", false, true, ada(NOW), `put-away-${id}`)
+			board.code.purge(id, ada(NOW), `gone-${id}`)
+		}
+		assert.deepStrictEqual(sql.all("SELECT 1 FROM code_turn_costs"), [])
+		assert.deepStrictEqual(all(), before)
+		const kept = JSON.stringify(sql.all("SELECT * FROM deleted_costs"))
+		for (const word of ["private title", "Fix it"]) {
+			assert.notInclude(kept, word)
+		}
+	})
+
 	it("is not zero where no price was given, and says how many requests had none", () => {
 		const { board, ask, run, session } = setUp()
 		session("code_1")
