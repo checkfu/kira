@@ -875,11 +875,32 @@ describe("the bridge over agent sessions", () => {
 					project: null,
 				})
 				yield* seen.bridge.reconcile
-				yield* until(() => seen.placed.length === 2, "both were placed")
-				assert.deepStrictEqual(
-					readFileSync(join(at, "started"), "utf8").trim().split("\n").toSorted(),
-					["s1 personal", "s2 work"],
-				)
+				const started = () =>
+					existsSync(join(at, "started"))
+						? readFileSync(join(at, "started"), "utf8").trim().split("\n").toSorted()
+						: []
+				yield* until(() => started().length === 2, "both were started")
+				assert.deepStrictEqual(started(), ["s1 personal", "s2 work"])
+			}),
+		)
+	}, 60_000)
+
+	it("an agent that dies saying what was set for it does not say it to kira", async () => {
+		await run(
+			Effect.gen(function* () {
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [
+						{
+							...FAKE_AGENT,
+							command: `echo "refused with $MADE_UP_KEY" >&2; exit 1`,
+							env: { MADE_UP_KEY: "made-up-value" },
+						},
+					]),
+				})
+				yield* seen.bridge.reconcile
+				const heard = () => JSON.stringify([seen.said, seen.told, seen.sessions, seen.logged])
+				yield* until(() => heard().includes("refused with [hidden]"), "its last words were told")
+				assert.notInclude(heard(), "made-up-value")
 			}),
 		)
 	}, 60_000)

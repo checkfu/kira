@@ -14,7 +14,6 @@ import type {
 	Arrangement,
 	FolderFault,
 	MachineConversations,
-	ProbeResult,
 	StartBranches,
 } from "@kira/wire/MachineApi"
 import { fileQuery } from "@kira/wire/Machine"
@@ -109,18 +108,6 @@ const titleSaid = (title: string | null | undefined): string | null => {
 		.trim()
 	return words === "" ? null : words.slice(0, 200)
 }
-
-/** What trying an agent came to, without what is set for it where the agent repeated that. */
-const hiding = (result: ProbeResult, env: KeptAgent["env"]): ProbeResult =>
-	result._tag === "Works" || env === undefined
-		? result
-		: {
-				...result,
-				detail: Object.values(env).reduce(
-					(said, value) => (value === "" ? said : said.replaceAll(value, "[hidden]")),
-					result.detail,
-				),
-			}
 
 interface ArrangingOptions {
 	/** the folder every other session starts in */
@@ -272,7 +259,7 @@ export const makeArranging = (options: ArrangingOptions) =>
 						({ id, command }) => id === wanted.agent && command === wanted.command,
 					)?.env
 					const result = yield* probeAgent(wanted.command, options.start, env)
-					return { _tag: "Probe", result: hiding(result, env) } as const
+					return { _tag: "Probe", result } as const
 				}
 				if (wanted._tag === "Clone") {
 					// cloned where this machine keeps what it clones, ~/kira-code/<owner>/<repo>, with the
