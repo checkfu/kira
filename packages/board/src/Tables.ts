@@ -3972,6 +3972,13 @@ CREATE TABLE bot_helpers (
 ) STRICT;
 CREATE INDEX bot_helpers_set ON bot_helpers (helper_set, place);
 `,
+	// the conversation its person had with its agent on its machine before, by the agent's own name for it,
+	// that a session opened; and whether it works in its project's folder as that is, with no worktree
+	`
+ALTER TABLE code_sessions ADD COLUMN conversation TEXT;
+ALTER TABLE code_sessions ADD COLUMN in_place INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX code_sessions_conversation ON code_sessions (machine, conversation) WHERE conversation IS NOT NULL;
+`,
 	// whom a bot's person chose to share it with, where it is not everyone's (hosted_bots.shared). Off
 	// the list, in the same write, goes the key the bot acted for them by, as when it is unshared; and
 	// someone who leaves is on no list, nor is anyone on a list of theirs

@@ -882,6 +882,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 												.getByName(machine)
 												.goesOn()
 												.pipe(Effect.orElseSucceed(() => false)),
+										opens: (machine) =>
+											machines
+												.getByName(machine)
+												.opensConversations()
+												.pipe(Effect.orElseSucceed(() => false)),
 										saidIn: (run) =>
 											checkfu === undefined
 												? Effect.fail(

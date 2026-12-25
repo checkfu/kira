@@ -912,7 +912,7 @@ const BotHomeShown = Html.component({
 							.on("click", BotMessage.ClickedRetire())
 							.children("Retire"),
 				),
-				// who can use it, before the fold: the same words stand over where it is changed
+				// who can chat with it, said before the fold it is changed under
 				!teammate &&
 					h.p.attrs(sx(part.hint)).children(usedByWords(bot.name, sharingOf(bot), members)),
 				// what the bot is for, as its person wrote it
