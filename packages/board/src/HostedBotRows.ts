@@ -329,7 +329,12 @@ export const hostedBotType = (
 		// the agent itself is told all it is and does but its look; its limit is its budget's to hold
 		// (BotBudgets.ts), and its backup models are kira's to go over to (BotBackups.ts)
 		if (field !== "emoji" && field !== "spend_limit" && field !== "backups") {
-			sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", bot)
+			// with its time, so a telling that began before this change is not taken for one that held it
+			sql.run(
+				"UPDATE hosted_bots SET behind = 1, updated_at = MAX(updated_at, ?) WHERE bot = ?",
+				actor.at,
+				bot,
+			)
 		}
 	},
 })
