@@ -96,6 +96,8 @@ export interface ActAnswer {
 	readonly message?: string
 	/** after BotAsk and BotSay: the conversation's id, which BotSay and get's chat take */
 	readonly chat?: string
+	/** after CodeStart and CodeSay: the session's id, which CodeSay and get's code take */
+	readonly code?: string
 }
 
 /** What act and act_many both say of the rows a command wrote, and of undoing it. */
@@ -159,6 +161,8 @@ export const ActLine = Schema.Union([
 		message: Schema.optional(Schema.String),
 		/** after BotAsk and BotSay: the conversation's id */
 		chat: Schema.optional(Schema.String),
+		/** after CodeStart and CodeSay: the session's id */
+		code: Schema.optional(Schema.String),
 		...RowsMade,
 		...LayersMade,
 	}),
@@ -177,6 +181,8 @@ export interface DoorCall {
 	readonly actor: Actor
 	/** The run an automation's act step is acting in, when the call is one: what a run it starts is chained to. */
 	readonly inRun?: string | undefined
+	/** The coding session whose own key the call came with: what it starts is started by that one. */
+	readonly code?: string | undefined
 	/** A path in the app as a link a person can open. */
 	readonly link: (path: string) => string
 	/** Why each web address this call's commands name was not brought in, by the address (FromWeb.ts). */
@@ -510,6 +516,8 @@ export type Done = {
 	readonly message?: string
 	/** after BotAsk and BotSay: the conversation's id */
 	readonly chat?: string
+	/** after CodeStart and CodeSay: the session's id */
+	readonly code?: string
 }
 
 /** Whether an answer carries anything flagged as from outside: `outside: true`, or the fields that are. */

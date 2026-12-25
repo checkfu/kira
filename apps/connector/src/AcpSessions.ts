@@ -1,6 +1,6 @@
 import type { Attempt } from "./Deliveries.ts"
 import type { AttachedItem, ModeOutcome } from "@kira/wire/Machine"
-import type { AgentOptions, PlanLimit, SessionState } from "@kira/wire/MachineApi"
+import type { AgentOptions, MachineSession, PlanLimit, SessionState } from "@kira/wire/MachineApi"
 import { CodeEvent, MACHINE_EVENTS_MOST, MACHINE_BODY_MOST } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
@@ -156,6 +156,8 @@ interface AcpRunnerOptions {
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
 	readonly lastSeq?: number | undefined
+	/** how it is to work from its first word, or not run: another session, which works so, started it */
+	readonly begins?: MachineSession["begins"] | undefined
 	/** kira's tools, asked for once the agent says it takes them; left out for a session not given them */
 	readonly tools?: Effect.Effect<KiraTools | null> | undefined
 	/** the project's tool servers this agent is given, and why each other one is not; `http`: it takes those over HTTP */
@@ -477,13 +479,14 @@ export const runAcpSession = (
 		// started again, it stands as it begins anew: it is put back to how it last worked, or an agent
 		// that was only planning would go on to change files. An agent need not say its ways when it
 		// loads a session, so it is asked all the same, and one that refuses does not run
-		const before = asksFirst ?? kept?.mode
+		const begins = kept === null ? options.begins : undefined
+		const before = asksFirst ?? kept?.mode ?? begins?.mode
 		if (before !== undefined && opened.options.modes?.current !== before) {
 			yield* connection.setMode(sessionId, before).pipe(Effect.catch(failed))
 			yield* modeIs(before)
 		}
 		/** what its person set of the agent's options: what it stands at now, where the agent moved it since */
-		const set = new Map(Object.entries(kept?.set ?? {}))
+		const set = new Map(Object.entries(kept?.set ?? begins?.set ?? {}))
 		const optionsAre = (settings: AgentOptions["options"]) => {
 			for (const { id, current } of settings) {
 				if (set.has(id)) {
@@ -504,7 +507,10 @@ export const runAcpSession = (
 				yield* connection.setOption(sessionId, option, value).pipe(
 					Effect.flatMap((after) => Ref.update(offered, (from) => ({ ...from, options: after }))),
 					Effect.catchTag("AcpRefused", (error) =>
-						log(`The agent was not set as it was before. ${error.message}`),
+						// one another session started never works otherwise than that one does
+						begins === undefined
+							? log(`The agent was not set as it was before. ${error.message}`)
+							: Effect.fail(error),
 					),
 					Effect.catch(failed),
 				)
