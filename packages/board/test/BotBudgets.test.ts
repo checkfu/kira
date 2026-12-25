@@ -123,7 +123,7 @@ describe("a bot's monthly limit", () => {
 				count: 1,
 				excerpt:
 					"It stopped: it reached its monthly limit of $5.00. Nothing it did is lost. Raise the limit on its page, or it goes on next month.",
-				path: `/bots/yours/${MAX}`,
+				path: `/bots/yours/${MAX}/settings#costs`,
 			},
 		])
 		assert.isTrue(b.botBudgets.stopped(MAX, NINE + 4))
@@ -355,7 +355,7 @@ describe("who writes to a bot at its monthly limit", () => {
 				[
 					1,
 					"It stopped: it reached its monthly limit of $5.00. Nothing it did is lost. Raise the limit on its page, or it goes on next month.",
-					`/bots/yours/${MAX}`,
+					`/bots/yours/${MAX}/settings#costs`,
 				],
 			],
 		)

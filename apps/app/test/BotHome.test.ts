@@ -20,6 +20,7 @@ import { KeepDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { assert, describe, it } from "vitest"
 import { BotHome, chatState, usedWords } from "../src/bots/Bot.ts"
+import { BotSettings } from "../src/bots/BotSettings.ts"
 import { CHATS_SPEAKING } from "../src/bots/Doing.ts"
 import { CHOICE_HINTS, HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
@@ -61,7 +62,37 @@ const TheBot = Html.component({
 		}),
 })
 
-// what is looked at now and then is folded under one line: a test opens it first
+/** How the bot is set up: its Settings tab. */
+const ItsSettings = Html.component({
+	name: "ItsSettings",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								LookingProvider(h, {
+									key: "looking",
+									view: () => BotSettings(h, { key: "page", props: { id: MAX } }),
+								}),
+						}),
+				}),
+		}),
+})
+
+/** What waits in the settings, as the bot's page says it. */
+const toSee = HtmlLocator.role("region", { name: "What to see to" })
+
+// what a bot with nothing begun could do on its own is folded under one line
 const more = Locator.text("More about Max", { exact: false })
 
 describe("one of your bots", () => {
@@ -139,7 +170,7 @@ describe("one of your bots", () => {
 			made.hosted.edit(MAX, { shared: true }, person(BEA, 6))
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBot, {})
+			const page = yield* HtmlPlay.make(ItsSettings, {})
 			const sharing = HtmlLocator.role("region", { name: "Sharing" })
 			const asksAgain = Locator.inside(
 				sharing,
@@ -151,7 +182,7 @@ describe("one of your bots", () => {
 			yield* page.expect(asksAgain).toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "see its earlier versions" }))
-				.toHaveAttribute("href", "#bot-told")
+				.toHaveAttribute("href", `/bots/yours/${MAX}#bot-told`)
 			const now = board.hosted.get(MAX)
 			assert.deepStrictEqual(
 				[now?.shared, now?.machineFolders.map(({ writes }) => writes)],
@@ -176,7 +207,7 @@ describe("one of your bots", () => {
 	})
 
 	// SEEN: these were only in the list of connected apps, where a bot made here does not belong
-	it("is paused and resumed, and let change things or only read, on its own page", async () => {
+	it("is paused and resumed, and let change things or only read, in its settings", async () => {
 		const { board, layer } = world((made) => {
 			made.hosted.make(
 				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
@@ -195,8 +226,7 @@ describe("one of your bots", () => {
 			)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBot, {})
-			yield* page.expect(Locator.text("Ready")).toExist()
+			const page = yield* HtmlPlay.make(ItsSettings, {})
 			// SEEN: a switch's row said what it does only while it was off the usual. Each says it
 			// steadily, as a row in Settings does
 			for (const says of [CHOICE_HINTS.pausedHere, CHOICE_HINTS.mayWrite]) {
@@ -205,13 +235,9 @@ describe("one of your bots", () => {
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
 			yield* page.expect(Locator.text(CHOICE_HINTS.pausedHere)).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.paused, true)
-			// SEEN: the page went on saying Ready, inviting a message. Paused, its header says so
-			yield* page.expect(Locator.text("Paused")).toExist()
-			yield* page.expect(Locator.text("Ready")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
 			yield* page.expect(Locator.text(CHOICE_HINTS.pausedHere)).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.paused, false)
-			yield* page.expect(Locator.text("Ready")).toExist()
 			yield* page.click(HtmlLocator.role("switch", { name: "Let it change things" }))
 			yield* page.expect(Locator.text(CHOICE_HINTS.mayWrite)).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.mayWrite, false)
@@ -311,11 +337,9 @@ it("shows no list of chats for a bot with none, only once its chats have been re
 				s.loaded("bots", bots)
 					.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 					.loaded("shared", [])
-					.loaded("spend", NO_SPEND)
 					.loaded("people", [])
 					.loaded("models", ["anthropic/model-1"])
 					.loaded("watches", [])
-					.loaded("connections", [])
 					.loaded("automations", [])
 					.expectMount(DialogFrame({}))
 					.expect(Locator.text("Reading…"))
@@ -340,11 +364,9 @@ const home = () => {
 			.loaded("bots", bots)
 			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 			.loaded("shared", [])
-			.loaded("spend", NO_SPEND)
 			.loaded("people", [])
 			.loaded("chats", [])
 			.loaded("watches", [])
-			.loaded("connections", [])
 			.loaded("automations", [])
 			.loaded("models", ["anthropic/model-1"])
 			.expectMount(DialogFrame({})),
@@ -352,6 +374,22 @@ const home = () => {
 }
 const scene = (work: (s: Effect.Success<ReturnType<typeof home>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(home(), work)))
+
+/** Its settings, over the same board: every part of them a component of its own. */
+const settingsHome = () => {
+	const bots = hers()
+	return Effect.map(HtmlScene.make(BotSettings, { id: MAX }), (s) =>
+		s
+			.loaded("bots", bots)
+			.loaded("shared", [])
+			.loaded("people", [])
+			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+			.loaded("spend", NO_SPEND)
+			.loaded("models", ["anthropic/model-1"]),
+	)
+}
+const settingsScene = (work: (s: Effect.Success<ReturnType<typeof settingsHome>>) => void) =>
+	Effect.runSync(Effect.scoped(Effect.map(settingsHome(), work)))
 
 const button = (name: string) => HtmlLocator.role("button", { name })
 const question = HtmlLocator.role("dialog", { name: "Retire Max?" })
@@ -390,11 +428,9 @@ describe("finding one of a bot's chats", () => {
 					s.loaded("bots", board.hosted.of(BEA))
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("shared", [])
-						.loaded("spend", NO_SPEND)
 						.loaded("people", [])
 						.loaded("models", ["anthropic/model-1"])
 						.loaded("watches", [])
-						.loaded("connections", [])
 						.loaded("automations", [])
 						// as few as the sidebar lists: nothing to find them with
 						.loaded("chats", chats.slice(0, 2))
@@ -452,8 +488,7 @@ describe("what a bot remembers", () => {
 			kept(made)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBot, {})
-			yield* page.click(more)
+			const page = yield* HtmlPlay.make(ItsSettings, {})
 			yield* page.expect(Locator.inside(region, Locator.text("people/bea.md"))).toExist()
 			yield* page
 				.expect(
@@ -498,8 +533,7 @@ describe("what a bot remembers", () => {
 			kept(made)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBot, {})
-			yield* page.click(more)
+			const page = yield* HtmlPlay.make(ItsSettings, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Add a note" }))
 			yield* page.type(HtmlLocator.role("textbox", { name: "Path" }), "how-we-deploy.md")
 			yield* page.type(HtmlLocator.role("textbox", { name: "The note" }), "Fridays are quiet.")
@@ -515,30 +549,119 @@ describe("what a bot remembers", () => {
 	})
 })
 
-describe("a bot with no conversation yet, but something set", () => {
+describe("what of its settings waits for its person", () => {
+	const STUDIO = `machine_${"1".repeat(32)}`
 	/** Max, made, with `set` done to it, and nothing said to it. */
 	const withSet = (set: (made: ReturnType<typeof makeBoard>) => void) =>
-		world((made) => {
-			made.hosted.make(
-				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
-				person(BEA, 3),
-				null,
-			)
-			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-			set(made)
-		})
-	const seen = (name: string, set: (made: ReturnType<typeof makeBoard>) => void, region: string) =>
-		it(`shows ${name} without a press on More`, async () => {
+		world(
+			(made) => {
+				made.hosted.make(
+					{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+					person(BEA, 3),
+					null,
+				)
+				made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+				set(made)
+			},
+			["anthropic/model-1"],
+		)
+	const said = (
+		name: string,
+		set: (made: ReturnType<typeof makeBoard>) => void,
+		words: string,
+		act: string,
+		href: string,
+	) =>
+		it(`says ${name} on its page, with the way to it`, async () => {
 			const { layer } = withSet(set)
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheBot, {})
-				yield* page.expect(HtmlLocator.role("region", { name: region })).toExist()
+				yield* page.expect(Locator.inside(toSee, Locator.text(words, { exact: false }))).toExist()
+				yield* page
+					.expect(Locator.inside(toSee, HtmlLocator.role("link", { name: act })))
+					.toHaveAttribute("href", href)
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		})
 
-	seen(
-		"a watch",
-		(made) =>
+	said(
+		"that it is paused",
+		(made) => made.bots.set(MAX, "paused", true, person(BEA, 5)),
+		"Paused, it answers no chat",
+		"Resume it",
+		`/bots/yours/${MAX}/settings#may-do`,
+	)
+	said(
+		"that it reached its limit",
+		(made) => {
+			made.hosted.edit(MAX, { limit: 5_000_000 }, person(BEA, 5))
+			made.botBudgets.kept(
+				{ bot: MAX, agent: "host-agent" },
+				{ budget: "bdg_1", limit: 5_000_000, spent: 5_000_000 },
+				Date.now(),
+			)
+		},
+		"It stopped: it reached its monthly limit of $5.00.",
+		"Raise the limit",
+		`/bots/yours/${MAX}/settings#costs`,
+	)
+	said(
+		"that an app it uses waits for its tools to be confirmed",
+		(made) => {
+			made.connections.start(
+				{ id: "c1", owner: MAX, server: "https://tools.example.com/mcp" },
+				person(BEA, 5),
+				"k-c1",
+			)
+			made.connections.checked(
+				"c1",
+				{ attempt: 1, ok: true, tools: [{ name: "search", description: "", readOnly: true }] },
+				6,
+			)
+		},
+		"tools to confirm",
+		"Open Connections",
+		"/bots/connections",
+	)
+	said(
+		"that its machine is gone",
+		(made) => {
+			made.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 4))
+			made.machines.saidRunsBots(STUDIO, true)
+			made.hosted.edit(
+				MAX,
+				{ engine: { machine: STUDIO, tool: "claude", name: "Claude" } },
+				person(BEA, 5),
+			)
+			made.machines.revoke(STUDIO, person(BEA, 6))
+		},
+		"Its machine is no longer connected",
+		"See where it runs",
+		`/bots/yours/${MAX}/settings#runs-on`,
+	)
+
+	it("says nothing where nothing waits, and leads to its settings all the same", async () => {
+		const { layer } = withSet(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.expect(toSee).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Settings" }))
+				.toHaveAttribute("href", `/bots/yours/${MAX}/settings`)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: the page went on saying Ready, inviting a message. Paused, its header says so
+	it("is Paused at its top, not Ready", async () => {
+		const { layer } = withSet((made) => made.bots.set(MAX, "paused", true, person(BEA, 5)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.expect(Locator.text("Paused")).toExist()
+			yield* page.expect(Locator.text("Ready")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("shows its watches at once, with no conversation yet", async () => {
+		const { layer } = withSet((made) =>
 			made.watches.add(
 				{
 					id: `watch_${"1".repeat(32)}`,
@@ -548,19 +671,13 @@ describe("a bot with no conversation yet, but something set", () => {
 				},
 				person(BEA, 5),
 			),
-		"Watches",
-	)
-	seen("a pause", (made) => made.bots.set(MAX, "paused", true, person(BEA, 5)), "What it may do")
-	seen(
-		"a connection",
-		(made) =>
-			made.connections.start(
-				{ id: "c1", owner: MAX, server: "https://tools.example.com/mcp" },
-				person(BEA, 5),
-				"k-c1",
-			),
-		"What it may do",
-	)
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.expect(HtmlLocator.role("region", { name: "Watches" })).toExist()
+			yield* page.expect(more).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
 
 describe("what a bot is at now", () => {
@@ -643,6 +760,9 @@ describe("a bot that runs on its person's computer", () => {
 			const page = yield* HtmlPlay.make(TheBot, {})
 			yield* page.expect(Locator.text("Runs on your computer, with Claude")).toExist()
 			yield* page.expect(Locator.text("Model: Model 1")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ItsSettings, {})
 			yield* page
 				.expect(
 					Locator.inside(
@@ -655,16 +775,10 @@ describe("a bot that runs on its person's computer", () => {
 	})
 })
 
-describe("what is looked at now and then", () => {
-	it("is folded under one line until asked for, so a new bot's page is short", () => {
+describe("a new bot's page", () => {
+	it("is short: what it can do on its own is folded, and how it is set up is its Settings", () => {
 		scene((s) => {
-			s.expect(Locator.text("Offer Max to teammates as a template"))
-				.toBeAbsent()
-				.expect(Locator.text("What it remembers"))
-				.toBeAbsent()
-				// a bot with no conversation yet is a place to say something: its switches, tasks and
-				// watches wait until they are asked for
-				.expect(HtmlLocator.role("region", { name: "What it may do" }))
+			s.expect(HtmlLocator.role("region", { name: "What it may do" }))
 				.toBeAbsent()
 				.expect(HtmlLocator.role("region", { name: "On its own" }))
 				.toBeAbsent()
@@ -674,20 +788,32 @@ describe("what is looked at now and then", () => {
 				.resolve(HtmlCommand.ScrollIntoView, { found: true })
 				.expect(HtmlLocator.role("button", { name: /^More about Max/u }))
 				.toHaveAttribute("aria-expanded", "true")
-				.expect(Locator.text("What it remembers"))
+				.expect(HtmlLocator.role("region", { name: "On its own" }))
 				.toExist()
-				.expect(HtmlLocator.role("region", { name: "What it may do" }))
-				.toExist()
+		})
+		settingsScene((s) => {
+			for (const name of [
+				"Sharing",
+				"What it runs on",
+				"What it may do",
+				"What it may use",
+				"What it knows how to do",
+				"What it costs",
+				"Memory",
+				"Chat app",
+				"Template",
+				"File",
+			]) {
+				s.expect(HtmlLocator.role("region", { name })).toExist()
+			}
 		})
 	})
 })
 
 describe("a bot offered as a template", () => {
 	it("is offered when its person says so, and says what a copy gets and what it doesn't", () => {
-		scene((s) => {
-			s.click(more)
-				.resolve(HtmlCommand.ScrollIntoView, { found: true })
-				.expect(Locator.text("Offer Max to teammates as a template"))
+		settingsScene((s) => {
+			s.expect(Locator.text("Offer Max to teammates as a template"))
 				.toExist()
 				.click(HtmlLocator.role("switch", { name: "Offer as a template" }))
 				.expectExact(EditHostedBot.make({ id: MAX, edit: { offered: true } }).pipe(asked))
@@ -722,16 +848,12 @@ describe("a bot with no conversation yet", () => {
 
 describe("a bot's model", () => {
 	const picker = HtmlLocator.role("combobox", { name: "Model" })
-	/** The page of a bot with no conversation yet, its settings unfolded. */
-	const opened = (work: Parameters<typeof scene>[0]) =>
-		scene((s) => work(s.click(more).resolve(HtmlCommand.ScrollIntoView, { found: true })))
-
 	// SEEN: a bot's model was picked when it was made, and could not be changed after
 	it("is changed by its person on its page, one change at a time, and says why when it can't", () => {
 		// Max as the board has it once the change is made
 		const [changed] = hers()
 		assert.isDefined(changed)
-		opened((s) => {
+		settingsScene((s) => {
 			s.loaded("models", ["anthropic/model-1", "anthropic/model-2"])
 				.expect(picker)
 				.toHaveValue("")
@@ -764,11 +886,8 @@ describe("a bot's model", () => {
 
 	// SEEN: with one model listed, the page drew a picker with one choice and nothing to pick
 	it("offers no picker while the host lists one model only, and says which it runs on", () => {
-		opened((s) => {
+		settingsScene((s) => {
 			s.loaded("models", ["anthropic/model-1"])
-				.loaded("watches", [])
-				.loaded("connections", [])
-				.loaded("automations", [])
 				.expect(picker)
 				.toBeAbsent()
 				.expect(
@@ -786,16 +905,13 @@ describe("a bot's model", () => {
 
 	// KIR-832: the model it runs on is said at the top of its page, in words; whose it is, where it is set
 	it("says the model it runs on and whose it is, though the host lists it twice by two routes", () => {
+		const routes = ["claude-sonnet-5-5", "cloudflare-ai-gateway/claude-sonnet-5-5"]
 		scene((s) => {
-			s.loaded("models", ["claude-sonnet-5-5", "cloudflare-ai-gateway/claude-sonnet-5-5"])
-				.loaded("watches", [])
-				.loaded("connections", [])
-				.loaded("automations", [])
+			s.loaded("models", routes).expect(Locator.text("Model: Claude Sonnet 5.5")).toExist()
+		})
+		settingsScene((s) => {
+			s.loaded("models", routes)
 				// one model, offered by two routes: nothing to pick, and it is said instead
-				.expect(Locator.text("Model: Claude Sonnet 5.5"))
-				.toExist()
-				.click(more)
-				.resolve(HtmlCommand.ScrollIntoView, { found: true })
 				.expect(picker)
 				.toBeAbsent()
 				.expect(Locator.text("Claude Sonnet 5.5"))
@@ -806,7 +922,7 @@ describe("a bot's model", () => {
 	})
 
 	it("says a model picked for the bot, and the route it is reached by", () => {
-		opened((s) => {
+		settingsScene((s) => {
 			s.loaded("models", ["anthropic/model-1", "cloudflare-ai-gateway/claude-sonnet-5-5"])
 				.expect(picker)
 				.toHaveValue("")
@@ -827,18 +943,16 @@ describe("a bot's model", () => {
 })
 
 describe("a bot shared with teammates", () => {
-	it("says who can chat with it before anything is opened, and under More what sharing gives them", () => {
+	it("says who can chat with it on its page, and in its settings what sharing gives them", () => {
 		scene((s) => {
-			s.expect(Locator.text("Only you can chat with Max."))
-				.toExist()
-				.click(more)
-				.resolve(HtmlCommand.ScrollIntoView, { found: true })
-				.expect(
-					Locator.text(
-						"Each chats with Max in chats of their own. In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. They can read what it was told, and change that, its name and its look. Its watches, automations and memory stay yours. Any member can still name Max in a message or give it an issue: it then works for you.",
-					),
-				)
-				.toExist()
+			s.expect(Locator.text("Only you can chat with Max.")).toExist()
+		})
+		settingsScene((s) => {
+			s.expect(
+				Locator.text(
+					"Each chats with Max in chats of their own. In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. They can read what it was told, and change that, its name and its look. Its watches, automations and memory stay yours. Any member can still name Max in a message or give it an issue: it then works for you.",
+				),
+			).toExist()
 		})
 	})
 
@@ -861,12 +975,10 @@ describe("a bot shared with teammates", () => {
 					s.loaded("bots", board.hosted.of(BEA))
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("shared", board.hosted.sharedWith(BEA))
-						.loaded("spend", NO_SPEND)
 						.loaded("people", board.people.list())
 						.loaded("chats", [])
 						.loaded("models", ["anthropic/model-1"])
 						.loaded("watches", [])
-						.loaded("connections", [])
 						.loaded("automations", [])
 						.expectMount(DialogFrame({}))
 						.expect(
@@ -894,6 +1006,32 @@ describe("a bot shared with teammates", () => {
 						.toBeAbsent()
 						.expect(HtmlLocator.role("region", { name: "What it runs on" }))
 						.toBeAbsent()
+						// what it did is its person's to read; its costs, and their own voice and chat app, are theirs too
+						.expect(HtmlLocator.role("link", { name: "Activity" }))
+						.toBeAbsent()
+						.expect(HtmlLocator.role("link", { name: "Settings" }))
+						.toExist()
+				}),
+			),
+		)
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotSettings, { id: MAX }), (s) => {
+					s.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", board.hosted.sharedWith(BEA))
+						.loaded("people", board.people.list())
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+						.loaded("spend", NO_SPEND)
+						.loaded("models", ["anthropic/model-1"])
+						.expect(Locator.text("How Max works is set by Ada, who shares it with you."))
+						.toExist()
+						.expect(HtmlLocator.role("region", { name: "What it costs" }))
+						.toExist()
+						.expect(HtmlLocator.role("region", { name: "Chat app" }))
+						.toExist()
+					for (const name of ["Sharing", "What it runs on", "What it may do", "Memory", "File"]) {
+						s.expect(HtmlLocator.role("region", { name })).toBeAbsent()
+					}
 				}),
 			),
 		)
@@ -920,18 +1058,20 @@ describe("a bot's page, read by a viewer", () => {
 				const page = yield* HtmlPlay.make(TheBot, {})
 				yield* TestHost.settle
 				yield* page.expect(Locator.text("Keep the board tidy.")).toExist()
-				if (owner === BEA) {
-					yield* page.click(more)
-					yield* page.expect(HtmlLocator.role("region", { name: "Memory" })).toExist()
-				} else {
-					// nothing is left to fold away
-					yield* page.expect(more).toBeAbsent()
-				}
+				yield* page.expect(more).toBeAbsent()
 				for (const name of ["Edit", "Duplicate", "Retire", "Change", "Summarise my day at 9"]) {
 					yield* page.expect(button(name)).toBeAbsent()
 				}
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(ItsSettings, {})
+				yield* TestHost.settle
+				yield* page
+					.expect(HtmlLocator.role("region", { name: "Memory" }))
+					.toHaveCount(owner === BEA ? 1 : 0)
 				yield* page.expect(HtmlLocator.role("switch")).toBeAbsent()
 				yield* page.expect(HtmlLocator.role("combobox", { name: "Model" })).toBeAbsent()
+				yield* page.expect(HtmlLocator.role("form", { name: "Monthly limit" })).toBeAbsent()
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		})
 	}
@@ -954,12 +1094,10 @@ describe("a shared bot that failed", () => {
 					s.loaded("bots", board.hosted.of(BEA))
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("shared", board.hosted.sharedWith(BEA))
-						.loaded("spend", NO_SPEND)
 						.loaded("people", board.people.list())
 						.loaded("chats", [])
 						.loaded("models", ["anthropic/model-1"])
 						.loaded("watches", [])
-						.loaded("connections", [])
 						.loaded("automations", [])
 						.expectMount(DialogFrame({}))
 						.expect(
@@ -1001,12 +1139,10 @@ describe("a bot its host forgot", () => {
 							.loaded("bots", board.hosted.of(viewer))
 							.loaded("me", { email: viewer, name: "Viewer", prefix: "KIR" })
 							.loaded("shared", board.hosted.sharedWith(viewer))
-							.loaded("spend", NO_SPEND)
 							.loaded("people", board.people.list())
 							.loaded("chats", [])
 							.loaded("models", ["anthropic/model-1"])
 							.loaded("watches", [])
-							.loaded("connections", [])
 							.loaded("automations", [])
 							.expectMount(DialogFrame({}))
 							.expect(said)
@@ -1408,7 +1544,7 @@ describe("what a bot costs", () => {
 		board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, person(BEA, NOW))
 		board.costs.keep(CHAT, [{ turn: 1, micros: 300_000, unpriced: 1, at: NOW }])
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBot, {})
+			const page = yield* HtmlPlay.make(ItsSettings, {})
 			yield* page
 				.expect(
 					Locator.inside(
@@ -1426,9 +1562,7 @@ describe("what a bot costs", () => {
 	it("takes a monthly limit from its person, and says what is not one", async () => {
 		const { board, layer } = limited(null, 0)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBot, {})
-			// a bot with no conversation yet keeps these behind its fold
-			yield* page.click(more)
+			const page = yield* HtmlPlay.make(ItsSettings, {})
 			yield* page
 				.expect(Locator.inside(section, Locator.text("Nothing spent yet this month.")))
 				.toExist()
@@ -1468,9 +1602,7 @@ describe("what a bot costs", () => {
 			),
 		)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBot, {})
-			// a bot with no conversation yet keeps these behind its fold
-			yield* page.click(more)
+			const page = yield* HtmlPlay.make(ItsSettings, {})
 			yield* page.type(field, "$5")
 			yield* page.click(
 				Locator.inside(section, HtmlLocator.role("button", { name: "Save the limit" })),
@@ -1532,9 +1664,7 @@ describe("what a bot costs", () => {
 			),
 		)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBot, {})
-			// a bot with no conversation yet keeps these behind its fold
-			yield* page.click(more)
+			const page = yield* HtmlPlay.make(ItsSettings, {})
 			yield* page
 				.expect(
 					Locator.inside(
@@ -1550,7 +1680,7 @@ describe("what a bot costs", () => {
 	it("at its limit says why it stopped, and is raised to more than it has spent", async () => {
 		const { board, layer } = limited(5_000_000, 5_100_000)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBot, {})
+			const page = yield* HtmlPlay.make(ItsSettings, {})
 			yield* page
 				.expect(
 					Locator.inside(
@@ -1582,7 +1712,7 @@ describe("what a bot costs", () => {
 	it("near its limit says how much of it is spent, and it can be removed", async () => {
 		const { board, layer } = limited(5_000_000, 4_200_000)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBot, {})
+			const page = yield* HtmlPlay.make(ItsSettings, {})
 			yield* page
 				.expect(
 					Locator.inside(section, Locator.text("$4.20 of its monthly limit of $5.00 is spent.")),

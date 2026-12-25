@@ -561,7 +561,7 @@ export const BotActivity = Html.component({
 					{ label: "Activity" },
 				],
 			},
-			id !== null && BotTabs(h, id, "activity"),
+			id !== null && BotTabs(h, id, "activity", true),
 			PageColumn(
 				h,
 				{ style: part.body },

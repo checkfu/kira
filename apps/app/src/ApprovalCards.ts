@@ -12,7 +12,15 @@ import {
 	waitingIn,
 	whyTogether,
 } from "@kira/board/ApprovalGroups"
-import { askedFor, batchOf, isHoldable, linesOf, WHY_IT_ASKS } from "@kira/board/ApprovalWords"
+import {
+	askedFor,
+	batchOf,
+	HELD_WORDS,
+	isHoldable,
+	linesOf,
+	sentence,
+	WHY_IT_ASKS,
+} from "@kira/board/ApprovalWords"
 import { LEEWAY_WORDS, SENT_TO_HOST } from "@kira/board/CodeSessions"
 import { Priority } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
@@ -102,6 +110,15 @@ interface Said {
 	readonly title: string
 	readonly facts: ReadonlyArray<Fact>
 	readonly warnings: ReadonlyArray<string>
+	/** What a yes would run or write on a person's own computer, every line of it, for the card alone. */
+	readonly whole?: Whole
+}
+
+interface Whole {
+	readonly label: string
+	readonly value: string
+	/** the card's title beside it, where the title in a list quotes how it begins */
+	readonly title?: string
 }
 
 const facts = (
@@ -130,7 +147,7 @@ const repositoriesOf = (head: ReadonlyArray<string>) =>
  * it here; its title is the board's own (ApprovalWords.ts).
  */
 export const saidOf = (approval: HeldCommand): Said => {
-	const { head, fields } = linesOf(approval.shown)
+	const { head, fields, said } = linesOf(approval.shown)
 	const title = askedFor(approval)
 	const told = (more: ReadonlyArray<Fact> = [], warnings: ReadonlyArray<string> = []): Said => ({
 		title,
@@ -160,14 +177,28 @@ export const saidOf = (approval: HeldCommand): Said => {
 			return told(facts(["Path", fields.get("Path")], ["Read by", fields.get("Read by")]))
 		case "PictureMake":
 			return told(facts(["Costs", fields.get("Costs")], ["Sent to", fields.get("Sent to")]))
-		// which file it is, or what is run, is the title's
+		// which file it is, is the title's
 		case "MachineRead":
+			return told(facts(["Folder", fields.get("Folder")], ["From line", fields.get("From line")]))
 		case "MachineWrite":
-			return told(facts(["Folder", fields.get("Folder")]))
+			return said === ""
+				? told(
+						facts(
+							["Folder", fields.get("Folder")],
+							["Text", "None: the file is left with nothing in it"],
+						),
+					)
+				: {
+						...told(facts(["Folder", fields.get("Folder")])),
+						whole: { label: "Text", value: said },
+					}
 		case "MachineRun":
-			return told(facts(["Folder", fields.get("Folder")]), [
-				"It runs as you on that computer, and can reach all that you can there. It can't be undone.",
-			])
+			return {
+				...told(facts(["Folder", fields.get("Folder")]), [
+					"It runs as you on that computer, and can reach all that you can there. It can't be undone.",
+				]),
+				whole: { label: "Command", value: said, title: sentence(HELD_WORDS[command].does) },
+			}
 		case "WatchAdd":
 			return told(
 				facts(
@@ -277,13 +308,17 @@ export const saidOf = (approval: HeldCommand): Said => {
 				),
 			)
 		case "CodeRun":
-			return told(
-				facts(
-					["Session", fields.get("Session")],
-					["Machine", fields.get("Machine")],
-					["Project", fields.get("Project")],
+			return {
+				...told(
+					facts(
+						["Session", fields.get("Session")],
+						["Machine", fields.get("Machine")],
+						["Project", fields.get("Project")],
+					),
 				),
-			)
+				// one that is stopped has none
+				...(said === "" ? {} : { whole: { label: "Script", value: said } }),
+			}
 		case "automation_step":
 			return told(
 				facts(["Automation", head[0]], ["Step", inWords(fields.get("step"))]),
@@ -319,6 +354,8 @@ const IN_TITLE: Partial<Record<string, ReadonlyArray<string>>> = {
 	BotRetire: ["Bot"],
 	Handoff: ["To"],
 	HelpersStart: ["Helpers"],
+	MachineRead: ["File"],
+	MachineWrite: ["File"],
 }
 
 /** A line of a card's head that its face does not say, by name; undefined for one it does. */
@@ -375,7 +412,7 @@ export const leftToDetails = (approval: HeldCommand): string | undefined => {
 	const { head, said } = linesOf(shown)
 	const left = new Set(head.flatMap((line) => nameOfLine(approval, line, face) ?? []))
 	const words = said.trim()
-	if (words !== "" && !face.title.endsWith(`\u201c${words}\u201d`)) {
+	if (words !== "" && face.whole === undefined && !face.title.endsWith(`\u201c${words}\u201d`)) {
 		left.add("the words in full")
 	}
 	return left.size === 0 ? undefined : [...left].join(", ")
@@ -734,15 +771,21 @@ export const ApprovalCards = Html.component({
 			.map(({ id }) => id)
 			.join(" ")
 		/** One request's card, or its row when it is one of several in a list. */
-		const cardOf = (approval: HeldCommand, look: "card" | "row", inGroup: boolean) =>
-			Approval(h, {
+		const cardOf = (approval: HeldCommand, look: "card" | "row", inGroup: boolean) => {
+			const { title, facts: told, warnings, whole } = saidOf(approval)
+			return Approval(h, {
 				key: `approval:${approval.id}`,
 				props: {
 					id: approval.id,
-					title: saidOf(approval).title,
+					title: whole?.title ?? title,
 					fields: [
+						// first, and before any press: the yes is for these very words. Opened alone, the card's
+						// Details are open under it and hold them
+						...(whole === undefined || alone !== undefined
+							? []
+							: [{ label: whole.label, value: whole.value, kind: "code" as const }]),
 						...promptedBy(approval),
-						...saidOf(approval).facts,
+						...told,
 						// what a batch of a group is of, a line each
 						...(!inGroup || namesIn(approval).length === 0
 							? []
@@ -754,7 +797,7 @@ export const ApprovalCards = Html.component({
 									},
 								]),
 					],
-					warnings: saidOf(approval).warnings,
+					warnings,
 					...moreOf(approval),
 					also: leftToDetails(approval),
 					expires: expiresWords(approval.askedAt, now),
@@ -781,6 +824,7 @@ export const ApprovalCards = Html.component({
 						ApprovalCardsMessage.Picked({ id: approval.id, yes: choice === "yes" }),
 				}),
 			})
+		}
 		/** Several a bot asked for at once: one card with one answer, and each with its own under it. */
 		const groupCard = (id: string, held: readonly [HeldCommand, ...ReadonlyArray<HeldCommand>]) => {
 			const [first] = held

@@ -48,7 +48,7 @@ describe("the rules for stale issues", () => {
 			)
 			assert.fail("an agent set it")
 		} catch (error) {
-			assert.isTrue(isRefused(error) && error.tag === "PeopleOnly", String(error))
+			assert.strictEqual(isRefused(error) ? error.tag : String(error), "PeopleOnly")
 		}
 	})
 

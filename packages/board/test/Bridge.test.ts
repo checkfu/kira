@@ -112,7 +112,7 @@ describe("a bridge", () => {
 			board.records.undo(edit?.seq ?? 0, person(ADA, 60), "k-undo")
 			assert.fail("undid a mirrored edit")
 		} catch (error) {
-			assert.isTrue(isRefused(error) && error.tag === "CannotUndo", String(error))
+			assert.strictEqual(isRefused(error) ? error.tag : String(error), "CannotUndo")
 		}
 		assert.strictEqual(board.messages.get(MESSAGE)?.body, "Ship it tomorrow")
 	})
