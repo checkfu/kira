@@ -10,6 +10,7 @@
 		"scenes",
 		"worker.ts",
 		"Consent.ts",
+		"DesktopSignIn.ts",
 		"vite.config.ts",
 		"vitest.config.ts"
 	]

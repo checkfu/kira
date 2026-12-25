@@ -484,6 +484,10 @@ export const ChatStart = Schema.Struct({
 			mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
 		}),
 	),
+	/** which credential on the service signs in each of its bot's apps */
+	signIns: Schema.Array(
+		Schema.Struct({ mcp_server_name: Schema.String, credential_id: Schema.String }),
+	).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type ChatStart = typeof ChatStart.Type
 

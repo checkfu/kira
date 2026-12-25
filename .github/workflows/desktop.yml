@@ -1,0 +1,29 @@
+name: desktop
+
+# The Mac app's own tests, on a Mac: only when it, the connector whose words it reads, or the
+# sign-in it opens has changed.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/desktop/**"
+      - "apps/connector/src/main.ts"
+      - "apps/connector/src/SignIn.ts"
+      - "apps/app/DesktopSignIn.ts"
+      - ".github/workflows/desktop.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: swift test --package-path apps/desktop
+      - run: swift build --package-path apps/desktop --product Kira

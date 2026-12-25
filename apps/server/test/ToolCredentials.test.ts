@@ -4,7 +4,8 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { CheckfuError } from "../src/Checkfu.ts"
-import { checkTool } from "../src/ToolCredentials.ts"
+import { checkTool, credentialsOf } from "../src/ToolCredentials.ts"
+import type { KeptCredential } from "../src/ToolCredentials.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 
 // A tool is confirmed by its name only on the host's word: its credential is found by the server's
@@ -144,4 +145,52 @@ describe("checking a tool by its name", () => {
 				assert.strictEqual(keyed.asked.length, 1)
 			}),
 	)
+})
+
+describe("whose a credential is, where one app was connected more than once", () => {
+	const at = (kept: string) => Date.parse(kept)
+	const auth = { mcp_server_url: SERVER }
+	const ANA = {
+		id: "c_ana",
+		server: SERVER,
+		createdAt: at("2026-12-01T00:00:00Z"),
+		state: "disconnected" as const,
+		updatedAt: at("2026-12-10T00:00:00Z"),
+	}
+	const BO = {
+		id: "c_bo",
+		server: SERVER,
+		createdAt: at("2026-12-15T00:00:00Z"),
+		state: "working" as const,
+		updatedAt: at("2026-12-15T00:00:00Z"),
+	}
+	const all = [BO, ANA]
+	const ids = (held: ReadonlyArray<KeptCredential>, whose: typeof BO | typeof ANA, among = all) =>
+		credentialsOf(held, whose, among).map(({ id }) => id)
+
+	it("never signs a teammate in with the key of whoever disconnected before them", () => {
+		const left = [{ id: "ana", created_at: "2026-12-02T00:00:00Z", auth }]
+		assert.deepStrictEqual(ids(left, BO), [])
+		// the same person connecting it anew is asked to sign in, too
+		assert.deepStrictEqual(ids(left, ANA), ["ana"])
+	})
+
+	it("finds the key kept for the one connected now, before keys named their connection", () => {
+		const held = [
+			{ id: "ana", created_at: "2026-12-02T00:00:00Z", auth },
+			{ id: "bo", created_at: "2026-12-16T00:00:00Z", auth, metadata: { kira_key: "oauth" } },
+		]
+		assert.deepStrictEqual(ids(held, BO), ["bo"])
+	})
+
+	it("gives one that doesn't say when it was kept to nobody, unless there was only one", () => {
+		const held = [{ id: "by-hand", auth }]
+		assert.deepStrictEqual(ids(held, BO), [])
+		assert.deepStrictEqual(ids(held, BO, [BO]), ["by-hand"])
+	})
+
+	it("takes no key kira keeps for something else at that address", () => {
+		const held = [{ id: "chat", auth, metadata: { kira_key: "chat_app" } }]
+		assert.deepStrictEqual(ids(held, BO, [BO]), [])
+	})
 })

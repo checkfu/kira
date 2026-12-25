@@ -18,7 +18,13 @@ import {
 	Machines,
 	TeamCodeSessions,
 } from "./Kira.ts"
-import { AppRoute, codeMachinesHref, codeNewHref, codeWorkspaceHref } from "./routes.ts"
+import {
+	AppRoute,
+	codeMachinesHref,
+	codeNewHref,
+	codePullsHref,
+	codeWorkspaceHref,
+} from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { ArchiveConfirm, closesWhenArchived } from "./ArchiveConfirm.ts"
@@ -62,6 +68,7 @@ export const CodeSidebar = Html.component({
 		current: Schema.NullOr(Schema.String),
 		home: Schema.Boolean,
 		machines: Schema.Boolean,
+		pulls: Schema.Boolean,
 	}),
 	model: Schema.Struct({
 		collapsed: Schema.Array(Schema.String),
@@ -177,6 +184,12 @@ export const CodeSidebar = Html.component({
 					icon: "plus",
 					label: "New workspace",
 				}),
+			sidebarLink(h, {
+				href: codePullsHref(),
+				current: h.props.pulls,
+				icon: "branch",
+				label: "Pull requests",
+			}),
 			model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 			WorkspaceList(h, {
 				key: "sessions",

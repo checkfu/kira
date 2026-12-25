@@ -72,16 +72,26 @@ export const PullRequest = Schema.Struct({
 })
 export type PullRequest = typeof PullRequest.Type
 
-/** How many open pull requests Reviews shows: the newest. */
-const REVIEWS_SHOWN = 100
+/** How many open pull requests one read lists: those that changed last. */
+const PULLS_SHOWN = 100
 
-/** An open pull request waiting on a person, with the issues it says it fixes. */
-export const Review = Schema.Struct({
+/** An open pull request as the page of all of them lists it. */
+export const PullListed = Schema.Struct({
 	pullRequest: PullRequest,
+	/** who opened it, by the code host's name for them; null where it has not said */
+	author: Schema.NullOr(Schema.String),
+	/** when it last changed at the code host, or kira last heard of it where the host gave no time */
+	changedAt: Schema.Int,
+	/** the coding session whose branch it is, when it is one */
+	from: Schema.NullOr(
+		Schema.Struct({ id: Schema.String, title: Schema.String, owner: Schema.String }),
+	),
 	/** as they stand; one purged since is left out */
 	fixes: Schema.Array(IssueRef),
+	/** a project a session can start in to work on it; null where none can */
+	startsIn: Schema.NullOr(Schema.String),
 })
-export type Review = typeof Review.Type
+export type PullListed = typeof PullListed.Type
 
 /** The open pull request from a session's own branch, as a row of the session says it: where the code host shows it, and how its checks stand. */
 export const SessionPull = Schema.Struct({
@@ -222,6 +232,8 @@ export const makePullRequests = (
 	board: {
 		/** the standing projects' repositories, as owner/name */
 		readonly projectsOn: (repo: string) => ReadonlyArray<string>
+		/** a standing project set up for Code on a repository, as owner/name, when there is one */
+		readonly codeOn: (repo: string) => string | undefined
 		/** a standing project's repository, as owner/name; nothing where it has none */
 		readonly repoOf: (project: string) => string | undefined
 		/** Whether letters are a prefix the workspace has or had. */
@@ -528,32 +540,54 @@ export const makePullRequests = (
 				issue,
 			).map(shown),
 
-		/**
-		 * The open pull requests on the workspace's repositories, newest first,
-		 * each with the issues it says it fixes: what waits on a person. The
-		 * newest REVIEWS_SHOWN.
-		 */
-		open: (): ReadonlyArray<Review> => {
-			const open = rows(
+		/** The open pull requests on every project's repository, the last changed first, and whether there are more. */
+		listed: (): { readonly open: ReadonlyArray<PullListed>; readonly more: boolean } => {
+			const found = rows(
 				sql,
-				Row,
-				`SELECT ${COLUMNS} FROM code_changes WHERE state = 'open'
-				ORDER BY opened_at DESC, id DESC LIMIT ${REVIEWS_SHOWN}`,
+				Schema.Struct({
+					...Row.fields,
+					author: Schema.NullOr(Schema.String),
+					changedAt: Schema.Int,
+					branch: Schema.NullOr(Schema.String),
+					sessionTitle: Schema.NullOr(Schema.String),
+					sessionOwner: Schema.NullOr(Schema.String),
+				}),
+				`SELECT c.id, c.repo, c.number, c.title, c.url, c.state, c.session, c.opened_at AS openedAt,
+					c.told_at AS toldAt, c.author, coalesce(c.told_at, c.at) AS changedAt, c.head_branch AS branch,
+					s.title AS sessionTitle, s.owner AS sessionOwner
+				FROM code_changes c LEFT JOIN code_sessions s ON s.id = c.session
+				WHERE c.state = 'open' ORDER BY changedAt DESC, c.id DESC LIMIT ${PULLS_SHOWN + 1}`,
 			)
-			const fixes = new Map<string, Array<IssueRef>>()
-			for (const row of rows(
-				sql,
-				Schema.Struct({ change: Schema.String, ...IssueRef.fields }),
-				`SELECT f.change, i.id, i.number, i.title FROM code_change_fixes f
-				JOIN issues i ON i.id = f.issue
-				WHERE f.change IN (SELECT id FROM code_changes WHERE state = 'open'
-					ORDER BY opened_at DESC, id DESC LIMIT ${REVIEWS_SHOWN})
-				ORDER BY i.number`,
-			)) {
-				const { change, ...issue } = row
-				fixes.set(change, [...(fixes.get(change) ?? []), issue])
+			const shownNow = found.slice(0, PULLS_SHOWN)
+			const fixes = Map.groupBy(
+				rows(
+					sql,
+					Schema.Struct({ change: Schema.String, ...IssueRef.fields }),
+					`SELECT f.change, i.id, i.number, i.title FROM code_change_fixes f
+					JOIN issues i ON i.id = f.issue JOIN code_changes c ON c.id = f.change
+					WHERE c.state = 'open' ORDER BY i.number`,
+				),
+				({ change }) => change,
+			)
+			const projects = new Map(
+				[...new Set(shownNow.map(({ repo }) => repo))].map((repo) => [repo, board.codeOn(repo)]),
+			)
+			return {
+				open: shownNow.map(
+					({ author, changedAt, branch, sessionTitle, sessionOwner, ...row }): PullListed => ({
+						pullRequest: shown(row),
+						author,
+						changedAt,
+						from:
+							row.session === null || sessionTitle === null || sessionOwner === null
+								? null
+								: { id: row.session, title: sessionTitle, owner: sessionOwner },
+						fixes: (fixes.get(row.id) ?? []).map(({ change: _, ...issue }) => issue),
+						startsIn: branch === null ? null : (projects.get(row.repo) ?? null),
+					}),
+				),
+				more: found.length > PULLS_SHOWN,
 			}
-			return open.map((row) => ({ pullRequest: shown(row), fixes: fixes.get(row.id) ?? [] }))
 		},
 
 		/** The open pull requests on a project's repository that a session can start from, newest first (StartFrom.ts). */
@@ -599,7 +633,7 @@ export const makePullRequests = (
 
 		/**
 		 * The open pull requests from a session's own branch, newest first, one
-		 * each: what a row of the session says of it. The newest REVIEWS_SHOWN.
+		 * each: what a row of the session says of it. The newest PULLS_SHOWN.
 		 */
 		sessionPulls: (): ReadonlyArray<SessionPull> =>
 			rows(
@@ -611,7 +645,7 @@ export const makePullRequests = (
 					url: Schema.String,
 				}),
 				`SELECT id, session, number, url FROM code_changes WHERE state = 'open' AND session IS NOT NULL
-				ORDER BY opened_at DESC, id DESC LIMIT ${REVIEWS_SHOWN}`,
+				ORDER BY opened_at DESC, id DESC LIMIT ${PULLS_SHOWN}`,
 			).map(({ id, session, number, url }) => ({
 				session,
 				number,

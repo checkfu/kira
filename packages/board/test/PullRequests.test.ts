@@ -484,36 +484,86 @@ describe("pull requests from the code host", () => {
 		])
 	})
 
-	it("lists what waits on a review: the open ones, newest first, each with the issues it fixes", () => {
+	it("lists the open ones of every project, the last changed first, with their session and issues", () => {
 		const made = board()
+		made.projects.create({ id: "p3", title: "Api", code: true }, ada(2), "p3")
+		made.projects.edit("p3", "repo", null, "https://github.com/acme/api", ada(2), "p3r")
+		// two projects on one repository: only the one set up for Code can start a session
+		made.projects.create({ id: "p4", title: "Web app", code: true }, ada(2), "p4")
+		made.projects.edit("p4", "repo", null, REPO, ada(2), "p4r")
 		made.issues.file({ id: "i5", title: "Five", project: "p1", status: "todo" }, ada(3), "i5")
-		made.pullRequests.seen(pull({ number: 7, body: "Fixes KIR-5 and fixes KIR-1" }), 100)
-		made.pullRequests.seen(
-			pull({ number: 8, body: "No issue", url: "https://github.com/acme/web/pull/8" }),
-			200,
-		)
-		made.pullRequests.seen(pull({ number: 9, url: "https://github.com/acme/web/pull/9" }), 300)
-		made.pullRequests.seen(
-			pull({ number: 9, state: "merged", url: "https://github.com/acme/web/pull/9" }),
-			400,
-		)
+		const session = made.code.host({ id: "s1", title: "Login", prompt: "Go" }, ada(4), "s1")
+		const body = "Fixes KIR-5 and fixes KIR-1"
+		made.pullRequests.seen(pull({ body, branch: `kira/${session.id}`, told: 900 }), 100)
+		made.pullRequests.seen(pull({ number: 8, body: "", author: "bea", told: 100 }), 200)
+		// one in another project's repository, whose branch the host gave no usable name for
+		made.pullRequests.seen(pull({ repo: "acme/api", number: 2, body: "", branch: "-x" }), 300)
+		made.pullRequests.seen(pull({ number: 9 }), 300)
+		made.pullRequests.seen(pull({ number: 9, state: "merged" }), 400)
+		const { open, more } = made.pullRequests.listed()
 		assert.deepStrictEqual(
-			made.pullRequests
-				.open()
-				.map(({ pullRequest, fixes }) => [pullRequest.number, fixes.map((issue) => issue.number)]),
+			open.map(({ pullRequest, author, changedAt, from, fixes, startsIn }) => [
+				pullRequest.id,
+				author,
+				changedAt,
+				from,
+				fixes.map((issue) => issue.number),
+				startsIn,
+			]),
 			[
-				[8, []],
-				[7, [1, 5]],
+				["acme/web#7", null, 900, { id: "s1", title: "Login", owner: ADA }, [1, 5], "p4"],
+				["acme/api#2", null, 300, null, [], null],
+				["acme/web#8", "bea", 100, null, [], "p4"],
 			],
 		)
-		// the merged one is still counted among those seen
-		assert.strictEqual(made.pullRequests.told(), 3)
+		assert.isFalse(more)
+		// the merged one is still counted among those the host told of
+		assert.strictEqual(made.pullRequests.told(), 4)
 		// an issue purged since is left out, not the pull request
 		made.issues.edit("i5", "archived", false, true, ada(450), "archive")
 		made.issues.purge("i5", ada(500), "gone")
 		assert.deepStrictEqual(
-			made.pullRequests.open().map(({ fixes }) => fixes.map((issue) => issue.title)),
-			[[], ["One"]],
+			made.pullRequests.listed().open[0]?.fixes.map((issue) => issue.title),
+			["One"],
 		)
+	})
+
+	it("says there are more than the hundred it lists", () => {
+		const made = board()
+		for (let number = 1; number <= 101; number++) {
+			made.pullRequests.seen(pull({ number, body: "" }), number)
+		}
+		const { open, more } = made.pullRequests.listed()
+		assert.isTrue(more)
+		assert.strictEqual(open.length, 100)
+		assert.strictEqual(open[0]?.pullRequest.number, 101)
+	})
+
+	it("lists them for a bot, whose session is then one that read words from outside", () => {
+		const made = board()
+		made.pullRequests.seen(pull({ author: "bea" }), 100)
+		const call: DoorCall = {
+			actor: { by: CLAUDE, kind: "agent", for: ADA, door: "mcp", at: 1_800_000_000_000 },
+			link: (path) => `https://app.example${path}`,
+			newId: (type) => `${type}_x`,
+		}
+		const marked = () => made.bots.marked(CLAUDE, call.actor.at) !== undefined
+		assert.isFalse(marked())
+		assert.deepStrictEqual(makeDoor(made, false).get({ pulls: true }, call).pulls, {
+			open: [
+				{
+					number: 7,
+					title: "Make login work",
+					url: "https://github.com/acme/web/pull/7",
+					state: "open",
+					repo: "acme/web",
+					author: "bea",
+					fixes: ["KIR-1"],
+				},
+			],
+			more: false,
+			outside: true,
+		})
+		assert.isTrue(marked())
 	})
 })

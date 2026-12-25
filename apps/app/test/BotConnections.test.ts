@@ -77,7 +77,7 @@ describe("what a bot may use", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("names whose account a taken connection runs under, and says when the bot acts as them", async () => {
+	it("names whose account each connection runs under, and offers nobody another person's own", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Max", person(BEA, 2))
 			made.connections.start(
@@ -109,13 +109,11 @@ describe("what a bot may use", () => {
 			// each row names the account it runs under before any is taken
 			yield* page.expect(Locator.text("Team account")).toExist()
 			yield* page.expect(Locator.text("Vivian's account")).toExist()
-			// taking the team's says nothing more; taking Vivian's says the bot will act as her
 			const team = HtmlLocator.role("switch", { name: "Take https://team.example.com/mcp" })
 			const viv = HtmlLocator.role("switch", { name: "Take https://mail.example.com/mcp" })
 			yield* page.click(team)
-			yield* page.expect(Locator.text("will act as Vivian")).toHaveCount(0)
-			yield* page.click(viv)
-			yield* page.expect(Locator.text("This bot will act as Vivian in mail.example.com.")).toExist()
+			yield* page.expect(viv).toHaveCount(0)
+			yield* page.expect(Locator.text("Only Vivian's bots can use it.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

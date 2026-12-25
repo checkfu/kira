@@ -354,7 +354,7 @@ export const connectionDetail = (
 			? h.div.attrs({ hidden: "" })
 			: FormField(h, { id: "connection-label", label: "Account name" }, (attrs) =>
 					Input(h, { size: "sm" })
-						.attrs({ ...attrs, maxlength: 60, placeholder: "Work" })
+						.attrs({ ...attrs, maxlength: "60", placeholder: "Work" })
 						.value(connection.label ?? "")
 						.on("change", ({ value }) =>
 							ConnectionsMessage.NamedAccount({

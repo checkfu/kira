@@ -116,6 +116,8 @@ export const CodeHome = Html.component({
 		issue: Schema.optional(Schema.NullOr(StartIssue)),
 		/** The session it carries on, when it does. */
 		after: Schema.optional(Schema.NullOr(StartAfter)),
+		/** Where its session starts from, as a person would type it: "#12". */
+		startFrom: Schema.optional(Schema.String),
 	}),
 	reads: { looking: lookingSource, now: nowSource },
 	model: Schema.Struct({
@@ -314,6 +316,7 @@ export const CodeHome = Html.component({
 								project: model.project,
 								from: h.props.from,
 								after: h.props.after ?? null,
+								startFrom: h.props.startFrom ?? "",
 								...(issue === null ? {} : { issue, draft: `Work on ${issue.key}.` }),
 								toldWhere: firstRun || lookingOf(h),
 							},

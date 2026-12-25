@@ -104,7 +104,7 @@ type InboxEntry = Parameters<typeof inboxItems>[0]["notices"][number]
 type ChatOfBot = BotChat
 type GroupOfBot = GroupListed
 type BotOf = Pick<HostedBot, "id" | "name">
-type ToolOf = Pick<Connection, "id" | "server">
+type ToolOf = Pick<Connection, "id" | "server" | "label">
 type NamedBot =
 	Parameters<typeof actorsOf>[1] extends AsyncResult.AsyncResult<infer A, unknown> ? A : never
 type WhoResult = Parameters<typeof actorsOf>[0]

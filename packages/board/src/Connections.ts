@@ -437,7 +437,8 @@ export const makeConnections = (sql: Sql, records: Records) => {
 
 	/**
 	 * What one agent holds: the connections given to it, and the workspace's ones its person has
-	 * it take. Disconnected ones last, as list has them.
+	 * it take. Disconnected ones last, as list has them. A person's own account serves their bots
+	 * alone, so one taken before that was asked is not held.
 	 */
 	const listForBot = (owner: string): ReadonlyArray<Connection> =>
 		rows(
@@ -446,10 +447,11 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			`SELECT ${COLUMNS} FROM connections
 			WHERE owner = ? OR (owner = ? AND EXISTS (
 				SELECT 1 FROM connection_bots WHERE connection = connections.id AND bot = ?
-			))
+			) AND (own_account IS NULL OR own_account = (SELECT owner FROM bots WHERE id = ?)))
 			ORDER BY state = 'disconnected', created_at DESC LIMIT 200`,
 			owner,
 			WORKSPACE,
+			owner,
 			owner,
 		).map(shaped)
 
@@ -902,6 +904,9 @@ export const makeConnections = (sql: Sql, records: Records) => {
 						const taken = now.includes(bot)
 						if (on === taken) {
 							return id
+						}
+						if (on) {
+							yoursAlone(sql, stored.ownAccount, actor)
 						}
 						if (
 							on &&
