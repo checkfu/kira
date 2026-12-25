@@ -1,6 +1,5 @@
 import { CodeEffort } from "@kira/board/SpendLimits"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -11,6 +10,7 @@ import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // How hard a bot thinks before it answers: beside its model, for its person to set.
 
@@ -52,7 +52,7 @@ export const BotEffort = Html.component({
 			Settled: ({ reason }) => $.evolve({ picking: Option.none(), error: reason }),
 		}),
 	view: (h, model) => {
-		const sets = Option.getOrUndefined(AsyncResult.value(h.queries.host))?.efforts !== false
+		const sets = Option.getOrUndefined(stillOpen(h.queries.host))?.efforts !== false
 		const picked = Option.getOrElse(model.picking, () => h.props.effort) ?? "default"
 		return h.section.attrs({ "aria-label": "Thinking", ...sx(styles.box) }).children(
 			sets

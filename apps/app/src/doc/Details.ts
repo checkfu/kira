@@ -1,7 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import type { DocListed } from "@kira/board/Docs"
-import { Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { projectField } from "../fields.ts"
@@ -16,6 +15,7 @@ import { nowOf, nowSource } from "../Now.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { withinOf } from "./Within.ts"
 import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The side of a doc's page, closed until it is asked for: where the doc sits (its project, changed
 // here for a doc at the top; the doc it is under, or the top, changed here for any doc) and what
@@ -185,7 +185,7 @@ export const Details = Html.component({
 		const parent = {
 			key: "parent" as const,
 			field: parentField(
-				AsyncResult.getOrElse(h.queries.docs, () => []),
+				Option.getOrElse(stillOpen(h.queries.docs), () => []),
 				props.id,
 				props.home === null || props.under === null
 					? null

@@ -7,7 +7,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Making } from "./Making.ts"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { CreateDoc, Docs, failureText, TablesOf, UNTITLED } from "./Kira.ts"
 import { QuietAction, quiet } from "./QuietRow.ts"
 import { AppRoute, fileHref, tableHref } from "./routes.ts"
@@ -15,6 +15,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The docs on an issue or a row of a table, the docs inside a doc, or a project's docs at the top: each a link to its
 // page, and a way to start one there. Inside a doc they are part of its body, under its text, with
@@ -62,7 +63,7 @@ const DocsOnMessage = UiSchema.TaggedEnum({
 
 /** What a list read holds, or nothing while it is on its way. */
 const read = (listed: AsyncResult.AsyncResult<ReadonlyArray<DocListed>, unknown>) =>
-	Option.getOrElse(AsyncResult.value(listed), (): ReadonlyArray<DocListed> => [])
+	Option.getOrElse(stillOpen(listed), (): ReadonlyArray<DocListed> => [])
 
 /** What docs are listed on. */
 const DocsHome = Schema.Literals(["issue", "row", "doc", "project"])
@@ -186,10 +187,9 @@ export const DocsOn = Html.component({
 		const inBody = h.props.homeType === "doc"
 		const entries = entriesOf(
 			docs,
-			Option.getOrElse(
-				AsyncResult.value(h.queries.tables),
-				(): ReadonlyArray<DataTable> => [],
-			).filter((table) => tableOn(table, h.props.homeType, h.props.home)),
+			Option.getOrElse(stillOpen(h.queries.tables), (): ReadonlyArray<DataTable> => []).filter(
+				(table) => tableOn(table, h.props.homeType, h.props.home),
+			),
 		).filter((entry) => h.props.shown?.includes(factsOf(entry).id) !== true)
 		if (inBody && entries.length === 0) {
 			return h.span.attrs({ hidden: "" })

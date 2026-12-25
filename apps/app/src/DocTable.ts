@@ -3,7 +3,6 @@ import { passesFilters, rowOrder } from "@kira/board/RowsAsked"
 import type { TableView } from "@kira/board/TableViews"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -79,6 +78,7 @@ import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { closeToast, onToastAction, showToast } from "./ui/uicontext/components/Toast.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A table in a doc, drawn over its block: one of its views as it is now, in the grid the table's own
 // page has, its cells written where they are. A board is drawn as its rows. The doc keeps only the
@@ -321,8 +321,8 @@ export const DocTable = Html.component({
 		error: null,
 	}),
 	update: ($, message) => {
-		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
-		const rows = Option.getOrUndefined(AsyncResult.value($.queries.rows))
+		const table = Option.getOrUndefined(stillOpen($.queries.table))
+		const rows = Option.getOrUndefined(stillOpen($.queries.rows))
 		const keeping = (id: string) => [...$.model.kept.filter((each) => each !== id), id]
 		// the name typed goes to the board. Asked again, as the field is left, it is already on its way
 		const keepName = () => {
@@ -618,8 +618,8 @@ export const DocTable = Html.component({
 		})
 	},
 	subscriptions: ($) => {
-		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
-		const rows = Option.getOrUndefined(AsyncResult.value($.queries.rows))
+		const table = Option.getOrUndefined(stillOpen($.queries.table))
+		const rows = Option.getOrUndefined(stillOpen($.queries.rows))
 		return [
 			table !== undefined &&
 				rows !== undefined &&
@@ -644,8 +644,8 @@ export const DocTable = Html.component({
 		]
 	},
 	view: (h, model) => {
-		const table = Option.getOrUndefined(AsyncResult.value(h.queries.table))
-		const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.rows))
+		const table = Option.getOrUndefined(stillOpen(h.queries.table))
+		const loaded = Option.getOrUndefined(stillOpen(h.queries.rows))
 		const label = table?.title ?? h.props.label
 		const view = table === undefined ? undefined : shownView(table, h.props.view ?? undefined)
 		// a view other people named is said beside the table's name
@@ -802,7 +802,7 @@ export const DocTable = Html.component({
 								each,
 								loaded.items,
 								h.queries,
-								Option.getOrUndefined(AsyncResult.value(h.queries.found))?.rows ?? [],
+								Option.getOrUndefined(stillOpen(h.queries.found))?.rows ?? [],
 								model.linking,
 								prefix,
 							),

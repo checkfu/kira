@@ -1,6 +1,5 @@
 import { hasRole, LOOKS_ONLY } from "@kira/board/People"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Component, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -8,6 +7,7 @@ import { GetMe, People, peopleOf } from "./Kira.ts"
 import * as stylex from "@stylexjs/stylex"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Whether the reader may only look: a viewer. One provider in the shell reads their role; a screen
 // reads it with `reads: { looking: lookingSource }` and `lookingOf(h)`, and leaves out what makes or
@@ -62,7 +62,7 @@ const LookingRole = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	parts: (h) => {
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
 		const role = peopleOf(h.queries.people).find((person) => person.email === me)?.role
 		return role !== undefined && !hasRole(role, "member")
 	},

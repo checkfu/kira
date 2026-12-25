@@ -17,6 +17,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The automations for one record, in a dialog the shell holds: those it can be given to, each with
 // Run, and those that watch it, each a way to its page.
@@ -118,7 +119,7 @@ export const AutomationsOnRecord = Html.component({
 			return h.span.attrs({ hidden: "" })
 		}
 		const { noun } = EVENT_RECORDS[model.of.on]
-		const here = Option.getOrUndefined(AsyncResult.value(h.queries.here))
+		const here = Option.getOrUndefined(stillOpen(h.queries.here))
 		const failed = failureOf(model.asked)
 		return Dialog(h, {
 			key: "automations-on-record",

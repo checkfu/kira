@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -11,6 +11,7 @@ import { KeepDraft, keptDraftLayer, ReadDraft } from "./ui/uicontext/components/
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import type { Style } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A form whose words are saved by its own Save (a bot's instructions, a task's prompt): until they
 // are, nothing is lost without a question. The words are kept in the tab's session storage for
@@ -206,7 +207,7 @@ export const unsavedKey = (
 	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
 	place: string,
 ): string | null =>
-	Option.match(AsyncResult.value(me), {
+	Option.match(stillOpen(me), {
 		onNone: () => null,
 		onSome: ({ email }) => `${email}:unsaved:${place}`,
 	})

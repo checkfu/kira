@@ -29,6 +29,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The files a pull request changes, one to a row; a row opens to that file's change, drawn under it,
 // with what was written on its lines. Each is read from the code host as it is opened.
@@ -147,7 +148,7 @@ export const PullFiles = Html.component({
 		/** A file's change, once it is read: the answer held may still be another file's. */
 		const openedNow = (file: File): Opened => {
 			const answer = Option.getOrUndefined(
-				Option.filter(AsyncResult.value(h.queries.file), ({ path }) => path === file.path),
+				Option.filter(stillOpen(h.queries.file), ({ path }) => path === file.path),
 			)
 			return answer !== undefined
 				? openedOf(file.path, answer.patch)

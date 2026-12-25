@@ -22,6 +22,7 @@ import type { LabelSource } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { githubLabels } from "./locale/en/github.ts"
 import { failed, header, part, row } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf(githubLabels)
 
@@ -124,7 +125,7 @@ export const GitHub = Html.component({
 			Failed: ({ reason }) => $.evolve({ error: reason, leaving: false }),
 		}),
 	view: (h, model) => {
-		const found = Option.getOrUndefined(AsyncResult.value(h.queries.connection))
+		const found = Option.getOrUndefined(stillOpen(h.queries.connection))
 		const words = header(h, say(h, "settings.github.title"), say(h, "settings.github.lede"))
 		if (found === undefined) {
 			return h.div

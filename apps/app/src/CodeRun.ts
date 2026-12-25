@@ -58,6 +58,7 @@ import { CodeGet } from "./kira/Code.ts"
 import { Commit, Doubt, PullNow } from "@kira/board/PullMerge"
 import { CodeNotesOf, PullCommentsOf } from "./kira/CodeNotes.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A session that runs on the agents' host: start it, talk to it, and follow what its agent does.
 // Every call goes to kira's server, which passes it on to the host.
@@ -1172,7 +1173,7 @@ export const NOTHING_HEARD: FeedHeard = { events: [], preview: null, lost: false
 
 /** What a page has heard of the feed it asks for: nothing, until it has said something. */
 export const heardIn = (feed: AsyncResult.AsyncResult<FeedHeard, unknown>): FeedHeard =>
-	Option.getOrElse(AsyncResult.value(feed), () => NOTHING_HEARD)
+	Option.getOrElse(stillOpen(feed), () => NOTHING_HEARD)
 
 /** What a page has heard once these are told too: the very same where they say nothing new. */
 export const heardAlso = (from: FeedHeard, news: ReadonlyArray<CodeFeedNews>): FeedHeard => {

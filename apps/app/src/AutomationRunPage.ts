@@ -71,6 +71,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // One run on its own page: where it stands, what started it, each step with what it was given and
 // what it gave back, and the same delivery run again, as it was or changed first. Everyone reads
@@ -240,7 +241,7 @@ export const AutomationRunPage = Html.component({
 	},
 	head: (h) => [
 		Head.title(
-			Option.match(AsyncResult.value(h.queries.detail), {
+			Option.match(stillOpen(h.queries.detail), {
 				onNone: () => `Run ${h.props.number}`,
 				onSome: ({ automation }) => `Run ${h.props.number} · ${automation.title}`,
 			}),
@@ -248,8 +249,8 @@ export const AutomationRunPage = Html.component({
 	],
 	view: keptDrawn((h, model) => {
 		const { props } = h
-		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.read))
+		const detail = Option.getOrUndefined(stillOpen(h.queries.detail))
+		const read = Option.getOrUndefined(stillOpen(h.queries.read))
 		const trail = [
 			{ label: "Automations", href: automationsHref() },
 			...(detail === undefined
@@ -288,7 +289,7 @@ export const AutomationRunPage = Html.component({
 		const { run, started, stillOnHost, stepsKept } = read
 		const now = nowOf(h)
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email.toLowerCase()
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email.toLowerCase()
 		const onward = detail.automation.archived ? "none" : goesOn(run, me, detail)
 		const acts = onward !== "none"
 		const busy = isBusy(model.asked)
@@ -303,7 +304,7 @@ export const AutomationRunPage = Html.component({
 		const asks =
 			run.state === "ended"
 				? undefined
-				: AsyncResult.getOrElse(h.queries.approvals, () => []).find(
+				: Option.getOrElse(stillOpen(h.queries.approvals), () => []).find(
 						(each) => each.state === "asked" && each.id.startsWith(stepAskPrefix(run.id)),
 					)
 		const from = madeFrom(run.from)

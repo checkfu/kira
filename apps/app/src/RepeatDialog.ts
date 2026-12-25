@@ -31,6 +31,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // "Repeat…" on an issue: how often it is filed again, and how each is due. It makes an ordinary
 // automation, on from the start, which its page links to.
@@ -144,8 +145,8 @@ export const RepeatDialog = Html.component({
 					open.form.bot ??
 					firstRunsAs(
 						runsAsChoices(
-							Option.getOrElse(AsyncResult.value($.queries.bots), () => []),
-							Option.getOrElse(AsyncResult.value($.queries.hosted), () => []),
+							Option.getOrElse(stillOpen($.queries.bots), () => []),
+							Option.getOrElse(stillOpen($.queries.hosted), () => []),
 						),
 					)
 				const asked = repeatOf(open.form, readerTimeZone())
@@ -190,8 +191,8 @@ export const RepeatDialog = Html.component({
 		const { when } = form
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
-		const bots = Option.getOrUndefined(AsyncResult.value(h.queries.bots))
-		const hosted = Option.getOrUndefined(AsyncResult.value(h.queries.hosted))
+		const bots = Option.getOrUndefined(stillOpen(h.queries.bots))
+		const hosted = Option.getOrUndefined(stillOpen(h.queries.hosted))
 		const unread =
 			(AsyncResult.isFailure(h.queries.bots) && bots === undefined) ||
 			(AsyncResult.isFailure(h.queries.hosted) && hosted === undefined)

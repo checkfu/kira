@@ -5,7 +5,7 @@ import { NoSuchPage } from "./NoSuchPage.ts"
 import { Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Effect, Option, Schema, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import {
 	DocGet,
 	RereadDoc,
@@ -40,13 +40,14 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 import { DocBody } from "./doc/Body.ts"
 import { withIcon } from "./doc/Icon.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 /** The tab's title: the doc's after its icon, "Untitled" while it has none, "Doc" until it is read. */
 export const docTabTitle = (doc: Pick<Doc, "title" | "icon"> | undefined): string =>
 	doc === undefined ? "Doc" : withIcon(doc.icon, doc.title.trim() || "Untitled")
 
 const docOf = (detail: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>): Doc | undefined =>
-	Option.getOrUndefined(Option.map(AsyncResult.value(detail), (got) => got.doc))
+	Option.getOrUndefined(Option.map(stillOpen(detail), (got) => got.doc))
 
 const DocPageMessage = UiSchema.TaggedEnum({
 	/** the workspace says the doc changed: someone edited it, or wrote in its thread */
@@ -123,13 +124,13 @@ export const DocPage = Html.component({
 		}
 		// a doc that is here draws its own page: its bar carries the doc's actions
 		if (doc !== undefined) {
-			const under = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.under
+			const under = Option.getOrUndefined(stillOpen(h.queries.detail))?.under
 			// under an issue the board keeps no project on the doc: it is the issue's
 			const projectId = under?.type === "issue" ? under.project : doc.project
 			const project = projectsOf(h.queries.projects).find((p) => p.id === projectId)
 			const prefix = prefixShown(h.queries.me)
 			const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
-			const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+			const detail = Option.getOrUndefined(stillOpen(h.queries.detail))
 			// its text's last line, or the one it was made with: none when that is past the newest
 			const wrote = detail?.history.findLast(
 				(line) => line.type === "doc" && (line.field === "body" || line.field === "created"),
@@ -170,7 +171,7 @@ export const DocPage = Html.component({
 					projectId: doc.home === null ? doc.project : null,
 					top: doc.home === null,
 					home: doc.home,
-					row: Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.row ?? null,
+					row: Option.getOrUndefined(stillOpen(h.queries.detail))?.row ?? null,
 					under:
 						under === undefined || under === null
 							? null
