@@ -1,7 +1,7 @@
 export const pictureKeyLabels = {
 	"settings.pictureKey.title": "Pictures",
 	"settings.pictureKey.lede":
-		"With a key here, bots can make pictures, each until its person turns that off on its page. The agent service makes none, so kira asks {service} itself and keeps this one key, sealed. {service} bills the key’s account for each picture, and a bot’s monthly limit counts them.",
+		"With a key here, a bot can make pictures once its person turns that on, on its page. The agent service makes none, so kira asks {service} itself and keeps this one key, sealed. {service} bills the key’s account for each picture, and a bot’s monthly limit counts them.",
 	"settings.pictureKey.label": "{service} key",
 	"settings.pictureKey.none": "No key, so no bot makes pictures",
 	"settings.pictureKey.set": "Set by {by}",

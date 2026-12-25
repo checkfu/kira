@@ -14,8 +14,8 @@ const MAX = `agent_${"a".repeat(32)}`
 const COPY = `agent_${"b".repeat(32)}`
 const CHAT = "chat_00000001"
 
-const setUp = () => {
-	const board = makeBoard(memory())
+const setUp = (sql = memory()) => {
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BOB, person(ADA, 1))
 	board.people.join(BOB, "Bob", person(BOB, 1))
@@ -143,5 +143,24 @@ describe("a bot's list of websites", () => {
 			board.hosted.edit(MAX, { sites: [{ host, says: null }] }, person(ADA, 6))
 		}
 		assert.strictEqual(answer(page("https://example.com/a")), "Allowed")
+	})
+
+	it("answers nothing for a conversation on its person's own machine", () => {
+		const sql = memory()
+		const board = setUp(sql)
+		board.hosted.attach(CHAT, "sesn_1", 5)
+		board.hosted.stood(CHAT, "waiting", 6)
+		assert.strictEqual(board.botSites.answer(CHAT, page("https://news.test"))?._tag, "Allowed")
+		assert.deepStrictEqual(
+			board.botSites.waiting().map(({ chat }) => chat),
+			[CHAT],
+		)
+		sql.run(
+			"INSERT INTO machines (id, owner, name, connected_at) VALUES ('mini', ?, 'Mini', 1)",
+			ADA,
+		)
+		sql.run("UPDATE code_sessions SET machine = 'mini' WHERE id = ?", CHAT)
+		assert.isUndefined(board.botSites.answer(CHAT, page("https://news.test")))
+		assert.deepStrictEqual(board.botSites.waiting(), [])
 	})
 })

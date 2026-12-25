@@ -268,7 +268,7 @@ describe("another member's coding session", () => {
 				assert.deepStrictEqual(yield* asAdaSees(board, api), before)
 				assert.strictEqual(board.approvals.get(approval)?.state, "asked")
 
-				// reading is every member's: Bob reads her session and watches its terminal, never types in it
+				// reading is every member's: Bob reads her session
 				assert.deepStrictEqual(
 					(yield* api.CodeGet({ id: "code_h" }, AS_BOB)).session,
 					before.hosted.session,
@@ -279,17 +279,6 @@ describe("another member's coding session", () => {
 						.toSorted(),
 					["code_f", "code_h", "code_m"],
 				)
-				assert.deepStrictEqual(yield* api.CodeTerminal({ id: "code_m" }, AS_BOB), {
-					machine: MINI.id,
-					terminal: "code_m",
-					steer: false,
-				})
-				assert.strictEqual(
-					yield* refusedTag(api.CodeTerminal({ id: "code_m" }, AS_CODEX)),
-					"PeopleOnly",
-				)
-				// while Ada steers her own
-				assert.isTrue((yield* api.CodeTerminal({ id: "code_m" }, AS_ADA)).steer)
 			}),
 	)
 })

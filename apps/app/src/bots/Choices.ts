@@ -6,7 +6,7 @@ import * as stylex from "@stylexjs/stylex"
 import { BotChoice, BotId } from "@kira/board/Bots"
 import { BotTool } from "@kira/board/BotTools"
 import { BotMode } from "@kira/board/Outward"
-import { PICTURES_A_DAY } from "@kira/board/Pictures"
+import { PICTURE_SERVICE, PICTURES_A_DAY } from "@kira/board/Pictures"
 import { Asked, askedAtRest, ended, failureOf, IDLE } from "../Asked.ts"
 import { Bots, EditHostedBot, HostedBots, SetHostedBot, settledAs } from "../Kira.ts"
 import { part as settings, row } from "../settings/parts.ts"
@@ -24,6 +24,8 @@ const ChoicesMessage = UiSchema.TaggedEnum({
 	Toggled: { choice: BotChoice, to: Schema.Boolean },
 	PickedMode: { mode: BotMode },
 	SwitchedTool: { tool: BotTool, to: Schema.Boolean },
+	SwitchedPictures: { to: Schema.Boolean },
+	SwitchedManage: { to: Schema.Boolean },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -71,11 +73,10 @@ const TOOLS: Readonly<Record<BotTool, { readonly name: string; readonly means: s
 		means:
 			"It works on a computer of its own, and a command there can reach the web too. Without it, it still reads its skills and the files you give it, but can't make a file for you.",
 	},
-	pictures: {
-		name: "Make pictures",
-		means: `An image model makes them, ${PICTURES_A_DAY} a day at most, and each one's cost counts against its monthly limit. It makes none until an admin adds a key for pictures in Settings.`,
-	},
 }
+
+/** What letting it make pictures comes to. */
+const PICTURES = `Off until you turn it on. An image model makes them, ${PICTURES_A_DAY} a day at most. The workspace's ${PICTURE_SERVICE} key, which an admin gives in Settings, pays for each, and its cost counts against this bot's monthly limit. What it asks for is sent to ${PICTURE_SERVICE}: that waits for a yes where kira knows its words may be from outside, which it can't tell of what the bot read with its own web search or browser.`
 
 /**
  * One bot's switches and its mode, for its person: rows as Settings draws them, what each is at
@@ -117,6 +118,19 @@ export const BotChoices = Html.component({
 						id: BotId.make($.props.bot),
 						edit: { tools: [{ tool, on: to }] },
 					}).pipe(settledAs((reason) => ChoicesMessage.Settled({ reason }))),
+				),
+			SwitchedPictures: ({ to }) =>
+				$.evolve({ asked: IDLE }).run(
+					EditHostedBot.make({
+						id: BotId.make($.props.bot),
+						edit: { pictures: to },
+					}).pipe(settledAs((reason) => ChoicesMessage.Settled({ reason }))),
+				),
+			SwitchedManage: ({ to }) =>
+				$.evolve({ asked: IDLE }).run(
+					EditHostedBot.make({ id: BotId.make($.props.bot), edit: { mayManage: to } }).pipe(
+						settledAs((reason) => ChoicesMessage.Settled({ reason })),
+					),
 				),
 			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
@@ -184,6 +198,18 @@ export const BotChoices = Html.component({
 							!hosted.toolsOff.includes(tool),
 							(to) => ChoicesMessage.SwitchedTool({ tool, to }),
 						),
+					),
+				hosted !== undefined &&
+					choice("pictures", "Make pictures", PICTURES, hosted.pictures, (to) =>
+						ChoicesMessage.SwitchedPictures({ to }),
+					),
+				hosted !== undefined &&
+					choice(
+						"mayManage",
+						"Let it set up your other bots",
+						"In a conversation with you, it can ask to make a bot, change one or retire one. You see the whole of it, and nothing happens until you say yes. It can't ask while it isn't trusted, or on a day it read something from outside.",
+						hosted.mayManage,
+						(to) => ChoicesMessage.SwitchedManage({ to }),
 					),
 			),
 		)

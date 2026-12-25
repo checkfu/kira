@@ -145,12 +145,28 @@ export const saidOf = (approval: HeldCommand): Said => {
 			return told(facts(["Price", fields.get("Price")]))
 		case "Propose":
 			return told(facts(["Path", fields.get("Path")], ["Read by", fields.get("Read by")]))
+		case "PictureMake":
+			return told(facts(["Costs", fields.get("Costs")], ["Sent to", fields.get("Sent to")]))
 		case "WatchAdd":
 			return told(facts(["Page", fields.get("Page")], ["Read", fields.get("Read")]))
 		case "SelfSet":
 			return told(
 				facts(
 					...["Name", "Look", "Model", "Backup models", "Price", "Thinking"].map(
+						(label) => [label, fields.get(label)] as const,
+					),
+				),
+			)
+		case "BotMake":
+		case "BotChange":
+		case "BotRetire":
+			// which bot it is, or is to be called, is the title's
+			return told(
+				facts(
+					...(command === "BotChange" ? ["Name"] : []).map(
+						(label) => [label, fields.get(label)] as const,
+					),
+					...["Look", "Model", "Price", "Starts with", "What it should do", "Then"].map(
 						(label) => [label, fields.get(label)] as const,
 					),
 				),

@@ -11,6 +11,8 @@ import type { Sql } from "./Sql.ts"
 //
 // It holds for those alone. Searching, a command on its computer and what it does in its browser reach
 // the web without naming a page kira could hold, and a page may send its reader on to another site.
+// An agent on a person's own machine asks by that machine's rules: what it holds is theirs to answer,
+// a page too.
 
 /** The agent service's tool that reads a page: the call a list of sites answers. */
 const READS_A_PAGE = "web_fetch"
@@ -51,7 +53,10 @@ export const makeBotSites = (sql: Sql) => {
 		): SiteAnswer | undefined => {
 			const sites =
 				call.tool === READS_A_PAGE
-					? listOf("JOIN code_sessions s ON s.bot = h.bot WHERE s.id = ?", chat)
+					? listOf(
+							"JOIN code_sessions s ON s.bot = h.bot WHERE s.id = ? AND s.machine IS NULL",
+							chat,
+						)
 					: undefined
 			if (sites === undefined) {
 				return undefined
@@ -76,7 +81,7 @@ export const makeBotSites = (sql: Sql) => {
 				Schema.Struct({ chat: Schema.String, run: Schema.String, movedAt: Schema.Int }),
 				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt
 				FROM code_sessions s JOIN bots b ON b.id = s.bot JOIN hosted_bots h ON h.bot = s.bot
-				WHERE s.standing = 'waiting' AND s.checkfu IS NOT NULL AND ${MAY_ACT_NOW("b")}
+				WHERE s.standing = 'waiting' AND s.checkfu IS NOT NULL AND s.machine IS NULL AND ${MAY_ACT_NOW("b")}
 				ORDER BY s.updated_at DESC, s.id LIMIT 50`,
 			),
 	}

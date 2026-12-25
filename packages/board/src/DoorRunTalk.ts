@@ -1,6 +1,6 @@
 import { plainBlocks } from "./Body.ts"
 import { handoffChatId } from "./BotHandoffs.ts"
-import { pictureSaid } from "./BotPictures.ts"
+import { pictureAskOf, pictureSaid } from "./BotPictures.ts"
 import { shortOf } from "./BotTasks.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import { mentionsByEmail } from "./Notices.ts"
@@ -433,17 +433,8 @@ export const makeTalkActs = (core: DoorCore) => {
 				}
 			}
 			case "PictureMake": {
-				const given = decode(Acts.PictureMake.input, input)
-				const picture = board.pictures.ask(
-					key,
-					{
-						name: given.name.trim(),
-						prompt: given.prompt.trim(),
-						shape: given.shape ?? "square",
-						quality: given.quality ?? "medium",
-					},
-					call.actor,
-				)
+				const asked = pictureAskOf(decode(Acts.PictureMake.input, input))
+				const picture = board.pictures.ask(key, asked, call.actor)
 				return { done: pictureSaid(picture), picture: picture.id }
 			}
 			case "ConnectionOffer": {

@@ -22,7 +22,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { vi } from "vitest"
 import { isAgreed, keepAgreed } from "../src/Agreed.ts"
-import { writeAgents } from "../src/Agents.ts"
+import { readAgents, writeAgents } from "../src/Agents.ts"
 import { makeArranging } from "../src/Arranging.ts"
 import { makeGit } from "../src/Machine.ts"
 import type { Git } from "../src/Places.ts"
@@ -269,6 +269,52 @@ const repoWithOrigin = (path: string, origin: string | null) => {
 }
 
 const WEB = "https://github.com/acme/web"
+
+describe("an agent with something set for it on this machine", () => {
+	it.effect(
+		"is tried with it, is taken out and put back with it, and kira is never told what it is",
+		() =>
+			Effect.gen(function* () {
+				const { arranging } = yield* setUp()
+				// one command for two accounts: which mode the agent is in is all that is set for the second
+				const command = `bun ${fileURLToPath(new URL("./fakeAgent.ts", import.meta.url))}`
+				const plain = { id: "one", name: "One", command }
+				const env = { FAKE_ACP_MODE: "refuse", MADE_UP_KEY: "made-up-value" }
+				const kept = [plain, { id: "two", name: "Two", command, env }]
+				yield* writeAgents(kept)
+				const read = arranging.arrange(null, null)
+				const shown = stands(yield* read).agents
+				assert.deepStrictEqual(shown, [
+					plain,
+					{ id: "two", name: "Two", command, variables: ["FAKE_ACP_MODE", "MADE_UP_KEY"] },
+				])
+				assert.notInclude(JSON.stringify(yield* read), "made-up-value")
+
+				yield* arranging.arrange({ _tag: "Agents", agents: [plain] }, null)
+				assert.deepStrictEqual(yield* readAgents, [plain])
+				yield* arranging.arrange({ _tag: "Agents", agents: shown }, null)
+				assert.deepStrictEqual(yield* readAgents, kept)
+
+				// a command of kira's own, under that agent's name, has none of it
+				const prints = `printenv MADE_UP_KEY >&2; exit 1`
+				for (const asked of [
+					{ _tag: "TestAgent", command: prints, agent: "two" },
+					{ _tag: "TestAgent", command: prints },
+				] as const) {
+					assert.notInclude(JSON.stringify(yield* arranging.arrange(asked, null)), "made-up-value")
+				}
+				// and its own command that says it again is not passed on
+				yield* writeAgents([{ id: "says", name: "Says", command: prints, env }])
+				const said = yield* arranging.arrange(
+					{ _tag: "TestAgent", command: prints, agent: "says" },
+					null,
+				)
+				assert.notInclude(JSON.stringify(said), "made-up-value")
+				assert.include(JSON.stringify(said), "[hidden]")
+			}).pipe(Effect.provide(NodeServices.layer)),
+		60_000,
+	)
+})
 
 describe("a workspace's folder on this machine", () => {
 	it.effect("is cloned into ~/kira-code/<owner>/<repo> and kept as the workspace's folder", () =>

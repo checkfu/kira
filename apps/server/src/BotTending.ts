@@ -218,6 +218,7 @@ const tending = (
 		toolsOff: work.bot.toolsOff,
 		sites: work.bot.sites,
 		secrets,
+		mayManage: work.bot.mayManage,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
