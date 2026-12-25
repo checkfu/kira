@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect"
 import type * as Redacted from "effect/Redacted"
 import { Answered } from "./Answered.ts"
 import { serviceFailed } from "./RouteAnswers.ts"
-import type { Checkfu, CheckfuError } from "./Checkfu.ts"
+import type { Checkfu } from "./Checkfu.ts"
 
 // The secrets a vault gives the machine of every session that is given the vault: a project's, or a
 // bot's own. The agent service is the one place they are, name and value: what is here reads its
