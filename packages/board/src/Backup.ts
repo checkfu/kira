@@ -121,6 +121,8 @@ export const TABLES = [
 	"connection_signins",
 	"chat_app_sessions",
 	"bot_handoffs",
+	"bot_helper_sets",
+	"bot_helpers",
 	"bot_asks",
 	"script_keys",
 	"bot_note_proposals",
@@ -407,6 +409,9 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	connection_signins: "person = ?1",
 	// which of a person's bots handed work to which: theirs alone
 	bot_handoffs: "person = ?1",
+	// what a person's bot split among helpers, and what each said: theirs alone
+	bot_helper_sets: "person = ?1",
+	bot_helpers: "helper_set IN (SELECT id FROM bot_helper_sets WHERE person = ?1)",
 	// what a person's connected apps asked bots: theirs alone
 	bot_asks: "person = ?1",
 	// which of a person's connected apps are keys for their scripts: theirs alone

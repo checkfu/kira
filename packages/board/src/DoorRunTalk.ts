@@ -23,6 +23,7 @@ type TalkCommand = Extract<
 	| "MessagePin"
 	| "Propose"
 	| "Handoff"
+	| "HelpersStart"
 	| "BotAsk"
 	| "BotSay"
 	| "SecretAsk"
@@ -383,6 +384,16 @@ export const makeTalkActs = (core: DoorCore) => {
 				)
 				return {
 					done: `Handed the work to ${handed.name}. It does it in a chat of its own, and you are told here when it stops: tell your person what came of it.`,
+				}
+			}
+			case "HelpersStart": {
+				const { helpers } = decode(Acts.HelpersStart.input, input)
+				if (call.actor.for === null) {
+					throw refusal("NotYours", "A bot starts helpers for its person.")
+				}
+				board.helpers.start(key, call.actor.by, call.actor.for, helpers, call.actor.at)
+				return {
+					done: `Started ${helpers.length} helpers, each in a chat of its own. You are told here, once, what they all said when the last has stopped, or after thirty minutes. Leave their parts to them; end your turn if you have nothing else to do.`,
 				}
 			}
 			case "BotAsk": {
