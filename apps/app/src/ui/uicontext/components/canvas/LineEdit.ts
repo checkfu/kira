@@ -3,15 +3,17 @@ import { Hold } from "@kira/board/SketchBinding"
 import { corners, runFreed, runMoved } from "@kira/board/SketchElbow"
 import { nearSegment } from "@kira/board/SketchGeometry"
 import type { Point } from "@kira/board/SketchGeometry"
-import { connectorLine } from "./Hit.ts"
+import { turned, turnOver, unturned } from "@kira/board/SketchTurn"
+import { lineKept } from "./Hit.ts"
 import { halfway, isLoop, lineThrough, placeLine } from "./Line.ts"
-import { connectorEnds, connectorVia, isConnector, patch } from "./Scene.ts"
+import { connectorEnds, connectorVia, isConnector, onBoard, patch } from "./Scene.ts"
 import type { CanvasChange, SceneIndex, Shape } from "./Scene.ts"
 
 // A line's points, changed after it is drawn: moved, added in the middle of a run, and taken away.
 // The points are counted from the start: the first and the last are the ends, which may be on a
 // shape, and one that goes all the way round has its start once. Each change gives the whole line
-// back, in one patch.
+// back, in one patch. What is shown of a line, and where the pointer is, are places on the board; the
+// line is kept as if what it is in were not turned, so the two are turned into each other here.
 
 type End = NonNullable<Shape["from"]>
 const P = /* @__PURE__ */ Schema.Struct({ x: Schema.Finite, y: Schema.Finite })
@@ -40,9 +42,9 @@ export const hasPoints = (s: Shape) => isConnector(s) && s.route !== "elbow"
 /** Whether a line is an elbow: its runs are moved, and it has no points to open. */
 export const hasRuns = (s: Shape) => isConnector(s) && s.route === "elbow"
 
-/** An elbow's way as it is drawn: its two ends and the corners between. */
+/** An elbow's way as it is kept: its two ends and the corners between. */
 const elbowCorners = (index: SceneIndex, s: Shape): ReadonlyArray<Point> =>
-	corners(connectorLine(index, s))
+	corners(lineKept(index, s))
 
 /**
  * Each run of an elbow: how long it is, and where it is taken hold of. That is its
@@ -51,17 +53,22 @@ const elbowCorners = (index: SceneIndex, s: Shape): ReadonlyArray<Point> =>
 export const elbowHandles = (index: SceneIndex, s: Shape) => {
 	const way = elbowCorners(index, s)
 	const words = (s.text ?? "") === "" ? null : halfway(way)
+	const over = turnOver(index, s)
 	return way.slice(1).map((q, run) => {
 		const p = way[run] ?? q
 		const on = (t: number): Point => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t })
 		const middle = on(0.5)
 		const taken = words !== null && Math.hypot(words.x - middle.x, words.y - middle.y) < 12
-		return { run, length: Math.hypot(q.x - p.x, q.y - p.y), hold: taken ? on(0.2) : middle }
+		return {
+			run,
+			length: Math.hypot(q.x - p.x, q.y - p.y),
+			hold: turned(over, taken ? on(0.2) : middle),
+		}
 	})
 }
 
 /** An elbow with these corners of its own; none, and it finds its way by itself. */
-const turned = (s: Shape, via: ReadonlyArray<Point>): CanvasChange => {
+const bent = (s: Shape, via: ReadonlyArray<Point>): CanvasChange => {
 	const [from = { x: s.x, y: s.y }] = kept(s)
 	const to = s.to ?? { x: s.x + s.w, y: s.y + s.h }
 	return patch([{ id: s.id, patch: placeLine(from, to, via) }])
@@ -70,7 +77,7 @@ const turned = (s: Shape, via: ReadonlyArray<Point>): CanvasChange => {
 /** An elbow with a run let go, which finds its own place again; null where it has none of its own. */
 export const letGo = (index: SceneIndex, s: Shape, run: number): CanvasChange | null =>
 	hasRuns(s) && connectorVia(s) !== undefined
-		? turned(
+		? bent(
 				s,
 				runFreed(elbowCorners(index, s), run, elbowCorners(index, { ...s, points: undefined })),
 			)
@@ -105,14 +112,14 @@ const given = (s: Shape, points: ReadonlyArray<End>): CanvasChange => {
 export const pointsShown = (index: SceneIndex, s: Shape): ReadonlyArray<Point> => {
 	const [a, b] = connectorEnds(index, s)
 	const via = connectorVia(s) ?? []
-	return isLoop(s) ? [a, ...via] : [a, ...via, b]
+	return onBoard(index, s, isLoop(s) ? [a, ...via] : [a, ...via, b])
 }
 
-/** Each run of a line from one of its points to the next: the places it passes. */
+/** Each run of a line from one of its points to the next: the places on the board it passes. */
 const runs = (index: SceneIndex, s: Shape): ReadonlyArray<ReadonlyArray<Point>> => {
 	const [a, b] = connectorEnds(index, s)
 	const via = connectorVia(s) ?? []
-	const line = lineThrough(a, via, b, s.route)
+	const line = onBoard(index, s, lineThrough(a, via, b, s.route))
 	const steps = (line.length - 1) / (via.length + 1)
 	return Array.from({ length: via.length + 1 }, (_, i) =>
 		line.slice(i * steps, (i + 1) * steps + 1),
@@ -144,13 +151,16 @@ export const endHeld = (s: Shape, at: ReadonlyArray<number>): "from" | "to" | nu
 /** A line as a drag has it. Points moved together leave an end that is on a shape where it is. */
 export const dragged = (index: SceneIndex, s: Shape, drag: LineDrag): CanvasChange => {
 	const points = kept(s)
-	const { what, start, current } = drag
+	const { what } = drag
+	const over = turnOver(index, s)
+	const start = unturned(over, drag.start),
+		current = unturned(over, drag.current)
 	if (what._tag === "Run") {
 		const way = elbowCorners(index, s)
 		const p = way[what.run]
 		return p === undefined
 			? patch([])
-			: turned(
+			: bent(
 					s,
 					runMoved(way, what.run, {
 						x: Math.round(p.x + current.x - start.x),

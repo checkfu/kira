@@ -35,6 +35,16 @@ import {
 	union,
 } from "@kira/board/SketchGeometry"
 import type { Box, Point } from "@kira/board/SketchGeometry"
+import {
+	beside,
+	seen,
+	turned,
+	turnIn,
+	turnOver,
+	unturned,
+	wayUnturned,
+} from "@kira/board/SketchTurn"
+import type { Placed } from "@kira/board/SketchTurn"
 import type { Side } from "@kira/board/SketchElbow"
 import { isStep, KEY_SIDES, opposite, SIDE_MIDDLE, stepsBeside, stepToward } from "./Flowchart.ts"
 import { bindDistance, Hold, holdAt, holdOf } from "@kira/board/SketchBinding"
@@ -47,6 +57,7 @@ import {
 	HIT,
 	HIT_COARSE,
 	isBoard,
+	local,
 	marqueeCandidates,
 	MarqueeTakes,
 	pickTarget,
@@ -64,6 +75,7 @@ import {
 	CanvasChange as CanvasChangeSchema,
 	CanvasCommand,
 	create,
+	createIn,
 	Dash,
 	descendantsOf,
 	distributeChanges,
@@ -78,6 +90,7 @@ import {
 	isInside,
 	isLocked,
 	moveChanges,
+	onTheBoard,
 	namedByText,
 	nextName,
 	patch,
@@ -1092,12 +1105,14 @@ export const endChange = (
 	if (line === undefined) {
 		return null
 	}
-	const moved = { x: g.current.x, y: g.current.y, ...g.onto }
+	const over = turnOver(index, line)
+	const { x, y } = unturned(over, g.current)
+	const moved = { x, y, ...g.onto }
 	// a ring starts and ends at one point, which moves as one
 	if (isLoop(line)) {
 		return dragged(index, line, {
 			what: { _tag: "Points", at: [0] },
-			start: line.from ?? g.current,
+			start: line.from === undefined ? g.current : turned(over, line.from),
 			current: g.current,
 			onto: null,
 			moved: true,
@@ -1110,7 +1125,7 @@ export const endChange = (
 	if (via !== undefined) {
 		return patch([{ id: line.id, patch: placeLine(from, to, via) }])
 	}
-	const [a, b] = endsApart(index, from, to, connectorEnds(index, line))
+	const [a, b] = endsApart(index, line, from, to, connectorEnds(index, line))
 	return patch([{ id: line.id, patch: { from: a, to: b, ...boxFromPoints(a, b) } }])
 }
 
@@ -1160,17 +1175,15 @@ export const creatingEnds = (
 	index: SceneIndex,
 	g: Extract<Gesture, { readonly _tag: "Creating" }>,
 ): readonly [Point, Point] => {
-	const [from, to] = endsApart(index, { ...g.start, ...g.from }, { ...g.current, ...g.to })
-	return connectorEnds(index, {
-		id: "",
-		kind: "line",
-		...boxFromPoints(g.start, g.current),
-		from,
-		to,
-	})
+	const line = { ...LOOSE, ...boxFromPoints(g.start, g.current) }
+	const [from, to] = endsApart(index, line, { ...g.start, ...g.from }, { ...g.current, ...g.to })
+	return connectorEnds(index, { ...line, from, to })
 }
 
 type End = NonNullable<Shape["from"]>
+
+/** A line being put down: in nothing yet, so its places are the board's. */
+const LOOSE = { id: "", kind: "line", x: 0, y: 0, w: 0, h: 0 } as const
 
 /**
  * A connector's two ends, kept from folding onto one shape. An end that is its own and lies inside
@@ -1180,14 +1193,20 @@ type End = NonNullable<Shape["from"]>
  */
 export const endsApart = (
 	index: SceneIndex,
+	line: Placed,
 	from: End,
 	to: End,
 	drawn?: readonly [Point, Point],
 ): readonly [End, End] => {
 	const inside = (free: End, held: End) => {
-		const shape =
+		const on =
 			free.shape === undefined && held.shape !== undefined ? index.byId.get(held.shape) : undefined
-		return shape !== undefined && containsPoint(box(shape.x, shape.y, shape.w, shape.h), free)
+		if (on === undefined) {
+			return false
+		}
+		// as the line has it: the free end is a place of the line's own
+		const shape = beside(index, line)(on)
+		return containsPoint(shape, rotatePoint(free, center(shape), -(shape.rotation ?? 0)))
 	}
 	if (inside(to, from)) {
 		return [drawn === undefined ? { x: from.x, y: from.y } : whole(drawn[0]), to]
@@ -1265,7 +1284,7 @@ const snapTargets = (
 		if (parent !== null) {
 			const p = index.byId.get(parent)
 			if (p !== undefined) {
-				out.push(box(p.x, p.y, p.w, p.h))
+				out.push(boundsOf(index, p))
 			}
 		}
 	}
@@ -1284,7 +1303,9 @@ const snapLines = (
 	}
 	const grids = [...new Set(frames)].flatMap((id) => {
 		const f = id === null ? undefined : index.byId.get(id)
-		return f?.grids === undefined || (f.rotation ?? 0) !== 0 ? [] : gridSnapLines(f, f.grids)
+		return f?.grids === undefined || (seen(index, f).rotation ?? 0) !== 0
+			? []
+			: gridSnapLines(f, f.grids)
 	})
 	return grids.length === 0 ? guides : [...guides, ...grids]
 }
@@ -1295,7 +1316,7 @@ const boardAt = (index: SceneIndex, point: Point, moving: ReadonlySet<string>) =
 		(s) => isBoard(s) && s.componentSet !== true && !moving.has(s.id) && !isHidden(index, s),
 	)
 	for (const board of boards.toReversed()) {
-		if (containsPoint(board, point)) {
+		if (containsPoint(board, local(index, board, point))) {
 			return board.id
 		}
 	}
@@ -1673,6 +1694,12 @@ const wordsGroup = (id: string) => `words:${id}`
 const requestSelect = (ids: ReadonlyArray<string>): ViewportEvent =>
 	CanvasViewportEvents.RequestedSelect({ ids })
 
+/** A shape picked alone that is seen turned, as it is seen: its handles turn with it. */
+export const slantedAlone = (index: SceneIndex, shape: Shape | undefined): Shape | undefined => {
+	const as = shape === undefined || isConnector(shape) ? undefined : seen(index, shape)
+	return (as?.rotation ?? 0) === 0 ? undefined : as
+}
+
 /**
  * The handles drawn over what is picked, from the scene: the very ones the canvas draws, so what
  * is drawn is what a press takes. A line in hand has its points instead of a box's edges; a
@@ -1697,24 +1724,16 @@ export const handlesShown = (
 		!locked
 	const selection = topmost(index, props.selection).filter((id) => index.byId.has(id))
 	const selectionShape = selection.length === 1 ? index.byId.get(selection[0] ?? "") : undefined
-	const turned =
-		selectionShape !== undefined &&
-		(selectionShape.rotation ?? 0) !== 0 &&
-		!isConnector(selectionShape)
+	const slanted = slantedAlone(index, selectionShape)
 	const cropping = gesture._tag === "Cropping" ? index.byId.get(gesture.id) : undefined
 	const turning = gesture._tag === "Rotating" && gesture.ids.length > 1 ? gesture : null
 	const selBox =
 		turning !== null
 			? turning.bounds
-			: turned && selectionShape !== undefined
-				? box(selectionShape.x, selectionShape.y, selectionShape.w, selectionShape.h)
+			: slanted !== undefined
+				? box(slanted.x, slanted.y, slanted.w, slanted.h)
 				: selectionBounds(index, selection)
-	const selRotation =
-		turning !== null
-			? turning.angle - turning.from
-			: turned && selectionShape !== undefined
-				? (selectionShape.rotation ?? 0)
-				: 0
+	const selRotation = turning !== null ? turning.angle - turning.from : (slanted?.rotation ?? 0)
 	const singleConnector = selectionShape !== undefined && isConnector(selectionShape)
 	const open = gesture._tag === "LineEditing" ? gesture : null
 	const dragging = (open ?? (gesture._tag === "Bending" ? gesture : null))?.drag?.moved === true
@@ -1771,7 +1790,9 @@ export const handlesShown = (
 			}
 		}
 		const [a, b] = connectorEnds(index, s)
-		return { points: [], mids: bends, ends: [toScreen(camera, a), toScreen(camera, b)], span }
+		const over = turnOver(index, s)
+		const at = (p: Point) => toScreen(camera, turned(over, p))
+		return { points: [], mids: bends, ends: [at(a), at(b)], span }
 	})()
 	const e = selBox === null ? null : handlePoints(camera, selBox, selRotation).e
 	return {
@@ -1856,7 +1877,7 @@ const step = (
 		return {
 			model: { ...done, counter: m.counter + 1 },
 			events: [
-				change([create([board === null ? shape : { ...shape, parent: board }])]),
+				change(createIn(index, shape, board)),
 				requestSelect([id]),
 				CanvasViewportEvents.RequestedTool({ tool: "select" }),
 			],
@@ -1869,7 +1890,8 @@ const step = (
 			s.path === undefined ||
 			!edit ||
 			isLocked(index, s) ||
-			(s.rotation ?? 0) !== 0
+			(s.rotation ?? 0) !== 0 ||
+			turnOver(index, s) !== null
 			? undefined
 			: { shape: s, path: s.path }
 	}
@@ -2072,7 +2094,7 @@ const step = (
 			? null
 			: props.sketch === undefined
 				? { shape: on.id }
-				: holdAt(on, p, { zoom: m.camera.zoom, inside: alt })
+				: holdAt(seen(index, on), p, { zoom: m.camera.zoom, inside: alt })
 	}
 	/** The grid's cell, where there is one and Mod isn't held to go free of it. */
 	const cellFor = (mod: boolean) => (mod || props.snapGrid === undefined ? null : props.snapGrid)
@@ -2194,7 +2216,7 @@ const step = (
 		const from = { ...g.start, ...(!closed && g.from) }
 		const to = { ...last, ...(!closed && g.on) }
 		const via = g.points.slice(0, -1)
-		const [a, b] = via.length > 0 ? [from, to] : endsApart(index, from, to)
+		const [a, b] = via.length > 0 ? [from, to] : endsApart(index, LOOSE, from, to)
 		const style = props.drawStyle
 		const { points, x, y, w, h, ...ends } = placeLine(a, b, via)
 		const id = idAt(0)
@@ -2220,7 +2242,7 @@ const step = (
 		return {
 			model: { ...done, counter: m.counter + 1 },
 			events: [
-				change([create([board === null ? shape : { ...shape, parent: board }])]),
+				change(createIn(index, shape, board)),
 				requestSelect([id]),
 				CanvasViewportEvents.RequestedTool({ tool: "select" }),
 			],
@@ -2623,7 +2645,7 @@ const step = (
 			) {
 				const picture = openPicture(m.gesture.id)
 				const side = landed._tag === "Handle" && isHandle(landed.handle) ? landed.handle : null
-				if (picture !== undefined && (side !== null || onPicture(picture, p))) {
+				if (picture !== undefined && (side !== null || onPicture(seen(index, picture), p))) {
 					return out({
 						...pre,
 						gesture: { ...m.gesture, drag: { what: side ?? "picture", start: p, current: p } },
@@ -3054,7 +3076,8 @@ const step = (
 						return out(pre)
 					}
 					const turnable = boxed.length === 1 && props.sketch === undefined ? boxed : ids
-					const single = turnable.length === 1 ? index.byId.get(turnable[0] ?? "") : undefined
+					const [one] = turnable.length === 1 ? shapesOf(index, turnable) : []
+					const single = one === undefined ? undefined : seen(index, one)
 					const bounds =
 						single !== undefined
 							? box(single.x, single.y, single.w, single.h)
@@ -3081,11 +3104,14 @@ const step = (
 				if (!isHandle(handle)) {
 					return out(pre)
 				}
-				const single = ids.length === 1 ? index.byId.get(ids[0] ?? "") : undefined
+				const slanted = slantedAlone(
+					index,
+					ids.length === 1 ? index.byId.get(ids[0] ?? "") : undefined,
+				)
 				const from =
-					single !== undefined && (single.rotation ?? 0) !== 0 && !isConnector(single)
-						? box(single.x, single.y, single.w, single.h)
-						: selectionBounds(index, ids)
+					slanted === undefined
+						? selectionBounds(index, ids)
+						: box(slanted.x, slanted.y, slanted.w, slanted.h)
 				if (from === null) {
 					return out(pre)
 				}
@@ -3128,10 +3154,7 @@ const step = (
 						model: { ...pre, counter: m.counter + 1, editing: id, draft: "" },
 						events: [
 							...preEvents,
-							change(
-								[create([board === null ? shape : { ...shape, parent: board }])],
-								wordsGroup(id),
-							),
+							change(createIn(index, shape, board), wordsGroup(id)),
 							requestSelect([id]),
 						],
 						focusDraft: true,
@@ -3334,7 +3357,7 @@ const step = (
 				}
 				case "Resizing": {
 					const single = g.ids.length === 1 ? index.byId.get(g.ids[0] ?? "") : undefined
-					const rotation = single?.rotation ?? 0
+					const rotation = slantedAlone(index, single)?.rotation ?? 0
 					// on a grid, it is the edge dragged that lands there, wherever on it the pointer took hold; a turned shape has none along it
 					const cell = rotation === 0 ? cellFor(message.mod) : null
 					const pulledTo = (at: number, d: number) =>
@@ -3358,18 +3381,18 @@ const step = (
 								: scaled || (keepRatio && (single === undefined || texts[0] !== single)),
 						fromCenter: message.alt,
 					}
-					if (rotation !== 0 && single !== undefined && !isConnector(single)) {
-						const turned = resizeTurned(g.from, rotation, g.handle, dx, dy, options)
+					if (rotation !== 0) {
+						const sized = resizeTurned(g.from, rotation, g.handle, dx, dy, options)
 						return {
 							model: {
 								...base,
 								gesture: {
 									...g,
 									to: {
-										x: Math.round(turned.x),
-										y: Math.round(turned.y),
-										w: Math.max(1, Math.round(turned.w)),
-										h: Math.max(1, Math.round(turned.h)),
+										x: Math.round(sized.x),
+										y: Math.round(sized.y),
+										w: Math.max(1, Math.round(sized.w)),
+										h: Math.max(1, Math.round(sized.h)),
 									},
 									guides: [],
 									gaps: [],
@@ -3789,13 +3812,17 @@ const step = (
 					if (g.duplicate) {
 						const copy = runCommand(props.shapes, ids, "duplicate", idAt)
 						const created = copy.changes.flatMap((c) => (c._tag === "Create" ? c.shapes : []))
-						const shifted = created.map((s) => ({
-							...s,
-							x: s.x + g.dx,
-							y: s.y + g.dy,
-							...(s.from && { from: { ...s.from, x: s.from.x + g.dx, y: s.from.y + g.dy } }),
-							...(s.to && { to: { ...s.to, x: s.to.x + g.dx, y: s.to.y + g.dy } }),
-						}))
+						const made = indexScene(created)
+						const shifted = shapesOf(made, copy.selection).flatMap((root) => {
+							const by = wayUnturned(turnIn(index, root.parent), { x: g.dx, y: g.dy })
+							return [root, ...descendantsOf(made, root.id)].map((s) => ({
+								...s,
+								x: s.x + by.x,
+								y: s.y + by.y,
+								...(s.from && { from: { ...s.from, x: s.from.x + by.x, y: s.from.y + by.y } }),
+								...(s.to && { to: { ...s.to, x: s.to.x + by.x, y: s.to.y + by.y } }),
+							}))
+						})
 						return {
 							model: { ...done, counter: m.counter + created.length },
 							events: [change([create(shifted)]), requestSelect(copy.selection)],
@@ -3841,7 +3868,7 @@ const step = (
 					}
 					return {
 						model: { ...done, dropped: hold(props, index, g) },
-						events: [change([resizing(props, index, g)])],
+						events: [change(resizing(props, g))],
 					}
 				}
 				case "Rotating":
@@ -3900,6 +3927,7 @@ const step = (
 						}
 						const [from, to] = endsApart(
 							index,
+							LOOSE,
 							{ x: g.start.x, y: g.start.y, ...g.from },
 							{ x: g.current.x, y: g.current.y, ...g.to },
 						)
@@ -3975,9 +4003,7 @@ const step = (
 							shape = { ...shape, fills: [{ id: `${id}-f`, color: "#FFFFFF" }] }
 						}
 					}
-					const changes: Array<CanvasChange> = [
-						create([board === null ? shape : { ...shape, parent: board }]),
-					]
+					const changes: Array<CanvasChange> = [...createIn(index, shape, board)]
 					// a whiteboard's frame lies behind what is on the board, and takes in what it is drawn around
 					if (kind === "frame" && props.sketch !== undefined) {
 						const behind = (index.children.get(null) ?? [])[0]
@@ -4039,7 +4065,7 @@ const step = (
 					)
 					return {
 						model: { ...done, counter: m.counter + 1 },
-						events: [change([create([board === null ? shape : { ...shape, parent: board }])])],
+						events: [change(createIn(index, shape, board))],
 					}
 				}
 				case "Erasing":
@@ -4077,9 +4103,7 @@ const step = (
 						DRAG_PX
 					return {
 						model: { ...m, gesture: { ...g, drag: null } },
-						events: moved
-							? [change([patch([{ id: g.id, patch: croppedBy(picture, g.drag) }])])]
-							: [],
+						events: moved ? [change(cropChanges(props.shapes, picture, g.drag))] : [],
 					}
 				}
 				case "LineEditing": {
@@ -4719,7 +4743,6 @@ const step = (
 					name: message.name,
 					src: message.src,
 					...(uploading && { uploading: true }),
-					...(board !== null && { parent: board }),
 				},
 			)
 			const upload =
@@ -4736,7 +4759,7 @@ const step = (
 						]
 			return {
 				model: { ...m, counter: m.counter + 1 },
-				events: [change([create([shape])]), requestSelect([id]), ...upload],
+				events: [change(createIn(index, shape, board)), requestSelect([id]), ...upload],
 			}
 		}
 		case "DroppedFile":
@@ -4842,7 +4865,7 @@ const step = (
 			const p = under ?? { x: view.x + view.w / 2, y: view.y + view.h / 2 }
 			const id = idAt(0)
 			const board = boardAt(index, p, new Set())
-			const extra = { text: message.text, ...(board !== null && { parent: board }) }
+			const extra = { text: message.text }
 			const shape =
 				props.sketch === undefined
 					? newShape(
@@ -4858,7 +4881,7 @@ const step = (
 						)
 			return {
 				model: { ...m, counter: m.counter + 1 },
-				events: [change([create([shape])]), requestSelect([id])],
+				events: [change(createIn(index, shape, board)), requestSelect([id])],
 			}
 		}
 		case "AskedPaste": {
@@ -5005,9 +5028,17 @@ export const rotateChanges = (
 	g: Extract<Gesture, { _tag: "Rotating" }>,
 ): ReadonlyArray<CanvasChange> => {
 	const [only, ...more] = g.ids
-	if (only !== undefined && more.length === 0) {
-		return [patch([{ id: only, patch: { rotation: g.angle } }])]
-	}
+	return onTheBoard(shapes, g.ids, (scene) =>
+		only !== undefined && more.length === 0
+			? [patch([{ id: only, patch: { rotation: g.angle } }])]
+			: turnedTogether(scene, g),
+	)
+}
+
+const turnedTogether = (
+	shapes: ReadonlyArray<Shape>,
+	g: Extract<Gesture, { _tag: "Rotating" }>,
+): ReadonlyArray<CanvasChange> => {
 	const index = indexScene(shapes)
 	const by = g.angle - g.from
 	return g.ids.flatMap((id) => {
@@ -5039,22 +5070,39 @@ export const rotateChanges = (
 /** What a resize changes: each box, and on a whiteboard the words in the texts it sizes. */
 const resizing = (
 	props: CanvasViewportProps,
-	index: SceneIndex,
 	g: Extract<Gesture, { readonly _tag: "Resizing" }>,
-): CanvasChange => {
+): ReadonlyArray<CanvasChange> => {
 	const to = { ...g.to, w: Math.max(1, g.to.w), h: Math.max(1, g.to.h) }
-	const change = resizeChanges(props.shapes, g.ids, g.from, to)
-	return props.sketch === undefined
-		? change
-		: resizeWords(
+	return onTheBoard(props.shapes, g.ids, (scene) => {
+		const change = resizeChanges(scene, g.ids, g.from, to)
+		if (props.sketch === undefined) {
+			return [change]
+		}
+		const index = indexScene(scene)
+		return [
+			resizeWords(
 				change,
 				sizedTexts(index, g.ids),
 				g.handle,
 				g.from,
 				to,
 				g.ids.length === 1 && index.byId.get(g.ids[0] ?? "")?.kind === "text",
-			)
+			),
+		]
+	})
 }
+
+/** What a drag of a picture's sides, or of the picture under them, changes. */
+const cropChanges = (
+	shapes: ReadonlyArray<Shape>,
+	picture: Shape,
+	drag: CropDrag,
+): ReadonlyArray<CanvasChange> =>
+	onTheBoard(shapes, [picture.id], (scene) => [
+		patch(
+			scene.flatMap((s) => (s.id === picture.id ? [{ id: s.id, patch: croppedBy(s, drag) }] : [])),
+		),
+	])
 
 /** What a drop leaves on screen until the app answers: the preview of the gesture, and the shapes it started from. */
 const hold = (
@@ -5106,7 +5154,7 @@ export const previewOf = (
 		apply([moveChanges(props.shapes, g.ids, g.dx, g.dy)])
 	}
 	if (g._tag === "Resizing") {
-		apply([resizing(props, index, g)])
+		apply(resizing(props, g))
 	}
 	if (g._tag === "Rotating") {
 		apply(rotateChanges(props.shapes, g))
@@ -5126,7 +5174,7 @@ export const previewOf = (
 	if (g._tag === "Cropping" && g.drag !== null) {
 		const picture = index.byId.get(g.id)
 		if (picture !== undefined) {
-			apply([patch([{ id: g.id, patch: croppedBy(picture, g.drag) }])])
+			apply(cropChanges(props.shapes, picture, g.drag))
 		}
 	}
 	if (g._tag === "Spacing") {

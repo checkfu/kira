@@ -13,6 +13,7 @@ import type { Box } from "@kira/board/SketchGeometry"
 import { angularWedges, gradientLine, sortedStops } from "./Paint.ts"
 import { outlinesData, outlinesOf } from "./Path.ts"
 import { arrowLabel } from "./ArrowLabel.ts"
+import { turnOver } from "@kira/board/SketchTurn"
 import { boundsOf, connectorRoute, indexScene, isConnector, isHidden } from "./Scene.ts"
 import type { Paint, SceneIndex, Shape } from "./Scene.ts"
 import { headedLine } from "./Heads.ts"
@@ -244,14 +245,20 @@ const designBox = (
 		return `<g${opacity}>${body}</g>`
 	}
 	if (s.clip !== true) {
-		return `<g${opacity}>${body}${kids}</g>`
+		return `<g${opacity}>${body}${turnedWith(s, kids)}</g>`
 	}
 	const clip = `clip-${ctx.clips++}`
 	ctx.defs.push(
 		`<clipPath id="${clip}"><rect x="${n(s.x)}" y="${n(s.y)}" width="${n(w)}" height="${n(h)}"${r > 0 ? ` rx="${n(r)}"` : ""}/></clipPath>`,
 	)
-	return `<g${opacity}>${body}<g clip-path="url(#${clip})">${kids}</g></g>`
+	return `<g${opacity}>${body}${turnedWith(s, `<g clip-path="url(#${clip})">${kids}</g>`)}</g>`
 }
+
+/** What a shape holds, turned with it, as on the canvas. */
+const turnedWith = (s: Shape, kids: string) =>
+	kids !== "" && (s.rotation ?? 0) !== 0
+		? `<g transform="rotate(${n(s.rotation ?? 0)} ${n(s.x + s.w / 2)} ${n(s.y + s.h / 2)})">${kids}</g>`
+		: kids
 
 const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): string => {
 	if (isHidden(index, s)) {
@@ -318,7 +325,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 	}
 	switch (s.kind) {
 		case "group":
-			return `<g${opacity}>${kids}</g>`
+			return `<g${opacity}>${turnedWith(s, kids)}</g>`
 		case "frame": {
 			const inside =
 				kids === ""
@@ -328,7 +335,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 							ctx.defs.push(
 								`<clipPath id="${clip}"><rect x="${n(s.x)}" y="${n(s.y)}" width="${n(s.w)}" height="${n(s.h)}" rx="${BOARD_FRAME.radius}"/></clipPath>`,
 							)
-							return `<g clip-path="url(#${clip})">${kids}</g>`
+							return turnedWith(s, `<g clip-path="url(#${clip})">${kids}</g>`)
 						})()
 			// a picture of one frame is of what it holds
 			if (ctx.alone === s.id) {
@@ -364,12 +371,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 					? `<path d="${paths.stroke}" fill="none" stroke="${ink}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${dash}/>`
 					: ""
 			}</g>`
-			// what a shape holds turns and fades with it, as on the canvas
-			const spun =
-				kids !== "" && (s.rotation ?? 0) !== 0
-					? `<g transform="rotate(${n(s.rotation ?? 0)} ${n(s.x + s.w / 2)} ${n(s.y + s.h / 2)})">${kids}</g>`
-					: kids
-			return `<g${opacity}>${drawn}${spun}</g>`
+			return `<g${opacity}>${drawn}${turnedWith(s, kids)}</g>`
 		}
 		case "text": {
 			const size = s.font?.size ?? 16
@@ -378,7 +380,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			const x = align === "center" ? s.w / 2 : align === "right" ? s.w : 0
 			const held = heldBy(index, s)
 			const lines = held === undefined ? textLines(s) : labelLines(held, s)
-			return `<g ${at}${opacity}>${textBlock(lines, x, (lh - size) / 2, size, lh, align === "center" ? "middle" : align === "right" ? "end" : "start", fill ?? ctx.tone(defaultInk), familyOf(s, o.sketch), s.font?.weight ?? 400, s.font?.letterSpacing ?? 0, s.font)}</g>${kids}`
+			return `<g ${at}${opacity}>${textBlock(lines, x, (lh - size) / 2, size, lh, align === "center" ? "middle" : align === "right" ? "end" : "start", fill ?? ctx.tone(defaultInk), familyOf(s, o.sketch), s.font?.weight ?? 400, s.font?.letterSpacing ?? 0, s.font)}</g>${turnedWith(s, kids)}`
 		}
 		case "sticky": {
 			const size = s.font?.size ?? 18
@@ -402,7 +404,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 				words,
 				familyOf(s, o.sketch),
 				s.font?.weight ?? 400,
-			)}</g>${kids}`
+			)}</g>${turnedWith(s, kids)}`
 		}
 		case "draw": {
 			const color = ink ?? ctx.tone(defaultInk)
@@ -527,7 +529,16 @@ export const sceneToSvg = (
 		h: bounds.h + pad * 2,
 	}
 	const ctx: Context = { clips: 0, defs: [], alone, tone }
-	const body = roots.map((s) => shapeSvg(all, s, options, ctx)).join("")
+	const body = roots
+		.map((s) => {
+			// one listed is drawn without what it is in, and stands as it is seen in it
+			const over = keep === null ? null : turnOver(all, s)
+			const drawn = shapeSvg(all, s, options, ctx)
+			return over === null
+				? drawn
+				: `<g transform="translate(${n(over.x)} ${n(over.y)}) rotate(${n(over.degrees)})">${drawn}</g>`
+		})
+		.join("")
 	const bg =
 		options.background === null
 			? ""

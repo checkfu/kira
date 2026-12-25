@@ -3,16 +3,21 @@ import { commit, emptyHistory, redo, SceneHistory, undo } from "./History.ts"
 import type { Edit } from "./History.ts"
 import { box, union } from "@kira/board/SketchGeometry"
 import type { Point } from "@kira/board/SketchGeometry"
+import { keptInPlace } from "@kira/board/SketchPlace"
+import { turnIn, turnOver } from "@kira/board/SketchTurn"
 import { centeredOn } from "./Svg.ts"
 import {
 	ancestorsOf,
 	CanvasCommand,
 	create,
+	boundsOf,
 	descendantsOf,
 	indexScene,
 	isContainer,
+	reparent,
 	runCommand,
 	Shape,
+	shapesOf,
 	topmost,
 } from "./Scene.ts"
 import type { CanvasChange } from "./Scene.ts"
@@ -96,7 +101,20 @@ export const copyShapes = (
 	const keep = new Set(
 		topmost(index, ids).flatMap((id) => [id, ...descendantsOf(index, id).map((s) => s.id)]),
 	)
-	return { shapes: shapes.filter((s) => keep.has(s.id)), pastes: 0 }
+	// where they are seen, so they land there whatever they are pasted into
+	const placed = new Map(
+		shapesOf(index, topmost(index, ids)).flatMap((s) =>
+			keptInPlace(s, descendantsOf(index, s.id), turnOver(index, s), null).map(
+				(each) => [each.id, each.patch] as const,
+			),
+		),
+	)
+	return {
+		shapes: shapes.flatMap((s) =>
+			keep.has(s.id) ? [placed.has(s.id) ? { ...s, ...placed.get(s.id) } : s] : [],
+		),
+		pastes: 0,
+	}
 }
 
 /** The canvas with the clipboard pasted, and the clipboard to paste next. */
@@ -147,16 +165,20 @@ export const pasteCanvas = (
 		dy = 0
 	if (into !== undefined && rootShapes.some((s) => (s.parent ?? null) !== into.id)) {
 		const old = index.byId.get(rootShapes[0]?.parent ?? "")
-		const kept = old === undefined ? null : { x: b.x + into.x - old.x, y: b.y + into.y - old.y }
+		// one frame's places mean the same in another only where neither is turned
+		const straight = turnIn(index, into.id) === null && turnIn(index, old?.id) === null
+		const kept =
+			old === undefined || !straight ? null : { x: b.x + into.x - old.x, y: b.y + into.y - old.y }
 		const inside =
 			kept !== null &&
 			kept.x >= into.x &&
 			kept.y >= into.y &&
 			kept.x + b.w <= into.x + into.w &&
 			kept.y + b.h <= into.y + into.h
+		const room = boundsOf(index, into)
 		const at = inside
 			? kept
-			: { x: Math.round(into.x + (into.w - b.w) / 2), y: Math.round(into.y + (into.h - b.h) / 2) }
+			: { x: Math.round(room.x + (room.w - b.w) / 2), y: Math.round(room.y + (room.h - b.h) / 2) }
 		dx = at.x - b.x
 		dy = at.y - b.y
 	}
@@ -192,9 +214,17 @@ export const pasteCanvas = (
 		}
 	})
 	const roots = rootShapes.map((s) => ids.get(s.id) ?? s.id)
+	// into something turned they go once they are on the board, and stay where they are seen
+	const turning = new Set(
+		shapes.flatMap((s) => (roots.includes(s.id) && turnIn(index, s.parent) !== null ? [s.id] : [])),
+	)
+	const onBoard = shapes.map((s) => (turning.has(s.id) ? { ...s, parent: null } : s))
+	const taken = shapes.flatMap((s) =>
+		turning.has(s.id) ? [reparent([s.id], s.parent ?? null)] : [],
+	)
 	return {
 		canvas: {
-			...changeCanvas(state, [create(shapes)], { selection: roots }),
+			...changeCanvas(state, [create(onBoard), ...taken], { selection: roots }),
 			made: state.made + shapes.length,
 		},
 		clipboard: { ...clipboard, pastes: clipboard.pastes + 1 },

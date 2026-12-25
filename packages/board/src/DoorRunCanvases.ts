@@ -34,6 +34,7 @@ import {
 	shapesFromDoor,
 } from "./WhiteboardDoor.ts"
 import type { DoorShapeEdit } from "./WhiteboardDoor.ts"
+import { drawnInto, keptOnMove, keptPatch } from "./WhiteboardDoorTurn.ts"
 import { placedItem } from "./WhiteboardPlace.ts"
 import { captureKey } from "./WebPage.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
@@ -226,7 +227,17 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						}
 					}
 				}
-				board.whiteboards.change(whiteboard.id, [{ _tag: "Create", shapes }], call.actor, key)
+				board.whiteboards.change(
+					whiteboard.id,
+					[
+						{
+							_tag: "Create",
+							shapes: drawnInto(board.whiteboards.read(whiteboard.id).shapes, shapes),
+						},
+					],
+					call.actor,
+					key,
+				)
 				return {
 					done: `Drew ${drawn.length} ${drawn.length === 1 ? "shape" : "shapes"} on ${whiteboard.title}: ${drawn.join(", ")}`,
 					doc: whiteboard.id,
@@ -242,7 +253,17 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				const by = board.whiteboardItems.outside(item)
 					? { ...call.actor, outside: true }
 					: call.actor
-				board.whiteboards.change(whiteboard.id, [{ _tag: "Create", shapes }], by, key)
+				board.whiteboards.change(
+					whiteboard.id,
+					[
+						{
+							_tag: "Create",
+							shapes: drawnInto(board.whiteboards.read(whiteboard.id).shapes, shapes),
+						},
+					],
+					by,
+					key,
+				)
 				return {
 					done: `Put ${item.name} on ${whiteboard.title}: ${top.join(", ")}`,
 					doc: whiteboard.id,
@@ -263,7 +284,11 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					)
 				}
 				checkEnds(whiteboard, given.shape, given.set)
-				const patch = patchFromDoor(given.shape, kind, given.set, shape)
+				const patch = keptPatch(
+					board.whiteboards.read(whiteboard.id).shapes,
+					shape,
+					patchFromDoor(given.shape, kind, given.set, shape),
+				)
 				if (Object.values(given.set).every((value) => value === undefined)) {
 					throw refusal("BadInput", "Name at least one field to set.")
 				}
@@ -313,9 +338,15 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				intoAHolder(whiteboard, given.into)
 				// a shape named twice is moved, and said, once
 				const shapes = [...new Set(given.shapes)]
+				const kept = keptOnMove(
+					board.whiteboards.read(whiteboard.id).shapes,
+					shapes,
+					given.into ?? null,
+				)
 				board.whiteboards.change(
 					whiteboard.id,
 					[
+						...(kept.length === 0 ? [] : [{ _tag: "Patch" as const, patches: kept }]),
 						{
 							_tag: "Reparent",
 							ids: shapes,

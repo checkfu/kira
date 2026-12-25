@@ -41,6 +41,7 @@ import {
 	union,
 } from "@kira/board/SketchGeometry"
 import type { Box, Point } from "@kira/board/SketchGeometry"
+import { seen, turned, turnOver } from "@kira/board/SketchTurn"
 import { cornersOnScreen, handlePoints, handleUnder, HIT, turnPoint, shapesIn } from "./Hit.ts"
 import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } from "./Spacing.ts"
 import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./LayoutGrid.ts"
@@ -54,6 +55,7 @@ import {
 	isConnector,
 	isHidden,
 	isLocked,
+	onBoard,
 	selectionBounds,
 	topmost,
 } from "./Scene.ts"
@@ -95,6 +97,7 @@ import {
 	namedFrames,
 	previewOf,
 	showsTextBar,
+	slantedAlone,
 	handlesShown,
 	visiblePaints,
 	wireOnScreen,
@@ -2432,21 +2435,27 @@ const CanvasViewportAgent = Agent.contract({
 			mode: Schema.String,
 			zoom: Schema.String,
 		}),
-		from: (m: CanvasViewportModel, p: CanvasViewportProps) => ({
-			shapes: p.shapes.slice(0, 80).map((s) => ({
-				id: s.id,
-				kind: s.kind,
-				name: s.name,
-				parent: s.parent ?? null,
-				box: `${round(s.x)},${round(s.y)} ${round(s.w)}×${round(s.h)}`,
-				...(s.text !== undefined && { text: s.text.slice(0, 80) }),
-			})),
-			more: Math.max(0, p.shapes.length - 80),
-			selection: p.selection,
-			tool: p.tool,
-			mode: p.mode ?? "design",
-			zoom: zoomLabel(m.camera.zoom),
-		}),
+		from: (m: CanvasViewportModel, p: CanvasViewportProps) => {
+			const index = indexScene(p.shapes)
+			return {
+				shapes: p.shapes.slice(0, 80).map((s) => {
+					const at = isConnector(s) ? s : seen(index, s)
+					return {
+						id: s.id,
+						kind: s.kind,
+						name: s.name,
+						parent: s.parent ?? null,
+						box: `${round(at.x)},${round(at.y)} ${round(s.w)}×${round(s.h)}`,
+						...(s.text !== undefined && { text: s.text.slice(0, 80) }),
+					}
+				}),
+				more: Math.max(0, p.shapes.length - 80),
+				selection: p.selection,
+				tool: p.tool,
+				mode: p.mode ?? "design",
+				zoom: zoomLabel(m.camera.zoom),
+			}
+		},
 	},
 	choices: (_m, p: CanvasViewportProps) =>
 		p.shapes.slice(0, 200).map((s) => ({ value: s.id, label: s.name })),
@@ -2572,21 +2581,18 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 		// what the overlay outlines
 		const selection = topmost(index, props.selection).filter((id) => index.byId.has(id))
 		const selectionShape = selection.length === 1 ? live.byId.get(selection[0] ?? "") : undefined
-		const turned =
-			selectionShape !== undefined &&
-			(selectionShape.rotation ?? 0) !== 0 &&
-			!isConnector(selectionShape)
+		const slanted = slantedAlone(live, selectionShape)
 		// several layers turning together keep the box they started in, turned with them
-		const cropping = gesture._tag === "Cropping" ? live.byId.get(gesture.id) : undefined
+		const picture = gesture._tag === "Cropping" ? live.byId.get(gesture.id) : undefined
+		const cropping = picture === undefined ? undefined : seen(live, picture)
 		const turning = gesture._tag === "Rotating" && gesture.ids.length > 1 ? gesture : null
 		const selBox =
 			turning !== null
 				? turning.bounds
-				: turned
-					? box(selectionShape.x, selectionShape.y, selectionShape.w, selectionShape.h)
+				: slanted !== undefined
+					? box(slanted.x, slanted.y, slanted.w, slanted.h)
 					: selectionBounds(live, selection)
-		const selRotation =
-			turning !== null ? turning.angle - turning.from : turned ? (selectionShape.rotation ?? 0) : 0
+		const selRotation = turning !== null ? turning.angle - turning.from : (slanted?.rotation ?? 0)
 		const hover =
 			model.hover !== null && !props.selection.includes(model.hover) && gesture._tag === "Idle"
 				? live.byId.get(model.hover)
@@ -2629,9 +2635,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			selection.length === 1
 				? (() => {
 						const parent = index.byId.get(index.byId.get(selection[0] ?? "")?.parent ?? "")
-						return parent === undefined
-							? []
-							: measureBetween(selBox, box(parent.x, parent.y, parent.w, parent.h))
+						return parent === undefined ? [] : measureBetween(selBox, boundsOf(live, parent))
 					})()
 				: []
 		const resizing = gesture._tag === "Resizing" ? gesture : null
@@ -2648,6 +2652,11 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				const s = index.byId.get(id)
 				return s !== undefined && !isLocked(index, s)
 			})
+		/** The four corners of what is drawn round a shape: its own box, turned as it is seen, or the box of a line. */
+		const cornersOf = (s: Shape) => {
+			const as = isConnector(s) ? boundsOf(live, s) : seen(live, s)
+			return cornersOnScreen(camera, as, "rotation" in as ? (as.rotation ?? 0) : 0)
+		}
 		/** The shapes a line's ends are on, or would be, lit up, with the middles of their sides an end goes to. */
 		const HeldShapes = (...holds: ReadonlyArray<Hold | null>) =>
 			holds.flatMap((hold) => {
@@ -2656,7 +2665,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					? []
 					: [
 							h.polygon.key(`bind-${s.id}`).attrs({
-								points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)),
+								points: polygon(cornersOf(s)),
 								fill: "none",
 								stroke: "currentColor",
 								"stroke-width": "2",
@@ -2667,7 +2676,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 		const SideDots = (s: Shape) =>
 			props.sketch === undefined
 				? []
-				: sideMiddles(s).map((p, i) => {
+				: sideMiddles(seen(live, s)).map((p, i) => {
 						const at = toScreen(camera, p)
 						return h.circle.key(`dot-${s.id}-${i}`).attrs({
 							cx: String(round(at.x, 1)),
@@ -2719,7 +2728,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				? null
 				: boxToScreen(
 						camera,
-						turned
+						slanted !== undefined
 							? (() => {
 									const c = cornersOnScreen(camera, selBox, selRotation).map((p) =>
 										toWorld(camera, p),
@@ -2769,12 +2778,12 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				: index.byId.get(model.unlocking)
 		const unlocking = pressed?.locked === true ? pressed : undefined
 		// a whiteboard with something on it, and none of it in view
-		const seen = top.filter((s) => s.hidden !== true)
+		const shown = top.filter((s) => s.hidden !== true)
 		const away =
 			props.sketch !== undefined &&
 			model.size.w > 0 &&
-			seen.length > 0 &&
-			!seen.some((s) => intersects(boundsOf(live, s), view))
+			shown.length > 0 &&
+			!shown.some((s) => intersects(boundsOf(live, s), view))
 		const hint = props.hints === true && edit ? hintOf(props, model, isMac()) : null
 		const peers = props.peers ?? []
 		const generating = new Set(props.generating ?? [])
@@ -2940,7 +2949,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 							gridFrames.length > 0 &&
 								h.g.key("layout-grids").children(
 									gridFrames.map((f) => {
-										const paths = gridPaths(camera, f, f.grids ?? [])
+										const paths = gridPaths(camera, seen(live, f), f.grids ?? [])
 										return h.g
 											.key(f.id)
 											.attrs({ "data-grid": f.id })
@@ -3109,9 +3118,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 											return null
 										}
 										return h.polygon.key(id).attrs({
-											points: polygon(
-												cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0),
-											),
+											points: polygon(cornersOf(s)),
 											fill: "none",
 											stroke: peer.color,
 											"stroke-width": "1.5",
@@ -3142,13 +3149,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 											? null
 											: h.polygon.key(mark.id).attrs({
 													"data-mark": mark.tone,
-													points: polygon(
-														cornersOnScreen(
-															camera,
-															isConnector(s) ? boundsOf(live, s) : box(s.x, s.y, s.w, s.h),
-															isConnector(s) ? 0 : (s.rotation ?? 0),
-														),
-													),
+													points: polygon(cornersOf(s)),
 													fill: mark.tone === "here" ? "currentColor" : "none",
 													"fill-opacity": "0.2",
 													stroke: "currentColor",
@@ -3177,13 +3178,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 									),
 							dropShape !== undefined &&
 								h.polygon.key("drop").attrs({
-									points: polygon(
-										cornersOnScreen(
-											camera,
-											box(dropShape.x, dropShape.y, dropShape.w, dropShape.h),
-											0,
-										),
-									),
+									points: polygon(cornersOf(dropShape)),
 									fill: "none",
 									stroke: "currentColor",
 									"stroke-width": "1",
@@ -3195,15 +3190,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 								.children(
 									hover !== undefined &&
 										h.polygon.attrs({
-											points: polygon(
-												cornersOnScreen(
-													camera,
-													isConnector(hover)
-														? boundsOf(live, hover)
-														: box(hover.x, hover.y, hover.w, hover.h),
-													isConnector(hover) ? 0 : (hover.rotation ?? 0),
-												),
-											),
+											points: polygon(cornersOf(hover)),
 											fill: "none",
 											stroke: "currentColor",
 											"stroke-width": "1.5",
@@ -3213,9 +3200,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 										SideDots(hover),
 									marqueeHits.map((s) =>
 										h.polygon.key(`mq-${s.id}`).attrs({
-											points: polygon(
-												cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0),
-											),
+											points: polygon(cornersOf(s)),
 											fill: "none",
 											stroke: "currentColor",
 											"stroke-width": "1",
@@ -3250,7 +3235,11 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 									.children(
 										singleConnector
 											? (() => {
-													const [a, b] = connectorEnds(live, selectionShape)
+													const [a = selectionShape, b = a] = onBoard(
+														live,
+														selectionShape,
+														connectorEnds(live, selectionShape),
+													)
 													const able = edit && !isLocked(index, selectionShape)
 													const shown = pointsShown(live, selectionShape)
 													const open = gesture._tag === "LineEditing" ? gesture : null
@@ -3892,7 +3881,8 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 							editingShape !== undefined &&
 								(() => {
 									const found = live.byId.get(editingShape.id) ?? editingShape
-									const s = isConnector(found) ? withWordsFont(props, found) : found
+									// typed upright, in the middle of where it is seen
+									const s = isConnector(found) ? withWordsFont(props, found) : seen(live, found)
 									// a frame's name is typed where its title stands: one line, at the title's own size
 									if (s.kind === "frame") {
 										const title = toScreen(camera, { x: s.x, y: s.y })
@@ -3931,7 +3921,13 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 									// a label types at its connector's middle, over the line
 									const label = conn
 										? (() => {
-												const way = connectorRoute(live, s)
+												const { a: from, b: to, via } = connectorRoute(live, s)
+												const over = turnOver(live, s)
+												const way = {
+													a: turned(over, from),
+													b: turned(over, to),
+													via: via?.map((p) => turned(over, p)),
+												}
 												return arrowLabel(
 													s,
 													way,
@@ -4046,7 +4042,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						.children(
 							showsTextBar(props, editingShape) &&
 								(() => {
-									const s = live.byId.get(editingShape.id) ?? editingShape
+									const s = seen(live, live.byId.get(editingShape.id) ?? editingShape)
 									const top = toScreen(camera, { x: s.x, y: s.y })
 									const bottom = toScreen(camera, {
 										x: s.x,

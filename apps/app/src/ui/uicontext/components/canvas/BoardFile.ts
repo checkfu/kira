@@ -4,6 +4,7 @@ import { parseHex, toHex } from "./Color.ts"
 import { sceneToSvg, svgDataUrl } from "./Export.ts"
 import { box, center, rotatePoint } from "@kira/board/SketchGeometry"
 import type { Point } from "@kira/board/SketchGeometry"
+import { seen, turned, turnOver } from "@kira/board/SketchTurn"
 import { connectorLine } from "./Hit.ts"
 import { labelLines, labelOf } from "./Labels.ts"
 import { isLoop } from "./Line.ts"
@@ -136,7 +137,6 @@ export const boardFile = (
 	/** An element with what each has, and its own after. */
 	const element = (s: Shape, type: string, own: OwnFields, extra: BoardExtra = {}, id = s.id) => {
 		const hidden = isHidden(index, s)
-		const held = labelOf(index, index.byId.get(s.parent ?? "") ?? s)?.id === s.id
 		// a group's fade and a shape's reach what is in them; the file says each element's own
 		const opacity = [s, ...ancestorsOf(index, s.id).filter((a) => a.kind !== "frame")].reduce(
 			(all, a) => all * (a.opacity ?? 1),
@@ -147,15 +147,16 @@ export const boardFile = (
 			name: s.name,
 			...(hidden && { hidden: true, opacity: s.opacity ?? 1 }),
 		}
-		const turn = held ? (index.byId.get(s.parent ?? "")?.rotation ?? 0) : (s.rotation ?? 0)
+		// each element of the file stands on the board by itself
+		const at = isConnector(s) ? s : seen(index, s)
 		return {
 			id,
 			type,
-			x: r2(s.x),
-			y: r2(s.y),
+			x: r2(at.x),
+			y: r2(at.y),
 			width: r2(s.w),
 			height: r2(s.h),
-			angle: (turn * Math.PI) / 180,
+			angle: isConnector(s) ? 0 : ((at.rotation ?? 0) * Math.PI) / 180,
 			strokeColor: inkOf(s.strokes),
 			backgroundColor: inkOf(s.fills),
 			fillStyle: s.fillStyle ?? "solid",
@@ -226,7 +227,7 @@ export const boardFile = (
 				? null
 				: {
 						elementId: shape.id,
-						fixedPoint: end?.fixed ?? shareOf(shape, p),
+						fixedPoint: end?.fixed ?? shareOf(seen(index, shape), p),
 						mode: end?.mode ?? "orbit",
 						focus: 0,
 						gap: 5,
@@ -357,10 +358,11 @@ export const boardFile = (
 				const lines = (s.text ?? "").split("\n")
 				const w = Math.max(...lines.map((each) => each.length)) * font.size * 0.55,
 					h = lines.length * font.size * font.lineHeight
+				const middle = turned(turnOver(index, s), center(s))
 				const label = {
 					...s,
-					x: s.x + (s.w - w) / 2,
-					y: s.y + (s.h - h) / 2,
+					x: middle.x - w / 2,
+					y: middle.y - h / 2,
 					w,
 					h,
 					fills: s.strokes ?? [],

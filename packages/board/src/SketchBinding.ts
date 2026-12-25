@@ -31,6 +31,10 @@ export const ConnectorEnd = /* @__PURE__ */ Schema.Struct({
 })
 export type ConnectorEnd = typeof ConnectorEnd.Type
 
+/** Whether a shape is a line or an arrow: placed by its ends, which may be on other shapes, and never turned. */
+export const isConnector = (shape: { readonly kind: string }) =>
+	shape.kind === "line" || shape.kind === "arrow"
+
 /** As much of a shape as an end is put on it by: its kind, and its box as it is turned. */
 export interface Body {
 	readonly kind: string

@@ -1,5 +1,5 @@
 import { containsPoint } from "@kira/board/SketchGeometry"
-import { isBoard } from "./Hit.ts"
+import { isBoard, local } from "./Hit.ts"
 import {
 	ancestorsOf,
 	applyChanges,
@@ -8,6 +8,7 @@ import {
 	isConnector,
 	isHidden,
 	isLocked,
+	onBoard,
 	reparent,
 } from "./Scene.ts"
 import type { CanvasChange, SceneIndex, Shape } from "./Scene.ts"
@@ -27,7 +28,7 @@ const frameOf = (
 	}
 	return (
 		(index.children.get(null) ?? []).findLast(
-			(s) => isBoard(s) && !isHidden(index, s) && containsPoint(s, end),
+			(s) => isBoard(s) && !isHidden(index, s) && containsPoint(s, local(index, s, end)),
 		)?.id ?? null
 	)
 }
@@ -83,7 +84,7 @@ export const withLinesFramed = (
 		if (!goes(line.id) && !goes(line.from?.shape) && !goes(line.to?.shape)) {
 			return []
 		}
-		const [a, b] = connectorEnds(index, line)
+		const [a = line, b = a] = onBoard(index, line, connectorEnds(index, line))
 		const from = frameOf(index, a, line.from?.shape)
 		const frame = from === frameOf(index, b, line.to?.shape) ? from : null
 		return frame === parent ? [] : [{ id: line.id, frame }]

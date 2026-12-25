@@ -1,7 +1,7 @@
 import type { Side } from "@kira/board/SketchElbow"
 import { box, center, intersects } from "@kira/board/SketchGeometry"
 import type { Box, Point } from "@kira/board/SketchGeometry"
-import { boundsOf, isConnector, isContainer, isHidden } from "./Scene.ts"
+import { boundsOf, boxKept, isConnector, isContainer, isHidden } from "./Scene.ts"
 import type { SceneIndex, Shape } from "./Scene.ts"
 
 // A flowchart made and walked with the arrow keys: where a shape joined to the one picked goes, and
@@ -57,7 +57,7 @@ export const stepsBeside = (
 	}
 	const taken = (index.children.get(from.parent ?? null) ?? [])
 		.filter((s) => s.id !== from.id && !isConnector(s) && !isContainer(s) && !isHidden(index, s))
-		.map((s) => boundsOf(index, s))
+		.map((s) => boxKept(index, s))
 	const free = (b: Box) => !taken.some((each) => intersects(each, b))
 	const row = Array.from({ length: count }, (_, i) => place(i - (count - 1) / 2))
 	if (row.every(free)) {

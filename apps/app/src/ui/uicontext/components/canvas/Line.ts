@@ -2,13 +2,13 @@ import { boxFromPoints, elbowPoints, union } from "@kira/board/SketchGeometry"
 import type { Box, Point } from "@kira/board/SketchGeometry"
 import type { Shape } from "./Scene.ts"
 
+export { placeLine } from "@kira/board/SketchPlace"
+
 // A line or an arrow that turns on its way: its two ends are `from` and `to`, and `points` are the
 // ones between them, relative to the shape's x and y. The ends stay where they always were kept, so
 // one drawn before lines could turn is one with nothing between, and an end tied to a shape moves
 // alone. Where the line runs, how far along a place is and whether it goes all the way round are
 // answered here once, for drawing it, for finding it under the pointer and for its box.
-
-type End = NonNullable<Shape["from"]>
 
 /** A cubic piece of a curve: where it starts, its two handles, and where it ends. */
 type Piece = readonly [Point, Point, Point, Point]
@@ -84,12 +84,6 @@ export const halfway = (points: ReadonlyArray<Point>): Point => {
 /** The box around every point. */
 export const boxAround = (points: ReadonlyArray<Point>): Box =>
 	union(points.map((p) => boxFromPoints(p, p))) ?? { x: 0, y: 0, w: 0, h: 0 }
-
-/** The fields of a line from `from` to `to` by way of `via`, given in world units: its ends, its box and the points between. */
-export const placeLine = (from: End, to: End, via: ReadonlyArray<Point> = []) => {
-	const b = boxAround([from, ...via, to])
-	return { from, to, ...b, points: via.map((p) => [p.x - b.x, p.y - b.y] as const) }
-}
 
 /** Whether a line goes all the way round, back to where it started: it has an inside, which can be filled. */
 export const isLoop = (s: Shape) =>
