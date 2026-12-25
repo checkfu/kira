@@ -260,6 +260,7 @@ export const conversation = (
 			pushes: NO_PUSHES,
 			files: NO_PUSHES,
 			gitHub: [],
+			pictures: NO_PUSHES,
 			thumbs: NO_THUMBS,
 			erase: () => Effect.succeed(true),
 			storage: {

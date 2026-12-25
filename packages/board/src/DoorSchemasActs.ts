@@ -20,6 +20,13 @@ import { MotionStep, STEP_LIMIT } from "./Motion.ts"
 import { DueIn, FiledAgain } from "./FiledAgain.ts"
 import { Estimate, SettableStatus, Status } from "./Issues.ts"
 import { Backups } from "./BotBackups.ts"
+import {
+	PICTURE_WORDS_MOST,
+	PictureName,
+	PictureQuality,
+	PictureShape,
+	PICTURES_A_DAY,
+} from "./Pictures.ts"
 import { ClientName } from "./Bots.ts"
 import { LOOKS, Model } from "./HostedBotTypes.ts"
 import { CodeEffort } from "./SpendLimits.ts"
@@ -1420,6 +1427,29 @@ export const Acts = {
 			message: Schema.String.annotate({
 				description: "What to say to it: it knows nothing of what you know, so say it whole",
 			}),
+		}),
+	},
+	PictureMake: {
+		does: `Only for a bot that lives in kira: make a picture, kept in the conversation you are in, where your person sees it marked as made by a model. Waits until it is made, up to four minutes, and answers what it cost. It spends your workspace's money and counts against your monthly limit, so make one only when your person wants a picture, one at a time, and tell them what it cost. Refused where the workspace has no key for pictures, or your person turned them off for you. At most ${PICTURES_A_DAY} a day. You can't open the picture yourself. Give act a key: the same key sent again never pays twice.`,
+		input: Schema.Struct({
+			name: PictureName.annotate({
+				description:
+					"What to call it, in a few words without an ending or a slash: harbour at dusk",
+			}),
+			prompt: Schema.String.check(
+				Schema.isMinLength(1),
+				Schema.isMaxLength(PICTURE_WORDS_MOST),
+			).annotate({
+				description:
+					"What it shows, said whole: the model that makes it knows nothing of the conversation. Words to appear in it go in quotes.",
+			}),
+			shape: Schema.optional(PictureShape.annotate({ description: "square when left out" })),
+			quality: Schema.optional(
+				PictureQuality.annotate({
+					description:
+						"medium when left out. low costs about half as much; high is for fine detail",
+				}),
+			),
 		}),
 	},
 	BotSay: {

@@ -3,6 +3,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { FileRead, FilesFound, FolderRead } from "@kira/board/MachineWords"
 import { BotLibrary } from "@kira/board/BotLibrary"
 import { KeptFiles } from "@kira/board/KeptFiles"
+import { MadeBy } from "@kira/board/Pictures"
 import { FormShown } from "@kira/board/ServerForms"
 import {
 	CodeRefused,
@@ -24,7 +25,13 @@ import {
 const BotChatId = Schema.String.check(Schema.isPattern(/^chat_[0-9a-z]{8,64}$/u))
 
 /** A file the chat's bot left for its person: its id on the host, its name and its size. */
-export const BotFile = Schema.Struct({ id: Schema.String, name: Schema.String, size: Schema.Int })
+export const BotFile = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	size: Schema.Int,
+	/** on a picture a model made */
+	made: Schema.optional(MadeBy),
+})
 export type BotFile = typeof BotFile.Type
 
 /** The files the chat's bot left for its person, sent as `{ files }` and read as the list. */
