@@ -52,11 +52,11 @@ export const wherewords = (ask: Pick<SecretAskShown, "site" | "header" | "before
 /** The same of one that is to be the bot's own: whose it is, who may have it, and from when. */
 export const ownWords = (
 	bot: string,
-	ask: Pick<SecretAskShown, "site" | "header" | "before">,
+	ask: Pick<SecretAskShown, "name" | "site" | "header" | "before">,
 ): string =>
 	`${bot}'s commands would use it. It would be sent to any address on ${new URL(ask.site).host} and nowhere else, in the ${ask.header} header${
 		ask.before.trim() === "" ? "" : `, after "${ask.before.trim()}"`
-	}. ${bot} never reads it. It works in your conversations begun after you save it: reset this one to use it here. While ${bot} has a secret it asks before each command, unless it is set to Trust it. You can take it away on ${bot}'s page.`
+	}. ${bot} never reads it. It works in your conversations begun after you save it: reset this one to use it here. While ${bot} has a secret it asks before each command, unless it is set to Trust it. It replaces a secret ${bot} already has called ${ask.name}. You can take it away on ${bot}'s page.`
 
 /** What the bot is told in its chat once its person has saved it. */
 export const savedWords = ({ name, own }: Pick<SecretAskShown, "name" | "own">): string =>
