@@ -2,7 +2,7 @@ import { rowOf } from "@kira/board/ModelProviders"
 import { UiRpc } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { HARNESS_LABELS, titleOfPrompt } from "@kira/board/CodeSessions"
+import { CodeTitle, HARNESS_LABELS, titleOfPrompt } from "@kira/board/CodeSessions"
 import type { CodeHarness, CodeSessionListed } from "@kira/board/CodeSessions"
 import { MachineId, MachineName } from "@kira/board/Machines"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
@@ -45,6 +45,10 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 		askedIn: Schema.NullOr(Schema.String),
 		/** the session it goes on from */
 		after: Schema.optionalKey(Schema.String),
+		/** the conversation with that agent on that machine it opens, had before kira */
+		conversation: Schema.optionalKey(Schema.String),
+		/** what it is called; its first words when left out */
+		title: Schema.optionalKey(CodeTitle),
 		/** the issue it works on, when it is started from one */
 		issue: Schema.optionalKey(Schema.String),
 		/** where it starts from: a branch or a pull request of its project; its base branch when left out */
@@ -81,6 +85,8 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 				agentName,
 				askedIn,
 				after,
+				conversation,
+				title,
 				issue,
 				base,
 				tools,
@@ -91,11 +97,11 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
 					const asked = prompt.trim()
-					yield* client.CodeStart({
+					// another than was asked for, where that conversation is open in a session already
+					const started = yield* client.CodeStart({
 						session: {
 							id,
-							title: titleOfPrompt(asked),
-							prompt,
+							title: title ?? titleOfPrompt(asked),
 							project,
 							machine,
 							harness: "acp",
@@ -103,6 +109,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 							...(agentName === undefined ? {} : { agentName }),
 							...(asked === "" ? {} : { prompt: asked }),
 							...(after === undefined ? {} : { after }),
+							...(conversation === undefined ? {} : { conversation }),
 							...(issue === undefined ? {} : { issue }),
 							...(base === undefined ? {} : { base }),
 							...(tools === true ? { tools: true } : {}),
@@ -112,7 +119,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 						key,
 						...(askedIn === null ? {} : { askedIn }),
 					})
-					return { id }
+					return { id: started.id }
 				}).pipe(UiRpc.wrap)
 		}),
 	)
