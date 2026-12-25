@@ -25,7 +25,7 @@ import {
 	withoutFailure,
 } from "../Asked.ts"
 import { CatalogClient } from "../CatalogClient.ts"
-import { call, readFrom, Unread } from "../CodeRun.ts"
+import { readFrom, Unread } from "../CodeRun.ts"
 import { ConnectionsOf, failureText, GetMe, StartConnection } from "../Kira.ts"
 import { nameFields, namesGiven, NO_NAMES, TypedNames } from "./AccountNames.ts"
 import { BeginSignIn } from "./ConnectionSignIn.ts"
