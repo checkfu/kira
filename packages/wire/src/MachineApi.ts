@@ -10,6 +10,7 @@ import {
 import {
 	AGENT_COMMANDS_MOST,
 	AGENT_OPTIONS_MOST,
+	AgentBegins,
 	AgentCommand,
 	AgentOption,
 	AgentOptions,
@@ -164,6 +165,25 @@ export const MachineFork = Schema.Struct({
 })
 export type MachineFork = typeof MachineFork.Type
 
+/** What a session that goes on from another begins with. */
+export const MachineGoesOn = Schema.Struct({
+	/** the session it goes on from */
+	session: Schema.String,
+	/** that one was on this machine: its folder and its branch are taken over, as they are */
+	here: Schema.Boolean,
+	/** what was said and done there, for its agent, which was not in it */
+	told: Schema.String,
+})
+export type MachineGoesOn = typeof MachineGoesOn.Type
+
+/** A bot of this machine's owner that lives in kira, run here on the agent they picked for it. */
+const MachineBot = Schema.Struct({
+	/** its id: its folder on the machine is named by it, so nothing that could be a path is one */
+	id: Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/u)),
+	/** what it is told of itself before its person's first words, and never shown as said */
+	about: Schema.String,
+})
+
 /** A session as its machine is told of it. */
 export const MachineSession = Schema.Struct({
 	/** Last feed event the board stored, including uploads whose acknowledgements never reached the connector. */
@@ -193,6 +213,8 @@ export const MachineSession = Schema.Struct({
 	start: Schema.optionalKey(MachineStart),
 	/** It was made from a turn of another, only until its agent has started; left out for any other. */
 	fork: Schema.optionalKey(MachineFork),
+	/** It goes on from another, only until its agent has started; left out for any other. */
+	goesOn: Schema.optionalKey(MachineGoesOn),
 	/**
 	 * The files its person gave with its first words, only until its terminal has started: the machine
 	 * fetches each (`file`). Left out when there are none, and by a kira built before them.
@@ -208,8 +230,18 @@ export const MachineSession = Schema.Struct({
 	 * Left out when they did not, and by a kira built before them.
 	 */
 	tools: Schema.optionalKey(Schema.Literal(true)),
+	/**
+	 * Another session started it: how its agent is to work before it is asked anything, or not run at all.
+	 * Only until its agent has started; left out for any other.
+	 */
+	begins: Schema.optionalKey(AgentBegins),
 	/** Its project's tool servers, each given to its agent only once this machine's owner allowed it here. Left out for none. */
 	servers: Schema.optionalKey(Schema.Array(MachineServer)),
+	/**
+	 * It is a conversation with this bot, and no coding session: it works in the bot's own folder, with
+	 * no worktree. Only on a machine that has said it `RUNS_BOTS`; left out for a coding session.
+	 */
+	bot: Schema.optionalKey(MachineBot),
 })
 export type MachineSession = typeof MachineSession.Type
 
@@ -281,6 +313,8 @@ class MachineCalls extends HttpApiGroup.make("machine")
 		/** The live sessions on this machine: the terminals it is to start, and the ones it may show. */
 		HttpApiEndpoint.get("sessions", "/sessions", {
 			success: Schema.Struct({
+				/** This machine's own id in kira; left out by a kira built before it was said. */
+				machine: Schema.optionalKey(Schema.String),
 				sessions: Schema.Array(MachineSession),
 				/**
 				 * The archived sessions that still have a worktree here, for the machine to put away. Named

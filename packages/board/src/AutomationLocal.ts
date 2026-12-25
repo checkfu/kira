@@ -150,6 +150,8 @@ export type Turn =
 			readonly prompt: string
 			readonly bot: string | null
 			readonly runsIn: "chat" | "local"
+			/** the model its own chat runs on; null for the bot's */
+			readonly model: string | null
 			readonly queue: boolean
 			readonly to: string | null
 	  }
@@ -214,7 +216,8 @@ export const turnOf = (definition: Definition, id: string, scope: Scope): Turn =
 				_tag: "Chat",
 				prompt: fillAll(step.prompt, scope),
 				bot: step.bot ?? null,
-				runsIn: step.runsIn ?? "chat",
+				runsIn: step.model === undefined ? (step.runsIn ?? "chat") : "local",
+				model: step.model ?? null,
 				queue: step.queue === true,
 				to: step.next,
 			}

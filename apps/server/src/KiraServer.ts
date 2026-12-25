@@ -1,6 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { ACTOR_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import { VOUCH_KEY } from "@kira/board/Vouching"
+import { DATA_PATH } from "@kira/wire/DataLine"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
 import * as Telemetry from "alchemy/Telemetry"
 import * as Effect from "effect/Effect"
@@ -11,6 +12,7 @@ import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
 import {
+	DATA_LINE_UP,
 	LINE_HEADER,
 	Machine,
 	MACHINE_LINE,
@@ -29,6 +31,7 @@ import { feedKinds, makeFeedRoutes } from "./FeedRoutes.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeGuestRoutes } from "./LinkRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
+import { SCRIPT_BOTS_PATH } from "@kira/board/Connect"
 import { KiraServer, SealingKeyText, StartingBackupText, VouchingText } from "./Server.ts"
 import { SEALING_KEY } from "./Sealing.ts"
 import { STARTING_BACKUP_KEY } from "./StartingBackup.ts"
@@ -41,8 +44,11 @@ import { CONNECT_PATH, Files, MCP_PATH, pathOf, RPC_PATH, workspace } from "./Wo
  * routes are.
  */
 const TERMINAL_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminal$/u
-/** A machine's own line. */
-const MACHINE_SOCKET = "/machine/socket"
+/** A machine's own lines, by the address its connector dials for each. */
+const LINES = new Map([
+	["/machine/socket", MACHINE_LINE],
+	[DATA_PATH, DATA_LINE_UP],
+])
 
 const refused = (status: number, error: string) =>
 	HttpServerResponse.jsonUnsafe({ error }, { status })
@@ -207,7 +213,8 @@ export default KiraServer.make(
 						)
 						.pipe(Effect.orDie)
 				}
-				if (path === MACHINE_SOCKET) {
+				const dialed = LINES.get(path)
+				if (dialed !== undefined) {
 					const machine = Option.getOrUndefined(Headers.get(request.headers, MACHINE_HEADER))
 					if (caller === undefined || machine === undefined) {
 						return refused(401, "Signed out")
@@ -228,12 +235,10 @@ export default KiraServer.make(
 					}
 					const line = yield* machines
 						.getByName(machine)
-						.fetch(
-							request.modify({ headers: Headers.set(request.headers, LINE_HEADER, MACHINE_LINE) }),
-						)
+						.fetch(request.modify({ headers: Headers.set(request.headers, LINE_HEADER, dialed) }))
 						.pipe(Effect.orDie)
 					// its line is up: open pages read their machines again and see it
-					if (line.status === 101) {
+					if (line.status === 101 && dialed === MACHINE_LINE) {
 						yield* board().lineOpened().pipe(Effect.orDie)
 					}
 					return line
@@ -257,7 +262,9 @@ export default KiraServer.make(
 					path.startsWith("/api/") ||
 					path.startsWith("/machine/") ||
 					path === MCP_PATH ||
-					path === CONNECT_PATH
+					path === CONNECT_PATH ||
+					path === SCRIPT_BOTS_PATH ||
+					path.startsWith(`${SCRIPT_BOTS_PATH}/`)
 				) {
 					return yield* board().fetch(request).pipe(Effect.orDie)
 				}

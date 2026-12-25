@@ -72,6 +72,7 @@ describe("a bot asking for a secret", () => {
 				askedAt: undefined,
 				outside: false,
 				connection: null,
+				own: false,
 			},
 		)
 		assert.deepStrictEqual(b.secretAsks.of(MAX, person(BOB, T0)), [])
@@ -102,6 +103,7 @@ describe("a bot asking for a secret", () => {
 				before: "Bearer ",
 			},
 			connection: null,
+			ownOf: null,
 		})
 		b.secretAsks.saved(id, person(ADA, T0 + 2))
 		assert.deepStrictEqual(b.secretAsks.of(MAX, person(ADA, T0 + 3)), [])
@@ -160,6 +162,82 @@ describe("a bot asking for a secret", () => {
 		const answer = door.act({ command: "SecretAsk", input: ASK }, callOf())
 		assert.include(answer.done, "already saved")
 		assert.deepStrictEqual(b.secretAsks.of(MAX, person(ADA, T0)), [])
+	})
+})
+
+describe("a bot asking for a secret of its own", () => {
+	const OWN = { ...ASK, site: "https://API.github.com/repos/", own: true }
+
+	it("is asked for the whole host, whatever its person has saved for automations", () => {
+		const { b, door, callOf } = setUp()
+		const secret = b.secrets.mayAdd(
+			{ name: "GITHUB_KEY", site: ASK.site, header: ASK.header, before: "Bearer " },
+			person(ADA, T0),
+		)
+		b.secrets.added(secret, { vault: "vlt_s", credential: "cred_s" }, person(ADA, T0))
+		const answer = door.act({ command: "SecretAsk", input: OWN }, callOf())
+		assert.include(answer.done, "not in this one")
+		const [shown] = b.secretAsks.of(MAX, person(ADA, T0))
+		assert.deepStrictEqual([shown?.own, shown?.site], [true, "https://api.github.com"])
+		assert.deepStrictEqual(b.secretAsks.toSave(shown?.id ?? "", person(ADA, T0 + 1)), {
+			secret: {
+				name: "GITHUB_KEY",
+				site: "https://api.github.com",
+				header: "Authorization",
+				before: "Bearer ",
+			},
+			connection: null,
+			ownOf: MAX,
+		})
+	})
+
+	it("is refused a name the computer uses, a port, and a connection's key at once", () => {
+		const { b, door, callOf } = setUp()
+		b.connections.start(
+			{ id: "c1", owner: MAX, server: "https://mcp.example.com/v1" },
+			person(ADA, 5),
+			"k-c1",
+		)
+		for (const over of [
+			{ name: "GIT_TOKEN" },
+			{ site: "https://api.github.com:8443" },
+			{ connection: "c1" },
+		]) {
+			refused("BadInput", () =>
+				door.act({ command: "SecretAsk", input: { ...OWN, ...over } }, callOf()),
+			)
+		}
+	})
+
+	it("is not taken for an open card of that name for its person's automations", () => {
+		const { b, door, callOf } = setUp()
+		door.act({ command: "SecretAsk", input: ASK }, callOf())
+		refused("NotAllowedHere", () => door.act({ command: "SecretAsk", input: OWN }, callOf()))
+		const [shown] = b.secretAsks.of(MAX, person(ADA, T0))
+		b.secretAsks.declined(shown?.id ?? "", person(ADA, T0 + 1))
+		door.act({ command: "SecretAsk", input: OWN }, callOf())
+		// the same ask again answers the open one, and the other use is refused the other way too
+		door.act({ command: "SecretAsk", input: OWN }, callOf())
+		refused("NotAllowedHere", () => door.act({ command: "SecretAsk", input: ASK }, callOf()))
+		assert.deepStrictEqual(
+			b.secretAsks.of(MAX, person(ADA, T0 + 2)).map((ask) => ask.own),
+			[true],
+		)
+	})
+
+	it("is answered alone: a secret kept for one bot is not another's, nor an automation's", () => {
+		const { b, door, callOf } = setUp()
+		b.hosted.make({ id: OTHER, name: "Bo", emoji: "🐻", instructions: "" }, person(ADA, 2), null)
+		door.act({ command: "SecretAsk", input: OWN }, callOf())
+		const { why, ...secret } = ASK
+		b.secretAsks.ask({ id: "ask_other01", secret, why }, OTHER, actorOf(ADA, OTHER, "mcp", T0))
+		const own = b.secretAsks.of(MAX, person(ADA, T0))[0]?.id ?? ""
+		b.secretAsks.saved(own, person(ADA, T0 + 1))
+		assert.strictEqual(b.secretAsks.of(OTHER, person(ADA, T0 + 2)).length, 1)
+		// and the other way: an automation's secret leaves a bot's ask for its own open
+		door.act({ command: "SecretAsk", input: OWN }, callOf())
+		b.secretAsks.saved("ask_other01", person(ADA, T0 + 3))
+		assert.strictEqual(b.secretAsks.of(MAX, person(ADA, T0 + 4)).length, 1)
 	})
 })
 

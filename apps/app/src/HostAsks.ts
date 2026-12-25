@@ -16,6 +16,7 @@ import type { CodeAsk } from "./CodeRun.ts"
 import { nameOf, People } from "./Kira.ts"
 import { peopleOf } from "./kira/Selectors.ts"
 import { answering, QuestionCard } from "./QuestionCard.ts"
+import { FormCard } from "./FormCard.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Approval } from "./ui/uicontext/components/Approval.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -69,6 +70,8 @@ const HostAsksMessage = UiSchema.TaggedEnum({
 	Typed: { ask: Schema.String, why: Schema.String },
 	Picked: { ask: Schema.String, allow: Schema.Boolean },
 	Answered: { ask: Schema.String, failed: Schema.Boolean, text: Schema.String },
+	/** a server's form was answered on its own card: on its way, taken, or refused */
+	FormWent: { how: Schema.Literals(["sent", "taken", "refused"]) },
 })
 
 /**
@@ -185,6 +188,14 @@ export const HostAsks = Html.component({
 						),
 					)
 			},
+			FormWent: ({ how }) =>
+				$.set($.model).emit(
+					how === "sent"
+						? HostAsksEvents.Answering()
+						: how === "taken"
+							? HostAsksEvents.Answered()
+							: HostAsksEvents.Refused(),
+				),
 			Answered: ({ ask, failed, text }) =>
 				$.evolve({ outcome: failed ? refused(ask, text) : accepted(ask) }).emit(
 					failed ? HostAsksEvents.Refused() : HostAsksEvents.Answered(),
@@ -264,6 +275,25 @@ export const HostAsks = Html.component({
 			.children(
 				late !== null && h.p.attrs({ role: "status", ...sx(styles.late) }).children(late),
 				...asks.map((ask) => {
+					if (ask.form !== undefined) {
+						return FormCard(h, {
+							key: `form:${ask.id}`,
+							props: {
+								of: "session",
+								id: h.props.session,
+								ask: ask.id,
+								form: ask.form,
+								...(read.answerable
+									? {}
+									: { theirs: `Only ${person} can answer: it's their session` }),
+							},
+							onEmit: only({
+								Answering: () => HostAsksMessage.FormWent({ how: "sent" }),
+								Answered: () => HostAsksMessage.FormWent({ how: "taken" }),
+								Failed: () => HostAsksMessage.FormWent({ how: "refused" }),
+							}),
+						})
+					}
 					const proposed = ask.tool === PROPOSE_PLAN_TOOL ? proposedPlanOf(ask.input) : undefined
 					if (proposed !== undefined) {
 						return planCard(ask, proposed)

@@ -70,9 +70,20 @@ export const ROUTE_ROLES = {
 	"DELETE /api/github/me": "viewer",
 	"GET /api/github/signed-in": "member",
 
+	// a pull request's own page: what is written goes by the caller's own sign-in to GitHub
+	"GET /api/pulls/:owner/:name/:number": "viewer",
+	"GET /api/pulls/:owner/:name/:number/now": "viewer",
+	"GET /api/pulls/:owner/:name/:number/file": "viewer",
+	"POST /api/pulls/:owner/:name/:number/review": "member",
+	"POST /api/pulls/:owner/:name/:number/reply": "member",
+	"POST /api/pulls/:owner/:name/:number/merge": "member",
+
 	"GET /api/models/keys": "viewer",
 	"PUT /api/models/keys/:provider": "admin",
 	"DELETE /api/models/keys/:provider/:id": "admin",
+	"GET /api/pictures/key": "viewer",
+	"PUT /api/pictures/key": "admin",
+	"DELETE /api/pictures/key": "admin",
 
 	// the workspace's own connection is an admin's: said where the connection is read
 	"GET /api/connections/:id/key": "viewer",
@@ -94,6 +105,10 @@ export const ROUTE_ROLES = {
 	"POST /api/bots/:bot/chat-app": "admin",
 	// one's own link, which nobody else can end
 	"DELETE /api/bots/:bot/chat-app": "member",
+	// only its person's: said where the bot is read
+	"GET /api/bots/:bot/secrets": "viewer",
+	"PUT /api/bots/:bot/secrets/:name": "member",
+	"DELETE /api/bots/:bot/secrets/:name": "member",
 	"GET /api/projects/:id/chat-app": "viewer",
 	"POST /api/projects/:id/chat-app": "admin",
 	"DELETE /api/projects/:id/chat-app": "member",
@@ -141,6 +156,7 @@ export const ROUTE_ROLES = {
 	"POST /api/bots/chats/:id/interrupt": "member",
 
 	"GET /api/code/models": "viewer",
+	"GET /api/code/models/backups": "viewer",
 	"GET /api/code/environments": "viewer",
 	"GET /api/code/vaults": "viewer",
 	"GET /api/code/offers": "viewer",
@@ -177,6 +193,7 @@ export const ROUTE_ROLES = {
 	"GET /api/code/sessions/:id/turns/:turn": "viewer",
 	"GET /api/code/sessions/:id/turns/:turn/file": "viewer",
 	"GET /api/code/sessions/:id/run": "viewer",
+	"GET /api/code/sessions/:id/run/:run/log": "viewer",
 	"GET /api/code/sessions/:id/setup": "viewer",
 	"GET /api/code/sessions/:id/merge": "viewer",
 	"GET /api/code/sessions/:id/review": "viewer",
@@ -217,6 +234,11 @@ export const ROUTE_ROLES = {
 	"POST /mcp": "viewer",
 	"DELETE /mcp": "viewer",
 	"POST /door/connect": "member",
+	// the same, for a person's script on its key: read by the door's own gate on each call
+	"GET /door/bots": "viewer",
+	"POST /door/bots/:bot/messages": "member",
+	"POST /door/bots/chats/:id/messages": "member",
+	"GET /door/bots/chats/:id": "viewer",
 	"GET /machine/*": "open",
 	"POST /machine/*": "open",
 	"POST /api/code/github": "open",

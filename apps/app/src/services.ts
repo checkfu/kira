@@ -11,6 +11,7 @@ import { ChatAppOf, ChatAppsOf, LinkChatApp, UnlinkChatApp } from "./bots/ChatAp
 import { BeginSignIn, SignInOf } from "./bots/ConnectionSignIn.ts"
 import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/ConnectionKey.ts"
 import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
+import { AnswerServerForm } from "./FormCard.ts"
 import { SaveCloud } from "./ProjectCloud.ts"
 import { CatalogEntryOf, CatalogOf } from "./bots/ConnectApp.ts"
 import {
@@ -28,6 +29,7 @@ import {
 	TakeBackFromGroup,
 	SayToGroup,
 } from "./bots/GroupCalls.ts"
+import { BringLayers } from "./bots/BringCalls.ts"
 import { CodeFilesReads } from "./SavedFiles.ts"
 import { ForgetHostHook, HostHookOf, RegisterHostHook } from "./settings/HostHook.ts"
 import {
@@ -47,7 +49,7 @@ import { ChatAppClient, ProjectChatAppClient } from "./ChatAppClient.ts"
 import { ConnectionClient } from "./ConnectionClient.ts"
 import { ConnectionSignInClient } from "./ConnectionSignInClient.ts"
 import { GroupClient } from "./GroupClient.ts"
-import { ProjectClient } from "./ProjectClient.ts"
+import { BotSecretClient, ProjectClient } from "./ProjectClient.ts"
 import {
 	AllowPublicLinks,
 	MakePublicLink,
@@ -67,9 +69,18 @@ import { ModelKeysClient } from "./ModelKeysClient.ts"
 import { ModelKeysOf, RemoveModelKey, SetModelKey } from "./ModelKeys.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { SendCode } from "./CodeSend.ts"
-import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from "./CodeRun.ts"
+import { RunLayers } from "./SessionRun.ts"
+import {
+	BackupModels,
+	CodeAsks,
+	CodeCommands,
+	CodeFeedOf,
+	CodeHostSettings,
+	CodeModels,
+} from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
 import { MachineBranches } from "./MachineBranches.ts"
+import { PullLayers } from "./PullAtHost.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
 import { ShowThinking, ThinkingShown } from "./bots/Thinking.ts"
 import { OpenInEditor, ReadEditor } from "./OpenIn.ts"
@@ -134,6 +145,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		filePickerLayer({}),
 		// the models the agents' host can run; asked of the server, which answers none where no host is set up
 		CodeModels.layer.pipe(Layer.provide(CodeClient.layer)),
+		BackupModels.layer.pipe(Layer.provide(CodeClient.layer)),
 		CodeHostSettings.layer.pipe(Layer.provide(CodeClient.layer)),
 		CodeAsks.layer.pipe(Layer.provide(CodeClient.layer)),
 		// what was written while an agent worked, kept until it is read: listed, taken back, sent again
@@ -142,9 +154,12 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// how a person's own machine is set up: read from it and changed there
 		MachineSetupLayers,
 		MachineBranches.layer,
+		// a pull request's own page: its files, and the reader's review and merge
+		PullLayers,
 		// the turns of a session on a person's machine, and putting its files back to before one
 		TurnLayers,
 		// running a project's run script in a session on a person's machine
+		RunLayers,
 		// whether a repository can be seen, asked as a workspace is made
 		CheckRepo.layer,
 		// sending to a session, ending it, starting it again: from its page or a thread
@@ -175,6 +190,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		TakeBackFromGroup.layer,
 		AnswerPass.layer,
 		PutAwayGroup.layer,
+		// bots brought in from a file
+		BringLayers.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),
 		// the apps a bot can be connected to: the agent service's own list, read through the server
 		CatalogOf.layer.pipe(Layer.provide(CatalogClient.layer)),
 		CatalogEntryOf.layer,
@@ -184,7 +201,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		HostHookOf.layer,
 		RegisterHostHook.layer,
 		ForgetHostHook.layer,
-		SecretsOf.layer.pipe(Layer.provide(ProjectClient.layer)),
+		SecretsOf.layer.pipe(Layer.provide(ProjectClient.layer), Layer.provide(BotSecretClient.layer)),
 		SetRepoAccess.layer,
 		UseGitHubApp.layer,
 		RemoveRepoAccess.layer,
@@ -217,6 +234,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		AnswerBotAsk.layer,
 		DropBotAsk.layer,
 		AnswerBotQuestion.layer,
+		AnswerServerForm.layer,
 		// what a person says to their bot in a chat, passed on to its run
 		SendToBot.layer.pipe(Layer.provide(kira)),
 		// what a bot's run waits on a yes for, read while its card is up

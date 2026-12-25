@@ -7,6 +7,7 @@ import type { Doc } from "./Docs.ts"
 import type { ProjectListed } from "./Projects.ts"
 import type { PullRequest } from "./PullRequests.ts"
 import { stateIn } from "./CodeSessions.ts"
+import { UNSURE_AFTER } from "./CodeWaiting.ts"
 import { refusal } from "./Refused.ts"
 import { labelOf } from "./ModelProviders.ts"
 import { copiesOutside } from "./Repeats.ts"
@@ -32,6 +33,8 @@ import type {
 	ConversationInFull,
 	PullRequestLine,
 	PullsRead,
+	CodesRead,
+	CatalogRead,
 	IconsRead,
 	CyclesRead,
 	LibraryRead,
@@ -43,9 +46,20 @@ import type { DesignAsked } from "./DesignReads.ts"
 import { tokensOf } from "./Canvas.ts"
 import { labelIdsOf } from "./Labels.ts"
 import { dayText, dayWritten } from "./FieldWords.ts"
-import { THREAD_SHOWN, fieldSaid, linkWordOf, saidOf } from "./DoorSchemas.ts"
+import {
+	CODES_LISTED,
+	THREAD_SHOWN,
+	fieldSaid,
+	linkWordOf,
+	runLinesOf,
+	saidOf,
+} from "./DoorSchemas.ts"
+import type { CodeRunRead } from "./DoorSchemas.ts"
+import type { RunWanted } from "./RunWords.ts"
 import { linksWhole, tablesNamed } from "./DocLinks.ts"
 import { makeDoorDashboards } from "./DoorDashboards.ts"
+import { askedAfter, askedInFull } from "./DoorAsked.ts"
+import type { AskedReading } from "./DoorAsked.ts"
 import { makeDoorRuns } from "./DoorRuns.ts"
 import type { StepsRead } from "./DoorRuns.ts"
 import type { QuestionAsked } from "./Questions.ts"
@@ -146,7 +160,7 @@ const CONVERSATION_PAGE = 12_000
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), conversation (an earlier conversation of yours), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), pulls: true (the open pull requests), library: true (the whiteboard library) or icons (words an icon is found by)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), codes: true (your person's coding sessions), conversation (an earlier conversation of yours), chat (a conversation you started with BotAsk), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), pulls: true (the open pull requests), library: true (the whiteboard library), icons (words an icon is found by) or catalog (words of an app's name)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -163,6 +177,31 @@ export const projectSummaryOf = (project: ProjectListed, call: DoorCall): Projec
 
 /** Who said it, as the bot reading it hears: its own words are "you". */
 const saidBy = (by: "person" | "agent") => (by === "agent" ? "you" : by)
+
+/** How a run stands, as the board knows it; its lines and ports are its machine's to tell. */
+const runRead = ({ state, stopping }: Pick<RunWanted, "state" | "stopping">): CodeRunRead => {
+	if (state._tag === "Over") {
+		return {
+			state: "over",
+			exit: state.code,
+			...(state.output === "" ? {} : { lines: runLinesOf(state.output.split("\n")) }),
+		}
+	}
+	if (stopping) {
+		return { state: "stopping" }
+	}
+	switch (state._tag) {
+		case "Sent": {
+			return { state: "starting" }
+		}
+		case "Asks": {
+			return { state: "asks" }
+		}
+		case "Going": {
+			return { state: "running" }
+		}
+	}
+}
 
 /** What the door answers when it is read: an issue, a project or a doc in full, with its thread, activity and links. */
 export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTables) => {
@@ -306,8 +345,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	}
 	/** A record's newest messages, oldest first, named as activity names people. */
 	/** Whether a text field a list shows of a record was written from outside. */
-	const shownOutside = (type: "issue" | "project" | "message" | "doc", id: string, field: string) =>
-		board.outside(type, id).some((each) => each === field || each === "created")
+	const shownOutside = (
+		type: "issue" | "project" | "message" | "doc" | "code_session",
+		id: string,
+		field: string,
+	) => board.outside(type, id).some((each) => each === field || each === "created")
 	const outsideOf = (type: "issue" | "project" | "doc", id: string, reader?: string) => {
 		const own = board.outside(type, id).filter((field) => field !== "archived")
 		// a bot's memory is its own words to everyone else, as an untrusted bot's are
@@ -852,6 +894,48 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}
 	}
 
+	/** Whether something said to a session is not with its agent yet, and what it waits for. */
+	const unreadIn = (session: string, call: DoorCall) => {
+		const waiting = board.codeWaiting.list(session, call.actor)
+		// one that was on its way and never heard of again is its person's to send, as one kept back is
+		const goes = waiting.some(({ state, sendingAt }) =>
+			sendingAt === null ? state === "Waiting" : call.actor.at - sendingAt < UNSURE_AFTER,
+		)
+		return goes || board.code.isUnsaid(session)
+			? { unread: "waits" as const }
+			: waiting.length > 0
+				? { unread: "held" as const }
+				: {}
+	}
+
+	/** The coding sessions of the person an agent acts for, as the door lists them: nobody else's. */
+	const codesOf = (call: DoorCall): CodesRead => {
+		const owner = personFor(call.actor)
+		const machines = new Map(
+			board.machines.of(owner, { revoked: true }).map(({ id, name }) => [id, name]),
+		)
+		const { entries, cursor } = board.code.list(owner, {}, { take: CODES_LISTED })
+		return {
+			sessions: entries.map((session) => {
+				const project =
+					session.project === null ? undefined : board.projects.get(session.project)?.title
+				return {
+					id: session.id,
+					title: session.title,
+					state: stateIn(session.life),
+					...unreadIn(session.id, call),
+					machine: session.machine === null ? null : (machines.get(session.machine) ?? null),
+					tool: session.harness === "acp" ? (session.agentName ?? "acp") : session.harness,
+					...(project === undefined ? {} : { project }),
+					startedAt: new Date(session.createdAt).toISOString(),
+					url: call.link(`/code/${session.id}`),
+					...(shownOutside("code_session", session.id, "title") ? { outside: true as const } : {}),
+				}
+			}),
+			more: cursor !== null,
+		}
+	}
+
 	/** The whiteboard library, as the door lists it. */
 	const libraryOf = (): LibraryRead =>
 		board.whiteboardItems.list().map((item) => {
@@ -903,8 +987,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			readonly mentions?: boolean | undefined
 			readonly cycles?: boolean | undefined
 			readonly pulls?: boolean | undefined
+			readonly codes?: boolean | undefined
 			readonly library?: boolean | undefined
 			readonly icons?: string | undefined
+			readonly catalog?: string | undefined
 			readonly key?: string | undefined
 			readonly project?: string | undefined
 			readonly channel?: string | undefined
@@ -912,6 +998,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			readonly table?: string | undefined
 			readonly code?: string | undefined
 			readonly conversation?: string | undefined
+			readonly chat?: string | undefined
+			readonly wait?: number | undefined
 			readonly automation?: string | undefined
 			readonly run?: string | undefined
 			readonly runs?: boolean | undefined
@@ -927,6 +1015,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		steps?: StepsRead,
 		/** The icons its words find, from the set whoever holds the board has loaded. */
 		icons?: IconsRead,
+		/** For a conversation an app started: what the agent service says of it, undefined if it can't be read. */
+		asked?: AskedReading,
+		/** The apps its words find, as the agent service lists them. */
+		catalog?: CatalogRead,
 	) => {
 		const subjects = [
 			given.template,
@@ -939,13 +1031,16 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.doc,
 			given.code,
 			given.conversation,
+			given.chat,
 			given.automation,
 			given.run,
 			given.mentions === true ? "mentions" : undefined,
 			given.cycles === true ? "cycles" : undefined,
 			given.pulls === true ? "pulls" : undefined,
+			given.codes === true ? "codes" : undefined,
 			given.library === true ? "library" : undefined,
 			given.icons === undefined ? undefined : "icons",
+			given.catalog === undefined ? undefined : "catalog",
 		].filter((subject) => subject !== undefined)
 		if (subjects.length > 1) {
 			throw refusal(
@@ -976,6 +1071,19 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.sort === undefined
 		) {
 			return { conversation: conversationOf(given.conversation, given.after, call) }
+		}
+		if (given.chat !== undefined && given.filter === undefined && given.sort === undefined) {
+			return {
+				chat: askedInFull(
+					board.botAsks.get(given.chat, call.actor),
+					asked,
+					askedAfter(given.after),
+					call.link,
+				),
+			}
+		}
+		if (given.wait !== undefined) {
+			throw refusal("BadInput", "wait is for a conversation you started: send its id as chat.")
 		}
 		if (
 			given.filter !== undefined ||
@@ -1085,11 +1193,20 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		if (given.pulls === true) {
 			return { pulls: pullsOf() }
 		}
+		if (given.codes === true) {
+			return { codes: codesOf(call) }
+		}
 		if (given.library === true) {
 			return { library: libraryOf() }
 		}
 		if (given.icons !== undefined) {
 			return { icons: icons ?? { names: [], more: 0 } }
+		}
+		if (given.catalog !== undefined) {
+			if (catalog === undefined) {
+				throw refusal("Unavailable", "The agent service's list of apps couldn't be read just now.")
+			}
+			return { catalog }
 		}
 		if (given.doc !== undefined) {
 			const doc = findDoc(given.doc)
@@ -1208,6 +1325,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				session.machine === null || personFor(call.actor) !== session.owner
 					? null
 					: board.code.lastReply(session.id)
+			// what the run of its project's script wrote may quote that computer too: the same readers alone
+			const run =
+				session.machine === null || personFor(call.actor) !== session.owner
+					? null
+					: board.codeScriptRuns.wanted(session.id)
 			const code: CodeInFull = {
 				id: session.id,
 				title: session.title,
@@ -1222,6 +1344,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				askedIn: askedInOf(session.askedIn, call),
 				archived: session.archived,
 				url: call.link(`/code/${session.id}`),
+				...(personFor(call.actor) === session.owner ? unreadIn(session.id, call) : {}),
 				...(worksOn === undefined ? {} : { issue: keyOf(worksOn.number) }),
 				...(pulls.length === 0
 					? {}
@@ -1229,10 +1352,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 							pullRequests: pulls.map(pullRequestLine),
 						}),
 				...(reply === null ? {} : { said: saidOf(reply) }),
+				...(run === null ? {} : { run: runRead(run) }),
 				// what GitHub says is from outside, as anything else that came from there
 				...(board.outside("code_session", session.id).length > 0 ||
 				pulls.length > 0 ||
-				reply !== null
+				reply !== null ||
+				run !== null
 					? { outside: true }
 					: {}),
 			}

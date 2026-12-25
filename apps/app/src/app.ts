@@ -39,6 +39,7 @@ import {
 	CodeHome,
 	CodeMachinesPage,
 	CodePullsPage,
+	PullPage,
 	CodeSessionPage,
 	DashboardPage,
 	CyclesPage,
@@ -316,6 +317,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeChanges: "code",
 	CodeMachines: "code",
 	CodePulls: "code",
+	CodePull: "code",
 	Usage: "home",
 	Cycles: "home",
 	Cycle: "home",
@@ -672,6 +674,12 @@ export const app = createApp({
 					key: "code-pulls",
 					props: { show: route.search.show ?? "open" },
 				})
+			case "CodePull":
+				return PullPage(h, {
+					fallback: arriving(h, LoadingShape.Generic()),
+					key: AppRoute.printPath(route),
+					props: route.params,
+				})
 			case "CodeChanges":
 				return CodeChangesPage(h, {
 					fallback: arriving(h, LoadingShape.List()),
@@ -805,7 +813,7 @@ export const app = createApp({
 									route._tag === "CodeFromIssue" ||
 									route._tag === "CodeAfter",
 								machines: route._tag === "CodeMachines",
-								pulls: route._tag === "CodePulls",
+								pulls: route._tag === "CodePulls" || route._tag === "CodePull",
 							},
 						}),
 					]

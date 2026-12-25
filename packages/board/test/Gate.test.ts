@@ -68,12 +68,16 @@ describe("the gate", () => {
 	it("every door command is what a screen does too, or named as the agent's own", () => {
 		const AGENTS_ONLY = [
 			"CodeSay",
+			"CodeRun",
 			"TaskSuggest",
 			"WorkOffer",
 			"InstructionsSet",
 			"SelfSet",
 			"SecretAsk",
+			"ConnectionOffer",
 			"Handoff",
+			"BotAsk",
+			"BotSay",
 			"Recall",
 			"DesignShare",
 		]

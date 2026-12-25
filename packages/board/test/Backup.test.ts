@@ -181,6 +181,21 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			at: 5,
 		},
 	],
+	// an app outside kira asked one of its person's bots something (BotAsks.ts)
+	[
+		"bot_asks",
+		{
+			id: "chat_1q",
+			chat: "chat_1q",
+			app: "agent_3",
+			person: "ada@example.com",
+			digest: "d",
+			outside: 0,
+			at: 1,
+		},
+	],
+	// a key a person made for their scripts, whose digest stays out (ScriptKeys.ts)
+	["script_keys", { bot: "agent_3" }],
 	// what a bot suggested to its person, and the bot that checks in with them (BotSuggestions.ts)
 	[
 		"bot_suggestions",
@@ -199,6 +214,24 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 		},
 	],
 	["main_bots", { person: "ada@example.com", bot: "agent_1", task: "task_checkin_1", at: 5 }],
+	// a bot offered its person to use an app (ConnectionOffers.ts)
+	[
+		"connection_offers",
+		{
+			id: "offer_0001",
+			bot: "agent_1",
+			person: "ada@example.com",
+			chat: "chat_1",
+			app: "notes",
+			name: "Notes",
+			address: "notes.example",
+			why: "To read your notes",
+			asked_at: 5,
+			outside: 0,
+			ended: "declined",
+			ended_at: 6,
+		},
+	],
 	// a note a shared bot proposed from a teammate's conversation (BotNoteProposals.ts)
 	[
 		"bot_note_proposals",
@@ -400,7 +433,7 @@ describe("a backup", () => {
 			standing_uses: "standing, at, digest, summary",
 			// a bot's door keys are in vaults on the host: here only their digests
 			hosted_bots:
-				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied, effort, mode",
+				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied, effort, mode, tools_off, backups, secrets",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
 			bot_folders: "bot, person, store, made_at",
 			bot_kept_files: "bot, person, path, file, size, at",
@@ -421,9 +454,12 @@ describe("a backup", () => {
 				"owner, name, site, header, before, vault, credential, made_at, replaced_at",
 			// a workspace's model keys: the agent service keeps the key, and this names it alone
 			model_keys: "id, provider, by, created_at, updated_at",
+			// a bot's offer to use an app: its words, and which connection
+			connection_offers:
+				"id, bot, person, chat, app, name, address, why, asked_at, outside, connection, ended_at, ended",
 			// a bot's ask for one: its words, never a value
 			secret_asks:
-				"id, bot, person, name, site, header, before, why, asked_at, outside, ended_at, ended, connection",
+				"id, bot, person, name, site, header, before, why, asked_at, outside, ended_at, ended, connection, own",
 		}
 		for (const [table, columns] of Object.entries(LOOKED_AT)) {
 			assert.strictEqual(

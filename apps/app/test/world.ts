@@ -18,12 +18,14 @@ import { KiraClient } from "../src/kira/Client.ts"
 import { PointAt, Presence, Pulses, heard } from "../src/PulseLine.ts"
 import type { Moved, Pointed } from "../src/PulseLine.ts"
 import { CodeHostFailed } from "@kira/wire/CodeApi"
-import { CodeAsks, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
+import { BackupModels, CodeAsks, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import { ConnectionKeyOf } from "../src/bots/ConnectionKey.ts"
+import { SecretsOf } from "../src/ProjectSecrets.ts"
 import { KeptFilesOf } from "../src/bots/LibraryReads.ts"
 import { BotAsksOf, ReadBotAsks } from "../src/bots/Asks.ts"
 import { GroupOf, GroupsOf } from "../src/bots/GroupCalls.ts"
 import { CodeWaitingList, SendWaitingNow, TakeBackWaiting } from "../src/WaitingMessages.ts"
+import { CodeRunOf } from "../src/SessionRun.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import type { HostThing } from "../src/CodeRun.ts"
 import type { TraceStep } from "@kira/board/Automations"
@@ -189,6 +191,20 @@ export const world = (
 							Effect.succeed(new Set(machines.filter((id) => up.includes(id)))),
 						// with a host, a session waits for a run that nothing here starts: it stays starting
 						hosted: models.length > 0,
+						// what goes on from a session: any machine takes it up, and its run said this one thing
+						goingOn: {
+							takesUp: () => Effect.succeed(true),
+							saidIn: () =>
+								Effect.succeed([
+									{
+										id: "said",
+										seq: 1,
+										type: "agent.message",
+										createdAt: 1,
+										payload: { content: [{ type: "text", text: "Half of it is done." }] },
+									},
+								]),
+						},
 						...(steps === null
 							? {}
 							: { stepsOf: (run: string) => Effect.sync(() => steps(run).map(ranStep)) }),
@@ -268,6 +284,13 @@ export const world = (
 					: Effect.succeed(models),
 			),
 		),
+		BackupModels.toLayer(
+			Effect.succeed(({ model }) =>
+				models === UNREACHED
+					? Effect.fail(new CodeHostFailed({ error: "The agent service did not answer." }))
+					: Effect.succeed(models.filter((each) => each !== (model ?? models[0]))),
+			),
+		),
 		CodeHostSettings.toLayer(
 			Effect.succeed(() =>
 				models.length === 0
@@ -280,6 +303,9 @@ export const world = (
 		),
 		CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed([]))),
 		TakeBackWaiting.toLayer(Effect.succeed(() => Effect.void)),
+		CodeRunOf.toLayer(
+			Effect.succeed(() => Effect.succeed({ script: null, run: null, instead: null, yours: true })),
+		),
 		SendWaitingNow.toLayer(Effect.succeed(() => Effect.void)),
 		BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),
 		ReadBotAsks.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),
@@ -291,6 +317,8 @@ export const world = (
 			Effect.succeed(({ id }) => Effect.sync(() => board.botGroups.view(id, person(BEA, 9)))),
 		),
 		KeptFilesOf.toLayer(Effect.succeed(() => Effect.succeed({ made: false, files: [] }))),
+		// a project's or a bot's secrets: none
+		SecretsOf.toLayer(Effect.succeed(() => Effect.succeed({ secrets: [] }))),
 		// as where no host is set up
 		ConnectionKeyOf.toLayer(
 			Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: "No host is set up." }))),

@@ -34,6 +34,8 @@ import { makeWrites } from "./AfterWrites.ts"
 import { sqlOf } from "./BoardSql.ts"
 import { mayOpen } from "./MayOpen.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
+import { SCRIPT_BOTS_PATH } from "@kira/board/Connect"
+import { makeScriptRoutes } from "./ScriptRoutes.ts"
 import { makeMachineTending } from "./MachineTending.ts"
 import { keepBookmark, warnOfSize } from "./Recovery.ts"
 import { roleLacking } from "./RouteRoles.ts"
@@ -75,6 +77,7 @@ import { UploadUnread } from "./WorkspaceExport.ts"
 import { Machine } from "./Machine.ts"
 import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
+import type { MachineHand } from "./MachineRoutes.ts"
 import { decodeSeat, freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
 import { ACT_PATH, actKeyOf, makeAutomationAct } from "./AutomationAct.ts"
@@ -93,10 +96,12 @@ import { makeChatAppRoutes } from "./ChatAppRoutes.ts"
 import { makeProjectChatAppRoutes } from "./ProjectChatAppRoutes.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
 import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
-import { makeCatalogRoutes } from "./CatalogRoutes.ts"
+import { makeCatalog, makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
+import { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
+import { makePictureKeyRoutes } from "./PictureKeyRoutes.ts"
 import { makeGuestGate, makeLinkRoutes } from "./LinkRoutes.ts"
 import { makePushRoutes } from "./PushRoutes.ts"
 import { makePushTending } from "./PushTending.ts"
@@ -111,6 +116,7 @@ import { makeCodeFeedGate, makeFeedOpening } from "./CodeFeedGate.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { pullFromHost } from "./PullFromHost.ts"
+import { makePullRoutes } from "./PullRoutes.ts"
 import { makeGitHubPeople } from "./GitHubPeople.ts"
 import { makeGitHubLends, withLentTokens } from "./GitHubLends.ts"
 import { makeGitHubApp } from "./GitHubApp.ts"
@@ -307,6 +313,19 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					put: (key, bytes, how) => bucket.put(key, bytes, how),
 					get: (key, part) => bucket.get(key, part),
 				})
+				// the run of a project's script on a person's machine, for its routes and for the door
+				const scriptRuns: Pick<MachineHand, "runs" | "runLog"> = {
+					runs: (machine) =>
+						machines
+							.getByName(machine)
+							.runs()
+							.pipe(Effect.orElseSucceed(() => false)),
+					runLog: (machine, session, want) =>
+						machines
+							.getByName(machine)
+							.runLog(session, want)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+				}
 				const gate = makeMachineRoutes(
 					board,
 					{
@@ -405,11 +424,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.outdated()
 								.pipe(Effect.orElseSucceed(() => false)),
-						runs: (machine) =>
-							machines
-								.getByName(machine)
-								.runs()
-								.pipe(Effect.orElseSucceed(() => false)),
+						...scriptRuns,
 						forget: (machine, session) =>
 							machines
 								.getByName(machine)
@@ -488,24 +503,34 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								checkfu,
 								Effect.suspend(() => tell),
 							)
-				// where a person gives an automation's secret, which goes on to the agent service
-				const secretRoutes = yield* makeAutomationSecretRoutes(board, checkfu)
-				// where a person gives a connection its key, which goes on to the bot's own vault
-				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu).calls
-				// where a member links their private conversation in the team's chat app to a bot
-				const chatAppRoutes = yield* makeChatAppRoutes(board, checkfu)
-				// where a person signs in to an app with an account, at the app's own page, for a connection
 				// the servers an app's own address names are asked from here, and a redirect is not followed
 				const web = yield* Effect.service(HttpClient.HttpClient).pipe(
 					Effect.provide(FetchHttpClient.layer),
 					Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 				)
+				// where a person gives a bot of theirs its own secrets, which go on to the bot's vault
+				const botSecrets = makeBotSecretRoutes(board, checkfu)
+				const botSecretRoutes = yield* botSecrets.calls
+				// where a person gives an automation's secret, or what a bot asked for, which goes on to the agent service
+				const secretRoutes = yield* makeAutomationSecretRoutes(
+					board,
+					checkfu,
+					web,
+					botSecrets.keepFor,
+				)
+				// where a person gives a connection its key, which goes on to the bot's own vault
+				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu, web).calls
+				// where a member links their private conversation in the team's chat app to a bot
+				const chatAppRoutes = yield* makeChatAppRoutes(board, checkfu)
+				// where a person signs in to an app with an account, at the app's own page, for a connection
 				const signInRoutes = yield* makeConnectionSignInRoutes(board, checkfu, web)
 				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu, lends)
 				// where a member keeps the model keys that pay for hosted sessions and bots
 				const modelKeyRoutes = yield* makeModelKeyRoutes(board, checkfu)
+				// and the key for the pictures bots make, which kira asks for itself
+				const pictureKeyRoutes = yield* makePictureKeyRoutes(board, sealing)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
 				const hostHookScreen = yield* makeHostHookScreen(board, checkfu)
 				const hostMoved = makeHostMoved()
@@ -517,7 +542,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					hostMoved.said,
 				)
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
-				const catalogRoutes = yield* makeCatalogRoutes(board, checkfu)
+				const catalog = makeCatalog(checkfu)
+				const catalogRoutes = yield* makeCatalogRoutes(board, catalog)
 				// a person's group conversations with several of their own bots
 				const groupRoutes = yield* makeBotGroupRoutes(
 					board,
@@ -527,15 +553,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				// what the code host says of pull requests: signed, or nothing is read
 				const hook = makeGitHubHook(board, secret, gitHubApp)
-				const gitHubRoutes = yield* makeGitHubAppRoutes(
+				const gitHubPeople = makeGitHubPeople(board, sealing, gitHubApp)
+				// a pull request's own page: read by the app, and reviewed and merged as whoever presses
+				const pullRoutes = yield* makePullRoutes(
 					board,
-					gitHubApp,
-					makeGitHubPeople(board, sealing, gitHubApp),
-					{
-						sealing: sealing !== undefined,
-						byHand: Option.isSome(secret),
-					},
+					gitHubPeople,
+					gitHubApp.readToken("changes"),
 				)
+				const gitHubRoutes = yield* makeGitHubAppRoutes(board, gitHubApp, gitHubPeople, {
+					sealing: sealing !== undefined,
+					byHand: Option.isSome(secret),
+				})
 				// an automation's own address: its secret is its only gate
 				const automationHook = makeAutomationHook(board)
 				// an automation's email address: the same, by way of the mail worker
@@ -841,6 +869,21 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											(up) => new Set(ids.filter((_, at) => up[at] === true)),
 										),
 									hosted: checkfu !== undefined,
+									goingOn: {
+										takesUp: (machine) =>
+											machines
+												.getByName(machine)
+												.goesOn()
+												.pipe(Effect.orElseSucceed(() => false)),
+										saidIn: (run) =>
+											checkfu === undefined
+												? Effect.fail(
+														refusal("NotAllowedHere", "This workspace has no agent service."),
+													)
+												: Effect.mapError(checkfu.wordsSaid(run, null), (error) =>
+														refusal("Unavailable", hostWords(error)),
+													),
+									},
 									stepsOf: (checkfuRun) =>
 										checkfu === undefined
 											? Effect.fail(
@@ -880,7 +923,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						board,
 						names,
 						checkfu !== undefined,
-						checkfu === undefined ? undefined : { ...checkfu, stepsOf: stepsOn(checkfu) },
+						checkfu === undefined ? undefined : { ...checkfu, stepsOf: stepsOn(checkfu), catalog },
 						(blob) =>
 							Effect.flatMap(bucket.get(blob), (found) =>
 								found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),
@@ -897,10 +940,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.provideContext(runtime),
 							),
 						still === undefined ? undefined : makeCapturePage(webReads, still),
+						scriptRuns,
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
 				const connect = makeConnectRoute(board)
+				const scripts = yield* makeScriptRoutes(board, checkfu)
 				const seed = makeSeedRoute(
 					board,
 					{
@@ -978,12 +1023,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							// digest names the bot and the person it acts for. A key that names none is refused
 							// plainly; there is no grant for the door to end.
 							const key = Option.getOrUndefined(Headers.get(request.headers, BOT_KEY_HEADER))
-							// a session its person gave kira's tools on their machine comes the same way, with its own
+							// a session its person gave kira's tools on their machine comes the same way, with its own,
+							// and so does a script on a key its person made
 							const digest = key === undefined ? undefined : yield* digestOf(key)
 							const keyed =
 								digest === undefined
 									? undefined
-									: (board.hosted.byKey(digest) ?? board.codeKeys.byKey(digest))
+									: (board.hosted.byKey(digest) ??
+										board.codeKeys.byKey(digest) ??
+										board.scriptKeys.byKey(digest))
 							if (key !== undefined && keyed === undefined) {
 								return HttpServerResponse.text("That key opens nothing here.", { status: 401 })
 							}
@@ -1005,8 +1053,18 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							return yield* Effect.ensuring(withOlderRevisions(Effect.scoped(door)), settled).pipe(
 								Effect.provideService(
 									HttpServerRequest,
-									request.modify({ headers: trusted(headers) }),
+									request.modify({
+										headers:
+											keyed !== undefined && "session" in keyed
+												? Headers.set(trusted(headers), names.code, keyed.session)
+												: trusted(headers),
+									}),
 								),
+							)
+						}
+						if (path === SCRIPT_BOTS_PATH || path.startsWith(`${SCRIPT_BOTS_PATH}/`)) {
+							return Option.getOrElse(yield* Effect.ensuring(scripts, settled), () =>
+								HttpServerResponse.jsonUnsafe({ error: "Not found" }, { status: 404 }),
 							)
 						}
 						if (path === CONNECT_PATH && request.method === "POST") {
@@ -1065,10 +1123,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						const keyed = yield* keyRoutes
 						if (Option.isSome(keyed)) {
+							yield* settledIfWritten
 							return keyed.value
 						}
 						const signedIn = yield* signInRoutes
 						if (Option.isSome(signedIn)) {
+							yield* settledIfWritten
 							return signedIn.value
 						}
 						const chatApp = yield* chatAppRoutes
@@ -1095,6 +1155,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(projectKept)) {
 							return projectKept.value
 						}
+						// a bot given its first secret, or relieved of its last, is told what to ask before
+						const botKept = yield* Effect.tap(botSecretRoutes, (kept) =>
+							Option.isSome(kept) && request.method !== "GET" ? settled : Effect.void,
+						)
+						if (Option.isSome(botKept)) {
+							return botKept.value
+						}
 						const pushed = yield* pushRoutes
 						if (Option.isSome(pushed)) {
 							return pushed.value
@@ -1105,6 +1172,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							yield* scheduler.wake
 							return onGitHub.value
 						}
+						const pulled = yield* pullRoutes
+						if (Option.isSome(pulled)) {
+							yield* settledIfWritten
+							return pulled.value
+						}
 						const linked = yield* linkRoutes
 						if (Option.isSome(linked)) {
 							return linked.value
@@ -1112,6 +1184,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const modelKeyed = yield* modelKeyRoutes
 						if (Option.isSome(modelKeyed)) {
 							return modelKeyed.value
+						}
+						const pictureKeyed = yield* pictureKeyRoutes
+						if (Option.isSome(pictureKeyed)) {
+							return pictureKeyed.value
 						}
 						const coded = code === undefined ? Option.none() : yield* code
 						if (Option.isSome(coded)) {

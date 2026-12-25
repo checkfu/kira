@@ -29,6 +29,7 @@ import {
 } from "@kira/board/CodeFeed"
 import type { AttachedName } from "@kira/board/Attached"
 import { SentFiles } from "@kira/board/SentWith"
+import { FORM_TOOL } from "@kira/board/ServerForms"
 import type { KiraNote, SentFile } from "@kira/board/SentWith"
 import { CodeAsks as AskChoice, titleOfPrompt } from "@kira/board/CodeSessions"
 import { CodeEffort, SpendLimit } from "@kira/board/SpendLimits"
@@ -73,6 +74,17 @@ export class CodeModels extends UiHttpApi.QueryService<CodeModels>()("kira/CodeM
 	client: CodeClient,
 	group: "models",
 	endpoint: "list",
+	staleTime: "5 minutes",
+}) {}
+
+/** The models that can take over from one when it gives out; from the host's first where none is named. */
+export class BackupModels extends UiHttpApi.QueryService<BackupModels>()("kira/BackupModels", {
+	api: CodeApi,
+	client: CodeClient,
+	group: "models",
+	endpoint: "backups",
+	args: { model: Schema.NullOr(Schema.String) },
+	request: ({ model }) => ({ query: model === null ? {} : { model } }),
 	staleTime: "5 minutes",
 }) {}
 
@@ -129,6 +141,8 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 		model: Schema.String,
 		/** the message it is started from, when it is: that message then shows the session */
 		askedIn: Schema.NullOr(Schema.String),
+		/** the session it goes on from */
+		after: Schema.optionalKey(Schema.String),
 		/** the issue it works on, when it is started from one */
 		issue: Schema.optionalKey(Schema.String),
 		/** what it stops to ask its person before; nothing when left out */
@@ -172,6 +186,7 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 				project,
 				model,
 				askedIn,
+				after,
 				issue,
 				asks,
 				planFirst,
@@ -193,6 +208,7 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 							prompt: asked,
 							project,
 							model,
+							...(after === undefined ? {} : { after }),
 							...(issue === undefined ? {} : { issue }),
 							...(asks === undefined || asks === "never" ? {} : { asks }),
 							...(planFirst === true ? { planFirst: true } : {}),
@@ -1458,12 +1474,14 @@ type TurnsFor = "a coding session" | "a bot's chat"
  */
 const askedWords = (tool: string | undefined) => {
 	const what = tool === undefined ? "" : ` (to use ${tool.slice(0, 40)})`
-	// its own two ways of asking are not a tool to allow: a question, and a plan
+	// what it asks is not always a tool to allow: a question, a plan, or a server's form
 	return tool === ASK_TOOL
 		? "**It has a question for you.**"
 		: tool === PROPOSE_PLAN_TOOL
 			? "**It proposes a plan.**"
-			: `**It stopped to ask for approval**${what}.`
+			: tool === FORM_TOOL
+				? "**A connected server asks for a few details.**"
+				: `**It stopped to ask for approval**${what}.`
 }
 
 /**
@@ -1912,7 +1930,14 @@ export const turnsOf = (
 					event.tool !== null &&
 					went._tag !== "Waiting" &&
 					went._tag !== "Denied"
-						? { label: event.tool === PLAN_TOOL ? "Updated its plan" : `Called ${event.tool}` }
+						? {
+								label:
+									event.tool === PLAN_TOOL
+										? "Updated its plan"
+										: event.tool === FORM_TOOL
+											? "A connected server asked for details"
+											: `Called ${event.tool}`,
+							}
 						: {}),
 					...(event.background === true ? { note: "In the background" } : {}),
 				}
@@ -1987,6 +2012,10 @@ export const turnsOf = (
 		carried = isCarriedOn(turn) ? carried + 1 : 0
 		const next = turns[index + 1]
 		const wentOn = next !== undefined && isCarriedOn(next)
+		// a backup did this turn again: there is nothing left to try
+		if (turn.failure !== undefined && next?.kira?.kind === "backup") {
+			turn.failure = { ...turn.failure, said: "The model service didn't answer." }
+		}
 		const cap = caps.get(turn.id)
 		// carried on as often as it is, it needs its person: then it did fail, and says so
 		if (cap !== undefined && turn.state === "failed" && (wentOn || carried < most)) {

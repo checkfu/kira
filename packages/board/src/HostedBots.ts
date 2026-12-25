@@ -1,9 +1,13 @@
 import type { Opened } from "./Opened.ts"
 import { Option, Schema } from "effect"
+import { backupsText } from "./BotBackups.ts"
+import type { Backups } from "./BotBackups.ts"
+import { reachedBy } from "./BotReach.ts"
 import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import type { Bot } from "./Bots.ts"
+import { switched, toolsOffOf, toolsOffText } from "./BotTools.ts"
 import { BotMode } from "./Outward.ts"
 import { DOES_WORK, emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
@@ -108,10 +112,17 @@ export const makeHostedBots = (
 		const found = row(id)
 		return found?.stay === "live" ? found : undefined
 	}
+	/** Whether a bot is a person's own, or one shared with them: see `reachedBy`. */
+	const reaches = (id: string, person: string): boolean =>
+		any(
+			sql,
+			`SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot WHERE h.bot = ?1 AND ${reachedBy("?2")}`,
+			id,
+			person,
+		)
 	/** Refuses a bot the person cannot reach: it is theirs, or one shared with them. */
 	const reached = (id: string, person: string): void => {
-		const bot = live(id)
-		if (bot === undefined || (bot.owner !== person && bot.shared !== 1)) {
+		if (live(id) === undefined || !reaches(id, person)) {
 			throw refusal("NotFound")
 		}
 	}
@@ -122,13 +133,15 @@ export const makeHostedBots = (
 			Schema.Struct({ value: Schema.String }),
 			"SELECT value FROM settings WHERE name = 'door_url'",
 		)[0]?.value ?? null
-	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks and what it asks before. */
+	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before and what it goes without. */
 	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = [
 		"shared",
 		"offered",
 		"limit",
 		"effort",
+		"backups",
 		"mode",
+		"tools",
 	]
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
 	const mayEdit = (id: string, actor: Actor, edit: HostedBotChanges) => {
@@ -136,8 +149,8 @@ export const makeHostedBots = (
 		if (
 			found !== undefined &&
 			found.stay === "live" &&
-			found.shared === 1 &&
 			found.owner !== emailOf(actor.by) &&
+			reaches(id, emailOf(actor.by)) &&
 			people.has(actor.by) &&
 			PERSON_ONLY.every((field) => edit[field] === undefined)
 		) {
@@ -173,7 +186,8 @@ export const makeHostedBots = (
 		if (found === undefined) {
 			throw refusal("NotFound")
 		}
-		if (found.owner !== emailOf(actor.by) && (found.shared !== 1 || !people.has(actor.by))) {
+		const person = emailOf(actor.by)
+		if (found.owner !== person && !(people.has(actor.by) && reaches(id, person))) {
 			throw refusal("NotYours")
 		}
 		return found
@@ -181,6 +195,42 @@ export const makeHostedBots = (
 	const chat = (id: string): BotChat | undefined => {
 		const [found] = rows(sql, ChatRow, `${CHAT_SELECT} WHERE id = ? AND bot IS NOT NULL`, id)
 		return found === undefined ? undefined : shownChat(found)
+	}
+	/**
+	 * A chat's row, once whoever asks for it may have it. A teammate's waits for a door key of their
+	 * own: asked for here, made by the server.
+	 */
+	const openChat = (made: {
+		readonly id: string
+		readonly bot: Pick<HostedBot, "id" | "owner">
+		readonly person: string
+		readonly title: string
+		readonly prompt: string
+		readonly at: number
+		readonly main?: boolean | undefined
+		readonly asideOf?: string | undefined
+	}): void => {
+		if (made.bot.owner !== made.person) {
+			sql.run(
+				"INSERT OR IGNORE INTO hosted_bot_keys (bot, person, created_at) VALUES (?, ?, ?)",
+				made.bot.id,
+				made.person,
+				made.at,
+			)
+		}
+		sql.run(
+			`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at, main, aside_of)
+			VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
+			made.id,
+			made.bot.id,
+			made.person,
+			made.title,
+			made.prompt,
+			made.at,
+			made.at,
+			made.main === true ? 1 : null,
+			made.asideOf ?? null,
+		)
 	}
 	/** What the host holds for a bot that is gone, queued for the server to clear there. */
 	const goneOnHost = (held: { readonly agent: string | null; readonly vault: string | null }) => {
@@ -208,7 +258,7 @@ export const makeHostedBots = (
 			bot === undefined ||
 			found.person !== emailOf(actor.by) ||
 			// a teammate has a chat with a live bot only while its person shares it
-			(bot.stay === "live" && bot.owner !== found.person && bot.shared !== 1)
+			(bot.stay === "live" && !reaches(bot.id, found.person))
 		) {
 			return undefined
 		}
@@ -249,6 +299,10 @@ export const makeHostedBots = (
 		}
 		return found
 	}
+
+	/** Backup models as the record holds them. */
+	const backupsKept = (backups: Backups | undefined) =>
+		backups === undefined ? undefined : backupsText(backups)
 
 	/** Makes a bot for the member who asks, on a screen. See `make` below for what it answers. */
 	const makeBot = (input: NewHostedBot, actor: Actor, door: string | null): HostedBot =>
@@ -301,6 +355,8 @@ export const makeHostedBots = (
 	return {
 		get,
 
+		reaches,
+
 		/** A bot's name, whatever became of it: what it did is told under it. */
 		nameOf: (id: string): string | undefined => row(id)?.name,
 
@@ -325,7 +381,7 @@ export const makeHostedBots = (
 				// its person changes all of it; any other member, what a shared bot is and is told
 				const before = mayEdit(id, actor, edit)
 				const set = (
-					field: "name" | "emoji" | "model" | "effort" | "mode",
+					field: "name" | "emoji" | "model" | "effort" | "mode" | "backups",
 					was: string | null,
 					to: string | null | undefined,
 				) => {
@@ -338,6 +394,21 @@ export const makeHostedBots = (
 				set("model", before.model, edit.model)
 				set("effort", before.effort, edit.effort)
 				set("mode", before.mode, edit.mode)
+				if (edit.tools !== undefined) {
+					const off = toolsOffText(switched(toolsOffOf(before.toolsOff), edit.tools))
+					if (off !== before.toolsOff) {
+						// named by what is off too: two switches may be flipped in one moment
+						changed(
+							id,
+							"tools_off",
+							before.toolsOff,
+							off,
+							actor,
+							`${actor.by}:bot-tools:${actor.at}:${id}:${off}`,
+						)
+					}
+				}
+				set("backups", before.backups, backupsKept(edit.backups))
 				sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ?", actor.at, id)
 				// its instructions are a record of their own: a line says what they were and became. A bot that
 				// is shared takes an edit as a draft, which waits for Publish, so teammates never get half of one
@@ -421,14 +492,14 @@ export const makeHostedBots = (
 			}),
 
 		/**
-		 * A bot changes its own name, look, model or effort, as its person told it to in a chat: each a
+		 * A bot changes its own name, look, model, effort or backup models, as its person told it to in a chat: each a
 		 * line of history. Only the bot itself, acting for its person. Answers with the bot as it is.
 		 */
 		setSelf: (id: string, to: BotSelf, actor: Actor, key: string): HostedBot =>
 			sql.atomically(() => {
 				const found = itself(id, actor)
-				for (const field of ["name", "emoji", "model", "effort"] as const) {
-					const value = to[field]
+				for (const field of ["name", "emoji", "model", "effort", "backups"] as const) {
+					const value = field === "backups" ? backupsKept(to.backups) : to[field]
 					if (value !== undefined && value !== found[field]) {
 						changed(id, field, found[field], value, actor, `${key}:${field}`)
 					}
@@ -505,7 +576,7 @@ export const makeHostedBots = (
 			sql.run("DELETE FROM bot_kept_files WHERE bot = ?", id)
 			sql.run(
 				`UPDATE hosted_bots SET retired_at = NULL, agent = NULL, vault = NULL, key_digest = NULL, applied = NULL,
-					failure = NULL, behind = 0, shared = 0, offered = 0, updated_at = ? WHERE bot = ?`,
+					failure = NULL, behind = 0, shared = 0, offered = 0, secrets = 0, updated_at = ? WHERE bot = ?`,
 				actor.at,
 				id,
 			)
@@ -552,7 +623,7 @@ export const makeHostedBots = (
 			rows(
 				sql,
 				BotRow,
-				`${BOT_SELECT} WHERE h.shared = 1 AND b.owner <> ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
+				`${BOT_SELECT} WHERE b.owner <> ?1 AND ${reachedBy("?1")} AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
 				emailOf(person),
 			)
 				.map(shownBot)
@@ -619,12 +690,28 @@ export const makeHostedBots = (
 				door: found.door,
 				agent: found.agent,
 				vault: found.vault,
+				secrets: found.secrets === 1,
 				asOf: found.updatedAt,
 			})),
 
 		/** Something outside the board moved what an agent should hold (a key set): looked at again. */
 		nudge: (id: string, at: number): void => {
 			sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ? AND updated_at < ?", at, id, at)
+			beat()
+		},
+
+		/**
+		 * Whether a bot's vault holds a secret of its own: no name of one, and nothing of its value. Said
+		 * before the first is kept there, since what the bot asks before may follow from it: no conversation
+		 * starts until the host was told (`behind`).
+		 */
+		holdsSecrets: (id: string, holds: boolean, at: number): void => {
+			sql.run(
+				"UPDATE hosted_bots SET secrets = ?1, behind = 1, updated_at = MAX(updated_at + 1, ?2) WHERE bot = ?3 AND secrets <> ?1",
+				holds ? 1 : 0,
+				at,
+				id,
+			)
 			beat()
 		},
 
@@ -639,6 +726,7 @@ export const makeHostedBots = (
 				door: found.door,
 				agent: found.agent,
 				vault: found.vault,
+				secrets: found.secrets === 1,
 				asOf: found.updatedAt,
 			})),
 
@@ -723,7 +811,7 @@ export const makeHostedBots = (
 				const { again } = lifeOfRow(found)
 				const tooSoon = again !== null && at - again < REMADE_AGAIN_AFTER
 				sql.run(
-					`UPDATE hosted_bots SET agent = NULL, vault = NULL, key_digest = NULL, applied = NULL, behind = 0,
+					`UPDATE hosted_bots SET agent = NULL, vault = NULL, key_digest = NULL, applied = NULL, behind = 0, secrets = 0,
 						failure = ?, remade_at = ?, updated_at = ? WHERE bot = ?`,
 					tooSoon ? HOST_FORGOT_AGAIN : null,
 					tooSoon ? again : at,
@@ -766,7 +854,7 @@ export const makeHostedBots = (
 				SELECT k.bot, k.person FROM hosted_bot_keys k
 				JOIN hosted_bots h ON h.bot = k.bot JOIN bots b ON b.id = k.bot
 				JOIN people p ON p.email = k.person JOIN people o ON o.email = b.owner
-				WHERE k.key_digest = ?1 AND h.shared = 1 AND b.connected = 1
+				WHERE k.key_digest = ?1 AND ${reachedBy("k.person")} AND b.connected = 1
 					AND p.state = 'active' AND o.state = 'active'
 				LIMIT 1`,
 				keyDigest,
@@ -785,7 +873,7 @@ export const makeHostedBots = (
 				`SELECT k.bot, k.person, 'key-' || k.rowid || '-' || k.created_at AS life, h.name, h.door
 				FROM hosted_bot_keys k JOIN hosted_bots h ON h.bot = k.bot
 				JOIN bots b ON b.id = k.bot
-				WHERE k.key_digest IS NULL AND k.failure IS NULL AND h.shared = 1 AND b.connected = 1
+				WHERE k.key_digest IS NULL AND k.failure IS NULL AND ${reachedBy("k.person")} AND b.connected = 1
 					AND h.agent IS NOT NULL
 				ORDER BY k.created_at, k.bot, k.person LIMIT ?`,
 				take,
@@ -1007,6 +1095,8 @@ export const makeHostedBots = (
 				)
 			}),
 
+		openChat,
+
 		/** The person has the chat open (Opened.ts): where they last were. Personal state: no history. */
 		open: (id: string, actor: Actor): void => {
 			personOnly("ChatWithBot", actor)
@@ -1063,15 +1153,6 @@ export const makeHostedBots = (
 						throw refusal("Unavailable", "That conversation is still starting: ask in a moment.")
 					}
 				}
-				// a teammate's chat waits for a door key of their own: asked for here, made by the server
-				if (bot.owner !== emailOf(actor.by)) {
-					sql.run(
-						"INSERT OR IGNORE INTO hosted_bot_keys (bot, person, created_at) VALUES (?, ?, ?)",
-						input.bot,
-						emailOf(actor.by),
-						actor.at,
-					)
-				}
 				// a zone the clock doesn't know is not kept; the chat starts all the same
 				if (input.zone !== undefined && isZone(input.zone)) {
 					sql.run(
@@ -1081,19 +1162,16 @@ export const makeHostedBots = (
 						input.zone,
 					)
 				}
-				sql.run(
-					`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at, main, aside_of)
-					VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
-					input.id,
-					input.bot,
-					emailOf(actor.by),
-					titleOf(input.text),
-					input.text,
-					actor.at,
-					actor.at,
-					input.main === true ? 1 : null,
-					input.asideOf ?? null,
-				)
+				openChat({
+					id: input.id,
+					bot,
+					person: emailOf(actor.by),
+					title: titleOf(input.text),
+					prompt: input.text,
+					at: actor.at,
+					main: input.main,
+					asideOf: input.asideOf,
+				})
 				if (input.attached !== undefined && input.attached.length > 0) {
 					keepWith(sql, input.id, { files: input.attached })
 				}
@@ -1128,7 +1206,7 @@ export const makeHostedBots = (
 				`${CHAT_SELECT} WHERE bot = ?1 AND owner = ?2 AND archived = 0 AND ${notALane("id")}
 				-- and with one that is retired or gone, their own are still theirs to read
 				AND EXISTS (SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
-					WHERE h.bot = ?1 AND (b.owner = ?2 OR h.shared = 1 OR b.connected = 0))
+					WHERE h.bot = ?1 AND (b.connected = 0 OR ${reachedBy("?2")}))
 				ORDER BY updated_at DESC, id LIMIT 200`,
 				bot,
 				emailOf(person),
@@ -1143,7 +1221,7 @@ export const makeHostedBots = (
 				sql,
 				ChatRow,
 				`${CHAT_SELECT} WHERE bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot
-					WHERE b.connected = 1 AND (b.owner = ?1 OR h.shared = 1))
+					WHERE b.connected = 1 AND ${reachedBy("?1")})
 				AND owner = ?1 AND archived = 0 AND aside_of IS NULL AND ${notALane("id")} ORDER BY updated_at DESC, id LIMIT ?2`,
 				emailOf(person),
 				CHATS_LISTED,
@@ -1206,22 +1284,24 @@ export const makeHostedBots = (
 					agent: Schema.String,
 					vault: Schema.String,
 					model: Schema.NullOr(Schema.String),
+					ownModel: Schema.NullOr(Schema.String),
 					mode: BotMode,
+					toolsOff: Schema.String,
 					teammate: Flag,
 					door: Schema.NullOr(Schema.String),
 					from: Schema.NullOr(Schema.String),
 				}),
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
-					NULL AS madeWith, NULL AS applied, c.created_at AS createdAt,
+					NULL AS madeWith, NULL AS applied, NULL AS askedBy, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, c.starting, h.agent,
-					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, h.mode,
+					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, c.model AS ownModel, h.mode, h.tools_off AS toolsOff,
 					c.owner <> b.owner AS teammate, h.door AS door, c.aside_of AS asideOf,
 					(SELECT p.checkfu FROM code_sessions p WHERE p.id = c.aside_of) AS "from"
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
 				LEFT JOIN hosted_bot_keys k ON k.bot = c.bot AND k.person = c.owner
 				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND ${LIVE}
 					-- a teammate's chat starts on their own key, never its person's: once it is made
-					AND (c.owner = b.owner OR (h.shared = 1 AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
+					AND (c.owner = b.owner OR (${reachedBy("c.owner")} AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
 				ORDER BY c.created_at, c.id LIMIT ?`,
 				take,
 			).map(
@@ -1232,7 +1312,9 @@ export const makeHostedBots = (
 					agent,
 					vault,
 					model,
+					ownModel,
 					mode,
+					toolsOff,
 					teammate,
 					door,
 					from,
@@ -1255,7 +1337,9 @@ export const makeHostedBots = (
 					agent,
 					vault,
 					model,
+					ownModel,
 					mode,
+					toolsOff: toolsOffOf(toolsOff),
 				}),
 			),
 

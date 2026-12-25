@@ -1,0 +1,20 @@
+export const ownColorsLabels = {
+	"settings.ownColors.title": "Your colors",
+	"settings.ownColors.ready": "Ready-made themes",
+	"settings.ownColors.background": "Background",
+	"settings.ownColors.text": "Text",
+	"settings.ownColors.accent": "Accent",
+	"settings.ownColors.backgroundHint": "Light or dark, by how light it is",
+	"settings.ownColors.textHint": "Quieter words are worked out from it",
+	"settings.ownColors.accentHint": "Buttons, links and what is picked",
+	"settings.ownColors.pickBackground": "Pick the background color, {color}",
+	"settings.ownColors.pickText": "Pick the text color, {color}",
+	"settings.ownColors.pickAccent": "Pick the accent color, {color}",
+	"settings.ownColors.hardToRead":
+		"{name} is hard to read on this background: {ratio} to 1, where {enough} reads well.",
+	"settings.ownColors.makeReadable": "Make it readable",
+	"settings.ownColors.paste": "Paste a theme",
+	"settings.ownColors.noTheme": "A theme names three colors, as in: {theme}",
+	"settings.ownColors.copy": "Copy theme",
+	"settings.ownColors.copied": "Theme copied",
+} as const

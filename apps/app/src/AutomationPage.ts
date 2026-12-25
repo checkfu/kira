@@ -93,6 +93,7 @@ import {
 	RunsPart,
 	StepCard,
 	stepDrag,
+	openChatBotOf,
 	openToolConnectionOf,
 } from "./AutomationBuilder.ts"
 import { CatalogEntryOf } from "./bots/ConnectApp.ts"
@@ -148,7 +149,7 @@ import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
-import { CodeModels } from "./CodeRun.ts"
+import { BackupModels, CodeModels } from "./CodeRun.ts"
 import { CyclesOf } from "./kira/Cycles.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
@@ -156,7 +157,7 @@ import { AutomationsOf, AutomationsPausedOf, hookAddress } from "./kira/Automati
 import { peopleOf, projectsOf, refusedAs } from "./kira/Selectors.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
+import { GetDoor, sayDoor } from "./settings/Door.ts"
 import { madeAddressSource, MadeAddressKey, MadeAddressMessage } from "./MadeAddress.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -854,6 +855,21 @@ export const AutomationPage = Html.component({
 				return connection === null ? undefined : { connection }
 			},
 		},
+		// the models the open chat step's bot can run on beside its own
+		otherModels: {
+			query: BackupModels,
+			args: ({ model, queries }) => {
+				const bot = openChatBotOf(
+					model.draft._tag === "Building" ? model.draft.form : null,
+					model.step,
+				)
+				const made =
+					bot === null
+						? undefined
+						: AsyncResult.getOrElse(queries.hosted, () => []).find((each) => each.id === bot)
+				return made === undefined ? undefined : { model: made.model }
+			},
+		},
 		app: {
 			query: CatalogEntryOf,
 			args: ({ model, queries }) => {
@@ -1005,7 +1021,10 @@ export const AutomationPage = Html.component({
 				const door = Option.getOrUndefined(AsyncResult.value($.queries.door))
 				if (door === undefined) {
 					// its address is built on the door's: unread, it would be given the wrong one
-					return $.evolve({ askingHook: false, asked: { _tag: "Failed", text: DOOR_UNREAD } })
+					return $.evolve({
+						askingHook: false,
+						asked: { _tag: "Failed", text: sayDoor($, "settings.door.unread") },
+					})
 				}
 				const address = door.mail
 				if (liveKind === "email" && address === undefined) {
@@ -2228,6 +2247,7 @@ export const AutomationPage = Html.component({
 													inputSchema: tool.inputSchema ?? {},
 												})),
 											})),
+										otherModels: AsyncResult.getOrElse(h.queries.otherModels, () => []),
 										apiActions: Option.match(AsyncResult.value(h.queries.actions), {
 											onSome: (said) => (said._tag === "Actions" ? said.actions : null),
 											// still on its way: the page says so where the step's settings are

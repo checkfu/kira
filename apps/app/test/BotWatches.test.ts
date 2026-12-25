@@ -1,4 +1,5 @@
 import type { BotWatch } from "@kira/board/BotWatches"
+import type { Connection } from "@kira/board/Connections"
 import { Refused } from "@kira/board/Refused"
 import { Effect } from "effect"
 import { Command } from "effect/ui"
@@ -79,7 +80,7 @@ describe("a bot's watches on its page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
 					const said = Locator.text(
-						"A watch starts Max when someone writes words you choose in a channel Max can read, when something you pick happens in kira, when a webhook is delivered to its address, or when a web page changes. What it answers waits under Bots, unread.",
+						"A watch starts Max when someone writes words you choose in a channel Max can read, when something you pick happens in kira, when a webhook is delivered to its address, when a web page changes, or when a connected app answers something new. What it answers waits under Bots, unread.",
 					)
 					s.loaded("me", SCENE_ME)
 						.loaded("door", { url: DOOR })
@@ -241,6 +242,7 @@ describe("a bot's watches on its page", () => {
 	it("sets one on a page with what to do, what to look at and how often, and checks it when asked", () => {
 		const page = {
 			url: "https://example.com/pricing",
+			call: null,
 			pick: "per month",
 			every: 360,
 			checkedAt: null,
@@ -309,6 +311,117 @@ describe("a bot's watches on its page", () => {
 		)
 	})
 
+	it("sets one on a connected app: one of its tools that reads, and what that tool takes", () => {
+		const tool = { description: "Lists rows.", readOnly: true, policy: "ask" } as const
+		const sheets: Connection = {
+			id: "sheets",
+			owner: "workspace",
+			server: "https://sheets.example.com/mcp",
+			label: null,
+			kind: "mcp",
+			catalogId: null,
+			signedInBy: null,
+			bringsOutside: true,
+			ownAccount: null,
+			state: "working",
+			why: null,
+			found: [],
+			foundDigest: null,
+			tools: [
+				{
+					...tool,
+					name: "list_rows",
+					inputSchema: {
+						type: "object",
+						properties: { sheet: { type: "string" }, most: { type: "integer" } },
+						required: ["sheet"],
+					},
+				},
+				{ ...tool, name: "add_row", readOnly: false },
+				{ ...tool, name: "read_all", policy: "each" },
+			],
+			attached: [MAX],
+			createdBy: "bea@example.com",
+			createdAt: 1,
+			updatedAt: 1,
+		}
+		const phrase = "the answer of list_rows on sheets.example.com changes"
+		const asks: BotWatch = {
+			...watch,
+			kind: "app",
+			phrase,
+			page: {
+				url: "",
+				call: { connection: "sheets", tool: "list_rows", input: { sheet: "Sign-ups", most: 5 } },
+				pick: null,
+				every: 60,
+				checkedAt: null,
+				changedAt: null,
+				fault: null,
+				blank: false,
+			},
+		}
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("me", SCENE_ME)
+						.loaded("door", { url: DOOR })
+						.loaded("watches", [])
+						.expectMount(DialogFrame({}))
+						.click(add)
+						.resolve(HtmlCommand.Focus, { found: true })
+						.change(HtmlLocator.label("Starts when"), "app")
+						// one the bot was not given is not offered
+						.loaded("connections", [{ ...sheets, attached: [] }])
+						.expect(Locator.text("Max has no app with such a tool yet", { exact: false }))
+						.toExist()
+						.loaded("connections", [sheets])
+						.type(HtmlLocator.label("What to do"), "Tell me who signed up.")
+						.change(HtmlLocator.label("App"), "sheets")
+						// it can change things, or asks for a yes each time: neither is asked on its own
+						.expect(Locator.text("add_row"))
+						.toBeAbsent()
+						.expect(Locator.text("read_all"))
+						.toBeAbsent()
+						.change(HtmlLocator.label("What to ask it"), "list_rows")
+						.expect(set)
+						.toBeDisabled()
+						.type(HtmlLocator.label("Sheet"), "Sign-ups")
+						.type(HtmlLocator.label("Most", { exact: false }), "5")
+						.click(set)
+						.expectExact(
+							AddBotWatch.make({
+								bot: MAX,
+								prompt: "Tell me who signed up.",
+								runsIn: "conversation",
+								kind: "app",
+								app: {
+									connection: "sheets",
+									tool: "list_rows",
+									input: { sheet: "Sign-ups", most: 5 },
+									every: 60,
+								},
+							}).pipe(asked),
+						)
+						.resolve(AddBotWatch, asks)
+						.loaded("watches", [asks])
+						.expect(
+							Locator.text(
+								`When ${phrase} · asked with sheet: Sign-ups, most: 5, every hour, not checked yet`,
+								{ exact: false },
+							),
+						)
+						.toExist()
+						.click(HtmlLocator.role("button", { name: `Check now: ${phrase}` }))
+						.expectExact(CheckWatchedPage.make({ id: WATCH }).pipe(asked))
+						.fail(CheckWatchedPage, new Refused({ tag: "Unavailable", message: "Not now." }))
+						.expect(Locator.text("Not now."))
+						.toExist()
+				}),
+			),
+		)
+	})
+
 	it("asks before removing one, and removes it on a yes", () => {
 		const question = HtmlLocator.role("dialog", { name: 'Remove the watch for "outage"?' })
 		Effect.runSync(
@@ -343,6 +456,7 @@ describe("a bot's watches on its page", () => {
 			["event", "when this happens, Max won't start again."],
 			["hook", "what is sent to its address won't start Max again, and the address stops working."],
 			["page", "kira won't read the page again, and a change on it won't start Max."],
+			["app", "kira won't ask the app again, and a new answer from it won't start Max."],
 		] as const) {
 			Effect.runSync(
 				Effect.scoped(

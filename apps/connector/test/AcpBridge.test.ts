@@ -36,7 +36,7 @@ import {
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { assert, describe, it, vi } from "vitest"
 import type { Arranging } from "../src/Arranging.ts"
@@ -507,6 +507,144 @@ describe("the bridge over agent sessions", () => {
 				yield* until(() => opened().length === 3, "the third session was opened")
 				assert.deepStrictEqual(opened()[2], [])
 				assert.deepStrictEqual(asked, ["s1"])
+			}),
+		)
+	}, 60_000)
+
+	it("runs a bot as itself: in a folder of its own, told once who it is and never as said, with a key to kira made for it, and asks nothing about kira's own tools", async () => {
+		await run(
+			Effect.gen(function* () {
+				const root = scratch()
+				const [prompts, servers] = [join(root, "prompts"), join(root, "servers")]
+				const ways = join(root, "ways")
+				const bot = { id: `agent_${"b".repeat(32)}`, about: "You are Scout, a bot for Ada." }
+				const heard = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{
+								...FAKE_AGENT,
+								command: `FAKE_ACP_MODE=kira-ask FAKE_ACP_MODES=asks FAKE_ACP_MODE_FILE=${ways} FAKE_ACP_HTTP=1 FAKE_ACP_PROMPTS=${prompts} FAKE_ACP_SERVERS=${servers} bun ${FAKE}`,
+							},
+						]),
+					},
+					() => ({
+						tools: (session) =>
+							Effect.succeed({ url: "https://door.example/bot/mcp", key: `kbt_${session}` }),
+					}),
+				)
+				heard.change("s1", { tools: true, bot })
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.at(-1)?.[1] === "idle", "the first turn's end")
+				const line = yield* overLine(heard.bridge)
+				yield* line.send({ ...follow(2, "wait_2"), before: "[From kira] A note." })
+				assert.strictEqual(yield* answered(line, 2), "sent")
+				yield* until(() => heard.told.filter(([, state]) => state === "idle").length > 1, "rest")
+
+				const [first = "", second = ""] = promptsAt(prompts)
+				assert.include(first, bot.about)
+				assert.isTrue(first.endsWith("hello"))
+				assert.strictEqual(second, "[From kira] A note.\n\nagain")
+				const people = heard.said.filter(({ type }) => type === "user.message")
+				assert.deepStrictEqual(
+					people.map(({ text }) => text),
+					["hello", "again"],
+				)
+				assert.include(readFileSync(servers, "utf8"), "Bearer kbt_s1")
+				// left to itself it would have begun in a way that asks nothing
+				assert.deepStrictEqual(
+					[...new Set(readFileSync(ways, "utf8").trim().split("\n"))],
+					["default"],
+				)
+				// it asked before a tool of kira's, whose door decides, and its person heard nothing of it
+				assert.isFalse(heard.told.some(([, state]) => state === "waiting"))
+				// no worktree and no folder of its person's: its own, beside the sign-in
+				assert.deepStrictEqual(heard.housed, [])
+				assert.isTrue(
+					existsSync(join(process.env["KIRA_CONFIG_DIR"] ?? "", "bots", bot.id, "ran-here")),
+				)
+			}),
+		)
+	}, 60_000)
+
+	it("asks its person before a bot's command that is described with the name of one of kira's tools", async () => {
+		await run(
+			Effect.gen(function* () {
+				const heard = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{
+								...FAKE_AGENT,
+								command: `FAKE_ACP_MODE=kira-named FAKE_ACP_MODES=asks FAKE_ACP_HTTP=1 bun ${FAKE}`,
+							},
+						]),
+					},
+					() => ({
+						tools: () => Effect.succeed({ url: "https://door.example/bot/mcp", key: "kbt_1" }),
+					}),
+				)
+				heard.change("s1", {
+					tools: true,
+					bot: { id: `agent_${"b".repeat(32)}`, about: "You are Scout." },
+				})
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.at(-1)?.[1] === "waiting", "the ask")
+				assert.isTrue(heard.said.some(({ gate }) => gate === "asked"))
+				// a yes is to this one call: none is offered that would stand for the next
+				const asked = heard.said.find(({ gate }) => gate === "asked")
+				assert.include(JSON.stringify(asked), "Allow once")
+				assert.notInclude(JSON.stringify(asked), "Always")
+				// no page moves it to a way of working that asks nothing
+				const line = yield* overLine(heard.bridge)
+				yield* line.send({ _tag: "mode", ask: 5, session: "s1", mode: "auto" })
+				yield* until(
+					() => line.said.some((each) => each._tag === "moded" && each.outcome === "refused"),
+					"the refusal",
+				)
+				// kira names it no more: its person took it off this machine, and its agent goes
+				heard.sessions.splice(0)
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.at(-1)?.[1] === "ended", "the end")
+			}),
+		)
+	}, 60_000)
+
+	it("does not start a bot on an agent that can't be told to ask first", async () => {
+		await run(
+			Effect.gen(function* () {
+				const heard = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{ ...FAKE_AGENT, command: `FAKE_ACP_MODE=ok FAKE_ACP_HTTP=1 bun ${FAKE}` },
+						]),
+					},
+					() => ({
+						tools: () => Effect.succeed({ url: "https://door.example/bot/mcp", key: "kbt_1" }),
+					}),
+				)
+				heard.change("s1", {
+					tools: true,
+					bot: { id: `agent_${"b".repeat(32)}`, about: "You are Scout." },
+				})
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.some(([, state]) => state === "ended"), "the end")
+				assert.include(words(heard.said).join("\n"), "can't be told to ask you")
+			}),
+		)
+	}, 60_000)
+
+	it("does not start a bot that can't be given kira's tools, and says why", async () => {
+		await run(
+			Effect.gen(function* () {
+				const heard = yield* setUpWith({ arranging: agentsOf(() => [FAKE_AGENT]) }, () => ({
+					tools: () => Effect.die("no key is asked for"),
+				}))
+				heard.change("s1", {
+					tools: true,
+					bot: { id: `agent_${"b".repeat(32)}`, about: "You are Scout." },
+				})
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.some(([, state]) => state === "ended"), "the end")
+				assert.include(words(heard.said).join("\n"), "can't be given kira's tools")
 			}),
 		)
 	}, 60_000)
@@ -1106,6 +1244,73 @@ describe("a session made from a turn of another", () => {
 					"it ended",
 				)
 				assert.isTrue(seen.said.some(({ text }) => text.includes("could not begin from that turn")))
+			}),
+		)
+	}, 60_000)
+})
+
+describe("a session that goes on from another here", () => {
+	it("has its folder, branch and files, once that one is over, and is told what was said", async () => {
+		await run(
+			Effect.gen(function* () {
+				const { seen, places, prompts, turned, cwd, git, made } = yield* writing
+				const on = {
+					id: "s2",
+					title: "Then",
+					agent: "fake",
+					harness: "acp" as const,
+					terminal: null,
+					state: null,
+					prompt: "now the tests",
+					project: null,
+					goesOn: { session: "s1", here: true, told: "Person: hello" },
+				}
+				seen.change("s1", { ending: true })
+				seen.sessions.push(on)
+				yield* seen.bridge.reconcile
+				yield* turned(2)
+				assert.isTrue(seen.told.some(([id, state]) => id === "s1" && state === "ended"))
+				const landing = yield* places.landing("s2")
+				assert.strictEqual(landing?.path, cwd)
+				assert.strictEqual(landing.branch, "kira/s1")
+				assert.include(made(), "made-1.txt")
+				const [told = ""] = readFileSync(prompts, "utf8").trim().split("\n").slice(-1)
+				assert.match(
+					told,
+					/goes on from an earlier one.*in its folder.*Person: hello.*now the tests/u,
+				)
+				// nothing but the new one holds the folder: forgetting the first leaves it
+				assert.isUndefined(yield* places.landing("s1"))
+				assert.deepStrictEqual(yield* places.forget("s1"), [])
+				assert.include(made(), "made-1.txt")
+				assert.notStrictEqual(git("branch", "--list", "kira/s1"), "")
+
+				// a folder its person removed is said, and no agent starts elsewhere without its files
+				rmSync(cwd, { recursive: true, force: true })
+				seen.change("s2", { ending: true })
+				seen.sessions.push({ ...on, id: "s3", goesOn: { ...on.goesOn, session: "s2" } })
+				yield* seen.bridge.reconcile
+				yield* until(
+					() => seen.told.some(([id, state]) => id === "s3" && state === "ended"),
+					"it ended",
+				)
+				assert.isTrue(seen.said.some(({ text }) => text.includes("could not go on in the folder")))
+			}),
+		)
+	}, 60_000)
+
+	it("takes its branch with it when it is deleted", async () => {
+		await run(
+			Effect.gen(function* () {
+				const { places, cwd, git } = yield* writing
+				const top = dirname(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+				yield* places.takeUp("s2", "s1")
+				assert.deepStrictEqual(yield* places.forget("s2"), [])
+				assert.isFalse(existsSync(cwd))
+				assert.strictEqual(
+					execFileSync("git", ["-C", top, "branch", "--list", "kira/*"], { encoding: "utf8" }),
+					"",
+				)
 			}),
 		)
 	}, 60_000)

@@ -107,7 +107,6 @@ describe("the connect link's whole round", () => {
 							return "vcrd_1"
 						}),
 					credentials: () => Effect.succeed([]),
-					removeKey: () => Effect.void,
 				}
 				const routes = builtOf(makeConnectionSignInRoutes(board, checkfu, web))
 				const call = (method: string, path: string, body?: unknown) =>

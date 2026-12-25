@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { reachedBy } from "./BotReach.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -44,6 +45,8 @@ export const Bot = Schema.Struct({
 	 * time. Off, every start waits for them. Only the person sets it, never the bot.
 	 */
 	mayStartCode: Schema.Boolean,
+	/** It is a key its person made for their scripts (ScriptKeys.ts), not an app that signed in. */
+	script: Schema.optional(Schema.Boolean),
 })
 export type Bot = typeof Bot.Type
 
@@ -121,6 +124,7 @@ const Row = Schema.Struct({
 	mayWrite: Flag,
 	trusted: Trust,
 	mayStartCode: Flag,
+	script: Flag,
 })
 const shown = (row: typeof Row.Type): Bot => ({
 	...row,
@@ -129,9 +133,10 @@ const shown = (row: typeof Row.Type): Bot => ({
 	mayWrite: row.mayWrite === 1,
 	trusted: row.trusted !== TRUST.withheld,
 	mayStartCode: row.mayStartCode === 1,
+	script: row.script === 1,
 })
 const SELECT =
-	"SELECT id, client, owner, connected, connected_at AS connectedAt, disconnected_at AS disconnectedAt, paused, may_write AS mayWrite, trusted, may_start_code AS mayStartCode FROM bots"
+	"SELECT id, client, owner, connected, connected_at AS connectedAt, disconnected_at AS disconnectedAt, paused, may_write AS mayWrite, trusted, may_start_code AS mayStartCode, EXISTS (SELECT 1 FROM script_keys k WHERE k.bot = bots.id) AS script FROM bots"
 
 /**
  * Who is calling, as every change records it: a person, or a bot acting
@@ -249,7 +254,8 @@ export const makeBots = (
 			sql,
 			Schema.Struct({ one: Schema.Int }),
 			`SELECT 1 AS one FROM hosted_bot_keys k JOIN hosted_bots h ON h.bot = k.bot
-			WHERE k.bot = ? AND k.person = ? AND k.key_digest IS NOT NULL AND h.shared = 1`,
+			JOIN bots b ON b.id = k.bot
+			WHERE k.bot = ? AND k.person = ? AND k.key_digest IS NOT NULL AND ${reachedBy("k.person")}`,
 			bot,
 			emailOf(member),
 		).length > 0

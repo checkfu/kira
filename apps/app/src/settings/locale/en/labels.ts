@@ -1,0 +1,20 @@
+export const labelsLabels = {
+	"settings.labels.title": "Labels",
+	"settings.labels.lede":
+		"The labels issues can carry. A rename or a new color shows on every issue that has the label. An archived label stays on its issues, and no picker offers it.",
+	"settings.labels.what": "the labels",
+	"settings.labels.empty": "No labels yet.",
+	"settings.labels.new": "New label",
+	"settings.labels.newName": "New label's name",
+	"settings.labels.badName": "A label's name is 1 to 40 characters.",
+	"settings.labels.rename": "Rename {name}",
+	"settings.labels.color": "Color",
+	"settings.labels.colorOf": "Color of {name}",
+	"settings.labels.automate": "Automate issues with {name}",
+	"settings.labels.archive": "Archive",
+	"settings.labels.archiveNamed": "Archive {name}",
+	"settings.labels.restore": "Restore",
+	"settings.labels.restoreNamed": "Restore {name}",
+	"settings.labels.withColor": "{name} ({color})",
+	"settings.labels.withPlace": "{name} ({color}, {place} of {count})",
+} as const

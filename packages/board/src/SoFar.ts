@@ -83,3 +83,34 @@ export const soFar = (events: ReadonlyArray<CodeEvent>, most = SO_FAR_MOST): str
 		...told.toReversed(),
 	].join("\n\n")
 }
+
+/**
+ * A conversation told after the one it went on from: that one's words first, or their end where there is
+ * no room for all of them.
+ */
+export const after = (before: string | null, now: string, most = SO_FAR_MOST): string => {
+	const room = most - now.length
+	if (before === null || room < SHORT_MOST) {
+		return now
+	}
+	const kept =
+		before.length <= room
+			? before
+			: `(the beginning is left out)\n\n${before.slice(-room).replace(/^[\uDC00-\uDFFF]/u, "")}`
+	return now === "" ? kept : `${kept}\n\n${now}`
+}
+
+/**
+ * Said to the agent of a session that goes on from another, ahead of its first words: `inItsFolder`, in
+ * that one's own folder, or somewhere else.
+ */
+export const goesOnNote = (told: string, inItsFolder: boolean): string =>
+	[
+		`[From kira, not your person: this session goes on from an earlier one, which another agent may have worked in. ${
+			inItsFolder
+				? "You are in its folder and on its branch, with its files as it left them: what was not committed still is not."
+				: "You are in a folder of your own, so of its files you have only what your folder was begun from."
+		} The conversation until then is below, for you to know what was done. Answer only the message after it.]`,
+		told,
+		"[That is the end of the earlier conversation. Your person's message follows.]",
+	].join("\n\n")

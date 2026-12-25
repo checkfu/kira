@@ -3,7 +3,7 @@ import { BotReaction, SAID_MOST } from "./BotReactions.ts"
 import { EmojiMark } from "./Emoji.ts"
 import { Approval } from "./Approvals.ts"
 import { BudgetStanding } from "./BotBudgets.ts"
-import { BotFileMade, BotFileOf } from "./BotFile.ts"
+import { BotFile, BotFileLooked, BotFileMade, BotFileOf, BotsBrought } from "./BotFile.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
 import { NoteProposal } from "./BotNoteProposals.ts"
 import { Note, NoteChange, NoteLine, NotePath, NoteMatches, NoteQuery } from "./BotNotes.ts"
@@ -11,8 +11,9 @@ import { BotLearning as Learning } from "./BotLearning.ts"
 import { BotSuggestion, BotCheckIn as CheckIn, SuggestionAnswer } from "./BotSuggestions.ts"
 import { Timeline, TimelineAsked } from "./BotTimeline.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
-import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
+import { Bot, BotChoice, BotId, BotName, ClientName } from "./Bots.ts"
 import { Made, MadeAsked } from "./ChatMade.ts"
+import { ConnectionOfferShown, OfferId } from "./ConnectionOffers.ts"
 import { AccountLabel, Connection, NewConnection } from "./Connections.ts"
 import { RunsIn } from "./ConversationRuns.ts"
 import { Cost, TaskSpent, TurnSpent } from "./Costs.ts"
@@ -120,6 +121,13 @@ export class Bots extends Rpc.make("Bots", {
 export class BotDisconnect extends Rpc.make("BotDisconnect", {
 	payload: { id: BotId },
 	success: Bot,
+	error: Refused,
+}) {}
+
+/** Makes a key for the caller's scripts: a connected app of theirs, and its key, shown once and never kept. */
+export class ScriptKeyMake extends Rpc.make("ScriptKeyMake", {
+	payload: { name: ClientName },
+	success: Schema.Struct({ bot: Bot, key: Schema.String }),
 	error: Refused,
 }) {}
 
@@ -354,6 +362,25 @@ export class HostedBotCopy extends Rpc.make("HostedBotCopy", {
 export class BotFileGet extends Rpc.make("BotFileGet", {
 	payload: { of: BotFileOf },
 	success: BotFileMade,
+	error: Refused,
+}) {}
+
+/** What bringing a file of bots in would do: how often the caller did already, and what would not come. */
+export class BotFileLook extends Rpc.make("BotFileLook", {
+	payload: { file: BotFile, zone: Schema.String },
+	success: BotFileLooked,
+	error: Refused,
+}) {}
+
+/** Makes a file's bots the caller's own, all of them or none. Only a member, on a screen, where this workspace has a host. */
+export class BotFileBring extends Rpc.make("BotFileBring", {
+	payload: {
+		file: BotFile,
+		zone: Schema.String,
+		/** which time of this same file it is, 1 the first: sent again, it is the same bots */
+		time: Schema.Int,
+	},
+	success: BotsBrought,
 	error: Refused,
 }) {}
 
@@ -850,8 +877,33 @@ export class ConnectionGet extends Rpc.make("ConnectionGet", {
 
 /** Gives one of the person's own agents (or the workspace) an outside server, to be checked. People only. */
 export class ConnectionStart extends Rpc.make("ConnectionStart", {
-	payload: { connection: NewConnection, key: Key },
+	payload: {
+		connection: NewConnection,
+		/** the bot's offer it is begun for: that bot takes it, in the same write */
+		offer: Schema.optional(OfferId),
+		key: Key,
+	},
 	success: Connection,
+	error: Refused,
+}) {}
+
+/** The apps a bot of the caller's has offered to use, and they have not answered or not finished connecting. */
+export class ConnectionOffers extends Rpc.make("ConnectionOffers", {
+	payload: { bot: BotId },
+	success: Schema.Array(ConnectionOfferShown),
+	error: Refused,
+}) {}
+
+/** The caller has the bot take the connection the workspace has already. People only. */
+export class ConnectionOfferTake extends Rpc.make("ConnectionOfferTake", {
+	payload: { id: OfferId, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** The caller says not now to a bot's offer. People only. */
+export class ConnectionOfferDecline extends Rpc.make("ConnectionOfferDecline", {
+	payload: { id: OfferId },
 	error: Refused,
 }) {}
 
@@ -944,11 +996,14 @@ export const PeopleCalls = RpcGroup.make(
 	Bots,
 	BotNames,
 	BotDisconnect,
+	ScriptKeyMake,
 	HostedBots,
 	HostedBotsShared,
 	HostedBotMake,
 	HostedBotCopy,
 	BotFileGet,
+	BotFileLook,
+	BotFileBring,
 	HostedBotEdit,
 	HostedBotVersions,
 	HostedBotRemove,
@@ -1023,6 +1078,9 @@ export const PeopleCalls = RpcGroup.make(
 	Connections,
 	ConnectionGet,
 	ConnectionStart,
+	ConnectionOffers,
+	ConnectionOfferTake,
+	ConnectionOfferDecline,
 	ConnectionConfirm,
 	ConnectionToolName,
 	ConnectionLabel,

@@ -6,9 +6,15 @@ import { AppCommand } from "../AppCommand.ts"
 import { CopyText } from "../Clipboard.ts"
 import { saveFile } from "../Download.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import { sharedLabels } from "./locale/en/shared.ts"
+import { skillLabels } from "./locale/en/skill.ts"
 import { part, row } from "./parts.ts"
+
+const { t: say } = wordsOf({ ...sharedLabels, ...skillLabels })
 
 // The design guide as a skill, which an agent reads before it draws without being told to: one file,
 // saved from here, and the command that puts it where each agent looks for skills.
@@ -49,6 +55,7 @@ const styles = stylex.create({
 
 export const DesignSkill = Html.component({
 	name: "SettingsDesignSkill",
+	reads: { locale: localeSource },
 	model: Schema.Struct({}),
 	message: Message,
 })
@@ -68,12 +75,12 @@ export const DesignSkill = Html.component({
 			h.div.attrs(sx(part.card)).children(
 				row(
 					h,
-					"The skill",
+					say(h, "settings.skill.file"),
 					h.span.attrs(sx(part.code)).children("SKILL.md"),
 					Button(h, { size: "sm", emphasis: "outline" })
-						.attrs({ "aria-label": "Download the design skill" })
+						.attrs({ "aria-label": say(h, "settings.skill.download") })
 						.on("click", Message.ClickedSave())
-						.children("Download"),
+						.children(say(h, "settings.download")),
 				),
 				...SKILL_FOLDERS.map(({ name, folder }) =>
 					row(
@@ -81,15 +88,15 @@ export const DesignSkill = Html.component({
 						name,
 						h.span.attrs(sx(part.code, styles.command)).children(installCommand(folder)),
 						Button(h, { size: "sm", emphasis: "outline" })
-							.attrs({ "aria-label": `Copy the skill's command for ${name}` })
+							.attrs({ "aria-label": say(h, "settings.skill.copy", { name }) })
 							.on(
 								"click",
 								Message.ClickedCopy({
 									text: installCommand(folder),
-									title: `${name} command copied`,
+									title: say(h, "settings.skill.copied", { name }),
 								}),
 							)
-							.children("Copy"),
+							.children(say(h, "settings.copy")),
 					),
 				),
 			),

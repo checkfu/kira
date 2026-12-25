@@ -208,7 +208,7 @@ export const ConnectedBots = Html.component({
 											h.span.attrs(sx(styles.hint)).children(
 												[
 													`Acts for ${nameOf(people, bot.owner)}`,
-													`connected ${sinceText(bot.connectedAt)}`,
+													`${bot.script === true ? "key made" : "connected"} ${sinceText(bot.connectedAt)}`,
 													// the newest of an app connected more than once
 													latest.has(bot.id) ? "latest" : null,
 													bot.paused ? "paused: its calls are refused" : null,
@@ -257,7 +257,7 @@ export const ConnectedBots = Html.component({
 				open: model.disconnecting !== null,
 				title: `Disconnect ${bots.find((bot) => bot.id === model.disconnecting)?.client ?? "this bot"}?`,
 				description:
-					"It can't call kira again until it is connected anew, and the issues delegated to it are left without a delegate. Each change can be put back from history.",
+					"It can't call kira again until it is connected anew, or given a new key, and the issues delegated to it are left without a delegate. Each change can be put back from history.",
 				confirmLabel: "Disconnect",
 				onCancel: ConnectedBotsMessage.CanceledDisconnect(),
 				onConfirm: ConnectedBotsMessage.ConfirmedDisconnect(),

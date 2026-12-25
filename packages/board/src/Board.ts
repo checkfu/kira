@@ -6,6 +6,7 @@ import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
 import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
+import { helperWords, makeCodeHelpers } from "./CodeHelpers.ts"
 import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
 import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
@@ -19,6 +20,8 @@ import type { CycleMove } from "./Cycles.ts"
 import { makeBotChatChannels } from "./BotChatChannels.ts"
 import { makeConnectionSignIns } from "./ConnectionSignIns.ts"
 import { makeProjectChatApp } from "./ProjectChatApp.ts"
+import { makeBotAsks } from "./BotAsks.ts"
+import { makeScriptKeys } from "./ScriptKeys.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makeBotPlaces } from "./BotPlaces.ts"
@@ -40,11 +43,13 @@ import { EventOn } from "./AutomationEvents.ts"
 import type { Happening } from "./AutomationEvents.ts"
 import { startedWords } from "./FieldWords.ts"
 import type { TaskHappened } from "./BotTasks.ts"
+import { makeBotBackups } from "./BotBackups.ts"
 import { budgetNotice, HELD_REPLY, leftWords, makeBotBudgets, monthOf } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
 import { makeBotFiles } from "./BotFile.ts"
+import type { StartsWith } from "./BotFile.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
@@ -125,7 +130,9 @@ import type { Automations, Happened } from "./Automations.ts"
 import { makeWebhookSamples } from "./WebhookSamples.ts"
 import { makeWebhookVerifySecrets } from "./WebhookVerifySecrets.ts"
 import { makeAutomationSecrets } from "./AutomationSecrets.ts"
+import { makeConnectionOffers } from "./ConnectionOffers.ts"
 import { makeSecretAsks } from "./SecretAsks.ts"
+import { makeHostKeys } from "./HostKeys.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
 import { ask, MOST_ROWS } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
@@ -296,9 +303,10 @@ export const makeBoard = (
 			hearing.automations?.happened(it)
 			watches.happened(it)
 		})
-	const bots = makeBots(sql, people, (bot, event, actor) =>
-		toBot(bot, event, String(actor.at), actor),
-	)
+	const bots = makeBots(sql, people, (bot, event, actor) => {
+		botAsks.turnedOff(bot, actor.at)
+		toBot(bot, event, String(actor.at), actor)
+	})
 	// what a chat said stays between its person and the bot: only which task it was is told
 	const taskHappened: TaskHappened = ({ bot, person: whose, task, chat }, event, at) =>
 		toBot(bot, event, `${chat}:${at}`, actorOf(whose, bot, "system", at), { about: { task } })
@@ -313,6 +321,7 @@ export const makeBoard = (
 		openedEarly,
 	)
 	const botBudgets = makeBotBudgets(sql, () => records.beat())
+	const botBackups = makeBotBackups(sql, botBudgets)
 	/**
 	 * Ends a bot's access, and leaves it no work: the open issues it was delegated lose it, each a
 	 * change in history by its person. The same for a connected app and a bot that lives here.
@@ -393,6 +402,7 @@ export const makeBoard = (
 				{ person, bot, task: watch, said, key: `watch_stopped:${watch}:${at}` },
 				at,
 			),
+		(bot) => connections.listForBot(bot),
 	)
 	// one bot hands work to another of its person's: the first is told in its chat when it stops
 	const handoffs = makeBotHandoffs(
@@ -555,7 +565,9 @@ export const makeBoard = (
 	const suggestions = makeSuggestions(sql, docs, records, notices.suggestionStands)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
+	const helpers = makeCodeHelpers(sql, code, machines)
 	const codeKeys = makeCodeSessionKeys(sql)
+	const scriptKeys = makeScriptKeys(sql, bots)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
 	const codeScriptRuns = makeCodeScriptRuns(sql, records, code, projects, machines.steers)
 	const codeSetup = makeCodeSetup(sql, records, code, projects, machines.steers, {
@@ -575,6 +587,19 @@ export const makeBoard = (
 			? code.get(id)
 			: { owner: chat.person, archived: chat.archived === true }
 	})
+	// an app connected from outside kira talks to its person's bots, in conversations of theirs
+	const botAsks = makeBotAsks(
+		sql,
+		hosted,
+		bots,
+		codeWaiting,
+		(app) => {
+			const bot = bots.get(app)
+			return bot === undefined ? undefined : connectionName(bots.of(bot.owner), bot)
+		},
+		botBudgets.stopped,
+		() => records.beat(),
+	)
 	const costs = makeCosts(sql, () => records.beat())
 	const conversations = makeSaid(sql)
 	const botLearning = makeBotLearning(sql, {
@@ -791,14 +816,8 @@ export const makeBoard = (
 	const contacts = makeContacts(sql, records)
 	const bridge = makeBridge(sql, records)
 	const connections = makeConnections(sql, records)
-	const botFiles = makeBotFiles({
-		hosted,
-		automations,
-		watches,
-		skills,
-		connections,
-		groups: botGroups,
-	})
+	const hostKeys = makeHostKeys(sql)
+	const connectionOffers = makeConnectionOffers(sql, hosted, connections)
 	const projectTools = makeProjectTools(sql, records, projects, connections)
 	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
@@ -1002,6 +1021,34 @@ export const makeBoard = (
 		automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on:${actor.at}`)
 		return id
 	}
+	/** Gives a bot just made what it does on its own: the tasks and watches of what it was made from. */
+	const startsWith = (
+		bot: string,
+		{ tasks: given, watches: listening }: StartsWith,
+		/** they arrive turned off, for its person to turn on */
+		off: boolean,
+		actor: Actor,
+	): void => {
+		for (const { source, id, prompt, cron, timezone, through, catchUp } of given) {
+			const task = botSchedule(
+				{ kind: "copy", source, id },
+				{ bot, person: personFor(actor), words: prompt, cron, timezone, through, catchUp },
+				actor,
+			)
+			if (off) {
+				automations.turnOff(task, actor, `auto:${task}:copy:off`)
+			}
+		}
+		for (const [index, asked] of listening.entries()) {
+			const watch = watches.add(
+				{ ...asked, id: `watch_${shortOf(`${bot}:watch:${index}`)}`, bot },
+				actor,
+			)
+			if (off) {
+				watches.pause(watch.id, true, actor)
+			}
+		}
+	}
 	const templateParts = (template: string, by: string, at: number, zone?: string) => {
 		const schedules = automations.ofBot(template, at).flatMap((each) =>
 			each.on && each.trigger?.kind === "schedule" && each.prompt !== ""
@@ -1037,14 +1084,28 @@ export const makeBoard = (
 			...(theirs.watches.some((each) => each.kind === "hook")
 				? ["A watch that starts on a webhook: its address is its owner's"]
 				: []),
+			...(theirs.watches.some((each) => each.kind === "app")
+				? ["A watch on a connected app: connect the app, then set it again"]
+				: []),
 			"Its memory, its chats, and its connections with their keys: connect them again",
 		]
 		return {
 			tasks: theirs.tasks.filter((each) => !each.once && !each.ended),
-			watches: theirs.watches.filter((each) => each.kind !== "hook"),
+			watches: theirs.watches.filter((each) => each.kind !== "hook" && each.kind !== "app"),
 			left,
 		}
 	}
+	const botFiles = makeBotFiles({
+		sql,
+		bots,
+		hosted,
+		automations,
+		watches,
+		skills,
+		connections,
+		groups: botGroups,
+		startsWith,
+	})
 	const botSuggestions = makeBotSuggestions(sql, {
 		hosted,
 		tasks,
@@ -1068,8 +1129,10 @@ export const makeBoard = (
 	const nameOf = (author: string): string =>
 		people.everyone(0).find((each) => each.email === author)?.name || author
 	/** Who starts a session asked for in a message: marked outside where the message's words are. */
-	const asking = (actor: Actor, askedIn: string | null): Actor =>
-		askedIn !== null && records.outsideAmong("message", [askedIn]).has(askedIn)
+	const asking = (actor: Actor, askedIn: string | null, after?: string): Actor =>
+		(askedIn !== null && records.outsideAmong("message", [askedIn]).has(askedIn)) ||
+		// what the session it goes on from was told from outside is in what it is told
+		(after !== undefined && records.outsideAmong("code_session", [after]).has(after))
 			? { ...actor, outside: true }
 			: actor
 	/** The issue a new session works on is one that stands; a start sent again is the session there is. */
@@ -1094,10 +1157,37 @@ export const makeBoard = (
 		actor: Actor,
 		key: string,
 		askedIn: string | null = null,
+		hostWords: string | null = null,
 	): CodeSession =>
 		sql.atomically(() => {
 			worksOnStanding(session)
-			return code.start(session, asking(actor, askedIn), key, askedIn)
+			return code.start(session, asking(actor, askedIn, session.after), key, askedIn, hostWords)
+		})
+	/**
+	 * Starts a session a session asked for: one more of its person's, where and as that one works
+	 * (CodeHelpers.ts). It is given none of kira's tools.
+	 */
+	const startHelper = (
+		lead: string,
+		helper: Pick<NewCodeSession, "id" | "title" | "prompt" | "base" | "issue">,
+		actor: Actor,
+		key: string,
+	): CodeSession =>
+		sql.atomically(() => {
+			const led = helpers.lead(lead, actor)
+			const made: NewCodeSession = {
+				...helper,
+				project: led.session.project,
+				machine: led.machine.id,
+				harness: "acp",
+				agent: led.agent,
+				...(led.session.agentName === null ? {} : { agentName: led.session.agentName }),
+				without: code.leftOutOf(lead),
+			}
+			worksOnStanding(made)
+			// what the one that started it holds of outside words may be in what it asks
+			const marked = records.outsideAmong("code_session", [lead]).has(lead)
+			return code.start(made, marked ? { ...actor, outside: true } : actor, key, null, null, led)
 		})
 	/**
 	 * Starts a session on the agents' host. The issue it works on, if one is named, is only
@@ -1108,10 +1198,11 @@ export const makeBoard = (
 		actor: Actor,
 		key: string,
 		askedIn: string | null = null,
+		hostWords: string | null = null,
 	): CodeSession =>
 		sql.atomically(() => {
 			worksOnStanding(session)
-			return code.host(session, asking(actor, askedIn), key, askedIn)
+			return code.host(session, asking(actor, askedIn, session.after), key, askedIn, hostWords)
 		})
 	/**
 	 * Makes a session from a turn of another (see CodeSessions.ts). What the first was told from
@@ -1263,7 +1354,20 @@ export const makeBoard = (
 		}
 		const before = standOf(was.life, was.endedWhy, was.limitStop)
 		const after = standOf(now.life, now.endedWhy, now.limitStop)
-		for (const event of happensOf(before, after)) {
+		const events = happensOf(before, after)
+		const lead = now.startedBy ?? null
+		const speaker = lead === null ? undefined : helpers.botOf(now.id)
+		// a session that started it goes on from there; what its person did by hand is theirs to say
+		if (
+			lead !== null &&
+			speaker !== undefined &&
+			by === "host" &&
+			events.length > 0 &&
+			helpers.hears(lead)
+		) {
+			codeWaiting.fromHelper(lead, now.id, { text: helperWords(now, events), by: speaker, at })
+		}
+		for (const event of events) {
 			hear(() =>
 				happenedBoth({
 					on: "code_session",
@@ -1361,6 +1465,7 @@ export const makeBoard = (
 				IdRepoRow,
 				"SELECT id, repo FROM projects WHERE archived = 0 AND code = 1 AND repo IS NOT NULL",
 			).find((project) => repoName(project.repo).toLowerCase() === repo)?.id,
+		mergesBy: (project) => projects.get(project)?.merge_method,
 		repoOf: (project) => {
 			const held = projects.get(project)
 			return held === undefined || held.archived || held.repo === null
@@ -1373,7 +1478,7 @@ export const makeBoard = (
 		moveIssue: (id, was, to, actor, key) => {
 			issues.edit(id, "status", was, to, actor, key)
 		},
-		sessionExists: (id) => code.get(id) !== undefined,
+		branchHeldBy: code.branchHeldBy,
 		ruleDoes: rules.does,
 		beat: () => records.beat(),
 		happened: (it) => hear(() => happenedBoth(it)),
@@ -1687,6 +1792,8 @@ export const makeBoard = (
 			fork,
 			/** Starts one on a machine (see CodeSessions.ts), told its issue when it has one. */
 			start,
+			startHelper,
+			helpers,
 			/** Something an agent says to its person's session (see CodeSessions.ts). */
 			say: (
 				id: string,
@@ -1864,6 +1971,7 @@ export const makeBoard = (
 					return goesOn
 				}),
 		},
+		botBackups,
 		botBudgets: {
 			...botBudgets,
 			/**
@@ -2000,6 +2108,7 @@ export const makeBoard = (
 		modelKeys,
 		prefixes,
 		secretAsks,
+		connectionOffers,
 		deliveries,
 		/** What the automations' webhooks have delivered: see WebhookSamples.ts. */
 		webhookSamples,
@@ -2028,7 +2137,7 @@ export const makeBoard = (
 					const bot = hosted.get(id)
 					return {
 						limit: botBudgets.limitOf(id),
-						opens: bot !== undefined && (bot.owner === reader || bot.shared),
+						opens: bot !== undefined && hosted.reaches(bot.id, reader),
 					}
 				}
 				const project = id !== null && by === "project" ? projects.get(id) : undefined
@@ -2085,6 +2194,8 @@ export const makeBoard = (
 		contacts,
 		bridge,
 		connections,
+		/** Keys on the agent service that kira let go of: see HostKeys.ts. */
+		hostKeys,
 		projectTools,
 		standing,
 		goBack,
@@ -2116,6 +2227,8 @@ export const makeBoard = (
 		skills,
 		sharedNotes,
 		handoffs,
+		botAsks,
+		scriptKeys,
 		botGroups,
 		botFiles,
 		timeline,
@@ -2465,7 +2578,15 @@ export const makeBoard = (
 					if (held.length > 0) {
 						skills.give(id, [], held, actor, `${id}:copy:skills`)
 					}
-					hosted.edit(id, { mode: mine.mode }, actor)
+					hosted.edit(
+						id,
+						{
+							mode: mine.mode,
+							tools: mine.toolsOff.map((tool) => ({ tool, on: false })),
+							backups: mine.backups,
+						},
+						actor,
+					)
 					if (mine.purpose !== "") {
 						hosted.edit(id, { purpose: mine.purpose }, actor)
 					}
@@ -2499,29 +2620,14 @@ export const makeBoard = (
 								})),
 								left: [],
 							}
-				copied.tasks.forEach((each) => {
-					const task = botSchedule(
-						{ kind: "copy", source: each.source, id: each.id },
-						{
-							bot: id,
-							person: personFor(actor),
-							words: each.prompt,
-							cron: each.cron,
-							catchUp: each.catchUp,
-							through: each.through,
+				startsWith(
+					id,
+					{
+						tasks: copied.tasks.map((each) => ({
+							...each,
 							timezone: mine === undefined ? zone : each.timezone,
-						},
-						actor,
-					)
-					if (off) {
-						automations.turnOff(task, actor, `auto:${task}:copy:off`)
-					}
-				})
-				copied.watches.forEach((each, index) => {
-					const watch = watches.add(
-						{
-							id: `watch_${shortOf(`${id}:watch:${index}`)}`,
-							bot: id,
+						})),
+						watches: copied.watches.map((each) => ({
 							prompt: each.prompt,
 							kind: each.kind,
 							...(each.kind === "phrase" ? { phrase: each.phrase } : {}),
@@ -2536,13 +2642,11 @@ export const makeBoard = (
 										},
 									}),
 							...(each.filters.length === 0 ? {} : { filters: each.filters }),
-						},
-						actor,
-					)
-					if (off) {
-						watches.pause(watch.id, true, actor)
-					}
-				})
+						})),
+					},
+					off,
+					actor,
+				)
 				// what a copy does not come with is said, not dropped in silence
 				return { bot, left: copied.left }
 			}),
@@ -2629,6 +2733,7 @@ export const makeBoard = (
 					"bot_suggestions",
 					"main_bots",
 					"bot_learning",
+					"connection_offers",
 				]) {
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)
 				}

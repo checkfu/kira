@@ -3,6 +3,7 @@ import {
 	ACP_SESSIONS,
 	ATTACHES,
 	CHECKS_PROGRAM,
+	GOES_ON,
 	SETS_MODE,
 	SETS_OPTIONS,
 	TAKES_FILES,
@@ -20,13 +21,14 @@ import {
 	COMMITS_AT_REST,
 	TAKES_SERVERS,
 	PULL_WORDS,
-	RUNS,
+	RUN_LOGS,
 	MAX_KEYS,
 	packView,
 	readFromMachine,
 	readFromPage,
 	unpackView,
 } from "@kira/wire/Machine"
+import { DATA_LINE } from "@kira/wire/DataLine"
 import { isSilent } from "./MachinePing.ts"
 import type {
 	FromMachine,
@@ -47,6 +49,7 @@ import type {
 } from "@kira/wire/Machine"
 import type { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
 import type { LeftBehind } from "@kira/board/CodeSessions"
+import type { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import type { FilePatch, FilesTold, FilesWant, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 
 /**
@@ -382,9 +385,20 @@ export const makeRelay = (lines: Lines, first: number) => {
 			return machine !== undefined && !checksProgram(machine)
 		},
 		/** Whether its line is up and its connector knows of runs. */
-		runs: (): boolean => lines.machine()?.can.includes(RUNS) === true,
+		runs: (): boolean => lines.machine()?.can.includes(RUN_LOGS) === true,
+		/** Whether its line is up and its connector can go on from a session. */
+		goesOn: (): boolean => lines.machine()?.can.includes(GOES_ON) === true,
 		/** Whether its line is up and its connector fetches the files given to a session. */
 		takesFiles: (): boolean => lines.machine()?.can.includes(TAKES_FILES) === true,
+		/** Has the machine dial its data line. False for one that is offline, or doesn't know of it. */
+		dial: (): boolean => {
+			const machine = lines.machine()
+			if (machine?.can.includes(DATA_LINE) !== true) {
+				return false
+			}
+			toMachine(machine, { _tag: "dial" })
+			return true
+		},
 		/** The board has something new for the machine. */
 		poke: () => {
 			const machine = lines.machine()
@@ -682,6 +696,28 @@ export const makeRelay = (lines: Lines, first: number) => {
 					if (reply === null) {
 						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "filed") {
+						answer({ _tag: "Answered", outcome: reply.told })
+					}
+				},
+			)
+		},
+		/** Asks the machine what a session's run wrote, and where it answers (see `put`). */
+		askRunLog: (
+			session: string,
+			want: RunLogWant,
+			answer: (answer: LandAnswer<RunLogTold>) => void,
+		) => {
+			const not = cannot(({ can }) => can.includes(RUN_LOGS))
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "runLog", ask, session, want }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "runLogged") {
 						answer({ _tag: "Answered", outcome: reply.told })
 					}
 				},

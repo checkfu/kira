@@ -32,7 +32,12 @@ const seeded = (board: Board) => {
 	}
 	board.issues.file({ id: "i1", title: "Login breaks", project: "p1" }, bea, "i1")
 	board.code.host({ id: "s1", title: "Fix login", project: "p1", prompt: "Go" }, bea, "s1")
-	const pull = (repo: string, number: number, title: string, over: object = {}) =>
+	const pull = (
+		repo: string,
+		number: number,
+		title: string,
+		over: { readonly branch?: string; readonly body?: string; readonly author?: string } = {},
+	) =>
 		board.pullRequests.seen(
 			{
 				repo: `acme/${repo}`,
@@ -100,9 +105,7 @@ describe("The page of all pull requests", () => {
 	it("lists the open ones of two projects with their checks, their session and what they fix", () =>
 		opened("open")((page) =>
 			Effect.gen(function* () {
-				yield* page
-					.expect(link("Make login work"))
-					.toHaveAttribute("href", "https://github.com/acme/web/pull/7")
+				yield* page.expect(link("Make login work")).toHaveAttribute("href", "/code/pull/acme/web/7")
 				yield* page.expect(link("Limit the rate")).toExist()
 				yield* page.expect(Locator.text("acme/web#7")).toExist()
 				yield* page.expect(Locator.text("by ada-gh")).toExist()
@@ -117,6 +120,32 @@ describe("The page of all pull requests", () => {
 
 	it("narrows to the ones whose checks fail", () =>
 		opened("failing")((page) =>
+			Effect.gen(function* () {
+				yield* page.expect(link("Limit the rate")).toExist()
+				yield* page.expect(link("Make login work")).toBeAbsent()
+			}),
+		))
+
+	it("narrows to the ones no member reviewed", () =>
+		opened("review", null, (board) => {
+			seeded(board)
+			board.pullComments.heard(
+				{
+					repo: "acme/web",
+					number: 7,
+					id: "review:1",
+					author: "grace",
+					writer: "member",
+					verdict: "changes_requested",
+					body: "Not yet",
+					path: null,
+					line: null,
+					url: null,
+					did: "written",
+				},
+				30,
+			)
+		})((page) =>
 			Effect.gen(function* () {
 				yield* page.expect(link("Limit the rate")).toExist()
 				yield* page.expect(link("Make login work")).toBeAbsent()
