@@ -223,6 +223,12 @@ const STATE_PILL: Readonly<
 	disconnected: { words: "Disconnected", tone: "neutral" },
 }
 
+/** How a connection stands: one whose check has passed waits for a person to confirm its tools. */
+export const pillOf = (connection: Pick<Connection, "state" | "foundDigest">) =>
+	connection.state === "checking" && connection.foundDigest !== null
+		? ({ words: "Tools to confirm", tone: "warning" } as const)
+		: STATE_PILL[connection.state]
+
 /** Whether a server can change things, said plainly where its tools are read: from what each tool says of itself. */
 const writeWords = (tools: ReadonlyArray<{ readonly readOnly: boolean }>): string => {
 	const writes = tools.filter((tool) => !tool.readOnly).length
@@ -308,6 +314,8 @@ export type View = {
 	readonly me: { readonly email: string } | undefined
 	/** whether they are an admin: a bot's own connection is theirs to end once its person has gone */
 	readonly admin: boolean
+	/** whether they may only look: they read a connection and change none */
+	readonly looking: boolean
 	readonly bots: ReadonlyArray<{
 		readonly id: string
 		readonly client: string
@@ -334,7 +342,7 @@ export const connectionCard = (
 	connection: Connection,
 	ownWordsOf?: string,
 ) => {
-	const pill = STATE_PILL[connection.state]
+	const pill = pillOf(connection)
 	const host = hostOf(connection.server)
 	return h.li.key(connection.id).children(
 		h.button
@@ -386,9 +394,10 @@ export const connectionDetail = (
 ) => {
 	const out = new Set(view.model.leftOut[connection.id] ?? [])
 	// someone's own account, and a teammate's bot's own connection, are theirs to change: anyone else
-	// sees it, and changes nothing
+	// sees it, and changes nothing, as one who only looks does with every one
 	const theirAccount = connection.ownAccount !== null && connection.ownAccount !== view.me?.email
 	const theirs =
+		view.looking ||
 		theirAccount ||
 		(connection.owner !== WORKSPACE && !view.bots.some((each) => each.id === connection.owner))
 	/** Its bot's person has gone, and an admin is looking: theirs to end, and nothing else of it. */
@@ -573,7 +582,10 @@ export const connectionDetail = (
 			: h.div.attrs({ hidden: "" }),
 		// a bot's own connection connects again as the workspace's: the same server, its
 		// tools to read and confirm afresh
-		connection.owner === WORKSPACE || theirAccount || connection.state === "disconnected"
+		connection.owner === WORKSPACE ||
+			theirAccount ||
+			view.looking ||
+			connection.state === "disconnected"
 			? h.div.attrs({ hidden: "" })
 			: h.div.attrs(sx(styles.actions)).children(
 					Button(h, { size: "sm" })

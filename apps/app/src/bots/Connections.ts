@@ -41,6 +41,7 @@ import { Sheet } from "../ui/uicontext/components/Sheet.ts"
 import { AppWall } from "./AppWall.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { isAdmin, peopleOf } from "../kira/Selectors.ts"
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { plural } from "../Plural.ts"
 import { loading, part } from "./parts.ts"
 import { ConnectForm } from "./ConnectApp.ts"
@@ -75,7 +76,7 @@ const Open = Schema.Union([
 
 export const Connections = Html.component({
 	name: "Connectors",
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, looking: lookingSource },
 	model: Schema.Struct({
 		/** what stands open: a sheet, a drawer or a question; null, the page alone */
 		open: Schema.NullOr(Open),
@@ -332,6 +333,7 @@ export const Connections = Html.component({
 		const view: View = {
 			me,
 			admin: isAdmin(h.queries.me, h.queries.people),
+			looking: lookingOf(h),
 			bots,
 			mine,
 			busy,
