@@ -505,7 +505,7 @@ interface Access {
  * repository, since the service answers a request that two of them match with a refusal. The one that
  * reaches the most stands for the narrower ones beside it.
  */
-export const oneForEach = (
+const oneForEach = (
 	repos: ReadonlyArray<string>,
 	found: ReadonlyArray<Access>,
 ): ReadonlyArray<Access> => {
@@ -2142,7 +2142,7 @@ export const makeCheckfu = (
 					),
 					Effect.catchIf(
 						(error) => error.status === 404,
-						() => Effect.succeed(undefined),
+						() => Effect.undefined,
 					),
 				)
 				if (now === undefined) {

@@ -1,5 +1,5 @@
 import { cardOf } from "./Approvals.ts"
-import { linesOf } from "./ApprovalWords.ts"
+import { linesOf, WHY_IT_ASKS } from "./ApprovalWords.ts"
 import type { Board } from "./Board.ts"
 import { dollars } from "./BotBudgets.ts"
 import { siblingIdOf } from "./BotSiblings.ts"
@@ -46,8 +46,14 @@ const changedLines = (before: string, after: string): string => {
 }
 
 /** A bot's new instructions on its card: what goes of the ones it has, and what comes. */
-export const instructionsCard = (now: string, to: string): string =>
-	cardOf([["What it should do", "- goes, + comes"]], changedLines(now, to.trim()))
+export const instructionsCard = (now: string, to: string, why: string | null = null): string =>
+	cardOf(
+		[
+			["What it should do", "- goes, + comes"],
+			[WHY_IT_ASKS, why],
+		],
+		changedLines(now, to.trim()),
+	)
 
 type Field = readonly [label: string, value: string | null]
 

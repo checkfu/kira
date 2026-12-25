@@ -25,6 +25,7 @@ const styles = stylex.create({
 		flexDirection: "column",
 		gap: space.sm,
 		margin: 0,
+		marginBlockEnd: space.sm,
 		padding: 0,
 		listStyle: "none",
 	},

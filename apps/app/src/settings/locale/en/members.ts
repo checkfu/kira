@@ -14,7 +14,7 @@ export const membersLabels = {
 	"settings.members.whoNeeds":
 		"People on the Cloudflare account kira runs on join without an invitation. Anyone else needs one.",
 	"settings.members.onlyOwners":
-		"Members can't invite or remove people, connect an app for the workspace, import, or delete for good. Make someone an admin below to share that.",
+		"Only an admin can invite or remove people, add model keys, connect GitHub, import, or delete for good. Make someone an admin below to share that.",
 	"settings.members.invite": "Invite",
 	"settings.members.inviteSomeone": "Invite someone",
 	"settings.members.email": "Email to invite",

@@ -2,19 +2,24 @@ import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import type { AsksMore } from "@kira/board/AsksMore"
 import { BotChoice, BotId } from "@kira/board/Bots"
 import { BotTool } from "@kira/board/BotTools"
 import { BotMode } from "@kira/board/Outward"
 import { PICTURE_SERVICE, PICTURES_A_DAY } from "@kira/board/Pictures"
 import { Asked, askedAtRest, ended, failureOf, IDLE } from "../Asked.ts"
+import { clockTime, sameDay } from "../Dates.ts"
 import { Bots, EditHostedBot, HostedBots, SetHostedBot, settledAs } from "../Kira.ts"
+import { nowOf, nowSource } from "../Now.ts"
 import { part as settings, row } from "../settings/parts.ts"
+import { BRINGS_OUTSIDE } from "./ConnectionsParts.ts"
 import { CHOICE_HINTS } from "./parts.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Select } from "../ui/uicontext/components/FormControls.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { stillOpen } from "../StillOpen.ts"
 
 // What a person chooses about a bot they made here, on that bot's own page: pause it, let it
@@ -32,6 +37,8 @@ const ChoicesMessage = UiSchema.TaggedEnum({
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 8 },
 	mode: { inlineSize: "min(210px, 42vw)", flexShrink: 0 },
+	// what holds today stands out from what always does
+	now: { color: color.fg },
 })
 
 /** Each way a bot may ask, by name, and what it comes to. */
@@ -58,6 +65,26 @@ const MODES: Readonly<Record<BotMode, { readonly name: string; readonly means: s
 	},
 }
 
+/**
+ * Why a bot that mostly goes ahead asks now, what made it so and when that is over: under how it
+ * asks. Null once the day it was marked for is past, on a page left open.
+ */
+export const asksMoreNote = (mode: BotMode, more: AsksMore, now: number): string | null => {
+	const asks =
+		mode === "reviewed"
+			? "every call that would wait for you does, with no second model"
+			: "it also asks before it starts code, hands work on, makes a picture, changes its own instructions or sets itself a schedule or a watch, and it keeps no notes"
+	if (more._tag === "Holds") {
+		const each = more.apps.length > 1 ? "each app" : "that app"
+		return `For now, ${asks}. ${more.apps.join(", ")} may bring it words from outside. This ends when you turn off “${BRINGS_OUTSIDE}” for ${each}, under Connections.`
+	}
+	if (more.until <= now) {
+		return null
+	}
+	const ends = `${sameDay(more.until, now) ? "today" : "tomorrow"} at ${clockTime(more.until)}`
+	return `Today, ${asks}. It read words from outside, ${more.what}. This ends ${ends}.`
+}
+
 /** What a bot has beside kira and its apps, by name, and what it can do with each. */
 const TOOLS: Readonly<Record<BotTool, { readonly name: string; readonly means: string }>> = {
 	web: {
@@ -76,7 +103,7 @@ const TOOLS: Readonly<Record<BotTool, { readonly name: string; readonly means: s
 }
 
 /** What letting it make pictures comes to. */
-const PICTURES = `An image model makes them, ${PICTURES_A_DAY} a day at most, with the workspace's ${PICTURE_SERVICE} key, which an admin gives in Settings. Each counts against this bot's monthly limit. What it asks for is sent to ${PICTURE_SERVICE}: that waits for a yes where kira knows its words may be from outside, which it can't tell of what the bot read with its own web search or browser.`
+const PICTURES = `An image model makes them, ${PICTURES_A_DAY} a day at most, with the workspace's ${PICTURE_SERVICE} key, which an admin gives in Settings → AI models. Each counts against this bot's monthly limit. What it asks for is sent to ${PICTURE_SERVICE}: that waits for a yes where kira knows its words may be from outside, which it can't tell of what the bot read with its own web search or browser.`
 /** What letting it set up its person's other bots comes to, and when it can't, whatever the switch says. */
 const MANAGES = `In a conversation with you, it can ask to make, change or retire a bot. You see the whole of it, and nothing happens until you say yes. It can ask only while How it asks is "${MODES.free.name}", and not on a day kira handed it words from outside. kira can't tell what it read on the web by itself, so read what it asks for.`
 
@@ -86,7 +113,7 @@ const MANAGES = `In a conversation with you, it can ask to make, change or retir
  */
 export const BotChoices = Html.component({
 	name: "BotChoices",
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ bot: Schema.String, name: Schema.String }),
 	model: Schema.Struct({
 		/** the last choice asked here that did not happen */
@@ -148,6 +175,11 @@ export const BotChoices = Html.component({
 			(each) => each.id === h.props.bot,
 		)
 		const mode = hosted?.mode
+		const now = nowOf(h)
+		const note =
+			mode === undefined || hosted?.asksMore === undefined || now === null
+				? null
+				: asksMoreNote(mode, hosted.asksMore, now)
 		const choice = (
 			key: string,
 			label: string,
@@ -179,6 +211,8 @@ export const BotChoices = Html.component({
 							.children(
 								h.span.attrs(sx(settings.label)).children("How it asks"),
 								h.span.attrs(sx(settings.hint, settings.hintWrap)).children(MODES[mode].means),
+								note !== null &&
+									h.span.attrs(sx(settings.hint, settings.hintWrap, styles.now)).children(note),
 							),
 						Select(h, { size: "sm", style: styles.mode })
 							.attrs({ "aria-label": "How it asks" })

@@ -1,6 +1,7 @@
 import { cautionsOf } from "./SkillImport.ts"
 import { READY_BOTS } from "./ReadyBots.ts"
 import { LINES_A_PAGE } from "./Activity.ts"
+import { asksMoreNow } from "./AsksMore.ts"
 import { hostsFrom } from "./Attached.ts"
 import { attachedOrRefuse } from "./AttachedRead.ts"
 import { cantBeginWords, monthOf } from "./BotBudgets.ts"
@@ -194,6 +195,8 @@ export interface HandlerOptions {
 	 * hosted sessions are refused in words.
 	 */
 	readonly hosted?: boolean
+	/** Whether a tracker's address is set, to import from. */
+	readonly tracker?: boolean
 	/**
 	 * A Checkfu run's steps as Checkfu ran them, each output already shown as a trace shows it; what
 	 * each step's version wrote is put beside it here. Whoever holds the board reads Checkfu; unsaid,
@@ -240,6 +243,7 @@ export const handlers = (
 		linesUp = () => Effect.succeed(new Set()),
 		purged = () => Effect.void,
 		hosted = false,
+		tracker = false,
 		goingOn = {
 			takesUp: () => Effect.succeed(false),
 			opens: () => Effect.succeed(false),
@@ -501,6 +505,7 @@ export const handlers = (
 						mayJoin: mayCome(email) && board.people.mayJoin(email, at, vouched(email)),
 						claiming: board.people.claiming(),
 						agentService: hosted,
+						tracker,
 					})),
 				)
 			}),
@@ -548,7 +553,13 @@ export const handlers = (
 				}))
 			}),
 		Pulse: (_) => acting(() => board.pulse()),
-		HostedBots: (_) => acting((actor) => board.hosted.of(personFor(actor))),
+		HostedBots: (_) =>
+			acting((actor) =>
+				board.hosted.of(personFor(actor)).map((bot) => {
+					const more = asksMoreNow(board, bot, actor.at)
+					return more === undefined ? bot : { ...bot, asksMore: more }
+				}),
+			),
 		HostedBotsShared: (_) => acting((actor) => board.hosted.sharedWith(personFor(actor))),
 		// a bot is refused as a bot first; a person, where there is no host to make it on
 		HostedBotMake: ({ bot }, { headers }) =>

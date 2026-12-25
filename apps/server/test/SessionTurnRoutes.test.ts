@@ -259,6 +259,21 @@ describe("a machine session's turns", () => {
 		}),
 	)
 
+	it.effect("says which repositories were left changed, where git stopped among several", () =>
+		Effect.gen(function* () {
+			const { ask, lines } = setUp((want) =>
+				want._tag === "PutBack"
+					? { _tag: "Answered", outcome: { _tag: "Not", why: "failed", left: ["api", "web"] } }
+					: machine(want),
+			)
+			const body = { turn: 6, asked: "Add a test", key: "b1", now: NOW }
+			const { status, said } = yield* ask("POST", "/files-back", ADA, { body })
+			assert.strictEqual(status, 409)
+			assert.include(said, "api, web")
+			assert.deepStrictEqual(lines(), [])
+		}),
+	)
+
 	it.effect("says why it was not done, and keeps nothing of it", () =>
 		Effect.gen(function* () {
 			let why: "working" | "changed" = "working"

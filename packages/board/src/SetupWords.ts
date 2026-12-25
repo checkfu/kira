@@ -62,7 +62,7 @@ export const CopyFiles = Schema.String.check(
 
 /** The most folders a project's sessions check out, and how long one's path may be. */
 export const FOLDERS_MOST = 50
-export const FOLDER_MOST = 200
+const FOLDER_MOST = 200
 
 /** The folders in the text a project holds: one on each line, without the slash one may end with. */
 export const foldersOf = (text: string): ReadonlyArray<string> => [

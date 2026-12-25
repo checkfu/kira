@@ -53,6 +53,8 @@ export const part = stylex.create({
 		borderRadius: corner.card,
 	},
 	afterHeading: { marginBlockStart: 0 },
+	// a heading that opens what few people need, folded until it is pressed
+	fold: { cursor: "pointer" },
 	row: {
 		display: "flex",
 		alignItems: "center",

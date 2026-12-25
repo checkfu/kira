@@ -195,6 +195,15 @@ export const COMMITS = "commits_v1"
 export const COMMITS_AT_REST = "commits_at_rest"
 /** What a connector says it can do: open a pull request in its person's own words. */
 export const PULL_WORDS = "pull_words"
+/** What a connector says it can do: land each of a session's several repositories, by its name. */
+export const LANDS_EACH = "lands_each"
+/**
+ * Which of a session's several repositories, by its folder in the session's; the first where it is left
+ * out. Sent only to a machine that has said it `lands_each`.
+ */
+const RepoNamed = Schema.optionalKey(
+	Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+)
 /** What a person said of a pull request as they had it opened; what is left out is as it would be without. */
 export const PullWords = Schema.Struct({
 	title: Schema.optionalKey(
@@ -346,8 +355,13 @@ export const ToMachine = Schema.Union([
 	 * A session's owner pressed to have its branch pushed and its pull request opened. This and
 	 * `merge` are sent only to a machine that has said it `lands`.
 	 */
-	Schema.TaggedStruct("commit", { ask: Ask, session: Schema.String, request: LocalCommit }),
-	Schema.TaggedStruct("review", { ask: Ask, session: Schema.String }),
+	Schema.TaggedStruct("commit", {
+		ask: Ask,
+		session: Schema.String,
+		request: LocalCommit,
+		repo: RepoNamed,
+	}),
+	Schema.TaggedStruct("review", { ask: Ask, session: Schema.String, repo: RepoNamed }),
 	Schema.TaggedStruct("push", {
 		snapshot: Schema.optionalKey(ReviewKey),
 		ask: Ask,
@@ -356,6 +370,7 @@ export const ToMachine = Schema.Union([
 		fixes: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[A-Za-z]+-\d+$/u))),
 		/** sent only to a machine that has said it takes `pull_words` */
 		as: Schema.optionalKey(PullWords),
+		repo: RepoNamed,
 	}),
 	/**
 	 * A session's owner pressed to have its work pushed onto the branch of the pull request it

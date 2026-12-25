@@ -90,7 +90,13 @@ export const makeTurnReading = (run: Git, checkpoints: Checkpoints) => {
 				: ({ _tag: "Look", work, now } as const)
 		})
 
-	return (at: Tree, session: string, want: TurnWant): Effect.Effect<TurnTold> =>
+	/** `until`: which checkpoint one is read against, as `spanOf` takes it. */
+	return (
+		at: Tree,
+		session: string,
+		want: TurnWant,
+		until?: number | null,
+	): Effect.Effect<TurnTold> =>
 		Effect.gen(function* () {
 			switch (want._tag) {
 				case "List": {
@@ -98,7 +104,7 @@ export const makeTurnReading = (run: Git, checkpoints: Checkpoints) => {
 				}
 				case "Read":
 				case "File": {
-					const span = yield* checkpoints.spanOf(at, session, want.turn)
+					const span = yield* checkpoints.spanOf(at, session, want.turn, until)
 					if (span === undefined) {
 						return not("gone")
 					}

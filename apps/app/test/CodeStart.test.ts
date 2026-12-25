@@ -1,4 +1,4 @@
-import { CodeHostFailed } from "@kira/wire/CodeApi"
+import { CodeHostFailed, CodeNotFound } from "@kira/wire/CodeApi"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Checkbox as KitCheckbox, RadioGroup as KitRadioGroup } from "effect/ui/kit"
@@ -768,6 +768,38 @@ describe("starting a session", () => {
 		})
 	})
 
+	it("with a host that has no model, says where to add a key only to who can, and whom to ask to anyone else", () => {
+		const one = (email: string, name: string, role: "owner" | "member") => ({
+			email,
+			name,
+			role,
+			owner: role === "owner",
+			joinedAt: 1,
+			state: "active" as const,
+			invitedBy: null,
+			invitedAt: null,
+		})
+		for (const role of ["owner", "member"] as const) {
+			scene((s) => {
+				s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+					.loaded("machines", [])
+					.loaded("projects", [])
+					.loaded("models", [])
+					.loaded("keys", { service: { connected: true, canKeepKeys: true }, providers: [] })
+					.loaded("people", [one("ada@example.com", "Ada", "owner"), one(BEA, "Bea", role)])
+				const link = HtmlLocator.role("link", { name: "Settings → AI models" })
+				if (role === "owner") {
+					s.expect(link).toExist()
+					return
+				}
+				s.expect(link).toBeAbsent()
+				s.expect(HtmlLocator.role("status")).toHaveText(
+					/No models yet: a model key has to be added\. Only an admin can do that\. Ask Ada\.$/u,
+				)
+			})
+		}
+	})
+
 	it("with a host that could not be reached, says so, not that there is none", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
@@ -1308,6 +1340,11 @@ describe("what a machine offers to start a session on", () => {
 			_tag: "Unread",
 			said: "an earlier connector",
 		})
+		// disconnected since: in the server's words too
+		assert.deepStrictEqual(
+			offeredOn(AsyncResult.fail(new CodeNotFound({ error: "There is no such machine." }))),
+			{ _tag: "Unread", said: "There is no such machine." },
+		)
 	})
 
 	it("starts on the agent picked where it is offered, and on the first where it is not", () => {

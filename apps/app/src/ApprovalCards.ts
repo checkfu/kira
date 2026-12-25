@@ -10,7 +10,7 @@ import {
 	waitingIn,
 	whyTogether,
 } from "@kira/board/ApprovalGroups"
-import { askedFor, isHoldable, linesOf } from "@kira/board/ApprovalWords"
+import { askedFor, isHoldable, linesOf, WHY_IT_ASKS } from "@kira/board/ApprovalWords"
 import { Priority } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -122,7 +122,8 @@ export const saidOf = (approval: HeldCommand): Said => {
 	const title = askedFor(approval)
 	const told = (more: ReadonlyArray<Fact> = [], warnings: ReadonlyArray<string> = []): Said => ({
 		title,
-		facts: more,
+		// last: what is asked comes before why it waits at all
+		facts: [...more, ...facts([WHY_IT_ASKS, fields.get(WHY_IT_ASKS)])],
 		warnings,
 	})
 	const { command } = approval
@@ -294,8 +295,8 @@ export const moreOf = (approval: HeldCommand): More => {
 export const askerOf = (approval: HeldCommand, actors: ReadonlyArray<Actor>) =>
 	`${nameOf(actors, approval.for)} via ${approval.client ?? "a bot"}`
 
-/** What a settled approval tells the person who answered. */
-export const settledText = (approval: HeldCommand) =>
+/** What came of a settled approval, as its bot is told it: with the ids it goes on by. */
+export const settledFor = (approval: HeldCommand) =>
 	approval.state === "used"
 		? (approval.result ?? "Done.")
 		: approval.state === "failed"
@@ -305,6 +306,10 @@ export const settledText = (approval: HeldCommand) =>
 				: approval.state === "expired"
 					? "It expired before anyone answered: nothing ran."
 					: "Denied: nothing ran."
+
+/** What a settled approval tells the person who answered: the same, without the ids. */
+export const settledText = (approval: HeldCommand) =>
+	settledFor(approval).replace(/ \([a-z]+_[a-z0-9]{16,}\)/gu, "")
 
 /**
  * What a bot is told in its chat once its person answered there: what they said, and what came
@@ -459,7 +464,7 @@ export const ApprovalCards = Html.component({
 									tell:
 										chat === undefined || asked === undefined
 											? null
-											: answerWords(asked, yes, settledText(settled)),
+											: answerWords(asked, yes, settledFor(settled)),
 								}),
 							onFailure: (failure) =>
 								ApprovalCardsMessage.Answered({
@@ -646,6 +651,7 @@ export const ApprovalCards = Html.component({
 											},
 										]),
 								{ label: "Sent as", value: `${held.length} requests` },
+								...saidOf(first).facts.filter(({ label }) => label === WHY_IT_ASKS),
 							],
 							details: `${whyTogether(held).join("\n")}\n\n${names.join("\n")}`,
 							digest: id,

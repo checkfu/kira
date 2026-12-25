@@ -8,12 +8,11 @@ import {
 import type { Board } from "@kira/board/Board"
 import { NewRun } from "@kira/board/CodeScriptRuns"
 import { isKeptPort, RunLogWant, RunShared } from "@kira/board/RunWords"
-import type { RunShown } from "@kira/board/RunWords"
+import type { RunLogTold, RunShown } from "@kira/board/RunWords"
 import { entering, shownAt } from "./Previews.ts"
 import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
 import { PickAsked, PickWant } from "@kira/board/PickWords"
 import type { PickOpened, PickTold } from "@kira/board/PickWords"
-import type { RunLogTold } from "@kira/board/RunWords"
 import { ownOrigin } from "./RouteCalls.ts"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import type { CodeSession, ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
@@ -331,14 +330,21 @@ export interface MachineHand {
 		request: LocalCommit,
 		/** its agent is still there, at rest: only a connector that commits between turns is asked */
 		atRest: boolean,
+		/** which of its several repositories, here and in the two below: the first where none is named */
+		repo?: string,
 	) => Effect.Effect<LandAnswer<CommitOutcome>>
-	readonly review: (machine: string, session: string) => Effect.Effect<LandAnswer<ReviewOutcome>>
+	readonly review: (
+		machine: string,
+		session: string,
+		repo?: string,
+	) => Effect.Effect<LandAnswer<ReviewOutcome>>
 	readonly push: (
 		machine: string,
 		session: string,
 		fixes: string | null,
 		snapshot?: string,
 		as?: PullWords,
+		repo?: string,
 	) => Effect.Effect<LandAnswer<PushOutcome>>
 	/** Pushes a session's work onto the branch of the pull request it started from, which is its own repository's. */
 	readonly pushTo: (
@@ -1746,7 +1752,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (
 				![port, pick ?? port].every((each) => Number.isInteger(each) && each > 0 && each < 65_536)
 			) {
-				return yield* Effect.fail(new Answered({ status: 400, message: "That is no port." }))
+				return yield* new Answered({ status: 400, message: "That is no port." })
 			}
 			const picked = asked.get("picked") === "yes"
 			const by = yield* askBoard(() => {
@@ -2117,6 +2123,22 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				: { id, machine, project: session.project, issue: session.issue }
 		})
 
+	/** Which of a session's several repositories `?repo=` names; nothing where it names none. */
+	const repoNamed = (id: string) =>
+		Effect.gen(function* () {
+			const repo = new URL((yield* HttpServerRequest).url, "http://kira").searchParams.get("repo")
+			const place = board.code.get(id)?.place
+			const its = place?._tag === "Worktree" ? (place.repos ?? []) : []
+			return repo === null
+				? undefined
+				: its.some(({ name }) => name === repo)
+					? repo
+					: yield* new Answered({
+							status: 404,
+							message: "This session has no repository of that name.",
+						})
+		})
+
 	const commit = (id: string) =>
 		Effect.gen(function* () {
 			yield* personsPress("Only a person can commit local files.")
@@ -2133,7 +2155,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (session?.place?._tag !== "Worktree" || !(atRest || session.life._tag === "Closed")) {
 				return yield* not("Wait until its agent is at rest before committing files.")
 			}
-			const result = yield* hand.commit(machine, id, wanted, atRest)
+			const result = yield* hand.commit(machine, id, wanted, atRest, yield* repoNamed(id))
 			switch (result._tag) {
 				case "Offline":
 					return yield* not("Connect the machine to commit its files.")
@@ -2157,7 +2179,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		Effect.gen(function* () {
 			const { machine } = yield* landing(id)
 			yield* personsPress("Only the owner can review this branch.")
-			const result = yield* hand.review(machine, id)
+			const result = yield* hand.review(machine, id, yield* repoNamed(id))
 			if (result._tag === "Unanswered") {
 				return yield* not("The machine did not finish reading its worktree. Try again.")
 			}
@@ -2203,6 +2225,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					number === undefined ? null : `${board.settings.prefix()}-${number}`,
 					yield* snapshot,
 					as,
+					yield* repoNamed(id),
 				),
 				landed,
 			)

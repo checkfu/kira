@@ -14,8 +14,8 @@ export class Utterance extends EventTarget {
 /** The browser's speech synthesis: it keeps what it is told, and ends when the test says so. */
 export class Synthesis extends EventTarget {
 	voices = [
-		{ voiceURI: "urn:kate", name: "Kate", lang: "en-GB" },
-		{ voiceURI: "urn:tom", name: "Tom", lang: "en-US" },
+		{ voiceURI: "urn:kate", name: "Kate", lang: "en-GB", localService: true, default: true },
+		{ voiceURI: "urn:tom", name: "Tom", lang: "en-US", localService: false, default: false },
 	]
 	queue: ReadonlyArray<Utterance> = []
 	paused = false

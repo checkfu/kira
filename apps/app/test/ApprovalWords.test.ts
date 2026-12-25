@@ -194,6 +194,13 @@ describe("a card waiting for a yes", () => {
 		assert.include(detailsOf(one), words)
 	})
 
+	it("says last why it asks, where the bot would have gone ahead on another day", () => {
+		const why =
+			"It read words from outside today, in KIR-12. It asks before this until midnight UTC."
+		const one = asking("Handoff", `To: Owl\nWhy it asks: ${why}\n\nRead the notes.`)
+		assert.deepStrictEqual(saidOf(one).facts, [{ label: "Why it asks", value: why }])
+	})
+
 	it("says what a bot asks to change of itself, and that the model costs more", () => {
 		const one = asking("SelfSet", "Model: house/large\nPrice: Costs more than the model it has")
 		assert.strictEqual(saidOf(one).title, "Change its own settings")

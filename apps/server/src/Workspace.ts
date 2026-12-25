@@ -377,20 +377,20 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.say(session, said)
 								.pipe(Effect.orElseSucceed((): SayAsked => ({ _tag: "Unanswered" }))),
 						// as with words: one that failed on the way may have been done
-						commit: (machine, session, request, atRest) =>
+						commit: (machine, session, request, atRest, repo) =>
 							machines
 								.getByName(machine)
-								.commit(session, request, atRest)
+								.commit(session, request, atRest, repo)
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						review: (machine, session) =>
+						review: (machine, session, repo) =>
 							machines
 								.getByName(machine)
-								.review(session)
+								.review(session, repo)
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						push: (machine, session, fixes, snapshot, as) =>
+						push: (machine, session, fixes, snapshot, as, repo) =>
 							machines
 								.getByName(machine)
-								.push(session, fixes, snapshot, as)
+								.push(session, fixes, snapshot, as, repo)
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 						pushTo: (machine, session, number, branch, snapshot) =>
 							machines
@@ -928,6 +928,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											(up) => new Set(ids.filter((_, at) => up[at] === true)),
 										),
 									hosted: checkfu !== undefined,
+									tracker: Option.exists(trackerUrl, (url) => URL.canParse(url)),
 									goingOn: {
 										takesUp: (machine) =>
 											machines

@@ -78,7 +78,7 @@ const ConversationMessage = UiSchema.TaggedEnum({
 	NotMade: { reason: Schema.String },
 })
 
-export const ConversationEvents = UiSchema.TaggedEnum({
+const ConversationEvents = UiSchema.TaggedEnum({
 	/** the session that has it open: made now, or there already */
 	Started: { id: Schema.String },
 })

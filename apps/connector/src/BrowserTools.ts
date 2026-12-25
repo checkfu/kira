@@ -47,7 +47,7 @@ export const serveBrowsers = (server: HttpServer.HttpServer["Service"]) =>
 					}),
 					Effect.map((answer) => HttpServerResponse.jsonUnsafe(answer)),
 				)
-			}).pipe(Effect.catch(() => Effect.succeed(HttpServerResponse.empty({ status: 400 })))),
+			}).pipe(Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 400 }))),
 		)
 		const { address } = server
 		const at = `http://127.0.0.1:${"port" in address ? address.port : 0}`
