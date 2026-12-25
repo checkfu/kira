@@ -200,8 +200,8 @@ export const makeBotHandoffs = (
 	/** The chat handed work is done in, its run to be started as any chat's is, and the line that says who handed it. */
 	const begin = (made: HandedChat): void => {
 		sql.run(
-			`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, model, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?)`,
+			`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, model, created_at, updated_at, personal)
+			VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, 1)`,
 			made.chat,
 			made.to,
 			made.person,

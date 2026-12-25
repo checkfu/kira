@@ -1,4 +1,3 @@
-import { emailOf } from "@kira/board/People"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Schedule from "effect/Schedule"
@@ -14,8 +13,9 @@ import type { SignIn } from "./ToolCredentials.ts"
 // has not been given the latest, it is, or the message is not sent. A session mid-turn answers busy:
 // the message goes into that turn, and the tools are given again before the next one.
 //
-// A teammate's session is given the bot's own tools, and none of its person's connections: it holds the
-// door alone, whatever the agent holds of them. A side question's is left alone: it keeps the tools it was
+// A teammate's session, and one that somebody else than the bot's person woke, is given the bot's own
+// tools, and none of its person's connections: it holds the door alone, whatever the agent holds of
+// them. A side question's is left alone: it keeps the tools it was
 // asked with, which only read. What passes through here is names, addresses, policies and which
 // credential signs in each server, never a secret.
 
@@ -63,7 +63,7 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 		const on = board.hosted.onHost(found.bot)
 		return bot === undefined || on === null
 			? undefined
-			: { agent: on.agent, teammate: emailOf(bot.owner) !== emailOf(found.person) }
+			: { agent: on.agent, teammate: !found.personal }
 	}
 
 	/** Whether this release of the host can change a session at all: where not, nothing here is asked of it. */
