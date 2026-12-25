@@ -5,7 +5,7 @@ import type { AtLimit } from "./BotBudgets.ts"
 import { Effect, Schema, SchemaTransformation } from "effect"
 import { BotId } from "./Bots.ts"
 import type { HostedBots } from "./HostedBots.ts"
-import { BOT_MESSAGE_MOST } from "./HostedBots.ts"
+import { BOT_MESSAGE_MOST, chatLifeOf, ChatNeeds, ChatStanding } from "./HostedBots.ts"
 import { botsIn } from "./BotMentions.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { Records, RecordType } from "./Records.ts"
@@ -177,7 +177,9 @@ export const GroupMemberView = Schema.Struct({
 	position: Schema.Int,
 	/** its conversation here, once it has been written to */
 	chat: Schema.NullOr(Schema.String),
-	standing: Schema.NullOr(Schema.Literals(["working", "waiting", "idle"])),
+	standing: Schema.NullOr(ChatStanding),
+	/** what its chat waits for, of one that waits; an older server says none */
+	needs: Schema.optional(Schema.NullOr(ChatNeeds)),
 	/** why its conversation could not start, if it could not */
 	failure: Schema.NullOr(Schema.String),
 	/** when it last answered, if its person has not read that answer; an older server says none */
@@ -847,7 +849,11 @@ export const makeBotGroups = (
 				emoji: bot?.emoji ?? "",
 				position: member.position,
 				chat: member.chat,
-				standing: chat?.standing ?? null,
+				standing:
+					chat !== undefined && chatLifeOf(chat)._tag === "Waiting"
+						? "waiting"
+						: (chat?.standing ?? null),
+				needs: chat?.needs ?? null,
 				failure: chat?.failure ?? null,
 				unreadAt: chat?.unreadAt ?? null,
 			}

@@ -315,6 +315,8 @@ const MERGED: ReadonlyArray<string> = [
 	"ea657017399f9946",
 	"9debaf748039cfaf",
 	"2ebdceb55a203d60",
+	"1ebeed889fc8d9b1",
+	"a96ff10f78923ea6",
 ]
 
 /**
@@ -1149,6 +1151,36 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 					},
 				},
 			],
+		)
+	})
+
+	it("let go of a script's run that went in a terminal, and of no other", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("DELETE FROM code_script_runs"))
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		const states: Readonly<Record<string, string>> = {
+			in_terminal: '{"_tag":"Going","terminal":"t9","port":55000,"address":null}',
+			going: '{"_tag":"Going","port":55010}',
+			over: '{"_tag":"Over","why":"exited","code":1,"output":"terminal: none"}',
+			unread: "not JSON",
+		}
+		for (const [id, state] of Object.entries(states)) {
+			sql.run(
+				"INSERT INTO code_script_runs (session, id, state, created_at) VALUES (?, ?, ?, 1)",
+				`s_${id}`,
+				id,
+				state,
+			)
+		}
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM code_script_runs ORDER BY id",
+			),
+			[{ id: "going" }, { id: "over" }, { id: "unread" }],
 		)
 	})
 })

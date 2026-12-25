@@ -55,14 +55,18 @@ const styles = stylex.create({
 /** Past this many, "9+": the mark has room for little more. */
 const COUNTED = 9
 
-/** The chats that wait on their person, among these bots', with the bot of each. */
+/**
+ * The chats that wait on their person for an answer only the chat takes, among these bots', with the
+ * bot of each. One that waits for a yes to a held command is left out: that has its own row in the
+ * inbox, and its own notice.
+ */
 export const waitingChats = (
 	bots: ReadonlyArray<Pick<HostedBot, "id" | "name">>,
 	chats: ReadonlyArray<BotChat>,
 ): ReadonlyArray<{ readonly chat: string; readonly name: string }> =>
 	chats.flatMap((chat) => {
 		const bot = bots.find((each) => each.id === chat.bot)
-		return bot !== undefined && chatLifeOf(chat)._tag === "Waiting"
+		return bot !== undefined && chatLifeOf(chat)._tag === "Waiting" && chat.needs !== "yes"
 			? [{ chat: chat.id, name: bot.name }]
 			: []
 	})

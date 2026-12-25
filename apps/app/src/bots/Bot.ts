@@ -236,7 +236,9 @@ const styles = stylex.create({
  * How a chat stands, in a word, as the server last saw it: null when it rests, as most do, so a
  * row says only what is not the usual (working, waiting for you, starting, didn't start).
  */
-export const chatState = (chat: Pick<BotChat, "run" | "failure" | "standing">): string | null => {
+export const chatState = (
+	chat: Pick<BotChat, "run" | "failure" | "standing" | "needs">,
+): string | null => {
 	const life = chatLifeOf(chat)
 	return life._tag === "Resting" ? null : chatWord(life)
 }
