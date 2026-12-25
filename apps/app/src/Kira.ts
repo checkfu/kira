@@ -67,6 +67,7 @@ export {
 	SetPersonRole,
 	WithdrawInvite,
 	RemovePerson,
+	EndSignIns,
 	SetBot,
 	WorkspaceData,
 } from "./kira/Workspace.ts"

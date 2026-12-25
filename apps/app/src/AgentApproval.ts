@@ -128,7 +128,8 @@ export const AgentApproval = Html.component({
 		}
 		const mine = h.props.owner === null
 		return h.div.attrs({ role: "group", "aria-label": `Approval for ${h.props.title}` }).children(
-			h.p.attrs(sx(styles.badge, styles.needs)).children("Needs you"),
+			// anyone else reads on the card whose yes it is
+			mine && h.p.attrs(sx(styles.badge, styles.needs)).children("Needs you"),
 			Approval(h, {
 				key: `approval:${h.props.ask.id}`,
 				props: {

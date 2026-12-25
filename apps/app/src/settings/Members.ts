@@ -3,7 +3,7 @@ import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
 import { CopyText } from "../Clipboard.ts"
-import { ago, DAY } from "../Dates.ts"
+import { ago, DAY, fullDay } from "../Dates.ts"
 import { PersonSelect } from "../AutomationHandOver.ts"
 import {
 	AutomationsOf,
@@ -13,6 +13,7 @@ import {
 	nameOf,
 	People,
 	peopleOf,
+	EndSignIns,
 	RemovePerson,
 	SetPersonRole,
 	WithdrawInvite,
@@ -49,6 +50,9 @@ const MembersMessage = UiSchema.TaggedEnum({
 	PickedHeir: { email: Schema.String },
 	CanceledRemove: {},
 	ConfirmedRemove: {},
+	ClickedEndSignIns: { email: Schema.String },
+	CanceledEndSignIns: {},
+	ConfirmedEndSignIns: {},
 	PeopleChanged: { reason: Schema.NullOr(Schema.String), invited: Schema.Boolean },
 	ClickedCopyInvite: {},
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
@@ -92,6 +96,8 @@ const MembersShown = Html.component({
 		removing: Schema.NullOr(Schema.String),
 		/** the member a confirmation asks to make a viewer */
 		lowering: Schema.NullOr(Schema.String),
+		/** who left, whose bots' sign-ins a confirmation asks to delete */
+		ending: Schema.NullOr(Schema.String),
 		/** the member picked to be asked to take their automations over; null for the reader */
 		heir: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
@@ -109,6 +115,7 @@ const MembersShown = Html.component({
 		inviteRole: "member" as const,
 		removing: null,
 		lowering: null,
+		ending: null,
 		heir: null,
 		error: null,
 	}),
@@ -162,6 +169,14 @@ const MembersShown = Html.component({
 								...($.model.heir === null ? {} : { automationsTo: $.model.heir }),
 							}).pipe(changed),
 						),
+			ClickedEndSignIns: ({ email }) => $.evolve({ ending: email, error: null }),
+			CanceledEndSignIns: () => $.evolve({ ending: null }),
+			ConfirmedEndSignIns: () =>
+				$.model.ending === null
+					? $.model
+					: $.evolve({ ending: null }).run(
+							EndSignIns.make({ email: $.model.ending }).pipe(changed),
+						),
 			PeopleChanged: ({ reason, invited }) =>
 				$.evolve(invited ? { error: reason, invite: "", inviteRole: "member" } : { error: reason }),
 			// the workspace's own address: where an invited person signs in
@@ -199,6 +214,10 @@ const MembersShown = Html.component({
 		}
 		const removing = everyone.find((person) => person.email === model.removing)
 		const lowering = everyone.find((person) => person.email === model.lowering)
+		const ending = everyone.find((person) => person.email === model.ending)
+		const left = everyone.flatMap((person) =>
+			person.signInsUntil === undefined ? [] : [{ person, until: person.signInsUntil }],
+		)
 		// an owner makes an owner, an admin the rest
 		const givable = Role.literals.filter((role) => role !== "owner" || mine === "owner")
 		const stopping = Option.getOrElse(stillOpen(h.queries.automations), () => []).filter(
@@ -374,6 +393,35 @@ const MembersShown = Html.component({
 								),
 							),
 			),
+			runs &&
+				left.length > 0 &&
+				h.h3.attrs(sx(part.heading)).children(say(h, "settings.members.left")),
+			runs &&
+				left.length > 0 &&
+				h.div.attrs(sx(part.card, part.afterHeading)).children(
+					left.map(({ person, until }) =>
+						personRow(
+							person,
+							Button(h, { size: "sm", emphasis: "outline" })
+								.attrs({
+									"aria-label": say(h, "settings.members.endSignInsNamed", { name: person.name }),
+								})
+								.on("click", MembersMessage.ClickedEndSignIns({ email: person.email }))
+								.children(say(h, "settings.members.endSignIns")),
+							say(h, "settings.members.signInsUntil", { when: fullDay(until) }),
+						),
+					),
+				),
+			ending !== undefined &&
+				ConfirmDialog(h, {
+					key: "end-sign-ins",
+					open: true,
+					title: say(h, "settings.members.endSignInsAsk", { name: ending.name }),
+					description: say(h, "settings.members.endSignInsHint", { name: ending.name }),
+					confirmLabel: say(h, "settings.members.endSignIns"),
+					onCancel: MembersMessage.CanceledEndSignIns(),
+					onConfirm: MembersMessage.ConfirmedEndSignIns(),
+				}),
 			lowering !== undefined &&
 				ConfirmDialog(h, {
 					key: "lower-member",

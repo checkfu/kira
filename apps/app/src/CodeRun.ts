@@ -66,7 +66,7 @@ import {
 	ChannelThreadOf,
 } from "./Kira.ts"
 import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
-import { Failure, MAYBE_UPDATING, problemOf } from "./kira/Client.ts"
+import { Failure, madeOnce, MAYBE_UPDATING, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
 import { Commit, Doubt, PullNow } from "@kira/board/PullMerge"
 import { CodeNotesOf, PullCommentsOf } from "./kira/CodeNotes.ts"
@@ -307,28 +307,32 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
 					const asked = prompt.trim()
-					yield* client.CodeHost({
-						session: {
-							id,
-							title: titleOfPrompt(asked),
-							prompt: asked,
-							project,
-							model,
-							...(after === undefined ? {} : { after }),
-							...(issue === undefined ? {} : { issue }),
-							...(asks === undefined || asks === "never" ? {} : { asks }),
-							...(planFirst === true ? { planFirst: true } : {}),
-							...(base === undefined ? {} : { base }),
-							...(askOnly === true ? { askOnly: true } : {}),
-							...(spendLimit === undefined ? {} : { spendLimit }),
-							...(effort === undefined ? {} : { effort }),
-							...(attached.length === 0 ? {} : { attached }),
-							...(without.length === 0 ? {} : { without }),
-							...(withoutRepos.length === 0 ? {} : { withoutRepos }),
-						},
-						key,
-						...(askedIn === null ? {} : { askedIn }),
-					})
+					yield* madeOnce(
+						UiRpc.wrap(
+							client.CodeHost({
+								session: {
+									id,
+									title: titleOfPrompt(asked),
+									prompt: asked,
+									project,
+									model,
+									...(after === undefined ? {} : { after }),
+									...(issue === undefined ? {} : { issue }),
+									...(asks === undefined || asks === "never" ? {} : { asks }),
+									...(planFirst === true ? { planFirst: true } : {}),
+									...(base === undefined ? {} : { base }),
+									...(askOnly === true ? { askOnly: true } : {}),
+									...(spendLimit === undefined ? {} : { spendLimit }),
+									...(effort === undefined ? {} : { effort }),
+									...(attached.length === 0 ? {} : { attached }),
+									...(without.length === 0 ? {} : { without }),
+									...(withoutRepos.length === 0 ? {} : { withoutRepos }),
+								},
+								key,
+								...(askedIn === null ? {} : { askedIn }),
+							}),
+						),
+					)
 					return { id }
 				}).pipe(UiRpc.wrap)
 		}),
@@ -951,7 +955,8 @@ export class ForkCode extends AppCommand.Service<ForkCode>()("kira/ForkCode", {
 				Effect.gen(function* () {
 					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
-					return yield* call(
+					// its id and key stay the same, so one that was made is given back, not made twice
+					return yield* callAgain(
 						http,
 						HttpClientRequest.post(`/api/code/sessions/${from}/fork`).pipe(
 							HttpClientRequest.bodyJsonUnsafe({
@@ -963,6 +968,7 @@ export class ForkCode extends AppCommand.Service<ForkCode>()("kira/ForkCode", {
 							}),
 						),
 						CodeStarted,
+						true,
 					)
 				})
 		}),

@@ -9,7 +9,7 @@ import { refusal } from "@kira/board/Refused"
 import type { Role } from "@kira/board/People"
 import { person as by } from "@kira/board/Values"
 import { assert, describe, it } from "vitest"
-import { InvitePerson, SetPersonRole, WithdrawInvite } from "../src/Kira.ts"
+import { EndSignIns, InvitePerson, SetPersonRole, WithdrawInvite } from "../src/Kira.ts"
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
 import { Members } from "../src/settings/Members.ts"
 import { membersLabels as WORDS } from "../src/settings/locale/en/members.ts"
@@ -182,6 +182,30 @@ describe("settings: members", () => {
 				.expect(HtmlLocator.role("button", { name: "Remove Ben" }))
 				.toBeAbsent()
 				.expect(HtmlLocator.label("Role of Ben"))
+				.toBeAbsent()
+		})
+	})
+
+	it("lists who left with sign-ins still kept, and deletes them once an admin has said so twice", () => {
+		const left = { ...person(CY, "Cy"), state: "removed" as const, signInsUntil: 1_800_000_000_000 }
+		const DELETE = HtmlLocator.role("button", { name: "Delete the sign-ins of Cy's bots now" })
+		scene((s) => {
+			s.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
+				.loaded("directory", [person(ADA, "Ada", "admin"), person(BEN, "Ben", "owner"), left])
+				.loaded("automations", [])
+				.click(DELETE)
+				.expectMount(DialogFrame({}))
+				.expect(Locator.text("Delete the sign-ins of Cy's bots?"))
+				.toExist()
+				.click(HtmlLocator.role("button", { name: "Delete now" }))
+				.expectExact(EndSignIns.make({ email: CY }).pipe(asked))
+				.resolve(EndSignIns, undefined)
+		})
+		scene((s) => {
+			s.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
+				.loaded("directory", [person(ADA, "Ada"), person(BEN, "Ben", "owner"), left])
+				.loaded("automations", [])
+				.expect(DELETE)
 				.toBeAbsent()
 		})
 	})

@@ -1,4 +1,4 @@
-import { SHOWN_PICTURES } from "@kira/board/Files"
+import { FileHome, SHOWN_PICTURES } from "@kira/board/Files"
 import { Id } from "@kira/board/Values"
 import { WEB_PICTURE_PATH } from "@kira/board/WebPage"
 import { Effect, Schema } from "effect"
@@ -11,7 +11,7 @@ import { bytesOf, FilesOf, GivenFile, makeUpload, uploadRefused } from "./Messag
 import { failureText } from "./Selectors.ts"
 
 // Pictures brought to a design, from this computer or from another site, kept with it: a canvas
-// shows only files attached to its own design.
+// shows only files attached to its own design. A doc and a description bring theirs the same way.
 
 /** How a picture went, by the address it was read from; "" for one the browser gave itself. */
 export const Brought = UiSchema.TaggedEnum({
@@ -69,14 +69,19 @@ const got = (
 	)
 
 /**
- * Reads each picture from where it is and keeps it with the design. Never fails: one that could
+ * Reads each picture from where it is and keeps it with the design, or the record `homeType` says. Never fails: one that could
  * not be read or kept is said so, in its place, and the rest are kept.
  */
 export class BringPictures extends AppCommand.Service<BringPictures>()("kira/BringPictures", {
-	args: { id: Id, pictures: Schema.Array(GivenFile) },
+	args: {
+		id: Id,
+		/** a design's and a doc's files hang on a doc, which it is when left out */
+		homeType: Schema.optional(FileHome),
+		pictures: Schema.Array(GivenFile),
+	},
 	success: Schema.Array(Brought),
 	error: Schema.Never,
-	invalidates: ({ id }) => [FilesOf.entry({ homeType: "doc", home: id })],
+	invalidates: ({ id, homeType = "doc" }) => [FilesOf.entry({ homeType, home: id })],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
@@ -108,7 +113,7 @@ export class BringPictures extends AppCommand.Service<BringPictures>()("kira/Bri
 					: here
 				return Effect.mapError(read, () => uploadRefused(`${name} couldn't be read.`))
 			}
-			const bring = (id: string, picture: GivenFile) => {
+			const bring = (homeType: FileHome, id: string, picture: GivenFile) => {
 				const { name } = picture
 				const uri = "uri" in picture ? picture.uri : ""
 				return Effect.gen(function* () {
@@ -117,12 +122,12 @@ export class BringPictures extends AppCommand.Service<BringPictures>()("kira/Bri
 						return Brought.Drawing({ uri, name, svg: new TextDecoder().decode(answer.bytes) })
 					}
 					if (!SHOWN_PICTURES.has(answer.type)) {
-						return yield* uploadRefused(`${name} isn't a kind of picture a design can show.`)
+						return yield* uploadRefused(`${name} isn't a kind of picture kira can show.`)
 					}
 					const size = yield* sizeOf(answer.bytes, answer.type)
 					const file = yield* upload(name, answer.type, answer.bytes)
 					const key = yield* random.uuidV4()
-					yield* UiRpc.wrap(client.FileAttach({ id: file, homeType: "doc", home: id, key }))
+					yield* UiRpc.wrap(client.FileAttach({ id: file, homeType, home: id, key }))
 					return Brought.Stored({ uri, name, file, size })
 				}).pipe(
 					Effect.catch((error) =>
@@ -130,8 +135,8 @@ export class BringPictures extends AppCommand.Service<BringPictures>()("kira/Bri
 					),
 				)
 			}
-			return ({ id, pictures }) =>
-				Effect.forEach(pictures, (picture) => bring(id, picture), { concurrency: 4 })
+			return ({ id, homeType = "doc", pictures }) =>
+				Effect.forEach(pictures, (picture) => bring(homeType, id, picture), { concurrency: 4 })
 		}),
 	)
 }

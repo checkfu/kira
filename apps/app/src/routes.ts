@@ -230,7 +230,7 @@ export const AppRoute = Route.union(
 		}),
 		BotsImport: Route.make("/bots/import/:id", { params: { id: Schema.String } }),
 		// the outside servers a person gave their bots, and the tools on each
-		BotsConnectors: Route.make("/bots/connectors"),
+		BotsConnections: Route.make("/bots/connections"),
 		// how jobs are done, written once for any bot
 		BotsSkills: Route.make("/bots/skills"),
 		BotsSharedNotes: Route.make("/bots/shared-notes"),
@@ -286,9 +286,9 @@ export const AppRoute = Route.union(
 		_tag: "SettingsSection",
 		params: { section: "mcp" },
 	})),
-	// the connectors page has its own word now
-	Route.redirect("/bots/connections", () => ({ _tag: "BotsConnectors" })),
-	Route.redirect("/agents/connections", () => ({ _tag: "BotsConnectors" })),
+	// the page of connected apps had another word: a "connector" is the program on a machine
+	Route.redirect("/bots/connectors", () => ({ _tag: "BotsConnections" })),
+	Route.redirect("/agents/connections", () => ({ _tag: "BotsConnections" })),
 	Route.redirect("/agents/changes/:by/:from", ({ by, from }) => ({
 		_tag: "BotsChanges",
 		params: { by, from: Number(from) },

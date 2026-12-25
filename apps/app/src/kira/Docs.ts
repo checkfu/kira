@@ -16,6 +16,7 @@ import {
 	Failure,
 	together,
 	held,
+	madeOnce,
 	refreshed,
 	untilAnswered,
 } from "./Client.ts"
@@ -64,8 +65,8 @@ export class CreateDoc extends AppCommand.Service<CreateDoc>()("kira/CreateDoc",
 						const ahead = yield* Effect.service(TypedAhead)
 						const catcher = ahead.begin()
 						const id = yield* newId("doc")
-						const made = yield* UiRpc.wrap(
-							keyed((key) => client.DocCreate({ doc: { ...doc, id }, key })),
+						const made = yield* keyed((key) =>
+							madeOnce(UiRpc.wrap(client.DocCreate({ doc: { ...doc, id }, key }))),
 						).pipe(
 							Effect.tapError(() => Effect.sync(() => ahead.drop(catcher))),
 							Effect.onInterrupt(() => Effect.sync(() => ahead.drop(catcher))),
@@ -120,12 +121,14 @@ export class ImportMarkdown extends AppCommand.Service<ImportMarkdown>()("kira/I
 							}
 							const { title, text } = markdownDoc(file.name, read.success)
 							const id = yield* newId("doc")
-							const made = yield* UiRpc.wrap(
-								keyed((key) =>
-									client.DocCreate({
-										doc: { id, title, text, ...(project === undefined ? {} : { project }) },
-										key,
-									}),
+							const made = yield* keyed((key) =>
+								madeOnce(
+									UiRpc.wrap(
+										client.DocCreate({
+											doc: { id, title, text, ...(project === undefined ? {} : { project }) },
+											key,
+										}),
+									),
 								),
 							).pipe(Effect.result)
 							if (made._tag === "Success") {
