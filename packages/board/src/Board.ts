@@ -1713,6 +1713,18 @@ export const makeBoard = (
 			start,
 			startHelper,
 			helpers,
+			/** Something an agent says to its person's session (see CodeSessions.ts). */
+			say: (
+				id: string,
+				say: { readonly id: string; readonly text: string },
+				actor: Actor,
+				key: string,
+			): CodeSession =>
+				sql.atomically(() =>
+					code.say(id, say, actor, key, (waits) =>
+						codeWaiting.add({ ...waits, session: id }, actor),
+					),
+				),
 			/** The host said a run is over (see CodeSessions.ts); then what that means for its issue. */
 			finished: (id: string, at: number, why: EndedWhy): CodeSession =>
 				sql.atomically(() => {

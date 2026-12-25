@@ -2,7 +2,18 @@ import { assert, describe, it } from "@effect/vitest"
 import { vi } from "vitest"
 import * as Effect from "effect/Effect"
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs"
+
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { FILES_FOUND_MOST, FOLDER_PAGE, MACHINE_FILE_MOST } from "@kira/wire/MachineApi"
@@ -45,7 +56,9 @@ const going = Effect.gen(function* () {
 	const file = (path: string) => ask({ _tag: "File", path })
 	const folder = (path: string, page: string | null = null) => ask({ _tag: "Folder", path, page })
 	const find = (query: string) => ask({ _tag: "Find", query })
-	return { root, places, cwd, file, folder, find }
+	const save = (path: string, was: string, text: string) =>
+		ask({ _tag: "Write", path, was: createHash("sha256").update(was).digest("hex"), text })
+	return { root, places, cwd, file, folder, find, save }
 })
 const OUTSIDE = { _tag: "Not", why: "That is not in its worktree." } as const
 
@@ -105,6 +118,7 @@ describe("a session's files, read for its owner", () => {
 				path: "/readme.md",
 				size: 11,
 				text: "needle one\n",
+				version: createHash("sha256").update("needle one\n").digest("hex"),
 			})
 			assert.strictEqual((yield* read("/picture"))._tag, "Binary")
 			assert.deepStrictEqual(yield* read("/big.txt"), {
@@ -182,5 +196,74 @@ describe("a session's files, read for its owner", () => {
 					[FILES_FOUND_MOST, true],
 				)
 			}),
+	)
+})
+
+describe("a session's file, changed by its owner", () => {
+	it.effect("is written over what they began from, and stays the same file", () =>
+		Effect.gen(function* () {
+			const { cwd, file, places, save } = yield* going
+			const run = join(cwd, "src/app.ts")
+			chmodSync(run, 0o755)
+			const was = readFileSync(run, "utf8")
+			const saved = yield* save("/src/app.ts", was, "const a = 2\r\n")
+			const read = yield* file("/src/app.ts")
+			assert.strictEqual(readFileSync(run, "utf8"), "const a = 2\r\n")
+			assert.strictEqual(statSync(run).mode & 0o777, 0o755)
+			assert.deepStrictEqual(
+				saved._tag === "Write" && saved.saved._tag === "Saved" ? saved.saved.version : saved,
+				read._tag === "File" && read.read._tag === "Text" ? read.read.version : read,
+			)
+			// its answer was lost: asked again, it is saved as it was
+			assert.deepStrictEqual(yield* save("/src/app.ts", was, "const a = 2\r\n"), saved)
+			// its agent is told once
+			assert.include((yield* places.turnBegins("code_a", 1)).join(""), '"src/app.ts"')
+			assert.deepStrictEqual(yield* places.turnBegins("code_a", 2), [])
+		}),
+	)
+
+	it.effect("is never written over what the agent wrote meanwhile, or made again once gone", () =>
+		Effect.gen(function* () {
+			const { cwd, file, places, save } = yield* going
+			put(cwd, "readme.md", "the agent's\n")
+			const now = yield* file("/readme.md")
+			assert.deepStrictEqual(yield* save("/readme.md", "needle one\n", "mine\n"), {
+				_tag: "Write",
+				saved: {
+					_tag: "Changed",
+					read: now._tag === "File" ? now.read : assert.fail("not read"),
+				},
+			})
+			assert.strictEqual(readFileSync(join(cwd, "readme.md"), "utf8"), "the agent's\n")
+			assert.deepStrictEqual(yield* save("/new.md", "", "mine\n"), {
+				_tag: "Write",
+				saved: { _tag: "Changed", read: { _tag: "Gone", path: "/new.md" } },
+			})
+			assert.deepStrictEqual(yield* places.turnBegins("code_a", 1), [])
+		}),
+	)
+
+	it.effect("is not one outside its worktree, git's own, a secret, or too large", () =>
+		Effect.gen(function* () {
+			const { root, cwd, save } = yield* going
+			const outside = join(root, "outside/secret.txt")
+			symlinkSync(outside, join(cwd, "linked.txt"))
+			put(cwd, ".env", "KEY=mine\n")
+			symlinkSync(".env", join(cwd, "plain.txt"))
+			for (const path of ["/../outside/secret.txt", "/linked.txt", "/.git"]) {
+				assert.deepStrictEqual(yield* save(path, "needle outside\n", "x"), OUTSIDE, path)
+			}
+			for (const path of ["/.env", "/plain.txt"]) {
+				assert.deepStrictEqual(yield* save(path, "KEY=mine\n", "KEY=yours\n"), {
+					_tag: "Write",
+					saved: { _tag: "Changed", read: { _tag: "Hidden", path } },
+				})
+			}
+			const large = yield* save("/readme.md", "needle one\n", "é".repeat(MACHINE_FILE_MOST - 1))
+			assert.strictEqual(large._tag, "Not")
+			assert.strictEqual(readFileSync(outside, "utf8"), "needle outside\n")
+			assert.strictEqual(readFileSync(join(cwd, ".env"), "utf8"), "KEY=mine\n")
+			assert.strictEqual(readFileSync(join(cwd, "readme.md"), "utf8"), "needle one\n")
+		}),
 	)
 })
