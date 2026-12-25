@@ -241,7 +241,7 @@ export const makeSessionPlaces = (machine: Machine) => {
 				})),
 			)
 			const all = works.reduce((sum, work) => sum + work.files.length + work.more, 0)
-			return { files: shown, more: all - shown.length, repos: repos.map(({ name }) => name) }
+			return { files: shown, more: all - shown.length }
 		})
 
 	const groupFor = (session: string, repos: ReadonlyArray<{ readonly name: string }>): Group => ({
