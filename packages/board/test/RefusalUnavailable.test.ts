@@ -21,8 +21,7 @@ const SITES = {
 	"packages/board/src/BackupLines.ts": 2,
 	// a machine not connected just now, a session still starting
 	"packages/board/src/CodeScriptRuns.ts": 1,
-	"packages/board/src/CodeSessions.ts": 2,
-	"packages/board/src/CodeTerminals.ts": 1,
+	"packages/board/src/CodeSessions.ts": 1,
 	// the board could not be read just now
 	"packages/board/src/DataTables.ts": 1,
 	"packages/board/src/Handlers.ts": 4,

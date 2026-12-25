@@ -1951,64 +1951,6 @@ describe("a session on a machine, stopped and ended from kira", () => {
 		}),
 	)
 
-	it.effect("opens and closes its other terminals for its owner alone, and tells the machine", () =>
-		Effect.gen(function* () {
-			const { board, gate, heard, placed, route } = working()
-			const open = (as: string, body?: Said) => route("terminals", as, "s1", body)
-			const close = (as: string, method = "DELETE") =>
-				Option.getOrThrow(gate.act("/api/code/sessions/s1/terminals/x1", method)).pipe(
-					Effect.provideService(
-						HttpServerRequest.HttpServerRequest,
-						HttpServerRequest.fromWeb(
-							new Request("http://kira/", { headers: { [ACTOR_HEADER]: as } }),
-						),
-					),
-					Effect.provide(SecureRandom.layerWebCrypto),
-					Effect.map(({ status }) => status),
-				)
-			placed()
-			assert.strictEqual((yield* open(BEN, { id: "x1", tool: null })).status, 403)
-			assert.strictEqual((yield* open(ADA, { id: "x1", tool: "rm" })).status, 400)
-			assert.deepStrictEqual(heard, [])
-			assert.strictEqual((yield* open(ADA, { id: "x1", tool: null })).status, 204)
-			assert.deepStrictEqual(heard, [`poke ${MINI}`])
-			// the machine reads what is wanted, and says where it is
-			const told = (body: Said) =>
-				gate.calls.pipe(
-					Effect.flatMap((calls) =>
-						calls.pipe(
-							Effect.provideService(
-								HttpServerRequest.HttpServerRequest,
-								HttpServerRequest.fromWeb(
-									new Request("http://kira/machine/extra", {
-										method: "POST",
-										headers: {
-											[ACTOR_HEADER]: ADA,
-											[MACHINE_HEADER]: MINI,
-											"content-type": "application/json",
-										},
-										body: JSON.stringify(body),
-									}),
-								),
-							),
-						),
-					),
-					Effect.map(({ status }) => status),
-					Effect.scoped,
-				)
-			const said = { session: "s1", id: "x1", terminal: "t2", state: "idle" }
-			assert.strictEqual(yield* told(said), 200)
-			assert.strictEqual(yield* told({ ...said, terminal: "../x" }), 400)
-			assert.strictEqual(yield* told({ ...said, session: "none" }), 403)
-			assert.strictEqual(yield* close(BEN), 403)
-			assert.strictEqual(yield* close(ADA), 204)
-			assert.isTrue(Option.isNone(gate.act("/api/code/sessions/s1/terminals/x1", "POST")))
-			assert.strictEqual(board.codeTerminals.of("s1")[0]?.closing, true)
-			yield* told({ ...said, state: "ended" })
-			assert.deepStrictEqual(board.codeTerminals.of("s1"), [])
-		}),
-	)
-
 	it.effect(
 		"runs its project's run script at its owner's press alone, and stops it at another",
 		() =>
