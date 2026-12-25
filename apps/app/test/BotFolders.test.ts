@@ -67,6 +67,7 @@ describe("the folders a bot has on its person's computer", () => {
 			yield* page.expect(HtmlLocator.role("option", { name: /Old|more/u })).toHaveCount(0)
 			yield* page.change(pick("Folder of"), "p_app")
 			yield* page.expect(pick("What it may do")).toHaveValue("no")
+			yield* page.expect(Locator.text("/Users/bea/app on Studio")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Give it this folder" }))
 			assert.deepStrictEqual(has(), [["App", "no"]])
 

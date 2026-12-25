@@ -159,6 +159,9 @@ const NOT_MOVES = {
 	firstOf: "a read: the bot of a person who ever had one",
 	reaches: "a read: whether a person may use a bot",
 	doorSeen: "a read: the door address any request through the door last said",
+	onMachine: "a read: whether a conversation is on its person's machine",
+	spoke: "its person's own words went to a conversation: where the chat stands is not changed",
+	wordGoes: "words are on their way to a run: where the chat stands is not changed",
 	seenDoor: "the workspace's door address, kept in its settings: nothing of a bot or a chat",
 	open: "the person has a chat open: where they last were, nothing of a bot or a chat",
 } as const

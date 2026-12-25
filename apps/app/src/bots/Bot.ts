@@ -225,6 +225,7 @@ const styles = stylex.create({
 		fontSize: font.base,
 		color: color.fg,
 		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
 		lineHeight: 1.5,
 	},
 	// a form's row under what it holds: a little below

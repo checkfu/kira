@@ -565,7 +565,7 @@ const PATHS: ReadonlyArray<Path> = [
 	},
 	{
 		name: "a bot's page says it has no folder on its person's computer until they give it one, and leads to connecting it",
-		walk: async ({ page, open, seen }) => {
+		walk: async ({ page, open }) => {
 			const folders = page.getByRole("region", { name: "Folders on your computer" })
 			const connect = folders.getByRole("link", { name: "connect your computer" })
 			const more = page.getByText(/^More about Ivy/u)

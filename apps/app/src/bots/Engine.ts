@@ -67,7 +67,8 @@ const meansOf = (machine: string, tool: string): ReadonlyArray<string> => [
 	`What you say to it, its check-ins and the schedules you or it wrote run on ${machine}, on ${tool}'s own sign-in and plan. kira's monthly limit doesn't count them.`,
 	"A conversation it already has on the agent service goes on there, with its check-ins, until you choose Reset conversation.",
 	"What anything else starts (a watch, a mention, another bot, a webhook) runs on the agent service, not there.",
-	`It asks you before each command and each change to a file, also where you let ${tool} do so without asking for yourself. A hook you set up there that answers for you answers for it too. It can ask to use the tool servers you set up there.`,
+	`It asks you before each command and each change to a file, also where you let ${tool} do so without asking for yourself.`,
+	`It has none of what you set up for ${tool} on ${machine}: your rules, hooks, skills, notes and tool servers stay yours. A key or a proxy that is only in those settings doesn't reach it either: it needs ${tool} signed in there.`,
 	`Its key to kira is kept on ${machine} while a conversation is open there.`,
 	"It goes without what the agent service gives it: connected apps, skills, the browser, files you attach and side questions. Once it runs there, you can give it programs of that machine to use.",
 	"A time that comes while the machine is away waits an hour, and is then skipped.",
@@ -102,48 +103,43 @@ const NAMED_MOST = 5
  * What its person turned off for it or said of a website, each with how far it holds there: the
  * connector refuses what the tool asks before it does (BotHeld.ts), and hears of nothing else.
  */
-const heldOf = (
-	machine: string,
-	tool: string,
-	{ toolsOff, sites }: BotHeld,
-): ReadonlyArray<string> => {
+const heldOf = ({ toolsOff, sites }: BotHeld): ReadonlyArray<string> => {
 	const named = (says: SiteSays): string => {
 		const hosts = sites.flatMap((site) => (site.says === says ? [site.host] : []))
 		const more = hosts.length - NAMED_MOST
 		return `${hosts.slice(0, NAMED_MOST).join(", ")}${more > 0 ? ` and ${more} more` : ""}`
 	}
 	const [blocked, asked] = [named("block"), named("ask")]
-	/** what is not refused all the same */
-	const past = (...first: ReadonlyArray<string>): string =>
-		[
-			...first,
-			`what a hook you set up on ${machine} answers for you`,
-			...(toolsOff.includes("computer") ? [] : ["a command you say yes to"]),
-		].join(", or ")
+	/** what is not refused all the same: a command can do most things, once its person says yes to it */
+	const past = [...(toolsOff.includes("computer") ? [] : ["a command you say yes to"])]
+	const but = (...first: ReadonlyArray<string>): string => {
+		const all = [...first, ...past]
+		return all.length === 0 ? "" : `, but not ${all.join(", or ")}`
+	}
 	return [
 		...(toolsOff.includes("computer")
 			? [
-					`You turned off running commands and writing files. There, each one it asks for is refused, but not ${past()}.`,
+					"You turned off running commands and writing files. There, each one it asks for is refused.",
 				]
 			: []),
 		...(toolsOff.includes("web")
 			? [
-					`You turned off searching the web. There, each page and search it asks for is refused, but not ${past()}.`,
+					`You turned off searching the web. There, each page and search it asks for is refused${but()}.`,
 				]
 			: []),
 		...(toolsOff.includes("browser")
-			? [
-					`You turned off its browser. kira gives it none there, but a tool server you set up on ${machine} may.`,
-				]
+			? ["You turned off its browser. kira gives it none there, but a program you give it may."]
 			: []),
 		...(blocked === ""
 			? []
 			: [
-					`You blocked ${blocked}. There, a page it asks for by its address is refused, but not ${past("a search")}.`,
+					`You blocked ${blocked}. There, a page it asks for by its address is refused${but("a search")}.`,
 				]),
 		...(asked === ""
 			? []
-			: [`You are asked before it reads ${asked}. There, you may not be for ${past("a search")}.`]),
+			: [
+					`You are asked before it reads ${asked}. There, you may not be for ${["a search", ...past].join(", or ")}.`,
+				]),
 	]
 }
 
@@ -305,8 +301,7 @@ export const BotRunsOn = Html.component({
 		const text = told?.[0]?.text ?? ""
 		const people = peopleOf(h.queries.people)
 		const others = told === undefined ? null : othersOf(told, (by) => nameOf(people, by))
-		const held =
-			engine === null || machine === undefined ? [] : heldOf(machine.name, engine.name, h.props)
+		const held = engine === null || machine === undefined ? [] : heldOf(h.props)
 		return h.section.attrs({ "aria-label": "Where it runs", ...sx(styles.box) }).children(
 			h.div.attrs(sx(styles.picks)).children(
 				FormField(h, { id: "bot-runs-on", label: "Runs on" }, (attrs) =>
@@ -381,10 +376,9 @@ export const BotRunsOn = Html.component({
 							: h.ul
 									.attrs(sx(part.hint, styles.means))
 									.children(
-										[
-											...heldOf(machine.name, agent.name, h.props),
-											...meansOf(machine.name, agent.name),
-										].map((words) => h.li.key(words).children(words)),
+										[...heldOf(h.props), ...meansOf(machine.name, agent.name)].map((words) =>
+											h.li.key(words).children(words),
+										),
 									)),
 			cannot.length > 0 &&
 				// with none that can, that is said instead

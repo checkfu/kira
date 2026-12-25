@@ -245,7 +245,7 @@ describe("a card waiting for a yes", () => {
 
 	it("says who asks: the reader's own bot by its name, another's by whose it is", () => {
 		const one = asking("IssueFile", "IssueFile\ntitle: Zoom")
-		const bea = { email: BEA, name: "Bea" }
+		const bea = { id: BEA, email: BEA, name: "Bea" }
 		assert.strictEqual(askerOf(one, [bea], BEA), "Claude")
 		assert.strictEqual(askerOf(one, [bea], "ada@example.com"), "Bea via Claude")
 	})
