@@ -143,6 +143,7 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			team: "T0TEAM",
 			created_at: 1,
 			revoked_at: null,
+			held: 0,
 		},
 	],
 	// a run of a task or a watch in its person's conversation with the bot (ConversationRuns.ts)
@@ -485,12 +486,14 @@ describe("a backup", () => {
 			hosted_bots:
 				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied, effort, mode, tools_off, backups, secrets, pictures, may_manage, made_by, sites, engine",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
+			// whom a bot is shared with: told to its own person and not to the people chosen
+			hosted_bot_people: "bot, person, added_at",
 			bot_folders: "bot, person, store, made_at",
 			bot_kept_files: "bot, person, path, file, size, at",
 			bot_conversation_runs:
 				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind, answer, automation_visit, reply_seq",
 			bot_chat_channels:
-				"id, bot, person, type, sender, path, application, team, created_at, revoked_at",
+				"id, bot, person, type, sender, path, application, team, created_at, revoked_at, held",
 			project_chat_channels:
 				"id, project, person, type, sender, path, agent, application, team, created_at, revoked_at",
 			chat_app_sessions: "session, channel, at",
@@ -511,7 +514,7 @@ describe("a backup", () => {
 				"id, bot, person, chat, app, name, address, why, asked_at, outside, connection, ended_at, ended",
 			// a bot's ask for one: its words, never a value
 			secret_asks:
-				"id, bot, person, name, site, header, before, why, asked_at, outside, ended_at, ended, connection, own",
+				"id, bot, person, name, site, header, before, why, asked_at, outside, ended_at, ended, connection, own, chat",
 		}
 		for (const [table, columns] of Object.entries(LOOKED_AT)) {
 			assert.strictEqual(

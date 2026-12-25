@@ -9,6 +9,16 @@ import { Workspace } from "../src/settings/Workspace.ts"
 
 // The Workspace section of Settings: its pause switch for every automation.
 
+const ada = (role: "owner" | "member") => ({
+	email: "ada@example.com",
+	name: "Ada",
+	role,
+	owner: role === "owner",
+	joinedAt: 1,
+	state: "active" as const,
+	invitedBy: null,
+	invitedAt: null,
+})
 const asked = Command.match({ onSuccess: () => null, onFailure: () => null })
 const scene = (
 	work: (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof Workspace>>>) => void,
@@ -66,9 +76,20 @@ describe("settings: workspace", () => {
 		const loaded = (s: Parameters<Parameters<typeof scene>[0]>[0]) =>
 			s
 				.loaded("me", { email: "ada@example.com", name: "Ada", prefix: "KIR" })
-				.loaded("directory", [])
+				.loaded("directory", [ada("owner")])
 				.loaded("paused", { _tag: "Running" })
 				.loaded("prefix", { prefix: "KIR", next: 13, former: [] })
+
+		it("is read and not changed by a member who isn't an admin", () => {
+			scene((s) => {
+				loaded(s)
+					.loaded("directory", [ada("member")])
+					.expect(field)
+					.toBeAbsent()
+					.expect(Locator.text("KIR"))
+					.toExist()
+			})
+		})
 
 		it("is a field that says what the next issue will be called and that old links keep working", () => {
 			scene((s) => {

@@ -33,6 +33,13 @@ const world = (role: Role = "member") => {
 	now(role)
 	return { board, sql, now }
 }
+/** A bot of Ada's that everyone may write to, and a project: what a chat app is linked to. */
+const MAX = `agent_${"d".repeat(32)}`
+const shares = (board: ReturnType<typeof world>["board"]) => {
+	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 4), null)
+	board.hosted.edit(MAX, { shared: true }, person(ADA, 4))
+	board.projects.create({ id: "p", title: "Launch" }, person(ADA, 4), "p")
+}
 const agent: Actor = { by: BOT, kind: "agent", for: BEN, door: "mcp", at: 9 }
 
 /** Ben's agent waits for his yes to file an issue. */
@@ -219,9 +226,10 @@ describe("roles", () => {
 
 	it("lets go of the chat app links of someone who does no work here now, and of nobody else's", () => {
 		const { board } = world("member")
+		shares(board)
 		const link = { type: "chatapp", sender: "U0", path: "/p", application: "A0", team: "T0" }
-		board.chatChannels.made({ ...link, id: "inc_ben", bot: BOT, person: BEN }, 5)
-		board.chatChannels.made({ ...link, id: "inc_cy", bot: BOT, person: CY }, 5)
+		board.chatChannels.made({ ...link, id: "inc_ben", bot: MAX, person: BEN }, 5)
+		board.chatChannels.made({ ...link, id: "inc_cy", bot: MAX, person: CY }, 5)
 		const inProject = { ...link, project: "p", agent: "agent_code" }
 		board.projectChat.made({ ...inProject, id: "inc_ben_p", person: BEN }, 5)
 		board.projectChat.made({ ...inProject, id: "inc_cy_p", person: CY }, 5)
@@ -236,6 +244,33 @@ describe("roles", () => {
 		)
 		board.chatChannels.revoked("inc_ben", 11)
 		assert.deepStrictEqual(board.chatChannels.over(9), [])
+	})
+
+	it("lets go of a chat app link once its bot is out of its person's reach, or its project archived", () => {
+		for (const leaves of ["unshared", "retired"] as const) {
+			const { board } = world("member")
+			shares(board)
+			const link = { type: "chatapp", sender: "U0", path: "/p", application: "A0", team: "T0" }
+			board.chatChannels.made({ ...link, id: "inc_ada", bot: MAX, person: ADA }, 5)
+			board.chatChannels.made({ ...link, id: "inc_ben", bot: MAX, person: BEN }, 5)
+			const inProject = { ...link, project: "p", agent: "agent_code" }
+			board.projectChat.made({ ...inProject, id: "inc_ben_p", person: BEN }, 5)
+			assert.deepStrictEqual([board.chatChannels.over(9), board.projectChat.over(9)], [[], []])
+			if (leaves === "unshared") {
+				board.hosted.edit(MAX, { shared: false }, person(ADA, 10))
+			} else {
+				board.disconnectBot(MAX, person(ADA, 10))
+			}
+			// shared no longer, it is its own person's still; retired, nobody writes to it
+			assert.deepStrictEqual(
+				board.chatChannels.over(9),
+				leaves === "unshared" ? ["inc_ben"] : ["inc_ada", "inc_ben"],
+			)
+			board.projects.edit("p", "archived", false, true, person(ADA, 11), "archive-p")
+			assert.deepStrictEqual(board.projectChat.over(9), ["inc_ben_p"])
+			// and a session it starts meanwhile is taken up for nobody
+			assert.deepStrictEqual(board.projectChat.onAgent("agent_code"), [])
+		}
 	})
 
 	it("reads again, as a held command runs, what its agent may do now", () => {

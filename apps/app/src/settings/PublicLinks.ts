@@ -2,7 +2,7 @@ import type { LinkItem } from "@kira/board/PublicLinks"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { People, peopleOf } from "../Kira.ts"
+import { askAnAdmin, GetMe, isAdmin, People, peopleOf } from "../Kira.ts"
 import { lookingOf, lookingSource } from "../Looking.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { AllowPublicLinks, linkRow, PublicLinksOf, TurnOffPublicLink } from "../PublicLinks.ts"
@@ -40,6 +40,7 @@ export const PublicLinks = Html.component({
 	queries: {
 		links: { query: PublicLinksOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ error: null }),
@@ -69,10 +70,15 @@ export const PublicLinks = Html.component({
 					say(h, "settings.publicLinks.allow"),
 					h.span
 						.attrs(sx(part.hint, part.hintWrap))
-						.children(say(h, "settings.publicLinks.allowHint")),
+						.children(
+							[say(h, "settings.publicLinks.allowHint"), askAnAdmin(h.queries.me, h.queries.people)]
+								.filter((each) => each !== null)
+								.join(" "),
+						),
 					Switch(h, {
 						key: "allow-links",
 						checked: listed.on,
+						disabled: !isAdmin(h.queries.me, h.queries.people),
 						ariaLabel: say(h, "settings.publicLinks.allow"),
 						onToggle: (on) => Message.Allowed({ on }),
 					}),

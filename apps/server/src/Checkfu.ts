@@ -509,7 +509,7 @@ interface Access {
  * repository, since the service answers a request that two of them match with a refusal. The one that
  * reaches the most stands for the narrower ones beside it.
  */
-export const oneForEach = (
+const oneForEach = (
 	repos: ReadonlyArray<string>,
 	found: ReadonlyArray<Access>,
 ): ReadonlyArray<Access> => {
@@ -843,6 +843,12 @@ const BoundChannel = Schema.Struct({
 		Schema.Struct({ type: Schema.String, ids: Schema.optional(Schema.Array(Schema.String)) }),
 	),
 })
+/** Who a channel hears once it was told: a list of people, or nobody but those linked on the service. */
+const ChannelHears = Schema.Struct({ senders: BoundChannel.fields.senders })
+/** Whether a channel hears one person, by their own ID in the chat app, and nobody else. */
+const hearsOnly = (senders: (typeof ChannelHears.Type)["senders"], sender: string): boolean =>
+	senders?.type === "listed" && senders.ids?.length === 1 && senders.ids[0] === sender
+
 /**
  * A bound channel as it is read: what is left to do in the app's own settings, in the service's words
  * with its address in them, and where the app's token is. An older service doesn't say where.
@@ -1372,7 +1378,7 @@ const PUT_BACK_ROOM = 700
  * Whether the host took a send under this key before, with other words in it. A message's account of
  * lost turns is read anew each time it is sent, so the second send of one that landed can differ.
  */
-const tookItAlready = (error: CheckfuError) =>
+export const tookItAlready = (error: CheckfuError) =>
 	error.status === 409 && error.note?.code === "idempotency_key_reused"
 
 /** Whether a session of this project may use this credential for this repository. */
@@ -2146,7 +2152,7 @@ export const makeCheckfu = (
 					),
 					Effect.catchIf(
 						(error) => error.status === 404,
-						() => Effect.succeed(undefined),
+						() => Effect.undefined,
 					),
 				)
 				if (now === undefined) {
@@ -3781,7 +3787,7 @@ export const makeCheckfu = (
 				),
 			).pipe(
 				Effect.tap(({ id, senders }) =>
-					senders?.type === "listed" && senders.ids?.length === 1 && senders.ids[0] === sender
+					hearsOnly(senders, sender)
 						? Effect.void
 						: Effect.andThen(
 								revokeChannel(id),
@@ -3822,6 +3828,29 @@ export const makeCheckfu = (
 					signing_secret: Redacted.value(options.signing),
 				})
 			})
+
+		/**
+		 * Has a channel hear its one person, or nobody (null) until it is told again: its token, its
+		 * conversations and its address stay as they are, and what is written meanwhile is dropped by the
+		 * service. Nobody is "linked", which admits only people linked on the service itself: kira links none.
+		 */
+		const hearing = (channel: string, sender: string | null): Effect.Effect<void, CheckfuError> =>
+			json(
+				ChannelHears,
+				HttpClientRequest.post(`/v1/inbound_channels/${encodeURIComponent(channel)}`).pipe(
+					HttpClientRequest.bodyJsonUnsafe({
+						senders: sender === null ? { type: "linked" } : { type: "listed", ids: [sender] },
+					}),
+				),
+			).pipe(
+				Effect.filterOrFail(
+					({ senders }) =>
+						sender === null ? senders?.type === "linked" : hearsOnly(senders, sender),
+					() =>
+						new CheckfuError({ status: 422, message: "The channel did not say who it hears now" }),
+				),
+				Effect.asVoid,
+			)
 
 		/** When a channel's conversations last had a message: what is shown of what came in by it. */
 		const channelConversations = (channel: string) =>
@@ -4783,6 +4812,7 @@ export const makeCheckfu = (
 			removeKey,
 			bindChannel,
 			bindProjectChannel,
+			hearing,
 			memberVault,
 			sessionOwner,
 			addCatalogCredential,

@@ -1,4 +1,5 @@
 import { cardOf } from "./Approvals.ts"
+import { WHY_IT_ASKS } from "./ApprovalWords.ts"
 import type { Board } from "./Board.ts"
 import { nextOf, onceCronOf, ONCE_WITHIN, TASKS_MOST } from "./BotTasks.ts"
 import { eventWords, filterLines } from "./BotWatches.ts"
@@ -95,6 +96,8 @@ export const standingAsked = (
 	command: StandingCommand,
 	input: unknown,
 	call: AskedCall,
+	/** why it is asked, for the card */
+	why: string | null,
 ): StandingAsked | undefined => {
 	switch (command) {
 		case "TaskAdd": {
@@ -109,6 +112,7 @@ export const standingAsked = (
 						["Runs", when],
 						["If missed", missed(given.catchUp)],
 						["Model", model],
+						[WHY_IT_ASKS, why],
 					],
 					given.prompt,
 				),
@@ -137,6 +141,7 @@ export const standingAsked = (
 									"Paused",
 									given.paused === undefined ? null : given.paused ? "Yes" : "No, it runs again",
 								],
+								[WHY_IT_ASKS, why],
 							],
 							given.prompt,
 						),
@@ -161,6 +166,7 @@ export const standingAsked = (
 							[
 								["Starts when", eventWords(given.event ?? "")],
 								["Only when", only === "" ? null : only],
+								[WHY_IT_ASKS, why],
 							],
 							given.prompt,
 						),

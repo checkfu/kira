@@ -15,6 +15,7 @@ import {
 	RefreshPublicLink,
 	TurnOffPublicLink,
 } from "./PublicLinks.ts"
+import { AppRoute } from "./routes.ts"
 import { failed, part } from "./settings/parts.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
@@ -202,9 +203,16 @@ export const ShareOutside = Html.component({
 								onToggle: (shown) => Message.ToldDoubt({ shown }),
 							}),
 						!allowed &&
-							h.p
-								.attrs(sx(styles.words))
-								.children("Public links are turned off for this workspace, in Settings, General."),
+							h.p.attrs(sx(styles.words)).children(
+								"Public links are turned off for this workspace, in ",
+								h.a
+									.attrs({
+										href: AppRoute.SettingsSection.href({ params: { section: "workspace" } }),
+										...sx(part.inlineLink),
+									})
+									.children("Settings → General"),
+								".",
+							),
 						links.length > 0 &&
 							h.div.attrs(sx(part.card, styles.card)).children(
 								links.map((link, at) =>

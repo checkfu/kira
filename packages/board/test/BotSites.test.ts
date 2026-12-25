@@ -41,6 +41,9 @@ describe("a bot's list of websites", () => {
 			"example",
 			"com",
 			"two words.com",
+			// as some browsers write the one before
+			"two%20words.com",
+			"a..com",
 			"mailto:a@example.com",
 			"ftp://a.com",
 		]) {

@@ -10,12 +10,11 @@ import { CodeRefused } from "./CodeApi.ts"
  */
 
 /** The key as a page shows it: who gave it and when. */
-export const PictureKeyShown = Schema.Struct({
+const PictureKeyShown = Schema.Struct({
 	/** false where this deployment has nothing to seal a key with */
 	canKeep: Schema.Boolean,
 	key: Schema.NullOr(Schema.Struct({ by: Schema.String, at: Schema.Int })),
 })
-export type PictureKeyShown = typeof PictureKeyShown.Type
 
 const PictureKeyGroup = HttpApiGroup.make("pictureKey")
 	.add(

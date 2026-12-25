@@ -311,14 +311,31 @@ export const makePullRequests = (
 		checks: checksOf(row.id),
 		outside: true,
 	})
-	/** Whether another open pull request says it fixes an issue: one closed beside it stops nothing. */
-	const fixedElsewhere = (issue: string, change: string): boolean =>
+	/**
+	 * Whether another open pull request says it fixes an issue, from this session's branches where one
+	 * is named: one closed beside it stops nothing, nor one on a repository no project has any more,
+	 * as no news of that one is taken and it would stay open here for good.
+	 */
+	const fixedElsewhere = (issue: string, change: string, session: string | null = null): boolean =>
+		rows(
+			sql,
+			Schema.Struct({ repo: Schema.String }),
+			`SELECT DISTINCT c.repo FROM code_change_fixes AS f JOIN code_changes AS c ON c.id = f.change
+			WHERE f.issue = ? AND c.id != ? AND c.state = 'open' AND c.session IS coalesce(?, c.session)`,
+			issue,
+			change,
+			session,
+		).some(({ repo }) => board.projectsOn(repo).length > 0)
+	/** Whether another of a session's pull requests that fixes an issue merged since one opened, and so waited for it. */
+	const mergedBeside = (issue: string, change: string, session: string, openedAt: number) =>
 		any(
 			sql,
 			`SELECT 1 FROM code_change_fixes AS f JOIN code_changes AS c ON c.id = f.change
-			WHERE f.issue = ? AND c.id != ? AND c.state = 'open'`,
+			WHERE f.issue = ? AND c.id != ? AND c.session = ? AND c.state = 'merged' AND c.merged_at >= ?`,
 			issue,
 			change,
+			session,
+			openedAt,
 		)
 	/**
 	 * The rule news of a pull request is for, for one issue's project, and the news' own name in the
@@ -491,7 +508,15 @@ export const makePullRequests = (
 					happened(id, STANDS_AS[given.state], String(at), at)
 				}
 				return fixed.flatMap((issue) => {
-					const found = ruleFor(given, before?.state, issue.project, at)
+					const news = ruleFor(given, before?.state, issue.project, at)
+					// of several a session opened, one in each repository, the last to be open no more moves
+					// the issue: as merged where any of them was
+					const found =
+						news?.rule === "pr_closed" &&
+						session !== null &&
+						mergedBeside(issue.id, id, session, openedAt)
+							? { ...news, rule: "pr_merged" as const }
+							: news
 					if (found === undefined) {
 						return []
 					}
@@ -500,6 +525,13 @@ export const makePullRequests = (
 						return []
 					}
 					if (found.rule === "pr_closed" && fixedElsewhere(issue.id, id)) {
+						return []
+					}
+					if (
+						found.rule === "pr_merged" &&
+						session !== null &&
+						fixedElsewhere(issue.id, id, session)
+					) {
 						return []
 					}
 					// a person who moved it since the pull request opened has the last word

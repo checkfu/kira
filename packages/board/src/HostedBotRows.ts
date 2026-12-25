@@ -1,6 +1,7 @@
+import { STEP_HELD } from "./Approvals.ts"
 import { BackupsText, backupsOf } from "./BotBackups.ts"
 import { EngineText, engineOf } from "./BotEngine.ts"
-import { reachedBy } from "./BotReach.ts"
+import { reachedBy, USED_BY_OTHERS } from "./BotReach.ts"
 import { BotId, ClientName, MAY_ACT_NOW, trustOf } from "./Bots.ts"
 import { SitesText, sitesOf } from "./BotSites.ts"
 import { ToolsOffText, toolsOffOf } from "./BotTools.ts"
@@ -69,7 +70,7 @@ export const BotRow = Schema.Struct({
 export const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS NOT NULL THEN 'retired' ELSE 'gone' END`
 
 export const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
-	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
+	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, ${USED_BY_OTHERS} AS shared,
 	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.sites, h.pictures, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups, h.secrets, h.may_manage AS mayManage, h.engine
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
@@ -159,6 +160,8 @@ export const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	paused: row.paused === 1,
 	offered: row.offered === 1,
 	shared: row.shared === 1,
+	// whom its person chose is theirs to read: `of` and `edit` say it to them
+	people: [],
 	purpose: row.purpose,
 	draft: row.draft,
 	remadeAt: lifeOfRow(row).again,
@@ -182,8 +185,31 @@ export const ChatRow = Schema.Struct({
 	applied: Schema.NullOr(Schema.String),
 })
 
+/**
+ * Whether an open row of `table` waits in this chat for its person: in the one its bot was at work
+ * in, or, with none kept or that one put away, in their conversation with the bot, or else the
+ * latest. One chat for each, as its card is one thing to answer.
+ */
+const waitsHere = (
+	table: "secret_asks" | "connection_offers" | "approvals",
+	person: string,
+	open: string,
+) => `EXISTS (SELECT 1 FROM ${table} w WHERE w.bot = code_sessions.bot AND w.${person} = code_sessions.owner AND ${open}
+		AND code_sessions.id = (SELECT s.id FROM code_sessions s
+			WHERE s.bot = w.bot AND s.owner = w.${person} AND s.checkfu IS NOT NULL AND s.failure IS NULL
+			AND s.archived = 0 AND s.aside_of IS NULL
+			ORDER BY (s.id IS w.chat) DESC, s.main DESC, s.updated_at DESC, s.id LIMIT 1))`
+
+/** What a chat needs of its person (`ChatNeeds`): of a bot that is live, for one that is gone hears no answer. */
+const NEEDS = `CASE
+	WHEN NOT EXISTS (SELECT 1 FROM bots b WHERE b.id = code_sessions.bot AND b.connected = 1) THEN NULL
+	WHEN standing = 'waiting' OR ${waitsHere("secret_asks", "person", "w.ended_at IS NULL")}
+		OR ${waitsHere("connection_offers", "person", "w.ended IS NULL")} THEN 'answer'
+	WHEN ${waitsHere("approvals", '"for"', `w.state = 'asked' AND w.command <> '${STEP_HELD}'`)} THEN 'yes'
+	END`
+
 // a chat is a session with a bot: its person is the session's owner, its run the host's
-export const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, archived, main,
+export const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, ${NEEDS} AS needs, tokens, archived, main,
 	aside_of AS asideOf, (SELECT b.client FROM bot_asks a JOIN bots b ON b.id = a.app WHERE a.id = code_sessions.id) AS askedBy,
 	-- the app that started it reads its answers: it is unread only once its person has opened it
 	CASE WHEN answered_at > COALESCE(read_at, 0)

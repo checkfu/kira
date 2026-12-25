@@ -81,7 +81,7 @@ import { LibraryOf, LibraryPanel } from "./Library.ts"
 import { handOf, HandoffCard, LiveFrame } from "../BrowserPane.ts"
 import { FilesButton, FilesPanel } from "../CodeFiles.ts"
 import { shellOf, ShellPanel } from "../CodeShell.ts"
-import { onNarrow } from "../Narrow.ts"
+import { onNarrow, onTight } from "../Narrow.ts"
 import { CloseButton } from "../CloseButton.ts"
 import { stillOpen } from "../StillOpen.ts"
 
@@ -297,6 +297,8 @@ const ChatMessage = UiSchema.TaggedEnum({
 		text: Schema.String,
 		files: Schema.Array(Schema.String),
 		request: Schema.String,
+		/** the composer's name for the message, the same when it is sent again */
+		said: Schema.optional(Schema.String),
 		/** Stop and send: the run is stopped first */
 		interrupts: Schema.Boolean,
 		/** while the bot works: steering its turn, or waiting for it to end */
@@ -367,6 +369,7 @@ const ChatMessage = UiSchema.TaggedEnum({
 	ShowedTurn: { turn: Schema.String },
 	/** the window turned as narrow as the phone layout, or wide again */
 	ChangedWidth: { narrow: Schema.Boolean },
+	ChangedRoom: { tight: Schema.Boolean },
 })
 
 /** What the last turn's footer asks of the page: the same functions each time, so no turn is drawn again for them. */
@@ -479,6 +482,8 @@ export const BotChatPage = Html.component({
 		/** the side question last asked here: its own conversation */
 		aside: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** the header has no room for all its buttons: its menu holds them (onTight) */
+		tight: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** its person is on a call with the bot */
 		calling: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
@@ -600,9 +605,13 @@ export const BotChatPage = Html.component({
 		beside: "none",
 		aside: null,
 		narrow: false,
+		tight: false,
 		calling: false,
 	}),
-	subscriptions: () => [onNarrow((narrow) => ChatMessage.ChangedWidth({ narrow }))],
+	subscriptions: () => [
+		onNarrow((narrow) => ChatMessage.ChangedWidth({ narrow })),
+		onTight((tight) => ChatMessage.ChangedRoom({ tight })),
+	],
 	update: ($, message) => {
 		const chat = Option.getOrUndefined(stillOpen($.queries.chat))
 		return ChatMessage.match(message, {
@@ -639,7 +648,7 @@ export const BotChatPage = Html.component({
 							}),
 						)
 			},
-			SentMessage: ({ text, files, request, interrupts, how }) => {
+			SentMessage: ({ text, files, request, said, interrupts, how }) => {
 				const pictures = filesFor($.model.held, files)
 				if (pictures === null) {
 					return $.evolve({ send: sendEnded(request, missingPicture) })
@@ -658,6 +667,8 @@ export const BotChatPage = Html.component({
 								files: pictures,
 								...(interrupts ? { interrupt: true } : {}),
 								...(how === undefined || interrupts ? {} : { how }),
+								// one that stops the run first would, sent again, stop its own turn and then be no new message
+								...(said === undefined || interrupts ? {} : { said }),
 							}).pipe(
 								Command.match({
 									onSuccess: () => ChatMessage.SentTo({ request, error: null, released: files }),
@@ -843,6 +854,7 @@ export const BotChatPage = Html.component({
 					HtmlCommand.scrollIntoView(TurnAt.at(turn), () => Component.noop, { block: "start" }),
 				),
 			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
+			ChangedRoom: ({ tight }) => $.evolve({ tight }),
 		})
 	},
 	head: ($) => {
@@ -1009,10 +1021,10 @@ export const BotChatPage = Html.component({
 			life._tag !== "NotStarted" &&
 			!gone
 		const calling = callable && model.calling
-		// what the header has no room for, or does not need to show: on a phone it holds the buttons too
+		// what the header has no room for, or does not need to show: short of room it holds the buttons too
 		const thinking = Option.getOrElse(stillOpen(h.queries.thinking), () => false)
 		const entries = chatMenu({
-			narrow: model.narrow,
+			narrow: model.tight,
 			main: chat.main === true,
 			ended: ended !== undefined,
 			archived: chat.archived === true,
@@ -1103,14 +1115,14 @@ export const BotChatPage = Html.component({
 						)
 						.children("Find"),
 					callable &&
-						!model.narrow &&
+						!model.tight &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ title: `Talk with ${name} aloud` })
 							.on("click", ChatMessage.ToggledCall({ on: !calling }))
 							.children(callButton(calling)),
-					chat.main === true && ownConversation && !model.narrow && addBot,
+					chat.main === true && ownConversation && !model.tight && addBot,
 					browserShown &&
-						!model.narrow &&
+						!model.tight &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({
 								"aria-pressed": model.watching ? "true" : "false",
@@ -1126,9 +1138,9 @@ export const BotChatPage = Html.component({
 						props: { open: model.beside === "files" },
 						onEmit: () => ChatMessage.ToggledBeside({ panel: "files" }),
 					}),
-					!model.narrow && besideButton(h, "library", model.beside),
-					!model.narrow && besideButton(h, "commands", model.beside),
-					!model.narrow &&
+					!model.tight && besideButton(h, "library", model.beside),
+					!model.tight && besideButton(h, "commands", model.beside),
+					!model.tight &&
 						chat.main === true &&
 						ended === undefined &&
 						ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
@@ -1157,8 +1169,8 @@ export const BotChatPage = Html.component({
 						}),
 				),
 			),
-			// on a phone the header has no room for it: the menu opens it, and it sits under the header
-			model.narrow &&
+			// where the header has no room for it: the menu opens it, and it sits under the header
+			model.tight &&
 				model.adding &&
 				chat.main === true &&
 				ownConversation &&
@@ -1451,6 +1463,7 @@ export const BotChatPage = Html.component({
 											files: (event.files ?? []).map((file) => file.id),
 											// the composer names every send
 											request: event.request ?? "",
+											...(event.id === undefined ? {} : { said: event.id }),
 											interrupts: event.interrupts === true,
 											...(event.how === undefined ? {} : { how: event.how }),
 										})

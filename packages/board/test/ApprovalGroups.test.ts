@@ -5,6 +5,7 @@ import {
 	cameOf,
 	groupOf,
 	isGroup,
+	isOneAnswer,
 	namesIn,
 	waitingIn,
 	whyTogether,
@@ -76,6 +77,16 @@ describe("requests read as one", () => {
 		assert.isUndefined(groupOf(ask("c", { shown: mixed })))
 		const more = `${files(2)}\n\nIssueRename\nissue: KIR-1\ntitle: New`
 		assert.isUndefined(groupOf(ask("d", { shown: more })))
+	})
+
+	it("are one row for what costs or reaches out too, though each has its own answer", () => {
+		const picture = { command: "PictureMake", shown: "Costs: $0.20\n\nA fox" }
+		const five = Array.from({ length: 5 }, (_, at) => ask(`p${at}`, picture))
+		assert.lengthOf(waitingIn(five), 1)
+		assert.strictEqual(askedTogether(five), "Make 5 pictures")
+		assert.isFalse(isOneAnswer(ask("p", picture)))
+		assert.isTrue(isOneAnswer(ask("a")))
+		assert.strictEqual(askedTogether([ask("p", picture)]), "Make a picture: \u201cA fox\u201d")
 	})
 
 	it("leave out what is answered, and a project that isn't the same for all", () => {

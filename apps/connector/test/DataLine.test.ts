@@ -104,6 +104,7 @@ const joined = (port: number) =>
 						headers: [],
 						...more,
 					},
+					null,
 					body === null ? null : new Blob([body]).stream(),
 					signal,
 				),
@@ -128,11 +129,11 @@ describe("a machine's data line", () => {
 			const { channels, sockets } = yield* joined(1)
 			const signal = new AbortController().signal
 			assert.strictEqual(
-				yield* refusal(channels.socket({ _tag: "Browser", session: "s2" }, signal)),
+				yield* refusal(channels.socket({ _tag: "Browser", session: "s2" }, null, signal)),
 				"This session has no browser here",
 			)
 			const { channel, made } = yield* Effect.promise(() =>
-				channels.socket({ _tag: "Browser", session: "s1" }, signal),
+				channels.socket({ _tag: "Browser", session: "s1" }, null, signal),
 			).pipe(Effect.timeout(SOON))
 			const heard = yield* Queue.unbounded<string | Uint8Array>()
 			const page: ChannelSocket = {
@@ -151,6 +152,71 @@ describe("a machine's data line", () => {
 				"Access to this changed",
 			)
 		}).pipe(tested),
+	)
+
+	it.live("ends the lines it is told to, on both sides, and no other", () =>
+		Effect.gen(function* () {
+			const started = Promise.withResolvers<void>()
+			const left = Promise.withResolvers<void>()
+			const { port } = yield* app((_, response) => {
+				response.write("a word")
+				response.on("close", () => left.resolve())
+				started.resolve()
+			})
+			const { channels, sockets } = yield* joined(port)
+			const signal = new AbortController().signal
+			const watching = (person: string) =>
+				Effect.gen(function* () {
+					const { channel, made } = yield* Effect.promise(() =>
+						channels.socket(
+							{ _tag: "Browser", session: "s1" },
+							{ _tag: "Owner", session: "s1", person },
+							signal,
+						),
+					)
+					const heard = yield* Queue.unbounded<string | Uint8Array>()
+					const page: ChannelSocket = {
+						channel,
+						send: (message) => void Queue.offerUnsafe(heard, message),
+						close: (_code, reason) => void Queue.offerUnsafe(heard, reason),
+					}
+					sockets.push(page)
+					made()
+					return { page, heard }
+				})
+			const gone = yield* watching("ben@example.com")
+			const stays = yield* watching("ada@example.com")
+			const holder = { _tag: "Owner", session: "s1", person: "ben@example.com" } as const
+			// an answer that never ends by itself is held by whoever asked, for as long as it goes
+			const answer = yield* Effect.promise(() =>
+				channels.request(
+					{
+						_tag: "Request",
+						session: "s1",
+						port,
+						picked: false,
+						method: "GET",
+						path: "/",
+						headers: [],
+					},
+					holder,
+					null,
+					signal,
+				),
+			)
+			yield* Effect.promise(() => started.promise)
+			const [asked, ...more] = channels.holding()
+			assert.deepStrictEqual(asked?.holder, holder)
+			assert.lengthOf(more, 0)
+			channels.end(new Set([gone.page.channel, asked?.channel ?? -1]), "Access to this changed")
+			assert.strictEqual(yield* Queue.take(gone.heard), "Access to this changed")
+			assert.strictEqual(yield* refusal(new Response(answer.body).text()), "Access to this changed")
+			// the app is let go of too, not only its reader
+			yield* Effect.promise(() => left.promise)
+			assert.lengthOf(channels.holding(), 0)
+			channels.socketSaid(stays.page, "Take")
+			assert.strictEqual(yield* Queue.take(stays.heard), "heard Take")
+		}).pipe(tested, Effect.timeout(SOON)),
 	)
 
 	it.live("passes a request to the app a session runs, and its answer back", () =>
@@ -205,7 +271,7 @@ describe("a machine's data line", () => {
 			const signal = yield* Effect.abortSignal
 			for (const other of [{ port: port + 1 }, { session: "s2" }]) {
 				assert.strictEqual(
-					yield* refusal(channels.request({ ...open, ...other }, null, signal)),
+					yield* refusal(channels.request({ ...open, ...other }, null, null, signal)),
 					"The app is not running on that port, or another program there has the same one",
 				)
 			}
@@ -299,6 +365,7 @@ describe("a machine's data line", () => {
 						headers: [],
 						protocols: ["first", "second"],
 					},
+					null,
 					signal,
 				),
 			).pipe(Effect.timeout(SOON))

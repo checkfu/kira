@@ -37,6 +37,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { unreadWords } from "./CodeRun.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 // One pull request: what it is for, how its checks stand, the files it changes, and what was written
@@ -280,7 +281,7 @@ export const PullPage = Html.component({
 						? InlineNotice(h, {
 								tone: "danger",
 								text: Option.getOrElse(
-									AsyncResult.error(h.queries.host),
+									Option.map(AsyncResult.error(h.queries.host), unreadWords),
 									() => "Its files could not be read from GitHub.",
 								),
 							})

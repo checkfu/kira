@@ -1,5 +1,4 @@
-import { AttachedItems } from "@kira/board/Attached"
-import type { AttachedItem } from "@kira/board/Attached"
+import { AttachedItem, AttachedItems } from "@kira/board/Attached"
 import { KiraNote, sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
 import { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
@@ -196,6 +195,15 @@ export const COMMITS = "commits_v1"
 export const COMMITS_AT_REST = "commits_at_rest"
 /** What a connector says it can do: open a pull request in its person's own words. */
 export const PULL_WORDS = "pull_words"
+/** What a connector says it can do: land each of a session's several repositories, by its name. */
+export const LANDS_EACH = "lands_each"
+/**
+ * Which of a session's several repositories, by its folder in the session's; the first where it is left
+ * out. Sent only to a machine that has said it `lands_each`.
+ */
+const RepoNamed = Schema.optionalKey(
+	Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+)
 /** What a person said of a pull request as they had it opened; what is left out is as it would be without. */
 export const PullWords = Schema.Struct({
 	title: Schema.optionalKey(
@@ -347,8 +355,13 @@ export const ToMachine = Schema.Union([
 	 * A session's owner pressed to have its branch pushed and its pull request opened. This and
 	 * `merge` are sent only to a machine that has said it `lands`.
 	 */
-	Schema.TaggedStruct("commit", { ask: Ask, session: Schema.String, request: LocalCommit }),
-	Schema.TaggedStruct("review", { ask: Ask, session: Schema.String }),
+	Schema.TaggedStruct("commit", {
+		ask: Ask,
+		session: Schema.String,
+		request: LocalCommit,
+		repo: RepoNamed,
+	}),
+	Schema.TaggedStruct("review", { ask: Ask, session: Schema.String, repo: RepoNamed }),
 	Schema.TaggedStruct("push", {
 		snapshot: Schema.optionalKey(ReviewKey),
 		ask: Ask,
@@ -357,6 +370,7 @@ export const ToMachine = Schema.Union([
 		fixes: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[A-Za-z]+-\d+$/u))),
 		/** sent only to a machine that has said it takes `pull_words` */
 		as: Schema.optionalKey(PullWords),
+		repo: RepoNamed,
 	}),
 	/**
 	 * A session's owner pressed to have its work pushed onto the branch of the pull request it
@@ -510,7 +524,7 @@ export const CHECKS_PROGRAM = "checks_program"
  */
 export const ATTACHES = "attaches"
 
-export type { AttachedItem, KiraNote }
+export { AttachedItem, KiraNote }
 
 /**
  * What a connector tells an agent besides a message's words, as a block of text of its own before
@@ -583,7 +597,8 @@ export const TAKES_FILES = "takes_files"
  * `origin`; which branch is its default could not be told, or it is this one, which is never pushed;
  * nothing is committed on the branch; `gh` is not on the machine, or not signed in; or git, or `gh`
  * for the pull request (its branch was pushed) or the merge, said no. `not_its_pull`: the pull
- * request to merge is not from the session's own branch, whatever kira says.
+ * request to merge is not from the session's own branch, whatever kira says. `not_known`: the
+ * program's end was not seen, and the code host would not say either: it may be done.
  */
 export const NotLanded = Schema.Literals([
 	"no_worktree",
@@ -597,6 +612,7 @@ export const NotLanded = Schema.Literals([
 	"pull_failed",
 	"not_its_pull",
 	"merge_failed",
+	"not_known",
 ])
 export type NotLanded = typeof NotLanded.Type
 /** `said` is git's or gh's own words, from outside: shown as text, and kept nowhere. */

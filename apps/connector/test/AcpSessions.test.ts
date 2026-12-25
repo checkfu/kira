@@ -857,6 +857,65 @@ describe("a session's runner", () => {
 		assert.isFalse(back.written.at(-1)?.turning)
 	}, 60_000)
 
+	it("words that waited as the connector stopped, and were said to be sent, are sent once it is back", async () => {
+		const cut = world("load", null, 500, `FAKE_ACP_MODE=ask bun ${FAKE}`)
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession(yield* cut.make)
+				yield* runner.say("go")
+				yield* until(() => cut.told.includes("waiting"), "it asked")
+				assert.isTrue(yield* runner.say("and then this"))
+				// written down before it was answered for
+				assert.deepStrictEqual(
+					cut.written.at(-1)?.waits?.map(({ text }) => text),
+					["and then this"],
+				)
+			}),
+		)
+		const kept = cut.written.at(-1) ?? assert.fail("nothing kept")
+		const back = world("load", { ...kept, loadSession: true })
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession(yield* back.make)
+				yield* until(() => back.told.includes("idle"), "the turn they began is over")
+				yield* runner.end
+			}),
+		)
+		// what was cut off is not begun again; what waited behind it is, once
+		assert.deepStrictEqual(
+			back.events
+				.filter((event) => event.type === "user.message" || event.text === "interrupted")
+				.map((event) => event.text),
+			["interrupted", "and then this"],
+		)
+		assert.strictEqual(back.told[0], "working")
+		assert.isUndefined(back.written.at(-1)?.waits)
+	}, 60_000)
+
+	it("the words a session was started with are sent though the connector stopped before its first turn", async () => {
+		const cut = world("load")
+		await run(
+			Effect.gen(function* () {
+				yield* runAcpSession({ ...(yield* cut.make), prompt: "the first words" })
+			}),
+		)
+		// as it was first written down: the agent's session is known, and no turn has begun
+		const kept = cut.written[0] ?? assert.fail("nothing kept")
+		assert.isString(kept.sessionId)
+		const back = world("load", kept)
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession({ ...(yield* back.make), prompt: "the first words" })
+				yield* until(() => back.told.includes("idle"), "its first turn is over")
+				yield* runner.end
+			}),
+		)
+		assert.lengthOf(
+			back.events.filter((event) => event.text === "the first words"),
+			1,
+		)
+	}, 60_000)
+
 	it("a kept session the agent will not load is begun again", async () => {
 		const kept: SessionKept = { sessionId: "old_session", loadSession: true, lastSeq: 7 }
 		const seen = world("load-refuse", kept)
@@ -1000,11 +1059,11 @@ describe("a session's runner", () => {
 					const answer = (which: number) =>
 						runner.pick(ids[which] ?? "", which === 0 ? "allow_once" : "reject_once")
 					assert.strictEqual(yield* runner.say("Allow once"), false)
-					yield* runner.pick("stale", null)
-					yield* runner.pick(ids[first] ?? "", "unavailable")
+					assert.isFalse(yield* runner.pick("stale", null))
+					assert.isFalse(yield* runner.pick(ids[first] ?? "", "unavailable"))
 					assert.isFalse(seen.events.some((event) => event.type === "user.tool_confirmation"))
-					yield* answer(first)
-					yield* answer(first)
+					assert.isTrue(yield* answer(first))
+					assert.isFalse(yield* answer(first))
 					assert.strictEqual(seen.told.at(-1), "waiting")
 					const deliver = yield* makeDeliveries
 					assert.strictEqual(
