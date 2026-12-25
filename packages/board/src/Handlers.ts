@@ -552,6 +552,12 @@ export const handlers = (
 				board.hosted.readChat(id, actor)
 				return board.handoffs.ofChat(id)
 			}),
+		BotChatHelpers: ({ id }) =>
+			acting((actor) => {
+				board.hosted.readChat(id, actor)
+				return board.helpers.ofChat(id)
+			}),
+		BotHelpersStop: ({ set }) => acting((actor) => board.helpers.stop(set, actor)),
 		BotChatStart: ({ chat }) =>
 			acting((actor) => {
 				personOnly("ChatWithBot", actor)

@@ -444,6 +444,8 @@ export {
 	ReactToBotReply,
 	BotChatGet,
 	BotChatHandoffs,
+	BotChatHelpers,
+	StopHelpers,
 	BotChatCosts,
 	BotSpend,
 	MakeHostedBot,

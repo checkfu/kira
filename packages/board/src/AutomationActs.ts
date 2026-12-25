@@ -36,6 +36,7 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	"ConnectionOffer",
 	// a bot hands work on from its own chat, not from a run
 	"Handoff",
+	"HelpersStart",
 	// for an app outside kira: a run has its own way to a bot, a chat step
 	"BotAsk",
 	"BotSay",

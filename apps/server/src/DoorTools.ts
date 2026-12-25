@@ -832,11 +832,17 @@ const readRunOf = Schema.decodeUnknownOption(
 )
 
 /** The commands by which a bot names a model, which the board holds to a price. */
-const MODEL_NAMED: ReadonlySet<string> = new Set(["SelfSet", "TaskAdd", "TaskChange"])
+const MODEL_NAMED: ReadonlySet<string> = new Set([
+	"SelfSet",
+	"TaskAdd",
+	"TaskChange",
+	"HelpersStart",
+])
 const namesModel = Schema.is(
 	Schema.Union([
 		Schema.Struct({ model: Schema.String }),
 		Schema.Struct({ backups: Schema.Array(Schema.String) }),
+		Schema.Struct({ helpers: Schema.Array(Schema.Unknown) }),
 	]),
 )
 
