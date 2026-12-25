@@ -54,12 +54,7 @@ import type { HostThing } from "./CodeRun.ts"
 import type { IssueListed } from "@kira/board/Issues"
 import type { LinkShown } from "@kira/board/Links"
 import { ProjectMilestones } from "./ProjectMilestones.ts"
-import { ProjectPrompts } from "./ProjectPrompts.ts"
-import { ProjectBase } from "./ProjectBase.ts"
-import { ProjectRepos } from "./ProjectRepos.ts"
-import { ProjectSpend } from "./ProjectSpend.ts"
-import { ProjectTools } from "./ProjectTools.ts"
-import { ProjectSetup } from "./ProjectSetup.ts"
+import { ProjectCoding } from "./ProjectCoding.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute, projectIssuesHref, issueHref, automationHref, channelHref } from "./routes.ts"
 import { stillOpen } from "./StillOpen.ts"
@@ -1063,38 +1058,13 @@ const projectView = (
 				key: `milestones:${project.id}`,
 				props: { project: project.id, archived: project.archived },
 			}),
-			coding &&
-				ProjectPrompts(h, {
-					key: `prompts:${project.id}`,
-					props: { project: project.id, archived: project.archived },
-				}),
-			coding &&
-				ProjectBase(h, {
-					key: `base:${project.id}`,
-					props: { project: project.id, archived: project.archived },
-				}),
-			coding &&
-				ProjectRepos(h, {
-					key: `repos:${project.id}`,
-					props: { project: project.id, archived: project.archived },
-				}),
-			coding &&
-				ProjectTools(h, {
-					key: `tools:${project.id}`,
-					props: { project: project.id, archived: project.archived },
-				}),
-			coding &&
-				ProjectSetup(h, {
-					key: `setup:${project.id}`,
-					props: { project: project.id, archived: project.archived },
-				}),
-			coding &&
-				ProjectSpend(h, {
-					key: `spend:${project.id}`,
-					props: { project: project.id, archived: project.archived },
-				}),
 			channelsView(h, channels),
 			automationsView(h, project, automations),
+			coding &&
+				ProjectCoding(h, {
+					key: `coding:${project.id}`,
+					props: { project: project.id, archived: project.archived },
+				}),
 			// one stream: what changed and what was said, in the order it happened, then the composer
 			RecordActivity(h, {
 				key: `activity:${project.id}`,
