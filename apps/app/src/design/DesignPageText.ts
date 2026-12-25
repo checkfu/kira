@@ -10,13 +10,14 @@ import { wordsTypedIn } from "./TextParts.ts"
 import { boldToggled } from "./Keys.ts"
 import { fontKindOf, fontChanges, fontsOf, fontStack } from "./Fonts.ts"
 import { FontsFrom } from "../kira/DesignFonts.ts"
+import { listed } from "../ScheduleWords.ts"
 import { ToastProvider, showToast, closeToast } from "../ui/uicontext/components/Toast.ts"
 import { oriented } from "./Orient.ts"
 import { NOT_DRAGGED, DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 import { FONTS_COMING, FONTS_WAIT, waitingText } from "./DesignPageParts.ts"
 
-/** The toast's event for bringing back a layer deleted under someone's work, one for each design. */
+/** The toast's event for bringing back what was deleted under someone's work, one for each design. */
 export const broughtBackEvent = (id: string) => `design:brought-back:${id}`
 
 /** What the design page does on each message of the text group: one handler for each. */
@@ -234,14 +235,6 @@ export const textUpdates = {
 	}),
 	Edited: DesignPageSpec.update("Edited", ($, { reason, added: heard = [], gone = [] }) => {
 		const { layers } = scopeOf($)
-		const said = gone.map(({ id, name }) =>
-			showToast({
-				id: `layer:gone:${id}`,
-				title: `“${name}” was deleted while you were working on it. Your work is kept inside it.`,
-				variant: "danger",
-				action: { label: "Bring it back", event: broughtBackEvent($.props.id), detail: [id] },
-			}),
-		)
 		const next =
 			reason !== null && waitingText($.model.mode, layers)
 				? $.evolve({
@@ -263,9 +256,27 @@ export const textUpdates = {
 								}
 							: { error: reason, ...NOT_DRAGGED },
 					)
-		return said.reduce((held, toast) => held.send(ToastProvider, toast), next)
+		if (gone.length === 0) {
+			return next
+		}
+		const one = gone.length === 1
+		return next.send(
+			ToastProvider,
+			showToast({
+				id: `layers:gone:${gone.map(({ id }) => id).join()}`,
+				title: `${listed(gone.map(({ name }) => `“${name}”`))} ${one ? "was" : "were"} deleted while you were working on ${one ? "it" : "them"}. Your work is kept inside.`,
+				variant: "danger",
+				action: {
+					label: one ? "Bring it back" : "Bring them back",
+					event: broughtBackEvent($.props.id),
+					detail: gone.map(({ id }) => id),
+				},
+			}),
+		)
 	}),
-	BroughtBack: DesignPageSpec.update("BroughtBack", ($, { layer }) =>
-		scopeOf($).edit([{ _tag: "SetLayer", layer, slot: "deleted", value: "" }]),
+	BroughtBack: DesignPageSpec.update("BroughtBack", ($, { layers }) =>
+		scopeOf($).edit(
+			layers.map((layer) => ({ _tag: "SetLayer", layer, slot: "deleted", value: "" })),
+		),
 	),
 }
