@@ -116,12 +116,13 @@ export type BotFileMade = typeof BotFileMade.Type
 
 /** What no file holds, said beside every one. */
 export const NEVER_IN_A_FILE =
-	"Never in the file: keys and sign-ins, conversations, memory and shared notes, its model and spending limit, who it is shared with, and automations made on the Automations page. Its connected apps are only named, to connect again."
+	"Never in the file: keys and sign-ins, conversations, memory and shared notes, its model and spending limit, what it asks before and which of its tools are off, who it is shared with, and automations made on the Automations page. Its connected apps are only named, to connect again."
 
 interface Parts {
 	readonly hosted: {
 		readonly own: (id: string, actor: Actor) => void
 		readonly get: (id: string) => HostedBot | undefined
+		readonly nameOf: (id: string) => string | undefined
 	}
 	readonly automations: Pick<Automations, "ofBot">
 	readonly watches: {
@@ -148,8 +149,9 @@ export const makeBotFiles = ({
 		ids: ReadonlyArray<string>,
 		group: BotGroup | undefined,
 		actor: Actor,
+		without: ReadonlyArray<string> = [],
 	): BotFileMade => {
-		const left: Array<string> = []
+		const left: Array<string> = [...without]
 		/** A person's words as the file has them: what was taken out is said, by where it was. */
 		const said = (where: string, words: string): string => {
 			const { text, keys, addresses } = withoutKeys(words)
@@ -175,18 +177,25 @@ export const makeBotFiles = ({
 		const fileBots = bots.map((bot): FileBot => {
 			const schedules = automations
 				.ofBot(bot.id, actor.at)
-				.flatMap((each) =>
-					each.trigger?.kind === "schedule" && each.prompt !== ""
-						? [{ prompt: each.prompt, ended: each.ended === true, trigger: each.trigger }]
+				.flatMap(({ prompt, trigger, on, ended }) =>
+					trigger?.kind === "schedule" && prompt !== ""
+						? [{ prompt, trigger, on, over: ended === true || (trigger.once ?? null) !== null }]
 						: [],
 				)
-			const over = schedules.filter(
-				({ ended, trigger }) => ended || (trigger.once ?? null) !== null,
-			).length
+			const over = schedules.filter((each) => each.over).length
 			if (over > 0) {
 				left.push(`${over} of ${bot.name}'s tasks: set for one time, or past the last day`)
 			}
-			const theirs = watches.of(bot.id, bot.owner)
+			// one its person turned off would run where the file is brought in
+			const offTasks = schedules.filter((each) => !each.over && !each.on).length
+			if (offTasks > 0) {
+				left.push(`${offTasks} of ${bot.name}'s tasks: off`)
+			}
+			const allWatches = watches.of(bot.id, bot.owner)
+			const theirs = allWatches.filter(({ paused }) => !paused)
+			if (theirs.length < allWatches.length) {
+				left.push(`${allWatches.length - theirs.length} of ${bot.name}'s watches: paused`)
+			}
 			const fileWatches = theirs.flatMap((watch): ReadonlyArray<FileWatch> => {
 				const prompt = said(`a watch of ${bot.name}'s`, watch.prompt)
 				switch (watch.kind) {
@@ -234,7 +243,7 @@ export const makeBotFiles = ({
 				instructions: said(`${bot.name}'s instructions`, bot.instructions),
 				skills: (held.get(bot.id) ?? []).map(({ name }) => name),
 				tasks: schedules
-					.filter(({ ended, trigger }) => !ended && (trigger.once ?? null) === null)
+					.filter((each) => each.on && !each.over)
 					.map(({ prompt, trigger: { cron, through, catchUp } }) => ({
 						prompt: said(`a task of ${bot.name}'s`, prompt),
 						cron,
@@ -302,11 +311,24 @@ export const makeBotFiles = ({
 			if (group === undefined || group.person !== personFor(actor)) {
 				throw refusal("NotFound", "There's no conversation like that.")
 			}
+			// a bot that is retired or deleted keeps its place in the group, and has nothing to bring
+			const here = group.members.filter(({ bot }) => hosted.get(bot) !== undefined)
+			const [first] = here
+			if (first === undefined) {
+				throw refusal("NotFound", "Every bot in this group is retired or deleted.")
+			}
+			const lead = here.some(({ bot }) => bot === group.lead) ? group.lead : first.bot
 			return fileOf(
-				group.members.map(({ bot }) => bot),
+				here.map(({ bot }) => bot),
 				// one bot left in it is no group, but the bot it is
-				group.members.length > 1 ? group : undefined,
+				here.length > 1 ? { ...group, members: here, lead } : undefined,
 				actor,
+				group.members
+					.filter((member) => !here.includes(member))
+					.map(({ bot }) => {
+						const led = bot === group.lead && here.length > 1
+						return `${hosted.nameOf(bot) ?? "A bot"}: retired or deleted${led ? `, so ${hosted.nameOf(first.bot) ?? "another bot"} leads the group in the file` : ""}`
+					}),
 			)
 		},
 	}
