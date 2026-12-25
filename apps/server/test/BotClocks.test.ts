@@ -156,7 +156,11 @@ const setUp = (
 										answered.push({ run, ask, allow, why })
 										afterDenial.shift()?.()
 									}),
-						interrupt: (run: string) => Effect.sync(() => void stopped.push(run)),
+						interrupt: (run: string) =>
+							Effect.andThen(
+								Effect.sync(() => void stopped.push(run)),
+								Effect.suspend(() => (failures.has("interrupt") ? Effect.fail(down) : Effect.void)),
+							),
 						message: (
 							run: string,
 							text: string,
@@ -1041,6 +1045,25 @@ describe("a bot's turn that ended at the service's cap", () => {
 			}),
 	)
 
+	it.effect("is not carried on for someone the bot is shared with no longer: it is stopped", () =>
+		Effect.gen(function* () {
+			const { board, rest, cap, carriedOn, stopped } = setUp(() => Effect.succeed(CAPPED))
+			const ben = "ben@example.com"
+			board.people.invite(ben, person(ADA, 2))
+			board.people.join(ben, "Ben", person(ben, 3))
+			const sharing = { _tag: "People" as const, people: [ben] }
+			board.hosted.edit(MAX, { sharing }, person(ADA, 4))
+			board.hosted.startChat({ id: "chat_0000000b", bot: MAX, text: "Hi" }, person(ben, NINE))
+			board.hosted.attach("chat_0000000b", "sess_b", NINE)
+			cap.read = { capped: true, carried: 0 }
+			board.hosted.edit(MAX, { sharing: { _tag: "Mine" } }, person(ADA, NINE + 1))
+			yield* rest.tend(NINE + 2 * ASK_EVERY)
+			assert.deepStrictEqual(stopped, ["sess_b"])
+			assert.deepStrictEqual(carriedOn, [])
+			assert.deepStrictEqual(board.hosted.atWork(NINE + 3 * ASK_EVERY), [])
+		}),
+	)
+
 	it.effect("that was not the cap (repeated errors) rests the chat, never leaving it at work", () =>
 		Effect.gen(function* () {
 			const { board, rest, cap, carriedOn } = setUp(() => Effect.succeed(CAPPED))
@@ -1130,6 +1153,33 @@ describe("an issue given to a bot", () => {
 			assert.isNull(yield* delegated.nextDue(NINE + 12))
 			yield* delegated.tend(NINE + 12)
 			assert.deepStrictEqual(stopped, ["sess_d"])
+		}),
+	)
+
+	it.effect("goes on asking for its run to stop until the host answers", () =>
+		Effect.gen(function* () {
+			const { board, delegated, failures, stopped } = setUp()
+			board.issues.file(
+				{ id: "i1", title: "Sort the invoices", status: "todo" },
+				person(ADA, NINE),
+				"i1",
+			)
+			board.issues.edit("i1", "delegate", null, MAX, person(ADA, NINE + 1), "d1")
+			yield* delegated.tend(NINE + 2)
+			const [chat] = board.hosted.chats(MAX, ADA)
+			board.hosted.attach(chat?.id ?? "", "sess_d", NINE + 3)
+			board.issues.edit("i1", "delegate", MAX, null, person(ADA, NINE + 10), "d2")
+			failures.add("interrupt")
+			yield* delegated.tend(NINE + 11)
+			// not said to be stopped, and asked again in a while, not at once
+			assert.deepStrictEqual(board.delegations.released(), [
+				{ chat: chat?.id ?? "", run: "sess_d" },
+			])
+			assert.strictEqual(yield* delegated.nextDue(NINE + 12), NINE + 11 + ASK_EVERY)
+			failures.delete("interrupt")
+			yield* delegated.tend(NINE + 11 + ASK_EVERY)
+			assert.deepStrictEqual(stopped, ["sess_d", "sess_d"])
+			assert.deepStrictEqual(board.delegations.released(), [])
 		}),
 	)
 })
@@ -1336,9 +1386,55 @@ describe("a task or a watch that runs in its person's conversation", () => {
 				const [run] = board.conversationRuns.of("task", TASK, 5)
 				assert.deepStrictEqual(
 					[run?.state, run?.why],
-					["failed", "the agent service did not take it"],
+					["failed", "the agent service did not say whether it took it"],
 				)
 				assert.strictEqual(told.length, 0)
+				// one that says no is told apart from one that says nothing
+				const refusing = conversation(undefined, () =>
+					Effect.fail(new CheckfuError({ status: 400, message: "no" })),
+				)
+				yield* refusing.tasks.tend(NINE)
+				yield* refusing.delivering.tend(NINE + 11 * 60_000)
+				assert.strictEqual(
+					refusing.board.conversationRuns.of("task", TASK, 5)[0]?.why,
+					"the agent service did not take it",
+				)
+			}),
+	)
+
+	it.effect(
+		"whose send was taken and never answered for is not said to be skipped, and has the answer that came meanwhile",
+		() =>
+			Effect.gen(function* () {
+				let lost = true
+				const { board, tasks, delivering, heard } = conversation(
+					() =>
+						Effect.succeed({
+							turn: "ready",
+							said: "Nothing is due today.",
+							current: "Nothing is due today.",
+							at: NINE + 5000,
+						}),
+					() =>
+						lost
+							? Effect.fail(
+									new CheckfuError({ status: 504, message: "no answer", unanswered: true }),
+								)
+							: Effect.void,
+				)
+				yield* tasks.tend(NINE)
+				// the bot works on it: the conversation is seen at work, for longer than the task's interval
+				board.hosted.stood(MAIN, "working", NINE + 1000)
+				lost = false
+				yield* delivering.tend(NINE + ASK_EVERY)
+				assert.strictEqual(board.conversationRuns.of("task", TASK, 5)[0]?.state, "due")
+				// it rests, having answered: the host is asked again and says it has it, and that is the answer
+				board.hosted.stood(MAIN, "idle", NINE + 5000)
+				yield* delivering.tend(NINE + 3 * ASK_EVERY)
+				yield* heard.tend(NINE + 4 * ASK_EVERY)
+				const [run] = board.conversationRuns.of("task", TASK, 5)
+				assert.deepStrictEqual([run?.state, run?.sentAt], ["answered", NINE])
+				assert.deepStrictEqual(toldOf(board), ["Nothing is due today."])
 			}),
 	)
 
