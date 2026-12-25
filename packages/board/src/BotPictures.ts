@@ -91,7 +91,7 @@ export const pictureSaid = (picture: BotPicture): string => {
 	switch (picture.state) {
 		case "asked":
 		case "making":
-			return `"${picture.name}" is being made. Your person sees it in this conversation when it is ready. Don't ask for it again.`
+			return `"${picture.name}" is being made. It shows in the conversation when it is ready, so it isn't asked for again.`
 		case "made":
 			return `Made "${picture.name}" for ${dollars(picture.micros)}. Your person sees it in this conversation, marked as made by ${picture.model}. Tell them what it cost.`
 		case "refused":

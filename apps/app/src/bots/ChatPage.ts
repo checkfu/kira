@@ -907,9 +907,11 @@ export const BotChatPage = Html.component({
 		const limitSays = !events.some((event) => LIMIT_STOPS.has(event.text))
 			? undefined
 			: `${
-					standing?._tag === "Reached"
+					standing?._tag === "Reached" && standing.why === "reached"
 						? `${limitWords(standing.spent)} of its monthly limit of ${limitWords(standing.limit)} is spent, counted since the limit was set. `
-						: ""
+						: standing?._tag === "Reached"
+							? `Raising its monthly limit of ${limitWords(standing.limit)} lets it go on too. `
+							: ""
 				}${mine ? "" : "Only its person can raise the limit."}`
 		const limitTo = mine ? botSettingsHref(chat.bot, "costs") : null
 		// a bot asked to join: this conversation grows into a group of theirs, words kept here

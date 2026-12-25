@@ -1156,6 +1156,8 @@ const Budget = Schema.Struct({
 	hard_limit: Schema.Int,
 	status: Schema.String,
 	spent_units: Schema.Int,
+	/** a request it covers had no price: it lets no other through until it is raised, or its window ends */
+	blocked_by_unpriced_request: Schema.optional(Schema.Boolean),
 })
 
 /** An agent's monthly budget as kira asks for it, in millionths of a dollar; `budget` is its name on the host once made. */
@@ -1166,17 +1168,20 @@ export interface AgentBudget {
 	readonly budget: string | null
 }
 
-/** How a budget stands on the host: its limit, what is spent of it this month, and whether it still holds. */
+/** How a budget stands on the host: its limit, what is spent of it this month, whether that can be known, and whether it still holds. */
 interface BudgetRead {
 	readonly budget: string
 	readonly limit: number
 	readonly spent: number
+	/** a request had no price, so it refuses the rest */
+	readonly unpriced: boolean
 	readonly over: boolean
 }
 const budgetRead = (budget: typeof Budget.Type): BudgetRead => ({
 	budget: budget.id,
 	limit: budget.hard_limit,
 	spent: budget.spent_units,
+	unpriced: budget.blocked_by_unpriced_request === true,
 	over: budget.status === "archived",
 })
 

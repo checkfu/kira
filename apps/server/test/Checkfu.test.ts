@@ -1080,13 +1080,17 @@ describe("what a session may spend and how hard it thinks", () => {
 		Effect.gen(function* () {
 			const sent: Array<readonly [string, string, unknown]> = []
 			const listed: Array<unknown> = []
+			let blocked = false
 			const checkfu = yield* client(
 				slow((path, request) =>
 					Effect.sync(() => {
 						const body =
 							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
 						sent.push([request.method, path, body === "" ? null : JSON.parse(body)])
-						const budget = budgetOf("bdg_1", "agent_1")
+						const budget = {
+							...budgetOf("bdg_1", "agent_1"),
+							...(blocked ? { blocked_by_unpriced_request: true } : {}),
+						}
 						return Response.json(
 							request.method === "GET" && path === "/v1/budgets"
 								? { data: listed, next_page: null }
@@ -1096,7 +1100,7 @@ describe("what a session may spend and how hard it thinks", () => {
 				),
 			)
 			const asks = { agent: "agent_1", name: "Max", limit: 5_000_000, budget: null }
-			const read = { budget: "bdg_1", limit: 5_000_000, spent: 12, over: false }
+			const read = { budget: "bdg_1", limit: 5_000_000, spent: 12, unpriced: false, over: false }
 			assert.deepStrictEqual(yield* checkfu.setBudget(asks), read)
 			const amounts = { hard_limit: 5_000_000, soft_limit: 4_000_000, action: "block" }
 			assert.deepStrictEqual(sent, [
@@ -1121,6 +1125,8 @@ describe("what a session may spend and how hard it thinks", () => {
 			yield* checkfu.setBudget({ ...asks, budget: "bdg_1" })
 			assert.deepStrictEqual(sent.at(-1), ["POST", "/v1/budgets/bdg_1", amounts])
 			assert.deepStrictEqual(yield* checkfu.readBudget("bdg_1"), read)
+			blocked = true
+			assert.deepStrictEqual(yield* checkfu.readBudget("bdg_1"), { ...read, unpriced: true })
 			yield* checkfu.dropBudget("bdg_1")
 			assert.deepStrictEqual(sent.at(-1), ["POST", "/v1/budgets/bdg_1/archive", null])
 		}),

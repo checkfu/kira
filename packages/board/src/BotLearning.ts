@@ -6,8 +6,8 @@ import { Cost } from "./Costs.ts"
 import type { makeCosts } from "./Costs.ts"
 import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
-import { KEPT } from "./Said.ts"
-import { rows } from "./Sql.ts"
+import { KEPT, MAY_HOLD_OUTSIDE } from "./Said.ts"
+import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
@@ -48,6 +48,8 @@ interface ToLearn {
 	readonly bot: string
 	readonly agent: string
 	readonly person: string
+	/** when the last of the words were said */
+	readonly saidAt: number
 	readonly words: ReadonlyArray<{ readonly by: "person" | "agent"; readonly text: string }>
 	/** the notes there are, newest first */
 	readonly notes: ReadonlyArray<{ readonly path: string; readonly first: string }>
@@ -114,6 +116,9 @@ export const makeBotLearning = (
 			bot,
 			first,
 		).length > 0
+	/** Whether words from outside may be anywhere in the conversation, in what was read of it before too. */
+	const heardBefore = (session: string): boolean =>
+		any(sql, `SELECT 1 FROM code_sessions AS s WHERE s.id = ? AND ${MAY_HOLD_OUTSIDE}`, session)
 
 	return {
 		isOn,
@@ -147,7 +152,8 @@ export const makeBotLearning = (
 		/**
 		 * Takes the conversation that has been quiet longest, if one has long enough: its words are not
 		 * read again. Nothing to learn from where words from outside may be among them, or while the
-		 * bot is at its monthly limit: those words are passed over for good.
+		 * bot is at its monthly limit: those words are passed over for good. Where some may have come
+		 * earlier in the conversation, only what its person said is given.
 		 */
 		take: (now: number): ToLearn | undefined =>
 			sql.atomically(() => {
@@ -178,13 +184,18 @@ export const makeBotLearning = (
 						due.session,
 						due.upto,
 					)
-					if (!board.stopped(due.bot, now) && !mayHoldOutside(due, now)) {
+					// its answers may still tell what it read from outside before these were said
+					const theirs = heardBefore(due.session)
+						? words.filter(({ by }) => by === "person")
+						: words
+					if (theirs.length > 0 && !board.stopped(due.bot, now) && !mayHoldOutside(due, now)) {
 						return {
 							session: due.session,
 							bot: due.bot,
 							agent: due.agent,
 							person: due.person,
-							words,
+							saidAt: due.last,
+							words: theirs,
 							notes: board.botNotes
 								.list(due.bot, due.person)
 								.toSorted((one, other) => other.at - one.at),

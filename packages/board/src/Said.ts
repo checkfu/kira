@@ -120,7 +120,7 @@ const OWN = `s.bot = ? AND s.owner = ? AND s.aside_of IS NULL AND ${KEPT}`
  * a day of the conversation, or held a tool that brings them, since dropped or not. By day and not
  * by conversation, as marks are kept, so it may say yes for one that heard none.
  */
-const MAY_HOLD_OUTSIDE = `(EXISTS (SELECT 1 FROM session_marks AS k WHERE k.bot = s.bot
+export const MAY_HOLD_OUTSIDE = `(EXISTS (SELECT 1 FROM session_marks AS k WHERE k.bot = s.bot
 		AND k.day BETWEEN strftime('%Y-%m-%d', s.created_at / 1000, 'unixepoch') AND strftime('%Y-%m-%d', s.updated_at / 1000, 'unixepoch'))
 	OR EXISTS (SELECT 1 FROM connections AS c WHERE c.owner = s.bot AND c.brings_outside = 1 AND c.created_at <= s.updated_at)
 	OR EXISTS (SELECT 1 FROM bot_programs AS p WHERE p.bot = s.bot AND p.created_at <= s.updated_at))`

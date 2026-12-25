@@ -130,4 +130,24 @@ describe("what a session's turns cost", () => {
 		made.costs.keepSide("code_2", "title", { micros: null, unpriced: 1, at: 11 })
 		assert.deepStrictEqual(made.costs.of("code_2"), { _tag: "NotKnown" })
 	})
+
+	it("keep each day's questions of kira's own apart, so a month counts none of the last", () => {
+		const sql = memory()
+		const made = board(sql)
+		sql.run("UPDATE code_sessions SET bot = 'bot_1' WHERE id = 'code_1'")
+		const january = Date.UTC(2027, 0, 1)
+		const notes = (micros: number, at: number) =>
+			made.costs.keepSide("code_1", "notes", { micros, unpriced: 0, at })
+		notes(500, january - 1000)
+		notes(20, january + 1000)
+		notes(3, january + 2000)
+		for (const read of [
+			made.costs.ofSide("bot_1", "notes", january),
+			made.costs.ofBot("bot_1", january),
+		]) {
+			assert.deepStrictEqual(read, { _tag: "Known", micros: 23 })
+		}
+		assert.deepStrictEqual(made.costs.of("code_1"), { _tag: "Known", micros: 523 })
+		assert.isNull(made.costs.ofBot("bot_1", january + 86_400_000))
+	})
 })

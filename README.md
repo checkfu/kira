@@ -126,9 +126,9 @@ A bot runs on the agent service. One that you share with nobody can use your com
 - Files that may hold secrets, and Git's own folder, are never read or written.
 - The bot's **Activity** tab lists what it did. A file it changed can be put back for 30 days.
 
-**Running there.** Under **What it runs on**, pick your machine to run the bot's conversations with you, its check-ins and its schedules on Claude Code and the plan you are signed in to there. Other coding tools can't run a bot yet. It asks before each command and each change to a file, except what Claude Code is already set up there to do without asking. Whatever else starts it, such as a watch, a mention or a webhook, still runs on the agent service.
+**Running there.** Under **What it runs on**, pick your machine to run the bot's conversations with you, its check-ins and its schedules on Claude Code and the plan you are signed in to there. Other coding tools can't run a bot yet. It asks before each command and each change to a file, whatever you have allowed Claude Code there. None of your own Claude Code settings reach it, so a key or proxy kept only in them doesn't either. Whatever else starts it, such as a watch, a mention or a webhook, still runs on the agent service.
 
-**Programs.** A bot that runs there can use tool servers on that computer. Add one, allow it at the computer with `bun connector setup`, then press **Check** and tick the tools the bot may have. You are asked before each use, unless Claude Code is set up there to allow it.
+**Programs.** A bot that runs there can use tool servers on that computer. Add one, allow it at the computer with `bun connector setup`, then press **Check** and tick the tools the bot may have. You are asked before each use.
 
 #### Scripts
 

@@ -86,7 +86,7 @@ describe("what a bot changed since its conversation began", () => {
 		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 2), null)
 		const skill = { id: "s1", name: "weekly-report", when: "A week is over", text: "Write it." }
 		board.skills.make(skill, person(ADA, 3), "skill")
-		board.hosted.edit(MAX, { skills: ["s1"] }, person(ADA, 4))
+		board.skills.give(MAX, [], ["s1"], person(ADA, 4), "give")
 		board.hosted.made(MAX, { agent: "agent_host", vault: "vlt", keyDigest: "d" }, 5)
 		board.hosted.toolsHeld(MAX, ["mcp__app_a__search"])
 		assert.deepStrictEqual(board.hosted.appsHeld(MAX), ["app_a"])

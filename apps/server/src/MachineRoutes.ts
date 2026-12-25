@@ -1021,7 +1021,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			})),
 		}
 	}
-	/** Its run, so that a connector from before runs left their terminals can read it too (RunWords.ts). */
+	/**
+	 * Its run, in words a connector of v0.0.2 reads too (RunWords.ts): without these two it reads none
+	 * of its sessions. They go once CONNECTOR_OLDEST is past 0.0.0.
+	 */
 	const runOf = (session: string): RunWanted | null => {
 		const run = board.codeScriptRuns.wanted(session)
 		return run?.state._tag === "Going"
