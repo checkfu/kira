@@ -155,7 +155,7 @@ const CAUSES = {
 const RAN = {
 	waiting: "not finished yet",
 	answered: "answered",
-	stopped: "stopped short: it needed a yes or reached a limit",
+	stopped: "stopped short: it was stopped, needed a yes or reached a limit",
 	skipped: "skipped",
 	failed: "didn't work",
 	started: "started",
