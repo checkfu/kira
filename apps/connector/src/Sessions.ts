@@ -69,7 +69,7 @@ const toolCall = (held: ScriptKey, name: string, given: Schema.Json) =>
 			if (result.isError !== true) {
 				return result.structuredContent === undefined
 					? no("kira's answer was not understood.")
-					: Effect.succeed({ _tag: "Done", said: result.structuredContent })
+					: Effect.succeed({ _tag: "Done" as const, said: result.structuredContent })
 			}
 			const words = result.content?.[0]?.text ?? "kira would not do that."
 			return Option.match(refusalOf(words), {
@@ -77,7 +77,7 @@ const toolCall = (held: ScriptKey, name: string, given: Schema.Json) =>
 				onSome: ({ refused, reason }) =>
 					refused === "NeedsApproval"
 						? // its last words are for an agent, which is to tell its person: here they read it
-							Effect.succeed({ _tag: "Waits", why: reason.replace(/ Tell them\.$/u, "") })
+							Effect.succeed({ _tag: "Waits" as const, why: reason.replace(/ Tell them\.$/u, "") })
 						: no(reason),
 			})
 		},
