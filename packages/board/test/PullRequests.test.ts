@@ -2,6 +2,7 @@ import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
+import type { PullCommentSeen } from "../src/PullComments.ts"
 import { fixedIn, GITHUB } from "../src/PullRequests.ts"
 import type { CheckSeen, PullRequestSeen } from "../src/PullRequests.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -526,6 +527,56 @@ describe("pull requests from the code host", () => {
 			made.pullRequests.listed().open[0]?.fixes.map((issue) => issue.title),
 			["One"],
 		)
+	})
+
+	it("opens one by its id, merged or not, with how its project merges", () => {
+		const made = board()
+		made.pullRequests.seen(pull({ body: "Fixes KIR-1", author: "bea" }), 100)
+		made.pullRequests.seen(pull({ state: "merged", author: "bea" }), 200)
+		const one = made.pullRequests.one("Acme/Web#7")
+		assert.strictEqual(one?.pullRequest.state, "merged")
+		assert.strictEqual(one?.author, "bea")
+		assert.isUndefined(made.pullRequests.one("acme/web#70"))
+		assert.strictEqual(made.pullRequests.mergedBy("acme/web"), "squash")
+		made.projects.edit("p1", "merge_method", null, "rebase", ada(300), "p1m")
+		assert.strictEqual(made.pullRequests.mergedBy("acme/web"), "rebase")
+	})
+
+	it("takes what its members last said of it, and nobody else's word, for its review", () => {
+		const made = board()
+		made.pullRequests.seen(pull({ author: "bea" }), 100)
+		const review = () => made.pullRequests.listed().open[0]?.review
+		const said = (id: number, author: string, over: Partial<PullCommentSeen>) =>
+			made.pullComments.heard(
+				{
+					repo: "acme/web",
+					number: 7,
+					id: `review:${id}`,
+					author,
+					writer: "member",
+					verdict: "approved",
+					body: "",
+					path: null,
+					line: null,
+					url: null,
+					did: "written",
+					...over,
+				},
+				200 + id,
+			)
+		assert.isNull(review())
+		said(1, "stranger", { writer: "other" })
+		said(2, "checker[bot]", { writer: "bot" })
+		said(3, "cy", { verdict: "commented", body: "Looking" })
+		assert.isNull(review())
+		said(4, "cy", {})
+		assert.strictEqual(review(), "approved")
+		said(5, "dee", { verdict: "changes_requested", body: "Not yet" })
+		assert.strictEqual(review(), "changes_requested")
+		// the one who asked is content now
+		said(6, "dee", {})
+		assert.strictEqual(review(), "approved")
+		assert.lengthOf(made.pullComments.on("acme/web#7"), 6)
 	})
 
 	it("says there are more than the hundred it lists", () => {

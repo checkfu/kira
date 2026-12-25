@@ -58,7 +58,7 @@ export type MineTab = (typeof MINE_TABS)[number]
 const LayoutInAddress = Schema.optional(Schema.Literals(LAYOUTS_IN_ADDRESS))
 
 /** Which open pull requests the page of them shows. */
-export const PullsShown = Schema.Literals(["open", "mine", "failing"])
+export const PullsShown = Schema.Literals(["open", "mine", "failing", "review"])
 export type PullsShown = typeof PullsShown.Type
 
 export const AppRoute = Route.union(
@@ -201,6 +201,10 @@ export const AppRoute = Route.union(
 		CodeMachines: Route.make("/code/machines"),
 		/** Every open pull request; show: only some of them. */
 		CodePulls: Route.make("/code/pulls", { search: { show: Schema.optional(PullsShown) } }),
+		/** One pull request on a project's repository. */
+		CodePull: Route.make("/code/pull/:owner/:name/:number", {
+			params: { owner: Schema.String, name: Schema.String, number: Schema.FiniteFromString },
+		}),
 		// show: the dashboards tab, so a reload, the breadcrumb or a link lands on it; the views are the rest
 		Dashboards: Route.make("/dashboards", {
 			search: { show: Schema.optional(Schema.Literals(["dashboards"])) },
@@ -446,6 +450,11 @@ export const channelAtHref = (id: string, message: string) =>
 
 export const codeMachinesHref = () => AppRoute.CodeMachines.href()
 export const codePullsHref = () => AppRoute.CodePulls.href({ search: {} })
+/** A pull request's own page, by its repository (owner/name) and its number. */
+export const pullHref = (repo: string, number: number) => {
+	const [owner = "", name = ""] = repo.split("/")
+	return AppRoute.CodePull.href({ params: { owner, name, number } })
+}
 /** Code's start in a workspace, on a pull request of its repository. */
 export const codePullHref = (project: string, pull: number) =>
 	AppRoute.CodeInProject.href({ params: { project }, search: { pull: String(pull) } })

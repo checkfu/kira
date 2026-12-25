@@ -216,6 +216,7 @@ export const conversation = (
 				makeTeammateKey: () => Effect.die("no teammate is here"),
 				workspaceVault: () => Effect.succeed("vlt_workspace"),
 				dropVault: () => Effect.void,
+				removeKey: () => Effect.void,
 				revokeChannel: () => Effect.void,
 				makeFolder: (attempt: string) => Effect.succeed(`memstore_${attempt}`),
 				keptOutputs: () => Effect.succeed([]),

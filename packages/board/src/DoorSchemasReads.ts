@@ -1124,6 +1124,11 @@ export const runLinesOf = (lines: ReadonlyArray<string>): string => {
 	return text.length <= RUN_TOLD_MOST ? text : `…${text.slice(-RUN_TOLD_MOST)}`
 }
 
+const Unread = Schema.optional(Schema.Literals(["waits", "held"])).annotate({
+	description:
+		"Something said to it is not with its agent yet, so how it stands and what it last said are from before. waits: its agent reads it by itself, once it can. held: its machine was away, and its person sends it on the session's page",
+})
+
 export const CodeInFull = Schema.Struct({
 	id: Schema.String,
 	title: Schema.String,
@@ -1145,6 +1150,7 @@ export const CodeInFull = Schema.Struct({
 	}),
 	archived: Schema.Boolean,
 	url: Schema.String.annotate({ description: "Where a person opens the session in the app" }),
+	unread: Unread,
 	turn: Schema.optional(
 		Schema.Literals(["working", "ready", "ended"]).annotate({
 			description:
@@ -1185,6 +1191,32 @@ export const CodeInFull = Schema.Struct({
 })
 
 export type CodeInFull = typeof CodeInFull.Type
+
+/** How many of a person's coding sessions get lists: the newest. */
+export const CODES_LISTED = 50
+
+/** The coding sessions of the person an agent acts for, as get lists them. */
+export const CodesRead = Schema.Struct({
+	sessions: Schema.Array(
+		Schema.Struct({
+			id: Schema.String.annotate({ description: "What get takes as code, and CodeSay too" }),
+			title: Schema.String,
+			state: CodeInFull.fields.state,
+			unread: Unread,
+			machine: CodeInFull.fields.machine,
+			tool: CodeInFull.fields.tool,
+			project: Schema.optional(Schema.String),
+			startedAt: Schema.String,
+			url: CodeInFull.fields.url,
+			outside: Schema.optional(Schema.Literal(true)),
+		}),
+	).annotate({
+		description: `The newest first, at most ${CODES_LISTED}, without the archived ones`,
+	}),
+	more: Schema.Boolean.annotate({ description: "Whether there are older ones than these" }),
+})
+
+export type CodesRead = typeof CodesRead.Type
 
 /** A step of a project, and how far along it is. */
 const MilestoneLine = Schema.Struct({

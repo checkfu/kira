@@ -93,7 +93,12 @@ const statusOf = (refused: MachineRefused): number => {
 export const kiraOf = (
 	signedIn: SignedIn,
 	http: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
-): Kira & MachineProjects & { readonly refused: Effect.Effect<never, KiraError> } => {
+): Kira &
+	MachineProjects & {
+		readonly refused: Effect.Effect<never, KiraError>
+		/** This machine's id in kira, once its sessions were read; undefined from a kira that doesn't say it. */
+		readonly machine: Effect.Effect<string | undefined>
+	} => {
 	let next = Deferred.makeUnsafe<never, KiraError>()
 	const signInRefused = (error: KiraError) =>
 		Effect.suspend(() => {
@@ -124,6 +129,7 @@ export const kiraOf = (
 			Effect.provide(http),
 		)
 	/** Said beside the sessions, so it is kept from there and not asked for again. */
+	let machine: string | undefined
 	let archived: ReadonlyArray<string> = []
 	let archiving: ReadonlyArray<MachineArchiving> = []
 	let servers: ReadonlyArray<MachineProjectServers> = []
@@ -131,12 +137,14 @@ export const kiraOf = (
 		refused: Effect.suspend(() => Deferred.await(next)),
 		sessions: asking((calls) => calls.sessions()).pipe(
 			Effect.map((said) => {
+				machine = said.machine
 				archived = said.archived ?? []
 				archiving = said.archiving ?? []
 				servers = said.servers ?? []
 				return said.sessions
 			}),
 		),
+		machine: Effect.sync(() => machine),
 		archived: Effect.sync(() => archived),
 		archiving: Effect.sync(() => archiving),
 		servers: Effect.sync(() => servers),
@@ -237,21 +245,18 @@ const silence = (ping: Effect.Effect<void>, pongs: Queue.Dequeue<void>) => {
 }
 
 /**
- * Dials the machine's line. Answers once it is up; `ended` settles when it
- * goes. Its token rides in the subprotocol list, the one place a WebSocket
- * can carry it from every runtime.
+ * Dials the machine's line, or with `path` another of its lines. Answers
+ * once it is up; `ended` settles when it goes. Its token rides in the
+ * subprotocol list, the one place a WebSocket can carry it from every runtime.
  */
-export const dial = Effect.fn("Line.dial")(function* (kept: Kept) {
+export const dial = Effect.fn("Line.dial")(function* (kept: Kept, path = "/machine/socket") {
 	const incoming = yield* Queue.unbounded<string | Uint8Array, Cause.Done>()
 	const pongs = yield* Queue.sliding<void>(1)
 	const over = yield* Deferred.make<LineEnded>()
-	const socket = yield* Socket.makeWebSocket(
-		`${kept.door.replace(/^http/u, "ws")}/machine/socket`,
-		{
-			protocols: [MACHINE_PROTOCOL, tokenProtocol(kept.access)],
-			openTimeout: OPEN_WAIT,
-		},
-	)
+	const socket = yield* Socket.makeWebSocket(`${kept.door.replace(/^http/u, "ws")}${path}`, {
+		protocols: [MACHINE_PROTOCOL, tokenProtocol(kept.access)],
+		openTimeout: OPEN_WAIT,
+	})
 	const reader = yield* Effect.mapError(socket.reader, notOpened)
 	const writer = yield* socket.writer
 	const end = (why: LineEnded) => Effect.andThen(Deferred.succeed(over, why), Queue.end(incoming))

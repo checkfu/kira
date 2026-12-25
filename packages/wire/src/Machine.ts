@@ -415,6 +415,8 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		want: FilesWant,
 	}),
+	/** kira has something to pass on the machine's data line, which is not up (DataLine.ts). */
+	Schema.TaggedStruct("dial", {}),
 	/**
 	 * A session's owner reads what its run wrote, and where it answers. Sent only to a machine that has
 	 * said it has `run_logs`.
@@ -521,6 +523,9 @@ export const KEEPS_TURNS = "keeps_turns"
 
 /** What a connector says it can do: read the files in a session's worktree for its owner. */
 export const READS_FILES = "reads_files"
+
+/** What a connector says it can do: start a session that goes on from another, in its folder where that is there. */
+export const GOES_ON = "goes_on"
 
 /** What a connector says it can do: write a file its owner changed in kira, between two turns. */
 export const WRITES_FILES = "writes_files"

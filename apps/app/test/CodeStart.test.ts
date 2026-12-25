@@ -252,6 +252,40 @@ describe("starting a session", () => {
 		})
 	})
 
+	it("lets a session on a machine start others only where its person ticks that too", () => {
+		const MAY_START = HtmlLocator.role("checkbox", { name: /^Let it start other sessions/u })
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", SET_UP)
+				// it does so with kira's tools: without those there is nothing to tick
+				.expect(MAY_START)
+				.toBeAbsent()
+				.childEmit(KitCheckbox, "kira-tools", { _tag: "Toggled", checked: true })
+				.expect(MAY_START)
+				.toBeChecked(false)
+				.childEmit(KitCheckbox, "may-start", { _tag: "Toggled", checked: true })
+				.childEmit(Composer, "start", sent)
+				.expectExact(
+					StartCode.make({
+						prompt: "Tidy up",
+						project: null,
+						machine: STUDIO,
+						agent: "omp",
+						agentName: "omp",
+						askedIn: null,
+						tools: true,
+						mayStart: true,
+					}).pipe(answered),
+				)
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
 	it("gives a session its project's tool servers, less those its person unticks", () => {
 		const board = makeBoard(memory())
 		const bea = person(BEA, 1)
@@ -660,45 +694,53 @@ describe("starting a session", () => {
 		})
 	})
 
-	it("one that carries a session on says before a word is typed that the host could not be reached, or that there is none", () => {
-		const after = {
-			id: "code_one",
-			title: "Fix the login bug",
-			path: "/code/code_one",
-			asked: "Fix the login bug",
-			model: null,
-			preface: "",
-		}
-		const carrying = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
-			Effect.runSync(Effect.scoped(Effect.map(opened({ project: null, from: null, after }), work)))
-		// a machine of its person's own is online: one that carries on does not run there
-		carrying((s) => {
+	/** The form going on from a session of Bea's that ran on her Studio. */
+	const goingOn = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(
+					opened({
+						project: null,
+						from: null,
+						after: {
+							id: "code_one",
+							title: "Fix the login bug",
+							path: "/code/code_one",
+							asked: "",
+							model: null,
+							machine: STUDIO,
+							pull: null,
+						},
+					}),
+					work,
+				),
+			),
+		)
+
+	it("going on from a session on a machine stands on that machine, and says its folder goes along", () => {
+		goingOn((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
-				.loadFailed("models", new CodeHostFailed({ error: "The agent service answered 404" }))
+				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.expect(HtmlLocator.role("status"))
-				.toHaveText(
-					"A session that carries one on runs on the agent service, and it could not be reached. Reload to try again.",
-				)
-				.expect(HtmlLocator.role("textbox"))
-				.toBeAbsent()
-				.expectNone()
+				.expect(Locator.text("works in the same folder, on the same branch"))
+				.toExist()
 		})
-		carrying((s) => {
+	})
+
+	it("going on from a session whose machine is offline offers the cloud, and says what stays behind", () => {
+		goingOn((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("machines", [machine(STUDIO, "Studio", BEA, false)])
 				.loaded("projects", [])
-				.loaded("models", [])
+				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.expect(HtmlLocator.role("status"))
-				.toHaveText(
-					"A session that carries one on runs on the agent service, and none is set up here.",
-				)
 				.expect(HtmlLocator.role("textbox"))
 				.toBeAbsent()
-				.expectNone()
+				.click(HtmlLocator.role("button", { name: "Start in the cloud" }))
+				.expect(Locator.text("anything not pushed stays in the earlier one"))
+				.toExist()
 		})
 	})
 

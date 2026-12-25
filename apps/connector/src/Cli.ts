@@ -1,7 +1,8 @@
 import { CONNECTOR_VERSION } from "@kira/wire/ConnectorInstall"
-import type * as Effect from "effect/Effect"
-import { Argument, Command, Flag } from "effect/cli"
+import * as Effect from "effect/Effect"
+import { Argument, CliError, Command, Flag } from "effect/cli"
 import * as Option from "effect/Option"
+import type { Starting } from "./Sessions.ts"
 
 // What a person types after `bun connector`, and nothing of what each command does (main.ts): help,
 // the version, and a refusal of what is misspelled or missing come with it.
@@ -37,6 +38,28 @@ export interface Doing<E, R> {
 		chat: string,
 		/** null: from the beginning */
 		after: string | null,
+		json: boolean,
+	) => Effect.Effect<void, E, R>
+	readonly sessionStart: (
+		start: Omit<Starting, "dir" | "once"> & {
+			/** null: the folder this was run from */
+			readonly dir: string | null
+			/** null for a new one */
+			readonly once: string | null
+			readonly json: boolean
+		},
+	) => Effect.Effect<void, E, R>
+	readonly sessionSay: (said: {
+		readonly session: string
+		readonly message: string
+		readonly once: string | null
+		readonly json: boolean
+	}) => Effect.Effect<void, E, R>
+	readonly sessions: (json: boolean) => Effect.Effect<void, E, R>
+	readonly sessionShow: (
+		session: string,
+		/** goes on until its agent rests, printing each reply as it comes */
+		follow: boolean,
 		json: boolean,
 	) => Effect.Effect<void, E, R>
 }
@@ -119,7 +142,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 		({ address }) => doing.key(address),
 	).pipe(
 		Command.withDescription(
-			"Keep a key for scripts, for the bot commands. It is asked for, or read from standard input. KIRA_DOOR and KIRA_KEY do instead of a kept one.",
+			"Keep a key for scripts, for the bot and session commands. It is asked for, or read from standard input. KIRA_DOOR and KIRA_KEY do instead of a kept one.",
 		),
 	)
 	const list = Command.make("list", { json }, (typed) => doing.bots(typed.json)).pipe(
@@ -166,9 +189,135 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 		Command.withDescription("Talk to your bots in kira, on a key for scripts."),
 		Command.withSubcommands([list, say, wait]),
 	)
+	const words = (name: string, description: string) =>
+		Flag.String(name).pipe(Flag.withDescription(description), Flag.optional)
+	const onceFlag = (what: string) =>
+		words(
+			"once",
+			`A key of your own for this ${what}: sent again with the same key, it is ${what === "start" ? "not started" : "not said"} twice.`,
+		)
+	const session = Argument.String("session").pipe(
+		Argument.withDescription("The session's id, as session start and session list print it."),
+	)
+	const start = Command.make(
+		"start",
+		{
+			prompt: Argument.String("prompt").pipe(
+				Argument.withDescription("What its agent is asked first."),
+			),
+			title: words("title", "What it is called. Left out, the prompt's first line."),
+			project: words(
+				"project",
+				"The project's name in kira. Left out, the one that keeps its folder here (see folder).",
+			),
+			dir: Flag.Directory("dir", { mustExist: true }).pipe(
+				Flag.withDescription(
+					"The folder whose project it is for. Left out, the folder this is run from.",
+				),
+				Flag.optional,
+			),
+			tool: words(
+				"tool",
+				"The coding tool that starts it on a machine, such as claude. Left out, the only one here.",
+			),
+			machine: words(
+				"machine",
+				"Another of your machines, by its name in kira. Left out, this one.",
+			),
+			host: Flag.Boolean("host").pipe(
+				Flag.withDescription("Run it on kira's host, on the workspace's model keys."),
+			),
+			model: words("model", "With --host: the model it runs on. Left out, the host's first."),
+			branch: words("branch", "The branch it starts from. Left out, the project's own."),
+			pull: Flag.Int("pull").pipe(
+				Flag.withDescription("The open pull request it starts from, by its number."),
+				Flag.optional,
+			),
+			issue: words("issue", "The issue it works on, such as KIR-12."),
+			once: onceFlag("start"),
+			json,
+		},
+		({ branch, host, machine, model, pull, tool, ...typed }) => {
+			const onMachine = Option.isSome(machine) || Option.isSome(tool)
+			const wrong =
+				host && onMachine
+					? "--host is kira's host: leave --machine and --tool out."
+					: !host && Option.isSome(model)
+						? "--model is for --host: on a machine its coding tool picks its own."
+						: Option.isSome(branch) && Option.isSome(pull)
+							? "Give --branch or --pull, not both."
+							: null
+			if (wrong !== null) {
+				return Effect.fail(new CliError.UserError({ cause: wrong }))
+			}
+			return doing.sessionStart({
+				prompt: typed.prompt,
+				title: Option.getOrNull(typed.title),
+				project: Option.getOrNull(typed.project),
+				dir: Option.getOrNull(typed.dir),
+				place: host
+					? { _tag: "Host", model: Option.getOrNull(model) }
+					: onMachine
+						? {
+								_tag: "Machine",
+								name: Option.getOrNull(machine),
+								tool: Option.getOrNull(tool),
+							}
+						: { _tag: "Unsaid" },
+				from: Option.isSome(branch)
+					? { kind: "branch", name: branch.value }
+					: Option.isSome(pull)
+						? { kind: "pull", number: pull.value }
+						: null,
+				issue: Option.getOrNull(typed.issue),
+				once: Option.getOrNull(typed.once),
+				json: typed.json,
+			})
+		},
+	).pipe(
+		Command.withDescription(
+			"Start a coding session. Prints its id. Fails, saying where to answer, when it waits for your yes in kira.",
+		),
+	)
+	const tell = Command.make(
+		"say",
+		{
+			session,
+			message: Argument.String("message").pipe(
+				Argument.withDescription("What to say to its agent."),
+			),
+			once: onceFlag("message"),
+			json,
+		},
+		({ once, ...typed }) => doing.sessionSay({ ...typed, once: Option.getOrNull(once) }),
+	).pipe(
+		Command.withDescription(
+			"Say more to a session. Its agent reads it once it rests. Waits for your yes in kira as a start does.",
+		),
+	)
+	const sessions = Command.make("list", { json }, (typed) => doing.sessions(typed.json)).pipe(
+		Command.withDescription("Your newest coding sessions, and how each stands."),
+	)
+	const show = Command.make(
+		"show",
+		{
+			session,
+			follow: Flag.Boolean("follow").pipe(
+				Flag.withDescription(
+					"Print each reply as it comes, until its agent rests. Fails when it stopped for you to answer it in kira.",
+				),
+			),
+			json,
+		},
+		(typed) => doing.sessionShow(typed.session, typed.follow, typed.json),
+	).pipe(Command.withDescription("How a session stands, and its agent's latest reply."))
+	const coding = Command.make("session").pipe(
+		Command.withDescription("Start and follow your coding sessions in kira, on a key for scripts."),
+		Command.withSubcommands([start, tell, sessions, show]),
+	)
 	const all = Command.make("connector").pipe(
 		Command.withDescription("Lets kira show and steer the coding sessions on this computer."),
-		Command.withSubcommands([connect, run, folder, setup, mcp, key, bot]),
+		Command.withSubcommands([connect, run, folder, setup, mcp, key, bot, coding]),
 	)
 	return Command.runWith(all, { version: CONNECTOR_VERSION })
 }

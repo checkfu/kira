@@ -12,8 +12,16 @@ import { GetMe, prefixShown, PullsOpen, readFailed } from "./Kira.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
+import { REVIEWED } from "./PullWords.ts"
 import { quietList } from "./QuietRow.ts"
-import { AppRoute, codePullHref, codeSessionHref, issueHref, PullsShown } from "./routes.ts"
+import {
+	AppRoute,
+	codePullHref,
+	codeSessionHref,
+	issueHref,
+	pullHref,
+	PullsShown,
+} from "./routes.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -95,6 +103,7 @@ const EMPTY = {
 	open: "No pull request is open",
 	mine: "None of the open pull requests is yours",
 	failing: "No open pull request has failing checks",
+	review: "No open pull request waits for a review",
 } as const satisfies Record<PullsShown, string>
 
 /** One from a session of theirs, or that they opened on GitHub under the name they signed in with. */
@@ -145,9 +154,19 @@ export const CodePullsPage = Html.component({
 				show === "open" ||
 				(show === "failing"
 					? pull.pullRequest.checks?.state === "failing"
-					: isMine(pull, email, connection?.you ?? null)),
+					: show === "review"
+						? pull.review === null
+						: isMine(pull, email, connection?.you ?? null)),
 		)
-		const row = ({ pullRequest: pull, author, changedAt, from, fixes, startsIn }: PullListed) =>
+		const row = ({
+			pullRequest: pull,
+			author,
+			changedAt,
+			from,
+			fixes,
+			startsIn,
+			review,
+		}: PullListed) =>
 			h.li
 				.key(pull.id)
 				.attrs(sx(styles.row))
@@ -155,10 +174,7 @@ export const CodePullsPage = Html.component({
 					h.div.attrs(sx(styles.words)).children(
 						h.a
 							.attrs({
-								href: pull.url,
-								target: "_blank",
-								rel: "noopener noreferrer",
-								title: "Opens on GitHub. Its title is GitHub's words.",
+								href: pullHref(pull.repo, pull.number),
 								"data-outside": "",
 								...sx(styles.title),
 							})
@@ -167,6 +183,7 @@ export const CodePullsPage = Html.component({
 							h.span.children(`${pull.repo}#${pull.number}`),
 							author !== null && h.span.attrs({ "data-outside": "" }).children(`by ${author}`),
 							h.span.children(ago(changedAt, now)),
+							review !== null && h.span.children(REVIEWED[review]),
 							from !== null &&
 								h.a
 									.attrs({
@@ -214,10 +231,11 @@ export const CodePullsPage = Html.component({
 						{ value: "open", label: "All open" },
 						{ value: "mine", label: "Mine" },
 						{ value: "failing", label: "Failing checks" },
+						{ value: "review", label: "Waiting for review" },
 					],
 					onChange: (value) =>
 						CodePullsMessage.Chose({
-							show: value === "mine" || value === "failing" ? value : "open",
+							show: Schema.is(PullsShown)(value) ? value : "open",
 						}),
 				}),
 				readFailed(h.queries.pulls)

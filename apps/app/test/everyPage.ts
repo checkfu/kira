@@ -120,6 +120,7 @@ const PARAMS: Partial<Record<Tag, Record<string, string>>> = {
 	Cycle: { id: "cy1" },
 	Dashboard: { id: "dash_1" },
 	CodeSession: { id: "code_one" },
+	CodePull: { owner: "acme", name: "web", number: "7" },
 	BotsChanges: { by: BOT, from: "0" },
 	HostedBot: { id: BOT },
 	HostedBotActivity: { id: BOT },

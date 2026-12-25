@@ -166,6 +166,7 @@ export const REACH = {
 	CodePurge: { person: "PurgeSession" },
 	SessionPulls: "read",
 	PullsOpen: "read",
+	PullGet: "read",
 	PullsToStart: "read",
 	CodeNotes: "read",
 	CodePullComments: "read",
@@ -305,6 +306,8 @@ export const REACH = {
 	HostedBotCopy: { person: "MakeBot" },
 	// a bot takes no bot out of the workspace, itself or another
 	BotFileGet: { person: "MakeBot" },
+	BotFileLook: { person: "MakeBot" },
+	BotFileBring: { person: "MakeBot" },
 	HostedBotEdit: { person: "ChangeBot" },
 	HostedBotRemove: { person: "DisconnectBot" },
 	HostedBotVersions: "read",
@@ -655,8 +658,14 @@ export const admitCommand = (
 	actor: Actor,
 	input: unknown,
 	board: Known,
+	/** the coding session whose own key the call came with */
+	code?: string,
 ): void => {
 	stampFree(input)
 	board.people.needs("member", actor)
-	writes(actor, command, board)
+	// a session's key changes nothing in kira; whether it starts another, or says more to one it started,
+	// is its person's word on that session, which each of the two reads itself (CodeHelpers.ts)
+	if (code === undefined || (command !== "CodeStart" && command !== "CodeSay")) {
+		writes(actor, command, board)
+	}
 }

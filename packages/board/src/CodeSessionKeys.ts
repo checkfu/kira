@@ -74,12 +74,14 @@ export const makeCodeSessionKeys = (sql: Sql) => ({
 		sql.run("UPDATE code_sessions SET key_digest = ? WHERE id = ?", made.digest, session)
 	},
 
-	/** The bot and person a session's key opens the door for, while the session may have it. */
-	byKey: (keyDigest: string): { readonly bot: string; readonly person: string } | undefined => {
+	/** The bot and person a session's key opens the door for, and which session, while it may have it. */
+	byKey: (
+		keyDigest: string,
+	): { readonly bot: string; readonly person: string; readonly session: string } | undefined => {
 		const [found] = rows(
 			sql,
-			Schema.Struct({ bot: BotId, person: Email }),
-			`SELECT m.bot, s.owner AS person FROM code_sessions s JOIN machines m ON m.id = s.machine
+			Schema.Struct({ bot: BotId, person: Email, session: Schema.String }),
+			`SELECT m.bot, s.owner AS person, s.id AS session FROM code_sessions s JOIN machines m ON m.id = s.machine
 			WHERE s.key_digest = ? AND m.bot IS NOT NULL AND ${OPEN}`,
 			keyDigest,
 		)
