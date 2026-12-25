@@ -227,6 +227,56 @@ describe("a doc's items and the editor's blocks", () => {
 		assert.strictEqual(readWords("One.\n\n| A |\n| --- |\n| b |\n"), "One.\nA\nb")
 	})
 
+	it("a long paste sent in calls lands in order, each line's place a few digits", () => {
+		const want = Array.from({ length: 1500 }, (_, at) => ({
+			id: `line${at}`,
+			kind: "paragraph",
+			content: `Line ${at}`,
+			blocks: [],
+		}))
+		const makeId = ids("op")
+		let body = boardOf("")
+		for (;;) {
+			const ops = opsFor(heldOf(body), want, makeId)
+			if (ops.length === 0) {
+				break
+			}
+			body = applyAll(body, ops.slice(0, 200)).body
+		}
+		assert.deepStrictEqual(
+			shown(body).map((item) => item.id),
+			want.map((item) => item.id),
+		)
+		assert.isAtMost(Math.max(...shown(body).map((item) => item.place.length)), 10)
+	})
+
+	it("any mix of new, moved and removed lines ends in the order asked for", () => {
+		let seed = 7
+		const upTo = (most: number) => {
+			seed = (seed * 48_271) % 2_147_483_647
+			return seed % most
+		}
+		const makeId = ids("op")
+		let body = boardOf("One.\n\nTwo.\n\nThree.\n")
+		for (let round = 0; round < 200; round += 1) {
+			const want = shown(body).map(({ id, kind, content }) => ({ id, kind, content, blocks: [] }))
+			for (let change = upTo(6); change >= 0; change -= 1) {
+				const [taken] = want.length > 4 ? want.splice(upTo(want.length), 1) : []
+				const line = { id: makeId(), kind: "paragraph", content: `Line ${change}`, blocks: [] }
+				const added = upTo(3) === 0 || taken === undefined ? line : taken
+				want.splice(upTo(want.length + 1), 0, added)
+				if (upTo(2) === 0) {
+					want.splice(upTo(want.length + 1), 0, { ...line, id: makeId() })
+				}
+			}
+			body = applyAll(body, opsFor(heldOf(body), want, makeId)).body
+			assert.deepStrictEqual(
+				shown(body).map((item) => item.id),
+				want.map((item) => item.id),
+			)
+		}
+	})
+
 	it("a moved block moves its item and no other", () => {
 		const body = boardOf("One.\n\nTwo.\n\nThree.\n")
 		const { ops, text } = saved(body, (blocks) => [...blocks.slice(2), ...blocks.slice(0, 2)])
