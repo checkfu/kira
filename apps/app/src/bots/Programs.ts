@@ -3,7 +3,6 @@ import { isSameTool, ServerTools } from "@kira/board/ToolServers"
 import type { ServerTool } from "@kira/board/ToolServers"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
@@ -16,6 +15,7 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import { programFields, programFrom, TypedProgram } from "../ProgramFields.ts"
+import { stillOpen } from "../StillOpen.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Checkbox } from "../ui/uicontext/components/Checkbox.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -167,8 +167,8 @@ export const BotPrograms = Html.component({
 			Settled: ({ reason }) => $.evolve({ busy: null, error: reason }),
 		}),
 	view: (h, { draft, busy, chosen, error }) => {
-		const programs = Option.getOrUndefined(AsyncResult.value(h.queries.programs))
-		const on = Option.getOrUndefined(AsyncResult.value(h.queries.machines))?.find(
+		const programs = Option.getOrUndefined(stillOpen(h.queries.programs))
+		const on = Option.getOrUndefined(stillOpen(h.queries.machines))?.find(
 			(each) => each.id === h.props.machine && each.revokedAt === null,
 		)
 		// none stands on a machine that is no longer connected: where it runs says so (Engine.ts)
