@@ -4,6 +4,7 @@ import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { PictureSpot, missedWords, pictureLayers } from "./Pictures.ts"
 import { withComing, AROUND, anchors, isLocked } from "./DesignPageRead.ts"
 import { arranged } from "./Stage.ts"
+import { goneToast } from "./GoneUnder.ts"
 import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
 import { leftOut, PageRead, ResolveFiles } from "./StyledPage.ts"
 import type { PageSpot } from "./StyledPage.ts"
@@ -80,12 +81,13 @@ export const picturesUpdates = {
 			},
 		}),
 	),
-	DrewInParts: DesignPageSpec.update("DrewInParts", ($, { layer, refused }) => {
-		const drawn = $.evolve({
+	DrewInParts: DesignPageSpec.update("DrewInParts", ($, { layer, refused, gone = [] }) => {
+		const shown = $.evolve({
 			error: null,
 			selected: layer ?? $.model.selected,
 			seeking: layer,
 		})
+		const drawn = gone.length === 0 ? shown : shown.send(ToastProvider, goneToast($.props.id, gone))
 		return refused === 0
 			? drawn
 			: drawn.send(

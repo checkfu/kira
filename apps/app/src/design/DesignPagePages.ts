@@ -6,6 +6,8 @@ import { EditCanvas, failureText, RestoreCanvas, AddPage } from "../Kira.ts"
 import { Command } from "effect/ui"
 import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { Mode } from "./Mode.ts"
+import { goneToast } from "./GoneUnder.ts"
+import { ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { byPlace } from "./Layers.ts"
 import { placeBetween } from "@kira/board/Body"
 import { FIRST_VIEW } from "./Stage.ts"
@@ -165,12 +167,13 @@ export const pagesUpdates = {
 		const { addLayer } = scopeOf($)
 		return addLayer("frame", undefined, { mode: Mode.Idle() })
 	}),
-	Added: DesignPageSpec.update("Added", ($, { layer, reason }) => {
-		return $.evolve({
+	Added: DesignPageSpec.update("Added", ($, { layer, reason, gone = [] }) => {
+		const next = $.evolve({
 			error: reason,
 			selected: layer ?? $.model.selected,
 			// put after the page's other frames, it may be out of sight
 			...(layer !== null && { seeking: layer }),
 		})
+		return gone.length === 0 ? next : next.send(ToastProvider, goneToast($.props.id, gone))
 	}),
 }

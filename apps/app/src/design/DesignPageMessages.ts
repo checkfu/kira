@@ -146,7 +146,12 @@ export const pageMessages = {
 	PickedSelect: {},
 	/** a tool's letter, pressed with focus anywhere but in a field */
 	PressedTool: { kind: Kind },
-	Added: { layer: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	Added: {
+		layer: Schema.NullOr(Schema.String),
+		reason: Schema.NullOr(Schema.String),
+		/** layers someone deleted meanwhile, which hold what was added out of sight */
+		gone: Schema.optional(Schema.Array(Gone)),
+	},
 	/** pictures were chosen to put in the selected frame */
 	PickedPictures: { pictures: Schema.Array(Schema.instanceOf(globalThis.File)) },
 	/** ⇧⌘K: choose pictures, as the picture tool does */
@@ -164,7 +169,11 @@ export const pageMessages = {
 	/** a page's style sheets were worked into it, or not; `near` as it was pasted */
 	ReadHtml: { read: PageRead, near: Schema.NullOr(Schema.String) },
 	/** a page with too many layers for one drawing was drawn in parts */
-	DrewInParts: { layer: Schema.NullOr(Schema.String), refused: Schema.Finite },
+	DrewInParts: {
+		layer: Schema.NullOr(Schema.String),
+		refused: Schema.Finite,
+		gone: Schema.optional(Schema.Array(Gone)),
+	},
 	/** layers copied in another design app were read, for that home; `near` as they were pasted */
 	ReadLayers: {
 		html: Schema.String,

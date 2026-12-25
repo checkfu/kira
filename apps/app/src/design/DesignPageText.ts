@@ -10,15 +10,12 @@ import { wordsTypedIn } from "./TextParts.ts"
 import { boldToggled } from "./Keys.ts"
 import { fontKindOf, fontChanges, fontsOf, fontStack } from "./Fonts.ts"
 import { FontsFrom } from "../kira/DesignFonts.ts"
-import { listed } from "../ScheduleWords.ts"
 import { ToastProvider, showToast, closeToast } from "../ui/uicontext/components/Toast.ts"
 import { oriented } from "./Orient.ts"
+import { goneToast } from "./GoneUnder.ts"
 import { NOT_DRAGGED, DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 import { FONTS_COMING, FONTS_WAIT, waitingText } from "./DesignPageParts.ts"
-
-/** The toast's event for bringing back what was deleted under someone's work, one for each design. */
-export const broughtBackEvent = (id: string) => `design:brought-back:${id}`
 
 /** What the design page does on each message of the text group: one handler for each. */
 export const textUpdates = {
@@ -259,20 +256,7 @@ export const textUpdates = {
 		if (gone.length === 0) {
 			return next
 		}
-		const one = gone.length === 1
-		return next.send(
-			ToastProvider,
-			showToast({
-				id: `layers:gone:${gone.map(({ id }) => id).join()}`,
-				title: `${listed(gone.map(({ name }) => `“${name}”`))} ${one ? "was" : "were"} deleted while you were working on ${one ? "it" : "them"}. Your work is kept inside.`,
-				variant: "danger",
-				action: {
-					label: one ? "Bring it back" : "Bring them back",
-					event: broughtBackEvent($.props.id),
-					detail: gone.map(({ id }) => id),
-				},
-			}),
-		)
+		return next.send(ToastProvider, goneToast($.props.id, gone))
 	}),
 	BroughtBack: DesignPageSpec.update("BroughtBack", ($, { layers }) =>
 		scopeOf($).edit(
