@@ -49,6 +49,8 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	SelfSet: "HostedBotEdit",
 	// a bot asks for a secret; a person saves one themselves
 	SecretAsk: "POST /api/automations/secrets",
+	// a bot offers to use an app; a person connects one themselves
+	ConnectionOffer: "ConnectionStart",
 	// a bot suggests a task to its person; a person sets one themselves, or presses Add (BotSuggestionAnswer)
 	TaskSuggest: "BotSuggestionAnswer",
 	// a bot offers to take an issue; a person gives it one themselves, or presses Go ahead
@@ -565,6 +567,9 @@ export const REACH = {
 	ConversationOpen: { person: "ChatWithBot" },
 	ConnectionGet: "read",
 	ConnectionStart: { person: "Connection" },
+	ConnectionOffers: "read",
+	ConnectionOfferTake: { person: "Connection" },
+	ConnectionOfferDecline: { person: "Connection" },
 	ConnectionConfirm: { person: "Connection" },
 	ConnectionToolName: { person: "Connection" },
 	ConnectionLabel: { person: "Connection" },

@@ -93,7 +93,7 @@ import { makeChatAppRoutes } from "./ChatAppRoutes.ts"
 import { makeProjectChatAppRoutes } from "./ProjectChatAppRoutes.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
 import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
-import { makeCatalogRoutes } from "./CatalogRoutes.ts"
+import { makeCatalog, makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
@@ -522,7 +522,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					hostMoved.said,
 				)
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
-				const catalogRoutes = yield* makeCatalogRoutes(board, checkfu)
+				const catalog = makeCatalog(checkfu)
+				const catalogRoutes = yield* makeCatalogRoutes(board, catalog)
 				// a person's group conversations with several of their own bots
 				const groupRoutes = yield* makeBotGroupRoutes(
 					board,
@@ -885,7 +886,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						board,
 						names,
 						checkfu !== undefined,
-						checkfu === undefined ? undefined : { ...checkfu, stepsOf: stepsOn(checkfu) },
+						checkfu === undefined ? undefined : { ...checkfu, stepsOf: stepsOn(checkfu), catalog },
 						(blob) =>
 							Effect.flatMap(bucket.get(blob), (found) =>
 								found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),

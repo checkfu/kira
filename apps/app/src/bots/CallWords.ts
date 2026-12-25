@@ -147,6 +147,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	SkillPropose: ["Drafting a skill", "Drafted a skill"],
 	ProposeShared: ["Proposing a shared note", "Proposed a shared note"],
 	SecretAsk: ["Asking for a secret", "Asked for a secret"],
+	ConnectionOffer: ["Offering to use an app", "Offered to use an app"],
 }
 
 /** The door's own tools, by name: act and act_many are said by what they run. */
@@ -307,6 +308,8 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["ChannelPurge", "Erasing a channel"],
 	["LabelCreate", "Making a label"],
 	["ConnectionStart", "Adding a connection"],
+	["ConnectionOfferTake", "Giving a bot an app"],
+	["ConnectionOfferDecline", "Answering a bot's offer to use an app"],
 	["ConnectionConfirm", "Confirming a connection's tools"],
 	["ConnectionToolName", "Confirming a tool by its name"],
 	["ConnectionLabel", "Naming a connection's account"],

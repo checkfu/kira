@@ -7,6 +7,7 @@ import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
 import { startsWith, titleOfPrompt } from "./CodeSessionTypes.ts"
+import { offeredOf } from "./ConnectionOffers.ts"
 import { shapeSaid } from "./DoorRunCore.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 
@@ -22,6 +23,7 @@ type TalkCommand = Extract<
 	| "BotAsk"
 	| "BotSay"
 	| "SecretAsk"
+	| "ConnectionOffer"
 >
 
 /** The door's talk commands. */
@@ -339,6 +341,20 @@ export const makeTalkActs = (core: DoorCore) => {
 				return {
 					done: `Said it to ${name}: it is read once ${name} is done with what it is doing. Read the answer with get: chat "${chat}", wait 50.`,
 					chat,
+				}
+			}
+			case "ConnectionOffer": {
+				const given = decode(Acts.ConnectionOffer.input, input)
+				const offered = offeredOf(given, call.apps)
+				const card = board.connectionOffers.offer(
+					{ id: call.newId("offer"), why: given.why, ...offered },
+					call.actor,
+				)
+				return {
+					done:
+						card === "held"
+							? `You have ${offered.name} already. If you see none of its tools, your person has yet to finish connecting it: tell them so.`
+							: `Offered ${offered.name}: a card in this chat. Nothing is connected until they say yes. You are told here when they answer, and its tools are yours from your next turn.`,
 				}
 			}
 			case "SecretAsk": {

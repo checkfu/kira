@@ -61,7 +61,7 @@ import { linkAsked } from "./DoorRunCanvases.ts"
 import type { AskedReading } from "./DoorAsked.ts"
 import type { StepsRead } from "./DoorRuns.ts"
 import type { QuestionAsked } from "./Questions.ts"
-import type { IconsRead } from "./DoorSchemasReads.ts"
+import type { CatalogRead, IconsRead } from "./DoorSchemasReads.ts"
 import { makeDoorTables } from "./DoorTables.ts"
 import { makeDoorRead, projectSummaryOf } from "./DoorRead.ts"
 import { dayOf as utcDayOf, personFor } from "./Values.ts"
@@ -1292,6 +1292,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly pulls?: boolean | undefined
 				readonly library?: boolean | undefined
 				readonly icons?: string | undefined
+				/** Words of an app's name, to find it in the agent service's list. */
+				readonly catalog?: string | undefined
 				/** An issue's key; `issue` is the same word the commands use for it. */
 				readonly issue?: string | undefined
 				readonly key?: string | undefined
@@ -1325,12 +1327,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 			icons?: IconsRead,
 			/** For a conversation an app started: what the agent service says of it. */
 			asked?: AskedReading,
+			/** The apps its words find, as the agent service lists them. */
+			catalog?: CatalogRead,
 		) => {
 			// the commands name an issue `issue`, and act's own `key` is the retry key: get takes the
 			// commands' word, and still `key`, for the clients that send it
 			const { issue: named, ...rest } = given
 			const given_ = { ...rest, key: named ?? rest.key }
-			const found = read(given_, call, steps, icons, asked)
+			const found = read(given_, call, steps, icons, asked, catalog)
 			return handing(
 				call,
 				(given_.mentions === true ? "messages that name it" : undefined) ??
@@ -1338,6 +1342,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					(given_.pulls === true ? "the open pull requests" : undefined) ??
 					(given_.library === true ? "the whiteboard library" : undefined) ??
 					(given_.icons === undefined ? undefined : "icons") ??
+					(given_.catalog === undefined ? undefined : "the list of apps") ??
 					given_.key?.toUpperCase() ??
 					given_.project ??
 					given_.doc ??

@@ -610,6 +610,22 @@ export const IconsRead = Schema.Struct({
 })
 export type IconsRead = typeof IconsRead.Type
 
+/** Apps of the agent service's list, as a bot reads them before it offers one to its person. */
+export const CatalogRead = Schema.Struct({
+	apps: Schema.Array(
+		Schema.Struct({
+			id: Schema.String.annotate({ description: "What ConnectionOffer takes as app" }),
+			name: Schema.String,
+			site: Schema.NullOr(Schema.String),
+			signsIn: Schema.NullOr(Schema.String).annotate({
+				description: "How a person connects it; null when that could not be read",
+			}),
+		}),
+	),
+	more: Schema.Boolean.annotate({ description: "There are more: say more of the name" }),
+})
+export type CatalogRead = typeof CatalogRead.Type
+
 /** A doc a search found, by words of its title or text. */
 export const DocHit = Schema.Struct({
 	id: Schema.String,

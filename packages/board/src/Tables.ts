@@ -3839,4 +3839,24 @@ CREATE TABLE bot_model_moves (
 	PRIMARY KEY (session, turn)
 ) STRICT, WITHOUT ROWID;
 `,
+	// a bot offering to use an app, as a card in its person's chat (ConnectionOffers.ts): the chat it
+	// was in, and the connection its person began for it
+	`
+CREATE TABLE connection_offers (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	chat TEXT,
+	app TEXT,
+	name TEXT NOT NULL,
+	address TEXT NOT NULL,
+	why TEXT NOT NULL,
+	asked_at INTEGER NOT NULL,
+	outside INTEGER NOT NULL DEFAULT 0,
+	connection TEXT,
+	ended_at INTEGER,
+	ended TEXT
+) STRICT;
+CREATE INDEX connection_offers_bot ON connection_offers (bot, person, asked_at);
+`,
 ]
