@@ -7,7 +7,9 @@ import {
 } from "@kira/wire/ConnectorInstall"
 import type { Board } from "@kira/board/Board"
 import { NewRun } from "@kira/board/CodeScriptRuns"
-import { RunLogWant } from "@kira/board/RunWords"
+import { RunLogWant, RunShared } from "@kira/board/RunWords"
+import { entering } from "./Previews.ts"
+import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
 import type { RunLogTold } from "@kira/board/RunWords"
 import { NewSessionTerminal } from "@kira/board/CodeTerminals"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
@@ -178,6 +180,9 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   DELETE /api/code/sessions/:id/run/:run  stops that run
  *   GET /api/code/sessions/:id/run/:run/log?after=  RunLogTold: what it wrote from that line on, and
  *                                           where it answers, its owner's alone, from the machine
+ *   POST /api/code/sessions/:id/run/:run/shared  { shared } lets the workspace look at its app, or no more
+ *   GET /api/code/sessions/:id/run/:run/preview?port=&to=&picked=  sends a browser on to that app, at
+ *                                           an address of its own on another domain (Previews.ts)
  *   POST /api/code/sessions/:id/push        its machine pushes its branch and opens its pull request →
  *                                           { url, left }: where it is, and how many changed files
  *                                           were not committed, so are only on that machine
@@ -386,7 +391,8 @@ const WAITING_ROUTE =
 const SETUP_UNREAD =
 	"Setup is allowed on the machine itself. Load this page again to see how, or to start without it."
 const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
-const RUN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64})(\/log)?)?$/u
+const RUN_ROUTE =
+	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64})(?:\/(log|shared|preview))?)?$/u
 const LAND_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(commit|review|push|push-to-pull|merge)$/u
 const AgentWord = Schema.String.check(Schema.isMaxLength(200))
@@ -711,6 +717,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	previews: Previews = { set: () => {}, clear: () => {}, forget: () => {} },
 	/** a connector before this version is refused, and told how to update */
 	oldest: string = CONNECTOR_OLDEST,
+	/** the domain running apps are shown at from other devices, and what signs who may look; unset, none is */
+	shows?: { readonly domain: string; readonly keys: PreviewKeys },
 ) => {
 	const merging = makePullMerging(board, readPull)
 	const waiting = makeMachineWaiting(board, hand, behind)
@@ -1562,7 +1570,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	const runShown = (id: string) =>
 		Effect.gen(function* () {
 			const { actor } = yield* asking
-			const shown = yield* askBoard(() => board.codeScriptRuns.shown(id, actor()))
+			const shown = yield* askBoard(() =>
+				board.codeScriptRuns.shown(id, actor(), shows !== undefined),
+			)
 			return HttpServerResponse.jsonUnsafe(shown, {
 				headers: { "cache-control": "private, no-store" },
 			})
@@ -1620,9 +1630,75 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					})
 			}
 		})
-	const runAsked = (id: string, run: string | undefined, method: string, log: boolean) => {
-		if (log) {
-			return run !== undefined && method === "GET" ? runLog(id, run) : undefined
+
+	/** Its owner lets everyone in the workspace look at the app it started, or no more. */
+	const runShared = (id: string, run: string) =>
+		Effect.gen(function* () {
+			const { request, actor } = yield* asking
+			const { shared } = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(RunShared)),
+				() => new Answered({ status: 400, message: "Say whether the workspace may look." }),
+			)
+			// what is open already is closed as the machines are next tended (MachineTending.ts)
+			yield* askBoard(() => board.codeScriptRuns.share(id, run, shared, actor()))
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
+	/**
+	 * Sends the browser of someone who may look on to the app a run started. The key in that address is
+	 * good for a minute, for them and that port alone, and the board is asked again at every use.
+	 */
+	const runPreviewed = (id: string, run: string) =>
+		Effect.gen(function* () {
+			const { request, actor } = yield* asking
+			if (shows === undefined) {
+				return yield* not("This kira shows an app only on the computer it runs on.")
+			}
+			const asked = new URL(request.url, "http://kira").searchParams
+			const port = Number(asked.get("port"))
+			if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+				return yield* Effect.fail(new Answered({ status: 400, message: "That is no port." }))
+			}
+			const picked = asked.get("picked") === "yes"
+			const by = yield* askBoard(() => {
+				const looker = actor()
+				board.codeScriptRuns.viewable(id, run, { port, picked }, looker)
+				return looker.by
+			})
+			const location = yield* entering(
+				shows.keys,
+				shows.domain,
+				{ session: id, run, person: by, port, picked },
+				asked.get("to") ?? "/",
+			)
+			return HttpServerResponse.empty({
+				status: 302,
+				headers: {
+					location,
+					"cache-control": "private, no-store",
+					"referrer-policy": "no-referrer",
+					// kira's own page frames it, and some browsers judge each step of the way there
+					"x-frame-options": "SAMEORIGIN",
+					"content-security-policy": "frame-ancestors 'self'",
+				},
+			})
+		})
+
+	const runAsked = (
+		id: string,
+		run: string | undefined,
+		method: string,
+		what: string | undefined,
+	) => {
+		if (run !== undefined && what !== undefined) {
+			const asked = `${method} ${what}`
+			return asked === "GET log"
+				? runLog(id, run)
+				: asked === "GET preview"
+					? runPreviewed(id, run)
+					: asked === "POST shared"
+						? runShared(id, run)
+						: undefined
 		}
 		if (run !== undefined) {
 			return method === "DELETE" ? runStopped(id, run) : undefined
@@ -2125,11 +2201,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
 			}
-			const [, runOf, run, log] = RUN_ROUTE.exec(path) ?? []
+			const [, runOf, run, what] = RUN_ROUTE.exec(path) ?? []
 			if (runOf !== undefined) {
 				return Option.map(
 					Option.fromUndefinedOr(
-						isOnMachine(runOf) ? runAsked(runOf, run, method, log !== undefined) : undefined,
+						isOnMachine(runOf) ? runAsked(runOf, run, method, what) : undefined,
 					),
 					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
@@ -2257,6 +2333,16 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					? board.code.terminalOf(session, actor)
 					: board.codeTerminals.reach(terminal, session, actor)
 			}),
+		/** Whether the holder of a grant may still look at that port of that run, and on which machine. */
+		looks: ({ session, run, port, picked, person }: Grant, at: number) =>
+			gated(() => ({
+				machine: board.codeScriptRuns.viewable(
+					session,
+					run,
+					{ port, picked },
+					onScreen(board, person, at),
+				),
+			})),
 		/** Nobody has started this workspace yet: a machine signed in now is not yet one of kira's to refuse. */
 		unclaimed: (): boolean => board.people.claiming(),
 		/**

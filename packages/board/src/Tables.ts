@@ -3972,4 +3972,8 @@ CREATE TABLE bot_helpers (
 ) STRICT;
 CREATE INDEX bot_helpers_set ON bot_helpers (helper_set, place);
 `,
+	// whether everyone in the workspace may look at the app a run started
+	`
+ALTER TABLE code_script_runs ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
+`,
 ]

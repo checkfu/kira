@@ -2049,6 +2049,12 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				line.up = false
 				assert.strictEqual(yield* asks("GET", ADA, undefined, "/r1/log"), 409)
 				line.up = true
+				// who may look at the app it started, once it has a domain to be shown at: here it has none
+				assert.strictEqual(yield* asks("GET", ADA, undefined, "/r1/preview?port=20000"), 409)
+				assert.strictEqual(yield* asks("POST", BEN, { shared: true }, "/r1/shared"), 403)
+				assert.strictEqual(yield* asks("POST", ADA, { shared: true }, "/r1/shared"), 204)
+				assert.isTrue(board.codeScriptRuns.shown("s1", person(BEN, 9), true).run?.shared)
+				assert.strictEqual(yield* asks("POST", ADA, { shared: false }, "/r1/shared"), 204)
 				assert.strictEqual(yield* asks("DELETE", BEN, undefined, "/r1"), 403)
 				assert.isFalse(board.codeScriptRuns.wanted("s1")?.stopping)
 				assert.strictEqual(yield* asks("DELETE", ADA, undefined, "/r1"), 204)

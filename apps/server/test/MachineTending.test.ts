@@ -73,6 +73,28 @@ describe("keeping the machines in step with the board", () => {
 		}),
 	)
 
+	it.effect("drops a machine's lines once the app a run started is no longer shared", () =>
+		Effect.gen(function* () {
+			const { board, told, tend } = standing()
+			board.projects.create({ id: "p1", title: "Web", code: true }, person(ADA, 5), "p")
+			board.projects.edit("p1", "run_script", null, "bun dev", person(ADA, 5), "p-run")
+			board.code.edit("m1", "project", null, "p1", person(ADA, 6), "m-p")
+			board.codeScriptRuns.start("m1", "r1", person(ADA, 7), 7, true)
+			board.codeScriptRuns.told("m1", "r1", { _tag: "Going", port: 39_400 })
+			yield* tend
+			board.codeScriptRuns.share("m1", "r1", true, person(ADA, 8))
+			yield* tend
+			assert.notInclude(told, `drop ${MINI.id}`)
+			board.codeScriptRuns.share("m1", "r1", false, person(ADA, 9))
+			yield* tend
+			yield* tend
+			assert.lengthOf(
+				told.filter((each) => each === `drop ${MINI.id}`),
+				1,
+			)
+		}),
+	)
+
 	it.effect("asks again after the next change when a drop was not heard, and says it failed", () =>
 		Effect.gen(function* () {
 			const { board, told, answers, tend } = standing()

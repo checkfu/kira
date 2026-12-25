@@ -1564,7 +1564,9 @@ export const CodeSessionPage = Html.component({
 			!card.archived &&
 			(card.life._tag === "Terminal" || card.life._tag === "Closed")
 		const runOpen = model.panel === "run" && runsHere
-		const previewOpen = model.panel === "preview" && runsHere
+		// anyone may look at the app it started, where its person shares it: RunButtons says whether
+		const looksHere = runsHere || (card !== undefined && onAgent && !mineToAnswer && !card.archived)
+		const previewOpen = model.panel === "preview" && looksHere
 		const hand = handOf(mineToAnswer && !onMachine ? handoffOf(events) : null, model.holding)
 		// how its work lands, and its owner's one next step on the way to merged
 		// a session that only answers has no branch to land: it never shows a landing line
@@ -2080,7 +2082,7 @@ export const CodeSessionPage = Html.component({
 										.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
 										.on("click", CodeSessionMessage.ToggledProgress())
 										.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
-								runsHere &&
+								looksHere &&
 									RunButtons(h, {
 										key: `run:${h.props.id}`,
 										props: {

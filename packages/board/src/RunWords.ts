@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { OUTPUT_MOST } from "./SetupWords.ts"
 
@@ -66,14 +67,21 @@ export const RunShown = Schema.Struct({
 			id: Schema.String,
 			stopping: Schema.Boolean,
 			state: RunStands,
+			/** its owner lets everyone in the workspace look at the app it started */
+			shared: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		}),
 	),
 	/** the session whose run goes on that machine, where the project has one at a time: running here stops it */
 	instead: Schema.NullOr(Schema.Struct({ id: Schema.String, title: Schema.String })),
 	/** whether the reader is who may run and stop it: the owner of the machine */
 	yours: Schema.Boolean,
+	/** whether kira can show the app on another device than the one it runs on */
+	away: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type RunShown = typeof RunShown.Type
+
+/** The owner of a run lets the workspace look at its app, or no more. */
+export const RunShared = Schema.Struct({ shared: Schema.Boolean })
 
 /** How many ports are kept for a run, one after another. */
 export const RUN_PORTS = 10

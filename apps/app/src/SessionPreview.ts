@@ -7,7 +7,7 @@ import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
 import { Kept } from "./Kept.ts"
 import type { KeptValue } from "./Kept.ts"
-import { CodeRunOf, RunLogOf, runLogWanted } from "./SessionRun.ts"
+import { CodeRunOf, previewHref, RunLogOf, runLogWanted, ShareRun } from "./SessionRun.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
@@ -16,9 +16,10 @@ import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// The app a session's run script started, beside its conversation. The frame opens localhost, so it
-// is the app only on the computer the session runs on. kira can't see into it: it is another origin,
-// so Back and Forward go through the addresses opened from the panel's own bar.
+// The app a session's run script started, beside its conversation. The frame opens localhost, which is
+// the app only on the computer the session runs on; or, where kira was given a domain for it, an
+// address of the app's own that works on any device. kira can't see into it: it is another origin, so
+// Back and Forward go through the addresses opened from the panel's own bar.
 
 const WIDTHS = {
 	fit: "Fit",
@@ -38,9 +39,11 @@ const Looked = Schema.Struct({
 	trail: Schema.NonEmptyArray(Schema.String),
 	at: Schema.Int,
 	width: Width,
+	/** from localhost, though kira could show it from anywhere */
+	here: Schema.Boolean,
 })
 type Looked = typeof Looked.Type
-const START: Looked = { port: null, trail: ["/"], at: 0, width: "fit" }
+const START: Looked = { port: null, trail: ["/"], at: 0, width: "fit", here: false }
 /** The most paths Back goes through. */
 const TRAIL_MOST = 50
 
@@ -79,6 +82,11 @@ const PreviewMessage = UiSchema.TaggedEnum({
 	Reloaded: {},
 	PickedPort: { port: Schema.Int },
 	PickedWidth: { width: Width },
+	PickedWay: { here: Schema.Boolean },
+	/** the owner opens a port that is not one kept for the session, for this look alone */
+	Allowed: { port: Schema.Int },
+	Shared: { run: Schema.String, shared: Schema.Boolean },
+	ShareSettled: { why: Schema.NullOr(Schema.String) },
 })
 
 const KeepLooked = AppCommand.make(
@@ -151,8 +159,22 @@ export const PreviewPanel = Html.component({
 		elsewhere: Schema.Boolean,
 		/** counts Reload: the frame is made anew */
 		loads: Schema.Int,
+		/** the port let through that is not one kept for the session */
+		allowed: Schema.NullOr(Schema.Int),
+		/** the press on Share is on its way */
+		sharing: Schema.Boolean,
+		refused: Schema.NullOr(Schema.String),
 	}),
 	message: PreviewMessage,
+	restore: () => ({
+		looked: START,
+		typed: null,
+		elsewhere: false,
+		loads: 0,
+		allowed: null,
+		sharing: false,
+		refused: null,
+	}),
 	queries: {
 		run: { query: CodeRunOf, args: ({ props }) => ({ id: props.id }) },
 		log: {
@@ -162,7 +184,15 @@ export const PreviewPanel = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ looked: START, typed: null, elsewhere: false, loads: 0 }),
+	init: () => ({
+		looked: START,
+		typed: null,
+		elsewhere: false,
+		loads: 0,
+		allowed: null,
+		sharing: false,
+		refused: null,
+	}),
 	subscriptions: ($) => [
 		Subscription.make("preview-kept", $.props.id, (id) =>
 			Stream.fromEffect(
@@ -193,21 +223,48 @@ export const PreviewPanel = Html.component({
 				return at < 0 || at >= looked.trail.length ? $.model : show({ ...looked, at })
 			},
 			Reloaded: () => $.evolve({ loads: (loads) => loads + 1 }),
-			PickedPort: ({ port }) => show({ ...START, width: looked.width, port }),
+			PickedPort: ({ port }) => show({ ...looked, trail: ["/"], at: 0, port }),
 			PickedWidth: ({ width }) => show({ ...looked, width }),
+			PickedWay: ({ here }) => show({ ...looked, here }),
+			Allowed: ({ port }) => $.evolve({ allowed: port }),
+			Shared: ({ run, shared }) =>
+				$.model.sharing
+					? $.model
+					: $.evolve({ sharing: true, refused: null }).run(
+							ShareRun.make({ id: $.props.id, run, shared }).pipe(
+								Command.match({
+									onSuccess: () => PreviewMessage.ShareSettled({ why: null }),
+									onFailure: (why: string) => PreviewMessage.ShareSettled({ why }),
+								}),
+							),
+						),
+			ShareSettled: ({ why }) => $.evolve({ sharing: false, refused: why }),
 		})
 	},
-	view: (h, { looked, typed, elsewhere, loads }) => {
-		const { machine, up } = h.props
+	view: (h, { looked, typed, elsewhere, loads, allowed, sharing, refused }) => {
+		const { id, machine } = h.props
 		const shown = Option.getOrUndefined(AsyncResult.value(h.queries.run))
-		const ports = Option.getOrUndefined(AsyncResult.value(h.queries.log))?.ports ?? []
+		const run = shown?.run ?? null
+		const yours = shown?.yours === true
+		// whether a machine is connected is its owner's to see
+		const up = h.props.up || !yours
+		const ports = yours
+			? (Option.getOrUndefined(AsyncResult.value(h.queries.log))?.ports ?? [])
+			: run?.state._tag === "Going"
+				? [{ port: run.state.port, kept: true }]
+				: []
 		// one that answers no more is not shown: the first the app keeps answering on is
-		const port = (
-			ports.find((each) => each.port === looked.port) ??
-			ports.find((each) => each.kept) ??
-			ports[0]
-		)?.port
-		if (!up || !appRuns(shown) || port === undefined) {
+		const shownPort =
+			ports.find((each) => each.port === looked.port) ?? ports.find((each) => each.kept) ?? ports[0]
+		const port = shownPort?.port
+		if (!yours && run?.shared !== true) {
+			return EmptyState(h, {
+				title: "This isn't shared with you",
+				hint: "Whoever runs it can share it with the workspace from their preview.",
+				density: "compact",
+			})
+		}
+		if (!up || !appRuns(shown) || run === null || port === undefined) {
 			return EmptyState(h, {
 				title: !up
 					? `${machine} is offline`
@@ -218,12 +275,20 @@ export const PreviewPanel = Html.component({
 					? "What runs there can be seen when it is back."
 					: appRuns(shown)
 						? "It is shown here as soon as it does. Run log has what it wrote."
-						: "Run starts it, and it is shown here once it answers.",
+						: yours
+							? "Run starts it, and it is shown here once it answers."
+							: "It is shown here once whoever runs it starts it again.",
 				density: "compact",
 			})
 		}
 		const path = pathOf(looked)
-		const address = `http://localhost:${port}${path}`
+		const away = shown?.away === true && !(yours && looked.here)
+		const picked = shownPort?.kept !== true
+		// through kira, a port that was not kept for the session is opened only at its owner's word
+		const asks = away && picked && allowed !== port
+		const address = away
+			? previewHref(id, run.id, { port, picked, to: path })
+			: `http://localhost:${port}${path}`
 		return h.section.attrs({ "aria-label": "Preview", ...sx(styles.panel) }).children(
 			h.form
 				.attrs(sx(styles.bar))
@@ -244,14 +309,15 @@ export const PreviewPanel = Html.component({
 						.attrs({ "aria-label": "Path", autocomplete: "off", spellcheck: "false" })
 						.value(typed ?? path)
 						.on("input", ({ value }) => PreviewMessage.Typed({ text: value })),
-					ButtonLink(h, address, { size: "sm", emphasis: "outline" })
-						.attrs({ target: "_blank", rel: "noopener noreferrer", "data-outside": "" })
-						.children("Open in a new tab"),
+					!asks &&
+						ButtonLink(h, address, { size: "sm", emphasis: "outline" })
+							.attrs({ target: "_blank", rel: "noopener noreferrer", "data-outside": "" })
+							.children("Open in a new tab"),
 				),
 			elsewhere &&
 				InlineNotice(h, {
 					tone: "warning",
-					text: `Only addresses on localhost:${port} open here.`,
+					text: `Only this app's own addresses open here, as on localhost:${port}.`,
 				}),
 			h.div.attrs(sx(styles.bar)).children(
 				SegmentedControl(h, {
@@ -275,20 +341,55 @@ export const PreviewPanel = Html.component({
 						})),
 						onChange: (value) => PreviewMessage.PickedPort({ port: Number(value) }),
 					}),
+				yours &&
+					shown.away &&
+					SegmentedControl(h, {
+						key: "way",
+						label: "Shown from",
+						size: "sm",
+						value: looked.here ? "here" : "away",
+						options: [
+							{ value: "away", label: "Any device" },
+							{ value: "here", label: "This computer" },
+						],
+						onChange: (value) => PreviewMessage.PickedWay({ here: value === "here" }),
+					}),
+				yours &&
+					shown.away &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ "aria-pressed": run.shared ? "true" : "false" })
+						.disabled(sharing)
+						.on("click", PreviewMessage.Shared({ run: run.id, shared: !run.shared }))
+						.children(run.shared ? "Stop sharing" : "Share with the workspace"),
 			),
-			h.div.attrs(sx(styles.stage)).children(
-				h.iframe.key(`${address}:${looked.at}:${loads}`).attrs({
-					src: address,
-					title: "The app this session runs",
-					sandbox: APP_SANDBOX,
-					referrerpolicy: "no-referrer",
-					...sx(styles.frame, styles[looked.width]),
+			refused !== null && InlineNotice(h, { tone: "danger", text: refused }),
+			asks &&
+				EmptyState(h, {
+					title: `Port ${port} isn't one kept for this session`,
+					hint: "The app opened it by itself, and it may be more than a page, such as a database. Show it through kira only if you know what answers there. Only you will see it.",
+					density: "compact",
+					actions: Button(h, { size: "sm", emphasis: "outline" })
+						.on("click", PreviewMessage.Allowed({ port }))
+						.children(`Show port ${port}`),
 				}),
-			),
+			!asks &&
+				h.div.attrs(sx(styles.stage)).children(
+					h.iframe.key(`${address}:${looked.at}:${loads}`).attrs({
+						src: address,
+						title: "The app this session runs",
+						sandbox: APP_SANDBOX,
+						referrerpolicy: "no-referrer",
+						...sx(styles.frame, styles[looked.width]),
+					}),
+				),
 			h.p
 				.attrs(sx(styles.words))
 				.children(
-					`This is localhost:${port} on the computer you are using now, so it is this app only on ${machine}. Your browser may ask before it opens a local address, and some never do inside another page: open it in a new tab there.`,
+					away
+						? run.shared
+							? "Everyone in the workspace can look at this while it runs, and use it as you can."
+							: "Only you can look at this. If it stays closed here, open it in a new tab: some browsers keep no cookies inside another page."
+						: `This is localhost:${port} on the computer you are using now, so it is this app only on ${machine}. Your browser may ask before it opens a local address, and some never do inside another page: open it in a new tab there.${shown?.away === true ? "" : " To see it from other devices, give kira a domain for previews: kira's README says how."}`,
 				),
 		)
 	},
