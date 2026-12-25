@@ -41,7 +41,7 @@ const costClockOf = (
 	) => {
 		const done = () => {
 			failures.delete(session)
-			board.costs.readDone(session)
+			board.costs.readDone(session, now)
 		}
 		return readCosts(checkfu, board, session, run).pipe(
 			Effect.map((changed) => {
