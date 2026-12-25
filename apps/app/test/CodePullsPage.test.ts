@@ -32,7 +32,12 @@ const seeded = (board: Board) => {
 	}
 	board.issues.file({ id: "i1", title: "Login breaks", project: "p1" }, bea, "i1")
 	board.code.host({ id: "s1", title: "Fix login", project: "p1", prompt: "Go" }, bea, "s1")
-	const pull = (repo: string, number: number, title: string, over: object = {}) =>
+	const pull = (
+		repo: string,
+		number: number,
+		title: string,
+		over: { readonly branch?: string; readonly body?: string; readonly author?: string } = {},
+	) =>
 		board.pullRequests.seen(
 			{
 				repo: `acme/${repo}`,

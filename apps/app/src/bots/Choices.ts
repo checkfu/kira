@@ -4,6 +4,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { BotChoice, BotId } from "@kira/board/Bots"
+import { BotTool } from "@kira/board/BotTools"
 import { BotMode } from "@kira/board/Outward"
 import { Asked, askedAtRest, ended, failureOf, IDLE } from "../Asked.ts"
 import { Bots, EditHostedBot, HostedBots, SetHostedBot, settledAs } from "../Kira.ts"
@@ -21,6 +22,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 const ChoicesMessage = UiSchema.TaggedEnum({
 	Toggled: { choice: BotChoice, to: Schema.Boolean },
 	PickedMode: { mode: BotMode },
+	SwitchedTool: { tool: BotTool, to: Schema.Boolean },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -45,6 +47,23 @@ const MODES: Readonly<Record<BotMode, { readonly name: string; readonly means: s
 		name: "Trust it",
 		means:
 			"What it writes counts as yours. Changing something in a connected app still waits for your yes, unless you set that tool to Always allow.",
+	},
+}
+
+/** What a bot has beside kira and its apps, by name, and what it can do with each. */
+const TOOLS: Readonly<Record<BotTool, { readonly name: string; readonly means: string }>> = {
+	web: {
+		name: "Search the web",
+		means: "It looks things up and reads the pages it finds.",
+	},
+	browser: {
+		name: "Use a browser",
+		means: "It clicks and types on pages while you watch, or take over, in the conversation.",
+	},
+	computer: {
+		name: "Run commands and write files",
+		means:
+			"It works on a computer of its own, and a command there can reach the web too. Without it, it still reads its skills and the files you give it, but can't make a file for you.",
 	},
 }
 
@@ -82,6 +101,13 @@ export const BotChoices = Html.component({
 						settledAs((reason) => ChoicesMessage.Settled({ reason })),
 					),
 				),
+			SwitchedTool: ({ tool, to }) =>
+				$.evolve({ asked: IDLE }).run(
+					EditHostedBot.make({
+						id: BotId.make($.props.bot),
+						edit: { tools: [{ tool, on: to }] },
+					}).pipe(settledAs((reason) => ChoicesMessage.Settled({ reason }))),
+				),
 			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
 	view: (h, model) => {
@@ -92,27 +118,33 @@ export const BotChoices = Html.component({
 		if (bot === undefined) {
 			return h.div.attrs(sx(styles.root))
 		}
-		const mode = Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []).find(
+		const hosted = Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []).find(
 			(each) => each.id === h.props.bot,
-		)?.mode
-		const choice = (which: "paused" | "mayWrite", label: string, says: string) =>
+		)
+		const mode = hosted?.mode
+		const choice = (
+			key: string,
+			label: string,
+			says: string,
+			checked: boolean,
+			onToggle: (to: boolean) => typeof ChoicesMessage.Type,
+		) =>
 			row(
 				h,
 				label,
 				h.span.attrs(sx(settings.hint, settings.hintWrap)).children(says),
-				Switch(h, {
-					key: which,
-					checked: bot[which],
-					ariaLabel: label,
-					onToggle: (to) => ChoicesMessage.Toggled({ choice: which, to }),
-				}),
+				Switch(h, { key, checked, ariaLabel: label, onToggle }),
 			)
 		const failure = failureOf(model.asked)
 		return h.div.attrs(sx(styles.root)).children(
 			failure !== null && InlineNotice(h, { tone: "danger", text: failure }),
 			h.div.attrs(sx(settings.card, settings.afterHeading)).children(
-				choice("paused", "Pause", CHOICE_HINTS.pausedHere),
-				choice("mayWrite", "Let it change things", CHOICE_HINTS.mayWrite),
+				choice("paused", "Pause", CHOICE_HINTS.pausedHere, bot.paused, (to) =>
+					ChoicesMessage.Toggled({ choice: "paused", to }),
+				),
+				choice("mayWrite", "Let it change things", CHOICE_HINTS.mayWrite, bot.mayWrite, (to) =>
+					ChoicesMessage.Toggled({ choice: "mayWrite", to }),
+				),
 				mode !== undefined &&
 					row(
 						h,
@@ -132,6 +164,16 @@ export const BotChoices = Html.component({
 										.children(MODES[each].name),
 								),
 							),
+					),
+				hosted !== undefined &&
+					BotTool.literals.map((tool) =>
+						choice(
+							tool,
+							TOOLS[tool].name,
+							TOOLS[tool].means,
+							!hosted.toolsOff.includes(tool),
+							(to) => ChoicesMessage.SwitchedTool({ tool, to }),
+						),
 					),
 			),
 		)

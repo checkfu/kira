@@ -40,6 +40,9 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	Recall: "BotNoteGet",
 	// a bot hands work to another of its person's; the person writes to that bot in a chat of their own
 	Handoff: "POST /api/bots/chats/:id/messages",
+	// a connected app writes to a bot for its person; a person writes to it themselves
+	BotAsk: "BotChatStart",
+	BotSay: "POST /api/bots/chats/:id/messages",
 	// a bot writes its own instructions at the door; its person changes the same on its page (HostedBotEdit)
 	InstructionsSet: "HostedBotEdit",
 	// a bot changes its own name, look, model and effort; its person does on its page
@@ -162,6 +165,7 @@ export const REACH = {
 	PullsOpen: "read",
 	PullsToStart: "read",
 	CodeNotes: "read",
+	CodePullComments: "read",
 	Search: "read",
 	Refusals: "read",
 	Sessions: "read",
