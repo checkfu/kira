@@ -4492,7 +4492,6 @@ ALTER TABLE hosted_bots ADD COLUMN away_at INTEGER;
 ALTER TABLE hosted_bot_keys ADD COLUMN away_at INTEGER;
 ALTER TABLE code_sessions ADD COLUMN away_at INTEGER;
 CREATE INDEX code_sessions_away ON code_sessions (away_at) WHERE away_at IS NOT NULL;
-ALTER TABLE code_sessions ADD COLUMN silent_since INTEGER;
-ALTER TABLE code_sessions ADD COLUMN spoke_at INTEGER;
+CREATE TABLE host_silences (session TEXT PRIMARY KEY, since INTEGER, spoke_at INTEGER) STRICT;
 `,
 ]

@@ -50,7 +50,7 @@ export const ASK_EVERY = 30_000
 export const GIVE_UP_AFTER = 30 * 60_000
 /** How long until what could not begin while the agent service was away is tried again, at first and at most. */
 export const BEGIN_AGAIN_AFTER = 60_000
-const BEGIN_AGAIN_MOST = 5 * 60_000
+const BEGIN_AGAIN_MOST = 2 * 60_000
 /** How often a coding session a bot started is asked after, until it stops. */
 export const CODE_EVERY = 60_000
 /** How long a coding session is waited on: past this its bot stops waiting, untold. */

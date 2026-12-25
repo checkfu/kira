@@ -22,44 +22,52 @@ export const FAILED_FOR_GOOD = (row: string): string =>
 /** A silence shorter than this took no time from whoever was to answer. */
 const SHORT = 5 * 60_000
 
-/** Since when the service has said nothing of a session: kept, as a workspace that slept forgets the rest. */
-export const makeHostSilence = (sql: Sql) => ({
-	/** It was asked about a session and gave no answer: since when it has given none. */
-	unanswered: (session: string, now: number): number => {
-		sql.run(
-			"UPDATE code_sessions SET silent_since = ? WHERE id = ? AND silent_since IS NULL",
-			now,
-			session,
-		)
-		return (
-			rows(
-				sql,
-				Schema.Struct({ since: Schema.NullOr(Schema.Int) }),
-				"SELECT silent_since AS since FROM code_sessions WHERE id = ?",
-				session,
-			)[0]?.since ?? now
-		)
-	},
-
-	/**
-	 * It answered. When it last came back after a silence, and 0 when it never did: time a person is
-	 * given to answer counts from there, as they could not while the service was away.
-	 */
-	answered: (session: string, now: number): number => {
-		sql.run(
-			`UPDATE code_sessions SET silent_since = NULL,
-				spoke_at = CASE WHEN ?1 - silent_since >= ${SHORT} THEN ?1 ELSE spoke_at END
-			WHERE id = ?2 AND silent_since IS NOT NULL`,
-			now,
-			session,
-		)
-		return (
-			rows(
-				sql,
-				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
-				"SELECT spoke_at AS at FROM code_sessions WHERE id = ?",
-				session,
-			)[0]?.at ?? 0
-		)
-	},
+const Silence = Schema.Struct({
+	since: Schema.NullOr(Schema.Int),
+	spokeAt: Schema.NullOr(Schema.Int),
 })
+
+/** Since when the service has said nothing of a session: kept, as a workspace that slept forgets the rest. */
+export const makeHostSilence = (sql: Sql) => {
+	const of = (session: string) =>
+		rows(
+			sql,
+			Silence,
+			"SELECT since, spoke_at AS spokeAt FROM host_silences WHERE session = ?",
+			session,
+		)[0]
+	return {
+		/** It was asked about a session and gave no answer: since when it has given none. */
+		unanswered: (session: string, now: number): number => {
+			const since = of(session)?.since ?? null
+			if (since !== null) {
+				return since
+			}
+			sql.run(
+				`INSERT INTO host_silences (session, since) VALUES (?, ?)
+				ON CONFLICT (session) DO UPDATE SET since = excluded.since`,
+				session,
+				now,
+			)
+			return now
+		},
+
+		/**
+		 * It answered. When it last came back after a silence, and 0 when it never did: time a person is
+		 * given to answer counts from there, as they could not while the service was away.
+		 */
+		answered: (session: string, now: number): number => {
+			const silence = of(session)
+			if (silence === undefined || silence.since === null) {
+				return silence?.spokeAt ?? 0
+			}
+			const spokeAt = now - silence.since >= SHORT ? now : silence.spokeAt
+			sql.run(
+				"UPDATE host_silences SET since = NULL, spoke_at = ? WHERE session = ?",
+				spokeAt,
+				session,
+			)
+			return spokeAt ?? 0
+		},
+	}
+}
