@@ -118,7 +118,7 @@ export const isBotAskRow = (id: string) => id.startsWith(BOT_ASK_ROW)
 const wantsOf = (
 	bot: string,
 	ask: HeldCall | null | undefined,
-	connections: ReadonlyArray<Pick<Connection, "id" | "server">>,
+	connections: ReadonlyArray<Pick<Connection, "id" | "server" | "label">>,
 ): string =>
 	ask === null || ask === undefined
 		? `${bot} needs you`
@@ -132,7 +132,7 @@ export type Wants = Readonly<Record<string, HeldCall | null>>
 export const botAskRows = (
 	waiting: ReadonlyArray<Waiting>,
 	wants: Wants,
-	connections: ReadonlyArray<Pick<Connection, "id" | "server">>,
+	connections: ReadonlyArray<Pick<Connection, "id" | "server" | "label">>,
 ): ReadonlyArray<InboxItem> =>
 	waiting
 		.toSorted((one, other) => one.at - other.at)
