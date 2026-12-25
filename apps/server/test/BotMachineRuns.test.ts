@@ -150,8 +150,10 @@ describe("a machine that runs a bot", () => {
 		() =>
 			Effect.gen(function* () {
 				const { call } = setUp()
-				const old = yield* call("sessions", undefined, { can: "acp" })
-				assert.deepStrictEqual(sessionsIn(old.text).sessions, [])
+				for (const can of ["acp", "acp,runs_bots_apart,connector=0.2.3"]) {
+					const old = yield* call("sessions", undefined, { can })
+					assert.deepStrictEqual(sessionsIn(old.text).sessions, [], can)
+				}
 			}),
 	)
 
