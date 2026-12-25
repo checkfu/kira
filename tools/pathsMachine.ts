@@ -139,6 +139,7 @@ const Noted = Schema.fromJsonString(
 		pid: Schema.Int,
 		cwd: Schema.String,
 		began: Schema.optionalKey(Schema.String),
+		answered: Schema.optionalKey(Schema.String),
 	}),
 )
 const readNoted = Schema.decodeUnknownSync(Noted)
@@ -199,16 +200,15 @@ interface Here {
 	readonly computer: Computer
 }
 
-/** The runs of the agent so far, in order: who each is, where it works and how it began. */
-const runsOf = ({ env }: Computer) =>
+const notedBy = ({ env }: Computer) =>
 	readFileSync(env.SCRIPTED_AGENT_LOG, "utf8")
 		.trim()
 		.split("\n")
 		.map((line) => readNoted(line))
-		.filter(({ began }) => began !== undefined)
 
+/** The agent's last run: who it is, where it works and how it began. */
 const lastRun = (computer: Computer) => {
-	const run = runsOf(computer).at(-1)
+	const run = notedBy(computer).findLast(({ began }) => began !== undefined)
 	if (run === undefined) {
 		throw new Error("The agent was never started")
 	}
@@ -237,6 +237,20 @@ const card = (page: Page, file: File) =>
 
 const answer = (page: Page, file: File, label: "Allow once" | "Deny") =>
 	card(page, file).getByRole("button", { name: label, exact: true })
+
+/**
+ * Answers a card, and waits until the agent has done what the answer it was given says: a file is read
+ * then, before anything the page says of it, so a wrong answer is caught where the page hides it.
+ */
+const press = async ({ page, computer }: Here, file: File, label: "Allow once" | "Deny") => {
+	const answers = () => notedBy(computer).filter(({ answered }) => answered === file).length
+	const before = answers()
+	await answer(page, file, label).click()
+	await until(
+		() => answers() > before,
+		() => `The agent heard no answer about ${file} after ${label}`,
+	)
+}
 
 /** One word for a shell. */
 const quoted = (word: string) => `'${word.replaceAll("'", String.raw`'\''`)}'`
@@ -324,9 +338,9 @@ const STEPS: ReadonlyArray<Step> = [
 			await seen(answer(page, "note.txt", "Deny"))
 			await seen(answer(page, "note.txt", "Allow once"))
 			holds(here, "note.txt", "red", "Before the answer")
-			await answer(page, "note.txt", "Deny").click()
-			await seen(page.getByText("I left note.txt as it was."))
+			await press(here, "note.txt", "Deny")
 			holds(here, "note.txt", "red", "After Deny")
+			await seen(page.getByText("I left note.txt as it was."))
 		},
 	},
 	{
@@ -334,9 +348,9 @@ const STEPS: ReadonlyArray<Step> = [
 		walk: async (here) => {
 			const { page, computer } = here
 			await tell(page, "Change note.txt to blue.")
-			await answer(page, "note.txt", "Allow once").click()
-			await seen(page.getByText("I changed note.txt."))
+			await press(here, "note.txt", "Allow once")
 			holds(here, "note.txt", "blue", "After Allow once")
+			await seen(page.getByText("I changed note.txt."))
 			const own = readFileSync(join(computer.repository, "note.txt"), "utf8").trim()
 			must(own === "red", `Its person's own note.txt says "${own}"`)
 		},
@@ -347,14 +361,14 @@ const STEPS: ReadonlyArray<Step> = [
 			const { page } = here
 			await tell(page, "Change left.txt to north and right.txt to south.")
 			await seen(answer(page, "left.txt", "Deny"))
-			await answer(page, "right.txt", "Allow once").click()
-			await seen(page.getByText("I changed right.txt."))
+			await press(here, "right.txt", "Allow once")
 			holds(here, "right.txt", "south", "After its own yes")
 			holds(here, "left.txt", "west", "While it still waits")
-			await answer(page, "left.txt", "Deny").click()
-			await seen(page.getByText("I left left.txt as it was."))
+			await seen(page.getByText("I changed right.txt."))
+			await press(here, "left.txt", "Deny")
 			holds(here, "left.txt", "west", "After its own no")
 			holds(here, "right.txt", "south", "After the other's no")
+			await seen(page.getByText("I left left.txt as it was."))
 		},
 	},
 	{
@@ -367,9 +381,9 @@ const STEPS: ReadonlyArray<Step> = [
 				await seen(card(page, "list.txt").filter({ hasText: word }))
 			}
 			holds(here, "list.txt", "bread\ntea\nmilk", "Before the answer")
-			await answer(page, "list.txt", "Allow once").click()
-			await seen(page.getByText("I changed list.txt."))
+			await press(here, "list.txt", "Allow once")
 			holds(here, "list.txt", "cake\ncoffee\nmilk", "After Allow once")
+			await seen(page.getByText("I changed list.txt."))
 		},
 	},
 	{
@@ -381,12 +395,7 @@ const STEPS: ReadonlyArray<Step> = [
 			await seen(card(page, "list.txt").filter({ hasText: "juice" }))
 			const says = await card(page, "list.txt").innerText()
 			must(!says.includes("cream"), `The card still says the edit it gave up:\n${says}`)
-			await answer(page, "list.txt", "Allow once").click()
-			// the agent says the same words as after the change before, so its file is waited for
-			await until(
-				() => onDisk(here, "list.txt") !== "cake\ncoffee\nmilk",
-				() => "list.txt was not changed after Allow once",
-			)
+			await press(here, "list.txt", "Allow once")
 			holds(here, "list.txt", "cake\ncoffee\njuice", "After Allow once")
 		},
 	},
