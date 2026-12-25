@@ -2228,7 +2228,7 @@ export const DocBody = Html.component({
 			// what waits for an answer is over the text, not behind the details: gone once answered
 			Suggestions(h, {
 				key: `suggestions:${props.id}`,
-				props: { doc: props.id, archived: props.archived },
+				props: { doc: props.id, archived: props.archived || lookingOf(h) },
 			}),
 			model.find.open &&
 				FindBar(h, {

@@ -543,20 +543,22 @@ export const BotsSidebar = Html.component({
 									.children(preview),
 							),
 					),
-				h.div.attrs(sx(styles.menu)).children(
-					RowMenu(h, {
-						key: `menu:${at.item}`,
-						props: {
-							item: at.item,
-							name: title,
-							place: standsIn(at.item),
-							sections,
-							readable: opts.said && opts.unread !== true && opts.muted !== true,
-							open: at.current,
-							...(opts.muted === undefined ? {} : { muted: opts.muted }),
-						},
-					}),
-				),
+				// pins, sections, mute and unread are a member's to set
+				!lookingOf(h) &&
+					h.div.attrs(sx(styles.menu)).children(
+						RowMenu(h, {
+							key: `menu:${at.item}`,
+							props: {
+								item: at.item,
+								name: title,
+								place: standsIn(at.item),
+								sections,
+								readable: opts.said && opts.unread !== true && opts.muted !== true,
+								open: at.current,
+								...(opts.muted === undefined ? {} : { muted: opts.muted }),
+							},
+						}),
+					),
 			)
 
 		// the conversations: a bot's, then several bots', newest first. A chat a group took as a

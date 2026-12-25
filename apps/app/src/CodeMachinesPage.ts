@@ -257,7 +257,10 @@ export const CodeMachinesPage = Html.component({
 			const sessions = Option.getOrElse(stillOpen(h.queries.sessions), () => [])
 			const now = nowOf(h)
 			// one who may only look connects none
-			const connect = !lookingOf(h) && ConnectMachine(h, { key: "connect", props: {} })
+			const looking = lookingOf(h)
+			/** its owner's tools are theirs while they are a member */
+			const runs = (owner: string) => !looking && owner === me?.email
+			const connect = !looking && ConnectMachine(h, { key: "connect", props: {} })
 			// on top for one with none of their own, once that is known: nothing moves while it loads
 			const connectFirst =
 				me !== undefined && AsyncResult.isSuccess(h.queries.machines) && !read.some(isMine)
@@ -323,7 +326,7 @@ export const CodeMachinesPage = Html.component({
 											`${owner?.name ?? machine.owner} · ${up ? "online" : machine.lastSeenAt === null ? "never seen" : now === null ? "offline" : `seen ${ageOf(machine.lastSeenAt, now)} ago`}`,
 										),
 									// its owner's tools, kept together: they go to the next line as one
-									machine.owner === me?.email &&
+									runs(machine.owner) &&
 										h.span.attrs(sx(styles.tools)).children(
 											model.naming?.id !== machine.id &&
 												Button(h, { size: "sm", emphasis: "ghost" })
@@ -356,10 +359,10 @@ export const CodeMachinesPage = Html.component({
 									h.p
 										.attrs(sx(styles.note))
 										.children(
-											`Its connector is older than this kira.${machine.owner === me?.email ? ` ${UPDATE_CONNECTOR}` : ""}`,
+											`Its connector is older than this kira.${runs(machine.owner) ? ` ${UPDATE_CONNECTOR}` : ""}`,
 										),
 								// its owner's alone, and read from the machine: only while it is there to answer
-								machine.owner === me?.email &&
+								runs(machine.owner) &&
 									up &&
 									MachineSetup(h, {
 										key: `setup:${machine.id}`,
@@ -390,7 +393,7 @@ export const CodeMachinesPage = Html.component({
 																	`Folder for ${session.place.branch}${session.place.size === undefined ? "" : `, ${bytesWords(session.place.size)}`}`,
 																),
 														// it saves the work and removes the worktree, so its owner gets the space back
-														session.owner === me?.email &&
+														runs(session.owner) &&
 															Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
 																.attrs({ "aria-label": `Archive ${session.title || "session"}` })
 																.on("click", MachinesMessage.ClickedArchive({ id: session.id }))

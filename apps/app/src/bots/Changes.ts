@@ -430,7 +430,9 @@ export const Changes = Html.component({
 		},
 		group: {
 			query: GroupChangesOf,
-			args: ({ props }) => ({ group: groupOf(props.shows) }),
+			// the board answers it to a member alone
+			args: ({ props, reads }) =>
+				reads.looking === true ? undefined : { group: groupOf(props.shows) },
 		},
 	},
 }).make({

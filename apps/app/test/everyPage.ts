@@ -95,7 +95,7 @@ export type Tag = keyof typeof AppRoute.routes
  * for each param and shows its page's "not found", which mounts like any other; a route whose
  * params only take certain words must be named, which the test below checks.
  */
-const PARAMS: Partial<Record<Tag, Record<string, string>>> = {
+export const PARAMS: Partial<Record<Tag, Record<string, string>>> = {
 	InboxNotice: { notice: "unknown" },
 	InboxApproval: { approval: "unknown" },
 	Issue: { key: "KIR-1", slug: "ship-it" },
@@ -135,8 +135,7 @@ export const MORE: ReadonlyArray<readonly [name: string, at: string]> = [
 ]
 
 /** A route's address, from its path in the router's table and the params above. */
-export const addressOf = (tag: Tag): string => {
-	const given = PARAMS[tag] ?? {}
+export const addressOf = (tag: Tag, given = PARAMS[tag] ?? {}): string => {
 	const path = AppRoute.routes[tag].path
 	return path === "/*"
 		? "/no-such-page"
@@ -211,12 +210,15 @@ const decodeImportStart = Schema.decodeUnknownSync(
  * the rows.
  */
 const serverOver =
-	(board: ReturnType<typeof makeBoard>): typeof globalThis.fetch =>
+	(board: ReturnType<typeof makeBoard>, changed: (what: string) => void): typeof globalThis.fetch =>
 	async (input, init) => {
 		const url = new URL(
 			typeof input === "string" ? input : "url" in input ? input.url : input.href,
 			"http://localhost/",
 		)
+		if (init?.method !== undefined && init.method !== "GET") {
+			changed(`${init.method} ${url.pathname}`)
+		}
 		const file = /^\/api\/files\/([^/]+)$/u.exec(url.pathname)
 		if (file !== null && init?.method === "PUT") {
 			const id = file[1] ?? ""
@@ -248,10 +250,16 @@ const serverOver =
 /**
  * The app's services as `entry.ts` gives them, over the board; the router and host a test's.
  * A read of a file waits for `fileReads`, where a test holds one back to see its page load.
+ * `changed` hears each call to the server's own routes that is not a read.
  */
-export const appLayer = (at: string, board = seeded(), fileReads?: Effect.Effect<void>) => {
+export const appLayer = (
+	at: string,
+	board = seeded(),
+	fileReads?: Effect.Effect<void>,
+	changed: (what: string) => void = () => {},
+) => {
 	return servicesOver(clientOver(board, fileReads)).pipe(
-		Layer.provide(Layer.succeed(FetchHttpClient.Fetch, serverOver(board))),
+		Layer.provide(Layer.succeed(FetchHttpClient.Fetch, serverOver(board, changed))),
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),
 		Layer.provideMerge(Router.memory({ routes: AppRoute, url: at })),
@@ -513,7 +521,7 @@ const TAGS = Object.keys(AppRoute.routes).filter(isTag)
 const BUILD_FROM = TAGS.indexOf("Automations")
 const BOTS_FROM = TAGS.indexOf("Bots")
 
-const groupOf = (tag: Tag): Group => {
+export const groupOf = (tag: Tag): Group => {
 	const at = TAGS.indexOf(tag)
 	return at >= BOTS_FROM ? "Bots" : at >= BUILD_FROM ? "Build" : "Work"
 }

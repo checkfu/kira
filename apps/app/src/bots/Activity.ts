@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "../Looking.ts"
 import type { ApprovalState } from "@kira/board/Approvals"
 import { csvOf } from "@kira/board/Csv"
 import type { Timeline } from "@kira/board/BotTimeline"
@@ -338,7 +339,7 @@ const SaveActivity = AppCommand.make(
 
 export const BotActivity = Html.component({
 	name: "BotActivity",
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		/** the bot whose page this is of; null for every bot the reader has */
 		id: Schema.NullOr(Schema.String),
@@ -536,6 +537,7 @@ export const BotActivity = Html.component({
 					did._tag === "Changed" &&
 						did.line.standing &&
 						did.line.undo &&
+						!lookingOf(h) &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({
 								"aria-label": `Undo: ${changeSaid(did.line, context.issue, context.project, context.actors)}`,
