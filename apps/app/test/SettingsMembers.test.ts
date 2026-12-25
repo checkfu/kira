@@ -158,6 +158,10 @@ describe("settings: members", () => {
 			loaded(s)
 				.expect(Locator.text(WORDS["settings.members.onlyOwners"]))
 				.toExist()
+				// one who may only look runs nothing either
+				.loaded("directory", [person(ADA, "Ada", "owner"), person(BEN, "Ben", "viewer")])
+				.expect(Locator.text(WORDS["settings.members.onlyOwners"]))
+				.toExist()
 				.change(HtmlLocator.label("Role of Ben"), "admin")
 				.expectExact(SetPersonRole.make({ email: BEN, role: "admin" }).pipe(asked))
 				.resolve(SetPersonRole, { ...person(BEN, "Ben", "admin") })
