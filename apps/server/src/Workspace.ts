@@ -596,7 +596,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const pullRoutes = yield* makePullRoutes(
 					board,
 					gitHubPeople,
-					gitHubApp.readToken("changes"),
+					gitHubApp.readToken("pull_requests"),
+					gitHubApp.readToken("contents"),
 				)
 				const gitHubRoutes = yield* makeGitHubAppRoutes(board, gitHubApp, gitHubPeople, {
 					sealing: sealing !== undefined,

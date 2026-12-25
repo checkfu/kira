@@ -1,3 +1,4 @@
+import type { KeptAgent } from "./Agents.ts"
 import { makeDeliveries } from "./Deliveries.ts"
 import type { Attempt, Deliveries } from "./Deliveries.ts"
 import type {
@@ -560,7 +561,7 @@ export const makeBridge = (
 			start: (
 				session: MachineSession,
 				cwd: string,
-				agents: ReadonlyArray<{ readonly id: string; readonly command: string }>,
+				agents: ReadonlyArray<KeptAgent>,
 				/** why it may not start here: said in its chat, and it ends */
 				refusal: string | null = null,
 				/** what its agent is told ahead of its first words, of the session it was made from */
@@ -581,13 +582,14 @@ export const makeBridge = (
 								// kira takes how a session stands only once it has its place
 								const placed = yield* Deferred.make<void>()
 								const life = yield* Effect.scope
+								// the agent the session names, of this machine's
+								const runs = agents.find((each) => each.id === (session.agent ?? ""))
 								const runner = yield* runAcpSession({
 									session: session.id,
 									title: session.title,
-									// the command of the agent the session names, in this machine's agents; one that
-									// is not among them runs none, and the session says so
-									command:
-										agents.find((each) => each.id === (session.agent ?? ""))?.command ?? null,
+									// an agent that is not among this machine's runs none, and the session says so
+									command: runs?.command ?? null,
+									env: runs?.env,
 									agentName: session.agent ?? null,
 									refusal,
 									cwd,

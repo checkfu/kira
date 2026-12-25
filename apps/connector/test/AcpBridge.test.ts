@@ -1,9 +1,9 @@
+import type { KeptAgent } from "../src/Agents.ts"
 import { makeDeliveries } from "../src/Deliveries.ts"
 import { FoldersError } from "../src/Folders.ts"
 import type {
 	AgentOptions,
 	CodeEvent,
-	MachineAgent,
 	MachineServer,
 	SessionState,
 	SetupState,
@@ -63,7 +63,7 @@ import { here } from "./machine.ts"
 const FAKE = fileURLToPath(new URL("./fakeAgent.ts", import.meta.url))
 const FAKE_AGENT = { id: "fake", name: "Fake", command: `FAKE_ACP_MODE=ok bun ${FAKE}` }
 
-type Agent = MachineAgent
+type Agent = KeptAgent
 
 /** kira could not be reached: the one failure a call is asked again after. */
 const UNREACHABLE: KiraError = { _tag: "KiraError", message: "kira could not be reached" }
@@ -937,6 +937,58 @@ describe("the bridge over agent sessions", () => {
 			}),
 		)
 	})
+	it("starts two entries of one agent each with what is set for it, and its session's own name", async () => {
+		await run(
+			Effect.gen(function* () {
+				const at = scratch()
+				const command = `printf '%s %s\\n' "$KIRA_SESSION" "$ACCOUNT" >> ${join(at, "started")}; FAKE_ACP_MODE=ok bun ${FAKE}`
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [
+						{ ...FAKE_AGENT, command, env: { ACCOUNT: "personal" } },
+						{ id: "work", name: "Work", command, env: { ACCOUNT: "work", KIRA_SESSION: "other" } },
+					]),
+				})
+				seen.sessions.push({
+					id: "s2",
+					title: "Other",
+					agent: "work",
+					harness: "acp",
+					terminal: null,
+					state: null,
+					prompt: "hello",
+					project: null,
+				})
+				yield* seen.bridge.reconcile
+				const started = () =>
+					existsSync(join(at, "started"))
+						? readFileSync(join(at, "started"), "utf8").trim().split("\n").toSorted()
+						: []
+				yield* until(() => started().length === 2, "both were started")
+				assert.deepStrictEqual(started(), ["s1 personal", "s2 work"])
+			}),
+		)
+	}, 60_000)
+
+	it("an agent that dies saying what was set for it does not say it to kira", async () => {
+		await run(
+			Effect.gen(function* () {
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [
+						{
+							...FAKE_AGENT,
+							command: `echo "refused with $MADE_UP_KEY" >&2; exit 1`,
+							env: { MADE_UP_KEY: "made-up-value" },
+						},
+					]),
+				})
+				yield* seen.bridge.reconcile
+				const heard = () => JSON.stringify([seen.said, seen.told, seen.sessions, seen.logged])
+				yield* until(() => heard().includes("refused with [hidden]"), "its last words were told")
+				assert.notInclude(heard(), "made-up-value")
+			}),
+		)
+	}, 60_000)
+
 	it("an agent set up after the first look runs at the next, with no restart", async () => {
 		await run(
 			Effect.gen(function* () {

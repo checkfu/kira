@@ -7,7 +7,7 @@ import { Trigger } from "./AutomationDefinition.ts"
 import { STEP_HELD } from "./Automations.ts"
 import { Result, Schema } from "effect"
 import { botsIn } from "./BotMentions.ts"
-import { MANY_HELD, personsOwn } from "./Approvals.ts"
+import { ANSWER_ON_SCREEN, MANY_HELD, mayBeSpoken, personsOwn } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import type { CodeSession } from "./CodeSessionTypes.ts"
@@ -1148,7 +1148,22 @@ export const makeDoor = (board: Board, hosted = false) => {
 		 * agent's acting for them; every other question is every member's.
 		 */
 		inbox: (actor: Actor): ReadonlyArray<Approval> =>
-			door.cards(board.approvals.open(actor.at).filter((approval) => personsOwn(approval, actor))),
+			door
+				.cards(board.approvals.open(actor.at).filter((approval) => personsOwn(approval, actor)))
+				.map((approval) => (door.aloud(approval, actor) ? { ...approval, aloud: true } : approval)),
+
+		/**
+		 * Whether a reader may answer an approval by voice, in a call with its bot: only the person it
+		 * is for, only a command that may be spoken, and never while the bot acts as marked, then or
+		 * now, as words from outside may be what is read to them.
+		 */
+		aloud: (approval: Approval, actor: Actor): boolean =>
+			mayBeSpoken(approval) &&
+			actor.kind === "person" &&
+			emailOf(approval.for) === emailOf(actor.by) &&
+			![approval.askedAt, actor.at].some((at) =>
+				board.bots.writesOutside(approval.bot, approval.for, at),
+			),
 
 		/** Who asked for a coding session in a message, as its page says it; null if nobody did. */
 		asked: askedIn,
@@ -1647,14 +1662,23 @@ export const makeDoor = (board: Board, hosted = false) => {
 		 * A person's yes or no to a held command. On a yes the command runs
 		 * once, as the agent that sent it and with the key it came with; what
 		 * it held is erased either way. Any member may answer; an agent never.
-		 * `link` is the digest of the secret of the public link a yes makes.
+		 * `link` is the digest of the secret of the public link a yes makes; `spoken`, the answer was
+		 * said in a call.
 		 */
-		answer: (id: string, yes: boolean, actor: Actor, link?: string): Approval => {
+		answer: (
+			id: string,
+			yes: boolean,
+			actor: Actor,
+			{ link, spoken = false }: { readonly link?: string; readonly spoken?: boolean } = {},
+		): Approval => {
 			personOnly("AnswerApproval", actor)
 			const held = board.approvals.held(id, actor.at)
 			const approval = board.approvals.get(id)
 			if (approval === undefined) {
 				throw refusal("NotFound")
+			}
+			if (spoken && !door.aloud(approval, actor)) {
+				throw refusal("NotAllowedHere", ANSWER_ON_SCREEN)
 			}
 			if (!personsOwn(approval, actor)) {
 				// it runs for that person, as them (a coding session's, or a run's that acts and spends as
