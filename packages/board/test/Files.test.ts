@@ -172,7 +172,54 @@ describe("files", () => {
 		assert.deepStrictEqual(made.files.sweep(22).toSorted(), ["blob-f1", "blob-f2", "blob-f3"])
 	})
 
-	it("a picture that a copy still shows is the copy's when the first is erased; what no copy shows goes", () => {
+	it("a copy has pictures of its own, whatever is done to the first's; the bytes go with the last", () => {
+		const made = board()
+		const { files, issues, docs } = made
+		const put = (file: string, home: "issue" | "doc", id: string) => {
+			files.begin(png(file), `blob-${file}`, at(ADA, 10))
+			files.attach(file, home, id, at(ADA, 11), `a-${file}`)
+		}
+		put("shot", "issue", "t")
+		issues.edit("t", "description", "", "![shot](/api/files/shot)", at(ADA, 12), "d")
+		const issue = issues.copy("t", "t2", at(BEN, 13), "c")
+		docs.create({ id: "d", title: "Plan", text: "" }, at(ADA, 14), "kd")
+		put("chart", "doc", "d")
+		const text =
+			"![chart](/api/files/chart) and [again](/api/files/chart), not [that](/api/files/none)"
+		const doc = docs.create({ id: "d2", title: "Plan copy", text, copyOf: "d" }, at(BEN, 15), "e")
+		assert.deepStrictEqual(
+			[issue.description, doc.text],
+			["![shot](/api/files/t2-file-1)", text.replaceAll("chart)", "d2-file-1)")],
+		)
+		assert.deepStrictEqual(
+			files.of("doc", "d2").map(({ id, name }) => [id, name]),
+			[["d2-file-1", "chart.png"]],
+		)
+		// put away on the first, then the first erased: the copy's is there all the while
+		files.edit("chart", false, true, at(ADA, 20), "away")
+		assert.strictEqual(files.bytesOf("d2-file-1", at(BEN, 21)).blob, "blob-chart")
+		docs.edit("d", "archived", false, true, at(ADA, 22), "x")
+		docs.purge("d", at(ADA, 23), "p")
+		assert.isUndefined(files.get("chart"))
+		assert.deepStrictEqual(files.sweep(24), [])
+		assert.strictEqual(files.bytesOf("d2-file-1", at(BEN, 24)).blob, "blob-chart")
+		const states = () => made.copies.count()
+		assert.deepStrictEqual(states(), { kept: 0, waiting: 2, missing: 0 })
+		// each file's bytes are looked for once, however many files have them
+		assert.deepStrictEqual(
+			made.copies
+				.due(HOUR, 10)
+				.map(({ blob }) => blob)
+				.toSorted(),
+			["blob-chart", "blob-shot"],
+		)
+		docs.edit("d2", "archived", false, true, at(ADA, 25), "x2")
+		docs.purge("d2", at(ADA, 26), "p2")
+		assert.deepStrictEqual(files.sweep(27), ["blob-chart"])
+		assert.deepStrictEqual(states(), { kept: 0, waiting: 1, missing: 0 })
+	})
+
+	it("a picture that something else still shows is that one's when the first is erased; the rest goes", () => {
 		const made = board()
 		const { files, issues, docs } = made
 		const put = (file: string, home: "issue" | "doc", id: string) => {
@@ -182,7 +229,12 @@ describe("files", () => {
 		put("shot", "issue", "t")
 		put("loose", "issue", "t")
 		issues.edit("t", "description", "", "![shot](/api/files/shot)", at(ADA, 12), "d")
-		issues.copy("t", "t2", at(ADA, 13), "c")
+		// as copies made before they had files of their own do, and what is pasted from one to another
+		issues.file(
+			{ id: "t2", title: "Again", description: "![shot](/api/files/shot)" },
+			at(ADA, 13),
+			"c",
+		)
 		issues.edit("t", "archived", false, true, at(ADA, 20), "x")
 		issues.purge("t", at(ADA, 21), "p")
 		assert.deepStrictEqual([files.get("shot")?.homeType, files.get("shot")?.home], ["issue", "t2"])
