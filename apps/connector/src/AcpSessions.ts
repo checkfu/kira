@@ -33,6 +33,7 @@ import type { AgentServer } from "./ToolServers.ts"
 import type { AcpError, AcpFactory, KiraTools, PermissionAsk, Update } from "./Acp.ts"
 import { AcpRefused, PLAN_USED_UP, wantsSignIn } from "./Acp.ts"
 import { fromBefore, make as makeFeed } from "./AcpFeed.ts"
+import { BOT_ASKS } from "./Agents.ts"
 import { withoutSecrets } from "./Secrets.ts"
 import { keptPath } from "./SignIn.ts"
 import { botNote } from "./TurnNotes.ts"
@@ -565,12 +566,13 @@ export const runAcpSession = (
 		)
 		/** said with the first turn, and not again as the agent is started again */
 		let left = isNew ? servers.left : []
+		const meta = options.about === undefined ? undefined : BOT_ASKS
 		const keptId = about.loadSession ? (kept?.sessionId ?? null) : null
 		const loaded =
 			keptId === null
 				? null
 				: yield* connection
-						.loadSession(keptId, options.cwd, tools, servers.given)
+						.loadSession(keptId, options.cwd, tools, servers.given, meta)
 						.pipe(Effect.catch(failed))
 		// a conversation from before is opened once, with all that was said in it: nothing is kept of the
 		// session until kira has that, so one cut off on the way opens it again
@@ -579,7 +581,7 @@ export const runAcpSession = (
 			conversation === undefined || !about.loadSession
 				? null
 				: yield* connection
-						.openConversation(conversation, options.cwd, tools, servers.given)
+						.openConversation(conversation, options.cwd, tools, servers.given, meta)
 						.pipe(Effect.catch(failed))
 		if (conversation !== undefined && earlier === null) {
 			return yield* failed(
@@ -598,7 +600,9 @@ export const runAcpSession = (
 		const opened =
 			loaded ??
 			earlier?.opened ??
-			(yield* connection.newSession(options.cwd, tools, servers.given).pipe(Effect.catch(failed)))
+			(yield* connection
+				.newSession(options.cwd, tools, servers.given, meta)
+				.pipe(Effect.catch(failed)))
 		const { sessionId } = opened
 		const offered = yield* Ref.make(opened.options)
 		if (about.saysLimits) {

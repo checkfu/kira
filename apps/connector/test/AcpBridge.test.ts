@@ -775,12 +775,13 @@ describe("the bridge over agent sessions", () => {
 	it("starts a bot with its person's programs, and a coding session with none", async () => {
 		await run(
 			Effect.gen(function* () {
-				const opened = join(scratch(), "servers")
+				const root = scratch()
+				const [opened, told] = [join(root, "servers"), join(root, "told")]
 				const kept: Array<ReadonlyArray<string>> = []
 				const asked: Array<ReadonlyArray<string>> = []
 				const agent = {
 					...FAKE_AGENT,
-					command: `FAKE_ACP_MODE=ok FAKE_ACP_MODES=asks FAKE_ACP_SERVERS=${opened} FAKE_ACP_HTTP=1 bun ${FAKE}`,
+					command: `FAKE_ACP_MODE=ok FAKE_ACP_MODES=asks FAKE_ACP_SERVERS=${opened} FAKE_ACP_META=${told} FAKE_ACP_HTTP=1 bun ${FAKE}`,
 				}
 				const programs: Programs = {
 					keep: (all) => Effect.sync(() => void kept.push(all.map(({ id }) => id))),
@@ -831,6 +832,14 @@ describe("the bridge over agent sessions", () => {
 					"the coding session was opened",
 				)
 				assert.deepStrictEqual(asked, [[id]])
+
+				// what its person let the agent do unasked is for themselves: a bot is asked about all the same
+				yield* until(() => readFileSync(told, "utf8").trim().split("\n").length === 2, "both told")
+				const [ofBot = "", ofCoding = ""] = readFileSync(told, "utf8").trim().split("\n")
+				for (const rule of ['"Bash"', '"Edit"', '"Write"', '"mcp__*"']) {
+					assert.include(ofBot, rule)
+				}
+				assert.strictEqual(ofCoding, "null")
 			}),
 		)
 	}, 60_000)

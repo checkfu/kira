@@ -3,7 +3,7 @@ import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { AgentApproval, choicesOf } from "../src/AgentApproval.ts"
+import { AgentApproval, choicesOf, inFullOf } from "../src/AgentApproval.ts"
 import { PickCodeAsk } from "../src/CodeRun.ts"
 import { Approval } from "../src/ui/uicontext/components/Approval.ts"
 
@@ -91,6 +91,18 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 				.childEmit(Approval, "approval:7", pick("reject"))
 				.resolve(PickCodeAsk, undefined)
 		})
+	})
+
+	it("shows two lines as two, and writes out what nobody would see", () => {
+		assert.deepStrictEqual(inFullOf({ title: "make build", input: "make build" }), [])
+		const two = "echo one\nrm -rf build"
+		assert.deepStrictEqual(inFullOf({ title: two, input: two }), [
+			{ label: "In full", value: two, kind: "code" },
+		])
+		assert.strictEqual(
+			inFullOf({ title: "Terminal", input: "ls \u202E# tuo" })[0]?.value,
+			"ls ⟨U+202E⟩# tuo",
+		)
 	})
 
 	it("is a quiet word once it is answered, with no buttons", () => {

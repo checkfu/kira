@@ -5,7 +5,8 @@ import { ToolsOff } from "./BotTools.ts"
 // What a bot's person turned off for it, and the websites they named, held to on a machine of theirs.
 // There a coding tool of theirs runs the bot, with that tool's own ways to run a command or read a page.
 // All kira can hold is what the tool asks before it does: the connector refuses it (AcpSessions.ts).
-// What the tool was set up to do without asking never comes here, which a bot's page says (Engine.ts).
+// It asks each time for a bot (BOT_ASKS in Agents.ts); what a hook its person set up there answers for them
+// never comes here, which a bot's page says (Engine.ts).
 
 /** What its machine is told to hold a bot to. */
 export const BotHeld = Schema.Struct({ toolsOff: ToolsOff, sites: Sites })

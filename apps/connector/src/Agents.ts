@@ -76,6 +76,50 @@ const ASKS_BEFORE_EACH = /(?:^|[\s/])claude-(?:agent|code)-acp(?:@\S*)?(?:\s|$)/
 /** Whether a bot may be offered an agent: one that can't be told to ask first turns every bot away as it starts. */
 export const canRunBots = ({ command }: KeptAgent): boolean => ASKS_BEFORE_EACH.test(command)
 
+/**
+ * What that agent is started with for a bot, in its adapter's own words for one session's settings. It
+ * reads its person's settings too, and what they let it do unasked they let it do for themselves: a bot
+ * reads words others wrote. A rule to ask goes before any to allow, whichever settings each is in. The
+ * tools are named one by one, as a rule for the shell or for edits is not said to cover the others; a
+ * sandbox would let a command past the rule, so it doesn't here. Files that hold keys are asked for by
+ * their usual places, since a rule for every read would ask at each file of its own.
+ */
+export const BOT_ASKS = {
+	claudeCode: {
+		options: {
+			settings: {
+				permissions: {
+					ask: [
+						"Bash",
+						"PowerShell",
+						"Monitor",
+						"Edit",
+						"Write",
+						"NotebookEdit",
+						"WebFetch",
+						"WebSearch",
+						"mcp__*",
+						"Read(~/.ssh/**)",
+						"Read(~/.aws/**)",
+						"Read(~/.gnupg/**)",
+						"Read(~/.kube/**)",
+						"Read(~/.docker/**)",
+						"Read(~/.config/gh/**)",
+						"Read(~/.config/kira/*.json)",
+						"Read(~/.netrc)",
+						"Read(~/.npmrc)",
+						"Read(~/.git-credentials)",
+						"Read(//**/.env)",
+						"Read(//**/.env.*)",
+						"Read(//**/.dev.vars*)",
+					],
+				},
+				sandbox: { autoAllowBashIfSandboxed: false },
+			},
+		},
+	},
+}
+
 /** The agents file as kept: a list of the machine's agents. */
 const Kept = Schema.fromJsonString(Schema.Array(KeptAgent))
 
