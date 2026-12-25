@@ -51,7 +51,7 @@ import {
 	startFailedWords,
 	whereRuns,
 } from "@kira/board/CodeSessions"
-import { cloneRoot } from "@kira/board/Projects"
+import { workRoot } from "@kira/board/Projects"
 import { doubtOf, PullNow, STANDARD_MERGE } from "@kira/board/PullMerge"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
@@ -162,6 +162,7 @@ import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { agentCommands, promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
 import { PreviewEvents, PreviewPanel } from "./SessionPreview.ts"
+import { BrowserPanel } from "./BrowserPanel.ts"
 import { TerminalPanel } from "./TerminalPanel.ts"
 import { RunButtons, RunEvents, RunPanel } from "./SessionRun.ts"
 import { PlanList } from "./CodePlan.ts"
@@ -715,8 +716,7 @@ const rootIn = (
 	if (card === undefined || card.machine !== null) {
 		return undefined
 	}
-	const repo = projects.find((project) => project.id === card.project)?.repo
-	return repo === undefined || repo === null ? "/workspace" : cloneRoot(repo)
+	return workRoot(projects.find((project) => project.id === card.project)?.repo ?? null, card)
 }
 
 export const CodeSessionPage = Html.component({
@@ -1406,8 +1406,7 @@ export const CodeSessionPage = Html.component({
 				? undefined
 				: projectsHere.find((p) => p.id === card.project)
 		// with no repository its files are in the workspace itself: a path is said from its top
-		const root =
-			project?.repo === null || project === undefined ? "/workspace" : cloneRoot(project.repo)
+		const root = workRoot(project?.repo ?? null, card ?? {})
 		const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
 		// an agent's machine is away: while the session is not over and its machine is not up, how
 		// it last stood is not how it stands
@@ -1601,6 +1600,9 @@ export const CodeSessionPage = Html.component({
 		const mineToAnswer = card !== undefined && card.owner === me?.email
 		const browserInUse = !onMachine && browserUsed(events)
 		const browserOpen = model.panel === "browser" && browserInUse && mineToAnswer
+		// on a machine: the one its person gave it, theirs alone to see, while its agent runs there
+		const browserThere = steers && detail?.browser === true
+		const browserThereOpen = model.panel === "browser" && browserThere
 		// its project's run script runs on its person's machine, for them alone, once its agent has started
 		const runsHere =
 			mineToAnswer &&
@@ -1778,6 +1780,7 @@ export const CodeSessionPage = Html.component({
 						shellOpen ||
 						progressOpen ||
 						browserOpen ||
+						browserThereOpen ||
 						runOpen ||
 						previewOpen ||
 						terminalOpen) &&
@@ -2168,6 +2171,11 @@ export const CodeSessionPage = Html.component({
 												...sx(...factLook()),
 											})
 											.children("Its browser is in use")),
+							browserThere &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-pressed": browserThereOpen ? "true" : "false" })
+									.on("click", CodeSessionMessage.ToggledBrowser())
+									.children("Browser"),
 							agentPlan !== null &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
@@ -2476,6 +2484,14 @@ export const CodeSessionPage = Html.component({
 						LiveFrame(h, {
 							key: `browser:${h.props.id}`,
 							props: { kind: "code", id: h.props.id, title: "The browser its agent drives" },
+						}),
+					),
+				browserThereOpen &&
+					h.aside.attrs({ "aria-label": "Browser", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledBrowser(), "Browser", "Close browser"),
+						BrowserPanel(h, {
+							key: `browser-there:${h.props.id}`,
+							props: { id: h.props.id, machine: machineName, up: machineUp },
 						}),
 					),
 				previewOpen &&

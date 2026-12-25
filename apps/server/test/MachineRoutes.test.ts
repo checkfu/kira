@@ -11,7 +11,7 @@ import {
 	MachineServer,
 	MachineSession,
 } from "@kira/wire/MachineApi"
-import type { PickTold, RunLogTold, StartBranches } from "@kira/wire/MachineApi"
+import type { PickTold, RunLog, RunLogTold, StartBranches } from "@kira/wire/MachineApi"
 import type { MergeOutcome, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
@@ -25,8 +25,10 @@ import { TestClock } from "effect/testing"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { SHOWN_MOST, stateIn } from "@kira/board/CodeSessions"
 import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
 import { SECRET_HIDDEN } from "@kira/board/MachineWords"
 import { digestOf } from "@kira/board/HookSecret"
+import { RunShown } from "@kira/board/RunWords"
 import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "../src/Machine.ts"
 import type {
 	Arranging,
@@ -36,6 +38,7 @@ import type {
 	LandAnswer,
 } from "../src/Relay.ts"
 import { SourceError } from "../src/ImportJob.ts"
+import { makePreviewKeys } from "../src/PreviewKeys.ts"
 import {
 	makeMachineRoutes,
 	PATCH_OFFLINE,
@@ -52,6 +55,8 @@ type Said = Readonly<Record<string, Schema.Json>>
 const startsOf = Schema.decodeSync(
 	Schema.fromJsonString(Schema.Struct({ sessions: Schema.Array(MachineSession) })),
 )
+
+const runIn = Schema.decodeSync(Schema.fromJsonString(RunShown))
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -1387,10 +1392,15 @@ describe("a session on a machine, stopped and ended from kira", () => {
 		said: SayAsked = SAID,
 		/** what each message is answered before `said`, in order */
 		first: Array<SayAsked> = [],
+		/** the domain running apps are shown at, where there is one */
+		domain?: string,
 	) => {
 		const names: Array<string | undefined> = []
 		/** whether its machine's line is up, and the work it left running behind its answers */
 		const line = { up: true, outdated: false }
+		/** where what its run started answers */
+		const ports: Array<RunLog["ports"][number]> = []
+		const keys = makePreviewKeys(Redacted.make("ab".repeat(32)))
 		const behind: Array<Effect.Effect<void>> = []
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
@@ -1441,7 +1451,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 							return { _tag: "Offline" }
 						}
 						heard.push(`log ${machine} ${session} ${run} ${after}`)
-						const log = { from: after, lines: ["ready"], more: false, going: true, ports: [] }
+						const log = { from: after, lines: ["ready"], more: false, going: true, ports }
 						return { _tag: "Answered", outcome: { _tag: "Log", log } }
 					}),
 				pick: (machine, session, { run, port, to }) =>
@@ -1458,6 +1468,10 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 			},
 			(work) => Effect.sync(() => void behind.push(work)),
+			undefined,
+			undefined,
+			undefined,
+			domain === undefined || keys === undefined ? undefined : { domain, keys },
 		)
 		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
 		board.machines.saidAcp(MINI, true)
@@ -1475,14 +1489,15 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			as: string,
 			id = "s1",
 			body?: Said | { readonly mode: string },
+			method = "POST",
 		) => {
 			const path = `/api/code/sessions/${id}/${action}`
-			return Option.getOrThrow(gate.act(path, "POST")).pipe(
+			return Option.getOrThrow(gate.act(path, method)).pipe(
 				Effect.provideService(
 					HttpServerRequest.HttpServerRequest,
 					HttpServerRequest.fromWeb(
 						new Request(`http://kira${path}`, {
-							method: "POST",
+							method,
 							headers: { [ACTOR_HEADER]: as },
 							...(body === undefined ? {} : { body: JSON.stringify(body) }),
 						}),
@@ -1573,7 +1588,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				Effect.scoped,
 				Effect.andThen(settled),
 			)
-		return { board, gate, heard, line, names, placed, read, route, settled, stands, waits }
+		return { board, gate, heard, line, names, placed, ports, read, route, settled, stands, waits }
 	}
 
 	it.effect("works as its owner picks, and nobody else's pick reaches its machine", () =>
@@ -2054,6 +2069,48 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				assert.strictEqual(yield* asks("DELETE", ADA, undefined, "/r1"), 204)
 				assert.isTrue(board.codeScriptRuns.wanted("s1")?.stopping)
 			}).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
+	)
+
+	it.effect("tells a member it is shared with which ports kept for it answer, and no other", () =>
+		Effect.gen(function* () {
+			const { board, heard, line, placed, ports, route } = working(
+				STOPPED,
+				SAID,
+				[],
+				"previews.example",
+			)
+			placed()
+			board.projects.create({ id: "p1", title: "Kiosk" }, person(ADA, 6), "r0")
+			board.projects.edit("p1", "run_script", null, "bun dev", person(ADA, 6), "r1")
+			board.code.edit("s1", "project", null, "p1", person(ADA, 6), "r2")
+			board.codeScriptRuns.start("s1", "r1", person(ADA, 7), 7, true)
+			board.codeScriptRuns.told("s1", "r1", { _tag: "Going", port: 20_000 })
+			ports.push(
+				{ port: 5432, kept: false },
+				{ port: 20_001, kept: true },
+				{ port: 20_004, kept: true },
+				// whatever its machine calls it
+				{ port: 20_010, kept: true },
+			)
+			const runFor = (as: string) =>
+				Effect.map(route("run", as, "s1", undefined, "GET"), ({ said }) => runIn(said).run)
+			assert.notProperty(yield* runFor(BEN), "answers")
+			board.codeScriptRuns.share("s1", "r1", true, person(ADA, 8))
+			// its owner reads them with its log
+			assert.notProperty(yield* runFor(ADA), "answers")
+			assert.deepStrictEqual(heard, [])
+			const { said } = yield* route("run", BEN, "s1", undefined, "GET")
+			assert.deepStrictEqual(runIn(said).run?.answers, [20_001, 20_004])
+			assert.notInclude(said, "ready")
+			assert.notInclude(said, "5432")
+			line.up = false
+			assert.notProperty(yield* runFor(BEN), "answers")
+			line.up = true
+			heard.length = 0
+			board.people.setRole(BEN, "viewer", person(ADA, 9))
+			assert.notProperty(yield* runFor(BEN), "answers")
+			assert.deepStrictEqual(heard, [])
+		}),
 	)
 
 	it.effect(

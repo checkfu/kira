@@ -1016,6 +1016,12 @@ export const makeBotWatches = (
 							now,
 						)
 						keepWith(sql, chat, { kira: noteOf("watch", `Watch: ${titleOf(found.prompt)}`) })
+						if (outside) {
+							conversationRuns.handedOutside(
+								{ source: "watch", bot: found.bot, title: titleOf(found.prompt) },
+								now,
+							)
+						}
 						sql.run(
 							"UPDATE bot_watches SET seen_at = ?, runs = runs + 1, last_chat = ? WHERE id = ?",
 							latest,

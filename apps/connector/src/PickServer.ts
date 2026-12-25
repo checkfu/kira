@@ -204,7 +204,11 @@ export const makePickServer = (listens: Listens) =>
 					} else {
 						found((host) =>
 							host === undefined
-								? say(response, 502, "The app is not running on that port.")
+								? say(
+										response,
+										502,
+										"The app is not running on that port, or another program there has the same one.",
+									)
 								: passing(request, response, { host, port, own }),
 						)
 					}

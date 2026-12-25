@@ -8,6 +8,8 @@ import { ReviewLooks } from "./CodeReviews.ts"
 import { refusal } from "./Refused.ts"
 import { PromptsText } from "./SavedPrompts.ts"
 import { RefName as BaseBranch } from "./SessionBase.ts"
+import { MoreRepos } from "./ProjectRepos.ts"
+import type { SessionRepo } from "./ProjectRepos.ts"
 import type { ScriptReview } from "./MachineArranging.ts"
 import { CheckoutPaths, CopyFiles, SetupScript } from "./SetupWords.ts"
 import { CodeEffort, SpendLimit } from "./SpendLimits.ts"
@@ -37,6 +39,15 @@ export const repoName = (repo: string): string => repo.slice("https://github.com
 /** Where the agents' host clones a project's repository: /workspace/<name>. */
 export const cloneRoot = (repo: string): string =>
 	`/workspace/${repoName(repo).split("/")[1] ?? ""}`
+
+/**
+ * Where the files of a session on the agents' host are told from: its repository, or the workspace,
+ * for one with none, and for one with several, each in a folder of its own there.
+ */
+export const workRoot = (
+	repo: string | null,
+	session: { readonly repos?: ReadonlyArray<SessionRepo> },
+): string => (repo === null || session.repos !== undefined ? "/workspace" : cloneRoot(repo))
 
 /** Normalize a pasted GitHub clone address or repository page before validating it. */
 export const repoFrom = (typed: string): Repo | undefined => {
@@ -161,6 +172,8 @@ const ProjectFields = {
 	merge_method: Schema.NullOr(MergeMethod),
 	/** the branch its new sessions start from: none is the repository's default branch */
 	base_branch: Schema.NullOr(BaseBranch),
+	/** the repositories its sessions work on beside `repo`, a line each (ProjectRepos.ts) */
+	more_repos: Schema.NullOr(MoreRepos),
 	/** what a person's machine does as it puts an archived session's worktree away */
 	archive_script: Schema.NullOr(SetupScript),
 	delete_branch: Schema.Boolean,
@@ -195,6 +208,7 @@ export const ProjectField = Schema.Literals([
 	"run_alone",
 	"merge_method",
 	"base_branch",
+	"more_repos",
 	"archive_script",
 	"delete_branch",
 	"review_looks",
@@ -233,6 +247,8 @@ export const Project = Schema.Struct({
 	merge_method: Schema.optional(Schema.NullOr(MergeMethod)),
 	/** absent from a server from before it could be set: the repository's default branch */
 	base_branch: Schema.optional(Schema.NullOr(Schema.String)),
+	/** absent from a server from before a project had more than one: none. Read with `reposOf` */
+	more_repos: Schema.optional(Schema.NullOr(Schema.String)),
 	/** absent from a server from before they could be set: none, and the branch is kept */
 	archive_script: Schema.optional(Schema.NullOr(Schema.String)),
 	delete_branch: Schema.optional(Schema.Boolean),
@@ -263,6 +279,7 @@ export const ProjectListed = Schema.Struct({
 			setup_script: ____,
 			copy_files: _____,
 			checkout_paths: ____________,
+			more_repos: _____________,
 			archive_script: ______,
 			delete_branch: _______,
 			review_looks: ________,
@@ -451,7 +468,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, setup_script, copy_files, checkout_paths, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, tool_servers, tools_allowed, code, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, setup_script, copy_files, checkout_paths, run_script, run_alone, merge_method, base_branch, more_repos, archive_script, delete_branch, review_looks, spend_limit, effort, tool_servers, tools_allowed, code, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined

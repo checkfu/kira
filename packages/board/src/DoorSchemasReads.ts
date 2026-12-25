@@ -1251,6 +1251,18 @@ type MilestoneLine = typeof MilestoneLine.Type
 export const ProjectInFull = Schema.Struct({
 	...ProjectSummary.fields,
 	description: Schema.String,
+	repositories: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				address: Schema.String,
+				branch: Schema.optional(Schema.String).annotate({
+					description: "Where new sessions start; left out for the repository's default",
+				}),
+			}),
+		),
+	).annotate({
+		description: "The repositories its coding sessions work on, the first first; left out for none",
+	}),
 	milestones: Schema.Array(MilestoneLine)
 		.annotate({ description: "Its milestones in order, each with its day and progress" })
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
