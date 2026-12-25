@@ -436,8 +436,10 @@ export const ForMembers = Html.component({
 		const onEnd = {
 			Answered: () => ForMembersMessage.Finish(),
 		}
+		// one place for the app, whether or not first steps stand beside it: moved to another, it would
+		// start again, and what was being typed in it would be gone
 		if (me === undefined) {
-			return h.slots.content
+			return h.div.attrs(sx(styles.contents)).children(h.slots.content)
 		}
 		switch (model.open) {
 			case "key":
@@ -463,30 +465,29 @@ export const ForMembers = Html.component({
 		const pending = remaining(model.setup).filter(
 			(step) => role !== undefined && hasRole(role, STEP_ROLES[step]) && !configured[step],
 		)
-		return pending.length === 0
-			? h.slots.content
-			: h.div
-					.attrs(sx(styles.contents))
-					.children(
-						h.slots.content,
-						h.aside
-							.attrs(sx(styles.checklist))
-							.children(
-								h.strong.children("Finish setting up"),
-								...pending.map((step) =>
-									step === "import"
-										? bringIn(h)
-										: h.div.children(
-												Button(h, { emphasis: "ghost", type: "button" })
-													.on("click", ForMembersMessage.Open({ step }))
-													.children(choices[step][0]),
-												h.p.attrs(sx(styles.hint)).children(choices[step][1]),
-											),
-								),
-								Button(h, { emphasis: "ghost", type: "button" })
-									.on("click", ForMembersMessage.Dismiss())
-									.children("Dismiss"),
+		return h.div
+			.attrs(sx(styles.contents))
+			.children(
+				h.slots.content,
+				pending.length > 0 &&
+					h.aside
+						.attrs(sx(styles.checklist))
+						.children(
+							h.strong.children("Finish setting up"),
+							...pending.map((step) =>
+								step === "import"
+									? bringIn(h)
+									: h.div.children(
+											Button(h, { emphasis: "ghost", type: "button" })
+												.on("click", ForMembersMessage.Open({ step }))
+												.children(choices[step][0]),
+											h.p.attrs(sx(styles.hint)).children(choices[step][1]),
+										),
 							),
-					)
+							Button(h, { emphasis: "ghost", type: "button" })
+								.on("click", ForMembersMessage.Dismiss())
+								.children("Dismiss"),
+						),
+			)
 	},
 })
