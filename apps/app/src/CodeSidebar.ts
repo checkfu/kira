@@ -31,7 +31,7 @@ import { ArchiveConfirm, closesWhenArchived } from "./ArchiveConfirm.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
-import type { WorkspaceGroup } from "./ui/uicontext/components/WorkspaceList.ts"
+import type { WorkspaceGroup, WorkspaceRow } from "./ui/uicontext/components/WorkspaceList.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
@@ -153,19 +153,33 @@ export const CodeSidebar = Html.component({
 		/** A session as its row: a status dot and its title. */
 		const row = (s: CodeSessionListed) =>
 			sidebarRowOf(s, standingOf(s, !mine(s), pulls.get(s.id), now), mine(s))
+		/** Sessions as rows, those a session started right under it. */
+		const rowsOf = (sessions: ReadonlyArray<CodeSessionListed>): ReadonlyArray<WorkspaceRow> => {
+			const here = new Set(sessions.map((s) => s.id))
+			return sessions.flatMap((s) =>
+				here.has(s.startedBy ?? "")
+					? []
+					: [
+							row(s),
+							...sessions.flatMap((each) =>
+								each.startedBy === s.id ? [{ ...row(each), under: true }] : [],
+							),
+						],
+			)
+		}
 		// one collapsible group per workspace, every one of them, a new one included; then Other
 		// for the sessions of no workspace here, if there are any
 		const groups: Array<WorkspaceGroup> = projects.map((project) => ({
 			id: project.id,
 			name: project.title,
-			workspaces: everyones.filter((s) => s.project === project.id).map((s) => row(s)),
+			workspaces: rowsOf(everyones.filter((s) => s.project === project.id)),
 			collapsed: model.collapsed.includes(project.id),
 			// the group's name is the workspace's page; the row under it starts a session there
 			href: codeWorkspaceHref(project.id),
 		}))
-		const other = everyones
-			.filter((s) => s.project === null || !projects.some((p) => p.id === s.project))
-			.map((s) => row(s))
+		const other = rowsOf(
+			everyones.filter((s) => s.project === null || !projects.some((p) => p.id === s.project)),
+		)
 		if (other.length > 0) {
 			groups.push({
 				id: OTHERS,

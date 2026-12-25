@@ -5,6 +5,9 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { appNameOf, serverNameOf } from "@kira/board/Connections"
+import type { FormAnswer, FormShown } from "@kira/board/ServerForms"
+import { FORM_TOOL, serverFormOf } from "@kira/board/ServerForms"
+import type { HeldCall } from "@kira/wire/BotApi"
 import {
 	AnswerBotQuestion,
 	askWords,
@@ -14,6 +17,7 @@ import {
 	DropBotAsk,
 } from "../src/bots/Asks.ts"
 import { AnswerBotAsk } from "../src/BrowserPane.ts"
+import { AnswerServerForm } from "../src/FormCard.ts"
 import { StageMessage, world } from "./world.ts"
 
 // What a bot's run waits on a yes for, in its conversation: allowed once, or denied with a reason.
@@ -34,7 +38,7 @@ const Stage = Html.component({
 		}),
 })
 
-const server = (asks: ReadonlyArray<{ id: string; tool: string; input: string }>) => {
+const server = (asks: ReadonlyArray<HeldCall>) => {
 	const given: Array<{ ask: string; allow: boolean; why: string | null }> = []
 	const layer = Layer.mergeAll(
 		BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks }))),
@@ -189,6 +193,111 @@ describe("the bot's question", () => {
 
 	it("is a question in the inbox's row, not a tool it wants to use", () => {
 		assert.strictEqual(askWords(QUESTION, []).title, "It has a question for you")
+	})
+})
+
+describe("a connected server's form", () => {
+	const formOf = (properties: Readonly<Record<string, object>>): FormShown => {
+		const form = serverFormOf("book", {
+			input_requests: {
+				a: {
+					method: "elicitation/create",
+					params: {
+						message: "Which seat?",
+						requestedSchema: { type: "object", properties, required: Object.keys(properties) },
+					},
+				},
+			},
+		})
+		if (form === undefined) {
+			throw new Error("no form was read")
+		}
+		return { ...form, from: "air.example.com", goesTo: "https://air.example.com/mcp" }
+	}
+	const SEAT = formOf({
+		seat: { type: "string", title: "Seat", maxLength: 3 },
+		meal: { type: "string", title: "Meal", enum: ["Standard", "Vegetarian"] },
+	})
+	const put = (form: FormShown, reply: () => Effect.Effect<void, string>) => {
+		const given: Array<{ readonly id: string; readonly answer: FormAnswer }> = []
+		const { layer } = server([{ id: "ask_f", tool: FORM_TOOL, input: "", form }])
+		return {
+			given,
+			layer: Layer.provideMerge(
+				AnswerServerForm.toLayer(
+					Effect.succeed(({ of, id, ask, answer }) =>
+						Effect.suspend(() => {
+							given.push({ id: `${of} ${id} ${ask}`, answer })
+							return reply()
+						}),
+					),
+				),
+				layer,
+			),
+		}
+	}
+
+	it("says who asks and where the answer goes, and sends what was filled in once", async () => {
+		const { given, layer } = put(SEAT, () => Effect.void)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for your answer" })).toExist()
+			yield* page.expect(Locator.text("air.example.com asks for a few details")).toExist()
+			yield* page
+				.expect(Locator.text("Your answer goes to https://air.example.com/mcp", { exact: false }))
+				.toExist()
+			yield* page.expect(Locator.text("Which seat?")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Allow once" })).toBeAbsent()
+			yield* page.type(HtmlLocator.label("Seat", { exact: false }), "12A")
+			yield* page.change(HtmlLocator.label("Meal", { exact: false }), "Vegetarian")
+			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
+			assert.deepStrictEqual(given, [
+				{
+					id: `chat ${CHAT} ask_f`,
+					answer: { action: "accept", values: { "0-0": "12A", "0-1": "Vegetarian" } },
+				},
+			])
+			yield* page.expect(Locator.text("Which seat?")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is declined or closed without what was typed, and stays when the answer was not taken", async () => {
+		const { given, layer } = put(SEAT, () => Effect.fail("The agent service didn't answer."))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.type(HtmlLocator.label("Seat", { exact: false }), "12A")
+			yield* page.click(HtmlLocator.role("button", { name: "Decline" }))
+			yield* page.expect(Locator.text("The agent service didn't answer.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			assert.deepStrictEqual(
+				given.map(({ answer }) => answer),
+				[{ action: "decline" }, { action: "cancel" }],
+			)
+			yield* page.expect(Locator.text("Which seat?")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("that asks for a key has no field to type it in and no Send", async () => {
+		const { layer } = put(
+			formOf({ api_key: { type: "string", title: "API key" } }),
+			() => Effect.void,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page
+				.expect(Locator.text("It asks for a password or a key", { exact: false }))
+				.toExist()
+			yield* page.expect(HtmlLocator.label("API key", { exact: false })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Send" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Decline" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is said by its server in the inbox's row", () => {
+		assert.strictEqual(
+			askWords({ tool: FORM_TOOL, form: SEAT }, []).title,
+			"It has a form for you from air.example.com",
+		)
 	})
 })
 

@@ -199,6 +199,9 @@ export const makeTalkActs = (core: DoorCore) => {
 			case "CodeSay": {
 				// from the agent, or from what its person said yes to; checked again, as things may have moved since
 				const given = decode(Acts.CodeSay.input, input)
+				if (call.code !== undefined) {
+					board.code.helpers.helper(given.code, call.code, call.actor)
+				}
 				const session = board.code.say(
 					given.code,
 					{ id: call.newId("say"), text: given.text },
@@ -210,6 +213,7 @@ export const makeTalkActs = (core: DoorCore) => {
 						session.machine === null
 							? `Said it to "${session.title}" on kira's host: ${call.link(`/code/${session.id}`)}`
 							: `Kept for "${session.title}", which reads it once its agent rests: ${call.link(`/code/${session.id}`)}`,
+					code: session.id,
 				}
 			}
 			case "CodeRun": {
@@ -233,6 +237,23 @@ export const makeTalkActs = (core: DoorCore) => {
 				const project =
 					given.project === undefined ? (issue?.project ?? null) : findProject(given.project).id
 				const worksOn = issue === undefined ? {} : { issue: issue.id }
+				if (call.code !== undefined) {
+					const helper = board.code.startHelper(
+						call.code,
+						{
+							id: call.newId("code"),
+							title: given.title ?? titleOfPrompt(given.prompt),
+							prompt: given.prompt,
+							...(given.base === undefined ? {} : { base: given.base }),
+							...worksOn,
+						},
+						call.actor,
+						key,
+					)
+					return {
+						done: `Started "${helper.title}": ${call.link(`/code/${helper.id}`)}`,
+					}
+				}
 				// checked when it was asked (Door.ts); a message retracted since still asked it, a purged one did not
 				const askedIn =
 					given.askedIn !== undefined && board.messages.get(given.askedIn) !== undefined
@@ -243,6 +264,7 @@ export const makeTalkActs = (core: DoorCore) => {
 				if (sitting !== undefined) {
 					return {
 						done: `Already working on this thread's ask in "${sitting.title}": ${call.link(`/code/${sitting.id}`)}. Say more to it with CodeSay; once it ends, asking here starts another.`,
+						code: sitting.id,
 					}
 				}
 				// asked of the finders, which refuse what does not go together: the host, or a machine's tool
@@ -270,6 +292,7 @@ export const makeTalkActs = (core: DoorCore) => {
 					}
 					return {
 						done: `Started "${hostedSession.title}" on kira's host: ${call.link(`/code/${hostedSession.id}`)}`,
+						code: hostedSession.id,
 					}
 				}
 				const machine = machineFor(personFor(call.actor), given.machine)
@@ -292,6 +315,7 @@ export const makeTalkActs = (core: DoorCore) => {
 				)
 				return {
 					done: `Started "${session.title}" on ${machine.name}: ${call.link(`/code/${session.id}`)}`,
+					code: session.id,
 				}
 			}
 			case "MessagePin": {
@@ -403,6 +427,7 @@ export const makeTalkActs = (core: DoorCore) => {
 						},
 						why: given.why,
 						...(given.connection === undefined ? {} : { connection: given.connection }),
+						...(given.own === undefined ? {} : { own: given.own }),
 					},
 					call.actor.by,
 					call.actor,
@@ -411,7 +436,7 @@ export const makeTalkActs = (core: DoorCore) => {
 					done:
 						"saved" in asked
 							? `${given.name} is already saved: use it as {{secrets.${given.name}}} in an automation's web step.`
-							: `Asked your person for ${asked.ask.name}: they see a card in this chat saying it goes to ${asked.ask.site} in the ${asked.ask.header} header. You are told here when they save or decline. Wait for that; you never see the value.`,
+							: `Asked your person for ${asked.ask.name}: they see a card in this chat saying it goes to ${asked.ask.site} in the ${asked.ask.header} header. You are told here when they save or decline. Wait for that; you never see the value.${asked.ask.own ? " Your commands have it in conversations begun after it is saved, not in this one." : ""}`,
 				}
 			}
 		}

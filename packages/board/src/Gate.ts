@@ -655,8 +655,14 @@ export const admitCommand = (
 	actor: Actor,
 	input: unknown,
 	board: Known,
+	/** the coding session whose own key the call came with */
+	code?: string,
 ): void => {
 	stampFree(input)
 	board.people.needs("member", actor)
-	writes(actor, command, board)
+	// a session's key changes nothing in kira; whether it starts another, or says more to one it started,
+	// is its person's word on that session, which each of the two reads itself (CodeHelpers.ts)
+	if (code === undefined || (command !== "CodeStart" && command !== "CodeSay")) {
+		writes(actor, command, board)
+	}
 }

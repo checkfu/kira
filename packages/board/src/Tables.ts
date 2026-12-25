@@ -3893,4 +3893,33 @@ CREATE TABLE connection_offers (
 ) STRICT;
 CREATE INDEX connection_offers_bot ON connection_offers (bot, person, asked_at);
 `,
+	// whether a secret a bot asked for is to be its own, for its commands, not its person's automations
+	`
+ALTER TABLE secret_asks ADD COLUMN own INTEGER NOT NULL DEFAULT 0;
+`,
+	// keys the agent service holds that kira let go of, until the service has removed them, and the
+	// connections whose own have still to be found there (HostKeys.ts). Those disconnected before this
+	// left theirs behind, so they are looked for too
+	`
+CREATE TABLE host_keys_gone (
+	vault TEXT NOT NULL,
+	credential TEXT NOT NULL,
+	PRIMARY KEY (vault, credential)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE connections_gone (connection TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+CREATE TRIGGER connections_gone_disconnected AFTER UPDATE OF state ON connections
+WHEN new.state = 'disconnected' BEGIN
+	INSERT OR IGNORE INTO connections_gone (connection) VALUES (new.id);
+END;
+INSERT INTO connections_gone (connection) SELECT id FROM connections WHERE state = 'disconnected';
+`,
+	`
+-- a session its person let start others; the session that started one, and how that one worked, as JSON
+-- (AgentBegins in MachineWords.ts); and the session that asked for a yes
+ALTER TABLE code_sessions ADD COLUMN may_start INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE code_sessions ADD COLUMN started_by TEXT;
+ALTER TABLE code_sessions ADD COLUMN begins TEXT;
+CREATE INDEX code_sessions_started_by ON code_sessions (started_by) WHERE started_by IS NOT NULL;
+ALTER TABLE approvals ADD COLUMN session TEXT;
+`,
 ]

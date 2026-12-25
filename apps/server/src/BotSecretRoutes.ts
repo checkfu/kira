@@ -3,6 +3,7 @@ import { BotId } from "@kira/board/Bots"
 import { emailOf } from "@kira/board/People"
 import { GivenSecret, ProjectSecretName } from "@kira/board/ProjectSecrets"
 import type { Actor } from "@kira/board/Values"
+import type { NewSecret } from "@kira/board/SecretRefs"
 import { BotSecretApi } from "@kira/wire/BotSecretApi"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -11,12 +12,14 @@ import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
+import type * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
 import { Answered } from "./Answered.ts"
 import { memberCalling } from "./Callers.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
+import type { Secret } from "./MachineSecrets.ts"
 import { keepSecret, secretsAmong, takeSecret, travels, unkept, UNREAD } from "./MachineSecrets.ts"
 import { answeringWith, shown } from "./RouteAnswers.ts"
 import type { Answer } from "./RouteAnswers.ts"
@@ -33,6 +36,9 @@ import { orNotOurs, partsOf } from "./RouteCalls.ts"
  * and automations run under. A teammate's conversation with the bot runs under that teammate's vault,
  * so none of these reach it. A conversation is given its secrets as it begins, so a new one reaches
  * those begun after it; one taken away goes from all of them at once.
+ *
+ * One the bot asked its person for comes by the ask's id instead (AutomationSecretRoutes.ts), and is
+ * kept here as the ask named it (`keepFor`).
  */
 
 type Service = Pick<Checkfu, "credentials" | "addSecret" | "replaceSecret" | "removeKey">
@@ -94,6 +100,26 @@ export const makeBotSecretRoutes = (board: Board, checkfu: Service | undefined) 
 			return { secrets: yield* listed(on) }
 		})
 
+	/** Keeps a secret in the vault of a bot of the caller's; answers all the bot then holds. */
+	const keep = (actor: Actor, bot: string, secret: Omit<Secret, "by">, value: Redacted.Redacted) =>
+		one.withPermits(1)(
+			Effect.gen(function* () {
+				const on = yield* mineFor(actor, bot)
+				const by =
+					board.people.list().find((each) => each.email === emailOf(actor.by))?.name ?? "A teammate"
+				// said first: from here no conversation starts until the bot asks before what could send it
+				board.hosted.holdsSecrets(bot, true, yield* Clock.currentTimeMillis)
+				yield* keepSecret(
+					on.service,
+					on.vault,
+					{ ...KIND, kira_bot: bot },
+					{ ...secret, by },
+					value,
+				).pipe(Effect.tapError(() => Effect.ignore(settled(bot, on))))
+				return yield* settled(bot, on)
+			}),
+		)
+
 	const give = (bot: string, name: string): Answer =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
@@ -105,24 +131,8 @@ export const makeBotSecretRoutes = (board: Board, checkfu: Service | undefined) 
 			if (!Schema.is(ProjectSecretName)(name)) {
 				return yield* new Answered({ status: 400, message: UNREAD })
 			}
-			const on = yield* mineFor(actor, bot)
-			// said first: from here no conversation starts until the bot asks before what could send it
-			board.hosted.holdsSecrets(bot, true, yield* Clock.currentTimeMillis)
-			yield* keepSecret(
-				on.service,
-				on.vault,
-				{ ...KIND, kira_bot: bot },
-				{
-					name,
-					hosts: body.hosts,
-					...travels(body.header),
-					by:
-						board.people.list().find((each) => each.email === emailOf(actor.by))?.name ??
-						"A teammate",
-				},
-				body.value,
-			).pipe(Effect.tapError(() => Effect.ignore(settled(bot, on))))
-			return shown({ secrets: yield* settled(bot, on) })
+			const secret = { name, hosts: body.hosts, ...travels(body.header) }
+			return shown({ secrets: yield* keep(actor, bot, secret, body.value) })
 		})
 
 	const take = (bot: string, name: string): Answer =>
@@ -146,11 +156,7 @@ export const makeBotSecretRoutes = (board: Board, checkfu: Service | undefined) 
 			Layer.provide(group),
 			Layer.provide(HttpServer.layerServices),
 		),
-		HttpRouter.add(
-			"PUT",
-			"/api/bots/:bot/secrets/:name",
-			ofSecret((bot, name) => one.withPermits(1)(give(bot, name))),
-		),
+		HttpRouter.add("PUT", "/api/bots/:bot/secrets/:name", ofSecret(give)),
 		HttpRouter.add(
 			"DELETE",
 			"/api/bots/:bot/secrets/:name",
@@ -158,6 +164,24 @@ export const makeBotSecretRoutes = (board: Board, checkfu: Service | undefined) 
 		),
 	)
 
-	/** Answers a bot secret's call, or None when it is not one. */
-	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
+	return {
+		/** Answers a bot secret's call, or None when it is not one. */
+		calls: Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs),
+		/**
+		 * Keeps a secret a bot asked its person for as its own: bound to the host the ask's card named and
+		 * no other, in the ask's header. The caller has checked the ask is this person's and still open.
+		 */
+		keepFor: (actor: Actor, bot: string, asked: NewSecret, value: Redacted.Redacted) =>
+			keep(
+				actor,
+				bot,
+				{
+					name: asked.name,
+					hosts: [new URL(asked.site).host],
+					header: asked.header,
+					before: asked.before,
+				},
+				value,
+			),
+	}
 }
