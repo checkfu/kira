@@ -1559,16 +1559,16 @@ export const makeCheckfu = (
 		) =>
 			answer(request, HttpClient.withScope(clientFor(request))).pipe(
 				Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
-				Effect.catch((error) =>
-					error._tag === "CheckfuError"
-						? Effect.fail(error)
-						: // what is wrong with it can quote it, so only the call is logged
-							Effect.andThen(
-								Effect.logWarning("checkfu: an answer could not be read", {
-									call: `${request.method} ${routeOf(request.url)}`,
-								}),
-								Effect.fail(new CheckfuError({ status: 502, message: NOT_READ })),
-							),
+				Effect.catchIf(
+					(error) => error._tag !== "CheckfuError",
+					// what is wrong with it can quote it, so only the call is logged
+					() =>
+						Effect.andThen(
+							Effect.logWarning("checkfu: an answer could not be read", {
+								call: `${request.method} ${routeOf(request.url)}`,
+							}),
+							Effect.fail(new CheckfuError({ status: 502, message: NOT_READ })),
+						),
 				),
 				withinDeadline,
 				Effect.scoped,
