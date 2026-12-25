@@ -4416,4 +4416,22 @@ WHERE archived = 1 AND state = 'active';
 	`
 ALTER TABLE bot_budgets ADD COLUMN unpriced INTEGER NOT NULL DEFAULT 0;
 `,
+	// what kira asked a model for a session is kept a day at a time (UTC), so a month counts its own alone.
+	// What was added up before stays on the day it was last asked: which day each part was of is not known
+	`
+CREATE TABLE side_costs_before AS SELECT * FROM side_costs;
+DROP TABLE side_costs;
+CREATE TABLE side_costs (
+	session TEXT NOT NULL,
+	purpose TEXT NOT NULL,
+	day INTEGER NOT NULL,
+	micros INTEGER,
+	unpriced INTEGER NOT NULL DEFAULT 0,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (session, purpose, day)
+) STRICT;
+INSERT INTO side_costs (session, purpose, day, micros, unpriced, at)
+	SELECT session, purpose, at / 86400000, micros, unpriced, at FROM side_costs_before;
+DROP TABLE side_costs_before;
+`,
 ]
