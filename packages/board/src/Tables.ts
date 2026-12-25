@@ -4055,6 +4055,10 @@ CREATE VIEW lake_spend AS
 		WHERE picture.state <> 'refused'
 	);
 `,
+	// whether a bot may make pictures, which cost the workspace money: off until its person turns it on
+	`
+ALTER TABLE hosted_bots ADD COLUMN pictures INTEGER NOT NULL DEFAULT 0;
+`,
 	// whether members may open the app a run started
 	`
 ALTER TABLE code_script_runs ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
