@@ -1415,7 +1415,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 						heard.push(`${what} on ${machine} ${session}`)
 						return line.outdated ? { _tag: "Outdated" } : { _tag: "Answered", outcome: "set" }
 					}),
-				say: (machine, session, { text, pictures, mode, id, byItself, attached }) =>
+				say: (machine, session, { text, pictures, mode, id, byItself, attached, kira }) =>
 					Effect.sync(() => {
 						names.push(id)
 						heard.push(
@@ -1425,6 +1425,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 									? []
 									: [`with ${attached.map((item) => item.name).join(",")}`]),
 								...(pictures ?? []).map((each) => each.kind),
+								...(kira === undefined ? [] : [`shown as ${kira.line}`]),
 								...(mode === undefined ? [] : [mode]),
 								...(byItself === undefined ? [] : ["by itself"]),
 							].join(" "),
@@ -2139,6 +2140,8 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			assert.strictEqual(heard.length, 2)
 			assert.strictEqual(heard.at(0), heard.at(1))
 			assert.include(heard.at(1) ?? "", "mallory wrote:\n> Rename this")
+			// its conversation shows it as kira's, never as its person's own words
+			assert.include(heard.at(1) ?? "", "shown as Comments on pull request #7")
 		}),
 	)
 
