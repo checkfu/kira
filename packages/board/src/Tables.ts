@@ -4416,6 +4416,28 @@ WHERE archived = 1 AND state = 'active';
 	`
 ALTER TABLE bot_budgets ADD COLUMN unpriced INTEGER NOT NULL DEFAULT 0;
 `,
+	// what kira asked a model for a session is kept a day at a time (UTC), so a month counts its own alone.
+	// What was added up before stays on the day it was last asked: which day each part was of is not known
+	`
+CREATE TABLE side_costs_before AS SELECT * FROM side_costs;
+DROP TABLE side_costs;
+CREATE TABLE side_costs (
+	session TEXT NOT NULL,
+	purpose TEXT NOT NULL,
+	day INTEGER NOT NULL,
+	micros INTEGER,
+	unpriced INTEGER NOT NULL DEFAULT 0,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (session, purpose, day)
+) STRICT;
+INSERT INTO side_costs (session, purpose, day, micros, unpriced, at)
+	SELECT session, purpose, at / 86400000, micros, unpriced, at FROM side_costs_before;
+DROP TABLE side_costs_before;
+`,
+	// up to which change of its bot's notes (bot_note_history.seq) a conversation has been told (BotRecall.ts)
+	`
+CREATE TABLE bot_note_tells (session TEXT PRIMARY KEY, seq INTEGER NOT NULL) STRICT;
+`,
 	// whether a chat with a bot works with its person's own things: their notes, earlier chats, kept files
 	// and apps, on the bot's own key (HostedBots.ts). 0 unless the write that makes the chat says so: one
 	// that somebody else's words woke is bare, on a key of its own, in hosted_bot_keys under the bot's
@@ -4430,12 +4452,6 @@ INSERT OR IGNORE INTO hosted_bot_keys (bot, person, created_at)
 SELECT s.bot, s.owner, MIN(s.created_at) FROM code_sessions s
 JOIN hosted_bots h ON h.bot = s.bot JOIN bots b ON b.id = s.bot AND b.connected = 1
 WHERE s.personal = 0 AND s.checkfu IS NULL AND s.failure IS NULL GROUP BY s.bot, s.owner;
-CREATE TRIGGER code_sessions_bare AFTER INSERT ON code_sessions
-WHEN new.bot IS NOT NULL AND new.personal = 0 BEGIN
-	INSERT OR IGNORE INTO hosted_bot_keys (bot, person, created_at) VALUES (new.bot, new.owner, new.created_at);
-	UPDATE hosted_bot_keys SET failure = NULL
-	WHERE bot = new.bot AND person = new.owner AND key_digest IS NULL AND failure IS NOT NULL;
-END;
 DROP TRIGGER hosted_bot_keys_unshared;
 CREATE TRIGGER hosted_bot_keys_unshared AFTER UPDATE OF shared ON hosted_bots
 WHEN new.shared = 0 BEGIN

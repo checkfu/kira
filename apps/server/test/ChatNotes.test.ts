@@ -4,6 +4,7 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { chatNotes } from "../src/ChatNotes.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
 import type { Told } from "../src/ToldWith.ts"
 import { TOLD, toldWith } from "../src/ToldWith.ts"
@@ -94,6 +95,34 @@ describe("what a conversation is told with the next message", () => {
 			assert.include(sent[0] ?? "", "acme.md:\n> Acme pays late.\n> Ask Jo.")
 			assert.strictEqual(sent[1], null)
 		}).pipe(Effect.runPromise))
+
+	it("tells once of the notes its person changed or dropped, and not twice where a message is about one", () => {
+		const board = start()
+		const max = { by: MAX, kind: "agent", for: ADA, door: "mcp", at: 20 } as const
+		board.botNotes.remember("acme.md", "Acme pays late.", max)
+		board.botNotes.remember("tea.md", "Ada likes tea.", max)
+		const said = (at: number) => {
+			const { notes, told } = chatNotes(board, CHAT, "Write to Acme", at)
+			told()
+			return toldWith(notes, 8000)
+		}
+		assert.include(said(21) ?? "", "acme.md:\n> Acme pays late.")
+		const read = board.botNotes.get(MAX, ADA, "acme.md")
+		board.botNotes.save(MAX, "acme.md", "Acme pays on time.", read?.base ?? "", person(ADA, 22))
+		board.botNotes.drop(MAX, "tea.md", person(ADA, 23))
+		const words = said(24) ?? ""
+		assert.include(words, "tea.md: dropped.")
+		assert.include(words, "acme.md says now:\n> Acme pays on time.")
+		assert.notInclude(words, "Notes kept before")
+		assert.notInclude(words, "Ada likes tea")
+		assert.isNull(said(25))
+	})
+
+	it("names a changed note alone where there is no room for its words", () => {
+		const long = { path: "long.md", text: "x".repeat(800) }
+		const words = toldWith([{ _tag: "NotesChanged", notes: [long] }], 900) ?? ""
+		assert.include(words, "long.md: changed. Recall reads it.")
+	})
 
 	it("says in words that they are taken away, and cuts what is too long to the room there is", () => {
 		assert.include(

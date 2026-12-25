@@ -10,7 +10,9 @@ import type { Sql } from "./Sql.ts"
 // person's own conversations, never a teammate's nor one that somebody else woke; the shared ones, which every bot reads, in any.
 //
 // A note told once in a conversation is not told there again until it changes or a day has passed:
-// each one stays in what the agent reads for as long as the conversation lasts.
+// each one stays in what the agent reads for as long as the conversation lasts. For the same reason
+// a conversation is told of each note its person changed or dropped since it last heard: what the
+// agent read of it before, or wrote itself, is still there and no longer holds.
 
 /** The most notes told with one message, of the bot's own and of the shared. */
 const OWN_MOST = 5
@@ -22,6 +24,8 @@ const WHOLE_MOST = 600
 const PART_MOST = 800
 /** The most of a message's words looked for: its longest, which say most of what it is about. */
 const WORDS_MOST = 24
+/** The most notes told as changed with one message: the rest go with the next. */
+const CHANGED_MOST = 10
 /** How long a note told stays told, unless it changes: a long conversation drops what it read long ago. */
 const TOLD_FOR = 24 * 60 * 60_000
 
@@ -52,6 +56,28 @@ const Talk = Schema.Struct({
 	run: Schema.String,
 	personal: Flag,
 })
+const Heard = Schema.Struct({
+	bot: Schema.String,
+	person: Schema.String,
+	owner: Schema.String,
+	personal: Flag,
+	createdAt: Schema.Int,
+	/** the newest change of the bot's notes it has heard of (bot_note_history.seq) */
+	seq: Schema.NullOr(Schema.Int),
+})
+const ChangedRow = Schema.Struct({
+	path: Schema.String,
+	/** what it says now; null for one that is dropped */
+	text: Schema.NullOr(Schema.String),
+	saved: Schema.NullOr(Schema.Int),
+	/** its newest change */
+	seq: Schema.Int,
+})
+/** What a conversation has not heard of its bot's notes: what its person changed, and up to where. */
+export interface NotesChanged {
+	readonly notes: ReadonlyArray<typeof ChangedRow.Type>
+	readonly upto: number
+}
 
 export const makeBotRecall = (sql: Sql) => {
 	/** The notes of one index that hold the words, best first, but for those this run has been told. */
@@ -116,6 +142,70 @@ export const makeBotRecall = (sql: Sql) => {
 				room -= note.path.length + note.text.length
 				return room >= 0
 			})
+		},
+
+		/**
+		 * The notes its person changed or dropped since this conversation last heard, the oldest first;
+		 * null when there is nothing to keep of it. Not one they only added, which is told when a
+		 * message is about it, and never in a teammate's conversation nor one that somebody else woke.
+		 */
+		changedFor: (chat: string): NotesChanged | null => {
+			const [heard] = rows(
+				sql,
+				Heard,
+				`SELECT s.bot, s.owner AS person, b.owner, s.personal, s.created_at AS createdAt, t.seq
+				FROM code_sessions AS s JOIN bots AS b ON b.id = s.bot
+				LEFT JOIN bot_note_tells AS t ON t.session = s.id WHERE s.id = ?`,
+				chat,
+			)
+			if (
+				heard === undefined ||
+				heard.personal === 0 ||
+				emailOf(heard.person) !== emailOf(heard.owner)
+			) {
+				return null
+			}
+			const { bot, createdAt, seq } = heard
+			const person = emailOf(heard.owner)
+			const newest =
+				rows(
+					sql,
+					Schema.Struct({ seq: Schema.NullOr(Schema.Int) }),
+					"SELECT MAX(seq) AS seq FROM bot_note_history WHERE bot = ? AND person = ?",
+					bot,
+					person,
+				)[0]?.seq ?? 0
+			if (seq === newest) {
+				return null
+			}
+			const notes = rows(
+				sql,
+				ChangedRow,
+				`SELECT w.path, w.last AS seq, n.updated_at AS saved,
+					CASE WHEN length(n.text) <= ${WHOLE_MOST} THEN n.text ELSE substr(n.text, 1, ${PART_MOST}) || ' …' END AS text
+				FROM (SELECT path, MIN(seq) AS first, MAX(seq) AS last FROM bot_note_history
+						WHERE bot = ? AND person = ? AND seq > ?${seq === null ? " AND at > ?" : ""} GROUP BY path) AS w
+					JOIN bot_note_history AS f ON f.seq = w.first
+					JOIN bot_note_history AS l ON l.seq = w.last
+					LEFT JOIN bot_notes AS n ON n.bot = l.bot AND n.person = l.person AND n.path = l.path
+				WHERE l.kind IN ('person', 'undo') AND NOT (f.kind = 'person' AND f.was IS NULL)
+				ORDER BY w.last LIMIT ${CHANGED_MOST}`,
+				bot,
+				person,
+				seq ?? 0,
+				...(seq === null ? [createdAt] : []),
+			)
+			return { notes, upto: notes.length < CHANGED_MOST ? newest : (notes.at(-1)?.seq ?? newest) }
+		},
+
+		/** These went with a message the agent service took: the conversation has heard of them. */
+		changedTold: (chat: string, { upto }: NotesChanged): void => {
+			sql.run(
+				`INSERT INTO bot_note_tells (session, seq) VALUES (?, ?)
+				ON CONFLICT (session) DO UPDATE SET seq = excluded.seq`,
+				chat,
+				upto,
+			)
 		},
 
 		/** These went with a message the agent service took: they are not told there again for a while. */

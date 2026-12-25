@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { AttachedItems } from "./Attached.ts"
 import { reachedBy } from "./BotReach.ts"
+import { MAY_ACT_NOW } from "./Bots.ts"
 import type { CodeSession } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
 import {
@@ -331,12 +332,13 @@ export const makeCodeWaiting = (
 		 * behind it: what was written first is read first.
 		 */
 		next: (session: string): WaitingMessage | undefined => {
-			// a bot that is retired or gone is told nothing more, nor is one its person may no longer use
+			// a bot that is retired or gone is told nothing more, nor is one its person may no longer use;
+			// one that is paused is told once it is resumed
 			if (
 				any(
 					sql,
 					`SELECT 1 FROM code_sessions c JOIN bots b ON b.id = c.bot JOIN hosted_bots h ON h.bot = c.bot
-					WHERE c.id = ? AND (b.connected = 0 OR NOT ${reachedBy("c.owner")})`,
+					WHERE c.id = ? AND (b.connected = 0 OR b.paused = 1 OR NOT ${reachedBy("c.owner")})`,
 					session,
 				)
 			) {
@@ -435,7 +437,7 @@ export const makeCodeWaiting = (
 				CROSS JOIN code_sessions s ON s.id = waits.session JOIN bots b ON b.id = s.bot
 				JOIN hosted_bots h ON h.bot = s.bot
 				LEFT JOIN hosted_bot_keys k ON k.bot = s.bot AND k.person = s.owner
-				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND s.archived = 0 AND b.connected = 1
+				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND s.archived = 0 AND ${MAY_ACT_NOW("b")}
 				-- a teammate's chat goes on only while its person shares the bot, as one is begun; one that
 				-- somebody else woke, on its own key
 				AND (s.personal = 1 OR (${reachedBy("s.owner")} AND k.key_digest IS NOT NULL))

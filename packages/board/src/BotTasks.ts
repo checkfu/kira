@@ -1,9 +1,9 @@
 import { Schema } from "effect"
 import { AT_LIMIT, monthOf } from "./BotBudgets.ts"
 import type { BotMachines } from "./BotMachines.ts"
-import { MENTION_KEPT_MS } from "./BotMentions.ts"
+import { BY_ITS_PERSON, MENTION_KEPT_MS } from "./BotMentions.ts"
 import { isOver } from "./BotReach.ts"
-import { BotId } from "./Bots.ts"
+import { BotId, MAY_ACT_NOW } from "./Bots.ts"
 import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage } from "./ConversationRuns.ts"
 import type { ConversationRuns } from "./ConversationRuns.ts"
 import { hasShortGap, isZone, nextSlot, parseCron } from "./Cron.ts"
@@ -161,6 +161,8 @@ export type Heard =
 	| { readonly _tag: "Cut"; readonly why: string }
 	/** the service stopped it for a spending limit */
 	| { readonly _tag: "Limited"; readonly stop: LimitStop }
+	/** its turn was stopped in the middle, and by what */
+	| { readonly _tag: "Halted"; readonly by: keyof typeof HALTED_WORDS }
 
 /** How long a run nobody watches waits for its person's yes before it is refused for want of one. */
 export const ASK_WAIT = 30 * 60_000
@@ -188,8 +190,22 @@ export const cappedWords =
 const LIMITED_WORDS: Readonly<Record<LimitStop, string>> = {
 	reached: "Stopped: it reached its spending limit. Raise the limit, then ask it to go on.",
 	unpriced:
-		"Stopped: a request had no price, so its spending limit can't be checked. Raise the limit on its page, then ask it to go on. If its model has no price, remove the limit or pick another model.",
+		"Stopped: a request had no price, so its spending limit can't be checked. Remove the limit on its page, then ask it to go on.",
 }
+
+/**
+ * What its person reads of a run that was stopped in the middle: its bot was paused, someone pressed
+ * Stop, or its bot is retired or no longer theirs to use. Nothing sets it going again but them.
+ */
+const HALTED_WORDS = {
+	paused:
+		"Stopped before it finished: its bot was paused. It does not go on by itself. Once the bot is resumed, open the chat and tell it to go on.",
+	stop: "Stopped before it finished: its turn was stopped. It does not go on by itself. Open the chat and tell it to go on.",
+	over: "Stopped before it finished: its bot was retired, or can no longer be used here.",
+} as const
+
+/** Whether a run that stopped short says nothing against its task: a limit or a person stopped it. */
+const noFault = (heard: Heard): boolean => heard._tag === "Limited" || heard._tag === "Halted"
 
 /** What its person reads of a bot that stopped to ask for a yes. */
 const askedWords = (what: string | null) =>
@@ -300,7 +316,7 @@ interface UnheardChat {
 	readonly chat: string
 	readonly run: string
 	readonly startedAt: number
-	/** its bot is paused: nothing is carried on for it */
+	/** its bot is paused: its turn is stopped, and nothing is carried on for it */
 	readonly paused: boolean
 	/** its person does no work here now, or can no longer use the bot, or it is not here: its turn is stopped */
 	readonly over: boolean
@@ -453,7 +469,7 @@ export const taskChatId = (task: string, slot: number) =>
 
 export const makeBotTasks = (
 	sql: Sql,
-	hosted: Pick<HostedBots, "get" | "muted" | "onMachine" | "stood">,
+	hosted: Pick<HostedBots, "get" | "muted" | "onMachine" | "stood" | "wantBareKey">,
 	notices: Pick<
 		Notices,
 		"fromBot" | "fromBotTask" | "botWaits" | "botWaitsNoMore" | "botChatPast" | "botTaskPast"
@@ -1076,6 +1092,9 @@ export const makeBotTasks = (
 					.filter((each) => each.due <= now)
 					.map((each) => {
 						const chat = namedChatId(each.bot, each.latest, each.personal)
+						if (!each.personal) {
+							hosted.wantBareKey(each.bot, each.person, now)
+						}
 						sql.run(
 							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, named_at, woken_at, created_at, updated_at, personal)
 							VALUES (?, ?, ?, 'Named in chat', ?, 'pi', ?, ?, ?, ?, ?)`,
@@ -1313,7 +1332,9 @@ export const makeBotTasks = (
 											? `Stopped before it was done. ${heard.why}`
 											: heard._tag === "Limited"
 												? LIMITED_WORDS[heard.stop]
-												: ""
+												: heard._tag === "Halted"
+													? HALTED_WORDS[heard.by]
+													: ""
 				// a run in the conversation ends with the answer that follows it: it did, or it did not
 				const ran = conversationRuns.answered(
 					chat,
@@ -1371,10 +1392,17 @@ export const makeBotTasks = (
 				// a person who muted it hears no answer of it, and still hears that it needs them
 				const hears = (person: string) =>
 					stopped(heard) || !hosted.muted(person).includes(found.bot)
-				// of its monthly limit they are told once, by the bot and not by each run it stopped
+				// of its monthly limit they are told once, by the bot and not by each run it stopped. A
+				// conversation with a request that had no price is stopped though its bot is not: the run tells
 				const toldOnce =
 					heard._tag === "Limited" &&
-					any(sql, "SELECT 1 FROM hosted_bots WHERE bot = ? AND spend_limit IS NOT NULL", found.bot)
+					(heard.stop === "unpriced"
+						? atLimit(found.bot, at)
+						: any(
+								sql,
+								"SELECT 1 FROM hosted_bots WHERE bot = ? AND spend_limit IS NOT NULL",
+								found.bot,
+							))
 				if (hears(found.person) && !toldOnce) {
 					notices.fromBot(
 						{
@@ -1419,8 +1447,8 @@ export const makeBotTasks = (
 					}
 				}
 			})
-			// a run its limit stopped is no failure of the task's: it is not paused for it
-			for (const id of heard._tag === "Limited" ? [] : counting) {
+			// a run its limit or a person stopped is no failure of the task's: it is not paused for it
+			for (const id of noFault(heard) ? [] : counting) {
 				sql.atomically(() => counted(id, stopped(heard), at))
 			}
 			beat()
@@ -1464,8 +1492,8 @@ export const makeBotTasks = (
 				JOIN code_sessions AS ch ON ch.id = f.chat
 				LEFT JOIN people AS p ON p.email = ch.owner
 				WHERE f.told = 0 AND ch.checkfu IS NOT NULL
-					-- one that is retired is told once it is back
-					AND EXISTS (SELECT 1 FROM bots b WHERE b.id = ch.bot AND b.connected = 1)
+					-- one that is retired or paused is told once it is back
+					AND EXISTS (SELECT 1 FROM bots b WHERE b.id = ch.bot AND ${MAY_ACT_NOW("b")})
 				ORDER BY f.created_at LIMIT ?`,
 				take,
 			).map((row) => ({ ...row, archived: row.archived === 1 })),

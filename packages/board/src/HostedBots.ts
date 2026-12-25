@@ -4,7 +4,7 @@ import { backupsText } from "./BotBackups.ts"
 import { engineOf, engineText } from "./BotEngine.ts"
 import type { Backups } from "./BotBackups.ts"
 import { confirmAgain, hasUnconfirmed } from "./BotPrograms.ts"
-import { isOver, reachedBy, readBy } from "./BotReach.ts"
+import { isHalted, isOver, reachedBy, readBy } from "./BotReach.ts"
 import { BotId, trustOf } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
@@ -386,7 +386,7 @@ export const makeHostedBots = (
 	}
 	/**
 	 * A chat's row, once whoever asks for it may have it. A teammate's waits for a door key of their
-	 * own: asked for in the same write (a trigger), made by the server.
+	 * own: asked for here, made by the server.
 	 */
 	const openChat = (made: {
 		readonly id: string
@@ -398,6 +398,14 @@ export const makeHostedBots = (
 		readonly main?: boolean | undefined
 		readonly asideOf?: string | undefined
 	}): void => {
+		if (made.bot.owner !== made.person) {
+			sql.run(
+				"INSERT OR IGNORE INTO hosted_bot_keys (bot, person, created_at) VALUES (?, ?, ?)",
+				made.bot.id,
+				made.person,
+				made.at,
+			)
+		}
 		sql.run(
 			// a side question has what the conversation it is asked beside has
 			`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at, main, aside_of, personal)
@@ -1222,6 +1230,20 @@ export const makeHostedBots = (
 		},
 
 		/**
+		 * Asks for the key that a bot's chats somebody else woke start on, where it has none yet. One
+		 * the host would not make is asked for again.
+		 */
+		wantBareKey: (bot: string, person: string, at: number): void => {
+			sql.run(
+				`INSERT INTO hosted_bot_keys (bot, person, created_at) VALUES (?, ?, ?)
+				ON CONFLICT (bot, person) DO UPDATE SET failure = NULL WHERE key_digest IS NULL`,
+				bot,
+				emailOf(person),
+				at,
+			)
+		},
+
+		/**
 		 * The host would not make a teammate's key: their waiting chats say why, and trying one
 		 * again (`retryChat`) asks for the key again.
 		 */
@@ -2038,7 +2060,8 @@ export const makeHostedBots = (
 		 * Chats left at work that nothing else looks after, oldest first: their run began, they
 		 * last moved at or before `before`, and kira did not wake them (one it woke is asked after
 		 * until its person is told). A chat's open page keeps its standing as it follows the run;
-		 * with the page closed, only asking the host can say its turn is over.
+		 * with the page closed, only asking the host can say its turn is over. One whose turn is to
+		 * be stopped is among them whenever it moved, and while it waits for a yes too.
 		 */
 		atWork: (before: number, take = 20): ReadonlyArray<ChatAtWork> =>
 			rows(
@@ -2055,8 +2078,9 @@ export const makeHostedBots = (
 				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt, s.bot AS bot, s.owner AS person, (b.paused = 1 OR b.connected = 0) AS paused,
 					${isOver("s.owner")} AS over
 				FROM code_sessions s JOIN bots b ON b.id = s.bot JOIN hosted_bots h ON h.bot = s.bot
-				WHERE s.bot IS NOT NULL AND s.standing = 'working' AND s.checkfu IS NOT NULL AND s.woken_at IS NULL
-				AND s.updated_at <= ? ORDER BY s.updated_at, s.id LIMIT ?`,
+				WHERE s.bot IS NOT NULL AND s.standing IN ('working', 'waiting') AND s.checkfu IS NOT NULL AND s.woken_at IS NULL
+				AND ((s.standing = 'working' AND s.updated_at <= ?) OR ${isHalted("s.owner")})
+				ORDER BY s.updated_at, s.id LIMIT ?`,
 				before,
 				take,
 			).map((row) => ({ ...row, paused: row.paused === 1, over: row.over === 1 })),

@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
-import { shortOf } from "./BotTasks.ts"
+import { shortOf, wokenState } from "./BotTasks.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { keepWith, noteOf } from "./SentWith.ts"
@@ -73,7 +73,7 @@ const Delegated = Schema.Struct({
 
 export const makeBotDelegations = (
 	sql: Sql,
-	hosted: Pick<HostedBots, "get">,
+	hosted: Pick<HostedBots, "get" | "wantBareKey">,
 	prefix: () => string,
 	beat: () => void,
 	/** Whether the agent service starts no turn of a bot's now, for its monthly limit. */
@@ -182,8 +182,10 @@ export const makeBotDelegations = (
 					standing: Schema.NullOr(Schema.String),
 					woken: Schema.NullOr(Schema.Int),
 					createdAt: Schema.Int,
+					failure: Schema.NullOr(Schema.String),
+					told: Schema.Int,
 				}),
-				`SELECT id, standing, woken_at AS woken, created_at AS createdAt FROM code_sessions
+				`SELECT id, standing, woken_at AS woken, created_at AS createdAt, failure, told FROM code_sessions
 				WHERE bot = ? AND issue = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
 				row.bot,
 				issue,
@@ -211,7 +213,9 @@ export const makeBotDelegations = (
 			const first = comment?.body.trim().split("\n")[0]?.trim() ?? ""
 			return {
 				bot: found.name,
-				state: "done",
+				// stopped short with nothing said on the issue, it is not done: its person sets it going
+				state:
+					first === "" && wokenState({ ...chat, wokenAt: null }) === "stopped" ? "waiting" : "done",
 				chat: chat.id,
 				said: first === "" ? null : first.slice(0, 160),
 			}
@@ -235,6 +239,9 @@ export const makeBotDelegations = (
 					.filter((each) => each.due <= now)
 					.map((each) => {
 						const chat = delegatedChatId(each.issue, each.seq)
+						if (each.personal === 0) {
+							hosted.wantBareKey(each.bot, each.owner, now)
+						}
 						const asker = each.by === each.owner ? null : (nameOf(each.by) ?? "a teammate")
 						sql.run(
 							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, issue, woken_at, created_at, updated_at, personal)
