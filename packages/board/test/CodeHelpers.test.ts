@@ -309,6 +309,23 @@ describe("a session that starts another", () => {
 		assert.deepStrictEqual([...waiting("own"), ...waiting("lead").filter((m) => m.by !== BOT)], [])
 	})
 
+	it("wakes one at rest only where fewer than four others are at work", () => {
+		const { board, start, say, helpers, rested, waiting } = led()
+		const id = rested("one")
+		for (const key of ["two", "three", "four", "five"]) {
+			assert.include(start(key), "Started")
+		}
+		assert.include(say(id, "a"), "TooMany")
+		assert.deepStrictEqual(waiting(id), [])
+		// one that could not start is not at work
+		board.code.told(helpers().at(-1)?.id ?? "", "ended", ada(20), 20, "other")
+		assert.include(say(id, "b"), "Kept for")
+		assert.deepStrictEqual(
+			waiting(id).map(({ text }) => text),
+			["Say b"],
+		)
+	})
+
 	it("asks its person first once the two no longer work the same way", () => {
 		const { board, door, say, rested, waiting } = led()
 		const id = rested("one")
