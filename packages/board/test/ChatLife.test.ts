@@ -100,6 +100,7 @@ const NOT_MOVES = {
 	chats: "a read",
 	chatsOf: "a read",
 	atWork: "a read",
+	waitingThere: "a read: the chats whose question the host is asked after",
 	onHost: "a read",
 	ownChat: "a read of the caller's chat",
 	replyPins: "a read of the person's saved replies",

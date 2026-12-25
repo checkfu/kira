@@ -1170,6 +1170,7 @@ describe("the clocks of bots that live in kira", () => {
 			answer = no(404)
 			yield* waits.tend(NINE + 3 * HELD_EVERY)
 			assert.strictEqual(standing(), "idle")
+			assert.isNull(board.hosted.chat("chat_00000009")?.unreadAt)
 			assert.isNull(yield* waits.nextDue(NINE + 3 * HELD_EVERY))
 			// it has the run, and the question is over there
 			board.hosted.stood("chat_00000009", "waiting", NINE + 1)
