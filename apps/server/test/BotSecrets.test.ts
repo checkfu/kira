@@ -90,7 +90,7 @@ const setUp = () => {
 				held = held.filter((each) => each.id !== credential)
 			}),
 	}
-	const routes = builtOf(makeBotSecretRoutes(board, service))
+	const routes = builtOf(makeBotSecretRoutes(board, service).calls)
 	const call = (who: string, method: string, path: string, body?: unknown) =>
 		Effect.flatMap(
 			answeredBy(

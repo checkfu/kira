@@ -9,6 +9,9 @@ import { assert, describe, it } from "vitest"
 import { AnswerCodeAsk, AnswerCodePlan, AnswerCodeQuestion, CodeAsks } from "../src/CodeRun.ts"
 import { doingOf, readingOf } from "../src/CallReading.ts"
 import { HostAsks, HostAsksEvents } from "../src/HostAsks.ts"
+import type { CodeAsk } from "@kira/wire/CodeApi"
+import { FORM_TOOL } from "@kira/board/ServerForms"
+import { FormCard } from "../src/FormCard.ts"
 import { answerOf, QuestionCard } from "../src/QuestionCard.ts"
 import { Approval } from "../src/ui/uicontext/components/Approval.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -48,7 +51,7 @@ const reason = HtmlLocator.label("Why not, told to Pi with a Deny")
 const scene = (
 	answerable: boolean,
 	work: (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof HostAsks>>>) => void,
-	asks = [shell],
+	asks: ReadonlyArray<CodeAsk> = [shell],
 ) =>
 	Effect.runSync(
 		Effect.scoped(
@@ -423,5 +426,61 @@ describe("what an ask is for, in words", () => {
 		assert.deepStrictEqual(doingOf("delete"), { wants: "delete a file", label: "Deletes" })
 		assert.deepStrictEqual(doingOf("copy_file"), { wants: "copy a file", label: "Copies" })
 		assert.deepStrictEqual(doingOf("lookup"), { wants: "use lookup", label: "With" })
+	})
+})
+
+describe("a connected server's form in a coding session", () => {
+	const FORM: CodeAsk = {
+		id: "sevt_f",
+		tool: FORM_TOOL,
+		input: "",
+		form: {
+			tool: "book",
+			parts: [
+				{
+					key: "a",
+					message: "Which seat?",
+					fields: [{ id: "0-0", name: "seat", label: "Seat", required: true, kind: "text" }],
+				},
+			],
+			from: "air.example.com",
+			goesTo: "https://air.example.com/mcp",
+		},
+	}
+	it("tells its page an answer is on its way, and that it was taken", () => {
+		scene(
+			true,
+			(s) => {
+				s.childEmit(FormCard, "form:sevt_f", { _tag: "Answering" })
+					.emitted(HostAsksEvents.Answering())
+					.childEmit(FormCard, "form:sevt_f", { _tag: "Answered" })
+					.emitted(HostAsksEvents.Answered())
+			},
+			[FORM],
+		)
+	})
+	it("offers anyone but its owner no field, and says whose it is", async () => {
+		const layer = Layer.provideMerge(
+			CodeAsks.toLayer(
+				Effect.succeed(() => Effect.succeed({ asks: [FORM], owner: ADA, answerable: false })),
+			),
+			world().layer,
+		)
+		const FormStage = Html.component({
+			name: "FormStage",
+			model: Schema.Struct({}),
+			message: StageMessage,
+		}).make({
+			init: () => ({}),
+			update: ($) => $.model,
+			view: (h) => HostAsks(h, { key: "asks", props: { session: SESSION, agent: "Pi" } }),
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(FormStage, {})
+			yield* page.expect(Locator.text("air.example.com asks for a few details")).toExist()
+			yield* page.expect(Locator.text("can answer: it's their session", { exact: false })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Send" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Decline" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

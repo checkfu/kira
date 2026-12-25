@@ -6,6 +6,7 @@ import type { Heard } from "@kira/board/BotTasks"
 import { limitStopOf } from "@kira/board/SpendLimits"
 import { noteOf } from "@kira/board/SentWith"
 import type { KnownNote } from "@kira/board/SentWith"
+import { nothingSent } from "@kira/board/ServerForms"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import * as Option from "effect/Option"
@@ -24,6 +25,7 @@ import { recovering } from "./Recover.ts"
 import type { Clock } from "./Scheduler.ts"
 import { askedAgainAt, NEVER_MOVED } from "./HostMoved.ts"
 import type { HostMoved } from "./HostMoved.ts"
+import { shownAsk } from "./FormAsks.ts"
 import { Board, Host, HostMoved as Moved } from "./Services.ts"
 import { watchedApps } from "./WatchedApps.ts"
 
@@ -167,6 +169,7 @@ const botClocksOf = (
 				| "prices"
 				| "asks"
 				| "confirm"
+				| "answerQuestion"
 				| "credentials"
 				| "testTools"
 				| "twin"
@@ -325,7 +328,23 @@ const botClocksOf = (
 									// the host, and its person told it stopped to ask: never that it finished.
 									turn.turn === "ready" && turn.asks
 									? Effect.gen(function* () {
-											const waiting = yield* checkfu.asks(chat.run)
+											const held = yield* checkfu.asks(chat.run)
+											// a form is not waited on: nobody is here to fill it in
+											for (const ask of held) {
+												const { form } = shownAsk(board, ask)
+												if (form !== undefined) {
+													yield* checkfu.answerQuestion(
+														chat.run,
+														ask.id,
+														nothingSent(form, "decline"),
+													)
+													board.tasks.formDeclined(chat.chat, ask.id, form.from, now)
+												}
+											}
+											const waiting = held.filter((ask) => ask.form === undefined)
+											if (waiting.length === 0 && held.length > 0) {
+												return
+											}
 											// one that is being reviewed is not its person's yet: it is asked after again
 											if (yield* reviewing.look(chat.chat, chat.run, waiting, now)) {
 												return

@@ -11,34 +11,20 @@ import { withOutside } from "./outside.ts"
 import { StageMessage, world } from "./world.ts"
 
 // Every file of Settings has its words in a table (settings/locale/en), so a translation reaches
-// each one. These have not moved yet: a file leaves this list as its words do, and none joins it.
-const NOT_YET = [
-	"Appearance.ts",
-	"Door.ts",
-	"GitHub.ts",
-	"HostHook.ts",
-	"McpClients.ts",
-	"Members.ts",
-	"Models.ts",
-	"Notifications.ts",
-	"OwnColors.ts",
-	"Workspace.ts",
-]
+// each one, a new file's from its first day.
 
 const SETTINGS = new URL("../src/settings/", import.meta.url)
 const TABLES = new URL("locale/en/", SETTINGS)
 const read = (file: string, from = SETTINGS) => readFileSync(new URL(file, from), "utf8")
-const MOVED = readdirSync(SETTINGS).filter(
-	(file) => file.endsWith(".ts") && !NOT_YET.includes(file),
-)
+const SECTIONS = readdirSync(SETTINGS).filter((file) => file.endsWith(".ts"))
 
 /** Names of products, which are the same in every language. */
-const NAMES = new Set(["Claude Code", "Codex", "VS Code", "Gemini CLI"])
+const NAMES = new Set(["Claude Code", "Codex", "Cursor", "VS Code", "Gemini CLI"])
 
 /** Text a person would read: one capitalised word, or a sentence, which may start with kira's name. */
 const TEXT = /(["'`])([A-Z][a-z]+[.…]?|(?:[A-Z]|kira )(?:(?!\1).)*[ …](?:(?!\1).)*)\1/gu
 /** Where a capitalised word is a name in the code: a message's or a state's tag. */
-const CODE = /(?:_tag(?::| ===| !==) |TaggedStruct\()$/u
+const CODE = /(?:_tag(?::| ===| !==) |case |TaggedStruct\()$/u
 
 const wordsInPlace = (source: string): ReadonlyArray<string> => {
 	const code = source.replaceAll(/\/\*[\s\S]*?\*\//gu, "").replaceAll(/^\s*\/\/.*$/gmu, "")
@@ -85,6 +71,7 @@ describe("words on a screen", () => {
 				h.p.children("No labels yet."), h.button.children(on ? "Archive" : "Restore")
 				h.p.children("A label's name."), h.p.children('kira says "yes"'), h.span.children("SKILL.md")
 				h.p.children(\`Rename \${name}\`), { _tag: "Typing" }, x._tag === "Sending", "settings.copy"
+				switch (at._tag) { case "Reading": {} }
 			`),
 			[
 				"No labels yet.",
@@ -97,17 +84,13 @@ describe("words on a screen", () => {
 		)
 	})
 
-	it.each(MOVED)("settings/%s writes none in place", (file) => {
+	it.each(SECTIONS)("settings/%s writes none in place", (file) => {
 		assert.deepStrictEqual(wordsInPlace(read(file)), [])
-	})
-
-	it.each(NOT_YET)("settings/%s still does, or leaves the list", (file) => {
-		assert.isNotEmpty(wordsInPlace(read(file)))
 	})
 
 	// without it a component's words stay English whatever the reader's language
 	it("reads the locale in every component that has words in a table", () => {
-		const deaf = MOVED.filter((file) => {
+		const deaf = SECTIONS.filter((file) => {
 			const source = read(file)
 			return (
 				source.includes("wordsOf(") &&
@@ -122,7 +105,8 @@ describe("words on a screen", () => {
 			Array.from(read(file, TABLES).matchAll(/"(settings\.[\w.]+)":/gu), ([, key]) => key ?? ""),
 		)
 		assert.strictEqual(new Set(keys).size, keys.length)
-		const screens = MOVED.map((file) => read(file)).join("\n")
+		// the menu beside the sections is said by the dialog itself
+		const screens = [...SECTIONS, "../Settings.ts"].map((file) => read(file)).join("\n")
 		assert.deepStrictEqual(
 			keys.filter((key) => !screens.includes(`"${key}"`)),
 			[],

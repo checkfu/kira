@@ -1,84 +1,15 @@
-import { spawn } from "node:child_process"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { createServer } from "node:http"
-import type { IncomingHttpHeaders } from "node:http"
-import { tmpdir } from "node:os"
+import { writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { afterEach, assert, beforeEach, describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
+import { doorSaying, root, run } from "./program.ts"
 
 // The connector as an agent starts it: a program with nothing but its standard input and output,
 // against a door that is a real server.
-
-interface Asked {
-	readonly path: string
-	readonly headers: IncomingHttpHeaders
-	readonly body: string
-}
-
-let root = ""
-let ends: Array<() => void> = []
-beforeEach(() => {
-	root = mkdtempSync(join(tmpdir(), "kira-mcp-"))
-})
-afterEach(() => {
-	for (const end of ends) {
-		end()
-	}
-	ends = []
-	rmSync(root, { recursive: true, force: true })
-})
-
-/** A door that answers as `says` does, and what it was asked. */
-const doorSaying = async (says: (asked: Asked) => { status: number; body: string }) => {
-	const asked: Array<Asked> = []
-	const server = createServer((request, response) => {
-		let body = ""
-		request.on("data", (chunk: Buffer) => {
-			body += chunk.toString()
-		})
-		request.on("end", () => {
-			const one = { path: request.url ?? "", headers: request.headers, body }
-			asked.push(one)
-			const answer = says(one)
-			response.writeHead(answer.status, { "content-type": "application/json" }).end(answer.body)
-		})
-	})
-	await new Promise<void>((resolve) => {
-		server.listen(0, "127.0.0.1", resolve)
-	})
-	ends.push(() => server.close())
-	const at = server.address()
-	if (at === null || typeof at === "string") {
-		throw new Error("Missing port")
-	}
-	return { asked, door: `http://127.0.0.1:${at.port}` }
-}
 
 const signedIn = (file: string, door: string) => {
 	const kept = { door, client: "c", access: "their-token", refresh: null }
 	writeFileSync(join(root, file), JSON.stringify({ ...kept, expires: Date.now() + 3_600_000 }))
 }
-
-/** Runs the connector with these words, writes it `lines`, closes its input, and waits for its end. */
-const run = (words: ReadonlyArray<string>, lines: ReadonlyArray<string> = []) =>
-	new Promise<{ code: number | null; out: Array<string>; errors: string }>((resolve) => {
-		const child = spawn("bun", ["src/main.ts", ...words], {
-			env: { ...process.env, KIRA_CONFIG_DIR: root },
-		})
-		ends.push(() => child.kill())
-		let out = ""
-		let errors = ""
-		child.stdout.on("data", (chunk: Buffer) => {
-			out += chunk.toString()
-		})
-		child.stderr.on("data", (chunk: Buffer) => {
-			errors += chunk.toString()
-		})
-		child.on("close", (code) => {
-			resolve({ code, out: out.split("\n").filter((line) => line !== ""), errors })
-		})
-		child.stdin.end(lines.map((line) => `${line}\n`).join(""))
-	})
 
 describe("kira's door for an agent that only starts local programs", () => {
 	it("passes a call to the door as its person's app, and the answer back as one line", async () => {

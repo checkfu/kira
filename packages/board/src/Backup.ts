@@ -218,6 +218,14 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "vaults the server has still to drop on the host: a chore, not content",
 	},
 	{
+		table: "host_keys_gone",
+		why: "keys the server has still to remove on the host: a chore, not content",
+	},
+	{
+		table: "connections_gone",
+		why: "disconnected connections whose keys the server has still to find on the host: a chore, not content",
+	},
+	{
 		table: "host_folders_gone",
 		why: "kept files of deleted bots the server has still to drop on the host: a chore, not content",
 	},

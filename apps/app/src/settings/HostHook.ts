@@ -8,9 +8,14 @@ import { Html } from "effect/ui/html"
 import { AppCommand } from "../AppCommand.ts"
 import { call } from "../CodeRun.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { GetDoor } from "./Door.ts"
+import { hostHookLabels } from "./locale/en/hostHook.ts"
 import { failed, part, row } from "./parts.ts"
+
+const { t: say } = wordsOf(hostHookLabels)
 
 // Whether kira hears from the agent service as sessions move, or asks after each on a timer. A
 // person presses once to register the service's webhook at this workspace's public address; nothing
@@ -75,23 +80,13 @@ export class ForgetHostHook extends AppCommand.Service<ForgetHostHook>()("kira/F
 	)
 }
 
-/** What each state says, in the words a person reads under the row's name. */
-export const HOOK_WORDS: Record<HookHearing, string> = {
-	off: "kira asks the agent service about each running session every minute. Press to have it tell kira the moment a session stops or asks for you.",
-	waiting:
-		"Registered. kira hasn't heard from the agent service yet, so it still asks every minute.",
-	hearing:
-		"The agent service tells kira as sessions move. kira asks only every five minutes, as a backup.",
-	missed:
-		"A session moved and no call came, so kira asks every minute again until the agent service calls.",
-}
-
-/** Said after what the agent service's release lacks. */
-export const LACKS_UNTIL = "This works once the agent service is updated."
-
-/** Why a workspace with no public address cannot. */
-export const HOOK_LOCAL =
-	"This workspace has no public address (a local stage), so the agent service has nowhere to call."
+/** What each state says, under the row's name. */
+const HOOK_WORDS = {
+	off: "settings.hostHook.off",
+	waiting: "settings.hostHook.waiting",
+	hearing: "settings.hostHook.hearing",
+	missed: "settings.hostHook.missed",
+} as const satisfies Record<HookHearing, string>
 
 const HookMessage = UiSchema.TaggedEnum({
 	Pressed: { door: Schema.String },
@@ -102,6 +97,7 @@ const HookMessage = UiSchema.TaggedEnum({
 /** A row of Settings: hear from the agent service at once. */
 export const HearFromHost = Html.component({
 	name: "SettingsHostHook",
+	reads: { locale: localeSource },
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String), busy: Schema.Boolean }),
 	message: HookMessage,
 	queries: {
@@ -146,25 +142,27 @@ export const HearFromHost = Html.component({
 		return h.div.attrs(sx(part.section)).children(
 			row(
 				h,
-				"Hear from the agent service at once",
+				say(h, "settings.hostHook.title"),
 				h.span
 					.attrs(sx(part.hint, part.hintWrap))
 					.children(
 						state === undefined
-							? "Reading…"
+							? say(h, "settings.hostHook.reading")
 							: state === "off" && door === null
-								? `${HOOK_WORDS.off} ${HOOK_LOCAL}`
-								: HOOK_WORDS[state],
+								? `${say(h, "settings.hostHook.off")} ${say(h, "settings.hostHook.local")}`
+								: say(h, HOOK_WORDS[state]),
 					),
 				on
 					? Button(h, { size: "sm", emphasis: "outline" })
 							.disabled(model.busy)
 							.on("click", HookMessage.Stopped())
-							.children("Stop")
+							.children(say(h, "settings.hostHook.stop"))
 					: Button(h, { size: "sm", tone: "primary" })
 							.disabled(model.busy || state === undefined || door === null)
 							.on("click", HookMessage.Pressed({ door: door ?? "" }))
-							.children(model.busy ? "Registering…" : "Hear at once"),
+							.children(
+								say(h, model.busy ? "settings.hostHook.registering" : "settings.hostHook.start"),
+							),
 			),
 			failed(h, model.error),
 			...(hook === undefined || hook.lacks.length === 0
@@ -172,10 +170,10 @@ export const HearFromHost = Html.component({
 				: [
 						row(
 							h,
-							"What this agent service can't do yet",
+							say(h, "settings.hostHook.lacks"),
 							h.span
 								.attrs(sx(part.hint, part.hintWrap))
-								.children(`${hook.lacks.join(" ")} ${LACKS_UNTIL}`),
+								.children(`${hook.lacks.join(" ")} ${say(h, "settings.hostHook.lacksUntil")}`),
 							null,
 						),
 					]),

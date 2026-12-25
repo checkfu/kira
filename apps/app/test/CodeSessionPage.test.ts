@@ -8,7 +8,6 @@ import { Command } from "effect/ui"
 import { TestClock } from "effect/testing"
 import { makeBoard } from "@kira/board/Board"
 import { runIn, startFailedWords } from "@kira/board/CodeSessions"
-import { carryOnPreface } from "../src/CodeCarryOn.ts"
 import { BrowserLink } from "../src/BrowserPane.ts"
 import { FileOf, FolderOf, FoundIn, HostOffers } from "../src/SavedFiles.ts"
 import { ReadEnter } from "../src/EnterKept.ts"
@@ -510,7 +509,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Undo" })).toExist()
 			yield* page
 				.expect(HtmlLocator.role("status", { name: "Ended" }))
-				.toHaveText(/stays here\. Carry on in a new session · Start a new sessionReviewedUndo$/u)
+				.toHaveText(/stays here\. Go on in a new session · Start a new sessionReviewedUndo$/u)
 			assert.isTrue(board.code.get("code_one")?.reviewed)
 			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Mark reviewed" })).toExist()
@@ -533,7 +532,7 @@ describe("A hosted session's page", () => {
 	})
 
 	it("offers its owner a way to carry an ended session on, and nobody else; and links back from one that carries on", async () => {
-		const carry = HtmlLocator.role("link", { name: "Carry on in a new session" })
+		const carry = HtmlLocator.role("link", { name: "Go on in a new session" })
 		for (const owner of [BEA, ADA]) {
 			const { layer } = hosted(owner, false, "ended")
 			await Effect.gen(function* () {
@@ -544,7 +543,7 @@ describe("A hosted session's page", () => {
 				} else {
 					yield* page.expect(carry).toBeAbsent()
 				}
-				yield* page.expect(HtmlLocator.role("link", { name: /^Carries on from/u })).toBeAbsent()
+				yield* page.expect(HtmlLocator.role("link", { name: /^Goes on from/u })).toBeAbsent()
 			}).pipe(
 				Effect.scoped,
 				Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
@@ -558,13 +557,9 @@ describe("A hosted session's page", () => {
 					{
 						id: "code_one",
 						title: "Fix the login bug",
-						prompt: `Fix the login bug${carryOnPreface({
-							id: "code_zero",
-							title: "Fix the login bug",
-							endedWhy: "failed",
-							branch: null,
-							pull: null,
-						})}`,
+						// as one begun before kira kept which session it goes on from
+						prompt:
+							'Fix the login bug\n\n---\nThis carries on from an earlier session, "Fix the login bug" (code_zero), which failed before it finished.\nIt had no repository, so nothing of its work was kept: begin again from what is asked above.',
 						model: "sonnet",
 					},
 					person(BEA, Date.now()),
@@ -577,7 +572,7 @@ describe("A hosted session's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page
-				.expect(HtmlLocator.role("link", { name: "Carries on from Fix the login bug" }))
+				.expect(HtmlLocator.role("link", { name: "Goes on from Fix the login bug" }))
 				.toHaveAttribute("href", "/code/code_zero")
 			// its prompt is what its person asked: not the lines kira told it of the earlier one
 			yield* page.expect(Locator.text("Fix the login bug")).toExist()

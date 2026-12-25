@@ -43,12 +43,16 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 		agentName: Schema.optionalKey(Schema.String),
 		/** the message it is started from, when it is: that message then shows the session */
 		askedIn: Schema.NullOr(Schema.String),
+		/** the session it goes on from */
+		after: Schema.optionalKey(Schema.String),
 		/** the issue it works on, when it is started from one */
 		issue: Schema.optionalKey(Schema.String),
 		/** where it starts from: a branch or a pull request of its project; its base branch when left out */
 		base: Schema.optionalKey(StartPick),
 		/** it is given kira's tools: it reads kira and comments, on a key of its own until it ends */
 		tools: Schema.optionalKey(Schema.Boolean),
+		/** with those, it may start other sessions of its person's, that work as it does */
+		mayStart: Schema.optionalKey(Schema.Boolean),
 		/** the project's tool servers left out of it, by their keys */
 		without: Schema.optionalKey(Schema.Array(Schema.String)),
 	},
@@ -76,9 +80,11 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 				agent,
 				agentName,
 				askedIn,
+				after,
 				issue,
 				base,
 				tools,
+				mayStart,
 				without = [],
 			}) =>
 				Effect.gen(function* () {
@@ -96,9 +102,11 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 							...(agent === undefined ? {} : { agent }),
 							...(agentName === undefined ? {} : { agentName }),
 							...(asked === "" ? {} : { prompt: asked }),
+							...(after === undefined ? {} : { after }),
 							...(issue === undefined ? {} : { issue }),
 							...(base === undefined ? {} : { base }),
 							...(tools === true ? { tools: true } : {}),
+							...(tools === true && mayStart === true ? { mayStart: true } : {}),
 							...(without.length === 0 ? {} : { without }),
 						},
 						key,

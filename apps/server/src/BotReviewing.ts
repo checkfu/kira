@@ -191,11 +191,13 @@ export const reviewingOf = (
 
 	const look: BotReviewing["look"] = (chat, run, held, now) =>
 		Effect.gen(function* () {
+			// a form an app asks its person to fill in is no call to let through
+			const calls = held.filter(({ form }) => form === undefined)
 			const taken = new Map(
-				board.botReviews.take(chat, held, now).map((each) => [each.call, each] as const),
+				board.botReviews.take(chat, calls, now).map((each) => [each.call, each] as const),
 			)
 			yield* Effect.forEach(
-				held,
+				calls,
 				(ask) => {
 					const of = taken.get(ask.id)
 					return of === undefined ? Effect.void : later(review(chat, run, ask, of))

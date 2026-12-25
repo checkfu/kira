@@ -7,6 +7,7 @@ import type { Board } from "@kira/board/Board"
 import type { CodeSession, CodeStanding, ForkedFrom } from "@kira/board/CodeSessions"
 import type { Doer } from "@kira/board/CodeTold"
 import { isRefused } from "@kira/board/Refused"
+import { goesOnNote } from "@kira/board/SoFar"
 import { limitStopOf } from "@kira/board/SpendLimits"
 import type { LimitStop } from "@kira/board/SpendLimits"
 import type { Actor } from "@kira/board/Values"
@@ -504,7 +505,9 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			) {
 				return yield* new SettingsGone({})
 			}
-			// how it is to work, where it begins and its project's brief: apart from what its person asked
+			const toldBefore = board.code.toldOf(session.id)
+			// how it is to work, where it begins, its project's brief and what was said in the session it
+			// goes on from: apart from what its person asked
 			const about = [
 				session.mode === "only_asks"
 					? ASK_ONLY_BRIEF
@@ -513,6 +516,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 						: "",
 				beginning,
 				brief,
+				toldBefore === null ? "" : goesOnNote(toldBefore, false),
 			]
 				.filter((part) => part !== "")
 				.join("\n\n")

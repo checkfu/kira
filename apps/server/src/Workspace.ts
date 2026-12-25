@@ -101,6 +101,7 @@ import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
+import { makePictureKeyRoutes } from "./PictureKeyRoutes.ts"
 import { makeGuestGate, makeLinkRoutes } from "./LinkRoutes.ts"
 import { makePushRoutes } from "./PushRoutes.ts"
 import { makePushTending } from "./PushTending.ts"
@@ -507,8 +508,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.provide(FetchHttpClient.layer),
 					Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 				)
-				// where a person gives an automation's secret, which goes on to the agent service
-				const secretRoutes = yield* makeAutomationSecretRoutes(board, checkfu, web)
+				// where a person gives a bot of theirs its own secrets, which go on to the bot's vault
+				const botSecrets = makeBotSecretRoutes(board, checkfu)
+				const botSecretRoutes = yield* botSecrets.calls
+				// where a person gives an automation's secret, or what a bot asked for, which goes on to the agent service
+				const secretRoutes = yield* makeAutomationSecretRoutes(
+					board,
+					checkfu,
+					web,
+					botSecrets.keepFor,
+				)
 				// where a person gives a connection its key, which goes on to the bot's own vault
 				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu, web).calls
 				// where a member links their private conversation in the team's chat app to a bot
@@ -518,10 +527,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu, lends)
-				// and where a person gives a bot of theirs its own secrets, which go on to the bot's vault
-				const botSecretRoutes = yield* makeBotSecretRoutes(board, checkfu)
 				// where a member keeps the model keys that pay for hosted sessions and bots
 				const modelKeyRoutes = yield* makeModelKeyRoutes(board, checkfu)
+				// and the key for the pictures bots make, which kira asks for itself
+				const pictureKeyRoutes = yield* makePictureKeyRoutes(board, sealing)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
 				const hostHookScreen = yield* makeHostHookScreen(board, checkfu)
 				const hostMoved = makeHostMoved()
@@ -858,6 +867,21 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											(up) => new Set(ids.filter((_, at) => up[at] === true)),
 										),
 									hosted: checkfu !== undefined,
+									goingOn: {
+										takesUp: (machine) =>
+											machines
+												.getByName(machine)
+												.goesOn()
+												.pipe(Effect.orElseSucceed(() => false)),
+										saidIn: (run) =>
+											checkfu === undefined
+												? Effect.fail(
+														refusal("NotAllowedHere", "This workspace has no agent service."),
+													)
+												: Effect.mapError(checkfu.wordsSaid(run, null), (error) =>
+														refusal("Unavailable", hostWords(error)),
+													),
+									},
 									stepsOf: (checkfuRun) =>
 										checkfu === undefined
 											? Effect.fail(
@@ -1027,7 +1051,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							return yield* Effect.ensuring(withOlderRevisions(Effect.scoped(door)), settled).pipe(
 								Effect.provideService(
 									HttpServerRequest,
-									request.modify({ headers: trusted(headers) }),
+									request.modify({
+										headers:
+											keyed !== undefined && "session" in keyed
+												? Headers.set(trusted(headers), names.code, keyed.session)
+												: trusted(headers),
+									}),
 								),
 							)
 						}
@@ -1148,6 +1177,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const modelKeyed = yield* modelKeyRoutes
 						if (Option.isSome(modelKeyed)) {
 							return modelKeyed.value
+						}
+						const pictureKeyed = yield* pictureKeyRoutes
+						if (Option.isSome(pictureKeyed)) {
+							return pictureKeyed.value
 						}
 						const coded = code === undefined ? Option.none() : yield* code
 						if (Option.isSome(coded)) {

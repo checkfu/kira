@@ -474,7 +474,7 @@ describe("a backup", () => {
 				"id, bot, person, chat, app, name, address, why, asked_at, outside, connection, ended_at, ended",
 			// a bot's ask for one: its words, never a value
 			secret_asks:
-				"id, bot, person, name, site, header, before, why, asked_at, outside, ended_at, ended, connection",
+				"id, bot, person, name, site, header, before, why, asked_at, outside, ended_at, ended, connection, own",
 		}
 		for (const [table, columns] of Object.entries(LOOKED_AT)) {
 			assert.strictEqual(

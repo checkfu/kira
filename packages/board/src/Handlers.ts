@@ -45,7 +45,9 @@ import { asking, isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
 import type { Message } from "./Messages.ts"
 import type { Actor, Change } from "./Values.ts"
-import { NO_HOST } from "./CodeSessions.ts"
+import type { CodeEvent } from "./CodeFeed.ts"
+import { NO_HOST, runIn } from "./CodeSessions.ts"
+import { soFar } from "./SoFar.ts"
 import { personFor } from "./Values.ts"
 import { ANYONE, vouches } from "./Vouching.ts"
 import type { Vouching } from "./Vouching.ts"
@@ -80,9 +82,12 @@ const conditionValues = (triggers: ReadonlyArray<Trigger>): ReadonlyArray<string
 
 export const ACTOR_HEADER = "x-kira-actor"
 export const AGENT_HEADER = "x-kira-agent"
+/** The coding session whose own key a call to the door came with. */
+const CODE_HEADER = "x-kira-code"
 export interface CallerHeaders {
 	readonly actor: string
 	readonly bot: string
+	readonly code: string
 }
 
 /** The header the door's worker names the app's origin in, so a bot's links open in the app. */
@@ -107,12 +112,17 @@ export const SIGNED_OUT_HEADER = "x-kira-signed-out"
 const isRpc = (name: string): name is Rpc => name in REACH
 
 /** The plain names, as a test's caller sets them. The server never passes these. */
-export const PLAIN_HEADERS: CallerHeaders = { actor: ACTOR_HEADER, bot: AGENT_HEADER }
+export const PLAIN_HEADERS: CallerHeaders = {
+	actor: ACTOR_HEADER,
+	bot: AGENT_HEADER,
+	code: CODE_HEADER,
+}
 
 /** Names for the caller's headers that nothing outside this process can guess. */
 export const callerHeaders = (secret: string): CallerHeaders => ({
 	actor: `${ACTOR_HEADER}-${secret}`,
 	bot: `${AGENT_HEADER}-${secret}`,
+	code: `${CODE_HEADER}-${secret}`,
 })
 
 /**
@@ -162,6 +172,15 @@ export interface HandlerOptions {
 	 * line is held outside it, by whoever holds the board. Unsaid, none is up.
 	 */
 	readonly linesUp?: (machines: ReadonlyArray<string>) => Effect.Effect<ReadonlySet<string>>
+	/**
+	 * What a session that goes on from another needs and the board does not hold: whether a machine is
+	 * connected and its connector can take one up, and what was said in one on the agent service.
+	 * Unsaid, neither can be had.
+	 */
+	readonly goingOn?: {
+		readonly takesUp: (machine: string) => Effect.Effect<boolean>
+		readonly saidIn: (run: string) => Effect.Effect<ReadonlyArray<CodeEvent>, Refused>
+	}
 	/** A session was purged: its machine's leftovers go (the worktree, the branch). Said with
 	 * the machine that held it, when the board knew one. */
 	readonly purged?: (id: string, machine: string | null) => Effect.Effect<void>
@@ -217,6 +236,10 @@ export const handlers = (
 		linesUp = () => Effect.succeed(new Set()),
 		purged = () => Effect.void,
 		hosted = false,
+		goingOn = {
+			takesUp: () => Effect.succeed(false),
+			saidIn: () => Effect.fail(refusal("Unavailable", "What was said there can't be read here.")),
+		},
 		stepsOf = () => Effect.fail(refusal("Unavailable", "Runs' steps can't be read here.")),
 		testStep,
 		catalogActions,
@@ -405,6 +428,39 @@ export const handlers = (
 		)
 	const acting = <A>(work: (actor: Actor) => A) =>
 		Effect.flatMap(caller, (actor) => asking(() => work(actor)))
+	/**
+	 * What a start needs first where it goes on from another session: a machine that can take it up, and
+	 * the words of one the agent service holds. Null for those the board holds itself, and for a start
+	 * asked for again, which is there already.
+	 */
+	const wordsBefore = (
+		{ id, after }: { readonly id: string; readonly after?: string },
+		machine: string | null,
+	): Effect.Effect<string | null, Refused, Caller> =>
+		after === undefined
+			? Effect.succeed(null)
+			: Effect.gen(function* () {
+					const { isMade, run } = yield* acting((actor) => {
+						const first = found(board.code.get(after))
+						return {
+							isMade: board.code.get(id) !== undefined,
+							// someone else's is refused as it starts, and not read for it
+							run: first.owner === personFor(actor) ? runIn(first.life) : null,
+						}
+					})
+					if (isMade) {
+						return null
+					}
+					if (machine !== null && !(yield* goingOn.takesUp(machine))) {
+						return yield* Effect.fail(
+							refusal(
+								"Unavailable",
+								"That machine can't go on from a session right now: it isn't connected, or its connector needs an update.",
+							),
+						)
+					}
+					return run === null ? null : soFar(yield* goingOn.saidIn(run))
+				})
 	const answers = Api.of({
 		// Read under the same guard as every other read: a database that can't answer is
 		// Unavailable, which the screen words and tries again, where a throw here failed the
@@ -506,6 +562,19 @@ export const handlers = (
 				)
 			}),
 		BotFileGet: ({ of }) => acting((actor) => board.botFiles.of(of, actor)),
+		BotFileLook: ({ file, zone }) => acting((actor) => board.botFiles.look(file, zone, actor)),
+		BotFileBring: ({ file, zone, time }, { headers }) =>
+			acting((actor) => {
+				if (!hosted) {
+					throw refusal("NotAllowedHere", NO_HOST)
+				}
+				return board.botFiles.bring(
+					file,
+					{ zone, time },
+					actor,
+					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
+				)
+			}),
 		HostedBotEdit: ({ id, edit }) => acting((actor) => board.hosted.edit(id, edit, actor)),
 		HostedBotRemove: ({ id }) =>
 			acting((actor) => {
@@ -942,6 +1011,7 @@ export const handlers = (
 			acting((actor) => {
 				const session = found(board.code.get(id))
 				const worksOn = session.issue === null ? undefined : board.issues.get(session.issue)
+				const from = session.goesOn === null ? undefined : board.code.get(session.goesOn.session)
 				return {
 					session: board.code.asksTo(session, actor),
 					history: board.history("code_session", id),
@@ -951,6 +1021,8 @@ export const handlers = (
 					context: board.costs.context(id),
 					agentOptions: board.code.agentOptions(id, personFor(actor)),
 					terminals: board.codeTerminals.of(id),
+					wentOnFrom: from === undefined ? null : { id: from.id, title: from.title },
+					wentOnIn: board.code.wentOnIn(id),
 					asked: door.asked(session.askedIn),
 					discussed: board.messages.naming(`/code/${id}`, 20, board.readerOf(actor)),
 					issue:
@@ -983,26 +1055,27 @@ export const handlers = (
 			acting(() => ({ ...board.pullRequests.listed(), seen: board.pullRequests.told() })),
 		PullsToStart: ({ project }) => acting(() => board.pullRequests.toStartFrom(project)),
 		CodeStart: ({ session, key, askedIn }, { headers }) =>
-			acting((actor) => {
-				// started from a message: one that still stands, as the board has it, not as the caller says
-				if (askedIn !== undefined) {
-					startable(askedIn, actor)
-				}
-				// what its words name of kira is read for its person first: one that can't be read stops it
-				const read = namedBy(actor, session.prompt ?? "", headers)
-				const started = board.code.start(session, actor, key, askedIn ?? null)
-				board.code.keepAttached(started.id, read)
-				return started
-			}),
+			Effect.flatMap(wordsBefore(session, session.machine), (words) =>
+				acting((actor) => {
+					// started from a message: one that still stands, as the board has it, not as the caller says
+					if (askedIn !== undefined) {
+						startable(askedIn, actor)
+					}
+					// what its words name of kira is read for its person first: one that can't be read stops it
+					const read = namedBy(actor, session.prompt ?? "", headers)
+					const started = board.code.start(session, actor, key, askedIn ?? null, words)
+					board.code.keepAttached(started.id, read)
+					return started
+				}),
+			),
 		CodeHost: ({ session, key, askedIn }, { headers }) =>
-			Effect.andThen(
-				hosting,
+			Effect.flatMap(Effect.andThen(hosting, wordsBefore(session, null)), (words) =>
 				acting((actor) => {
 					if (askedIn !== undefined) {
 						startable(askedIn, actor)
 					}
 					const read = namedBy(actor, session.prompt, headers)
-					const started = board.code.host(session, actor, key, askedIn ?? null)
+					const started = board.code.host(session, actor, key, askedIn ?? null, words)
 					board.code.keepAttached(started.id, read)
 					return started
 				}),
