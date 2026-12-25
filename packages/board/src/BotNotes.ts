@@ -336,6 +336,12 @@ export const makeBotNotes = (
 				"A shared bot's notes are its person's: it keeps none for you, and reads none of theirs.",
 			)
 		}
+		if (actor.bare === true) {
+			throw refusal(
+				"NotYours",
+				"Somebody else than your person woke you here: you work without the notes you keep for them.",
+			)
+		}
 		return { bot: actor.by, person: emailOf(owner) }
 	}
 

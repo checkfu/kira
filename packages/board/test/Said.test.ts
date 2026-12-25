@@ -96,6 +96,14 @@ describe("a bot's own earlier conversations", () => {
 		assert.deepStrictEqual(found(ADA), [CHAT])
 		assert.deepStrictEqual(found(BOB), [THEIRS])
 		assert.deepStrictEqual(found(ADA, "salary"), [])
+		// nor any in a chat of hers that somebody else woke
+		const woken = calling(ADA)
+		const bare = { ...woken, actor: { ...woken.actor, bare: true } }
+		assert.notInclude(
+			JSON.stringify(door.search({ text: "party", conversations: true }, bare).conversations ?? []),
+			"boathouse",
+		)
+		assert.throws(() => door.get({ conversation: CHAT }, bare))
 		for (const [who, id] of [
 			[ADA, THEIRS],
 			[BOB, CHAT],

@@ -1125,7 +1125,10 @@ export const doorHandlers = (
 				throw new Error("The door was called without its gate")
 			}
 			return {
-				actor: board.bots.admit(person, agent, "mcp", at),
+				actor: {
+					...board.bots.admit(person, agent, "mcp", at),
+					...(Option.isSome(Headers.get(headers, names.bare)) ? { bare: true } : {}),
+				},
 				code: Option.getOrUndefined(Headers.get(headers, names.code)),
 				link: (path) => (origin === undefined ? path : new URL(path, origin).toString()),
 				newId: (type) => `${type}_${seed}`,

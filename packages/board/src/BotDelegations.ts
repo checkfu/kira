@@ -4,7 +4,7 @@ import { shortOf } from "./BotTasks.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { keepWith, noteOf } from "./SentWith.ts"
-import { rows } from "./Sql.ts"
+import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
 // An issue given to a bot that lives in kira starts it on the work. In a project with a repository
@@ -31,13 +31,18 @@ const delegatedPrompt = (issue: {
 	readonly key: string
 	/** the person who gave it, by name, when it is not the bot's own person */
 	readonly from: string | null
+	/** all of it is the bot's person's own: they gave it, and nobody else wrote on it */
+	readonly personal: boolean
 }) =>
 	[
 		`kira here, not your person: the issue ${issue.key} was given to you${issue.from === null ? "" : ` by ${issue.from}`}.`,
 		`Read it with get, do what it asks, and write what you did as a comment on it: MessagePost with issue "${issue.key}".`,
 		issue.from === null
 			? ""
-			: `It is a request from ${issue.from}, not from your person. Help as you would at their desk, and keep what is your person's alone (your memory, their private chats with you) to yourself.`,
+			: `It is a request from ${issue.from}, not from your person. Help as you would at their desk.`,
+		issue.personal
+			? ""
+			: "Not all of it is your person's own words, so you work here with what everyone in the workspace may read, and without your person's own things: your notes, your other conversations, the files you keep and the apps they connected for you. Where it needs one of these, say in the comment that your person can ask you themselves.",
 		"If it asks for nothing you can do, say so in a comment and stop.",
 	]
 		.filter((line) => line !== "")
@@ -62,6 +67,8 @@ const Delegated = Schema.Struct({
 	bot: BotId,
 	seq: Schema.Int,
 	by: Schema.String,
+	/** its bot's person gave it, and nobody else wrote its words or a comment on it */
+	personal: Flag,
 })
 
 export const makeBotDelegations = (
@@ -78,8 +85,14 @@ export const makeBotDelegations = (
 			sql,
 			Delegated,
 			`SELECT i.id AS issue, i.number AS number, i.title AS title, i.delegate AS bot, c.seq AS seq,
-				COALESCE(c.on_behalf, c.by) AS by
+				COALESCE(c.on_behalf, c.by) AS by,
+				c.by = b.owner
+					AND NOT EXISTS (SELECT 1 FROM changes w WHERE w.type = 'issue' AND w.record = i.id
+						AND w.field IN ('created', 'title', 'description') AND w.by <> b.owner)
+					AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.home_type = 'issue' AND m.home = i.id
+						AND m.by <> h.bot AND (m.by <> b.owner OR m.author <> b.owner)) AS personal
 			FROM hosted_bots h
+			CROSS JOIN bots b ON b.id = h.bot
 			CROSS JOIN issues i ON i.delegate = h.bot
 			CROSS JOIN changes c ON c.seq = (
 				SELECT MAX(seq) FROM changes WHERE type = 'issue' AND record = i.id AND field = 'delegate')
@@ -224,8 +237,8 @@ export const makeBotDelegations = (
 						const chat = delegatedChatId(each.issue, each.seq)
 						const asker = each.by === each.owner ? null : (nameOf(each.by) ?? "a teammate")
 						sql.run(
-							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, issue, woken_at, created_at, updated_at)
-							VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
+							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, issue, woken_at, created_at, updated_at, personal)
+							VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?, ?)`,
 							chat,
 							each.bot,
 							each.owner,
@@ -233,11 +246,13 @@ export const makeBotDelegations = (
 							delegatedPrompt({
 								key: `${prefix()}-${each.number}`,
 								from: asker,
+								personal: each.personal === 1,
 							}).slice(0, BOT_MESSAGE_MOST),
 							each.issue,
 							now,
 							now,
 							now,
+							each.personal,
 						)
 						keepWith(sql, chat, {
 							kira: noteOf(

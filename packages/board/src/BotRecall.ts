@@ -2,12 +2,12 @@ import { Schema } from "effect"
 import { LIVE } from "./BotNotes.ts"
 import type { Recalled } from "./HostedBotTypes.ts"
 import { emailOf } from "./People.ts"
-import { rows } from "./Sql.ts"
+import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
 // The notes that bear on what a person just said to a bot, found by its words and told with the
 // message (ToldWith.ts), so a bot that does not look still knows them. Its own notes only in its
-// person's conversations, never a teammate's; the shared ones, which every bot reads, in any.
+// person's own conversations, never a teammate's nor one that somebody else woke; the shared ones, which every bot reads, in any.
 //
 // A note told once in a conversation is not told there again until it changes or a day has passed:
 // each one stays in what the agent reads for as long as the conversation lasts.
@@ -50,6 +50,7 @@ const Talk = Schema.Struct({
 	person: Schema.String,
 	owner: Schema.String,
 	run: Schema.String,
+	personal: Flag,
 })
 
 export const makeBotRecall = (sql: Sql) => {
@@ -95,15 +96,18 @@ export const makeBotRecall = (sql: Sql) => {
 			const [talk] = rows(
 				sql,
 				Talk,
-				`SELECT s.bot, s.owner AS person, b.owner, COALESCE(s.checkfu, '') AS run
+				`SELECT s.bot, s.owner AS person, b.owner, COALESCE(s.checkfu, '') AS run, s.personal
 				FROM code_sessions AS s JOIN bots AS b ON b.id = s.bot WHERE s.id = ?`,
 				chat,
 			)
 			if (talk === undefined || words.length === 0) {
 				return []
 			}
-			const { bot, person, owner, run } = talk
-			const own = emailOf(person) === emailOf(owner) ? { bot, person: emailOf(owner) } : undefined
+			const { bot, person, owner, run, personal } = talk
+			const own =
+				personal === 1 && emailOf(person) === emailOf(owner)
+					? { bot, person: emailOf(owner) }
+					: undefined
 			let room = RECALLED_MOST
 			return [
 				...(own === undefined ? [] : found("bot_note_words", words, chat, run, now, own)),

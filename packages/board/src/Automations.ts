@@ -240,8 +240,8 @@ export const makeAutomations = (
 				const chat = `chat_${shortOf(`kira-chat-${run.id}-${step.name}-${step.visit}`)}a`
 				if (!any(sql, "SELECT 1 FROM code_sessions WHERE id = ?", chat)) {
 					sql.run(
-						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, model, woken_at, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, model, woken_at, created_at, updated_at, personal)
+						VALUES (?1, ?2, ?3, ?4, ?5, 'pi', ?6, ?7, ?8, ?9, ?3 = (SELECT b.owner FROM bots b WHERE b.id = ?2))`,
 						chat,
 						step.bot,
 						run.forPerson,

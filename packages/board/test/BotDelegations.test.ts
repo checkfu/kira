@@ -65,6 +65,8 @@ describe("an issue given to a bot with no repository to work in", () => {
 		const made = board()
 		give(made, MAX, ben(T0))
 		const [chat = ""] = made.delegations.wake(T0 + 1)
+		// it starts on a key of its own, once that is made
+		made.hosted.keyMade(MAX, ADA, { vault: "vlt_bare", keyDigest: "d_bare" })
 		const first = made.hosted.unstarted(10).find((each) => each.chat.id === chat)
 		assert.isDefined(first)
 		assert.include(first?.first ?? "", "KIR-1")
@@ -72,6 +74,8 @@ describe("an issue given to a bot with no repository to work in", () => {
 		assert.notInclude(first?.first ?? "", "Sort the invoices")
 		assert.include(first?.first ?? "", "was given to you by Ben")
 		assert.include(first?.first ?? "", "not from your person")
+		assert.include(first?.first ?? "", "without your person's own things")
+		assert.deepStrictEqual([first?.bare, first?.vault], [true, "vlt_bare"])
 		assert.deepStrictEqual(first?.sentWith, {
 			kira: { kind: "delegated", line: "KIR-1 was given to it by Ben" },
 		})
@@ -84,6 +88,30 @@ describe("an issue given to a bot with no repository to work in", () => {
 		assert.strictEqual(heard(ADA).length, 1)
 		assert.strictEqual(heard(BEN).length, 1)
 		assert.include(heard(BEN)[0] ?? "", "Sorted")
+	})
+
+	it("works with its person's own things only where they gave it, and wrote all there is on it", () => {
+		const vaultOf = (made: Made) => {
+			const [chat = ""] = made.delegations.wake(T0 + 100)
+			made.hosted.keyMade(MAX, ADA, { vault: "vlt_bare", keyDigest: "d_bare" })
+			return made.hosted.unstarted(10).find((each) => each.chat.id === chat)?.vault
+		}
+		const hers = board()
+		give(hers, MAX, ada(T0))
+		assert.strictEqual(vaultOf(hers), "vlt_1")
+		// Ada gives it, and Ben had written on it, or in it
+		const talked = board()
+		talked.messages.post(
+			{ id: "m1", homeType: "issue", home: "i1", body: "And when is your dentist?" },
+			ben(T0 - 1),
+			"m1",
+		)
+		give(talked, MAX, ada(T0))
+		assert.strictEqual(vaultOf(talked), "vlt_bare")
+		const retitled = board()
+		retitled.issues.edit("i1", "title", "Sort the invoices", "Say when", ben(T0 - 1), "t1")
+		give(retitled, MAX, ada(T0))
+		assert.strictEqual(vaultOf(retitled), "vlt_bare")
 	})
 
 	it("waits for a paused bot, and starts nothing in a project with a repository or from a bot at the door", () => {

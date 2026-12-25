@@ -71,7 +71,7 @@ import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { CheckIn } from "./Suggestions.ts"
 import { Publish } from "./Publish.ts"
-import { memberOf, TOLD_AT, usedByWords } from "./Sharing.ts"
+import { memberOf, namedByOthersWords, TOLD_AT, usedByWords } from "./Sharing.ts"
 import { Versions } from "./Versions.ts"
 import { BotWaits } from "./Waits.ts"
 import { Watches } from "./Watches.ts"
@@ -793,6 +793,7 @@ const BotHomeShown = Html.component({
 						.children(
 							usedByWords(bot.name, sharingOf(bot), Option.isNone(peopleRead) ? null : teammates),
 						),
+				mine && h.p.attrs(sx(part.hint)).children(namedByOthersWords(bot.name)),
 				// what the bot is for, as its person wrote it
 				(teammate || looking) &&
 					bot.purpose !== "" &&

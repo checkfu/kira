@@ -147,7 +147,7 @@ export const makeMachineActs = (
 	/** The folder a bot means, where it may do this kind of thing; refused in words where it may not. */
 	const allowed = ({ folder: asked, machine, act }: MachineAsk, actor: Actor) => {
 		const person = actor.for === null ? "" : emailOf(actor.for)
-		const folders = foldersNow(actor.by, person)
+		const folders = actor.bare === true ? [] : foldersNow(actor.by, person)
 		const name = botCalled(hosted, actor.by)
 		if (folders.length === 0) {
 			throw refusal(

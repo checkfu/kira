@@ -3,6 +3,8 @@ import { HOST_FORGOT_AGAIN } from "@kira/board/HostedBots"
 import type { KeptOnHost } from "@kira/board/HostedBots"
 import type { Board } from "@kira/board/Board"
 import { digestOf } from "@kira/board/HookSecret"
+import { actorOf } from "@kira/board/Bots"
+import { NAMED_APART } from "@kira/board/BotTasks"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -786,6 +788,60 @@ describe("tending a bot its person shares", () => {
 			})
 			assert.strictEqual(board.hosted.chatKey("chat_0123456789ab"), "Ready")
 		}),
+	)
+
+	it.effect(
+		"starts a conversation that somebody else woke on a key of its own, with none of its person's things",
+		() =>
+			Effect.gen(function* () {
+				const { board, started, teammates, tend, land } = yield* setUp({
+					start: (chat) => Effect.succeed(`run_${chat.kiraId}`),
+					kept: () => [{ path: "budget.xlsx", size: 9, file: "file_1", at: 1 }],
+				})
+				yield* tend
+				yield* land
+				board.hosted.startChat({ id: "chat_adaadaadaada", bot: MAX, text: "One" }, person(ADA, 6))
+				yield* tend
+				yield* land
+				board.people.invite(BEN, person(ADA, 7))
+				board.people.join(BEN, "Ben", person(BEN, 7))
+				board.channels.create({ id: "c1", title: "general" }, person(ADA, 8), "c1")
+				const wokenBy = (id: string, by: string, at: number) =>
+					Effect.gen(function* () {
+						board.messages.post(
+							{ id, homeType: "channel", home: "c1", body: `@${MAX} what is in the budget?` },
+							person(by, at),
+							id,
+						)
+						const [chat] = board.tasks.wakeNamed(at)
+						// the first makes its key, the next starts it
+						yield* tend
+						yield* land
+						yield* tend
+						yield* land
+						const start = started.find(({ kiraId }) => kiraId === chat)
+						return {
+							vault: start?.vault,
+							folder: start?.folder ?? null,
+							files: start?.files?.map(({ file }) => file) ?? [],
+							doorAlone: (start?.teammate ?? null) !== null,
+						}
+					})
+				assert.deepStrictEqual(yield* wokenBy("m1", BEN, 10), {
+					vault: `vlt_${teammates[0]?.life}`,
+					folder: null,
+					files: [],
+					doorAlone: true,
+				})
+				board.botMentions.read({ ...actorOf(ADA, MAX, "mcp", 11), bare: true })
+				assert.deepStrictEqual(yield* wokenBy("m2", ADA, 10 + NAMED_APART), {
+					vault: "vlt_1",
+					folder: "store_kira-folder-chat_adaadaadaada",
+					files: ["file_1"],
+					doorAlone: false,
+				})
+				assert.lengthOf(teammates, 1)
+			}),
 	)
 
 	it.effect(

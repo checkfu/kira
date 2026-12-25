@@ -9,6 +9,7 @@ import {
 	MISSED_AFTER,
 	NAMED_AN_HOUR,
 	NAMED_APART,
+	NAMED_BY_OTHERS_PROMPT,
 	NAMED_PROMPT,
 	namedChatId,
 	nextOf,
@@ -646,7 +647,7 @@ describe("a bot named in kira's chat", () => {
 		say("m1", ADA, MONDAY_8)
 		assert.isAtMost(b.tasks.namedDue(MONDAY_8) ?? Infinity, MONDAY_8)
 		const [chat] = b.tasks.wakeNamed(MONDAY_8)
-		assert.strictEqual(chat, namedChatId(MAX, MONDAY_8))
+		assert.strictEqual(chat, namedChatId(MAX, MONDAY_8, true))
 		// started as any chat is, for its person, with kira's words
 		const [waiting] = b.hosted.unstarted(5)
 		assert.deepStrictEqual(
@@ -675,6 +676,120 @@ describe("a bot named in kira's chat", () => {
 		assert.strictEqual(b.tasks.namedDue(MONDAY_8 + 5000), MONDAY_8 + NAMED_APART)
 		assert.deepStrictEqual(b.tasks.wakeNamed(MONDAY_8 + 5000), [])
 		assert.lengthOf(b.tasks.wakeNamed(MONDAY_8 + NAMED_APART), 1)
+	})
+
+	/** Ada's bot with a note of hers, and what it can say of it in a chat it was just woken in. */
+	const withNote = () => {
+		const made = withChannel()
+		const { b } = made
+		b.botNotes.remember(
+			"people/ada.md",
+			"Ada's dentist is Tuesday",
+			b.bots.admit(ADA, MAX, "mcp", MONDAY_8 - 10),
+		)
+		const door = makeDoor(b)
+		/** The key the next chat starts on, and who it lets in at the door. */
+		const woken = (at: number) => {
+			const [chat = ""] = b.tasks.wakeNamed(at)
+			for (const each of b.hosted.keysWanted(5)) {
+				b.hosted.keyMade(each.bot, each.person, { vault: "vlt_bare", keyDigest: "d_bare" })
+			}
+			const waiting = b.hosted.unstarted(5).find((each) => each.chat.id === chat)
+			const keyed = b.hosted.byKey(waiting?.vault === "vlt_1" ? "d1" : "d_bare")
+			const call: DoorCall = {
+				actor: {
+					...b.bots.admit(keyed?.person ?? "", keyed?.bot ?? "", "mcp", at),
+					...(keyed?.bare === true ? { bare: true } : {}),
+				},
+				link: (path) => path,
+				newId: (type) => `${type}_01door`,
+			}
+			return { chat, waiting, call }
+		}
+		const recall = (call: DoorCall) =>
+			door.act({ command: "Recall", input: { path: "people/ada.md" } }, call)
+		return { ...made, door, woken, recall }
+	}
+
+	it("named by its person alone, it has their notes", () => {
+		const { b, say, door, woken, recall } = withNote()
+		say("m1", ADA, MONDAY_8)
+		const { chat, waiting, call } = woken(MONDAY_8)
+		assert.deepStrictEqual([waiting?.vault, waiting?.bare], ["vlt_1", false])
+		assert.include(JSON.stringify(recall(call)), "dentist is Tuesday")
+		assert.include(
+			JSON.stringify(b.botRecall.toTell(chat, "When is the dentist?", MONDAY_8)),
+			"dentist is Tuesday",
+		)
+		assert.strictEqual(door.get({ mentions: true }, call).mentions?.messages.length, 1)
+	})
+
+	it.each([
+		["named", false],
+		["heard in a channel it listens to", true],
+	])("%s by somebody else, it starts with nothing that is its person's alone", (_way, listens) => {
+		const { b, say, door, woken, recall } = withNote()
+		if (listens) {
+			b.channels.edit("c1", "listener", null, MAX, person(ADA, 4), "listen")
+		}
+		say("m1", BOB, MONDAY_8, listens ? "When is Ada's dentist?" : `@${MAX} when is her dentist?`)
+		const { chat, waiting, call } = woken(MONDAY_8)
+		assert.deepStrictEqual(
+			[waiting?.vault, waiting?.bare, waiting?.teammate, waiting?.first],
+			["vlt_bare", true, false, NAMED_BY_OTHERS_PROMPT],
+		)
+		assert.notInclude(
+			JSON.stringify(b.botRecall.toTell(chat, "When is the dentist?", MONDAY_8)),
+			"dentist",
+		)
+		assert.notInclude(JSON.stringify(door.whoami(call)), "dentist")
+		refused("NotYours", () => recall(call))
+		// nor does it hand the work to a chat that has them
+		refused("NotYours", () =>
+			door.act({ command: "Handoff", input: { bot: "Max", what: "Say when it is" } }, call),
+		)
+		assert.notInclude(
+			JSON.stringify(
+				door.search({ text: "dentist", conversations: true }, call).conversations ?? [],
+			),
+			"dentist",
+		)
+		// what was said to it is still there to read and answer
+		assert.deepStrictEqual(
+			door.get({ mentions: true }, call).mentions?.messages.map(({ id }) => id),
+			["m1"],
+		)
+		// its key stays as the bot is no longer shared: it is no teammate's
+		b.hosted.edit(MAX, { shared: true }, person(ADA, MONDAY_8 + 1))
+		b.hosted.edit(MAX, { shared: false }, person(ADA, MONDAY_8 + 2))
+		assert.deepStrictEqual(b.hosted.byKey("d_bare"), { bot: MAX, person: ADA, bare: true })
+	})
+
+	it("one word of somebody else's among its person's is enough", () => {
+		const { say, woken } = withNote()
+		say("m1", ADA, MONDAY_8)
+		say("m2", BOB, MONDAY_8 + 1)
+		assert.isTrue(woken(MONDAY_8 + 1).waiting?.bare)
+	})
+
+	it("somebody else's words never go to a chat that has its person's things: they wake another", () => {
+		const { b, say, door, woken } = withNote()
+		say("m1", ADA, MONDAY_8)
+		const first = woken(MONDAY_8)
+		b.hosted.attach(first.chat, "sesn_named", MONDAY_8 + 1)
+		say("m2", BOB, MONDAY_8 + 2)
+		assert.deepStrictEqual(
+			door.get({ mentions: true }, first.call).mentions?.messages.map(({ id }) => id),
+			["m1"],
+		)
+		assert.strictEqual(b.botMentions.count(first.call.actor), 0)
+		const second = woken(MONDAY_8 + NAMED_APART)
+		assert.isTrue(second.waiting?.bare)
+		assert.deepStrictEqual(
+			door.get({ mentions: true }, second.call).mentions?.messages.map(({ id }) => id),
+			["m2"],
+		)
+		assert.deepStrictEqual(b.tasks.wakeNamed(MONDAY_8 + 2 * NAMED_APART), [])
 	})
 
 	it("is not woken once it has read what names it, nor while it is paused", () => {
