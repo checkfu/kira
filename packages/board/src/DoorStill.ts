@@ -1,5 +1,5 @@
 import { linesOf } from "./ApprovalWords.ts"
-import { unseenWritten } from "./Approvals.ts"
+import { cardOf } from "./Approvals.ts"
 import type { Approval } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import { pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
@@ -173,9 +173,10 @@ export const standsAsSaid = (
 ): void => {
 	const card = linesOf(shown)
 	const { lines, said } = restsOn(board, finders, command, input, call)
+	const now = linesOf(cardOf(lines, said))
 	if (
-		lines.some((line) => !card.head.includes(unseenWritten(line))) ||
-		(said !== undefined && unseenWritten(said) !== card.said)
+		now.head.some((line) => !card.head.includes(line)) ||
+		(said !== undefined && now.said !== card.said)
 	) {
 		throw refusal("Changed", CARD_CHANGED)
 	}
