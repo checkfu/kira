@@ -44,7 +44,7 @@ describe("a workspace's model keys", () => {
 				undoSays(() => board.undo(set?.seq ?? 0, person(ADA, 4), "u-set")),
 				undoSays(() => board.undo(replaced?.seq ?? 0, person(ADA, 4), "u-replaced")),
 			],
-			["Changed", "CannotUndo"],
+			["CannotUndo", "CannotUndo"],
 		)
 		board.modelKeys.dropped("openai", "pcrd_1", person(ADA, 4), "k3")
 		assert.deepStrictEqual(

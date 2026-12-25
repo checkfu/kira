@@ -19,11 +19,13 @@ import {
 	StandingDetail,
 	TerminalAddress,
 } from "./MachineWords.ts"
+import { FILES_BACK } from "./FilesBack.ts"
 import { reposIn } from "./ProjectRepos.ts"
 import type { RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { KeptWithColumn } from "./SentWith.ts"
 import { SessionBase } from "./SessionBase.ts"
+import { SETTING } from "./SettingChanged.ts"
 import { SpendLimit } from "./SpendLimits.ts"
 import { Flag, any, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
@@ -188,6 +190,11 @@ export const ownedBy = (owner: Value, actor: Actor) => {
 	}
 }
 
+/** The line of a session's history an agent's start or stop of a run leaves. */
+export const RAN = "run"
+/** The line an agent's stop of what it was doing leaves. */
+export const STOPPED = "stopped"
+
 export const codeSessionType = (sql: Sql): RecordType => ({
 	name: "code_session",
 	table: "code_sessions",
@@ -199,6 +206,7 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 		spend_limit: Schema.NullOr(SpendLimit),
 	},
 	facts: ["terminal", "checkfu", "failure", "said", "unsent", "ended_why", "asked_by", "thread"],
+	notes: [SETTING, FILES_BACK, RAN, STOPPED],
 	check: (field, value, back = false) => {
 		if (
 			field === "project" &&
