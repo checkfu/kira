@@ -1,3 +1,4 @@
+import { Backups } from "./BotBackups.ts"
 import { BotId, ClientName, cannotRun } from "./Bots.ts"
 import { ToolSwitch, ToolsOff } from "./BotTools.ts"
 import { BotMode } from "./Outward.ts"
@@ -85,6 +86,8 @@ export const HostedBotChanges = Schema.Struct({
 	limit: Schema.optional(Schema.NullOr(SpendLimit)),
 	/** How hard it thinks; null for the model's own. */
 	effort: Schema.optional(Schema.NullOr(CodeEffort)),
+	/** The models it goes over to when its own gives out, in the order they are tried. */
+	backups: Schema.optional(Backups),
 	/** How much it does without asking. */
 	mode: Schema.optional(BotMode),
 	/** The web, a browser and its computer, each turned on or off; one not named stays as it is. */
@@ -94,7 +97,7 @@ export const HostedBotChanges = Schema.Struct({
 export type HostedBotChanges = typeof HostedBotChanges.Type
 
 /** What a bot may change of itself. */
-export type BotSelf = Pick<HostedBotChanges, "name" | "emoji" | "model" | "effort">
+export type BotSelf = Pick<HostedBotChanges, "name" | "emoji" | "model" | "effort" | "backups">
 
 /**
  * How a bot stands on the host: waiting to be made there, ready, or refused (with why). A bot
@@ -142,6 +145,8 @@ export const HostedBot = Schema.Struct({
 	remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** How hard it thinks; null for the model's own. */
 	effort: Schema.NullOr(CodeEffort).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** The models it goes over to when its own gives out. */
+	backups: Backups.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** How much it does without asking, as its person chose. */
 	mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
 	/** What its person turned off, of the web, a browser and its computer. */

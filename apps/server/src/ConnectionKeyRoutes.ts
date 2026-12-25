@@ -6,12 +6,13 @@ import { NewSecret, SentSecret } from "@kira/board/SecretRefs"
 import type { Actor } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
+import type * as HttpClient from "effect/http/HttpClient"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
-import type * as Redacted from "effect/Redacted"
+import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { ConnectionApi } from "@kira/wire/ConnectionApi"
 import { Answered, askBoard } from "./Answered.ts"
@@ -19,6 +20,7 @@ import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringWith, ofConnectionWith, shown } from "./RouteAnswers.ts"
 import type { Answer } from "./RouteAnswers.ts"
+import { listSignedIn } from "./McpTools.ts"
 import { orNotOurs } from "./RouteCalls.ts"
 import { credentialsOf } from "./ToolCredentials.ts"
 import { memberCalling } from "./Callers.ts"
@@ -82,8 +84,15 @@ export const tellBots = (
 	}
 }
 
-/** `checkfu`: undefined where this workspace has no agent service, which is where a key would go. */
-export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefined) => {
+/**
+ * `checkfu`: undefined where this workspace has no agent service, which is where a key would go. `web`: asks
+ * the connection's own server for its tools with the key it was given.
+ */
+export const makeConnectionKeyRoutes = (
+	board: Board,
+	checkfu: Checkfu | undefined,
+	web: HttpClient.HttpClient,
+) => {
 	const host =
 		checkfu === undefined
 			? Effect.fail(
@@ -187,6 +196,7 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 	 * the connection's address (read here, never given). `found` is `mineFor`'s answer.
 	 */
 	const keep = (
+		actor: Actor,
 		found: Effect.Success<ReturnType<typeof mineFor>>,
 		value: Redacted.Redacted,
 		header: string,
@@ -229,6 +239,13 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 					)
 				}
 			}
+			yield* listSignedIn(
+				board,
+				web,
+				found.connection,
+				{ header, value: Redacted.make(`${before}${Redacted.value(value)}`) },
+				actor,
+			)
 			// the agents that hold it are told at the next look: it may now be used, or no longer
 			tellBots(board, found.connection, yield* Clock.currentTimeMillis)
 			return (yield* state(found.vault, found.connection)).shown
@@ -236,7 +253,8 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 
 	const give = (id: string): Answer =>
 		Effect.gen(function* () {
-			const found = yield* Effect.flatMap(actorOf, (actor) => toChange(actor, id))
+			const actor = yield* actorOf
+			const found = yield* toChange(actor, id)
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(Given)),
@@ -244,7 +262,7 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 			)
 			const header = body.header ?? "Authorization"
 			return shown(
-				yield* keep(found, body.value, header, header === "Authorization" ? "Bearer " : ""),
+				yield* keep(actor, found, body.value, header, header === "Authorization" ? "Bearer " : ""),
 			)
 		})
 
@@ -284,6 +302,9 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 			value: Redacted.Redacted,
 			header: string,
 			before: string,
-		) => Effect.flatMap(toChange(actor, connection), (found) => keep(found, value, header, before)),
+		) =>
+			Effect.flatMap(toChange(actor, connection), (found) =>
+				keep(actor, found, value, header, before),
+			),
 	}
 }

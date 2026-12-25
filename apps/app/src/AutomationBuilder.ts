@@ -12,6 +12,7 @@ import { Schema } from "effect"
 import {
 	actionOfText,
 	actionSchemaOf,
+	fieldWords,
 	samplesOf,
 	toolFieldsOf,
 	toolInputText,
@@ -1316,12 +1317,6 @@ const waitFields = <M>(
 /** The time zones this browser knows, by name. */
 const ZONES: ReadonlyArray<string> =
 	typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []
-
-/** A field's name as words: "replyTo" is "Reply to". */
-const fieldWords = (name: string): string => {
-	const spaced = name.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase()
-	return spaced.charAt(0).toUpperCase() + spaced.slice(1)
-}
 
 /** What a step does in kira, as a form: the action by app, then each field it takes, by its type. */
 const actFields = <M>(

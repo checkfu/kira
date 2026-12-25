@@ -145,6 +145,7 @@ export const ROUTE_ROLES = {
 	"POST /api/bots/chats/:id/interrupt": "member",
 
 	"GET /api/code/models": "viewer",
+	"GET /api/code/models/backups": "viewer",
 	"GET /api/code/environments": "viewer",
 	"GET /api/code/vaults": "viewer",
 	"GET /api/code/offers": "viewer",
