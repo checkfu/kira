@@ -78,7 +78,7 @@ const pathsOf = (pattern: string): ReadonlyArray<string> => {
 	const plain = pattern
 		.replaceAll(String.raw`\/`, "/")
 		.replaceAll(
-			/\(?:?(?:code_|chat_|machine_)?(?:\[[^\]]*\]|\\d)+(?:\{[^}]*\})?(?:\\d\{[^}]*\})?\)?/gu,
+			/\(?:?(?:code_|chat_|machine_|shell_)?(?:\[[^\]]*\]|\\d)+(?:\{[^}]*\})?(?:\\d\{[^}]*\})?\)?/gu,
 			"part",
 		)
 	const open = (text: string): ReadonlyArray<string> => {

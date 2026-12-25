@@ -212,8 +212,8 @@ export const RunLayers = Layer.mergeAll(
 	StopRun.layer,
 )
 
-/** What a machine's owner types there to read a script and allow it. */
-const ALLOW = "bun connector setup"
+/** What a machine's owner types there to allow what kira may do on it: run a script, open terminals. */
+export const ALLOW = "bun connector setup"
 
 /** How a run ended, in words. */
 const overWords = (
@@ -488,11 +488,11 @@ const FollowPickedLines = Mount.makeStream("RunPanel.FollowPicked", {}, (node: H
 /** The most lines put in a message at once, the last ones: an agent reads the rest itself. */
 const ADDED_MOST = 60
 
-/** Lines of a run as a message holds them: marked as the script's words, in a block they can't end. */
-export const asMessage = (text: string): string => {
+/** Lines as a message holds them: marked as what wrote them, in a block they can't end. */
+export const asMessage = (text: string, whose = "What the project's run script wrote:"): string => {
 	const longest = Math.max(2, ...Array.from(text.matchAll(/`+/gu), ([ticks]) => ticks.length))
 	const fence = "`".repeat(longest + 1)
-	return `What the project's run script wrote:\n${fence}\n${text}\n${fence}\n\n`
+	return `${whose}\n${fence}\n${text}\n${fence}\n\n`
 }
 
 /** The lines that hold the text (case does not matter). */
