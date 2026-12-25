@@ -7,6 +7,8 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { LookingLine, LookingProvider } from "../src/Looking.ts"
+import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
+import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
 import { Skills } from "../src/bots/Skills.ts"
 import { CyclePage } from "../src/CyclePage.ts"
 import { CyclesPage } from "../src/CyclesPage.ts"
@@ -77,12 +79,22 @@ const PAGES = {
 	cycle: { reads: "0 of 0 issues done", offers: ["Delete First cycle"] },
 	docs: { reads: "Handbook", offers: ["New doc inside Handbook", "Actions for Handbook"] },
 	designs: { reads: "Poster", offers: ["New design", "Actions for Poster"] },
+	whiteboard: { reads: "Launch sketch", offers: ["File", /^Rectangle/u] },
 	labels: { reads: "Bug", offers: ["Create", "Archive Bug"] },
 	skills: { reads: "Skills", offers: ["New skill", "Import"] },
 } satisfies Readonly<
 	Record<string, { readonly reads: string; readonly offers: ReadonlyArray<string | RegExp> }>
 >
-const Which = Schema.Literals(["issue", "cycles", "cycle", "docs", "designs", "labels", "skills"])
+const Which = Schema.Literals([
+	"issue",
+	"cycles",
+	"cycle",
+	"docs",
+	"designs",
+	"whiteboard",
+	"labels",
+	"skills",
+])
 
 const Shown = Html.component({
 	name: "LookingShown",
@@ -105,6 +117,12 @@ const Shown = Html.component({
 					return DocsSidebar(h, { key: "page", props: { kind: "doc", current: null } })
 				case "designs":
 					return DocsSidebar(h, { key: "page", props: { kind: "design", current: null } })
+				case "whiteboard":
+					return WhiteboardSaver(h, {
+						key: "saver",
+						open: "w1",
+						children: WhiteboardPage(h, { key: "page", props: { id: "w1" } }),
+					})
 				case "labels":
 					return Labels(h, { key: "page" })
 				case "skills":
@@ -142,6 +160,11 @@ describe("a page's own controls", () => {
 					)
 					made.docs.create({ id: "d1", title: "Handbook", text: "Words.\n" }, by(BEA, 6), "d1")
 					made.docs.create({ id: "g1", kind: "design", title: "Poster" }, by(BEA, 7), "g1")
+					made.docs.create(
+						{ id: "w1", kind: "whiteboard", title: "Launch sketch" },
+						by(BEA, 7),
+						"w1",
+					)
 					made.labels.create({ id: "l1", name: "Bug", color: "red" }, by(BEA, 8), "l1")
 				})
 				board.people.setRole(CY, "owner", by(BEA, 9))
