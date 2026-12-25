@@ -1,3 +1,4 @@
+import { seen } from "@kira/board/SketchTurn"
 import { Effect, Schema } from "effect"
 import { AppCommand } from "../AppCommand.ts"
 import { SHEET } from "../ui/uicontext/components/canvas/Color.ts"
@@ -5,7 +6,7 @@ import { layersHtml, layersJson } from "../ui/uicontext/components/canvas/Clipbo
 import { copyShapes } from "../ui/uicontext/components/canvas/Editor.ts"
 import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
 import { copyLayers } from "../ui/uicontext/components/canvas/ExportFile.ts"
-import { applyChanges, moveChanges } from "../ui/uicontext/components/canvas/Scene.ts"
+import { applyChanges, indexScene, moveChanges } from "../ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 
 // A whiteboard's copy on the system clipboard, so it pastes in another board, and as a picture in
@@ -58,22 +59,23 @@ export const steppedAside = (
 	const old = new Set(before.map((each) => each.id))
 	const fresh = new Set(after.flatMap((each) => (old.has(each.id) ? [] : [each.id])))
 	const tops = made.filter((id) => fresh.has(id))
-	const covers = (shapes: ReadonlyArray<Shape>) =>
-		tops.some((id) => {
-			const one = shapes.find((each) => each.id === id)
-			return (
-				one !== undefined &&
-				shapes.some(
-					(other) =>
-						!fresh.has(other.id) &&
-						other.kind === one.kind &&
-						other.x === one.x &&
-						other.y === one.y &&
-						other.w === one.w &&
-						other.h === one.h,
-				)
-			)
+	const covers = (shapes: ReadonlyArray<Shape>) => {
+		const index = indexScene(shapes)
+		return tops.some((id) => {
+			const found = index.byId.get(id)
+			if (found === undefined) {
+				return false
+			}
+			const one = seen(index, found)
+			return shapes.some((other) => {
+				if (fresh.has(other.id) || other.kind !== one.kind) {
+					return false
+				}
+				const twin = seen(index, other)
+				return twin.x === one.x && twin.y === one.y && twin.w === one.w && twin.h === one.h
+			})
 		})
+	}
 	let shapes = after
 	for (let step = 0; step < MOST_STEPS && covers(shapes); step++) {
 		shapes = applyChanges(shapes, [moveChanges(shapes, tops, COPY_STEP, COPY_STEP)])

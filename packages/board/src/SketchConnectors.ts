@@ -1,17 +1,18 @@
-import { facing, gapFor, placeOf, wayOut } from "./SketchBinding.ts"
-import type { Body, ConnectorEnd } from "./SketchBinding.ts"
+import { facing, gapFor, isConnector, placeOf, wayOut } from "./SketchBinding.ts"
+import type { ConnectorEnd } from "./SketchBinding.ts"
 import { elbowWay, sideOf, sideToward, turnsBetween } from "./SketchElbow.ts"
 import type { ElbowEnd } from "./SketchElbow.ts"
 import { box, center, rotatedBounds } from "./SketchGeometry.ts"
 import type { Box, Point } from "./SketchGeometry.ts"
+import { beside } from "./SketchTurn.ts"
+import type { Placed } from "./SketchTurn.ts"
 
 // Where a whiteboard's lines and arrows run: each end follows the shape it is on, facing the other
 // end or kept at its place there, and an elbow goes round what stands in its way. The page draws
 // from these, and the door reads them, so an agent is told the ends the page draws.
 
 /** As much of a shape as where a line runs is worked out from. */
-export interface Shape extends Body {
-	readonly id: string
+export interface Shape extends Placed {
 	readonly from?: ConnectorEnd | undefined
 	readonly to?: ConnectorEnd | undefined
 	readonly route?: "straight" | "elbow" | "curved" | undefined
@@ -25,9 +26,7 @@ export interface SceneIndex {
 	readonly byId: ReadonlyMap<string, Shape>
 }
 
-/** Whether a shape is a line or an arrow: placed by its ends, which may be on other shapes. */
-export const isConnector = (shape: { readonly kind: string }) =>
-	shape.kind === "line" || shape.kind === "arrow"
+export { isConnector }
 
 /** The points a connector passes between its ends, in world units: its `points`, which are relative to its x and y. */
 export const connectorVia = (shape: Shape): ReadonlyArray<Point> | undefined =>
@@ -35,7 +34,11 @@ export const connectorVia = (shape: Shape): ReadonlyArray<Point> | undefined =>
 		? shape.points.map(([px, py]) => ({ x: shape.x + px, y: shape.y + py }))
 		: undefined
 
-/** A connector as it goes: where its two ends are, following the shapes they are on, and the places between them. */
+/**
+ * A connector as it goes: where its two ends are, following the shapes they are on, and the places
+ * between them. Inside something turned it is said as the line itself is kept, before that turn:
+ * `turnOver` the line gives where it is seen.
+ */
 export interface ConnectorRoute {
 	readonly a: Point
 	readonly b: Point
@@ -79,24 +82,32 @@ const elbowEnd = (
 
 /**
  * The boxes of the other shapes an elbow between two may have to go round: each that is not a line
- * and not one of the two it joins, as it stands on the board.
+ * and not one of the two it joins, as the line has it.
  */
 const shapesInTheWay = (
 	index: SceneIndex,
 	line: Shape,
 	joined: ReadonlyArray<string | undefined>,
+	near: (each: Shape) => Shape,
 ): ReadonlyArray<Box> =>
 	[...index.byId.values()].flatMap((each) =>
-		each.id === line.id || joined.includes(each.id) || isConnector(each)
-			? []
-			: [rotatedBounds(box(each.x, each.y, each.w, each.h), each.rotation ?? 0)],
+		each.id === line.id || joined.includes(each.id) || isConnector(each) ? [] : [boxOf(near(each))],
 	)
+
+/** The upright box round a shape. */
+const boxOf = ({ x, y, w, h, rotation }: Shape): Box =>
+	rotatedBounds(box(x, y, w, h), rotation ?? 0)
 
 export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute => {
 	const from = shape.from ?? { x: shape.x, y: shape.y }
 	const to = shape.to ?? { x: shape.x + shape.w, y: shape.y + shape.h }
-	const fromShape = from.shape === undefined ? undefined : index.byId.get(from.shape)
-	const toShape = to.shape === undefined ? undefined : index.byId.get(to.shape)
+	const near = beside(index, shape)
+	const shapeOf = (end: ConnectorEnd) => {
+		const on = end.shape === undefined ? undefined : index.byId.get(end.shape)
+		return on === undefined ? undefined : near(on)
+	}
+	const fromShape = shapeOf(from)
+	const toShape = shapeOf(to)
 	const gap = gapFor(shape.strokeWidth)
 	// an end with a place on its shape is there, whichever way the line goes; the other faces it
 	const fromPlace =
@@ -116,7 +127,7 @@ export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute 
 		const way = elbowWay(
 			elbowEnd(from, fromShape, fromPlace, gap),
 			elbowEnd(to, toShape, toPlace, gap),
-			shapesInTheWay(index, shape, [from.shape, to.shape]),
+			shapesInTheWay(index, shape, [from.shape, to.shape], near),
 		)
 		return {
 			a: way[0] ?? from,

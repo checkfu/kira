@@ -1,7 +1,9 @@
 import { Schema } from "effect"
 import { ConnectorEnd as End } from "@kira/board/SketchBinding"
-import { box, boxFromPoints, rotatedBounds, union } from "@kira/board/SketchGeometry"
-import type { Box } from "@kira/board/SketchGeometry"
+import { box, boxFromPoints, rotatedBounds, rotatePoint, union } from "@kira/board/SketchGeometry"
+import type { Box, Point } from "@kira/board/SketchGeometry"
+import { keptOnMove, movedBy } from "@kira/board/SketchPlace"
+import { seen, turned, turnIn, turnOver, wayUnturned } from "@kira/board/SketchTurn"
 import {
 	connectorEnds,
 	connectorRoute,
@@ -16,8 +18,8 @@ import { fitTexts } from "./TextBox.ts"
 // The shape model every canvas shares: whiteboards, diagrams and design editors. A scene is a flat,
 // ordered array of shapes. `parent` makes the tree (frames and groups hold shapes), and array order
 // is paint order: later shapes sit on top of earlier siblings. Positions are absolute world
-// coordinates, so moving, snapping and hit testing never walk the tree; a frame's children move
-// with it because `moveChanges` moves descendants too.
+// coordinates, kept as if nothing a shape is in were turned; `seen` (SketchTurn) says where that
+// puts it on the board. A frame's children move with it because `moveChanges` moves descendants too.
 //
 // Apps own the scene. Components emit `CanvasChange`s, and the app applies them with
 // `applyChanges` (and keeps them in a `History` for undo), or sends them to a server first. Every
@@ -308,6 +310,15 @@ export const create = (shapes: ReadonlyArray<Shape>): CanvasChange => ({ _tag: "
 export const patch = (
 	patches: ReadonlyArray<{ readonly id: string; readonly patch: ShapePatch }>,
 ): CanvasChange => ({ _tag: "Patch", patches })
+/** A shape made where it is on the board, inside `parent`, whatever turns what it goes into. */
+export const createIn = (
+	index: SceneIndex,
+	shape: Shape,
+	parent: string | null,
+): ReadonlyArray<CanvasChange> =>
+	turnIn(index, parent) === null
+		? [create([parent === null ? shape : { ...shape, parent }])]
+		: [create([shape]), reparent([shape.id], parent)]
 export const remove = (ids: ReadonlyArray<string>): CanvasChange => ({ _tag: "Remove", ids })
 export const reparent = (
 	ids: ReadonlyArray<string>,
@@ -415,8 +426,30 @@ export {
 } from "@kira/board/SketchConnectors"
 export type { ConnectorRoute } from "@kira/board/SketchConnectors"
 
-/** The world box a shape covers, rotation included. */
+/** A line's points where they are seen on the board. */
+export const onBoard = (
+	index: SceneIndex,
+	line: Shape,
+	points: ReadonlyArray<Point>,
+): ReadonlyArray<Point> => {
+	const over = turnOver(index, line)
+	return over === null ? points : points.map((p) => turned(over, p))
+}
+
+/** The box a shape covers on the board, as it is seen: turned, and with what it is in. */
 export const boundsOf = (index: SceneIndex, shape: Shape): Box => {
+	if (!isConnector(shape)) {
+		return boxKept(index, seen(index, shape))
+	}
+	if (turnOver(index, shape) === null) {
+		return boxKept(index, shape)
+	}
+	const { a, b, via } = connectorRoute(index, shape)
+	return boxAround(onBoard(index, shape, lineThrough(a, via ?? [], b, shape.route)))
+}
+
+/** The box a shape covers as it is kept: with its own turn, before that of what it is in. */
+export const boxKept = (index: SceneIndex, shape: Shape): Box => {
 	if (isConnector(shape)) {
 		const { a, b, via } = connectorRoute(index, shape)
 		return via === undefined ? boxFromPoints(a, b) : boxAround(lineThrough(a, via, b, shape.route))
@@ -484,11 +517,11 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 					id !== change.parent && (change.parent === null || !isInside(index, change.parent, id)),
 			)
 			const moving = new Set(ids)
-			const moved = ids.flatMap((id) => {
-				const s = index.byId.get(id)
-				return s === undefined ? [] : [{ ...s, parent: change.parent }]
-			})
-			const rest = shapes.filter((s) => !moving.has(s.id))
+			// each is seen where it was, whatever turns the one it leaves or the one it goes into
+			const kept = keptOnMove(index.byId, ids, change.parent)
+			const placed = (s: Shape) => ({ ...s, ...kept.get(s.id) })
+			const moved = shapesOf(index, ids).map((s) => ({ ...placed(s), parent: change.parent }))
+			const rest = shapes.flatMap((s) => (moving.has(s.id) ? [] : [kept.has(s.id) ? placed(s) : s]))
 			const at = change.before === null ? -1 : rest.findIndex((s) => s.id === change.before)
 			if (at >= 0) {
 				return [...rest.slice(0, at), ...moved, ...rest.slice(at)]
@@ -546,7 +579,7 @@ const fitGroups = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 			const shape = now.get(k.id)
 			return shape === undefined ? [] : [shape]
 		})
-		const bounds = union(kids.map((k) => boundsOf(live, k)))
+		const bounds = union(kids.map((k) => boxKept(live, k)))
 		if (bounds === null) {
 			now.delete(group.id)
 		} else {
@@ -655,12 +688,6 @@ const layoutFrames = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 
 // --- moving and sizing ----------------------------------------------------------------------------
 
-const movedEnds = (s: Shape, dx: number, dy: number, moving: ReadonlySet<string>): ShapePatch => {
-	const end = (p: NonNullable<Shape["from"]>) =>
-		p.shape !== undefined && !moving.has(p.shape) ? p : { ...p, x: p.x + dx, y: p.y + dy }
-	return { ...(s.from && { from: end(s.from) }), ...(s.to && { to: end(s.to) }) }
-}
-
 /**
  * Whether a connector stays while the shapes `moving` go: each end is on a shape that stays, and it
  * has no places of its own between them, which would go.
@@ -684,24 +711,77 @@ export const moveChanges = (
 ): CanvasChange => {
 	const index = indexScene(shapes)
 	const roots = topmost(index, ids).filter(unlocked(index))
-	const all = new Set(roots.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]))
+	const trees = shapesOf(index, roots).map((s) => {
+		const by = wayUnturned(turnOver(index, s), { x: dx, y: dy })
+		return { by, all: [s, ...descendantsOf(index, s.id)] }
+	})
+	const moving = new Set(trees.flatMap(({ all }) => all.map((s) => s.id)))
 	return patch(
-		[...all].flatMap((id) => {
-			const s = index.byId.get(id)
-			return s === undefined || heldInPlace(index, s, all)
-				? []
-				: [
-						{
-							id,
-							patch: {
-								x: s.x + dx,
-								y: s.y + dy,
-								...(isConnector(s) ? movedEnds(s, dx, dy, all) : {}),
-							},
-						},
-					]
-		}),
+		trees.flatMap(({ by, all }) =>
+			all.flatMap((s) =>
+				heldInPlace(index, s, moving) ? [] : [{ id: s.id, patch: movedBy(s, by.x, by.y, moving) }],
+			),
+		),
 	)
+}
+
+/** The fields that say where a shape is. */
+const PLACE = ["x", "y", "w", "h", "rotation", "points", "path", "subpaths", "from", "to"] as const
+
+/**
+ * What `work` changes of the shapes `ids`, asked in places on the board: where any of them is in
+ * something turned, `work` is given the scene with it taken out and put on the board as it is seen,
+ * and what it answers is put back.
+ */
+export const onTheBoard = (
+	shapes: ReadonlyArray<Shape>,
+	ids: ReadonlyArray<string>,
+	work: (shapes: ReadonlyArray<Shape>) => ReadonlyArray<CanvasChange>,
+): ReadonlyArray<CanvasChange> => {
+	const index = indexScene(shapes)
+	const inside = shapesOf(index, topmost(index, ids)).filter((s) => turnOver(index, s) !== null)
+	if (inside.length === 0) {
+		return work(shapes)
+	}
+	const out = applyOne(
+		shapes,
+		reparent(
+			inside.map((s) => s.id),
+			null,
+		),
+	)
+	const changes = work(out)
+	const back = inside.reduce(
+		(scene, s) => applyOne(scene, reparent([s.id], s.parent ?? null)),
+		changes.reduce(applyOne, out),
+	)
+	const after = indexScene(back)
+	const taken = inside.flatMap((s) => [s, ...descendantsOf(index, s.id)])
+	const lifted = new Set(taken.map((s) => s.id))
+	return [
+		...changes.flatMap((change) =>
+			change._tag !== "Patch"
+				? [change]
+				: [patch(change.patches.filter(({ id }) => !lifted.has(id)))],
+		),
+		patch(
+			taken.flatMap((s) => {
+				const now = after.byId.get(s.id)
+				return now === undefined
+					? []
+					: [
+							{
+								id: s.id,
+								patch: Object.fromEntries(
+									PLACE.flatMap((field) =>
+										now[field] === undefined ? [] : [[field, now[field]] as const],
+									),
+								),
+							},
+						]
+			}),
+		),
+	]
 }
 
 /** Where a layer lands on one axis when its frame goes from `p0` to `p1`. */
@@ -935,7 +1015,9 @@ export const alignChanges = (
 		if (s === undefined) {
 			return []
 		}
-		const b = boundsOf(index, s)
+		// one in its frame is aligned as the frame has it, along the frame's own sides
+		const over = roots.length === 1 ? turnOver(index, s) : null
+		const b = roots.length === 1 ? boxKept(index, s) : boundsOf(index, s)
 		const dx =
 			edge === "left"
 				? target.x - b.x
@@ -953,7 +1035,12 @@ export const alignChanges = (
 						? target.y + target.h / 2 - (b.y + b.h / 2)
 						: 0
 		// whole pixels: centring an odd width on an even one lands half a pixel off
-		return moveChanges(shapes, [id], Math.round(dx), Math.round(dy))
+		const by = rotatePoint(
+			{ x: Math.round(dx), y: Math.round(dy) },
+			{ x: 0, y: 0 },
+			over?.degrees ?? 0,
+		)
+		return moveChanges(shapes, [id], by.x, by.y)
 	})
 }
 
@@ -1175,67 +1262,70 @@ export const runCommand = (
 		}
 		case "flip-x":
 		case "flip-y": {
-			const bounds = selectionBounds(index, ids)
-			if (bounds === null) {
-				return none
-			}
-			// a connector is drawn from its ends, so they turn over with its box
-			// and an end's place on a shape that turns over too goes to its other side
-			const turning = new Set(
-				ids.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]),
-			)
-			const over = (end: Shape["from"]) =>
-				end === undefined
-					? undefined
-					: {
-							...end,
-							...(end.fixed !== undefined &&
-								end.shape !== undefined &&
-								turning.has(end.shape) && {
-									fixed:
-										command === "flip-x"
-											? ([1 - end.fixed[0], end.fixed[1]] as const)
-											: ([end.fixed[0], 1 - end.fixed[1]] as const),
-								}),
-							...(command === "flip-x"
-								? { x: 2 * bounds.x + bounds.w - end.x }
-								: { y: 2 * bounds.y + bounds.h - end.y }),
-						}
 			return {
-				changes: [
-					patch(
-						ids
-							.flatMap((id) => [...shapesOf(index, [id]), ...descendantsOf(index, id)])
-							.map((s) => {
-								const x =
-									command === "flip-x" ? bounds.x + (bounds.x + bounds.w - (s.x + s.w)) : s.x
-								const y =
-									command === "flip-y" ? bounds.y + (bounds.y + bounds.h - (s.y + s.h)) : s.y
-								const points = s.points?.map(
-									([px, py]) =>
-										[
-											command === "flip-x" ? s.w - px : px,
-											command === "flip-y" ? s.h - py : py,
-										] as const,
-								)
-								return {
-									id: s.id,
-									patch: {
-										x,
-										y,
-										...(points && { points }),
-										...(s.from && { from: over(s.from) }),
-										...(s.to && { to: over(s.to) }),
-										...(s.rotation !== undefined && { rotation: -s.rotation }),
-									},
-								}
-							}),
-					),
-				],
+				changes: onTheBoard(shapes, ids, (scene) => flipChanges(scene, ids, command)),
 				selection,
 			}
 		}
 	}
+}
+
+/** The shapes turned over, left to right or top to bottom, about the middle of them all. */
+const flipChanges = (
+	shapes: ReadonlyArray<Shape>,
+	ids: ReadonlyArray<string>,
+	command: "flip-x" | "flip-y",
+): ReadonlyArray<CanvasChange> => {
+	const index = indexScene(shapes)
+	const bounds = selectionBounds(index, ids)
+	if (bounds === null) {
+		return []
+	}
+	// a connector is drawn from its ends, so they turn over with its box
+	// and an end's place on a shape that turns over too goes to its other side
+	const turning = new Set(ids.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]))
+	const over = (end: Shape["from"]) =>
+		end === undefined
+			? undefined
+			: {
+					...end,
+					...(end.fixed !== undefined &&
+						end.shape !== undefined &&
+						turning.has(end.shape) && {
+							fixed:
+								command === "flip-x"
+									? ([1 - end.fixed[0], end.fixed[1]] as const)
+									: ([end.fixed[0], 1 - end.fixed[1]] as const),
+						}),
+					...(command === "flip-x"
+						? { x: 2 * bounds.x + bounds.w - end.x }
+						: { y: 2 * bounds.y + bounds.h - end.y }),
+				}
+	return [
+		patch(
+			ids
+				.flatMap((id) => [...shapesOf(index, [id]), ...descendantsOf(index, id)])
+				.map((s) => {
+					const x = command === "flip-x" ? bounds.x + (bounds.x + bounds.w - (s.x + s.w)) : s.x
+					const y = command === "flip-y" ? bounds.y + (bounds.y + bounds.h - (s.y + s.h)) : s.y
+					const points = s.points?.map(
+						([px, py]) =>
+							[command === "flip-x" ? s.w - px : px, command === "flip-y" ? s.h - py : py] as const,
+					)
+					return {
+						id: s.id,
+						patch: {
+							x,
+							y,
+							...(points && { points }),
+							...(s.from && { from: over(s.from) }),
+							...(s.to && { to: over(s.to) }),
+							...(s.rotation !== undefined && { rotation: -s.rotation }),
+						},
+					}
+				}),
+		),
+	]
 }
 
 // --- authoring ----------------------------------------------------------------------------------

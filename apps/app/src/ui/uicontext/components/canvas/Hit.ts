@@ -10,6 +10,7 @@ import {
 	rotatePoint,
 } from "@kira/board/SketchGeometry"
 import type { Box, Point } from "@kira/board/SketchGeometry"
+import { turnOver, unturned } from "@kira/board/SketchTurn"
 import { insideRing, isLoop, lineThrough } from "./Line.ts"
 import { hitsOutlines, outlinesOf } from "./Path.ts"
 import {
@@ -19,6 +20,8 @@ import {
 	isHidden,
 	isLocked,
 	boundsOf,
+	boxKept,
+	onBoard,
 	selectionBounds,
 } from "./Scene.ts"
 import type { HandleName, SceneIndex, Shape } from "./Scene.ts"
@@ -33,15 +36,9 @@ import type { CanvasTool } from "./Viewport.core.ts"
 export const isBoard = (shape: Shape) =>
 	(shape.kind === "frame" || shape.kind === "component") && (shape.parent ?? null) === null
 
-/** A point in a shape's own frame: its turn undone, and every turned parent's before it. */
-const local = (index: SceneIndex, shape: Shape, point: Point): Point =>
-	[...ancestorsOf(index, shape.id)]
-		.reverse()
-		.concat(shape)
-		.reduce((p, s) => {
-			const turn = s.rotation ?? 0
-			return turn === 0 || isConnector(s) ? p : rotatePoint(p, center(s), -turn)
-		}, point)
+/** A point of the board as a shape has it: its own turn undone, and that of everything it is in. */
+export const local = (index: SceneIndex, shape: Shape, point: Point): Point =>
+	rotatePoint(unturned(turnOver(index, shape), point), center(shape), -(shape.rotation ?? 0))
 
 const nearPolyline = (p: Point, points: ReadonlyArray<Point>, r: number) => {
 	const [only, ...more] = points
@@ -56,8 +53,12 @@ const nearPolyline = (p: Point, points: ReadonlyArray<Point>, r: number) => {
 	return false
 }
 
-/** The points a connector's line runs through, in world units. */
-export const connectorLine = (index: SceneIndex, shape: Shape): ReadonlyArray<Point> => {
+/** The points a connector's line runs through, where they are seen on the board. */
+export const connectorLine = (index: SceneIndex, shape: Shape): ReadonlyArray<Point> =>
+	onBoard(index, shape, lineKept(index, shape))
+
+/** The points a connector's line runs through, as the line is kept: before the turn of what it is in. */
+export const lineKept = (index: SceneIndex, shape: Shape): ReadonlyArray<Point> => {
 	const { a, b, via } = connectorRoute(index, shape)
 	if (via !== undefined) {
 		return lineThrough(a, via, b, shape.route)
@@ -239,7 +240,7 @@ export const attachNear = (index: SceneIndex, point: Point, reach: number): stri
 	const top = (index.children.get(null) ?? []).flatMap((s) =>
 		!isBoard(s)
 			? [s]
-			: s.hidden !== true && containsPoint(s, point)
+			: s.hidden !== true && containsPoint(s, local(index, s, point))
 				? (index.children.get(s.id) ?? [])
 				: [],
 	)
@@ -599,7 +600,7 @@ export const enclosesNothing = (index: SceneIndex, shape: Shape): boolean => {
 		h: shape.h - band * 2,
 	}
 	for (const each of index.children.get(shape.parent ?? null) ?? []) {
-		if (each.id !== shape.id && each.hidden !== true && intersects(boundsOf(index, each), inside)) {
+		if (each.id !== shape.id && each.hidden !== true && intersects(boxKept(index, each), inside)) {
 			return false
 		}
 	}

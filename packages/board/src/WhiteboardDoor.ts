@@ -1,10 +1,10 @@
 import { Option, Schema } from "effect"
 import { isRecord } from "./JsonValues.ts"
 import { refusal } from "./Refused.ts"
-import { ConnectorEnd } from "./SketchBinding.ts"
 import { connectorRoute, isConnector } from "./SketchConnectors.ts"
 import { handAt, handOf, look, lookFromDoor, ROUND, sizeOf } from "./WhiteboardDoorStyle.ts"
 import type { Hand } from "./WhiteboardDoorStyle.ts"
+import { seenAtDoor, sketchedById, writtenEnd } from "./WhiteboardDoorTurn.ts"
 import type { Shape } from "./Whiteboards.ts"
 
 /**
@@ -599,41 +599,13 @@ const turnsForDoor = (shape: Shape): Shape => {
 			}
 }
 
-/** As much of a kept shape as where a line on it runs is worked out from. */
-const Sketched = Schema.Struct({
-	id: Schema.String,
-	kind: Schema.String,
-	x: Schema.Finite,
-	y: Schema.Finite,
-	w: Schema.Finite,
-	h: Schema.Finite,
-	rotation: Schema.optional(Schema.Finite),
-	from: Schema.optional(ConnectorEnd),
-	to: Schema.optional(ConnectorEnd),
-	route: Schema.optional(Schema.Literals(["straight", "elbow", "curved"])),
-	strokeWidth: Schema.optional(Schema.Finite),
-	points: Schema.optional(Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite]))),
-})
-const asSketched = Schema.decodeUnknownOption(Sketched)
-
-/** A kept end at the point the page draws it, with its hold on its shape as it is kept. */
-const endDrawn = (end: ConnectorEnd, at: { readonly x: number; readonly y: number }): Shape => ({
-	x: at.x,
-	y: at.y,
-	...(end.shape !== undefined && { shape: end.shape }),
-	...(end.fixed !== undefined && { fixed: [...end.fixed] }),
-	...(end.mode !== undefined && { mode: end.mode }),
-})
-
 /**
  * Lines and arrows on shapes with their ends where the page draws them, on the edge of where those
  * shapes are now (KIR-1312), and, when they have no turns of their own, their box from those ends
  * and the turns an elbow takes between them.
  */
 const endsFollowed = (all: ReadonlyArray<Shape>) => {
-	const byId = new Map(
-		all.flatMap((shape) => Option.toArray(asSketched(shape))).map((each) => [each.id, each]),
-	)
+	const byId = sketchedById(all)
 	return (shape: Shape): Shape => {
 		const line = byId.get(String(shape["id"]))
 		if (
@@ -649,8 +621,8 @@ const endsFollowed = (all: ReadonlyArray<Shape>) => {
 		const y = Math.min(...along.map((at) => at.y))
 		return {
 			...shape,
-			...(line.from !== undefined && { from: endDrawn(line.from, a) }),
-			...(line.to !== undefined && { to: endDrawn(line.to, b) }),
+			...(line.from !== undefined && { from: writtenEnd({ ...line.from, ...a }) }),
+			...(line.to !== undefined && { to: writtenEnd({ ...line.to, ...b }) }),
 			...((line.points ?? []).length === 0 && {
 				x,
 				y,
@@ -669,8 +641,7 @@ const endsFollowed = (all: ReadonlyArray<Shape>) => {
  * holds on to nothing (KIR-1275).
  */
 export const endsLetGo = (all: ReadonlyArray<Shape>, ids: ReadonlyArray<string>) => {
-	const sketched = all.flatMap((shape) => Option.toArray(asSketched(shape)))
-	const byId = new Map(sketched.map((each) => [each.id, each]))
+	const byId = sketchedById(all)
 	const gone = new Set(ids)
 	for (let grew = true; grew;) {
 		grew = false
@@ -682,7 +653,7 @@ export const endsLetGo = (all: ReadonlyArray<Shape>, ids: ReadonlyArray<string>)
 			}
 		}
 	}
-	return sketched.flatMap((line) => {
+	return [...byId.values()].flatMap((line) => {
 		const fromGone = line.from?.shape !== undefined && gone.has(line.from.shape)
 		const toGone = line.to?.shape !== undefined && gone.has(line.to.shape)
 		if (gone.has(line.id) || !isConnector(line) || (!fromGone && !toGone)) {
@@ -702,17 +673,18 @@ export const endsLetGo = (all: ReadonlyArray<Shape>, ids: ReadonlyArray<string>)
 }
 
 /**
- * A whiteboard's shapes as a read answers them: as they are kept, the first of them, with any
+ * A whiteboard's shapes as a read answers them: where they are seen, the first of them, with any
  * field too long to read (a pen stroke's points, a picture held in its address) left out and
  * said so in its place.
  */
 export const shapesForDoor = (all: ReadonlyArray<Shape>) => {
 	const shapes = labelsFolded(all)
 	const followed = endsFollowed(all)
+	const byId = sketchedById(all)
 	return {
 		shapes: shapes.slice(0, READ_SHAPES).map((shape) =>
 			Object.fromEntries(
-				Object.entries(turnsForDoor(followed(shape))).map(([field, value]) => {
+				Object.entries(turnsForDoor(seenAtDoor(byId, followed(shape)))).map(([field, value]) => {
 					const length = JSON.stringify(value).length
 					return [field, length > READ_FIELD ? `(left out: ${length} characters)` : value]
 				}),
