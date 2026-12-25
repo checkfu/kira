@@ -3,6 +3,7 @@ import { TrackerChatMessage } from "@kira/board/TrackerImport"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { chatSource, emojiOf } from "../src/ChatExport.ts"
+import type { SourcePage } from "../src/ImportJob.ts"
 import { everyPage, uploadOf, zipOf } from "./zipOf.ts"
 
 // A chat workspace's export, read: people, conversations and their messages.
@@ -238,4 +239,35 @@ describe("a chat export", () => {
 		assert.strictEqual(emojiOf("tada"), "🎉")
 		assert.isUndefined(emojiOf("party_parrot"))
 	})
+
+	it.effect("reads a busy day's file once, however many steps it takes to bring in", () =>
+		Effect.gen(function* () {
+			const day = Array.from({ length: 450 }, (_, at) => ({
+				user: "U1",
+				text: `Message ${at}`,
+				ts: `${1_704_100_000 + at}.000100`,
+			}))
+			const { source, read } = yield* sourceOf([
+				...EXPORT.slice(0, 2),
+				json("Team export/general/2024-01-01.json", day),
+			])
+			const steps: Array<number> = []
+			const said: Array<unknown> = []
+			let after: string | null = null
+			do {
+				const before = read.length
+				const page: SourcePage = yield* source.page("messages", after)
+				steps.push(read.length - before)
+				said.push(...page.items)
+				after = page.next
+			} while (after !== null)
+			assert.deepStrictEqual(
+				(yield* readMessages(said)).map((each) => each.body),
+				day.map((each) => each.text),
+			)
+			// the first step reads the lists and the day; the others the lists alone
+			assert.strictEqual(steps.length, 3)
+			assert.deepStrictEqual(steps.slice(1), [(steps[0] ?? 0) - 1, (steps[0] ?? 0) - 1])
+		}),
+	)
 })
