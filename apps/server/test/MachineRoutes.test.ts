@@ -358,6 +358,41 @@ describe("a connector built before the calls were declared", () => {
 		}),
 	)
 
+	it.effect("tells a machine which conversation a session opens, also once it has started", () =>
+		Effect.gen(function* () {
+			const { board, gate } = setUp()
+			const send = yield* sending(gate)
+			yield* send("GET", "/machine/sessions")
+			board.machines.saidAcp(MINI, true)
+			board.projects.create({ id: "p1", title: "Web" }, person(ADA, 5), "p1")
+			board.code.start(
+				{
+					id: "s1",
+					title: "Fix login",
+					machine: MINI,
+					harness: "acp",
+					project: "p1",
+					agent: "codex",
+					conversation: "one",
+				},
+				person(ADA, 6),
+				"k1",
+			)
+			const Opened = Schema.Struct({
+				sessions: Schema.Array(
+					Schema.Struct({ conversation: Schema.String, inPlace: Schema.Literal(true) }),
+				),
+			})
+			const told = Effect.map(send("GET", "/machine/sessions"), ({ text }) =>
+				Schema.decodeSync(Schema.fromJsonString(Opened))(text),
+			)
+			const one = { sessions: [{ conversation: "one", inPlace: true }] }
+			assert.deepStrictEqual(yield* told, one)
+			yield* send("POST", "/machine/placed", { session: "s1", terminal: "t7" })
+			assert.deepStrictEqual(yield* told, one)
+		}),
+	)
+
 	it.effect(
 		"tells a machine every project's tool servers, and each session its own project's",
 		() =>
