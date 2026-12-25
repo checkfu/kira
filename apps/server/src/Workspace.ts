@@ -344,10 +344,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							.setting(session, asked)
 							.pipe(Effect.orElseSucceed((): ModeAsked => ({ _tag: "Unanswered" }))),
 					// one that failed on the way may have reached the machine: never read as not handed over
-					say: (machine, session, said) =>
+					say: (machine, session, said, toBot) =>
 						machines
 							.getByName(machine)
-							.say(session, said)
+							.say(session, said, toBot)
 							.pipe(Effect.orElseSucceed((): SayAsked => ({ _tag: "Unanswered" }))),
 					// as with words: one that failed on the way may have been done
 					commit: (machine, session, request, atRest, repo) =>

@@ -67,6 +67,8 @@ export const SessionKept = Schema.Struct({
 			}),
 		),
 	),
+	/** the names of kira's messages a turn was begun on, the newest last: one sent again is not begun again */
+	took: Schema.optionalKey(Schema.Array(Schema.String)),
 	sessionId: Schema.NullOr(Schema.String),
 	loadSession: Schema.Boolean,
 	lastSeq: Schema.NullOr(Schema.Finite),
@@ -393,6 +395,9 @@ const onceOnly = (ask: PermissionAsk): PermissionAsk => ({
 const noOnce = ({ options }: PermissionAsk): string | null =>
 	options.find(({ kind }) => kind === "reject_once")?.id ?? null
 
+/** How many names of messages begun on are kept: kira asks again for one of its last, if for any. */
+const TOOK_MOST = 100
+
 /** The most of the person's words that wait for the turn under way. */
 const WAITING_MOST = 64
 
@@ -656,6 +661,7 @@ export const runAcpSession = (
 							...(options.before === undefined ? {} : { before: options.before }),
 						},
 					]
+		let took = kept?.took ?? []
 		let counted = seed
 		/** one at a time, each as things stand then, so an older one is never the last written */
 		const keeping = yield* Semaphore.make(1)
@@ -668,6 +674,7 @@ export const runAcpSession = (
 					lastSeq: counted,
 					turning,
 					...(waits.length === 0 ? {} : { waits: waits.map(({ attempt: _, ...words }) => words) }),
+					...(took.length === 0 ? {} : { took }),
 					...(works === undefined ? {} : { mode: works }),
 					...(set.size === 0 ? {} : { set: Object.fromEntries(set) }),
 					...(options.about === undefined ? {} : { knowsItself: untold === undefined }),
@@ -841,9 +848,14 @@ export const runAcpSession = (
 						: [text, "Attached pictures:", ...paths.map((path) => "- " + path)]
 								.filter(Boolean)
 								.join("\n")
-				if (attempt !== undefined && !(yield* attempt.dispatch)) {
-					yield* rest
-					return
+				if (attempt !== undefined) {
+					if (!(yield* attempt.dispatch)) {
+						yield* rest
+						return
+					}
+					// written down before the agent hears it: a connector that stops here leaves a turn cut off
+					took = [...took, attempt.id].slice(-TOOK_MOST)
+					yield* keep
 				}
 				// said ahead of every turn of a bot, as an agent may have moved and not told
 				if (asksFirst !== undefined) {
@@ -1119,6 +1131,12 @@ export const runAcpSession = (
 			session: options.session,
 			say: (text, attached = [], paths = [], attempt, before, kira) =>
 				Effect.gen(function* () {
+					// begun on before the connector was started again: it came, and is not begun on twice
+					if (attempt !== undefined && took.includes(attempt.id)) {
+						yield* attempt.dispatch
+						yield* attempt.confirm
+						return true
+					}
 					if (
 						attempt === undefined &&
 						paths.length === 0 &&

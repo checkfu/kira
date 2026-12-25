@@ -1179,6 +1179,44 @@ describe("a session's runner", () => {
 			}),
 		)
 	}, 60_000)
+	it("a message taken before the connector was started again is answered for, and begins no second turn", async () => {
+		const first = world("ok")
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* first.make.pipe(Effect.flatMap(runAcpSession))
+				yield* until(() => first.told.at(-1) === "idle", "ready")
+				const deliver = yield* makeDeliveries
+				yield* deliver("s", "say_1", (attempt) =>
+					Effect.andThen(runner.say("once", [], [], attempt), attempt.answer),
+				)
+				yield* until(() => first.events.some(({ text }) => text === "end_turn"), "its turn")
+			}),
+		)
+		const kept = first.written.at(-1) ?? null
+		assert.deepStrictEqual(kept?.took, ["say_1"])
+
+		const again = world("load", kept)
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* again.make.pipe(Effect.flatMap(runAcpSession))
+				yield* until(() => again.told.at(-1) === "idle", "ready again")
+				// nothing it held in memory is left
+				const deliver = yield* makeDeliveries
+				const say = (id: string, text: string) =>
+					deliver("s", id, (attempt) =>
+						Effect.andThen(runner.say(text, [], [], attempt), attempt.answer),
+					)
+				assert.strictEqual(yield* say("say_1", "once"), "sent")
+				assert.strictEqual(yield* say("say_2", "and this"), "sent")
+				yield* runner.end
+			}),
+		)
+		assert.deepStrictEqual(
+			again.events.filter(({ type }) => type === "user.message").map(({ text }) => text),
+			["and this"],
+		)
+		assert.deepStrictEqual(again.written.at(-1)?.took, ["say_1", "say_2"])
+	}, 60_000)
 	it("an ask that comes while the session loads is still said", async () => {
 		const kept: SessionKept = { sessionId: "old_session", loadSession: true, lastSeq: null }
 		const seen = world("load-ask", kept)

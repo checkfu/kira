@@ -607,9 +607,14 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.map(Option.getOrElse((): ModeAsked => ({ _tag: "Unanswered" }))),
 					),
 				/** Says something to a session's agent, and answers what the machine made of it. */
-				say: (session: string, said: Said): Effect.Effect<SayAsked> =>
+				say: (session: string, said: Said, toBot = false): Effect.Effect<SayAsked> =>
 					asking<SayAnswer>((resume) => {
-						const giveUp = relay.askSay(session, said, (answer) => resume(Effect.succeed(answer)))
+						const giveUp = relay.askSay(
+							session,
+							said,
+							(answer) => resume(Effect.succeed(answer)),
+							toBot,
+						)
 						return Effect.sync(giveUp)
 					}).pipe(
 						Effect.timeoutOption(said.mode === undefined ? STOP_WAIT : SAY_WAIT),

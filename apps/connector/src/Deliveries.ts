@@ -7,6 +7,8 @@ type Receipt =
 	| { readonly _tag: "Confirmed" }
 
 export interface Attempt {
+	/** The name kira gave the message, by which it is taken once. */
+	readonly id: string
 	readonly dispatch: Effect.Effect<boolean>
 	readonly confirm: Effect.Effect<void>
 	readonly ended: Effect.Effect<void>
@@ -43,6 +45,7 @@ export const makeDeliveries = Effect.gen(function* () {
 					})
 				const release = replace(pending, null)
 				const attempt: Attempt = {
+					id,
 					dispatch: replace(pending, uncertain),
 					confirm: Effect.uninterruptible(
 						Effect.flatMap(replace(uncertain, { _tag: "Confirmed" }), (confirmed) =>

@@ -320,7 +320,13 @@ export interface MachineHand {
 		asked: AgentSetting,
 	) => Effect.Effect<ModeAsked>
 	/** Says something to a session's agent. */
-	readonly say: (machine: string, session: string, said: Said) => Effect.Effect<SayAsked>
+	readonly say: (
+		machine: string,
+		session: string,
+		said: Said,
+		/** a bot's conversation: only a connector that says it runs those is told anything of one */
+		toBot?: boolean,
+	) => Effect.Effect<SayAsked>
 	/** Whether its line is up. */
 	readonly online: (machine: string) => Effect.Effect<boolean>
 	/** Whether its line is up and its connector is too old to be handed words. */
