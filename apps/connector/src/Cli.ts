@@ -226,6 +226,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 			),
 			host: Flag.Boolean("host").pipe(
 				Flag.withDescription("Run it on kira's host, on the workspace's model keys."),
+				Flag.withDefault(false),
 			),
 			model: words("model", "With --host: the model it runs on. Left out, the host's first."),
 			branch: words("branch", "The branch it starts from. Left out, the project's own."),
@@ -306,6 +307,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 				Flag.withDescription(
 					"Print each reply as it comes, until its agent rests. Fails when it stopped for you to answer it in kira.",
 				),
+				Flag.withDefault(false),
 			),
 			json,
 		},
