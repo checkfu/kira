@@ -134,6 +134,7 @@ const PURGED_WITH = [
 	"code_turn_costs",
 	"side_costs",
 	"bot_learned",
+	"bot_note_tells",
 	"bot_model_moves",
 	"bot_reviews",
 	"bot_helpers",
