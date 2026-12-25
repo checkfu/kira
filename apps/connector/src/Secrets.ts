@@ -65,3 +65,41 @@ export const withoutKeys = (text: string): string =>
 				),
 		),
 	)
+
+/** Each place a value of any kind is given to what says it is a secret. An unquoted one ends where a shell would end it. */
+const GIVEN_PLAIN = [
+	/((?<![\w-])(?![\w-]{200})([\w-]*(?:key|token|secret|passw(?:or)?d|credential)[\w-]*)["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s"'`;|&<>()]+)/giu,
+	/((?<![\w-])(?![\w-]{200})(--[\w-]*(?:key|token|secret|passw(?:or)?d)[\w-]*)\s+)("[^"]*"|'[^']*'|[^\s"'`;|&<>()]+)/giu,
+	/(\b(authorization)["']?\s*:\s*["']?(?:bearer|basic)\s+)([\w.~+/=-]{8,})/giu,
+	/((:\/\/))([^\s/@"'`;|&<>()]+)(?=@)/gu,
+]
+
+/** Whether a shell would make something else of a value, or it is the path of something to run. */
+const isMadeOf = (value: string): boolean =>
+	/^["']?[./~]/u.test(value) || (!value.startsWith("'") && /[$`\\]/u.test(value))
+
+/**
+ * The same, where others read the ask too: everybody in a workspace can open a coding session. So a plain
+ * value given to a name that says it is a secret goes as well, and a long token wherever it stands. What a
+ * shell would run is shown all the same, and so is a value whose name or self is used again.
+ */
+export const withoutSecretsGiven = (text: string): string => {
+	const words = new Map<string, number>()
+	for (const word of text.split(/[\s"'`;|&<>()=]+/u)) {
+		words.set(word, (words.get(word) ?? 0) + 1)
+	}
+	/** every name but where something is given to it */
+	const used = new Set(
+		Array.from(text.matchAll(/(?<!\w)\w+(?!\w|["']?\s*[=:])/gu), ([name]) => name),
+	)
+	return GIVEN_PLAIN.reduce(
+		(left, given) =>
+			left.replaceAll(given, (all: string, before: string, name: string, value: string) => {
+				const isUsed = used.has(name) || (words.get(value.replaceAll(/^["']|["']$/gu, "")) ?? 0) > 1
+				return isUsed || NAMES_A_PROGRAM.test(name) || isMadeOf(value) ? all : `${before}[hidden]`
+			}),
+		withoutKeys(text),
+	).replaceAll(/\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[a-z]|AKIA|eyJ)[\w.-]{12,}/gu, (word) =>
+		isRandom(word) ? "[hidden]" : word,
+	)
+}

@@ -9,7 +9,7 @@ import {
 } from "@kira/wire/MachineApi"
 import type { ContextUse, TurnTokens } from "@kira/wire/MachineApi"
 import * as Schema from "effect/Schema"
-import { withoutKeys, withoutSecrets } from "./Secrets.ts"
+import { withoutKeys, withoutSecrets, withoutSecretsGiven } from "./Secrets.ts"
 import type { PermissionAsk, Replayed, Update } from "./Acp.ts"
 
 // An agent's sayings as kira's feed carries them. The types are the very ones a
@@ -172,7 +172,10 @@ const changeOf = (diff: {
 export const make = (
 	place: FeedPlace,
 	now: () => string = () => new Date().toISOString(),
+	/** who reads its asks: only its person, as in a bot's conversation, or everybody in the workspace */
+	readBy: "person" | "everyone" = "everyone",
 ): AcpFeed => {
+	const askable = readBy === "person" ? withoutKeys : withoutSecretsGiven
 	let seq = place.seq
 	let buffer: string | null = null
 	const tools = new Map<string, ToolSaid>()
@@ -379,10 +382,10 @@ export const make = (
 			const call = ask.toolCallId === null ? undefined : tools.get(ask.toolCallId)
 			// all that a yes would run: what the ask says, else what its call last said
 			const whole = (ask.rawInput ?? "").trim() || call?.asked || ask.title
-			const shown = withoutKeys(whole)
+			const shown = askable(whole)
 			const meta = {
 				toolCallId: ask.toolCallId,
-				title: withoutKeys(ask.title),
+				title: askable(ask.title),
 				kind: call?.kind ?? "execute",
 			}
 			const isCut = shown.length > ASK_SHOWN_MOST
