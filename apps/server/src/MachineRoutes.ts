@@ -7,7 +7,8 @@ import {
 } from "@kira/wire/ConnectorInstall"
 import type { Board } from "@kira/board/Board"
 import { NewRun } from "@kira/board/CodeScriptRuns"
-import { RunLogWant, RunShared } from "@kira/board/RunWords"
+import { isKeptPort, RunLogWant, RunShared } from "@kira/board/RunWords"
+import type { RunShown } from "@kira/board/RunWords"
 import { entering, shownAt } from "./Previews.ts"
 import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
 import { PickAsked, PickWant } from "@kira/board/PickWords"
@@ -179,7 +180,8 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
  *   GET, POST, DELETE /api/code/sessions/:id/shells…   the shells in its folder (SessionShellRoutes.ts)
  *   GET /api/code/sessions/:id/run          { script, run, yours }: its project's run script, and how
- *                                           the session's run of it stands
+ *                                           the session's run of it stands; to a member it is shared
+ *                                           with, `answers`: the ports kept for it that answer now
  *   POST /api/code/sessions/:id/run         { id } runs it where the session works, its owner's alone
  *   DELETE /api/code/sessions/:id/run/:run  stops that run
  *   GET /api/code/sessions/:id/run/:run/log?after=  RunLogTold: what it wrote from that line on, and
@@ -1553,6 +1555,28 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			})
 		})
 
+	/**
+	 * For a member a run is shared with: which of the ports kept for it answer, asked of its machine.
+	 * Nothing else of what the machine says is passed on: no other port, and no line of its log.
+	 */
+	const answersOf = (id: string, { run, yours, away }: RunShown, actor: () => Actor) =>
+		Effect.gen(function* () {
+			if (yours || !away || run?.shared !== true || run.state._tag !== "Going") {
+				return undefined
+			}
+			const { port: first } = run.state
+			const machine = yield* askBoard(() =>
+				board.codeScriptRuns.viewable(id, run.id, { port: first, picked: false }, actor()),
+			)
+			const asked = yield* hand.runLog(machine, id, { run: run.id, after: 0, last: 1 })
+			return asked._tag === "Answered" && asked.outcome._tag === "Log"
+				? asked.outcome.log.ports.flatMap(({ port }) => (isKeptPort(first, port) ? [port] : []))
+				: undefined
+		}).pipe(
+			// it is over by now, or shared no more: its next reading says so
+			Effect.orElseSucceed(() => undefined),
+		)
+
 	/** Its project's run script, and how the session's run of it stands. */
 	const runShown = (id: string) =>
 		Effect.gen(function* () {
@@ -1560,7 +1584,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const shown = yield* askBoard(() =>
 				board.codeScriptRuns.shown(id, actor(), shows !== undefined),
 			)
-			return HttpServerResponse.jsonUnsafe(shown, {
+			const answers = yield* answersOf(id, shown, actor)
+			const told =
+				answers === undefined || shown.run === null
+					? shown
+					: { ...shown, run: { ...shown.run, answers } }
+			return HttpServerResponse.jsonUnsafe(told, {
 				headers: { "cache-control": "private, no-store" },
 			})
 		})
