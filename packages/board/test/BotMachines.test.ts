@@ -237,7 +237,11 @@ describe("a conversation on a machine", () => {
 	it("is what its person starts, told to their machine alone, with a run of its own", () => {
 		const board = running()
 		assert.strictEqual(board.hosted.chat(CHAT)?.run, machineRun(CHAT))
-		assert.deepStrictEqual(board.hosted.chat(CHAT)?.place, { machine: "Studio", tool: "Claude" })
+		assert.deepStrictEqual(board.hosted.chat(CHAT)?.place, {
+			machine: "Studio",
+			tool: "Claude",
+			over: false,
+		})
 		assert.strictEqual(chatOfMachineRun(machineRun(CHAT)), CHAT)
 		assert.isNull(chatOfMachineRun("sesn_1"))
 		assert.deepStrictEqual(
@@ -283,6 +287,26 @@ describe("a conversation on a machine", () => {
 				way,
 			)
 		}
+	})
+
+	it("takes nothing more once its bot is moved: it says so, and what waited stays unsent", () => {
+		const board = running()
+		board.hosted.stood(CHAT, "idle", T0)
+		board.codeWaiting.add({ id: "w1", session: CHAT, text: "and then" }, ada())
+		assert.lengthOf(board.codeWaiting.chatsToSend(5), 1)
+		assert.strictEqual(board.codeWaiting.next(CHAT)?.id, "w1")
+		board.hosted.edit(MAX, { engine: null }, ada(T0 + 1))
+		assert.isTrue(board.hosted.chat(CHAT)?.place?.over)
+		assert.deepStrictEqual(board.codeWaiting.chatsToSend(5), [])
+		assert.isUndefined(board.codeWaiting.next(CHAT))
+		assert.deepStrictEqual(
+			board.codeWaiting.list(CHAT, ada()).map(({ text }) => text),
+			["and then"],
+		)
+		// paused, it is not over: it goes on once it is resumed
+		const paused = running()
+		void paused.bots.set(MAX, "paused", true, ada())
+		assert.isFalse(paused.hosted.chat(CHAT)?.place?.over)
 	})
 
 	it("has its keys forgotten by its person alone", () => {

@@ -895,6 +895,12 @@ export const BotChatPage = Html.component({
 						(each) => each.id === chat.bot,
 					)
 				: undefined
+		// on its person's machine it takes nothing once it ended there. Its feed may never tell of the end:
+		// the machine is not heard once the bot is moved or paused
+		const over = chat.place?.over === true && chat.failure === null
+		const halted = over || (Boolean(chat.place) && bot?.paused === true)
+		/** there is a conversation to go on with: not one that is only read */
+		const goesOn = ended === undefined && !over
 		const faced: Faced | undefined = bot ?? ended
 		const name = bot?.name ?? ended?.name ?? "Your bot"
 		const costs = Option.getOrElse(stillOpen(h.queries.costs), () => [])
@@ -946,7 +952,7 @@ export const BotChatPage = Html.component({
 				),
 		)
 		const turns = withAnswers(
-			turnsOf(events, preview, undefined, "a bot's chat"),
+			turnsOf(events, preview, undefined, "a bot's chat", halted),
 			events,
 			Option.getOrElse(stillOpen(h.queries.approvals), () => []),
 		)
@@ -1008,21 +1014,23 @@ export const BotChatPage = Html.component({
 			: bot === undefined
 				? { _tag: "Resting" }
 				: botDoing(bot, [chat])
-		const state = step === null ? chatWord(life) : (doingWords(doing, now) ?? chatWord(life))
+		const state = over
+			? "ended"
+			: step === null
+				? chatWord(life)
+				: (doingWords(doing, now) ?? chatWord(life))
 		// what the agent service has none of, once the bot was told: said where it was found out
 		const lacking = ended === undefined ? lacksWords(hostLacks(events)) : null
 		// said once, before the first word, and gone with it
 		const notes = [
-			ended === undefined && chat.main === true && turns.length === 0 && !gone
-				? CONVERSATION_NOTE
-				: null,
+			goesOn && chat.main === true && turns.length === 0 && !gone ? CONVERSATION_NOTE : null,
 			lacking,
 		].filter((note) => note !== null)
 		const browserShown = ended === undefined && (browsed || model.watching)
 		const exportable = turns.length > 0 && !lost
 		const callable =
 			canCall() &&
-			ended === undefined &&
+			goesOn &&
 			chat.archived !== true &&
 			bot?.paused !== true &&
 			!starting &&
@@ -1219,7 +1227,7 @@ export const BotChatPage = Html.component({
 							.attrs(sx(styles.beside))
 							.children(h.p.attrs(sx(styles.note)).children(notes.join(" "))),
 					// what its bot changed since it began, that only a conversation begun after it has: said once, with the way
-					ended === undefined &&
+					goesOn &&
 						chat.main === true &&
 						chat.archived !== true &&
 						(chat.changed?.length ?? 0) > 0 &&
@@ -1368,7 +1376,7 @@ export const BotChatPage = Html.component({
 									chat.id,
 									index === turns.length - 1,
 									keyPrefixes(h.queries.me),
-									ended === undefined,
+									goesOn,
 									TURN_MOVES,
 									sending,
 									limitSays,
@@ -1383,7 +1391,7 @@ export const BotChatPage = Html.component({
 						),
 					},
 				}),
-				ended === undefined &&
+				goesOn &&
 					QuoteSelection(h, {
 						key: `quote:${h.props.id}`,
 						onEmit: ({ text }) => ChatMessage.Quoted({ text }),
@@ -1396,7 +1404,7 @@ export const BotChatPage = Html.component({
 					bot: chat.bot,
 					name,
 					files: h.queries.files,
-					over: ended !== undefined,
+					over: !goesOn,
 					asked: turns.at(-1)?.state === "asked",
 					waiting: chat.standing === "waiting",
 					onTold: (text) => ChatMessage.ToldAnswer({ text }),
@@ -1407,8 +1415,20 @@ export const BotChatPage = Html.component({
 				ended === undefined &&
 					WaitingMessages(h, {
 						key: `waiting:${chat.id}`,
-						props: { id: chat.id, tick: model.latest, ended: false, kind: "bot" },
+						props: { id: chat.id, tick: model.latest, ended: over, kind: "bot" },
 						onEmit: ({ given }) => ChatMessage.TookBack({ given }),
+					}),
+				ended === undefined &&
+					over &&
+					InlineNotice(h, {
+						tone: "info",
+						text: `This conversation ended on ${chat.place?.machine ?? "your machine"}, and takes nothing more. You can read it and export it.`,
+						action:
+							chat.main === true
+								? Button(h, { size: "sm" })
+										.on("click", ChatMessage.ClickedArchive())
+										.children("Reset conversation")
+								: ButtonLink(h, hostedBotHref(chat.bot), { size: "sm" }).children(`Open ${name}`),
 					}),
 				ended !== undefined &&
 					InlineNotice(h, {
@@ -1440,7 +1460,7 @@ export const BotChatPage = Html.component({
 							}
 						},
 					}),
-				ended === undefined &&
+				goesOn &&
 					Composer(h, {
 						key: h.props.id,
 						props: {

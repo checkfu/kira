@@ -183,6 +183,7 @@ export const ChatRow = Schema.Struct({
 	...BotChat.fields,
 	machine: Schema.NullOr(Schema.String),
 	tool: Schema.NullOr(Schema.String),
+	placeOver: Flag,
 	standing: Schema.NullOr(Schema.String),
 	archived: Schema.Int,
 	main: Schema.NullOr(Schema.Int),
@@ -221,7 +222,7 @@ export const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS r
 		AND (read_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM bot_asks a WHERE a.id = code_sessions.id))
 		THEN answered_at END AS unreadAt,
 	CASE WHEN machine IS NOT NULL THEN COALESCE((SELECT m.name FROM machines m WHERE m.id = code_sessions.machine), 'your machine') END AS machine,
-	agent_name AS tool, made_with AS madeWith, (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot) AS applied,
+	agent_name AS tool, machine IS NOT NULL AND state IS 'ended' AS placeOver, made_with AS madeWith, (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot) AS applied,
 	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
 
 export const shownChat = ({
@@ -229,10 +230,12 @@ export const shownChat = ({
 	applied,
 	machine,
 	tool,
+	placeOver,
 	...row
 }: typeof ChatRow.Type): BotChat => ({
 	...row,
-	place: machine === null ? null : { machine, tool: tool ?? "a coding tool" },
+	place:
+		machine === null ? null : { machine, tool: tool ?? "a coding tool", over: placeOver === 1 },
 	standing: Schema.is(ChatStanding)(row.standing) ? row.standing : null,
 	archived: row.archived === 1,
 	main: row.main === 1,
