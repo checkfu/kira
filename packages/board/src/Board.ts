@@ -420,7 +420,7 @@ export const makeBoard = (
 		records.edit("hosted_bot", id, "retired_at", null, actor.at, actor, key)
 	}
 	const siblings = makeBotSiblings(sql, hosted, retireBot)
-	const helpers = makeBotHelpers(sql, hosted, handoffs, botBudgets.stopped, () => records.beat())
+	const botHelpers = makeBotHelpers(sql, hosted, handoffs, botBudgets.stopped, () => records.beat())
 	// what a bot keeps between conversations: its person's alone
 	const botReactions = makeBotReactions(sql, hosted)
 	const botRecall = makeBotRecall(sql)
@@ -2251,7 +2251,7 @@ export const makeBoard = (
 		sharedNotes,
 		handoffs,
 		siblings,
-		helpers,
+		helpers: botHelpers,
 		botAsks,
 		/** The pictures bots make, each a file of the conversation it was asked for in. */
 		pictures,
