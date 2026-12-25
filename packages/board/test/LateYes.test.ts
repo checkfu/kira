@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { HOLDABLE, MANY_HELD, STEP_HELD } from "../src/Approvals.ts"
+import { HOLDABLE, STEP_HELD } from "../src/Approvals.ts"
 import type { Holdable } from "../src/Approvals.ts"
 import type { Definition } from "../src/Automations.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -47,7 +47,7 @@ const people = (owner: string) => {
 }
 
 /** Holds a command as the door does, for the kinds and the changes that need no more than that. */
-const hold = (board: Board, command: Holdable, input: unknown, whose = ADA, by = MAX) =>
+const hold = (board: Board, command: Holdable | Command, input: unknown, whose = ADA, by = MAX) =>
 	board.approvals.ask(
 		{
 			id: `appr_${command}`,
@@ -556,18 +556,6 @@ const LATE = {
 				made.board.tables.editField(table, field.id, { choices }, ada(), "by hand")
 			},
 			says: /has no choice/u,
-		},
-	],
-	[MANY_HELD]: [
-		{
-			when: "all that it changes is gone",
-			asks: ({ board }) =>
-				void hold(board, MANY_HELD, [
-					{ command: "IssueRename", input: { issue: "KIR-98", title: "x" } },
-					{ command: "IssueRename", input: { issue: "KIR-99", title: "y" } },
-				]),
-			changes: () => undefined,
-			says: /isn't here/u,
 		},
 	],
 	[STEP_HELD]: [

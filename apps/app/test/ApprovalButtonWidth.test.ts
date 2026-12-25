@@ -50,11 +50,11 @@ const workspace = () =>
 				day: new Date().toISOString().slice(0, 10),
 				why: "It archives an issue.",
 				held: {
-					command: "IssueArchive",
-					input: JSON.stringify({ issue: "KIR-1" }),
+					command: "TableRemoveColumn",
+					input: "{}",
 					key: "key-appr_one",
 				},
-				shown: "IssueArchive\nissue: KIR-1",
+				shown: "Table: Leads\nTakes: the column Size",
 			},
 			Date.now(),
 		)

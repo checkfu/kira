@@ -1,44 +1,22 @@
-import { askedTogether, groupOf, isOneAnswer, whyTogether } from "@kira/board/ApprovalGroups"
+import { askedTogether, groupOf } from "@kira/board/ApprovalGroups"
 import type { Approval as HeldCommand } from "@kira/board/Approvals"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { ApprovalCards, askerOf, cameTogether } from "./ApprovalCards.ts"
-import {
-	actorsOf,
-	AnswerApprovals,
-	ApprovalsOf,
-	BotNames,
-	Bots,
-	GetMe,
-	People,
-	RefreshAll,
-} from "./Kira.ts"
-import { linksMade } from "./LinkMade.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { ApprovalCards, askerOf } from "./ApprovalCards.ts"
+import { actorsOf, ApprovalsOf, BotNames, Bots, GetMe, People } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 // Many requests of one kind from one bot, open as one beside the inbox: what they ask for together,
-// one answer for all of them, and under it each with its own. An answer for all is each one's own
-// answer, sent the same way for the requests that were on the page when it was pressed: one that
-// came in since is not among them, and waits.
+// and under it each with its own answer.
 
 const styles = stylex.create({
-	head: {
-		display: "flex",
-		flexWrap: "wrap",
-		alignItems: "flex-start",
-		justifyContent: "space-between",
-		gap: 12,
-		paddingBlockEnd: 16,
-	},
-	words: { minWidth: 0, flexGrow: 1, flexBasis: 240 },
+	head: { paddingBlockEnd: 16 },
 	title: {
 		margin: 0,
 		fontSize: font.lg,
@@ -47,30 +25,11 @@ const styles = stylex.create({
 		overflowWrap: "anywhere",
 	},
 	line: { margin: 0, marginBlockStart: 4, fontSize: font.base, color: color.muted },
-	answers: { display: "flex", gap: 8, marginInlineStart: "auto" },
 	said: { margin: 0, paddingBlock: 8, fontSize: font.base, color: color.fg },
 })
 
-/** Where the answer for all of them is. */
-const Answer = Schema.Union([
-	Schema.TaggedStruct("None", {}),
-	/** on its way for `of` requests */
-	Schema.TaggedStruct("Sent", { yes: Schema.Boolean, of: Schema.Int }),
-	/** in: what came of it, and the requests it settled, which a list read before it still holds */
-	Schema.TaggedStruct("Said", { said: Schema.String, settled: Schema.Array(Schema.String) }),
-])
-
 const ApprovalGroupMessage = UiSchema.TaggedEnum({
-	/** one answer for the requests shown, by their ids */
-	PickedAll: { yes: Schema.Boolean, ids: Schema.Array(Schema.String) },
-	/** all of them are in: what came of it, and whether every one was taken and ran */
-	AnsweredAll: {
-		said: Schema.String,
-		well: Schema.Boolean,
-		settled: Schema.Array(Schema.String),
-		links: Schema.Array(Schema.String),
-	},
-	/** one of them was answered by itself */
+	/** one of them was answered: what came of it */
 	Settled: { said: Schema.String },
 })
 
@@ -85,7 +44,8 @@ const openOf = (
 export const ApprovalGroup = Html.component({
 	name: "ApprovalGroup",
 	props: Schema.Struct({ id: Schema.String }),
-	model: Schema.Struct({ answer: Answer }),
+	/** what came of the last one answered here */
+	model: Schema.Struct({ said: Schema.NullOr(Schema.String) }),
 	message: ApprovalGroupMessage,
 	queries: {
 		approvals: { query: ApprovalsOf, args: () => ({}) },
@@ -95,55 +55,16 @@ export const ApprovalGroup = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ answer: { _tag: "None" as const } }),
+	init: () => ({ said: null }),
 	update: ($, message) =>
 		ApprovalGroupMessage.match(message, {
-			PickedAll: ({ yes, ids }) => {
-				const asked = openOf($.queries.approvals, $.props.id).filter((each) =>
-					ids.includes(each.id),
-				)
-				if (asked.length === 0 || $.model.answer._tag === "Sent") {
-					return $.model
-				}
-				return $.evolve({ answer: { _tag: "Sent", yes, of: asked.length } }).run(
-					AnswerApprovals.make({ ids: asked.map((each) => each.id), yes }).pipe(
-						Command.map((answers) => {
-							const { said, well, settled, links } = cameTogether(asked, answers)
-							return ApprovalGroupMessage.AnsweredAll({ said, well, settled, links })
-						}),
-					),
-				)
-			},
-			AnsweredAll: ({ said, well, settled, links }) => {
-				const toasted = $.evolve({ answer: { _tag: "Said", said, settled } }).send(
-					ToastProvider,
-					showToast({
-						id: `approval:${$.props.id}`,
-						title: said,
-						variant: well ? "success" : "danger",
-					}),
-				)
-				// a yes makes or archives records: every screen reads again, once for all of them
-				return (links.length === 0 ? toasted : toasted.send(ToastProvider, linksMade(links))).run(
-					RefreshAll.make({}).pipe(Command.asNoop),
-				)
-			},
-			Settled: ({ said }) => $.evolve({ answer: { _tag: "Said", said, settled: [] } }),
+			Settled: ({ said }) => $.evolve({ said }),
 		}),
-	view: (h, { answer }) => {
-		const settled = answer._tag === "Said" ? answer.settled : []
-		const open = openOf(h.queries.approvals, h.props.id).filter(({ id }) => !settled.includes(id))
-		const [first] = open
-		if (answer._tag === "Sent") {
-			return h.p
-				.attrs({ role: "status", ...sx(styles.said) })
-				.children(`${answer.yes ? "Approving" : "Denying"} ${answer.of} requests…`)
-		}
-		const ids = open.map((each) => each.id)
-		const whys = whyTogether(open)
+	view: (h, { said }) => {
+		const [first, ...others] = openOf(h.queries.approvals, h.props.id)
 		return h.div.children(
 			first === undefined
-				? answer._tag === "None" &&
+				? said === null &&
 						!AsyncResult.isInitial(h.queries.approvals) &&
 						h.p
 							.key("none")
@@ -151,45 +72,35 @@ export const ApprovalGroup = Html.component({
 							.children("These no longer wait for approval.")
 				: h.section
 						.key("group")
-						.attrs({ "aria-label": askedTogether(open) })
+						.attrs({ "aria-label": askedTogether([first, ...others]) })
 						.children(
-							h.div.attrs(sx(styles.head)).children(
-								h.div
-									.attrs(sx(styles.words))
-									.children(
-										h.h2.attrs(sx(styles.title)).children(askedTogether(open)),
-										h.p
-											.attrs(sx(styles.line))
-											.children(
-												`Asked by ${askerOf(first, actorsOf(h.queries.people, h.queries.bots, h.queries.named), Option.getOrUndefined(stillOpen(h.queries.me))?.email)}${open.length === 1 ? "" : `, in ${open.length} requests`}`,
-											),
-										...whys.map((why) => h.p.key(why).attrs(sx(styles.line)).children(why)),
+							h.div
+								.attrs(sx(styles.head))
+								.children(
+									h.h2.attrs(sx(styles.title)).children(askedTogether([first, ...others])),
+									h.p
+										.attrs(sx(styles.line))
+										.children(
+											`Asked by ${askerOf(first, actorsOf(h.queries.people, h.queries.bots, h.queries.named), Option.getOrUndefined(stillOpen(h.queries.me))?.email)}${others.length === 0 ? "" : `, in ${others.length + 1} requests`}`,
+										),
+									...[...new Set([first, ...others].map(({ why }) => why))].map((why) =>
+										h.p.key(why).attrs(sx(styles.line)).children(why),
 									),
-								open.length > 1 &&
-									isOneAnswer(first) &&
-									h.div.attrs(sx(styles.answers)).children(
-										Button(h, { size: "sm", emphasis: "outline" })
-											.on("click", ApprovalGroupMessage.PickedAll({ yes: false, ids }))
-											.children("Deny all"),
-										Button(h, { size: "sm", tone: "primary" })
-											.on("click", ApprovalGroupMessage.PickedAll({ yes: true, ids }))
-											.children("Approve all"),
-									),
-							),
+								),
 							ApprovalCards(h, {
 								key: "each",
 								props: { whenNone: null, together: h.props.id },
 								onEmit: only({
-									Settled: ({ said }) => ApprovalGroupMessage.Settled({ said }),
+									Settled: ({ said: came }) => ApprovalGroupMessage.Settled({ said: came }),
 								}),
 							}),
 						),
 			// below them: a line that came in above would move every answer under the press
-			answer._tag === "Said" &&
+			said !== null &&
 				h.p
 					.key("said")
 					.attrs({ role: "status", ...sx(styles.said) })
-					.children(answer.said),
+					.children(said),
 		)
 	},
 })

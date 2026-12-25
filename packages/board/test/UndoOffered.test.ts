@@ -34,7 +34,7 @@ import { isRefused } from "../src/Refused.ts"
 import { sharedNoteType } from "../src/SharedNotes.ts"
 import { skillType } from "../src/Skills.ts"
 import type { Sql, Value } from "../src/Sql.ts"
-import { rows } from "../src/Sql.ts"
+import { rows, tryOut } from "../src/Sql.ts"
 import { standingType } from "../src/Standing.ts"
 import { suggestionType } from "../src/Suggestions.ts"
 import { updateType } from "../src/Updates.ts"
@@ -520,19 +520,11 @@ describe("a line of history", () => {
 	const made = oneOfEach()
 	const types = typesOf(made.sql)
 	const andBack = (work: () => string): string => {
-		let answer = ""
-		class Back extends Error {}
 		try {
-			made.sql.atomically(() => {
-				answer = work()
-				throw new Back()
-			})
+			return tryOut(made.sql, work)
 		} catch (error) {
-			if (!(error instanceof Back)) {
-				return String(error)
-			}
+			return String(error)
 		}
-		return answer
 	}
 
 	it("is of a kind somebody has said can be undone, or can't", () => {
