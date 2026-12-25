@@ -3,7 +3,6 @@ import type { Chart as SavedChart, ChartAnswered } from "@kira/board/Dashboards"
 import { Charts as SavedCharts } from "@kira/board/Dashboards"
 import { Answer, LakeView, Question, timesIn } from "@kira/board/Questions"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { keptDrawn } from "./Drawn.ts"
@@ -39,6 +38,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // One dashboard: its title and its charts, each a question asked of the lake and drawn as bars, a
 // line, one number or a table. A person adds a chart from an example or from nothing, picks what it
@@ -206,7 +206,7 @@ export const DashboardPage = Html.component({
 }).make({
 	init: () => ({ title: null, editing: null, error: null }),
 	update: ($, message) => {
-		const got = Option.getOrUndefined(AsyncResult.value($.queries.dashboard))
+		const got = Option.getOrUndefined(stillOpen($.queries.dashboard))
 		const saved: ReadonlyArray<SavedChart> = got?.dashboard.charts ?? []
 		/** Sets the editor's question and asks it again, for the preview. */
 		const asking = (editing: Editing, question: Question) =>
@@ -431,17 +431,15 @@ export const DashboardPage = Html.component({
 		})
 	},
 	head: ({ queries }) => [
-		Head.title(
-			Option.getOrUndefined(AsyncResult.value(queries.dashboard))?.dashboard.title ?? "Dashboard",
-		),
+		Head.title(Option.getOrUndefined(stillOpen(queries.dashboard))?.dashboard.title ?? "Dashboard"),
 	],
 	view: keptDrawn((h, model) => {
-		const got = Option.getOrUndefined(AsyncResult.value(h.queries.dashboard))
+		const got = Option.getOrUndefined(stillOpen(h.queries.dashboard))
 		if (got === undefined && refusedAs(h.queries.dashboard, "NotFound")) {
 			return NoSuchPage(h, { key: "no-such-dashboard", props: { what: "dashboard" } })
 		}
 		const drawn = figuresOf(h.queries)
-		const cycles = AsyncResult.getOrElse(h.queries.cycles, () => [])
+		const cycles = Option.getOrElse(stillOpen(h.queries.cycles), () => [])
 		// an archived one is only read: the board refuses a change to it
 		const archived = got?.dashboard.archived === true
 		const card = (chart: ChartAnswered, index: number) =>

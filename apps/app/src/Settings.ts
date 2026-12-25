@@ -3,7 +3,6 @@ import { Command, Component, Mount, Router, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { GetMe } from "./Kira.ts"
 import { arrivingInside, lazyPage } from "./LazyPage.ts"
 import { AppRoute } from "./routes.ts"
@@ -21,6 +20,7 @@ import { localeSource } from "./ui/uicontext/components/locale/key.ts"
 import { labels as wordsOf } from "./ui/uicontext/components/locale/labels.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const { t: say } = wordsOf(menuLabels)
 
@@ -373,7 +373,7 @@ export const Settings = Html.component({
 				}),
 		}),
 	view: (h, model) => {
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const settings = Dialog(h, {
 			key: "settings",
 			open: model.open,

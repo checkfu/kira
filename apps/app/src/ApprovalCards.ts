@@ -16,7 +16,6 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AsyncResult } from "effect/reactivity"
 import {
 	nameOf,
 	actorsOf,
@@ -42,6 +41,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
 	none: {
@@ -422,7 +422,7 @@ export const ApprovalCards = Html.component({
 		return ApprovalCardsMessage.match(message, {
 			Picked: ({ id, yes }) => {
 				const asked = Option.getOrElse(
-					AsyncResult.value($.queries.approvals),
+					stillOpen($.queries.approvals),
 					(): ReadonlyArray<HeldCommand> => [],
 				).find((each) => each.id === id)
 				const chat = $.props.chat
@@ -473,7 +473,7 @@ export const ApprovalCards = Html.component({
 			},
 			PickedAll: ({ ids, yes }) => {
 				const asked = Option.getOrElse(
-					AsyncResult.value($.queries.approvals),
+					stillOpen($.queries.approvals),
 					(): ReadonlyArray<HeldCommand> => [],
 				).filter((each) => each.state === "asked" && ids.includes(each.id))
 				const [first] = asked
@@ -525,11 +525,11 @@ export const ApprovalCards = Html.component({
 	},
 	view: (h, model) => {
 		const open = Option.getOrElse(
-			AsyncResult.value(h.queries.approvals),
+			stillOpen(h.queries.approvals),
 			(): ReadonlyArray<HeldCommand> => [],
 		).filter((approval) => approval.state === "asked")
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
 		const chat = h.props.chat
 		// a chat's: its bot's, for the person signed in, who answers them here
 		const { only: alone, together } = h.props

@@ -5,7 +5,6 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Bots, CanvasAgentEdits, failureText, People, SeeAgentEdits, UndoChange } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
 import { peopleOf } from "../kira/Selectors.ts"
@@ -13,6 +12,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { shortWhen, side } from "./SideRows.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What bots changed on a canvas, for a person to look over: each edit says which bot, for whom,
 // what it did to the layers and when, and can be undone as any line of history is. Once looked
@@ -117,14 +117,11 @@ export const AgentEdits = Html.component({
 			Settled: ({ error, left }) => $.evolve({ ask: ended(error), left }),
 		}),
 	view: (h, model) => {
-		const edits = Option.getOrElse(
-			AsyncResult.value(h.queries.edits),
-			(): ReadonlyArray<AgentEdit> => [],
-		)
+		const edits = Option.getOrElse(stillOpen(h.queries.edits), (): ReadonlyArray<AgentEdit> => [])
 		if (edits.length === 0) {
 			return h.div.attrs({ hidden: "" })
 		}
-		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const bots = Option.getOrElse(stillOpen(h.queries.bots), () => [])
 		const people = peopleOf(h.queries.people)
 		const botName = (id: string) => bots.find((bot) => bot.id === id)?.client ?? "A bot"
 		const personName = (email: string) =>

@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { isGroup } from "@kira/board/ApprovalGroups"
@@ -18,6 +17,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
 	column: { padding: 24 },
@@ -68,7 +68,7 @@ export const InboxApproval = Html.component({
 		pageKeys([{ key: "Escape", message: InboxApprovalMessage.PressedClose() }]),
 	],
 	view: (h, model) => {
-		const approvals = Option.getOrUndefined(AsyncResult.value(h.queries.approvals))
+		const approvals = Option.getOrUndefined(stillOpen(h.queries.approvals))
 		const approval = approvals?.find((each) => each.id === h.props.id)
 		return BesideProvider(h, {
 			key: "beside",

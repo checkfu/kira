@@ -36,6 +36,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Code home: asks what to build, in a project or on its own, and starts it (see CodeStart.ts);
 // under it, your latest sessions.
@@ -184,11 +185,11 @@ export const CodeHome = Html.component({
 		)
 		const pulls = pullsBySession(
 			Option.getOrElse(
-				Option.map(AsyncResult.value(h.queries.pulls), (answer) => answer.pulls),
+				Option.map(stillOpen(h.queries.pulls), (answer) => answer.pulls),
 				() => [],
 			),
 		)
-		const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
+		const machines = Option.getOrElse(stillOpen(h.queries.machines), () => [])
 		const listed = mine.filter(
 			(s) => !s.archived && (model.project === null || s.project === model.project),
 		)
@@ -225,28 +226,21 @@ export const CodeHome = Html.component({
 						.attrs(sx(styles.column))
 						.children(
 							CodeFirstRun(h, {
-								host: Option.getOrElse(AsyncResult.value(h.queries.models), () => []).length > 0,
+								host: Option.getOrElse(stillOpen(h.queries.models), () => []).length > 0,
 								needsKey:
 									hasAgentService(h.queries.keys) === true &&
 									AsyncResult.isSuccess(h.queries.models) &&
 									h.queries.models.value.length === 0,
-								machine: Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).some(
-									(each) =>
-										each.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email,
+								machine: Option.getOrElse(stillOpen(h.queries.machines), () => []).some(
+									(each) => each.owner === Option.getOrUndefined(stillOpen(h.queries.me))?.email,
 								),
-								machineOnline: Option.getOrElse(
-									AsyncResult.value(h.queries.machines),
-									() => [],
-								).some(
+								machineOnline: Option.getOrElse(stillOpen(h.queries.machines), () => []).some(
 									(each) =>
 										each.online &&
-										each.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email,
+										each.owner === Option.getOrUndefined(stillOpen(h.queries.me))?.email,
 								),
 								repoProject,
-								github: Option.exists(
-									AsyncResult.value(h.queries.pulls),
-									(answer) => answer.seen > 0,
-								),
+								github: Option.exists(stillOpen(h.queries.pulls), (answer) => answer.seen > 0),
 								picked: model.project,
 							}),
 						),
@@ -420,7 +414,7 @@ export const CodeFromMessage = Html.component({
 		if (AsyncResult.isFailure(read)) {
 			return CodeHome(h, { key: "home", props: { project: null, from: null, gone: true } })
 		}
-		const found = Option.getOrUndefined(AsyncResult.value(read))
+		const found = Option.getOrUndefined(stillOpen(read))
 		// nothing until the message is read: the field takes its first words once, as it appears
 		return found === undefined
 			? h.div
@@ -482,7 +476,7 @@ export const CodeFromIssue = Html.component({
 	update: ($) => $.model,
 	view: keptDrawn((h) => {
 		const read = h.queries.detail
-		const found = Option.getOrUndefined(AsyncResult.value(read))?.issue
+		const found = Option.getOrUndefined(stillOpen(read))?.issue
 		if (
 			AsyncResult.isFailure(read) ||
 			numberOfKey(h.props.key) === undefined ||
@@ -549,8 +543,8 @@ export const CodeAfter = Html.component({
 		if (AsyncResult.isFailure(h.queries.detail)) {
 			return gone
 		}
-		const found = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const found = Option.getOrUndefined(stillOpen(h.queries.detail))
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		// nothing until the session, its reader and the projects are read: the field takes its
 		// first words once, as it appears
 		if (found === undefined || me === undefined || !AsyncResult.isSuccess(h.queries.projects)) {

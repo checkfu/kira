@@ -46,6 +46,7 @@ import type { BotDoing } from "./Doing.ts"
 import { BotFace } from "./Face.ts"
 import { GroupsOf, MakeGroup } from "./GroupCalls.ts"
 import { speakerOf, standingFace } from "./GroupRounds.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The Bots sidebar: one list of the person's conversations — a bot's, or several bots' — newest
 // first, each a row with its faces, its name, what was last said in it, and a dot while something
@@ -406,7 +407,7 @@ export const BotsSidebar = Html.component({
 				// one bot: its conversation, begun by its first words on its page
 				if (chosen.length === 1) {
 					const bot = chosen[0] ?? ""
-					const chats = Option.getOrUndefined(AsyncResult.value($.queries.chats)) ?? []
+					const chats = Option.getOrUndefined(stillOpen($.queries.chats)) ?? []
 					const conversation = chats.find((chat) => chat.bot === bot && chat.main === true)
 					return $.evolve({ open: false, ...BLANK }).run(
 						(conversation === undefined
@@ -417,14 +418,14 @@ export const BotsSidebar = Html.component({
 				}
 				// a group is made of the person's own bots: a teammate's shared one is talked to alone
 				const sharedIds = new Set(
-					(Option.getOrUndefined(AsyncResult.value($.queries.shared)) ?? []).map((bot) => bot.id),
+					(Option.getOrUndefined(stillOpen($.queries.shared)) ?? []).map((bot) => bot.id),
 				)
 				if (chosen.some((bot) => sharedIds.has(bot))) {
 					return $.evolve({ asked: ended(SHARED_ALONE) })
 				}
 				// no name typed: the bots' own, as a conversation is named in any messaging app
 				const typed = $.model.title.trim()
-				const mine = Option.getOrUndefined(AsyncResult.value($.queries.bots)) ?? []
+				const mine = Option.getOrUndefined(stillOpen($.queries.bots)) ?? []
 				const title =
 					typed !== ""
 						? typed
@@ -459,16 +460,13 @@ export const BotsSidebar = Html.component({
 			FailedMakeGroup: ({ error }) => $.evolve({ asked: ended(error) }),
 		}),
 	view: keptDrawn((h, model) => {
-		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
-		const shared = Option.getOrElse(AsyncResult.value(h.queries.shared), () => [])
-		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
-		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
-		const muted = Option.getOrElse(AsyncResult.value(h.queries.muted), () => [])
-		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.groups))
-		const { sections, places } = Option.getOrElse(
-			AsyncResult.value(h.queries.places),
-			() => NOWHERE,
-		)
+		const bots = Option.getOrElse(stillOpen(h.queries.bots), () => [])
+		const shared = Option.getOrElse(stillOpen(h.queries.shared), () => [])
+		const chats = Option.getOrElse(stillOpen(h.queries.chats), () => [])
+		const people = Option.getOrElse(stillOpen(h.queries.people), () => [])
+		const muted = Option.getOrElse(stillOpen(h.queries.muted), () => [])
+		const listed = Option.getOrUndefined(stillOpen(h.queries.groups))
+		const { sections, places } = Option.getOrElse(stillOpen(h.queries.places), () => NOWHERE)
 		const placeOf = new Map(places.map(({ item, section }) => [item, section]))
 		const standsIn = (item: string): RowPlace => {
 			const section = placeOf.get(item)
@@ -798,7 +796,7 @@ export const BotsSidebar = Html.component({
 			],
 		})
 
-		const pins = Option.getOrElse(AsyncResult.value(h.queries.pins), () => [])
+		const pins = Option.getOrElse(stillOpen(h.queries.pins), () => [])
 		return h.div.attrs(sx(styles.root)).children(
 			sidebarHeading(h, "Bots"),
 			sidebarLink(h, {

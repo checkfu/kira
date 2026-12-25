@@ -12,6 +12,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { failedToast } from "./Toasts.ts"
 import { plural } from "./Plural.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 /** A field as a sentence names it. */
 const FIELD_NAMES: ReadonlyMap<string, string> = new Map([
@@ -131,7 +132,7 @@ export const GoBackDialog = Html.component({
 		}),
 	view: (h, model) => {
 		const failed = AsyncResult.isFailure(h.queries.plan)
-		const preview = failed ? undefined : Option.getOrUndefined(AsyncResult.value(h.queries.plan))
+		const preview = failed ? undefined : Option.getOrUndefined(stillOpen(h.queries.plan))
 		const plan = preview?.reviewed.revision === model.stale ? undefined : preview?.lines
 		const back = plan?.filter((line) => line.outcome === "reverted").length ?? 0
 		return ConfirmDialog(h, {

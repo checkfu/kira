@@ -12,7 +12,6 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
-import { AsyncResult } from "effect/reactivity"
 import { descriptionChange, withTicked } from "./DescriptionBlocks.ts"
 import { FilesOn } from "./FilesOn.ts"
 import { uploaded, withoutUploading, withUploading } from "./PastedPictures.ts"
@@ -59,6 +58,7 @@ import { MentionMenu, namingField } from "./ui/uicontext/components/MentionMenu.
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { tidied, wrapped } from "./ui/uicontext/components/TextMarks.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // a description reads at the size it is typed at, not a document's
 const readType = stylex.createTheme(editor, { body: "15px" })
@@ -772,10 +772,7 @@ const DescriptionShown = Html.component({
 		const met = metOthers(save, h.props.text, model.mine)
 		// a write that is being tried again by itself is not yet a failure: it is still being saved
 		const trying = save._tag === "Failed" && save.again && model.retries < RETRIES_MOST
-		const files = Option.getOrElse(
-			AsyncResult.value(h.queries.files),
-			(): ReadonlyArray<File> => [],
-		)
+		const files = Option.getOrElse(stillOpen(h.queries.files), (): ReadonlyArray<File> => [])
 		const pictures = new Set(
 			files
 				.filter((file) => !file.archived && file.kind.startsWith("image/"))

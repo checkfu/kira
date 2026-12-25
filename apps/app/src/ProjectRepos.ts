@@ -2,7 +2,6 @@ import { moreReposRefused, reposOf } from "@kira/board/ProjectRepos"
 import { repoName } from "@kira/board/Projects"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { EditProject, ProjectGet, settledAs } from "./Kira.ts"
@@ -11,6 +10,7 @@ import { Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The repositories a project's sessions work on beside its first, on the project's page: one text, a
 // line each, so they are added, put in order and taken away in one place. It is a field of the
@@ -57,7 +57,7 @@ export const ProjectRepos = Html.component({
 }).make({
 	init: () => ({ writing: NOTHING, error: null }),
 	update: ($, message) => {
-		const held = Option.getOrNull(AsyncResult.value($.queries.detail))?.project.more_repos ?? null
+		const held = Option.getOrNull(stillOpen($.queries.detail))?.project.more_repos ?? null
 		const { writing } = $.model
 		const closed = () =>
 			$.evolve({ writing: NOTHING, error: null }).run(
@@ -96,7 +96,7 @@ export const ProjectRepos = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const project = Option.getOrNull(AsyncResult.value(h.queries.detail))?.project ?? null
+		const project = Option.getOrNull(stillOpen(h.queries.detail))?.project ?? null
 		if (project === null || project.repo === null) {
 			return h.div
 		}

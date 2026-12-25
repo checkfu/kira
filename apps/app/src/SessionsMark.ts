@@ -1,5 +1,4 @@
 import { Option, Schema, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Head, Subscription, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlHead } from "effect/ui/html"
@@ -7,6 +6,7 @@ import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { SHOWN, standingOf } from "./CodeRows.ts"
 import { CodeListed } from "./Kira.ts"
 import type { WorkspaceStatus } from "./ui/uicontext/components/WorkspaceList.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The browser's tab says how the reader's own coding sessions stand, whatever page is open: one
 // mark in its title and on its icon while any needs them, another while any works. A sound, once
@@ -92,7 +92,7 @@ const MarkOwner = Html.component({
 			Called: ({ calls }) => $.evolve({ heard: calls }),
 		}),
 	subscriptions: ($) => {
-		const sessions = Option.getOrUndefined(AsyncResult.value($.queries.sessions))?.entries
+		const sessions = Option.getOrUndefined(stillOpen($.queries.sessions))?.entries
 		return [
 			sessions !== undefined &&
 				Subscription.make("session-calls", callsOf(sessions).join(" "), (calls: string) =>
@@ -101,7 +101,7 @@ const MarkOwner = Html.component({
 		]
 	},
 	head: ({ props, queries }) => {
-		const mark = markOf(Option.getOrUndefined(AsyncResult.value(queries.sessions))?.entries ?? [])
+		const mark = markOf(Option.getOrUndefined(stillOpen(queries.sessions))?.entries ?? [])
 		return [
 			Head.title(props.title),
 			Head.titleTemplate((title) => `${TITLE_MARKS[mark]}${title}`),

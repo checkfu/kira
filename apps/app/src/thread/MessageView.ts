@@ -3,7 +3,7 @@ import type { File as StoredFile } from "@kira/board/Files"
 import { SHOWN_PICTURES } from "@kira/board/Files"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { Component, Mount } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { CodeChip, SessionPullChip } from "../CodeChips.ts"
@@ -31,6 +31,7 @@ import { ThreadMessage } from "./Messages.ts"
 import { fileHref, picturesOf } from "./PictureViewer.ts"
 import { Said } from "./Said.ts"
 import type { Message } from "./Messages.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // One message of a thread as it is drawn: who said it and when, its words with mentions, keys
 // and code as links, its files, its emoji, and what its reader may do with it.
@@ -239,10 +240,8 @@ export const namedIn = (queries: {
 		...people,
 		...mentionedBotsOf(
 			people,
-			Option.getOrElse(AsyncResult.value(queries.named), () => []),
-			queries.me === undefined
-				? undefined
-				: Option.getOrUndefined(AsyncResult.value(queries.me))?.email,
+			Option.getOrElse(stillOpen(queries.named), () => []),
+			queries.me === undefined ? undefined : Option.getOrUndefined(stillOpen(queries.me))?.email,
 		),
 	]
 }

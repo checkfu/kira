@@ -5,7 +5,6 @@ import type { SharedNote, SharedNoteLine, SharedProposal } from "@kira/board/Sha
 import type { Change } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Component, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
@@ -49,6 +48,7 @@ import {
 } from "../UnsavedText.ts"
 import { ChangedUnder } from "./ChangedUnder.ts"
 import { notRead, part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // Shared notes: what every bot here reads. An admin writes them; anyone else
 // proposes one, as a bot does. "About you" is what a person says of themselves to all of their bots.
@@ -398,10 +398,10 @@ export const SharedNotes = Html.component({
 	},
 	view: (h, model) => {
 		const { open } = model
-		const page = Option.getOrNull(AsyncResult.value(h.queries.page))
-		const me = Option.getOrNull(AsyncResult.value(h.queries.me))?.email
+		const page = Option.getOrNull(stillOpen(h.queries.page))
+		const me = Option.getOrNull(stillOpen(h.queries.me))?.email
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
-		const read = Option.getOrNull(AsyncResult.value(h.queries.note))
+		const read = Option.getOrNull(stillOpen(h.queries.note))
 		const failed = failureOf(model.asked)
 		const busy = isBusy(model.asked) ? "" : undefined
 		const unsaved = unsavedIn(open)

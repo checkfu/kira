@@ -1,5 +1,4 @@
 import { Option, Schema, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -12,6 +11,7 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { FontField } from "./FontField.ts"
 import { FONT_FILES } from "./Fonts.ts"
 import { notInstalled } from "./InstalledFonts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The fonts a design names that neither it nor this computer has, at the top of its fonts: their
 // words are drawn in another font, as wide as that one makes them. Each can be brought to the
@@ -113,7 +113,7 @@ export const MissingFonts = Html.component({
 		if (away.length === 0) {
 			return h.div
 		}
-		const google = Option.getOrElse(AsyncResult.value(h.queries.google), () => [])
+		const google = Option.getOrElse(stillOpen(h.queries.google), () => [])
 		return h.div
 			.attrs({ role: "group", "aria-label": "Missing fonts", ...sx(styles.all) })
 			.children(

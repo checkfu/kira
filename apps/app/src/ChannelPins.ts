@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { hitWords } from "./ChannelSearch.ts"
@@ -28,6 +27,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { failedToast } from "./Toasts.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A channel's pinned messages, in one list from its header: what was kept in view, newest pin first,
 // each opening the channel at that message, and each unpinned from here by anyone in the channel.
@@ -104,7 +104,7 @@ export const ChannelPins = Html.component({
 		}),
 	view: (h, model) => {
 		const people = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
-		const pins = Option.getOrUndefined(AsyncResult.value(h.queries.pins))
+		const pins = Option.getOrUndefined(stillOpen(h.queries.pins))
 		const now = nowOf(h)
 		return h.div.children(
 			PopoverTrigger(h, {

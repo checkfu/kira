@@ -87,6 +87,7 @@ import { READ_BACK } from "./Archiving.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sendOutcome } from "./bots/Send.ts"
 import { plural } from "./Plural.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // An issue's or project's thread: what people and bots said about it. Replies go one level deep.
 // Who wrote a message can edit its words or retract it; a retracted message keeps its place, and
@@ -540,7 +541,7 @@ const saidHere = (
 		return threadOf(queries.thread)
 	}
 	const held = new Set(listed.map((m) => m.id))
-	const opened = Option.getOrElse(AsyncResult.value(queries.opened), () => [])
+	const opened = Option.getOrElse(stillOpen(queries.opened), () => [])
 	return [...listed, ...opened.filter((m) => !held.has(m.id))]
 }
 
@@ -734,7 +735,7 @@ const ThreadPanelShown = Html.component({
 			},
 			dropPrevious: true,
 			onChange: (result) =>
-				Option.match(AsyncResult.value(result), {
+				Option.match(stillOpen(result), {
 					onNone: () => undefined,
 					onSome: (said) => ThreadMessage.ReadThread({ first: said[0]?.id ?? null }),
 				}),
@@ -896,8 +897,8 @@ const ThreadPanelShown = Html.component({
 						? undefined
 						: steerableOf(
 								shown(parent)?.sessions ?? [],
-								Option.getOrElse(AsyncResult.value($.queries.sessions), () => []),
-								Option.getOrUndefined(AsyncResult.value($.queries.me))?.email,
+								Option.getOrElse(stillOpen($.queries.sessions), () => []),
+								Option.getOrUndefined(stillOpen($.queries.me))?.email,
 							)
 				return words.trim() === "" && uploads.length === 0
 					? $.model
@@ -1082,7 +1083,7 @@ const ThreadPanelShown = Html.component({
 					? $.model
 					: $.evolve({ refocused: (refocused) => refocused + 1 }),
 			PressedEditLast: ({ parent }) => {
-				const me = Option.getOrUndefined(AsyncResult.value($.queries.me))?.email
+				const me = Option.getOrUndefined(stillOpen($.queries.me))?.email
 				// what I last said may be past what a channel read from its middle holds
 				const held = parent === null && read.newer !== "End" ? [] : messages
 				const last = held
@@ -1209,7 +1210,7 @@ const ThreadPanelShown = Html.component({
 		const messages = saidHere(h.props.homeType, read.messages, h.queries)
 		// a channel's list is its pages alone: an open thread's message may be far from them
 		const listed = chat ? read.messages : messages
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		const inDoc = h.props.homeType === "doc"
 		// under a record's activity a comment is a card
@@ -1264,7 +1265,7 @@ const ThreadPanelShown = Html.component({
 				? undefined
 				: steerableOf(
 						replyingTo.sessions ?? [],
-						Option.getOrElse(AsyncResult.value(h.queries.sessions), () => []),
+						Option.getOrElse(stillOpen(h.queries.sessions), () => []),
 						me?.email,
 					)
 		const live = messages.filter((m) => !m.archived).length
@@ -1712,7 +1713,7 @@ const ThreadPanelShown = Html.component({
 			}
 		}
 		// the message the thread a link names begins with, once it is read: a link may name a reply
-		const openedFirst = Option.getOrUndefined(AsyncResult.value(h.queries.opened))?.[0]?.id
+		const openedFirst = Option.getOrUndefined(stillOpen(h.queries.opened))?.[0]?.id
 		// the list opens there while that thread is the one open, and not at each opened after it
 		const openAt =
 			model.from._tag === "At" &&

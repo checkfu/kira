@@ -8,7 +8,6 @@ import {
 } from "@kira/board/SavedPrompts"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { EditProject, ProjectGet, settledAs } from "./Kira.ts"
@@ -17,6 +16,7 @@ import { Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A project's saved prompts, on its page: each a name and the words it puts in a coding session's
 // message when "/" finds it there. With none it is one small button. They are all one field of the
@@ -115,7 +115,7 @@ export const ProjectPrompts = Html.component({
 }).make({
 	init: () => ({ writing: NOTHING, error: null }),
 	update: ($, message) => {
-		const was = Option.getOrNull(AsyncResult.value($.queries.detail))?.project.prompts ?? null
+		const was = Option.getOrNull(stillOpen($.queries.detail))?.project.prompts ?? null
 		const held = promptsHeld(was)
 		const prompts = held._tag === "Held" ? held.prompts : []
 		const { writing } = $.model
@@ -172,7 +172,7 @@ export const ProjectPrompts = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const detail = Option.getOrNull(AsyncResult.value(h.queries.detail))
+		const detail = Option.getOrNull(stillOpen(h.queries.detail))
 		if (detail === null) {
 			return h.div
 		}

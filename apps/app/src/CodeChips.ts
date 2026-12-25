@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { standingIn } from "@kira/board/CodeSessions"
@@ -11,6 +10,7 @@ import { codeSessionHref, machineHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { color, font, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A Code session's or a machine's address written in a message draws as a chip: its name, and how
 // it stands right now. So a thread can point at a session and everyone sees whether it is working,
@@ -89,7 +89,7 @@ export const CodeChip = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
+		const machines = Option.getOrElse(stillOpen(h.queries.machines), () => [])
 		if (h.props.kind === "Machine") {
 			const machine = machines.find((each) => each.id === h.props.id)
 			const up = machine?.online === true
@@ -104,7 +104,7 @@ export const CodeChip = Html.component({
 					.children(machine === undefined ? "not connected" : up ? "online" : "offline"),
 			)
 		}
-		const session = Option.getOrElse(AsyncResult.value(h.queries.sessions), () => []).find(
+		const session = Option.getOrElse(stillOpen(h.queries.sessions), () => []).find(
 			(each) => each.id === h.props.id,
 		)
 		const life = session?.life
@@ -155,7 +155,7 @@ export const SessionPullChip = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const pull = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.pullRequests[0]
+		const pull = Option.getOrUndefined(stillOpen(h.queries.detail))?.pullRequests[0]
 		return pull === undefined
 			? h.span.attrs({ hidden: "" })
 			: h.a
