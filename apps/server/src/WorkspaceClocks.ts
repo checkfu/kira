@@ -11,6 +11,7 @@ import { makeCodeLateStarts } from "./CodeLateStarts.ts"
 import { makeCodeStandings } from "./CodeStandings.ts"
 import { makeGroupClock } from "./GroupClock.ts"
 import { makeLearningClock } from "./LearningClock.ts"
+import { makeChatRestClock } from "./ChatRestClock.ts"
 import { makeLimitClock } from "./LimitClock.ts"
 import { makeScheduler, NothingDone } from "./Scheduler.ts"
 import { Board, Host, Pulse } from "./Services.ts"
@@ -79,6 +80,7 @@ export const makeWorkspaceClocks = (given: WorkspaceClocksGiven) =>
 			...(yield* makeCodeLateStarts(given.settle)),
 			...(yield* makeBotBudgetClock(given.settle)),
 			...(yield* makeLimitClock(given.settle)),
+			...(yield* makeChatRestClock(given.settle)),
 			...(yield* makeGroupClock(given.settle)),
 			...(yield* makeWordsClock),
 			...(yield* makeLearningClock(given.later, tell)),

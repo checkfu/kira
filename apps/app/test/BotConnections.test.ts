@@ -141,6 +141,10 @@ describe("what a bot may use", () => {
 			yield* page.expect(Locator.text("Connect an app for Max")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Add a server by its address" }))
 			yield* page.type(HtmlLocator.label("Server address"), "https://tools.example.com/mcp")
+			// what the press does for this bot is said before it
+			yield* page
+				.expect(Locator.text("Max will be able to use it, once you have confirmed its tools."))
+				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
 			// it is the workspace's connection, made from a bot's page; the wall is back for another
 			assert.deepStrictEqual(
@@ -151,9 +155,14 @@ describe("what a bot may use", () => {
 				["workspace", BOT].toSorted(),
 			)
 			yield* page.expect(HtmlLocator.label("Search apps")).toExist()
+			// and the bot has it already: there is no second step
+			assert.deepStrictEqual(
+				board.connections.list().find((each) => each.owner === "workspace")?.attached,
+				[BOT],
+			)
 			yield* page
 				.expect(Locator.text("The workspace also has, not taken yet:", { exact: false }))
-				.toExist()
+				.toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

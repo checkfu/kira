@@ -492,6 +492,20 @@ describe("what the inbox holds", () => {
 		assert.deepStrictEqual(made.notices.inbox(BEN).entries, [])
 	})
 
+	it("lists that a bot no longer reads a person's chat app, until it does again", () => {
+		const made = botsOf()
+		made.notices.fromBotLink(
+			{ person: BEN, bot: BOT, link: "inc_1", said: "It reached its limit.", key: "kr1" },
+			5000,
+		)
+		assert.deepStrictEqual(
+			made.notices.inbox(BEN).entries.map(({ excerpt, path }) => [excerpt, path]),
+			[["It reached its limit.", `/bots/yours/${BOT}`]],
+		)
+		made.notices.botLinkPast("inc_1")
+		assert.deepStrictEqual(made.notices.inbox(BEN).entries, [])
+	})
+
 	it("does not list a session at rest, finished, or over another way", () => {
 		const made = hosted()
 		made.code.stood("h1", "idle", 100)

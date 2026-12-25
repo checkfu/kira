@@ -69,6 +69,14 @@ describe("what a session may spend and how hard it thinks", () => {
 		}
 		made.code.host({ ...NEW, id: "h1" }, ada(4), "s1")
 		made.code.host({ ...NEW, id: "h2", project: "p1" }, ada(4), "s2")
+		// one a chat app started on the service is held to its project's limit too, once taken up
+		made.code.adopted(
+			{ id: "h4", title: "From the chat app", project: "p1", run: "sess_4", model: null },
+			ada(4),
+			"s4",
+		)
+		assert.strictEqual(made.code.get("h4")?.spend_limit, FIVE)
+		assert.deepStrictEqual(made.spendLimits.untold(9), [{ id: "h4", run: "sess_4", limit: FIVE }])
 		made.code.host(
 			{ ...NEW, id: "h3", project: "p1", spendLimit: TEN, effort: "max" },
 			ada(4),

@@ -1,8 +1,9 @@
 import { Schema } from "effect"
 import { reachedBy } from "./BotReach.ts"
+import type { ChatRest } from "./ChatRest.ts"
 import { DOES_WORK, emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
-import { rows } from "./Sql.ts"
+import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
 // A member's private conversation in their team's chat app, linked to a bot: one channel on the agent
@@ -54,7 +55,29 @@ export const linksOver = (
 		take,
 	).map(({ id }) => id)
 
-export const makeBotChatChannels = (sql: Sql) => ({
+/** A link the service is yet to be told rests, or goes on (`rests` null). */
+export interface UntoldLink {
+	readonly id: string
+	readonly bot: string
+	readonly person: string
+	readonly sender: string
+	readonly rests: ChatRest | null
+}
+
+const Standing = Schema.Struct({
+	id: Schema.String,
+	bot: Schema.String,
+	person: Schema.String,
+	sender: Schema.String,
+	held: Flag,
+	paused: Flag,
+})
+
+export const makeBotChatChannels = (
+	sql: Sql,
+	/** whether a bot is stopped at its monthly limit, the pictures kira paid for counted */
+	stopped: (bot: string, now: number) => boolean,
+) => ({
 	/** A person's link to a bot's chat app, if they have one standing. */
 	of: (bot: string, person: string): ChatLink | undefined =>
 		rows(
@@ -64,6 +87,40 @@ export const makeBotChatChannels = (sql: Sql) => ({
 			bot,
 			emailOf(person),
 		)[0],
+
+	/** Why links to a bot rest now; null when they don't. */
+	restOf: (bot: string, now: number): ChatRest | null =>
+		any(sql, "SELECT 1 FROM bots WHERE id = ? AND paused = 1", bot)
+			? "paused"
+			: stopped(bot, now)
+				? "limit"
+				: null,
+
+	/** The standing links whose service was last told otherwise than they are to stand now, oldest first. */
+	untold: (now: number, take: number): ReadonlyArray<UntoldLink> => {
+		const atLimit = new Map<string, boolean>()
+		const isStopped = (bot: string): boolean => {
+			const is = atLimit.get(bot) ?? stopped(bot, now)
+			atLimit.set(bot, is)
+			return is
+		}
+		return rows(
+			sql,
+			Standing,
+			`SELECT id, bot, person, sender, held, (SELECT paused FROM bots WHERE bots.id = bot_chat_channels.bot) AS paused
+			FROM bot_chat_channels WHERE revoked_at IS NULL AND ${LINKED_TO.bot_chat_channels} ORDER BY created_at, id`,
+		)
+			.flatMap(({ held, paused, ...link }): ReadonlyArray<UntoldLink> => {
+				const rests = paused === 1 ? "paused" : isStopped(link.bot) ? "limit" : null
+				return (held === 1) === (rests !== null) ? [] : [{ ...link, rests }]
+			})
+			.slice(0, take)
+	},
+
+	/** The service was told that a link rests, or goes on. */
+	told: (id: string, rests: boolean): void => {
+		sql.run("UPDATE bot_chat_channels SET held = ? WHERE id = ?", rests ? 1 : 0, id)
+	},
 
 	/** One by its channel, for whoever it is: the server revokes it. */
 	get: (id: string): ChatLink | undefined =>

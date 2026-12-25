@@ -1,3 +1,4 @@
+import { ChatRest } from "@kira/board/ChatRest"
 import { Effect, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { CodeRefused, listOf } from "./CodeApi.ts"
@@ -26,6 +27,8 @@ export const LinkState = Schema.Struct({
 	/** what is left to do in the app's own settings, until a message has come in by it */
 	steps: listOf(Schema.String),
 	groups: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** why nothing written by it reaches the bot just now; not there when it does */
+	rests: Schema.optionalKey(ChatRest),
 })
 export type LinkState = typeof LinkState.Type
 
