@@ -18,6 +18,7 @@ import { CHANGED_LAYERS, LayerChange, ONE_CHANGE } from "./DesignWrites.ts"
 import { MotionStep, STEP_LIMIT } from "./Motion.ts"
 import { DueIn, FiledAgain } from "./FiledAgain.ts"
 import { Estimate, SettableStatus, Status } from "./Issues.ts"
+import { Backups } from "./BotBackups.ts"
 import { ClientName } from "./Bots.ts"
 import { LOOKS, Model } from "./HostedBotTypes.ts"
 import { CodeEffort } from "./SpendLimits.ts"
@@ -1277,7 +1278,7 @@ export const Acts = {
 		}),
 	},
 	SelfSet: {
-		does: "Only for a bot that lives in kira: change what you are called, how you look, which model you run on, or how hard you think, when the person you act for asks for it in this chat. Give only what changes. It waits for their yes unless they trust you, and always when the model costs more than the one you have, or its price is not known. A new model or effort is for conversations begun after it. Say what you changed in a line.",
+		does: "Only for a bot that lives in kira: change what you are called, how you look, which model you run on, which models take over when it gives out, or how hard you think, when the person you act for asks for it in this chat. Give only what changes. It waits for their yes unless they trust you, and always when a model you name costs more than the one you have, or its price is not known. A new model or effort is for conversations begun after it. Say what you changed in a line.",
 		input: Schema.Struct({
 			name: Schema.optional(ClientName),
 			look: Schema.optional(Schema.Literals(LOOKS)),
@@ -1285,6 +1286,12 @@ export const Acts = {
 				Model.annotate({
 					description:
 						"A model's id as the agent service lists it; a wrong one is answered with the list",
+				}),
+			),
+			backups: Schema.optional(
+				Backups.annotate({
+					description:
+						"All your backup models, at most three ids, the first to be tried first: a conversation goes over to one when the model it runs on is down, over its quota or retired, and back an hour later. Only a model of the same provider as yours can take over. An empty list for none",
 				}),
 			),
 			effort: Schema.optional(CodeEffort),
