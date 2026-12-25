@@ -1,13 +1,18 @@
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
 import { cutSaying } from "@kira/board/CodeFeed"
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AgentApproval, choicesOf, inFullOf } from "../src/AgentApproval.ts"
 import { leftOutOf } from "../src/CallReading.ts"
 import { PickCodeAsk } from "../src/CodeRun.ts"
 import { Approval } from "../src/ui/uicontext/components/Approval.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { StageMessage } from "./world.ts"
 
 const SESSION = `code_${"a".repeat(32)}`
 const ask = {
@@ -44,6 +49,30 @@ const scene = (
 			Effect.map(HtmlScene.make(AgentApproval, { ...props, standing: "Waiting", ...more }), work),
 		),
 	)
+
+/** The card as a page draws it, for a call of these words. */
+const TheCard = Html.component({
+	name: "TheCard",
+	props: Schema.Struct({ call: Schema.String }),
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				ToastProvider(h, {
+					props: {},
+					view: () =>
+						AgentApproval(h, {
+							key: "card",
+							props: { ...props, title: h.props.call, input: h.props.call, standing: "Waiting" },
+						}),
+				}),
+		}),
+})
 
 describe("what an agent that is not in a terminal asks about its call", () => {
 	it("words the agent's own ways as Deny, Always allow and Allow once, the yes last", () => {
@@ -117,14 +146,24 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 		)
 	})
 
-	it("says so where a part of what a yes would run is not shown", () => {
-		const hidden = "Part of this looks like a secret, so it is not shown."
-		scene({ title: "sh [hidden]", input: "sh [hidden]" }, (s) => {
-			s.expect(Locator.text(hidden, { exact: false })).toExist()
+	it("says so where a part of what a yes would run is not shown", async () => {
+		const hidden = Locator.text("Part of this looks like a secret, so it is not shown.", {
+			exact: false,
 		})
-		scene({}, (s) => {
-			s.expect(Locator.text(hidden, { exact: false })).toBeAbsent()
-		})
+		for (const [call, warned] of [
+			["sh [hidden]", 1],
+			["make build", 0],
+		] as const) {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheCard, { call })
+				yield* page.expect(HtmlLocator.role("group", { name: `Approval for ${call}` })).toExist()
+				yield* page.expect(hidden).toHaveCount(warned)
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(PickCodeAsk.toLayer(Effect.succeed(() => Effect.void))),
+				Effect.runPromise,
+			)
+		}
 		assert.lengthOf(leftOutOf(cutSaying("a".repeat(5000), 4000)), 1)
 		assert.deepStrictEqual(leftOutOf("make build"), [])
 	})

@@ -521,14 +521,14 @@ describe("a line of history", () => {
 	const types = typesOf(made.sql)
 	const andBack = (work: () => string): string => {
 		let answer = ""
-		class Back extends Error {}
+		const back = new Error("taken back")
 		try {
 			made.sql.atomically(() => {
 				answer = work()
-				throw new Back()
+				throw back
 			})
 		} catch (error) {
-			if (!(error instanceof Back)) {
+			if (error !== back) {
 				return String(error)
 			}
 		}

@@ -150,7 +150,7 @@ export const browserPage = (): HashPage => ({
 	opened: () =>
 		performance
 			.getEntriesByType("navigation")
-			.some((entry) => entry instanceof PerformanceNavigationTiming && entry.type === "navigate"),
+			.some((entry) => "type" in entry && entry.type === "navigate"),
 })
 
 /**

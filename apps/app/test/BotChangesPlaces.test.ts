@@ -22,8 +22,8 @@ import {
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 
-// A list of changes, a group a record: each group's heading leads to that record's own page, and
-// only a record that is really gone is "Erased since".
+// A list of changes that still stand, a group a record: each group's heading leads to that record's
+// own page. An erased record's changes stand no more, so it is in no list.
 
 /** Everything Bea changed since the start, as the page asks for it. */
 const GROUP: UndoGroup = { by: BEA, from: 0, until: Number.MAX_SAFE_INTEGER }
@@ -176,7 +176,7 @@ describe("a list of changes, by record", () => {
 		)
 	})
 
-	it("says erased only of a record that is gone, and never links one that has no page", () => {
+	it("leaves out a record that is gone, and never links one that has no page", () => {
 		scene(
 			(board) => {
 				board.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "i1")
@@ -185,12 +185,14 @@ describe("a list of changes, by record", () => {
 				board.labels.create({ id: "l1", name: "Bug" }, person(BEA, 5), "l1")
 			},
 			(s) => {
-				s.expect(Locator.text("Erased since"))
-					.toHaveCount(1)
+				s.expect(Locator.text("Login fails", { exact: false }))
+					.toBeAbsent()
+					.expect(Locator.text("Erased since"))
+					.toBeAbsent()
 					// a label is still here, with no page of its own: named, not erased, not a wrong link
 					.expect(Locator.text("Bug", { exact: true }))
 					.toExist()
-					.expect(HtmlLocator.role("link", { name: /Bug|Login fails/u }))
+					.expect(HtmlLocator.role("link", { name: /Bug/u }))
 					.toBeAbsent()
 			},
 		)
