@@ -19,7 +19,10 @@ const typed = (...words: ReadonlyArray<string>) =>
 				run: (going) => did("run", going),
 				folder: (project, folder) => did("folder", project, folder),
 				setup: did("setup"),
+				agents: did("agents"),
+				agentAdd: (agent) => did("agent add", agent),
 				mcp: (address, name) => did("mcp", address, name),
+				browser: did("browser"),
 				key: (address) => did("key", address),
 				bots: (json) => did("bots", json),
 				say: (said) => did("say", said),
@@ -75,6 +78,47 @@ describe("what is typed after bun connector", () => {
 				taken: true,
 			})
 		}),
+	)
+
+	it.effect(
+		"takes an agent with what is set for it, a value to be asked for by its name alone",
+		() =>
+			Effect.gen(function* () {
+				const set = ["--set", "CLAUDE_CONFIG_DIR=~/.claude-work", "--set", "EXTRA=a=b"]
+				assert.deepStrictEqual(
+					yield* typed("agent", "add", "Work", "--like", "claude", ...set, "--ask", "MADE_UP_KEY"),
+					{
+						asked: [
+							[
+								"agent add",
+								{
+									name: "Work",
+									runs: { _tag: "Like", id: "claude" },
+									env: [
+										["CLAUDE_CONFIG_DIR", "~/.claude-work"],
+										["EXTRA", "a=b"],
+									],
+									asks: ["MADE_UP_KEY"],
+								},
+							],
+						],
+						taken: true,
+					},
+				)
+				assert.deepStrictEqual(yield* typed("agent", "list"), { asked: [["agents"]], taken: true })
+				for (const words of [
+					[],
+					["--like", "claude", "--command", "claude --acp"],
+					["--like", "claude", "--set", "NO_VALUE"],
+					["--like", "claude", "--set", "A=1", "--ask", "A"],
+				]) {
+					assert.deepStrictEqual(
+						yield* typed("agent", "add", "Work", ...words),
+						{ asked: [], taken: false },
+						words.join(" "),
+					)
+				}
+			}),
 	)
 
 	it.effect("takes the session commands, and refuses places that do not go together", () =>

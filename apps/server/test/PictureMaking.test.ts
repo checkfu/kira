@@ -28,13 +28,18 @@ const setUp = Effect.fnUntraced(function* (says: () => Response, keeps = true) {
 	board.hosted.made(MAX, { agent: "agent_host", vault: "vlt", keyDigest: "d" }, 3)
 	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, person(ADA, 4))
 	board.hosted.attach(CHAT, "run_1", 5)
+	board.hosted.edit(MAX, { pictures: true }, person(ADA, 5))
 	const sealing = makeSealing(board, Redacted.make("ab".repeat(32)))
 	if (sealing === undefined) {
 		return yield* Effect.die("nothing to seal the key with")
 	}
 	yield* sealing.keep("picture_key", JSON.stringify({ value: KEY, by: "Ada", at: 6 }))
 	const kept = new Map<string, Uint8Array>()
-	const sent: Array<{ readonly key: string | null; readonly body: unknown }> = []
+	const sent: Array<{
+		readonly key: string | null
+		readonly redirect: string
+		readonly body: unknown
+	}> = []
 	const making = makePictureMaking(
 		board,
 		sealing,
@@ -51,14 +56,18 @@ const setUp = Effect.fnUntraced(function* (says: () => Response, keeps = true) {
 				init?: RequestInit,
 			) => {
 				const request = new Request(input, init)
-				sent.push({ key: request.headers.get("authorization"), body: await request.json() })
+				sent.push({
+					key: request.headers.get("authorization"),
+					redirect: request.redirect,
+					body: await request.json(),
+				})
 				return says()
 			}) satisfies typeof fetch),
 		Effect.void,
 	)
 	const { id } = board.pictures.ask(
 		"k",
-		{ name: "Harbour", prompt: "A harbour", shape: "wide", quality: "low" },
+		{ name: "Harbour.png", prompt: "A harbour", shape: "wide", quality: "low" },
 		actorOf(ADA, MAX, "mcp", 7),
 	)
 	return { board, making, kept, sent, id }
@@ -81,6 +90,7 @@ describe("making a picture", () => {
 			assert.deepStrictEqual(sent, [
 				{
 					key: `Bearer ${KEY}`,
+					redirect: "manual",
 					body: {
 						model: board.pictures.get(id)?.model,
 						prompt: "A harbour",
@@ -119,6 +129,10 @@ describe("making a picture", () => {
 		Effect.gen(function* () {
 			for (const [says, keeps] of [
 				[() => new Response("", { status: 503 }), true],
+				[
+					() => new Response("", { status: 307, headers: { location: "https://other.example/" } }),
+					true,
+				],
 				[() => new Response("cut off"), true],
 				[() => answerOf(new Uint8Array([1, 2, 3])), true],
 				[() => answerOf(PNG), false],

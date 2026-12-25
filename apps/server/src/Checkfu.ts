@@ -24,7 +24,7 @@ import {
 } from "@kira/board/CarryOn"
 import type { Move } from "@kira/board/BotBackups"
 import { isList, isRecord } from "@kira/board/JsonValues"
-import { methodEffectOf } from "@kira/board/AutomationTools"
+import { covers as reaches, methodEffectOf } from "@kira/board/AutomationTools"
 import type { ApiOperation } from "@kira/board/AutomationTools"
 import { sentWithBlock, UPLOADS } from "@kira/board/SentWith"
 import type { SentWith } from "@kira/board/SentWith"
@@ -491,6 +491,34 @@ const VaultCredential = Schema.Struct({
  */
 export const covers = (targets: ReadonlyArray<string>, repo: string): boolean =>
 	targets.includes(repo)
+
+/** A repository's access: a credential, the vault it is in, and the addresses it is sent to. */
+interface Access {
+	readonly vault: string
+	readonly credential: string
+	readonly targets: ReadonlyArray<string>
+}
+
+/**
+ * Of the credentials found for a session's repositories, those it is given: never two that reach one
+ * repository, since the service answers a request that two of them match with a refusal. The one that
+ * reaches the most stands for the narrower ones beside it.
+ */
+export const oneForEach = (
+	repos: ReadonlyArray<string>,
+	found: ReadonlyArray<Access>,
+): ReadonlyArray<Access> => {
+	const reached = (each: Access) =>
+		repos.filter((repo) => each.targets.some((target) => reaches(target, repo, "prefix")))
+	const kept: Array<Access> = []
+	for (const each of found.toSorted((one, other) => reached(other).length - reached(one).length)) {
+		const held = new Set(kept.flatMap(reached))
+		if (!reached(each).some((repo) => held.has(repo))) {
+			kept.push(each)
+		}
+	}
+	return kept
+}
 
 /** An app in the service's catalogue, as its list gives it. */
 const CatalogSummary = Schema.Struct({
@@ -1348,6 +1376,12 @@ const opens = (each: typeof VaultCredential.Type, repo: string, project?: string
 	// get it. One from before the form, with no project named, is found as it was
 	(each.metadata?.["kira_project"] === undefined || each.metadata["kira_project"] === project)
 
+const accessIn = (vault: string, each: typeof VaultCredential.Type): Access => ({
+	vault,
+	credential: each.id,
+	targets: each.auth.scope?.targets ?? [],
+})
+
 /** Where a repository's access is remembered: by repository and project. */
 const accessName = (repo: string, project?: string) => JSON.stringify([repo, project ?? null])
 
@@ -2084,56 +2118,77 @@ export const makeCheckfu = (
 				return { cloud, env: made.id } satisfies CloudStored
 			})
 
-		/** Where a repository's access was last found, by repository and project: ids alone. */
-		const accessFound = new Map<string, { readonly vault: string; readonly credential: string }>()
+		/** Where a repository's access was last found, by repository and project: no secret. */
+		const accessFound = new Map<string, Access>()
 
-		/**
-		 * The credential the host keeps for a repository, with its vault: the first that is scoped to
-		 * the repository's address. None for a public repository, or one nobody saved a credential for.
-		 * Where it was found before is looked at first, and used only if it still opens the repository
-		 * now: the host has a vault for each secret and bot, and a start does not read them all again.
-		 */
-		const accessTo = (repo: string, project?: string) =>
+		/** Where a repository's access was found before, if that still opens it now. */
+		const accessBefore = (repo: string, project?: string) =>
 			Effect.gen(function* () {
 				const name = accessName(repo, project)
 				const before = accessFound.get(name)
-				if (before !== undefined) {
-					const now = yield* json(
-						VaultCredential,
-						HttpClientRequest.get(`/v1/vaults/${before.vault}/credentials/${before.credential}`),
-					).pipe(
-						Effect.map((each) => opens(each, repo, project)),
-						Effect.catchIf(
-							(error) => error.status === 404,
-							() => Effect.succeed(false),
-						),
-					)
-					if (now) {
-						return before
-					}
-					accessFound.delete(name)
+				if (before === undefined) {
+					return undefined
 				}
-				const vaults = (yield* all("/v1/vaults", Vault)).filter((vault) => !vault.archived_at)
-				// several at a time; the first in the host's order is the one used
-				const each = yield* Effect.forEach(
-					vaults,
-					(vault) =>
-						Effect.map(
-							all(`/v1/vaults/${vault.id}/credentials`, VaultCredential),
-							(credentials) => {
-								const credential = credentials.find((one) => opens(one, repo, project))
-								return credential === undefined
-									? undefined
-									: { vault: vault.id, credential: credential.id }
-							},
-						),
-					{ concurrency: 5 },
+				const now = yield* json(
+					VaultCredential,
+					HttpClientRequest.get(`/v1/vaults/${before.vault}/credentials/${before.credential}`),
+				).pipe(
+					Effect.map((each) =>
+						opens(each, repo, project) ? accessIn(before.vault, each) : undefined,
+					),
+					Effect.catchIf(
+						(error) => error.status === 404,
+						() => Effect.succeed(undefined),
+					),
 				)
-				const found = each.find((one) => one !== undefined)
-				if (found !== undefined) {
-					accessFound.set(name, found)
+				if (now === undefined) {
+					accessFound.delete(name)
+				} else {
+					accessFound.set(name, now)
 				}
-				return found
+				return now
+			})
+
+		/**
+		 * The credentials the host keeps for these repositories, with their vaults: for each the first
+		 * that is scoped to the repository's address. None for a public repository, or one nobody saved a
+		 * credential for. Where each was found before is looked at first, and used only if it still opens
+		 * the repository now: the host has a vault for each secret and bot, and a start does not read them
+		 * all again. Where some are still to be found, every vault is read once for all of them.
+		 */
+		const accessFor = (repos: ReadonlyArray<string>, project?: string) =>
+			Effect.gen(function* () {
+				const before = yield* Effect.forEach(repos, (repo) => accessBefore(repo, project), {
+					concurrency: 5,
+				})
+				const missing = repos.filter((_, at) => before[at] === undefined)
+				if (missing.length > 0) {
+					const vaults = (yield* all("/v1/vaults", Vault)).filter((vault) => !vault.archived_at)
+					// several at a time; the first in the host's order is the one used
+					const held = yield* Effect.forEach(
+						vaults,
+						(vault) =>
+							Effect.map(
+								all(`/v1/vaults/${vault.id}/credentials`, VaultCredential),
+								(credentials) => ({ vault: vault.id, credentials }),
+							),
+						{ concurrency: 5 },
+					)
+					for (const repo of missing) {
+						const [first] = held.flatMap(({ vault, credentials }) =>
+							credentials.flatMap((each) =>
+								opens(each, repo, project) ? [accessIn(vault, each)] : [],
+							),
+						)
+						if (first !== undefined) {
+							accessFound.set(accessName(repo, project), first)
+						}
+					}
+				}
+				return oneForEach(
+					repos,
+					repos.flatMap((repo) => accessFound.get(accessName(repo, project)) ?? []),
+				)
 			})
 
 		/**
@@ -2173,7 +2228,7 @@ export const makeCheckfu = (
 
 		/**
 		 * Puts the token for a project's repository in its vault, scoped to that repository's address
-		 * (the shape `accessTo` finds), with what kira says of it: whose project, which repository, who
+		 * (the shape `accessFor` finds), with what kira says of it: whose project, which repository, who
 		 * set it (a name, never an address). The value is in this one request and nowhere else.
 		 */
 		const addRepoAccess = (
@@ -2313,19 +2368,14 @@ export const makeCheckfu = (
 									mount_path: `/workspace/${name}`,
 								})),
 							]
-				const [agent, environment_id, found] = yield* Effect.all(
+				const [agent, environment_id, access] = yield* Effect.all(
 					[
 						agentFor(options.model, options.asks, options.browser === true),
 						options.environment === undefined ? environmentId : Effect.succeed(options.environment),
-						Effect.forEach(
-							options.bare === true ? [] : repos,
-							({ repo }) => accessTo(repo, options.project),
-							{ concurrency: 2 },
-						),
+						accessFor(options.bare === true ? [] : repos.map(({ repo }) => repo), options.project),
 					],
 					{ concurrency: 3 },
 				)
-				const access = found.flatMap((each) => each ?? [])
 				const vaultIds = [
 					...new Set([...(options.vaults ?? []), ...access.map(({ vault }) => vault)]),
 				]
@@ -2393,10 +2443,9 @@ export const makeCheckfu = (
 							...(access.length === 0
 								? {}
 								: {
-										// one may open several of them
-										machine_credentials: [
-											...new Set(access.map(({ credential }) => credential)),
-										].map((credential_id) => ({ credential_id })),
+										machine_credentials: access.map(({ credential }) => ({
+											credential_id: credential,
+										})),
 									}),
 							initial_events: openingOf(options).map(({ text, sent }) =>
 								userMessage(text, [], undefined, null, sent),
@@ -3488,10 +3537,11 @@ export const makeCheckfu = (
 			mode = "free",
 			toolsOff = [],
 			secrets = false,
+			sites = [],
 		}: Partial<BotOnHost> = {}) =>
 			Effect.map(hostCan, ({ botTools: web }) =>
 				web
-					? { tools: botToolsFor(mode, toolsOff, secrets), doorOnly: false }
+					? { tools: botToolsFor(mode, toolsOff, secrets, sites.length > 0), doorOnly: false }
 					: { tools: doorTools, doorOnly: true },
 			)
 		const makeBot = (bot: BotOnHost, door: string, key: string) =>
@@ -3812,13 +3862,9 @@ export const makeCheckfu = (
 				const agent = yield* agentFor(options.model, "never")
 				const environment_id = options.environment ?? (yield* environmentId)
 				const access =
-					options.repo === null ? undefined : yield* accessTo(options.repo, options.project)
+					options.repo === null ? [] : yield* accessFor([options.repo], options.project)
 				const vaultIds = [
-					...new Set([
-						options.vault,
-						...options.vaults,
-						...(access === undefined ? [] : [access.vault]),
-					]),
+					...new Set([options.vault, ...options.vaults, ...access.map(({ vault }) => vault)]),
 				]
 				const bound = yield* bindFor(options.sender, {
 					type: options.type,
@@ -4145,6 +4191,7 @@ export const makeCheckfu = (
 				readonly door: string
 				readonly mode: BotMode
 				readonly toolsOff: ToolsOff
+				readonly pagesHeld: boolean
 			}
 			/** the sign-ins of its connected apps, each named: the vaults they are in are not the session's */
 			readonly signIns?: ReadonlyArray<SignIn>
@@ -4206,7 +4253,12 @@ export const makeCheckfu = (
 																	url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
 																},
 															],
-															tools: botToolsFor(options.teammate.mode, options.teammate.toolsOff),
+															tools: botToolsFor(
+																options.teammate.mode,
+																options.teammate.toolsOff,
+																false,
+																options.teammate.pagesHeld,
+															),
 														}),
 											},
 										},
@@ -4241,6 +4293,8 @@ export const makeCheckfu = (
 			readonly text: string
 			/** what its bot goes without */
 			readonly toolsOff: ToolsOff
+			/** whether each page it reads is held, for its bot's list of websites to answer */
+			readonly pagesHeld: boolean
 		}) =>
 			Effect.gen(function* () {
 				const { doorOnly } = yield* botToolsHere()
@@ -4255,7 +4309,10 @@ export const makeCheckfu = (
 					HttpClientRequest.post(`/v1/sessions/${made.id}`).pipe(
 						HttpClientRequest.bodyJsonUnsafe({
 							// a host that reads no web has the door alone
-							tools: asideToolsFor(options.toolsOff).slice(0, doorOnly ? 1 : undefined),
+							tools: asideToolsFor(options.toolsOff, options.pagesHeld).slice(
+								0,
+								doorOnly ? 1 : undefined,
+							),
 							metadata: { kira_chat: options.kiraId },
 						}),
 					),

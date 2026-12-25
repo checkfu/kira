@@ -51,6 +51,21 @@ describe("keeping the machines in step with the board", () => {
 		}),
 	)
 
+	it.effect("drops the lines of someone who may only look from now on", () =>
+		Effect.gen(function* () {
+			const { board, told, tend } = standing()
+			const BEN = "ben@example.com"
+			board.people.invite(BEN, person(ADA, 1))
+			board.people.join(BEN, "Ben", person(BEN, 1))
+			board.people.setRole(BEN, "owner", person(ADA, 5))
+			yield* tend
+			assert.deepStrictEqual(told, [])
+			board.people.setRole(ADA, "viewer", person(BEN, 6))
+			yield* tend
+			assert.deepStrictEqual(told, [`drop ${MINI.id}`])
+		}),
+	)
+
 	it.effect("tells a machine of a run an agent starts and stops, each once", () =>
 		Effect.gen(function* () {
 			const { board, told, tend } = standing()
@@ -70,6 +85,28 @@ describe("keeping the machines in step with the board", () => {
 			yield* tend
 			yield* tend
 			assert.deepStrictEqual(told, [`poke ${MINI.id}`, `poke ${MINI.id}`])
+		}),
+	)
+
+	it.effect("drops a machine's lines once the app a run started is no longer shared", () =>
+		Effect.gen(function* () {
+			const { board, told, tend } = standing()
+			board.projects.create({ id: "p1", title: "Web", code: true }, person(ADA, 5), "p")
+			board.projects.edit("p1", "run_script", null, "bun dev", person(ADA, 5), "p-run")
+			board.code.edit("m1", "project", null, "p1", person(ADA, 6), "m-p")
+			board.codeScriptRuns.start("m1", "r1", person(ADA, 7), 7, true)
+			board.codeScriptRuns.told("m1", "r1", { _tag: "Going", port: 39_400 })
+			yield* tend
+			board.codeScriptRuns.share("m1", "r1", true, person(ADA, 8))
+			yield* tend
+			assert.notInclude(told, `drop ${MINI.id}`)
+			board.codeScriptRuns.share("m1", "r1", false, person(ADA, 9))
+			yield* tend
+			yield* tend
+			assert.lengthOf(
+				told.filter((each) => each === `drop ${MINI.id}`),
+				1,
+			)
 		}),
 	)
 

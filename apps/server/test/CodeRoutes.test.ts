@@ -492,7 +492,7 @@ describe("Code's routes", () => {
 
 	it.effect("send the comments on a session's changes to its agent as one message, once", () =>
 		Effect.gen(function* () {
-			const { ask, board, messageFails, sent } = setUp()
+			const { ask, board, messageFails, notes, sent } = setUp()
 			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
 			const path = `/api/code/sessions/${SESSION}/comments`
 			const write = (id: string, who: string, text: string) =>
@@ -531,6 +531,10 @@ describe("Code's routes", () => {
 			assert.deepStrictEqual(sent, [
 				"cf_1: Comments on your changes:\n\n1. a.ts, line 2\n```\nb()\n```\nRename this\n\n2. a.ts, line 2\n```\nb()\n```\nAnd test it",
 				"cf_1: A comment on your changes:\n\n1. a.ts, line 2\n```\nb()\n```\nOne more",
+			])
+			assert.deepStrictEqual(notes, [
+				{ kind: "comments", line: "2 comments on its changes" },
+				{ kind: "comments", line: "A comment on its changes" },
 			])
 			assert.strictEqual(yield* ask(ADA, "POST", path, { ids: ["c1", "c2", "c3"] }), 204)
 			assert.strictEqual(sent.length, 2)

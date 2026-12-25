@@ -110,6 +110,8 @@ const setUp = (
 		readonly archiving?: () => Effect.Effect<void, CheckfuError>
 		/** How the host answers being asked to remove a key: by default, it does. */
 		readonly removing?: () => Effect.Effect<void, CheckfuError>
+		/** How the host answers being asked what a vault holds: by default, it says. */
+		readonly reading?: () => Effect.Effect<void, CheckfuError>
 		/** How the host answers being asked to revoke a chat app link: by default, it does. */
 		readonly revoking?: () => Effect.Effect<void, CheckfuError>
 		/** The tools a server lists when asked with no key: by default, none (it wants a key, or is down). */
@@ -151,7 +153,12 @@ const setUp = (
 			lacksRoute: () => Effect.succeed(false),
 			putSkill: () => Effect.succeed({ artifact: "artifact_1", version: 1 }),
 			credentials: (vault: string) =>
-				Effect.succeed(creds.filter((each) => each.vault === undefined || each.vault === vault)),
+				Effect.andThen(
+					options.reading?.() ?? Effect.void,
+					Effect.sync(() =>
+						creds.filter((each) => each.vault === undefined || each.vault === vault),
+					),
+				),
 			makeBot: (_bot: BotOnHost, _door: string, key: string) => {
 				keys.push(key)
 				return options.make?.() ?? Effect.succeed({ agent: "agent_host_1", vault: "vlt_1" })
@@ -302,6 +309,7 @@ describe("tending bots that live in kira", () => {
 					from: "sesn_1",
 					title: "What day is it?",
 					toolsOff: [],
+					pagesHeld: false,
 					text: "What day is it?",
 				},
 			])
@@ -638,6 +646,52 @@ describe("tending a bot its person shares", () => {
 				// the same life asked again: the same vault on the host
 				assert.strictEqual(teammates[0]?.life, teammates[1]?.life)
 			}),
+	)
+
+	it.effect(
+		"tells the host a bot has a secret its vault holds, whatever a restored board says of it",
+		() =>
+			Effect.gen(function* () {
+				let down = false
+				const { board, creds, updated, tend, land } = yield* setUp({
+					reading: () =>
+						down ? Effect.fail(new CheckfuError({ status: 500, message: "down" })) : Effect.void,
+				})
+				yield* tend
+				yield* land
+				// the board is from before the secret was given: it says there is none
+				creds.push({
+					id: "cred_own",
+					auth: { type: "environment_variable" },
+					metadata: { kira_key: "bot_secret", kira_bot: MAX },
+				})
+				board.hosted.edit(MAX, { instructions: "Keep my month tidy." }, person(ADA, 10))
+				yield* tend
+				yield* land
+				assert.isTrue(updated.at(-1)?.[1].secrets)
+				// a vault that can't be read is no word that it holds none: the host is told nothing
+				const told = updated.length
+				down = true
+				board.hosted.edit(MAX, { instructions: "Keep my year tidy." }, person(ADA, 11))
+				yield* tend
+				yield* land
+				assert.lengthOf(updated, told)
+			}),
+	)
+
+	it.effect("marks a bot made again over a vault that holds its secret", () =>
+		Effect.gen(function* () {
+			const { board, creds, tend, land } = yield* setUp()
+			creds.push({
+				id: "cred_own",
+				auth: { type: "environment_variable" },
+				metadata: { kira_key: "bot_secret", kira_bot: MAX },
+			})
+			yield* tend
+			// made, and to be told again before any conversation of it starts
+			yield* land
+			assert.isTrue(board.hosted.work().some((each) => each.bot.id === MAX && each.secrets))
+		}),
 	)
 
 	it.effect(
@@ -2175,6 +2229,7 @@ describe("a bot's agent and its connections", () => {
 					door: DOOR,
 					mode: "free",
 					toolsOff: ["browser"],
+					pagesHeld: false,
 				})
 				assert.strictEqual(byId("chat_00000002")?.vault, "vlt_ben")
 			}),

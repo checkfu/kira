@@ -1,3 +1,4 @@
+import type { KeptAgent } from "./Agents.ts"
 import { makeDeliveries } from "./Deliveries.ts"
 import type { Attempt, Deliveries } from "./Deliveries.ts"
 import type {
@@ -53,12 +54,15 @@ import {
 	PULL_WORDS,
 	KEEPS_TURNS,
 	READS_FILES,
+	PICKS_ELEMENTS,
 	RUN_LOGS,
 	WRITES_FILES,
 	SETS_MODE,
 	SETS_OPTIONS,
+	SHELLS,
 	TAKES_FILES,
 	readToMachine,
+	unpackView,
 } from "@kira/wire/Machine"
 import type {
 	FromMachine,
@@ -78,19 +82,22 @@ import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
 import * as Ref from "effect/Ref"
+import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
-import type { Scope } from "effect/Scope"
+import { Scope } from "effect/Scope"
 import type { WebSocketConstructor } from "effect/socket/Socket"
 import { dirname, join } from "node:path"
 import { keptPath } from "./SignIn.ts"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
+import { BrowserError } from "./BrowserPipe.ts"
+import type { Browsers } from "./Browsers.ts"
 import type { Arranging } from "./Arranging.ts"
 import { makeAcp } from "./Acp.ts"
 import type { AcpError, KiraTools } from "./Acp.ts"
-import { serversFor } from "./ToolServers.ts"
+import { serversFor, withOneMore } from "./ToolServers.ts"
 import type { Variables } from "./ToolServers.ts"
 import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
 import type { AcpRunner } from "./AcpSessions.ts"
@@ -99,9 +106,12 @@ import { serveChannels } from "./DataLine.ts"
 import type { Landing } from "./Landing.ts"
 import { deliverToAgent } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
+import { makePickServer } from "./PickServer.ts"
 import { reaching } from "./Reach.ts"
 import { makeRunScripts } from "./RunScripts.ts"
 import { makeSetupScripts, setupFailedWords } from "./SetupScripts.ts"
+import { makeShells } from "./Shells.ts"
+import type { Shells, ShellsNeed } from "./Shells.ts"
 import { worktreesPath } from "./Places.ts"
 import type { RepoStart, SessionPlaces } from "./SessionPlaces.ts"
 import { forkedNote } from "./TurnNotes.ts"
@@ -211,12 +221,16 @@ export interface BridgeOptions {
 	readonly agreed?: Agreements
 	/** This machine's environment, for the tool servers whose secrets it holds. Left out, none is set. */
 	readonly variables?: Variables
+	/** The browser a session's agent may be given. Left out, none is. */
+	readonly browsers?: Pick<Browsers, "server">
 	/** Tries a tool server its owner allowed. Left out, none can be tried here. */
 	readonly tryServer?: (server: MachineServer) => Effect.Effect<ServerTried>
 	/** Runs projects' archive scripts, the ones this machine's owner allowed. Left out, none is run. */
 	readonly scripts?: ArchiveScripts
 	/** Keeps the pictures sent to each session. Left out, a message with pictures is refused. */
 	readonly pictures?: Pictures
+	/** Opens shells for this machine's owner, where they allow them. Left out, there are none here. */
+	readonly shells?: ShellsNeed
 	/** Dials this machine's data line, and opens a WebSocket here. Left out, kira is passed nothing of
 	 * what runs here. */
 	readonly data?: {
@@ -529,6 +543,9 @@ export const makeBridge = (
 		const makeAcps = yield* makeAcp
 
 		const variables = options.variables ?? (() => undefined)
+		const ownBrowser =
+			options.browsers?.server ??
+			Effect.fail(new BrowserError({ message: "this machine's connector gives none." }))
 		/** Whether this machine's owner said yes to this very server for a project. */
 		const allowsServer = (project: string | null, server: MachineServer) =>
 			project === null
@@ -559,7 +576,7 @@ export const makeBridge = (
 			start: (
 				session: MachineSession,
 				cwd: string,
-				agents: ReadonlyArray<{ readonly id: string; readonly command: string }>,
+				agents: ReadonlyArray<KeptAgent>,
 				/** why it may not start here: said in its chat, and it ends */
 				refusal: string | null = null,
 				/** what its agent is told ahead of its first words, of the session it was made from */
@@ -579,13 +596,15 @@ export const makeBridge = (
 							Effect.gen(function* () {
 								// kira takes how a session stands only once it has its place
 								const placed = yield* Deferred.make<void>()
+								const life = yield* Effect.scope
+								// the agent the session names, of this machine's
+								const runs = agents.find((each) => each.id === (session.agent ?? ""))
 								const runner = yield* runAcpSession({
 									session: session.id,
 									title: session.title,
-									// the command of the agent the session names, in this machine's agents; one that
-									// is not among them runs none, and the session says so
-									command:
-										agents.find((each) => each.id === (session.agent ?? ""))?.command ?? null,
+									// an agent that is not among this machine's runs none, and the session says so
+									command: runs?.command ?? null,
+									env: runs?.env,
 									agentName: session.agent ?? null,
 									refusal,
 									cwd,
@@ -611,11 +630,23 @@ export const makeBridge = (
 												)
 											: undefined,
 									servers: (http) =>
-										serversFor({
-											servers: session.servers ?? [],
-											allowed: (server) => allowsServer(session.project?.id ?? null, server),
-											variables,
-											http,
+										Effect.gen(function* () {
+											const { given, left } = yield* serversFor({
+												servers: session.servers ?? [],
+												allowed: (server) => allowsServer(session.project?.id ?? null, server),
+												variables,
+												http,
+											})
+											if (session.browser !== true) {
+												return { given, left }
+											}
+											// open for as long as its agent runs here
+											const browser = yield* Effect.result(
+												Effect.provideService(ownBrowser, Scope, life),
+											)
+											return Result.isSuccess(browser)
+												? { given: withOneMore(given, browser.success), left }
+												: { given, left: [...left, `browser: ${browser.failure.message}`] }
 										}),
 									said: (events) =>
 										(kira.said?.(session.id, events) ?? Effect.void).pipe(
@@ -665,13 +696,16 @@ export const makeBridge = (
 							// a runner that never started is said with its why, and nobody waits for it
 							Effect.onError((cause) => Deferred.failCause(ready, cause)),
 							Effect.ignore({ log: true }),
-							// a session that is not running here is not one words wait for
+							// a session that is not running here is not one words wait for, nor has it a shell
 							Effect.ensuring(
-								Ref.update(runners, (all) => {
-									const rest = new Map(all)
-									rest.delete(session.id)
-									return rest
-								}),
+								Effect.andThen(
+									Ref.update(runners, (all) => {
+										const rest = new Map(all)
+										rest.delete(session.id)
+										return rest
+									}),
+									shells?.endOf(session.id) ?? Effect.void,
+								),
 							),
 						),
 					)
@@ -762,17 +796,21 @@ export const makeBridge = (
 				}),
 		}
 
-		/** What a script of a session is told of it. */
-		const envOf = (session: MachineSession) =>
-			Effect.map(places?.made(session.id) ?? Effect.undefined, (place) => ({
-				KIRA_SESSION: session.id,
-				KIRA_PROJECT: session.project?.id ?? "",
-				...place?.env,
-			}))
+		/** What a program run in a session's folder is told of it, in its environment. */
+		const toldOf = (session: string, project: string) =>
+			Effect.map(
+				places?.made(session) ?? Effect.undefined,
+				(place): Readonly<Record<string, string>> => ({
+					KIRA_SESSION: session,
+					KIRA_PROJECT: project,
+					...place?.env,
+				}),
+			)
 
 		const runScripts = yield* makeRunScripts((session, run, state) =>
 			toldRun(kira, session, run, state),
 		)
+		const pick = yield* makePickServer(runScripts.listens)
 
 		const runStart = (session: MachineSession, run: RunWanted, cwd: string) =>
 			Effect.gen(function* () {
@@ -823,13 +861,28 @@ export const makeBridge = (
 					project,
 					script: run.script,
 					cwd,
-					env: yield* envOf(session),
+					env: yield* toldOf(session.id, project),
 				})
 				yield* toldRun(kira, session.id, run.id, state)
 			})
 
-		/** Where each session's agent was started on this machine: its run script goes there too. */
-		const cwds = new Map<string, string>()
+		/** Where each session's agent was started on this machine: its run script and shells go there too. */
+		const cwds = new Map<string, { readonly cwd: string; readonly project: string }>()
+
+		const shells: Shells | undefined =
+			options.shells === undefined
+				? undefined
+				: yield* makeShells(
+						options.shells,
+						(session) =>
+							Effect.gen(function* () {
+								const at = cwds.get(session)
+								return at === undefined || !(yield* acpSessions.has(session))
+									? undefined
+									: { cwd: at.cwd, env: yield* toldOf(session, at.project) }
+							}),
+						log,
+					)
 
 		/** Makes each session's run what kira wants of it, and says how it stands where kira has not heard. */
 		const runs = (sessions: ReadonlyArray<MachineSession>) =>
@@ -881,9 +934,9 @@ export const makeBridge = (
 						})
 						continue
 					}
-					const cwd = cwds.get(session.id)
-					if (cwd !== undefined) {
-						yield* runStart(session, run, cwd)
+					const at = cwds.get(session.id)
+					if (at !== undefined) {
+						yield* runStart(session, run, at.cwd)
 					}
 				}
 			})
@@ -964,7 +1017,7 @@ export const makeBridge = (
 					cwd,
 					run,
 					copied,
-					env: yield* envOf(session),
+					env: yield* toldOf(session.id, project),
 				})
 				yield* told({ _tag: "Running", run, copied, output: "" })
 				yield* log(`Running the setup of "${oneLine(session.title)}"`)
@@ -1215,10 +1268,10 @@ export const makeBridge = (
 						yield* acpSessions.start(session, options.cwd, agents, housed)
 						continue
 					}
-					cwds.set(session.id, housed.cwd)
+					cwds.set(session.id, { cwd: housed.cwd, project: session.project?.id ?? "" })
 					// a folder taken over was made ready for the session before, and no setup is run in a person's own
 					const ready =
-						typeof taken === "string" && session.inPlace !== true
+						!("takenUp" in housed) && session.inPlace !== true
 							? yield* readied(session, housed.cwd)
 							: NOW
 					if (ready._tag === "NotYet") {
@@ -1306,6 +1359,7 @@ export const makeBridge = (
 		const over = (line: Line) =>
 			Effect.gen(function* () {
 				const say = (words: FromMachine) => line.send(JSON.stringify(words))
+				const views = yield* shells?.over(say, line.send) ?? Effect.undefined
 				// what this machine can do: run agents not in a terminal, arrange its folders,
 				// land a session's branch, take files given before a session begins
 				yield* say({
@@ -1318,6 +1372,7 @@ export const makeBridge = (
 						GOES_ON,
 						RUNS_BOTS,
 						RUN_LOGS,
+						PICKS_ELEMENTS,
 						...(options.data === undefined ? [] : [DATA_LINE]),
 						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
@@ -1328,6 +1383,7 @@ export const makeBridge = (
 							? []
 							: [LANDS, LANDS_PULL, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
+						...(shells === undefined ? [] : [SHELLS]),
 					],
 				})
 				/**
@@ -1348,7 +1404,10 @@ export const makeBridge = (
 				yield* Effect.forkScoped(Effect.forever(Effect.andThen(Queue.take(pokes), looking)))
 				yield* Stream.runForEach(line.incoming, (message) => {
 					if (typeof message !== "string") {
-						return Effect.void
+						const keys = unpackView(message)
+						return keys === undefined
+							? Effect.void
+							: (views?.typed(keys.view, keys.bytes) ?? Effect.void)
 					}
 					const words = readToMachine(message)
 					if (words === undefined) {
@@ -1599,12 +1658,27 @@ export const makeBridge = (
 							)
 						}
 						case "open": {
-							// there are no terminals here to show
-							return say({
-								_tag: "closed",
-								view: words.view,
-								reason: "A session here is not in a terminal.",
-							})
+							return views?.show(words) ?? Effect.void
+						}
+						case "resize": {
+							return (
+								views?.resized(words.view, { cols: words.cols, rows: words.rows }) ?? Effect.void
+							)
+						}
+						case "drew": {
+							return views?.drew(words.view, words.bytes) ?? Effect.void
+						}
+						case "close": {
+							return views?.left(words.view) ?? Effect.void
+						}
+						case "shells": {
+							return Effect.forkScoped(
+								Effect.flatMap(
+									shells?.ask(words.session, words.want) ??
+										Effect.succeed({ _tag: "Not", why: "There are no terminals here." } as const),
+									(told) => say({ _tag: "shelled", ask: words.ask, told }),
+								),
+							)
 						}
 						case "turns": {
 							return Effect.forkScoped(
@@ -1627,10 +1701,23 @@ export const makeBridge = (
 								),
 							)
 						}
-						case "resize":
-						case "close": {
-							// there is no terminal here to resize or close
-							return Effect.void
+						case "pick": {
+							const { run, port } = words.want
+							const goes = runScripts.of(words.session)?.id === run
+							return Effect.forkScoped(
+								Effect.flatMap(
+									goes
+										? pick(words.session, words.want)
+										: Effect.succeed({ _tag: "Gone" } as const),
+									(told) =>
+										Effect.andThen(
+											told._tag === "Gone"
+												? Effect.void
+												: log(`The app on port ${port} is shown for picking on port ${told.port}`),
+											say({ _tag: "picking", ask: words.ask, told }),
+										),
+								),
+							)
 						}
 					}
 				})

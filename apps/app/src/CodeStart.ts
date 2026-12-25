@@ -158,6 +158,12 @@ export const offeredOn = (setup: AsyncResult.AsyncResult<Arranged, unknown>): Of
 			}
 }
 
+/** Whether a session on the machine can be given a browser there. */
+const givesBrowser = (setup: AsyncResult.AsyncResult<Arranged, unknown>): boolean => {
+	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	return arranged?._tag === "Stands" && arranged.arrangement.browser === true
+}
+
 /** What is said when a machine has no agent to start a session on, and what to do about it. */
 const noAgentWords = (machine: string, why: "reading" | "no_agents"): string =>
 	why === "reading"
@@ -637,6 +643,8 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	/** whether a session on a machine is given kira's tools */
 	ToggledTools: { on: Schema.Boolean },
 	ToggledMayStart: { on: Schema.Boolean },
+	/** whether its agent is given a browser on the machine */
+	ToggledBrowser: { on: Schema.Boolean },
 	/** one of its project's tool servers, given to it or left out */
 	ToggledServer: { key: Schema.String, on: Schema.Boolean },
 	/** one of its project's other repositories, given to it or left out */
@@ -866,6 +874,8 @@ export const StartSession = Html.component({
 		tools: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** with those, it may start other sessions (CodeHelpers.ts in the board) */
 		mayStart: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** its agent is given a browser, where the machine it starts on has one to give */
+		browser: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the project's tool servers left out of it, by their keys */
 		without: Schema.Array(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed([] as ReadonlyArray<string>)),
@@ -970,6 +980,7 @@ export const StartSession = Html.component({
 				folder: CLONED,
 				tools: false,
 				mayStart: false,
+				browser: false,
 				without: [],
 				withoutRepos: [],
 				naming: null,
@@ -1036,6 +1047,7 @@ export const StartSession = Html.component({
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),
 					...($.model.tools ? { tools: true } : {}),
 					...($.model.tools && $.model.mayStart ? { mayStart: true } : {}),
+					...($.model.browser && givesBrowser($.queries.setup) ? { browser: true } : {}),
 					...withoutOf("machine"),
 					...(withoutRepos.length === 0 ? {} : { withoutRepos }),
 				})
@@ -1249,6 +1261,7 @@ export const StartSession = Html.component({
 				PickedStartFrom: ({ place, fork }) => $.evolve({ startFrom: place, fork }),
 				ToggledTools: ({ on }) => $.evolve({ tools: on, mayStart: false }),
 				ToggledMayStart: ({ on }) => $.evolve({ mayStart: on }),
+				ToggledBrowser: ({ on }) => $.evolve({ browser: on }),
 				ToggledServer: ({ key, on }) =>
 					$.evolve({
 						without: on
@@ -1565,6 +1578,7 @@ export const StartSession = Html.component({
 									...(issue === null ? {} : { issue: issue.id }),
 									...(model.tools ? { tools: true } : {}),
 									...(model.tools && model.mayStart ? { mayStart: true } : {}),
+									...(model.browser && givesBrowser(h.queries.setup) ? { browser: true } : {}),
 									...(without.length === 0 ? {} : { without }),
 								},
 							},
@@ -1632,6 +1646,15 @@ export const StartSession = Html.component({
 									),
 							]
 				})(),
+				machine !== null &&
+					machine !== undefined &&
+					givesBrowser(h.queries.setup) &&
+					Checkbox(h, {
+						key: "browser",
+						checked: model.browser,
+						label: `Give it a browser on ${machine.name}, with nobody signed in`,
+						onToggle: (on) => StartSessionMessage.ToggledBrowser({ on }),
+					}),
 				// what its project gives it: each can be left out of this one session
 				...(() => {
 					const reads = onHost && model.leeway === "only_asks"

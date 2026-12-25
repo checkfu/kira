@@ -26,13 +26,6 @@ export type MachineTool = typeof MachineTool.Type
 export const SessionState = Schema.Literals(["working", "waiting", "idle", "ended"])
 export type SessionState = typeof SessionState.Type
 
-/**
- * How a terminal a session has besides its agent's stands: as an agent's does (a shell is always
- * idle), or that it could not be started.
- */
-export const ExtraState = Schema.Literals([...SessionState.literals, "failed"])
-export type ExtraState = typeof ExtraState.Type
-
 /** The most of what an agent asks that leaves its machine, in characters. */
 export const ASKED_MOST = 300
 
@@ -407,6 +400,36 @@ export const FilesTold = Schema.Union([
 ])
 export type FilesTold = typeof FilesTold.Type
 
+/** The most shells a session may have open at once on its machine. */
+export const SHELLS_MOST = 8
+/** A shell's id, made by the page that opens it: asked for again, it is the same one. */
+export const ShellId = Schema.String.check(Schema.isPattern(/^shell_[0-9a-z]{16,40}$/u))
+
+/** One that is open. `number`: which one of its session it was, from 1, as its page calls it. */
+const OpenShell = Schema.Struct({ id: ShellId, number: Schema.Int })
+export type OpenShell = typeof OpenShell.Type
+
+/** What a session's person asks of the shells in its folder. */
+export const ShellsWant = Schema.Union([
+	Schema.TaggedStruct("List", {}),
+	Schema.TaggedStruct("Open", { shell: ShellId }),
+	Schema.TaggedStruct("Close", { shell: ShellId }),
+])
+export type ShellsWant = typeof ShellsWant.Type
+
+/**
+ * What the machine answers: the session's shells as they are now, the oldest first; `Off` where its
+ * owner has not allowed terminals from kira, which only they can, on the machine itself; or why not.
+ */
+export const ShellsTold = Schema.Union([
+	Schema.TaggedStruct("Off", {}),
+	Schema.TaggedStruct("Shells", {
+		shells: Schema.Array(OpenShell).check(Schema.isMaxLength(SHELLS_MOST)),
+	}),
+	Schema.TaggedStruct("Not", { why: Schema.String.check(Schema.isMaxLength(300)) }),
+])
+export type ShellsTold = typeof ShellsTold.Type
+
 /** The most that is kept of what a session's terminal showed, in bytes: its end, about a quarter of a megabyte. */
 export const SHOWN_MOST = 262_144
 
@@ -476,17 +499,3 @@ export type FilePatch = typeof FilePatch.Type
 /** Why a file whose name says it holds a secret is not shown. */
 export const SECRET_HIDDEN =
 	"Its name says it holds a secret, so kira never reads it. Open it on its machine."
-
-/** A terminal a session has besides its agent's, as its machine is told of it. */
-export const ExtraTerminal = Schema.Struct({
-	id: Schema.String,
-	/** The coding tool it runs; null for the person's own shell. */
-	tool: Schema.NullOr(MachineTool),
-	/** Where it is on this machine; null while the machine is still to start it. */
-	terminal: Schema.NullOr(Schema.String),
-	/** How the machine last said it stands; null before it has said. */
-	state: Schema.NullOr(ExtraState),
-	/** The machine's owner asked for it to close. */
-	closing: Schema.Boolean,
-})
-export type ExtraTerminal = typeof ExtraTerminal.Type

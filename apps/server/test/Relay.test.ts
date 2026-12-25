@@ -13,7 +13,9 @@ import {
 	LISTS_BRANCHES,
 	LISTS_CONVERSATIONS,
 	NAMES_FOLDER,
+	PICKS_ELEMENTS,
 	REVIEWS,
+	SHELLS,
 	packView,
 	REASON_MOST,
 	SAID_PICTURE_MOST,
@@ -23,7 +25,13 @@ import {
 	unpackView,
 } from "@kira/wire/Machine"
 import type { PullPushOutcome, PushOutcome, Size } from "@kira/wire/Machine"
-import type { FilesTold, StartBranches, TurnTold } from "@kira/wire/MachineApi"
+import type {
+	FilesTold,
+	PickTold,
+	ShellsTold,
+	StartBranches,
+	TurnTold,
+} from "@kira/wire/MachineApi"
 import { assert, describe, it } from "@effect/vitest"
 import { SILENT_AFTER } from "../src/MachinePing.ts"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
@@ -39,6 +47,7 @@ import type {
 } from "../src/Relay.ts"
 
 const KEYS = new TextEncoder().encode("ls\r")
+const SHELL = `shell_${"a".repeat(16)}`
 const SIZE = JSON.stringify({ _tag: "size", cols: 80, rows: 24 })
 
 const said = (line: { readonly heard: Array<string | Uint8Array> }) =>
@@ -58,7 +67,7 @@ const setUp = (
 		readonly can?: ReadonlyArray<string>
 	} = { online: true },
 ) => {
-	let can = options.can ?? [CHECKS_PROGRAM]
+	let can = options.can ?? [CHECKS_PROGRAM, SHELLS]
 	const sent: Array<string | Uint8Array> = []
 	let online = options.online
 	let dropped: string | undefined
@@ -87,13 +96,13 @@ const setUp = (
 		},
 		0,
 	)
-	const page = (view: number, steer: boolean) => {
+	const page = (view: number) => {
 		let size: Size | null = null
 		const heard: Array<string | Uint8Array> = []
 		const line = {
 			view,
-			terminal: `t${view}`,
-			steer,
+			session: "s1",
+			shell: SHELL,
 			get size() {
 				return size
 			},
@@ -131,46 +140,31 @@ const setUp = (
 }
 
 describe("the relay between a machine and its pages", () => {
-	it("opens a view when its page says its size, and tells the page whether it may type", () => {
-		const { relay, page, words, said } = setUp()
-		const owner = page(1, true)
-		assert.deepStrictEqual(said(owner), [{ _tag: "state", online: true, steer: true }])
+	const OPENED = { _tag: "open", view: 1, session: "s1", shell: SHELL, cols: 80, rows: 24 }
+
+	it("opens a view when its page says its size, and passes on its keys and what it drew", () => {
+		const { relay, page, sent, words, said } = setUp()
+		const owner = page(1)
+		assert.deepStrictEqual(said(owner), [{ _tag: "state", online: true }])
 		assert.deepStrictEqual(words(), [])
 		relay.pageSaid(owner, SIZE)
-		assert.deepStrictEqual(words(), [
-			{ _tag: "open", view: 1, terminal: "t1", steer: true, cols: 80, rows: 24 },
-		])
-	})
-
-	it("passes the owner's keys and resizes on", () => {
-		const { relay, page, sent, words } = setUp()
-		const owner = page(1, true)
-		relay.pageSaid(owner, SIZE)
+		assert.deepStrictEqual(words(), [OPENED])
 		relay.pageSaid(owner, KEYS)
 		assert.deepStrictEqual(lastBytes(sent), { view: 1, bytes: KEYS })
 		relay.pageSaid(owner, JSON.stringify({ _tag: "size", cols: 100, rows: 30 }))
-		assert.deepStrictEqual(words().at(-1), { _tag: "resize", view: 1, cols: 100, rows: 30 })
-	})
-
-	it("never hears a page that only watches", () => {
-		const { relay, page, sent, words, said } = setUp()
-		const watcher = page(2, false)
-		assert.deepStrictEqual(said(watcher), [{ _tag: "state", online: true, steer: false }])
-		relay.pageSaid(watcher, SIZE)
-		assert.deepStrictEqual(words(), [
-			{ _tag: "open", view: 2, terminal: "t2", steer: false, cols: 80, rows: 24 },
+		relay.pageSaid(owner, JSON.stringify({ _tag: "drew", bytes: 512 }))
+		assert.deepStrictEqual(words().slice(1), [
+			{ _tag: "resize", view: 1, cols: 100, rows: 30 },
+			{ _tag: "drew", view: 1, bytes: 512 },
 		])
-		const before = sent.length
-		relay.pageSaid(watcher, KEYS)
-		relay.pageSaid(watcher, JSON.stringify({ _tag: "size", cols: 100, rows: 30 }))
-		assert.strictEqual(sent.length, before)
 	})
 
 	it("drops keys before the view is open, keys that are too long, and words it cannot read", () => {
 		const { relay, page, sent } = setUp()
-		const owner = page(1, true)
+		const owner = page(1)
 		relay.pageSaid(owner, KEYS)
 		relay.pageSaid(owner, "not json")
+		relay.pageSaid(owner, JSON.stringify({ _tag: "drew", bytes: 1 }))
 		relay.pageSaid(owner, JSON.stringify({ _tag: "size", cols: 0, rows: 24 }))
 		assert.strictEqual(sent.length, 0)
 		relay.pageSaid(owner, SIZE)
@@ -178,10 +172,10 @@ describe("the relay between a machine and its pages", () => {
 		assert.strictEqual(sent.length, 1)
 	})
 
-	it("sends a terminal's bytes to the one page whose view they name", () => {
+	it("sends a shell's bytes to the one page whose view they name", () => {
 		const { relay, page } = setUp()
-		const one = page(1, true)
-		const two = page(2, false)
+		const one = page(1)
+		const two = page(2)
 		relay.machineSaid(packView(2, KEYS))
 		assert.deepStrictEqual(
 			one.heard.filter((message) => typeof message !== "string"),
@@ -196,39 +190,69 @@ describe("the relay between a machine and its pages", () => {
 		relay.machineSaid(new Uint8Array([1, 2]))
 	})
 
-	it("tells a page its terminal's size, and ends its view when the machine says so", () => {
+	it("tells a page how much of what it is sent was shown before, and when its view is over", () => {
 		const { relay, page, said } = setUp()
-		const watcher = page(2, false)
-		relay.machineSaid(JSON.stringify({ _tag: "sized", view: 2, cols: 120, rows: 40 }))
-		relay.machineSaid(JSON.stringify({ _tag: "closed", view: 2, reason: "The terminal ended" }))
-		assert.deepStrictEqual(said(watcher).slice(1), [
-			{ _tag: "sized", cols: 120, rows: 40 },
-			{ _tag: "ended", reason: "The terminal ended" },
+		const owner = page(2)
+		relay.machineSaid(JSON.stringify({ _tag: "opened", view: 2, bytes: 40 }))
+		relay.machineSaid(JSON.stringify({ _tag: "closed", view: 2, reason: "The shell ended" }))
+		assert.deepStrictEqual(said(owner).slice(1), [
+			{ _tag: "opened", bytes: 40 },
+			{ _tag: "ended", reason: "The shell ended" },
 		])
-		assert.strictEqual(watcher.closed, "The terminal ended")
+		assert.strictEqual(owner.closed, "The shell ended")
 	})
 
-	it("keeps pages while the machine is away, and opens their views again when it is back", () => {
-		const { relay, page, words, said, setOnline } = setUp({ online: false })
-		const owner = page(1, true)
-		const idle = page(3, false)
-		assert.deepStrictEqual(said(owner), [{ _tag: "state", online: false, steer: true }])
+	it("keeps pages while the machine is away, and opens their views again once it has said it keeps shells", () => {
+		const { relay, page, words, said, setOnline } = setUp({ online: false, can: [] })
+		const owner = page(1)
+		const idle = page(3)
+		assert.deepStrictEqual(said(owner), [{ _tag: "state", online: false }])
 		relay.pageSaid(owner, SIZE)
-		assert.deepStrictEqual(words(), [])
 		setOnline(true)
-		relay.machineJoined()
-		assert.deepStrictEqual(words(), [
-			{ _tag: "open", view: 1, terminal: "t1", steer: true, cols: 80, rows: 24 },
-		])
-		assert.deepStrictEqual(said(idle).at(-1), { _tag: "state", online: true, steer: false })
+		// its line is up and it has not said what it can do: nothing is typed into it blind
+		relay.pageSaid(owner, KEYS)
+		assert.deepStrictEqual(words(), [])
+		relay.machineSaid(JSON.stringify({ _tag: "hello", can: [SHELLS] }))
+		assert.deepStrictEqual(words(), [OPENED])
+		assert.deepStrictEqual(said(idle).at(-1), { _tag: "state", online: true })
 		setOnline(false)
 		relay.machineLeft()
-		assert.deepStrictEqual(said(owner).at(-1), { _tag: "state", online: false, steer: true })
+		assert.deepStrictEqual(said(owner).at(-1), { _tag: "state", online: false })
+	})
+
+	it("says to update a connector from before shells, and sends it no word of them", () => {
+		const { relay, page, words, said, setOnline } = setUp({ online: false, can: [] })
+		const waited = page(1)
+		relay.pageSaid(waited, SIZE)
+		setOnline(true)
+		relay.machineSaid(JSON.stringify({ _tag: "hello", can: [CHECKS_PROGRAM] }))
+		const late = page(2)
+		relay.pageLeft(waited)
+		assert.deepStrictEqual(words(), [])
+		for (const line of [waited, late]) {
+			assert.match(JSON.stringify(said(line).at(-1)), /Update the connector/u)
+			assert.isDefined(line.closed)
+		}
+		const heard: Array<LandAnswer<ShellsTold>> = []
+		relay.askShells("s1", { _tag: "List" }, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }])
+		assert.deepStrictEqual(words(), [])
+	})
+
+	it("asks a machine about a session's shells, and hands back what it said", () => {
+		const { relay, words } = setUp()
+		const heard: Array<LandAnswer<ShellsTold>> = []
+		const want = { _tag: "Open", shell: SHELL } as const
+		relay.askShells("s1", want, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "shells", ask: 1, session: "s1", want }])
+		const told = { _tag: "Shells", shells: [{ id: SHELL, number: 1 }] } as const
+		relay.machineSaid(JSON.stringify({ _tag: "shelled", ask: 1, told }))
+		assert.deepStrictEqual(heard, [{ _tag: "Answered", outcome: told }])
 	})
 
 	it("lets go of a machine that has been silent for too long, and takes it back when it dials", () => {
 		const { relay, page, said, dropped, pingedAt, setOnline } = setUp()
-		const owner = page(1, true)
+		const owner = page(1)
 		let patch: unknown
 		relay.askPatch("s1", "a.txt", (answer) => {
 			patch = answer
@@ -238,12 +262,12 @@ describe("the relay between a machine and its pages", () => {
 		assert.isUndefined(dropped())
 		relay.dropSilent(1001 + SILENT_AFTER)
 		assert.strictEqual(dropped(), "Nothing was heard from this machine")
-		assert.deepStrictEqual(said(owner).at(-1), { _tag: "state", online: false, steer: true })
+		assert.deepStrictEqual(said(owner).at(-1), { _tag: "state", online: false })
 		// who asked it something is not left waiting
 		assert.deepStrictEqual(patch, { _tag: "Offline" })
 		setOnline(true)
-		relay.machineJoined()
-		assert.deepStrictEqual(said(owner).at(-1), { _tag: "state", online: true, steer: true })
+		relay.machineSaid(JSON.stringify({ _tag: "hello", can: [SHELLS] }))
+		assert.deepStrictEqual(said(owner).at(-1), { _tag: "state", online: true })
 	})
 
 	it("never takes a connector from before pings for a silent one", () => {
@@ -254,8 +278,8 @@ describe("the relay between a machine and its pages", () => {
 
 	it("closes a view when its page leaves, and pokes the machine when asked", () => {
 		const { relay, page, words } = setUp()
-		const owner = page(1, true)
-		const unopened = page(2, true)
+		const owner = page(1)
+		const unopened = page(2)
 		relay.pageSaid(owner, SIZE)
 		relay.pageLeft(owner)
 		relay.pageLeft(unopened)
@@ -265,11 +289,11 @@ describe("the relay between a machine and its pages", () => {
 
 	it("drops every line when what let them open may no longer hold", () => {
 		const { relay, page, dropped } = setUp()
-		const owner = page(1, true)
-		const watcher = page(2, false)
+		const owner = page(1)
+		const other = page(2)
 		relay.drop("Access changed")
 		assert.deepStrictEqual(
-			[owner.closed, watcher.closed, dropped()],
+			[owner.closed, other.closed, dropped()],
 			["Access changed", "Access changed", "Access changed"],
 		)
 	})
@@ -457,6 +481,20 @@ describe("a changed file asked of a machine", () => {
 		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", arranged }])
 	})
 
+	it("shows an app to pick from only on a connector that says it can", () => {
+		const heard: Array<LandAnswer<PickTold>> = []
+		const want = { run: "r1", port: 39_400, to: "https://kira.example" }
+		const old = setUp()
+		old.relay.askPick("s1", want, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(old.words(), [])
+		const { relay, words } = setUp({ online: true, can: [PICKS_ELEMENTS] })
+		relay.askPick("s1", want, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "pick", ask: 1, session: "s1", want }])
+		const told = { _tag: "Picking", port: 50_001, token: "t1" } as const
+		relay.machineSaid(JSON.stringify({ _tag: "picking", ask: 1, told }))
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", outcome: told }])
+	})
+
 	it("has a tool server tried only by a connector that says it can", () => {
 		const heard: Array<ArrangeAnswer> = []
 		const server = { _tag: "Program", name: "notes", command: "n", args: [], values: [] } as const
@@ -607,14 +645,6 @@ describe("a changed file asked of a machine", () => {
 		assert.strictEqual(words().length, 1)
 	})
 
-	it("still passes the keys of whoever may type to a machine built before that", () => {
-		const { relay, page, sent } = setUp({ online: true, can: [] })
-		const mine = page(7, true)
-		relay.pageSaid(mine, SIZE)
-		relay.pageSaid(mine, KEYS)
-		assert.deepStrictEqual(lastBytes(sent), { view: 7, bytes: KEYS })
-	})
-
 	it("does not say a message was not sent when the line goes with the message on it", () => {
 		const { relay, setOnline } = setUp()
 		const heard: Array<SayAnswer> = []
@@ -658,7 +688,7 @@ describe("a changed file asked of a machine", () => {
 
 	it("a word about no view is not taken for a page's", () => {
 		const { relay, page, said } = setUp()
-		const owner = page(1, true)
+		const owner = page(1)
 		const before = said(owner).length
 		relay.machineSaid(JSON.stringify({ _tag: "patched", ask: 1, patch: SHOWN }))
 		assert.strictEqual(said(owner).length, before)
@@ -687,11 +717,11 @@ describe("a changed file asked of a machine", () => {
 			)
 		assert.isDefined(say("A".repeat(SAID_PICTURE_MOST)))
 		assert.isUndefined(say("A".repeat(SAID_PICTURE_MOST + 1)))
-		const open = (terminal: string) =>
+		const open = (shell: string) =>
 			readToMachine(
-				JSON.stringify({ _tag: "open", view: 1, terminal, steer: true, cols: 80, rows: 24 }),
+				JSON.stringify({ _tag: "open", view: 1, session: "s1", shell, cols: 80, rows: 24 }),
 			)
-		assert.isDefined(open("a.terminal"))
-		assert.isUndefined(open("t".repeat(201)))
+		assert.isDefined(open(SHELL))
+		assert.isUndefined(open("a.terminal"))
 	})
 })

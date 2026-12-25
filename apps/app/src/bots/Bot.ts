@@ -4,6 +4,7 @@ import { keptDrawn } from "../Drawn.ts"
 import { formatTokenCount } from "../ui/uicontext/components/domain/Format.ts"
 import { NOT_SENT, notSentWords, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { BotChoices } from "./Choices.ts"
+import { BotSites } from "./Sites.ts"
 import { skillCommands } from "./SkillCommands.ts"
 import { modelChoices, modelLabel, modelProvider } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
@@ -470,6 +471,12 @@ const BotHomeShown = Html.component({
 			choices:
 				mine !== undefined &&
 				Component.child(BotChoices, { key: `choices:${mine.bot}`, props: mine }),
+			sites:
+				own !== undefined &&
+				Component.child(BotSites, {
+					key: `sites:${own.id}`,
+					props: { bot: own.id, sites: own.sites },
+				}),
 			skills:
 				own !== undefined &&
 				Component.child(BotSkills, {
@@ -841,6 +848,8 @@ const BotHomeShown = Html.component({
 				.children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
 					h.children.choices(),
+					h.h3.attrs(sx(styles.sectionTitle)).children("Websites"),
+					h.children.sites(),
 				)
 		const mayUse =
 			!teammate &&

@@ -599,10 +599,7 @@ export const makePlaces = (machine: Machine) => {
 			},
 		)
 
-	/**
-	 * The worktree made for a session before, where it still is. One that was kept was archived and is
-	 * restored: it may be worked in again, so its end is not remembered.
-	 */
+	/** Whether a worktree is there for another session to go on in: `none` for one never made, or that held nothing. */
 	const standing = (record: Kept | undefined) =>
 		record === undefined || record.state === "cleared"
 			? Effect.succeed("none" as const)
@@ -612,6 +609,10 @@ export const makePlaces = (machine: Machine) => {
 						there ? ("there" as const) : ("gone" as const),
 					)
 
+	/**
+	 * The worktree made for a session before, where it still is. One that was kept was archived and is
+	 * restored: it may be worked in again, so its end is not remembered.
+	 */
 	const housedBefore = (session: string) =>
 		Effect.gen(function* () {
 			const before = yield* read(session)
@@ -933,6 +934,13 @@ export const makePlaces = (machine: Machine) => {
 			return { _tag: "Back", place: placeOf(open), whole: back.whole } as const
 		})
 
+	/** Whether another session took a worktree over, and this one's record of it was left by a move that was cut off. */
+	const isHandedOn = (session: string, { path }: Kept) =>
+		Effect.map(
+			having((other) => other.path === path && other.state !== "cleared"),
+			(holding) => holding.some((other) => other !== session),
+		)
+
 	/** Whether a worktree is as it was made: nothing changed, nothing untracked, no commit. */
 	const isAsMade = (record: Kept) =>
 		Effect.gen(function* () {
@@ -1158,6 +1166,15 @@ export const makePlaces = (machine: Machine) => {
 				return { place: placeOf(record), cwd: record.cwd }
 			}),
 
+		/** Forgets what is left written down of a worktree that another session took over; one still its own is left. */
+		dropHandedOn: (session: string) =>
+			Effect.gen(function* () {
+				const record = yield* read(session)
+				yield* record !== undefined && (yield* isHandedOn(session, record))
+					? forget(session)
+					: Effect.void
+			}),
+
 		/** Whether another session can go on in this one's worktree (see `takeUp`). */
 		standing: (session: string) => Effect.flatMap(read(session), standing),
 
@@ -1362,12 +1379,18 @@ export const makePlaces = (machine: Machine) => {
 					return []
 				}
 				const left: Array<LeftBehind> = []
+				// that session's work is in there, on this branch: neither goes
+				const isAnothers = yield* isHandedOn(session, record)
 				// its worktree, with everything in it: its person asked for the session to be deleted
-				if ((yield* isThere(record.path)) && !(yield* remove(run, machine.files, record))) {
+				if (
+					!isAnothers &&
+					(yield* isThere(record.path)) &&
+					!(yield* remove(run, machine.files, record))
+				) {
 					left.push({ _tag: "Folder", path: record.path })
 				}
 				// its branch cannot go while its worktree holds it: both go together at the next ask
-				if (left.length === 0) {
+				if (!isAnothers && left.length === 0) {
 					const own = yield* ownBranches(run, record.top, session)
 					// one it took over with the folder of the session it went on from is named for that one
 					const taken =

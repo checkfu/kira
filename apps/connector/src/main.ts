@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { DATA_PATH } from "@kira/wire/DataLine"
 import { makeDeliveries } from "./Deliveries.ts"
-import { BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
+import { BunHttpServer, BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
 import * as Clock from "effect/Clock"
 import { CliError, Prompt } from "effect/cli"
 import * as Console from "effect/Console"
@@ -17,6 +17,7 @@ import { WebSocketConstructor } from "effect/socket/Socket"
 import * as Stdio from "effect/Stdio"
 import * as Stream from "effect/Stream"
 import * as Terminal from "effect/Terminal"
+import { addAgent, readAgents, shownAgent } from "./Agents.ts"
 import { paths } from "./Paths.ts"
 import { isAgreed, isArchiveAgreed, keepAgreed } from "./Agreed.ts"
 import type { ProjectText } from "./Agreed.ts"
@@ -25,6 +26,8 @@ import { makeArchiveScripts } from "./ArchiveScripts.ts"
 import { makeArranging } from "./Arranging.ts"
 import { listBots, sayTo, waitFor } from "./Bots.ts"
 import { makeBridge } from "./Bridge.ts"
+import { findBrowser, makeBrowsers } from "./Browsers.ts"
+import { browserTools } from "./BrowserTools.ts"
 import { runCli } from "./Cli.ts"
 import type { Going } from "./Cli.ts"
 import { foldersPath, keepFolder } from "./Folders.ts"
@@ -37,6 +40,7 @@ import { passing } from "./Mcp.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
 import { tryServer } from "./ToolServers.ts"
+import { openPty } from "./Pty.ts"
 import { makeSessionPlaces } from "./SessionPlaces.ts"
 import { keepScriptKey, scriptKey, scriptKeyOf, scriptKeyPath } from "./ScriptKey.ts"
 import {
@@ -51,6 +55,7 @@ import {
 import type { Standing } from "./Sessions.ts"
 import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
+import { switching, terminalsAllowed } from "./TerminalsSwitch.ts"
 import { randomUUID } from "node:crypto"
 
 const { resolve } = paths
@@ -63,6 +68,7 @@ const { resolve } = paths
  *   bun connector run [--dir <folder>]
  *   bun connector folder "<project name>" <folder>
  *   bun connector setup
+ *   bun connector agent list | add "<name>" --like <agent> --set NAME=value
  *   bun connector mcp <kira's door address>
  *   bun connector key <kira's door address>
  *   bun connector bot list | say <bot> "<words>" | wait <conversation> [--json]
@@ -77,6 +83,11 @@ const { resolve } = paths
  * `setup` shows what a project would run and copy here before a session's agent
  * starts, what it runs when you press Run, what it would run when one is archived, and the tool
  * servers its agents would use, and asks whether it may. Nothing of it runs until it was allowed this way.
+ * Then it asks whether you may open terminals on this machine from kira: not until you say so there.
+ * `agent add` sets up another agent, such as one already here on a second account: what is set for it
+ * is given to it as it starts, and kira is told the names alone.
+ * `browser` is not for a person: the connector has an agent start it, for the tools of the browser it
+ * was given (BrowserTools.ts).
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
  * door and back (Mcp.ts), on a sign-in of its own.
  * `key` keeps a key for scripts (ScriptKey.ts), and `bot` talks to kira's bots on it (Bots.ts),
@@ -109,9 +120,9 @@ const withRecovery = (address: string) =>
 const now = Clock.currentTimeMillis
 
 /** How this program is started from any folder: by Bun from a clone, or as a program of its own. */
-const itself = () => {
+const itself = (): ReadonlyArray<string> => {
 	const [, script = ""] = process.argv
-	return script.startsWith("/$bunfs/") ? process.execPath : `${process.execPath} ${script}`
+	return script.startsWith("/$bunfs/") ? [process.execPath] : [process.execPath, script]
 }
 
 /** Asks whoever sits at this terminal. One that closes instead has answered nothing. */
@@ -177,13 +188,19 @@ const hold = (signed: Kept, { dir }: Going) =>
 		const signedIn = yield* signedInAs(signed, now)
 		const kira = kiraOf(signedIn)
 		const places = makeSessionPlaces(yield* thisMachine)
+		const browsers = yield* makeBrowsers({
+			find: findBrowser,
+			listen: BunHttpServer.make({ hostname: "127.0.0.1", port: 0 }),
+			itself: itself(),
+		})
 		// one bridge over every line this program holds: the agents it runs go on while a line is
 		// away, and what they say waits for the next
 		const bridge = yield* makeBridge(kira, {
 			// a message cut off with a line is not typed again over the next
 			deliveries: yield* makeDeliveries,
 			cwd,
-			arranging: yield* makeArranging({ start: cwd }),
+			arranging: yield* makeArranging({ start: cwd, browser: browsers.offered }),
+			browsers,
 			places,
 			landing: makeLanding(places, yield* runningHere),
 			agreed: {
@@ -196,6 +213,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 				Effect.provideContext(isArchiveAgreed(project, script), files),
 			),
 			pictures: yield* makePictures(picturesPath(signedIn.door)),
+			shells: { allowed: Effect.provideContext(terminalsAllowed, files), open: openPty },
 			data: {
 				dial: Effect.flatMap(signedIn.current, (current) =>
 					Effect.provideService(dial(current, DATA_PATH), WebSocketConstructor, connect),
@@ -288,16 +306,56 @@ const cli = runCli<CliError.UserError, Needs>({
 			return yield* notDone("Run this in a terminal: it shows what would run, and asks you.")
 		}
 		const kira = kiraOf(yield* signedInAs(kept, now))
-		return yield* allowing({
+		const say = (line: string) => Console.log(line)
+		const ask = asking(yield* Terminal.Terminal)
+		yield* allowing({
 			sessions: yield* kira.sessions.pipe(withRecovery(kept.door)),
 			is: isAgreed,
 			keep: keepAgreed,
 			archiving: yield* kira.archiving ?? Effect.succeed([]),
 			servers: yield* kira.servers ?? Effect.succeed([]),
-			say: (line) => Console.log(line),
-			ask: asking(yield* Terminal.Terminal),
+			browser: yield* findBrowser,
+			say,
+			ask,
 		})
+		return yield* switching({ say, ask })
 	}).pipe(saying),
+	agents: Effect.gen(function* () {
+		const agents = yield* readAgents
+		return yield* Console.log(
+			agents.length === 0
+				? "No agent is set up here."
+				: agents
+						.map(shownAgent)
+						.map(({ id, name, command, variables: names = [] }) =>
+							[id, name, command, ...(names.length === 0 ? [] : [names.join(", ")])].join("  "),
+						)
+						.join("\n"),
+		)
+	}),
+	agentAdd: ({ asks, env, ...agent }) =>
+		Effect.gen(function* () {
+			const stdio = yield* Stdio.Stdio
+			if (asks.length > 0 && !(yield* stdio.stdinIsTerminal)) {
+				return yield* notDone("Run this in a terminal: --ask asks you for the value.")
+			}
+			const typed = yield* Effect.forEach(asks, (name) =>
+				Prompt.run(Prompt.Password({ message: name })).pipe(
+					Effect.mapError(() => new CliError.UserError({ cause: "Nothing was kept." })),
+					Effect.map((value) => [name, Redacted.value(value)] as const),
+				),
+			)
+			const {
+				id,
+				name,
+				variables: names = [],
+			} = yield* addAgent({ ...agent, env: [...env, ...typed] })
+			return yield* Console.log(
+				names.length === 0
+					? `${name} is set up here, as ${id}. Test it on the Machines page in kira.`
+					: `${name} is set up here, as ${id}, with ${names.join(", ")}. If its account is not signed in yet, sign in with the agent's own tool, started with the same set. Then test it on the Machines page in kira.`,
+			)
+		}).pipe(saying),
 	mcp: (address, name) =>
 		Effect.gen(function* () {
 			const stdio = yield* Stdio.Stdio
@@ -310,17 +368,18 @@ const cli = runCli<CliError.UserError, Needs>({
 					...(name === null ? {} : { name }),
 				})
 				return yield* Console.log(
-					`Signed in. Kept in ${keptPath(AGENT)}.\n\nHave your agent start this:\n\n  ${itself()} mcp ${kept.door}`,
+					`Signed in. Kept in ${keptPath(AGENT)}.\n\nHave your agent start this:\n\n  ${itself().join(" ")} mcp ${kept.door}`,
 				)
 			}
 			const door = doorOf(address)
 			const kept = Option.getOrUndefined(yield* readKept(AGENT))
-			const again = `In a terminal, run: ${itself()} mcp ${door ?? "<door address>"}`
+			const again = `In a terminal, run: ${itself().join(" ")} mcp ${door ?? "<door address>"}`
 			if (kept === undefined || kept.door !== door) {
 				return yield* notDone(`Nobody signed in to kira for this agent. ${again}`)
 			}
 			return yield* passing(yield* signedInAs(kept, now, AGENT), again)
 		}).pipe(saying),
+	browser: browserTools(variables).pipe(saying),
 	key: (address) =>
 		Effect.gen(function* () {
 			const stdio = yield* Stdio.Stdio

@@ -7,9 +7,13 @@ import {
 } from "@kira/wire/ConnectorInstall"
 import type { Board } from "@kira/board/Board"
 import { NewRun } from "@kira/board/CodeScriptRuns"
-import { RunLogWant } from "@kira/board/RunWords"
+import { RunLogWant, RunShared } from "@kira/board/RunWords"
+import { entering } from "./Previews.ts"
+import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
+import { PickWant } from "@kira/board/PickWords"
+import type { PickTold } from "@kira/board/PickWords"
 import type { RunLogTold } from "@kira/board/RunWords"
-import { NewSessionTerminal } from "@kira/board/CodeTerminals"
+import { ownOrigin } from "./RouteCalls.ts"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import type { CodeSession, ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
@@ -23,12 +27,14 @@ import type { MachineConversations } from "@kira/board/MachineConversations"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import { fileQuery, trackedName, holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
+import type { SentWith } from "@kira/board/SentWith"
 import { isRefused, refusal } from "@kira/board/Refused"
 import { trustOf } from "@kira/board/SessionBase"
 import type { SessionBase } from "@kira/board/SessionBase"
 import { foldersOf, SetupAnswer } from "@kira/board/SetupWords"
 import { onGitHub } from "@kira/board/PullRequests"
 import { person } from "@kira/board/Values"
+import type { Actor } from "@kira/board/Values"
 import type {
 	ReviewOutcome,
 	CommitOutcome,
@@ -65,6 +71,8 @@ import type {
 	FilesWant,
 	MachineArchiving,
 	MachineSession,
+	ShellsTold,
+	ShellsWant,
 	TurnTold,
 	TurnWant,
 } from "@kira/wire/MachineApi"
@@ -104,6 +112,7 @@ import type {
 } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 import { makeSessionFiles } from "./SessionFileRoutes.ts"
+import { makeSessionShells } from "./SessionShellRoutes.ts"
 import { makeSessionTurns } from "./SessionTurnRoutes.ts"
 import { givenFile } from "./UploadedFiles.ts"
 import { onScreen, signedInAs } from "./Callers.ts"
@@ -114,7 +123,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  * The gates, asked by the server before it hands a line to a machine's
  * object:
  *
- *   reach    may this person see this session's terminal, and may they type
+ *   shellReach  may this person have a line to a shell of this session: its owner alone
  *   admit    is this still the machine its sign-in was for
  *
  * The machine's own calls, declared in the wire package's `MachineApi` and
@@ -132,7 +141,6 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   POST /machine/housed     { session, place }: where on the machine it works
  *   POST /machine/offers     { session, options }: what its agent lets its person choose
  *   POST /machine/worked     { session, work }: the files its work changed there, and line counts
- *   POST /machine/extra      { session, id, terminal, state }: a terminal of it besides its agent's
  *   POST /machine/run        { session, id, state }: how its run of its project's run script stands
  *   POST /machine/shown      { session, text }: the end of what its terminal showed, as text
  *
@@ -171,15 +179,18 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *                                           set, by its own ids, from now on; the feed says each change
  *   POST /api/code/sessions/:id/mode        { mode }: its agent works in one of its own ways from now on
  *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
- *   POST /api/code/sessions/:id/terminals       { id, tool } opens another terminal where it works:
- *                                           the owner's shell (tool null), or another agent
- *   DELETE /api/code/sessions/:id/terminals/:terminal   closes that one
+ *   GET, POST, DELETE /api/code/sessions/:id/shells…   the shells in its folder (SessionShellRoutes.ts)
  *   GET /api/code/sessions/:id/run          { script, run, yours }: its project's run script, and how
  *                                           the session's run of it stands
  *   POST /api/code/sessions/:id/run         { id } runs it where the session works, its owner's alone
  *   DELETE /api/code/sessions/:id/run/:run  stops that run
  *   GET /api/code/sessions/:id/run/:run/log?after=  RunLogTold: what it wrote from that line on, and
  *                                           where it answers, its owner's alone, from the machine
+ *   POST /api/code/sessions/:id/run/:run/shared  { shared } lets members open its app, or no more
+ *   GET /api/code/sessions/:id/run/:run/preview?port=&to=&picked=  sends a browser on to that app, at
+ *                                           an address of its own on another domain (Previews.ts)
+ *   POST /api/code/sessions/:id/run/:run/pick  { port } → { port, token }: that app once more, at an
+ *                                           address of its machine's own computer, with the picker in it
  *   POST /api/code/sessions/:id/push        its machine pushes its branch and opens its pull request →
  *                                           { url, left }: where it is, and how many changed files
  *                                           were not committed, so are only on that machine
@@ -352,12 +363,24 @@ export interface MachineHand {
 		session: string,
 		want: RunLogWant,
 	) => Effect.Effect<LandAnswer<RunLogTold>>
+	/** Shows a session's app on its machine's own computer, with the picker in it. */
+	readonly pick: (
+		machine: string,
+		session: string,
+		want: PickWant,
+	) => Effect.Effect<LandAnswer<PickTold>>
 	/** Reads the files in a session's worktree. */
 	readonly files: (
 		machine: string,
 		session: string,
 		want: FilesWant,
 	) => Effect.Effect<LandAnswer<FilesTold>>
+	/** Lists the shells in a session's folder, opens one or closes one. */
+	readonly shells: (
+		machine: string,
+		session: string,
+		want: ShellsWant,
+	) => Effect.Effect<LandAnswer<ShellsTold>>
 	/** The branches a session of a project can start from on a machine. */
 	readonly branches: (machine: string, of: BranchesOf) => Effect.Effect<LandAnswer<StartBranches>>
 	/** The conversations a machine's owner had with an agent there. */
@@ -380,15 +403,15 @@ const GIVE_ROUTE =
 export const FILES_OUTDATED = `The kira connector on that machine is too old to take files. Run git pull in its clone of kira, restart ${CONNECTOR} run, then start the session again.`
 export const FILES_OFFLINE = "That machine is not connected right now, so it can't take files."
 const ArrangeRequest = Schema.Struct({ change: ArrangeChange })
-const TERMINALS_ROUTE =
-	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminals(?:\/([0-9a-z_]{1,64}))?$/u
 const WAITING_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/waiting(?:\/([0-9a-z_]{1,64})(\/send)?)?$/u
 /** A yes is not taken here, whoever says it: the machine goes by what was said there. */
 const SETUP_UNREAD =
 	"Setup is allowed on the machine itself. Load this page again to see how, or to start without it."
 const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
-const RUN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64})(\/log)?)?$/u
+const RUN_ROUTE =
+	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64})(?:\/(log|shared|preview|pick))?)?$/u
+const PickAsked = Schema.Struct({ port: Schema.Int })
 const LAND_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(commit|review|push|push-to-pull|merge)$/u
 const AgentWord = Schema.String.check(Schema.isMaxLength(200))
@@ -699,7 +722,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		merge: () => Effect.succeed({ _tag: "Offline" }),
 		turns: () => Effect.succeed({ _tag: "Offline" }),
 		files: () => Effect.succeed({ _tag: "Offline" }),
+		shells: () => Effect.succeed({ _tag: "Offline" }),
 		runLog: () => Effect.succeed({ _tag: "Offline" }),
+		pick: () => Effect.succeed({ _tag: "Offline" }),
 		branches: () => Effect.succeed({ _tag: "Offline" }),
 		conversations: () => Effect.succeed({ _tag: "Offline" }),
 		arrange: () => Effect.succeed({ _tag: "Offline" }),
@@ -713,6 +738,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	previews: Previews = { set: () => {}, clear: () => {}, forget: () => {} },
 	/** a connector before this version is refused, and told how to update */
 	oldest: string = CONNECTOR_OLDEST,
+	/** the domain running apps are shown at from other devices, and what signs who may look; unset, none is */
+	shows?: { readonly domain: string; readonly keys: PreviewKeys },
 ) => {
 	const merging = makePullMerging(board, readPull)
 	const waiting = makeMachineWaiting(board, hand, behind)
@@ -989,13 +1016,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										prompt: terminalIn(session.life) === null ? session.prompt : null,
 										project: projectOf(session.project),
 										ending: session.endAskedAt !== null,
-										terminals: board.codeTerminals
-											.of(session.id)
-											.map(({ title: _, ...terminal }) => terminal),
+										terminals: [],
 										run: board.codeScriptRuns.wanted(session.id),
 										...toolsOf(session),
 										...openedOf(session.id),
 										...(board.codeKeys.given(session.id) ? { tools: true as const } : {}),
+										...(board.code.givenBrowser(session.id) ? { browser: true as const } : {}),
 										...(terminalIn(session.life) === null
 											? { setup: board.codeSetup.wanted(session.id) }
 											: {}),
@@ -1110,14 +1136,6 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							return lead === null ? Effect.void : waiting.deliver(lead)
 						}),
 					),
-				),
-			extra: ({ payload: { session, id, terminal, state } }) =>
-				Effect.flatMap(CallingMachine, ({ machine, at }) =>
-					asked(() => {
-						own(session, machine)
-						board.codeTerminals.told(id, session, terminal, state, at)
-						return {}
-					}),
 				),
 			run: ({ payload: { session, id, state } }) =>
 				Effect.flatMap(CallingMachine, ({ machine }) =>
@@ -1563,38 +1581,6 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
-	/**
-	 * Its owner opens another terminal in a session on their machine, or closes one. The machine is
-	 * told to look: it starts and closes what the board says, at once or when it is back.
-	 */
-	const terminals = (
-		id: string,
-		change: { readonly _tag: "Open" } | { readonly _tag: "Close"; readonly terminal: string },
-	) =>
-		Effect.gen(function* () {
-			const request = yield* HttpServerRequest
-			const email = yield* signedInAs
-			const at = yield* Clock.currentTimeMillis
-			const actor = () => onScreen(board, email, at)
-			const wanted =
-				change._tag === "Close"
-					? change
-					: {
-							_tag: "Open" as const,
-							terminal: yield* Effect.mapError(
-								Effect.flatMap(request.json, Schema.decodeUnknownEffect(NewSessionTerminal)),
-								() => new Answered({ status: 400, message: "Say which terminal to open" }),
-							),
-						}
-			const machine = yield* askBoard(() =>
-				wanted._tag === "Open"
-					? board.codeTerminals.add(wanted.terminal, id, actor(), at)
-					: board.codeTerminals.close(wanted.terminal, id, actor(), at),
-			)
-			yield* hand.poke(machine)
-			return HttpServerResponse.empty({ status: 204 })
-		})
-
 	/** Who asks, and when. */
 	const asking = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
@@ -1617,7 +1603,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	const runShown = (id: string) =>
 		Effect.gen(function* () {
 			const { actor } = yield* asking
-			const shown = yield* askBoard(() => board.codeScriptRuns.shown(id, actor()))
+			const shown = yield* askBoard(() =>
+				board.codeScriptRuns.shown(id, actor(), shows !== undefined),
+			)
 			return HttpServerResponse.jsonUnsafe(shown, {
 				headers: { "cache-control": "private, no-store" },
 			})
@@ -1675,9 +1663,110 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					})
 			}
 		})
-	const runAsked = (id: string, run: string | undefined, method: string, log: boolean) => {
-		if (log) {
-			return run !== undefined && method === "GET" ? runLog(id, run) : undefined
+
+	/** Its owner lets members open the app it started, or no more. */
+	const runShared = (id: string, run: string) =>
+		Effect.gen(function* () {
+			const { request, actor } = yield* asking
+			const { shared } = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(RunShared)),
+				() => new Answered({ status: 400, message: "Say whether members may open it." }),
+			)
+			// what is open already is closed as the machines are next tended (MachineTending.ts)
+			yield* askBoard(() => board.codeScriptRuns.share(id, run, shared, actor()))
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
+	/**
+	 * Sends the browser of someone who may look on to the app a run started. The key in that address is
+	 * good for a minute, for them and that port alone, and the board is asked again at every use.
+	 */
+	const runPreviewed = (id: string, run: string) =>
+		Effect.gen(function* () {
+			const { request, actor } = yield* asking
+			if (shows === undefined) {
+				return yield* not("This kira shows an app only on the computer it runs on.")
+			}
+			const asked = new URL(request.url, "http://kira").searchParams
+			const port = Number(asked.get("port"))
+			if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+				return yield* Effect.fail(new Answered({ status: 400, message: "That is no port." }))
+			}
+			const picked = asked.get("picked") === "yes"
+			const by = yield* askBoard(() => {
+				const looker = actor()
+				board.codeScriptRuns.viewable(id, run, { port, picked }, looker)
+				return looker.by
+			})
+			const location = yield* entering(
+				shows.keys,
+				shows.domain,
+				{ session: id, run, person: by, port, picked },
+				asked.get("to") ?? "/",
+			)
+			return HttpServerResponse.empty({
+				status: 302,
+				headers: {
+					location,
+					"cache-control": "private, no-store",
+					"referrer-policy": "no-referrer",
+					// kira's own page frames it, and some browsers judge each step of the way there
+					"x-frame-options": "SAMEORIGIN",
+					"content-security-policy": "frame-ancestors 'self'",
+				},
+			})
+		})
+
+	/**
+	 * Its owner points at something in the app it started: where that is shown on its machine's own
+	 * computer with the picker in it, which speaks to the page that asked and to no other.
+	 */
+	const runPicked = (id: string, run: string) =>
+		Effect.gen(function* () {
+			const { request, actor } = yield* asking
+			const { machine } = yield* askBoard(() => board.code.steered(id, actor()))
+			const asked = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(PickAsked)),
+				() => new Answered({ status: 400, message: "Say which port to pick on." }),
+			)
+			const want = yield* Effect.mapError(
+				Schema.decodeUnknownEffect(PickWant)({ run, port: asked.port, to: ownOrigin(request) }),
+				() => new Answered({ status: 400, message: "Pick from kira's own page." }),
+			)
+			const told = yield* hand.pick(machine, id, want)
+			switch (told._tag) {
+				case "Offline":
+					return yield* not("Its machine is not connected right now.")
+				case "Outdated":
+					return yield* not("Update the connector on that machine to pick from its app.")
+				case "Unanswered":
+					return yield* not("Its machine did not answer in time.")
+				case "Answered":
+					return told.outcome._tag === "Gone"
+						? yield* not("The app is not running on that port any more.")
+						: HttpServerResponse.jsonUnsafe(told.outcome, {
+								headers: { "cache-control": "private, no-store" },
+							})
+			}
+		})
+
+	const runAsked = (
+		id: string,
+		run: string | undefined,
+		method: string,
+		what: string | undefined,
+	) => {
+		if (run !== undefined && what !== undefined) {
+			const asked = `${method} ${what}`
+			return asked === "GET log"
+				? runLog(id, run)
+				: asked === "GET preview"
+					? runPreviewed(id, run)
+					: asked === "POST shared"
+						? runShared(id, run)
+						: asked === "POST pick"
+							? runPicked(id, run)
+							: undefined
 		}
 		if (run !== undefined) {
 			return method === "DELETE" ? runStopped(id, run) : undefined
@@ -1914,16 +2003,21 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (over) {
 				return yield* new Answered({ status: 409, message: "This session has ended." })
 			}
-			const say = (text: string, name: string) =>
-				Effect.map(hand.say(machine, id, { text, mode: "rest", id: name }), (asked) => {
-					const why = sayRefused(asked)
-					return why === null
-						? { _tag: "Taken" as const }
-						: {
-								_tag: turnedAway(asked) ? ("TurnedAway" as const) : ("NotKnown" as const),
-								failed: new Answered({ status: 409, message: why }),
-							}
-				})
+			const say = (text: string, name: string, { kira }: SentWith) => {
+				const note = kira === undefined ? {} : { kira }
+				return Effect.map(
+					hand.say(machine, id, { text, mode: "rest", id: name, ...note }),
+					(asked) => {
+						const why = sayRefused(asked)
+						return why === null
+							? { _tag: "Taken" as const }
+							: {
+									_tag: turnedAway(asked) ? ("TurnedAway" as const) : ("NotKnown" as const),
+									failed: new Answered({ status: 409, message: why }),
+								}
+					},
+				)
+			}
 			return yield* from === "kira"
 				? sendComments(board, id, say)
 				: sendPullComments(board, id, actor(), say)
@@ -2085,6 +2179,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		poke: hand.poke,
 	})
 
+	/** The machine of a session whose shells this person may use: their own, on their own computer. */
+	const shellMachine = (id: string, actor: Actor) => {
+		board.people.needs("member", actor)
+		return board.code.steered(id, actor, "Its agent has not started yet, so there is no terminal.")
+	}
+
 	const sessionFiles = makeSessionFiles({
 		machineOf: (id) =>
 			Effect.gen(function* () {
@@ -2099,6 +2199,15 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			}),
 		ask: hand.files,
 		poke: hand.poke,
+	})
+
+	const sessionShells = makeSessionShells({
+		machineOf: (id) =>
+			Effect.gen(function* () {
+				const { actor } = yield* asking
+				return yield* askBoard(() => shellMachine(id, actor()))
+			}),
+		ask: hand.shells,
 	})
 
 	const isOnMachine = (session: string) => (board.code.get(session)?.machine ?? null) !== null
@@ -2145,18 +2254,6 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					(found) => answering({ method, path }, found, "kira couldn't take that file."),
 				)
 			}
-			const [, of, terminal] = TERMINALS_ROUTE.exec(path) ?? []
-			if (of !== undefined) {
-				const change =
-					method === "POST" && terminal === undefined
-						? ({ _tag: "Open" } as const)
-						: method === "DELETE" && terminal !== undefined
-							? ({ _tag: "Close", terminal } as const)
-							: undefined
-				return Option.map(Option.fromUndefinedOr(change), (found) =>
-					answering({ method, path }, terminals(of, found), "kira couldn't do that."),
-				)
-			}
 			const [, waitingOf, waitingMessage, send] = WAITING_ROUTE.exec(path) ?? []
 			if (waitingOf !== undefined) {
 				const change = waitingChange(method, waitingMessage, send !== undefined)
@@ -2180,11 +2277,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
 			}
-			const [, runOf, run, log] = RUN_ROUTE.exec(path) ?? []
+			const [, runOf, run, what] = RUN_ROUTE.exec(path) ?? []
 			if (runOf !== undefined) {
 				return Option.map(
 					Option.fromUndefinedOr(
-						isOnMachine(runOf) ? runAsked(runOf, run, method, log !== undefined) : undefined,
+						isOnMachine(runOf) ? runAsked(runOf, run, method, what) : undefined,
 					),
 					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
@@ -2199,6 +2296,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const files = sessionFiles(path, method)
 			if (files !== undefined && isOnMachine(files.session)) {
 				return Option.some(answering({ method, path }, files.answers, "kira couldn't do that."))
+			}
+			const shells = sessionShells(path, method)
+			if (shells !== undefined && isOnMachine(shells.session)) {
+				return Option.some(answering({ method, path }, shells.answers, "kira couldn't do that."))
 			}
 			const [, landOf, land] = LAND_ROUTE.exec(path) ?? []
 			if (landOf !== undefined) {
@@ -2299,19 +2400,25 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				"Warn",
 			),
 		),
-		/**
-		 * Where a session's terminal is, for a member, and whether they may type there: its agent's,
-		 * or the one named.
-		 */
-		reach: (session: string, email: string, at: number, terminal: string | null = null) =>
+		/** Which machine a page's line to a shell of this session goes to, for its owner alone. */
+		shellReach: (session: string, email: string, at: number) =>
 			gated(() => {
-				const actor = onScreen(board, email, at)
-				// a shell: never opened by someone who may only look
-				board.people.needs("member", actor)
-				return terminal === null
-					? board.code.terminalOf(session, actor)
-					: board.codeTerminals.reach(terminal, session, actor)
+				const { machine, over } = shellMachine(session, onScreen(board, email, at))
+				if (over) {
+					throw refusal("NotAllowedHere", "This session has ended, and its terminals with it.")
+				}
+				return { machine }
 			}),
+		/** Whether the holder of a grant may still look at that port of that run, and on which machine. */
+		looks: ({ session, run, port, picked, person }: Grant, at: number) =>
+			gated(() => ({
+				machine: board.codeScriptRuns.viewable(
+					session,
+					run,
+					{ port, picked },
+					onScreen(board, person, at),
+				),
+			})),
 		/** Nobody has started this workspace yet: a machine signed in now is not yet one of kira's to refuse. */
 		unclaimed: (): boolean => board.people.claiming(),
 		/**

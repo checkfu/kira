@@ -360,6 +360,53 @@ describe("a run that begins on a branch, or on someone else's code", () => {
 	)
 })
 
+describe("the access of a project's several repositories", () => {
+	const OTHER = "https://github.com/acme/web"
+	const several = { moreRepos: [{ repo: OTHER, name: "web" }] }
+
+	it.effect("is each one's own, found in one reading of the vaults", () =>
+		Effect.gen(function* () {
+			const each = host([prefix("cred_web", OTHER), prefix("cred_api", REPO)])
+			yield* start(REPO, each.layer, several)
+			assert.include(
+				asked(each.made),
+				'"machine_credentials":[{"credential_id":"cred_api"},{"credential_id":"cred_web"}]',
+			)
+			assert.lengthOf(
+				each.paths.filter((path) => path === "GET /v1/vaults/vault_1/credentials"),
+				1,
+			)
+		}),
+	)
+
+	it.effect("is never two credentials that open one of them, which the host refuses", () =>
+		Effect.gen(function* () {
+			const wide = host([prefix("cred_api", REPO), prefix("cred_both", REPO, OTHER)])
+			yield* start(REPO, wide.layer, several)
+			assert.include(asked(wide.made), '"machine_credentials":[{"credential_id":"cred_both"}]')
+			// the narrow one is still the first's alone
+			const alone = host([prefix("cred_api", REPO), prefix("cred_both", REPO, OTHER)])
+			yield* start(REPO, alone.layer)
+			assert.include(asked(alone.made), '"machine_credentials":[{"credential_id":"cred_api"}]')
+		}),
+	)
+
+	it.effect("is none of them for a fork's code, and none made for another project", () =>
+		Effect.gen(function* () {
+			const foreign = host([prefix("cred_both", REPO, OTHER)])
+			yield* start(REPO, foreign.layer, { ...several, bare: true })
+			assert.notInclude(asked(foreign.made), "machine_credentials")
+			assert.notInclude(foreign.paths.join(" "), "/v1/vaults")
+			const elsewhere = host([
+				{ ...prefix("cred_web", OTHER), metadata: { kira_project: "pb" } },
+				prefix("cred_api", REPO),
+			])
+			yield* start(REPO, elsewhere.layer, { ...several, project: "pa" })
+			assert.include(asked(elsewhere.made), '"machine_credentials":[{"credential_id":"cred_api"}]')
+		}),
+	)
+})
+
 describe("a repository's access a project's form made", () => {
 	const kept = (project: string) => ({
 		...prefix(`cred_${project}`, REPO),
@@ -939,6 +986,7 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 			const checkfu = yield* client(layer)
 			const asked = {
 				toolsOff: [],
+				pagesHeld: false,
 				kiraId: "chat_aside",
 				attempt: "a1",
 				from: "sesn_1",
@@ -1528,23 +1576,25 @@ describe("an agent changed on the host", () => {
 		}),
 	)
 
+	/** The host's tools that wait for a yes, of what a bot was given. */
+	const asksFirst = (tools: (typeof UpdateSent.Type)["tools"]) =>
+		(tools ?? []).flatMap((tool) =>
+			Option.match(Schema.decodeUnknownOption(Asking)(tool), {
+				onNone: () => [],
+				onSome: ({ configs }) =>
+					configs.flatMap((each) =>
+						each.permission_policy?.type === "always_ask" ? [each.name] : [],
+					),
+			}),
+		)
+
 	it.effect("asks before each command and each step in its browser when it is careful", () =>
 		Effect.gen(function* () {
-			const asked = (tools: (typeof UpdateSent.Type)["tools"]) =>
-				(tools ?? []).flatMap((tool) =>
-					Option.match(Schema.decodeUnknownOption(Asking)(tool), {
-						onNone: () => [],
-						onSome: ({ configs }) =>
-							configs.flatMap((each) =>
-								each.permission_policy?.type === "always_ask" ? [each.name] : [],
-							),
-					}),
-				)
 			for (const mode of ["free", "usual", "reviewed", "careful"] as const) {
 				const { updates, host } = holding({ pinned: null, keys: [] })
 				yield* (yield* client(host)).updateBot("agent_1", { ...BOT, mode })
 				assert.deepStrictEqual(
-					asked(updates[0]?.tools),
+					asksFirst(updates[0]?.tools),
 					mode === "careful"
 						? ["browser", "bash", "process_start", "process_write", "codemode"]
 						: [],
@@ -1552,6 +1602,25 @@ describe("an agent changed on the host", () => {
 				)
 			}
 		}),
+	)
+
+	it.effect(
+		"has each page it reads held where it has a list of websites, and is told the list",
+		() =>
+			Effect.gen(function* () {
+				const { updates, host } = holding({ pinned: null, keys: [] })
+				yield* (yield* client(host)).updateBot("agent_1", {
+					...BOT,
+					sites: [
+						{ host: "example.com", says: "block" },
+						{ host: "bank.test", says: "ask" },
+					],
+				})
+				assert.deepStrictEqual(asksFirst(updates[0]?.tools), ["web_fetch"])
+				const said = updates[0]?.system ?? ""
+				assert.include(said, "all under them: example.com.")
+				assert.include(said, "under them: bank.test.")
+			}),
 	)
 
 	it.effect("goes without what its person turned off, and is told so", () =>
