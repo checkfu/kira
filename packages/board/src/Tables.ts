@@ -4063,4 +4063,14 @@ ALTER TABLE hosted_bots ADD COLUMN pictures INTEGER NOT NULL DEFAULT 0;
 	`
 ALTER TABLE code_sessions ADD COLUMN browser INTEGER NOT NULL DEFAULT 0;
 `,
+	// whether a bot may ask to make, change and retire its person's others; and which bot asked for one
+	`
+ALTER TABLE hosted_bots ADD COLUMN may_manage INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE hosted_bots ADD COLUMN made_by TEXT;
+`,
+	// the terminals beside an agent's (C16): a session's page has its own shells now, which are written
+	// nowhere, and a row left here held back the clearing of an archived session's worktree
+	`
+DROP TABLE code_terminals;
+`,
 ]

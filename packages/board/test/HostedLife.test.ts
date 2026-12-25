@@ -13,6 +13,7 @@ import { copiesOf } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 const MAX = `agent_${"a".repeat(32)}`
+const OTHER = `agent_${"f".repeat(32)}`
 const CHAT = "chat_00000001"
 const ada = (at: number) => person(ADA, at)
 const HOST = { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }
@@ -79,6 +80,8 @@ const MOVES = {
 		void hosted.setInstructions(MAX, "Be kind.", actorOf(ADA, MAX, "mcp", 30), "i1"),
 	"setSelf: it takes another name": ({ hosted }) =>
 		void hosted.setSelf(MAX, { name: "Scout" }, actorOf(ADA, MAX, "mcp", 30), "s1"),
+	"editFor: another of its person's bots renames it": ({ hosted }) =>
+		void hosted.editFor(MAX, { name: "Scout" }, actorOf(ADA, OTHER, "mcp", 30), "o1"),
 } satisfies { readonly [name: string]: (board: Board) => void }
 type Move = keyof typeof MOVES
 
@@ -100,9 +103,11 @@ const MOVED_BY = [
 	"holdsSecrets",
 	"setInstructions",
 	"setSelf",
+	"editFor",
 	"letGo",
 ] as const
 const NOT_MOVES = {
+	makeFor: "a bot makes another: its own life is not moved, and the other's begins as with make",
 	get: "a read",
 	life: "a read: where a bot is",
 	nameOf: "a read: a bot's name, whatever became of it",
@@ -269,6 +274,7 @@ const TABLE = {
 		"holdsSecrets: it was given a secret of its own": "Making",
 		"setInstructions: it writes its own": "Making",
 		"setSelf: it takes another name": "Making",
+		"editFor: another of its person's bots renames it": "Making",
 	},
 	"Failed, never made": {
 		"make again": "Failed, never made",
@@ -289,6 +295,7 @@ const TABLE = {
 		"holdsSecrets: it was given a secret of its own": "Failed, never made",
 		"setInstructions: it writes its own": "Failed, never made",
 		"setSelf: it takes another name": "Failed, never made",
+		"editFor: another of its person's bots renames it": "Failed, never made",
 	},
 	"Failed, made before": {
 		"make again": "Failed, made before",
@@ -309,6 +316,7 @@ const TABLE = {
 		"holdsSecrets: it was given a secret of its own": "Failed, made before",
 		"setInstructions: it writes its own": "Failed, made before",
 		"setSelf: it takes another name": "Failed, made before",
+		"editFor: another of its person's bots renames it": "Failed, made before",
 	},
 	"Ready: Live": {
 		"make again": "Ready: Live",
@@ -329,6 +337,7 @@ const TABLE = {
 		"holdsSecrets: it was given a secret of its own": "Ready: Updating",
 		"setInstructions: it writes its own": "Ready: Updating",
 		"setSelf: it takes another name": "Ready: Updating",
+		"editFor: another of its person's bots renames it": "Ready: Updating",
 	},
 	"Ready: Updating": {
 		"make again": "Ready: Updating",
@@ -349,6 +358,7 @@ const TABLE = {
 		"holdsSecrets: it was given a secret of its own": "Ready: Updating",
 		"setInstructions: it writes its own": "Ready: Updating",
 		"setSelf: it takes another name": "Ready: Updating",
+		"editFor: another of its person's bots renames it": "Ready: Updating",
 	},
 	"Ready: Paused": {
 		"make again": "Ready: Paused",
@@ -369,6 +379,7 @@ const TABLE = {
 		"holdsSecrets: it was given a secret of its own": "Ready: Paused",
 		"setInstructions: it writes its own": "Ready: Paused",
 		"setSelf: it takes another name": "Ready: Paused",
+		"editFor: another of its person's bots renames it": "Ready: Paused",
 	},
 	Retired: {
 		"make again": "Retired",
@@ -389,6 +400,7 @@ const TABLE = {
 		"holdsSecrets: it was given a secret of its own": "Retired",
 		"setInstructions: it writes its own": "refused: NotFound",
 		"setSelf: it takes another name": "refused: NotFound",
+		"editFor: another of its person's bots renames it": "refused: NotFound",
 	},
 	Gone: {
 		"make again": "Gone",
@@ -409,6 +421,7 @@ const TABLE = {
 		"holdsSecrets: it was given a secret of its own": "Gone",
 		"setInstructions: it writes its own": "refused: NotFound",
 		"setSelf: it takes another name": "refused: NotFound",
+		"editFor: another of its person's bots renames it": "refused: NotFound",
 	},
 } satisfies {
 	readonly [S in State]: { readonly [M in Move]: State | `refused: ${string}` }

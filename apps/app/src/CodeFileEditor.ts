@@ -171,6 +171,11 @@ const FileEditorShown = Html.component({
 		),
 	update: ($, message) => {
 		const { model, props } = $
+		/** The field is drawn again after the two versions: the caret goes where it was as the file opened. */
+		const atStart = [
+			HtmlCommand.select(FileBox, () => Component.noop, { start: 0 }),
+			HtmlCommand.focus(FileBox, () => Component.noop),
+		] as const
 		/** Sends the words to be written over this version of the file. */
 		const save = (was: string, ends: FieldText["ends"]) => {
 			const sent: FieldText = { text: model.text, ends }
@@ -220,10 +225,7 @@ const FileEditorShown = Html.component({
 							from: model.theirs.version,
 							theirs: null,
 							asked: BUSY,
-						}).run(
-							save(model.theirs.version, model.theirs.ends),
-							HtmlCommand.focus(FileBox, () => Component.noop),
-						),
+						}).run(save(model.theirs.version, model.theirs.ends), ...atStart),
 			ClickedTheirs: () =>
 				model.theirs === null
 					? model
@@ -233,7 +235,7 @@ const FileEditorShown = Html.component({
 							text: model.theirs.text,
 							theirs: null,
 							asked: IDLE,
-						}).run(HtmlCommand.focus(FileBox, () => Component.noop)),
+						}).run(...atStart),
 			ClickedClose: () => {
 				const key = unsavedKey($.queries.me, placeOf(props))
 				return $.emit({ _tag: "Closed" }).run(
