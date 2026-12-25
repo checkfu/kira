@@ -22,6 +22,8 @@ const Pull = Schema.Struct({
 	merged: Schema.Boolean,
 	base: Schema.Struct({ ref: Schema.String }),
 	head: Schema.Struct({ sha: Schema.String }),
+	body: Schema.optional(Schema.NullOr(Schema.String)),
+	changed_files: Schema.optional(Schema.Int),
 })
 
 const Runs = Schema.Struct({
@@ -34,7 +36,7 @@ const Runs = Schema.Struct({
 const Statuses = Schema.Struct({ total_count: Schema.Int, state: Schema.String })
 
 /** The workspace's app's token to read a repository with (owner/name); undefined where it is not on it. */
-type ReadToken = (repo: string) => Effect.Effect<Redacted.Redacted | undefined, SourceError>
+export type ReadToken = (repo: string) => Effect.Effect<Redacted.Redacted | undefined, SourceError>
 type Get = ReturnType<typeof getWith>
 
 /** What failed, for someone who has no token to give here. */
@@ -49,7 +51,7 @@ const read = (get: Get, path: string) =>
 						: "GitHub couldn't be read just now.",
 			}),
 	)
-const asked = <S extends Schema.Top & { readonly DecodingServices: never }>(
+export const asked = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	get: Get,
 	path: string,
 	shape: S,
@@ -85,6 +87,10 @@ export const pullFromHost = (
 	number: number,
 	tokenFor?: ReadToken,
 ): Effect.Effect<PullNow, SourceError> =>
+	Effect.map(wholePull(repo, number, tokenFor), ({ now }) => now)
+
+/** The same, with its description and how many files it changes. */
+export const wholePull = (repo: string, number: number, tokenFor?: ReadToken) =>
 	Effect.gen(function* () {
 		const get = getWith((yield* tokenFor?.(repo) ?? Effect.undefined) ?? null)
 		const pull = yield* asked(get, `/repos/${repo}/pulls/${number}`, Pull)
@@ -119,8 +125,12 @@ export const pullFromHost = (
 						? "none"
 						: "passing",
 		}
-		return yield* Effect.mapError(
-			Schema.decodeUnknownEffect(PullNow)(now),
-			() => new SourceError({ why: "GitHub answered in a shape it shouldn't." }),
-		)
+		return {
+			now: yield* Effect.mapError(
+				Schema.decodeUnknownEffect(PullNow)(now),
+				() => new SourceError({ why: "GitHub answered in a shape it shouldn't." }),
+			),
+			body: pull.body ?? "",
+			files: pull.changed_files ?? 0,
+		}
 	})
