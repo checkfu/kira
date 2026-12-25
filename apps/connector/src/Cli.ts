@@ -262,7 +262,15 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 			once: onceFlag("start"),
 			json,
 		},
-		({ branch, host, machine, model, pull, tool, ...typed }) => {
+		({
+			branch,
+			host,
+			machine,
+			model,
+			pull,
+			tool,
+			...typed
+		}): Effect.Effect<void, E | CliError.UserError, R> => {
 			const onMachine = Option.isSome(machine) || Option.isSome(tool)
 			const wrong =
 				host && onMachine
@@ -369,7 +377,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 				Flag.atLeast(0),
 			),
 		},
-		({ name, like, command, set, ask }) => {
+		({ name, like, command, set, ask }): Effect.Effect<void, E | CliError.UserError, R> => {
 			const env = set.map((pair) => {
 				const at = pair.indexOf("=")
 				return [pair.slice(0, Math.max(at, 0)), pair.slice(at + 1)] as const

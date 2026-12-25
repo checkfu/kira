@@ -268,7 +268,12 @@ describe("a file of bots, brought in", () => {
 			file.bots.map((bot) => [BOB, bot.name, bot.look, bot.purpose, bot.instructions]),
 		)
 		const made = b.botGroups.get(group ?? "")
-		assert.deepInclude(made, { title: "Launch crew", person: BOB, lead: bots[1], answers: "lead" })
+		assert.deepInclude(made, {
+			title: "Launch crew",
+			person: BOB,
+			lead: bots[1] ?? "",
+			answers: "lead",
+		})
 		// saved again from there, it says the same but for what is not carried
 		const again = b.botFiles.of({ _tag: "Group", id: group ?? "" }, person(BOB, NOW + 1)).file
 		const bare = ({
@@ -336,7 +341,7 @@ describe("a file of bots, brought in", () => {
 		assert.isDefined(words)
 		b.skills.save({ id: draft?.id ?? "", was: words, to: words }, person(BOB, NOW + 1), "save")
 		const { bots } = b.botFiles.bring(file, { ...first, time: 2 }, person(BOB, NOW + 2), null)
-		assert.deepStrictEqual(b.hosted.get(bots[1] ?? "")?.skills, [draft?.id])
+		assert.deepStrictEqual(b.hosted.get(bots[1] ?? "")?.skills, [draft?.id ?? ""])
 	})
 
 	it("makes nothing twice when it is sent again, and says how often it was brought in", () => {

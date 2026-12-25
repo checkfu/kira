@@ -90,12 +90,13 @@ const read = (held: ScriptKey, given: Schema.Json) =>
 
 const Did = Schema.Struct({ done: Schema.String, code: Schema.optionalKey(Schema.String) })
 const didOf = (answer: Answered) =>
-	answer._tag === "Waits"
-		? Effect.succeed(answer)
-		: Effect.map(understood(Did, JSON.stringify(answer.said)), (did) => ({
-				_tag: "Did" as const,
-				...did,
-			}))
+	Effect.gen(function* () {
+		if (answer._tag === "Waits") {
+			return answer
+		}
+		const did = yield* understood(Did, JSON.stringify(answer.said))
+		return { _tag: "Did" as const, ...did }
+	})
 
 /** What a session is started with, as it was typed: null for what was left out. */
 export interface Starting {

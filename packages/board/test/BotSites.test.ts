@@ -84,7 +84,7 @@ describe("a bot's list of websites", () => {
 		const both = [
 			{ host: "bank.test", says: "ask" },
 			{ host: "example.com", says: "block" },
-		]
+		] as const
 		assert.deepStrictEqual(board.hosted.get(MAX)?.sites, both)
 		assert.isTrue(board.hosted.get(MAX)?.behind)
 		board.hosted.edit(MAX, { shared: true }, person(ADA, 7))

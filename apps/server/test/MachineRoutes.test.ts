@@ -410,7 +410,7 @@ describe("a connector built before the calls were declared", () => {
 			const told = Effect.map(send("GET", "/machine/sessions"), ({ text }) =>
 				Schema.decodeSync(Schema.fromJsonString(Opened))(text),
 			)
-			const one = { sessions: [{ conversation: "one", inPlace: true }] }
+			const one: typeof Opened.Type = { sessions: [{ conversation: "one", inPlace: true }] }
 			assert.deepStrictEqual(yield* told, one)
 			yield* send("POST", "/machine/placed", { session: "s1", terminal: "t7" })
 			assert.deepStrictEqual(yield* told, one)

@@ -7,6 +7,7 @@ import { PREVIEW_COOKIE } from "@kira/wire/DataLine"
 import type { Open } from "@kira/wire/DataLine"
 import { assert, describe, it } from "@effect/vitest"
 import { Duration, Effect, Option, Redacted } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
@@ -269,7 +270,7 @@ describe("who may look at the app a run started", () => {
 			try {
 				return made.codeScriptRuns.viewable("s1", run, { port, picked }, person(who, 9))
 			} catch (error) {
-				return isRefused(error) ? error.code : "threw"
+				return isRefused(error) ? error.tag : "threw"
 			}
 		}
 		return { made, may }
@@ -384,7 +385,7 @@ describe("who may look at the app a run started", () => {
 			assert.strictEqual((yield* asks(BEN, "pick", 39_400)).status, 403)
 			assert.strictEqual((yield* asks(BEN, "preview?port=39400&pick=50001")).status, 403)
 			assert.strictEqual((yield* asks(BEN, "preview?port=39400")).status, 302)
-		}),
+		}).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
 	)
 
 	it("is nobody once its session is archived, though its machine may still run it", () => {

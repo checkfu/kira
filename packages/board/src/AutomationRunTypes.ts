@@ -645,6 +645,8 @@ export interface Work {
 		readonly id: string
 		/** the bot its agent steps are sessions of */
 		readonly bot: string
+		/** whom it runs as: a connection on somebody's own account serves them alone */
+		readonly person: string
 		readonly title: string
 		readonly digest: string
 		readonly checkfuId: string | null
