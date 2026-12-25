@@ -2360,6 +2360,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				[{ _tag: "Answered", outcome: "busy" }, "once it rests"],
 				[{ _tag: "Answered", outcome: "full" }, "Too many"],
 				[{ _tag: "Answered", outcome: "failed" }, "Look there"],
+				[{ _tag: "Answered", outcome: "no_terminal", why: "Its disk is full." }, "disk is full"],
 				[{ _tag: "Answered", outcome: "no_terminal" }, "no longer running there"],
 			] as const) {
 				const { placed, route } = working(STOPPED, answer)

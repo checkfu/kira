@@ -1,6 +1,6 @@
 import type { KeptAgent } from "./Agents.ts"
 import { makeDeliveries } from "./Deliveries.ts"
-import type { Attempt, Deliveries } from "./Deliveries.ts"
+import type { Attempt, Came, Deliveries } from "./Deliveries.ts"
 import type {
 	AgentOptions,
 	Arrangement,
@@ -69,13 +69,7 @@ import {
 	readToMachine,
 	unpackView,
 } from "@kira/wire/Machine"
-import type {
-	FromMachine,
-	LeftBehind,
-	ModeOutcome,
-	ToMachine,
-	SayOutcome,
-} from "@kira/wire/Machine"
+import type { FromMachine, LeftBehind, ModeOutcome, ToMachine } from "@kira/wire/Machine"
 import { DATA_LINE } from "@kira/wire/DataLine"
 import * as Clock from "effect/Clock"
 import * as Console from "effect/Console"
@@ -728,7 +722,9 @@ export const makeBridge = (
 											...(options.door === undefined ? {} : { door: options.door }),
 										}).pipe(
 											Effect.provideService(FileSystem.FileSystem, files),
-											Effect.ignore({ log: true }),
+											Effect.tapError((error) =>
+												log(`Could not keep how a session stands. ${error.message}`),
+											),
 										),
 									log: (line) => Console.log(line),
 									run: makeAcps,
@@ -758,10 +754,7 @@ export const makeBridge = (
 						),
 					)
 				}).pipe(Effect.asVoid),
-			say: (
-				words: Extract<ToMachine, { _tag: "say" }>,
-				attempt?: Attempt,
-			): Effect.Effect<SayOutcome> =>
+			say: (words: Extract<ToMachine, { _tag: "say" }>, attempt?: Attempt): Effect.Effect<Came> =>
 				Effect.gen(function* () {
 					const ready = yield* runnerOf(words.session)
 					if (Option.isNone(ready)) {
@@ -1550,7 +1543,16 @@ export const makeBridge = (
 									? acpSessions.say(words)
 									: deliver(words.session, words.id, (attempt) => acpSessions.say(words, attempt))
 							return Effect.forkScoped(
-								Effect.flatMap(answer, (outcome) => say({ _tag: "said", ask: words.ask, outcome })),
+								Effect.flatMap(answer, (came) =>
+									say({
+										_tag: "said",
+										ask: words.ask,
+										// an outcome every server knows: it waits for its person to send it
+										...(typeof came === "string"
+											? { outcome: came }
+											: { outcome: "no_terminal" as const, why: came.why }),
+									}),
+								),
 							)
 						}
 						case "stop": {

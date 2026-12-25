@@ -92,6 +92,8 @@ export interface AcpFeed {
 	readonly ended: (why: string, spent: TurnTokens | null) => ReadonlyArray<FeedEvent>
 	/** the turn did not go: its person's plan has nothing left, in the agent's own words */
 	readonly usedUp: (words: string) => ReadonlyArray<FeedEvent>
+	/** the turn did not begin, and why: its words are in the conversation, and the agent never had them */
+	readonly notBegun: (why: string) => ReadonlyArray<FeedEvent>
 	/** the agent died: what it wrote last is said */
 	readonly died: (tail: string) => ReadonlyArray<FeedEvent>
 	/** the agent began a new session where it had one: it remembers none of the earlier turns */
@@ -442,6 +444,18 @@ export const make = (
 				...ended("end_turn", null),
 			]
 		},
+		notBegun: (why) => [
+			event({
+				type: FEED_TYPES.error,
+				text: said(why),
+				tool: null,
+				toolId: null,
+				kind: null,
+				isError: true,
+				tokens: 0,
+			}),
+			...ended("interrupted", null),
+		],
 		leftOut: (servers) => [
 			event({
 				type: FEED_TYPES.leftOut,

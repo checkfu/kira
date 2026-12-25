@@ -569,6 +569,12 @@ describe("what goes to a machine by itself", () => {
 			why: "its bot no longer ran on that machine",
 		})
 		assert.isNull(board.botMachines.overdueAt())
+		// tried again by its person where the bot runs now, and not begun there: that is a failure
+		board.hosted.retryChat(chat ?? "", ada(NINE + 3))
+		board.hosted.failChat(chat ?? "", "The agent service is full.", NINE + 4)
+		const [again] = board.tasks.history(task, ada())
+		assert.strictEqual(again?.state, "failed")
+		assert.isUndefined(again?.why)
 	})
 
 	it("is still heard of when its machine is disconnected while it works", () => {

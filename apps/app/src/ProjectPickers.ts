@@ -206,6 +206,8 @@ export const ProjectPickers = <M>(
 		 * (the host's), or both. A page keeps the settings apart from the properties.
 		 */
 		readonly parts?: "all" | "properties" | "host"
+		/** of those, only these, for a page that keeps some apart */
+		readonly only?: ReadonlyArray<ProjectPickerKey>
 	},
 ) => {
 	const { messages, look, host, access, place } = options
@@ -306,7 +308,10 @@ export const ProjectPickers = <M>(
 					},
 				]
 	return PropertyPickers(h, {
-		rows: [...(parts === "host" ? [] : properties), ...(parts === "properties" ? [] : settings)],
+		rows: [
+			...(parts === "host" ? [] : properties),
+			...(parts === "properties" ? [] : settings),
+		].filter(({ key }) => options.only?.includes(key) ?? true),
 		state: options.state,
 		messages,
 		look,
