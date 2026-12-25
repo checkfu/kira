@@ -101,6 +101,7 @@ import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
+import { makePictureKeyRoutes } from "./PictureKeyRoutes.ts"
 import { makeGuestGate, makeLinkRoutes } from "./LinkRoutes.ts"
 import { makePushRoutes } from "./PushRoutes.ts"
 import { makePushTending } from "./PushTending.ts"
@@ -528,6 +529,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu, lends)
 				// where a member keeps the model keys that pay for hosted sessions and bots
 				const modelKeyRoutes = yield* makeModelKeyRoutes(board, checkfu)
+				// and the key for the pictures bots make, which kira asks for itself
+				const pictureKeyRoutes = yield* makePictureKeyRoutes(board, sealing)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
 				const hostHookScreen = yield* makeHostHookScreen(board, checkfu)
 				const hostMoved = makeHostMoved()
@@ -1181,6 +1184,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const modelKeyed = yield* modelKeyRoutes
 						if (Option.isSome(modelKeyed)) {
 							return modelKeyed.value
+						}
+						const pictureKeyed = yield* pictureKeyRoutes
+						if (Option.isSome(pictureKeyed)) {
+							return pictureKeyed.value
 						}
 						const coded = code === undefined ? Option.none() : yield* code
 						if (Option.isSome(coded)) {
