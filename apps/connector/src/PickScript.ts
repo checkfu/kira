@@ -14,7 +14,6 @@ interface PageOther {
 export interface PageElement {
 	readonly nodeType: 1
 	readonly tagName: string
-	readonly id: string
 	readonly attributes: ArrayLike<{ readonly name: string; readonly value: string }>
 	readonly childNodes: ArrayLike<PageText | PageOther | PageElement>
 	readonly parentElement: PageElement | null
@@ -93,9 +92,11 @@ export const pickedFrom = (
 		}
 		const { tagName } = at
 		const tag = named(at)
-		if (at.id !== "") {
+		// read as it is written: a form's own `id` is its field of that name, where it has one
+		const id = attribute(at, "id") ?? ""
+		if (id !== "") {
 			steps.unshift(
-				/^[a-z][\w-]*$/iu.test(at.id) ? `${tag}#${at.id}` : `${tag}[id=${JSON.stringify(at.id)}]`,
+				/^[a-z][\w-]*$/iu.test(id) ? `${tag}#${id}` : `${tag}[id=${JSON.stringify(id)}]`,
 			)
 			found = true
 			continue
@@ -231,8 +232,11 @@ const pointing = (page: Page, { token, to, most }: Pointing, describe: typeof pi
 			}
 			return
 		}
-		event.preventDefault()
 		event.stopImmediatePropagation()
+		// a touch that is refused never becomes the click this waits for
+		if (!event.type.startsWith("touch")) {
+			event.preventDefault()
+		}
 		if (event.type === "click" && element !== undefined) {
 			const style = page.getComputedStyle(element)
 			done(describe(element, (name) => style.getPropertyValue(name), page.location.pathname, most))

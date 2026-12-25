@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect"
 import { createServer, request as httpRequest } from "node:http"
 import type { IncomingHttpHeaders, RequestListener } from "node:http"
 import { connect } from "node:net"
+import { runInNewContext } from "node:vm"
 import { gzipSync } from "node:zlib"
 import { pickedFrom, pickScript } from "../src/PickScript.ts"
 import type { PageElement } from "../src/PickScript.ts"
@@ -11,25 +12,26 @@ import { makePickServer, placeIn } from "../src/PickServer.ts"
 // Pointing at an element of the app a session runs: what is told of it, and the address of its own
 // the app is shown at for that, with a real app on a port of this computer.
 
-type Child = string | ReturnType<typeof element>
+interface Made extends PageElement {
+	parentElement: PageElement | null
+}
 /** An element as a page holds it, as far as the picker reads one. */
 const element = (
 	tag: string,
 	attributes: Record<string, string> = {},
-	children: ReadonlyArray<Child> = [],
-	more: object = {},
-): PageElement & { parentElement: PageElement | null } => {
+	children: ReadonlyArray<string | Made> = [],
+	more: Record<string, unknown> = {},
+): Made => {
 	const elements = children.filter((child) => typeof child !== "string")
-	const made = {
-		nodeType: 1 as const,
+	const made: Made = {
+		nodeType: 1,
 		tagName: tag.toUpperCase(),
-		id: attributes["id"] ?? "",
 		attributes: Object.entries(attributes).map(([name, value]) => ({ name, value })),
 		childNodes: children.map((child) =>
 			typeof child === "string" ? { nodeType: 3 as const, textContent: child } : child,
 		),
 		children: elements,
-		parentElement: null as PageElement | null,
+		parentElement: null,
 		getBoundingClientRect: () => ({ left: 0, top: 0, width: 1, height: 1 }),
 		...more,
 	}
@@ -87,24 +89,26 @@ describe("what is told of a picked element", () => {
 
 /** What a page's window hears and says, as far as the picker uses one. */
 const running = (script: string) => {
-	const hearing = new Map<string, (event: object) => void>()
-	const posted: Array<{ readonly said: object; readonly to: string }> = []
+	type Heard = (event: Record<string, unknown>) => void
+	const hearing = new Map<string, Heard>()
+	const posted: Array<{ readonly said: string; readonly to: string }> = []
 	const page = {
 		document: {
 			createElement: () => ({ style: { cssText: "" }, remove: () => {} }),
 			documentElement: { append: () => {} },
 		},
 		location: { pathname: "/settings" },
-		parent: { postMessage: (said: object, to: string) => void posted.push({ said, to }) },
+		parent: {
+			postMessage: (said: unknown, to: string) =>
+				void posted.push({ said: JSON.stringify(said), to }),
+		},
 		getComputedStyle: () => ({ getPropertyValue: () => "red" }),
-		addEventListener: (type: string, heard: (event: object) => void) =>
-			void hearing.set(type, heard),
+		addEventListener: (type: string, heard: Heard) => void hearing.set(type, heard),
 		removeEventListener: (type: string) => void hearing.delete(type),
 	}
 	// as a page runs it: from its text alone, with nothing of this file in reach
-	// eslint-disable-next-line no-new-func
-	new Function("window", script)(page)
-	const happens = (type: string, more: object = {}) => {
+	runInNewContext(script, { window: page })
+	const happens = (type: string, more: Record<string, unknown> = {}) => {
 		const stopped: Array<string> = []
 		hearing.get(type)?.({
 			type,
@@ -125,21 +129,23 @@ describe("the picker in a page", () => {
 	it("tells kira's page the one element clicked, once, and the app hears no click", () => {
 		const { happens, posted } = running(pickScript(how))
 		assert.deepStrictEqual(happens("click", { isTrusted: false }), [])
-		assert.deepStrictEqual(happens("pointerdown"), ["default", "app"])
+		assert.sameMembers(happens("pointerdown"), ["default", "app"])
+		// refused, a touch would never become the click
+		assert.deepStrictEqual(happens("touchstart"), ["app"])
 		assert.lengthOf(posted, 0)
-		assert.deepStrictEqual(happens("click"), ["default", "app"])
+		assert.sameMembers(happens("click"), ["default", "app"])
 		assert.deepStrictEqual(happens("click"), [])
 		assert.lengthOf(posted, 1)
 		assert.strictEqual(posted[0]?.to, "https://kira.example")
-		assert.deepInclude(posted[0]?.said, { kira: "picked", token: "t1" })
-		assert.include(JSON.stringify(posted[0]?.said), "Save")
+		assert.include(posted[0]?.said ?? "", '"kira":"picked","token":"t1"')
+		assert.include(posted[0]?.said ?? "", "<button>Save</button>")
 	})
 
 	it("says that nothing was picked at Escape, and leaves other keys to the app", () => {
 		const { happens, posted } = running(pickScript(how))
 		assert.deepStrictEqual(happens("keydown", { key: "a" }), [])
 		happens("keydown", { key: "Escape" })
-		assert.deepStrictEqual(posted[0]?.said, { kira: "picked", token: "t1", picked: null })
+		assert.strictEqual(posted[0]?.said, '{"kira":"picked","token":"t1","picked":null}')
 	})
 })
 

@@ -213,10 +213,12 @@ export const PreviewPanel = Html.component({
 		$.model.picking !== null &&
 			Subscription.make(
 				"preview-pick",
-				{ id: $.props.id, run: $.model.picking.run, port: $.model.picking.port },
-				(asked) =>
-					Stream.unwrap(Effect.map(Effect.service(Picking), (picking) => picking.pick(asked))).pipe(
-						Stream.map((heard) => PreviewMessage.HeardPick({ port: asked.port, heard })),
+				[$.props.id, $.model.picking.run, $.model.picking.port],
+				([id, run, port]) =>
+					Stream.unwrap(
+						Effect.map(Effect.service(Picking), (picking) => picking.pick({ id, run, port })),
+					).pipe(
+						Stream.map((heard) => PreviewMessage.HeardPick({ port, heard })),
 						Stream.catch((why) => Stream.succeed(PreviewMessage.PickFailed({ why }))),
 					),
 			),
@@ -302,7 +304,7 @@ export const PreviewPanel = Html.component({
 		const run = shown?.run?.id
 		// while Pick is on the same app is framed at the address its machine opened for that
 		const framed =
-			picking !== null && picking.at !== null && picking.port === port
+			picking !== null && picking.at !== null && picking.run === run && picking.port === port
 				? `http://localhost:${picking.at}${path}`
 				: address
 		return h.section.attrs({ "aria-label": "Preview", ...sx(styles.panel) }).children(

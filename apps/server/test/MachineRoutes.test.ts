@@ -11,7 +11,7 @@ import {
 	MachineServer,
 	MachineSession,
 } from "@kira/wire/MachineApi"
-import type { RunLogTold, StartBranches } from "@kira/wire/MachineApi"
+import type { PickTold, RunLogTold, StartBranches } from "@kira/wire/MachineApi"
 import type { MergeOutcome, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
@@ -2035,7 +2035,14 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				board.projects.create({ id: "p1", title: "Kiosk" }, person(ADA, 6), "r0")
 				board.projects.edit("p1", "run_script", null, "bun dev", person(ADA, 6), "r1")
 				board.code.edit("s1", "project", null, "p1", person(ADA, 6), "r2")
-				const request = (path: string, method: string, as: string, body?: Said) =>
+				const KIRAS = { origin: "https://kira.example" }
+				const request = (
+					path: string,
+					method: string,
+					as: string,
+					body?: Said,
+					more: Record<string, string> = {},
+				) =>
 					HttpServerRequest.fromWeb(
 						new Request(`http://kira${path}`, {
 							method,
@@ -2043,16 +2050,23 @@ describe("a session on a machine, stopped and ended from kira", () => {
 								[ACTOR_HEADER]: as,
 								[MACHINE_HEADER]: MINI,
 								"content-type": "application/json",
+								...more,
 							},
 							...(body === undefined ? {} : { body: JSON.stringify(body) }),
 						}),
 					)
-				const asks = (method: string, as: string, body?: Said, run = "") => {
+				const asks = (
+					method: string,
+					as: string,
+					body?: Said,
+					run = "",
+					more: Record<string, string> = {},
+				) => {
 					const path = `/api/code/sessions/s1/run${run}`
 					return Option.getOrThrow(gate.act(path.replace(/\?.*$/u, ""), method)).pipe(
 						Effect.provideService(
 							HttpServerRequest.HttpServerRequest,
-							request(path, method, as, body),
+							request(path, method, as, body, more),
 						),
 						Effect.map(({ status }) => status),
 					)
