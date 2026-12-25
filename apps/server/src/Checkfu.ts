@@ -2266,6 +2266,14 @@ export const makeCheckfu = (
 			readonly about?: string | undefined
 			/** The repository it works on, cloned into its workspace; none for an empty one. */
 			readonly repo?: string | undefined
+			/** Its other repositories, each cloned into a folder of this name beside the first. */
+			readonly moreRepos?:
+				| ReadonlyArray<{
+						readonly repo: string
+						readonly name: string
+						readonly branch?: string | undefined
+				  }>
+				| undefined
 			/** the project it belongs to: access its form made for another project is not used */
 			readonly project?: string | undefined
 			/** The branch of the repository it begins on; the repository's default when left out. */
@@ -2294,18 +2302,32 @@ export const makeCheckfu = (
 			readonly hosted?: HostedTools | undefined
 		}) =>
 			Effect.gen(function* () {
-				const [agent, environment_id, access] = yield* Effect.all(
+				const repos =
+					options.repo === undefined
+						? []
+						: [
+								{ repo: options.repo, branch: options.branch },
+								...(options.moreRepos ?? []).map(({ repo, name, branch }) => ({
+									repo,
+									branch,
+									mount_path: `/workspace/${name}`,
+								})),
+							]
+				const [agent, environment_id, found] = yield* Effect.all(
 					[
 						agentFor(options.model, options.asks, options.browser === true),
 						options.environment === undefined ? environmentId : Effect.succeed(options.environment),
-						options.repo === undefined || options.bare === true
-							? Effect.undefined
-							: accessTo(options.repo, options.project),
+						Effect.forEach(
+							options.bare === true ? [] : repos,
+							({ repo }) => accessTo(repo, options.project),
+							{ concurrency: 2 },
+						),
 					],
 					{ concurrency: 3 },
 				)
+				const access = found.flatMap((each) => each ?? [])
 				const vaultIds = [
-					...new Set([...(options.vaults ?? []), ...(access === undefined ? [] : [access.vault])]),
+					...new Set([...(options.vaults ?? []), ...access.map(({ vault }) => vault)]),
 				]
 				const hosted = options.hosted ?? NO_TOOLS
 				// the host keeps one list of tools for a session in place of its agent's: the agent's own are named again
@@ -2347,18 +2369,15 @@ export const makeCheckfu = (
 								? {}
 								: {
 										resources: [
-											...(options.repo === undefined
-												? []
-												: [
-														{
-															type: "github_repository",
-															url: options.repo,
-															...(options.branch === undefined
-																? {}
-																: { checkout: { type: "branch", name: options.branch } }),
-															...(options.askOnly === true ? { access: "read_only" } : {}),
-														},
-													]),
+											...repos.map(({ repo, branch, ...placed }) => ({
+												type: "github_repository",
+												url: repo,
+												...placed,
+												...(branch === undefined
+													? {}
+													: { checkout: { type: "branch", name: branch } }),
+												...(options.askOnly === true ? { access: "read_only" } : {}),
+											})),
 											...(options.files ?? []).map(({ file, path }) => ({
 												type: "file",
 												file_id: file,
@@ -2371,9 +2390,14 @@ export const makeCheckfu = (
 							...(tools === undefined || hosted.credentials.length === 0
 								? {}
 								: { mcp_server_credentials: hosted.credentials }),
-							...(access === undefined
+							...(access.length === 0
 								? {}
-								: { machine_credentials: [{ credential_id: access.credential }] }),
+								: {
+										// one may open several of them
+										machine_credentials: [
+											...new Set(access.map(({ credential }) => credential)),
+										].map((credential_id) => ({ credential_id })),
+									}),
 							initial_events: openingOf(options).map(({ text, sent }) =>
 								userMessage(text, [], undefined, null, sent),
 							),

@@ -20,7 +20,9 @@ import type { AgentOptions, SessionShown } from "./MachineWords.ts"
 import { Option, Schema } from "effect"
 import type { Machines } from "./Machines.ts"
 import { personOnly } from "./People.ts"
+import { reposGiven, writeRepos } from "./ProjectRepos.ts"
 import type { Records } from "./Records.ts"
+import type { SessionBase } from "./SessionBase.ts"
 import { refusal } from "./Refused.ts"
 import type { LimitStop } from "./SpendLimits.ts"
 import { CodeEffort, limitStopAfter, LIMIT_STOPPED, SpendLimit } from "./SpendLimits.ts"
@@ -289,6 +291,34 @@ export const makeCodeSessions = (
 			personFor(actor),
 		)
 		return found === undefined ? undefined : read(found.id)
+	}
+	/**
+	 * The repositories a new session is given where its project has several and they were not all left
+	 * out, as its row keeps them: a change of the project's moves no session. Someone else's code gets
+	 * no other repository of the project's to read.
+	 */
+	const severalFor = (
+		project: string | null,
+		base: SessionBase | undefined,
+		without: ReadonlyArray<string>,
+	): string | null => {
+		const [held] = rows(
+			sql,
+			Schema.Struct({
+				repo: Schema.NullOr(Schema.String),
+				base_branch: Schema.NullOr(Schema.String),
+				more_repos: Schema.NullOr(Schema.String),
+			}),
+			"SELECT repo, base_branch, more_repos FROM projects WHERE id = ?",
+			project,
+		)
+		const given = reposGiven(held ?? { repo: null }, without)
+		if (given._tag === "Refused") {
+			throw refusal("BadInput", given.why)
+		}
+		return given.repos.length < 2 || trustOf(base ?? null) === "foreign"
+			? null
+			: writeRepos(given.repos)
 	}
 	/** What a project gives its new sessions: a limit on what each spends, and how hard its agent thinks. */
 	const givenBy = (project: string | null) =>
@@ -778,8 +808,8 @@ export const makeCodeSessions = (
 					// what it works on stays so, unless it is given another
 					const issue = session.issue ?? going?.first.issue ?? null
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, spend_limit, effort, servers_off, title_by, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, repos, planning, ask_only, spend_limit, effort, servers_off, title_by, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personFor(actor),
 						session.title,
@@ -793,6 +823,7 @@ export const makeCodeSessions = (
 						issue,
 						asks,
 						base === undefined ? null : writeBase(base),
+						severalFor(project, base, session.withoutRepos ?? []),
 						session.planFirst === true ? 1 : 0,
 						session.askOnly === true ? 1 : 0,
 						limit,
@@ -867,8 +898,8 @@ export const makeCodeSessions = (
 					// what its person chose while a turn runs holds here from the first word
 					const { mode, asks } = first.nextLeeway === null ? first : heldTo(first.nextLeeway)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, servers_off, title_by, created_at, updated_at, agent, agent_name, tools, may_start)
-						SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, agent_name, tools, may_start FROM code_sessions WHERE id = ?`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, servers_off, title_by, created_at, updated_at, agent, agent_name, tools, may_start, repos)
+						SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, agent_name, tools, may_start, repos FROM code_sessions WHERE id = ?`,
 						fork.id,
 						first.owner,
 						fork.title,

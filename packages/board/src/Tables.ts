@@ -3972,4 +3972,10 @@ CREATE TABLE bot_helpers (
 ) STRICT;
 CREATE INDEX bot_helpers_set ON bot_helpers (helper_set, place);
 `,
+	// the repositories a project has beside its first, and those a session of several was given
+	// (ProjectRepos.ts)
+	`
+ALTER TABLE projects ADD COLUMN more_repos TEXT;
+ALTER TABLE code_sessions ADD COLUMN repos TEXT;
+`,
 ]

@@ -98,7 +98,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import { changedFiles } from "@kira/board/CodeFeed"
-import { cloneRoot } from "@kira/board/Projects"
+import { workRoot } from "@kira/board/Projects"
 import * as Schema from "effect/Schema"
 
 /** Said on an answer when messages name the agent and it has not read them. */
@@ -934,7 +934,7 @@ export const doorHandlers = (
 			const repo =
 				session.project === null ? null : (board.projects.get(session.project)?.repo ?? null)
 			const changed = Option.map(calls, ({ events, more }) => {
-				const folded = changedFiles(events, repo === null ? undefined : cloneRoot(repo))
+				const folded = changedFiles(events, repo === null ? undefined : workRoot(repo, session))
 				return { files: folded.files, more: folded.more || more }
 			})
 			const reading: HostReading = {

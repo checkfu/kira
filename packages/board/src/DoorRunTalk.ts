@@ -299,6 +299,7 @@ export const makeTalkActs = (core: DoorCore) => {
 							prompt: given.prompt,
 							...(given.base === undefined ? {} : { base: given.base }),
 							...(given.model === undefined ? {} : { model: given.model }),
+							...(given.withoutRepos === undefined ? {} : { withoutRepos: given.withoutRepos }),
 							...startsWith(given.leeway ?? "works"),
 							...worksOn,
 						},
