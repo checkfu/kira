@@ -8,7 +8,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import { Arranged } from "@kira/board/MachineArranging"
+import { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
 import {
 	Leeway,
 	pushesTo,
@@ -55,7 +55,6 @@ import type { Connection } from "@kira/board/Connections"
 import type { Failure } from "./kira/Client.ts"
 import { FAULTS, isPath, PATH_WORDS, cloneFolder } from "./MachineFolder.ts"
 import { ArrangeMachine, MachineSetupOf } from "./MachineSetup.ts"
-import type { ArrangeChange } from "@kira/board/MachineArranging"
 
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
@@ -283,6 +282,22 @@ const askedFolder = (
 		)
 		? undefined
 		: { id: workspace.id, title: workspace.title, repo: workspace.repo }
+}
+
+/** Those of a session's further repositories the machine has said it keeps no folder of that will do. */
+const reposNotOn = (
+	repos: ReadonlyArray<string>,
+	setup: AsyncResult.AsyncResult<Arranged, unknown>,
+): ReadonlyArray<string> => {
+	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	return arranged?._tag === "Stands"
+		? repos.filter(
+				(repo) =>
+					!arranged.arrangement.folders.some(
+						(each) => each.project.id === repo && each.fault === null,
+					),
+			)
+		: []
 }
 
 /** Whether a machine has said it keeps a folder for the workspace, and one that will do. */
@@ -608,6 +623,10 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 		id: Schema.NullOr(Schema.String),
 		text: Schema.String,
 		machine: Schema.String,
+		/** the repository it was asked about, where the session has several */
+		of: Schema.NullOr(Schema.String),
+		/** what the machine is still to be asked before the session starts */
+		then: Schema.Array(ArrangeChange),
 	},
 	/** what is in the box, as it changes */
 	Typed: { text: Schema.String },
@@ -974,7 +993,8 @@ export const StartSession = Html.component({
 				)
 				return without.length === 0 ? {} : { without }
 			}
-			const withoutRepos = otherRepos($.queries.detail).flatMap(({ repo }) =>
+			const others = otherRepos($.queries.detail)
+			const withoutRepos = others.flatMap(({ repo }) =>
 				$.model.withoutRepos.includes(repo) ? [repo] : [],
 			)
 			// the session on the host: its model, what it is asked, and (when files went ahead) its id
@@ -1017,31 +1037,62 @@ export const StartSession = Html.component({
 					...($.model.tools ? { tools: true } : {}),
 					...($.model.tools && $.model.mayStart ? { mayStart: true } : {}),
 					...withoutOf("machine"),
+					...(withoutRepos.length === 0 ? {} : { withoutRepos }),
 				})
 			}
-			// the session on a machine that keeps no folder for the workspace's repository: the machine is
+			/** The session, once the machine has made each of these changes, one after another. */
+			const startAfter = (
+				[change, ...then]: ReadonlyArray<ArrangeChange>,
+				id: string | undefined,
+				text: string,
+				machine: string,
+			) =>
+				change === undefined
+					? machineStart(id, text, machine).pipe(answered)
+					: ArrangeMachine.make({ id: machine, change }).pipe(
+							Command.match({
+								onSuccess: (arranged) =>
+									StartSessionMessage.Arranged({
+										arranged,
+										id: id ?? null,
+										text,
+										machine,
+										of: change._tag === "Clone" && others.length > 0 ? repoName(change.repo) : null,
+										then,
+									}),
+								onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
+							}),
+						)
+			// the session on a machine that keeps no folder for a repository of the workspace: the machine is
 			// asked first to clone it or keep the folder given, and the session starts once it has
 			const startOnMachine = (id: string | undefined, text: string, machine: string) => {
 				const asked = askedFolder($.props.project, $.queries.projects, $.queries.setup)
-				if (asked === undefined) {
-					return machineStart(id, text, machine).pipe(answered)
-				}
-				const change: ArrangeChange =
-					$.model.folder._tag === "Clone"
-						? { _tag: "Clone", project: asked.id, repo: asked.repo }
-						: {
-								_tag: "Folder",
-								project: asked.id,
-								path: $.model.folder.path.trim(),
-								repo: asked.repo,
-							}
-				return ArrangeMachine.make({ id: machine, change }).pipe(
-					Command.match({
-						onSuccess: (arranged) =>
-							StartSessionMessage.Arranged({ arranged, id: id ?? null, text, machine }),
-						onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
-					}),
+				const { folder } = $.model
+				const first: ReadonlyArray<ArrangeChange> =
+					asked === undefined
+						? []
+						: [
+								folder._tag === "Clone"
+									? { _tag: "Clone", project: asked.id, repo: asked.repo }
+									: {
+											_tag: "Folder",
+											project: asked.id,
+											path: folder.path.trim(),
+											repo: asked.repo,
+										},
+							]
+				const given = inItsFolder(
+					$.props.after ?? null,
+					machineOf(mineOf($.queries), $.model.where),
 				)
+					? []
+					: others.flatMap(({ repo }) => (withoutRepos.includes(repo) ? [] : [repo]))
+				const more = reposNotOn(given, $.queries.setup).map((repo): ArrangeChange => ({
+					_tag: "Clone",
+					project: repo,
+					repo,
+				}))
+				return startAfter([...first, ...more], id, text, machine)
 			}
 			// files go ahead of the session, for the id made there
 			const giveFiles = (
@@ -1183,18 +1234,15 @@ export const StartSession = Html.component({
 					$.model.folder._tag === "Have"
 						? $.evolve({ folder: { _tag: "Have", path: text } as const })
 						: $.model,
-				Arranged: ({ arranged, id, text, machine }) => {
+				Arranged: ({ arranged, id, text, machine, of, then }) => {
 					const request = $.model.outcome?.request ?? ""
+					const why =
+						arranged._tag === "Refused"
+							? FAULTS[arranged.why]
+							: "The machine could not say where the repository is."
 					return arranged._tag === "Stands"
-						? $.set($.model).run(machineStart(id ?? undefined, text, machine).pipe(answered))
-						: $.evolve({
-								outcome: refused(
-									request,
-									arranged._tag === "Refused"
-										? FAULTS[arranged.why]
-										: "The machine could not say where the repository is.",
-								),
-							})
+						? $.set($.model).run(startAfter(then, id ?? undefined, text, machine))
+						: $.evolve({ outcome: refused(request, of === null ? why : `${of}: ${why}`) })
 				},
 				Typed: ({ text }) => $.evolve({ typed: text }),
 				NamedFile: ({ query }) => $.evolve({ naming: query }),
@@ -1542,13 +1590,22 @@ export const StartSession = Html.component({
 						label: `Let it start other sessions here without asking, up to ${HELPERS_MOST} at once, that work as it does`,
 						onToggle: (on) => StartSessionMessage.ToggledMayStart({ on }),
 					}),
-				// the project's other repositories, each cloned beside the first unless it is left out here; none
-				// where it starts on someone else's code
+				// the project's other repositories, each beside the first unless it is left out here; none where it
+				// starts on someone else's code, and in another's folder it has that one's
 				...(() => {
 					const others =
-						machine !== null || (pullTyped(model.startFrom) && fork !== false)
+						machine === undefined ||
+						inItsFolder(after, machine) ||
+						(pullTyped(model.startFrom) && fork !== false)
 							? []
 							: otherRepos(h.queries.detail)
+					const cloned =
+						machine === null || machine === undefined
+							? []
+							: reposNotOn(
+									others.flatMap(({ repo }) => (model.withoutRepos.includes(repo) ? [] : [repo])),
+									h.queries.setup,
+								)
 					return others.length === 0
 						? []
 						: [
@@ -1564,6 +1621,14 @@ export const StartSession = Html.component({
 												onToggle: (on) => StartSessionMessage.ToggledRepo({ repo, on }),
 											}),
 										),
+										machine !== null &&
+											machine !== undefined &&
+											cloned.length > 0 &&
+											h.p
+												.attrs(sx(styles.note))
+												.children(
+													`${machine.name} has no folder of ${cloned.map(repoName).join(", ")} yet, so it is cloned into ~/kira-code there first. If you have it there already, name its folder in the workspace's settings.`,
+												),
 									),
 							]
 				})(),

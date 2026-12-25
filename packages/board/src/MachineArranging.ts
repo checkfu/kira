@@ -141,13 +141,17 @@ export const ArrangeChange = Schema.Union([
 		repo: Schema.optionalKey(Repo),
 		confirm: Schema.optionalKey(ScriptReview),
 	}),
+	/**
+	 * the folder of a project's repository; one beside its first is kept under that repository's own
+	 * address, given as `project`, whichever projects have it
+	 */
 	Schema.TaggedStruct("Folder", {
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 		path: Schema.NullOr(FolderPath),
 		/** the project's repository: the folder must be a clone of it. Left out, any repository will do */
 		repo: Schema.optionalKey(Repo),
 	}),
-	/** clone it where the machine keeps its folders, then it is the project's folder here */
+	/** clone it where the machine keeps its folders, then it is the folder here of what `project` names */
 	Schema.TaggedStruct("Clone", {
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 		repo: Repo,

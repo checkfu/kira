@@ -596,6 +596,60 @@ describe("a connector built before the calls were declared", () => {
 			}),
 	)
 
+	it.effect(
+		"tells a machine each repository of a session that has several, as it was given them",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate } = setUp()
+				const send = yield* sending(gate)
+				yield* send("GET", "/machine/sessions")
+				const [web, api] = ["https://github.com/acme/web", "https://github.com/acme/api"]
+				const ada = (at: number) => person(ADA, at)
+				board.projects.create({ id: "p1", title: "Shop", repo: web, code: true }, ada(2), "p1")
+				board.projects.edit("p1", "base_branch", null, "develop", ada(3), "b")
+				board.projects.edit("p1", "more_repos", null, `${api} next`, ada(3), "m")
+				const start = (id: string, withoutRepos: ReadonlyArray<string> = []) =>
+					board.code.start(
+						{ id, title: "Go", machine: MINI, harness: "acp", project: "p1", withoutRepos },
+						ada(6),
+						id,
+					)
+				board.machines.saidAcp(MINI, true)
+				// one from before it could: refused in words, and one repository starts there all the same
+				board.machines.saidConnector(MINI, "0.2.1")
+				assert.throws(() => start("s1"), /too old to work on several/u)
+				start("s2", [api])
+				board.machines.saidConnector(MINI, "0.2.2")
+				start("s3")
+				const read = Schema.decodeUnknownSync(
+					Schema.fromJsonString(
+						Schema.Struct({
+							sessions: Schema.Array(
+								Schema.Struct({ id: Schema.String, repos: Schema.optionalKey(Schema.Json) }),
+							),
+						}),
+					),
+				)
+				const told = Effect.map(
+					send("GET", "/machine/sessions"),
+					(answer) =>
+						new Map(read(answer.text).sessions.map(({ id, repos }) => [id, repos] as const)),
+				)
+				const first = yield* told
+				assert.isUndefined(first.get("s2"))
+				assert.deepStrictEqual(first.get("s3"), [
+					{ repo: web, name: "web", start: { base: null, baseBranch: "develop" } },
+					{ repo: api, name: "api", start: { base: null, baseBranch: "next" } },
+				])
+				// once it has started they are named still, for what is done there after
+				yield* send("POST", "/machine/placed", { session: "s3", terminal: "t1" })
+				assert.deepStrictEqual((yield* told).get("s3"), [
+					{ repo: web, name: "web" },
+					{ repo: api, name: "api" },
+				])
+			}),
+	)
+
 	// the whole loop, in the order a machine's connector says it (apps/connector Bridge.test has
 	// the machine's half, with a stand-in tool): started on its first words, where it works, what
 	// it changed, that it ended, then as it was left: what it changed and what it showed last
