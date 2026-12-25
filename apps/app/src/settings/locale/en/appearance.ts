@@ -8,4 +8,7 @@ export const appearanceLabels = {
 	"settings.appearance.light": "Light",
 	"settings.appearance.dark": "Dark",
 	"settings.appearance.own": "Yours",
+	"settings.appearance.language": "Language",
+	"settings.appearance.languageHint":
+		"So far in Settings alone. The rest of kira is still in English.",
 } as const

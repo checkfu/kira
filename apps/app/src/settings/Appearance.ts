@@ -1,3 +1,5 @@
+import { Language } from "@kira/board/Preferences"
+import type { PreferencesChange } from "@kira/board/Preferences"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Effect, Option, Schema } from "effect"
@@ -43,6 +45,7 @@ const ThemeChoice = Schema.Literals([...SchemeChoice.literals, "own"])
 const AppearanceMessage = UiSchema.TaggedEnum({
 	ReadScheme: { scheme: SchemeChoice, dark: Schema.Boolean },
 	PickedTheme: { theme: ThemeChoice },
+	PickedLanguage: { language: Language },
 	Saved: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -64,8 +67,8 @@ export const Appearance = Html.component({
 		),
 	update: ($, message) => {
 		const own = Option.getOrUndefined(AsyncResult.value($.queries.preferences))?.theme
-		const wear = (theme: NonNullable<typeof own>) =>
-			SetPreferences.make({ theme }).pipe(
+		const keep = (change: PreferencesChange) =>
+			SetPreferences.make(change).pipe(
 				Command.match({
 					onSuccess: () => AppearanceMessage.Saved({ reason: null }),
 					onFailure: (failure) => AppearanceMessage.Saved({ reason: failureText(failure) }),
@@ -78,18 +81,23 @@ export const Appearance = Html.component({
 					// their colors as they left them; the first time, ready-made ones as light or dark as the page
 					const { background, text, accent } =
 						own ?? READY.find((each) => isDark(each.background) === $.model.dark) ?? READY[0]
-					return $.evolve({ error: null }).run(wear({ on: true, background, text, accent }))
+					return $.evolve({ error: null }).run(
+						keep({ theme: { on: true, background, text, accent } }),
+					)
 				}
 				const picked = $.evolve({ scheme: theme, error: null }).run(
 					ChangeScheme.make({ scheme: theme }).pipe(Command.asNoop),
 				)
-				return own?.on === true ? picked.run(wear({ ...own, on: false })) : picked
+				return own?.on === true ? picked.run(keep({ theme: { ...own, on: false } })) : picked
 			},
+			PickedLanguage: ({ language }) => $.evolve({ error: null }).run(keep({ language })),
 			Saved: ({ reason }) => $.evolve({ error: reason }),
 		})
 	},
 	view: (h, model) => {
-		const own = Option.getOrUndefined(AsyncResult.value(h.queries.preferences))?.theme
+		const preferences = Option.getOrUndefined(AsyncResult.value(h.queries.preferences))
+		const own = preferences?.theme
+		const language = preferences?.language ?? "en"
 		return h.div.attrs(sx(part.section)).children(
 			...header(h, say(h, "settings.appearance.title"), say(h, "settings.appearance.lede")),
 			h.div.attrs(sx(part.card)).children(
@@ -119,6 +127,31 @@ export const Appearance = Html.component({
 								// a value it does not offer leaves the theme as it is
 								onNone: () => AppearanceMessage.PickedTheme({ theme: model.scheme }),
 								onSome: (theme) => AppearanceMessage.PickedTheme({ theme }),
+							}),
+					}),
+				),
+				h.div.attrs(sx(part.row, part.person)).children(
+					h.div
+						.attrs(sx(part.rowText, part.personText))
+						.children(
+							h.span.attrs(sx(part.label)).children(say(h, "settings.appearance.language")),
+							h.span
+								.attrs(sx(part.hint, part.hintWrap))
+								.children(say(h, "settings.appearance.languageHint")),
+						),
+					SegmentedControl(h, {
+						label: say(h, "settings.appearance.language"),
+						size: "sm",
+						disabled: AsyncResult.isInitial(h.queries.preferences),
+						value: language,
+						// each in its own language, so whoever is lost in another finds theirs
+						options: [
+							{ value: "en", label: "English" },
+							{ value: "de", label: "Deutsch" },
+						],
+						onChange: (value) =>
+							AppearanceMessage.PickedLanguage({
+								language: Schema.is(Language)(value) ? value : language,
 							}),
 					}),
 				),

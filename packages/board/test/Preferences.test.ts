@@ -49,6 +49,16 @@ describe("the keys a person changed", () => {
 		assert.deepStrictEqual(preferences.of(BEN), { keys: {} })
 	})
 
+	it("keep the language a person reads in, which the rest leaves as it is", () => {
+		const { preferences } = board()
+		assert.deepStrictEqual(preferences.set({ language: "de" }, ada), { keys: {}, language: "de" })
+		assert.deepStrictEqual(preferences.set({ keys: { "issue.status": "q" } }, ada), {
+			keys: { "issue.status": "q" },
+			language: "de",
+		})
+		assert.deepStrictEqual(preferences.of(BEN), { keys: {} })
+	})
+
 	it("take a theme's colors as hex alone, since they are written into the page's styles", () => {
 		const change = Schema.decodeUnknownOption(PreferencesChange)
 		const theme = { on: true, background: "#101418", text: "#e6edf3", accent: "#8fb0ff" }

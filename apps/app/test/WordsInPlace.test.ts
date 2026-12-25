@@ -18,8 +18,16 @@ const TABLES = new URL("locale/en/", SETTINGS)
 const read = (file: string, from = SETTINGS) => readFileSync(new URL(file, from), "utf8")
 const SECTIONS = readdirSync(SETTINGS).filter((file) => file.endsWith(".ts"))
 
-/** Names of products, which are the same in every language. */
-const NAMES = new Set(["Claude Code", "Codex", "Cursor", "VS Code", "Gemini CLI"])
+/** Names of products and of languages, which are the same in every language. */
+const NAMES = new Set([
+	"Claude Code",
+	"Codex",
+	"Cursor",
+	"VS Code",
+	"Gemini CLI",
+	"English",
+	"Deutsch",
+])
 
 /** Text a person would read: one capitalised word, or a sentence, which may start with kira's name. */
 const TEXT = /(["'`])([A-Z][a-z]+[.…]?|(?:[A-Z]|kira )(?:(?!\1).)*[ …](?:(?!\1).)*)\1/gu

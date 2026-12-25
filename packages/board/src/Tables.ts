@@ -3929,4 +3929,8 @@ ALTER TABLE code_sessions ADD COLUMN continues TEXT;
 ALTER TABLE code_sessions ADD COLUMN continues_here INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE code_sessions ADD COLUMN so_far TEXT;
 `,
+	// the language a person reads kira in (Preferences.ts); null is English
+	`
+ALTER TABLE person_settings ADD COLUMN language TEXT;
+`,
 ]
