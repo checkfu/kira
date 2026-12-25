@@ -1,8 +1,9 @@
 import type { Import } from "@kira/board/Imports"
 import type { Role } from "@kira/board/People"
 import { Effect, Schema } from "effect"
-import { Command, Component } from "effect/ui"
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Command, Component, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, Scene } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
@@ -15,6 +16,7 @@ import {
 } from "../src/Onboarding.ts"
 import { SetupConnect, SetupEvents, SetupKey, SetupMachine } from "../src/SetupScreens.ts"
 import { ForMembers, Welcome, WelcomeEvents } from "../src/Welcome.ts"
+import { StageMessage, world } from "./world.ts"
 
 const member = {
 	email: "bea@example.com",
@@ -284,6 +286,57 @@ describe("who is shown the setup", () => {
 				.toExist()
 			assert.deepStrictEqual(shows(s), { key: 0, connect: 0, machine: 0 })
 		})
+	})
+})
+
+const DraftMessage = UiSchema.TaggedEnum({ Typed: { value: Schema.String } })
+/** Something in the app that is being written, and is kept nowhere but there. */
+const Draft = Html.component({
+	name: "Draft",
+	model: Schema.Struct({ words: Schema.String }),
+	message: DraftMessage,
+}).make({
+	init: () => ({ words: "" }),
+	update: ($, message) =>
+		DraftMessage.match(message, { Typed: ({ value }) => $.evolve({ words: value }) }),
+	view: (h, model) =>
+		h.div.children(
+			h.input
+				.attrs({ "aria-label": "Draft" })
+				.on("input", ({ value }) => DraftMessage.Typed({ value })),
+			h.p.children(`Written: ${model.words}`),
+		),
+})
+const TheApp = Html.component({
+	name: "TheApp",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		ForMembers(h, { key: "for-members", slots: { content: Draft(h, { key: "draft" }) } }),
+})
+
+describe("the app beside its first steps", () => {
+	it("goes on as it was when they are let go of, with what is being written in it", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheApp, {})
+			yield* page.expect(Locator.text("Finish setting up")).toExist()
+			yield* page.type(HtmlLocator.label("Draft"), "Half a thought")
+			yield* page.click(HtmlLocator.role("button", { name: "Dismiss" }))
+			yield* page.expect(Locator.text("Finish setting up")).toBeAbsent()
+			yield* page.expect(Locator.text("Written: Half a thought")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				layer,
+				ReadOnboarding.toLayer(Effect.succeed(() => Effect.succeed(INVITED))),
+				KeepOnboarding.toLayer(Effect.succeed(() => Effect.void)),
+			]),
+			Effect.runPromise,
+		)
 	})
 })
 

@@ -627,8 +627,13 @@ export const readsOf = (
 		DashboardList: [
 			{
 				of: "every dashboard, archived too",
-				call: Effect.map(api.DashboardList({ archived: true }, who), (dashboards) =>
-					dashboards.map((dashboard) => dashboard.id),
+				// the read answers one side at a time, as it does of automations
+				call: Effect.map(
+					Effect.all([
+						api.DashboardList({ archived: false }, who),
+						api.DashboardList({ archived: true }, who),
+					]),
+					(sides) => sides.flat().map((dashboard) => dashboard.id),
 				),
 				holds: { table: "dashboards", ids: held.dashboards },
 			},
