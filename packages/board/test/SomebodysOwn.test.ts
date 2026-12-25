@@ -44,10 +44,11 @@ const by = (bot: string, at: number): Actor => ({
 	at,
 })
 
-/** What a chart may count, each in a way that tells who did what. */
+/**
+ * What a chart may count, each in a way that tells who did what. One of history is not here: it counts
+ * every line, as leaving out the ones a member may not read made it too slow (#4405).
+ */
 const CHARTS: ReadonlyArray<QuestionAsked> = [
-	{ view: "lake_changes", group: "type" },
-	{ view: "lake_changes", group: "by", bucket: "day" },
 	{ view: "lake_sessions", group: "owner" },
 	{ view: "lake_spend", group: "bot" },
 	{ view: "lake_runs", group: "automation" },
