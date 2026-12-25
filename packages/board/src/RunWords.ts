@@ -67,7 +67,7 @@ export const RunShown = Schema.Struct({
 			id: Schema.String,
 			stopping: Schema.Boolean,
 			state: RunStands,
-			/** its owner lets everyone in the workspace look at the app it started */
+			/** its owner lets members open the app it started; never said to a viewer */
 			shared: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		}),
 	),
@@ -80,7 +80,7 @@ export const RunShown = Schema.Struct({
 })
 export type RunShown = typeof RunShown.Type
 
-/** The owner of a run lets the workspace look at its app, or no more. */
+/** The owner of a run lets members open its app, or no more. */
 export const RunShared = Schema.Struct({ shared: Schema.Boolean })
 
 /** How many ports are kept for a run, one after another. */

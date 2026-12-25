@@ -144,7 +144,7 @@ A session’s **Preview** shows its app on the computer that runs it. To open it
 1. Add an unused domain to the Cloudflare account kira is deployed to. Use a whole domain, not a subdomain, and never the one kira itself is on: an app under preview is code kira hasn’t checked.
 2. Set `KIRA_PREVIEW_DOMAIN` to it (e.g. `example-previews.com`) and deploy. With an API token, give it Edit on DNS and Workers Routes, and Read on Zone, for that domain too.
 
-Only the owner of the session can look, unless they share that run with the workspace.
+Only the owner of the session can open it, unless they share that run with members. Viewers never can.
 
 #### Import session scripts
 

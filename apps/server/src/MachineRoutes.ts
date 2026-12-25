@@ -185,7 +185,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   DELETE /api/code/sessions/:id/run/:run  stops that run
  *   GET /api/code/sessions/:id/run/:run/log?after=  RunLogTold: what it wrote from that line on, and
  *                                           where it answers, its owner's alone, from the machine
- *   POST /api/code/sessions/:id/run/:run/shared  { shared } lets the workspace look at its app, or no more
+ *   POST /api/code/sessions/:id/run/:run/shared  { shared } lets members open its app, or no more
  *   GET /api/code/sessions/:id/run/:run/preview?port=&to=&picked=  sends a browser on to that app, at
  *                                           an address of its own on another domain (Previews.ts)
  *   POST /api/code/sessions/:id/push        its machine pushes its branch and opens its pull request →
@@ -1652,13 +1652,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			}
 		})
 
-	/** Its owner lets everyone in the workspace look at the app it started, or no more. */
+	/** Its owner lets members open the app it started, or no more. */
 	const runShared = (id: string, run: string) =>
 		Effect.gen(function* () {
 			const { request, actor } = yield* asking
 			const { shared } = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(RunShared)),
-				() => new Answered({ status: 400, message: "Say whether the workspace may look." }),
+				() => new Answered({ status: 400, message: "Say whether members may open it." }),
 			)
 			// what is open already is closed as the machines are next tended (MachineTending.ts)
 			yield* askBoard(() => board.codeScriptRuns.share(id, run, shared, actor()))

@@ -210,7 +210,7 @@ export class StopRun extends AppCommand.Service<StopRun>()("kira/StopRun", {
 	)
 }
 
-/** They let everyone in the workspace look at the app it started, or no more. */
+/** They let members open the app it started, or no more. */
 export class ShareRun extends AppCommand.Service<ShareRun>()("kira/ShareRun", {
 	args: { id: Schema.String, run: Schema.String, shared: Schema.Boolean },
 	success: Schema.Void,

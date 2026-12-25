@@ -573,7 +573,14 @@ export const makeBoard = (
 	const codeKeys = makeCodeSessionKeys(sql)
 	const scriptKeys = makeScriptKeys(sql, bots)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
-	const codeScriptRuns = makeCodeScriptRuns(sql, records, code, projects, machines.steers)
+	const codeScriptRuns = makeCodeScriptRuns(
+		sql,
+		records,
+		code,
+		projects,
+		machines.steers,
+		people.works,
+	)
 	const codeSetup = makeCodeSetup(sql, records, code, projects, machines.steers, {
 		nameOf: (owner, machine) =>
 			machines.of(owner, { revoked: true }).find((each) => each.id === machine)?.name ??

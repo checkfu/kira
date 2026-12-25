@@ -4055,7 +4055,7 @@ CREATE VIEW lake_spend AS
 		WHERE picture.state <> 'refused'
 	);
 `,
-	// whether everyone in the workspace may look at the app a run started
+	// whether members may open the app a run started
 	`
 ALTER TABLE code_script_runs ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
 `,

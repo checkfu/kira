@@ -3,6 +3,7 @@ import type { makeCodeSessions } from "./CodeSessions.ts"
 import type { makeProjects } from "./Projects.ts"
 import type { Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
+import { LOOKS_ONLY } from "./People.ts"
 import { RUN_PORTS, RunStands } from "./RunWords.ts"
 import type { RunShown, RunState, RunWanted } from "./RunWords.ts"
 import { rows } from "./Sql.ts"
@@ -42,6 +43,8 @@ export const makeCodeScriptRuns = (
 	projects: Pick<ReturnType<typeof makeProjects>, "get">,
 	/** whether a person may type on a machine: its owner, and nobody else */
 	steers: (machine: string, actor: Actor) => boolean,
+	/** whether this address does work here now: a member, and no viewer */
+	works: (email: string) => boolean,
 ) => {
 	const of = (session: string) => {
 		const [row] = rows(
@@ -175,8 +178,9 @@ export const makeCodeScriptRuns = (
 
 		/**
 		 * The machine a run is on, for someone who may look at its app there: its owner, on any port the
-		 * run listens on; and, where its owner shares it, everyone in the workspace, on the ports kept for
-		 * it alone. `picked`: the port is another than those. The machine checks the port once more.
+		 * run listens on; and, where its owner shares it, every member, on the ports kept for it alone.
+		 * Never a viewer, though it be their own: what is pressed in an app acts on its owner's computer.
+		 * `picked`: the port is another than those. The machine checks the port once more.
 		 */
 		viewable: (
 			session: string,
@@ -184,14 +188,17 @@ export const makeCodeScriptRuns = (
 			{ port, picked }: { readonly port: number; readonly picked: boolean },
 			actor: Actor,
 		): string => {
+			if (actor.kind !== "person" || !works(actor.by)) {
+				throw refusal("NotYours", LOOKS_ONLY)
+			}
 			const machine = code.get(session)?.machine ?? null
 			const run = of(session)
 			const mine = isTheirs(session, actor)
-			if (machine === null || run?.id !== id || actor.kind !== "person") {
+			if (machine === null || run?.id !== id) {
 				throw refusal("NotFound", "That run is over. Open the preview from its session again.")
 			}
 			if (!mine && !run.shared) {
-				throw refusal("NotYours", "Whoever runs this has not shared it with the workspace.")
+				throw refusal("NotYours", "Whoever runs this has not shared it with members.")
 			}
 			if (run.state._tag !== "Going" || run.stopping) {
 				throw refusal("NotAllowedHere", "The app is not running now.")
@@ -204,7 +211,7 @@ export const makeCodeScriptRuns = (
 			return machine
 		},
 
-		/** Its owner lets the workspace look at its app, or no more. */
+		/** Its owner lets members open its app, or no more. */
 		share: (session: string, id: string, shared: boolean, actor: Actor): void => {
 			code.steered(session, actor)
 			if (of(session)?.id !== id) {
@@ -244,7 +251,7 @@ export const makeCodeScriptRuns = (
 					AND (json_extract(r.state, '$._tag') = 'Sent' OR r.stop_asked_at IS NOT NULL)`,
 			).map(({ machine, run, stopping }) => ({ machine, what: `${run}:${stopping}` })),
 
-		/** Every run on a machine, and whether everyone in the workspace may look at its app. */
+		/** Every run on a machine, and whether members may open its app. */
 		sharing: () =>
 			rows(
 				sql,
@@ -327,7 +334,9 @@ export const makeCodeScriptRuns = (
 				throw refusal("NotFound")
 			}
 			const yours = isTheirs(session, actor)
-			const run = of(session)
+			const stands = of(session)
+			// a viewer opens no app, so to them none is shared
+			const run = stands && { ...stands, shared: stands.shared && works(actor.by) }
 			return {
 				script: projectOf(session)?.run_script ?? null,
 				run:
