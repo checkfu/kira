@@ -318,6 +318,18 @@ describe("a conversation on a machine", () => {
 		])
 		board.botMachines.said(CHAT, MINI, [event(3, "user.tool_confirmation", { toolId: "c1" })])
 		assert.deepStrictEqual(board.botMachines.asks(CHAT), [])
+		// its person is asked with what the feed's own words hide
+		const whole = { title: "bash", input: "deploy --token hunter22" }
+		board.botMachines.said(CHAT, MINI, [
+			event(4, "agent.tool_use", {
+				tool: "bash",
+				toolId: "c2",
+				text: "deploy --token [hidden]",
+				gate: "asked",
+				ask: { ...ask, whole },
+			}),
+		])
+		assert.strictEqual(board.botMachines.asks(CHAT)[0]?.input, whole.input)
 	})
 
 	it("takes what stopped a turn for no answer of it", () => {

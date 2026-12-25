@@ -50,6 +50,11 @@ export const AgentAsk = Schema.Struct({
 			kind: Schema.Literals(["allow_once", "allow_always", "reject_once", "reject_always"]),
 		}),
 	).check(Schema.isMaxLength(8)),
+	/**
+	 * All that a yes would run, where the event's own words have something taken out that may be a
+	 * secret: for the session's person alone, who answers it. The feed goes to others without it.
+	 */
+	whole: Schema.optional(Schema.Struct({ title: Schema.String, input: Schema.String })),
 })
 export type AgentAsk = typeof AgentAsk.Type
 
@@ -241,6 +246,15 @@ export const callStates = (events: ReadonlyArray<CodeEvent>) => {
 		}
 		return call.gate === "asked" && answer === undefined ? { _tag: "Waiting" } : { _tag: "Running" }
 	}
+}
+
+/** An item of a session's feed as everyone but its person is sent it: an ask without the whole of it. */
+export const forOthers = (item: CodeFeedItem): CodeFeedItem => {
+	if (item._tag !== "Event" || !item.event.ask) {
+		return item
+	}
+	const { whole: _, ...ask } = item.event.ask
+	return { ...item, event: { ...item.event, ask } }
 }
 
 /** Whether a call that went so left its file as it was: it failed, was denied, or still waits on a yes. */

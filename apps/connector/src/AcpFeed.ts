@@ -380,14 +380,15 @@ export const make = (
 			// all that a yes would run: what the ask says, else what its call last said
 			const whole = (ask.rawInput ?? "").trim() || call?.asked || ask.title
 			const shown = withoutKeys(whole)
+			const title = withoutKeys(ask.title)
 			const meta = {
 				toolCallId: ask.toolCallId,
-				title: withoutKeys(ask.title),
+				title: said(ask.title),
 				kind: call?.kind ?? "execute",
 			}
 			const isCut = shown.length > ASK_SHOWN_MOST
 			// a yes to what is not all shown is for that once; to a command cut short there is none here
-			const isWhole = !isCut && shown === whole && meta.title === ask.title
+			const isWhole = !isCut && shown === whole && title === ask.title
 			const choices = ask.options
 				.map(wayOf)
 				.filter(
@@ -397,9 +398,13 @@ export const make = (
 						(kind === "allow_once" && (!isCut || meta.kind === "write")),
 				)
 			asks.set(ask.id, meta)
+			// everyone who opens the session reads its feed: the card says to them what its call would,
+			// and to its person, whose yes it is, the rest too
+			const text = inputOf(whole)
+			const theirs = { title, input: cutSaying(shown, ASK_SHOWN_MOST) }
 			const card = event({
 				type: FEED_TYPES.toolUse,
-				text: cutSaying(shown, ASK_SHOWN_MOST),
+				text,
 				tool: meta.title,
 				// the gate lands on the card of the call it belongs to
 				toolId: meta.toolCallId ?? `ask_${String(ask.id)}`,
@@ -409,7 +414,11 @@ export const make = (
 				gate: "asked",
 				// the ask by its id, and the agent's own ways to answer it: the page words and
 				// orders them the same for every agent, and sends the one its person picks back
-				ask: { id: String(ask.id), choices },
+				ask: {
+					id: String(ask.id),
+					choices,
+					...(theirs.title === meta.title && theirs.input === text ? {} : { whole: theirs }),
+				},
 			})
 			// the turn rests on the ask until it is answered: the page says it needs its person
 			const rests = event({

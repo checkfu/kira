@@ -499,12 +499,12 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 				if (payload.type === "user.tool_confirmation") {
 					answered.add(payload.toolId)
 				} else if (payload.gate === "asked" && payload.ask && !answered.has(payload.toolId)) {
-					const { id, choices } = payload.ask
+					const { id, choices, whole } = payload.ask
 					found.push({
 						call: payload.toolId,
 						ask: id,
-						tool: payload.tool ?? "a tool",
-						input: payload.text,
+						tool: whole?.title ?? payload.tool ?? "a tool",
+						input: whole?.input ?? payload.text,
 						yes: choices.find(({ kind }) => kind === "allow_once")?.id ?? null,
 						no: choices.find(({ kind }) => kind.startsWith("reject"))?.id ?? null,
 					})

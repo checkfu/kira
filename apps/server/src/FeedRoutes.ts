@@ -1,6 +1,7 @@
 // Matched by hand, like FileRoutes.ts (SRV-7): the route is shared with KiraServer, and its body is
 // a stream the Worker carries, which a router's handlers do not build.
 import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { forOthers } from "@kira/board/CodeFeed"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
@@ -44,8 +45,11 @@ export interface FeedGate {
 		id: string,
 		caller: string,
 	) => Effect.Effect<
-		/** `after`: the run's events up to it are another's; absent, all are its own */
-		Decided<{ readonly run: string | null; readonly after?: number }>,
+		/**
+		 * `after`: the run's events up to it are another's; absent, all are its own.
+		 * `own`: they are whose it is, and are sent the whole of what its agent asks (`forOthers`).
+		 */
+		Decided<{ readonly run: string | null; readonly after?: number; readonly own?: boolean }>,
 		GateUnanswered
 	>
 	/** An item that says something the board keeps. */
@@ -109,7 +113,7 @@ export const makeFeedRoutes = <E>(kinds: ReadonlyArray<FeedKind>, host: FeedHost
 			if (!opened.ok) {
 				return yield* new Answered({ status: opened.status, message: opened.message })
 			}
-			const { run, after: begins = 0 } = opened.value
+			const { run, after: begins = 0, own = false } = opened.value
 			// Nothing to follow: it has no run yet, or its run went away on the host
 			if (run === null) {
 				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
@@ -153,6 +157,7 @@ export const makeFeedRoutes = <E>(kinds: ReadonlyArray<FeedKind>, host: FeedHost
 							),
 							// where the workspace can't be asked the feed breaks, and its page asks for it again
 							Stream.takeWhileEffect(() => isStillTheirs),
+							Stream.map((item) => (own ? item : forOthers(item))),
 						),
 				),
 				{
