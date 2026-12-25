@@ -733,17 +733,26 @@ const botClocksOf = (
 					({ chat, run, movedAt }) =>
 						checkfu.latest(run).pipe(
 							// ended at the service's own limit, it waits for its person to say go on, which they still can
-							Effect.map(
-								(turn) =>
-									turn.turn !== "working" && !turn.asks && turn.stopped !== "retries_exhausted",
+							Effect.map((turn) =>
+								turn.turn !== "working" && !turn.asks && turn.stopped !== "retries_exhausted"
+									? ("over" as const)
+									: ("held" as const),
 							),
 							// one that can't be asked is asked again; only the host's word that it is gone counts
-							Effect.catch((error) => Effect.succeed(isGone(error))),
-							Effect.map((lost) => {
+							Effect.catch((error) =>
+								Effect.succeed(isGone(error) ? ("gone" as const) : ("held" as const)),
+							),
+							Effect.map((found) => {
 								const still = board.hosted.chat(chat)
 								// answered or sent on while the host was asked: it stands as that left it
-								if (lost && still?.standing === "waiting" && still.updatedAt === movedAt) {
+								if (still?.standing !== "waiting" || still.updatedAt !== movedAt) {
+									return
+								}
+								if (found === "over") {
 									board.hosted.stood(chat, "idle", movedAt)
+								} else if (found === "gone") {
+									// with its run gone there is no new answer in it to read
+									board.hosted.waitsForNothing(chat)
 								}
 							}),
 						),
