@@ -60,15 +60,18 @@ const setUp = Effect.gen(function* () {
 			{ budget: "bdg_1", limit: FIVE, spent: micros },
 			at,
 		)
-	return { sql, board, clock, heard, host, pause, spent, ada }
+	/** how Ben's link stands, as its card says it */
+	const standing = (now: number) => board.chatChannels.standingOf({ id: "inc_ben", bot: MAX }, now)
+	return { sql, board, clock, heard, host, pause, spent, standing, ada }
 })
 
 describe("a chat app linked to a bot that rests", () => {
 	it.effect("hears nobody while the bot is paused, and its person again once it is resumed", () =>
 		Effect.gen(function* () {
-			const { board, clock, heard, pause } = yield* setUp
+			const { board, clock, heard, pause, standing } = yield* setUp
 			assert.strictEqual(yield* clock.nextDue(T), null)
 			pause(true, T)
+			assert.deepStrictEqual(standing(T), { rests: "paused", untold: true })
 			assert.strictEqual(yield* clock.nextDue(T), 0)
 			yield* clock.tend(T)
 			assert.sameDeepMembers(heard, [
@@ -76,21 +79,36 @@ describe("a chat app linked to a bot that rests", () => {
 				["inc_ben", null],
 			])
 			assert.deepStrictEqual(
-				[yield* clock.nextDue(T), board.chatChannels.restOf(MAX, T)],
-				[null, "paused"],
+				[yield* clock.nextDue(T), standing(T)],
+				[null, { rests: "paused", untold: false }],
 			)
 			pause(false, T + 1)
+			assert.deepStrictEqual(standing(T + 1), { rests: null, untold: true })
 			yield* clock.tend(T + 1)
 			assert.sameDeepMembers(heard.slice(2), [
 				["inc_ada", "U0ADA"],
 				["inc_ben", "U0BEN"],
 			])
 			assert.deepStrictEqual(
-				[yield* clock.nextDue(T + 1), board.chatChannels.restOf(MAX, T + 1)],
-				[null, null],
+				[yield* clock.nextDue(T + 1), standing(T + 1)],
+				[null, { rests: null, untold: false }],
 			)
 			assert.isDefined(board.chatChannels.of(MAX, BEN), "it is the same link")
 		}),
+	)
+
+	it.effect(
+		"is not heard again once its person does no work here, though it is yet to be revoked",
+		() =>
+			Effect.gen(function* () {
+				const { board, clock, heard, pause, ada } = yield* setUp
+				pause(true, T)
+				yield* clock.tend(T)
+				board.setRole(BEN, "viewer", ada(T + 1))
+				pause(false, T + 2)
+				yield* clock.tend(T + 2)
+				assert.deepStrictEqual(heard.slice(2), [["inc_ada", "U0ADA"]])
+			}),
 	)
 
 	it.effect("rests at the monthly limit until the next month, and tells a teammate once why", () =>
@@ -126,11 +144,12 @@ describe("a chat app linked to a bot that rests", () => {
 		"is tried again when the service could not be told, and let go when it has it no more",
 		() =>
 			Effect.gen(function* () {
-				const { board, clock, heard, host, pause } = yield* setUp
+				const { board, clock, heard, host, pause, standing } = yield* setUp
 				pause(true, T)
 				host.refuses = 503
 				yield* clock.tend(T)
 				assert.deepStrictEqual([heard, yield* clock.nextDue(T)], [[], T + REST_AGAIN_AFTER])
+				assert.deepStrictEqual(standing(T), { rests: "paused", untold: true })
 				host.refuses = null
 				yield* clock.tend(T + REST_AGAIN_AFTER)
 				assert.strictEqual(heard.length, 2)

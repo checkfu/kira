@@ -274,7 +274,12 @@ describe("a member's chat app linked to a bot", () => {
 			yield* call(BEN, "POST", link)
 			assert.notProperty(JSON.parse((yield* call(BEN, "GET")).said), "rests")
 			board.bots.set(MAX, "paused", true, person(ADA, 20))
-			assert.propertyVal(JSON.parse((yield* call(BEN, "GET")).said), "rests", "paused")
+			const pausing = JSON.parse((yield* call(BEN, "GET")).said)
+			assert.deepStrictEqual([pausing.rests, pausing.untold], ["paused", true])
+			const channel = board.chatChannels.of(MAX, BEN)?.id ?? ""
+			board.chatChannels.told(channel, true)
+			const paused = JSON.parse((yield* call(BEN, "GET")).said)
+			assert.deepStrictEqual([paused.rests, paused.untold], ["paused", undefined])
 		}),
 	)
 

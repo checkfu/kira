@@ -323,6 +323,7 @@ const MERGED: ReadonlyArray<string> = [
 	"d5f115d0d968220e",
 	"dbfb794e31b32d07",
 	"24b40a2da149f85d",
+	"fd8b88d601c43b28",
 ]
 
 /**
@@ -1098,6 +1099,60 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 				{ id: "ready", state: "ended", failed: null, why: null, notice: "read" },
 			],
 		)
+	})
+
+	it("write down who still reads their chats with a bot that went before", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE hosted_bot_readers"))
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		for (const [email, state] of [
+			["ada@example.com", "active"],
+			["cy@example.com", "removed"],
+		] as const) {
+			sql.run(
+				"INSERT INTO people (email, name, joined_at, state) VALUES (?, 'Name', 1, ?)",
+				email,
+				state,
+			)
+		}
+		// a bot, whose, whether it is live, when it was retired, and whether it was shared then
+		for (const [bot, owner, connected, retired, shared] of [
+			["live", "ada@example.com", 1, null, 1],
+			["retired_shared", "ada@example.com", 0, 5, 1],
+			["retired_mine", "ada@example.com", 0, 5, 0],
+			["deleted", "ada@example.com", 0, null, 0],
+			["person_gone", "cy@example.com", 0, 5, 0],
+		] as const) {
+			sql.run(
+				"INSERT INTO bots (id, owner, client, connected, connected_at) VALUES (?, ?, 'kira', ?, 1)",
+				bot,
+				owner,
+				connected,
+			)
+			sql.run(
+				`INSERT INTO hosted_bots (bot, name, emoji, instructions, created_at, updated_at, retired_at, shared)
+				VALUES (?, 'Max', '', '', 1, 1, ?, ?)`,
+				bot,
+				retired,
+				shared,
+			)
+			for (const person of [owner, "ben@example.com"]) {
+				sql.run(
+					`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at)
+					VALUES (?, ?, ?, 'Hi', 'Hi', 'pi', 1, 1)`,
+					`${bot}:${person}`,
+					bot,
+					person,
+				)
+			}
+		}
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(sql.all("SELECT bot, person FROM hosted_bot_readers ORDER BY bot"), [
+			{ bot: "deleted", person: "ben@example.com" },
+			{ bot: "person_gone", person: "ben@example.com" },
+			{ bot: "retired_shared", person: "ben@example.com" },
+		])
 	})
 
 	it("keep a main bot's check-in a task", () => {

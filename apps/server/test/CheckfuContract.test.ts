@@ -351,7 +351,10 @@ const calls = (host: Checkfu) =>
 			host.makeBot(bot, DOOR, "kira_key_1"),
 			host.makeBot({ ...bot, again: 5 }, DOOR, "kira_key_1"),
 		],
-		makeTeammateKey: [host.makeTeammateKey(bot, "life_1", DOOR, "kira_key_1")],
+		makeTeammateKey: [
+			host.makeTeammateKey(bot, "life_1", DOOR, "kira_key_1", null),
+			host.makeTeammateKey(bot, "life_1", DOOR, "kira_key_2", "vlt_1"),
+		],
 		dropVault: [host.dropVault("vlt_1")],
 		makeFolder: [host.makeFolder("kira-folder-1")],
 		dropFolder: [host.dropFolder("memstore_1")],
