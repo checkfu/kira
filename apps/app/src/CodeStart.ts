@@ -20,7 +20,7 @@ import {
 import type { CodeSession } from "@kira/board/CodeSessions"
 import { filesNamed, folderNamed, localNames, wordsNamed } from "./CodeNames.ts"
 import { FolderOf, FoundIn } from "./SavedFiles.ts"
-import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
+import { repoName, vaultsOf, workRoot } from "@kira/board/Projects"
 import { fileQuery } from "@kira/board/MachineWords"
 import { HELPERS_MOST } from "@kira/board/CodeStarts"
 import { CodeEffort } from "@kira/board/SpendLimits"
@@ -47,6 +47,7 @@ import {
 	ProjectGet,
 	PullsToStart,
 } from "./Kira.ts"
+import { reposOf } from "@kira/board/ProjectRepos"
 import { hostedUse } from "@kira/board/ProjectTools"
 import { notOnMachines, serverKey, toolServersIn } from "@kira/board/ToolServers"
 import { appNameOf } from "@kira/board/Connections"
@@ -627,6 +628,8 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	ToggledBrowser: { on: Schema.Boolean },
 	/** one of its project's tool servers, given to it or left out */
 	ToggledServer: { key: Schema.String, on: Schema.Boolean },
+	/** one of its project's other repositories, given to it or left out */
+	ToggledRepo: { repo: Schema.String, on: Schema.Boolean },
 	/** the issue it was started from is not to be linked */
 	LetIssueGo: {},
 	/** the words written after Send are kept for the session's box: the page may move there */
@@ -735,7 +738,7 @@ const savedBefore = (
 	queries: {
 		readonly projects: Parameters<typeof liveProjectsOf>[0]
 		readonly sessions: AsyncResult.AsyncResult<
-			ReadonlyArray<Pick<CodeSession, "id" | "project" | "machine" | "life">>,
+			ReadonlyArray<Pick<CodeSession, "id" | "project" | "machine" | "life" | "repos">>,
 			unknown
 		>
 	},
@@ -744,11 +747,19 @@ const savedBefore = (
 	const last = Option.getOrElse(AsyncResult.value(queries.sessions), () => []).find(
 		(each) => each.project === project && each.machine === null && runIn(each.life) !== null,
 	)
-	return repo === null || last === undefined ? undefined : { id: last.id, root: cloneRoot(repo) }
+	return repo === null || last === undefined
+		? undefined
+		: { id: last.id, root: workRoot(repo, last) }
 }
 
 const projectIn = (detail: AsyncResult.AsyncResult<typeof ProjectGet.success.Type, unknown>) =>
 	Option.getOrUndefined(AsyncResult.value(detail))?.project
+
+/** The project's repositories a session may leave out: all but its first. */
+const otherRepos = (detail: AsyncResult.AsyncResult<typeof ProjectGet.success.Type, unknown>) => {
+	const project = projectIn(detail)
+	return project === undefined ? [] : reposOf(project).slice(1)
+}
 
 /**
  * The project's tool servers a session started here could have, each with why it would not get it as
@@ -850,6 +861,10 @@ export const StartSession = Html.component({
 		without: Schema.Array(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed([] as ReadonlyArray<string>)),
 		),
+		/** the project's other repositories left out of it, by their addresses */
+		withoutRepos: Schema.Array(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed([] as ReadonlyArray<string>)),
+		),
 		/** the letters after the "@" being written, for the files it can name; null while none is */
 		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
@@ -948,6 +963,7 @@ export const StartSession = Html.component({
 				mayStart: false,
 				browser: false,
 				without: [],
+				withoutRepos: [],
 				naming: null,
 			}).run(
 				// an answer taken into work is not to be answered again: that start stands at doing the work
@@ -969,6 +985,9 @@ export const StartSession = Html.component({
 				)
 				return without.length === 0 ? {} : { without }
 			}
+			const withoutRepos = otherRepos($.queries.detail).flatMap(({ repo }) =>
+				$.model.withoutRepos.includes(repo) ? [repo] : [],
+			)
 			// the session on the host: its model, what it is asked, and (when files went ahead) its id
 			const hostedStart = (
 				id: string | undefined,
@@ -989,6 +1008,7 @@ export const StartSession = Html.component({
 					...worksOn,
 					...startsWith($.model.leeway),
 					...withoutOf("cloud"),
+					...(withoutRepos.length === 0 ? {} : { withoutRepos }),
 				})
 			}
 			// the session on a person's own machine, on the tool picked there
@@ -1199,6 +1219,12 @@ export const StartSession = Html.component({
 						without: on
 							? $.model.without.filter((each) => each !== key)
 							: [...$.model.without, key],
+					}),
+				ToggledRepo: ({ repo, on }) =>
+					$.evolve({
+						withoutRepos: on
+							? $.model.withoutRepos.filter((each) => each !== repo)
+							: [...$.model.withoutRepos, repo],
 					}),
 				LetIssueGo: () => $.evolve({ offIssue: true }),
 				Carried: ({ id }) => $.set($.model).emit(StartSessionEvents.Started({ id })),
@@ -1530,6 +1556,31 @@ export const StartSession = Html.component({
 						label: `Let it start other sessions here without asking, up to ${HELPERS_MOST} at once, that work as it does`,
 						onToggle: (on) => StartSessionMessage.ToggledMayStart({ on }),
 					}),
+				// the project's other repositories, each cloned beside the first unless it is left out here; none
+				// where it starts on someone else's code
+				...(() => {
+					const others =
+						machine !== null || (pullTyped(model.startFrom) && fork !== false)
+							? []
+							: otherRepos(h.queries.detail)
+					return others.length === 0
+						? []
+						: [
+								h.div
+									.key("repositories")
+									.attrs({ role: "group", "aria-label": "Repositories", ...sx(styles.servers) })
+									.children(
+										others.map(({ repo }) =>
+											Checkbox(h, {
+												key: repo,
+												checked: !model.withoutRepos.includes(repo),
+												label: `Give it ${repoName(repo)} too`,
+												onToggle: (on) => StartSessionMessage.ToggledRepo({ repo, on }),
+											}),
+										),
+									),
+							]
+				})(),
 				machine !== null &&
 					machine !== undefined &&
 					givesBrowser(h.queries.setup) &&
@@ -1601,6 +1652,11 @@ export const StartSession = Html.component({
 											project.id === h.props.project
 												? [
 														...(project.repo === null ? [] : [pushesTo(project.repo)]),
+														...(pullTyped(model.startFrom) && fork !== false
+															? []
+															: otherRepos(h.queries.detail).flatMap(({ repo }) =>
+																	model.withoutRepos.includes(repo) ? [] : [pushesTo(repo)],
+																)),
 														...(project.vaults === null
 															? []
 															: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),

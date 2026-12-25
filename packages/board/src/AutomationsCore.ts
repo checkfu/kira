@@ -60,6 +60,7 @@ import { waitingKey } from "./Notices.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
 import { strictest } from "./Outward.ts"
 import { DOES_WORK, emailOf } from "./People.ts"
+import { reposOf } from "./ProjectRepos.ts"
 import { repoName } from "./Projects.ts"
 import { RECORD_VIEWS, columnsIn, compileIds } from "./Questions.ts"
 import type { RecordView } from "./Questions.ts"
@@ -1085,12 +1086,18 @@ export const makeAutomationsCore = (
 		type === "pull_request"
 			? rows(
 					sql,
-					Schema.Struct({ repo: Schema.String, host: Schema.String }),
-					`SELECT projects.repo, code_changes.repo AS host FROM projects, code_changes
+					Schema.Struct({
+						repo: Schema.String,
+						more_repos: Schema.NullOr(Schema.String),
+						host: Schema.String,
+					}),
+					`SELECT projects.repo, projects.more_repos, code_changes.repo AS host FROM projects, code_changes
 					WHERE projects.id = ? AND projects.repo IS NOT NULL AND code_changes.id = ?`,
 					project,
 					id,
-				).some(({ repo, host }) => repoName(repo).toLowerCase() === host)
+				).some(({ host, ...held }) =>
+					reposOf(held).some(({ repo }) => repoName(repo).toLowerCase() === host),
+				)
 			: projectOf(type, id) === project
 
 	/**

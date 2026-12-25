@@ -536,6 +536,14 @@ const calls = (host: Checkfu) =>
 			host.start({ ...started, asks: "commands_and_files", browser: true }),
 			host.start({ ...started, hosted: HOSTED }),
 			host.start({ ...started, repo: "https://github.com/acme/api", askOnly: true }),
+			host.start({
+				...started,
+				repo: "https://github.com/acme/web",
+				moreRepos: [
+					{ repo: "https://github.com/acme/api", name: "api", branch: "next" },
+					{ repo: "https://github.com/other/web", name: "other-web" },
+				],
+			}),
 		],
 		models: [host.models],
 		prices: [host.prices],

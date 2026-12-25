@@ -164,6 +164,7 @@ import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjectTools } from "./ProjectTools.ts"
+import { reposOf } from "./ProjectRepos.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesignThumbs } from "./DesignThumbs.ts"
 import { makeDesigns } from "./Designs.ts"
@@ -1486,8 +1487,14 @@ export const makeBoard = (
 	const pullRequests = makePullRequests(sql, {
 		// one read of the standing projects that have a repository, matched on owner/name
 		projectsOn: (repo) =>
-			rows(sql, IdRepoRow, "SELECT id, repo FROM projects WHERE archived = 0 AND repo IS NOT NULL")
-				.filter((project) => repoName(project.repo).toLowerCase() === repo)
+			rows(
+				sql,
+				Schema.Struct({ ...IdRepoRow.fields, more_repos: Schema.NullOr(Schema.String) }),
+				"SELECT id, repo, more_repos FROM projects WHERE archived = 0 AND repo IS NOT NULL",
+			)
+				.filter((project) =>
+					reposOf(project).some((each) => repoName(each.repo).toLowerCase() === repo),
+				)
 				.map((project) => project.id),
 		codeOn: (repo) =>
 			rows(
