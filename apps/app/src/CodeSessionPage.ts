@@ -2025,7 +2025,13 @@ export const CodeSessionPage = Html.component({
 										// a page can't open a folder on a machine: its path goes on the clipboard
 										CopyButton(h, {
 											key: "copy-folder",
-											props: { value: place.path, label: "Copy the folder's path", iconOnly: true },
+											props: {
+												value: place.path,
+												label: "Copy the folder's path",
+												iconOnly: true,
+												// the chip has an edge already
+												emphasis: "quiet",
+											},
 										}),
 									)
 							})(),
