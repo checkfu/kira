@@ -67,4 +67,15 @@ describe("the inbox, with a change waiting for a yes", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Approve" })).toHaveText("Approve")
 		}).pipe(Effect.scoped, Effect.provide(workspace().layer), Effect.runPromise)
 	})
+
+	it("says what came of one that was answered elsewhere, and by whom", async () => {
+		const { board, layer } = workspace()
+		board.approvals.settle("appr_one", "denied", BEA, Date.now(), null)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page
+				.expect(HtmlLocator.role("status"))
+				.toHaveText("You answered. Denied: nothing ran.")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

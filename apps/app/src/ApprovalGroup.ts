@@ -12,6 +12,7 @@ import {
 	ApprovalsOf,
 	BotNames,
 	Bots,
+	GetMe,
 	People,
 	RefreshAll,
 } from "./Kira.ts"
@@ -91,6 +92,7 @@ export const ApprovalGroup = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ answer: { _tag: "None" as const } }),
@@ -164,7 +166,7 @@ export const ApprovalGroup = Html.component({
 										h.p
 											.attrs(sx(styles.line))
 											.children(
-												`Asked by ${askerOf(first, actorsOf(h.queries.people, h.queries.bots, h.queries.named))}${open.length === 1 ? "" : `, in ${open.length} requests`}`,
+												`Asked by ${askerOf(first, actorsOf(h.queries.people, h.queries.bots, h.queries.named), Option.getOrUndefined(stillOpen(h.queries.me))?.email)}${open.length === 1 ? "" : `, in ${open.length} requests`}`,
 											),
 										...whys.map((why) => h.p.key(why).attrs(sx(styles.line)).children(why)),
 									),
