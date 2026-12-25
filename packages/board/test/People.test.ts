@@ -138,6 +138,7 @@ describe("bots", () => {
 			// an app its person connected on the consent page is them working through a tool
 			trusted: true,
 			mayStartCode: false,
+			script: false,
 		})
 		assert.deepStrictEqual(bots.connect(CLAUDE, "Claude", person(ADA, 11)), connected)
 		assert.deepStrictEqual(bots.admit(ADA, CLAUDE, "mcp", 12), {
