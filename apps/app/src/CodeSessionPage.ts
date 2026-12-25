@@ -851,7 +851,7 @@ export const CodeSessionPage = Html.component({
 		// whose bots said something to it: theirs, and everyone's connected ones
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
-		// a session's project is a workspace: a project the list of projects for Issues leaves out
+		// a session's project is one of Code's, which the list of projects for Issues leaves out
 		projects: { query: CodeProjects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		// what one on the agents' host changed in its workspace, by edit or command: read again each

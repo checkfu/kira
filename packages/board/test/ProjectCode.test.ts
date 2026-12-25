@@ -7,7 +7,7 @@ const ADA = "ada@example.com"
 const ada = (at: number) => person(ADA, at)
 
 // The migration's backfill marks a project that only has a repository as a Code
-// workspace; one that has issues stays visible in Issues. The filter reads the flag.
+// project; one that has issues stays visible in Issues. The filter reads the flag.
 
 describe("a project's Code flag", () => {
 	it("applies reviewed scripts together, checks both fields and leaves omitted fields alone", () => {
@@ -57,7 +57,7 @@ describe("a project's Code flag", () => {
 		change(6, "echo new", "echo done", { setup_script: "echo new" })
 		assert.deepStrictEqual(board.projects.get("p1"), saved)
 	})
-	it("marks a project that only has a repository as a Code workspace, and one with issues as not", () => {
+	it("marks a project that only has a repository as one of Code's, and one with issues as not", () => {
 		const sql = memory()
 		const made = makeBoard(sql)
 		made.people.join(ADA, "Ada", ada(1))
@@ -84,7 +84,7 @@ describe("a project's Code flag", () => {
 		assert.isFalse(made.projects.get("p3")?.code)
 	})
 
-	it("lists only Code workspaces or only Issues projects, by the filter", () => {
+	it("lists only Code's projects or only Issues projects, by the filter", () => {
 		const sql = memory()
 		const made = makeBoard(sql)
 		made.people.join(ADA, "Ada", ada(1))

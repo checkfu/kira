@@ -299,7 +299,7 @@ const toldRun = (kira: Kira, session: string, id: string, state: RunState): Effe
 
 /** Whether kira may be asked again: it could not be reached or could not answer, not refused in words. */
 /**
- * What a person is told when a workspace made from a repository has no folder on this machine: the
+ * What a person is told when a project made from a repository has no folder on this machine: the
  * folder is theirs to give (`bun connector folder`), and the session is started again after.
  */
 const noFolderWords = (title: string, repo: string): string => {
@@ -327,7 +327,7 @@ const NO_FORK =
 const NO_FOLDER =
 	"This session could not go on in the folder of the earlier one: that folder is not on this machine any more, or could not be taken over, so its files would be missing. Look for it in the earlier session."
 
-/** What a person is told when the folder kept for their workspace on this machine will not do. */
+/** What a person is told when the folder kept for their project on this machine will not do. */
 const keptFolderWords = (repo: string, fault: FolderFault): string => {
 	const name = repo.replace(/^https:\/\/github\.com\//u, "")
 	const of = `The folder kept for ${name} on this machine`
@@ -1141,10 +1141,10 @@ export const makeBridge = (
 				const repo = project?.repo ?? null
 				let folder = options.cwd
 				if (project !== null && repo !== null) {
-					// a workspace made from a repository never starts in the folder this program was
+					// a project made from a repository never starts in the folder this program was
 					// launched from: that is a folder of someone's, and not its code. SEEN (KIR-836):
 					// the agent had an empty repository and asked what to do. With no folder kept for
-					// it here, the session says so and does not start; only a session of no workspace,
+					// it here, the session says so and does not start; only a session of no project,
 					// or of one with no repository, starts in the launch folder
 					if (arranging === undefined) {
 						return noFolderWords(project.title, repo)

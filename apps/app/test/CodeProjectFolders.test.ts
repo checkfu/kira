@@ -6,13 +6,13 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ArrangeMachine, MachineSetupOf } from "../src/MachineSetup.ts"
-import { WorkspaceFolders } from "../src/WorkspaceFolders.ts"
+import { CodeProjectFolders } from "../src/CodeProjectFolders.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// A workspace's folder on each machine of its reader's, in the workspace's Settings: shown, cloned
+// A project's folder on each machine of its reader's, in the project's Settings: shown, cloned
 // for them where there is none, and changed (KIR-749).
 
 const STUDIO = `machine_${"a".repeat(32)}`
@@ -34,12 +34,12 @@ const Page = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						WorkspaceFolders(h, { key: "folders", props: { project: "p1", repos: [REPO] } }),
+						CodeProjectFolders(h, { key: "folders", props: { project: "p1", repos: [REPO] } }),
 				}),
 		}),
 })
 
-/** A machine held in memory: it keeps the workspace's folder as the connector does. */
+/** A machine held in memory: it keeps the project's folder as the connector does. */
 const machine = (kept: { path: string; fault: "missing" | null } | null = null) => {
 	const state = { kept }
 	const asks: Array<ArrangeChange> = []
@@ -105,7 +105,7 @@ const twoMachines = () =>
 		[STUDIO, BOX],
 	)
 
-describe("a workspace's folder on each of its reader's machines", () => {
+describe("a project's folder on each of its reader's machines", () => {
 	it("is listed for their own machine only, with the folder kept there", async () => {
 		const studio = machine({ path: "/Users/bea/web", fault: null })
 		const { layer } = twoMachines()

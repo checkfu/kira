@@ -146,9 +146,10 @@ export const Files = Cloudflare.R2.Bucket("Files")
 
 /**
  * Every file's bytes and every backup again, for when the first bucket is lost. Nothing is read from it
- * but to put back what the first no longer has.
+ * but to put back what the first no longer has. No deploy deletes it: a release from before it, put back
+ * over this one, would try to, and end in an error since the bucket is not empty.
  */
-export const Copies = Cloudflare.R2.Bucket("Copies")
+export const Copies = Cloudflare.R2.Bucket("Copies").pipe(Alchemy.RemovalPolicy.retain())
 
 export const RPC_PATH = "/api/rpc"
 export const MCP_PATH = "/mcp"
@@ -343,10 +344,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							.setting(session, asked)
 							.pipe(Effect.orElseSucceed((): ModeAsked => ({ _tag: "Unanswered" }))),
 					// one that failed on the way may have reached the machine: never read as not handed over
-					say: (machine, session, said) =>
+					say: (machine, session, said, toBot) =>
 						machines
 							.getByName(machine)
-							.say(session, said)
+							.say(session, said, toBot)
 							.pipe(Effect.orElseSucceed((): SayAsked => ({ _tag: "Unanswered" }))),
 					// as with words: one that failed on the way may have been done
 					commit: (machine, session, request, atRest, repo) =>

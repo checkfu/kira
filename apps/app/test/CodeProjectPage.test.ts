@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { CodeWorkspacePage } from "../src/CodeWorkspacePage.ts"
+import { CodeProjectPage } from "../src/CodeProjectPage.ts"
 import { LookingProvider } from "../src/Looking.ts"
 import { NowProvider } from "../src/Now.ts"
 import { NOT_A_REPO } from "../src/RepoCheck.ts"
@@ -18,7 +18,7 @@ import { wordsOf } from "../src/CodeRows.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// The workspace page: a Code workspace's sessions, active first, its archived
+// The project page: a Code project's sessions, active first, its archived
 // ones folded, an empty one pointing at starting.
 
 const Stage = Html.component({
@@ -40,15 +40,15 @@ const Stage = Html.component({
 							view: () =>
 								LookingProvider(h, {
 									key: "looking",
-									view: () => CodeWorkspacePage(h, { key: "page", props: { project: "p1" } }),
+									view: () => CodeProjectPage(h, { key: "page", props: { project: "p1" } }),
 								}),
 						}),
 				}),
 		}),
 })
 
-describe("a Code workspace's page", () => {
-	it("an empty workspace says so, with the way to start", async () => {
+describe("a Code project's page", () => {
+	it("an empty project says so, with the way to start", async () => {
 		const { layer } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
 			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
@@ -83,13 +83,13 @@ describe("a Code workspace's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("a workspace that is not there says so, and offers no session to start", async () => {
+	it("a project that is not there says so, and offers no session to start", async () => {
 		const { layer } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.expect(Locator.text("There's no such workspace")).toExist()
+			yield* page.expect(Locator.text("There's no such project")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "New session" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -202,7 +202,7 @@ describe("a Code workspace's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("archives a workspace only after saying what it does, leaves its sessions readable, and takes the person to Code", async () => {
+	it("archives a project only after saying what it does, leaves its sessions readable, and takes the person to Code", async () => {
 		const { layer, board } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
 			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
@@ -211,7 +211,7 @@ describe("a Code workspace's page", () => {
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Archive workspace" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Archive project" }))
 			// asked, not done: what it does is on the screen, and nothing has changed yet
 			yield* page
 				.expect(
@@ -222,10 +222,10 @@ describe("a Code workspace's page", () => {
 				.toExist()
 			assert.isFalse(board.projects.get("p1")?.archived)
 			yield* page.click(HtmlLocator.role("button", { name: "Keep" }))
-			yield* page.expect(HtmlLocator.role("button", { name: "Archive workspace" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Archive project" })).toExist()
 			assert.isFalse(board.projects.get("p1")?.archived)
-			yield* page.click(HtmlLocator.role("button", { name: "Archive workspace" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Confirm archive workspace" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Archive project" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Confirm archive project" }))
 			const router = yield* Router.Router
 			return router.location().url
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -234,7 +234,7 @@ describe("a Code workspace's page", () => {
 		assert.isFalse(board.code.get("s1")?.archived)
 	})
 
-	it("an archived workspace says so and offers Restore, which brings it back", async () => {
+	it("an archived project says so and offers Restore, which brings it back", async () => {
 		const { layer, board } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
 			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
@@ -242,11 +242,11 @@ describe("a Code workspace's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.expect(Locator.text("This workspace is archived.")).toExist()
+			yield* page.expect(Locator.text("This project is archived.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
-			yield* page.expect(HtmlLocator.role("button", { name: "Archive workspace" })).toBeAbsent()
-			yield* page.click(HtmlLocator.role("button", { name: "Restore workspace" }))
-			yield* page.expect(Locator.text("This workspace is archived.")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Archive project" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore project" }))
+			yield* page.expect(Locator.text("This project is archived.")).toBeAbsent()
 			assert.isFalse(board.projects.get("p1")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -296,7 +296,7 @@ describe("a Code workspace's page", () => {
 			yield* page.expect(repo).toHaveValue("https://github.com/acme/web")
 			yield* page.expect(Locator.text(NOT_A_REPO)).toBeAbsent()
 			assert.strictEqual(held(), "https://github.com/acme/web")
-			// SEEN: emptied, it was refused, so a workspace could never let its repository go
+			// SEEN: emptied, it was refused, so a project could never let its repository go
 			yield* page.type(repo, "")
 			yield* page.change(repo, "")
 			yield* page.expect(repo).toHaveValue("")
@@ -325,7 +325,7 @@ describe("a Code workspace's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("its Settings keep no folder for a workspace with no repository", async () => {
+	it("its Settings keep no folder for a project with no repository", async () => {
 		const { layer } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
 			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
@@ -340,7 +340,7 @@ describe("a Code workspace's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("starting a session from the workspace page takes the person to it", async () => {
+	it("starting a session from the project page takes the person to it", async () => {
 		const door = GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null })))
 		const { board, layer } = world(
 			(made) => {

@@ -3,7 +3,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AppCommand } from "./AppCommand.ts"
 
 // Whether a GitHub repository can be seen by anyone: asked of GitHub's public API from the page, at
-// the moment a workspace is made. A repository that is not seen may be misspelled or private; a
+// the moment a project of Code is made. A repository that is not seen may be misspelled or private; a
 // private one works once the workspace holds GitHub access, so this only says what it saw.
 
 /** Said when what was typed for a repository is not one's address. */

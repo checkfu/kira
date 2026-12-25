@@ -260,8 +260,8 @@ export const makeGitHubApps = (
 			const [talk] = rows(
 				sql,
 				Schema.Struct({ due: Schema.NullOr(Schema.Int) }),
-				`SELECT min(c.talk_due) AS due FROM code_changes c
-				JOIN github_repos g ON g.repo = c.repo WHERE c.state = 'open'`,
+				`SELECT min(c.talk_due) AS due FROM github_repos g
+				CROSS JOIN code_changes c ON c.repo = g.repo WHERE c.state = 'open'`,
 			)
 			const due = [
 				...unread().map(({ retryAt }) => retryAt ?? 0),

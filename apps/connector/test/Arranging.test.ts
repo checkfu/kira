@@ -316,8 +316,8 @@ describe("an agent with something set for it on this machine", () => {
 	)
 })
 
-describe("a workspace's folder on this machine", () => {
-	it.effect("is cloned into ~/kira-code/<owner>/<repo> and kept as the workspace's folder", () =>
+describe("a project's folder on this machine", () => {
+	it.effect("is cloned into ~/kira-code/<owner>/<repo> and kept as the project's folder", () =>
 		Effect.gen(function* () {
 			const { root, work } = yield* setUp()
 			const { run, asked } = yield* cloning("ok")
@@ -377,7 +377,7 @@ describe("a workspace's folder on this machine", () => {
 	)
 
 	it.effect(
-		"that its person already has is kept only if its origin is the workspace's repository",
+		"that its person already has is kept only if its origin is the project's repository",
 		() =>
 			Effect.gen(function* () {
 				const { work } = yield* setUp()
@@ -397,7 +397,7 @@ describe("a workspace's folder on this machine", () => {
 				] as const) {
 					assert.strictEqual((yield* have(name, origin))._tag, "Stands", origin)
 				}
-				// another repository's, or one with no origin at all, is not this workspace's
+				// another repository's, or one with no origin at all, is not this project's
 				for (const [name, origin] of [
 					["d", "https://github.com/acme/api"],
 					["e", null],
@@ -407,7 +407,7 @@ describe("a workspace's folder on this machine", () => {
 			}).pipe(Effect.provide(NodeServices.layer)),
 	)
 
-	// what a connector runs git on is a string the server sends: only a workspace's repository address
+	// what a connector runs git on is a string the server sends: only a project's repository address
 	it("takes no repository that is not a GitHub address: an option for git, or a name that leaves the clone folder", () => {
 		const decoded = Schema.decodeUnknownOption(ArrangeChange)
 		for (const repo of [

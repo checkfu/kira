@@ -2,7 +2,7 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { ConnectMachineLink } from "./CodeConnect.ts"
-import { AppRoute, codeNewHref, codeWorkspaceHref } from "./routes.ts"
+import { AppRoute, codeNewHref, codeProjectHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -102,7 +102,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					after,
 				),
 			)
-	const where = run.picked === null ? codeNewHref() : codeWorkspaceHref(run.picked)
+	const where = run.picked === null ? codeNewHref() : codeProjectHref(run.picked)
 	return h.section
 		.attrs({ "aria-labelledby": h.id("code-first-run"), ...sx(styles.list) })
 		.children(
@@ -159,10 +159,10 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					run.host ? 3 : 2,
 					run.repoProject !== undefined,
 					run.repoProject === undefined
-						? "Add a workspace for your repository"
-						: `Add a workspace for your repository: ${run.repoProject.title} has one`,
-					"Paste the repository's address under New workspace. Its sessions then work on their own copy of that repository. ",
-					{ href: where, label: run.picked === null ? "New workspace" : "Open the workspace" },
+						? "Add a project for your repository"
+						: `Add a project for your repository: ${run.repoProject.title} is one`,
+					"Paste the repository's address under New project. Its sessions then work on their own copy of that repository. ",
+					{ href: where, label: run.picked === null ? "New project" : "Open the project" },
 				),
 				step(
 					"github",

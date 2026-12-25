@@ -40,7 +40,12 @@ type Host = Pick<
 
 /** What is asked of a machine. */
 interface Hand {
-	readonly say: (machine: string, session: string, said: Said) => Effect.Effect<SayAsked>
+	readonly say: (
+		machine: string,
+		session: string,
+		said: Said,
+		toBot: true,
+	) => Effect.Effect<SayAsked>
 	readonly stop: (machine: string, session: string) => Effect.Effect<StopAsked>
 }
 
@@ -108,7 +113,7 @@ export const withMachineRuns = <H extends Host>(board: Board, on: H, hand: Hand)
 		})
 	const say = (chat: string, said: Said) =>
 		at(chat).pipe(
-			Effect.flatMap((machine) => hand.say(machine, chat, said)),
+			Effect.flatMap((machine) => hand.say(machine, chat, said, true)),
 			Effect.flatMap((asked) => {
 				const why = refusedBy(asked)
 				return why === null ? Effect.void : Effect.fail(why)

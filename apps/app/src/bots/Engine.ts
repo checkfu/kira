@@ -281,7 +281,8 @@ export const BotRunsOn = Html.component({
 		const changing = Option.isSome(model.machine) || model.tool !== null
 		const setup = Option.getOrUndefined(stillOpen(h.queries.setup))
 		const stands = setup?._tag === "Stands" ? setup.arrangement : undefined
-		const agents = stands?.agents ?? []
+		// only those its connector knows to ask first: another would turn the bot away at its first word
+		const agents = (stands?.agents ?? []).filter(({ id }) => stands?.forBots?.includes(id) === true)
 		// the one picked, else the one it runs with there, else the machine's first
 		const wanted = model.tool ?? (Option.isNone(model.machine) ? engine?.tool : undefined)
 		const agent = agents.find(({ id }) => id === wanted) ?? agents[0]
@@ -365,7 +366,9 @@ export const BotRunsOn = Html.component({
 						: agent === undefined
 							? h.p
 									.attrs(sx(part.hint))
-									.children(`${machine.name} has no coding tool set up. Add one there first.`)
+									.children(
+										`${machine.name} has no coding tool set up that can run a bot. It has to ask you before each command, and only Claude Code is known to: add it there first.`,
+									)
 							: h.ul
 									.attrs(sx(part.hint, styles.means))
 									.children(

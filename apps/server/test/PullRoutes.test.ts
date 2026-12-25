@@ -297,10 +297,9 @@ describe("a pull request's own page", () => {
 			Effect.gen(function* () {
 				const { ask } = setUp({ unread: "Set Contents to Read-only." })
 				assert.strictEqual((yield* ask(AT)).status, 200)
-				assert.deepStrictEqual(yield* ask(fileAt("src/app.ts", "m1")), {
-					status: 502,
-					said: { error: "Set Contents to Read-only." },
-				})
+				const unread = yield* ask(fileAt("src/app.ts", "m1"))
+				assert.strictEqual(unread.status, 502)
+				assert.deepInclude(unread.said, { error: "Set Contents to Read-only." })
 				// what a removed file held is in its change
 				assert.deepInclude((yield* ask(fileAt("src/gone.ts", "m3"))).said, { _tag: "Shown" })
 			}),

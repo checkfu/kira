@@ -2136,9 +2136,9 @@ describe("A hosted session with no branch for its work", () => {
 		)
 	})
 
-	// SEEN on a fresh stage: a workspace made from a repository's address is a project the Issues list
+	// SEEN on a fresh stage: a project made from a repository's address is a project the Issues list
 	// leaves out, so the page did not find it and said it had no repository, and said so again on a reload
-	it("says nothing of a missing repository for a session on a workspace that has one", async () => {
+	it("says nothing of a missing repository for a session on a project that has one", async () => {
 		const { layer } = hosted(BEA, false, "running", (board) => {
 			const bea = person(BEA, Date.now())
 			board.projects.create(
@@ -2164,7 +2164,7 @@ describe("A hosted session with no branch for its work", () => {
 		)
 	})
 
-	it("says nothing of a missing repository for a session on a workspace that was archived: its sessions stay readable", async () => {
+	it("says nothing of a missing repository for a session on a project that was archived: its sessions stay readable", async () => {
 		const { layer } = hosted(BEA, false, "running", (board) => {
 			const bea = person(BEA, Date.now())
 			board.projects.create(

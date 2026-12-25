@@ -565,7 +565,13 @@ export const makeRelay = (lines: Lines, first: number) => {
 			)
 		},
 		/** Has the machine say something to a session's agent (see `put`). Nothing of it is kept. */
-		askSay: (session: string, said: Said, answer: (answer: SayAnswer) => void) => {
+		askSay: (
+			session: string,
+			said: Said,
+			answer: (answer: SayAnswer) => void,
+			/** a bot's conversation: only a connector that says it runs those is told anything of one */
+			toBot = false,
+		) => {
 			const machine = lines.machine()
 			// words with what kira read for them go only where the connector says it tells its agent
 			if (
@@ -573,7 +579,7 @@ export const makeRelay = (lines: Lines, first: number) => {
 				!checksProgram(machine) ||
 				((said.pictures?.length ?? 0) > 0 && !machine.can.includes(FOLLOW_UP_PICTURES)) ||
 				((said.attached?.length ?? 0) > 0 && !attaches(machine)) ||
-				(said.before !== undefined && !machine.can.includes(RUNS_BOTS))
+				(toBot && !machine.can.includes(RUNS_BOTS))
 			) {
 				answer({ _tag: machine === undefined ? "Offline" : "Outdated" })
 				return () => {}

@@ -13,7 +13,14 @@ import {
 } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { addAgent, readAgents, shownAgent, withWhatIsSet, writeAgents } from "../src/Agents.ts"
+import {
+	addAgent,
+	canRunBots,
+	readAgents,
+	shownAgent,
+	withWhatIsSet,
+	writeAgents,
+} from "../src/Agents.ts"
 
 // The agents a machine runs, kept in its own file beside the sign-in: the usual ones until its
 // owner keeps a list, and exactly their list after, so one they take out stays out.
@@ -113,6 +120,18 @@ describe("the agents a machine runs", () => {
 			])
 		}).pipe(Effect.provide(NodeServices.layer)),
 	)
+
+	it("offers a bot only those known to ask before each command, by whatever command starts them", () => {
+		const runs = (command: string) => canRunBots({ id: "a", name: "A", command })
+		assert.deepStrictEqual(
+			PRESETS.filter(canRunBots).map(({ id }) => id),
+			["claude"],
+		)
+		assert.isTrue(runs("/opt/bin/claude-agent-acp"))
+		assert.isTrue(runs("npx -y @agentclientprotocol/claude-agent-acp@0.4.1"))
+		assert.isFalse(runs("npx -y @agentclientprotocol/codex-acp"))
+		assert.isFalse(runs("my-claude-agent-acp-like"))
+	})
 
 	const WORK = {
 		id: "claude-code-work",

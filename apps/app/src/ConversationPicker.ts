@@ -212,7 +212,7 @@ export const ConversationPicker = Html.component({
 						? `${agent.name} has no conversations in ${told.folder} on ${machine.name}.`
 						: `Had with ${agent.name} in ${told.folder} on ${machine.name}. Only you see this list.`
 					: told._tag === "NoFolder"
-						? `This workspace has no folder on ${machine.name} yet.`
+						? `This project has no folder on ${machine.name} yet.`
 						: told._tag === "CantList"
 							? `${agent.name} can't list its conversations, or can't open one again.`
 							: `${agent.name} didn't answer on ${machine.name}: ${told.why}`

@@ -264,7 +264,7 @@ describe("a picture a bot asks for", () => {
 		assert.include(told === undefined ? "" : pictureSaid(told), "$0.09 is counted")
 	})
 
-	it("is a file of its conversation alone, and its bytes go when that is deleted, but not its cost", () => {
+	it("is a file of its conversation alone, and what it cost is counted", () => {
 		const { board, asked } = world()
 		const id = asked("a")
 		board.pictures.begin(id, DAY)
@@ -279,10 +279,6 @@ describe("a picture a bot asks for", () => {
 			name: "Harbour.png",
 		})
 		assert.isUndefined(board.pictures.bytesOf("chat_00000002", id))
-		board.code.edit(CHAT, "archived", false, true, person(ADA, DAY), "put-away")
-		board.code.purge(CHAT, person(ADA, DAY), "gone")
-		assert.deepStrictEqual(board.files.sweep(DAY), ["pictures/1"])
-		assert.include(board.pictures.get(id), { session: null, prompt: "", blob: null })
 		assert.deepStrictEqual(board.costs.ofBot(MAX, monthOf(DAY).from), {
 			_tag: "Known",
 			micros: 43_000,

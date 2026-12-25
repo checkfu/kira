@@ -228,7 +228,7 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	whyNot: { fontSize: font.sm, color: color.muted, marginInlineStart: space.sm },
 	nowhere: { display: "flex", flexDirection: "column", gap: space.md, alignItems: "flex-start" },
-	// asked of a workspace's repository on a machine: one question, its two ways, and where
+	// asked of a project's repository on a machine: one question, its two ways, and where
 	folderAsk: { display: "flex", flexDirection: "column", gap: space.xs, alignItems: "flex-start" },
 	given: { display: "flex", flexDirection: "column", gap: space.xs, marginBlockStart: space.sm },
 	givenLine: {
@@ -273,7 +273,7 @@ const styles = stylex.create({
 })
 
 /**
- * How a workspace's repository is had on a machine that keeps no folder for it: cloned for the
+ * How a project's repository is had on a machine that keeps no folder for it: cloned for the
  * person where the machine puts clones, or the folder of one they already have there.
  */
 const FolderPick = Schema.Union([
@@ -284,7 +284,7 @@ type FolderPick = typeof FolderPick.Type
 const CLONED: FolderPick = { _tag: "Clone" }
 
 /**
- * The workspace a session on a machine asks about: one with a repository, on a machine that says how
+ * The project a session on a machine asks about: one with a repository, on a machine that says how
  * it is set up and keeps no folder for it that will do. Nothing before the machine has answered.
  */
 const askedFolder = (
@@ -292,16 +292,14 @@ const askedFolder = (
 	projects: Parameters<typeof liveProjectsOf>[0],
 	setup: AsyncResult.AsyncResult<Arranged, unknown>,
 ): { readonly id: string; readonly title: string; readonly repo: string } | undefined => {
-	const workspace = liveProjectsOf(projects).find((each) => each.id === project)
+	const asked = liveProjectsOf(projects).find((each) => each.id === project)
 	const arranged = Option.getOrUndefined(stillOpen(setup))
-	return workspace === undefined ||
-		workspace.repo === null ||
+	return asked === undefined ||
+		asked.repo === null ||
 		arranged?._tag !== "Stands" ||
-		arranged.arrangement.folders.some(
-			(each) => each.project.id === workspace.id && each.fault === null,
-		)
+		arranged.arrangement.folders.some((each) => each.project.id === asked.id && each.fault === null)
 		? undefined
-		: { id: workspace.id, title: workspace.title, repo: workspace.repo }
+		: { id: asked.id, title: asked.title, repo: asked.repo }
 }
 
 /** Those of a session's further repositories the machine has said it keeps no folder of that will do. */
@@ -320,7 +318,7 @@ const reposNotOn = (
 		: []
 }
 
-/** Whether a machine has said it keeps a folder for the workspace, and one that will do. */
+/** Whether a machine has said it keeps a folder for the project, and one that will do. */
 const keepsFolder = (project: string, setup: AsyncResult.AsyncResult<Arranged, unknown>) => {
 	const arranged = Option.getOrUndefined(stillOpen(setup))
 	return (
@@ -674,7 +672,7 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	ToggledServer: { key: Schema.String, on: Schema.Boolean },
 	/** one of its project's other repositories, given to it or left out */
 	ToggledRepo: { repo: Schema.String, on: Schema.Boolean },
-	/** what it is given besides its workspace, opened to change or put away */
+	/** what it is given besides its project, opened to change or put away */
 	ToggledGives: { open: Schema.Boolean },
 	/** the issue it was started from is not to be linked */
 	LetIssueGo: {},
@@ -921,7 +919,7 @@ export const StartSession = Html.component({
 		offIssue: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the files that did not go with its first words, said once it starts */
 		notGiven: Schema.Array(NotGiven).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
-		/** where the workspace's repository is on the machine, when it is asked: cloned for them, or theirs */
+		/** where the project's repository is on the machine, when it is asked: cloned for them, or theirs */
 		folder: FolderPick.pipe(Schema.withDecodingDefaultKey(Effect.succeed(CLONED))),
 		/** a session on a machine is given kira's tools: it reads kira and comments, on a key of its own */
 		tools: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -937,7 +935,7 @@ export const StartSession = Html.component({
 		withoutRepos: Schema.Array(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed([] as ReadonlyArray<string>)),
 		),
-		/** what it is given besides its workspace is open to change */
+		/** what it is given besides its project is open to change */
 		gives: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the letters after the "@" being written, for the files it can name; null while none is */
 		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
@@ -1141,7 +1139,7 @@ export const StartSession = Html.component({
 								onFailure: (error: string) => StartSessionMessage.NotHeld({ error }),
 							}),
 						)
-			// the session on a machine that keeps no folder for a repository of the workspace: the machine is
+			// the session on a machine that keeps no folder for a repository of the project: the machine is
 			// asked first to clone it or keep the folder given, and the session starts once it has
 			const startOnMachine = (id: string | undefined, text: string, machine: string) => {
 				const asked = askedFolder($.props.project, $.queries.projects, $.queries.setup)
@@ -1588,7 +1586,7 @@ export const StartSession = Html.component({
 								...sx(styles.note, styles.shared),
 							})
 							.children(fork === true ? FORK_WORDS : MAYBE_FORK_WORDS),
-					// the workspace's repository on this machine: asked the first time, kept after
+					// the project's repository on this machine: asked the first time, kept after
 					...(() => {
 						const asked =
 							machine === null
@@ -1647,9 +1645,9 @@ export const StartSession = Html.component({
 							.key("cloned")
 							.attrs(sx(styles.note))
 							.children(
-								`${machine.name} has no folder of ${cloned.map(repoName).join(", ")} yet, so it is cloned into ~/kira-code there first. If you have it there already, name its folder in the workspace's settings.`,
+								`${machine.name} has no folder of ${cloned.map(repoName).join(", ")} yet, so it is cloned into ~/kira-code there first. If you have it there already, name its folder in the project's settings.`,
 							),
-					// what it is given besides its workspace: said in a line, and changed behind it
+					// what it is given besides its project: said in a line, and changed behind it
 					(machine !== null || others.length > 0 || servers.length > 0) &&
 						h.div
 							.key("given")
@@ -1685,7 +1683,7 @@ export const StartSession = Html.component({
 													.key(key)
 													.attrs(sx(styles.note))
 													.children(
-														`${name} isn't given to cloud sessions yet: it waits to be allowed in the workspace's settings.`,
+														`${name} isn't given to cloud sessions yet: it waits to be allowed in the project's settings.`,
 													)
 											: Checkbox(h, {
 													key,

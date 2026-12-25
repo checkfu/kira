@@ -16,7 +16,7 @@ import { refusal } from "./Refused.ts"
 import { openProject } from "./ProjectOpen.ts"
 import { any, Flag, rows, whereAll } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
-import { containing } from "./Issues.ts"
+import { containing, phraseOf } from "./Issues.ts"
 import { prefixesHere } from "./Prefixes.ts"
 import { Id, Kind, ownWork, Title, personFor } from "./Values.ts"
 import { compared, countsOf } from "./VersionDiff.ts"
@@ -1477,8 +1477,10 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 				`${TREE} SELECT ${LISTED_COLUMNS}, docs.text
 				FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top
 				WHERE docs.id NOT IN (SELECT id FROM gone) AND docs.kind = 'doc' AND docs.memory_of IS NULL
+					AND docs.rowid IN (SELECT rowid FROM doc_words WHERE doc_words MATCH ?)
 					AND docs.id <> ? AND instr(docs.text, ?) > 0
 				ORDER BY docs.created_at, docs.id LIMIT 200`,
+				phraseOf(path),
 				id,
 				path,
 			).flatMap(({ text, ...row }) =>
