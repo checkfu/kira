@@ -123,6 +123,43 @@ describe("one of your bots", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says as sharing stops what asks its person again, and where to read what others wrote", async () => {
+		const STUDIO = `machine_${"1".repeat(32)}`
+		const bea = person(BEA, 3)
+		const { layer, board } = world((made) => {
+			made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, bea, null)
+			made.hosted.made(MAX, { agent: "host", vault: "vlt", keyDigest: "d" }, 4)
+			made.projects.create({ id: "p_app", title: "App" }, bea, "p1")
+			made.machines.connect({ id: STUDIO, name: "Studio" }, bea)
+			made.hosted.edit(
+				MAX,
+				{ machineFolder: { machine: STUDIO, project: "p_app", writes: "always" } },
+				person(BEA, 5),
+			)
+			made.hosted.edit(MAX, { shared: true }, person(BEA, 6))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			const sharing = HtmlLocator.role("region", { name: "Sharing" })
+			const asksAgain = Locator.inside(
+				sharing,
+				Locator.text("asks you before each file it changes", { exact: false }),
+			)
+			yield* page.expect(asksAgain).toBeAbsent()
+			yield* page.click(HtmlLocator.role("radio", { name: "Only me" }))
+			yield* page.click(Locator.inside(sharing, HtmlLocator.role("button", { name: "Save" })))
+			yield* page.expect(asksAgain).toExist()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "see its earlier versions" }))
+				.toHaveAttribute("href", "#bot-told")
+			const now = board.hosted.get(MAX)
+			assert.deepStrictEqual(
+				[now?.shared, now?.machineFolders.map(({ writes }) => writes)],
+				[false, ["each"]],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says the agents' host could not be reached, and nothing starts until it can", async () => {
 		const { layer } = world((made) => {
 			made.hosted.make(

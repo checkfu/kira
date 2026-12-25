@@ -4350,6 +4350,18 @@ WHEN old.connected = 0 AND new.connected = 1 BEGIN
 	DELETE FROM hosted_bot_readers WHERE bot = new.id;
 END;
 `,
+	// a bot shared now asks again for what its person let it do unasked on their computer: HostedBots.ts
+	// does so as one is shared from here on. A quote in a folder's name is escaped, so only the rule matches
+	`
+UPDATE bot_programs SET tools = '[]', found = NULL,
+	why = 'You confirmed its tools before this bot was shared, and others could change what the bot is told since. Check it, and tick the ones it may have.'
+WHERE removed_at IS NULL AND tools <> '[]' AND bot IN (
+	SELECT bot FROM hosted_bots WHERE shared = 1 UNION SELECT bot FROM hosted_bot_people
+);
+UPDATE hosted_bots SET behind = 1, machine_folders = replace(machine_folders, '"writes":"always"', '"writes":"each"')
+WHERE instr(machine_folders, '"writes":"always"') > 0
+	AND (shared = 1 OR bot IN (SELECT bot FROM hosted_bot_people));
+`,
 	// a copy has files of its own with the first's bytes (Files.ts, carry): the bytes go, and their copy
 	// in the second bucket is let go of, with the last file that has them
 	`

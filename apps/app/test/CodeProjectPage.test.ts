@@ -77,7 +77,7 @@ describe("a Code project's page", () => {
 			yield* page.expect(Locator.text("No sessions yet.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Archived (1)" }))
 			yield* page.expect(HtmlLocator.role("button", { name: /^Old/u })).toExist()
-			for (const name of ["New session", "Settings", /^Restore/u, /^Delete/u]) {
+			for (const name of ["New session", "Settings", "Coding sessions", /^Restore/u, /^Delete/u]) {
 				yield* page.expect(HtmlLocator.role("button", { name })).toBeAbsent()
 			}
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -311,7 +311,7 @@ describe("a Code project's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Settings" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Coding sessions" }))
 			for (const [opener, field] of [
 				["Set base branch", "Base branch"],
 				["Limit what each session may spend", LIMIT_LABEL],
@@ -322,6 +322,34 @@ describe("a Code project's page", () => {
 				yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
 				yield* page.expect(HtmlLocator.role("button", { name: opener })).toBeFocused()
 			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says what its sessions start with as the project's page does, and to a viewer to read", async () => {
+		const ADA = "ada@example.com"
+		const { board, layer } = world((made) => {
+			made.people.join(BEA, "Bea", person(BEA, 1))
+			made.people.join(ADA, "Ada", person(ADA, 1), true)
+			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
+			made.projects.edit("p1", "base_branch", null, "develop", person(BEA, 3), "k2")
+		})
+		const said = Locator.text("Set for each one: starts from develop.")
+		const change = HtmlLocator.role("button", { name: /base branch$/u })
+		const coding = HtmlLocator.role("button", { name: "Coding sessions" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(said).toExist()
+			yield* page.click(coding)
+			yield* page.expect(HtmlLocator.role("button", { name: "Remove base branch" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		board.people.setRole(ADA, "owner", person(BEA, 5))
+		board.people.setRole(BEA, "viewer", person(ADA, 6))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(said).toExist()
+			yield* page.click(coding)
+			yield* page.expect(Locator.text("Base branch: develop")).toExist()
+			yield* page.expect(change).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

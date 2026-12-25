@@ -3,6 +3,7 @@ import { Option, Schema } from "effect"
 import { backupsText } from "./BotBackups.ts"
 import { engineOf, engineText } from "./BotEngine.ts"
 import type { Backups } from "./BotBackups.ts"
+import { confirmAgain, hasUnconfirmed } from "./BotPrograms.ts"
 import { reachedBy, readBy } from "./BotReach.ts"
 import { BotId, trustOf } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
@@ -13,6 +14,7 @@ import { switched, toolsOffOf, toolsOffText } from "./BotTools.ts"
 import { BotMode } from "./Outward.ts"
 import {
 	MACHINE_FOLDERS_MOST,
+	askingEach,
 	isFolder,
 	machineFoldersOf,
 	machineFoldersText,
@@ -186,7 +188,21 @@ export const makeHostedBots = (
 			"SELECT person FROM hosted_bot_people WHERE bot = ? ORDER BY person",
 			bot.id,
 		).map((each) => each.person),
+		...(hasUnconfirmed(sql, bot.id) ? { programsWait: true as const } : {}),
 	})
+	/**
+	 * Whoever may use a bot may change what it is told, so what its person let it do unasked on their
+	 * own computer is asked again from now on: its folders' files, and the tools of its programs there.
+	 * In the write that shares it, and never given back by one that stops (`checkChange`, for undo).
+	 */
+	const askAgain = (id: string, actor: Actor): void => {
+		const was = row(id)?.machineFolders ?? machineFoldersText([])
+		const to = machineFoldersText(askingEach(machineFoldersOf(was)))
+		if (to !== was) {
+			changed(id, "machine_folders", was, to, actor, `${actor.by}:bot-asks:${actor.at}:${id}`)
+		}
+		confirmAgain(sql, id)
+	}
 	/**
 	 * Sets who may use a bot. Whoever may not any more loses their key in the same write (triggers),
 	 * and their chats rest. The vault it was in stays: put back, they get a new key in it, and the
@@ -667,6 +683,12 @@ export const makeHostedBots = (
 					set("engine", before.engine, edit.engine === null ? null : engineText(edit.engine))
 				}
 				if (edit.machineFolder !== undefined) {
+					if (edit.machineFolder.writes === "always" && before.shared === 1) {
+						throw refusal(
+							"BadInput",
+							"Others can change what it is told while it is shared, so it asks before each change. Stop sharing it first.",
+						)
+					}
 					const to = machineFoldersText(
 						withFolder(machineFoldersOf(before.machineFolders), edit.machineFolder, before.owner),
 					)
@@ -738,6 +760,9 @@ export const makeHostedBots = (
 					(edit.shared === undefined ? undefined : { _tag: edit.shared ? "Everyone" : "Mine" })
 				if (sharing !== undefined) {
 					share(before, sharing, actor.at)
+					if (sharing._tag !== "Mine") {
+						askAgain(id, actor)
+					}
 					// it works in its person's folders only while it is theirs alone: its agent is told again
 					if (before.machineFolders !== machineFoldersText([])) {
 						sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", id)
