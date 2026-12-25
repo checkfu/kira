@@ -148,6 +148,7 @@ import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { AgentApproval } from "./AgentApproval.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
+import { spokenInSession } from "./bots/CallWords.ts"
 import { ContextMeter } from "./ui/uicontext/components/ContextMeter.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf, firstChangedIn } from "./CodeChanges.ts"
@@ -1414,21 +1415,35 @@ export const CodeSessionPage = Html.component({
 		// on its page a turn's yes is its person's to give: the card under the conversation
 		const told = heardIn(h.queries.feed)
 		const { events } = told
+		const tools = new Map(events.map((event) => [event.id, event.tool]))
+		const inWords = (turn: Turn): Turn => ({
+			...turn,
+			items: turn.items.map((item) =>
+				item._tag === "Tools"
+					? {
+							...item,
+							calls: item.calls.map((call) => spokenInSession(call, tools.get(call.id) ?? null)),
+						}
+					: item,
+			),
+		})
 		const turns = keptTurns(
 			events,
-			turnsOf(events, told.preview, root, "a coding session", ended).map((turn, index) =>
-				// the first turn is what it was asked, as the session keeps it: never found by cutting
-				// the message the host was sent, which begins with the project's brief and may hold a
-				// rule of the person's own. Without what kira told it of an
-				// earlier session. A fork's first turn is the session's it was made from: as it was said
-				index === 0 && turn.kira === undefined && (card?.forked ?? null) === null
-					? {
-							...turn,
-							...firstAsked(card?.prompt ?? turn.prompt, turn.files),
-							...notSent(card, onAgent, turn),
-						}
-					: turn,
-			),
+			turnsOf(events, told.preview, root, "a coding session", ended)
+				.map(inWords)
+				.map((turn, index) =>
+					// the first turn is what it was asked, as the session keeps it: never found by cutting
+					// the message the host was sent, which begins with the project's brief and may hold a
+					// rule of the person's own. Without what kira told it of an
+					// earlier session. A fork's first turn is the session's it was made from: as it was said
+					index === 0 && turn.kira === undefined && (card?.forked ?? null) === null
+						? {
+								...turn,
+								...firstAsked(card?.prompt ?? turn.prompt, turn.files),
+								...notSent(card, onAgent, turn),
+							}
+						: turn,
+				),
 		)
 		const history = Option.getOrElse(
 			Option.map(AsyncResult.value(h.queries.detail), (detail) => detail.history),

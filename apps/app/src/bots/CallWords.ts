@@ -185,7 +185,9 @@ const commandWords = (name: string): Said | undefined =>
 
 /**
  * The door's tools. The agent service names a call by the tool's own name ("act"), and its
- * server apart; a bot's only server is kira's door. An older name has the server in it.
+ * server apart; a bot's only server is kira's door. An older name has the server in it, and so has
+ * a coding tool's on a person's machine, in one of two shapes: there the door is "kira_session" in a
+ * coding session, and was "kira" before.
  */
 const DOOR_NAMES = new Set([
 	"whoami",
@@ -197,9 +199,15 @@ const DOOR_NAMES = new Set([
 	"approvals",
 	"activity",
 ])
-const DOOR = /^mcp__kira__(.+)$/u
+const DOOR = /^(?:mcp__kira(?:_session)?__|kira(?:_session)?: )(.+)$/u
+
+/** Which of the door's tools a call is of, by any name it has; undefined for any other call. */
+export const doorTool = (tool: string): string | undefined => {
+	const name = DOOR.exec(tool)?.[1] ?? tool
+	return DOOR_NAMES.has(name) ? name : undefined
+}
 /** The agent service's tool that runs code a bot writes. */
-const CODE_TOOL = /^codemode$/iu
+export const CODE_TOOL = /^codemode$/iu
 /** The agent service's own search among a bot's tools, for the one it needs. */
 const TOOL_SEARCH = /tool/iu
 /** Any other server's tool: its own name follows the server's. */
@@ -432,6 +440,13 @@ const commandCount = (target: string): number | null => {
 	return Array.isArray(commands) ? commands.length : null
 }
 
+/** The command at the head of an act's input written out whole, which may be cut short further on. */
+const COMMAND_FIRST = /^\s*\{\s*"command"\s*:\s*"([^"\\]*)"/u
+const isWhole = (target: string): boolean => target.trimStart().startsWith("{")
+/** The command an act ran: the agent service says it first, an agent on a machine in its input. */
+const commandIn = (target: string): string | undefined =>
+	isWhole(target) ? COMMAND_FIRST.exec(target)?.[1] : target.split(" ", 1)[0]
+
 /** A call's words, and what it acted on. */
 export interface Saying {
 	readonly said: Said
@@ -440,10 +455,13 @@ export interface Saying {
 
 /** A call's words and what it acted on, by the tool's name and its target as given. */
 const saidOf = (tool: string, kind: ToolCall["kind"], target: string): Saying | null => {
-	const door = DOOR.exec(tool)?.[1] ?? (DOOR_NAMES.has(tool) ? tool : undefined)
+	const door = DOOR.exec(tool)?.[1] ?? doorTool(tool)
 	if (door === "act") {
 		// its target is the command it ran, then what it was given: the command is said in its words
-		const [command = ""] = target.split(" ", 1)
+		const command = commandIn(target)
+		if (command === undefined) {
+			return { said: ["Making a change", "Made a change"], target: "" }
+		}
 		const words = nameWords(command)
 		return { said: commandWords(command) ?? [words, words], target: "" }
 	}
@@ -513,4 +531,31 @@ export const spoken = (call: ToolCall, tool: string | null = null): ToolCall => 
 		return { ...timed, target: targetWords(call.target) }
 	}
 	return { ...timed, label: going(call) ? saying.said[0] : saying.said[1], target: saying.target }
+}
+
+/**
+ * A coding session's call as its page shows it: one of kira's own in the words above, any other as it
+ * is. An agent there may title a command it runs as it likes, so of a call that ran something nothing
+ * is left out: it is said in these words only where it names one of the door's commands, or beside
+ * all it was given.
+ */
+export const spokenInSession = (call: ToolCall, tool: string | null): ToolCall => {
+	const door = tool === null || !DOOR.test(tool) ? undefined : doorTool(tool)
+	if (tool === null || door === undefined) {
+		return call
+	}
+	// with no input to show, an agent says the tool's name again
+	const target = call.target === tool ? "" : call.target
+	const said = spoken({ ...call, kind: "other", target }, tool)
+	if (call.kind !== "run" || target === "") {
+		return said
+	}
+	const command = isWhole(target) ? commandIn(target) : undefined
+	return door === "act"
+		? command !== undefined && commandWords(command) !== undefined
+			? said
+			: call
+		: isWhole(target) && command === undefined
+			? { ...said, target }
+			: call
 }
