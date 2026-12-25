@@ -126,7 +126,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 	).pipe(Command.withDescription("Keep a folder on this machine for one project."))
 	const setup = Command.make("setup", {}, () => doing.setup).pipe(
 		Command.withDescription(
-			"Read what your projects would run and copy on this machine, and say whether they may. Turn terminals from kira on or off.",
+			"Read what your projects would run, copy and use on this machine, and say whether they may. Then a browser for agents, and terminals from kira.",
 		),
 	)
 	const mcp = Command.make(

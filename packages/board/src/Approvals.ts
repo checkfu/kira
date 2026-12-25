@@ -142,6 +142,8 @@ export const HOLDABLE = [
 	"BotMake",
 	"BotChange",
 	"BotRetire",
+	"TaskAdd",
+	"TaskChange",
 	"WatchAdd",
 	"PictureMake",
 	"DesignShare",
@@ -166,6 +168,8 @@ const PERSONS_OWN: ReadonlySet<string> = new Set([
 	"BotMake",
 	"BotChange",
 	"BotRetire",
+	"TaskAdd",
+	"TaskChange",
 	"WatchAdd",
 	"PictureMake",
 ])

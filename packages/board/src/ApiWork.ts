@@ -225,6 +225,10 @@ export class ProjectGet extends Rpc.make("ProjectGet", {
 		left: Schema.Array(SessionLeft).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** what its repository's webhook is known to send; none without a repository, or from an older server */
 		hook: Schema.optionalKey(HookHeard),
+		/** the same of each of its other repositories; none from an older server */
+		moreHooks: Schema.optionalKey(
+			Schema.Array(Schema.Struct({ repo: Schema.String, hook: HookHeard })),
+		),
 	}),
 	error: Refused,
 }) {}

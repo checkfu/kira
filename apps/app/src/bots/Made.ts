@@ -31,14 +31,18 @@ import { GlyphView } from "../ui/uicontext/components/Glyph.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { CODE_TOOL, doorTool } from "./CallWords.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 
 // What a bot made or changed in kira, as cards under the calls that did it: the issue, the doc,
 // the task, each as it is now, a link to it, and Undo where the change can be put back. The calls
 // are known by what the door answered them; what is shown is the board's word, not the bot's.
 
-/** The door's tools that change things, by either name a call has, and the tool that runs a bot's code, which may call them. */
-const CHANGES = /^(?:mcp__kira__)?(?:act|act_many)$|^codemode$/iu
+/** Whether a call may change things: the door's tools that do, and the tool that runs a bot's code, which may call them. */
+const mayChange = (tool: string): boolean => {
+	const door = doorTool(tool)
+	return door === "act" || door === "act_many" || CODE_TOOL.test(tool)
+}
 /** How many cards stand under one group of calls before the rest are asked for. */
 export const CARDS_SHOWN = 5
 
@@ -107,7 +111,7 @@ const styles = stylex.create({
 export const doorAnswers = (events: ReadonlyArray<CodeEvent>): ReadonlyMap<string, string> => {
 	const acts = new Map(
 		events.flatMap((event) =>
-			event.tool !== null && !event.type.endsWith("tool_result") && CHANGES.test(event.tool)
+			event.tool !== null && !event.type.endsWith("tool_result") && mayChange(event.tool)
 				? [[event.toolId ?? event.id, event.id] as const]
 				: [],
 		),

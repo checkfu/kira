@@ -567,21 +567,44 @@ const botClocksOf = (
 					const waited = now - follow.startedAt
 					const stopWaiting = Effect.sync(() => board.tasks.codeHeard(follow.code, false, now))
 					// told in its chat, then the chat waits for the bot's answer for its person's inbox
-					const tell = (how: CodeStopped) =>
-						checkfu
-							// under the follow's name: told again after a tell that ran out of time, the
-							// host takes it once
-							.message(
-								follow.chatRun,
-								codeStoppedText(follow, how),
-								[],
-								`kira-code-stopped-${follow.code}`,
-								undefined,
-								{ kira: codeStoppedNote(follow, how) },
+					const tell = (how: CodeStopped) => {
+						const { handed } = follow
+						// its last words may carry what it read anywhere, as they do when the bot reads the session
+						// itself: the bot is marked before they are sent. In a teammate's conversation it is already
+						if (
+							how._tag === "Said" &&
+							how.said !== null &&
+							!board.bots.writesOutside(follow.bot, follow.owner, now) &&
+							(handed === null ||
+								[follow.startedAt, now].some((at) =>
+									board.bots.writesOutside(handed, follow.owner, at),
+								))
+						) {
+							board.bots.mark(
+								follow.bot,
+								now,
+								follow.handedTo === null
+									? `coding session ${follow.code}`
+									: `words from outside, in what ${follow.handedTo} said of the work handed to it`,
 							)
-							.pipe(
-								Effect.andThen(Effect.sync(() => board.tasks.codeHeard(follow.code, true, now))),
-							)
+						}
+						return (
+							checkfu
+								// under the follow's name: told again after a tell that ran out of time, the
+								// host takes it once
+								.message(
+									follow.chatRun,
+									codeStoppedText(follow, how),
+									[],
+									`kira-code-stopped-${follow.code}`,
+									undefined,
+									{ kira: codeStoppedNote(follow, how) },
+								)
+								.pipe(
+									Effect.andThen(Effect.sync(() => board.tasks.codeHeard(follow.code, true, now))),
+								)
+						)
+					}
 					if (follow.archived) {
 						return stopWaiting
 					}

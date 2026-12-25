@@ -44,6 +44,22 @@ export const placeOf = (
 
 const BUTTONS = ["left", "middle", "right"] as const
 
+/** Those that move or delete, by the word or the line with Control or Command: here, one leaves the page. */
+const EDITS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Backspace", "Delete"])
+
+/** What was pasted, in pieces a message may carry, none of which cuts a letter in two. */
+export const textsOf = (text: string): ReadonlyArray<string> => {
+	const pieces: Array<string> = []
+	for (let from = 0; from < text.length;) {
+		const most = from + TEXT_MOST
+		const cuts = most < text.length && /[\uD800-\uDBFF]/u.test(text.charAt(most - 1))
+		const to = cuts ? most - 1 : most
+		pieces.push(text.slice(from, to))
+		from = to
+	}
+	return pieces
+}
+
 /** What a key does in the browser there; undefined for one that is this page's own browser's. */
 export const keyIn = (
 	event: Held & Pick<KeyboardEvent, "key" | "code" | "repeat" | "getModifierState">,
@@ -55,8 +71,9 @@ export const keyIn = (
 	if (writes && (event.altKey || event.getModifierState("AltGraph"))) {
 		return down ? { _tag: "Text", text: key } : undefined
 	}
-	// all of the field is picked there; every other shortcut stays here, so Paste is heard as one
-	if ((event.ctrlKey || event.metaKey) && !(writes && key.toLowerCase() === "a")) {
+	// every other shortcut stays here, so Paste is heard as one
+	const goes = EDITS.has(key) || key.toLowerCase() === "a"
+	if ((event.ctrlKey || event.metaKey) && !goes) {
 		return undefined
 	}
 	return key.length > 32 || code.length > 32
@@ -102,16 +119,17 @@ const hearing = (
 		if (!has() || button === undefined) {
 			return
 		}
+		const place = at(event)
 		if (kind === "Pressed") {
 			// or the page's own selection would start; so the canvas is focused by hand
 			event.preventDefault()
-			node.focus()
+			node.focus({ preventScroll: true })
 		}
 		flush()
 		say({
 			_tag: "Mouse",
 			kind,
-			...at(event),
+			...place,
 			button,
 			buttons: event.buttons & 7,
 			clicks: Math.min(3, Math.max(1, event.detail)),
@@ -212,7 +230,9 @@ const hearing = (
 			if (has() && text !== "") {
 				event.preventDefault()
 				event.stopPropagation()
-				say({ _tag: "Text", text: text.slice(0, TEXT_MOST) })
+				for (const piece of textsOf(text)) {
+					say({ _tag: "Text", text: piece })
+				}
 			}
 		},
 		{ signal },
@@ -261,6 +281,10 @@ const keepLine = (at: string, node: HTMLCanvasElement, said: (words: BrowserSaid
 			const picture = yield* Queue.take(pictures)
 			yield* Effect.ignore(
 				Effect.tryPromise(async () => {
+					if (picture.size === 0) {
+						node.getContext("2d")?.clearRect(0, 0, PAGE.width, PAGE.height)
+						return
+					}
 					const drawn = await createImageBitmap(picture)
 					node.getContext("2d")?.drawImage(drawn, 0, 0, PAGE.width, PAGE.height)
 					drawn.close()
