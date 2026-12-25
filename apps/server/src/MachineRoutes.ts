@@ -116,7 +116,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  * answered here. The door forwards them once it has checked the machine's
  * sign-in and named the machine and its owner in the headers:
  *
- *   GET  /machine/sessions   the live sessions on this machine → { sessions }
+ *   GET  /machine/sessions   the live sessions on this machine, and its own id → { machine, sessions }
  *   GET  /machine/projects?name=…  the live projects with that name → { projects: [{ id, title }] }
  *   GET  /machine/file?session=…&file=…  the bytes of a file its person gave a session before it began
  *   POST /machine/placed     { session, terminal }: the machine started its terminal
@@ -905,6 +905,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		handlers.handleAll({
 			sessions: () =>
 				Effect.map(CallingMachine, ({ machine }) => ({
+					machine,
 					sessions: board.code.onMachine(machine).flatMap((session) =>
 						// a session on a machine runs one of the machine's tools, never the host's agent
 						session.harness === HOSTED_HARNESS

@@ -300,6 +300,8 @@ class MachineCalls extends HttpApiGroup.make("machine")
 		/** The live sessions on this machine: the terminals it is to start, and the ones it may show. */
 		HttpApiEndpoint.get("sessions", "/sessions", {
 			success: Schema.Struct({
+				/** This machine's own id in kira; left out by a kira built before it was said. */
+				machine: Schema.optionalKey(Schema.String),
 				sessions: Schema.Array(MachineSession),
 				/**
 				 * The archived sessions that still have a worktree here, for the machine to put away. Named
