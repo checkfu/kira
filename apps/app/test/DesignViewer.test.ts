@@ -10,7 +10,7 @@ import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { item, layerRow, region, seeded } from "./designFile.ts"
+import { item, layerRow, read, region, seeded } from "./designFile.ts"
 import { BEA, StageMessage } from "./world.ts"
 
 const ADA = "ada@example.com"
@@ -42,28 +42,25 @@ const Shell = Html.component({
 		}),
 })
 
+/** A design with a card on it, read by Bea in this role. */
+const readBy = (role: "member" | "viewer") => {
+	const made = seeded()
+	made.board.people.invite(ADA, person(BEA, 10))
+	made.board.people.join(ADA, "Ada", person(ADA, 10))
+	made.board.people.setRole(ADA, "owner", person(BEA, 11))
+	made.board.people.setRole(BEA, role, person(ADA, 12))
+	return made
+}
+
+// that a viewer has none of its tools is held with the other pages', in Looking.test.ts
 describe("a design's page, by who reads it", () => {
-	// SEEN: a viewer had every tool, and was refused only once they had drawn with one
 	for (const role of ["member", "viewer"] as const) {
-		it(`${role}: ${role === "member" ? "has the tools" : "reads a layer and takes it out, and is offered no change"}`, async () => {
-			const { board, layer } = seeded()
-			board.people.invite(ADA, person(BEA, 10))
-			board.people.join(ADA, "Ada", person(ADA, 10))
-			board.people.setRole(ADA, "owner", person(BEA, 11))
-			board.people.setRole(BEA, role, person(ADA, 12))
-			const drawn = () => board.designs.edit("f", 0, [], person(ADA, 13)).layers
-			const before = drawn()
+		it(`${role}: reads a layer and takes it out, and ${role === "member" ? "may" : "may not"} bring one in`, async () => {
+			const { board, layer } = readBy(role)
+			const before = read(board)
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(Shell, {})
 				yield* TestHost.settle
-				const changes = [
-					HtmlLocator.role("toolbar", { name: "Tools" }),
-					HtmlLocator.role("button", { name: "Add a page" }),
-				]
-				for (const change of changes) {
-					const there = page.expect(change)
-					yield* role === "member" ? there.toExist() : there.toBeAbsent()
-				}
 				yield* page.expect(Locator.text("This design is archived.", { exact: false })).toBeAbsent()
 				yield* page.click(layerRow("Card"))
 				yield* page.expect(region("Export")).toExist()
@@ -71,7 +68,21 @@ describe("a design's page, by who reads it", () => {
 				const brings = page.expect(item(/^Import HTML/u))
 				yield* role === "member" ? brings.toExist() : brings.toBeAbsent()
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-			assert.deepStrictEqual(drawn(), before)
+			assert.deepStrictEqual(read(board), before)
+		})
+
+		it(`${role}: is told a design is archived, and ${role === "member" ? "may" : "may not"} restore it`, async () => {
+			const { board, layer } = readBy(role)
+			board.docs.edit("f", "archived", false, true, person(ADA, 13), "away")
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Shell, {})
+				yield* TestHost.settle
+				yield* page.expect(Locator.text("This design is archived.", { exact: false })).toExist()
+				const restore = page.expect(HtmlLocator.role("button", { name: "Restore" }))
+				yield* role === "member" ? restore.toExist() : restore.toBeAbsent()
+				const wayBack = page.expect(Locator.text("Restore it", { exact: false }))
+				yield* role === "member" ? wayBack.toExist() : wayBack.toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		})
 	}
 })

@@ -12,6 +12,7 @@ import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
 import { Skills } from "../src/bots/Skills.ts"
 import { CyclePage } from "../src/CyclePage.ts"
 import { CyclesPage } from "../src/CyclesPage.ts"
+import { DesignPage } from "../src/design/DesignPage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { ProjectsPage } from "../src/ProjectsPage.ts"
@@ -79,6 +80,7 @@ const PAGES = {
 	cycle: { reads: "0 of 0 issues done", offers: ["Delete First cycle"] },
 	docs: { reads: "Handbook", offers: ["New doc inside Handbook", "Actions for Handbook"] },
 	designs: { reads: "Poster", offers: ["New design", "Actions for Poster"] },
+	design: { reads: "Pages", offers: ["Add a page", "Add rectangle"] },
 	whiteboard: { reads: "Launch sketch", offers: ["File", /^Rectangle/u] },
 	labels: { reads: "Bug", offers: ["Create", "Archive Bug"] },
 	skills: { reads: "Skills", offers: ["New skill", "Import"] },
@@ -91,6 +93,7 @@ const Which = Schema.Literals([
 	"cycle",
 	"docs",
 	"designs",
+	"design",
 	"whiteboard",
 	"labels",
 	"skills",
@@ -117,6 +120,8 @@ const Shown = Html.component({
 					return DocsSidebar(h, { key: "page", props: { kind: "doc", current: null } })
 				case "designs":
 					return DocsSidebar(h, { key: "page", props: { kind: "design", current: null } })
+				case "design":
+					return DesignPage(h, { key: "page", props: { id: "g1" } })
 				case "whiteboard":
 					return WhiteboardSaver(h, {
 						key: "saver",

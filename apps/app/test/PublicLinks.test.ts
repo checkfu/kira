@@ -313,7 +313,11 @@ const Shared = Html.component({
 	view: (h) =>
 		LookingProvider(h, {
 			key: "looking",
-			view: () => ShareMenu(h, { key: "share", props: share }),
+			view: () =>
+				ShareMenu(h, {
+					key: "share",
+					props: { ...share, doubt: { confirms: "d9", words: "Show its charts too." } },
+				}),
 		}),
 })
 
@@ -332,6 +336,7 @@ describe("a viewer", () => {
 			yield* page.click(button("Public"))
 			yield* page.expect(Locator.text("Made by", { exact: false })).toExist()
 			yield* page.expect(button("Turn off Public link")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("checkbox")).toBeAbsent()
 			yield* page.expect(button("Make another link")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
