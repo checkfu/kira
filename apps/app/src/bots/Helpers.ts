@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "../Looking.ts"
 import type { HelperSet, HelperShown, HelperState } from "@kira/board/BotHelpers"
 import { shortModel } from "@kira/board/CarryOn"
 import * as stylex from "@stylexjs/stylex"
@@ -92,6 +93,7 @@ export const HelperCards = Html.component({
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({ asked: Asked }),
 	message: HelpersMessage,
+	reads: { looking: lookingSource },
 	restore: (model) => ({ asked: askedAtRest(model.asked) }),
 	queries: { helpers: { query: BotChatHelpers, args: ({ props }) => ({ id: props.id }) } },
 }).make({
@@ -124,6 +126,7 @@ export const HelperCards = Html.component({
 							h.span.attrs({ role: "status", ...sx(styles.title) }).children(setWords(set)),
 							set.helpers.some(isRunning) &&
 								!set.stopping &&
+								!lookingOf(h) &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attrs({
 										type: "button",

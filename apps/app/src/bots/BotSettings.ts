@@ -424,7 +424,7 @@ export const BotSettings = Html.component({
 						model.offerFailed !== null &&
 							InlineNotice(h, { tone: "danger", text: model.offerFailed }),
 					),
-				own !== undefined &&
+				mine &&
 					h.section.attrs({ "aria-label": "File", ...sx(styles.section) }).children(
 						title("As a file"),
 						SaveFile(h, {

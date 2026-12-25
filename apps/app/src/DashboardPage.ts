@@ -25,6 +25,7 @@ import {
 	readFailed,
 	refusedAs,
 } from "./Kira.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record } from "./RecordPage.ts"
@@ -196,6 +197,7 @@ export const DashboardPage = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: DashboardMessage,
+	reads: { looking: lookingSource },
 	queries: {
 		dashboard: {
 			query: DashboardOf,
@@ -442,6 +444,8 @@ export const DashboardPage = Html.component({
 		const cycles = Option.getOrElse(stillOpen(h.queries.cycles), () => [])
 		// an archived one is only read: the board refuses a change to it
 		const archived = got?.dashboard.archived === true
+		const looking = lookingOf(h)
+		const reads = archived || looking
 		const card = (chart: ChartAnswered, index: number) =>
 			h.article
 				.key(String(index))
@@ -449,12 +453,12 @@ export const DashboardPage = Html.component({
 				.children(
 					h.div.attrs(sx(styles.cardHead)).children(
 						h.h2.attrs({ title: chart.title, ...sx(styles.cardTitle) }).children(chart.title),
-						!archived &&
+						!reads &&
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ "aria-label": `Change ${chart.title}` })
 								.on("click", DashboardMessage.ClickedChart({ index }))
 								.children("Change"),
-						!archived &&
+						!reads &&
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ "aria-label": `Remove ${chart.title}` })
 								.on("click", DashboardMessage.ClickedRemove({ index }))
@@ -643,14 +647,15 @@ export const DashboardPage = Html.component({
 				heading: false,
 				// with no charts yet, the empty state holds the one Add chart
 				actions: got !== undefined && [
-					!archived &&
+					!reads &&
 						got.charts.length > 0 &&
 						Button(h, { size: "sm" })
 							.on("click", DashboardMessage.ClickedAdd())
 							.children("Add chart"),
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.on("click", DashboardMessage.ToggledArchived())
-						.children(archived ? "Restore" : "Archive"),
+					!looking &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", DashboardMessage.ToggledArchived())
+							.children(archived ? "Restore" : "Archive"),
 				],
 			},
 			h.div.attrs(sx(styles.frame)).children(
@@ -663,7 +668,7 @@ export const DashboardPage = Html.component({
 									.attrs({
 										"aria-label": "Title",
 										rows: "1",
-										...(archived ? { readonly: "" } : {}),
+										...(reads ? { readonly: "" } : {}),
 										...sx(record.field, record.title),
 									})
 									.value(model.title ?? got.dashboard.title)
@@ -673,17 +678,17 @@ export const DashboardPage = Html.component({
 									InlineNotice(h, { tone: "danger", text: model.error, comesIntoView: true }),
 								archived &&
 									InlineNotice(h, {
-										text: "This dashboard is archived: it is left out of the list. Restore brings it back.",
+										text: `This dashboard is archived: it is left out of the list.${looking ? "" : " Restore brings it back."}`,
 									}),
 								got.charts.length === 0
 									? EmptyState(h, {
 											title: "No charts yet",
-											hint: "A chart counts issues, sessions, changes, automation runs or what models cost, split as you like. Start from an example.",
+											hint: `A chart counts issues, sessions, changes, automation runs or what models cost, split as you like.${reads ? "" : " Start from an example."}`,
 											art: "statuses",
 											density: "comfortable",
 											placement: "page",
 											actions:
-												!archived &&
+												!reads &&
 												Button(h, { size: "sm" })
 													.on("click", DashboardMessage.ClickedAdd())
 													.children("Add chart"),

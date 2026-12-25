@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { ProjectListed } from "@kira/board/Projects"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
@@ -463,6 +464,7 @@ const LackingRow = Html.component({
 	props: Schema.Struct({ project: ProjectListed }),
 	model: Schema.Struct({ open: Schema.Boolean }),
 	message: LackingMessage,
+	reads: { looking: lookingSource },
 }).make({
 	init: () => ({ open: false }),
 	update: ($, message) => {
@@ -504,14 +506,16 @@ const LackingRow = Html.component({
 					: "Add a target"
 		return h.li.attrs(sx(styles.lacking)).children(
 			h.a.attrs({ href: projectHref(project.id), ...sx(styles.title) }).children(project.title),
-			...(model.open
-				? [field("start"), h.span.children("to"), field("target")]
-				: [
-						Button(h, { size: "sm", emphasis: "outline" })
-							.attrs({ "aria-label": `${add}: ${project.title}` })
-							.on("click", LackingMessage.Opened())
-							.children(add),
-					]),
+			...(lookingOf(h)
+				? []
+				: model.open
+					? [field("start"), h.span.children("to"), field("target")]
+					: [
+							Button(h, { size: "sm", emphasis: "outline" })
+								.attrs({ "aria-label": `${add}: ${project.title}` })
+								.on("click", LackingMessage.Opened())
+								.children(add),
+						]),
 		)
 	},
 })

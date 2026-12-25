@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import {
 	chosenText,
 	displayText,
@@ -161,7 +162,7 @@ const go = (route: typeof AppRoute.Type) => Router.push(AppRoute, route).pipe(Co
  */
 export const SavedViews = Html.component({
 	name: "SavedViews",
-	reads: { locale: localeSource },
+	reads: { looking: lookingSource, locale: localeSource },
 	props: Schema.Struct({
 		/** the list this toolbar is on: "all", "mine", or a project's id */
 		home: Schema.String,
@@ -355,6 +356,11 @@ export const SavedViews = Html.component({
 				display: props.display,
 			}).length > 0
 		const naming = model.naming
+		// one who may only look opens the ones there are, and keeps none
+		const looking = lookingOf(h)
+		if (looking && (props.trigger === "save" || here.length === 0)) {
+			return h.span.attrs({ hidden: "" })
+		}
 		// a list a queue can't follow says why where it would be picked
 		const queue = queueOfView(props, me)
 		return h.span.children(
@@ -383,14 +389,24 @@ export const SavedViews = Html.component({
 												label: view.name,
 												disabled: view.id === props.current,
 											})),
-											{ _tag: "Separator" as const },
+											...(looking ? [] : [{ _tag: "Separator" as const }]),
 										]),
-								{
-									_tag: "Item" as const,
-									value: SAVE,
-									label: current === undefined ? "Save view…" : "Save as a new view…",
-								},
-								...(current === undefined || rights === undefined
+								...(looking
+									? []
+									: [
+											{
+												_tag: "Item" as const,
+												value: SAVE,
+												label: current === undefined ? "Save view…" : "Save as a new view…",
+											},
+										]),
+								...(looking && current !== undefined
+									? [
+											{ _tag: "Separator" as const },
+											{ _tag: "Item" as const, value: LEAVE, label: "Leave this view" },
+										]
+									: []),
+								...(looking || current === undefined || rights === undefined
 									? []
 									: [
 											...(rights.changes && changed

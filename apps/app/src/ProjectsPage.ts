@@ -600,7 +600,7 @@ export const ProjectsPage = Html.component({
 								columns: projectColumns(records).filter(
 									(column) => !model.hidden.includes(column.key),
 								),
-								shortcuts: PROJECT_FIELDS,
+								...(lookingOf(h) ? {} : { shortcuts: PROJECT_FIELDS }),
 								barFields: false,
 								noPeekButton: true,
 								selectable: false,

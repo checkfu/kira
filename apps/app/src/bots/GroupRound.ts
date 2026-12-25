@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { chatLifeOf } from "@kira/board/HostedBots"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -44,6 +45,7 @@ export const GroupRound = Html.component({
 	props: Schema.Struct({ group: Schema.String, seq: Schema.Int }),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: RoundMessage,
+	reads: { looking: lookingSource },
 	queries: {
 		group: { query: GroupOf, args: ({ props }) => ({ id: props.group }) },
 		me: { query: GetMe, args: () => ({}) },
@@ -156,9 +158,13 @@ export const GroupRound = Html.component({
 						? InlineNotice(h, {
 								tone: "danger",
 								text: model.error ?? life.why,
-								action: Button(h, { size: "sm" })
-									.on("click", RoundMessage.ClickedRetry())
-									.children("Try again"),
+								...(lookingOf(h)
+									? {}
+									: {
+											action: Button(h, { size: "sm" })
+												.on("click", RoundMessage.ClickedRetry())
+												.children("Try again"),
+										}),
 							})
 						: h.p
 								.attrs({ role: "status", ...sx(styles.note) })
@@ -203,7 +209,7 @@ export const GroupRound = Html.component({
 						chat.id,
 						each.id === turns.at(-1)?.id,
 						keyPrefixes(h.queries.me),
-						!group.archived,
+						!group.archived && !lookingOf(h),
 					),
 				),
 			unheard !== null && h.p.attrs({ role: "status", ...sx(styles.note) }).children(unheard),

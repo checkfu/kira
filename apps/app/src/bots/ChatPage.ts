@@ -902,6 +902,7 @@ const BotChatShown = Html.component({
 					: h.p.attrs(sx(styles.note)).children("Loading…"),
 			)
 		}
+		const looking = lookingOf(h)
 		const { events, preview, lost, gone } = heardIn(h.queries.feed)
 		const bot = [
 			...Option.getOrElse(stillOpen(h.queries.bots), () => []),
@@ -924,9 +925,9 @@ const BotChatShown = Html.component({
 		// a stop at its spending limit says how the limit stands and where to raise it: its person's page
 		// has the field, so a teammate is told who can
 		const standing = Option.getOrUndefined(stillOpen(h.queries.spend))?.standing
-		const mine = Option.getOrElse(stillOpen(h.queries.bots), () => []).some(
-			(each) => each.id === chat.bot,
-		)
+		const mine =
+			!looking &&
+			Option.getOrElse(stillOpen(h.queries.bots), () => []).some((each) => each.id === chat.bot)
 		const limitSays = !events.some((event) => LIMIT_STOPS.has(event.text))
 			? undefined
 			: `${
@@ -942,9 +943,9 @@ const BotChatShown = Html.component({
 			(each) => each.state !== "failed" && each.id !== chat.bot,
 		)
 		// a group is of the person's own bots: a teammate's shared bot's conversation grows none
-		const ownConversation = Option.getOrElse(stillOpen(h.queries.bots), () => []).some(
-			(each) => each.id === chat.bot,
-		)
+		const ownConversation =
+			!looking &&
+			Option.getOrElse(stillOpen(h.queries.bots), () => []).some((each) => each.id === chat.bot)
 		// a row, not a dialog: the page's archive ask keeps the frame of its own
 		const addBot = h.div.attrs(sx(styles.tools)).children(
 			Button(h, { size: "sm", emphasis: "ghost" })
@@ -1056,6 +1057,7 @@ const BotChatShown = Html.component({
 		const exportable = turns.length > 0 && !lost
 		const callable =
 			canCall() &&
+			!looking &&
 			!closed &&
 			chat.archived !== true &&
 			bot?.paused !== true &&
@@ -1070,6 +1072,7 @@ const BotChatShown = Html.component({
 			main: chat.main === true,
 			ended: ended !== undefined,
 			archived: chat.archived === true,
+			looking,
 			exportable,
 			thinking: chat.run === null ? null : thinking,
 			browser: browserShown ? browserButton(model.watching) : null,
@@ -1134,7 +1137,7 @@ const BotChatShown = Html.component({
 								type: "text",
 								"aria-label": "Title",
 								// put away, it is read as it was: restored, it is renamed again
-								readonly: chat.archived === true || ended !== undefined ? "" : undefined,
+								readonly: chat.archived === true || ended !== undefined || looking ? "" : undefined,
 								...sx(record.field, styles.title),
 							})
 							.value(model.title ?? chat.title)
@@ -1202,6 +1205,7 @@ const BotChatShown = Html.component({
 					// a put-away chat is put back at once, where it is read
 					ended === undefined &&
 						chat.archived === true &&
+						!looking &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", ChatMessage.ClickedRestore())
 							.children("Restore"),
@@ -1263,9 +1267,10 @@ const BotChatShown = Html.component({
 							.attrs({ role: "status", ...sx(styles.beside) })
 							.children(
 								h.p.attrs(sx(styles.note)).children(changedWords(chat.changed ?? [])),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.on("click", ChatMessage.ClickedArchive())
-									.children("Start afresh"),
+								!looking &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", ChatMessage.ClickedArchive())
+										.children("Start afresh"),
 							),
 					model.finding === null &&
 						h.props.turn !== undefined &&
@@ -1322,9 +1327,10 @@ const BotChatShown = Html.component({
 						.children("Close find"),
 				),
 			ended === undefined &&
-				(model.watching || hand._tag !== "Agent") &&
+				(model.watching || (hand._tag !== "Agent" && !looking)) &&
 				h.div.attrs(sx(styles.browser)).children(
 					hand._tag !== "Agent" &&
+						!looking &&
 						HandoffCard(h, {
 							key: `handoff:${h.props.id}`,
 							props: { kind: "bot", id: h.props.id, who: name, hand },
@@ -1355,7 +1361,7 @@ const BotChatShown = Html.component({
 									tone: "danger",
 									text: life.why,
 									// a teammate's bot is its person's to try again
-									...(unmade && !mine
+									...(looking || (unmade && !mine)
 										? {}
 										: {
 												action: Button(h, { size: "sm" })
@@ -1404,7 +1410,7 @@ const BotChatShown = Html.component({
 									chat.id,
 									index === turns.length - 1,
 									keyPrefixes(h.queries.me),
-									!closed,
+									!closed && !looking,
 									TURN_MOVES,
 									sending,
 									limitSays,
@@ -1420,6 +1426,7 @@ const BotChatShown = Html.component({
 					},
 				}),
 				!closed &&
+					!looking &&
 					QuoteSelection(h, {
 						key: `quote:${h.props.id}`,
 						onEmit: ({ text }) => ChatMessage.Quoted({ text }),
@@ -1432,7 +1439,8 @@ const BotChatShown = Html.component({
 					bot: chat.bot,
 					name,
 					files: h.queries.files,
-					over: closed,
+					// one who may only look answers nothing in it
+					over: closed || looking,
 					asked: turns.at(-1)?.state === "asked",
 					waiting: chat.standing === "waiting",
 					onTold: (text) => ChatMessage.ToldAnswer({ text }),
@@ -1441,6 +1449,7 @@ const BotChatShown = Html.component({
 				// what was written for the bot while it worked and is not read yet: kept by kira, each
 				// with a way to take it back, and sent when the bot rests
 				ended === undefined &&
+					!looking &&
 					WaitingMessages(h, {
 						key: `waiting:${chat.id}`,
 						props: { id: chat.id, tick: model.latest, ended: over, kind: "bot" },
@@ -1459,15 +1468,19 @@ const BotChatShown = Html.component({
 					InlineNotice(h, {
 						tone: "info",
 						text: `This conversation on ${chat.place?.machine ?? "your machine"} is over. You can still read it and export it.`,
-						action:
-							chat.main === true
-								? Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", ChatMessage.ClickedArchive())
-										.children("Start afresh")
-								: ButtonLink(h, hostedBotHref(chat.bot), {
-										size: "sm",
-										emphasis: "ghost",
-									}).children(`Write to ${name}`),
+						...(looking
+							? {}
+							: {
+									action:
+										chat.main === true
+											? Button(h, { size: "sm", emphasis: "ghost" })
+													.on("click", ChatMessage.ClickedArchive())
+													.children("Start afresh")
+											: ButtonLink(h, hostedBotHref(chat.bot), {
+													size: "sm",
+													emphasis: "ghost",
+												}).children(`Write to ${name}`),
+								}),
 					}),
 				calling &&
 					Call(h, {
@@ -1505,14 +1518,14 @@ const BotChatShown = Html.component({
 									? `Tell ${name} something now…`
 									: `Reply to ${name}…`,
 							busy: working,
-							running: working && !starting,
+							running: working && !starting && !looking,
 							// words written while it works can stop it and go, not only queue behind it
 							stopAndSend: true,
 							// while it works: Enter steers its turn, mod+Enter waits for it to end
 							whileRunning: "steer",
 							stopLabel: "Stop now",
 							disabledReason:
-								lookingWords(lookingOf(h)) ??
+								lookingWords(looking) ??
 								(life._tag === "NotStarted"
 									? unmade && !mine
 										? `${name} didn't start.`
@@ -1541,7 +1554,7 @@ const BotChatShown = Html.component({
 									: "fine",
 							// pictures picked, pasted or dropped anywhere on the page go with the next message; a
 							// machine is not sent them
-							attachments: !chat.place,
+							attachments: !chat.place && !looking,
 							// a mic, where the browser can hear: what is said is written into the box. In a call
 							// the microphone is the call's
 							dictation: !calling,

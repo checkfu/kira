@@ -273,6 +273,8 @@ export const CodeThread = Html.component({
 		me: Schema.NullOr(Schema.String),
 		/** the reader may send these to the agent, and it can take them now */
 		sends: Schema.Boolean,
+		/** the reader may write here: not one who may only look */
+		writes: Schema.Boolean,
 	}),
 	model: Schema.Struct({ asked: Asked }),
 	message: ThreadMessage,
@@ -354,7 +356,7 @@ export const CodeThread = Html.component({
 		}),
 	view: (h, model) => {
 		const people = Option.getOrElse(stillOpen(h.queries.people), () => [])
-		const { comments, me, place } = h.props
+		const { comments, me, place, writes } = h.props
 		const now = nowOf(h)
 		const busy = isBusy(model.asked)
 		const failure = failureOf(model.asked)
@@ -379,6 +381,7 @@ export const CodeThread = Html.component({
 										became !== null && h.span.children(became),
 										comment.state._tag === "Draft" &&
 											changing === null &&
+											writes &&
 											comment.by === me &&
 											Button(h, { size: "sm", emphasis: "ghost" })
 												.on("click", ThreadMessage.ClickedEdit({ comment }))
@@ -389,7 +392,8 @@ export const CodeThread = Html.component({
 											Button(h, { size: "sm", emphasis: "ghost" })
 												.on("click", ThreadMessage.ClickedSend({ id: comment.id }))
 												.children("Send to the agent"),
-										comment.state._tag !== "Sending" &&
+										writes &&
+											comment.state._tag !== "Sending" &&
 											Button(h, { size: "sm", emphasis: "ghost" })
 												.attr("aria-label", `${removeWord(comment)} the comment by ${who}`)
 												.on("click", ThreadMessage.ClickedDelete({ id: comment.id }))
@@ -399,38 +403,42 @@ export const CodeThread = Html.component({
 								)
 							}),
 					),
-			Textarea(h)
-				.ref(Box)
-				.disabled(busy)
-				.attrs({
-					"aria-label": named,
-					placeholder: named,
-					rows: "3",
-					maxlength: String(COMMENT_MOST),
-				})
-				.value(text)
-				.on("input", ({ value }) => ThreadMessage.Typed({ text: value }))
-				.on("keydown", ({ key, meta, ctrl, composing }) => {
-					if (composing) {
-						return undefined
-					}
-					if (key === "Enter" && (meta || ctrl)) {
-						return ThreadMessage.ClickedSave()
-					}
-					// Escape closes a box with nothing in it, and takes nobody's words
-					return key === "Escape" && text.trim() === "" ? ThreadMessage.ClickedCancel() : undefined
-				}),
-			failure !== null && InlineNotice(h, { tone: "danger", text: failure }),
-			h.div.attrs(sx(styles.actions)).children(
-				Button(h, { size: "sm", tone: "accent" })
-					.disabled(busy || text.trim() === "")
-					.on("click", ThreadMessage.ClickedSave())
-					.children(changing === null ? "Comment" : "Save"),
-				Button(h, { size: "sm", emphasis: "ghost" })
+			writes &&
+				Textarea(h)
+					.ref(Box)
 					.disabled(busy)
-					.on("click", ThreadMessage.ClickedCancel())
-					.children("Cancel"),
-			),
+					.attrs({
+						"aria-label": named,
+						placeholder: named,
+						rows: "3",
+						maxlength: String(COMMENT_MOST),
+					})
+					.value(text)
+					.on("input", ({ value }) => ThreadMessage.Typed({ text: value }))
+					.on("keydown", ({ key, meta, ctrl, composing }) => {
+						if (composing) {
+							return undefined
+						}
+						if (key === "Enter" && (meta || ctrl)) {
+							return ThreadMessage.ClickedSave()
+						}
+						// Escape closes a box with nothing in it, and takes nobody's words
+						return key === "Escape" && text.trim() === ""
+							? ThreadMessage.ClickedCancel()
+							: undefined
+					}),
+			failure !== null && InlineNotice(h, { tone: "danger", text: failure }),
+			writes &&
+				h.div.attrs(sx(styles.actions)).children(
+					Button(h, { size: "sm", tone: "accent" })
+						.disabled(busy || text.trim() === "")
+						.on("click", ThreadMessage.ClickedSave())
+						.children(changing === null ? "Comment" : "Save"),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.disabled(busy)
+						.on("click", ThreadMessage.ClickedCancel())
+						.children("Cancel"),
+				),
 		)
 	},
 })

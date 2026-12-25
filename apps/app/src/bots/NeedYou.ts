@@ -16,6 +16,7 @@ import {
 } from "../Kira.ts"
 import { botChatHref } from "../routes.ts"
 import { railDot } from "../ChatDot.ts"
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { GroupOf, GroupsOf, SeeGroupChat } from "./GroupCalls.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -102,6 +103,8 @@ export const BotsNeedYou = Html.component({
 		known: Schema.NullOr(Schema.Array(Schema.String)),
 	}),
 	message: BotsNeedYouMessage,
+	// one who may only look marks nothing read
+	reads: { looking: lookingSource },
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
 		shared: { query: HostedBotsShared, args: () => ({}) },
@@ -160,25 +163,29 @@ export const BotsNeedYou = Html.component({
 			PressedNotice: ({ chat }) =>
 				$.run(FollowLink.make({ href: botChatHref(chat) }).pipe(Command.asNoop)),
 			Reading: ({ chat, at }) =>
-				$.set($.model).run(
-					SeeBotChat.make({ id: chat, at }).pipe(
-						Command.match({
-							// one that could not be read stays unread: the sidebar still says it
-							onSuccess: () => Component.noop,
-							onFailure: () => Component.noop,
-						}),
-					),
-				),
+				lookingOf($)
+					? $.model
+					: $.set($.model).run(
+							SeeBotChat.make({ id: chat, at }).pipe(
+								Command.match({
+									// one that could not be read stays unread: the sidebar still says it
+									onSuccess: () => Component.noop,
+									onFailure: () => Component.noop,
+								}),
+							),
+						),
 			ReadingLane: ({ chat, at }) =>
-				$.set($.model).run(
-					SeeGroupChat.make({ id: chat, at }).pipe(
-						Command.match({
-							// one that could not be read stays unread: the sidebar still says it
-							onSuccess: () => Component.noop,
-							onFailure: () => Component.noop,
-						}),
-					),
-				),
+				lookingOf($)
+					? $.model
+					: $.set($.model).run(
+							SeeGroupChat.make({ id: chat, at }).pipe(
+								Command.match({
+									// one that could not be read stays unread: the sidebar still says it
+									onSuccess: () => Component.noop,
+									onFailure: () => Component.noop,
+								}),
+							),
+						),
 		}),
 	subscriptions: ($) => {
 		const chats = Option.getOrUndefined(stillOpen($.queries.chats))

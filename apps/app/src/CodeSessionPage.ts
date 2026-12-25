@@ -2969,7 +2969,8 @@ export const CodeSessionPage = Html.component({
 														: "Queue another message…"
 													: "Tell the agent what to do next…",
 								busy: working,
-								running: working,
+								// Stop is its person's
+								running: working && card.owner === me?.email,
 								// Enter steers the turn it is in or waits for it to end, as this person chose
 								whileRunning: model.enter,
 								// its person's to write in, and nothing else is asked of them first: the caret is

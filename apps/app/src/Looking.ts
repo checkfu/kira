@@ -1,5 +1,6 @@
 import { hasRole, LOOKS_ONLY } from "@kira/board/People"
 import { Option, Schema } from "effect"
+import type { AsyncResult } from "effect/reactivity"
 import { Component, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -67,6 +68,16 @@ const LookingOwner = Html.component({
 	shares: { key: LookingKey, value: ({ props }) => props.looking, schema: Schema.Boolean },
 }).make({ init: () => ({}), update: ($) => $.model, parts: () => null })
 
+/** Whether the person signed in may only look, from the reads that say so; no before both are in. */
+export const looksOnly = (
+	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
+	people: Parameters<typeof peopleOf>[0],
+): boolean => {
+	const email = Option.getOrUndefined(stillOpen(me))?.email
+	const role = peopleOf(people).find((person) => person.email === email)?.role
+	return role !== undefined && !hasRole(role, "member")
+}
+
 const LookingRole = Html.component({
 	name: "LookingRole",
 	props: Schema.Struct({}),
@@ -79,11 +90,7 @@ const LookingRole = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	parts: (h) => {
-		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
-		const role = peopleOf(h.queries.people).find((person) => person.email === me)?.role
-		return role !== undefined && !hasRole(role, "member")
-	},
+	parts: (h) => looksOnly(h.queries.me, h.queries.people),
 })
 
 /** Reads the reader's role, and shares with everything inside it whether they may only look. */

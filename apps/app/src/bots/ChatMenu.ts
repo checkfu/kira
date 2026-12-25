@@ -9,6 +9,8 @@ export interface ChatMenuState {
 	/** its bot is retired or deleted: it is read, and nothing more */
 	readonly ended: boolean
 	readonly archived: boolean
+	/** the reader may only look: it is not theirs to reset or put away */
+	readonly looking?: boolean
 	/** the conversation is on the page and its feed whole: it can be saved as a file */
 	readonly exportable: boolean
 	/** the words of the browser button, when the bot has used its browser or it is being watched */
@@ -45,7 +47,7 @@ export const chatMenu = (state: ChatMenuState): ReadonlyArray<MenuEntry> => {
 				? []
 				: [item("thinking", state.thinking ? "Hide its thinking" : "Show its thinking")]),
 			...(state.exportable ? [item("export", "Export")] : []),
-			...(!state.ended && !state.archived
+			...(!state.ended && !state.archived && state.looking !== true
 				? [item("archive", state.main ? "Reset conversation" : "Archive")]
 				: []),
 		],

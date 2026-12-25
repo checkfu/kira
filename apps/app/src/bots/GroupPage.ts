@@ -447,6 +447,9 @@ export const BotGroupPage = Html.component({
 			props: { group: group.id, open: model.settings, narrow: model.narrow },
 			onEmit: ({ open }) => PageMessage.OpenedSettings({ open }),
 		})
+		const looking = lookingOf(h)
+		/** what is said here goes on, and the reader may say it */
+		const writes = !group.archived && !looking
 		const busy = busyWords(group)
 		const lead = group.members.find((member) => member.bot === group.lead)
 		// led by one bot, the next words go to the bot the last ones went to, or to the lead before any;
@@ -503,6 +506,7 @@ export const BotGroupPage = Html.component({
 								// taking one out is theirs to undo like any change here: a button beside the
 								// link, never inside it
 								!model.narrow &&
+									!looking &&
 									group.members.length > 1 &&
 									Button(h, { size: "sm", emphasis: "ghost" })
 										.attrs({
@@ -516,49 +520,51 @@ export const BotGroupPage = Html.component({
 				),
 				actions: group.archived
 					? h.span.attrs(sx(styles.note)).children("Put away")
-					: model.narrow
-						? h.div.attrs(sx(styles.actions)).children(
-								settingsDialog,
-								addBotDialog,
-								Menu(h, {
-									key: "group-more",
-									props: {
-										label: "More about this conversation",
-										iconOnly: true,
-										emphasis: "ghost",
-										size: "sm",
-										align: "end",
-										entries: groupMenu({
-											members: group.members.map((member) => ({
-												bot: member.bot,
-												name: member.name,
-											})),
-											busy: isBusy(model.asked),
-										}),
-									},
-									onEmit: only({
-										RequestedPick: ({ value }) =>
-											value === "settings"
-												? PageMessage.OpenedSettings({ open: true })
-												: value === "add"
-													? PageMessage.OpenedAddBot({ open: true })
-													: value === "away"
-														? PageMessage.ClickedPutAway()
-														: PageMessage.ClickedRemoveBot({ bot: value.slice("out:".length) }),
-									}),
-								}),
-							)
-						: h.div
-								.attrs(sx(styles.actions))
-								.children(
+					: looking
+						? null
+						: model.narrow
+							? h.div.attrs(sx(styles.actions)).children(
 									settingsDialog,
-									group.members.length < 6
-										? addBotDialog
-										: h.span.attrs(sx(styles.note)).children("6 bots is the most one holds."),
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", PageMessage.ClickedPutAway())
-										.children("Put away"),
-								),
+									addBotDialog,
+									Menu(h, {
+										key: "group-more",
+										props: {
+											label: "More about this conversation",
+											iconOnly: true,
+											emphasis: "ghost",
+											size: "sm",
+											align: "end",
+											entries: groupMenu({
+												members: group.members.map((member) => ({
+													bot: member.bot,
+													name: member.name,
+												})),
+												busy: isBusy(model.asked),
+											}),
+										},
+										onEmit: only({
+											RequestedPick: ({ value }) =>
+												value === "settings"
+													? PageMessage.OpenedSettings({ open: true })
+													: value === "add"
+														? PageMessage.OpenedAddBot({ open: true })
+														: value === "away"
+															? PageMessage.ClickedPutAway()
+															: PageMessage.ClickedRemoveBot({ bot: value.slice("out:".length) }),
+										}),
+									}),
+								)
+							: h.div
+									.attrs(sx(styles.actions))
+									.children(
+										settingsDialog,
+										group.members.length < 6
+											? addBotDialog
+											: h.span.attrs(sx(styles.note)).children("6 bots is the most one holds."),
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.on("click", PageMessage.ClickedPutAway())
+											.children("Put away"),
+									),
 			},
 			h.div.attrs(sx(styles.viewport)).children(
 				ConversationViewport(h, {
@@ -591,10 +597,15 @@ export const BotGroupPage = Html.component({
 											props: { group: group.id, seq: turn.seq },
 										})
 									: turn._tag === "Unheard"
-										? unheardView(h, group, turn)
-										: suggestionView(h, group, turn, busy !== null || group.waiting.length > 0),
+										? unheardView(h, group, turn, writes)
+										: suggestionView(
+												h,
+												group,
+												turn,
+												looking || busy !== null || group.waiting.length > 0,
+											),
 							),
-							!group.archived &&
+							writes &&
 								newest?._tag === "Said" &&
 								newest.picked &&
 								h.div
@@ -610,13 +621,15 @@ export const BotGroupPage = Html.component({
 					(member) =>
 						member.chat !== null &&
 						!group.archived &&
+						// what waits for an answer is a member's to give
+						!looking &&
 						GroupCards(h, {
 							key: `cards:${member.chat}`,
 							props: { chat: member.chat, bot: member.bot, name: member.name },
 						}),
 				),
 				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
-				!group.archived &&
+				writes &&
 					GroupWaiting(h, {
 						key: `waiting:${group.id}`,
 						props: { group: group.id },
@@ -627,7 +640,7 @@ export const BotGroupPage = Html.component({
 						key: group.id,
 						props: {
 							label: "Write to the conversation",
-							disabledReason: lookingWords(lookingOf(h)),
+							disabledReason: lookingWords(looking),
 							agentId: `bot-group-composer:${group.id}`,
 							...keptAs(h.queries.me, `bot-group:${group.id}`),
 							placeholder:
@@ -659,7 +672,7 @@ export const BotGroupPage = Html.component({
 								)?.skills ?? [],
 							),
 							// a bot resting on its person is stopped from its card, not here
-							running: speaking?.standing === "working",
+							running: speaking?.standing === "working" && !looking,
 							stopLabel: "Stop now",
 							busy: busy !== null,
 							given: model.given,
@@ -759,6 +772,7 @@ const unheardView = (
 	h: Html.H<typeof PageMessage.Type>,
 	group: GroupView,
 	turn: Extract<GroupTurn, { readonly _tag: "Unheard" }>,
+	writes: boolean,
 ) =>
 	h.article
 		.key(`unheard:${turn.seq}`)
@@ -769,6 +783,6 @@ const unheardView = (
 				.attrs(sx(styles.unheard))
 				.children(
 					h.span.attrs(sx(styles.note)).children("No bot has this."),
-					!group.archived && sendOn(h, group, turn.seq, "Send to…", null),
+					writes && sendOn(h, group, turn.seq, "Send to…", null),
 				),
 		)
