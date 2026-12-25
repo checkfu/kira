@@ -202,7 +202,7 @@ describe("the gates in front of a machine", () => {
 		assert.isFalse(gate.admit(OTHER, BEN, "Ben's", 12))
 		// it ended: its shells are gone with it
 		board.code.told("s1", "ended", person(ADA, 13), 13)
-		assert.include(gate.shellReach("s1", ADA, 14), { ok: false, status: 409 })
+		assert.include(gate.shellReach("s1", ADA, 14), { ok: false, status: 403 })
 	})
 
 	it.effect(
