@@ -148,7 +148,22 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "PictureMake":
 			return told(facts(["Costs", fields.get("Costs")], ["Sent to", fields.get("Sent to")]))
 		case "WatchAdd":
-			return told(facts(["Page", fields.get("Page")], ["Read", fields.get("Read")]))
+			return told(
+				facts(
+					["Page", fields.get("Page")],
+					["Read", fields.get("Read")],
+					["Starts when", fields.get("Starts when")],
+				),
+			)
+		case "TaskAdd":
+		case "TaskChange":
+			return told(
+				facts(
+					...["Automation", "Runs", "Time zone", "Model"].map(
+						(label) => [label, fields.get(label)] as const,
+					),
+				),
+			)
 		case "SelfSet":
 			return told(
 				facts(

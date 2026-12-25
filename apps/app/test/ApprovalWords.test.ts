@@ -203,6 +203,24 @@ describe("a card waiting for a yes", () => {
 		])
 	})
 
+	it("says what a bot asks to do later by itself, and when", () => {
+		const daily = asking(
+			"TaskAdd",
+			"Automation: Say what is due\nRuns: on 0 9 * * * in UTC\n\nSay what is due.",
+		)
+		assert.strictEqual(
+			saidOf(daily).title,
+			"Do something on a schedule: \u201cSay what is due.\u201d",
+		)
+		assert.include(saidOf(daily).facts, { label: "Runs", value: "on 0 9 * * * in UTC" })
+		const page = asking("WatchAdd", "Page: https://example.com/\nRead: Every 30 minutes\n\nSay so.")
+		assert.strictEqual(saidOf(page).title, "Watch a page")
+		assert.strictEqual(
+			saidOf(asking("WatchAdd", "Starts when: Issue\u2019s status changes\n\nSay so.")).title,
+			"Set itself a watch",
+		)
+	})
+
 	it("says which bot a bot asks to make, change or retire, and what comes with it", () => {
 		const made = asking("BotMake", "Name: Notes\nModel: house/large\n\nWrite the release notes.")
 		assert.strictEqual(saidOf(made).title, "Make a new bot: Notes")

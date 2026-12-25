@@ -239,6 +239,30 @@ export const makeLocalRunner = (board: Board) => {
 	}
 
 	/**
+	 * Whether a chat step asks its bot with what another bot said in an earlier one, where what that bot
+	 * writes counts as from outside: it carries what it read with it.
+	 */
+	const saidOutside = (
+		{ run, definition }: Entry,
+		step: string,
+		bot: string,
+		at: number,
+	): boolean => {
+		const asks = definition.steps[step]
+		return (
+			asks?.kind === "chat" &&
+			Object.entries(definition.steps).some(([name, each]) => {
+				const said = each.kind === "chat" ? (each.bot ?? definition.bot) : bot
+				return (
+					said !== bot &&
+					asks.prompt.includes(`nodes.${name}.`) &&
+					board.bots.writesOutside(said, run.forPerson, at)
+				)
+			})
+		)
+	}
+
+	/**
 	 * The step at `step` takes its turn: it finishes (its row is closed) or waits. A wait is told by
 	 * what the row holds; each pass looks at it again.
 	 */
@@ -355,7 +379,7 @@ export const makeLocalRunner = (board: Board) => {
 					}
 					const zone = definition.trigger.kind === "schedule" ? definition.trigger.timezone : "UTC"
 					const id = board.automations.chatOfStep(
-						run,
+						{ ...run, outside: run.outside || saidOutside(entry, step, bot, at) },
 						{
 							name: step,
 							visit,

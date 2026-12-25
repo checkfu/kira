@@ -198,6 +198,8 @@ export interface DoorCall {
 	 * where that is not known; the first is the usual one. Read only for a command that names a model.
 	 */
 	readonly models?: ReadonlyMap<string, number | null> | undefined
+	/** Its person said yes to this very command: what was weighed before they were asked is not weighed again. */
+	readonly approved?: boolean
 	/** The apps this call's offers name, as the agent service lists them; read only for those. */
 	readonly apps?: ReadonlyMap<string, CatalogDetail> | undefined
 	/** The machines, of those a CodeRun of this call is for, that can run a script now; left out where nobody looked. */

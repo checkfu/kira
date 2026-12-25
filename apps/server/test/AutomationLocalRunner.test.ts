@@ -707,6 +707,71 @@ describe("a chat step of a bot's automation", () => {
 				}),
 		)
 	}
+	it.effect("asks a bot with what another said, as outside words where that one read some", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(SLOT)
+			const OWL = `agent_${"d".repeat(32)}`
+			for (const read of [true, false]) {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				for (const [id, name] of [
+					[BOT, "Max"],
+					[OWL, "Owl"],
+				] as const) {
+					board.hosted.make({ id, name, emoji: "🦊", instructions: "" }, person(ADA, 2), DOOR)
+					board.hosted.made(
+						id,
+						{ agent: `host_${name}`, vault: `vlt_${name}`, keyDigest: `d_${name}` },
+						3,
+					)
+				}
+				board.automations.create({ id: "a1", title: "Daily" }, person(ADA, 4), "a1")
+				const saved = board.automations.saveDraft(
+					"a1",
+					0,
+					{
+						...big,
+						trigger: { kind: "manual" },
+						start: "look",
+						steps: {
+							look: {
+								kind: "chat",
+								prompt: "Anything new?",
+								bot: OWL,
+								runsIn: "chat",
+								next: "tell",
+							},
+							tell: {
+								kind: "chat",
+								prompt: "Owl said: {{nodes.look.output.said}}",
+								runsIn: "chat",
+								next: null,
+							},
+						},
+					},
+					person(ADA, 5),
+					"draft",
+				)
+				assert.deepStrictEqual(saved.problems, [])
+				board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 6), "on")
+				board.automations.runNow("a1", person(ADA, SLOT), "run")
+				const runner = makeLocalRunner(board)
+				yield* runner.pass
+				const asked = (bot: string) =>
+					board.conversationRuns.of("automation", "a1", 5).find((each) => each.bot === bot)
+				assert.strictEqual(asked(OWL)?.outside, 0)
+				board.hosted.startChat({ id: "chat_adaowl00", bot: OWL, text: "Hi" }, person(ADA, 7))
+				board.conversationRuns.sent(asked(OWL)?.id ?? "", "chat_adaowl00", SLOT)
+				if (read) {
+					board.bots.mark(OWL, SLOT, "a web page")
+				}
+				board.tasks.told("chat_adaowl00", { _tag: "Said", text: "A new price." }, SLOT)
+				yield* runner.pass
+				assert.include(asked(BOT)?.text ?? "", "Owl said: A new price.")
+				assert.strictEqual(asked(BOT)?.outside, read ? 1 : 0)
+			}
+		}),
+	)
 	it.effect("queues its word at the slot, and the answer becomes the run's output", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
