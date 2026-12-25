@@ -1,7 +1,7 @@
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import type { Html } from "effect/ui/html"
 import { ApprovalCards } from "../ApprovalCards.ts"
 import { readFailed } from "../Kira.ts"
@@ -16,6 +16,7 @@ import { HandoffCards } from "./Handoffs.ts"
 import { HelperCards } from "./Helpers.ts"
 import { SecretAskCards } from "./SecretAsks.ts"
 import { Suggestions } from "./Suggestions.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a bot's chat holds for its person, over the box they write in: the files it made, what it
 // handed on, and what waits for a yes or a secret. A bot's own chat and a group's page show the same.
@@ -68,7 +69,7 @@ interface ChatCardsOptions<M, E> {
 
 export const chatCards = <M, E>(h: Html.H<M>, options: ChatCardsOptions<M, E>) => {
 	const { chat, bot, name, files, over, asked, waiting, onTold } = options
-	const made = Option.getOrElse(AsyncResult.value(files), () => [])
+	const made = Option.getOrElse(stillOpen(files), () => [])
 	return [
 		// what it made is never shown as nothing when it only can't be read
 		readFailed(files) &&

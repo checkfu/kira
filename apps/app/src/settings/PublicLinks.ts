@@ -1,6 +1,5 @@
 import type { LinkItem } from "@kira/board/PublicLinks"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { People, peopleOf } from "../Kira.ts"
@@ -13,6 +12,7 @@ import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { publicLinksLabels } from "./locale/en/publicLinks.ts"
 import { failed, part, row } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf(publicLinksLabels)
 
@@ -56,7 +56,7 @@ export const PublicLinks = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.links))
+		const listed = Option.getOrUndefined(stillOpen(h.queries.links))
 		if (listed === undefined || (listed.offers.length === 0 && listed.links.length === 0)) {
 			return h.span.attrs({ hidden: "" })
 		}

@@ -1,7 +1,6 @@
 import { CodeEffort } from "@kira/board/SpendLimits"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { EditProject, ProjectGet, settledAs } from "./Kira.ts"
@@ -19,6 +18,7 @@ import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // What each new session of a project may spend and how hard its agent thinks, on the project's page.
 // Two fields of the project, each saved by itself, so a change of either is a line of its history and
@@ -91,7 +91,7 @@ export const ProjectSpend = Html.component({
 }).make({
 	init: () => ({ writing: NOTHING, saving: 0, error: null }),
 	update: ($, message) => {
-		const project = Option.getOrNull(AsyncResult.value($.queries.detail))?.project
+		const project = Option.getOrNull(stillOpen($.queries.detail))?.project
 		const kept = { limit: project?.spend_limit ?? null, effort: project?.effort ?? null }
 		const { writing } = $.model
 		const saved = settledAs((reason) => ProjectSpendMessage.Saved({ reason }))
@@ -158,7 +158,7 @@ export const ProjectSpend = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const detail = Option.getOrNull(AsyncResult.value(h.queries.detail))
+		const detail = Option.getOrNull(stillOpen(h.queries.detail))
 		if (detail === null) {
 			return h.div
 		}

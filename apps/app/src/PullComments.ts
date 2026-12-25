@@ -1,6 +1,5 @@
 import type { PullComment } from "@kira/board/PullComments"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -16,6 +15,7 @@ import { relativeTime } from "./ui/uicontext/components/domain/Time.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // What people and bots wrote on a session's pull request at the code host: each with who wrote it and
 // where, and whether its agent was sent it. Its owner ticks some and sends them; nothing goes by
@@ -162,9 +162,9 @@ export const PullComments = Html.component({
 		}),
 	view: (h, model) => {
 		const { sends, on } = h.props
-		const comments = (
-			Option.getOrUndefined(AsyncResult.value(h.queries.read))?.comments ?? []
-		).filter((comment) => on === null || (comment.path === on.path && comment.line === on.line))
+		const comments = (Option.getOrUndefined(stillOpen(h.queries.read))?.comments ?? []).filter(
+			(comment) => on === null || (comment.path === on.path && comment.line === on.line),
+		)
 		if (comments.length === 0) {
 			return h.span.attrs({ hidden: "" })
 		}

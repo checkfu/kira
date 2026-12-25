@@ -56,6 +56,7 @@ import {
 } from "./GroupRounds.ts"
 import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { turnLook } from "./TurnView.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A group conversation: two to six of a person's own bots, talked to from one page, read as one
 // conversation. What the person writes goes to the bots chosen or named, or as the group says; what
@@ -224,9 +225,7 @@ export const BotGroupPage = Html.component({
 		skills: {
 			query: SkillsOf,
 			args: ({ queries }) =>
-				Option.getOrElse(AsyncResult.value(queries.bots), () => []).some(
-					(each) => each.skills.length > 0,
-				)
+				Option.getOrElse(stillOpen(queries.bots), () => []).some((each) => each.skills.length > 0)
 					? { archived: false }
 					: undefined,
 		},
@@ -245,7 +244,7 @@ export const BotGroupPage = Html.component({
 	}),
 	subscriptions: () => [onNarrow((narrow) => PageMessage.ChangedWidth({ narrow }))],
 	head: ($) => [
-		Head.title(Option.getOrUndefined(AsyncResult.value($.queries.group))?.title ?? "Conversation"),
+		Head.title(Option.getOrUndefined(stillOpen($.queries.group))?.title ?? "Conversation"),
 	],
 	update: ($, message) => {
 		/** A change answered: the page is at rest, or says why it did not happen. */
@@ -262,7 +261,7 @@ export const BotGroupPage = Html.component({
 					to: (picked) =>
 						typeof to === "string" &&
 						to !== EVERYONE &&
-						Option.getOrUndefined(AsyncResult.value($.queries.group))?.answers === "lead"
+						Option.getOrUndefined(stillOpen($.queries.group))?.answers === "lead"
 							? to
 							: picked,
 					send: { _tag: "Pending", request },
@@ -277,7 +276,7 @@ export const BotGroupPage = Html.component({
 				)
 			},
 			SentOn: ({ turn, bot }) => {
-				const said = Option.getOrUndefined(AsyncResult.value($.queries.group))?.turns.find(
+				const said = Option.getOrUndefined(stillOpen($.queries.group))?.turns.find(
 					(each) => each.seq === turn,
 				)
 				if (said === undefined || isBusy($.model.asked)) {
@@ -381,7 +380,7 @@ export const BotGroupPage = Html.component({
 		})
 	},
 	view: keptDrawn((h, model) => {
-		const group = Option.getOrUndefined(AsyncResult.value(h.queries.group))
+		const group = Option.getOrUndefined(stillOpen(h.queries.group))
 		if (group === undefined) {
 			return Page(
 				h,
@@ -404,7 +403,7 @@ export const BotGroupPage = Html.component({
 		const speaking = speakerOf(group)
 
 		// the bots that may join: the caller's own, not here, not one that could not be made
-		const joiners = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).filter(
+		const joiners = Option.getOrElse(stillOpen(h.queries.bots), () => []).filter(
 			(bot) => bot.state !== "failed" && !group.members.some((member) => member.bot === bot.id),
 		)
 		const addBotDialog = Dialog(h, {
@@ -655,7 +654,7 @@ export const BotGroupPage = Html.component({
 							modesLabel: "Who answers",
 							commands: skillCommands(
 								h.queries.skills,
-								Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).find(
+								Option.getOrElse(stillOpen(h.queries.bots), () => []).find(
 									(each) => each.id === to?.bot,
 								)?.skills ?? [],
 							),

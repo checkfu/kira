@@ -3,7 +3,6 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AsyncResult } from "effect/reactivity"
 import { AttachLink, AttachmentsOf, DetachLink, failureText } from "./Kira.ts"
 import { font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -11,6 +10,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { quiet } from "./QuietRow.ts"
 import { RecordLinks } from "./ui/uicontext/components/RecordLinks.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const AttachmentsMessage = UiSchema.TaggedEnum({
 	Attach: { request: Schema.String, url: Schema.String, title: Schema.String },
@@ -95,7 +95,7 @@ export const AttachmentsOn = Html.component({
 	},
 	view: (h, model) => {
 		const attachments = Option.getOrElse(
-			AsyncResult.value(h.queries.attachments),
+			stillOpen(h.queries.attachments),
 			(): ReadonlyArray<Attachment> => [],
 		)
 		const on = attachments.filter((attachment) => !attachment.archived)

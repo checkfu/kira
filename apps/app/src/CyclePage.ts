@@ -54,6 +54,7 @@ import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { onToastAction, showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // One cycle: its name and days, how much of what was planned is finished, what was put in after its
 // first day, and its issues by status. Past its last day it asks where the unfinished ones go, and
@@ -192,7 +193,7 @@ export const CyclePage = Html.component({
 		),
 	],
 	update: ($, message) => {
-		const cycle = Option.getOrUndefined(AsyncResult.value($.queries.cycles))?.find(
+		const cycle = Option.getOrUndefined(stillOpen($.queries.cycles))?.find(
 			({ id }) => id === $.props.id,
 		)
 		const saved = settledAs((reason) => CycleMessage.Saved({ reason }))
@@ -272,12 +273,12 @@ export const CyclePage = Html.component({
 	},
 	head: ({ props, queries }) => [
 		Head.title(
-			AsyncResult.getOrElse(queries.cycles, () => []).find(({ id }) => id === props.id)?.name ??
-				"Cycle",
+			Option.getOrElse(stillOpen(queries.cycles), () => []).find(({ id }) => id === props.id)
+				?.name ?? "Cycle",
 		),
 	],
 	view: keptDrawn((h, model) => {
-		const cycles = Option.getOrUndefined(AsyncResult.value(h.queries.cycles))
+		const cycles = Option.getOrUndefined(stillOpen(h.queries.cycles))
 		const cycle = cycles?.find(({ id }) => id === h.props.id)
 		const trail = [{ label: "Cycles", href: cyclesHref() }, { label: cycle?.name ?? "Cycle" }]
 		if (cycles !== undefined && cycle === undefined) {
@@ -294,7 +295,7 @@ export const CyclePage = Html.component({
 		const looking = lookingOf(h)
 		const now = today()
 		const stands = cycleStands(cycle, now)
-		const later = AsyncResult.getOrElse(h.queries.added, () => [])
+		const later = Option.getOrElse(stillOpen(h.queries.added), () => [])
 		const laterPoints = later.reduce((sum, { estimate }) => sum + (estimate ?? 0), 0)
 		const addedOn = new Map(later.map(({ issue, at }) => [issue, at]))
 		const issues = loadedIssues(h.queries.issues)
@@ -443,7 +444,7 @@ export const CyclePage = Html.component({
 								peopleOf(h.queries.people),
 								projectsOf(h.queries.projects),
 								botsOf(h.queries.bots, h.queries.hosted),
-								AsyncResult.getOrElse(h.queries.labels, () => []),
+								Option.getOrElse(stillOpen(h.queries.labels), () => []),
 							).map((field) => ({
 								...field,
 								readOnly: "Changed on the issue's page, or in the list",

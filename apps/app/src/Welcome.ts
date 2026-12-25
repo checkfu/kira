@@ -3,7 +3,6 @@ import { Asked, BUSY, ended, IDLE } from "./Asked.ts"
 import { Html, HtmlHead } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { REFUSALS } from "@kira/board/Refused"
 import { JoinWorkspace, Machines, RefreshAll, Whoami } from "./Kira.ts"
 import { ImportsOf } from "./kira/Imports.ts"
@@ -34,6 +33,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { safeArea } from "./ui/uicontext/components/safeArea.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 /** A first name to offer from an address: "vivian.huang@x.com" is "Vivian Huang". */
 const nameFromEmail = (email: string): string =>
@@ -184,7 +184,7 @@ export const Welcome = Html.component({
 					asked: withoutFailure($.model.asked),
 				}),
 			ClickedJoin: () => {
-				const me = Option.getOrUndefined(AsyncResult.value($.queries.whoami))
+				const me = Option.getOrUndefined(stillOpen($.queries.whoami))
 				const name = ($.model.name ?? nameFromEmail(me?.email ?? "")).trim()
 				// only the claimer sends one: the board refuses a prefix from anyone else
 				const prefix =
@@ -225,7 +225,7 @@ export const Welcome = Html.component({
 	view: (h, model) => {
 		const busy = waiting(model.asked)
 		const failed = failureOf(model.asked)
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.whoami))
+		const me = Option.getOrUndefined(stillOpen(h.queries.whoami))
 		const standing = me === undefined ? null : standingOf(me)
 		if (me === undefined || standing === null || standing._tag === "Member") {
 			return h.span.attrs({ hidden: "" })
@@ -354,7 +354,7 @@ export const ForMembers = Html.component({
 		imports: {
 			query: ImportsOf,
 			args: ({ model, queries }) => {
-				const me = Option.getOrUndefined(AsyncResult.value(queries.whoami))
+				const me = Option.getOrUndefined(stillOpen(queries.whoami))
 				return me !== undefined &&
 					standingOf(me)._tag === "Member" &&
 					remaining(model.setup).includes("import")
@@ -365,7 +365,7 @@ export const ForMembers = Html.component({
 		keys: {
 			query: ModelKeysOf,
 			args: ({ model, queries }) => {
-				const me = Option.getOrUndefined(AsyncResult.value(queries.whoami))
+				const me = Option.getOrUndefined(stillOpen(queries.whoami))
 				return me !== undefined &&
 					standingOf(me)._tag === "Member" &&
 					remaining(model.setup).includes("key")
@@ -376,7 +376,7 @@ export const ForMembers = Html.component({
 		machines: {
 			query: Machines,
 			args: ({ model, queries }) => {
-				const me = Option.getOrUndefined(AsyncResult.value(queries.whoami))
+				const me = Option.getOrUndefined(stillOpen(queries.whoami))
 				return me !== undefined &&
 					standingOf(me)._tag === "Member" &&
 					remaining(model.setup).includes("machine")
@@ -411,7 +411,7 @@ export const ForMembers = Html.component({
 		HtmlHead.link({ rel: "icon", type: "image/svg+xml", href: tabIcon("none"), key: "icon" }),
 	],
 	view: (h, model) => {
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.whoami))
+		const me = Option.getOrUndefined(stillOpen(h.queries.whoami))
 		if (me !== undefined && standingOf(me)._tag !== "Member") {
 			return Welcome(h, {
 				key: "welcome",
@@ -435,9 +435,9 @@ export const ForMembers = Html.component({
 			case null:
 				break
 		}
-		const imports = Option.getOrUndefined(AsyncResult.value(h.queries.imports))
-		const keys = Option.getOrUndefined(AsyncResult.value(h.queries.keys))
-		const machines = Option.getOrUndefined(AsyncResult.value(h.queries.machines))
+		const imports = Option.getOrUndefined(stillOpen(h.queries.imports))
+		const keys = Option.getOrUndefined(stillOpen(h.queries.keys))
+		const machines = Option.getOrUndefined(stillOpen(h.queries.machines))
 		const configured = {
 			import: imports?.some((each) => each.state === "done"),
 			key: keys?.providers.some((each) => each.state !== "none"),

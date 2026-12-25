@@ -1,7 +1,6 @@
 import type { BotVersion } from "@kira/board/HostedBots"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
@@ -23,6 +22,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { notRead, part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // Each text a bot was told to do before the one it has: whose it was, when, and what is different
 // now. Using one again is a change like any other, so it can be put back; on a shared bot it waits
@@ -114,11 +114,11 @@ const List = Html.component({
 		if (unread !== null) {
 			return unread
 		}
-		const me = AsyncResult.value(h.queries.me)
+		const me = stillOpen(h.queries.me)
 		const people = peopleOf(h.queries.people)
 		const who = ({ by }: BotVersion) =>
 			by === bot ? name : me._tag === "Some" && me.value.email === by ? "You" : nameOf(people, by)
-		const [, ...earlier] = AsyncResult.getOrElse(h.queries.versions, () => [])
+		const [, ...earlier] = Option.getOrElse(stillOpen(h.queries.versions), () => [])
 		const failed = failureOf(model.asked)
 		return h.div.attrs(sx(styles.box)).children(
 			earlier.length === 0

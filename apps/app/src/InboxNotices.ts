@@ -45,6 +45,7 @@ import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { approvalRow, inboxItems } from "./InboxRows.ts"
 import type { InboxProps } from "./ui/uicontext/components/Inbox.core.ts"
 import { failedToast } from "./Toasts.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 /** What the side column says, beside the page, when the list holds nothing: one quiet line. */
 const BESIDE_EMPTY = "Nothing waiting on you"
@@ -200,7 +201,7 @@ export const InboxNotices = Html.component({
 			args: ({ queries }) => {
 				const ids = [
 					...new Set(
-						Option.getOrUndefined(AsyncResult.value(queries.inbox))
+						Option.getOrUndefined(stillOpen(queries.inbox))
 							?.entries.filter((entry) => entry.subjectType === "row")
 							.map((entry) => entry.subject),
 					),
@@ -212,10 +213,10 @@ export const InboxNotices = Html.component({
 }).make({
 	init: () => ({ last: { _tag: "None" as const }, wants: {} }),
 	subscriptions: ($) => {
-		const chats = Option.getOrUndefined(AsyncResult.value($.queries.chats))
-		const groups = Option.getOrUndefined(AsyncResult.value($.queries.groups))?.groups ?? []
+		const chats = Option.getOrUndefined(stillOpen($.queries.chats))
+		const groups = Option.getOrUndefined(stillOpen($.queries.groups))?.groups ?? []
 		const bots = [$.queries.hosted, $.queries.hostedShared].flatMap((read) =>
-			Option.getOrElse(AsyncResult.value(read), () => []),
+			Option.getOrElse(stillOpen(read), () => []),
 		)
 		return [
 			// Undo on the notice of a Done does what z does: take back the last one
@@ -294,27 +295,27 @@ export const InboxNotices = Html.component({
 	},
 	view: (h, model) => {
 		const now = nowOf(h)
-		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
+		const inbox = Option.getOrUndefined(stillOpen(h.queries.inbox))
 		const failed = AsyncResult.isFailure(h.queries.inbox) && inbox === undefined
 		const prefix = prefixShown(h.queries.me)
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
-		const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
-		const held = Option.getOrUndefined(AsyncResult.value(h.queries.approvals))
+		const channels = Option.getOrElse(stillOpen(h.queries.channels), () => [])
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email ?? null
+		const held = Option.getOrUndefined(stillOpen(h.queries.approvals))
 		const waiting = waitingIn(held ?? [])
 		// the bots' conversations held on a call: a row each, saying what its bot wants first
 		const bots = [h.queries.hosted, h.queries.hostedShared].flatMap((read) =>
-			Option.getOrElse(AsyncResult.value(read), () => []),
+			Option.getOrElse(stillOpen(read), () => []),
 		)
-		const botChats = Option.getOrUndefined(AsyncResult.value(h.queries.chats))
+		const botChats = Option.getOrUndefined(stillOpen(h.queries.chats))
 		const askRows = botAskRows(
 			waitingOn(
 				bots,
 				botChats ?? [],
-				Option.getOrUndefined(AsyncResult.value(h.queries.groups))?.groups ?? [],
+				Option.getOrUndefined(stillOpen(h.queries.groups))?.groups ?? [],
 			),
 			model.wants,
-			Option.getOrElse(AsyncResult.value(h.queries.connections), () => []),
+			Option.getOrElse(stillOpen(h.queries.connections), () => []),
 		)
 		// what is open is one request, or a group of them by its own address, which may be down to one
 		const current =
@@ -326,7 +327,7 @@ export const InboxNotices = Html.component({
 				)
 				.map(({ id }) => approvalRow(id))
 				.at(0) ?? h.props.open
-		const rowCards = Option.getOrElse(AsyncResult.value(h.queries.rows), () => [])
+		const rowCards = Option.getOrElse(stillOpen(h.queries.rows), () => [])
 		// a direct conversation is named by who else is in it, as the row's toast says it
 		const nameOf = (notice: InboxNotice): string => {
 			if (notice.subjectType !== "channel") {
