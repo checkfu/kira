@@ -1468,16 +1468,19 @@ const BotChatShown = Html.component({
 					InlineNotice(h, {
 						tone: "info",
 						text: `This conversation on ${chat.place?.machine ?? "your machine"} is over. You can still read it and export it.`,
-						action: looking
-							? false
-							: chat.main === true
-								? Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", ChatMessage.ClickedArchive())
-										.children("Start afresh")
-								: ButtonLink(h, hostedBotHref(chat.bot), {
-										size: "sm",
-										emphasis: "ghost",
-									}).children(`Write to ${name}`),
+						...(looking
+							? {}
+							: {
+									action:
+										chat.main === true
+											? Button(h, { size: "sm", emphasis: "ghost" })
+													.on("click", ChatMessage.ClickedArchive())
+													.children("Start afresh")
+											: ButtonLink(h, hostedBotHref(chat.bot), {
+													size: "sm",
+													emphasis: "ghost",
+												}).children(`Write to ${name}`),
+								}),
 					}),
 				calling &&
 					Call(h, {

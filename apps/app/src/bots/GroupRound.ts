@@ -158,11 +158,13 @@ export const GroupRound = Html.component({
 						? InlineNotice(h, {
 								tone: "danger",
 								text: model.error ?? life.why,
-								action:
-									!lookingOf(h) &&
-									Button(h, { size: "sm" })
-										.on("click", RoundMessage.ClickedRetry())
-										.children("Try again"),
+								...(lookingOf(h)
+									? {}
+									: {
+											action: Button(h, { size: "sm" })
+												.on("click", RoundMessage.ClickedRetry())
+												.children("Try again"),
+										}),
 							})
 						: h.p
 								.attrs({ role: "status", ...sx(styles.note) })

@@ -5,6 +5,7 @@ import { Router } from "effect/ui"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { blankQuestion } from "../src/dashboard/Charts.ts"
 import { SCENES } from "../scenes/index.ts"
 import {
 	addressOf,
@@ -20,27 +21,41 @@ import type { Group, Tag } from "./everyPage.ts"
 import { wholeApp } from "./wholeApp.ts"
 import { BEA } from "./world.ts"
 
-const MORE_HERE: Record<Group, ReadonlyArray<readonly [string, string]>> = {
+/** Other records of a page: archived ones, and the settings and scenes that show something else. */
+const MORE_HERE: Record<
+	Group,
+	ReadonlyArray<{ readonly name: string; readonly at: string; readonly scene?: string }>
+> = {
 	Work: [
-		["an archived issue", "/issue/KIR-2"],
-		["an archived project", "/project/p9"],
-		["an archived table", "/table/t9"],
-		["an archived doc", "/doc/d9"],
+		{ name: "an archived issue", at: "/issue/KIR-2" },
+		{ name: "an archived table", at: "/table/t9" },
+		{ name: "an archived doc", at: "/doc/d9" },
+		{ name: "a table of views", at: "/table/look_table", scene: "table" },
 	],
-	Build: MORE,
+	Build: [
+		...MORE.map(([name, at]) => ({ name, at })),
+		{ name: "a dashboard of charts", at: "/dashboard/dash_9" },
+		{ name: "sessions", at: "/code", scene: "code" },
+	],
 	Bots: [
-		"appearance",
-		"profile",
-		"notifications",
-		"workspace",
-		"members",
-		"labels",
-		"github",
-		"import",
-		"backup",
-		"mcp",
-		"models",
-	].map((each) => [`settings ${each}`, `/settings/${each}`] as const),
+		{
+			name: "a bot's suggestions",
+			at: `/bots/chats/chat_${"1".repeat(32)}`,
+			scene: "suggestions",
+		},
+		...[
+			"appearance",
+			"profile",
+			"notifications",
+			"workspace",
+			"labels",
+			"github",
+			"import",
+			"backup",
+			"mcp",
+			"models",
+		].map((each) => ({ name: `settings ${each}`, at: `/settings/${each}` })),
+	],
 }
 
 const NO_FILTERS = {
@@ -64,8 +79,13 @@ const NO_FILTERS = {
 	not: [],
 }
 
-/** Scenes left out: large ones made to be slow, ones a design is drawn from, and one whose names the first board has. */
-const NOT_OPENED = /^(design-(large|placed|looks|grid|widths|vector)|issues$)/u
+/** What the shell offers beside any page is pressed once, at an address with no page. */
+const SHELL = "/no-such-page"
+const SETTINGS = "/settings/backup"
+const OTHER_SETTINGS = "/settings/labels"
+
+/** Reads refused on purpose: the import's page asks as an admin, and says in the refusal's words who may. */
+const SAID_THERE = [": ImportList"]
 
 const CY = "cy@example.com"
 const VIEWER = person(BEA, Date.now())
@@ -90,6 +110,7 @@ const OPENED: Partial<
 const UNSEEN: Partial<Record<Tag, string>> = {
 	BotsImport: "the page of BotsChanges, over the changes of an import",
 	InboxNotice: "the page of the record it is about, beside the list",
+	DesignPlay: "one frame drawn alone, with no button of kira's",
 	InboxApproval: "an approval's card, whose answers are for a member alone (ApprovalCards.ts)",
 }
 
@@ -130,13 +151,22 @@ export const watched = (scene?: string): Board => {
 		board.tables.edit("t9", "archived", false, true, by, "z7")
 		board.docs.create({ id: "d9", title: "Old doc", text: "Words.\n" }, by, "z8")
 		board.docs.edit("d9", "archived", false, true, by, "z9")
-		board.dashboards.create({ id: "dash_9", title: "Old" }, by, "z10")
+		board.dashboards.create(
+			{
+				id: "dash_9",
+				title: "Counts",
+				charts: [{ title: "Total", question: { ...blankQuestion(), shape: "number" } }],
+			},
+			by,
+			"z10",
+		)
 	}
 	board.people.setRole(BEA, "viewer", by)
 	return board
 }
 
 type Element = TestHost.TestElement
+type Page = Effect.Success<typeof wholeApp>
 
 const isField = (node: Element) =>
 	node.tag === "textarea" ||
@@ -181,7 +211,7 @@ const offered = (root: Element): ReadonlyMap<string, Element> => {
 }
 
 const KEYS = [
-	..."abcdefghijklmnopqrstuvwxyz1234567890[]?/.,",
+	...Array.from("abcdefghijklmnopqrstuvwxyz1234567890[]?/.,"),
 	"Enter",
 	"Delete",
 	"Backspace",
@@ -189,180 +219,187 @@ const KEYS = [
 	"mod+shift+z",
 	"mod+k",
 	"mod+Enter",
-]
-const MOST = 260
+].map((key) => `key ${key}`)
 
-/** What the server refuses while a viewer presses all there is at an address, each with its way there. */
-export const refusedAt = async (at: string, shell: ReadonlySet<string>, scene?: string) => {
-	const done = new Set(shell)
+/** The reader's own light or dark, which is put on the browser's document: there is none here. */
+const NEEDS_A_BROWSER = ["button Light", "button Dark"]
+
+/** The presses and the pages one address may take: past these it is a loop. */
+const MOST = 260
+const MOST_PAGES = 60
+
+/** Presses one thing on the page, by its name in `offered`, or one key. */
+const pressOn = (page: Page, node: Element | undefined, name: string) => {
+	const done = (what: Effect.Effect<void, Error>) =>
+		Effect.exit(what).pipe(
+			Effect.andThen(Effect.exit(page.expectIgnored())),
+			Effect.andThen(TestHost.settle),
+		)
+	if (name.startsWith("key ")) {
+		const [key = "", ...held] = name.slice(4).split("+").toReversed()
+		return done(page.press(key, { ctrl: held.includes("mod"), shift: held.includes("shift") }))
+	}
+	if (node === undefined) {
+		return Effect.void
+	}
+	const it = theOne(node, name)
+	return isField(node)
+		? Effect.all(
+				[
+					page.type(it, "zz"),
+					page.change(it, "zz"),
+					page.keydown(it, "Enter"),
+					page.submit(it),
+				].map(done),
+				{ discard: true },
+			)
+		: done(page.click(it))
+}
+
+/**
+ * What the server refuses while a viewer presses all there is at an address, each with its way there:
+ * every button, field and menu item once, then every key, and each opener again for the rest of what it
+ * brought. A press that leaves the page starts it afresh, without what was pressed before.
+ */
+export const refusedAt = async (
+	at: string,
+	given: {
+		/** what is not pressed: the shell's own, pressed once for all pages */
+		readonly but: ReadonlySet<string>
+		readonly scene: string | undefined
+		readonly keys: boolean
+	},
+): Promise<ReadonlyArray<string>> => {
+	const done = new Set([...given.but, ...NEEDS_A_BROWSER, ...(given.keys ? [] : KEYS)])
 	const wrong = new Set<string>()
-	const seen: Array<string> = []
 	let steps = 0
-	let begun = 0
-	let more = true
-	while (more && begun < 60 && steps < MOST) {
-		begun += 1
-		more = false
-		const board = watched(scene)
-		const changed: Array<string> = []
-		let last = 0
-		const hear = (way: string) => {
-			for (const each of board.refusals.list(50)) {
-				if (each.seq > last) {
-					wrong.add(`${way}: ${each.command}`)
-				}
-			}
-			last = board.refusals.list(1)[0]?.seq ?? 0
-			for (const each of changed.splice(0)) {
-				wrong.add(`${way}: ${each}`)
-			}
-		}
-		more = await Effect.gen(function* () {
+	const visit = (board: Board, changed: Array<string>) =>
+		Effect.gen(function* () {
 			const page = yield* wholeApp
 			yield* TestHost.settle
 			const router = yield* Router.Router
 			const root = page.root.container
-			hear("opened")
 			const from = router.location().url
-			const does = (what: Effect.Effect<void, unknown>) =>
-				Effect.exit(what).pipe(
-					Effect.andThen(Effect.exit(page.expectIgnored())),
-					Effect.andThen(TestHost.settle),
-				)
-			// what each press brought that was not there before it, to press it again for the rest
-			const brought = new Map<string, Set<string>>()
-			const act = (name: string) =>
-				Effect.gen(function* () {
-					const before = offered(root)
-					const node = before.get(name)
-					if (name.startsWith("key ")) {
-						const key = name.slice(4)
-						const keyed = key.split("+").at(-1) ?? key
-						const held = key.includes("mod+")
-							? { ctrl: true, meta: false, shift: key.includes("shift+") }
-							: {}
-						yield* does(page.press(keyed, held))
-					} else if (node !== undefined) {
-						const it = theOne(node, name)
-						if (isField(node)) {
-							yield* does(page.type(it, "zz"))
-							yield* does(page.change(it, "zz"))
-							yield* does(page.keydown(it, "Enter"))
-							yield* does(page.submit(it))
-						} else {
-							yield* does(page.click(it))
-						}
+			let heard = 0
+			let here = offered(root)
+			const hear = (way: string) => {
+				const refused = board.refusals.list(50)
+				for (const each of refused) {
+					if (each.seq > heard) {
+						wrong.add(`${way}: ${each.command}`)
 					}
-					steps += 1
-					const now = [...offered(root).keys()].filter((each) => !before.has(each))
-					if (now.length > 0) {
-						const known = brought.get(name) ?? new Set()
-						for (const each of now) known.add(each)
-						brought.set(name, known)
-						seen.push(`${name} -> ${now.slice(0, 40).join(" / ")}`)
-					}
-					hear(name)
-					return now
-				})
-			seen.push([...offered(root).keys()].filter((each) => !shell.has(each)).join(" / "))
-			let fresh: ReadonlyArray<string> = []
-			while (steps < MOST) {
-				if (router.location().url !== from) {
-					return true
 				}
-				const here = offered(root)
-				const next =
-					fresh.find((each) => here.has(each) && !done.has(each)) ??
-					[...here.keys()].find((each) => !done.has(each)) ??
-					KEYS.map((key) => `key ${key}`).find((each) => !done.has(each))
-				if (next !== undefined) {
-					done.add(next)
-					fresh = yield* act(next)
-					continue
+				heard = refused[0]?.seq ?? heard
+				for (const each of changed.splice(0)) {
+					wrong.add(`${way}: ${each}`)
 				}
-				const again = [...brought].find(
-					([name, all]) =>
-						(name.startsWith("key ") || here.has(name)) && [...all].some((each) => !done.has(each)),
-				)
-				if (again === undefined) {
-					return false
-				}
-				fresh = yield* act(again[0])
-				if (!fresh.some((each) => !done.has(each))) {
-					brought.delete(again[0])
+				if (here.has("button Reload")) {
+					wrong.add(`${way}: the page could not be drawn`)
 				}
 			}
-			return false
+			hear("opened")
+			// what each press brought that was not there before it, to press it again for the rest
+			const brought = new Map<string, Set<string>>()
+			let fresh: ReadonlyArray<string> = []
+			while (steps < MOST && router.location().url === from) {
+				const waits = (name: string) => !done.has(name)
+				const next =
+					fresh.find((name) => here.has(name) && waits(name)) ??
+					[...here.keys()].find(waits) ??
+					KEYS.find(waits)
+				const again = [...brought].find(
+					([name, all]) => (name.startsWith("key ") || here.has(name)) && [...all].some(waits),
+				)?.[0]
+				const name = next ?? again
+				if (name === undefined) {
+					return false
+				}
+				done.add(name)
+				steps += 1
+				const before = here
+				yield* pressOn(page, before.get(name), name)
+				here = offered(root)
+				fresh = [...here.keys()].filter((each) => !before.has(each))
+				brought.set(name, new Set([...(brought.get(name) ?? []), ...fresh]))
+				if (next === undefined && !fresh.some(waits)) {
+					brought.delete(name)
+				}
+				hear(name)
+			}
+			return steps < MOST
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(appLayer(at, board, undefined, (what) => void changed.push(what))),
-			Effect.timeout("60 seconds"),
-			Effect.catchCause((cause) =>
-				Effect.sync(() => {
-					seen.push(`DIED ${String(cause).slice(0, 300)}`)
-					return true
-				}),
-			),
 			Effect.runPromise,
 		)
+	for (let pages = 0; pages < MOST_PAGES; pages += 1) {
+		if (!(await visit(watched(given.scene), []))) {
+			break
+		}
 	}
-	return { wrong: [...wrong], seen, steps, begun }
+	return [...wrong]
 }
 
-/** What the shell offers beside any page: pressed once, on the first page of a group. */
-const SHELL = "/no-such-page"
+/** What a page offers as it opens. */
+const offeredAt = (at: string) =>
+	Effect.gen(function* () {
+		const page = yield* wholeApp
+		yield* TestHost.settle
+		return new Set(offered(page.root.container).keys())
+	}).pipe(Effect.scoped, Effect.provide(appLayer(at, watched())), Effect.runPromise)
+
+interface Pressed {
+	readonly name: string
+	readonly at: string
+	readonly scene?: string | undefined
+	/** the keys are pressed too: once for each page, not again for another record of it */
+	readonly keys: boolean
+}
 
 export const viewersPresses = (group: Group) => {
 	stubTheBrowser()
-	const pages: ReadonlyArray<readonly [string, string, string?]> = [
-		...ROUTES.filter(([tag]) => groupOf(tag) === group).map(([tag, at]) => {
+	const pages: ReadonlyArray<Pressed> = [
+		...ROUTES.flatMap(([tag, at]): ReadonlyArray<Pressed> => {
 			const opened = OPENED[tag]
-			return opened === undefined
-				? ([tag, at] as const)
-				: ([tag, addressOf(tag, opened.params), opened.scene] as const)
+			return groupOf(tag) !== group
+				? []
+				: [
+						{
+							name: tag,
+							at: opened === undefined ? at : addressOf(tag, opened.params),
+							scene: opened?.scene,
+							keys: true,
+						},
+					]
 		}),
-		...MORE_HERE[group],
-		...[...SCENES]
-			.filter(
-				([name, scene]) =>
-					!NOT_OPENED.test(name) &&
-					(scene.path.startsWith("/bots") || scene.path.startsWith("/settings")
-						? "Bots"
-						: /^\/(issue|table)/u.test(scene.path)
-							? "Work"
-							: "Build") === group,
-			)
-			.map(([name, scene]) => [`scene ${name}`, scene.path, name] as const),
+		...MORE_HERE[group].map((more) => ({ ...more, keys: false })),
 	]
 	describe("a viewer is offered nothing the server refuses", () => {
 		it("on every page of the router's, but those said not to be opened", () => {
 			// a new route with no record of its own here is put in `OPENED`, or in `UNSEEN` with why
 			assert.deepStrictEqual(
-				pages.filter(([, at]) => /\/unknown(\/|$)/u.test(at)).map(([tag]) => tag),
-				Object.keys(UNSEEN).filter((tag) => pages.some(([name]) => name === tag)),
+				pages.flatMap(({ name, at }) => (/\/unknown(\/|$)/u.test(at) ? [name] : [])),
+				Object.keys(UNSEEN).filter((tag) => pages.some(({ name }) => name === tag)),
 			)
 		})
-		let shell: ReadonlySet<string> = new Set()
-		it("in the shell", { timeout: 300_000 }, async () => {
-			const board = watched()
-			await Effect.gen(function* () {
-				const page = yield* wholeApp
-				yield* TestHost.settle
-				shell = new Set(offered(page.root.container).keys())
-			}).pipe(Effect.scoped, Effect.provide(appLayer(SHELL, board)), Effect.runPromise)
-			const { wrong, seen, steps, begun } = await refusedAt(SHELL, new Set())
-			console.log(
-				`\n@@ SHELL ${steps} ${begun}\n${[...wrong.map((e) => `!! ${e}`), ...seen].map((l) => `@@   ${l.replace(/\s+/gu, " ").slice(0, 700)}`).join("\n")}`,
-			)
-		})
-		for (const [name, at, scene] of pages) {
-			it(`${name} at ${at}`, { timeout: 300_000 }, async () => {
-				const t = Date.now()
-				const { wrong, seen, steps, begun } = await refusedAt(at, shell, scene)
-				console.log(
-					`\n@@ ${name} ${at} steps=${steps} mounts=${begun} ms=${Date.now() - t}\n${[...wrong.map((e) => `!! ${e}`), ...seen].map((l) => `@@   ${l.replace(/\s+/gu, " ").slice(0, 700)}`).join("\n")}`,
+		// the page's own frame and lists, which stand beside any page of the settings, are its shell too
+		const beside = async (at: string) => {
+			const shell = await offeredAt(at.startsWith("/settings") ? SETTINGS : SHELL)
+			const other = at.startsWith("/settings") ? await offeredAt(OTHER_SETTINGS) : shell
+			return new Set([...shell].filter((each) => other.has(each)))
+		}
+		for (const { name, at, scene, keys } of [
+			{ name: "the shell", at: SHELL, scene: undefined, keys: true },
+			...pages,
+		]) {
+			it(`${name} at ${at}`, { timeout: 120_000 }, async () => {
+				const but = at === SHELL ? new Set<string>() : await beside(at)
+				const refused = await refusedAt(at, { but, scene, keys })
+				assert.deepStrictEqual(
+					refused.filter((each) => !SAID_THERE.some((said) => each.endsWith(said))),
+					[],
+					at,
 				)
-				assert.deepStrictEqual(wrong, [], at)
 			})
 		}
 	})

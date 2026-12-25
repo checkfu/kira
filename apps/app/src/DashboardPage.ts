@@ -197,6 +197,7 @@ export const DashboardPage = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: DashboardMessage,
+	reads: { looking: lookingSource },
 	queries: {
 		dashboard: {
 			query: DashboardOf,
