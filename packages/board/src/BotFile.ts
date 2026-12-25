@@ -232,6 +232,48 @@ const fileWatch = (watch: BotWatch, prompt: string): ReadonlyArray<FileWatch> =>
 	}
 }
 
+/** Where in a file a key seems to be: kira writes none in one, and brings none in. */
+const keysIn = ({ bots, skills, group }: BotFile): ReadonlyArray<string> => {
+	const told = [
+		...bots.flatMap((bot) => [
+			{ where: `what ${bot.name} is told`, words: [bot.name, bot.purpose, bot.instructions] },
+			{ where: `a task of ${bot.name}'s`, words: bot.tasks.map(({ prompt }) => prompt) },
+			{
+				where: `a watch of ${bot.name}'s`,
+				words: bot.watches.flatMap((watch) => [watch.prompt, ...startOf(watch)]),
+			},
+		]),
+		...skills.map(({ name, when, text }) => ({ where: `the skill ${name}`, words: [when, text] })),
+		{
+			where: "what the group is told",
+			words: group === undefined ? [] : [group.title, group.instructions],
+		},
+	]
+	return told.flatMap(({ where, words }) =>
+		words.some((each) => withoutKeys(each).keys) ? [where] : [],
+	)
+}
+/** The words of a watch that say what starts it. */
+const startOf = (watch: FileWatch): ReadonlyArray<string> => {
+	switch (watch.kind) {
+		case "phrase":
+			return [watch.phrase]
+		case "event":
+			return watch.filters
+		case "hook":
+			return []
+		case "page":
+			return [watch.page.url, watch.page.pick ?? ""]
+	}
+}
+/** Why a file can't be brought in for the keys in it, in words for its person; undefined when it has none. */
+const keysWrong = (file: BotFile): string | undefined => {
+	const places = keysIn(file)
+	return places.length === 0
+		? undefined
+		: `It holds what looks like a key, in ${places.join(" and in ")}. Take it out of the file, then bring it in.`
+}
+
 /**
  * Bots in files. A person takes only their own out: a teammate's shared bot is not theirs to take away.
  * Those they bring in are theirs, and start careful: they change nothing in kira and ask before each
@@ -383,6 +425,10 @@ export const makeBotFiles = ({
 	const planOf = (file: BotFile, zone: string, actor: Actor) => {
 		if (!isZone(zone)) {
 			throw refusal("BadInput", "kira doesn't know that time zone.")
+		}
+		const keys = keysWrong(file)
+		if (keys !== undefined) {
+			throw refusal("BadInput", keys)
 		}
 		const left: Array<string> = []
 		const reader = personFor(actor)
@@ -566,7 +612,9 @@ export const readBotFile = (
 		return { why: "That isn't a file of bots: it isn't JSON." }
 	}
 	const read = Schema.decodeUnknownOption(BotFile)(json.value)
-	return Option.isSome(read)
-		? { file: read.value }
-		: { why: "That isn't a file of bots kira can read, or it holds more than kira brings in." }
+	if (Option.isNone(read)) {
+		return { why: "That isn't a file of bots kira can read, or it holds more than kira brings in." }
+	}
+	const keys = keysWrong(read.value)
+	return keys === undefined ? { file: read.value } : { why: keys }
 }

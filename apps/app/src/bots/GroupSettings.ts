@@ -22,13 +22,10 @@ const styles = stylex.create({
 })
 
 /** Who answers, in the words a person picks it by. */
-const answersWords = (
-	answers: GroupAnswers,
-	group: Pick<GroupView, "members" | "lead">,
-): string => {
+export const answersWords = (answers: GroupAnswers, lead: string | undefined): string => {
 	switch (answers) {
 		case "lead":
-			return `${group.members.find((member) => member.bot === group.lead)?.name ?? "The first bot"}, the lead, answers`
+			return `${lead ?? "The first bot"}, the lead, answers`
 		case "everyone":
 			return "Every bot answers, in turn"
 		case "mentions":
@@ -121,6 +118,7 @@ export const GroupSettings = Html.component({
 			return h.div.attrs({ hidden: "" })
 		}
 		const answers = model.answers ?? group.answers
+		const lead = group.members.find((member) => member.bot === group.lead)?.name
 		const failed = failureOf(model.asked)
 		return Dialog(h, {
 			key: "group-settings",
@@ -147,7 +145,7 @@ export const GroupSettings = Html.component({
 								)
 								.children(
 									GroupAnswers.literals.map((each) =>
-										h.option.key(each).attrs({ value: each }).children(answersWords(each, group)),
+										h.option.key(each).attrs({ value: each }).children(answersWords(each, lead)),
 									),
 								),
 					),

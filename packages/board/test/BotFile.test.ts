@@ -382,6 +382,19 @@ describe("a file of bots, brought in", () => {
 		assert.isTrue(why({ "kira-bots": 1, bots: [bot], skills }))
 	})
 
+	it("is refused with a key in it, on the page and by the board, and says where", () => {
+		const bot = { name: "Max", look: "blob-orange", instructions: "Use password: hunter22 there." }
+		const read = readBotFile(JSON.stringify({ "kira-bots": 1, bots: [bot] }))
+		assert.include("why" in read ? read.why : "", "in what Max is told")
+		const file = Schema.decodeSync(BotFile)({ "kira-bots": 1, bots: [bot] })
+		const b = bobs()
+		assert.throws(() => b.botFiles.look(file, "UTC", person(BOB, NOW)), /looks like a key/u)
+		assert.throws(() => b.botFiles.bring(file, first, person(BOB, NOW), null), /looks like a key/u)
+		assert.lengthOf(b.hosted.of(BOB), 0)
+		// what kira saved is never refused for what it took out itself
+		assert.isTrue("file" in readBotFile(JSON.stringify(crew())))
+	})
+
 	it.effect("is refused where there is no agent service, and to a viewer", () => {
 		const b = adas()
 		const file = crew()

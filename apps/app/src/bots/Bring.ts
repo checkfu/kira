@@ -15,9 +15,11 @@ import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { answersWords } from "./GroupSettings.ts"
 import { BringBots, LookAtBotFile } from "./BringCalls.ts"
 import { BotFace } from "./Face.ts"
 import { part } from "./parts.ts"
+import { everyWords } from "./Watches.ts"
 
 // Bots brought in from a file. A file is words from outside, whoever handed it over: all of it is
 // shown before anything is made, and what is made starts careful, with nothing running.
@@ -63,14 +65,20 @@ const startsOn = (watch: FileWatch): string => {
 		case "hook":
 			return "When a webhook is delivered, to an address you make"
 		case "page":
-			return `When ${watch.page.url} changes`
+			return `When ${watch.page.pick === undefined ? "" : `a line that says "${watch.page.pick}" on `}${watch.page.url} changes, read ${everyWords(watch.page.every)}`
 	}
 }
 
 /** What in a bot's words a person should look at first. */
 const cautionsOf = (bot: FileBot): ReadonlyArray<string> => [
 	...new Set(
-		[bot.purpose, bot.instructions, ...[...bot.tasks, ...bot.watches].map(({ prompt }) => prompt)]
+		[
+			bot.name,
+			bot.purpose,
+			bot.instructions,
+			...[...bot.tasks, ...bot.watches].map(({ prompt }) => prompt),
+			...bot.watches.map(startsOn),
+		]
 			.flatMap(cautionsIn)
 			.map((what) => `what ${bot.name} is told ${what}`),
 	),
@@ -163,7 +171,7 @@ export const Bring = Html.component({
 									h.li
 										.key(`task:${at}`)
 										.children(
-											`${capitalized(cronWords(task.cron))}${task.through === undefined ? "" : `, until ${task.through}`}: ${task.prompt}`,
+											`${capitalized(cronWords(task.cron))}${task.through === undefined ? "" : `, until ${task.through}`}${task.catchUp === true ? ", and late when that time was missed" : ""}: ${task.prompt}`,
 										),
 								),
 								each.watches.map((watch, at) =>
@@ -180,7 +188,7 @@ export const Bring = Html.component({
 		const review = ({ file, looked }: { file: BotFile; looked: BotFileLooked }) => {
 			const cautions = [
 				...file.bots.flatMap(cautionsOf),
-				...cautionsIn(file.group?.instructions ?? "").map(
+				...cautionsIn(`${file.group?.title ?? ""}\n${file.group?.instructions ?? ""}`).map(
 					(what) => `what the group is told ${what}`,
 				),
 				...file.skills.flatMap(({ name, when, text }) =>
@@ -206,7 +214,7 @@ export const Bring = Html.component({
 					h.p
 						.attrs(sx(styles.words))
 						.children(
-							`A group, "${file.group.title}", led by ${file.bots[file.group.lead]?.name ?? "its first bot"}.${file.group.instructions === "" ? "" : `\n\nEvery bot in it is told: ${file.group.instructions}`}`,
+							`A group, "${file.group.title}", led by ${file.bots[file.group.lead]?.name ?? "its first bot"}. When a message names no bot: ${answersWords(file.group.answers, file.bots[file.group.lead]?.name)}.${file.group.instructions === "" ? "" : `\n\nEvery bot in it is told: ${file.group.instructions}`}`,
 						),
 				file.bots.map(bot),
 				file.skills.length > 0 &&

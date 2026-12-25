@@ -54,6 +54,34 @@ describe("bringing in a file of bots", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestFiles.layer)), Effect.runPromise)
 	})
 
+	it("shows how a page is watched, who answers in a group, and what can't be seen", async () => {
+		const page = { url: "https://status.example.com/", every: 60, pick: "down" }
+		const ivy = {
+			name: "Ivy",
+			look: "drop-blue",
+			instructions: "Be kind.\u200B",
+			watches: [{ kind: "page", prompt: "Tell me", page }],
+		}
+		const group = { title: "Crew", lead: 1, answers: "everyone", instructions: "Be brief." }
+		const { layer } = world(() => {}, HOST)
+		await Effect.gen(function* () {
+			const stage = yield* HtmlPlay.make(Stage, {})
+			yield* stage.change(input, {
+				files: [picked({ "kira-bots": 1, bots: [MAX, ivy], group })],
+			})
+			yield* stage
+				.expect(
+					said(
+						'When a line that says "down" on https://status.example.com/ changes, read every hour: Tell me',
+					),
+				)
+				.toExist()
+			yield* stage.expect(said("led by Ivy")).toExist()
+			yield* stage.expect(said("Every bot answers, in turn")).toExist()
+			yield* stage.expect(said("what Ivy is told holds characters that can't be seen")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestFiles.layer)), Effect.runPromise)
+	})
+
 	it("says why a file can't be read, and makes nothing", async () => {
 		const { layer, board } = world(() => {}, HOST)
 		await Effect.gen(function* () {
