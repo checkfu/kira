@@ -558,15 +558,15 @@ const everything = together(
 export class RefreshAll extends AppCommand.Service<RefreshAll>()("kira/RefreshAll", {
 	args: { kept: Schema.optional(Schema.Array(Schema.String)) },
 	success: Schema.Void,
+	invalidates: ({ kept = [] }) => everything.stale(new Set(kept)),
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(ReadingChannels.refresh, (channels) => ({ kept: names = [] }) => {
-			const kept = new Set(names)
-			return Effect.andThen(
-				everything.refresh(kept),
-				kept.has("ChannelPage") && kept.has("ChannelThread") ? Effect.void : channels,
-			)
-		}),
+		Effect.map(
+			ReadingChannels.refresh,
+			(channels) =>
+				({ kept = [] }) =>
+					kept.includes("ChannelPage") && kept.includes("ChannelThread") ? Effect.void : channels,
+		),
 	).pipe(Layer.provideMerge(ReadingChannels.layer))
 }
 

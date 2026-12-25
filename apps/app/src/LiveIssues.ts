@@ -5,7 +5,15 @@ import { RefreshAll } from "./Kira.ts"
 import { Pulses } from "./PulseLine.ts"
 import type { Pulse } from "./PulseLine.ts"
 
-const LiveIssuesMessage = UiSchema.TaggedEnum({ Pulsed: { kept: Schema.Array(Schema.String) } })
+/** The calls whose answers stand as they were, which a reading leaves alone. */
+const Kept = Schema.Array(Schema.String)
+const LiveIssuesMessage = UiSchema.TaggedEnum({ Pulsed: { kept: Kept }, Read: {} })
+/** `owed`: what the reading after this one leaves alone, or null while no change came meanwhile. */
+const Reads = Schema.Union([
+	Schema.TaggedStruct("Resting", {}),
+	Schema.TaggedStruct("Reading", { owed: Schema.NullOr(Kept) }),
+])
+const RESTING = { _tag: "Resting" } as const satisfies typeof Reads.Type
 
 /** How long a burst (an import, a bot filing a batch) gets to finish before the lists read. */
 const SETTLE = 400
@@ -15,10 +23,8 @@ const LONGEST_GAP = 10_000
 
 /**
  * One tick a little after a change, and while changes keep coming, ticks
- * further and further apart. A read asked for again before it answers starts
- * over, so reading on every change of a long import would never show
- * anything. Doubling the wait gives the read room whatever it costs, and the
- * first quiet spell brings the wait back down.
+ * further and further apart, so a long import costs the workspace a few reads and not one for each
+ * of its changes. The first quiet spell brings the wait back down.
  *
  * Changes "keep coming" when one arrives while the page is still waiting to read the one before:
  * faster than the page reads, as an import's do. A person's own changes are not that, even a row
@@ -100,13 +106,18 @@ export const unread = <E, R>(pulses: Stream.Stream<Pulse, E, R>) =>
  * workspace pushes its pulse when anything changes (or the page asks for it
  * while its socket is down); a moment after it moves, the screens read again,
  * less often while changes keep coming. It shows nothing.
+ *
+ * A read asked for again before it answers starts over. So a change that comes while the screens
+ * read waits for them to end, and one more reading then takes in all that came: read at each, a
+ * list whose answer takes longer than the changes are apart (a busy bot, a slow connection) never
+ * showed anything new. A read that takes longer than the longest wait is not waited for.
  */
 export const LiveIssues = Html.component({
 	name: "LiveIssues",
-	model: Schema.Struct({}),
+	model: Schema.Struct({ reads: Reads }),
 	message: LiveIssuesMessage,
 }).make({
-	init: () => ({}),
+	init: () => ({ reads: RESTING }),
 	subscriptions: () => [
 		Subscription.make("pulse", "workspace", () =>
 			Stream.unwrap(Effect.service(Pulses)).pipe(
@@ -116,9 +127,30 @@ export const LiveIssues = Html.component({
 			),
 		),
 	],
-	update: ($, message) =>
-		LiveIssuesMessage.match(message, {
-			Pulsed: ({ kept }) => $.set($.model).run(RefreshAll.make({ kept }).pipe(Command.asNoop)),
-		}),
+	update: ($, message) => {
+		const read = (kept: ReadonlyArray<string>) =>
+			$.set({ reads: { _tag: "Reading", owed: null } }).run(
+				RefreshAll.make({ kept }).pipe(
+					Command.as(LiveIssuesMessage.Read()),
+					Command.afterRefetch(LONGEST_GAP),
+				),
+			)
+		const { reads } = $.model
+		return LiveIssuesMessage.match(message, {
+			Pulsed: ({ kept }) =>
+				reads._tag === "Resting"
+					? read(kept)
+					: $.set({
+							reads: {
+								_tag: "Reading",
+								owed: reads.owed === null ? kept : reads.owed.filter((call) => kept.includes(call)),
+							},
+						}),
+			Read: () =>
+				reads._tag === "Resting" || reads.owed === null
+					? $.set({ reads: RESTING })
+					: read(reads.owed),
+		})
+	},
 	view: (h) => h.span.attrs({ hidden: "" }),
 })

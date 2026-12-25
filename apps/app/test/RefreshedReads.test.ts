@@ -45,6 +45,7 @@ describe("what a refresh reads again", () => {
 			})),
 		)
 		assert.isAbove(listed.length, 100)
+		assert.strictEqual(new Set(listed.map(({ query }) => query)).size, listed.length)
 		assert.deepStrictEqual(
 			listed.filter(({ query, names }) => names.join() !== [...new Set(calls.get(query))].join()),
 			[],
