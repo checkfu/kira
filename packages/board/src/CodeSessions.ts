@@ -6,6 +6,7 @@ import {
 	TerminalAddress,
 	saidBeside,
 	StandingDetail,
+	AgentBegins,
 } from "./MachineWords.ts"
 import { CodeEvent } from "./CodeFeed.ts"
 import { after, soFar } from "./SoFar.ts"
@@ -15,7 +16,6 @@ import type { SettingChanged } from "./SettingChanged.ts"
 import { MachineId } from "./Machines.ts"
 import type { FilesBack } from "./FilesBack.ts"
 import type { Lead } from "./CodeHelpers.ts"
-import { AgentBegins } from "./MachineWords.ts"
 import type { AgentOptions, SessionShown } from "./MachineWords.ts"
 import { Option, Schema } from "effect"
 import type { Machines } from "./Machines.ts"

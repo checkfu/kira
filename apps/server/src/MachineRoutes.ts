@@ -1675,7 +1675,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const { machine } = yield* askBoard(() => board.code.steered(id, actor()))
 			const after = new URL(request.url, "http://kira").searchParams.get("after") ?? "0"
 			const want = yield* Effect.mapError(
-				Schema.decodeUnknownEffect(RunLogWant)({ run, after: Number(after) }),
+				Schema.decodeEffect(RunLogWant)({ run, after: Number(after) }),
 				() => new Answered({ status: 400, message: "Say which line to read from." }),
 			)
 			const asked = yield* hand.runLog(machine, id, want)

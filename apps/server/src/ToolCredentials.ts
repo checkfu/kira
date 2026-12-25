@@ -90,12 +90,16 @@ const holderOf = (
 		.at(0)
 }
 
+interface Owned<C> {
+	readonly named: ReadonlyArray<C>
+	readonly unnamed: ReadonlyArray<C>
+}
 /** Those of a vault at a connection's address that say they are its own, and those that say nothing and are. */
 const ownOf = <C extends KeptCredential>(
 	held: ReadonlyArray<C>,
 	connection: Pick<Connection, "id" | "server">,
 	all: ReadonlyArray<Account>,
-): { readonly named: ReadonlyArray<C>; readonly unnamed: ReadonlyArray<C> } => {
+): Owned<C> => {
 	const covering = held.filter((each) => credentialCovers(each.auth, connection.server))
 	const there = all.filter((each) => covers(each.server, connection.server, "exact"))
 	return {
