@@ -286,6 +286,43 @@ describe("starting a session", () => {
 		})
 	})
 
+	it("offers a browser only where the machine has one to give, and gives it where it is ticked", () => {
+		const BROWSER = HtmlLocator.role("checkbox", { name: /^Give it a browser on Studio/u })
+		const given = {
+			_tag: "Stands" as const,
+			arrangement: { ...SET_UP.arrangement, browser: true as const },
+		}
+		for (const setup of [SET_UP, given]) {
+			scene((s) => {
+				s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+					.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+					.loaded("projects", [])
+					.loaded("models", [])
+					.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+					.loaded("setup", setup)
+				if (setup === SET_UP) {
+					s.expect(BROWSER).toBeAbsent()
+					return
+				}
+				s.expect(BROWSER)
+					.toBeChecked(false)
+					.childEmit(KitCheckbox, "browser", { _tag: "Toggled", checked: true })
+					.childEmit(Composer, "start", sent)
+					.expectExact(
+						StartCode.make({
+							prompt: "Tidy up",
+							project: null,
+							machine: STUDIO,
+							agent: "omp",
+							agentName: "omp",
+							askedIn: null,
+							browser: true,
+						}).pipe(answered),
+					)
+			})
+		}
+	})
+
 	it("gives a session its project's tool servers, less those its person unticks", () => {
 		const board = makeBoard(memory())
 		const bea = person(BEA, 1)

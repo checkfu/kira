@@ -65,6 +65,20 @@ describe("kira's tools in a session on a machine", () => {
 		assert.isFalse(board.codeKeys.given("s1"))
 	})
 
+	it("leave a browser there to its person as well", () => {
+		const { board } = started(false)
+		const asked = { title: "More", machine: MINI, harness: "acp", browser: true } as const
+		assert.strictEqual(
+			refusedAs(() =>
+				board.code.start({ ...asked, id: "s2" }, { ...ada(5), kind: "agent", by: BOT }, "k2"),
+			),
+			"PeopleOnly",
+		)
+		board.code.start({ ...asked, id: "s4" }, ada(5), "k4")
+		assert.isTrue(board.code.givenBrowser("s4"))
+		assert.isFalse(board.code.givenBrowser("s1"))
+	})
+
 	it("is a key only for a session given them", () => {
 		const { board } = started(false)
 		assert.strictEqual(

@@ -43,6 +43,7 @@ const bot = (id: string, name: string, owner: string = BEA, shared = false): Hos
 	mode: "free",
 	toolsOff: [],
 	pictures: false,
+	mayManage: false,
 	engine: null,
 	backups: [],
 	skills: [],

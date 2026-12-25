@@ -14,7 +14,8 @@ import type { MachineSession } from "./Bridge.ts"
 // was given it, so no page, server or teammate can say it for them.
 
 interface Waiting {
-	readonly project: { readonly id: string; readonly title: string }
+	/** none for what is this machine's own */
+	readonly project: { readonly id: string; readonly title: string } | null
 	readonly text: ProjectText
 	/** the sessions that wait for it, by title; none for what waits for no session */
 	readonly titles: ReadonlyArray<string>
@@ -92,6 +93,15 @@ const wordsOf = (text: ProjectText): ReadonlyArray<string> => {
 				"are asked again.",
 			]
 		}
+		case "Browser": {
+			return [
+				"Browser that agents here may be given:",
+				quoted(text.program),
+				"Only a session you give one as you start it has it. It runs on this machine without a window,",
+				"on an empty profile of its own that is deleted as the session ends, and never on yours. Its",
+				"agent opens web pages in it, also ones only this machine can reach.",
+			]
+		}
 		case "Server": {
 			const { server } = text
 			const values =
@@ -120,7 +130,7 @@ const wordsOf = (text: ProjectText): ReadonlyArray<string> => {
 
 const shownOf = ({ project, text, titles }: Waiting): string =>
 	[
-		`Project: ${oneLine(project.title)}`,
+		...(project === null ? [] : [`Project: ${oneLine(project.title)}`]),
 		...(titles.length === 0 ? [] : [`Waiting for it: ${titles.map(oneLine).join(", ")}`]),
 		...wordsOf(text),
 	].join("\n")
@@ -144,6 +154,10 @@ const SAID = {
 		yes: "Allowed. Agents started from now on have it.",
 		no: "Not allowed. Agents start without it, and their sessions say so.",
 	},
+	Browser: {
+		yes: "Allowed. A new session on this machine can be given one, where you start it in kira.",
+		no: "Not allowed. No session here is given a browser.",
+	},
 } as const satisfies Readonly<
 	Record<ProjectText["_tag"], { readonly yes: string; readonly no: string }>
 >
@@ -155,6 +169,7 @@ export const allowing = <E, R>({
 	keep,
 	archiving = [],
 	servers = [],
+	browser,
 	say,
 	ask,
 }: {
@@ -165,6 +180,8 @@ export const allowing = <E, R>({
 	readonly archiving?: ReadonlyArray<MachineArchiving>
 	/** the projects with tool servers, or none said */
 	readonly servers?: ReadonlyArray<MachineProjectServers>
+	/** the browser installed here; left out where there is none */
+	readonly browser?: string | undefined
 	readonly say: (line: string) => Effect.Effect<void>
 	/** says this and answers the line typed after it */
 	readonly ask: (line: string) => Effect.Effect<string>
@@ -180,9 +197,13 @@ export const allowing = <E, R>({
 				titles: [],
 			})),
 		)
+		const own: ReadonlyArray<Waiting> =
+			browser === undefined
+				? []
+				: [{ project: null, text: { _tag: "Browser", program: browser }, titles: [] }]
 		const left = yield* Effect.filter(
-			[...waitingIn(sessions), ...scripts, ...tools],
-			({ project, text }) => Effect.map(is(project.id, text), (agreed) => !agreed),
+			[...waitingIn(sessions), ...scripts, ...tools, ...own],
+			({ project, text }) => Effect.map(is(project?.id ?? "", text), (agreed) => !agreed),
 		)
 		if (left.length === 0) {
 			return yield* say("Nothing waits to be allowed on this machine.")
@@ -192,7 +213,7 @@ export const allowing = <E, R>({
 			const typed = yield* ask("Allow this on this machine? Type yes to allow it: ")
 			const words = SAID[each.text._tag]
 			if (typed.trim().toLowerCase() === "yes") {
-				yield* keep(each.project.id, each.text)
+				yield* keep(each.project?.id ?? "", each.text)
 				yield* say(words.yes)
 			} else {
 				yield* say(words.no)

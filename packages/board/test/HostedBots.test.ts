@@ -112,6 +112,30 @@ describe("bots that live in kira", () => {
 		assert.isFalse(b.hosted.get(MAX)?.behind)
 	})
 
+	it("tells the host a change made while it was being told of the one before", () => {
+		const other = `agent_${"f".repeat(32)}`
+		const changes = {
+			"the bot itself": (b: ReturnType<typeof board>) =>
+				void b.hosted.setInstructions(MAX, "Be brief.", actorOf(ADA, MAX, "mcp", 7), "k"),
+			"another of its person's bots": (b: ReturnType<typeof board>) =>
+				void b.hosted.editFor(MAX, { name: "Scout" }, actorOf(ADA, other, "mcp", 7), "k"),
+			"its person, that it isn't trusted": (b: ReturnType<typeof board>) =>
+				void b.bots.set(MAX, "trusted", false, person(ADA, 7)),
+			"its person's new name": (b: ReturnType<typeof board>) =>
+				void b.people.rename(ADA, "Ada Lovelace", person(ADA, 7)),
+		}
+		for (const [who, change] of Object.entries(changes)) {
+			const b = board()
+			b.hosted.make(NEW, person(ADA, 2), DOOR)
+			madeOnHost(b)
+			b.hosted.edit(MAX, { instructions: "Plan my week." }, person(ADA, 6))
+			const [work] = b.hosted.work()
+			change(b)
+			b.hosted.heard(MAX, work?.asOf ?? 0)
+			assert.isTrue(b.hosted.get(MAX)?.behind, who)
+		}
+	})
+
 	it("tells the host what changed, and is not found once removed", () => {
 		const b = board()
 		b.hosted.make(NEW, person(ADA, 2), DOOR)
