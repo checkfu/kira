@@ -513,6 +513,59 @@ describe("a channel's listener, among an app connected twice", () => {
 	})
 })
 
+// Who listens is chosen among the bots one may use; a teammate's private bot that listens already is
+// named there, so that everyone sees who hears them, and may be taken out.
+describe("a channel's listener, among teammates' bots", () => {
+	const ANSWERS = HtmlLocator.label("Bot that answers here")
+	const bot = (letter: string) => `agent_${letter.repeat(32)}`
+	const teammates = (listening: boolean) =>
+		world((made) => {
+			made.people.invite(ADA, person(BEA, 1))
+			made.people.join(ADA, "Ada", person(ADA, 1))
+			made.bots.connect(bot("c"), "Claude Code", person(BEA, 2))
+			made.bots.connect(bot("d"), "Codex", person(ADA, 2))
+			for (const [id, name] of [
+				[bot("a"), "Max"],
+				[bot("e"), "Pal"],
+			] as const) {
+				made.hosted.make({ id, name, emoji: "🦊", instructions: "" }, person(ADA, 3), null)
+				made.hosted.made(id, { agent: name, vault: name, keyDigest: name }, 4)
+			}
+			made.hosted.edit(bot("e"), { shared: true }, person(ADA, 5))
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 6), "c1")
+			if (listening) {
+				made.channels.edit("c1", "listener", null, bot("a"), person(ADA, 7), "listen")
+			}
+		})
+
+	it("offers one's own and those shared with one, and no other", async () => {
+		const { board, layer } = teammates(false)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			yield* page.expect(HtmlLocator.role("option", { name: "Claude Code (Bea)" })).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: "Pal (Ada)" })).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: "Max (Ada)" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("option", { name: "Codex (Ada)" })).toBeAbsent()
+			yield* page.change(ANSWERS, bot("e"))
+			assert.strictEqual(board.channels.get("c1")?.listener, bot("e"))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("names a teammate's bot that listens already, and takes it out", async () => {
+		const { board, layer } = teammates(true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			yield* page.expect(HtmlLocator.role("option", { name: "Max (Ada)" })).toExist()
+			yield* page.expect(ANSWERS).toHaveValue(bot("a"))
+			yield* page.change(ANSWERS, "")
+			assert.isNull(board.channels.get("c1")?.listener)
+			yield* page.expect(HtmlLocator.role("option", { name: "Max (Ada)" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("a channel mirrored from outside", () => {
 	const CLAUDE = `agent_${"c".repeat(32)}`
 	it("has no listener and no new thread of a member's, only replies, and says where it comes from", async () => {

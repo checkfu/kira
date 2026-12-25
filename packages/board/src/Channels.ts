@@ -1,9 +1,9 @@
 import { Effect, Schema } from "effect"
-import { personOnly } from "./People.ts"
+import { emailOf, personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { openProject } from "./ProjectOpen.ts"
-import { readBy } from "./BotReach.ts"
+import { reachedBy, readBy } from "./BotReach.ts"
 import { MAY_ACT_NOW } from "./Bots.ts"
 import { SKILL_SEEN_BY } from "./Skills.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -31,7 +31,8 @@ import type { Actor } from "./Values.ts"
  *
  * A person may set a channel's listener: a bot that is told of every top-level message a
  * person posts there naming nobody, as if it had been named. It answers with what it already
- * may do, under the same approvals: hearing gives it nothing new.
+ * may do, under the same approvals: hearing gives it nothing new. They choose among the bots they
+ * may use: their own, and those shared with them. Whichever listens, anyone may take it out.
  */
 
 /** A channel's name, shown as "# name". */
@@ -381,7 +382,26 @@ export const channelType = (sql: Sql): RecordType => ({
 		}
 	},
 	// a person's to change, and to erase: never a bot's
-	mayChange: (_, actor) => personOnly("Channel", actor),
+	mayChange: (channel, actor, field, _undoing, to) => {
+		personOnly("Channel", actor)
+		// an undo that puts a bot back chooses it as the picker does; a connected app is only its person's
+		if (
+			field === "listener" &&
+			typeof to === "string" &&
+			to !== channel["listener"] &&
+			!any(
+				sql,
+				`SELECT 1 FROM bots AS b LEFT JOIN hosted_bots AS h ON h.bot = b.id WHERE b.id = ?1 AND ${reachedBy("?2")}`,
+				to,
+				emailOf(actor.by),
+			)
+		) {
+			throw refusal(
+				"NotYours",
+				"Only your own bots, and bots shared with you, are yours to set here.",
+			)
+		}
+	},
 })
 
 export const makeChannels = (sql: Sql, records: Records) => {

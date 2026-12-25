@@ -684,6 +684,7 @@ const BotHomeShown = Html.component({
 		const now =
 			atNow.length > 0 &&
 			h.section
+				.key("now")
 				.attrs({ "aria-label": "Now", ...sx(styles.now) })
 				.children(
 					h.ul
@@ -720,32 +721,35 @@ const BotHomeShown = Html.component({
 				)
 		const onItsOwn =
 			mine &&
-			h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
-				h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
-				h.children.checkIn(),
-				// the automations it made from its chat, each to its page, where its person turns it on
-				made !== undefined &&
-					made.length > 0 &&
-					h.ul
-						.attrs({ "aria-label": "Automations it made", ...sx(styles.list) })
-						.children(
-							made.map((one) =>
-								h.li
-									.key(one.id)
-									.children(
-										h.a
-											.attrs({ href: automationHref(one.id), ...sx(styles.madeLink) })
-											.children(
-												h.span.attrs(sx(styles.madeTitle)).children(one.title),
-												h.span.attrs(sx(styles.madeState)).children(one.on ? "On" : "Off"),
-											),
-									),
+			h.section
+				.key("on-its-own")
+				.attrs({ "aria-label": "On its own", ...sx(styles.section) })
+				.children(
+					h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
+					h.children.checkIn(),
+					// the automations it made from its chat, each to its page, where its person turns it on
+					made !== undefined &&
+						made.length > 0 &&
+						h.ul
+							.attrs({ "aria-label": "Automations it made", ...sx(styles.list) })
+							.children(
+								made.map((one) =>
+									h.li
+										.key(one.id)
+										.children(
+											h.a
+												.attrs({ href: automationHref(one.id), ...sx(styles.madeLink) })
+												.children(
+													h.span.attrs(sx(styles.madeTitle)).children(one.title),
+													h.span.attrs(sx(styles.madeState)).children(one.on ? "On" : "Off"),
+												),
+										),
+								),
 							),
-						),
-				h.section
-					.attrs({ "aria-label": "Watches" })
-					.children(h.h3.attrs(sx(styles.partTitle)).children("Watches"), h.children.watches()),
-			)
+					h.section
+						.attrs({ "aria-label": "Watches" })
+						.children(h.h3.attrs(sx(styles.partTitle)).children("Watches"), h.children.watches()),
+				)
 		return Page(
 			h,
 			{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: bot.name }] },
@@ -937,78 +941,83 @@ const BotHomeShown = Html.component({
 									.attrs(sx(part.hint))
 									.children("It's still being made: a chat started now begins once it's ready."),
 						),
-				h.section.attrs({ "aria-label": "Instructions", ...sx(styles.section) }).children(
-					h.h2.attrs({ id: TOLD_AT, ...sx(styles.sectionTitle) }).children("What it should do"),
-					// typed and not saved: kept for a reload, and asked about before leaving
-					UnsavedText(h, {
-						key: `unsaved:instructions:${bot.id}`,
-						props: {
-							draftKey: unsavedKey(h.queries.me, `bot-instructions:${bot.id}`),
-							saved: latest(bot),
-							typed: draft,
-							leaving: model.leaving,
-						},
-						onEmit: {
-							Restored: ({ text }) => BotMessage.RestoredInstructions({ text }),
-							KeptEditing: () => BotMessage.KeptEditing(),
-							Left: () => BotMessage.Left(),
-						},
-					}),
-					draft === null
-						? [
-								h.p
-									.attrs(sx(styles.told))
-									.children(
-										bot.instructions === ""
-											? "Nothing yet: it helps however you ask."
-											: bot.instructions,
+				// each section by a name of its own: one that comes in once it is read takes no other's place, so
+				// words being typed go on being kept
+				h.section
+					.key("told")
+					.attrs({ "aria-label": "Instructions", ...sx(styles.section) })
+					.children(
+						h.h2.attrs({ id: TOLD_AT, ...sx(styles.sectionTitle) }).children("What it should do"),
+						// typed and not saved: kept for a reload, and asked about before leaving
+						UnsavedText(h, {
+							key: `unsaved:instructions:${bot.id}`,
+							props: {
+								draftKey: unsavedKey(h.queries.me, `bot-instructions:${bot.id}`),
+								saved: latest(bot),
+								typed: draft,
+								leaving: model.leaving,
+							},
+							onEmit: {
+								Restored: ({ text }) => BotMessage.RestoredInstructions({ text }),
+								KeptEditing: () => BotMessage.KeptEditing(),
+								Left: () => BotMessage.Left(),
+							},
+						}),
+						draft === null
+							? [
+									h.p
+										.attrs(sx(styles.told))
+										.children(
+											bot.instructions === ""
+												? "Nothing yet: it helps however you ask."
+												: bot.instructions,
+										),
+									// Change opens the box in the row its Save stands in, Save where Change was
+									!looking &&
+										submitRow(h, {
+											submit: Button(h, { size: "sm", emphasis: "ghost" })
+												.on("click", BotMessage.ClickedEdit({ instructions: latest(bot) }))
+												.children("Change"),
+											unsaved: CLEAN,
+											letGo: model.letGo,
+											discard: null,
+											undo: BotMessage.UndidDiscard(),
+											style: styles.below,
+										}),
+								]
+							: [
+									FormField(h, { id: "bot-instructions", label: "Instructions" }, (attrs) =>
+										Textarea(h, { size: "sm" })
+											.ref(InstructionsField)
+											.attrs({ ...attrs, rows: "6", maxLength: String(BOT_INSTRUCTIONS_MOST) })
+											.value(draft)
+											.on("input", ({ value }) => BotMessage.TypedInstructions({ value })),
 									),
-								// Change opens the box in the row its Save stands in, Save where Change was
-								!looking &&
 									submitRow(h, {
-										submit: Button(h, { size: "sm", emphasis: "ghost" })
-											.on("click", BotMessage.ClickedEdit({ instructions: latest(bot) }))
-											.children("Change"),
-										unsaved: CLEAN,
+										submit: Button(h, { size: "sm" })
+											.on("click", BotMessage.ClickedSave())
+											.children("Save"),
+										unsaved,
 										letGo: model.letGo,
+										// its Cancel lets the words go, said Discard once they changed
 										discard: null,
 										undo: BotMessage.UndidDiscard(),
+										after: Button(h, { size: "sm", emphasis: "ghost" })
+											.on("click", BotMessage.CanceledEdit())
+											.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
 										style: styles.below,
 									}),
-							]
-						: [
-								FormField(h, { id: "bot-instructions", label: "Instructions" }, (attrs) =>
-									Textarea(h, { size: "sm" })
-										.ref(InstructionsField)
-										.attrs({ ...attrs, rows: "6", maxLength: String(BOT_INSTRUCTIONS_MOST) })
-										.value(draft)
-										.on("input", ({ value }) => BotMessage.TypedInstructions({ value })),
-								),
-								submitRow(h, {
-									submit: Button(h, { size: "sm" })
-										.on("click", BotMessage.ClickedSave())
-										.children("Save"),
-									unsaved,
-									letGo: model.letGo,
-									// its Cancel lets the words go, said Discard once they changed
-									discard: null,
-									undo: BotMessage.UndidDiscard(),
-									after: Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", BotMessage.CanceledEdit())
-										.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
-									style: styles.below,
-								}),
-							],
-					Versions(h, {
-						key: `versions:${bot.id}`,
-						props: {
-							bot: bot.id,
-							name: bot.name,
-							instructions: bot.instructions,
-							shared: bot.shared,
-						},
-					}),
-				),
+								],
+						Versions(h, {
+							key: `versions:${bot.id}`,
+							props: {
+								bot: bot.id,
+								name: bot.name,
+								instructions: bot.instructions,
+								shared: bot.shared,
+							},
+						}),
+					),
 				// what it is for, and a draft of what it should do that waits for Publish: a shared bot's
 				bot.shared &&
 					!looking &&
@@ -1030,6 +1039,7 @@ const BotHomeShown = Html.component({
 				// none yet, once the read says so: nothing to list, and the page is shorter by its heading
 				(earlier.length > 0 || notRead(h, h.queries.chats) !== null) &&
 					h.section
+						.key("earlier")
 						.attrs({ "aria-label": "Earlier conversations", ...sx(styles.section) })
 						.children(
 							h.h2.attrs(sx(styles.sectionTitle)).children("Earlier conversations"),
