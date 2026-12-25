@@ -525,6 +525,35 @@ describe("a bot with no conversation yet, but something set", () => {
 	)
 })
 
+describe("what a bot is at now", () => {
+	it("stands at the top of its page, what waits for its person first, each a link to its chat", async () => {
+		const { layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			made.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+			made.hosted.startChat({ id: OTHER, bot: MAX, text: "And today?" }, person(BEA, 6))
+			made.hosted.attach(CHAT, "run_1", 7)
+			made.hosted.stood(CHAT, "waiting", 8)
+			made.hosted.attach(OTHER, "run_2", 9)
+			made.hosted.stood(OTHER, "working", 10)
+		})
+		const now = HtmlLocator.role("region", { name: "Now" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page
+				.expect(Locator.inside(now, HtmlLocator.role("link", { name: /What is stuck\?/u })))
+				.toHaveAttribute("href", `/bots/chats/${CHAT}`)
+			yield* page
+				.expect(now)
+				.toHaveText(/What is stuck\?[^]*waiting for you[^]*And today\?[^]*working/u)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("a bot that runs on its person's computer", () => {
 	it("says so at its top, not the service's model, and beside its apps what it goes without there", async () => {
 		const machine = `machine_${"1".repeat(32)}`
