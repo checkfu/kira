@@ -9,6 +9,7 @@ import { AsyncResult } from "effect/reactivity"
 import {
 	leavePrompt,
 	SAVE_AFTER,
+	SAVING,
 	SAVE_AT_MOST,
 	saveAtMost,
 	SAVED,
@@ -1586,7 +1587,7 @@ export const DocBody = Html.component({
 					// (words that clash are asked about, by their own notice: this one would say less)
 					met: (before) => before || (met && !clashing),
 					clash,
-					wait: sent?.order === null && !met && !clashing ? 0 : SAVE_AFTER,
+					wait: sent?.order === null && !met && !clashing && !refused ? 0 : SAVE_AFTER,
 					stopped: refused,
 					// words still unsent once it is answered (they met newer ones, were typed while it
 					// was on its way, or are more than one call carries) go by themselves: the wait
@@ -2508,9 +2509,12 @@ export const DocBody = Html.component({
 								: DocBodyMessage.ClearedWords(),
 					}),
 				),
-			h.p
-				.attrs({ role: "status", ...sx(styles.saved) })
-				.children(savedWords(model.sync) || (model.said._tag === "Saved" ? SAVED : "")),
+			h.p.attrs({ role: "status", ...sx(styles.saved) }).children(
+				// (between the calls of one long save it is still being saved)
+				unsent(model.sync) && model.wait === 0
+					? SAVING
+					: savedWords(model.sync) || (model.said._tag === "Saved" ? SAVED : ""),
+			),
 			DocHistory(h, {
 				key: `history:${props.id}`,
 				props: {
