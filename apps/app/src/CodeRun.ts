@@ -55,7 +55,7 @@ import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
 import { Failure, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
 import { Commit, Doubt, PullNow } from "@kira/board/PullMerge"
-import { CodeNotesOf } from "./kira/CodeNotes.ts"
+import { CodeNotesOf, PullCommentsOf } from "./kira/CodeNotes.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 
 // A session that runs on the agents' host: start it, talk to it, and follow what its agent does.
@@ -244,6 +244,45 @@ export class SendComments extends AppCommand.Service<SendComments>()("kira/SendC
 						)
 						.pipe(
 							Effect.mapError(() => "Couldn't reach the server. Send them again to be sure."),
+							Effect.flatMap((response) =>
+								response.status < 300
+									? Effect.void
+									: Effect.flatMap(problemOf(response), (said) =>
+											Effect.fail(said ?? `The server answered ${response.status}.`),
+										),
+							),
+						),
+		),
+	)
+}
+
+/**
+ * Send what was written on a session's pull request to its agent. One whose arrival is not known is
+ * sent again under its own name, so pressing twice says nothing twice.
+ */
+export class SendPullComments extends AppCommand.Service<SendPullComments>()(
+	"kira/SendPullComments",
+	{
+		args: { id: Schema.String, comments: Schema.Array(Schema.String) },
+		success: Schema.Void,
+		/** the server's words for why not */
+		error: Schema.String,
+		invalidates: () => [PullCommentsOf],
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, comments }) =>
+					http
+						.execute(
+							HttpClientRequest.post(`/api/code/sessions/${id}/pull-comments`).pipe(
+								HttpClientRequest.bodyJsonUnsafe({ ids: comments }),
+							),
+						)
+						.pipe(
+							Effect.mapError(() => "Couldn't reach the server. Sending it again is safe."),
 							Effect.flatMap((response) =>
 								response.status < 300
 									? Effect.void
@@ -892,6 +931,7 @@ export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPat
  */
 export const CodeCommands = Layer.mergeAll(
 	SendComments.layer,
+	SendPullComments.layer,
 	LookAtPull.layer,
 	MergePull.layer,
 	ReadBranch.layer,

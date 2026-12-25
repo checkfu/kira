@@ -188,6 +188,7 @@ import { FORK_FROM_HERE, ForkDialog, ForkEvents } from "./CodeFork.ts"
 import { firstAsked, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { FailedReply } from "./FailedReply.ts"
 import { turnNote } from "./TurnNotes.ts"
+import { PullComments } from "./PullComments.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
@@ -1468,6 +1469,16 @@ export const CodeSessionPage = Html.component({
 		}
 		const retry = card === undefined ? "none" : retryOf(model.action, card)
 		const run = card === undefined ? "running" : startOf(card.life, retry === "under way")
+		// what was written on its pull request, beside its checks
+		const written = () =>
+			PullComments(h, {
+				key: `pull-comments:${h.props.id}`,
+				props: {
+					session: h.props.id,
+					sends: card !== undefined && card.owner === me?.email && !ended && run === "running",
+					on: null,
+				},
+			})
 		const plan = feedPlan(card)
 		// said only of a feed that is asked for again: one with nothing more to hear is not lost
 		const lost = told.lost && (plan === "live" || plan === "whole") ? FEED_BROKEN : null
@@ -2025,6 +2036,21 @@ export const CodeSessionPage = Html.component({
 							h.span
 								.attrs({ role: "note", ...sx(...factLook()) })
 								.children(fellBackWords(card.place.fellBack)),
+						card !== undefined &&
+							onMachine &&
+							card.place?._tag === "Worktree" &&
+							card.place.folders !== undefined &&
+							h.span
+								.attrs({
+									role: "note",
+									title: card.place.folders.join("\n"),
+									...sx(...factLook()),
+								})
+								.children(
+									card.place.folders.length === 1
+										? `Only ${card.place.folders[0]} is checked out`
+										: `Only ${card.place.folders.length} folders are checked out`,
+								),
 						// what it opens beside it; on a phone, their own line, their words in line with the facts'
 						card !== undefined &&
 							h.div.attrs({ role: "group", "aria-label": "Panels", ...sx(styles.panels) }).children(
@@ -2351,7 +2377,11 @@ export const CodeSessionPage = Html.component({
 							? h.p.attrs(sx(styles.note)).children(NOT_YOUR_MACHINE)
 							: FilesPanel(h, {
 									key: `files:${h.props.id}`,
-									props: { kind: onMachine ? "machine" : "code", session: h.props.id },
+									props: {
+										kind: onMachine ? "machine" : "code",
+										session: h.props.id,
+										edits: onMachine && !ended,
+									},
 								}),
 					),
 				changesOpen &&
@@ -2368,6 +2398,7 @@ export const CodeSessionPage = Html.component({
 							),
 						// its pull request's checks, as on the host's panel from its feed
 						!onMachine && pull !== undefined && PullRequestChecks(h, pull),
+						pull !== undefined && written(),
 						// with room to read: its files at the side, old beside new
 						work._tag === "files" &&
 							h.div.children(
@@ -2406,6 +2437,7 @@ export const CodeSessionPage = Html.component({
 									changes.more ? " There are more changes than shown." : "",
 								),
 						pull !== undefined && PullRequestChecks(h, pull),
+						pull !== undefined && written(),
 						changes.files.length > 0 &&
 							ChangedFiles(h, {
 								key: `changes:${h.props.id}`,
