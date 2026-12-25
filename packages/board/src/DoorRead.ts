@@ -44,7 +44,9 @@ import type { DesignAsked } from "./DesignReads.ts"
 import { tokensOf } from "./Canvas.ts"
 import { labelIdsOf } from "./Labels.ts"
 import { dayText, dayWritten } from "./FieldWords.ts"
-import { THREAD_SHOWN, fieldSaid, linkWordOf, saidOf } from "./DoorSchemas.ts"
+import { THREAD_SHOWN, fieldSaid, linkWordOf, runLinesOf, saidOf } from "./DoorSchemas.ts"
+import type { CodeRunRead } from "./DoorSchemas.ts"
+import type { RunWanted } from "./RunWords.ts"
 import { linksWhole, tablesNamed } from "./DocLinks.ts"
 import { makeDoorDashboards } from "./DoorDashboards.ts"
 import { askedAfter, askedInFull } from "./DoorAsked.ts"
@@ -168,6 +170,31 @@ export const projectSummaryOf = (project: ProjectListed, call: DoorCall): Projec
 const saidBy = (by: "person" | "agent") => (by === "agent" ? "you" : by)
 
 /** What the door answers when it is read: an issue, a project or a doc in full, with its thread, activity and links. */
+/** How a run stands, as the board knows it; its lines and ports are its machine's to tell. */
+const runRead = ({ state, stopping }: Pick<RunWanted, "state" | "stopping">): CodeRunRead => {
+	if (state._tag === "Over") {
+		return {
+			state: "over",
+			exit: state.code,
+			...(state.output === "" ? {} : { lines: runLinesOf(state.output.split("\n")) }),
+		}
+	}
+	if (stopping) {
+		return { state: "stopping" }
+	}
+	switch (state._tag) {
+		case "Sent": {
+			return { state: "starting" }
+		}
+		case "Asks": {
+			return { state: "asks" }
+		}
+		case "Going": {
+			return { state: "running" }
+		}
+	}
+}
+
 export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTables) => {
 	const runs = makeDoorRuns(board)
 	const dashboards = makeDoorDashboards(board)
@@ -1239,6 +1266,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				session.machine === null || personFor(call.actor) !== session.owner
 					? null
 					: board.code.lastReply(session.id)
+			// what the run of its project's script wrote may quote that computer too: the same readers alone
+			const run =
+				session.machine === null || personFor(call.actor) !== session.owner
+					? null
+					: board.codeScriptRuns.wanted(session.id)
 			const code: CodeInFull = {
 				id: session.id,
 				title: session.title,
@@ -1260,10 +1292,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 							pullRequests: pulls.map(pullRequestLine),
 						}),
 				...(reply === null ? {} : { said: saidOf(reply) }),
+				...(run === null ? {} : { run: runRead(run) }),
 				// what GitHub says is from outside, as anything else that came from there
 				...(board.outside("code_session", session.id).length > 0 ||
 				pulls.length > 0 ||
-				reply !== null
+				reply !== null ||
+				run !== null
 					? { outside: true }
 					: {}),
 			}

@@ -654,6 +654,7 @@ const ROWS = {
 		expect: "NeedsApproval",
 	},
 	CodeSay: { input: () => ({ code: "nothing", text: "Hi" }), expect: "NotFound" },
+	CodeRun: { input: () => ({ code: "nothing", do: "start" }), expect: "NotFound" },
 	TaskAdd: {
 		input: () => ({ prompt: "Morning list", cron: "0 9 * * *", timezone: "UTC" }),
 		expect: "NotYours",

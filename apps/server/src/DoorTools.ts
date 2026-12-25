@@ -52,7 +52,9 @@ import {
 	TableSummary,
 } from "@kira/board/Door"
 import { runIn } from "@kira/board/CodeSessions"
-import type { DoorCall } from "@kira/board/Door"
+import { RUN_LINES_TOLD, runLinesOf } from "@kira/board/Door"
+import type { CodeRunRead, DoorCall } from "@kira/board/Door"
+import type { MachineHand } from "./MachineRoutes.ts"
 import { DESIGN_GUIDE } from "@kira/board/DesignGuide"
 import { asksForIcons, iconsIn, iconsRead, withIcons } from "@kira/board/Icons"
 import { DesignAsked } from "@kira/board/DesignReads"
@@ -464,7 +466,7 @@ const Get = Tool.make("get", {
 		code: Schema.optional(
 			Schema.String.annotate({
 				description:
-					"A coding session's id, from its address: how it stands, and its agent's latest reply, which is outside words. On kira's host also its turn",
+					"A coding session's id, from its address: how it stands, and its agent's latest reply, which is outside words. On kira's host also its turn; on a machine, the run of its project's script and the last it wrote",
 			}),
 		),
 		conversation: Schema.optional(
@@ -825,6 +827,10 @@ const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
 const namesApp = Schema.is(Schema.Struct({ app: Schema.String }))
 /** The most apps one answer of get names: past it, more of the name is asked for. */
 const APPS_SHOWN = 20
+const readRunOf = Schema.decodeUnknownOption(
+	Schema.Struct({ code: Schema.String, do: Schema.Literal("start") }),
+)
+
 const namesModel = Schema.is(
 	Schema.Union([
 		Schema.Struct({ model: Schema.String }),
@@ -856,6 +862,8 @@ export const doorHandlers = (
 	keep?: Keep,
 	/** lays a page of another site out; without it, DesignCapture is refused */
 	capture?: CapturePage,
+	/** asks a person's machine of the run of a project's script there; without it, no lines are read */
+	runs?: Pick<MachineHand, "runs" | "runLog">,
 ) => {
 	const door = makeDoor(board, hosted)
 	const eyes = looks ?? { look: unseen, save: unseen, measure: unseen, selections: unseen }
@@ -919,6 +927,50 @@ export const doorHandlers = (
 				})
 			}
 			return reading
+		})
+	/** The machines that CodeRun is to start a script on, of those that can now. */
+	const runsOnFor = (asked: ReadonlyArray<{ readonly command: string; readonly input: unknown }>) =>
+		runs === undefined
+			? Effect.undefined
+			: Effect.gen(function* () {
+					const machines = new Set<string>()
+					for (const { command, input } of asked) {
+						const code =
+							command === "CodeRun" ? Option.getOrUndefined(readRunOf(input))?.code : undefined
+						const machine = code === undefined ? null : (board.code.get(code)?.machine ?? null)
+						if (machine !== null && !machines.has(machine) && (yield* runs.runs(machine))) {
+							machines.add(machine)
+						}
+					}
+					return machines
+				})
+	/** A session's run with what its machine says of it now: the last lines it wrote, and where it answers. */
+	const runNow = (session: string, run: CodeRunRead): Effect.Effect<CodeRunRead> =>
+		Effect.gen(function* () {
+			const id = board.codeScriptRuns.wanted(session)?.id
+			const machine = board.code.get(session)?.machine ?? null
+			if (
+				runs === undefined ||
+				id === undefined ||
+				machine === null ||
+				run.state === "starting" ||
+				run.state === "asks"
+			) {
+				return run
+			}
+			const asked = yield* runs.runLog(machine, session, {
+				run: id,
+				after: 0,
+				last: RUN_LINES_TOLD,
+			})
+			if (asked._tag !== "Answered") {
+				return { ...run, unread: "Its machine didn't answer just now." }
+			}
+			if (asked.outcome._tag === "Gone") {
+				return run
+			}
+			const { lines, ports } = asked.outcome.log
+			return { ...run, ports: ports.map(({ port }) => port), lines: runLinesOf(lines) }
 		})
 	/** The steps of a run that is on the host, or why they can't be read; nothing for one kira ran itself. */
 	const stepsRead = (id: string | undefined): Effect.Effect<StepsRead | undefined> => {
@@ -1133,6 +1185,7 @@ export const doorHandlers = (
 				...(yield* call),
 				models: yield* modelsFor(asked),
 				apps: yield* appsFor(asked),
+				runsOn: yield* runsOnFor(asked),
 			}
 			const commands = yield* Effect.forEach(asked, withItsIcons)
 			if (web === undefined) {
@@ -1243,6 +1296,10 @@ export const doorHandlers = (
 					)
 					return { ...answer, design: { ...design, read } }
 				}
+				if (answer.code?.run !== undefined) {
+					const run = yield* runNow(answer.code.id, answer.code.run)
+					return { ...answer, code: { ...answer.code, run } }
+				}
 				const pictures = yield* picturesOf(answer.issue?.key, caller)
 				if (pictures.length > 0) {
 					// beside the answer, never in it: base64 among the words would bury them
@@ -1283,8 +1340,10 @@ export const doorMcp = (
 	keep?: Keep,
 	/** lays a page of another site out; without it, DesignCapture is refused */
 	capture?: CapturePage,
+	/** asks a person's machine of the run of a project's script there; without it, no lines are read */
+	runs?: Pick<MachineHand, "runs" | "runLog">,
 ) => {
-	const handlers = doorHandlers(board, names, hosted, host, bytesOf, looks, keep, capture)
+	const handlers = doorHandlers(board, names, hosted, host, bytesOf, looks, keep, capture, runs)
 	return McpServer.toolkit(DoorTools).pipe(
 		Layer.provide(handlers),
 		Layer.provideMerge(
