@@ -3,7 +3,6 @@ import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -13,6 +12,7 @@ import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { sampleFilePicker } from "../src/ui/uicontext/components/FilePicker.core.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -40,14 +40,14 @@ const TheIssue = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () =>
+						Toaster(h, {
+							children: [
 								h.div.children(
 									// what listens to the workspace's pulse, as in the app
 									LiveIssues(h, { key: "live" }),
 									IssuePage(h, { key: "page", props: { number: 1 } }),
 								),
+							],
 						}),
 				}),
 		}),
@@ -228,5 +228,25 @@ describe("what a save of the title says it was", () => {
 		const told = typedOver({ _tag: "NotSaved", words: "Fix the sign-in" }, "Fix it", "Theirs")
 		assert.deepStrictEqual(told, { _tag: "NotSaved", words: "Fix it" })
 		assert.strictEqual(titleWas(told, "Theirs"), "Theirs")
+	})
+
+	// SEEN: a title typed offline on an issue archived meanwhile was gone, and only "This is
+	// archived" was said
+	it("says the words, to copy, when the issue was archived before they were kept", async () => {
+		const { board, layer } = filed()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.type(title, "Fix the sign-in")
+			board.issues.edit("issue_a", "archived", false, true, person(SAM, 30), "k-away")
+			yield* page.change(title, "Fix the sign-in")
+			yield* TestHost.settle
+			assert.strictEqual(board.issues.byNumber(1)?.title, "Fix the login")
+			yield* page.expect(Locator.text("You wrote: “Fix the sign-in”")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy" })).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sampleFilePicker(), TestClock.layer()]),
+			Effect.runPromise,
+		)
 	})
 })

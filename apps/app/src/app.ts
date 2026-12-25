@@ -95,6 +95,7 @@ import { recordOfRoute } from "./AutomationsOnAsked.ts"
 import { arriving } from "./LazyPage.ts"
 import { LoadingShape } from "./PageLoading.ts"
 import { LiveIssues } from "./LiveIssues.ts"
+import { LostWords } from "./LostWords.ts"
 import { FaultNote } from "./FaultNote.ts"
 import { UpdatingNote } from "./UpdatingNote.ts"
 import { NewIssueKey, shellTakesC } from "./NewIssueKey.ts"
@@ -1015,6 +1016,7 @@ export const app = createApp({
 			// a phone's bar: the sections it has no room for, Settings and the account
 			RailMore(h, { key: "more", props: { current: section } }),
 			LiveIssues(h, { key: "live-issues" }),
+			LostWords(h, { key: "lost-words" }),
 			DeviceNotices(h, {
 				key: "device-notices",
 				props: { path: AppRoute.printPath(route).split("?")[0] ?? "/" },
