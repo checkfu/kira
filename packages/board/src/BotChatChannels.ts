@@ -64,6 +64,9 @@ export interface UntoldLink {
 	readonly rests: ChatRest | null
 }
 
+/** Whether the service was last told otherwise than a link is to stand now. */
+const isUntold = (held: boolean, rests: ChatRest | null): boolean => held !== (rests !== null)
+
 const Standing = Schema.Struct({
 	id: Schema.String,
 	bot: Schema.String,
@@ -88,15 +91,27 @@ export const makeBotChatChannels = (
 			emailOf(person),
 		)[0],
 
-	/** Why links to a bot rest now; null when they don't. */
-	restOf: (bot: string, now: number): ChatRest | null =>
-		any(sql, "SELECT 1 FROM bots WHERE id = ? AND paused = 1", bot)
+	/**
+	 * Why a link rests now, null when it doesn't; and whether the service is yet to be told so. Until it
+	 * is, a link that rests may still be answered, and one that goes on may not be read.
+	 */
+	standingOf: (
+		{ id, bot }: Pick<ChatLink, "id" | "bot">,
+		now: number,
+	): { readonly rests: ChatRest | null; readonly untold: boolean } => {
+		const rests = any(sql, "SELECT 1 FROM bots WHERE id = ? AND paused = 1", bot)
 			? "paused"
 			: stopped(bot, now)
 				? "limit"
-				: null,
+				: null
+		const held = any(sql, "SELECT 1 FROM bot_chat_channels WHERE id = ? AND held = 1", id)
+		return { rests, untold: isUntold(held, rests) }
+	},
 
-	/** The standing links whose service was last told otherwise than they are to stand now, oldest first. */
+	/**
+	 * The standing links whose service was last told otherwise than they are to stand now, oldest first.
+	 * One that is over (`over`) is never among them: it waits to be revoked, and is not to be heard again.
+	 */
 	untold: (now: number, take: number): ReadonlyArray<UntoldLink> => {
 		const atLimit = new Map<string, boolean>()
 		const isStopped = (bot: string): boolean => {
@@ -108,11 +123,12 @@ export const makeBotChatChannels = (
 			sql,
 			Standing,
 			`SELECT id, bot, person, sender, held, (SELECT paused FROM bots WHERE bots.id = bot_chat_channels.bot) AS paused
-			FROM bot_chat_channels WHERE revoked_at IS NULL AND ${LINKED_TO.bot_chat_channels} ORDER BY created_at, id`,
+			FROM bot_chat_channels WHERE revoked_at IS NULL AND ${DOES_WORK("bot_chat_channels.person")}
+				AND ${LINKED_TO.bot_chat_channels} ORDER BY created_at, id`,
 		)
 			.flatMap(({ held, paused, ...link }): ReadonlyArray<UntoldLink> => {
 				const rests = paused === 1 ? "paused" : isStopped(link.bot) ? "limit" : null
-				return (held === 1) === (rests !== null) ? [] : [{ ...link, rests }]
+				return isUntold(held === 1, rests) ? [{ ...link, rests }] : []
 			})
 			.slice(0, take)
 	},
