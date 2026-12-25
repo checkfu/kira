@@ -112,7 +112,7 @@ export const ProjectRepos = Html.component({
 					h.p
 						.attrs(sx(styles.note))
 						.children(
-							"One address on each line, with the branch to start from after it if that isn't the default. Cloud sessions get a copy of each, beside the project's own; a private one needs a token for it saved on the agent service. A session on a machine works on the project's own alone.",
+							"One address on each line, with the branch to start from after it if that isn't the default. New sessions get a copy of each, beside the project's own. In the cloud a private one needs a token for it saved on the agent service. On a machine each needs a folder there.",
 						),
 					Textarea(h)
 						.ref(Field)
