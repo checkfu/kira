@@ -20,6 +20,7 @@ export const NOT_CONNECTED: MachineHand = {
 	pushTo: () => Effect.succeed({ _tag: "Offline" }),
 	merge: () => Effect.succeed({ _tag: "Offline" }),
 	branches: () => Effect.succeed({ _tag: "Offline" }),
+	conversations: () => Effect.succeed({ _tag: "Offline" }),
 	arrange: () => Effect.succeed({ _tag: "Offline" }),
 	files: () => Effect.succeed({ _tag: "Offline" }),
 	runLog: () => Effect.succeed({ _tag: "Offline" }),

@@ -7,6 +7,7 @@ import {
 	HttpApiMiddleware,
 	HttpApiSchema,
 } from "effect/http-api"
+import { ConversationId } from "@kira/board/MachineConversations"
 import {
 	AGENT_COMMANDS_MOST,
 	AGENT_OPTIONS_MOST,
@@ -201,6 +202,12 @@ export const MachineSession = Schema.Struct({
 	start: Schema.optionalKey(MachineStart),
 	/** It was made from a turn of another, only until its agent has started; left out for any other. */
 	fork: Schema.optionalKey(MachineFork),
+	/**
+	 * The conversation its person had with its agent on this machine before, by the agent's own name for
+	 * it: it opens that one, in the folder it was had in. Said for as long as the session is there; left
+	 * out for any other.
+	 */
+	conversation: Schema.optionalKey(ConversationId),
 	/**
 	 * The files its person gave with its first words, only until its terminal has started: the machine
 	 * fetches each (`file`). Left out when there are none, and by a kira built before them.

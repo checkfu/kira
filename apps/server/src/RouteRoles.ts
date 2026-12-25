@@ -158,6 +158,7 @@ export const ROUTE_ROLES = {
 	"PUT /api/code/projects/:project/cloud": "member",
 	"GET /api/code/machines/:machine/setup": "viewer",
 	"GET /api/code/machines/:machine/branches": "viewer",
+	"GET /api/code/machines/:machine/conversations": "viewer",
 	"GET /api/code/machines/:machine/names": "viewer",
 	"POST /api/code/machines/:machine/setup": "member",
 	"POST /api/code/machines/:machine/uploads/:session": "member",

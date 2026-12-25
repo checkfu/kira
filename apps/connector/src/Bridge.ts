@@ -32,6 +32,7 @@ import {
 	LANDS,
 	LANDS_PULL,
 	LISTS_BRANCHES,
+	LISTS_CONVERSATIONS,
 	REVIEWS,
 	FOLLOW_UP_PICTURES,
 	NAMES,
@@ -549,6 +550,7 @@ export const makeBridge = (
 									agentName: session.agent ?? null,
 									refusal,
 									cwd,
+									conversation: session.conversation,
 									prompt: session.prompt ?? null,
 									attached: session.attached,
 									soFar: session.fork?.soFar,
@@ -1077,7 +1079,8 @@ export const makeBridge = (
 					const folder = kept ?? options.cwd
 					// in a worktree and on a branch of its own, where the folder is a repository
 					const housed =
-						places === undefined
+						// a conversation from before goes on where it was had: what it changed is there
+						places === undefined || session.conversation !== undefined
 							? { place: { _tag: "Folder", path: folder } as const, cwd: folder }
 							: session.fork === undefined
 								? yield* places.house(session.id, folder, session.start)
@@ -1088,7 +1091,9 @@ export const makeBridge = (
 						continue
 					}
 					cwds.set(session.id, housed.cwd)
-					const ready = yield* readied(session, housed.cwd)
+					// a folder of its person's own is as they have it: no setup is run in it
+					const ready =
+						session.conversation === undefined ? yield* readied(session, housed.cwd) : NOW
 					if (ready._tag === "NotYet") {
 						yield* house(session.id, housed.place)
 						continue
@@ -1175,7 +1180,7 @@ export const makeBridge = (
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined
 							? []
-							: [ARRANGES, LISTS_BRANCHES, NAMES_FOLDER, TAKES_SERVERS]),
+							: [ARRANGES, LISTS_BRANCHES, LISTS_CONVERSATIONS, NAMES_FOLDER, TAKES_SERVERS]),
 						...(options.landing === undefined
 							? []
 							: [LANDS, LANDS_PULL, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS]),
@@ -1391,6 +1396,15 @@ export const makeBridge = (
 									options.arranging?.branches(words.project, words.repo) ??
 										Effect.succeed({ _tag: "NoFolder" } as const),
 									(told) => say({ _tag: "branched", ask: words.ask, told }),
+								),
+							)
+						case "conversations":
+							// apart from the line too: an agent may take a while to start
+							return Effect.forkScoped(
+								Effect.flatMap(
+									options.arranging?.conversations(words.project, words.repo, words.agent) ??
+										Effect.succeed({ _tag: "NoFolder" } as const),
+									(told) => say({ _tag: "conversed", ask: words.ask, told }),
 								),
 							)
 						case "names":

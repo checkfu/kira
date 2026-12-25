@@ -840,6 +840,78 @@ describe("a session's runner", () => {
 		assert.strictEqual(seen.events[0]?.type, "session.started_over")
 	}, 60_000)
 
+	it("a conversation had before is opened with all that was said in it, once, and goes on from there", async () => {
+		const asked = { conversation: "one" }
+		const first = world("load-history")
+		const kinds = (events: ReadonlyArray<CodeEvent>) =>
+			events.map(({ type, text }) => (text === "" ? type : `${type}: ${text}`))
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession({ ...(yield* first.make), ...asked })
+				assert.deepStrictEqual(kinds(first.events), [
+					"user.message: Fix the login",
+					"session.status_running",
+					"agent.message: Looking.",
+					"agent.tool_use: Read login.ts",
+					"agent.tool_result",
+					"agent.message: Fixed.",
+					"session.status_idle: end_turn",
+					"user.message: Now the tests",
+					"session.status_running",
+					"agent.message: Done.",
+					"session.status_idle: end_turn",
+					"session.from_before",
+				])
+				assert.deepStrictEqual(
+					first.events.map(({ seq }) => seq),
+					first.events.map((_, at) => at + 1),
+				)
+				assert.strictEqual(first.written.at(-1)?.sessionId, "one")
+				yield* runner.say("And the docs")
+				yield* until(
+					() => first.events.filter(({ type }) => type === "session.status_idle").length === 3,
+					"the next turn ended",
+				)
+				yield* runner.end
+			}),
+		)
+		// started again with what was kept, nothing of it is said a second time
+		const again = world("load-history", first.written.at(-1) ?? null)
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession({ ...(yield* again.make), ...asked })
+				assert.isFalse(again.events.some(({ type }) => type === "session.from_before"))
+				yield* runner.end
+			}),
+		)
+		// cut off before anything was kept: said again from the first place, which kira has already
+		const cut = world("load-history")
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession({ ...(yield* cut.make), ...asked, lastSeq: 5 })
+				assert.strictEqual(cut.events[0]?.seq, 1)
+				assert.strictEqual(cut.written.at(-1)?.lastSeq, 12)
+				yield* runner.end
+			}),
+		)
+	}, 60_000)
+
+	it("a conversation the agent will not open ends the session, and no other is begun in its place", async () => {
+		const seen = world("load-refuse")
+		await run(
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(
+					Effect.flatMap(seen.make, (options) =>
+						runAcpSession({ ...options, conversation: "one" }),
+					),
+				)
+				assert.strictEqual(exit._tag, "Failure")
+			}),
+		)
+		assert.deepStrictEqual(seen.told, ["ended"])
+		assert.match(seen.events.at(-1)?.text ?? "", /could not open that conversation again/u)
+	}, 60_000)
+
 	const twoAsks = Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
 		const path = join(yield* files.makeTempDirectoryScoped(), "answers")
