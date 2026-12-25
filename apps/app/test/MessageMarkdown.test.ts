@@ -146,7 +146,10 @@ describe("a message drawn as written", () => {
 			yield* page.expect(Locator.attr("href", /^(?:javascript|data):|^\/\//iu)).toBeAbsent()
 			// the raw HTML reads as the text it is
 			yield* page.expect(Locator.text("<b>bold?</b>")).toExist()
-			// a picture is a link to it, in its words, never loaded here
+			// a picture is a link to it, in its words, and a button that shows it: none is loaded here
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Show picture from elsewhere.example" }))
+				.toHaveCount(2)
 			yield* page.expect(Locator.text("!tracker")).toBeAbsent()
 			yield* page
 				.expect(

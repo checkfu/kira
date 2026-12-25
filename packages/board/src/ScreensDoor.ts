@@ -17,8 +17,9 @@ const FRAMED = "'self' https: http://localhost:* http://127.0.0.1:*"
  * What a page of kira's may run, load and talk to, should something in it ever be taken for markup:
  * scripts only from kira's own files, and nothing sent but to kira. The one address beside it is the
  * code host's public API, which a new project asks whether a repository is there (RepoCheck.ts).
- * Styles may be inline, since a layer's or a picked color is one; pictures and films in a doc may
- * come from any https address, so an address of one can still tell its site that it was shown.
+ * Styles may be inline, since a layer's or a picked color is one; a picture may
+ * come from any https address, since one written into a doc or a message is shown once its reader
+ * presses for it (the app's Elsewhere.ts): what keeps it from loading by itself is that, not this.
  */
 const CONTENT_POLICY = [
 	"default-src 'self'",
