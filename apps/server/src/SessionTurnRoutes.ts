@@ -58,7 +58,7 @@ const WHY: Readonly<Record<NoTurn, string>> = {
 
 /** Said where a session with several repositories was left with some of them changed. */
 const leftWords = (left: ReadonlyArray<string>) =>
-	`git stopped on the way, and couldn't bring back every repository. These have files that changed all the same: ${left.join(", ")}. Put files back again from the same message to finish it.`
+	`Files could not be put back in every repository, nor all be brought back as they were. These have files that changed all the same: ${left.join(", ")}. Put files back again from the same message to finish it.`
 
 const not = (message: string, status = 409) => Effect.fail(new Answered({ status, message }))
 

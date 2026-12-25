@@ -305,6 +305,22 @@ describe("pull requests from the code host", () => {
 		])
 	})
 
+	it("waits for none on a repository that was taken off its project", () => {
+		const made = board()
+		made.rules.set("pr_merged", null, { _tag: "Move", to: "done" }, ada(5), "r0m")
+		const more = "https://github.com/acme/api"
+		made.projects.edit("p1", "more_repos", null, more, ada(5), "p1m")
+		const session = made.code.host({ id: "s1", title: "Fix", prompt: "Fix it" }, ada(6), "s1")
+		const branch = `kira/${session.id}`
+		const api = { repo: "acme/api", url: "https://github.com/acme/api/pull/7" }
+		made.pullRequests.seen(pull({ branch }), 100)
+		made.pullRequests.seen(pull({ branch, ...api }), 100)
+		made.projects.edit("p1", "more_repos", more, null, ada(150), "p1n")
+		assert.deepStrictEqual(made.pullRequests.seen(pull({ branch, state: "merged" }), 200), [
+			{ issue: "i1", to: "done" },
+		])
+	})
+
 	it("takes an issue back where one closes that opened after the session's other had merged", () => {
 		const made = board()
 		made.rules.set("pr_closed", null, { _tag: "Move", to: "backlog" }, ada(5), "r0c")
