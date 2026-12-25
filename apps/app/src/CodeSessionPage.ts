@@ -164,6 +164,7 @@ import { filesNamed, folderNamed, wordsNamed, localNames } from "./CodeNames.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { agentCommands, promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
+import { PreviewPanel } from "./SessionPreview.ts"
 import { RunButtons, RunEvents, RunPanel } from "./SessionRun.ts"
 import { PlanList } from "./CodePlan.ts"
 import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
@@ -625,6 +626,7 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ToggledBrowser: {},
 	/** the panel of its project's run script was opened or closed; started, it opens */
 	ToggledRun: {},
+	ToggledPreview: {},
 	StartedRun: {},
 	/** a press of Run or Stop did nothing, and why; null as the next is made */
 	RunRefused: { why: Schema.NullOr(Schema.String) },
@@ -813,7 +815,7 @@ export const CodeSessionPage = Html.component({
 		action: Action,
 		/**
 		 * The panel open beside the conversation, one at a time: what its agent changed, the files the
-		 * agent service saved, every command it ran, its plan, or its project's run. None: the conversation alone.
+		 * agent service saved, every command it ran, its plan, or its project's run and the app that started. None: the conversation alone.
 		 */
 		panel: Schema.Literals([
 			"none",
@@ -823,6 +825,7 @@ export const CodeSessionPage = Html.component({
 			"progress",
 			"browser",
 			"run",
+			"preview",
 		]).pipe(Schema.withDecodingDefaultKey(Effect.succeed("none" as const))),
 		/**
 		 * The ask of the agent's request to take its browser over that its person took, until they
@@ -1310,7 +1313,9 @@ export const CodeSessionPage = Html.component({
 				$.evolve({ panel: (now) => (now === "progress" ? "none" : "progress") }),
 			ToggledBrowser: () => $.evolve({ panel: (now) => (now === "browser" ? "none" : "browser") }),
 			ToggledRun: () => $.evolve({ panel: (now) => (now === "run" ? "none" : "run") }),
-			StartedRun: () => $.evolve({ panel: "run" }),
+			ToggledPreview: () => $.evolve({ panel: (now) => (now === "preview" ? "none" : "preview") }),
+			// one who watches the app sees it come back; the log says why where it does not
+			StartedRun: () => $.evolve({ panel: (now) => (now === "preview" ? now : "run") }),
 			RunRefused: ({ why }) => $.evolve({ error: why }),
 			// over the conversation on a phone, the panel goes so the message can be written
 			AddedLines: ({ text }) =>
@@ -1625,6 +1630,7 @@ export const CodeSessionPage = Html.component({
 			!card.archived &&
 			(card.life._tag === "Terminal" || card.life._tag === "Closed")
 		const runOpen = model.panel === "run" && runsHere
+		const previewOpen = model.panel === "preview" && runsHere
 		const hand = handOf(mineToAnswer && !onMachine ? handoffOf(events) : null, model.holding)
 		// how its work lands, and its owner's one next step on the way to merged
 		// a session that only answers has no branch to land: it never shows a landing line
@@ -2103,11 +2109,17 @@ export const CodeSessionPage = Html.component({
 								runsHere &&
 									RunButtons(h, {
 										key: `run:${h.props.id}`,
-										props: { id: h.props.id, up: machineUp, over: ended, open: runOpen },
+										props: {
+											id: h.props.id,
+											up: machineUp,
+											over: ended,
+											open: runOpen ? "log" : previewOpen ? "preview" : null,
+										},
 										onEmit: (event) =>
 											RunEvents.match(event, {
 												Started: () => CodeSessionMessage.StartedRun(),
 												Toggled: () => CodeSessionMessage.ToggledRun(),
+												ToggledPreview: () => CodeSessionMessage.ToggledPreview(),
 												Refused: ({ why }) => CodeSessionMessage.RunRefused({ why }),
 											}),
 									}),
@@ -2392,6 +2404,14 @@ export const CodeSessionPage = Html.component({
 						LiveFrame(h, {
 							key: `browser:${h.props.id}`,
 							props: { kind: "code", id: h.props.id, title: "The browser its agent drives" },
+						}),
+					),
+				previewOpen &&
+					h.aside.attrs({ "aria-label": "Preview", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledPreview(), "Preview", "Close preview"),
+						PreviewPanel(h, {
+							key: `preview:${h.props.id}`,
+							props: { id: h.props.id, machine: machineName, up: machineUp },
 						}),
 					),
 				runOpen &&
