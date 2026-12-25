@@ -117,8 +117,9 @@ describe("a design's edits while the board can't be reached", () => {
 		it(`say it of ${what} too`, async () => {
 			const { board, layer } = seeded()
 			const line: Line = { is: "up" }
-			const command = tag === "DesignPaste" ? PasteCanvas.layer : DrawInParts.layer
-			const sent = Layer.fresh(command).pipe(Layer.provide(overLine(line, tag)))
+			const sent = Layer.fresh(Layer.merge(PasteCanvas.layer, DrawInParts.layer)).pipe(
+				Layer.provide(overLine(line, tag)),
+			)
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(File, {})
 				yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
