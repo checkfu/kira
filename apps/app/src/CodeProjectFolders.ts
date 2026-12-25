@@ -155,7 +155,7 @@ const FolderOnMachine = Html.component({
 									: kept === undefined
 										? h.span
 												.attrs(sx(styles.note))
-												.children("No folder for it on " + name + " yet.")
+												.children(`No folder for it on ${h.props.name} yet.`)
 										: h.span.attrs(sx(styles.path)).children(kept.path),
 					),
 				// what is wrong with the folder kept, where the machine says it is
@@ -241,7 +241,8 @@ export const CodeProjectFolders = Html.component({
 									: "A Local session of this project gets a copy of each repository, made from its folder on the machine it starts on.",
 							),
 						mine.flatMap((each) =>
-							repos.map((repo, at) =>
+							// one that is offline says so once, not for each repository
+							(each.online ? repos : repos.slice(0, 1)).map((repo, at) =>
 								FolderOnMachine(h, {
 									key: `${each.id} ${repo}`,
 									props: {
@@ -250,7 +251,7 @@ export const CodeProjectFolders = Html.component({
 										online: each.online,
 										project: at === 0 ? h.props.project : repo,
 										repo,
-										of: repos.length === 1 ? null : repoName(repo),
+										of: repos.length === 1 || !each.online ? null : repoName(repo),
 									},
 								}),
 							),

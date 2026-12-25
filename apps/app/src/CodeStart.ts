@@ -34,7 +34,7 @@ import { KeepLeeway, LeewayMenu, ReadLeeway } from "./SessionLeeway.ts"
 import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
 import { noModels } from "./NoModels.ts"
 import { ConnectMachineLink } from "./CodeConnect.ts"
-import { codeMachinesHref } from "./routes.ts"
+import { codeMachinesHref, codeProjectHref } from "./routes.ts"
 import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import {
@@ -1702,7 +1702,19 @@ export const StartSession = Html.component({
 							.key("cloned")
 							.attrs(sx(styles.note))
 							.children(
-								`${machine.name} has no folder of ${cloned.map(repoName).join(", ")} yet, so it is cloned into ~/kira-code there first. If you have it there already, name its folder in the project's settings.`,
+								`${machine.name} has no folder of ${cloned.map(repoName).join(", ")} yet, so ${cloned.length === 1 ? "it is" : "each is"} cloned into ~/kira-code there first. `,
+								...(h.props.project === null
+									? []
+									: [
+											`If you have ${cloned.length === 1 ? "it" : "one"} there already, name its folder under Settings on `,
+											h.a
+												.attrs({
+													href: codeProjectHref(h.props.project),
+													...sx(styles.fromLink),
+												})
+												.children("the project's page"),
+											".",
+										]),
 							),
 					// what it is given besides its project: said in a line, and changed behind it
 					(machine !== null || others.length > 0 || servers.length > 0) &&
