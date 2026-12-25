@@ -736,12 +736,23 @@ export const makeBotRoutes = (
 			const actor = yield* actorOf
 			const folder = yield* folderHeld(bot)
 			const others = yield* gatherKept(board, checkfu, bot, actor.by)
-			const texts = folder === null ? [] : yield* checkfu.keptFiles(folder)
+			// one the host forgot is let go as a conversation starts (BotTending.ts): a read only says so
+			const texts =
+				folder === null
+					? []
+					: yield* checkfu.keptFiles(folder).pipe(
+							Effect.catchIf(
+								(error) => forgets(error, [folder]),
+								() => Effect.succeed(null),
+							),
+						)
 			return {
 				made: folder !== null,
-				files: [...others.map(({ file, ...one }) => ({ ...one, id: file })), ...texts].toSorted(
-					(a, b) => a.path.localeCompare(b.path),
-				),
+				...(texts === null ? { lost: true as const } : {}),
+				files: [
+					...others.map(({ file, ...one }) => ({ ...one, id: file })),
+					...(texts ?? []),
+				].toSorted((a, b) => a.path.localeCompare(b.path)),
 			}
 		})
 	const ownFolder = (bot: string) =>
@@ -759,7 +770,12 @@ export const makeBotRoutes = (
 		Effect.gen(function* () {
 			const other = yield* keptOther(bot, file)
 			if (other !== undefined) {
-				return yield* sentAs(other.file, lastOf(other.path))
+				return yield* sentAs(other.file, lastOf(other.path)).pipe(
+					Effect.catchIf(
+						(error) => forgets(error, [other.file]),
+						() => Effect.fail(NO_FILE),
+					),
+				)
 			}
 			const { path, content } = yield* checkfu.keptFile(yield* ownFolder(bot), file).pipe(
 				Effect.catchIf(

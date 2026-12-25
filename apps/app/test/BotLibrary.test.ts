@@ -140,6 +140,24 @@ describe("a bot's Library", () => {
 		assert.deepStrictEqual(dropped, ["mem_1"])
 	})
 
+	it("says that the files a bot kept are gone once the agent service lost them", async () => {
+		const layer = Layer.mergeAll(
+			answering(() => Effect.succeed(NONE)),
+			KeptFilesOf.toLayer(
+				Effect.succeed(() => Effect.succeed({ made: true, lost: true as const, files: [] })),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page
+				.expect(Locator.text("Any text files this bot kept for you are gone", { exact: false }))
+				.toExist()
+			yield* page
+				.expect(Locator.text("Couldn't read the kept files", { exact: false }))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says once how many conversations are gone, and not that nothing was saved", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
