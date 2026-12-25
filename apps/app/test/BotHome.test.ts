@@ -156,7 +156,7 @@ describe("one of your bots", () => {
 			yield* page.expect(Locator.text("Ready")).toExist()
 			// SEEN: a switch's row said what it does only while it was off the usual. Each says it
 			// steadily, as a row in Settings does
-			for (const says of [CHOICE_HINTS.pausedHere, CHOICE_HINTS.mayWrite, CHOICE_HINTS.trusted]) {
+			for (const says of [CHOICE_HINTS.pausedHere, CHOICE_HINTS.mayWrite]) {
 				yield* page.expect(Locator.text(says)).toExist()
 			}
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))

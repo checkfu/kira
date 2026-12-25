@@ -67,6 +67,9 @@ const extra: Scene = {
 			"paths-milestone",
 		)
 		board.hosted.make({ id: BOT, name: "Ivy", emoji: "🌿", instructions: "" }, bea(1), null)
+		// not trusted: a change to what it does waits for a yes. Said before its agent is made: said after,
+		// the agent service is to be told, which knows no "paths-agent", and the bot is made again with a new key
+		board.bots.set(BOT, "trusted", false, bea(1))
 		board.hosted.made(
 			BOT,
 			{
@@ -78,8 +81,6 @@ const extra: Scene = {
 		)
 		board.hosted.startChat({ id: CHAT, bot: BOT, text: "Which day?", main: true }, bea(2))
 		board.hosted.attach(CHAT, "paths-session", 3)
-		// not trusted: a change to what it does waits for a yes
-		board.bots.set(BOT, "trusted", false, bea(3))
 	},
 }
 

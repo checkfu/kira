@@ -3,7 +3,7 @@ import type { AttachedItem } from "@kira/board/Attached"
 import { sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
 import { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
-import { TrackedNames, fileQuery, FilePatch } from "@kira/board/MachineWords"
+import { TrackedNames, fileQuery, FilePatch, FilesTold, FilesWant } from "@kira/board/MachineWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
 import { Repo } from "@kira/board/RepoAddress"
 import { RefName } from "@kira/board/SessionBase"
@@ -377,6 +377,15 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		want: TurnWant,
 	}),
+	/**
+	 * A session's owner reads the files in its worktree. Sent only to a machine that has said it
+	 * `reads_files`.
+	 */
+	Schema.TaggedStruct("files", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		want: FilesWant,
+	}),
 ])
 export type ToMachine = typeof ToMachine.Type
 
@@ -469,6 +478,9 @@ export const LANDS_PULL = "lands_pull"
 
 /** What a connector says it can do: keep a session's files as each turn began, and put them back. */
 export const KEEPS_TURNS = "keeps_turns"
+
+/** What a connector says it can do: read the files in a session's worktree for its owner. */
+export const READS_FILES = "reads_files"
 
 /** What a connector says it can do: run a project's run script in a session, and stop it. */
 export const RUNS = "runs"
@@ -574,6 +586,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("branched", { ask: Ask, told: StartBranches }),
 	/** What a `turns` came to. */
 	Schema.TaggedStruct("turned", { ask: Ask, told: TurnTold }),
+	/** What a `files` came to. */
+	Schema.TaggedStruct("filed", { ask: Ask, told: FilesTold }),
 	/** What a `forget` came to. */
 	Schema.TaggedStruct("forgotten", {
 		ask: Ask,

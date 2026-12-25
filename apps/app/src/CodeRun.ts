@@ -38,6 +38,7 @@ import { TrackedNames, FilePatch } from "@kira/board/MachineWords"
 import { CodeApi, HostThing } from "@kira/wire/CodeApi"
 import { SecureRandom } from "effect/crypto"
 import { AppCommand } from "./AppCommand.ts"
+import { plural } from "./Plural.ts"
 import { CodeClient, refusalWords } from "./CodeClient.ts"
 import { HttpApiClientError } from "effect/http-api"
 import { CodeStarted } from "./Code.ts"
@@ -1591,6 +1592,42 @@ const isCarriedOn = (turn: { readonly prompt: string; readonly kira?: KiraNote }
 const cappedWords = (kind: string | null, wentOn: boolean) =>
 	`Reached the service's ${kind === "tool_limit" ? "limit of 64 steps" : "time limit"}${wentOn ? ", so it went on in a new turn" : ""}.`
 
+/** A call that started a helper, as the helper's row: what it was started for, and what it did. */
+const asHelper = (
+	{ label: _label, ...call }: ToolCall,
+	{ title, steps }: { readonly title: string; readonly steps: ReadonlyArray<ToolCall> },
+): ToolCall => ({ ...call, kind: "helper", target: title || call.target, steps })
+
+/**
+ * A call of a turn that is over. One that never answered stopped with the last turn; one that still
+ * waits on a yes was asked about and never ran, unless its turn rests on it.
+ */
+const restedCall = (call: ToolCall, turn: Pick<Turn, "state">, last: boolean): ToolCall => ({
+	...call,
+	...(call.status === "running" && last
+		? { status: "stopped" as const }
+		: call.status === "waiting" && turn.state !== "asked"
+			? { status: "skipped" as const }
+			: {}),
+	...(call.steps === undefined
+		? {}
+		: { steps: call.steps.map((step) => restedCall(step, turn, last)) }),
+})
+
+/** The helpers at work now, by what each was started for. */
+export const helpersAtWork = (turns: ReadonlyArray<Pick<Turn, "items">>): ReadonlyArray<string> =>
+	(turns.at(-1)?.items ?? []).flatMap((item) =>
+		item._tag === "Tools"
+			? item.calls.flatMap((call) =>
+					call.kind === "helper" && call.status === "running" ? [call.target] : [],
+				)
+			: [],
+	)
+
+/** What is said of them above the message box. */
+export const helpersWords = (helpers: ReadonlyArray<string>): string =>
+	`${plural(helpers.length, "helper", "helpers")} at work: ${helpers.join(", ")}. Stop ends the whole turn.`
+
 /** A session's events, as turns: each message the person sent and what the agent did with it. */
 export const turnsOf = (
 	events: ReadonlyArray<CodeEvent>,
@@ -1648,6 +1685,11 @@ export const turnsOf = (
 	const saidAsked = new Set<string>()
 	/** the event that first said each call, by the call's id */
 	const firstSaid = new Map<string | null, CodeEvent>()
+	/** what each call's helper did, by the call's id: nothing for a call that started none */
+	const rows = new Map<
+		string,
+		{ readonly id: string; readonly title: string; readonly steps: Array<ToolCall> }
+	>()
 	/** the tool each turn's agent called last, by the turn's id */
 	const called = new Map<string, string>()
 	const stateOf = callStates(events)
@@ -1832,9 +1874,12 @@ export const turnsOf = (
 					went._tag !== "Denied"
 						? { label: event.tool === PLAN_TOOL ? "Updated its plan" : `Called ${event.tool}` }
 						: {}),
+					...(event.background === true ? { note: "In the background" } : {}),
 				}
+				// a helper's call goes under the call that started the helper, not among the agent's own
+				const helped = event.parent === undefined ? undefined : rows.get(event.parent)
 				const last = turn.items.at(-1)
-				const calls = last?._tag === "Tools" ? last.calls : []
+				const calls = helped?.steps ?? (last?._tag === "Tools" ? last.calls : [])
 				// an agent on a machine says a call, then asks about it: one call, that now waits, shown as
 				// the ask says it, for that is what a yes allows. An ask that holds only the call's name
 				// (a connector of before) stands beside what was said first, which it does not repeat
@@ -1844,10 +1889,15 @@ export const turnsOf = (
 				const asksAbout = calls[at]
 				if (asksAbout !== undefined) {
 					calls[at] = { ...call, id: asksAbout.id }
-				} else if (last?._tag === "Tools") {
-					last.calls.push(call)
+				} else if (helped !== undefined || last?._tag === "Tools") {
+					calls.push(call)
 				} else {
-					turn.items.push({ _tag: "Tools", id: event.id, calls: [call] })
+					calls.push(call)
+					turn.items.push({ _tag: "Tools", id: event.id, calls })
+				}
+				if (event.toolId !== null && !rows.has(event.toolId)) {
+					// one level is enough to follow: what a helper's own helper does is told with it
+					rows.set(event.toolId, helped ?? { id: call.id, title: event.tool ?? "", steps: [] })
 				}
 				// an agent that is not in a terminal asked: its ways to answer go under the call
 				if (isAsk) {
@@ -1863,6 +1913,21 @@ export const turnsOf = (
 					})
 				}
 				break
+			}
+		}
+	}
+	const helpers = new Map(
+		[...rows.values()].filter(({ steps }) => steps.length > 0).map((helper) => [helper.id, helper]),
+	)
+	if (helpers.size > 0) {
+		for (const turn of turns) {
+			for (const item of turn.items) {
+				if (item._tag === "Tools") {
+					item.calls = item.calls.map((call) => {
+						const helper = helpers.get(call.id)
+						return helper === undefined ? call : asHelper(call, helper)
+					})
+				}
 			}
 		}
 	}
@@ -1897,13 +1962,7 @@ export const turnsOf = (
 				turn.items[at] = { ...item, standing: "Unanswered" }
 			}
 			if (item._tag === "Tools") {
-				for (const [i, call] of item.calls.entries()) {
-					if (call.status === "running" && turn === turns.at(-1)) {
-						item.calls[i] = { ...call, status: "stopped" }
-					} else if (call.status === "waiting" && turn.state !== "asked") {
-						item.calls[i] = { ...call, status: "skipped" }
-					}
-				}
+				item.calls = item.calls.map((call) => restedCall(call, turn, turn === turns.at(-1)))
 			}
 		}
 	}

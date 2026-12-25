@@ -43,6 +43,8 @@ export const countLabels = {
 	"count.folder.other": "{n} folders",
 	"count.hour.one": "{n} hour",
 	"count.hour.other": "{n} hours",
+	"count.helper.one": "{n} helper",
+	"count.helper.other": "{n} helpers",
 	"count.issue.one": "{n} issue",
 	"count.issue.other": "{n} issues",
 	"count.item.one": "{n} item",
