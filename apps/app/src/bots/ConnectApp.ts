@@ -26,7 +26,8 @@ import {
 } from "../Asked.ts"
 import { CatalogClient } from "../CatalogClient.ts"
 import { call } from "../CodeRun.ts"
-import { failureText, StartConnection } from "../Kira.ts"
+import { ConnectionsOf, failureText, GetMe, StartConnection } from "../Kira.ts"
+import { nameFields, namesGiven, NO_NAMES, TypedNames } from "./AccountNames.ts"
 import { BeginSignIn } from "./ConnectionSignIn.ts"
 import type { Failure } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -103,6 +104,8 @@ export const keyWords = (header: string | null): string =>
 
 const Message = UiSchema.TaggedEnum({
 	TypedSetting: { id: Schema.String, value: Schema.String },
+	/** what to call this account, and the one connected before, where there is one */
+	TypedAccountNames: { names: TypedNames },
 	ClickedConnect: {},
 	/** the connection is made: one that signs in with an account goes on to the app's own page */
 	SucceededStartConnection: { id: Schema.String, signIn: Schema.Boolean },
@@ -128,6 +131,15 @@ const styles = stylex.create({
 	actions: { display: "flex", justifyContent: "end", gap: space.sm },
 })
 
+/** The address an app is connected at, with the settings as they are typed. */
+const addressIn = (found: CatalogDetail, settings: Readonly<Record<string, string>>) =>
+	addressOf(
+		found.url,
+		Object.fromEntries(
+			found.settings.map((setting) => [setting.id, settings[setting.id] ?? setting.default ?? ""]),
+		),
+	)
+
 /** The form for one app of the catalogue: what it needs filled in, and its Connect. */
 export const ConnectForm = Html.component({
 	name: "ConnectForm",
@@ -139,6 +151,7 @@ export const ConnectForm = Html.component({
 	}),
 	model: Schema.Struct({
 		settings: Schema.Record(Schema.String, Schema.String),
+		names: TypedNames.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_NAMES))),
 		/** the connection made for an account's sign-in that did not begin: pressed again, it is begun for this one */
 		made: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		asked: Asked,
@@ -152,9 +165,11 @@ export const ConnectForm = Html.component({
 			query: CatalogEntryOf,
 			args: ({ props }) => (props.open ? { id: props.id } : undefined),
 		},
+		connections: { query: ConnectionsOf, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ settings: {}, made: null, asked: IDLE }),
+	init: () => ({ settings: {}, names: NO_NAMES, made: null, asked: IDLE }),
 	update: ($, message) =>
 		Message.match(message, {
 			TypedSetting: ({ id, value }) =>
@@ -163,6 +178,7 @@ export const ConnectForm = Html.component({
 					made: null,
 					asked: withoutFailure($.model.asked),
 				}),
+			TypedAccountNames: ({ names }) => $.evolve({ names, asked: withoutFailure($.model.asked) }),
 			ClickedConnect: () => {
 				const found = Option.getOrUndefined(AsyncResult.value($.queries.entry))
 				if (found === undefined || isBusy($.model.asked) || !canConnect(found.how)) {
@@ -171,13 +187,7 @@ export const ConnectForm = Html.component({
 				if ($.model.made !== null) {
 					return $.evolve({ asked: BUSY }).run(beginSignIn($.model.made))
 				}
-				const values = Object.fromEntries(
-					found.settings.map((setting) => [
-						setting.id,
-						$.model.settings[setting.id] ?? setting.default ?? "",
-					]),
-				)
-				const made = addressOf(found.url, values)
+				const made = addressIn(found, $.model.settings)
 				if (made._tag !== "Address") {
 					const label = found.settings.find((setting) => setting.id === made.setting)?.label
 					return $.evolve({
@@ -193,6 +203,15 @@ export const ConnectForm = Html.component({
 						asked: ended("Its address isn't an https one, so kira won't connect to it."),
 					})
 				}
+				const names = namesGiven(
+					$.model.names,
+					Option.getOrElse(AsyncResult.value($.queries.connections), () => []),
+					made.url,
+					Option.getOrNull(AsyncResult.value($.queries.me))?.email ?? null,
+				)
+				if (names._tag === "Unnamed") {
+					return $.evolve({ asked: ended(names.why) })
+				}
 				return $.evolve({ asked: BUSY }).run(
 					StartConnection.make({
 						// the workspace's connection: a bot takes the ones it uses on its page
@@ -204,6 +223,8 @@ export const ConnectForm = Html.component({
 						// an app of the catalogue is an API app, known to the agent service by its entry
 						kind: "api",
 						catalogId: found.id,
+						label: names.label,
+						other: names.other,
 					}).pipe(
 						Command.match({
 							onSuccess: (id: string) =>
@@ -235,6 +256,7 @@ export const ConnectForm = Html.component({
 					})
 				: SkeletonList(h, { label: "Reading the app", shape: "block" })
 		}
+		const at = addressIn(detail, model.settings)
 		return h.div.attrs(sx(styles.body)).children(
 			h.p
 				.attrs(sx(styles.note))
@@ -267,6 +289,13 @@ export const ConnectForm = Html.component({
 											.on("input", ({ value }) => Message.TypedSetting({ id: setting.id, value })),
 							),
 						),
+						nameFields(h, {
+							names: model.names,
+							connections: Option.getOrElse(AsyncResult.value(h.queries.connections), () => []),
+							server: at._tag === "Address" ? at.url : "",
+							me: Option.getOrNull(AsyncResult.value(h.queries.me))?.email ?? null,
+							typed: (names) => Message.TypedAccountNames({ names }),
+						}),
 						detail.how === "key" && h.p.attrs(sx(styles.note)).children(keyWords(detail.header)),
 						detail.how === "sign_in" && h.p.attrs(sx(styles.note)).children(SIGN_IN_WORDS),
 						detail.permissions !== null &&

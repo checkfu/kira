@@ -1078,6 +1078,8 @@ export const handlers = (
 							: Effect.fail(refusal("BadInput", problem)),
 					),
 			),
+		ConnectionLabel: ({ id, was, to, key }) =>
+			acting((actor) => board.connections.label(id, was, to, actor, key)),
 		ConnectionBringsOutside: ({ id, was, to, key }) =>
 			acting((actor) => board.connections.bringsOutside(id, was, to, actor, key)),
 		ToolPolicySet: ({ connection, tool, was, to, key }) =>

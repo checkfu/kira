@@ -12,7 +12,7 @@ import { Timeline, TimelineAsked } from "./BotTimeline.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
 import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
 import { Made, MadeAsked } from "./ChatMade.ts"
-import { Connection, NewConnection } from "./Connections.ts"
+import { AccountLabel, Connection, NewConnection } from "./Connections.ts"
 import { RunsIn } from "./ConversationRuns.ts"
 import { Cost, TaskSpent, TurnSpent } from "./Costs.ts"
 import {
@@ -871,6 +871,18 @@ export class ConnectionToolName extends Rpc.make("ConnectionToolName", {
 	error: Refused,
 }) {}
 
+/** What a connection's account is called; null takes the name away. People only. */
+export class ConnectionLabel extends Rpc.make("ConnectionLabel", {
+	payload: {
+		id: Id,
+		was: Schema.NullOr(Schema.String),
+		to: Schema.NullOr(AccountLabel),
+		key: Key,
+	},
+	success: Connection,
+	error: Refused,
+}) {}
+
 /** Whether what a connection reads may carry words from outside. People only. */
 export class ConnectionBringsOutside extends Rpc.make("ConnectionBringsOutside", {
 	payload: { id: Id, was: Schema.Boolean, to: Schema.Boolean, key: Key },
@@ -1004,6 +1016,7 @@ export const PeopleCalls = RpcGroup.make(
 	ConnectionStart,
 	ConnectionConfirm,
 	ConnectionToolName,
+	ConnectionLabel,
 	ConnectionBringsOutside,
 	ToolPolicySet,
 	ConnectionReconnect,
