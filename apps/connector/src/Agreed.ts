@@ -20,6 +20,8 @@ export type ProjectText =
 	| { readonly _tag: "Setup"; readonly plan: SetupPlan }
 	| { readonly _tag: "Run" | "Archive"; readonly script: string }
 	| { readonly _tag: "Server"; readonly server: MachineServer }
+	/** the browser agents here may be given: of no project, so its `project` is "" */
+	| { readonly _tag: "Browser"; readonly program: string }
 
 const Agreed = Schema.Record(Schema.String, Schema.String)
 
@@ -33,6 +35,8 @@ const keyOf = (project: string, text: ProjectText): string => {
 			return project
 		case "Server":
 			return `server:${project}:${text.server.name}`
+		case "Browser":
+			return "browser:"
 		default:
 			return `${KINDS[text._tag]}:${project}`
 	}
@@ -43,6 +47,8 @@ const saidOf = (project: string, text: ProjectText): ReadonlyArray<unknown> => {
 	switch (text._tag) {
 		case "Setup":
 			return [project, text.plan.script, text.plan.copy]
+		case "Browser":
+			return ["browser", text.program]
 		case "Server": {
 			const { server } = text
 			return server._tag === "Http"
