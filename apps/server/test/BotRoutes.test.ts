@@ -410,6 +410,44 @@ describe("what a chat's turn cost", () => {
 		}),
 	)
 
+	// SEEN: a bot stopped at its limit no longer said it needed its person once its chat was opened again
+	it.effect("still waits when a page that opens hears its last turn again", () =>
+		Effect.gen(function* () {
+			const { board, routes, feed } = setUp()
+			const event = (seq: number, type: string, text: string) => ({
+				_tag: "Event" as const,
+				event: {
+					seq,
+					id: `evt_${seq}`,
+					type,
+					at: "1970-01-01T00:00:00.000Z",
+					text,
+					tool: null,
+					toolId: null,
+					kind: null,
+					isError: false,
+					tokens: 0,
+				},
+			})
+			board.hosted.stood(CHAT, "waiting", 20)
+			feed.push(
+				event(1, "session.status_running", ""),
+				event(2, "session.status_idle", "retries_exhausted"),
+			)
+			const response = Option.getOrThrow(
+				yield* answeredBy(
+					routes,
+					new Request(`http://kira/api/bots/chats/${CHAT}/feed`, {
+						headers: { [ACTOR_HEADER]: ADA },
+					}),
+				),
+			)
+			const context = yield* Effect.context<never>()
+			yield* Effect.promise(() => HttpServerResponse.toWeb(response, { context }).text())
+			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "waiting")
+		}),
+	)
+
 	it.effect("is a chat's person's alone to follow, and signed-out callers are told so", () =>
 		Effect.gen(function* () {
 			const { routes } = setUp()

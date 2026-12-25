@@ -52,6 +52,7 @@ import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
+import { keptDraftLayer, MoveDraft } from "../ui/uicontext/components/KeptDraft.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { ConversationViewport } from "../ui/uicontext/components/ConversationViewport.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
@@ -356,6 +357,8 @@ const ChatMessage = UiSchema.TaggedEnum({
 	ConfirmedArchive: {},
 	/** the chat was put away, or was not and why */
 	Archived: { error: Schema.NullOr(Schema.String) },
+	/** what was half written there is kept for the next conversation: the page may leave */
+	Left: { bot: Schema.String },
 	ClickedRestore: {},
 	/** a side question written in the box: asked in a conversation of its own, beside this one */
 	AskedAside: { text: Schema.String, request: Schema.String, withFiles: Schema.Boolean },
@@ -443,14 +446,17 @@ const sent = Command.match({
 	onFailure: (error: string) => ChatMessage.Sent({ error }),
 })
 
+/** Its bot's own page. */
+const toBot = (bot: string) =>
+	Router.push(AppRoute, AppRoute.HostedBot({ params: { id: bot } })).pipe(Command.asNoop)
+
 /** An event's time in milliseconds; null where there is none to read. */
 const timeOf = (at: string | undefined): number | null => {
 	const time = at === undefined ? Number.NaN : Date.parse(at)
 	return Number.isNaN(time) ? null : time
 }
 
-/** One chat with a bot, by id. */
-export const BotChatPage = Html.component({
+const BotChatShown = Html.component({
 	name: "BotChat",
 	props: Schema.Struct({
 		turn: Schema.optional(Schema.String),
@@ -827,15 +833,21 @@ export const BotChatPage = Html.component({
 							).pipe(settledAs((error) => ChatMessage.Archived({ error }))),
 						)
 					: $.model,
-			// put away, it is out of the person's way: they land on its bot's page
-			Archived: ({ error }) =>
-				error !== null || chat === undefined
-					? $.evolve({ archiving: { _tag: "Idle" }, error })
-					: $.run(
-							Router.push(AppRoute, AppRoute.HostedBot({ params: { id: chat.bot } })).pipe(
-								Command.asNoop,
-							),
-						),
+			// put away, it is out of the person's way: they land on its bot's page, whose box has the
+			// words they had half written here
+			Archived: ({ error }) => {
+				if (error !== null || chat === undefined) {
+					return $.evolve({ archiving: { _tag: "Idle" }, error })
+				}
+				const from = keptAs($.queries.me, `bot-chat:${$.props.id}`).draftKey
+				const to = keptAs($.queries.me, `new-chat:${chat.bot}`).draftKey
+				return $.run(
+					from === undefined || to === undefined
+						? toBot(chat.bot)
+						: MoveDraft.make({ from, to }).pipe(Command.as(ChatMessage.Left({ bot: chat.bot }))),
+				)
+			},
+			Left: ({ bot }) => $.run(toBot(bot)),
 			ClickedRestore: () =>
 				$.evolve({ error: null }).run(
 					EditBotChat.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(
@@ -1642,3 +1654,6 @@ const besideButton = (
 		.attrs({ "aria-pressed": open === panel ? "true" : "false" })
 		.on("click", ChatMessage.ToggledBeside({ panel }))
 		.children(BESIDE[panel])
+
+/** One chat with a bot, by id. */
+export const BotChatPage = BotChatShown.pipe(Component.provide(keptDraftLayer))
