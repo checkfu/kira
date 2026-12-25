@@ -1,43 +1,65 @@
 import { makeBoard } from "@kira/board/Board"
+import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { ENTER_PATH, labelIn } from "@kira/board/PreviewNames"
 import { isRefused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { PREVIEW_COOKIE } from "@kira/wire/DataLine"
 import type { Open } from "@kira/wire/DataLine"
 import { assert, describe, it } from "@effect/vitest"
-import { Duration, Effect, Redacted } from "effect"
+import { Duration, Effect, Option, Redacted } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
+import type { Leave } from "../src/OnItsLine.ts"
 import { makePreviewKeys } from "../src/PreviewKeys.ts"
 import type { Grant } from "../src/PreviewKeys.ts"
 import { entering, makePreviews } from "../src/Previews.ts"
-import type { Looks } from "../src/Previews.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { NOT_CONNECTED } from "./offlineMachine.ts"
 
 // Who is shown a session's running app from another device: from kira's page, by an address and a
 // cookie of its own, to the machine, with the board asked at each step.
 
 const DOMAIN = "previews.example"
 const ADA = "ada@example.com"
-const LOOKS = { session: "s1", run: "r1", person: ADA, port: 39_400, picked: false }
-
-const setUp = (
-	key = "ab".repeat(32),
-	/** who may look, where it is not as `now` says */
-	may?: (grant: Grant) => Effect.Effect<Looks>,
-) => {
+const LOOKS: Omit<Grant, "use" | "until"> = {
+	session: "s1",
+	run: "r1",
+	person: ADA,
+	port: 39_400,
+	picked: false,
+}
+const BUCKET = {
+	put: () => Effect.void,
+	get: () => Effect.succeed(null),
+	delete: () => Effect.void,
+}
+const keysOf = (key: string) => {
 	const keys = makePreviewKeys(Redacted.make(key))
 	if (keys === undefined) {
 		throw new Error("no keys")
 	}
+	return keys
+}
+
+const setUp = (
+	key = "ab".repeat(32),
+	/** who may look, where it is not as `now` says */
+	may?: (grant: Grant) => Effect.Effect<Leave>,
+) => {
+	const keys = keysOf(key)
 	const passed: Array<{ readonly machine: string; readonly open: Open }> = []
-	let looks: Looks = { ok: true, machine: "m1" }
-	const previews = makePreviews(keys, may ?? (() => Effect.sync(() => looks)), (machine, open) =>
-		Effect.sync(() => {
-			passed.push({ machine, open })
-			return HttpServerResponse.text("app")
-		}),
+	let looks: Leave = { ok: true, machine: "m1" }
+	let reach: Effect.Effect<"up" | "came" | "away"> = Effect.succeed("up")
+	const previews = makePreviews(
+		keys,
+		may ?? (() => Effect.sync(() => looks)),
+		() => Effect.suspend(() => reach),
+		(machine, open) =>
+			Effect.sync(() => {
+				passed.push({ machine, open })
+				return HttpServerResponse.text("app")
+			}),
 	)
 	/** Asks as a browser would, at an address and with what it holds. */
 	const ask = (url: string, headers: Record<string, string> = {}, method = "GET") =>
@@ -61,8 +83,11 @@ const setUp = (
 		come,
 		enter,
 		passed,
-		now: (next: Looks) => {
+		now: (next: Leave) => {
 			looks = next
+		},
+		reaching: (next: typeof reach) => {
+			reach = next
 		},
 	}
 }
@@ -128,6 +153,19 @@ describe("a running app shown on another device", () => {
 			}),
 	)
 
+	it.effect("is shown from where its owner picks, at the address it has anyway", () =>
+		Effect.gen(function* () {
+			const { ask, come, enter, passed } = setUp()
+			const plain = yield* come(yield* enter())
+			const picking = yield* come(yield* enter({ ...LOOKS, pick: 50_001 }))
+			assert.strictEqual(picking.at, plain.at)
+			yield* ask(`${plain.at}/a`, { cookie: picking.cookie })
+			yield* ask(`${plain.at}/a`, { cookie: plain.cookie })
+			assert.deepInclude(passed[0]?.open, { port: 50_001, picked: true, path: "/a" })
+			assert.deepInclude(passed[1]?.open, { port: 39_400, picked: false, path: "/a" })
+		}),
+	)
+
 	it.effect("lets a key in an address go after a minute, and a browser after half a day", () =>
 		Effect.gen(function* () {
 			const { ask, come, enter } = setUp()
@@ -176,6 +214,34 @@ describe("a running app shown on another device", () => {
 	)
 })
 
+describe("a machine whose line has to be waited for", () => {
+	it.effect("is sent nothing for someone who may look no more once it is up", () =>
+		Effect.gen(function* () {
+			const { ask, come, enter, now, passed, reaching } = setUp()
+			const { at, cookie } = yield* come(yield* enter())
+			reaching(Effect.succeed("came"))
+			assert.strictEqual((yield* ask(`${at}/`, { cookie })).status, 200)
+			assert.lengthOf(passed, 1)
+			reaching(
+				Effect.sync(() => {
+					now({ ok: false, status: 403, error: "It is shared no more." })
+					return "came" as const
+				}),
+			)
+			for (const headers of [{ cookie }, { cookie, upgrade: "websocket", origin: at }]) {
+				now({ ok: true, machine: "m1" })
+				const refused = yield* ask(`${at}/`, headers)
+				assert.strictEqual(refused.status, 403)
+				assert.strictEqual(yield* Effect.promise(() => refused.text()), "It is shared no more.")
+			}
+			now({ ok: true, machine: "m1" })
+			reaching(Effect.succeed("away"))
+			assert.strictEqual((yield* ask(`${at}/`, { cookie })).status, 503)
+			assert.lengthOf(passed, 1)
+		}),
+	)
+})
+
 describe("who may look at the app a run started", () => {
 	const BEN = "ben@example.com"
 	const board = () => {
@@ -217,12 +283,15 @@ describe("who may look at the app a run started", () => {
 		const { made, may } = board()
 		made.codeScriptRuns.told("s1", "r1", { _tag: "Going", port: 39_400 })
 		made.codeScriptRuns.share("s1", "r1", true, person(ADA, 6))
-		const told = () => made.codeScriptRuns.shown("s1", person(BEN, 9), true).run?.shared
+		const shown = (who = BEN) => made.codeScriptRuns.shown("s1", person(who, 9), true)
 		assert.strictEqual(may(BEN, 39_400), "m1")
-		assert.isTrue(told())
+		assert.isTrue(shown().run?.shared)
+		assert.isTrue(shown().away)
 		made.people.setRole(BEN, "viewer", person(ADA, 7))
 		assert.strictEqual(may(BEN, 39_400), "NotYours")
-		assert.isFalse(told())
+		assert.isFalse(shown().run?.shared)
+		assert.isFalse(shown().away)
+		assert.isTrue(shown(ADA).away)
 	})
 
 	it.effect("ends for a member made a viewer at the next request of the app they have open", () =>
@@ -230,11 +299,7 @@ describe("who may look at the app a run started", () => {
 			const { made } = board()
 			made.codeScriptRuns.told("s1", "r1", { _tag: "Going", port: 39_400 })
 			made.codeScriptRuns.share("s1", "r1", true, person(ADA, 6))
-			const gate = makeMachineRoutes<never, never, never>(made, {
-				put: () => Effect.void,
-				get: () => Effect.succeed(null),
-				delete: () => Effect.void,
-			})
+			const gate = makeMachineRoutes<never, never, never>(made, BUCKET)
 			const { ask, come, enter, passed } = setUp(undefined, (grant) =>
 				Effect.sync(() => gate.looks(grant, 9)),
 			)
@@ -260,6 +325,60 @@ describe("who may look at the app a run started", () => {
 		made.codeScriptRuns.stop("s1", "r1", person(ADA, 9), 9)
 		assert.strictEqual(may(BEN, 39_400), "NotAllowedHere")
 	})
+
+	it.effect("lets only whoever runs it point at something in it, though they share it", () =>
+		Effect.gen(function* () {
+			const { made } = board()
+			made.codeScriptRuns.told("s1", "r1", { _tag: "Going", port: 39_400 })
+			made.codeScriptRuns.share("s1", "r1", true, person(ADA, 6))
+			const gate = makeMachineRoutes<never, never, never>(
+				made,
+				BUCKET,
+				undefined,
+				{
+					...NOT_CONNECTED,
+					// a connector that says kira may pass it on, but for one port
+					pick: (_machine, _session, { port }) =>
+						Effect.succeed({
+							_tag: "Answered",
+							outcome: { _tag: "Picking", port: 50_001, token: "t", relayed: port === 39_400 },
+						}),
+				},
+				undefined,
+				undefined,
+				undefined,
+				undefined,
+				{ domain: DOMAIN, keys: keysOf("ab".repeat(32)) },
+			)
+			const asks = (who: string, what: string, port?: number) => {
+				const path = `/api/code/sessions/s1/run/r1/${what}`
+				const method = port === undefined ? "GET" : "POST"
+				const request = new Request(`https://kira.example${path}`, {
+					method,
+					headers: { [ACTOR_HEADER]: who, origin: "https://kira.example" },
+					...(port === undefined ? {} : { body: JSON.stringify({ port, away: true }) }),
+				})
+				return Option.getOrThrow(gate.act(path.replace(/\?.*$/u, ""), method)).pipe(
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(request),
+					),
+					Effect.map((answer) => HttpServerResponse.toWeb(answer)),
+				)
+			}
+			const opened = yield* asks(ADA, "pick", 39_400)
+			const said = yield* Effect.promise(() => opened.text())
+			const entered = yield* asks(ADA, "preview?port=39400&pick=50001")
+			assert.strictEqual(entered.status, 302)
+			const { origin } = new URL(entered.headers.get("location") ?? "")
+			assert.include(said, `"origin":"${origin}"`)
+			assert.strictEqual((yield* asks(ADA, "pick", 39_401)).status, 409)
+			assert.strictEqual((yield* asks(ADA, "preview?port=39400&pick=x")).status, 400)
+			assert.strictEqual((yield* asks(BEN, "pick", 39_400)).status, 403)
+			assert.strictEqual((yield* asks(BEN, "preview?port=39400&pick=50001")).status, 403)
+			assert.strictEqual((yield* asks(BEN, "preview?port=39400")).status, 302)
+		}),
+	)
 
 	it("is nobody once its session is archived, though its machine may still run it", () => {
 		const { made, may } = board()

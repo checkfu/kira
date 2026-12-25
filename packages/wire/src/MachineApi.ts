@@ -239,7 +239,7 @@ export const MachineSession = Schema.Struct({
 	start: Schema.optionalKey(MachineStart),
 	/**
 	 * Its repositories, where it has more than one: each has a `start` of its own, only until its agent
-	 * has started. Sent only to a machine that has said it takes `several_repositories`.
+	 * has started. A session has them only on a connector that knows of them (REPOS_CONNECTOR).
 	 */
 	repos: Schema.optionalKey(Schema.Array(MachineRepo).check(Schema.isMaxLength(REPOS_MOST))),
 	/** It was made from a turn of another, only until its agent has started; left out for any other. */

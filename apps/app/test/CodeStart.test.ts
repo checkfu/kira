@@ -761,6 +761,7 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", SET_UP)
 				.expect(Locator.text("works in the same folder, on the same branch"))
 				.toExist()
 		})
@@ -1110,6 +1111,45 @@ describe("a Local session of a workspace asks where its repository is on that ma
 				.resolve(StartCode, { id: "code_1" })
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 		})
+	})
+
+	it("clones each further repository it has no folder of there, but one left out", () => {
+		const at = (name: string) => `https://github.com/acme/${name}`
+		on(
+			(s) => {
+				s.loaded("detail", {
+					...WEB,
+					project: {
+						...WEB.project,
+						repo: REPO,
+						more_repos: [at("api"), at("docs"), at("ops")].join("\n"),
+					},
+				})
+				s.expect(Locator.text("Studio has no folder of acme/api, acme/docs yet", { exact: false }))
+					.toExist()
+					.click(HtmlLocator.role("checkbox", { name: "Give it acme/docs too" }))
+					.childEmit(Composer, "start", sent)
+					.expectExact(arranging({ _tag: "Clone", project: at("api"), repo: at("api") }))
+					.resolve(ArrangeMachine, { _tag: "Stands", arrangement: SET_UP.arrangement })
+					.expectExact(
+						StartCode.make({
+							prompt: "Fix the login bug",
+							project: "p1",
+							machine: STUDIO,
+							agent: "omp",
+							agentName: "omp",
+							askedIn: null,
+							withoutRepos: [at("docs")],
+						}).pipe(answered),
+					)
+					.resolve(StartCode, { id: "code_1" })
+					.emitted(StartSessionEvents.Started({ id: "code_1" }))
+			},
+			[
+				{ id: "p1", path: "/work/web", fault: null },
+				{ id: at("ops"), path: "/work/ops", fault: null },
+			],
+		)
 	})
 
 	it("a folder that is no path is said, and nothing is sent", () => {

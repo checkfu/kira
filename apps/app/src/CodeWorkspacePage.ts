@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { repoFrom } from "@kira/board/Projects"
+import { reposOf } from "@kira/board/ProjectRepos"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
@@ -19,6 +20,7 @@ import {
 import { NOT_A_REPO } from "./RepoCheck.ts"
 import { oneLine } from "./SaveAfterPause.ts"
 import { ProjectBase } from "./ProjectBase.ts"
+import { ProjectRepos } from "./ProjectRepos.ts"
 import { ProjectTools } from "./ProjectTools.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectSpend } from "./ProjectSpend.ts"
@@ -215,6 +217,10 @@ const settings = (
 			key: `base:${project.id}`,
 			props: { project: project.id, archived: project.archived },
 		}),
+		ProjectRepos(h, {
+			key: `repos:${project.id}`,
+			props: { project: project.id, archived: project.archived },
+		}),
 		ProjectSpend(h, {
 			key: `spend:${project.id}`,
 			props: { project: project.id, archived: project.archived },
@@ -230,7 +236,7 @@ const settings = (
 		// where a Local session of it runs, on each of their machines
 		WorkspaceFolders(h, {
 			key: `folders:${project.id}`,
-			props: { project: project.id, repo: project.repo },
+			props: { project: project.id, repos: reposOf(project).map(({ repo }) => repo) },
 		}),
 		h.div
 			.attrs(sx(styles.note))
