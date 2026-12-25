@@ -16,6 +16,7 @@ import {
 	CODE_EVERY,
 	CODE_WAIT_MOST,
 	GIVE_UP_AFTER,
+	HELD_EVERY,
 	makeBotClocks,
 } from "../src/BotClocks.ts"
 import { Board, Host, HostMoved } from "../src/Services.ts"
@@ -110,80 +111,82 @@ const setUp = (
 		readonly why: string | null
 	}> = []
 	const carriedOn: Array<{ readonly run: string; readonly turn: number }> = []
-	const [tasks, heard, code, named, said, rest, delegated, checks, delivering, pages] =
-		Effect.runSync(
-			makeBotClocks(Effect.sync(() => void starts++)).pipe(
-				Effect.provide([
-					Layer.succeed(Board, board),
-					Layer.succeed(HostMoved, heardFrom.moved),
-					Layer.mock(Host)({
-						latest: (run: string) => {
-							asked.push(run)
-							return Effect.map(answer(run), (turn): HostTurn => ({
-								...turn,
-								asks: turn.asks ?? false,
-							}))
-						},
-						// the host's running total for every session: what the chat is found to have used
-						used: () => Effect.succeed(USED),
-						turnCosts: () => Effect.succeed([{ turn: 1, micros: 12_000, unpriced: 0, at: 1 }]),
-						capRead: () => Effect.succeed(cap.read),
-						// the host takes one carry-on for each turn, however often it is sent
-						carryOn: (run: string, turn: number) =>
-							Effect.sync(() => {
-								if (!carriedOn.some((each) => each.run === run && each.turn === turn)) {
-									carriedOn.push({ run, turn })
-								}
-							}),
-						wanted: () => Effect.succeed("send_channel_message"),
-						asks: () =>
-							failures.has("asks")
-								? Effect.fail(down)
-								: Effect.succeed(held.map((each) => ({ ...each }))),
-						answerQuestion: (_run: string, ask: string, text: string) =>
-							Effect.sync(() => {
-								held.splice(
-									held.findIndex((item) => item.id === ask),
-									1,
-								)
-								replied.push({ ask, text })
-							}),
-						confirm: (run: string, ask: string, allow: boolean, why: string | null) =>
-							failures.has(ask)
-								? Effect.fail(down)
-								: Effect.sync(() => {
-										const index = held.findIndex((item) => item.id === ask)
-										assert.isAtLeast(index, 0)
-										held.splice(index, 1)
-										answered.push({ run, ask, allow, why })
-										afterDenial.shift()?.()
-									}),
-						interrupt: (run: string) =>
-							Effect.andThen(
-								Effect.sync(() => void stopped.push(run)),
-								Effect.suspend(() => (failures.has("interrupt") ? Effect.fail(down) : Effect.void)),
-							),
-						message: (
-							run: string,
-							text: string,
-							_pictures?: unknown,
-							once?: string,
-							_mode?: unknown,
-							sent?: SentWith,
-						) =>
-							Effect.andThen(
-								telling(run),
-								Effect.sync(() => {
-									notes.push(sent?.kira)
-									told.push({ run, text, ...(once === undefined ? {} : { once }) })
-									return "asked" as const
+	const clocks = Effect.runSync(
+		makeBotClocks(Effect.sync(() => void starts++)).pipe(
+			Effect.provide([
+				Layer.succeed(Board, board),
+				Layer.succeed(HostMoved, heardFrom.moved),
+				Layer.mock(Host)({
+					latest: (run: string) => {
+						asked.push(run)
+						return Effect.map(answer(run), (turn): HostTurn => ({
+							...turn,
+							asks: turn.asks ?? false,
+						}))
+					},
+					// the host's running total for every session: what the chat is found to have used
+					used: () => Effect.succeed(USED),
+					turnCosts: () => Effect.succeed([{ turn: 1, micros: 12_000, unpriced: 0, at: 1 }]),
+					capRead: () => Effect.succeed(cap.read),
+					// the host takes one carry-on for each turn, however often it is sent
+					carryOn: (run: string, turn: number) =>
+						Effect.sync(() => {
+							if (!carriedOn.some((each) => each.run === run && each.turn === turn)) {
+								carriedOn.push({ run, turn })
+							}
+						}),
+					wanted: () => Effect.succeed("send_channel_message"),
+					asks: () =>
+						failures.has("asks")
+							? Effect.fail(down)
+							: Effect.succeed(held.map((each) => ({ ...each }))),
+					answerQuestion: (_run: string, ask: string, text: string) =>
+						Effect.sync(() => {
+							held.splice(
+								held.findIndex((item) => item.id === ask),
+								1,
+							)
+							replied.push({ ask, text })
+						}),
+					confirm: (run: string, ask: string, allow: boolean, why: string | null) =>
+						failures.has(ask)
+							? Effect.fail(down)
+							: Effect.sync(() => {
+									const index = held.findIndex((item) => item.id === ask)
+									assert.isAtLeast(index, 0)
+									held.splice(index, 1)
+									answered.push({ run, ask, allow, why })
+									afterDenial.shift()?.()
 								}),
-							),
-					}),
-				]),
-			),
-		)
+					interrupt: (run: string) =>
+						Effect.andThen(
+							Effect.sync(() => void stopped.push(run)),
+							Effect.suspend(() => (failures.has("interrupt") ? Effect.fail(down) : Effect.void)),
+						),
+					message: (
+						run: string,
+						text: string,
+						_pictures?: unknown,
+						once?: string,
+						_mode?: unknown,
+						sent?: SentWith,
+					) =>
+						Effect.andThen(
+							telling(run),
+							Effect.sync(() => {
+								notes.push(sent?.kira)
+								told.push({ run, text, ...(once === undefined ? {} : { once }) })
+								return "asked" as const
+							}),
+						),
+				}),
+			]),
+		),
+	)
+	const [tasks, heard, code, named, said, rest, delegated, checks, delivering, pages] = clocks
+	const waits = clocks.find(({ name }) => name === "bot chats that wait for an answer")
 	if (
+		waits === undefined ||
 		tasks === undefined ||
 		heard === undefined ||
 		code === undefined ||
@@ -209,6 +212,7 @@ const setUp = (
 		checks,
 		delivering,
 		pages,
+		waits,
 		heardFrom,
 		asked,
 		told,
@@ -1134,6 +1138,45 @@ describe("the clocks of bots that live in kira", () => {
 				yield* rest.tend(NINE + 3 * ASK_EVERY)
 				assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.standing, "idle")
 			}),
+	)
+
+	it.effect("lets a chat rest once the host no longer holds what it waits for", () =>
+		Effect.gen(function* () {
+			let answer: Effect.Effect<Turn, CheckfuError> = Effect.succeed({
+				turn: "ready",
+				said: null,
+				asks: true,
+			})
+			const { board, waits, asked } = setUp(() => answer)
+			const standing = () => board.hosted.chat("chat_00000009")?.standing
+			const no = (status: number) => Effect.fail(new CheckfuError({ status, message: "no" }))
+			board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
+			board.hosted.attach("chat_00000009", "sess_9", NINE)
+			assert.isNull(yield* waits.nextDue(NINE))
+			board.hosted.stood("chat_00000009", "waiting", NINE)
+			// still held: it waits, and is asked after again an hour later
+			yield* waits.tend(NINE)
+			assert.strictEqual(standing(), "waiting")
+			assert.strictEqual(yield* waits.nextDue(NINE), NINE + HELD_EVERY)
+			yield* waits.tend(NINE + 1)
+			assert.deepStrictEqual(asked, ["sess_9"])
+			// a host that is away says nothing of it, and at its limit it waits for its person's word
+			answer = no(503)
+			yield* waits.tend(NINE + HELD_EVERY)
+			answer = Effect.succeed({ turn: "ready", said: null, stopped: "retries_exhausted" })
+			yield* waits.tend(NINE + 2 * HELD_EVERY)
+			assert.strictEqual(standing(), "waiting")
+			// the host has the run no more
+			answer = no(404)
+			yield* waits.tend(NINE + 3 * HELD_EVERY)
+			assert.strictEqual(standing(), "idle")
+			assert.isNull(yield* waits.nextDue(NINE + 3 * HELD_EVERY))
+			// it has the run, and the question is over there
+			board.hosted.stood("chat_00000009", "waiting", NINE + 1)
+			answer = Effect.succeed({ turn: "ready", said: "Never mind." })
+			yield* waits.tend(NINE + 4 * HELD_EVERY)
+			assert.strictEqual(standing(), "idle")
+		}),
 	)
 
 	// as the answer clock does: a host that cannot be asked for hours is not asked for ever

@@ -51,6 +51,10 @@ export const GIVE_UP_AFTER = 30 * 60_000
 /** How long until what could not begin while the agent service was away is tried again, at first and at most. */
 const BEGIN_AGAIN_AFTER = 60_000
 const BEGIN_AGAIN_MOST = 2 * 60_000
+/** How often a chat that waits on its person is asked after: whether the host still holds what it waits for. */
+export const HELD_EVERY = 60 * 60_000
+/** How many of them one ring asks after. */
+const HELD_A_RING = 20
 /** How often a coding session a bot started is asked after, until it stops. */
 export const CODE_EVERY = 60_000
 /** How long a coding session is waited on: past this its bot stops waiting, untold. */
@@ -701,6 +705,52 @@ const botClocksOf = (
 				)
 			}),
 	}
+	// A chat that waits on its person says so until they answer. The host can lose what they would
+	// answer: its session is gone, or the question is over there. Then nobody can answer it, so the
+	// chat rests. When each was last asked after is kept in memory: after a restart each is due at once.
+	let heldAsked: ReadonlyMap<string, number> = new Map()
+	const heldDue = (chat: string) => (heldAsked.get(chat) ?? -HELD_EVERY) + HELD_EVERY
+	const waits: Clock = {
+		name: "bot chats that wait for an answer",
+		nextDue: () =>
+			Effect.sync(() => {
+				const due = board.hosted.waitingThere().map(({ chat }) => heldDue(chat))
+				return due.length === 0 ? null : Math.min(...due)
+			}),
+		tend: (now) =>
+			Effect.suspend(() => {
+				const waiting = board.hosted.waitingThere()
+				const due = waiting.filter(({ chat }) => heldDue(chat) <= now).slice(0, HELD_A_RING)
+				const asked = new Set(due.map(({ chat }) => chat))
+				heldAsked = new Map(
+					waiting.flatMap(({ chat }) => {
+						const at = asked.has(chat) ? now : heldAsked.get(chat)
+						return at === undefined ? [] : [[chat, at] as const]
+					}),
+				)
+				return Effect.forEach(
+					due,
+					({ chat, run, movedAt }) =>
+						checkfu.latest(run).pipe(
+							// ended at the service's own limit, it waits for its person to say go on, which they still can
+							Effect.map(
+								(turn) =>
+									turn.turn !== "working" && !turn.asks && turn.stopped !== "retries_exhausted",
+							),
+							// one that can't be asked is asked again; only the host's word that it is gone counts
+							Effect.catch((error) => Effect.succeed(isGone(error))),
+							Effect.map((lost) => {
+								const still = board.hosted.chat(chat)
+								// answered or sent on while the host was asked: it stands as that left it
+								if (lost && still?.standing === "waiting" && still.updatedAt === movedAt) {
+									board.hosted.stood(chat, "idle", movedAt)
+								}
+							}),
+						),
+					{ discard: true, concurrency: 4 },
+				)
+			}),
+	}
 	const code: Clock = {
 		name: "bots' coding sessions",
 		nextDue: () =>
@@ -968,5 +1018,6 @@ const botClocksOf = (
 		backClock(board, checkfu),
 		helperClock(board, checkfu, moved),
 		begins,
+		waits,
 	]
 }
