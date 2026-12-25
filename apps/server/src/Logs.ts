@@ -1,5 +1,7 @@
 import * as Arr from "effect/Array"
 import * as Formatter from "effect/Formatter"
+import * as UrlParams from "effect/http/UrlParams"
+import * as Layer from "effect/Layer"
 import * as Logger from "effect/Logger"
 import * as Predicate from "effect/Predicate"
 
@@ -30,6 +32,10 @@ const logLine: Logger.Logger<unknown, string> = Logger.make((options) => {
 
 /**
  * What kira's server logs to: a line of JSON at the console's own level, so an error is one where
- * the logs are read, and an event on the span it was logged in.
+ * the logs are read, and an event on the span it was logged in. No span, and no error of a call out,
+ * says what a query held: a sign-in's code comes in one, and a signed address is one.
  */
-export const jsonLogs = Logger.layer([Logger.withLeveledConsole(logLine), Logger.tracerLogger])
+export const jsonLogs = Layer.mergeAll(
+	Logger.layer([Logger.withLeveledConsole(logLine), Logger.tracerLogger]),
+	Layer.succeed(UrlParams.CurrentRedactedNames)([/^/u]),
+)

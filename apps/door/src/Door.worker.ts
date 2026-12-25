@@ -13,7 +13,7 @@ import {
 	SIGNED_OUT_HEADER,
 } from "@kira/board/Handlers"
 import { CONNECT_PATH, connectBody, SCRIPT_BOTS_PATH, SCRIPT_KEY_STARTS } from "@kira/board/Connect"
-import { hookAtDoor } from "@kira/board/HookSecret"
+import { handedHook, HOOK_SECRET_HEADER, hookAtDoor } from "@kira/board/HookSecret"
 import { dropClaims } from "@kira/board/ScreensDoor"
 import {
 	MACHINE_CAN_HEADER,
@@ -457,8 +457,12 @@ const keyCall = async (request: Request, path: string, env: Env) => {
  * A webhook handed to the workspace: its bytes and its own headers as they came (its signature
  * is over those bytes), and nothing that names a person, an agent, a bot or an address.
  */
-const delivered = (request: Request, path: string, env: Env) => {
+const delivered = (request: Request, address: string, env: Env) => {
+	const { path, secret } = handedHook(address)
 	const forwarded = new Request(new URL(path, "https://kira.internal"), request)
+	if (secret !== undefined) {
+		forwarded.headers.set(HOOK_SECRET_HEADER, secret)
+	}
 	forwarded.headers.delete(ACTOR_HEADER)
 	forwarded.headers.delete(AGENT_HEADER)
 	forwarded.headers.delete(BOT_KEY_HEADER)

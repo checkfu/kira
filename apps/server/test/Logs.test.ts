@@ -3,6 +3,7 @@ import { buildEventTelemetry } from "alchemy/Telemetry"
 import * as Console from "effect/Console"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
+import * as UrlParams from "effect/http/UrlParams"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { jsonLogs } from "../src/Logs.ts"
@@ -55,6 +56,22 @@ describe("the server's logs", () => {
 			})
 			assert.include(String(second?.["cause"]), "the store is")
 		}),
+	)
+
+	it.effect("are written where a query is never said: a sign-in's code comes back in one", () =>
+		Effect.gen(function* () {
+			const event = yield* buildEventTelemetry(
+				Context.empty(),
+				yield* Effect.scope,
+				jsonLogs,
+				Layer.empty,
+			)
+			const names = Context.get(event, UrlParams.CurrentRedactedNames)
+			assert.strictEqual(
+				UrlParams.redactUrl("https://kira.test/api/done?code=c0de&state=5tate", names),
+				"https://kira.test/api/done?code=REDACTED&state=REDACTED",
+			)
+		}).pipe(Effect.scoped),
 	)
 
 	it.effect("say an error given beside the words, and keep the words", () =>
