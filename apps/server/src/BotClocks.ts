@@ -11,6 +11,7 @@ import {
 	STILL_BUSY,
 } from "@kira/board/ConversationRuns"
 import type { Heard } from "@kira/board/BotTasks"
+import { HOST_AWAY_MOST } from "@kira/board/HostAway"
 import { limitStopOf } from "@kira/board/SpendLimits"
 import { noteOf } from "@kira/board/SentWith"
 import type { KnownNote } from "@kira/board/SentWith"
@@ -32,6 +33,8 @@ import { usedBy, usedUnseen } from "./BotUse.ts"
 import { isGone } from "./CodeRuns.ts"
 import { recovering } from "./Recover.ts"
 import type { Clock } from "./Scheduler.ts"
+import { againAfter } from "./Backoff.ts"
+import { isAway } from "./HostAway.ts"
 import { askedAgainAt, NEVER_MOVED } from "./HostMoved.ts"
 import type { HostMoved } from "./HostMoved.ts"
 import { shownAsk } from "./FormAsks.ts"
@@ -45,6 +48,9 @@ const PAGE_BYTES = 2 * 1024 * 1024
 export const ASK_EVERY = 30_000
 /** How long to wait for evidence of a result when the host has no current answer. */
 export const GIVE_UP_AFTER = 30 * 60_000
+/** How long until what could not begin while the agent service was away is tried again, at first and at most. */
+export const BEGIN_AGAIN_AFTER = 60_000
+const BEGIN_AGAIN_MOST = 5 * 60_000
 /** How often a coding session a bot started is asked after, until it stops. */
 export const CODE_EVERY = 60_000
 /** How long a coding session is waited on: past this its bot stops waiting, untold. */
@@ -249,15 +255,22 @@ const botClocksOf = (
 	 * Runs of tasks and watches that land in their person's conversation: each is sent to the bot
 	 * when the conversation is at rest, under its own name so the host takes it once however often
 	 * it is sent. One that waited longer than its interval is skipped, and says it was still busy;
-	 * one the host would not take for ten minutes fails. One the host was asked to take and never
-	 * answered for may be in the conversation: it is asked for again under its name, and is never
-	 * said to have been skipped, or not taken. Finished runs are removed after thirty days.
+	 * one the host would not take for ten minutes fails. While the host is away a task's time waits
+	 * for it until the next one comes, and a watch's for some hours: neither is the task's failure.
+	 * One the host was asked to take and never answered for may be in the conversation: it is asked for
+	 * again under its name, and is never said to have been skipped, or not taken. Finished runs are
+	 * removed after thirty days.
 	 */
-	const deliver = (now: number) =>
-		Effect.forEach(
-			board.conversationRuns.due(),
+	const deliver = (now: number) => {
+		const due = board.conversationRuns.due()
+		return Effect.forEach(
+			due,
 			({ run, where }) => {
 				const { sentAt } = run
+				// of a task's times that waited together only the last goes
+				const passed =
+					run.source === "task" &&
+					due.some((other) => other.run.sourceId === run.sourceId && other.run.slot > run.slot)
 				const notKnown =
 					run.chat !== null && board.hosted.onMachine(run.chat) ? MACHINE_NOT_KNOWN : SEND_NOT_KNOWN
 				if (where._tag !== "Rests" || (sentAt !== null && run.chat !== where.chat)) {
@@ -283,7 +296,10 @@ const botClocksOf = (
 						? Effect.void
 						: Effect.sync(() => board.conversationRuns.ended(run.id, "failed", notKnown, now))
 				}
-				if (sentAt !== null && now - sentAt >= NAME_KNOWN) {
+				if (passed && sentAt === null) {
+					return Effect.sync(() => board.conversationRuns.ended(run.id, "skipped", STILL_BUSY, now))
+				}
+				if (passed || (sentAt !== null && now - sentAt >= NAME_KNOWN)) {
 					return Effect.sync(() => board.conversationRuns.ended(run.id, "failed", notKnown, now))
 				}
 				board.conversationRuns.going(run.id, where.chat, now)
@@ -325,20 +341,32 @@ const botClocksOf = (
 													}
 												})
 											: Effect.void
-										: now - run.slot > SEND_GIVE_UP
-											? Effect.sync(() => {
-													board.conversationRuns.ended(
-														run.id,
-														"failed",
-														never(error) ? "the agent service did not take it" : SEND_NOT_KNOWN,
-														now,
-													)
-													// a task that could not be put to its bot three times in a row is paused
-													if (run.source === "task") {
-														board.tasks.ranBadly(run.sourceId, now)
-													}
-												})
-											: Effect.void,
+										: isAway(error) && run.source !== "automation"
+											? now - run.slot >
+												(run.source === "task"
+													? Math.min(run.patience, HOST_AWAY_MOST)
+													: HOST_AWAY_MOST)
+												? Effect.sync(() => {
+														board.conversationRuns.ended(run.id, "failed", SEND_NOT_KNOWN, now)
+														if (run.source === "task") {
+															board.tasks.neverSent(run.sourceId, run.slot, SEND_NOT_KNOWN, now)
+														}
+													})
+												: Effect.void
+											: now - run.slot > SEND_GIVE_UP
+												? Effect.sync(() => {
+														board.conversationRuns.ended(
+															run.id,
+															"failed",
+															never(error) ? "the agent service did not take it" : SEND_NOT_KNOWN,
+															now,
+														)
+														// a task that could not be put to its bot three times in a row is paused
+														if (run.source === "task") {
+															board.tasks.ranBadly(run.sourceId, now)
+														}
+													})
+												: Effect.void,
 								),
 							),
 						),
@@ -346,6 +374,7 @@ const botClocksOf = (
 			},
 			{ discard: true, concurrency: 4 },
 		).pipe(Effect.andThen(Effect.sync(() => board.conversationRuns.prune(now))), Effect.asVoid)
+	}
 	const tasks: Clock = {
 		name: "bot tasks",
 		nextDue: () => Effect.sync(() => board.tasks.nextDue()),
@@ -411,9 +440,9 @@ const botClocksOf = (
 		now: number,
 	) => carryOn(checkfu, chat.run, turn, BOT_CARRY_ON_MOST, onBackup(board, checkfu, chat, now))
 	// A failed host operation says nothing about whether a question was answered.
-	const unconfirmed = (chat: string, since: number, now: number) =>
+	const unconfirmed = (chat: string, since: number, now: number, most = ASK_WAIT + GIVE_UP_AFTER) =>
 		Effect.sync(() => {
-			if (now - since >= ASK_WAIT + GIVE_UP_AFTER) {
+			if (now - since >= most) {
 				board.tasks.told(chat, { _tag: "Unconfirmed" }, now)
 				usedUnseen(board, chat, now)
 			}
@@ -440,8 +469,11 @@ const botClocksOf = (
 									carried,
 								})),
 					),
-					Effect.tap(({ turn, carried }) =>
-						carried === "carried"
+					Effect.tap(({ turn, carried }) => {
+						// the service answers: what waits on an answer waits from when it came back
+						const spoke = board.hostSilence.answered(chat.chat, now)
+						const began = Math.max(chat.startedAt, spoke)
+						return carried === "carried"
 							? Effect.void
 							: carried === "limit"
 								? Effect.sync(() => board.tasks.told(chat.chat, { _tag: "Capped" }, now))
@@ -472,7 +504,7 @@ const botClocksOf = (
 												return
 											}
 											const first = waiting[0]
-											const waited = now - (turn.at ?? chat.startedAt)
+											const waited = now - Math.max(turn.at ?? chat.startedAt, spoke)
 											if (first !== undefined) {
 												// its person is told once for the run, however many calls it holds, and has
 												// half an hour to answer them in its chat; then they are refused for want of
@@ -509,7 +541,7 @@ const botClocksOf = (
 											}
 										}).pipe(
 											Effect.catchTag("CheckfuError", () =>
-												unconfirmed(chat.chat, turn.at ?? chat.startedAt, now),
+												unconfirmed(chat.chat, Math.max(turn.at ?? chat.startedAt, spoke), now),
 											),
 										)
 									: Effect.sync(() => {
@@ -526,22 +558,32 @@ const botClocksOf = (
 											const answer = turn.current === undefined ? turn.said : turn.current
 											const early =
 												turn.at === undefined
-													? turn.turn === "ready" &&
-														answer === null &&
-														now - chat.startedAt < ASK_EVERY * 4
+													? turn.turn === "ready" && answer === null && now - began < ASK_EVERY * 4
 													: turn.at <= chat.startedAt
 											if (!early) {
 												board.tasks.told(chat.chat, endOf(turn, answer, chat), now, turn.replySeq)
-											} else if (now - chat.startedAt > GIVE_UP_AFTER) {
+											} else if (now - began > GIVE_UP_AFTER) {
 												board.tasks.told(chat.chat, { _tag: "Unconfirmed" }, now)
 											}
-										}),
-					),
+										})
+					}),
 					// told, it is over: what it used and cost is counted, as a chat its person opened has
 					Effect.tap(({ turn }) =>
 						turn.turn === "working" ? Effect.void : usedBy(checkfu, board, chat.chat, chat.run),
 					),
-					Effect.catchTag("CheckfuError", () => unconfirmed(chat.chat, chat.startedAt, now)),
+					Effect.catchTag("CheckfuError", (error) =>
+						isGone(error)
+							? unconfirmed(chat.chat, chat.startedAt, now)
+							: // counted from when the service fell silent, however long the bot has worked
+								Effect.suspend(() =>
+									unconfirmed(
+										chat.chat,
+										board.hostSilence.unanswered(chat.chat, now),
+										now,
+										isAway(error) ? HOST_AWAY_MOST : undefined,
+									),
+								),
+					),
 				),
 			{ discard: true, concurrency: 4 },
 		).pipe(Effect.andThen(started))
@@ -580,6 +622,7 @@ const botClocksOf = (
 								Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run))
 							: checkfu.latest(chat.run)
 						).pipe(
+							Effect.tap(() => Effect.sync(() => board.hostSilence.answered(chat.chat, now))),
 							// a turn the host ended at its cap is carried on, unless it was stopped here
 							Effect.flatMap((turn) =>
 								halts(chat)
@@ -639,12 +682,17 @@ const botClocksOf = (
 									: Effect.void,
 							),
 							// a run the host no longer has is at work on nothing; a host that cannot be
-							// reached is asked again, until it has waited as long as the answer clock waits:
+							// reached is asked again, until it has been silent as long as the answer clock waits:
 							// then the chat rests, and its page, opened, asks the host itself. One that is to
 							// be stopped is asked until it is
 							Effect.catch((error) =>
 								Effect.sync(() => {
-									if (isGone(error) || (!halts(chat) && now - chat.movedAt > GIVE_UP_AFTER)) {
+									if (
+										isGone(error) ||
+										(!halts(chat) &&
+											now - board.hostSilence.unanswered(chat.chat, now) >=
+												(isAway(error) ? HOST_AWAY_MOST : GIVE_UP_AFTER))
+									) {
 										board.hosted.stood(chat.chat, "idle", chat.movedAt)
 										usedUnseen(board, chat.chat, now)
 									}
@@ -872,6 +920,34 @@ const botClocksOf = (
 			}),
 		tend: (now) => Effect.sync(() => board.connections.expire(now)),
 	}
+	/**
+	 * What could not begin because the agent service was away (a bot, a key, a conversation) is tried
+	 * again: one at a time, a minute on and then less often, until one begins and lets the rest go
+	 * (BotTending.ts). Where it was in that is kept in memory: a workspace that slept tries one at once.
+	 */
+	let begunAgain = { at: 0, tries: 0 }
+	const begins: Clock = {
+		name: "what waits for the agent service",
+		nextDue: () =>
+			Effect.sync(() => {
+				const last = board.hosted.waitsOnHost()
+				if (last === null) {
+					return null
+				}
+				return Math.max(
+					last + BEGIN_AGAIN_AFTER,
+					begunAgain.at +
+						Math.min(againAfter(BEGIN_AGAIN_AFTER, begunAgain.tries), BEGIN_AGAIN_MOST),
+				)
+			}),
+		tend: (now) =>
+			Effect.suspend(() => {
+				const lately = now - begunAgain.at < 2 * BEGIN_AGAIN_MOST
+				begunAgain = { at: now, tries: lately ? begunAgain.tries + 1 : 1 }
+				board.hosted.tryWaiting("oldest", now)
+				return started
+			}),
+	}
 	const asides: Clock = {
 		name: "side questions put away",
 		nextDue: () => Effect.sync(() => board.hosted.asideEnds()),
@@ -893,5 +969,6 @@ const botClocksOf = (
 		away,
 		backClock(board, checkfu),
 		helperClock(board, checkfu, moved),
+		begins,
 	]
 }

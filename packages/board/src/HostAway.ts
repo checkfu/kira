@@ -1,0 +1,65 @@
+import { Schema } from "effect"
+import { rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+
+// The agent service away for a while, as the board keeps it: what could not be begun and is tried again
+// by itself (`away_at`, HostedBots.ts), and since when the service has said nothing of a session.
+
+/**
+ * How long the agent service may be away before kira gives up on what it was to do at a time, or on the
+ * end of a turn: longer, and a task's time is past, and a turn's answer is its page's to find.
+ */
+export const HOST_AWAY_MOST = 4 * 60 * 60_000
+/** How long what a person or a bot wrote waits to begin: theirs is not late after a night. */
+export const WORDS_WAIT_MOST = 24 * 60 * 60_000
+
+/** A failure that is only the service's being away: the row is tried again by itself. */
+export const WAITS_ON_HOST = "failure IS NOT NULL AND away_at IS NOT NULL"
+/** A row's failure, for whoever acts on its end: none while it is only waiting for the service. */
+export const FAILED_FOR_GOOD = (row: string): string =>
+	`CASE WHEN ${row}.away_at IS NULL THEN ${row}.failure END`
+
+/** A silence shorter than this took no time from whoever was to answer. */
+const SHORT = 5 * 60_000
+
+/** Since when the service has said nothing of a session: kept, as a workspace that slept forgets the rest. */
+export const makeHostSilence = (sql: Sql) => ({
+	/** It was asked about a session and gave no answer: since when it has given none. */
+	unanswered: (session: string, now: number): number => {
+		sql.run(
+			"UPDATE code_sessions SET silent_since = ? WHERE id = ? AND silent_since IS NULL",
+			now,
+			session,
+		)
+		return (
+			rows(
+				sql,
+				Schema.Struct({ since: Schema.NullOr(Schema.Int) }),
+				"SELECT silent_since AS since FROM code_sessions WHERE id = ?",
+				session,
+			)[0]?.since ?? now
+		)
+	},
+
+	/**
+	 * It answered. When it last came back after a silence, and 0 when it never did: time a person is
+	 * given to answer counts from there, as they could not while the service was away.
+	 */
+	answered: (session: string, now: number): number => {
+		sql.run(
+			`UPDATE code_sessions SET silent_since = NULL,
+				spoke_at = CASE WHEN ?1 - silent_since >= ${SHORT} THEN ?1 ELSE spoke_at END
+			WHERE id = ?2 AND silent_since IS NOT NULL`,
+			now,
+			session,
+		)
+		return (
+			rows(
+				sql,
+				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+				"SELECT spoke_at AS at FROM code_sessions WHERE id = ?",
+				session,
+			)[0]?.at ?? 0
+		)
+	},
+})

@@ -11,6 +11,7 @@ import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
 import { makeCosts } from "./Costs.ts"
+import { makeHostSilence } from "./HostAway.ts"
 import { makeRunSpends } from "./RunSpends.ts"
 import { rowStepProblem } from "./RowSteps.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
@@ -629,6 +630,7 @@ export const makeBoard = (
 		() => records.beat(),
 	)
 	const costs = makeCosts(sql, () => records.beat())
+	const hostSilence = makeHostSilence(sql)
 	const conversations = makeSaid(sql)
 	const botLearning = makeBotLearning(sql, {
 		bots,
@@ -2022,6 +2024,7 @@ export const makeBoard = (
 				}),
 		},
 		costs,
+		hostSilence,
 		/** What was said in coding sessions and chats with bots, kept for search. */
 		said: conversations,
 		runSpends,

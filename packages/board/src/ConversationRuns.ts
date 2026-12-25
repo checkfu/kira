@@ -412,8 +412,10 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				}
 				// the conversation's answer is awaited as a chat kira woke its bot in is
 				sql.run(
-					"UPDATE code_sessions SET woken_at = ?, standing = 'working', updated_at = ? WHERE id = ?",
+					// tried since long before, its answer is waited for from now (HostAway.ts)
+					"UPDATE code_sessions SET woken_at = ?, standing = 'working', updated_at = ?, spoke_at = ? WHERE id = ?",
 					since,
+					at,
 					at,
 					chat,
 				)

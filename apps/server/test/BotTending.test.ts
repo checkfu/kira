@@ -1006,6 +1006,68 @@ describe("tending a bot its person shares", () => {
 		)
 	}
 
+	it.effect("begins what waited for the agent service by itself: one to see, then the rest", () =>
+		Effect.gen(function* () {
+			let away = true
+			const { board, started, tend, land } = yield* setUp({
+				start: (chat) =>
+					away
+						? Effect.fail(new CheckfuError({ status: 502, message: "away", unanswered: true }))
+						: Effect.succeed(`sesn_${chat.kiraId}`),
+			})
+			const ids = ["chat_00000001", "chat_00000002", "chat_00000003"]
+			for (const [index, id] of ids.entries()) {
+				board.hosted.startChat({ id, bot: MAX, text: "Hi" }, person(ADA, 3 + index))
+				yield* tend
+				yield* land
+				yield* TestClock.adjust(1000)
+			}
+			assert.lengthOf(started, 3)
+			assert.include(board.hosted.chat("chat_00000001")?.failure ?? "", "tries again by itself")
+			// still away: one is tried, and nothing more is asked
+			board.hosted.tryWaiting("oldest", 60_000)
+			yield* tend
+			yield* land
+			assert.lengthOf(started, 4)
+			away = false
+			board.hosted.tryWaiting("oldest", 120_000)
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(
+				ids.map((id) => board.hosted.chat(id)).map((chat) => [chat?.run, chat?.failure]),
+				ids.map((id) => [`sesn_${id}`, null]),
+			)
+			assert.lengthOf(started, 7)
+			assert.isNull(board.hosted.waitsOnHost())
+		}),
+	)
+
+	it.effect(
+		"leaves what the agent service refused to its person, and words that waited a day",
+		() =>
+			Effect.gen(function* () {
+				let status = 400
+				const { board, started, tend, land } = yield* setUp({
+					start: () => Effect.fail(new CheckfuError({ status, message: "no" })),
+				})
+				board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(ADA, 3))
+				yield* tend
+				yield* land
+				assert.isNull(board.hosted.waitsOnHost())
+				status = 503
+				board.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Hi" }, person(ADA, 4))
+				yield* tend
+				yield* land
+				assert.isNotNull(board.hosted.waitsOnHost())
+				board.hosted.tryWaiting("oldest", 25 * 3_600_000)
+				yield* tend
+				yield* land
+				assert.lengthOf(started, 2)
+				assert.isNull(board.hosted.waitsOnHost())
+				assert.isNotNull(board.hosted.chat("chat_00000002")?.failure)
+			}),
+	)
+
 	it.effect("asks anew after a refusal that made nothing, with what its bot keeps by then", () =>
 		Effect.gen(function* () {
 			let refuses = true
