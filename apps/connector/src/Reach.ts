@@ -71,7 +71,9 @@ export const askedWith = (port: number, headers: HeaderList) => {
 			asked[lower] = lower in asked ? `${asked[lower]}, ${value}` : value
 		}
 	}
-	return { ...asked, host: homeOf(port), "accept-encoding": "identity" }
+	asked["host"] = homeOf(port)
+	asked["accept-encoding"] = "identity"
+	return asked
 }
 
 /** An address the app sent its reader to, from its own root where it is the app's own. */

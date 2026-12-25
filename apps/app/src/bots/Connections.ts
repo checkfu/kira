@@ -1,4 +1,4 @@
-import { WORKSPACE } from "@kira/board/Connections"
+import { appNameOf, WORKSPACE } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import { NO_HOST } from "@kira/board/CodeSessions"
 import { Command, Head } from "effect/ui"
@@ -40,7 +40,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Sheet } from "../ui/uicontext/components/Sheet.ts"
 import { AppWall } from "./AppWall.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { isAdmin, peopleOf } from "../kira/Selectors.ts"
+import { askAnAdmin, isAdmin, peopleOf } from "../kira/Selectors.ts"
 import { lookingOf, lookingSource } from "../Looking.ts"
 import { plural } from "../Plural.ts"
 import { loading, part } from "./parts.ts"
@@ -58,6 +58,7 @@ import {
 	connectionCard,
 	connectionDetail,
 	CustomServerForm,
+	pillOf,
 	styles,
 } from "./ConnectionsParts.ts"
 import type { View } from "./ConnectionsParts.ts"
@@ -73,6 +74,9 @@ const Open = Schema.Union([
 	Schema.TaggedStruct("Drawer", { id: Schema.String }),
 	Schema.TaggedStruct("Disconnecting", { id: Schema.String, server: Schema.String }),
 ])
+
+/** Whether a connection waits for a person: it stopped working, or its tools are to be confirmed. */
+const wants = (connection: Connection) => pillOf(connection).tone === "warning"
 
 export const Connections = Html.component({
 	name: "Connections",
@@ -294,16 +298,12 @@ export const Connections = Html.component({
 			owner === WORKSPACE
 				? "The workspace"
 				: (bots.find((bot) => bot.id === owner)?.client ?? "A bot")
-		// a disconnected one is gone, and its key with it: the list is what can still be used
-		const connections = Option.getOrUndefined(stillOpen(h.queries.connections))?.filter(
-			(each) => each.state !== "disconnected",
-		)
+		// a disconnected one is gone, and its key with it: the list is what can still be used, first
+		// the ones that want something of a person
+		const connections = Option.getOrUndefined(stillOpen(h.queries.connections))
+			?.filter((each) => each.state !== "disconnected")
+			.toSorted((one, other) => Number(wants(other)) - Number(wants(one)))
 		const people = peopleOf(h.queries.people)
-		/** Whose own account it is, as the card says it: yours, or theirs by name. */
-		const ownWords = (ownAccount: string) =>
-			ownAccount === me?.email
-				? " · your own account"
-				: ` · ${people.find((person) => person.email === ownAccount)?.name ?? "someone else"}'s own account`
 		/** The account a connection runs under, as the wall's card says it. */
 		const accountWords = (connection: Connection) =>
 			connection.ownAccount === null
@@ -325,13 +325,26 @@ export const Connections = Html.component({
 		// a teammate's to read
 		const workspaceOnes = connections?.filter((each) => each.owner === WORKSPACE) ?? []
 		const botsOwn = connections?.filter((each) => each.owner !== WORKSPACE) ?? []
-		// a teammate's bot's own: read here, changed by them
-		const notMine = (connection: { readonly owner: string }) =>
-			!mine.some((bot) => bot.id === connection.owner)
+		/** Whose a connection is, and whom it signed in as: what its drawer says under its name. */
+		const whoseWords = (connection: Connection) => {
+			const signedIn =
+				connection.signedInBy === null ? "" : ` Connected as ${personName(connection.signedInBy)}.`
+			const { owner, ownAccount } = connection
+			if (ownAccount !== null) {
+				return ownAccount === me?.email
+					? `${connection.server} on your own account: only your bots use it.${signedIn}`
+					: `${connection.server} on ${personName(ownAccount)}'s own account: only their bots use it.${signedIn}`
+			}
+			return owner === WORKSPACE
+				? `${connection.server} on the team's account: a bot takes it on its own page.${signedIn}`
+				: `${connection.server}, given to ${nameOfOwner(owner)} alone.${signedIn}`
+		}
 
 		// what the parts need: who is here, and the choices already made
+		const ask = askAnAdmin(h.queries.me, h.queries.people)
 		const view: View = {
 			me,
+			ask,
 			admin: isAdmin(h.queries.me, h.queries.people),
 			looking: lookingOf(h),
 			bots,
@@ -347,7 +360,6 @@ export const Connections = Html.component({
 			h,
 			{
 				trail: [{ label: "Connections" }],
-				// an app from the agent service's list; a server by its address is below, for anything else
 			},
 			PageColumn(
 				h,
@@ -357,6 +369,10 @@ export const Connections = Html.component({
 					.children(
 						"Let your bots use other apps. What is connected here is the workspace's: each bot takes the ones it uses on its page.",
 					),
+				// what stands open says it itself
+				failed === null || open !== null
+					? h.div.attrs({ hidden: "" })
+					: InlineNotice(h, { tone: "danger", text: failed }),
 				h.h2.attrs(sx(styles.section)).children("Connected"),
 				connections === undefined
 					? loading(h, h.queries.connections)
@@ -376,21 +392,14 @@ export const Connections = Html.component({
 											.attrs({ "aria-label": "Bots' own", ...sx(styles.cards) })
 											.children(
 												botsOwn.map((each) =>
-													connectionCard(
-														h,
-														view,
-														each,
-														notMine(each) ? nameOfOwner(each.owner) : "this bot's own",
-													),
+													connectionCard(h, view, each, nameOfOwner(each.owner)),
 												),
 											),
 									]
 								: []),
 						),
 				h.h2.attrs(sx(styles.section, styles.nextSection)).children("Add an app"),
-				failed === null
-					? h.div.attrs({ hidden: "" })
-					: InlineNotice(h, { tone: "danger", text: failed }),
+				ask !== null && h.p.attrs(sx(styles.note)).children(ask),
 				// the wall: every app the service lists, and first the tile for a server by its
 				// address, which stands however the list stands. With no agent service nothing connects
 				hasAgentService(h.queries.keys) === false
@@ -451,14 +460,8 @@ export const Connections = Html.component({
 				open: drawer !== undefined,
 				side: "end",
 				size: "md",
-				title:
-					drawer === undefined
-						? ""
-						: `${withAccount(drawer.server, drawer.label)} · ${nameOfOwner(drawer.owner)}${drawer.ownAccount === null ? "" : ownWords(drawer.ownAccount)}`,
-				description:
-					drawer === undefined || drawer.ownAccount === null
-						? "What it may do there, and what each thing asks first."
-						: `Its tools, and the account of ${personName(drawer.ownAccount)} they run under.`,
+				title: drawer === undefined ? "" : appNameOf(drawer),
+				description: drawer === undefined ? "" : whoseWords(drawer),
 				onOpenChange: (on) =>
 					on && drawer !== undefined
 						? ConnectionsMessage.ClickedCard({ id: drawer.id })

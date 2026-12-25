@@ -46,7 +46,13 @@ const styles = stylex.create({
 	row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 },
 	words: { fontSize: font.base, color: color.fg, overflowWrap: "anywhere" },
 	note: { fontSize: font.base, color: color.muted },
-	form: { display: "flex", flexDirection: "column", gap: 8 },
+	form: { display: "flex", flexDirection: "column", gap: 8, paddingBlockStart: 8 },
+	fold: {
+		inlineSize: "fit-content",
+		fontSize: font.sm,
+		color: { default: color.muted, ":hover": color.fg },
+		cursor: "pointer",
+	},
 	fields: { display: "flex", gap: 8 },
 	actions: { display: "flex", justifyContent: "flex-end" },
 })
@@ -180,7 +186,7 @@ export const StandingList = Html.component({
 		return h.div.attrs({ "aria-label": "Standing approvals", ...sx(styles.root) }).children(
 			h.h3.attrs(sx(styles.title)).children("Without asking"),
 			standings.length === 0
-				? h.p.attrs(sx(styles.note)).children("Every call to a tool set to ask waits for approval.")
+				? h.p.attrs(sx(styles.note)).children("Nothing yet: each tool goes by its rule above.")
 				: h.ul.attrs(sx(styles.list)).children(
 						standings.map((standing) =>
 							h.li
@@ -205,93 +211,99 @@ export const StandingList = Html.component({
 					),
 			h.props.tools.length === 0 || (takers !== undefined && takers.length === 0)
 				? h.div.attrs({ hidden: "" })
-				: h.form
-						.attrs({ "aria-label": "Let it run without asking", ...sx(styles.form) })
-						.on("submit", StandingMessage.ClickedGrant({ tool }))
-						.children(
-							takers !== undefined &&
-								(takers.length === 0
-									? h.p
-											.attrs(sx(styles.note))
-											.children(
-												"No bot of yours takes this connection: take it on a bot's page first.",
-											)
-									: FormField(
-											h,
-											{ id: `standing-bot-${h.props.connection}`, label: "Bot" },
-											(attrs) =>
-												Select(h, { size: "sm" })
-													.attrs(attrs)
-													.value(taker)
-													.on("change", ({ value }) => StandingMessage.PickedTaker({ value }))
-													.children(
-														takers.map((each) =>
-															h.option
-																.key(each.id)
-																.attrs({
-																	value: each.id,
-																	selected: each.id === taker ? "" : undefined,
-																})
-																.children(each.name),
+				: h.details.children(
+						h.summary.attrs(sx(styles.fold)).children("Let a tool run without asking"),
+						h.form
+							.attrs({ "aria-label": "Let it run without asking", ...sx(styles.form) })
+							.on("submit", StandingMessage.ClickedGrant({ tool }))
+							.children(
+								takers !== undefined &&
+									(takers.length === 0
+										? h.p
+												.attrs(sx(styles.note))
+												.children(
+													"No bot of yours takes this connection: take it on a bot's page first.",
+												)
+										: FormField(
+												h,
+												{ id: `standing-bot-${h.props.connection}`, label: "Bot" },
+												(attrs) =>
+													Select(h, { size: "sm" })
+														.attrs(attrs)
+														.value(taker)
+														.on("change", ({ value }) => StandingMessage.PickedTaker({ value }))
+														.children(
+															takers.map((each) =>
+																h.option
+																	.key(each.id)
+																	.attrs({
+																		value: each.id,
+																		selected: each.id === taker ? "" : undefined,
+																	})
+																	.children(each.name),
+															),
 														),
-													),
-										)),
-							FormField(h, { id: `standing-tool-${h.props.connection}`, label: "Tool" }, (attrs) =>
-								Select(h, { size: "sm" })
-									.attrs(attrs)
-									.value(tool)
-									.on("change", ({ value }) => StandingMessage.PickedTool({ value }))
-									.children(
-										h.props.tools.map((name) =>
-											h.option
-												.key(name)
-												.attrs({ value: name, selected: name === tool ? "" : undefined })
-												.children(name),
-										),
+											)),
+								FormField(
+									h,
+									{ id: `standing-tool-${h.props.connection}`, label: "Tool" },
+									(attrs) =>
+										Select(h, { size: "sm" })
+											.attrs(attrs)
+											.value(tool)
+											.on("change", ({ value }) => StandingMessage.PickedTool({ value }))
+											.children(
+												h.props.tools.map((name) =>
+													h.option
+														.key(name)
+														.attrs({ value: name, selected: name === tool ? "" : undefined })
+														.children(name),
+												),
+											),
+								),
+								FormField(
+									h,
+									{
+										id: `standing-fixed-${h.props.connection}`,
+										label: "Only when",
+										description: "A line each, as name = value. Left empty, any input.",
+									},
+									(attrs) =>
+										Textarea(h, { size: "sm" })
+											.attrs({ ...attrs, rows: "2", placeholder: "channel = #ops" })
+											.value(model.fixed)
+											.on("input", ({ value }) => StandingMessage.TypedFixed({ value })),
+								),
+								h.div.attrs(sx(styles.fields)).children(
+									FormField(
+										h,
+										{ id: `standing-uses-${h.props.connection}`, label: "Uses" },
+										(attrs) =>
+											Input(h, { size: "sm" })
+												.attrs({ ...attrs, inputMode: "numeric" })
+												.value(model.uses)
+												.on("input", ({ value }) => StandingMessage.TypedUses({ value })),
 									),
-							),
-							FormField(
-								h,
-								{
-									id: `standing-fixed-${h.props.connection}`,
-									label: "Only when",
-									description: "A line each, as name = value. Left empty, any input.",
-								},
-								(attrs) =>
-									Textarea(h, { size: "sm" })
-										.attrs({ ...attrs, rows: "2", placeholder: "channel = #ops" })
-										.value(model.fixed)
-										.on("input", ({ value }) => StandingMessage.TypedFixed({ value })),
-							),
-							h.div.attrs(sx(styles.fields)).children(
-								FormField(
-									h,
-									{ id: `standing-uses-${h.props.connection}`, label: "Uses" },
-									(attrs) =>
-										Input(h, { size: "sm" })
-											.attrs({ ...attrs, inputMode: "numeric" })
-											.value(model.uses)
-											.on("input", ({ value }) => StandingMessage.TypedUses({ value })),
+									FormField(
+										h,
+										{ id: `standing-days-${h.props.connection}`, label: "Days" },
+										(attrs) =>
+											Input(h, { size: "sm" })
+												.attrs({ ...attrs, inputMode: "numeric" })
+												.value(model.days)
+												.on("input", ({ value }) => StandingMessage.TypedDays({ value })),
+									),
 								),
-								FormField(
-									h,
-									{ id: `standing-days-${h.props.connection}`, label: "Days" },
-									(attrs) =>
-										Input(h, { size: "sm" })
-											.attrs({ ...attrs, inputMode: "numeric" })
-											.value(model.days)
-											.on("input", ({ value }) => StandingMessage.TypedDays({ value })),
+								failureOf(model.asked) === null
+									? h.div.attrs({ hidden: "" })
+									: InlineNotice(h, { tone: "danger", text: failureOf(model.asked) ?? "" }),
+								h.div.attrs(sx(styles.actions)).children(
+									Button(h, { size: "sm" })
+										.attrs({ type: "submit", disabled: isBusy(model.asked) ? "" : undefined })
+										.children("Always allow this"),
 								),
 							),
-							failureOf(model.asked) === null
-								? h.div.attrs({ hidden: "" })
-								: InlineNotice(h, { tone: "danger", text: failureOf(model.asked) ?? "" }),
-							h.div.attrs(sx(styles.actions)).children(
-								Button(h, { size: "sm" })
-									.attrs({ type: "submit", disabled: isBusy(model.asked) ? "" : undefined })
-									.children("Always allow this"),
-							),
-						),
+					),
 		)
 	},
 })

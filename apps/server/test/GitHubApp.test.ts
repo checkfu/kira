@@ -381,12 +381,13 @@ describe("connecting GitHub from Settings", () => {
 				kira.board.pullComments
 					.on("acme/web#7")
 					.map(({ id, author, verdict, line }) => ({ id, author, verdict, line }))
-			const before = [
+			const written = [
 				{ id: "review:1", author: "grace", verdict: "changes_requested", line: null },
 				{ id: "line:5", author: "grace", verdict: null, line: 12 },
 				{ id: "review:2", author: "grace", verdict: "approved", line: null },
 				{ id: "comment:6", author: "octocat", verdict: null, line: null },
-			].map((each) => ({ ...each, id: `acme/web#7/${each.id}` }))
+			] as const
+			const before = written.map((each) => ({ ...each, id: `acme/web#7/${each.id}` }))
 			assert.deepStrictEqual(said(), before)
 			// her last word on it, which the list goes by
 			assert.strictEqual(kira.board.pullRequests.one("acme/web#7")?.review, "approved")

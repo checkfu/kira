@@ -418,7 +418,7 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 		]
 		for (const [at, [bot, step, why]] of steps.entries()) {
 			const id = `c${at}`
-			board.automations.create({ id, title: "Hers" }, person(CARA, 23), id)
+			board.automations.create({ id, title: "Hers" }, person(CARA, 23), `${id}:new`)
 			const definition = { ...DAILY, start: "only", steps: { only: step }, bot }
 			const saved = board.automations.saveDraft(id, 0, definition, person(CARA, 24), `${id}:v`)
 			assert.include(saved.problems.map((each) => each.why).join("|"), why)

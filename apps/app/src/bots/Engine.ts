@@ -5,6 +5,7 @@ import { Sites } from "@kira/board/BotSites"
 import type { SiteSays } from "@kira/board/BotSites"
 import type { BotVersion } from "@kira/board/HostedBots"
 import { ToolsOff } from "@kira/board/BotTools"
+import { noBotOn } from "@kira/board/MachineArranging"
 import type { MachineListed } from "@kira/board/Machines"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -284,6 +285,13 @@ export const BotRunsOn = Html.component({
 		const stands = setup?._tag === "Stands" ? setup.arrangement : undefined
 		// only those its connector knows to ask first: another would turn the bot away at its first word
 		const agents = (stands?.agents ?? []).filter(({ id }) => stands?.forBots?.includes(id) === true)
+		// the others, said by name and with why: all of them as one is picked, else the one it runs with
+		const cannot =
+			stands?.forBots === undefined
+				? []
+				: stands.agents.filter(
+						({ id }) => !agents.some((each) => each.id === id) && (changing || id === engine?.tool),
+					)
 		// the one picked, else the one it runs with there, else the machine's first
 		const wanted = model.tool ?? (Option.isNone(model.machine) ? engine?.tool : undefined)
 		const agent = agents.find(({ id }) => id === wanted) ?? agents[0]
@@ -378,6 +386,14 @@ export const BotRunsOn = Html.component({
 											...meansOf(machine.name, agent.name),
 										].map((words) => h.li.key(words).children(words)),
 									)),
+			cannot.length > 0 &&
+				// with none that can, that is said instead
+				(agent !== undefined || !changing) &&
+				h.p
+					.attrs(sx(part.hint))
+					.children(
+						noBotOn(new Intl.ListFormat("en").format(cannot.map(({ name: called }) => called))),
+					),
 			isMoving(h.props, model) &&
 				agent !== undefined && [
 					h.p.key("told").attrs(sx(part.hint)).children(`What ${name} is told, whole:`),

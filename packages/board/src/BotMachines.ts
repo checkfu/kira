@@ -5,6 +5,7 @@ import { USED_BY_OTHERS } from "./BotReach.ts"
 import { BotId } from "./Bots.ts"
 import { CodeEvent } from "./CodeFeed.ts"
 import { appliedOf } from "./HostedBotTypes.ts"
+import { noBotOn } from "./MachineArranging.ts"
 import { SessionState } from "./MachineWords.ts"
 import { DOES_WORK } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -31,6 +32,9 @@ const OPEN = `s.bot IS NOT NULL AND s.machine IS NOT NULL AND s.archived = 0 AND
 	AND ${DOES_WORK("s.owner")}`
 const FROM = `code_sessions s JOIN machines m ON m.id = s.machine
 	JOIN hosted_bots h ON h.bot = s.bot JOIN bots b ON b.id = s.bot`
+
+/** The coding tools a machine says can run a bot, by their ids; null until it has said. */
+const ForBots = Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String)))
 
 /** How long a task's conversation waits for its machine before that time is skipped. */
 export const MACHINE_AWAY_MOST = 60 * 60_000
@@ -98,13 +102,13 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 
 	/** Why this person can't have a bot of theirs run there, as a run says it and in full; null when they can. */
 	const refused = (
-		{ machine }: BotEngine,
+		{ machine, tool, name }: BotEngine,
 		person: string,
 	): { readonly why: string; readonly words: string } | null => {
 		const [found] = rows(
 			sql,
-			Schema.Struct({ name: Schema.String, revoked: Flag, runs: Flag }),
-			`SELECT name, revoked_at IS NOT NULL AS revoked, runs_bots AS runs FROM machines
+			Schema.Struct({ name: Schema.String, revoked: Flag, runs: Flag, tools: ForBots }),
+			`SELECT name, revoked_at IS NOT NULL AS revoked, runs_bots AS runs, for_bots AS tools FROM machines
 			WHERE id = ? AND owner = ?`,
 			machine,
 			person,
@@ -121,12 +125,15 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 				words: `${found.name} is no longer connected to kira. Pick where this bot runs on its page.`,
 			}
 		}
-		return found.runs === 1
+		if (found.runs === 0) {
+			return {
+				why: "the connector on its machine is too old to run a bot",
+				words: `The connector on ${found.name} can't run a bot yet. Update it there, then try again.`,
+			}
+		}
+		return found.tools === null || found.tools.includes(tool)
 			? null
-			: {
-					why: "the connector on its machine is too old to run a bot",
-					words: `The connector on ${found.name} can't run a bot yet. Update it there, then try again.`,
-				}
+			: { why: "its coding tool isn't known to ask first", words: noBotOn(name) }
 	}
 
 	/**
@@ -156,6 +163,15 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 
 	return {
 		engine,
+
+		/** Which of its coding tools a machine says can run a bot, each time it says how it is set up. */
+		saidForBots: (machine: string, tools: ReadonlyArray<string>): void => {
+			sql.run(
+				"UPDATE machines SET for_bots = ?1 WHERE id = ?2 AND for_bots IS NOT ?1",
+				JSON.stringify(tools),
+				machine,
+			)
+		},
 
 		/**
 		 * A bot is moved, to a machine of its person's or back to the service: refused where it can't

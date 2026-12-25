@@ -8,7 +8,7 @@ import { assert, describe, it } from "vitest"
 import { BotConnections } from "../src/bots/BotConnections.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { BEA, StageMessage, world } from "./world.ts"
+import { BEA, beaIsMember, StageMessage, world } from "./world.ts"
 
 // What a bot takes of the workspace's connections: its person takes one here, lets it go here,
 // and connects an app the workspace has none of yet from the same wall the Connections page shows.
@@ -45,7 +45,7 @@ describe("what a bot may use", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.expect(Locator.text("No app is taken yet", { exact: false })).toExist()
+			yield* page.expect(Locator.text("It uses no app yet.")).toExist()
 			// not working yet: its row says so, and leads to where it is set up
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Checking, in Connections" }))
@@ -56,6 +56,25 @@ describe("what a bot may use", () => {
 			yield* page.expect(Locator.text("https://tools.example.com/mcp")).toExist()
 			yield* page.click(HtmlLocator.role("switch", { name: "Take https://tools.example.com/mcp" }))
 			assert.deepStrictEqual(board.connections.get("c1")?.attached, [])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("lets a member's bot take what is connected, and says who connects another", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Max", person(BEA, 2))
+			made.connections.start(
+				{ id: "c1", owner: "workspace", server: "https://tools.example.com/mcp" },
+				person(BEA, 3),
+				"k-c1",
+			)
+			beaIsMember(made)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("switch", { name: "Take https://tools.example.com/mcp" }))
+			assert.deepStrictEqual(board.connections.get("c1")?.attached, [BOT])
+			yield* page.expect(HtmlLocator.role("button", { name: "Connect an app" })).toBeDisabled()
+			yield* page.expect(Locator.text("Only an admin can do that. Ask Ada.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -160,9 +179,7 @@ describe("what a bot may use", () => {
 				board.connections.list().find((each) => each.owner === "workspace")?.attached,
 				[BOT],
 			)
-			yield* page
-				.expect(Locator.text("The workspace also has, not taken yet:", { exact: false }))
-				.toHaveCount(0)
+			yield* page.expect(Locator.text("Also connected for the workspace:")).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

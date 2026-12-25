@@ -82,9 +82,10 @@ describe("a project's run in a session", () => {
 		// a late word of the one before says nothing of this one, and stopping that one doesn't stop this
 		runs.told("s1", "r1", GOING)
 		runs.stop("s1", "r1", ada(9), 9)
-		assert.deepStrictEqual(runs.shown("s1", ada(9)).run, {
+		assert.deepStrictEqual(runs.shown("s1", ada(9), false).run, {
 			id: "r2",
 			stopping: false,
+			shared: false,
 			state: { _tag: "Sent" },
 		})
 	})
@@ -116,15 +117,16 @@ describe("a project's run in a session", () => {
 		const { runs } = board()
 		runs.start("s1", "r1", ada(6), 6, can)
 		runs.told("s1", "r1", OVER)
-		assert.deepStrictEqual(runs.shown("s1", ada(7)).run?.state, OVER)
-		assert.deepStrictEqual(runs.shown("s1", ben(7)), {
+		assert.deepStrictEqual(runs.shown("s1", ada(7), false).run?.state, OVER)
+		assert.deepStrictEqual(runs.shown("s1", ben(7), false), {
 			script: "bun dev",
-			run: { id: "r1", stopping: false, state: { ...OVER, output: "" } },
+			run: { id: "r1", stopping: false, shared: false, state: { ...OVER, output: "" } },
 			instead: null,
 			yours: false,
+			away: false,
 		})
 		runs.stop("s1", "r1", ada(8), 8)
-		assert.isNull(runs.shown("s1", ada(8)).run)
+		assert.isNull(runs.shown("s1", ada(8), false).run)
 	})
 
 	for (const [became, change] of [
@@ -165,12 +167,12 @@ describe("a project's run in a session", () => {
 			"k4",
 		)
 		made.code.placed("s2", "t9", ada(6), "k5")
-		const instead = () => runs.shown("s2", ada(9)).instead
+		const instead = () => runs.shown("s2", ada(9), false).instead
 		runs.start("s1", "r1", ada(6), 6, can)
 		assert.isNull(instead())
 		made.projects.edit("p1", "run_alone", null, "yes", ada(7), "k6")
 		assert.deepStrictEqual(instead(), { id: "s1", title: "Fix login" })
-		assert.isNull(runs.shown("s1", ada(9)).instead)
+		assert.isNull(runs.shown("s1", ada(9), false).instead)
 		runs.told("s1", "r1", { _tag: "Over", why: "replaced", code: null, output: "" })
 		assert.isNull(instead())
 	})

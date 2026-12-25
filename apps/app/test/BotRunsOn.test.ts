@@ -74,6 +74,7 @@ describe("where a bot runs", () => {
 			yield* page.change(runsOn, STUDIO)
 			// one that can't be told to ask first is not offered
 			yield* page.expect(HtmlLocator.role("option", { name: "omp" })).toBeAbsent()
+			yield* page.expect(words("omp can't run a bot")).toExist()
 			yield* page.change(withTool, "claude")
 			yield* page.expect(words("Claude's own sign-in and plan")).toExist()
 			assert.isNull(board.hosted.get(MAX)?.engine)

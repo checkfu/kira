@@ -70,6 +70,19 @@ const cutFrom = (text: string, from: number): string => {
 
 export type FolderActs = (asked: FolderActAsked) => Effect.Effect<FolderActTold>
 
+const run = (root: string, command: string, takes: Duration.Input) =>
+	Effect.gen(function* () {
+		if (!(yield* botCommands.allowed)) {
+			return refused(
+				"Commands from bots are off on this machine. Its person turns them on there with: bun connector setup",
+			)
+		}
+		const { code, output } = yield* runScript({ script: command, cwd: root, env: {} }, takes)
+		const how =
+			code === null ? "stopped: it took too long, or could not be started" : `exit code ${code}`
+		return done(`[${how}]\n${output}`)
+	})
+
 export const makeFolderActs = (
 	takes: Duration.Input = COMMAND_TAKES,
 ): Effect.Effect<FolderActs, never, FileSystem.FileSystem | ChildProcessSpawner> =>
@@ -286,19 +299,6 @@ export const makeFolderActs = (
 			}
 		}).pipe(Effect.ignore)
 
-		const run = (root: string, command: string) =>
-			Effect.gen(function* () {
-				if (!(yield* botCommands.allowed)) {
-					return refused(
-						"Commands from bots are off on this machine. Its person turns them on there with: bun connector setup",
-					)
-				}
-				const { code, output } = yield* runScript({ script: command, cwd: root, env: {} }, takes)
-				const how =
-					code === null ? "stopped: it took too long, or could not be started" : `exit code ${code}`
-				return done(`[${how}]\n${output}`)
-			})
-
 		const act = (root: string, id: string, asked: FolderAct) => {
 			switch (asked._tag) {
 				case "Read":
@@ -306,7 +306,7 @@ export const makeFolderActs = (
 				case "Write":
 					return writing.withPermits(1)(Effect.andThen(tidy, write(root, id, asked)))
 				case "Run":
-					return run(root, asked.command)
+					return run(root, asked.command, takes)
 				case "PutBack":
 					return writing.withPermits(1)(putBack(root, asked.of))
 			}

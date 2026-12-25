@@ -33,6 +33,7 @@ describe("a bot's list of websites", () => {
 			" https://www.Example.com/a?b#c ",
 			"http://example.com:8080",
 			"example.com.",
+			"https://example.com/@ada",
 		]) {
 			assert.strictEqual(siteNamed(typed), "example.com", typed)
 		}
@@ -45,6 +46,8 @@ describe("a bot's list of websites", () => {
 			"two%20words.com",
 			"a..com",
 			"mailto:a@example.com",
+			"a@example.com",
+			"https://bank.test@example.com/",
 			"ftp://a.com",
 		]) {
 			assert.isUndefined(siteNamed(typed), typed)
@@ -84,7 +87,7 @@ describe("a bot's list of websites", () => {
 		const both = [
 			{ host: "bank.test", says: "ask" },
 			{ host: "example.com", says: "block" },
-		]
+		] as const
 		assert.deepStrictEqual(board.hosted.get(MAX)?.sites, both)
 		assert.isTrue(board.hosted.get(MAX)?.behind)
 		board.hosted.edit(MAX, { shared: true }, person(ADA, 7))

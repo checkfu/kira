@@ -22,8 +22,14 @@ export type BotDoing =
 	| { readonly _tag: "Paused" }
 	| { readonly _tag: "Failed" }
 
-/** How many of its chats, newest first, speak for a bot: an old one far down its page does not. */
+/** How many of its chats, newest first, speak for a bot: an old one at work far down its page does not. */
 export const CHATS_SPEAKING = 8
+
+/** The chats that speak for a bot: its newest, and every one that waits for its person, whatever its age. */
+export const speakingOf = <Chat extends Pick<BotChat, "run" | "failure" | "standing" | "needs">>(
+	chats: ReadonlyArray<Chat>,
+): ReadonlyArray<Chat> =>
+	chats.filter((chat, at) => at < CHATS_SPEAKING || chatLifeOf(chat)._tag === "Waiting")
 
 /** What a bot is doing, by the bot and its chats with the reader, newest first. */
 export const botDoing = (
@@ -33,9 +39,10 @@ export const botDoing = (
 	if (bot.state === "failed") {
 		return { _tag: "Failed" }
 	}
-	const lives = chats
-		.slice(0, CHATS_SPEAKING)
-		.map((chat) => ({ life: chatLifeOf(chat)._tag, at: chat.updatedAt }))
+	const lives = speakingOf(chats).map((chat) => ({
+		life: chatLifeOf(chat)._tag,
+		at: chat.updatedAt,
+	}))
 	if (lives.some(({ life }) => life === "Waiting")) {
 		return { _tag: "NeedsYou" }
 	}

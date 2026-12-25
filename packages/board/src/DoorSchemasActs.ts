@@ -29,7 +29,7 @@ import {
 } from "./Pictures.ts"
 import { ClientName } from "./Bots.ts"
 import { Instructions, LOOKS, Model } from "./HostedBotTypes.ts"
-import { COMMAND_MOST, FolderPath, WRITE_MOST } from "./FolderWords.ts"
+import { COMMAND_MOST, PathWithin, WRITE_MOST } from "./FolderWords.ts"
 import { CodeEffort } from "./SpendLimits.ts"
 import { LabelColor, LabelName } from "./Labels.ts"
 import { LookScale } from "./Looks.ts"
@@ -1515,7 +1515,7 @@ export const Acts = {
 			folder: MachineFolderNamed,
 			machine: MachineNamed,
 			path: Schema.optional(
-				FolderPath.annotate({
+				PathWithin.annotate({
 					description:
 						"The file or folder, from the top of the folder you were given; left out, the folder itself",
 				}),
@@ -1532,7 +1532,7 @@ export const Acts = {
 		input: Schema.Struct({
 			folder: MachineFolderNamed,
 			machine: MachineNamed,
-			path: FolderPath.check(Schema.isMinLength(1)).annotate({
+			path: PathWithin.check(Schema.isMinLength(1)).annotate({
 				description: "The file, from the top of the folder you were given",
 			}),
 			text: Schema.String.check(Schema.isMaxLength(WRITE_MOST)).annotate({
