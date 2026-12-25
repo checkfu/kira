@@ -51,6 +51,7 @@ const scene = (
 		),
 	)
 
+const Shown = Schema.Struct({ before: Schema.String, after: Schema.String, title: Schema.String })
 const Warned = Schema.Struct({ warnings: Schema.Array(Schema.String) })
 /** What the card is given to warn of: a scene draws nothing of a child, so it is read from what the child is given. */
 const warnedOf = (s: { readonly view: Parameters<typeof Scene.children>[0] }) =>
@@ -75,12 +76,10 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 		const change = { path: "a.ts", edits: [{ before: "1", after: "2" }], whole: false, cut: true }
 		scene({ title: "Edit a.ts", input: "a.ts", changes: [change] }, (s) => {
 			assert.deepStrictEqual(
-				Scene.children(s.view, Diff).map(({ props: { before, after, title } }) => ({
-					before,
-					after,
-					title,
-				})),
-				[{ before: "1", after: "2", title: "a.ts" }],
+				Scene.children(s.view, Diff).map(({ props: given }) =>
+					Schema.is(Shown)(given) ? [given.before, given.after, given.title] : null,
+				),
+				[["1", "2", "a.ts"]],
 			)
 			assert.deepStrictEqual(warnedOf(s), [["The change is too long to show whole here."]])
 		})
