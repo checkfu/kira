@@ -458,7 +458,7 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_group_turns: "grp IN (SELECT id FROM bot_groups WHERE person = ?1)",
 	docs: readable.memoryDoc("docs.id", "?1"),
 	doc_versions: readable.memoryDoc("doc_versions.doc", "?1"),
-	changes: `${readable.change("changes", "?1")} AND NOT (changes.type = 'doc' AND ${readable.memoryDoc("changes.record", "?1")} IS NOT TRUE) AND NOT (changes.type = 'skill' AND EXISTS (SELECT 1 FROM skills WHERE skills.id = changes.record AND NOT ${SKILL_SEEN_BY("?1")}))`,
+	changes: readable.change("changes", "?1"),
 	// comments on what is on a person's machine are theirs
 	code_comments: readable.comment("code_comments", "?1"),
 	// which files someone looked at is their own
