@@ -35,7 +35,12 @@ const setUp = Effect.fnUntraced(function* (says: () => Response, keeps = true) {
 	}
 	yield* sealing.keep("picture_key", JSON.stringify({ value: KEY, by: "Ada", at: 6 }))
 	const kept = new Map<string, Uint8Array>()
-	const sent: Array<{ readonly key: string | null; readonly body: unknown }> = []
+	const sent: Array<{
+		readonly url: string
+		readonly key: string | null
+		readonly redirect: string | undefined
+		readonly body: unknown
+	}> = []
 	const making = makePictureMaking(
 		board,
 		sealing,
@@ -52,7 +57,12 @@ const setUp = Effect.fnUntraced(function* (says: () => Response, keeps = true) {
 				init?: RequestInit,
 			) => {
 				const request = new Request(input, init)
-				sent.push({ key: request.headers.get("authorization"), body: await request.json() })
+				sent.push({
+					url: request.url,
+					key: request.headers.get("authorization"),
+					redirect: init?.redirect,
+					body: await request.json(),
+				})
 				return says()
 			}) satisfies typeof fetch),
 		Effect.void,
@@ -81,7 +91,9 @@ describe("making a picture", () => {
 			assert.strictEqual(yield* making.said(id), said)
 			assert.deepStrictEqual(sent, [
 				{
+					url: "https://api.openai.com/v1/images/generations",
 					key: `Bearer ${KEY}`,
+					redirect: "manual",
 					body: {
 						model: board.pictures.get(id)?.model,
 						prompt: "A harbour",
@@ -120,6 +132,12 @@ describe("making a picture", () => {
 		Effect.gen(function* () {
 			for (const [says, keeps] of [
 				[() => new Response("", { status: 503 }), true],
+				// sent elsewhere, it goes nowhere: the key is for the service alone
+				[
+					() =>
+						new Response(null, { status: 307, headers: { location: "https://elsewhere.test/" } }),
+					true,
+				],
 				[() => new Response("cut off"), true],
 				[() => answerOf(new Uint8Array([1, 2, 3])), true],
 				[() => answerOf(PNG), false],

@@ -24,7 +24,11 @@ const PATH = "/api/pictures/key"
 const setUp = (says: () => number | "down" = () => 200, deployment = "ab".repeat(32)) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
-	const tried: Array<{ readonly url: string; readonly key: string | null }> = []
+	const tried: Array<{
+		readonly url: string
+		readonly key: string | null
+		readonly redirect: string | undefined
+	}> = []
 	const routes = builtOf(makePictureKeyRoutes(board, makeSealing(board, Redacted.make(deployment))))
 	const ask = (method: "GET" | "PUT" | "DELETE", value?: string, who: string | null = ADA) =>
 		Effect.gen(function* () {
@@ -47,7 +51,11 @@ const setUp = (says: () => number | "down" = () => 200, deployment = "ab".repeat
 				init?: RequestInit,
 			) => {
 				const asked = new Request(input, init)
-				tried.push({ url: asked.url, key: asked.headers.get("authorization") })
+				tried.push({
+					url: asked.url,
+					key: asked.headers.get("authorization"),
+					redirect: init?.redirect,
+				})
 				const status = says()
 				if (status === "down") {
 					throw new TypeError("fetch failed")
@@ -65,7 +73,11 @@ describe("the key that pays for pictures", () => {
 			assert.deepStrictEqual(JSON.parse((yield* ask("GET")).said), { canKeep: true, key: null })
 			assert.isBelow((yield* ask("PUT", KEY)).status, 300)
 			assert.deepStrictEqual(tried, [
-				{ url: `https://api.openai.com/v1/models/${PICTURE_MODEL}`, key: `Bearer ${KEY}` },
+				{
+					url: `https://api.openai.com/v1/models/${PICTURE_MODEL}`,
+					key: `Bearer ${KEY}`,
+					redirect: "manual",
+				},
 			])
 			const read = yield* ask("GET")
 			assert.strictEqual(JSON.parse(read.said).key.by, "Ada")
@@ -85,7 +97,10 @@ describe("the key that pays for pictures", () => {
 			yield* ask("PUT", KEY)
 			const before = board.sealed.read("picture_key")
 			for (const [status, answered] of [
+				[302, 502],
+				[400, 502],
 				[401, 400],
+				[403, 400],
 				[404, 400],
 				[503, 502],
 				["down", 502],
