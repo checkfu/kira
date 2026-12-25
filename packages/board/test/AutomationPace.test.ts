@@ -206,6 +206,16 @@ describe("an automation's pace", () => {
 		})
 	})
 
+	it("keeps one of a schedule's times while the agent service takes none, not one for each", () => {
+		const made = on({})
+		assert.strictEqual(slot(made, 1000).outcome, "admitted")
+		assert.deepStrictEqual(
+			[2000, 3000, 4000].map((at) => slot(made, at).outcome),
+			["skipped", "skipped", "skipped"],
+		)
+		assert.lengthOf(made.automations.work().start, 1)
+	})
+
 	it("queue: a schedule's time that comes during a run waits its turn", () => {
 		const made = on({ whenBusy: "queue" })
 		slot(made, 1000)

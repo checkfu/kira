@@ -2,7 +2,8 @@ import { Schema } from "effect"
 
 // How many of an automation's runs go at once, how many triggers may wait for theirs, and what
 // becomes of one that comes while it is busy. A version that says nothing of it runs one at a time,
-// twenty wait, and a schedule's slot that comes during a run is skipped.
+// twenty wait, and a schedule's slot that comes while a run goes or waits to start is skipped: after an
+// hour without the agent service one run of it is left to start, not one for each slot.
 
 /** How many runs of one automation may go at once, at most. */
 export const AT_ONCE_MOST = 5
@@ -80,7 +81,7 @@ export const arriving = (definition: Paced, at: Arrival): "in" | "skip" | "drop"
 		case "drop":
 			return at.going + at.waiting >= atOnce ? definition.whenBusy : "in"
 		case undefined:
-			return at.cause === "schedule" && at.going >= atOnce ? "skip" : "in"
+			return at.cause === "schedule" && at.going + at.waiting >= atOnce ? "skip" : "in"
 	}
 }
 
