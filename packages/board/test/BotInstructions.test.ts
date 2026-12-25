@@ -174,8 +174,8 @@ describe("a bot leaving itself words for later", () => {
 		assert.strictEqual(asked?.shown.split("\n").at(-1), "Say what is due.")
 		assert.include(asked?.shown ?? "", "Runs: on 0 9 * * * in UTC")
 		assert.strictEqual(door.answer(asked?.id ?? "", true, person(ADA, T0 + 1)).state, "used")
-		const [made] = b.automations.list()
-		assert.deepStrictEqual([made?.on, b.automations.get(made?.id ?? "")?.madeByBot], [true, MAX])
+		const made = b.automations.get(b.automations.list()[0]?.id ?? "")
+		assert.deepStrictEqual([made?.on, made?.madeByBot], [true, MAX])
 
 		// other words wait too; a pause has none
 		assert.strictEqual(
