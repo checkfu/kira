@@ -19,6 +19,7 @@ import {
 	standingOf,
 	waitsOnReader,
 	wordsOf,
+	worksIn,
 } from "../src/CodeRows.ts"
 import type { Standing, StatusGroup } from "../src/CodeRows.ts"
 import { statusTone } from "../src/ui/uicontext/components/WorkspaceList.ts"
@@ -545,6 +546,21 @@ describe("how a session reads", () => {
 		assert.strictEqual(pulls.get("code_1")?.checks?.state, "failing")
 	})
 
+	it("takes the one most in the way, of a session with one in each of several repositories", () => {
+		const of = (repo: string, checks: SessionPull["checks"]) => ({
+			...listed("code_1", "passing"),
+			checks,
+			url: `https://github.com/acme/${repo}/pull/7`,
+		})
+		const stands = (...pulls: ReadonlyArray<SessionPull>) =>
+			pullsBySession(pulls).get("code_1")?.checks?.state ?? null
+		assert.strictEqual(stands(of("web", "passing"), of("api", "failing")), "failing")
+		assert.isNull(stands(of("web", "passing"), of("api", null)))
+		assert.strictEqual(stands(of("web", "passing"), of("api", "passing")), "passing")
+		// an older one of the same repository says nothing
+		assert.strictEqual(stands(of("web", "passing"), of("web", "failing")), "passing")
+	})
+
 	it("a row of the reader's own names its tool or model; one of someone else's names them", () => {
 		const machine = `machine_${"a".repeat(32)}` as const
 		const session = sessionRow({ title: "", harness: "codex", machine })
@@ -629,4 +645,20 @@ describe("an ended session", () => {
 			],
 		)
 	})
+})
+
+it("says each repository a session in the cloud works in, and none on a machine", () => {
+	const at = (name: string) => `https://github.com/acme/${name}`
+	const session = { id: "code_one", machine: null }
+	const branch = "kira/code_one"
+	assert.deepStrictEqual(worksIn(session, at("web")), [
+		{ repo: "acme/web", branch, href: at("web") },
+	])
+	const repos = ["web", "api"].map((name) => ({ repo: at(name), name, base: null }))
+	assert.deepStrictEqual(worksIn({ ...session, repos }, at("web")), [
+		{ repo: "acme/web", branch, href: at("web") },
+		{ repo: "acme/api", branch, href: at("api") },
+	])
+	assert.isEmpty(worksIn(session, null))
+	assert.isEmpty(worksIn({ ...session, machine: "machine_1", repos }, at("web")))
 })

@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { GetMe } from "./Kira.ts"
@@ -14,6 +13,7 @@ import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A phone's bottom bar holds a few sections; More opens a sheet from the bottom listing the rest,
 // Settings and the account, so none is hidden off the edge of the screen with no sign it is there.
@@ -79,7 +79,7 @@ export const RailMore = Html.component({
 	update: ($, message) =>
 		RailMoreMessage.match(message, { ChangedOpen: ({ open }) => $.evolve({ open }) }),
 	view: (h, model) => {
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const rest = SECTIONS.filter((section) => !ON_THE_BAR.has(section.id))
 		// the page is in one of these: More stands for it on the bar
 		const inHere = rest.some((section) => section.id === h.props.current)

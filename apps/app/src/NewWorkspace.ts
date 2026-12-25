@@ -1,6 +1,5 @@
 import { repoFrom, repoName } from "@kira/board/Projects"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { CreateProject, failureText, CodeProjects } from "./Kira.ts"
@@ -13,6 +12,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import * as stylex from "@stylexjs/stylex"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // New workspace: paste a repository's address, and kira makes a project for it.
 // The address must be a GitHub repository; a project that has the address
@@ -64,6 +64,7 @@ const styles = stylex.create({
 		borderRadius: 6,
 		color: color.fg,
 	},
+	link: { color: color.fg, textDecoration: "underline" },
 	said: {
 		color: color.muted,
 		fontSize: font.sm,
@@ -108,7 +109,7 @@ export const NewWorkspace = Html.component({
 					const taken =
 						repo === undefined
 							? undefined
-							: Option.getOrUndefined(AsyncResult.value($.queries.workspaces))?.find(
+							: Option.getOrUndefined(stillOpen($.queries.workspaces))?.find(
 									(each) => each.repo !== null && each.repo.toLowerCase() === repo.toLowerCase(),
 								)
 					if (repo === undefined && $.model.typed.trim() === "") {
@@ -154,7 +155,7 @@ export const NewWorkspace = Html.component({
 		const taken =
 			repo === undefined
 				? undefined
-				: Option.getOrUndefined(AsyncResult.value(h.queries.workspaces))?.find(
+				: Option.getOrUndefined(stillOpen(h.queries.workspaces))?.find(
 						(each) => each.repo !== null && each.repo.toLowerCase() === repo.toLowerCase(),
 					)
 		const busy = h.isRunning(CreateProject) || model.check._tag === "Looking"
@@ -195,20 +196,25 @@ export const NewWorkspace = Html.component({
 									.children("Open it"),
 							),
 						model.check._tag === "Unseen" &&
-							h.div
-								.attrs({ role: "status", ...sx(styles.said) })
-								.children(
-									h.p.children(
-										`kira can't see ${model.check.repo}: it may be misspelled, or it may be private. `,
-										"A private repository works once the workspace has GitHub access; otherwise a session on it fails when it first clones.",
-									),
-									h.p.children(
-										Button(h, { size: "sm", emphasis: "outline" })
-											.on("click", Message.ConfirmedUnseen())
-											.children("Make the workspace anyway"),
-										" or change the address above.",
-									),
+							h.div.attrs({ role: "status", ...sx(styles.said) }).children(
+								h.p.children(
+									`kira can't see ${model.check.repo}: it may be misspelled, or it may be private. `,
+									"A private one works once GitHub is connected in ",
+									h.a
+										.attrs({
+											href: AppRoute.SettingsSection.href({ params: { section: "github" } }),
+											...sx(styles.link),
+										})
+										.children("Settings → GitHub"),
+									". Until then a session on it fails when it first clones.",
 								),
+								h.p.children(
+									Button(h, { size: "sm", emphasis: "outline" })
+										.on("click", Message.ConfirmedUnseen())
+										.children("Make the workspace anyway"),
+									" or change the address above.",
+								),
+							),
 						model.reason !== null && InlineNotice(h, { tone: "danger", text: model.reason }),
 					),
 			),

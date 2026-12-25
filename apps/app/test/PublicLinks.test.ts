@@ -16,7 +16,7 @@ import {
 } from "../src/PublicLinks.ts"
 import { ShareMenu } from "../src/ShareMenu.ts"
 import { PublicLinks } from "../src/settings/PublicLinks.ts"
-import { BEA, world } from "./world.ts"
+import { BEA, beaIsMember, world } from "./world.ts"
 
 const CY = "cy@example.com"
 const ADDRESS = `https://door.example/s/${"a".repeat(64)}`
@@ -231,6 +231,20 @@ describe("public links in Settings", () => {
 			yield* page.click(allow)
 			yield* page.expect(allow).toHaveAttribute("aria-checked", "false")
 			expect(asked).toEqual(["off one", "allow false"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("say who can stop them all, to a member who can't", async () => {
+		const { layer } = kira({ on: true, offers: ["design"], links: [link("one")] }, beaIsMember)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PublicLinks, {})
+			yield* page
+				.expect(HtmlLocator.role("switch", { name: "Allow public links" }))
+				.toHaveAttribute("disabled")
+			yield* page
+				.expect(Locator.text("Only an admin can do that. Ask Ada.", { exact: false }))
+				.toExist()
+			yield* page.expect(button("Turn off Landing")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

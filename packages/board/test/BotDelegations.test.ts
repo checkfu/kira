@@ -68,6 +68,8 @@ describe("an issue given to a bot with no repository to work in", () => {
 		const first = made.hosted.unstarted(10).find((each) => each.chat.id === chat)
 		assert.isDefined(first)
 		assert.include(first?.first ?? "", "KIR-1")
+		// its words are read at the door, which marks the bot when they are from outside
+		assert.notInclude(first?.first ?? "", "Sort the invoices")
 		assert.include(first?.first ?? "", "was given to you by Ben")
 		assert.include(first?.first ?? "", "not from your person")
 		assert.deepStrictEqual(first?.sentWith, {

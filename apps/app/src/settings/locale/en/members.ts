@@ -10,7 +10,7 @@ export const membersLabels = {
 	"settings.members.owner": "Owner",
 	"settings.members.roleOf": "Role of {name}",
 	"settings.members.roles":
-		"A viewer reads everything and changes nothing. A member does all the work there is. An admin runs the workspace.",
+		"A viewer reads what a member can and changes nothing. A member does all the work there is. An admin runs the workspace.",
 	"settings.members.whoNeeds":
 		"People on the Cloudflare account kira runs on join without an invitation. Anyone else needs one.",
 	"settings.members.onlyOwners":
@@ -36,7 +36,7 @@ export const membersLabels = {
 	"settings.members.you": "you",
 	"settings.members.lower": "Make {name} a viewer?",
 	"settings.members.lowerHint":
-		"They can read everything and change nothing. Their agents and machines are disconnected, the coding sessions they have running stop, and their tasks, watches and automations turn off; you are asked to take over the automations. Issues assigned to them stay theirs. Made a member again, they connect and turn on each one themself.",
+		"They can read what a member can and change nothing. Their agents and machines are disconnected, the coding sessions they have running stop, and their tasks, watches and automations turn off; you are asked to take over the automations. Issues assigned to them stay theirs. Made a member again, they connect and turn on each one themself.",
 	"settings.members.makeViewer": "Make viewer",
 	"settings.members.remove": "Remove",
 	"settings.members.removeNamed": "Remove {name}",

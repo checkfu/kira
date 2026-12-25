@@ -197,6 +197,12 @@ export const makeMachines = (sql: Sql) => {
 			return machine
 		},
 
+		/** Whether it was revoked, whoever asks: it never comes back under this id. */
+		revoked: (id: string): boolean => {
+			const machine = read(id)
+			return machine !== undefined && machine.revokedAt !== null
+		},
+
 		/** Its line came up or went down. Not a change: no history, and no page reads again for it. */
 		seen: (id: string, at: number): void =>
 			sql.run("UPDATE machines SET last_seen_at = ? WHERE id = ?", at, id),

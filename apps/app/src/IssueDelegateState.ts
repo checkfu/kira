@@ -1,7 +1,6 @@
 import type { DelegationState } from "@kira/board/BotDelegations"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { NamedBotFace } from "./bots/NamedFace.ts"
 import { IssueDelegationOf } from "./Kira.ts"
@@ -9,6 +8,7 @@ import { quiet } from "./QuietRow.ts"
 import { botChatHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Under an issue's description: where the work stands, when the bot given it works on it in a chat of
 // its own. A line of its own, as its sessions and pull requests are.
@@ -53,7 +53,7 @@ export const IssueDelegateState = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const state = Option.getOrNull(AsyncResult.value(h.queries.state))
+		const state = Option.getOrNull(stillOpen(h.queries.state))
 		if (state === null) {
 			return h.div
 		}

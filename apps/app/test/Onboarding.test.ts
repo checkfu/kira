@@ -21,6 +21,7 @@ const member = {
 	mayJoin: true,
 	claiming: false,
 	agentService: true,
+	tracker: false,
 	formerPrefixes: [],
 }
 const STARTED = started(true)
@@ -107,7 +108,7 @@ describe("who is shown the setup", () => {
 				.loaded("machines", [])
 				.expect(Locator.text(APP))
 				.toExist()
-			s.click(HtmlLocator.role("button", { name: "Connect a computer" })).loaded("machines", [
+			s.click(HtmlLocator.role("button", { name: "Connect a machine" })).loaded("machines", [
 				machine(member.email, "Mac", true),
 			])
 			assert.equal(shows(s).machine, 1)
@@ -129,7 +130,14 @@ describe("who is shown the setup", () => {
 				)
 				.resolve(KeepOnboarding, Component.noop)
 			s.click(HtmlLocator.role("button", { name: "Connect an AI app" }))
-			s.childEmit(SetupConnect, "setup-connect", SetupEvents.SkippedRest())
+			s.childEmit(SetupConnect, "setup-connect", SetupEvents.Answered({ answer: "Skipped" }))
+				.expectExact(
+					KeepOnboarding.make({ stage: { _tag: "Checklist", remaining: ["import"] } }).pipe(
+						Command.asNoop,
+					),
+				)
+				.resolve(KeepOnboarding, Component.noop)
+			s.click(HtmlLocator.role("button", { name: "Dismiss" }))
 				.expectExact(
 					KeepOnboarding.make({ stage: { _tag: "Checklist", remaining: [] } }).pipe(Command.asNoop),
 				)
@@ -147,10 +155,10 @@ describe("who is shown the setup", () => {
 				.loaded("machines", [machine("other", "Mac", true), machine(member.email, "Mine", false)])
 				.expect(Locator.text("Add a model key"))
 				.toBeAbsent()
-				.expect(Locator.text("Connect a computer"))
+				.expect(Locator.text("Connect a machine"))
 				.toExist()
 				.loaded("machines", [machine(member.email, "Mine", true)])
-				.expect(Locator.text("Connect a computer"))
+				.expect(Locator.text("Connect a machine"))
 				.toBeAbsent()
 				.click(HtmlLocator.role("button", { name: "Dismiss" }))
 				.expectExact(

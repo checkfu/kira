@@ -222,6 +222,19 @@ export const makeCodeScriptRuns = (
 		},
 
 		/**
+		 * Members open no app on a machine that was revoked, by its owner's hand or as they were
+		 * lowered or removed: nobody could turn its sharing off after.
+		 */
+		unshareOn: (machine: string): void => {
+			records.beat()
+			sql.run(
+				`UPDATE code_script_runs SET shared = 0
+				WHERE shared = 1 AND session IN (SELECT id FROM code_sessions WHERE machine = ?)`,
+				machine,
+			)
+		},
+
+		/**
 		 * An agent has it started or stopped in a session of the person it acts for, and the session's
 		 * history says so. The script still runs only as its machine's owner allowed it there.
 		 */

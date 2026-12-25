@@ -1,10 +1,11 @@
 import type { Preferences } from "@kira/board/Preferences"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { PreferencesOf } from "./Kira.ts"
 import type { OwnKeys } from "./ui/uicontext/components/OwnKeys.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The keys the signed-in person changed, for whatever answers a shortcut or shows one: a component
 // lists `preferences: ownKeysQuery` with its queries and reads them with `ownKeysOf($)`. Until they
@@ -16,7 +17,7 @@ export const ownKeysQuery = { query: PreferencesOf, args: () => ({}) } as const
 /** The keys the person changed, from a component that lists `ownKeysQuery`. */
 export const ownKeysOf = (from: {
 	readonly queries: { readonly preferences: AsyncResult.AsyncResult<Preferences, unknown> }
-}): OwnKeys | undefined => Option.getOrUndefined(AsyncResult.value(from.queries.preferences))?.keys
+}): OwnKeys | undefined => Option.getOrUndefined(stillOpen(from.queries.preferences))?.keys
 
 /** Draws with the keys the person changed, for a view that is no component of its own: the shell's. */
 export const WithOwnKeys = Html.component({

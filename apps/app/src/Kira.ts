@@ -267,11 +267,12 @@ export {
 	readFailed,
 	nothingRead,
 	emptyWords,
-	refusedAs,
 	refusalWords,
 	askAnAdmin,
+	isAdmin,
 	failureText,
 } from "./kira/Selectors.ts"
+export { refusedAs } from "./StillOpen.ts"
 export type { BotChoice } from "./kira/Selectors.ts"
 export {
 	settledAs,

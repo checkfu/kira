@@ -255,9 +255,12 @@ interface CodeFollow {
 	/** why it couldn't start, when it couldn't */
 	readonly failure: string | null
 	readonly archived: boolean
-	/** the bot's person, by name */
+	/** the bot that is told, and its person by email and by name */
+	readonly bot: string
+	readonly owner: string
 	readonly person: string
-	/** the name of the bot it was handed to, when this is a hand-off and no coding session */
+	/** the bot it was handed to and its name, when this is a hand-off and no coding session */
+	readonly handed: string | null
 	readonly handedTo: string | null
 }
 
@@ -270,7 +273,10 @@ const CodeFollowRow = Schema.Struct({
 	run: Schema.NullOr(Schema.String),
 	failure: Schema.NullOr(Schema.String),
 	archived: Flag,
+	bot: Schema.String,
+	owner: Schema.String,
 	person: Schema.String,
+	handed: Schema.NullOr(Schema.String),
 	handedTo: Schema.NullOr(Schema.String),
 })
 
@@ -1025,6 +1031,18 @@ export const makeBotTasks = (
 			}),
 
 		/**
+		 * Whether a message that names a bot, or an issue given to it, has it at work now: anyone here may
+		 * write or give one, so what it is asked there may not be its person's.
+		 */
+		wokenByOthers: (bot: string): boolean =>
+			any(
+				sql,
+				`SELECT 1 FROM code_sessions WHERE bot = ? AND woken_at IS NOT NULL AND failure IS NULL
+				AND (named_at IS NOT NULL OR issue IS NOT NULL)`,
+				bot,
+			),
+
+		/**
 		 * Whether any chat kira woke its bot in (a task's time, a coding session it started stopping)
 		 * still waits for the bot's answer: started yet or not, not refused.
 		 */
@@ -1328,7 +1346,7 @@ export const makeBotTasks = (
 				sql,
 				CodeFollowRow,
 				`SELECT f.code, f.chat, ch.checkfu AS chatRun, f.created_at AS startedAt, c.title, c.checkfu AS run, c.failure,
-					c.archived, COALESCE(p.name, ch.owner) AS person,
+					c.archived, ch.bot, ch.owner, COALESCE(p.name, ch.owner) AS person, c.bot AS handed,
 					(SELECT name FROM hosted_bots WHERE bot = c.bot) AS handedTo
 				FROM bot_code AS f
 				JOIN code_sessions AS c ON c.id = f.code

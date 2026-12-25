@@ -232,6 +232,44 @@ describe("sending them at a press", () => {
 	})
 })
 
+it("names each of a session's repositories, and never mixes two pull requests of one number", () => {
+	const { board, heard, pulls } = setUp()
+	board.projects.edit("p1", "more_repos", null, "https://github.com/acme/api", ada(5), "m")
+	board.code.host({ id: "code_2", title: "Both", prompt: "Both", project: "p1" }, ada(6), "c2")
+	for (const name of ["web", "api"]) {
+		const repo = `acme/${name}`
+		const seen = { repo, title: name, state: "open", body: "", branch: "kira/code_2" } as const
+		board.pullRequests.seen(
+			{ ...seen, number: 9, url: `https://github.com/${repo}/pull/9` },
+			NOON - MINUTE,
+		)
+		heard({ repo, number: 9, body: `about ${name}`, path: "src/a.ts", line: 3 })
+	}
+	// each is on its file as the session has it
+	const { comments } = pulls.of("code_2")
+	assert.sameMembers(
+		comments.map(({ path }) => path),
+		["web/src/a.ts", "api/src/a.ts"],
+	)
+	const ids = comments.map(({ id }) => id)
+	const sent = [1, 2].map((n) => {
+		const batch = pulls.claim("code_2", ids, ada(NOON))
+		pulls.sent(batch?.batch ?? "", NOON + n)
+		return batch
+	})
+	for (const [name, other] of [
+		["web", "api"],
+		["api", "web"],
+	]) {
+		const batch = sent.find((each) => each?.text.includes(`about ${name}`))
+		assert.include(batch?.text ?? "", `your pull request #9 in acme/${name}.`)
+		assert.include(batch?.text ?? "", `on ${name}/src/a.ts line 3`)
+		assert.notInclude(batch?.text ?? "", `about ${other}`)
+		assert.strictEqual(batch?.note.line, `Comments on pull request #9 in acme/${name}`)
+	}
+	assert.isUndefined(pulls.claim("code_2", ids, ada(NOON)))
+})
+
 it("keeps a bounded number on one pull request: the oldest unsent go", () => {
 	const { heard, read } = setUp()
 	for (let n = 0; n < 520; n += 1) {

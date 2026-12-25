@@ -1,7 +1,6 @@
 import { iconsIn, findIcons, withIcons } from "@kira/board/Icons"
 import type { Icon } from "@kira/board/Icons"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Component, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -11,6 +10,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { panel } from "./SidePanel.ts"
 import { ICON_DRAG } from "./StageReads.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The icons, searched and pressed: beside the canvas one is put in the design, in the inspector one
 // takes the place of the icon picked. Both draw this; what a press does is theirs to say.
@@ -119,7 +119,7 @@ export const IconPicker = Html.component({
 			}),
 		view: (h, { text, shown }) => {
 			const { current, locked } = h.props
-			const set = AsyncResult.value(h.queries.set)
+			const set = stillOpen(h.queries.set)
 			const found = Option.isNone(set) ? [] : findIcons(iconsIn(set.value), text)
 			return h.div.attrs(sx(styles.all, current === undefined && styles.filling)).children(
 				Input(h, { size: "sm" })

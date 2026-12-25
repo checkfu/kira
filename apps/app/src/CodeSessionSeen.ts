@@ -1,8 +1,8 @@
 import { Option, Schema, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { InboxOf, MarkNotice } from "./Kira.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A session's page in front of its person reads what the session tells them. A session tells
 // its person each time it waits on them (the one thing the inbox holds of a session besides its
@@ -62,7 +62,7 @@ export const CodeSessionSeen = Html.component({
 		}),
 	subscriptions: ($) => {
 		const unread = $.model.visible
-			? unreadOf(Option.getOrUndefined(AsyncResult.value($.queries.inbox)), $.props.id)
+			? unreadOf(Option.getOrUndefined(stillOpen($.queries.inbox)), $.props.id)
 			: undefined
 		return [
 			HtmlSubscription.onVisibility((visible: boolean) =>

@@ -1,7 +1,6 @@
 import { chatLifeOf } from "@kira/board/HostedBots"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { heardIn, turnsOf, withAnswers } from "../CodeRun.ts"
@@ -26,6 +25,7 @@ import {
 	turnView,
 } from "./TurnView.ts"
 import type { Opening } from "./TurnView.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // One round of a group: what its person wrote, to whom, and under it what that bot did and said,
 // read from the bot's own chat. Rounds with one bot read the one feed: it is asked for once.
@@ -51,7 +51,7 @@ export const GroupRound = Html.component({
 		chat: {
 			query: BotChatGet,
 			args: ({ props, queries }) => {
-				const group = Option.getOrUndefined(AsyncResult.value(queries.group))
+				const group = Option.getOrUndefined(stillOpen(queries.group))
 				const turn = group?.turns.find((each) => each.seq === props.seq)
 				const bot = turn !== undefined && wasSent(turn) ? sentTo(turn) : undefined
 				const chat = group?.members.find((member) => member.bot === bot)?.chat ?? null
@@ -61,7 +61,7 @@ export const GroupRound = Html.component({
 		costs: {
 			query: BotChatCosts,
 			args: ({ queries }) => {
-				const chat = Option.getOrUndefined(AsyncResult.value(queries.chat))
+				const chat = Option.getOrUndefined(stillOpen(queries.chat))
 				return chat === undefined ? undefined : { id: chat.id }
 			},
 		},
@@ -69,7 +69,7 @@ export const GroupRound = Html.component({
 		feed: {
 			query: ChatFeedOf,
 			args: ({ queries }) => {
-				const chat = Option.getOrUndefined(AsyncResult.value(queries.chat))
+				const chat = Option.getOrUndefined(stillOpen(queries.chat))
 				return chat === undefined || chat.run === null ? undefined : { id: chat.id }
 			},
 			restore: false,
@@ -78,7 +78,7 @@ export const GroupRound = Html.component({
 		made: {
 			query: BotChatMadeOf,
 			args: ({ queries }) => {
-				const chat = Option.getOrUndefined(AsyncResult.value(queries.chat))
+				const chat = Option.getOrUndefined(stillOpen(queries.chat))
 				const asked = askedOf(doorAnswers(heardIn(queries.feed).events))
 				return chat === undefined || asked === undefined ? undefined : { id: chat.id, asked }
 			},
@@ -89,7 +89,7 @@ export const GroupRound = Html.component({
 	update: ($, message) =>
 		RoundMessage.match(message, {
 			ClickedRetry: () => {
-				const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
+				const chat = Option.getOrUndefined(stillOpen($.queries.chat))
 				return chat === undefined
 					? $.model
 					: $.evolve({ error: null }).run(
@@ -101,7 +101,7 @@ export const GroupRound = Html.component({
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 		}),
 	view: (h, model) => {
-		const group = Option.getOrUndefined(AsyncResult.value(h.queries.group))
+		const group = Option.getOrUndefined(stillOpen(h.queries.group))
 		const sent = (group?.turns ?? []).filter(wasSent)
 		const turn = sent.find((each) => each.seq === h.props.seq)
 		const member =
@@ -135,11 +135,11 @@ export const GroupRound = Html.component({
 		const turns = withAnswers(
 			turnsOf(events, preview, undefined, "a bot's chat"),
 			events,
-			Option.getOrElse(AsyncResult.value(h.queries.approvals), () => []),
+			Option.getOrElse(stillOpen(h.queries.approvals), () => []),
 		)
 		const rounds = roundsOf(toIt, turns)
 		const round = rounds.get(turn.seq) ?? []
-		const chat = Option.getOrUndefined(AsyncResult.value(h.queries.chat))
+		const chat = Option.getOrUndefined(stillOpen(h.queries.chat))
 		if (chat === undefined || round.length === 0) {
 			const life = chat === undefined ? undefined : chatLifeOf(chat)
 			// the newest message to it, while it answers: the feed tells of it a little later
@@ -175,8 +175,8 @@ export const GroupRound = Html.component({
 				)
 		}
 		const answers = doorAnswers(events)
-		const inKira = Option.getOrElse(AsyncResult.value(h.queries.made), () => [])
-		const costs = Option.getOrElse(AsyncResult.value(h.queries.costs), () => [])
+		const inKira = Option.getOrElse(stillOpen(h.queries.made), () => [])
+		const costs = Option.getOrElse(stillOpen(h.queries.costs), () => [])
 		// the message over each round's first turn, by that turn
 		const openings = new Map(
 			toIt.flatMap((each) => {

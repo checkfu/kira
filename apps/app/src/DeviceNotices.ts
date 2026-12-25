@@ -2,11 +2,10 @@ import { waitingIn } from "@kira/board/ApprovalGroups"
 import { PushListed, pushDeviceId } from "@kira/wire/PushApi"
 import { Effect, Option, Queue, Schema, Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Query, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
-import { call } from "./CodeRun.ts"
+import { call, readFrom, Unread } from "./CodeRun.ts"
 import {
 	inTheWay,
 	nameOfDevice,
@@ -18,6 +17,7 @@ import {
 import { ApprovalsOf } from "./Kira.ts"
 import { Presence } from "./PulseLine.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Notices on this device while kira is closed: turning them on and off, and what an open page does
 // about those that are up.
@@ -25,13 +25,13 @@ import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 /** The signed-in person's devices that notices are on for, and the key one subscribes with. */
 export class PushOf extends Query.Service<PushOf>()("kira/PushOf", {
 	success: PushListed,
-	error: Schema.String,
+	error: Unread,
 	staleTime: "10 seconds",
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
-			(http) => () => call(http, HttpClientRequest.get("/api/push"), PushListed),
+			(http) => () => readFrom(http, HttpClientRequest.get("/api/push"), PushListed),
 		),
 	)
 }
@@ -234,7 +234,7 @@ export const DeviceNotices = Html.component({
 			Pressed: ({ path }) => $.run(FollowLink.make({ href: path }).pipe(Command.asNoop)),
 		}),
 	subscriptions: ($) => {
-		const approvals = Option.getOrUndefined(AsyncResult.value($.queries.approvals))
+		const approvals = Option.getOrUndefined(stillOpen($.queries.approvals))
 		return [
 			HtmlSubscription.onVisibility((visible: boolean) => DeviceNoticesMessage.Shown({ visible })),
 			Subscription.make("front", $.model.visible ? $.props.path : null, (path: string | null) =>

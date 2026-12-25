@@ -780,14 +780,22 @@ export const makeSessionPlaces = (machine: Machine) => {
 	}
 }
 
-/** Each repository's folder by its name: `KIRA_REPO_API` for `api`. */
-const reposEnv = (repos: ReadonlyArray<{ readonly name: string; readonly path: string }>) =>
-	Object.fromEntries(
-		repos.map(({ name, path }) => [
-			`KIRA_REPO_${name.toUpperCase().replaceAll(/[^A-Z0-9]/gu, "_")}`,
-			path,
-		]),
-	)
+/**
+ * Each repository's folder by its name: `KIRA_REPO_API` for `api`. Of two names that come to one, as
+ * `my-app` and `my_app` do, the later is numbered: `KIRA_REPO_MY_APP_2`.
+ */
+const reposEnv = (repos: ReadonlyArray<{ readonly name: string; readonly path: string }>) => {
+	const env: Record<string, string> = {}
+	for (const { name, path } of repos) {
+		const wanted = `KIRA_REPO_${name.toUpperCase().replaceAll(/[^A-Z0-9]/gu, "_")}`
+		let own = wanted
+		for (let at = 2; own in env; at += 1) {
+			own = `${wanted}_${at}`
+		}
+		env[own] = path
+	}
+	return env
+}
 
 /** What a script run in a session's folder is told of it. */
 const placeEnv = (

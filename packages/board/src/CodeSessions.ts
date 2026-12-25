@@ -6,6 +6,7 @@ import {
 	TerminalAddress,
 	saidBeside,
 	StandingDetail,
+	AgentBegins,
 } from "./MachineWords.ts"
 import { CodeEvent } from "./CodeFeed.ts"
 import { after, soFar } from "./SoFar.ts"
@@ -15,7 +16,6 @@ import type { SettingChanged } from "./SettingChanged.ts"
 import { MachineId } from "./Machines.ts"
 import type { FilesBack } from "./FilesBack.ts"
 import type { Lead } from "./CodeHelpers.ts"
-import { AgentBegins } from "./MachineWords.ts"
 import type { AgentOptions, SessionShown } from "./MachineWords.ts"
 import { Option, Schema } from "effect"
 import type { Machines } from "./Machines.ts"
@@ -113,6 +113,13 @@ export const SESSION_EVENTS_MOST = 20_000
 export const EVENTS_PAGE = 500
 /** The first connector that gives a session a worktree of each of several repositories. */
 const REPOS_CONNECTOR = "0.2.2"
+/** Why a session of several repositories can't run on a machine, in words; null where it can. */
+export const severalRefusedOn = (
+	machine: { readonly name: string; readonly connector: string | null } | undefined,
+): string | null =>
+	isBefore(machine?.connector ?? "0.0.0", REPOS_CONNECTOR)
+		? `kira's connector on ${machine?.name ?? "that machine"} is too old to work on several repositories. Update it there, or leave the project's other repositories out of this session.`
+		: null
 
 /** The most events a conversation is told again from: the newest, far past what its words have room for. */
 const SO_FAR_EVENTS = 2000
@@ -790,12 +797,14 @@ export const makeCodeSessions = (
 								: like.repos === undefined
 									? null
 									: writeRepos(like.repos)
-					const on = machines.of(personFor(actor)).find((each) => each.id === session.machine)
-					if (repos !== null && isBefore(on?.connector ?? "0.0.0", REPOS_CONNECTOR)) {
-						throw refusal(
-							"BadInput",
-							`kira's connector on ${on?.name ?? "that machine"} is too old to work on several repositories. Update it there, or leave the project's other repositories out of this session.`,
-						)
+					const tooOld =
+						repos === null
+							? null
+							: severalRefusedOn(
+									machines.of(personFor(actor)).find((each) => each.id === session.machine),
+								)
+					if (tooOld !== null) {
+						throw refusal("BadInput", tooOld)
 					}
 					sql.run(
 						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, repos, agent, agent_name, tools, may_start, browser, started_by, begins, servers_off, title_by, created_at, updated_at, conversation, in_place)

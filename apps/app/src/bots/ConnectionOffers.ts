@@ -2,7 +2,6 @@ import type { Connection } from "@kira/board/Connections"
 import type { ConnectionOfferShown } from "@kira/board/ConnectionOffers"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
@@ -25,6 +24,7 @@ import { ConnectForm } from "./ConnectApp.ts"
 import { ConnectionKey } from "./ConnectionKey.ts"
 import { ConnectionSignIn } from "./ConnectionSignIn.ts"
 import { CustomServerForm, foundTools } from "./ConnectionsParts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The apps a bot has offered to use, as cards in its chat: the app as the agent service names it,
 // the bot's reason, and Connect or Not now. Connect opens the form every app is connected with, for
@@ -119,7 +119,7 @@ export const ConnectionOfferCards = Html.component({
 	update: ($, message) => {
 		const offerOf = (id: string) =>
 			Option.getOrElse(
-				AsyncResult.value($.queries.offers),
+				stillOpen($.queries.offers),
 				(): ReadonlyArray<ConnectionOfferShown> => [],
 			).find((each) => each.id === id)
 		const failed = (failure: Parameters<typeof failureText>[0]) =>
@@ -166,7 +166,7 @@ export const ConnectionOfferCards = Html.component({
 			},
 			ClickedConfirm: ({ id }) => {
 				const offer = offerOf(id)
-				const connection = Option.getOrUndefined(AsyncResult.value($.queries.connections))?.find(
+				const connection = Option.getOrUndefined(stillOpen($.queries.connections))?.find(
 					(each) => each.id === offer?.connection,
 				)
 				const was = connection?.foundDigest ?? null
@@ -204,15 +204,15 @@ export const ConnectionOfferCards = Html.component({
 	},
 	view: (h, model) => {
 		const offers = Option.getOrElse(
-			AsyncResult.value(h.queries.offers),
+			stillOpen(h.queries.offers),
 			(): ReadonlyArray<ConnectionOfferShown> => [],
 		)
 		if (offers.length === 0) {
 			return h.div
 		}
 		const { name } = h.props
-		const connections = Option.getOrUndefined(AsyncResult.value(h.queries.connections))
-		const me = Option.getOrNull(AsyncResult.value(h.queries.me))?.email ?? null
+		const connections = Option.getOrUndefined(stillOpen(h.queries.connections))
+		const me = Option.getOrNull(stillOpen(h.queries.me))?.email ?? null
 		const busy = isBusy(model.asked)
 		const failure = failureOf(model.asked)
 		const open = offers.find((each) => each.id === model.open)

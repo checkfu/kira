@@ -1,7 +1,6 @@
 import { handoffOf } from "@kira/board/CodeFeed"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { handOf, HandoffCard, LiveFrame } from "../BrowserPane.ts"
@@ -12,6 +11,7 @@ import { space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { BotChatFiles, ChatFeedOf, SendToBot } from "./Chat.ts"
 import { chatCards } from "./ChatCards.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What one bot of a group holds for its person, over the box they write in: what waits for a yes,
 // the browser it asks them to take over, the files it made. Answered here, in the bot's own chat.
@@ -42,7 +42,7 @@ export const GroupCards = Html.component({
 		feed: {
 			query: ChatFeedOf,
 			args: ({ queries }) => {
-				const chat = Option.getOrUndefined(AsyncResult.value(queries.chat))
+				const chat = Option.getOrUndefined(stillOpen(queries.chat))
 				return chat === undefined || chat.run === null ? undefined : { id: chat.id }
 			},
 			restore: false,
@@ -53,7 +53,7 @@ export const GroupCards = Html.component({
 			query: BotChatFiles,
 			args: ({ props, queries }) => {
 				const { events, preview } = heardIn(queries.feed)
-				return (Option.getOrUndefined(AsyncResult.value(queries.chat))?.run ?? null) === null
+				return (Option.getOrUndefined(stillOpen(queries.chat))?.run ?? null) === null
 					? undefined
 					: {
 							id: props.chat,
@@ -108,7 +108,7 @@ export const GroupCards = Html.component({
 				files: h.queries.files,
 				over: false,
 				asked: turnsOf(events, preview, undefined, "a bot's chat").at(-1)?.state === "asked",
-				waiting: Option.getOrUndefined(AsyncResult.value(h.queries.chat))?.standing === "waiting",
+				waiting: Option.getOrUndefined(stillOpen(h.queries.chat))?.standing === "waiting",
 				onTold: (text) => CardsMessage.ToldAnswer({ text }),
 			}),
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),

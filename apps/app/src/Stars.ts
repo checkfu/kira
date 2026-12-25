@@ -18,9 +18,10 @@ import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { failedToast } from "./Toasts.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 export const starredOf = (stars: AsyncResult.AsyncResult<ReadonlyArray<Starred>, unknown>) =>
-	Option.getOrElse(AsyncResult.value(stars), (): ReadonlyArray<Starred> => [])
+	Option.getOrElse(stillOpen(stars), (): ReadonlyArray<Starred> => [])
 
 const StarButtonMessage = UiSchema.TaggedEnum({
 	Clicked: { on: Schema.Boolean },

@@ -435,14 +435,18 @@ export const makeRelay = (lines: Lines, first: number) => {
 		opensConversations: (): boolean => lines.machine()?.can.includes(LISTS_CONVERSATIONS) === true,
 		/** Whether its line is up and its connector fetches the files given to a session. */
 		takesFiles: (): boolean => lines.machine()?.can.includes(TAKES_FILES) === true,
-		/** Has the machine dial its data line. False for one that is offline, or doesn't know of it. */
-		dial: (): boolean => {
+		/** Has the machine dial its data line, where it is connected and its connector knows of one. */
+		dial: (): "asked" | "away" | "old" => {
 			const machine = lines.machine()
-			if (machine?.can.includes(DATA_LINE) !== true) {
-				return false
+			// one that has said nothing yet is still to say hello
+			if (machine === undefined || machine.can.length === 0) {
+				return "away"
+			}
+			if (!machine.can.includes(DATA_LINE)) {
+				return "old"
 			}
 			toMachine(machine, { _tag: "dial" })
-			return true
+			return "asked"
 		},
 		/** The board has something new for the machine. */
 		poke: () => {

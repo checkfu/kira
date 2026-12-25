@@ -49,6 +49,7 @@ import { FormField, Select } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // "Rules" on Triage: what a new issue is given on arrival, rule by rule in the order they are
 // tried, and who is on triage this week. Each rule is an automation, opened by its name.
@@ -172,7 +173,7 @@ export const TriageRules = Html.component({
 }).make({
 	init: () => ({ shown: SHUT, asked: IDLE }),
 	update: ($, message) => {
-		const read = Option.getOrUndefined(AsyncResult.value($.queries.rules))
+		const read = Option.getOrUndefined(stillOpen($.queries.rules))
 		const places = placesOf(read?.rules ?? [])
 		const settled = {
 			onSuccess: () => Message.Settled({ reason: null }),
@@ -212,8 +213,8 @@ export const TriageRules = Html.component({
 				}
 				const bot = firstRunsAs(
 					runsAsChoices(
-						Option.getOrElse(AsyncResult.value($.queries.bots), () => []),
-						Option.getOrElse(AsyncResult.value($.queries.hosted), () => []),
+						Option.getOrElse(stillOpen($.queries.bots), () => []),
+						Option.getOrElse(stillOpen($.queries.hosted), () => []),
 					),
 				)
 				const said = ruleOf(
@@ -224,7 +225,7 @@ export const TriageRules = Html.component({
 						actors: actorsOf($.queries.people, $.queries.bots, $.queries.named),
 						projects: projectsOf($.queries.projects),
 						labels: labelsOf($.queries.labels),
-						cycles: AsyncResult.getOrElse($.queries.cycles, () => []),
+						cycles: Option.getOrElse(stillOpen($.queries.cycles), () => []),
 						channels: [],
 						tables: [],
 					}),
@@ -281,7 +282,7 @@ export const TriageRules = Html.component({
 	},
 	view: (h, model) => {
 		const { shown } = model
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.rules))
+		const read = Option.getOrUndefined(stillOpen(h.queries.rules))
 		const failed = failureOf(model.asked)
 		// a viewer reads the rules: nothing here takes a change from them
 		const looking = lookingOf(h)
@@ -292,7 +293,7 @@ export const TriageRules = Html.component({
 			actors: actorsOf(h.queries.people, h.queries.bots, h.queries.named),
 			projects: projectsOf(h.queries.projects),
 			labels: labelsOf(h.queries.labels),
-			cycles: AsyncResult.getOrElse(h.queries.cycles, () => []),
+			cycles: Option.getOrElse(stillOpen(h.queries.cycles), () => []),
 			channels: [],
 			tables: [],
 		})
@@ -417,8 +418,8 @@ export const TriageRules = Html.component({
 		}
 
 		const adding = (form: RuleForm): View.Children<Message, never> => {
-			const bots = Option.getOrUndefined(AsyncResult.value(h.queries.bots))
-			const hosted = Option.getOrUndefined(AsyncResult.value(h.queries.hosted))
+			const bots = Option.getOrUndefined(stillOpen(h.queries.bots))
+			const hosted = Option.getOrUndefined(stillOpen(h.queries.hosted))
 			if (
 				bots !== undefined &&
 				hosted !== undefined &&

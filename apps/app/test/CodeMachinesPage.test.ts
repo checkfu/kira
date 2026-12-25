@@ -44,17 +44,11 @@ const Page = Html.component({
 })
 
 describe("The Machines screen", () => {
-	it("with none connected, says what can be: this computer, or any machine or container that runs the connector", async () => {
+	it("with none connected, says so once, and how to connect one", async () => {
 		const { layer } = world()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page
-				.expect(
-					Locator.text(
-						"No machine is connected yet. Connect this computer, or any machine or container that runs the kira connector (the small program that links a machine to kira), to run Code sessions there on the coding tools signed in on it.",
-					),
-				)
-				.toExist()
+			yield* page.expect(Locator.text("No machine is connected yet.")).toExist()
 			yield* page.expect(HtmlLocator.role("region", { name: "Connect a machine" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
@@ -98,7 +92,7 @@ describe("The Machines screen", () => {
 		const local = GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null })))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(HtmlLocator.role("button", { name: /^Copy: (3|To start)/u })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: /^Copy: 3/u })).toBeAbsent()
 			yield* page.expect(Locator.text("bun run dev prints", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, local]), Effect.runPromise)
 	})
@@ -119,6 +113,8 @@ describe("The Machines screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(behind.pipe(Locator.inside(card("Studio")))).toExist()
+			// how to is its owner's to do: nobody else is told to
+			yield* page.expect(Locator.text("git pull", { exact: false })).toBeAbsent()
 			yield* page.expect(behind.pipe(Locator.inside(card("Box")))).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
@@ -140,7 +136,6 @@ describe("The Machines screen", () => {
 				.expect(Locator.text("bun connector connect https://kira-door.example.workers.dev"))
 				.toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: /^Copy: 3/u })).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: /^Copy: To start/u })).toBeAbsent()
 			yield* page
 				.expect(
 					HtmlLocator.role("button", {
@@ -148,60 +143,6 @@ describe("The Machines screen", () => {
 					}),
 				)
 				.toExist()
-		}).pipe(Effect.scoped, Effect.provide([layer, known]), Effect.runPromise)
-	})
-
-	it("names in the folder command the project the reader last started a session in, never just the newest", async () => {
-		const known = GetDoor.toLayer(
-			Effect.succeed(() => Effect.succeed({ url: "https://kira-door.example.workers.dev" })),
-		)
-		const { layer } = world((board) => {
-			board.people.invite(ADA, person(BEA, 1))
-			board.people.join(ADA, "Ada", person(ADA, 1))
-			board.projects.create({ id: "p1", title: "Bea's $Launch" }, person(BEA, 2), "k1")
-			board.projects.create({ id: "p2", title: "Billing" }, person(BEA, 3), "k2")
-			board.code.host(
-				{ id: "code_1", title: "Plan", prompt: "Plan it", project: "p2" },
-				person(BEA, 4),
-				"s1",
-			)
-			board.code.host(
-				{ id: "code_2", title: "Ship", prompt: "Ship it", project: "p1" },
-				person(BEA, 5),
-				"s2",
-			)
-			// newer than both, and someone else's: not what the reader works in
-			board.projects.create({ id: "p3", title: "Ada's test" }, person(ADA, 6), "k3")
-			board.code.host(
-				{ id: "code_3", title: "Try", prompt: "Try it", project: "p3" },
-				person(ADA, 7),
-				"s3",
-			)
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Page, {})
-			yield* page
-				.expect(
-					Locator.text(String.raw`folder 'Bea'\''s $Launch' '/path/to/project'`, { exact: false }),
-				)
-				.toExist()
-			yield* page.expect(Locator.text("Ada's test", { exact: false })).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide([layer, known]), Effect.runPromise)
-	})
-
-	it("shows a placeholder in the folder command when the reader has started no session in a project", async () => {
-		const known = GetDoor.toLayer(
-			Effect.succeed(() => Effect.succeed({ url: "https://kira-door.example.workers.dev" })),
-		)
-		const { layer } = world((board) => {
-			board.projects.create({ id: "p3", title: "Someone's test" }, person(BEA, 2), "k3")
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Page, {})
-			yield* page
-				.expect(Locator.text("folder 'Project name' '/path/to/project'", { exact: false }))
-				.toExist()
-			yield* page.expect(Locator.text("Someone's test", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, known]), Effect.runPromise)
 	})
 

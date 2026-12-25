@@ -131,6 +131,8 @@ export const Connection = Schema.Struct({
 	bringsOutside: Schema.Boolean,
 	/** Whose own account it is, when it is one person's rather than a shared one. */
 	ownAccount: Schema.NullOr(Schema.String),
+	/** There when it is a bot's own whose person is no longer here: an admin's to end. */
+	personGone: Schema.optionalKey(Schema.Literal(true)),
 	state: ConnectionState,
 	/** Why it is broken, in words; null otherwise. */
 	why: Schema.NullOr(Schema.String),
@@ -246,23 +248,69 @@ export const yoursAlone = (sql: Sql, ownAccount: unknown, actor: Actor) => {
 	}
 }
 
-/** Only a person changes a connection, and a disconnected one changes no more. */
 const attachedNames = (value: unknown): ReadonlyArray<string> =>
 	Schema.decodeUnknownSync(Attached)(value) ?? []
 
+/** Whether a bot's person is no longer here. */
+const personGone = (sql: Sql, bot: string): boolean =>
+	any(
+		sql,
+		`SELECT 1 FROM bots WHERE id = ? AND NOT EXISTS (
+			SELECT 1 FROM people WHERE email = bots.owner AND state = 'active')`,
+		bot,
+	)
+
+/** A bot acts as its person: what it may do with nobody asked is that person's to say. */
+export const botsPersonAlone = (sql: Sql, bot: string, actor: Actor) => {
+	const its = rows(
+		sql,
+		Schema.Struct({ bot: Schema.String, person: Schema.String }),
+		`SELECT bots.client AS bot, COALESCE(people.name, bots.owner) AS person
+		FROM bots LEFT JOIN people ON people.email = bots.owner AND people.state = 'active'
+		WHERE bots.id = ? AND bots.owner != ?`,
+		bot,
+		personFor(actor),
+	)[0]
+	if (its === undefined) {
+		return
+	}
+	if (personGone(sql, bot)) {
+		roleOnly(sql, "admin", actor)
+		return
+	}
+	throw refusal("NotYours", `${its.bot} is ${its.person}'s: only ${its.person} can do that.`)
+}
+
 /**
- * The workspace's own connection is an admin's to change; a bot's own stays its person's, and one on
- * a person's own account theirs, whatever their role: nobody else could end it.
+ * Whose a connection is to change. The workspace's own is an admin's; a bot's own its person's, or an
+ * admin's once that person is gone; and one on a person's own account theirs, whatever their role:
+ * nobody else could end it.
  */
-const workspacesOwn = (
+const keepersOnly = (
 	sql: Sql,
-	{ owner, ownAccount }: { readonly owner: unknown; readonly ownAccount: unknown },
+	{ owner, ownAccount }: { readonly owner: string; readonly ownAccount: string | null },
 	actor: Actor,
 ) => {
-	if (owner === WORKSPACE && ownAccount !== personFor(actor)) {
+	if (ownAccount === personFor(actor)) {
+		return
+	}
+	if (owner === WORKSPACE) {
 		roleOnly(sql, "admin", actor)
 	}
+	yoursAlone(sql, ownAccount, actor)
+	if (owner !== WORKSPACE) {
+		botsPersonAlone(sql, owner, actor)
+	}
 }
+
+/** Whose a kept connection is, as `keepersOnly` asks it. */
+const keepersOf = (sql: Sql, id: string) =>
+	rows(
+		sql,
+		Schema.Struct({ owner: Schema.String, ownAccount: Schema.NullOr(Schema.String) }),
+		"SELECT owner, own_account AS ownAccount FROM connections WHERE id = ?",
+		id,
+	)[0]
 
 export const connectionType = (sql: Sql): RecordType => ({
 	name: "connection",
@@ -289,10 +337,14 @@ export const connectionType = (sql: Sql): RecordType => ({
 	mayChange: (record, actor, field) => {
 		personOnly("Connection", actor)
 		// which bots take it is each bot's person's (attach)
-		if (field !== "attached") {
-			workspacesOwn(sql, { owner: record["owner"], ownAccount: record["own_account"] }, actor)
+		if (field === "attached") {
+			yoursAlone(sql, record["own_account"], actor)
+			return
 		}
-		yoursAlone(sql, record["own_account"], actor)
+		const its = keepersOf(sql, String(record["id"]))
+		if (its !== undefined) {
+			keepersOnly(sql, its, actor)
+		}
 	},
 	// the bots that take it, as rows beside the recorded field, in the same write: the field is the
 	// line of history (a fact, which no undo puts back), and this is the one place the rows follow it
@@ -337,14 +389,10 @@ export const toolType = (sql: Sql): RecordType => ({
 	},
 	mayChange: (record, actor) => {
 		personOnly("Connection", actor)
-		const its = rows(
-			sql,
-			Schema.Struct({ own: Schema.NullOr(Schema.String), owner: Schema.String }),
-			"SELECT own_account AS own, owner FROM connections WHERE id = ?",
-			String(record["connection"]),
-		)[0]
-		workspacesOwn(sql, { owner: its?.owner, ownAccount: its?.own }, actor)
-		yoursAlone(sql, its?.own, actor)
+		const its = keepersOf(sql, String(record["connection"]))
+		if (its !== undefined) {
+			keepersOnly(sql, its, actor)
+		}
 	},
 })
 
@@ -379,6 +427,9 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			signedInBy: stored.signedInBy,
 			bringsOutside: stored.bringsOutside === 1,
 			ownAccount: stored.ownAccount,
+			...(stored.owner !== WORKSPACE && personGone(sql, stored.owner)
+				? { personGone: true as const }
+				: {}),
 			state: stored.state,
 			why: stored.why,
 			found,
@@ -408,11 +459,10 @@ export const makeConnections = (sql: Sql, records: Records) => {
 		}
 		return stored
 	}
-	/** One a person may change: open, and theirs if it is someone's own account. */
+	/** One a person may change: open, and theirs to change. */
 	const mine = (id: string, actor: Actor) => {
 		const stored = open(id)
-		workspacesOwn(sql, stored, actor)
-		yoursAlone(sql, stored.ownAccount, actor)
+		keepersOnly(sql, stored, actor)
 		return stored
 	}
 	const open = (id: string) => {

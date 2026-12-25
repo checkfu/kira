@@ -7,7 +7,7 @@ import { Trigger } from "./AutomationDefinition.ts"
 import { STEP_HELD } from "./Automations.ts"
 import { Result, Schema } from "effect"
 import { botsIn } from "./BotMentions.ts"
-import { ANSWER_ON_SCREEN, MANY_HELD, mayBeSpoken, personsOwn, unseenWritten } from "./Approvals.ts"
+import { ANSWER_ON_SCREEN, MANY_HELD, cardOf, mayBeSpoken, personsOwn } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import type { CodeSession } from "./CodeSessionTypes.ts"
@@ -18,9 +18,7 @@ import { baseWords, trustOf } from "./SessionBase.ts"
 import { WAITING_TEXT_MOST } from "./CodeWaiting.ts"
 import { runAskedOf } from "./DoorRunTalk.ts"
 import { plainly } from "./SetupWords.ts"
-import { reposGiven } from "./ProjectRepos.ts"
-import { LEEWAY_WORDS, NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
-import { vaultsOf } from "./Projects.ts"
+import { LEEWAY_WORDS, NO_HOST, SENT_TO_HOST, severalRefusedOn } from "./CodeSessions.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import { OPEN } from "./Issues.ts"
 import type { Status } from "./Issues.ts"
@@ -60,10 +58,14 @@ import {
 import { csvPage, issuesSheet, ROWS_IN_A_SHEET } from "./Csv.ts"
 import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
-import { botAsked, isBotCommand } from "./DoorBots.ts"
+import { WHY_IT_ASKS } from "./ApprovalWords.ts"
+import { asksMore, asksMoreWords } from "./AsksMore.ts"
+import { botAsked, instructionsCard, isBotCommand } from "./DoorBots.ts"
+import { isStandingCommand, standingAsked } from "./DoorStanding.ts"
 import { priceAsked } from "./DoorModels.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import { linkAsked } from "./DoorRunCanvases.ts"
+import { givenOf, reposFor, standsAsSaid, undoable, worksAs } from "./DoorStill.ts"
 import type { AskedReading } from "./DoorAsked.ts"
 import { pictureAskOf } from "./BotPictures.ts"
 import { PICTURE_SERVICE } from "./Pictures.ts"
@@ -103,6 +105,9 @@ const HeldOne = Schema.Struct({
 
 /** How many of its changes today an agent may undo at once before the undo waits for a yes. */
 const ALLOWANCE = 20
+/** Why a card asks while a message or an issue has the bot at work. */
+const CALLED =
+	"A message or an issue had it start, not you in its conversation. It asks before this until that work is done."
 /** What a yes is told when what it held can no longer be read by this version of kira. */
 export const HELD_UNREADABLE =
 	"This can't be run any more: kira has changed since it was asked. Ask for it again."
@@ -139,7 +144,7 @@ const callerOf = ({ actor, code }: DoorCall): string =>
 const notYoursWords = (command: string, whose: string): string =>
 	command === "CodeSay" || command === "CodeRun"
 		? `Only ${whose} can answer this: it ${command === "CodeSay" ? "speaks" : "runs their project's script"} in their coding session.`
-		: command === "InstructionsSet" || command === "SelfSet" || command === "WatchAdd"
+		: command === "InstructionsSet" || command === "SelfSet" || isStandingCommand(command)
 			? `Only ${whose} can answer this: it changes what their bot does.`
 			: command === "BotMake" || command === "BotChange" || command === "BotRetire"
 				? `Only ${whose} can answer this: it sets up their bots.`
@@ -159,19 +164,17 @@ type SelfGiven = typeof Acts.SelfSet.input.Type
 const selfShown = (
 	{ name, look, model, backups, effort }: SelfGiven,
 	price: string | null,
+	why: string | null,
 ): string =>
-	[
-		name === undefined ? "" : `Name: ${name.replaceAll(/\s+/gu, " ")}`,
-		look === undefined ? "" : `Look: ${look}`,
-		model === undefined ? "" : `Model: ${model}`,
-		backups === undefined
-			? ""
-			: `Backup models: ${backups.length === 0 ? "none" : backups.join(", ")}`,
-		price === null ? "" : `Price: ${price}`,
-		effort === undefined ? "" : `Thinking: ${effort}`,
-	]
-		.filter((line) => line !== "")
-		.join("\n")
+	cardOf([
+		["Name", name],
+		["Look", look],
+		["Model", model],
+		["Backup models", backups?.length === 0 ? "none" : backups?.join(", ")],
+		["Price", price],
+		["Thinking", effort],
+		[WHY_IT_ASKS, why],
+	])
 
 /**
  * What a bot asks to change of itself, and what its person is to be asked about the price of the
@@ -359,6 +362,15 @@ export const makeDoor = (board: Board, hosted = false) => {
 		board.hosted.get(call.actor.by) === undefined
 			? `(approval ${id}, ${call.link("/inbox")}).${whose === "they" ? " Tell them." : ""}`
 			: `(approval ${id}). ${whose === "they" ? "They answer" : "Your person answers"} it in this chat, under your answer, or in their inbox: tell them in a line, with no ids or links.`
+	/** Why a card asks for what this bot does unasked on another day; null where it always asks. */
+	const whyAsks = ({ actor }: DoorCall): string | null => {
+		const bot = board.bots.get(actor.by)
+		const more =
+			bot?.trusted === true && bot.owner === actor.for && actor.outside === true
+				? asksMore(board, actor.by, false, actor.at)
+				: undefined
+		return more === undefined ? null : asksMoreWords(more)
+	}
 	/**
 	 * Outside before handover: an answer that carries anything from outside the
 	 * team marks the agent's session before it is given, so what the agent writes
@@ -433,7 +445,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 			return
 		}
 		const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
-		const mode = options.modes?.offered.find((each) => each.id === options.modes?.current)?.name
 		const project = session.project === null ? undefined : board.projects.get(session.project)
 		const approval = board.approvals.ask(
 			{
@@ -444,17 +455,19 @@ export const makeDoor = (board: Board, hosted = false) => {
 				why: `The coding session "${session.title}" asks to start another on ${whose}'s machine ${machine.name}. Only ${whose} can answer.`,
 				held: { command: "CodeStart", input: JSON.stringify(given), key },
 				session: code,
-				shown: [
-					`Started by: ${session.title}`,
-					`Machine: ${machine.name}`,
-					`Tool: ${agent}`,
-					...(mode === undefined ? [] : [`Works as: ${mode}`]),
-					...(project === undefined ? [] : [`Project: ${project.title}`]),
-					...(base === null ? [] : [`Starts from: ${baseWords(base)}`]),
-					...(issue === undefined ? [] : [`Issue: ${keyOf(issue.number)} ${issue.title}`]),
-					"",
+				shown: cardOf(
+					[
+						["Started by", session.title],
+						["Machine", machine.name],
+						["Tool", agent],
+						["Works as", worksAs(options)],
+						["Project", project?.title],
+						["Starts from", base === null ? null : baseWords(base)],
+						["Issue", issue === undefined ? null : `${keyOf(issue.number)} ${issue.title}`],
+						["Title", given.title],
+					],
 					given.prompt,
-				].join("\n"),
+				),
 			},
 			actor.at,
 		)
@@ -500,7 +513,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 				why: `The coding session "${lead}" asks to say this to one it started.${asLead ? "" : " The two no longer work the same way."} Only ${whose} can answer.`,
 				held: { command: "CodeSay", input: JSON.stringify(given), key },
 				session: code,
-				shown: [`Session: ${session.title}`, `Said by: ${lead}`, "", given.text].join("\n"),
+				shown: cardOf(
+					[
+						["Session", session.title],
+						["Said by", lead],
+					],
+					given.text,
+				),
 			},
 			actor.at,
 		)
@@ -530,8 +549,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		const day = utcDayOf(actor.at)
 		if (command === "UndoSession") {
 			// an agent's big undo waits, as its big making does
-			const start = Date.parse(`${day}T00:00:00.000Z`)
-			const standing = board.standingCalledBy(actor.by, start, start + 86_400_000).length
+			const standing = undoable(board, call).length
 			if (standing <= ALLOWANCE) {
 				return
 			}
@@ -566,7 +584,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 					day,
 					why: `${board.botName(actor.by) ?? "This agent"} asks to take ${what} in ${losing.table}, which ${cells} ${cells === "1 cell" ? "holds" : "hold"}.`,
 					held: { command, input: JSON.stringify(losing.input), key },
-					shown: [`Table: ${losing.table}`, `Takes: ${what}`, `Affects: ${cells}`].join("\n"),
+					shown: cardOf([
+						["Table", losing.table],
+						["Takes", what],
+						["Affects", cells],
+					]),
 				},
 				actor.at,
 			)
@@ -591,11 +613,23 @@ export const makeDoor = (board: Board, hosted = false) => {
 					day,
 					why: `${board.botName(actor.by) ?? "This agent"} asks to share a design outside this workspace. Whoever has the link sees it without signing in. It is shown to you once, when you approve.`,
 					held: { command, input: JSON.stringify(given), key },
-					shown: [
-						`Design: ${design.title.replaceAll(/\s+/gu, " ")}`,
-						`Shows: ${version === undefined || version === null ? "The design as it changes" : `Only the version “${version.replaceAll(/\s+/gu, " ")}”`}`,
-						`Stops working: ${given.days === undefined ? "Never, until it is turned off" : given.days === 1 ? "In a day" : `In ${given.days} days`}`,
-					].join("\n"),
+					shown: cardOf([
+						["Design", design.title],
+						[
+							"Shows",
+							version === undefined || version === null
+								? "The design as it changes"
+								: `Only the version “${version}”`,
+						],
+						[
+							"Stops working",
+							given.days === undefined
+								? "Never, until it is turned off"
+								: given.days === 1
+									? "In a day"
+									: `In ${given.days} days`,
+						],
+					]),
 				},
 				actor.at,
 			)
@@ -626,7 +660,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 					day,
 					why: `${name} asks to propose this note for its own memory, from what you told it. ${readers}, whose bot it is, reads it before it is kept, and sees that it came from you. Only you can answer.`,
 					held: { command, input: JSON.stringify(given), key },
-					shown: [`Path: ${given.path}`, `Read by: ${readers}`, "", given.text].join("\n"),
+					shown: cardOf(
+						[
+							["Path", given.path],
+							["Read by", readers],
+						],
+						given.text,
+					),
 				},
 				actor.at,
 			)
@@ -664,7 +704,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 					why: `${name} asks to hand this work to ${to.name}, another of ${whose}'s bots. Only ${whose} can answer.`,
 					// what is held is what is handed on, whole
 					held: { command, input: JSON.stringify({ ...given, bot: to.id }), key },
-					shown: [`To: ${to.name}`, "", given.what].join("\n"),
+					shown: cardOf(
+						[
+							["To", to.name],
+							[WHY_IT_ASKS, board.bots.get(to.id)?.trusted === true ? whyAsks(call) : null],
+						],
+						given.what,
+					),
 				},
 				actor.at,
 			)
@@ -689,14 +735,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 				}
 			})
 			const price = parts.find((part) => part.price !== null)?.price
-			if (
+			const usually =
 				price === undefined &&
-				[actor.by, ...to.map((bot) => bot.id)].every(
-					(id) => board.bots.get(id)?.trusted === true,
-				) &&
-				actor.untrusted !== true &&
-				actor.outside !== true
-			) {
+				[actor.by, ...to.map((bot) => bot.id)].every((id) => board.bots.get(id)?.trusted === true)
+			if (usually && actor.untrusted !== true && actor.outside !== true) {
 				return
 			}
 			const name = board.botName(actor.by) ?? "This bot"
@@ -720,15 +762,19 @@ export const makeDoor = (board: Board, hosted = false) => {
 						}),
 						key,
 					},
-					shown: [
-						`Helpers: ${parts.length}`,
-						...(price === undefined || price === null ? [] : [`Price: ${price}`]),
-						...parts.flatMap(({ bot, what, model }, place) => [
-							"",
-							`${place + 1}. ${bot.name}${model === undefined ? "" : `, on ${model}`}`,
-							what,
-						]),
-					].join("\n"),
+					shown: cardOf(
+						[
+							["Helpers", String(parts.length)],
+							["Price", price],
+							[WHY_IT_ASKS, usually ? whyAsks(call) : null],
+						],
+						parts
+							.map(
+								({ bot, what, model }, place) =>
+									`${place + 1}. ${bot.name}${model === undefined ? "" : `, on ${model}`}\n${what}`,
+							)
+							.join("\n\n"),
+					),
 				},
 				actor.at,
 			)
@@ -767,29 +813,30 @@ export const makeDoor = (board: Board, hosted = false) => {
 			// read before anybody is asked, in the project the session will have, which an issue's is not:
 			// one it can't start from is refused now, not after a yes
 			const base = board.code.startsFrom(project?.id ?? null, given.base) ?? null
-			const repos = reposGiven(
-				(project === undefined ? undefined : board.projects.get(project.id)) ?? { repo: null },
-				given.withoutRepos ?? [],
-			)
-			if (repos._tag === "Refused") {
-				throw refusal("BadInput", repos.why)
+			const whole = project === undefined ? undefined : board.projects.get(project.id)
+			const repos = reposFor(whole, base, given.withoutRepos ?? [])
+			const tooOld = machine === undefined || repos.length < 2 ? null : severalRefusedOn(machine)
+			if (tooOld !== null) {
+				throw refusal("BadInput", tooOld)
 			}
 			const started = board.sessions.codeStarted(actor.by, day)
-			if (
+			const usually =
 				board.bots.get(actor.by)?.mayStartCode === true &&
 				// asked of the agent's own row too: this guard does not lean on how it was admitted
 				board.bots.get(actor.by)?.trusted === true &&
-				actor.untrusted !== true &&
-				actor.outside !== true &&
 				trustOf(base) === "own" &&
 				started < CODE_STARTS
-			) {
+			if (usually && actor.untrusted !== true && actor.outside !== true) {
 				return
 			}
 			const name = board.botName(actor.by) ?? "This agent"
 			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
-			// what is held is what runs: the machine by its id, the prompt whole
-			const held = machine === undefined ? given : { ...given, machine: machine.id }
+			// what is held is what runs: the machine and the project by their ids, the prompt whole
+			const held = {
+				...given,
+				...(machine === undefined ? {} : { machine: machine.id }),
+				...(project === undefined ? {} : { project: project.id }),
+			}
 			const approval = board.approvals.ask(
 				{
 					id: call.newId("approval"),
@@ -803,36 +850,28 @@ export const makeDoor = (board: Board, hosted = false) => {
 					held: { command, input: JSON.stringify(held), key },
 					// who asked is read from this message as the card is read (cards), never stored as words
 					...(given.askedIn === undefined ? {} : { askedIn: given.askedIn }),
-					shown: [
-						...(machine === undefined
-							? [
-									"Runs on: the agent service",
-									`Model: ${given.model ?? "the agent service's first"}`,
-									...(given.leeway === undefined
-										? []
-										: [`${LEEWAY_WORDS[given.leeway].label}: ${LEEWAY_WORDS[given.leeway].means}`]),
-									// what a yes sends out of kira, said where the yes is given
-									SENT_TO_HOST,
-									// a project with a repository: a yes lets the session push a branch there
-									...(project === undefined || project.repo === null
-										? []
-										: [pushesTo(project.repo)]),
-									// and one of each other repository of it, unless it starts on someone else's code
-									...(project === undefined || trustOf(base) === "foreign"
-										? []
-										: repos.repos.slice(1).map(({ repo }) => pushesTo(repo))),
-									// a project with vaults: a yes gives the session their secrets
-									...(project === undefined || project.vaults === null
-										? []
-										: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
-								]
-							: [`Machine: ${machine.name}`, `Tool: ${tool}`, `Folder: the machine's own`]),
-						...(project === undefined ? [] : [`Project: ${project.title}`]),
-						...(base === null ? [] : [`Starts from: ${baseWords(base)}`]),
-						...(issue === undefined ? [] : [`Issue: ${keyOf(issue.number)} ${issue.title}`]),
-						"",
+					shown: cardOf(
+						[
+							...(machine === undefined
+								? [
+										"Runs on: the agent service",
+										`Model: ${given.model ?? "the agent service's first"}`,
+										...(given.leeway === undefined
+											? []
+											: [
+													`${LEEWAY_WORDS[given.leeway].label}: ${LEEWAY_WORDS[given.leeway].means}`,
+												]),
+									]
+								: [`Machine: ${machine.name}`, `Tool: ${tool}`, `Folder: the machine's own`]),
+							...givenOf(whole, repos, machine === undefined),
+							["Project", project?.title],
+							["Starts from", base === null ? null : baseWords(base)],
+							["Issue", issue === undefined ? null : `${keyOf(issue.number)} ${issue.title}`],
+							["Title", given.title],
+							[WHY_IT_ASKS, usually ? whyAsks(call) : null],
+						],
 						given.prompt,
-					].join("\n"),
+					),
 				},
 				actor.at,
 			)
@@ -844,7 +883,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 		}
 		/** Whether the agent acts in a session with no yes: its person lets it start them, and today's are not used up. */
-		const speaksFreely = (session: string, onMachine: boolean): boolean =>
+		const speaksUsually = (session: string, onMachine: boolean): boolean =>
 			// one its person started on their machine may do more there than any the agent could start
 			(!onMachine ||
 				board
@@ -852,9 +891,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 					.some((line) => line.field === "created" && line.by === actor.by)) &&
 			board.bots.get(actor.by)?.mayStartCode === true &&
 			board.bots.get(actor.by)?.trusted === true &&
-			actor.untrusted !== true &&
-			actor.outside !== true &&
 			board.sessions.codeStarted(actor.by, day) < CODE_STARTS
+		/** The same now: never where its words may be from outside. */
+		const speaksFreely = (session: string, onMachine: boolean): boolean =>
+			actor.untrusted !== true && actor.outside !== true && speaksUsually(session, onMachine)
 		if (command === "CodeSay") {
 			// it speaks for the person in their session: it waits for them, as a start does
 			const given = decode(Acts.CodeSay.input, input)
@@ -890,12 +930,17 @@ export const makeDoor = (board: Board, hosted = false) => {
 					why: `${name} asks to say this to ${whose}'s coding session on ${machine === undefined ? "the agent service" : `their machine ${machine.name}`}. Only ${whose} can answer.`,
 					// what is held is what is sent, whole; a yes or a no erases it
 					held: { command, input: JSON.stringify(given), key },
-					shown: [
-						`Session: ${session.title}`,
-						machine === undefined ? SENT_TO_HOST : `Machine: ${machine.name}`,
-						"",
+					shown: cardOf(
+						[
+							["Session", session.title],
+							machine === undefined ? SENT_TO_HOST : ["Machine", machine.name],
+							[
+								WHY_IT_ASKS,
+								speaksUsually(session.id, machine !== undefined) ? whyAsks(call) : null,
+							],
+						],
 						given.text,
-					].join("\n"),
+					),
 				},
 				actor.at,
 			)
@@ -926,13 +971,16 @@ export const makeDoor = (board: Board, hosted = false) => {
 					day,
 					why: `${name} asks to ${given.do} the project's run script in ${whose}'s coding session on their machine ${on ?? ""}. Only ${whose} can answer.`,
 					held: { command, input: JSON.stringify(given), key },
-					shown: [
-						`Run: ${given.do}`,
-						`Session: ${session.title}`,
-						...(on === undefined ? [] : [`Machine: ${on}`]),
-						...(project === undefined ? [] : [`Project: ${project.title}`]),
-						...(given.do === "stop" ? [] : ["", plainly(project?.run_script ?? "")]),
-					].join("\n"),
+					shown: cardOf(
+						[
+							["Run", given.do],
+							["Session", session.title],
+							["Machine", on],
+							["Project", project?.title],
+							[WHY_IT_ASKS, speaksUsually(session.id, true) ? whyAsks(call) : null],
+						],
+						given.do === "stop" ? undefined : plainly(project?.run_script ?? ""),
+					),
 				},
 				actor.at,
 			)
@@ -959,13 +1007,20 @@ export const makeDoor = (board: Board, hosted = false) => {
 					day,
 					why: `${board.botName(actor.by) ?? "This bot"} asks to make a picture, and its words may be from outside. They are sent to ${PICTURE_SERVICE}. Only ${whose} can answer.`,
 					held: { command, input: JSON.stringify(given), key },
-					shown: [
-						`Costs: ${dollars(most)} is set aside, and likely less is spent, with the workspace's ${PICTURE_SERVICE} key`,
-						`Sent to: ${PICTURE_SERVICE}`,
-						"",
-						// a character that shows nothing would be sent out unseen
-						unseenWritten(asked.prompt),
-					].join("\n"),
+					shown: cardOf(
+						[
+							[
+								"Costs",
+								`${dollars(most)} is set aside, and likely less is spent, with the workspace's ${PICTURE_SERVICE} key`,
+							],
+							["Sent to", PICTURE_SERVICE],
+							["Name", asked.name],
+							["Shape", asked.shape],
+							["Quality", asked.quality],
+							[WHY_IT_ASKS, whyAsks(call)],
+						],
+						asked.prompt,
+					),
 				},
 				actor.at,
 			)
@@ -973,6 +1028,37 @@ export const makeDoor = (board: Board, hosted = false) => {
 				"NeedsApproval",
 				`This waits for ${whose}'s yes in kira: your words may be from outside, and a picture's are sent out of kira ${whereYes(call, approval.id, "they")}`,
 			)
+		}
+		if (isStandingCommand(command)) {
+			// words it leaves itself come back to it as its person's own: they wait for them where they may
+			// be someone else's. A bot its person doesn't trust acts as marked whenever they do
+			const called = board.tasks.wokenByOthers(actor.by)
+			const read = board.bots.get(actor.by)?.trusted === true && actor.outside === true
+			const asked =
+				called || read
+					? standingAsked(board, command, input, call, whyAsks(call) ?? (called ? CALLED : null))
+					: undefined
+			if (asked !== undefined) {
+				const name = board.botName(actor.by) ?? "This bot"
+				const whose =
+					board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+				const approval = board.approvals.ask(
+					{
+						id: call.newId("approval"),
+						bot: actor.by,
+						for: actor.for,
+						day,
+						why: `${name} asks to ${asked.does}, and ${called ? "a message or an issue had it start, not you in its conversation" : "it has read words from outside"}. Only ${whose} can answer.`,
+						held: { command, input: asked.input, key },
+						shown: asked.shown,
+					},
+					actor.at,
+				)
+				throw refusal(
+					"NeedsApproval",
+					`This waits for ${whose}'s yes in kira: ${called ? "a message or an issue had you start, not they in your conversation" : "you have read words from outside"}, and these words would come back to you as theirs ${whereYes(call, approval.id, "they")}`,
+				)
+			}
 		}
 		if (command === "WatchAdd") {
 			const given = decode(Acts.WatchAdd.input, input)
@@ -1002,12 +1088,15 @@ export const makeDoor = (board: Board, hosted = false) => {
 					day,
 					why: `${board.botName(actor.by) ?? "This bot"} asks to watch a page, and ${outside ? "it has read words from outside" : "it is to ask before it reads this website"}. Only ${whose} can answer.`,
 					held: { command, input: JSON.stringify(given), key },
-					shown: [
-						`Page: ${page.url.replaceAll(/\s+/gu, " ")}`,
-						`Read: Every ${page.every} minutes`,
-						"",
+					shown: cardOf(
+						[
+							["Page", page.url],
+							["Read", `Every ${page.every} minutes`],
+							["Only", page.pick === undefined ? null : `Its lines that say “${page.pick}”`],
+							[WHY_IT_ASKS, says === "ask" ? null : whyAsks(call)],
+						],
 						given.prompt,
-					].join("\n"),
+					),
 				},
 				actor.at,
 			)
@@ -1051,6 +1140,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
 				actor.outside !== true &&
+				!board.tasks.wokenByOthers(actor.by) &&
 				held.price === null
 			) {
 				return
@@ -1058,6 +1148,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const name = board.botName(actor.by) ?? "This bot"
 			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
 			const what = command === "InstructionsSet" ? "what it should do" : "its own settings"
+			// one its person doesn't trust, or a dearer model, asks on any day
+			const whyNow =
+				board.bots.get(actor.by)?.trusted === true && held.price === null
+					? (whyAsks(call) ?? (board.tasks.wokenByOthers(actor.by) ? CALLED : null))
+					: null
 			const approval = board.approvals.ask(
 				{
 					id: call.newId("approval"),
@@ -1067,7 +1162,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 					why: `${name} asks to change ${what}. Only ${whose} can answer.`,
 					// what is held is what is written, whole
 					held: { command, input: JSON.stringify(held.given), key },
-					shown: "text" in held.given ? `\n${held.given.text}` : selfShown(held.given, held.price),
+					shown:
+						"text" in held.given
+							? instructionsCard(
+									board.hosted.get(actor.by)?.instructions ?? "",
+									held.given.text,
+									whyNow,
+								)
+							: selfShown(held.given, held.price, whyNow),
 				},
 				actor.at,
 			)
@@ -1812,6 +1914,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					link: (path) => path,
 					newId: (type) => `${type}_for_${id}`,
 					code: held.session,
+					askedAt: approval.askedAt,
 					guest: link === undefined ? undefined : { digest: link, by: actor.by },
 				}
 				try {
@@ -1831,6 +1934,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					if (command._tag === "Some" && input._tag === "Some") {
 						// asked under what its agent and its person might do then: read again as it runs
 						admitCommand(command.value, call.actor, input.value, board, call.code)
+						standsAsSaid(board, finders, approval, command.value, input.value, call)
 					}
 					const done =
 						many?._tag === "Some"

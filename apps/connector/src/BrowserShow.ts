@@ -1,5 +1,5 @@
 import { readFromViewer, writeStands } from "@kira/wire/BrowserView"
-import type { BrowserStands } from "@kira/wire/BrowserView"
+import type { BrowserInput, BrowserStands } from "@kira/wire/BrowserView"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
@@ -31,7 +31,8 @@ export const showBrowser = (
 		yield* channel.opened({ _tag: "Socket", protocol: "" })
 
 		let told = ""
-		let shown = ""
+		/** the picture last sent: empty where there was none to show, null before any was */
+		let shown: string | null = null
 		const tell = (stands: BrowserStands) =>
 			Effect.suspend(() => {
 				const words = writeStands(stands)
@@ -49,15 +50,16 @@ export const showBrowser = (
 				return yield* Effect.sleep(AGAIN)
 			}
 			if (now.value === undefined) {
-				shown = ""
+				shown = null
 				yield* tell({ _tag: "Shut" })
 				return yield* Effect.sleep(AGAIN)
 			}
 			const { held, address, title, picture } = now.value
 			yield* tell({ _tag: "Up", held, typing: yield* typing, address, title })
-			if (picture !== null && picture !== shown) {
-				shown = picture
-				yield* channel.send(Buffer.from(picture, "base64"))
+			const next = picture ?? ""
+			if (next !== shown) {
+				shown = next
+				yield* channel.send(Buffer.from(next, "base64"))
 				yield* Queue.take(drew)
 			}
 			yield* Effect.sleep(EVERY)
@@ -65,6 +67,19 @@ export const showBrowser = (
 
 		const ifMayType = (what: (its: SessionBrowser) => Effect.Effect<void>) =>
 			Effect.flatMap(typing, (may) => (may ? withIt(what) : Effect.void))
+		// a button that is down when the page goes would stay so: nobody is left to let go of it. Said before
+		// the inputs are taken, so it is done once they no longer are
+		yield* Effect.addFinalizer(() => withIt((its) => its.letGo))
+		// in order, and beside what else is heard: the browser may take its time over each
+		const inputs = yield* Queue.unbounded<BrowserInput>()
+		yield* Effect.forkScoped(
+			Effect.forever(
+				Effect.flatMap(Queue.take(inputs), (input) =>
+					// one the browser did not take is not said to anyone: the picture shows it
+					ifMayType((its) => Effect.ignore(its.put(input))),
+				),
+			),
+		)
 		const hear = Stream.runForEach(channel.incoming, (message) => {
 			const words =
 				typeof message === "string" ? Option.getOrUndefined(readFromViewer(message)) : undefined
@@ -82,8 +97,7 @@ export const showBrowser = (
 				case "Wheel":
 				case "Key":
 				case "Text":
-					// one the browser did not take is not said to anyone: the picture shows it
-					return ifMayType((its) => Effect.ignore(its.put(words)))
+					return Effect.asVoid(Queue.offer(inputs, words))
 			}
 		})
 		// kira ends its side only by closing the channel

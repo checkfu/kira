@@ -13,7 +13,17 @@ import { AsyncResult } from "effect/reactivity"
 import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { hasAgentService, ModelKeysOf } from "../ModelKeys.ts"
-import { BotChatsMine, failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
+import {
+	askAnAdmin,
+	BotChatsMine,
+	failureText,
+	GetMe,
+	HostedBots,
+	MakeHostedBot,
+	People,
+	readFailed,
+} from "../Kira.ts"
+import { noModels } from "../NoModels.ts"
 import {
 	discardedUndo,
 	Kept,
@@ -44,12 +54,12 @@ import { nowOf, nowSource } from "../Now.ts"
 import { botDoing } from "./Doing.ts"
 import { BotFace, FACES, FacePicker, faceMark } from "./Face.ts"
 import { AS_YOU_MEANS, CHOICE_HINTS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
-import { part as settingsPart } from "../settings/parts.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { Bring } from "./Bring.ts"
 import { Browse } from "./Browse.ts"
 import { RetiredBots } from "./Retired.ts"
 import { Templates } from "./Templates.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The bots that live in kira that a person made: each one theirs alone, run on the agents' host,
 // with kira's tools to act for them. Making one is a name, a mark and what it should do.
@@ -197,6 +207,8 @@ const YoursShown = Html.component({
 		keys: { query: ModelKeysOf, args: () => ({}) },
 		// who is typing: what a new bot should do is kept for them alone until it is made
 		me: { query: GetMe, args: () => ({}) },
+		// who can add a model key, for a person who can't
+		people: { query: People, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ open: false, ...BLANK, leaving: STAYING, letGo: KEPT }),
@@ -295,12 +307,12 @@ const YoursShown = Html.component({
 		const making = isBusy(model.asked)
 		const failed = failureOf(model.asked)
 		const unsaved = unsavedHere(model)
-		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
-		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
+		const bots = Option.getOrElse(stillOpen(h.queries.bots), () => [])
+		const chats = Option.getOrElse(stillOpen(h.queries.chats), () => [])
 		/** a bot's conversation with the caller, once they have begun it */
 		const conversationOf = (bot: string) =>
 			chats.find((chat) => chat.bot === bot && chat.main === true)
-		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
+		const models = Option.getOrElse(stillOpen(h.queries.models), () => [])
 		// the host's models, read and none: no host, or one that takes keys and has none to run on
 		// (one that cannot be reached fails the read instead)
 		const hostless = AsyncResult.isSuccess(h.queries.models) && models.length === 0
@@ -493,26 +505,19 @@ const YoursShown = Html.component({
 					h.div
 						.attrs(sx(part.head))
 						.children(discardedUndo(h, model.letGo, YoursMessage.UndidDiscard())),
-				// said first, as on Automations: it decides whether anything below works
+				// said first, as on Automations: it decides whether anything below works. A viewer makes
+				// none, whatever there is to run one on
 				!canMake &&
-					h.p.attrs({ role: "status", ...sx(part.lede) }).children(
-						unreachable
-							? HOST_UNREACHABLE_BOTS
-							: keysConnected
-								? [
-										"No models yet. Add a key in ",
-										h.a
-											.attrs({
-												href: AppRoute.SettingsSection.href({
-													params: { section: "models" },
-												}),
-												...sx(settingsPart.inlineLink),
-											})
-											.children("Settings → AI models"),
-										".",
-									]
-								: NO_HOST,
-					),
+					!lookingOf(h) &&
+					h.p
+						.attrs({ role: "status", ...sx(part.lede) })
+						.children(
+							unreachable
+								? HOST_UNREACHABLE_BOTS
+								: keysConnected
+									? noModels(h, askAnAdmin(h.queries.me, h.queries.people))
+									: NO_HOST,
+						),
 				yours,
 				// what teammates offer to copy: nothing where there is no host to make a copy on
 				canMake && Templates(h, { key: "templates", props: {} }),

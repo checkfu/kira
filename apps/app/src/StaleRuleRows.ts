@@ -26,6 +26,7 @@ import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { plural } from "./Plural.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The built-in rules for issues nobody touches, each with how long it waits, which statuses it is
 // for, and how many issues it would change now. Nothing is changed until that number was seen and
@@ -99,7 +100,7 @@ const StaleCount = Html.component({
 	update: ($) => $.model,
 	view: (h) => {
 		const { count } = h.queries
-		const many = Option.getOrUndefined(AsyncResult.value(count))
+		const many = Option.getOrUndefined(stillOpen(count))
 		const verb = h.props.rule === "close_stale" ? "close" : "archive"
 		return h.span
 			.attrs({ role: "status", ...sx(part.hint, part.hintWrap) })
@@ -188,7 +189,10 @@ export const StaleRuleRows = Html.component({
 	},
 	view: (h, model) => {
 		const { project } = h.props
-		const set = AsyncResult.getOrElse(h.queries.rules, (): ReadonlyArray<StaleSet> | null => null)
+		const set = Option.getOrElse(
+			stillOpen(h.queries.rules),
+			(): ReadonlyArray<StaleSet> | null => null,
+		)
 		const ruleRow = (rule: StaleRule, rules: ReadonlyArray<StaleSet>) => {
 			const saved = staleIn(rules, rule, project)
 			const on = saved._tag === "After"

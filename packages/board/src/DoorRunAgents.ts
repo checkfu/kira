@@ -1,9 +1,8 @@
 import { skillWrong } from "./Skills.ts"
 import { pageOf } from "./WatchedPages.ts"
-import { nextOf, onceCronOf, ONCE_WITHIN, shortOf, TASKS_MOST } from "./BotTasks.ts"
+import { nextOf, shortOf } from "./BotTasks.ts"
 import { siblingIdOf } from "./BotSiblings.ts"
 import { suggestionId } from "./BotSuggestions.ts"
-import { isZone } from "./Cron.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { isRefused, refusal } from "./Refused.ts"
@@ -12,9 +11,9 @@ import { emailOf } from "./People.ts"
 import { titleOf } from "./HostedBotTypes.ts"
 import type { Step } from "./AutomationDefinition.ts"
 import type { Definition, EventCondition } from "./Automations.ts"
-import { priceAsked } from "./DoorModels.ts"
+import { taskAsked, taskModel } from "./DoorStanding.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
-import { onceAt, runsAsOffered, runsAsSaid } from "./DoorRunCore.ts"
+import { runsAsOffered, runsAsSaid } from "./DoorRunCore.ts"
 
 type AgentsCommand = Extract<
 	Command,
@@ -113,20 +112,6 @@ export const makeAgentsActs = (core: DoorCore) => {
 			},
 		}
 	}
-	/**
-	 * A model a bot names for an automation of its own: one that costs no more than its own. A dearer
-	 * one, or one with no known price, is its person's to pick, as nobody is asked about it here.
-	 */
-	const taskModel = (model: string, { actor, models }: DoorCall): string => {
-		const own = board.hosted.get(actor.by)?.model ?? null
-		if (model !== own && priceAsked([model], own, models) !== null) {
-			throw refusal(
-				"NotAllowedHere",
-				`${model} costs more than your own model, or its price isn't known: your person can pick it, on the automation's page.`,
-			)
-		}
-		return model
-	}
 	return (command: AgentsCommand, input: unknown, call: DoorCall, key: string): Done => {
 		switch (command) {
 			case "Remember": {
@@ -221,27 +206,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 						"Only a bot that lives in kira sets one of these, for the person it acts for.",
 					)
 				}
-				const moment = given.once === undefined ? null : onceAt(given.once)
-				if (moment !== null) {
-					if (given.through !== undefined) {
-						throw refusal("BadInput", "A one-time reminder cannot have a final day.")
-					}
-					if (moment <= call.actor.at || moment > call.actor.at + ONCE_WITHIN) {
-						throw refusal("BadInput", "A task set for one time needs a time that is still to come.")
-					}
-					if (!isZone(given.timezone)) {
-						throw refusal("BadInput", `"${given.timezone}" isn't a time zone.`)
-					}
-				}
-				// For a reminder the cron line is only for display.
-				const cron = moment === null ? given.cron.trim() : onceCronOf(moment, given.timezone)
-				if (moment === null) {
-					nextOf(cron, given.timezone, call.actor.at)
-				}
-				if (board.automations.countOfBot(call.actor.by) >= TASKS_MOST) {
-					throw refusal("BadInput", `A bot keeps at most ${TASKS_MOST} automations.`)
-				}
-				const model = given.model === undefined ? undefined : taskModel(given.model, call)
+				const { moment, cron, model, when } = taskAsked(board, given, call)
 				const id = call.newId("automation")
 				const title = titleOf(given.prompt)
 				// one write: a turn-on that is refused leaves nothing behind, and a retry starts over
@@ -284,9 +249,6 @@ export const makeAgentsActs = (core: DoorCore) => {
 					)
 					board.automations.turnOnMadeByBot(id, person, call.actor, `${key}:on`)
 				})
-				const until = given.through === undefined ? "" : ` through ${given.through}`
-				const when =
-					moment === null ? `on ${given.cron} in ${given.timezone}${until}` : `at ${given.once}`
 				return {
 					done: `Made the automation ${title} (${id}), on, ${when}. ${model === undefined ? "Each time it comes round you are asked in your conversation, as a card that names it, and your answer waits there, unread." : `Each time it comes round you are asked in a chat of its own, on ${model}, and your answer waits there, unread.`}`,
 				}
@@ -344,7 +306,8 @@ export const makeAgentsActs = (core: DoorCore) => {
 						throw refusal("BadInput", "This reminder's time has passed.")
 					}
 					if (editing) {
-						const model = typeof given.model === "string" ? taskModel(given.model, call) : null
+						const model =
+							typeof given.model === "string" ? taskModel(board, given.model, call) : null
 						const { through: previous, ...base } = trigger
 						const through = given.through === undefined ? previous : given.through
 						board.automations.saveDraft(

@@ -9,7 +9,7 @@ import { FIRST_SHADER, shaderText } from "@kira/board/Shader"
 import type { Doc } from "@kira/board/Docs"
 import { Command } from "effect/ui"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { AttachFiles, failureText } from "../Kira.ts"
 import type { PictureCopied } from "../Kira.ts"
 import { designsHref, docHref, issueHref, projectHref, rowHref } from "../routes.ts"
@@ -18,6 +18,7 @@ import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { arranged } from "./Stage.ts"
 import type { Box, Layer } from "./StageTypes.ts"
 import { labelOf } from "./LayerLabels.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a design's page starts new layers from and reads out of the file and its canvas: all
 // plain functions of what they are given.
@@ -802,11 +803,11 @@ export const REFUSED: ReadonlyMap<string, string> = new Map([
 
 export const readFile = (queries: {
 	readonly file: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>
-}) => Option.getOrUndefined(AsyncResult.value(queries.file))?.doc
+}) => Option.getOrUndefined(stillOpen(queries.file))?.doc
 
 export const readCanvas = (queries: {
 	readonly canvas: AsyncResult.AsyncResult<CanvasEdited, unknown>
-}) => Option.getOrUndefined(AsyncResult.value(queries.canvas))
+}) => Option.getOrUndefined(stillOpen(queries.canvas))
 
 /** The versions of a design with a label, the newest first: those a public link may stay at. */
 export const labelledVersions = (versions: ReadonlyArray<CanvasVersion>) =>

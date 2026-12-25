@@ -1,7 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import type { PullListed } from "@kira/board/PullRequests"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ago } from "./Dates.ts"
@@ -29,6 +28,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Every open pull request on the projects' repositories, the last changed first: how its checks
 // stand, the session it is from, the issues it fixes, and a way to start a session on it.
@@ -145,9 +145,9 @@ export const CodePullsPage = Html.component({
 		const { show } = h.props
 		const prefix = prefixShown(h.queries.me)
 		const now = nowOf(h)
-		const email = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
-		const connection = Option.getOrUndefined(AsyncResult.value(h.queries.github))
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.pulls))
+		const email = Option.getOrUndefined(stillOpen(h.queries.me))?.email
+		const connection = Option.getOrUndefined(stillOpen(h.queries.github))
+		const read = Option.getOrUndefined(stillOpen(h.queries.pulls))
 		const all = read?.open ?? []
 		const pulls = all.filter(
 			(pull) =>

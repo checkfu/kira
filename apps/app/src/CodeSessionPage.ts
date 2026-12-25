@@ -55,7 +55,7 @@ import { workRoot } from "@kira/board/Projects"
 import { doubtOf, PullNow, STANDARD_MERGE } from "@kira/board/PullMerge"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -148,6 +148,7 @@ import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { AgentApproval } from "./AgentApproval.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
+import { spokenInSession } from "./bots/CallWords.ts"
 import { ContextMeter } from "./ui/uicontext/components/ContextMeter.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf, firstChangedIn } from "./CodeChanges.ts"
@@ -167,9 +168,10 @@ import { TerminalPanel } from "./TerminalPanel.ts"
 import { RunButtons, RunEvents, RunPanel } from "./SessionRun.ts"
 import { PlanList } from "./CodePlan.ts"
 import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
-import { onNarrow } from "./Narrow.ts"
+import { onNarrow, onTight } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { AskForPullDialog } from "./PullForm.ts"
+import { UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { PullWords } from "@kira/wire/Machine"
 import { askForPull, LandingLine, landingOf, nextStep } from "./CodeLanding.ts"
 import type { Landing } from "./CodeLanding.ts"
@@ -212,6 +214,7 @@ import {
 	startOf,
 	stateWord,
 } from "./CodeSessionState.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // One Code session, wherever it runs, in one frame: its title and how it stands above, what
 // happened in it in the middle, and what its person can do next below. On the agents' host the
@@ -251,15 +254,9 @@ const TurnAt = Html.ref("CodeSession.turn", "article")
 /** The shell is narrow, below AppShell's NARROW (640px), as on a phone. */
 const NARROW_SHELL = "@container shell (max-width: 639px)"
 
-/**
- * No room in the title's line for all that may be done with a session: it is in one menu. SEEN at 760:
- * no title at all, and End session cut off.
- */
-const TIGHT_QUERY = "(max-width: 1099px)"
-
 /** In the place of how its agent works, where its machine's connector is from before it could say. */
 export const OLDER_CONNECTOR = (machine: string) =>
-	`To choose how it works, update the connector on ${machine}: run the connect command there again.`
+	`To choose how it works, update the connector on ${machine}. ${UPDATE_CONNECTOR}`
 
 /** The chip of a session that stops to ask its person, and what it says in full. */
 export const ASKS_CHIP = "Asks first"
@@ -775,7 +772,7 @@ export const CodeSessionPage = Html.component({
 		holding: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the panels cover the conversation: a command's jump closes the panel first */
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-		/** too narrow for a button for each thing that may be done with it (TIGHT_QUERY) */
+		/** too narrow for a button for each thing that may be done with it (onTight) */
 		tight: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** what Enter does while its agent works: kept by this browser; steering until chosen otherwise */
 		enter: WhileRunning.pipe(Schema.withDecodingDefaultKey(Effect.succeed("steer" as const))),
@@ -835,10 +832,7 @@ export const CodeSessionPage = Html.component({
 			query: HostWork,
 			args: ({ props, queries }) =>
 				Option.isSome(
-					Option.filter(
-						AsyncResult.value(queries.detail),
-						({ session }) => session.machine === null,
-					),
+					Option.filter(stillOpen(queries.detail), ({ session }) => session.machine === null),
 				)
 					? { id: props.id, rests: restsIn(heardIn(queries.feed).events) }
 					: undefined,
@@ -848,8 +842,8 @@ export const CodeSessionPage = Html.component({
 			query: SessionTurns,
 			args: ({ props, queries }) => {
 				const card = sessionOf(queries.detail)
-				const me = Option.getOrUndefined(AsyncResult.value(queries.me))
-				const online = Option.getOrElse(AsyncResult.value(queries.machines), () => []).some(
+				const me = Option.getOrUndefined(stillOpen(queries.me))
+				const online = Option.getOrElse(stillOpen(queries.machines), () => []).some(
 					(each) => each.id === card?.machine && each.online,
 				)
 				return card !== undefined &&
@@ -902,8 +896,8 @@ export const CodeSessionPage = Html.component({
 				) {
 					return undefined
 				}
-				const me = Option.getOrUndefined(AsyncResult.value(queries.me))
-				const online = Option.getOrElse(AsyncResult.value(queries.machines), () => []).some(
+				const me = Option.getOrUndefined(stillOpen(queries.me))
+				const online = Option.getOrElse(stillOpen(queries.machines), () => []).some(
 					(each) => each.id === card.machine && each.online,
 				)
 				return card.owner === me?.email && online
@@ -943,7 +937,7 @@ export const CodeSessionPage = Html.component({
 			query: ForkOffered,
 			args: ({ props, queries }) => {
 				const card = sessionOf(queries.detail)
-				const me = Option.getOrUndefined(AsyncResult.value(queries.me))
+				const me = Option.getOrUndefined(stillOpen(queries.me))
 				return card !== undefined &&
 					card.machine === null &&
 					runIn(card.life) !== null &&
@@ -958,7 +952,7 @@ export const CodeSessionPage = Html.component({
 			query: SessionModels,
 			args: ({ props, queries }) => {
 				const card = sessionOf(queries.detail)
-				const me = Option.getOrUndefined(AsyncResult.value(queries.me))
+				const me = Option.getOrUndefined(stillOpen(queries.me))
 				return card !== undefined &&
 					card.machine === null &&
 					runIn(card.life) !== null &&
@@ -976,10 +970,7 @@ export const CodeSessionPage = Html.component({
 			query: Machines,
 			args: ({ queries }) =>
 				Option.isSome(
-					Option.filter(
-						AsyncResult.value(queries.detail),
-						({ session }) => session.machine !== null,
-					),
+					Option.filter(stillOpen(queries.detail), ({ session }) => session.machine !== null),
 				)
 					? {}
 					: undefined,
@@ -1011,9 +1002,7 @@ export const CodeSessionPage = Html.component({
 		),
 	subscriptions: () => [
 		onNarrow((narrow) => CodeSessionMessage.ChangedWidth({ narrow })),
-		HtmlSubscription.onMediaQuery(TIGHT_QUERY, (tight) =>
-			CodeSessionMessage.ChangedRoom({ tight }),
-		),
+		onTight((tight) => CodeSessionMessage.ChangedRoom({ tight })),
 	],
 	update: ($, message) =>
 		CodeSessionMessage.match(message, {
@@ -1148,8 +1137,7 @@ export const CodeSessionPage = Html.component({
 					error: null,
 					action: {
 						_tag: "Retrying",
-						from:
-							Option.getOrUndefined(AsyncResult.value($.queries.detail))?.session.updatedAt ?? 0,
+						from: Option.getOrUndefined(stillOpen($.queries.detail))?.session.updatedAt ?? 0,
 					},
 				}).run(
 					RetryCode.make({ id: $.props.id }).pipe(
@@ -1345,10 +1333,10 @@ export const CodeSessionPage = Html.component({
 	view: keptDrawn((h, model) => {
 		const looking = lookingOf(h)
 		// who may steer and put away what they started: a viewer reads their own as anyone else's
-		const me = looking ? undefined : Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const me = looking ? undefined : Option.getOrUndefined(stillOpen(h.queries.me))
 		const card = sessionOf(h.queries.detail)
 		// the issue it works on, as it stands
-		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+		const detail = Option.getOrUndefined(stillOpen(h.queries.detail))
 		const worksOn = detail?.issue ?? null
 		// whether its owner can carry it on, and the session it carries on itself
 		const carryOn =
@@ -1386,7 +1374,7 @@ export const CodeSessionPage = Html.component({
 		const runs = card === undefined ? "host" : whereRuns(card)
 		const onMachine = runs !== "host"
 		const onAgent = runs === "agent"
-		const itsMachine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
+		const itsMachine = Option.getOrElse(stillOpen(h.queries.machines), () => []).find(
 			(each) => each.id === card?.machine,
 		)
 		const machineUp = itsMachine?.online === true
@@ -1414,30 +1402,44 @@ export const CodeSessionPage = Html.component({
 		// on its page a turn's yes is its person's to give: the card under the conversation
 		const told = heardIn(h.queries.feed)
 		const { events } = told
+		const tools = new Map(events.map((event) => [event.id, event.tool]))
+		const inWords = (turn: Turn): Turn => ({
+			...turn,
+			items: turn.items.map((item) =>
+				item._tag === "Tools"
+					? {
+							...item,
+							calls: item.calls.map((call) => spokenInSession(call, tools.get(call.id) ?? null)),
+						}
+					: item,
+			),
+		})
 		const turns = keptTurns(
 			events,
-			turnsOf(events, told.preview, root, "a coding session", ended).map((turn, index) =>
-				// the first turn is what it was asked, as the session keeps it: never found by cutting
-				// the message the host was sent, which begins with the project's brief and may hold a
-				// rule of the person's own. Without what kira told it of an
-				// earlier session. A fork's first turn is the session's it was made from: as it was said
-				index === 0 && turn.kira === undefined && (card?.forked ?? null) === null
-					? {
-							...turn,
-							...firstAsked(card?.prompt ?? turn.prompt, turn.files),
-							...notSent(card, onAgent, turn),
-						}
-					: turn,
-			),
+			turnsOf(events, told.preview, root, "a coding session", ended)
+				.map(inWords)
+				.map((turn, index) =>
+					// the first turn is what it was asked, as the session keeps it: never found by cutting
+					// the message the host was sent, which begins with the project's brief and may hold a
+					// rule of the person's own. Without what kira told it of an
+					// earlier session. A fork's first turn is the session's it was made from: as it was said
+					index === 0 && turn.kira === undefined && (card?.forked ?? null) === null
+						? {
+								...turn,
+								...firstAsked(card?.prompt ?? turn.prompt, turn.files),
+								...notSent(card, onAgent, turn),
+							}
+						: turn,
+				),
 		)
 		const history = Option.getOrElse(
-			Option.map(AsyncResult.value(h.queries.detail), (detail) => detail.history),
+			Option.map(stillOpen(h.queries.detail), (detail) => detail.history),
 			() => [],
 		)
 		const said = saidBy(turns, history)
 		const unsent = history.filter((line) => line.field === "unsent")
 		const keptFrom = new Set(
-			Option.match(AsyncResult.value(h.queries.kept), {
+			Option.match(stillOpen(h.queries.kept), {
 				onNone: () => [],
 				onSome: (kept) => kept.turns.map(({ said }) => said),
 			}),
@@ -1450,17 +1452,16 @@ export const CodeSessionPage = Html.component({
 		const modelOf = modelsOfTurns(settings)
 		const botNames = new Map(
 			[
-				...Option.getOrElse(AsyncResult.value(h.queries.named), () => []),
-				...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
+				...Option.getOrElse(stillOpen(h.queries.named), () => []),
+				...Option.getOrElse(stillOpen(h.queries.bots), () => []),
 			].map((bot) => [bot.id, bot.client]),
 		)
-		const forkable =
-			!looking && Option.getOrElse(AsyncResult.value(h.queries.forkable), () => false)
+		const forkable = !looking && Option.getOrElse(stillOpen(h.queries.forkable), () => false)
 		// on a machine, from a turn whose files its machine still keeps as it left them: those before
 		// the next one, or the files now
 		const forksThere =
 			!looking &&
-			Option.match(AsyncResult.value(h.queries.kept), {
+			Option.match(stillOpen(h.queries.kept), {
 				onNone: () => false,
 				onSome: ({ forks }) => forks === true,
 			})
@@ -1530,7 +1531,7 @@ export const CodeSessionPage = Html.component({
 			(turns.length === 0 ? standingIn(card.life) === "waiting" : turns.at(-1)?.state === "asked")
 		// only questions wait: a message sent instead skips them, so the composer stays its person's
 		const waiting = Option.getOrElse(
-			Option.map(AsyncResult.value(h.queries.asks), (read) => read.asks),
+			Option.map(stillOpen(h.queries.asks), (read) => read.asks),
 			() => [],
 		)
 		const questionsOnly =
@@ -1563,15 +1564,13 @@ export const CodeSessionPage = Html.component({
 									isAsleep("idle", card.updatedAt, now ?? card.updatedAt),
 							)
 		// where its work goes: the repository and its own branch, on the host
-		const where = card === undefined ? null : worksIn(card, project?.repo)
+		const where = card === undefined ? [] : worksIn(card, project?.repo)
 		// what its agent changed, folded from the feed: only once there is something
 		const changes = changesOf(events, root)
 		// on a machine there is no feed: its machine reads its worktree and says what changed
 		// on the host, what the host saved of its workspace once a turn of it ended; until then, or
 		// where the host can't say, what its feed shows its edit tool changed
-		const hostWork = onMachine
-			? undefined
-			: Option.getOrUndefined(AsyncResult.value(h.queries.work))
+		const hostWork = onMachine ? undefined : Option.getOrUndefined(stillOpen(h.queries.work))
 		const work: WorkShown = onMachine
 			? workShown(card?.place ?? null, detail?.work ?? null)
 			: hostWork !== undefined && workCount(hostWork) > 0
@@ -1690,7 +1689,7 @@ export const CodeSessionPage = Html.component({
 				},
 				onEmit: () => CodeSessionMessage.RequestedCompact(),
 			})
-		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
+		const models = Option.getOrElse(stillOpen(h.queries.models), () => [])
 		const agentOptions = detail?.agentOptions?.options ?? []
 		const runsWith =
 			limitable && card.owner === me?.email && !card.fromApp && models.length > 1
@@ -1915,20 +1914,25 @@ export const CodeSessionPage = Html.component({
 									FrameIcon(h, "cube", 12),
 									h.span.attrs(sx(factWords)).children(project.title),
 								),
-						where !== null &&
+						where.map(({ repo, branch, href }) =>
 							h.a
+								.key(`where:${repo}`)
 								.attrs({
-									href: where.href,
+									href,
 									target: "_blank",
 									rel: "noopener noreferrer",
-									"aria-label": `Works in ${where.repo}, on its own branch ${where.branch}, on GitHub`,
-									title: `${where.repo}, branch ${where.branch}`,
+									"aria-label": `Works in ${repo}, on its own branch ${branch}, on GitHub`,
+									title: `${repo}, branch ${branch}`,
 									...sx(...factLink(styles.where)),
 								})
 								.children(
 									FrameIcon(h, "branch", 12),
-									h.span.attrs(sx(styles.whereWords)).children(`${where.repo} · ${where.branch}`),
+									// its branch is of one name in each of several
+									h.span
+										.attrs(sx(styles.whereWords))
+										.children(where.length === 1 ? `${repo} · ${branch}` : repo),
 								),
+						),
 						// where it started from, when that is not its project's own base: a fork's pull
 						// request is someone else's code, and ran with none of the project's secrets
 						card !== undefined &&

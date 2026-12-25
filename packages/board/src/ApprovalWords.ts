@@ -45,7 +45,12 @@ export const HELD_WORDS: Readonly<
 		many: () => "change what it should do",
 	},
 	PictureMake: { does: "make a picture", many: (n) => `make ${n} pictures` },
-	WatchAdd: { does: "watch a page", many: (n) => `watch ${n} pages` },
+	TaskAdd: { does: "do something on a schedule", many: (n) => `do ${n} things on a schedule` },
+	TaskChange: {
+		does: "change what it does on a schedule",
+		many: (n) => `change ${n} things it does on a schedule`,
+	},
+	WatchAdd: { does: "set itself a watch", many: (n) => `set itself ${n} watches` },
 	DesignShare: {
 		does: "make a public link to a design",
 		many: (n) => `make ${n} public links to designs`,
@@ -87,6 +92,9 @@ export const linesOf = (shown: string) => {
 	}
 	return { head, fields, said: blank < 0 ? "" : lines.slice(blank + 1).join("\n") }
 }
+
+/** The card's line that says why it asks, where the bot would have gone ahead on another day. */
+export const WHY_IT_ASKS = "Why it asks"
 
 /** How long a prompt's first line is quoted in a title before it is cut. */
 export const ASKED_QUOTE = 140
@@ -233,9 +241,13 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 		}
 		case "PictureMake":
 			return sentence(`${does}${askedQuote(said)}`)
+		case "WatchAdd":
+			return sentence(onlyField("Page", head) === undefined ? does : "watch a page")
+		case "TaskAdd":
+		case "TaskChange":
+			return sentence(`${does}${askedQuote(said)}`)
 		case "InstructionsSet":
 		case "SelfSet":
-		case "WatchAdd":
 		case "Propose":
 			return sentence(does)
 		case "act_many":

@@ -53,10 +53,12 @@ const placesOf = (path: string): ReadonlyArray<string> =>
 				path.split(":").flatMap((folder) => (folder === "" ? [] : [join(folder, program)])),
 			)
 
+const searched = () => process.env["PATH"] ?? ""
+
 /** The browser installed here that agents would be given; undefined for none. */
 export const findBrowser = Effect.gen(function* () {
 	const files = yield* FileSystem.FileSystem
-	for (const place of placesOf(process.env["PATH"] ?? "")) {
+	for (const place of placesOf(searched())) {
 		if (yield* Effect.orElseSucceed(files.exists(place), () => false)) {
 			return place
 		}

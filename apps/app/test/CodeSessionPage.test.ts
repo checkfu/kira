@@ -2965,6 +2965,31 @@ const driven = (
 const running = (board: Board) => {
 	board.code.attach("code_one", "cf_1", person(BEA, 3), "a1")
 }
+
+describe("a session its reader may not open any more", () => {
+	const gone = Locator.text("There's no such session")
+
+	it("goes from a page left open, as from one opened now", () => {
+		driven(running, (s) => {
+			s.expect(gone)
+				.toBeAbsent()
+				.loadFailed("detail", new Refused({ tag: "NotFound", message: "There's no such session." }))
+				.expect(gone)
+				.toExist()
+		})
+	})
+
+	it("stays while kira only can't be reached", () => {
+		driven(running, (s) => {
+			s.loadFailed("detail", new Refused({ tag: "Unavailable", message: "Not now." }))
+				.expect(gone)
+				.toBeAbsent()
+				.expect(Locator.text("Loading the session…"))
+				.toBeAbsent()
+		})
+	})
+})
+
 const failed = (board: Board) => {
 	board.code.fail("code_one", "refused", person(BEA, 3), "f1")
 }
