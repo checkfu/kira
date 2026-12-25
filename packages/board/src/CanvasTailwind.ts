@@ -7,6 +7,7 @@ import { drawnOf } from "./Instances.ts"
 import { layerJsx, styleOf } from "./CanvasReact.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 import { buttonsIn, changedIn, plain, STATES } from "./States.ts"
+import { listed } from "./StyleValues.ts"
 import { asPage, tokenOfWidth, widthsOf } from "./Widths.ts"
 import {
 	LEADINGS,
@@ -607,7 +608,7 @@ const playing = (left: Left): void => {
 	const lists = props.map(([prop, rest]) => ({
 		prop,
 		rest,
-		each: (left.styles.get(prop) ?? "").split(/,(?![^(]*\))/u).map((value) => value.trim()),
+		each: listed(left.styles.get(prop) ?? ""),
 	}))
 	const names = lists.find(({ prop }) => prop === "animation-name")?.each ?? []
 	if (names.length === 0 || !left.styles.has("animation-duration")) {
