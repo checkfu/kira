@@ -12,7 +12,15 @@ import {
 	waitingIn,
 	whyTogether,
 } from "@kira/board/ApprovalGroups"
-import { askedFor, batchOf, isHoldable, linesOf, WHY_IT_ASKS } from "@kira/board/ApprovalWords"
+import {
+	askedFor,
+	batchOf,
+	HELD_WORDS,
+	isHoldable,
+	linesOf,
+	sentence,
+	WHY_IT_ASKS,
+} from "@kira/board/ApprovalWords"
 import { LEEWAY_WORDS, SENT_TO_HOST } from "@kira/board/CodeSessions"
 import { Priority } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
@@ -91,6 +99,8 @@ interface Fact {
 	readonly label: string
 	readonly value: string
 	readonly href?: string
+	/** words that run or are written: shown as they are, every line of them */
+	readonly kind?: "code"
 }
 
 /**
@@ -130,7 +140,7 @@ const repositoriesOf = (head: ReadonlyArray<string>) =>
  * it here; its title is the board's own (ApprovalWords.ts).
  */
 export const saidOf = (approval: HeldCommand): Said => {
-	const { head, fields } = linesOf(approval.shown)
+	const { head, fields, said } = linesOf(approval.shown)
 	const title = askedFor(approval)
 	const told = (more: ReadonlyArray<Fact> = [], warnings: ReadonlyArray<string> = []): Said => ({
 		title,
@@ -160,14 +170,30 @@ export const saidOf = (approval: HeldCommand): Said => {
 			return told(facts(["Path", fields.get("Path")], ["Read by", fields.get("Read by")]))
 		case "PictureMake":
 			return told(facts(["Costs", fields.get("Costs")], ["Sent to", fields.get("Sent to")]))
-		// which file it is, or what is run, is the title's
+		// which file it is is the title's
 		case "MachineRead":
-		case "MachineWrite":
 			return told(facts(["Folder", fields.get("Folder")]))
-		case "MachineRun":
-			return told(facts(["Folder", fields.get("Folder")]), [
-				"It runs as you on that computer, and can reach all that you can there. It can't be undone.",
+		case "MachineWrite":
+			return told([
+				...facts(["Folder", fields.get("Folder")]),
+				said === ""
+					? { label: "Writes", value: "Nothing: the file is left empty" }
+					: { label: "Writes", value: said, kind: "code" },
 			])
+		// the command is on the card's face, all of it: a title would quote its first line alone
+		case "MachineRun":
+			return {
+				...told(
+					[
+						...facts(["Folder", fields.get("Folder")]),
+						{ label: "Runs", value: said, kind: "code" },
+					],
+					[
+						"It runs as you on that computer, and can reach all that you can there. It can't be undone.",
+					],
+				),
+				title: sentence(HELD_WORDS.MachineRun.does),
+			}
 		case "WatchAdd":
 			return told(
 				facts(
@@ -319,6 +345,8 @@ const IN_TITLE: Partial<Record<string, ReadonlyArray<string>>> = {
 	BotRetire: ["Bot"],
 	Handoff: ["To"],
 	HelpersStart: ["Helpers"],
+	MachineRead: ["File"],
+	MachineWrite: ["File"],
 }
 
 /** A line of a card's head that its face does not say, by name; undefined for one it does. */
@@ -375,7 +403,11 @@ export const leftToDetails = (approval: HeldCommand): string | undefined => {
 	const { head, said } = linesOf(shown)
 	const left = new Set(head.flatMap((line) => nameOfLine(approval, line, face) ?? []))
 	const words = said.trim()
-	if (words !== "" && !face.title.endsWith(`\u201c${words}\u201d`)) {
+	if (
+		words !== "" &&
+		!face.title.endsWith(`\u201c${words}\u201d`) &&
+		!face.facts.some(({ kind, value }) => kind === "code" && value === said)
+	) {
 		left.add("the words in full")
 	}
 	return left.size === 0 ? undefined : [...left].join(", ")

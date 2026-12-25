@@ -1,9 +1,10 @@
 import * as stylex from "@stylexjs/stylex"
-import { unseenWritten } from "@kira/board/Approvals"
+import { runWritten } from "@kira/board/Approvals"
 import type { AgentAsk } from "@kira/board/CodeFeed"
 import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { hiddenIn } from "./CallReading.ts"
 import { PickCodeAsk } from "./CodeRun.ts"
 import type { ApprovalStanding } from "./CodeRun.ts"
 import { Approval } from "./ui/uicontext/components/Approval.ts"
@@ -72,7 +73,7 @@ const Message = UiSchema.TaggedEnum({
 export const inFullOf = ({ title, input }: { readonly title: string; readonly input: string }) =>
 	input === title && !/\s{2}|[^\S ]/u.test(input)
 		? []
-		: [{ label: "In full", value: unseenWritten(input), kind: "code" as const }]
+		: [{ label: "In full", value: runWritten(input), kind: "code" as const }]
 
 export const AgentApproval = Html.component({
 	name: "AgentApproval",
@@ -144,8 +145,9 @@ export const AgentApproval = Html.component({
 				key: `approval:${h.props.ask.id}`,
 				props: {
 					id: h.props.ask.id,
-					title: unseenWritten(h.props.title),
+					title: runWritten(h.props.title),
 					fields: inFullOf(h.props),
+					warnings: hiddenIn(h.props.title, h.props.input),
 					digest: h.props.ask.id,
 					actor: { id: h.props.session, name: "The agent", kind: "agent" },
 					choices: choicesOf(h.props.ask),

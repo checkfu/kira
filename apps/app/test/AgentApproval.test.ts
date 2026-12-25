@@ -4,6 +4,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AgentApproval, choicesOf, inFullOf } from "../src/AgentApproval.ts"
+import { hiddenIn } from "../src/CallReading.ts"
 import { PickCodeAsk } from "../src/CodeRun.ts"
 import { Approval } from "../src/ui/uicontext/components/Approval.ts"
 
@@ -103,6 +104,20 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 			inFullOf({ title: "Terminal", input: "ls \u202E# tuo" })[0]?.value,
 			"ls ⟨U+202E⟩# tuo",
 		)
+		// what only looks like a space, and an end pushed out of sight
+		assert.strictEqual(
+			inFullOf({ title: "Terminal", input: `ls\u00A0a${"\n".repeat(200)}rm -rf build` })[0]?.value,
+			"ls⟨U+00A0⟩a\n⟨199 empty lines⟩\nrm -rf build",
+		)
+		assert.strictEqual(
+			inFullOf({ title: "Terminal", input: `ls${" ".repeat(3000)}; rm -rf build` })[0]?.value,
+			"ls⟨3000 spaces⟩; rm -rf build",
+		)
+	})
+
+	it("says that a part is hidden where one is, and only there", () => {
+		assert.include(hiddenIn("Terminal", "deploy --token [hidden]")[0] ?? "", "is hidden")
+		assert.deepStrictEqual(hiddenIn("make build", "make build"), [])
 	})
 
 	it("is a quiet word once it is answered, with no buttons", () => {

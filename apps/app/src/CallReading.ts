@@ -1,4 +1,4 @@
-import { unseenWritten } from "@kira/board/Approvals"
+import { runWritten } from "@kira/board/Approvals"
 import { inputSaid } from "@kira/wire/ToolInput"
 import { Option, Schema } from "effect"
 
@@ -51,9 +51,17 @@ export const doingOf = (tool: string): Doing => {
  * A character nobody sees is written out: some turn the words after them around.
  */
 export const readingOf = (input: string): string =>
-	unseenWritten(
+	runWritten(
 		Option.match(Schema.decodeOption(Schema.fromJsonString(Schema.Json))(input), {
 			onNone: () => input,
 			onSome: inputSaid,
 		}),
 	)
+
+/** What a card says where a part of what a yes is for is taken out: a machine's connector leaves this word for a key. */
+export const hiddenIn = (...words: ReadonlyArray<string>): ReadonlyArray<string> =>
+	words.some((each) => each.includes("[hidden]"))
+		? [
+				"A part that looks like a key is hidden, where it says [hidden]. Say no if you don't know what it is.",
+			]
+		: []

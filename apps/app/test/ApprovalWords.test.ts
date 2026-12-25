@@ -197,6 +197,25 @@ describe("a card waiting for a yes", () => {
 		assert.notInclude(title, "A second line")
 	})
 
+	it("says all of a command for a person's own computer, and all of what is written there", () => {
+		const command = `echo ok\n\n${"x ".repeat(100)}\nrm -rf ~/work`
+		const run = asking("MachineRun", `Folder: App on Mini\n\n${command}`)
+		assert.strictEqual(saidOf(run).title, "Run a command on your computer")
+		assert.deepInclude(saidOf(run).facts, { label: "Runs", value: command, kind: "code" })
+		assert.isUndefined(leftToDetails(run))
+		const write = asking(
+			"MachineWrite",
+			"Folder: App on Mini\nFile: a.sh\n\necho ok\nrm -rf ~/work",
+		)
+		assert.strictEqual(saidOf(write).title, "Write a file on your computer: a.sh")
+		assert.isUndefined(leftToDetails(write))
+		assert.deepInclude(saidOf(write).facts, {
+			label: "Writes",
+			value: "echo ok\nrm -rf ~/work",
+			kind: "code",
+		})
+	})
+
 	it("has a title for every command the board can hold", () => {
 		for (const command of HOLDABLE) {
 			assert.notStrictEqual(saidOf(asking(command, command)).title, "", command)
