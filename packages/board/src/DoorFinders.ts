@@ -276,11 +276,17 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 			})
 		return [...lines.filter((line) => line.inKira), ...lines.filter((line) => !line.inKira)]
 	}
-	/** Another of the bots of the person a bot that lives in kira acts for: its own person, never a teammate. */
+	/**
+	 * Another of the bots of the person a bot that lives in kira acts for: its own person, never a
+	 * teammate. None in an automation's run, whose steps every member reads.
+	 */
 	const anotherBot = (named: string, { actor }: DoorCall): HostedBot => {
 		const me = board.hosted.get(actor.by)
-		if (me === undefined) {
-			throw refusal("NotAllowedHere", "Only a bot that lives in kira does this.")
+		if (me === undefined || actor.run !== undefined) {
+			throw refusal(
+				"NotAllowedHere",
+				"Only a bot that lives in kira does this, in a conversation with its person.",
+			)
 		}
 		if (actor.for === null || emailOf(actor.for) !== me.owner) {
 			throw refusal("NotYours", "Only in a conversation with your own person.")
