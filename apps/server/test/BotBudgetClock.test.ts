@@ -27,6 +27,8 @@ const T = Date.UTC(2026, 11, 15, 8, 0)
 /** What the service says: how much is spent, and the status it refuses with, if it does. */
 interface Host {
 	spent: number
+	/** whether a request had no price, so it refuses the rest */
+	unpriced: boolean
 	refuses: number | null
 }
 
@@ -46,7 +48,7 @@ const setUp = Effect.gen(function* () {
 	board.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
 	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, ada(4))
 	const asked: Array<AgentBudget | string> = []
-	const host: Host = { spent: 0, refuses: null }
+	const host: Host = { spent: 0, unpriced: false, refuses: null }
 	const answer = <A>(value: A) =>
 		Effect.suspend(() =>
 			host.refuses === null
@@ -64,11 +66,17 @@ const setUp = Effect.gen(function* () {
 				setBudget: ({ agent, name, limit: to, budget }) => {
 					asked.push({ agent, name, limit: to, budget })
 					limit = to
-					return answer({ budget: "bdg_1", limit: to, spent: host.spent, over: false })
+					return answer({
+						budget: "bdg_1",
+						limit: to,
+						spent: host.spent,
+						unpriced: host.unpriced,
+						over: false,
+					})
 				},
 				readBudget: (budget) => {
 					asked.push(`read ${budget}`)
-					return answer({ budget, limit, spent: host.spent, over: false })
+					return answer({ budget, limit, spent: host.spent, unpriced: host.unpriced, over: false })
 				},
 				dropBudget: (budget) => {
 					asked.push(`drop ${budget}`)
@@ -198,6 +206,30 @@ describe("a bot's monthly limit on the agent service", () => {
 				assert.strictEqual(yield* clock.nextDue(to), null)
 				assert.strictEqual(stands(to), "Within")
 			}),
+	)
+
+	it.effect("stops the bot once a request had no price, and a raise lets what waited go", () =>
+		Effect.gen(function* () {
+			const { board, clock, host, set, stands } = yield* setUp
+			board.hosted.attach(CHAT, "sesn_1", 5)
+			board.hosted.stood(CHAT, "idle", 6)
+			set(FIVE, T)
+			yield* clock.tend(T)
+			board.botBudgets.look(CHAT, T + 5000)
+			host.unpriced = true
+			yield* clock.tend(T + 5000)
+			assert.strictEqual(stands(T + 5000), "Reached")
+			board.codeWaiting.add(
+				{ id: "w_1", session: CHAT, text: "Go on", held: "limit" },
+				person(ADA, T + 5001),
+			)
+			assert.deepStrictEqual(board.codeWaiting.chatsToSend(9), [])
+			host.unpriced = false
+			set(FIVE + 1_000_000, T + 5002)
+			yield* clock.tend(T + 5002)
+			assert.strictEqual(stands(T + 5002), "Within")
+			assert.strictEqual(board.codeWaiting.chatsToSend(9).length, 1)
+		}),
 	)
 
 	it.effect("is read after a turn though counting what it used was cut off", () =>
