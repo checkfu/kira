@@ -48,7 +48,7 @@ const MARKS: ReadonlyArray<string> = [
 ]
 const BLOCKS: ReadonlyArray<string> = [over("a\n\n"), over("- a\n"), over("a\n\n- b\n\n")]
 
-const quick = (name: string, texts: ReadonlyArray<string>, read: (text: string) => unknown) => {
+const quick = (name: string, texts: ReadonlyArray<string>, read: (text: string) => void) => {
 	it(`${name} goes through each once`, () => {
 		for (const text of texts) {
 			const from = performance.now()
