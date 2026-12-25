@@ -3822,6 +3822,23 @@ CREATE TABLE bot_asks (
 ) STRICT;
 CREATE INDEX bot_asks_day ON bot_asks (app, at);
 `,
+	// which of the web, a browser and its computer a bot goes without, as JSON (BotTools.ts)
+	`
+ALTER TABLE hosted_bots ADD COLUMN tools_off TEXT NOT NULL DEFAULT '[]';
+`,
+	// the models a bot goes over to when its own gives out, as JSON; and each conversation on one: for
+	// which turn it went over (the place of its end), from which model to which, and when it goes back
+	`
+ALTER TABLE hosted_bots ADD COLUMN backups TEXT NOT NULL DEFAULT '[]';
+CREATE TABLE bot_model_moves (
+	session TEXT NOT NULL,
+	turn INTEGER NOT NULL,
+	was TEXT NOT NULL,
+	model TEXT NOT NULL,
+	back_at INTEGER NOT NULL,
+	PRIMARY KEY (session, turn)
+) STRICT, WITHOUT ROWID;
+`,
 	// the keys people made for their own scripts, each a connected app (ScriptKeys.ts): the key's digest,
 	// which no backup holds, so a workspace brought back from one has the app and a key that opens nothing
 	`

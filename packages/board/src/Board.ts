@@ -42,6 +42,7 @@ import { EventOn } from "./AutomationEvents.ts"
 import type { Happening } from "./AutomationEvents.ts"
 import { startedWords } from "./FieldWords.ts"
 import type { TaskHappened } from "./BotTasks.ts"
+import { makeBotBackups } from "./BotBackups.ts"
 import { budgetNotice, HELD_REPLY, leftWords, makeBotBudgets, monthOf } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
@@ -316,6 +317,7 @@ export const makeBoard = (
 		openedEarly,
 	)
 	const botBudgets = makeBotBudgets(sql, () => records.beat())
+	const botBackups = makeBotBackups(sql, botBudgets)
 	/**
 	 * Ends a bot's access, and leaves it no work: the open issues it was delegated lose it, each a
 	 * change in history by its person. The same for a connected app and a bot that lives here.
@@ -1881,6 +1883,7 @@ export const makeBoard = (
 					return goesOn
 				}),
 		},
+		botBackups,
 		botBudgets: {
 			...botBudgets,
 			/**
@@ -2484,7 +2487,15 @@ export const makeBoard = (
 					if (held.length > 0) {
 						skills.give(id, [], held, actor, `${id}:copy:skills`)
 					}
-					hosted.edit(id, { mode: mine.mode }, actor)
+					hosted.edit(
+						id,
+						{
+							mode: mine.mode,
+							tools: mine.toolsOff.map((tool) => ({ tool, on: false })),
+							backups: mine.backups,
+						},
+						actor,
+					)
 					if (mine.purpose !== "") {
 						hosted.edit(id, { purpose: mine.purpose }, actor)
 					}

@@ -811,7 +811,12 @@ const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
 		),
 	)
 
-const namesModel = Schema.is(Schema.Struct({ model: Schema.String }))
+const namesModel = Schema.is(
+	Schema.Union([
+		Schema.Struct({ model: Schema.String }),
+		Schema.Struct({ backups: Schema.Array(Schema.String) }),
+	]),
+)
 
 /** ASKED_AGAIN_AFTER: how often a bot that is waited for is looked at again, in ms. */
 const ASKED_AGAIN_AFTER = 2000

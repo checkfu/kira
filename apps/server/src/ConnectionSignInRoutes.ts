@@ -28,6 +28,7 @@ import type { Answer } from "./RouteAnswers.ts"
 import { notOurs, orNotOurs, ownOrigin } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
 import { tellBots } from "./ConnectionKeyRoutes.ts"
+import { listSignedIn } from "./McpTools.ts"
 import { credentialsOf } from "./ToolCredentials.ts"
 
 /**
@@ -426,6 +427,13 @@ export const makeConnectionSignInRoutes = (
 			before.filter(({ id }) => id !== kept.success),
 			({ id }) => Effect.ignore(checkfu.removeKey(vault, id)),
 			{ discard: true },
+		)
+		yield* listSignedIn(
+			board,
+			web,
+			connection,
+			{ header: "authorization", value: Redacted.make(`Bearer ${tokens.access_token}`) },
+			actor,
 		)
 		board.signIns.answered(state, "connected", null, at)
 		// the agents that hold it are told at the next look: it may now be used

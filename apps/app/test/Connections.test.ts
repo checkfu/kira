@@ -240,6 +240,8 @@ describe("the connections screen", () => {
 			yield* page
 				.expect(Locator.text("No bot uses this yet. Open a bot's page to give it this app."))
 				.toExist()
+			// its key is given on this card too: what the agent service says of keys is here
+			yield* page.expect(Locator.text("No host is set up.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

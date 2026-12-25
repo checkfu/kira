@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect"
-import type { CodeTerminal, makeCodeSessions } from "./CodeSessions.ts"
+import type { makeCodeSessions } from "./CodeSessions.ts"
 import type { makeProjects } from "./Projects.ts"
 import type { Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -29,7 +29,7 @@ const SENT: RunStands = { _tag: "Sent" }
 export const makeCodeScriptRuns = (
 	sql: Sql,
 	records: Records,
-	code: Pick<ReturnType<typeof makeCodeSessions>, "get" | "steered" | "terminalOf">,
+	code: Pick<ReturnType<typeof makeCodeSessions>, "get" | "steered">,
 	projects: Pick<ReturnType<typeof makeProjects>, "get">,
 	/** whether a person may type on a machine: its owner, and nobody else */
 	steers: (machine: string, actor: Actor) => boolean,
@@ -103,7 +103,7 @@ export const makeCodeScriptRuns = (
 			const { machine, over } = code.steered(
 				session,
 				actor,
-				"Its terminal is not open yet. Run this once it is.",
+				"Its agent has not started yet. Run this once it has.",
 			)
 			if (over || (code.get(session)?.endAskedAt ?? null) !== null) {
 				throw refusal("NotAllowedHere", "This session has ended, so nothing is run in it.")
@@ -121,7 +121,7 @@ export const makeCodeScriptRuns = (
 			if (!can) {
 				throw refusal(
 					"Unavailable",
-					"Its machine isn't connected, or its connector doesn't run scripts.",
+					"Its machine isn't connected, or its connector is from before kira showed what a run writes. Update it there.",
 				)
 			}
 			if (
@@ -203,14 +203,6 @@ export const makeCodeScriptRuns = (
 				instead: insteadOf(session),
 				yours,
 			}
-		},
-
-		/** The way to its terminal, where the id is a run's: as to the session's own. */
-		reach: (session: string, id: string, actor: Actor): CodeTerminal | undefined => {
-			const run = of(session)
-			return run?.id === id && run.state._tag === "Going"
-				? { ...code.terminalOf(session, actor), terminal: run.state.terminal }
-				: undefined
 		},
 	}
 }

@@ -12,8 +12,17 @@ import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks, CodeSession, SessionMode } from "@kira/board/CodeSessions"
 import { nearAt } from "@kira/board/BotBudgets"
 import type { CodeEffort } from "@kira/board/SpendLimits"
+import type { ToolsOff } from "@kira/board/BotTools"
 import type { BotMode } from "@kira/board/Outward"
-import { CAP_ERRORS, CARRY_ON, CARRY_ON_NOTE, isCarryOn } from "@kira/board/CarryOn"
+import {
+	backupNote,
+	CAP_ERRORS,
+	CARRY_ON,
+	CARRY_ON_NOTE,
+	isCarryOn,
+	WENT_OVER,
+} from "@kira/board/CarryOn"
+import type { Move } from "@kira/board/BotBackups"
 import { isList, isRecord } from "@kira/board/JsonValues"
 import { methodEffectOf } from "@kira/board/AutomationTools"
 import type { ApiOperation } from "@kira/board/AutomationTools"
@@ -95,7 +104,7 @@ import {
 	PLAN_VERSION,
 	SYSTEM,
 	appsOfTools,
-	asideTools,
+	asideToolsFor,
 	askOnlyTools,
 	askingCodeTools,
 	botSystem,
@@ -375,6 +384,14 @@ const AgentHeld = Schema.Struct({
 
 /** Which agent a session runs. */
 const SessionAgent = Schema.Struct({ agent: Schema.Struct({ id: Schema.String }) })
+
+const ModelNamed = Schema.Struct({ id: Schema.String })
+/** The model a session runs on: the one picked since it began, else the one it began with, else its agent's. */
+const SessionModel = Schema.Struct({
+	runtime: Schema.optional(Schema.Struct({ model: ModelNamed })),
+	overrides: Schema.optional(Schema.Struct({ model: Schema.optional(ModelNamed) })),
+	agent: Schema.Struct({ model: ModelNamed }),
+})
 
 /** What the host says of a graph's tool nodes: how many it checked, and what is wrong at which. */
 const ToolReadiness = Schema.Struct({
@@ -1170,6 +1187,14 @@ interface CapRead {
 	readonly capped: boolean
 	/** how many turns in a row, newest first, kira carried on without a person's message */
 	readonly carried: number
+	/** the error it ended in, when not at a limit: the service's kind of it, and its words */
+	readonly failed?: FailedTurn | undefined
+}
+
+/** What the host said was wrong with a turn that failed. */
+export interface FailedTurn {
+	readonly kind: string
+	readonly said: string
 }
 
 /** The files a session's agent saved for its person. */
@@ -2386,6 +2411,13 @@ export const makeCheckfu = (
 				),
 			).pipe(Effect.asVoid)
 
+		/** The model a session runs on now. */
+		const runsOn = (session: string) =>
+			Effect.map(
+				json(SessionModel, HttpClientRequest.get(`/v1/sessions/${session}`)),
+				({ runtime, overrides, agent }) => (runtime?.model ?? overrides?.model ?? agent.model).id,
+			)
+
 		/**
 		 * Has a session's older messages made shorter, by a request of its own to the session's model.
 		 * Answers whether there was anything old enough. The host does it only between turns.
@@ -2532,12 +2564,12 @@ export const makeCheckfu = (
 				)
 				// the newest first: the idle that ended the turn, then the error just before it
 				const [idle, before] = ended.data
-				const capped =
-					idle?.type === "session.status_idle" &&
-					before?.type === "session.error" &&
-					CAP_ERRORS.has(before.error?.type ?? "")
-				if (!capped) {
+				if (idle?.type !== "session.status_idle" || before?.type !== "session.error") {
 					return { capped: false, carried: 0 }
+				}
+				const kind = before.error?.type ?? ""
+				if (!CAP_ERRORS.has(kind)) {
+					return { capped: false, carried: 0, failed: { kind, said: before.error?.message ?? "" } }
 				}
 				const said = yield* json(
 					Page(StoredEvent),
@@ -2613,10 +2645,9 @@ export const makeCheckfu = (
 
 		/**
 		 * What to tell a session's agent, beside a message of this length, of the turns it lost since
-		 * the last one that ended by itself; null when it lost none. When that can't be read the message goes without it:
-		 * a person's words are never held up for it.
+		 * the last one that ended by itself; null when it lost none, or something was said since.
 		 */
-		const lostIn = (session: string, length: number): Effect.Effect<string | null> =>
+		const lostRead = (session: string, length: number) =>
 			Effect.gen(function* () {
 				const span = lostSpan(
 					yield* newest(session, [
@@ -2654,8 +2685,14 @@ export const makeCheckfu = (
 					did.map((event) => lostEventOf(event, failed.get(event.id))),
 					MESSAGE_MOST - length,
 				)
-			}).pipe(
-				Effect.timeout(LOST_READ_MOST),
+			}).pipe(Effect.timeout(LOST_READ_MOST))
+
+		/**
+		 * The same beside a message that goes either way: when it can't be read the message goes
+		 * without it, as a person's words are never held up for it.
+		 */
+		const lostIn = (session: string, length: number): Effect.Effect<string | null> =>
+			lostRead(session, length).pipe(
 				Effect.catch((error) =>
 					Effect.as(
 						Effect.logWarning("host: what a session lost could not be read", {
@@ -2718,6 +2755,36 @@ export const makeCheckfu = (
 				),
 				Effect.catchIf(tookItAlready, () => Effect.void),
 			)
+
+		/**
+		 * Has a session that went over to a backup do the turn its model gave out in: told what it was
+		 * asked and what it had done, so no step is done twice. Sent once per turn: under the turn's
+		 * name, and not at all once anything was said since. That account is all it knows of the turn, so
+		 * where it can't be read nothing is sent, and it is tried again.
+		 */
+		const goOnWith = (session: string, turn: number, move: Move) => {
+			const sent = { kira: backupNote(move) }
+			return lostRead(session, WENT_OVER.length + sentWithBlock(sent).length).pipe(
+				Effect.catchTag(
+					"TimeoutError",
+					() =>
+						new CheckfuError({
+							status: 504,
+							message: "The agent service did not say in time what the turn was.",
+						}),
+				),
+				Effect.flatMap((account) =>
+					account === null
+						? Effect.void
+						: post(
+								session,
+								[userMessage(WENT_OVER, [], undefined, account, sent)],
+								`kira-backup-${session}-${turn}`,
+							),
+				),
+				Effect.catchIf(tookItAlready, () => Effect.void),
+			)
+		}
 
 		/**
 		 * What a session has used of its model so far, in tokens of every kind, as the host counts
@@ -3358,9 +3425,11 @@ export const makeCheckfu = (
 			})
 
 		/** All a bot's tools, or the door's alone where the release has no browser or web tools. */
-		const botToolsHere = (mode: BotMode = "free") =>
+		const botToolsHere = (mode: BotMode = "free", off: ToolsOff = []) =>
 			Effect.map(hostCan, ({ botTools: web }) =>
-				web ? { tools: botToolsFor(mode), doorOnly: false } : { tools: doorTools, doorOnly: true },
+				web
+					? { tools: botToolsFor(mode, off), doorOnly: false }
+					: { tools: doorTools, doorOnly: true },
 			)
 		const makeBot = (bot: BotOnHost, door: string, key: string) =>
 			Effect.gen(function* () {
@@ -3376,7 +3445,7 @@ export const makeCheckfu = (
 					url,
 					key,
 				})
-				const { tools, doorOnly } = yield* botToolsHere(bot.mode)
+				const { tools, doorOnly } = yield* botToolsHere(bot.mode, bot.toolsOff)
 				const effort = (yield* hostCan).botEffort ? (bot.effort ?? null) : null
 				const agent = yield* json(
 					Created,
@@ -3860,7 +3929,7 @@ export const makeCheckfu = (
 			)
 		}
 
-		/** Tells the host a bot's new name, instructions, model or mode: a new version of its agent. */
+		/** Tells the host a bot's new name, instructions, model, mode or tools: a new version of its agent. */
 		const updateBot = (
 			agent: string,
 			bot: BotOnHost,
@@ -3878,7 +3947,7 @@ export const makeCheckfu = (
 			},
 		) =>
 			Effect.gen(function* () {
-				const { tools, doorOnly } = yield* botToolsHere(bot.mode)
+				const { tools, doorOnly } = yield* botToolsHere(bot.mode, bot.toolsOff)
 				const change = (version: number, body: AgentChange) =>
 					send(
 						HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
@@ -3970,7 +4039,11 @@ export const makeCheckfu = (
 			 * the bot's agent holds of its owner's connections. Its vault is theirs, and has no keys of
 			 * the owner's either.
 			 */
-			readonly teammate?: { readonly door: string; readonly mode: BotMode }
+			readonly teammate?: {
+				readonly door: string
+				readonly mode: BotMode
+				readonly toolsOff: ToolsOff
+			}
 			/** the sign-ins of its connected apps, each named: the vaults they are in are not the session's */
 			readonly signIns?: ReadonlyArray<SignIn>
 		}) =>
@@ -4025,7 +4098,7 @@ export const makeCheckfu = (
 														url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
 													},
 												],
-												tools: botToolsFor(options.teammate.mode),
+												tools: botToolsFor(options.teammate.mode, options.teammate.toolsOff),
 											},
 										},
 							environment_id,
@@ -4057,6 +4130,8 @@ export const makeCheckfu = (
 			readonly from: string
 			readonly title: string
 			readonly text: string
+			/** what its bot goes without */
+			readonly toolsOff: ToolsOff
 		}) =>
 			Effect.gen(function* () {
 				const { doorOnly } = yield* botToolsHere()
@@ -4071,7 +4146,7 @@ export const makeCheckfu = (
 					HttpClientRequest.post(`/v1/sessions/${made.id}`).pipe(
 						HttpClientRequest.bodyJsonUnsafe({
 							// a host that reads no web has the door alone
-							tools: doorOnly ? asideTools.slice(0, 1) : asideTools,
+							tools: asideToolsFor(options.toolsOff).slice(0, doorOnly ? 1 : undefined),
 							metadata: { kira_chat: options.kiraId },
 						}),
 					),
@@ -4589,6 +4664,8 @@ export const makeCheckfu = (
 			addProjectSecret,
 			capRead,
 			carryOn,
+			goOnWith,
+			runsOn,
 			used,
 			sessionSpend,
 			turnCosts,

@@ -109,7 +109,13 @@ export type Arrangement = typeof Arrangement.Type
 export const WorktreeScripts = Schema.Struct({
 	setup_script: Schema.optionalKey(SetupScript),
 	archive_script: Schema.optionalKey(SetupScript),
-}).check(Schema.makeFilter((s) => s.setup_script !== undefined || s.archive_script !== undefined))
+	run_script: Schema.optionalKey(SetupScript),
+}).check(
+	Schema.makeFilter(
+		(s) =>
+			s.setup_script !== undefined || s.archive_script !== undefined || s.run_script !== undefined,
+	),
+)
 export const ScriptSource = Schema.Struct({
 	folder: FolderPath,
 	revision: Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u)),
@@ -120,6 +126,10 @@ export const ScriptReview = Schema.Struct({
 	before: Schema.Struct({
 		setup_script: Schema.NullOr(SetupScript),
 		archive_script: Schema.NullOr(SetupScript),
+		/** a page from before it could be imported says none */
+		run_script: Schema.NullOr(SetupScript).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 	}),
 })
 export type ScriptReview = typeof ScriptReview.Type

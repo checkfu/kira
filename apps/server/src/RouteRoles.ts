@@ -141,6 +141,7 @@ export const ROUTE_ROLES = {
 	"POST /api/bots/chats/:id/interrupt": "member",
 
 	"GET /api/code/models": "viewer",
+	"GET /api/code/models/backups": "viewer",
 	"GET /api/code/environments": "viewer",
 	"GET /api/code/vaults": "viewer",
 	"GET /api/code/offers": "viewer",
@@ -177,6 +178,7 @@ export const ROUTE_ROLES = {
 	"GET /api/code/sessions/:id/turns/:turn": "viewer",
 	"GET /api/code/sessions/:id/turns/:turn/file": "viewer",
 	"GET /api/code/sessions/:id/run": "viewer",
+	"GET /api/code/sessions/:id/run/:run/log": "viewer",
 	"GET /api/code/sessions/:id/setup": "viewer",
 	"GET /api/code/sessions/:id/merge": "viewer",
 	"GET /api/code/sessions/:id/review": "viewer",
