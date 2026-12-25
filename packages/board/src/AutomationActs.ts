@@ -22,6 +22,8 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	"WatchAdd",
 	// its link is shown to the person who says yes, which nobody does in a run
 	"DesignShare",
+	// the page is read and laid out before the command runs, for the agent that waits on the call
+	"DesignCapture",
 	"TaskAdd",
 	// a card in a bot's conversation with its person, made from there
 	"TaskSuggest",

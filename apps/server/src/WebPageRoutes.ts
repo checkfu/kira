@@ -149,23 +149,23 @@ const pictureAt = (address: string) =>
 		const kind = kindOfBytes(bytes, "picture") ?? (isDrawing(bytes) ? "image/svg+xml" : undefined)
 		return kind === undefined
 			? yield* refused(400, "That isn't a PNG, JPEG, GIF, WebP, AVIF or SVG picture.")
-			: HttpServerResponse.uint8Array(bytes, {
-					contentType: kind,
-					headers: {
-						"cache-control": "no-store",
-						"x-content-type-options": "nosniff",
-						// another site's file: were it ever opened as a page, it could do nothing here
-						"content-security-policy": "default-src 'none'; sandbox",
-					},
-				})
+			: { bytes, kind }
 	})
 
-export const makeWebPageRoutes = (board: Pick<Board, "bots">) => {
+/** Pages of the web and their pictures, within what a workspace may ask in a minute, whoever asks. */
+export const makeWebPages = () => {
 	const pages = allowed(PAGES)
 	const pictures = allowed(PICTURES)
-	/** What a member asks of an address, within what a workspace may ask in a minute. */
+	return {
+		page: (address: string) => Effect.andThen(pages, pageAt(address)),
+		picture: (address: string) => Effect.andThen(pictures, pictureAt(address)),
+	}
+}
+export type WebPages = ReturnType<typeof makeWebPages>
+
+export const makeWebPageRoutes = (board: Pick<Board, "bots">, web: WebPages) => {
+	/** What a member asks of an address. */
 	const answering = <R>(
-		turn: Effect.Effect<void, Answered>,
 		read: (address: string) => Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, R>,
 	) =>
 		Effect.gen(function* () {
@@ -176,7 +176,6 @@ export const makeWebPageRoutes = (board: Pick<Board, "bots">) => {
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(WebAsked)),
 				() => refused(400, "That isn't an address."),
 			)
-			yield* turn
 			return yield* read(url)
 		}).pipe(
 			Effect.catchTag("Answered", ({ message, status }) =>
@@ -188,11 +187,25 @@ export const makeWebPageRoutes = (board: Pick<Board, "bots">) => {
 		HttpRouter.add(
 			"POST",
 			WEB_PAGE_PATH,
-			answering(pages, (url) =>
-				Effect.map(pageAt(url), (page) => HttpServerResponse.jsonUnsafe(page)),
+			answering((url) => Effect.map(web.page(url), (page) => HttpServerResponse.jsonUnsafe(page))),
+		),
+		HttpRouter.add(
+			"POST",
+			WEB_PICTURE_PATH,
+			answering((url) =>
+				Effect.map(web.picture(url), ({ bytes, kind }) =>
+					HttpServerResponse.uint8Array(bytes, {
+						contentType: kind,
+						headers: {
+							"cache-control": "no-store",
+							"x-content-type-options": "nosniff",
+							// another site's file: were it ever opened as a page, it could do nothing here
+							"content-security-policy": "default-src 'none'; sandbox",
+						},
+					}),
+				),
 			),
 		),
-		HttpRouter.add("POST", WEB_PICTURE_PATH, answering(pictures, pictureAt)),
 	)
 
 	/** Answers these routes, or None when the path is neither. */
