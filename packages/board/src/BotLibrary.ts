@@ -37,6 +37,8 @@ export const BotLibrary = Schema.Struct({
 	),
 	/** the conversations whose files could not be read, or not all of them: never shown as none */
 	unread: Schema.Array(Schema.Struct({ ...From, why: Schema.String })),
+	/** how many of the conversations the agent service no longer has, and their files with them */
+	gone: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	/** where the next conversations start; null when these are the last */
 	next: Schema.NullOr(Schema.Int),
 })

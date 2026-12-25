@@ -176,6 +176,62 @@ describe("a bot as a file", () => {
 		})
 	})
 
+	it("holds the bots of a group that are still here, and says which are not", () => {
+		const b = adas()
+		b.disconnectBot(MAX, person(ADA, 8))
+		const alone = b.botFiles.of({ _tag: "Group", id: GROUP }, person(ADA, NOW))
+		assert.deepStrictEqual(
+			alone.file.bots.map(({ name }) => name),
+			["Ivy"],
+		)
+		assert.isUndefined(alone.file.group)
+		assert.deepStrictEqual(alone.left, ["Max: retired or deleted"])
+		b.deleteBot(MAX, person(ADA, 9))
+		assert.deepStrictEqual(b.botFiles.of({ _tag: "Group", id: GROUP }, person(ADA, NOW)), alone)
+		b.disconnectBot(IVY, person(ADA, 10))
+		assert.throws(
+			() => b.botFiles.of({ _tag: "Group", id: GROUP }, person(ADA, NOW)),
+			/Every bot in this group is retired or deleted/u,
+		)
+	})
+
+	it("gives a group whose lead is gone another one", () => {
+		const b = adas()
+		const zoe = `agent_${"c".repeat(32)}`
+		b.hosted.make(
+			{ id: zoe, name: "Zoe", emoji: "drop-blue", instructions: "" },
+			person(ADA, 7),
+			null,
+		)
+		b.botGroups.create(
+			{ id: "group_01threebots", title: "Three", bots: [IVY, MAX, zoe], lead: MAX },
+			person(ADA, 7),
+			"three",
+		)
+		b.disconnectBot(MAX, person(ADA, 8))
+		const { file, left } = b.botFiles.of(
+			{ _tag: "Group", id: "group_01threebots" },
+			person(ADA, NOW),
+		)
+		assert.deepStrictEqual(
+			file.bots.map(({ name }) => name),
+			["Ivy", "Zoe"],
+		)
+		assert.strictEqual(file.group?.lead, 0)
+		assert.deepStrictEqual(left, ["Max: retired or deleted, so Ivy leads the group in the file"])
+	})
+
+	it("leaves out a task that is off and a watch that is paused, and says so", () => {
+		const b = adas()
+		const [task] = b.automations.ofBot(MAX, NOW)
+		b.automations.turnOff(task?.id ?? "", person(ADA, 8), "off")
+		b.watches.pause("watch_phrase01", true, person(ADA, 8))
+		const { file, left } = b.botFiles.of({ _tag: "Bot", id: MAX }, person(ADA, NOW))
+		assert.deepStrictEqual(file.bots[0]?.tasks, [])
+		assert.notInclude(JSON.stringify(file), "outage")
+		assert.includeMembers([...left], ["1 of Max's tasks: off", "1 of Max's watches: paused"])
+	})
+
 	it.effect("is its person's alone to make, shared or not", () => {
 		const b = adas()
 		b.hosted.edit(MAX, { shared: true }, person(ADA, 8))

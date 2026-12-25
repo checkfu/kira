@@ -24,6 +24,7 @@ import {
 	CommentEdit,
 	CommentWords,
 	markersOf,
+	onLines,
 	onWords,
 	Place,
 	quotedAt,
@@ -35,6 +36,8 @@ import {
 } from "./CodeComments.ts"
 import { refusalWords } from "./CodeClient.ts"
 import { PullWords, ReviewKey } from "@kira/wire/Machine"
+import { PullCommentsOf } from "./kira/CodeNotes.ts"
+import { PullComments } from "./PullComments.ts"
 import { HostWork, PushToPull, PushWork, SendComments, SessionPatch } from "./CodeRun.ts"
 import { openedOnMachine, pushableToPull, pushedToPull } from "./CodeSessionState.ts"
 import { CodeTurns, TurnWork } from "./CodeTurns.ts"
@@ -381,6 +384,7 @@ export const CodeChangesPage = Html.component({
 			query: CodeNotesOf,
 			args: ({ props }) => ({ session: props.id }),
 		},
+		written: { query: PullCommentsOf, args: ({ props }) => ({ session: props.id }) },
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
 		// what one on the agents' host changed: read again when the session itself moved on
@@ -649,6 +653,7 @@ export const CodeChangesPage = Html.component({
 		const over =
 			session !== undefined && (session.life._tag === "Ended" || session.life._tag === "Closed")
 		const sends = mine && !over
+		const pullComments = Option.getOrUndefined(AsyncResult.value(h.queries.written))?.comments ?? []
 		// between two turns, or once it is over: never under an agent at work
 		const atRest =
 			session !== undefined &&
@@ -801,6 +806,8 @@ export const CodeChangesPage = Html.component({
 				const here = notes.comments.filter((comment) => comment.path === file.path)
 				// on lines that still read as they did; the others are told apart below
 				const placed = here.filter((comment) => stillThere(comment, opened))
+				// written at the code host, on the change as a whole: a turn's lines are not its lines
+				const written = turn === null ? onLines(pullComments, file.path, opened) : []
 				const onFile = here.filter((comment) => comment.on === "file")
 				const moved = here.filter(
 					(comment) => comment.on === "lines" && !stillThere(comment, opened),
@@ -821,7 +828,7 @@ export const CodeChangesPage = Html.component({
 							language: languageOfPath(file.path),
 							layout: model.layout,
 							...(reads && turn === null ? { can: CAN_COMMENT } : {}),
-							comments: markersOf(placed),
+							comments: markersOf([...placed, ...written]),
 							openComment:
 								open === null
 									? null
@@ -836,7 +843,11 @@ export const CodeChangesPage = Html.component({
 								Message.OpenedLines({ place: { path: file.path, side, from, to: line } }),
 							// its marker opens the line, and shuts it again
 							OpenedComment: ({ comment }) => {
-								const first = placed.find(({ side, to }) => `${side}:${to}` === comment)
+								const first =
+									placed.find(({ side, to }) => `${side}:${to}` === comment) ??
+									written
+										.filter(({ side, to }) => `${side}:${to}` === comment)
+										.map(({ side, to }) => ({ side, from: to, to }))[0]
 								return first === undefined || (open?.side === first.side && open.to === first.to)
 									? Message.ClosedLines()
 									: Message.OpenedLines({
@@ -853,27 +864,39 @@ export const CodeChangesPage = Html.component({
 							thread:
 								open === null
 									? null
-									: CodeThread(h, {
-											key: `thread:${placeKey(open)}:${open.from}`,
-											props: {
-												session: h.props.id,
-												place: open,
-												quoted: quotedAt(opened, open),
-												comments: placed.filter(
-													({ side, to }) => side === open.side && to === open.to,
-												),
-												draft: model.drafts[placeKey(open)] ?? "",
-												edit: model.edits[placeKey(open)] ?? null,
-												me: me?.email ?? null,
-												sends,
-											},
-											onEmit: {
-												Edited: ({ edit }) => Message.Edited({ place: open, edit }),
-												Wrote: ({ text }) => Message.Wrote({ place: open, text }),
-												Closed: () => Message.ClosedLines(),
-												AskedToSend: ({ id }) => Message.ClickedSend({ comments: [id] }),
-											},
-										}),
+									: h.div.children(
+											turn === null &&
+												open.side === "after" &&
+												PullComments(h, {
+													key: `written:${placeKey(open)}`,
+													props: {
+														session: h.props.id,
+														sends,
+														on: { path: file.path, line: open.to },
+													},
+												}),
+											CodeThread(h, {
+												key: `thread:${placeKey(open)}:${open.from}`,
+												props: {
+													session: h.props.id,
+													place: open,
+													quoted: quotedAt(opened, open),
+													comments: placed.filter(
+														({ side, to }) => side === open.side && to === open.to,
+													),
+													draft: model.drafts[placeKey(open)] ?? "",
+													edit: model.edits[placeKey(open)] ?? null,
+													me: me?.email ?? null,
+													sends,
+												},
+												onEmit: {
+													Edited: ({ edit }) => Message.Edited({ place: open, edit }),
+													Wrote: ({ text }) => Message.Wrote({ place: open, text }),
+													Closed: () => Message.ClosedLines(),
+													AskedToSend: ({ id }) => Message.ClickedSend({ comments: [id] }),
+												},
+											}),
+										),
 						},
 					}),
 					onFile.length > 0 &&

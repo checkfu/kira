@@ -250,6 +250,7 @@ const OF_THE_AGENT =
 	"Belongs to the agent itself (its notes, tasks, watches, instructions): nothing a maker made for another member to change"
 const NEEDS_A_HOST =
 	"Needs a bot that lives in kira, on an agents' host: its rules are in HostedBots.test.ts and SharedBots.test.ts"
+const NEEDS_A_HOST_APP = "Talks to a bot that lives in kira, on an agents' host: BotAsks.test.ts"
 const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	IssueDelegate: NEEDS_A_HOST,
 	AttachFile:
@@ -309,6 +310,8 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	SelfSet: OF_THE_AGENT,
 	SecretAsk: OF_THE_AGENT,
 	Handoff: OF_THE_AGENT,
+	BotAsk: NEEDS_A_HOST_APP,
+	BotSay: NEEDS_A_HOST_APP,
 	Remember: OF_THE_AGENT,
 	Forget: OF_THE_AGENT,
 	Recall: OF_THE_AGENT,

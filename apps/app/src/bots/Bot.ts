@@ -74,6 +74,7 @@ import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { CheckIn } from "./Suggestions.ts"
+import { BotBackups } from "./Backups.ts"
 import { BotEffort } from "./Effort.ts"
 import { Spend } from "./Spend.ts"
 import { BotConnections } from "./BotConnections.ts"
@@ -458,6 +459,12 @@ const BotHomeShown = Html.component({
 				Component.child(BotEffort, {
 					key: `effort:${own.id}`,
 					props: { bot: own.id, effort: own.effort },
+				}),
+			backups:
+				own !== undefined &&
+				Component.child(BotBackups, {
+					key: `backups:${own.id}`,
+					props: { bot: own.id, model: own.model, backups: own.backups },
 				}),
 			choices:
 				mine !== undefined &&
@@ -939,6 +946,7 @@ const BotHomeShown = Html.component({
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
 				// the model it runs on, where its person can see it and change it
 				modelRow,
+				!teammate && h.children.backups(),
 				!teammate && h.children.effort(),
 				// stopped at its monthly limit, that is first: nothing else here goes until it is raised
 				stopped && spending,
@@ -1178,13 +1186,16 @@ const BotHomeShown = Html.component({
 															.children(
 																h.span.attrs(sx(part.label, chatRow.title)).children(chat.title),
 																// how it stands and when it last moved: the newest is first
-																h.span
-																	.attrs(sx(part.hint, chatRow.end))
-																	.children(
-																		[chatState(chat), ago(chat.updatedAt, nowOf(h))]
-																			.filter((each) => each !== null && each !== "")
-																			.join(" · "),
-																	),
+																h.span.attrs(sx(part.hint, chatRow.end)).children(
+																	[
+																		// a connected app's conversation, which its person never began
+																		chat.askedBy ? `from ${chat.askedBy}` : null,
+																		chatState(chat),
+																		ago(chat.updatedAt, nowOf(h)),
+																	]
+																		.filter((each) => each !== null && each !== "")
+																		.join(" · "),
+																),
 															),
 													),
 												),

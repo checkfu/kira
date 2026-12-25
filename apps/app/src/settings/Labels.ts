@@ -22,8 +22,15 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { Pill } from "../ui/uicontext/components/Property.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
+import type { LabelSource } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { sharedLabels } from "./locale/en/shared.ts"
+import { labelsLabels } from "./locale/en/labels.ts"
 import { failed, header, part } from "./parts.ts"
+
+const { t: say } = wordsOf({ ...sharedLabels, ...labelsLabels })
 
 // The workspace's labels: a new one made here, each renamed, recoloured, archived or restored. An
 // archived label stays on the issues that carry it, and no picker offers it.
@@ -35,16 +42,20 @@ const isColor = Schema.is(LabelColor)
  * A label as its row and its buttons are named: its name, and where another shares it, its colour,
  * then which of those it is, so each row's Restore or Archive says which one it acts on.
  */
-const namedApart = (label: Label, all: ReadonlyArray<Label>): string => {
+const namedApart = (from: LabelSource, label: Label, all: ReadonlyArray<Label>): string => {
 	const named = all.filter((other) => other.name.toLowerCase() === label.name.toLowerCase())
 	if (named.length < 2) {
 		return label.name
 	}
 	const colored = named.filter((other) => other.color === label.color)
-	const colour = COLOR_NAMES[label.color]
+	const shown = { name: label.name, color: COLOR_NAMES[label.color] }
 	return colored.length < 2
-		? `${label.name} (${colour})`
-		: `${label.name} (${colour}, ${colored.findIndex((other) => other.id === label.id) + 1} of ${colored.length})`
+		? say(from, "settings.labels.withColor", shown)
+		: say(from, "settings.labels.withPlace", {
+				...shown,
+				place: colored.findIndex((other) => other.id === label.id) + 1,
+				count: colored.length,
+			})
 }
 
 /**
@@ -95,7 +106,7 @@ const styles = stylex.create({
 
 export const Labels = Html.component({
 	name: "SettingsLabels",
-	reads: { looking: lookingSource },
+	reads: { locale: localeSource, looking: lookingSource },
 	model: Schema.Struct({
 		/** the new label's name */
 		draft: Typed,
@@ -122,7 +133,7 @@ export const Labels = Html.component({
 				}
 				const name = $.model.draft.name.trim()
 				if (!isName(name)) {
-					return $.evolve({ error: "A label's name is 1 to 40 characters." })
+					return $.evolve({ error: say($, "settings.labels.badName") })
 				}
 				return $.evolve({ draft: { _tag: "Sending", name }, error: null }).run(
 					CreateLabel.make({ name, color: nextLabelColor(labels) }).pipe(
@@ -155,7 +166,7 @@ export const Labels = Html.component({
 					return $.evolve({ names: rest })
 				}
 				if (!isName(name)) {
-					return $.evolve({ names: rest, error: "A label's name is 1 to 40 characters." })
+					return $.evolve({ names: rest, error: say($, "settings.labels.badName") })
 				}
 				return $.evolve({
 					names: { ...rest, [id]: { _tag: "Sending", name } },
@@ -202,7 +213,7 @@ export const Labels = Html.component({
 		)
 		const rowOf = (label: Label) => {
 			const name = model.names[label.id]?.name ?? label.name
-			const apart = namedApart(label, labels)
+			const apart = namedApart(h, label, labels)
 			return h.div
 				.key(label.id)
 				.attrs({
@@ -216,10 +227,13 @@ export const Labels = Html.component({
 						.children(Pill(h, { value: label.id, label: name || label.name, tone: label.color })),
 					!looking &&
 						(label.archived
-							? h.span.attrs(sx(styles.name, part.hint)).children("Archived")
+							? h.span.attrs(sx(styles.name, part.hint)).children(say(h, "settings.archived"))
 							: h.span.attrs(sx(styles.name, styles.nameAlone)).children(
 									Input(h, { size: "sm" })
-										.attrs({ "aria-label": `Rename ${label.name}`, maxlength: "40" })
+										.attrs({
+											"aria-label": say(h, "settings.labels.rename", { name: label.name }),
+											maxlength: "40",
+										})
 										.value(name)
 										.on("input", ({ value }) =>
 											LabelsMessage.TypedName({ id: label.id, name: value }),
@@ -233,8 +247,8 @@ export const Labels = Html.component({
 								key: `color:${label.id}`,
 								props: {
 									label: COLOR_NAMES[label.color],
-									title: `Color of ${label.name}`,
-									names: `Color of ${label.name}`,
+									title: say(h, "settings.labels.colorOf", { name: label.name }),
+									names: say(h, "settings.labels.colorOf", { name: label.name }),
 									emphasis: "ghost",
 									size: "sm",
 									closeOnPick: true,
@@ -242,7 +256,7 @@ export const Labels = Html.component({
 										{
 											_tag: "Radio",
 											group: "color",
-											label: "Color",
+											label: say(h, "settings.labels.color"),
 											value: label.color,
 											options: LabelColor.literals.map((color) => ({
 												value: color,
@@ -260,26 +274,29 @@ export const Labels = Html.component({
 					!looking &&
 						!label.archived &&
 						ButtonLink(h, automateHref(withLabel(label.id)), { size: "sm", emphasis: "ghost" })
-							.attr("aria-label", `Automate issues with ${label.name}`)
+							.attr("aria-label", say(h, "settings.labels.automate", { name: label.name }))
 							.children(AUTOMATE.label),
 					!looking &&
 						Button(h, { size: "sm", emphasis: "outline" })
-							.attr("aria-label", `${label.archived ? "Restore" : "Archive"} ${apart}`)
+							.attr(
+								"aria-label",
+								label.archived
+									? say(h, "settings.labels.restoreNamed", { name: apart })
+									: say(h, "settings.labels.archiveNamed", { name: apart }),
+							)
 							.on(
 								"click",
 								LabelsMessage.ClickedArchive({ id: label.id, archived: !label.archived }),
 							)
-							.children(label.archived ? "Restore" : "Archive"),
+							.children(
+								say(h, label.archived ? "settings.labels.restore" : "settings.labels.archive"),
+							),
 				)
 		}
 		const live = labels.filter((label) => !label.archived)
 		const archived = labels.filter((label) => label.archived)
 		return h.div.attrs(sx(part.section)).children(
-			...header(
-				h,
-				"Labels",
-				"The labels issues can carry. A rename or a new color shows on every issue that has the label. An archived label stays on its issues, and no picker offers it.",
-			),
+			...header(h, say(h, "settings.labels.title"), say(h, "settings.labels.lede")),
 			!looking &&
 				h.form
 					.attrs(sx(part.inviteForm))
@@ -287,19 +304,19 @@ export const Labels = Html.component({
 					.children(
 						Input(h, { size: "sm" })
 							.attrs({
-								"aria-label": "New label's name",
-								placeholder: "New label",
+								"aria-label": say(h, "settings.labels.newName"),
+								placeholder: say(h, "settings.labels.new"),
 								maxlength: "40",
 							})
 							.value(model.draft.name)
 							.on("input", ({ value }) => LabelsMessage.TypedNew({ name: value })),
 						Button(h, { size: "sm", tone: "accent", type: "submit" })
 							.disabled(model.draft._tag === "Sending" || model.draft.name.trim() === "")
-							.children("Create"),
+							.children(say(h, "settings.create")),
 					),
 			failed(h, model.error),
 			AsyncResult.isFailure(h.queries.labels)
-				? NotLoaded(h, { key: "not-loaded", props: { what: "the labels" } })
+				? NotLoaded(h, { key: "not-loaded", props: { what: say(h, "settings.labels.what") } })
 				: h.div
 						.attrs(sx(part.card))
 						.children(
@@ -307,11 +324,16 @@ export const Labels = Html.component({
 								? h.p
 										.attrs(sx(part.empty))
 										.children(
-											AsyncResult.isSuccess(h.queries.labels) ? "No labels yet." : "Loading…",
+											say(
+												h,
+												AsyncResult.isSuccess(h.queries.labels)
+													? "settings.labels.empty"
+													: "settings.loading",
+											),
 										)
 								: live.map(rowOf),
 						),
-			archived.length > 0 && h.h3.attrs(sx(part.heading)).children("Archived"),
+			archived.length > 0 && h.h3.attrs(sx(part.heading)).children(say(h, "settings.archived")),
 			archived.length > 0 &&
 				h.div.attrs(sx(part.card, part.afterHeading)).children(archived.map(rowOf)),
 		)

@@ -574,17 +574,18 @@ export const makePullRequests = (
 			)
 			return {
 				open: shownNow.map(
-					({ author, changedAt, branch, sessionTitle, sessionOwner, ...row }): PullListed => ({
-						pullRequest: shown(row),
-						author,
-						changedAt,
-						from:
-							row.session === null || sessionTitle === null || sessionOwner === null
-								? null
-								: { id: row.session, title: sessionTitle, owner: sessionOwner },
-						fixes: (fixes.get(row.id) ?? []).map(({ change: _, ...issue }) => issue),
-						startsIn: branch === null ? null : (projects.get(row.repo) ?? null),
-					}),
+					({ author, changedAt, branch, sessionTitle, sessionOwner, ...row }) =>
+						({
+							pullRequest: shown(row),
+							author,
+							changedAt,
+							from:
+								row.session === null || sessionTitle === null || sessionOwner === null
+									? null
+									: { id: row.session, title: sessionTitle, owner: sessionOwner },
+							fixes: (fixes.get(row.id) ?? []).map(({ change: _, ...issue }) => issue),
+							startsIn: branch === null ? null : (projects.get(row.repo) ?? null),
+						}) satisfies PullListed,
 				),
 				more: found.length > PULLS_SHOWN,
 			}

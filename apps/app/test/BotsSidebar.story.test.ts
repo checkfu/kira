@@ -41,6 +41,8 @@ const bot = (id: string, name: string, owner: string = BEA, shared = false): Hos
 	draft: null,
 	effort: null,
 	mode: "free",
+	toolsOff: [],
+	backups: [],
 	skills: [],
 })
 

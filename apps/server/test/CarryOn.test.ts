@@ -1,4 +1,4 @@
-import { CARRY_ON, CARRY_ON_NOTE } from "@kira/board/CarryOn"
+import { CARRY_ON, CARRY_ON_NOTE, WENT_OVER } from "@kira/board/CarryOn"
 import { sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -165,6 +165,7 @@ describe("a turn that ended at the service's cap", () => {
 				assert.deepStrictEqual(yield* (yield* client(failing.layer)).capRead("sesn_1"), {
 					capped: false,
 					carried: 0,
+					failed: { kind: "model_unavailable", said: "The model failed." },
 				})
 				// an idle with no error before it is no cap
 				const bare = host([IDLE], [])
@@ -216,6 +217,25 @@ describe("a turn that ended at the service's cap", () => {
 			const [{ content: cappedBlocks }] = readPost(capped.posts[0]?.body ?? "").events
 			assert.isTrue((cappedBlocks[1]?.text ?? "").startsWith(LOST))
 		}),
+	)
+
+	it.effect(
+		"is done by a backup model with what it was, once, and not after its person wrote",
+		() =>
+			Effect.gen(function* () {
+				const move = { was: "house/a", model: "house/b" }
+				const { layer, posts } = host([IDLE, FAILING], [said(10, "Hello Bingo")])
+				yield* (yield* client(layer)).goOnWith("sesn_1", 134, move)
+				assert.strictEqual(posts[0]?.key, "kira-backup-sesn_1-134")
+				const [{ content: blocks }] = readPost(posts[0]?.body ?? "").events
+				assert.include(blocks[1]?.text ?? "", "Hello Bingo")
+				const shown = codeEventOf({ id: "m", seq: 135, type: "user.message", content: blocks })
+				assert.strictEqual(shown.text, WENT_OVER)
+				assert.strictEqual(shown.kira?.line, "a didn't answer. On b for an hour")
+				const since = host([IDLE, FAILING], [said(140, "Never mind"), said(10, "Hello Bingo")])
+				yield* (yield* client(since.layer)).goOnWith("sesn_1", 134, move)
+				assert.lengthOf(since.posts, 0)
+			}),
 	)
 
 	// SEEN live on 2026-12-15: the service keeps nothing of a capped turn, so "carry on" alone was
