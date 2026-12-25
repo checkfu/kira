@@ -1102,7 +1102,7 @@ export const Acts = {
 			withoutRepos: Schema.optional(
 				ReposLeftOut.annotate({
 					description:
-						"On kira's host only: the project's other repositories it does not need, by address. Left out, it gets a copy of each the project has. It always gets the project's first.",
+						"The project's other repositories it does not need, by address. Left out, it works on each the project has. It always has the project's first.",
 				}),
 			),
 			issue: Schema.optional(

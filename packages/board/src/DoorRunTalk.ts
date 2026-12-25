@@ -334,6 +334,7 @@ export const makeTalkActs = (core: DoorCore) => {
 						agentName: tool,
 						prompt: given.prompt,
 						...(given.base === undefined ? {} : { base: given.base }),
+						...(given.withoutRepos === undefined ? {} : { withoutRepos: given.withoutRepos }),
 						...worksOn,
 					},
 					call.actor,

@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { repoFrom } from "@kira/board/Projects"
+import { reposOf } from "@kira/board/ProjectRepos"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
@@ -235,7 +236,7 @@ const settings = (
 		// where a Local session of it runs, on each of their machines
 		WorkspaceFolders(h, {
 			key: `folders:${project.id}`,
-			props: { project: project.id, repo: project.repo },
+			props: { project: project.id, repos: reposOf(project).map(({ repo }) => repo) },
 		}),
 		h.div
 			.attrs(sx(styles.note))
