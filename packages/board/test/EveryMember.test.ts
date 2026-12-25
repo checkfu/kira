@@ -777,7 +777,10 @@ const RESTRICTED = {
 		why: "a bot suggests only to its own person",
 	},
 	"packages/board/src/BotTasks.ts": { count: 1, why: "a bot's tasks are its person's" },
-	"packages/board/src/BotWatches.ts": { count: 1, why: "a watch's hook is made by a person" },
+	"packages/board/src/BotWatches.ts": {
+		count: 2,
+		why: "a watch's hook is made by a person, and what is asked of an app on a schedule is chosen by one",
+	},
 	"packages/board/src/Board.ts": {
 		count: 4,
 		why: "a chat with a bot, disconnecting a connected bot, 'undo my last' and downloading a backup are a person's",
