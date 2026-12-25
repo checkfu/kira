@@ -3874,9 +3874,11 @@ CREATE TABLE script_keys (
 ) STRICT;
 `,
 	// what runs a bot's conversations with its person: the coding tool on a machine of theirs it names
-	// (BotEngine.ts), or none, the agent service; and whether a machine's connector said it can run one
+	// (BotEngine.ts), or none, the agent service; whether a machine's connector said it can run one; and
+	// when the machine last said how the agent of such a conversation stands
 	`
 ALTER TABLE hosted_bots ADD COLUMN engine TEXT;
 ALTER TABLE machines ADD COLUMN runs_bots INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE code_sessions ADD COLUMN stood_at INTEGER;
 `,
 ]

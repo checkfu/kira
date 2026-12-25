@@ -1,6 +1,7 @@
 import {
 	NAMES,
 	FOLLOW_UP_PICTURES,
+	RUNS_BOTS,
 	ACP_SESSIONS,
 	ARRANGES,
 	TAKES_SERVERS,
@@ -277,6 +278,15 @@ it("never forwards pictures or their caption until the connector promises delive
 	const old = setUp({ online: true, can: [ACP_SESSIONS] })
 	const current = setUp({ online: true, can: [ACP_SESSIONS, FOLLOW_UP_PICTURES] })
 	const said = { text: "Look", pictures: [{ kind: "png", data: "AQID" }] } as const
+	old.relay.askSay("s1", said, (answer) => assert.strictEqual(answer._tag, "Outdated"))
+	assert.deepStrictEqual(old.words(), [])
+	current.relay.askSay("s1", said, () => {})
+	assert.deepStrictEqual(current.words(), [{ _tag: "say", ask: 1, session: "s1", ...said }])
+})
+it("never forwards what kira tells a bot beside the words to a connector that would drop it", () => {
+	const old = setUp({ online: true, can: [ACP_SESSIONS] })
+	const current = setUp({ online: true, can: [ACP_SESSIONS, RUNS_BOTS] })
+	const said = { text: "Hello", before: "Your name is Max now." }
 	old.relay.askSay("s1", said, (answer) => assert.strictEqual(answer._tag, "Outdated"))
 	assert.deepStrictEqual(old.words(), [])
 	current.relay.askSay("s1", said, () => {})
