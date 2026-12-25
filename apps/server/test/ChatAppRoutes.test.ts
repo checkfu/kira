@@ -268,6 +268,16 @@ describe("a member's chat app linked to a bot", () => {
 			}),
 	)
 
+	it.effect("says that a link rests while its bot is paused, and nothing of it otherwise", () =>
+		Effect.gen(function* () {
+			const { board, call } = yield* setUp()
+			yield* call(BEN, "POST", link)
+			assert.notProperty(JSON.parse((yield* call(BEN, "GET")).said), "rests")
+			board.bots.set(MAX, "paused", true, person(ADA, 20))
+			assert.propertyVal(JSON.parse((yield* call(BEN, "GET")).said), "rests", "paused")
+		}),
+	)
+
 	it.effect("keeps the app's token and signing secret nowhere in kira, and says neither back", () =>
 		Effect.gen(function* () {
 			const { call, everything } = yield* setUp()

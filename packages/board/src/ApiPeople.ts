@@ -910,6 +910,8 @@ export class ConnectionStart extends Rpc.make("ConnectionStart", {
 		connection: NewConnection,
 		/** the bot's offer it is begun for: that bot takes it, in the same write */
 		offer: Schema.optional(OfferId),
+		/** the caller's bot whose page it is connected from: that bot takes it, in the same write */
+		bot: Schema.optional(BotId),
 		key: Key,
 	},
 	success: Connection,
