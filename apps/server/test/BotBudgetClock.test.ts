@@ -233,6 +233,37 @@ describe("a bot's monthly limit on the agent service", () => {
 		}),
 	)
 
+	it.effect("is told less for the month's pictures, and the whole again as the month turns", () =>
+		Effect.gen(function* () {
+			const { board, sql, clock, asked, host, set } = yield* setUp
+			set(FIVE, T)
+			yield* clock.tend(T)
+			assert.isNull(yield* clock.nextDue(T))
+			sql.run(
+				`INSERT INTO bot_pictures (id, session, bot, person, name, prompt, shape, quality, model, state, micros, size, at)
+				VALUES ('pic_1', ?, ?, ?, 'H.png', 'H', 'square', 'low', 'm', 'made', 400000, 9, ?)`,
+				CHAT,
+				MAX,
+				ADA,
+				T,
+			)
+			// a turn that ended is still to be read once it was told
+			board.botBudgets.look(CHAT, T + 5000)
+			yield* clock.tend(T + 1)
+			assert.deepInclude(asked.at(-1), { limit: FIVE - 400_000, budget: "bdg_1" })
+			assert.strictEqual(yield* clock.nextDue(T + 2), T + 5000)
+			host.spent = FIVE - 400_000
+			yield* clock.tend(T + 5000)
+			assert.isTrue(board.botBudgets.stopped(MAX, T + 5000))
+			const { to } = monthOf(T)
+			assert.strictEqual(yield* clock.nextDue(T + 5001), to)
+			host.spent = 0
+			yield* clock.tend(to)
+			assert.deepInclude(asked.at(-1), { limit: FIVE, budget: "bdg_1" })
+			assert.isNull(yield* clock.nextDue(to))
+		}),
+	)
+
 	it.effect("is read after a turn though counting what it used was cut off", () =>
 		Effect.gen(function* () {
 			const { board, clock, set } = yield* setUp
