@@ -287,7 +287,14 @@ describe("The Machines screen", () => {
 	/** A machine held in memory: it keeps folders and agents as the connector does, and knows one that is gone. */
 	const arranged = () => {
 		const folders = new Map<string, string>()
-		const agents = { kept: [] as ReadonlyArray<{ id: string; name: string; command: string }> }
+		const agents = {
+			kept: [] as ReadonlyArray<{
+				id: string
+				name: string
+				command: string
+				variables?: ReadonlyArray<string>
+			}>,
+		}
 		const read = (): Arrangement => ({
 			start: "/work",
 			folders: [...folders].map(([id, path]) => ({

@@ -279,7 +279,7 @@ const sectionOf = (h: Html.H<SettingsMessage>, section: Section) => {
 				.attrs(sx(part.section))
 				.children(
 					Models(h, { key: "models", fallback }),
-					PictureKey(h, { key: "picture-key", fallback: h.span.attrs({ hidden: "" }) }),
+					PictureKey(h, { key: "picture-key", fallback: () => h.span.attrs({ hidden: "" }) }),
 				)
 	}
 }

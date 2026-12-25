@@ -52,7 +52,11 @@ const page = (data: ReadonlyArray<unknown>) => ({ data, next_page: null })
 
 /** A host that lists what it is given and keeps the session it is asked to make. */
 const host = (
-	credentials: ReadonlyArray<{ readonly id: string; readonly auth: unknown }>,
+	credentials: ReadonlyArray<{
+		readonly id: string
+		readonly auth: unknown
+		readonly metadata?: { readonly kira_project: string }
+	}>,
 	/** an older host: its document has no tools, and it refuses an agent made with any */
 	older = false,
 ) => {

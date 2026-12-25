@@ -78,6 +78,7 @@ const NOT_MOVES = {
 	waitingOnYes:
 		"a chat kira woke its bot in waits for a yes: its person hears, the task is not touched",
 	waitsNoMore: "a chat waits on no yes now: its person is told so no more, the task is not touched",
+	formDeclined: "a server's form was declined in a chat: its person hears, the task is not touched",
 	goesOn: "a chat is set going again: nothing of a task",
 	wakeNamed: "a chat starts for a bot that messages name: nothing of a task",
 } as const
