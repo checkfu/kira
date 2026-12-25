@@ -39,6 +39,10 @@ const MOVES = {
 	attach: ({ hosted }) => hosted.attach(CHAT, "run_2", 30),
 	failChat: ({ hosted }) => hosted.failChat(CHAT, "No again", 30),
 	retryChat: ({ hosted }) => hosted.retryChat(CHAT, ada(30)),
+	"tryWaiting: the agent service was away, and is back": ({ hosted }) => {
+		hosted.failChat(CHAT, "It is away", 30, true)
+		hosted.tryWaiting("all", 31)
+	},
 	// named for the chat's own person, the bot's: they have no key to fail, so it is never theirs
 	keyFailed: ({ hosted }) => hosted.keyFailed(MAX, ADA, "No key", 30),
 	"stood working": ({ hosted }) => hosted.stood(CHAT, "working", 30),
@@ -58,6 +62,7 @@ const MOVED_BY = [
 	"attach",
 	"failChat",
 	"retryChat",
+	"tryWaiting",
 	"keyFailed",
 	"stood",
 	"touched",
@@ -108,6 +113,9 @@ const NOT_MOVES = {
 	keysWanted: "a read: teammates' keys the server has to make",
 	keyMade: "a teammate's door key was made: their key's own life, not the bot's or a chat's",
 	chatKey: "a read: whether a teammate's chat has its key",
+	wantBareKey: "asks for the key of chats somebody else woke: the key's own life, not a chat's",
+	isBare: "a read: whether a bot is at work without what is its person's alone",
+	waitsOnHost: "a read: when what waits for the agent service was last tried",
 	vaultsGone: "a read: host vaults of keys that went",
 	vaultDropped: "a chore done on the host",
 	folderOf: "a read: where the host keeps its files for a person",
@@ -218,6 +226,7 @@ const after = (state: State, move: Move): string => {
  * - A run is attached once, to a chat that waits for one or whose start failed: it is then at
  *   work, and an older failure is gone. Attached again, nothing changes.
  * - A chat whose start failed is tried again by its person, and waits for a run as a new one.
+ * - One that failed only because the agent service was away waits for a run again once it is back.
  * - Only a chat with its run stands some way: on one without, nothing is written.
  * - No move leaves a chat with both a run and a failure. A row that held both from before
  *   reads as not started (`chatLifeOf`), until its person tries again.
@@ -227,6 +236,7 @@ const TABLE = {
 		attach: "Working",
 		failChat: "NotStarted",
 		retryChat: "Starting",
+		"tryWaiting: the agent service was away, and is back": "Starting",
 		keyFailed: "Starting",
 		"stood working": "Starting",
 		"stood waiting": "Starting",
@@ -238,6 +248,7 @@ const TABLE = {
 		attach: "Working",
 		failChat: "NotStarted",
 		retryChat: "Starting",
+		"tryWaiting: the agent service was away, and is back": "Starting",
 		keyFailed: "NotStarted",
 		"stood working": "NotStarted",
 		"stood waiting": "NotStarted",
@@ -249,6 +260,7 @@ const TABLE = {
 		attach: "Working",
 		failChat: "Working",
 		retryChat: "Working",
+		"tryWaiting: the agent service was away, and is back": "Working",
 		keyFailed: "Working",
 		"stood working": "Working",
 		"stood waiting": "Waiting",
@@ -260,6 +272,7 @@ const TABLE = {
 		attach: "Waiting",
 		failChat: "Waiting",
 		retryChat: "Waiting",
+		"tryWaiting: the agent service was away, and is back": "Waiting",
 		keyFailed: "Waiting",
 		"stood working": "Working",
 		"stood waiting": "Waiting",
@@ -271,6 +284,7 @@ const TABLE = {
 		attach: "Resting",
 		failChat: "Resting",
 		retryChat: "Resting",
+		"tryWaiting: the agent service was away, and is back": "Resting",
 		keyFailed: "Resting",
 		"stood working": "Working",
 		"stood waiting": "Waiting",

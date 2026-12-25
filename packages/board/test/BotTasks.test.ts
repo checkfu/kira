@@ -770,10 +770,10 @@ describe("a bot named in kira's chat", () => {
 		const { b, say, door } = withNote()
 		say("m1", ADA, MONDAY_8)
 		say("m2", BOB, MONDAY_8 + 1)
-		assert.sameMembers(b.tasks.wakeNamed(MONDAY_8 + 1), [
-			namedChatId(MAX, MONDAY_8, true),
-			namedChatId(MAX, MONDAY_8 + 1, false),
-		])
+		assert.sameMembers(
+			[...b.tasks.wakeNamed(MONDAY_8 + 1)],
+			[namedChatId(MAX, MONDAY_8, true), namedChatId(MAX, MONDAY_8 + 1, false)],
+		)
 		const read = (bare: boolean) =>
 			door
 				.get(

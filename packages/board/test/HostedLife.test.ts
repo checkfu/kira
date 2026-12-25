@@ -68,6 +68,10 @@ const MOVES = {
 	"heard: the host has what it was before": ({ hosted }) => hosted.heard(MAX, 5),
 	"failed: the host said no": ({ hosted }) => hosted.failed(MAX, "No again", 30),
 	"retry: its person tries again": ({ hosted }) => hosted.retry(MAX, ada(30)),
+	"tryWaiting: the agent service was away, and is back": ({ hosted }) => {
+		hosted.failed(MAX, "It is away", 30, true)
+		hosted.tryWaiting("all", 31)
+	},
 	"its person pauses it": ({ bots }) => void bots.set(MAX, "paused", true, ada(30)),
 	"its person resumes it": ({ bots }) => void bots.set(MAX, "paused", false, ada(30)),
 	"its person retires it": (board) => void board.disconnectBot(MAX, ada(30)),
@@ -99,6 +103,7 @@ const MOVED_BY = [
 	"heard",
 	"failed",
 	"retry",
+	"tryWaiting",
 	"hostLost",
 	"nudge",
 	"holdsSecrets",
@@ -153,6 +158,9 @@ const NOT_MOVES = {
 	keyMade: "a teammate's door key was made: their key's own life, not the bot's or a chat's",
 	keyFailed: "a teammate's key wasn't made: their key's own life, not the bot's or a chat's",
 	chatKey: "a read: whether a teammate's chat has its key",
+	wantBareKey: "asks for the key of chats somebody else woke: the key's own life, not the bot's",
+	isBare: "a read: whether it is at work without what is its person's alone",
+	waitsOnHost: "a read: when what waits for the agent service was last tried",
 	vaultsGone: "a read: host vaults of keys that went",
 	vaultDropped: "a chore done on the host",
 	folderOf: "a read: where the host keeps its files for a person",
@@ -245,6 +253,7 @@ const moved = (state: State, move: Move) => {
  * - Only the host making it takes a bot out of Making, and a bot is made once.
  * - A failure stays until its person tries again: then a bot never made is Making again, and
  *   one made before is Ready as it was.
+ * - A failure for the agent service's being away is gone by itself once it is back: the bot is as it was.
  * - Changing what the host must hear of (its instructions, name or model) makes a live bot
  *   Updating until the host has heard that change; its look alone does not. Word from the host
  *   of what it was before leaves it Updating.
@@ -270,6 +279,7 @@ const TABLE = {
 		"heard: the host has what it was before": "Making",
 		"failed: the host said no": "Failed, never made",
 		"retry: its person tries again": "Making",
+		"tryWaiting: the agent service was away, and is back": "Making",
 		"its person pauses it": "Making",
 		"its person resumes it": "Making",
 		"its person retires it": "Retired",
@@ -291,6 +301,7 @@ const TABLE = {
 		"heard: the host has what it was before": "Failed, never made",
 		"failed: the host said no": "Failed, never made",
 		"retry: its person tries again": "Making",
+		"tryWaiting: the agent service was away, and is back": "Making",
 		"its person pauses it": "Failed, never made",
 		"its person resumes it": "Failed, never made",
 		"its person retires it": "Retired",
@@ -312,6 +323,7 @@ const TABLE = {
 		"heard: the host has what it was before": "Failed, made before",
 		"failed: the host said no": "Failed, made before",
 		"retry: its person tries again": "Ready: Live",
+		"tryWaiting: the agent service was away, and is back": "Ready: Live",
 		"its person pauses it": "Failed, made before",
 		"its person resumes it": "Failed, made before",
 		"its person retires it": "Retired",
@@ -333,6 +345,7 @@ const TABLE = {
 		"heard: the host has what it was before": "Ready: Live",
 		"failed: the host said no": "Failed, made before",
 		"retry: its person tries again": "Ready: Live",
+		"tryWaiting: the agent service was away, and is back": "Ready: Live",
 		"its person pauses it": "Ready: Paused",
 		"its person resumes it": "Ready: Live",
 		"its person retires it": "Retired",
@@ -354,6 +367,7 @@ const TABLE = {
 		"heard: the host has what it was before": "Ready: Updating",
 		"failed: the host said no": "Failed, made before",
 		"retry: its person tries again": "Ready: Updating",
+		"tryWaiting: the agent service was away, and is back": "Ready: Updating",
 		"its person pauses it": "Ready: Paused",
 		"its person resumes it": "Ready: Updating",
 		"its person retires it": "Retired",
@@ -375,6 +389,7 @@ const TABLE = {
 		"heard: the host has what it was before": "Ready: Paused",
 		"failed: the host said no": "Failed, made before",
 		"retry: its person tries again": "Ready: Paused",
+		"tryWaiting: the agent service was away, and is back": "Ready: Paused",
 		"its person pauses it": "Ready: Paused",
 		"its person resumes it": "Ready: Live",
 		"its person retires it": "Retired",
@@ -396,6 +411,7 @@ const TABLE = {
 		"heard: the host has what it was before": "Retired",
 		"failed: the host said no": "Retired",
 		"retry: its person tries again": "refused: NotFound",
+		"tryWaiting: the agent service was away, and is back": "Retired",
 		"its person pauses it": "Retired",
 		"its person resumes it": "Retired",
 		"its person retires it": "Retired",
@@ -417,6 +433,7 @@ const TABLE = {
 		"heard: the host has what it was before": "Gone",
 		"failed: the host said no": "Gone",
 		"retry: its person tries again": "refused: NotFound",
+		"tryWaiting: the agent service was away, and is back": "Gone",
 		"its person pauses it": "Gone",
 		"its person resumes it": "Gone",
 		"its person retires it": "Gone",
