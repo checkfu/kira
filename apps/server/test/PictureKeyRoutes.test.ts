@@ -86,7 +86,9 @@ describe("the key that pays for pictures", () => {
 			const before = board.sealed.read("picture_key")
 			for (const [status, answered] of [
 				[401, 400],
+				[403, 400],
 				[404, 400],
+				[307, 502],
 				[503, 502],
 				["down", 502],
 			] as const) {

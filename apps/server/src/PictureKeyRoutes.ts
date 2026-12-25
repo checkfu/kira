@@ -63,13 +63,13 @@ const tried = (value: Redacted.Redacted) =>
 				message: `${PICTURE_SERVICE} refused that key. Check it and paste it again.`,
 			})
 		}
-		if (status === 404) {
+		if (status === 403 || status === 404) {
 			return yield* new Answered({
 				status: 400,
 				message: `That key can't use ${PICTURE_MODEL}. Give its project that model, or paste another key.`,
 			})
 		}
-		if (status === 429 || status >= 500) {
+		if (status !== 200) {
 			return yield* new Answered({
 				status: 502,
 				message: `${PICTURE_SERVICE} couldn't check that key just now, so nothing was saved: try again.`,
@@ -81,6 +81,8 @@ const tried = (value: Redacted.Redacted) =>
 			HttpClientError: () => Effect.fail(UNREACHED),
 			TimeoutError: () => Effect.fail(UNREACHED),
 		}),
+		// a redirect followed would take the key to another address
+		Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 		Effect.provide(FetchHttpClient.layer),
 	)
 const UNREACHED = new Answered({
