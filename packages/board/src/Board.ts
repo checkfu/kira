@@ -20,6 +20,7 @@ import type { CycleMove } from "./Cycles.ts"
 import { makeBotChatChannels } from "./BotChatChannels.ts"
 import { makeConnectionSignIns } from "./ConnectionSignIns.ts"
 import { makeProjectChatApp } from "./ProjectChatApp.ts"
+import { makeBotAsks } from "./BotAsks.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makeBotPlaces } from "./BotPlaces.ts"
@@ -574,6 +575,19 @@ export const makeBoard = (
 			? code.get(id)
 			: { owner: chat.person, archived: chat.archived === true }
 	})
+	// an app connected from outside kira talks to its person's bots, in conversations of theirs
+	const botAsks = makeBotAsks(
+		sql,
+		hosted,
+		bots,
+		codeWaiting,
+		(app) => {
+			const bot = bots.get(app)
+			return bot === undefined ? undefined : connectionName(bots.of(bot.owner), bot)
+		},
+		botBudgets.stopped,
+		() => records.beat(),
+	)
 	const costs = makeCosts(sql, () => records.beat())
 	const conversations = makeSaid(sql)
 	const botLearning = makeBotLearning(sql, {
@@ -2094,6 +2108,7 @@ export const makeBoard = (
 		skills,
 		sharedNotes,
 		handoffs,
+		botAsks,
 		botGroups,
 		timeline,
 		conversationRuns,

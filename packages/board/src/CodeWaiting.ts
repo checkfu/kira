@@ -2,7 +2,14 @@ import { Schema } from "effect"
 import { AttachedItems } from "./Attached.ts"
 import type { CodeSession } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
-import { keptJson, KeptWith, KeptWithColumn, SentFiles, withAttached } from "./SentWith.ts"
+import {
+	keptJson,
+	KeptWith,
+	KeptWithColumn,
+	KnownNote,
+	SentFiles,
+	withAttached,
+} from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Id, personFor } from "./Values.ts"
@@ -65,6 +72,8 @@ const NewWaiting = Schema.Struct({
 	attached: Schema.optional(SentFiles),
 	/** what kira read of what its words name, to go with it (Attached.ts) */
 	read: Schema.optional(AttachedItems),
+	/** set when its words are not its person's: a connected app's to a bot (BotAsks.ts) */
+	kira: Schema.optional(KnownNote),
 })
 type NewWaiting = typeof NewWaiting.Type
 
@@ -175,6 +184,7 @@ export const makeCodeWaiting = (
 					session.life._tag === "Ended" ||
 					session.life._tag === "Closed" ||
 					!editableWaiting(found) ||
+					found.sentWith?.kira !== undefined ||
 					found.text !== edit.was
 				) {
 					throw refusal(
@@ -221,9 +231,12 @@ export const makeCodeWaiting = (
 					personFor(actor),
 					actor.at,
 					message.held ?? null,
-					(message.attached ?? []).length === 0 && (message.read ?? []).length === 0
+					(message.attached ?? []).length === 0 &&
+						(message.read ?? []).length === 0 &&
+						message.kira === undefined
 						? null
 						: keptJson({
+								...(message.kira === undefined ? {} : { kira: message.kira }),
 								...(message.attached === undefined || message.attached.length === 0
 									? {}
 									: { files: message.attached }),
@@ -430,3 +443,4 @@ export const makeCodeWaiting = (
 			}),
 	}
 }
+export type CodeWaiting = ReturnType<typeof makeCodeWaiting>

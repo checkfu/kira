@@ -714,6 +714,7 @@ const tending = (
 		Effect.gen(function* () {
 			const { chat, first, sentWith } = waiting
 			const { recalled, teammate, ...start } = waiting.starting ?? (yield* startOf(waiting))
+			board.botAsks.going(chat.id, yield* Clock.currentTimeMillis)
 			const run = yield* checkfu.startChat({
 				...start,
 				kiraId: chat.id,

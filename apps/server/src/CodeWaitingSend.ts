@@ -33,6 +33,7 @@ const deliver = (
 	at: number,
 ): Effect.Effect<Sending> =>
 	Effect.suspend(() => {
+		board.botAsks.going(message.id, at)
 		// a bot's conversation is told what is new for it; a coding session has nothing of the kind
 		const along = chatNotes(board, message.session, message.text, at)
 		return checkfu
