@@ -1,6 +1,5 @@
 import { Schema } from "effect"
 import { AT_LIMIT, monthOf } from "./BotBudgets.ts"
-import { MACHINE_AWAY } from "./BotMachines.ts"
 import type { BotMachines } from "./BotMachines.ts"
 import { MENTION_KEPT_MS } from "./BotMentions.ts"
 import { BotId } from "./Bots.ts"
@@ -157,6 +156,8 @@ export type Heard =
 	| { readonly _tag: "Capped" }
 	/** it waited for a yes that nobody gave, and was refused for want of one: what it was to do, and how many */
 	| { readonly _tag: "Unanswered"; readonly what: string | null; readonly count: number }
+	/** it runs on its person's machine and ended short of its answer there: why, in words */
+	| { readonly _tag: "Cut"; readonly why: string }
 	/** the service stopped it for a spending limit */
 	| { readonly _tag: "Limited"; readonly stop: LimitStop }
 
@@ -197,6 +198,12 @@ const askedWords = (what: string | null) =>
 const TOLD_ANSWERED = 1
 const TOLD_STOPPED = 2
 const TOLD_FAILED = 3
+const TOLD_SKIPPED = 4
+
+/** What the chat of a time that was skipped says, and why it was, out of that. */
+const SKIPPED = "Skipped: "
+const skippedWords = (why: string): string => `${SKIPPED}${why}.`
+const whySkipped = (words: string): string => words.slice(SKIPPED.length, -1)
 
 /** How a chat kira woke a bot in went, read off its row here and nowhere else. */
 export const wokenState = (chat: {
@@ -205,7 +212,9 @@ export const wokenState = (chat: {
 	readonly told: number
 }): TaskRunState =>
 	chat.failure !== null
-		? "failed"
+		? chat.told === TOLD_SKIPPED
+			? "skipped"
+			: "failed"
 		: chat.wokenAt !== null
 			? "waiting"
 			: chat.told === TOLD_FAILED
@@ -824,6 +833,7 @@ export const makeBotTasks = (
 				at,
 				...(wokenAt === null && failure === null ? { took: Math.max(0, updatedAt - at) } : {}),
 				state: wokenState({ failure, wokenAt, told }),
+				...(failure !== null && told === TOLD_SKIPPED ? { why: whySkipped(failure) } : {}),
 			}))
 			return [...inConversation, ...inChats]
 				.toSorted((a, b) => b.at - a.at)
@@ -1137,11 +1147,12 @@ export const makeBotTasks = (
 		},
 
 		/**
-		 * The machine a task's chat was to run on never came for it: that time is skipped and says so. It
+		 * The machine a task's chat was to run on never came for it, or it was taken off that machine
+		 * first: that time is skipped and says why. It
 		 * is no failure of the task's, which a computer that sleeps at night would pause. One set for a
 		 * time has no next one: its person is told.
 		 */
-		away: (chat: string, at: number): void =>
+		away: (chat: string, why: string, at: number): void =>
 			sql.atomically(() => {
 				const [found] = rows(
 					sql,
@@ -1153,12 +1164,13 @@ export const makeBotTasks = (
 					return
 				}
 				sql.run(
-					"UPDATE code_sessions SET failure = ?, woken_at = NULL, updated_at = ? WHERE id = ?",
-					`Skipped: ${MACHINE_AWAY}.`,
+					"UPDATE code_sessions SET failure = ?, told = ?, woken_at = NULL, updated_at = ? WHERE id = ?",
+					skippedWords(why),
+					TOLD_SKIPPED,
 					at,
 					chat,
 				)
-				conversationRuns.neverBegan(chat, MACHINE_AWAY, at)
+				conversationRuns.neverBegan(chat, why, at)
 				const whose = found.task === null ? undefined : task(found.task)
 				if (whose?.once === 1) {
 					notices.fromBotTask(
@@ -1166,7 +1178,7 @@ export const makeBotTasks = (
 							person: whose.person,
 							bot: whose.bot,
 							task: whose.id,
-							said: missedOnceWords(whose, MACHINE_AWAY),
+							said: missedOnceWords(whose, why),
 							key: `bot_task:${whose.id}:away:${chat}`,
 						},
 						at,
@@ -1271,9 +1283,11 @@ export const makeBotTasks = (
 									? unansweredWords(heard.what, heard.count)
 									: heard._tag === "Unconfirmed"
 										? "The agent service could not confirm the result. Open the chat to check for pending questions before trying again."
-										: heard._tag === "Limited"
-											? LIMITED_WORDS[heard.stop]
-											: ""
+										: heard._tag === "Cut"
+											? `Stopped before it was done. ${heard.why}`
+											: heard._tag === "Limited"
+												? LIMITED_WORDS[heard.stop]
+												: ""
 				// a run in the conversation ends with the answer that follows it: it did, or it did not
 				const ran = conversationRuns.answered(
 					chat,
