@@ -1,6 +1,5 @@
 import { Schema } from "effect"
 import { AT_LIMIT, monthOf } from "./BotBudgets.ts"
-import { MACHINE_AWAY } from "./BotMachines.ts"
 import type { BotMachines } from "./BotMachines.ts"
 import { MENTION_KEPT_MS } from "./BotMentions.ts"
 import { BotId } from "./Bots.ts"
@@ -157,6 +156,8 @@ export type Heard =
 	| { readonly _tag: "Capped" }
 	/** it waited for a yes that nobody gave, and was refused for want of one: what it was to do, and how many */
 	| { readonly _tag: "Unanswered"; readonly what: string | null; readonly count: number }
+	/** it runs on its person's machine and ended short of its answer there: why, in words */
+	| { readonly _tag: "Cut"; readonly why: string }
 	/** the service stopped it for a spending limit */
 	| { readonly _tag: "Limited"; readonly stop: LimitStop }
 
@@ -1137,11 +1138,12 @@ export const makeBotTasks = (
 		},
 
 		/**
-		 * The machine a task's chat was to run on never came for it: that time is skipped and says so. It
+		 * The machine a task's chat was to run on never came for it, or it was taken off that machine
+		 * first: that time is skipped and says why. It
 		 * is no failure of the task's, which a computer that sleeps at night would pause. One set for a
 		 * time has no next one: its person is told.
 		 */
-		away: (chat: string, at: number): void =>
+		away: (chat: string, why: string, at: number): void =>
 			sql.atomically(() => {
 				const [found] = rows(
 					sql,
@@ -1154,11 +1156,11 @@ export const makeBotTasks = (
 				}
 				sql.run(
 					"UPDATE code_sessions SET failure = ?, woken_at = NULL, updated_at = ? WHERE id = ?",
-					`Skipped: ${MACHINE_AWAY}.`,
+					`Skipped: ${why}.`,
 					at,
 					chat,
 				)
-				conversationRuns.neverBegan(chat, MACHINE_AWAY, at)
+				conversationRuns.neverBegan(chat, why, at)
 				const whose = found.task === null ? undefined : task(found.task)
 				if (whose?.once === 1) {
 					notices.fromBotTask(
@@ -1166,7 +1168,7 @@ export const makeBotTasks = (
 							person: whose.person,
 							bot: whose.bot,
 							task: whose.id,
-							said: missedOnceWords(whose, MACHINE_AWAY),
+							said: missedOnceWords(whose, why),
 							key: `bot_task:${whose.id}:away:${chat}`,
 						},
 						at,
@@ -1271,9 +1273,11 @@ export const makeBotTasks = (
 									? unansweredWords(heard.what, heard.count)
 									: heard._tag === "Unconfirmed"
 										? "The agent service could not confirm the result. Open the chat to check for pending questions before trying again."
-										: heard._tag === "Limited"
-											? LIMITED_WORDS[heard.stop]
-											: ""
+										: heard._tag === "Cut"
+											? `Stopped before it was done. ${heard.why}`
+											: heard._tag === "Limited"
+												? LIMITED_WORDS[heard.stop]
+												: ""
 				// a run in the conversation ends with the answer that follows it: it did, or it did not
 				const ran = conversationRuns.answered(
 					chat,

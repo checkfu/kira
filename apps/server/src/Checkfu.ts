@@ -1248,6 +1248,8 @@ export interface HostTurn {
 	readonly at?: number
 	/** a ready turn's stop reason, as the host said it: "end_turn", "retries_exhausted", … */
 	readonly stopped?: string
+	/** a turn on its person's machine that ended short of its answer: why, in words */
+	readonly cut?: string
 	/** the place of the event that ended the turn: one per turn, so it names it */
 	readonly replySeq?: number
 	readonly endedAt?: number

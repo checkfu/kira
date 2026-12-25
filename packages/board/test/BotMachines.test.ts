@@ -256,6 +256,36 @@ describe("a conversation on a machine", () => {
 		assert.deepStrictEqual(board.botMachines.asks(CHAT), [])
 	})
 
+	it("takes what stopped a turn for no answer of it", () => {
+		const board = running()
+		const said = (...events: ReadonlyArray<CodeEvent>) => {
+			board.botMachines.said(CHAT, MINI, events)
+			return board.botMachines.turn(CHAT)
+		}
+		const { answer, cut } = said(
+			event(1, "user.message"),
+			event(2, "agent.message", { text: "Three are due." }),
+			event(3, "session.status_idle", { text: "end_turn" }),
+		)
+		assert.deepStrictEqual([answer, cut], ["Three are due.", null])
+		const usedUp = said(
+			event(4, "user.message"),
+			event(5, "session.error", { text: "You've used up your plan." }),
+			event(6, "session.status_idle", { text: "end_turn" }),
+		)
+		assert.deepStrictEqual([usedUp.answer, usedUp.cut], [null, "You've used up your plan."])
+		const restarted = said(
+			event(7, "user.message"),
+			event(8, "agent.message", { text: "Looking" }),
+			event(9, "session.status_idle", { text: "interrupted" }),
+		)
+		assert.include(restarted.cut ?? "", "started again")
+		// at work, nothing is wrong yet; paused then, its half-said words are no answer
+		assert.isNull(said(event(10, "user.message"), event(11, "agent.message", { text: "So" })).cut)
+		board.hosted.edit(MAX, { paused: true }, ada())
+		assert.isNotNull(board.botMachines.turn(CHAT).cut)
+	})
+
 	it("that never began is tried again where its bot runs now", () => {
 		const board = setUp()
 		board.hosted.edit(MAX, { engine: ENGINE }, ada())
@@ -450,8 +480,9 @@ describe("what goes to a machine by itself", () => {
 		)
 		assert.strictEqual(board.botMachines.overdueAt(), NINE + MACHINE_AWAY_MOST)
 		assert.deepStrictEqual(board.botMachines.overdue(NINE + MACHINE_AWAY_MOST - 1), [])
-		assert.deepStrictEqual(board.botMachines.overdue(NINE + MACHINE_AWAY_MOST), [chat])
-		board.tasks.away(chat ?? "", NINE + MACHINE_AWAY_MOST)
+		const [skipped] = board.botMachines.overdue(NINE + MACHINE_AWAY_MOST)
+		assert.strictEqual(skipped?.chat, chat)
+		board.tasks.away(chat ?? "", skipped?.why ?? "", NINE + MACHINE_AWAY_MOST)
 		assert.include(board.tasks.history(task, ada())[0], {
 			state: "skipped",
 			why: "its machine was away",
@@ -459,6 +490,52 @@ describe("what goes to a machine by itself", () => {
 		assert.isNull(board.botMachines.overdueAt())
 		assert.deepStrictEqual(board.botMachines.onMachine(MINI), [])
 		assert.isFalse(board.tasks.of(MAX, ADA)[0]?.paused)
+	})
+
+	it("is skipped at once, and says so, when its bot is moved before the machine came for it", () => {
+		const board = setUp()
+		board.hosted.edit(MAX, { engine: ENGINE }, ada())
+		const task = `task_${"1".repeat(32)}`
+		board.tasks.add(
+			{ id: task, bot: MAX, prompt: "What's due?", cron: "0 9 * * *", timezone: "UTC" },
+			ada(),
+		)
+		const [chat] = board.tasks.due(NINE)
+		board.hosted.edit(MAX, { engine: null }, ada(NINE + 1))
+		const [skipped] = board.botMachines.overdue(NINE + 2)
+		assert.strictEqual(skipped?.chat, chat)
+		board.tasks.away(chat ?? "", skipped?.why ?? "", NINE + 2)
+		assert.include(board.tasks.history(task, ada())[0], {
+			state: "skipped",
+			why: "its bot no longer ran on that machine",
+		})
+		assert.isNull(board.botMachines.overdueAt())
+	})
+
+	it("is still heard of when its machine is disconnected while it works", () => {
+		const board = setUp()
+		board.hosted.edit(MAX, { engine: ENGINE }, ada())
+		const task = `task_${"1".repeat(32)}`
+		board.tasks.add(
+			{ id: task, bot: MAX, prompt: "What's due?", cron: "0 9 * * *", timezone: "UTC" },
+			ada(),
+		)
+		const [chat = ""] = board.tasks.due(NINE)
+		board.botMachines.placed(chat, MINI, NINE + 1)
+		board.botMachines.said(chat, MINI, [
+			event(1, "user.message", { text: "What's due?" }),
+			event(2, "agent.message", { text: "Looking now." }),
+		])
+		board.machines.revoke(MINI, ada(NINE + 2))
+		assert.deepStrictEqual(
+			board.tasks.unheard().map((each) => each.chat),
+			[chat],
+		)
+		const { state, cut } = board.botMachines.turn(chat)
+		assert.strictEqual(state, "ended")
+		board.tasks.told(chat, { _tag: "Cut", why: cut ?? "" }, NINE + 3)
+		assert.deepStrictEqual(board.tasks.unheard(), [])
+		assert.include(board.tasks.history(task, ada())[0]?.why ?? "", "ended on that machine")
 	})
 
 	it("is nothing of another member's, who can't write to the bot at all", () => {
