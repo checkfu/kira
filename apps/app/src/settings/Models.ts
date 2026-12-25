@@ -1,6 +1,6 @@
 import { Command, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
-import { Redacted, Schema } from "effect"
+import { Option, Redacted, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -26,6 +26,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { modelsLabels } from "./locale/en/models.ts"
 import { header, part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf(modelsLabels)
 
@@ -306,7 +307,7 @@ export const Models = Html.component({
 		}),
 	view: (h, model) => {
 		const heading = header(h, say(h, "settings.models.title"), say(h, "settings.models.lede"))
-		const listed = AsyncResult.getOrElse(h.queries.keys, () => undefined)
+		const listed = Option.getOrElse(stillOpen(h.queries.keys), () => undefined)
 		if (listed === undefined) {
 			return h.div
 				.attrs(sx(part.section))

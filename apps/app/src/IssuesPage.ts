@@ -184,6 +184,7 @@ import { archivedChoice, filterOf, keptBy, NONE, statusesOn } from "@kira/board/
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { onNarrow } from "./Narrow.ts"
 import { failedToast } from "./Toasts.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
@@ -1162,7 +1163,7 @@ const IssuesPageShown = Html.component({
 					liveProjectsOf($.queries.projects),
 					labelsOf($.queries.labels),
 					botsOf($.queries.bots, $.queries.hosted),
-					Option.getOrElse(AsyncResult.value($.queries.cycles), () => []),
+					Option.getOrElse(stillOpen($.queries.cycles), () => []),
 				).find((e) => e.id === id)
 				if (entry === undefined) {
 					return $.model

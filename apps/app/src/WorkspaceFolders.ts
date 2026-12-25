@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import type { ArrangeChange } from "@kira/board/MachineArranging"
@@ -14,6 +13,7 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A workspace's folder on each machine of its reader's, in the workspace's Settings. A Local
 // session runs in it, so it is shown where the workspace is, and changed there: cloned for them where
@@ -102,7 +102,7 @@ const FolderOnMachine = Html.component({
 		return FolderMessage.match(message, {
 			ClickedClone: () => ask({ _tag: "Clone", project: $.props.project, repo: $.props.repo }),
 			ClickedHave: () => {
-				const kept = Option.getOrUndefined(AsyncResult.value($.queries.setup))
+				const kept = Option.getOrUndefined(stillOpen($.queries.setup))
 				const path =
 					kept?._tag === "Stands"
 						? (kept.arrangement.folders.find((each) => each.project.id === $.props.project)?.path ??
@@ -132,7 +132,7 @@ const FolderOnMachine = Html.component({
 	view: (h, model) => {
 		const { machine, online, project, of } = h.props
 		const name = of === null ? h.props.name : `${h.props.name}, ${of}`
-		const arranged = Option.getOrUndefined(AsyncResult.value(h.queries.setup))
+		const arranged = Option.getOrUndefined(stillOpen(h.queries.setup))
 		const kept =
 			arranged?._tag === "Stands"
 				? arranged.arrangement.folders.find((each) => each.project.id === project)

@@ -15,6 +15,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The reader's secrets, on an automation's page: what each is for, and adding, replacing and
 // removing one. A value is typed here and sent, and never shown again. It stays in its own field
@@ -175,7 +176,7 @@ export const AutomationSecretsSection = Html.component({
 				$.evolve({ asked: ended(error), open: error === null ? CLOSED : $.model.open }),
 		}),
 	view: (h, model) => {
-		const secrets = Option.getOrElse(AsyncResult.value(h.queries.secrets), () => [])
+		const secrets = Option.getOrElse(stillOpen(h.queries.secrets), () => [])
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
 		const { open } = model

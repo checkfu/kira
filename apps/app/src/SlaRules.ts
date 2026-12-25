@@ -4,7 +4,6 @@ import { SLA_CONDITIONS_MOST, SLA_HOURS_MOST, slaSays, SlaTarget } from "@kira/b
 import type { NewSla, Sla } from "@kira/board/Slas"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
@@ -36,6 +35,7 @@ import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // How long an issue may take to reach a status, as rules a person writes: which issues, the status,
 // and the time from when they are filed. An issue's page counts down to it, and automations start
@@ -231,14 +231,14 @@ export const SlaRules = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const slas = Option.getOrUndefined(AsyncResult.value(h.queries.slas))
+		const slas = Option.getOrUndefined(stillOpen(h.queries.slas))
 		const projects = projectsOf(h.queries.projects)
 		const names = namesFrom({
 			people: peopleOf(h.queries.people),
 			actors: actorsOf(h.queries.people, h.queries.bots, h.queries.named),
 			projects,
-			labels: Option.getOrElse(AsyncResult.value(h.queries.labels), () => []),
-			cycles: AsyncResult.getOrElse(h.queries.cycles, () => []),
+			labels: Option.getOrElse(stillOpen(h.queries.labels), () => []),
+			cycles: Option.getOrElse(stillOpen(h.queries.cycles), () => []),
 			channels: [],
 			tables: [],
 		})

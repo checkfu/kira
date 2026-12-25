@@ -2,7 +2,6 @@ import { waitingIn } from "@kira/board/ApprovalGroups"
 import { PushListed, pushDeviceId } from "@kira/wire/PushApi"
 import { Effect, Option, Queue, Schema, Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Query, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
@@ -18,6 +17,7 @@ import {
 import { ApprovalsOf } from "./Kira.ts"
 import { Presence } from "./PulseLine.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Notices on this device while kira is closed: turning them on and off, and what an open page does
 // about those that are up.
@@ -234,7 +234,7 @@ export const DeviceNotices = Html.component({
 			Pressed: ({ path }) => $.run(FollowLink.make({ href: path }).pipe(Command.asNoop)),
 		}),
 	subscriptions: ($) => {
-		const approvals = Option.getOrUndefined(AsyncResult.value($.queries.approvals))
+		const approvals = Option.getOrUndefined(stillOpen($.queries.approvals))
 		return [
 			HtmlSubscription.onVisibility((visible: boolean) => DeviceNoticesMessage.Shown({ visible })),
 			Subscription.make("front", $.model.visible ? $.props.path : null, (path: string | null) =>

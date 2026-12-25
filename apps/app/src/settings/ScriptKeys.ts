@@ -1,6 +1,5 @@
 import { ClientName } from "@kira/board/Bots"
 import { Option, Redacted, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -17,6 +16,7 @@ import { space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { GetDoor } from "./Door.ts"
 import { scriptKeysLabels } from "./locale/en/scriptKeys.ts"
 import { failed, part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf(scriptKeysLabels)
 
@@ -83,7 +83,7 @@ export const ScriptKeys = Html.component({
 		if (lookingOf(h)) {
 			return h.span.attrs({ hidden: "" })
 		}
-		const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))?.url ?? null
+		const door = Option.getOrUndefined(stillOpen(h.queries.door))?.url ?? null
 		return h.div.attrs(sx(part.section)).children(
 			h.h3.attrs(sx(part.heading)).children(say(h, "settings.scriptKeys.title")),
 			h.p.attrs(sx(part.lede, part.afterHeading)).children(say(h, "settings.scriptKeys.lede")),

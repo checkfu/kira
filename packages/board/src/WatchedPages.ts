@@ -101,7 +101,7 @@ const callOf = ({
 	connection === null || tool === null ? null : { connection, tool, input: input ?? {} }
 
 const TextPart = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })
-const isTextPart = Schema.is(TextPart)
+const readTextParts = Schema.decodeUnknownOption(Schema.NonEmptyArray(TextPart))
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
 /**
@@ -117,9 +117,10 @@ export const answerText = (answer: Schema.Json): string => {
 		})
 	}
 	// the service hands on the parts of an answer that has no value of its own
-	return Array.isArray(answer) && answer.length > 0 && answer.every(isTextPart)
-		? answer.map((part) => answerText(part.text)).join("\n")
-		: JSON.stringify(answer, null, 1)
+	return Option.match(readTextParts(answer), {
+		onNone: () => JSON.stringify(answer, null, 1),
+		onSome: (parts) => parts.map(({ text }) => answerText(text)).join("\n"),
+	})
 }
 
 /** Elements whose insides are not words on the page. */

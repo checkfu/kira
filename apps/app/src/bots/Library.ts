@@ -21,6 +21,7 @@ import { KeptFiles } from "./KeptFiles.ts"
 import { BotLibraryOf, BotsLibraryOf } from "./LibraryReads.ts"
 import { part } from "./parts.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A bot's Library: every file it saved for this person as an output, in this conversation and
 // their earlier ones with it, each with the run it came from and a download. What was not saved,
@@ -109,7 +110,7 @@ const LibraryPage = Html.component({
 	view: (h) => {
 		const { of } = h.props
 		const library = of._tag === "Chat" ? h.queries.library : h.queries.every
-		const read = Option.getOrUndefined(AsyncResult.value(library))
+		const read = Option.getOrUndefined(stillOpen(library))
 		if (read === undefined) {
 			if (!AsyncResult.isFailure(library)) {
 				return SkeletonList(h, { label: "Loading the library", shape: "rows", count: 3 })
@@ -122,10 +123,7 @@ const LibraryPage = Html.component({
 		}
 		const now = nowOf(h)
 		const names = new Map(
-			Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).map((bot) => [
-				bot.id,
-				bot.name,
-			]),
+			Option.getOrElse(stillOpen(h.queries.bots), () => []).map((bot) => [bot.id, bot.name]),
 		)
 		const byWhom = (one: { readonly bot: string }) =>
 			of._tag === "Bots" && names.has(one.bot) ? `, by ${names.get(one.bot)}` : ""
@@ -271,7 +269,7 @@ export const BotsFiles = Html.component({
 	update: ($, message) => FilesMessage.match(message, { ChoseBot: ({ bot }) => $.evolve({ bot }) }),
 	head: () => [Head.title("Saved files · Bots · kira")],
 	view: (h, model) => {
-		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const bots = Option.getOrElse(stillOpen(h.queries.bots), () => [])
 		return Page(
 			h,
 			{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: "Saved files" }] },
