@@ -366,6 +366,17 @@ export const makeAgentsActs = (core: DoorCore) => {
 			}
 			case "WatchAdd": {
 				const given = decode(Acts.WatchAdd.input, input)
+				if (
+					given.when === "page" &&
+					board.botSites.says(call.actor.by, pageOf(given).url) === "block"
+				) {
+					const email = personFor(call.actor)
+					const whose = board.people.list().find((each) => each.email === email)?.name || email
+					throw refusal(
+						"NotAllowedHere",
+						`${whose} blocked this website for the bot: it can't be watched.`,
+					)
+				}
 				const watch = board.watches.add(
 					{
 						// one set in a batch or at a yes is named with more than a watch's id may hold
