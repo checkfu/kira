@@ -1,6 +1,7 @@
 import { Effect } from "effect"
 import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AgentApproval, choicesOf } from "../src/AgentApproval.ts"
 import { PickCodeAsk } from "../src/CodeRun.ts"
@@ -15,7 +16,13 @@ const ask = {
 		{ id: "once", name: "Allow", kind: "allow_once" as const },
 	],
 }
-const props = {
+const props: {
+	readonly session: string
+	readonly ask: typeof ask
+	readonly title: string
+	readonly input: string
+	readonly owner: string | null
+} = {
 	session: SESSION,
 	ask,
 	title: "Run rm -rf build",
@@ -63,6 +70,15 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 				.childEmit(Approval, "approval:7", pick("always"))
 				.expectExact(PickCodeAsk.make({ id: SESSION, ask: "7", option: "always" }).pipe(asked))
 				.resolve(PickCodeAsk, undefined)
+		})
+	})
+
+	it("says it needs you to its person alone", () => {
+		scene({}, (s) => {
+			s.expect(Locator.text("Needs you")).toExist()
+		})
+		scene({ owner: "Bea" }, (s) => {
+			s.expect(Locator.text("Needs you")).toBeAbsent()
 		})
 	})
 
