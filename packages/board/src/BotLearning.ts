@@ -96,7 +96,7 @@ export const makeBotLearning = (
 			FROM bot_learning AS l
 				CROSS JOIN hosted_bots AS h ON h.bot = l.bot AND h.agent IS NOT NULL
 				CROSS JOIN bots AS b ON b.id = l.bot AND b.connected = 1 AND b.paused = 0
-				CROSS JOIN code_sessions AS s ON s.bot = l.bot AND s.owner = b.owner AND s.aside_of IS NULL
+				CROSS JOIN code_sessions AS s ON s.bot = l.bot AND s.owner = b.owner AND s.personal = 1 AND s.aside_of IS NULL
 				LEFT JOIN bot_learned AS r ON r.session = s.id
 				JOIN said AS w ON w.session = s.id AND w.at >= l.since AND w.id > COALESCE(r.upto, 0)
 			WHERE COALESCE(s.standing, '') <> 'working' AND s.said_at >= s.updated_at AND ${KEPT}

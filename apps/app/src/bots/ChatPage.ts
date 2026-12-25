@@ -63,7 +63,7 @@ import { BotFace } from "./Face.ts"
 import type { Faced } from "./Face.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
-import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
+import { NOT_SENT, Send, refusalIsOver, sendEnded, sendOutcome } from "./Send.ts"
 import { askedOf, doorAnswers, madeBy } from "./Made.ts"
 import { BotChatFiles, ChatFeedOf, SendToBot } from "./Chat.ts"
 import { MakeGroup } from "./GroupCalls.ts"
@@ -1531,6 +1531,10 @@ export const BotChatPage = Html.component({
 							dictation: !calling,
 							// what was written stays until the send is answered: a send that failed can be sent again
 							outcome: sendOutcome(model.send),
+							refusalOver: refusalIsOver(model.send, {
+								waiting: chat.standing === "waiting",
+								working,
+							}),
 						},
 						onEmit: (event) =>
 							event._tag === "Sent" && event.command === ASIDE_COMMAND.name

@@ -139,5 +139,29 @@ describe("an agent runs a project's script", () => {
 		assert.deepStrictEqual(read?.run, { state: "over", exit: 1, lines: "no such file[U+200B]" })
 		assert.isTrue(read?.outside)
 		assert.isUndefined(get({ code: "hers" }, callOf(BENS, BEN)).code?.run)
+		// nor by a bot of hers where somebody else woke it: neither this nor what the session said
+		board.code.said(
+			"hers",
+			[
+				{
+					seq: 1,
+					id: "e1",
+					type: "agent.message",
+					at: "2027-01-15T08:00:00Z",
+					text: "Her keys are in ~/keys.",
+					tool: null,
+					toolId: null,
+					kind: null,
+					isError: false,
+					tokens: 0,
+				},
+			],
+			person(ADA, 7),
+		)
+		assert.strictEqual(get({ code: "hers" }, call).code?.said, "Her keys are in ~/keys.")
+		const woken = get({ code: "hers" }, { ...call, actor: { ...call.actor, bare: true } }).code
+		assert.strictEqual(woken?.title, read?.title)
+		assert.isUndefined(woken?.run)
+		assert.isUndefined(woken?.said)
 	})
 })

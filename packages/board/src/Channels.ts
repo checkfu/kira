@@ -666,7 +666,9 @@ export const makeChannels = (sql: Sql, records: Records) => {
 		/**
 		 * The channels as one person's sidebar lists them, by name: each with
 		 * how much there is new to that person. With no read mark, what was
-		 * said before they joined is not news.
+		 * said before they joined is not news. The plus keeps SQLite from the
+		 * index of what each notice came of: by it, every message anyone was
+		 * told of is read again for each channel.
 		 */
 		list: (person: string, archived = false): ReadonlyArray<ChannelListed> =>
 			rows(
@@ -682,7 +684,7 @@ export const makeChannels = (sql: Sql, records: Records) => {
 						JOIN notices ON notices.id = cause.notice
 						JOIN messages ON messages.id = cause.source
 						WHERE notices.person = ?1 AND notices.subject_type = 'channel' AND notices.subject = channels.id
-							AND cause.source_type = 'message' AND cause.reason = 'mention' AND cause.live = 1
+							AND +cause.source_type = 'message' AND cause.reason = 'mention' AND cause.live = 1
 							AND messages.archived = 0 AND messages.author != ?1
 							AND messages.created_at > COALESCE(
 								(SELECT at FROM read_marks WHERE person = ?1 AND subject_type = 'channel' AND subject = channels.id),

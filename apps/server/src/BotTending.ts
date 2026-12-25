@@ -8,7 +8,7 @@ import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import { keptOpening } from "./HostMessages.ts"
 import { forgets } from "./Checkfu.ts"
-import { teammateSystem } from "./CheckfuTools.ts"
+import { bareSystem } from "./CheckfuTools.ts"
 import type { BotOnHost, Checkfu } from "./Checkfu.ts"
 import { gatherKept, keptToGive } from "./KeptFiles.ts"
 import { agentConnections, digestOfConnections } from "./AgentConnections.ts"
@@ -867,8 +867,8 @@ const tending = (
 		}).pipe(Effect.timeout(ASK_FOR))
 
 	/**
-	 * What a shared bot is told in a teammate's conversation. Its agent's own words are its person's:
-	 * they say it acts for them, and name the tools of their apps.
+	 * What a bot is told in a teammate's conversation, or one that somebody else woke. Its agent's own
+	 * words are for its person's: they tell it of notes and tasks, and name the tools of their apps.
 	 */
 	const toldInPlace = (id: string, person: string): { readonly system?: string } => {
 		const bot = board.hosted.get(id)
@@ -876,18 +876,21 @@ const tending = (
 		return bot === undefined
 			? {}
 			: {
-					system: teammateSystem({
+					system: bareSystem({
 						name: bot.name,
 						instructions: bot.instructions,
 						toolsOff: bot.toolsOff,
 						sites: bot.sites,
 						owner: nameOf(bot.owner),
-						person: nameOf(person),
+						person: bot.owner === person ? null : nameOf(person),
 					}),
 				}
 	}
 
-	/** What a conversation's own session starts with: what its bot keeps and knows for its person now. */
+	/**
+	 * What a conversation's own session starts with: what its bot keeps and knows for its person now. One
+	 * that somebody else woke is told and given none of that, and holds the door alone.
+	 */
 	const startOf = ({
 		chat,
 		files,
@@ -898,12 +901,16 @@ const tending = (
 		toolsOff,
 		pagesHeld,
 		teammate,
+		bare,
 		door,
 		ownModel,
 	}: UnstartedChat) =>
 		Effect.gen(function* () {
-			const kept = yield* gatherKept(board, checkfu, chat.bot, chat.person)
-			const folder = board.hosted.folderOf(chat.bot, chat.person) ?? (yield* newFolder(chat))
+			const alone = teammate || bare
+			const kept = bare ? [] : yield* gatherKept(board, checkfu, chat.bot, chat.person)
+			const folder = bare
+				? null
+				: (board.hosted.folderOf(chat.bot, chat.person) ?? (yield* newFolder(chat)))
 			const start: ChatStart = {
 				agent,
 				vault,
@@ -912,10 +919,10 @@ const tending = (
 				files: [...files, ...keptToGive(kept, files.length)],
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
 				teammate:
-					teammate && door !== null
+					alone && door !== null
 						? { door, mode, toolsOff, pagesHeld, ...toldInPlace(chat.bot, chat.person) }
 						: null,
-				signIns: teammate ? [] : yield* signInsNow(chat.bot, vault),
+				signIns: alone ? [] : yield* signInsNow(chat.bot, vault),
 				model: ownModel,
 			}
 			board.hosted.starting(chat.id, start)
@@ -955,16 +962,20 @@ const tending = (
 	const startChat = (waiting: UnstartedChat): Effect.Effect<boolean> => {
 		const { chat, starting } = waiting
 		const folder =
-			starting === null ? board.hosted.folderOf(chat.bot, chat.person) : starting.folder
+			starting === null
+				? waiting.bare
+					? null
+					: board.hosted.folderOf(chat.bot, chat.person)
+				: starting.folder
 		/** The file a bot keeps that the host says it no longer has. */
 		const missing = (error: Parameters<typeof forgets>[0]) =>
 			(starting?.files ?? board.hosted.keptOf(chat.bot, chat.person)).find(({ file }) =>
 				forgets(error, [file]),
 			)?.file
 		return Effect.gen(function* () {
-			// a teammate's session holds the door alone: with no door known it is not started on the
-			// bot's agent, which may hold its owner's connections
-			if (waiting.teammate && waiting.door === null) {
+			// such a session holds the door alone: with no door known it is not started on the bot's
+			// agent, which may hold its owner's connections
+			if ((waiting.teammate || waiting.bare) && waiting.door === null) {
 				const at = yield* Clock.currentTimeMillis
 				board.hosted.failChat(chat.id, NO_DOOR, at)
 				return

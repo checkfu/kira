@@ -14,10 +14,13 @@ import type { Sql } from "../src/Sql.ts"
 //   SQLITE_LIMIT_LIKE_PATTERN_LENGTH at 50, where SQLite's default is 50,000
 // - how deep one expression may go: a local run's own runtime refused a sum of a table's columns
 //   with "Expression tree is too large (maximum depth 100)", where SQLite's default is 1,000
+// - columns in one table, or in what one SELECT answers: a local run's own runtime refused a table
+//   of 101 with "too many columns", where SQLite's default is 2,000. A migration past it never ends
 export const COMPOUND_TERMS = MAX_COMPOUND_TERMS
 export const BOUND_PARAMETERS = 100
 export const LIKE_PATTERN_BYTES = 50
 export const EXPRESSION_DEPTH = 100
+export const COLUMNS = 100
 
 /** A statement the platform would refuse, named, with the limit it is past. */
 const pastLimit = (query: string, error: unknown): Error => {
@@ -30,7 +33,9 @@ const pastLimit = (query: string, error: unknown): Error => {
 				? `a LIKE or GLOB pattern of more than ${LIKE_PATTERN_BYTES} bytes`
 				: said.includes("Expression tree is too large")
 					? `an expression more than ${EXPRESSION_DEPTH} deep`
-					: undefined
+					: said.includes("too many columns")
+						? `more than ${COLUMNS} columns`
+						: undefined
 	return limit === undefined
 		? error instanceof Error
 			? error
@@ -92,6 +97,7 @@ const opened = () => {
 			variableNumber: BOUND_PARAMETERS,
 			likePatternLength: LIKE_PATTERN_BYTES,
 			exprDepth: EXPRESSION_DEPTH,
+			column: COLUMNS,
 		},
 	})
 	const prepare = (query: string) => {

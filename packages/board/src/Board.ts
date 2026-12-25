@@ -2830,9 +2830,10 @@ export const makeBoard = (
 
 		/**
 		 * Deletes a retired bot for good, which nothing undoes: its tasks, its watches, what it
-		 * remembers, its connections and the list of what it did on its person's computer go, and the
-		 * host lets go of its agent and its keys. Its name stays on what it did, and each person's
-		 * conversations with it stay readable, though what was kept of them here for search goes.
+		 * remembers, its connections, what it asked its person for and the list of what it did on their
+		 * computer go, and the host lets go of its agent and its keys. Its name stays on what it did, and
+		 * each person's conversations with it stay readable, though what was kept of them here for search
+		 * goes.
 		 */
 		deleteBot: (id: string, actor: Actor): void =>
 			sql.atomically(() => {
@@ -2859,6 +2860,7 @@ export const makeBoard = (
 					"bot_programs",
 					"bot_machine_acts",
 					"connection_offers",
+					"secret_asks",
 				]) {
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)
 				}

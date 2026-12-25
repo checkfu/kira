@@ -29,6 +29,10 @@ export type SessionState = typeof SessionState.Type
 /** The most of what an agent asks that leaves its machine, in characters. */
 export const ASKED_MOST = 300
 
+/** Why a bot on a machine took no words: each holds only while the bot stands so, and is not said after. */
+export const NOT_WHILE_ASKING = "It waits for your yes or no. Answer that first."
+export const NOT_WHILE_WORKING = "It is at work, so this was not sent. Send it once it rests."
+
 /**
  * What a standing alone does not say, where the program in the terminal says it:
  *

@@ -3,6 +3,8 @@ import { HOST_FORGOT_AGAIN } from "@kira/board/HostedBots"
 import type { KeptOnHost } from "@kira/board/HostedBots"
 import type { Board } from "@kira/board/Board"
 import { digestOf } from "@kira/board/HookSecret"
+import { actorOf } from "@kira/board/Bots"
+import { NAMED_APART } from "@kira/board/BotTasks"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -16,7 +18,7 @@ import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { PERSONS_ONLY } from "@kira/board/DoorSchemas"
-import { teammateSystem } from "../src/CheckfuTools.ts"
+import { bareSystem } from "../src/CheckfuTools.ts"
 import { BOT_DOOR_PATH, CheckfuError, failureOf, botSystem, makeCheckfu } from "../src/Checkfu.ts"
 import type { AgentConnection } from "../src/AgentConnections.ts"
 import type { BotOnHost, Checkfu } from "../src/Checkfu.ts"
@@ -788,6 +790,60 @@ describe("tending a bot its person shares", () => {
 			})
 			assert.strictEqual(board.hosted.chatKey("chat_0123456789ab"), "Ready")
 		}),
+	)
+
+	it.effect(
+		"starts a conversation that somebody else woke on a key of its own, with none of its person's things",
+		() =>
+			Effect.gen(function* () {
+				const { board, started, teammates, tend, land } = yield* setUp({
+					start: (chat) => Effect.succeed(`run_${chat.kiraId}`),
+					kept: () => [{ path: "budget.xlsx", size: 9, file: "file_1", at: 1 }],
+				})
+				yield* tend
+				yield* land
+				board.hosted.startChat({ id: "chat_adaadaadaada", bot: MAX, text: "One" }, person(ADA, 6))
+				yield* tend
+				yield* land
+				board.people.invite(BEN, person(ADA, 7))
+				board.people.join(BEN, "Ben", person(BEN, 7))
+				board.channels.create({ id: "c1", title: "general" }, person(ADA, 8), "c1")
+				const wokenBy = (id: string, by: string, at: number) =>
+					Effect.gen(function* () {
+						board.messages.post(
+							{ id, homeType: "channel", home: "c1", body: `@${MAX} what is in the budget?` },
+							person(by, at),
+							id,
+						)
+						const [chat] = board.tasks.wakeNamed(at)
+						// the first makes its key, the next starts it
+						yield* tend
+						yield* land
+						yield* tend
+						yield* land
+						const start = started.find(({ kiraId }) => kiraId === chat)
+						return {
+							vault: start?.vault,
+							folder: start?.folder ?? null,
+							files: start?.files?.map(({ file }) => file) ?? [],
+							doorAlone: (start?.teammate ?? null) !== null,
+						}
+					})
+				assert.deepStrictEqual(yield* wokenBy("m1", BEN, 10), {
+					vault: `vlt_${teammates[0]?.life}`,
+					folder: null,
+					files: [],
+					doorAlone: true,
+				})
+				board.botMentions.read({ ...actorOf(ADA, MAX, "mcp", 11), bare: true })
+				assert.deepStrictEqual(yield* wokenBy("m2", ADA, 10 + NAMED_APART), {
+					vault: "vlt_1",
+					folder: "store_kira-folder-chat_adaadaadaada",
+					files: ["file_1"],
+					doorAlone: false,
+				})
+				assert.lengthOf(teammates, 1)
+			}),
 	)
 
 	it.effect(
@@ -1642,7 +1698,7 @@ describe("a bot on the host", () => {
 })
 
 describe("what a shared bot is told in a teammate's conversation", () => {
-	const system = teammateSystem({
+	const system = bareSystem({
 		name: "Max",
 		instructions: "Be kind.",
 		toolsOff: ["browser"],
@@ -1653,9 +1709,18 @@ describe("what a shared bot is told in a teammate's conversation", () => {
 
 	it("says that it acts for the teammate, and has nothing of its owner's to tell", () => {
 		assert.include(system, "Here you act for Ben, not for Ada")
-		assert.include(system, "You have nothing of Ada's here")
+		assert.include(system, "You have nothing of Ada's own here")
 		assert.notInclude(system, "a personal bot for Ada")
 		assert.isTrue(system.endsWith("Be kind."))
+	})
+
+	it("says in one that somebody else woke whom it acts for, and offers nothing kept of theirs", () => {
+		const woken = bareSystem({ name: "Max", instructions: "", owner: "Ada", person: null })
+		assert.include(woken, '"your person" is Ada')
+		assert.include(woken, "Somebody other than Ada started this conversation")
+		assert.include(woken, "You have nothing of Ada's own here")
+		assert.notInclude(woken, "conversations: true")
+		assert.notInclude(woken, "outputs/kept")
 	})
 
 	it("names no command kira refuses it there", () => {

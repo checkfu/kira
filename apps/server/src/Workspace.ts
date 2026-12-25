@@ -167,6 +167,8 @@ interface Keyed {
 	readonly bot: string
 	readonly person: string
 	readonly session?: string
+	/** the chat it comes from was woken by somebody else than its person */
+	readonly bare?: boolean
 }
 
 /** The clocks' ring, once the scheduler is made: the scheduled callback that runs it is made first. */
@@ -1160,10 +1162,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({
-										headers:
-											keyed?.session === undefined
-												? trusted(headers)
-												: Headers.set(trusted(headers), names.code, keyed.session),
+										headers: Headers.setAll(trusted(headers), {
+											...(keyed?.session === undefined ? {} : { [names.code]: keyed.session }),
+											...(keyed?.bare === true ? { [names.bare]: "1" } : {}),
+										}),
 									}),
 								),
 							)
