@@ -824,6 +824,36 @@ describe("a chat step of a bot's automation", () => {
 				}),
 		)
 	}
+	it.effect("runs a reminder set for one moment, and turns it off once it is over", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(SLOT)
+			const { board, runner, run, steps } = setUp({
+				...big,
+				trigger: { kind: "schedule", cron: "0 9 15 12 *", timezone: "UTC", once: SLOT },
+				start: "nap",
+				steps: {
+					nap: { kind: "wait", seconds: 300, next: "done" },
+					done: { kind: "end", result: "said" },
+				},
+			})
+			const [admitted] = board.automations.tendSchedules(SLOT)
+			assert.strictEqual(admitted?.outcome, "admitted")
+			yield* runner.pass
+			// it waits at its step, and is not stopped for being off
+			yield* runner.pass
+			assert.isNull(run("a1.1")?.endedHow)
+			assert.isTrue(board.automations.get("a1")?.on)
+			yield* TestClock.adjust(5 * 60_000)
+			yield* runner.pass
+			assert.strictEqual(run("a1.1")?.endedHow, "done")
+			assert.deepStrictEqual(
+				steps("a1.1").map(([step]) => step),
+				["nap", "done"],
+			)
+			assert.isFalse(board.automations.get("a1")?.on)
+			assert.deepStrictEqual(board.automations.tendSchedules(SLOT + HOUR), [])
+		}),
+	)
 	it.effect("queues its word at the slot, and the answer becomes the run's output", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
