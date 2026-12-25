@@ -31,12 +31,16 @@ export const setupFailedWords = (project: string, code: number | null, output: s
 	}Fix the script in the project, then start a new session.`
 }
 
-/** One run of a session's setup script. */
-interface SetupRun {
+/** Shell commands to run in a folder. */
+interface ScriptRun {
 	readonly script: string
 	readonly cwd: string
 	/** what it is told of its session, as a run script is */
 	readonly env: Readonly<Record<string, string>>
+}
+
+/** One run of a session's setup script. */
+interface SetupRun extends ScriptRun {
 	/** which run of it this is, from 1 */
 	readonly run: number
 	readonly copied: Copied
@@ -55,7 +59,7 @@ const hear = (stream: Stream.Stream<Uint8Array, PlatformError>, wrote: (text: st
 	Stream.runForEach(Stream.decodeText(stream), (more) => Effect.sync(() => wrote(more)))
 
 /** Runs it to its end; whatever it started and left running is stopped with it. */
-const exitOf = ({ script, cwd, env }: SetupRun, wrote: (text: string) => void) =>
+const exitOf = ({ script, cwd, env }: ScriptRun, wrote: (text: string) => void) =>
 	Effect.scoped(
 		Effect.gen(function* () {
 			const spawner = yield* ChildProcessSpawner
@@ -78,22 +82,25 @@ const exitOf = ({ script, cwd, env }: SetupRun, wrote: (text: string) => void) =
 		}),
 	).pipe(Effect.orElseSucceed((): number | null => null))
 
-const endOf = (
-	run: SetupRun,
+/** Runs a script for as long as it may take: its exit code, null when it was cut off or never started, and the end it wrote. */
+export const runScript = (
+	run: ScriptRun,
 	takes: Duration.Input,
-): Effect.Effect<SetupEnd, never, ChildProcessSpawner> =>
+): Effect.Effect<Pick<SetupEnd, "code" | "output">, never, ChildProcessSpawner> =>
 	Effect.gen(function* () {
 		let text = ""
 		const code = yield* exitOf(run, (more) => {
 			text = (text + more).slice(-OUTPUT_MOST)
 		}).pipe(Effect.timeoutOrElse({ duration: takes, orElse: () => Effect.succeed(null) }))
-		return {
-			run: run.run,
-			code,
-			copied: run.copied,
-			output: withoutSecrets(text).slice(-OUTPUT_MOST),
-		}
+		return { code, output: withoutSecrets(text).slice(-OUTPUT_MOST) }
 	})
+
+const endOf = (run: SetupRun, takes: Duration.Input) =>
+	Effect.map(runScript(run, takes), (end): SetupEnd => ({
+		...end,
+		run: run.run,
+		copied: run.copied,
+	}))
 
 /**
  * The setup scripts that run now, by session. Each runs apart from the look at the board, which goes

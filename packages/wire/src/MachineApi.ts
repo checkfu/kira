@@ -64,6 +64,7 @@ export * from "@kira/board/MachineConversations"
 export { goesOnNote } from "@kira/board/SoFar"
 export { Repo } from "@kira/board/RepoAddress"
 export * from "@kira/board/StayWords"
+export * from "@kira/board/FolderWords"
 export * from "@kira/board/SessionTurns"
 export * from "@kira/board/RunWords"
 export {
