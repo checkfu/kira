@@ -13,12 +13,7 @@ const MINI = `machine_${"a".repeat(32)}`
 const ada = (at: number) => person(ADA, at)
 const ben = (at: number) => person(BEN, at)
 const can = true
-const GOING: RunState = {
-	_tag: "Going",
-	terminal: "t2",
-	port: 20_000,
-	address: "http://localhost:20000",
-}
+const GOING: RunState = { _tag: "Going", port: 20_000 }
 const OVER: RunState = { _tag: "Over", why: "exited", code: 1, output: "no such file /home/ada/x" }
 
 /** Ada's session at work in t1 on her machine, filed under a project, with Ben in the workspace. */
@@ -111,12 +106,10 @@ describe("a project's run in a session", () => {
 		const { runs } = board()
 		runs.start("s1", "r1", ada(6), 6, can)
 		runs.told("s1", "r1", GOING)
-		assert.strictEqual(runs.reach("s1", "r1", ben(7))?.terminal, "t2")
 		runs.stop("s1", "r1", ada(7), 7)
 		assert.isTrue(runs.wanted("s1")?.stopping)
 		runs.told("s1", "r1", { _tag: "Over", why: "stopped", code: null, output: "" })
 		assert.isNull(runs.wanted("s1"))
-		assert.isUndefined(runs.reach("s1", "r1", ada(8)))
 	})
 
 	it("shows what a run that ended wrote to its machine's owner alone, until they put it away", () => {
