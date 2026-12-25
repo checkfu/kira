@@ -134,3 +134,19 @@ export const AUTOMATION_ACT_PATH = "/api/automation/act/"
 export const AUTOMATION_HOOK_PATH = "/api/hooks/automation/"
 export const automationHookPath = (id: string, secret: string) =>
 	`${AUTOMATION_HOOK_PATH}${encodeURIComponent(id)}/${secret}`
+
+/**
+ * What hands the workspace the secret of an automation's address. The server's traces hold the path
+ * of each call and none of its headers, so the secret goes beside the path, not in it.
+ */
+export const HOOK_SECRET_HEADER = "x-kira-hook-secret"
+
+/** A webhook's path as the workspace is handed it, and the secret its address ended in, if it did. */
+export const handedHook = (
+	path: string,
+): { readonly path: string; readonly secret: string | undefined } => {
+	const cut = path.lastIndexOf("/")
+	return path.startsWith(AUTOMATION_HOOK_PATH) && cut >= AUTOMATION_HOOK_PATH.length
+		? { path: path.slice(0, cut), secret: path.slice(cut + 1) }
+		: { path, secret: undefined }
+}

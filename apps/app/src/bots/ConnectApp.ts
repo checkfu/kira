@@ -26,7 +26,8 @@ import {
 } from "../Asked.ts"
 import { CatalogClient } from "../CatalogClient.ts"
 import { readFrom, Unread } from "../CodeRun.ts"
-import { ConnectionsOf, failureText, GetMe, StartConnection } from "../Kira.ts"
+import { ConnectionsOf, failureText, GetMe, People, StartConnection } from "../Kira.ts"
+import { askAnAdmin } from "../kira/Selectors.ts"
 import { nameFields, namesGiven, NO_NAMES, TypedNames } from "./AccountNames.ts"
 import { BeginSignIn } from "./ConnectionSignIn.ts"
 import type { Failure } from "../kira/Client.ts"
@@ -178,6 +179,7 @@ export const ConnectForm = Html.component({
 		},
 		connections: { query: ConnectionsOf, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ settings: {}, names: NO_NAMES, made: null, asked: IDLE }),
@@ -270,6 +272,7 @@ export const ConnectForm = Html.component({
 				: SkeletonList(h, { label: "Reading the app", shape: "block" })
 		}
 		const at = addressIn(detail, model.settings)
+		const ask = askAnAdmin(h.queries.me, h.queries.people)
 		return h.div.attrs(sx(styles.body)).children(
 			h.p
 				.attrs(sx(styles.note))
@@ -325,9 +328,13 @@ export const ConnectForm = Html.component({
 						failed === null
 							? h.div.attrs({ hidden: "" })
 							: InlineNotice(h, { tone: "danger", text: failed }),
+						ask !== null && h.p.attrs(sx(styles.note)).children(ask),
 						h.div.attrs(sx(styles.actions)).children(
 							Button(h, { size: "sm" })
-								.attrs({ "aria-disabled": busy ? "true" : "false" })
+								.attrs({
+									"aria-disabled": busy ? "true" : "false",
+									disabled: ask === null ? undefined : "",
+								})
 								.on("click", Message.ClickedConnect())
 								.children(busy ? "Connecting…" : "Connect"),
 						),

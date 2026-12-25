@@ -6,6 +6,7 @@ import { PAGE_HEADERS_FILE } from "@kira/board/ScreensDoor"
 import { ANYONE, vouchingForAccount, vouchingSetting } from "@kira/board/Vouching"
 import { ASSETS_PATH } from "./apps/app/AssetFiles.ts"
 import { COMPATIBILITY_DATE } from "@kira/server/CompatibilityDate"
+import { WORKER_LOGS } from "@kira/server/WorkerLogs"
 import KiraMail from "@kira/server/KiraMail"
 import KiraServerLive from "@kira/server/KiraServer"
 import { KiraServer, SealingKeyText, StartingBackupText, VouchingText } from "@kira/server/Server"
@@ -170,6 +171,7 @@ export default Alchemy.Stack(
 			// it fetches an app's logo for a member: only an address on the public web, whatever a
 			// name leads to (apps/app/LogoProxy.ts)
 			compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
+			observability: WORKER_LOGS,
 			env: {
 				KIRA: server,
 				OAUTH_KV: oauth,
@@ -207,6 +209,7 @@ export default Alchemy.Stack(
 				KEY_LIMIT: Cloudflare.RateLimit("KEY_LIMIT", LIMITS.KEY_LIMIT),
 			},
 			compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
+			observability: WORKER_LOGS,
 			// the door is outside Access: only the version deployed now answers, never an older one
 			// at its preview address
 			workersDev: { enabled: true, previewsEnabled: false },
@@ -237,6 +240,7 @@ export default Alchemy.Stack(
 					PREVIEW_LIMIT: Cloudflare.RateLimit("PREVIEW_LIMIT", LIMITS.PREVIEW_LIMIT),
 				},
 				compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
+				observability: WORKER_LOGS,
 				routes: [{ pattern: `*.${previewDomain}/*`, zoneId }],
 				workersDev: false,
 			})

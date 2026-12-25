@@ -27,8 +27,10 @@ export const LinkState = Schema.Struct({
 	/** what is left to do in the app's own settings, until a message has come in by it */
 	steps: listOf(Schema.String),
 	groups: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-	/** why nothing written by it reaches the bot just now; not there when it does */
+	/** why nothing written by it is to reach the bot just now; not there when it is to */
 	rests: Schema.optionalKey(ChatRest),
+	/** the agent service is yet to be told that it rests, or goes on again; not there once it was */
+	untold: Schema.optionalKey(Schema.Boolean),
 })
 export type LinkState = typeof LinkState.Type
 

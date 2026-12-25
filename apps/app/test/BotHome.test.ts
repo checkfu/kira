@@ -20,6 +20,7 @@ import { KeepDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { assert, describe, it } from "vitest"
 import { BotHome, chatState, usedWords } from "../src/bots/Bot.ts"
+import { CHATS_SPEAKING } from "../src/bots/Doing.ts"
 import { CHOICE_HINTS, HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
 import { RetireBot } from "../src/bots/Retired.ts"
@@ -526,6 +527,32 @@ describe("a bot with no conversation yet, but something set", () => {
 })
 
 describe("what a bot is at now", () => {
+	it("holds an old conversation that waits for its person behind any number of newer ones", async () => {
+		const { layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			made.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+			made.hosted.attach(CHAT, "run_1", 6)
+			made.hosted.stood(CHAT, "waiting", 7)
+			for (let n = 0; n < CHATS_SPEAKING; n++) {
+				const id = `chat_newer_00${n}`
+				made.hosted.startChat({ id, bot: MAX, text: `Newer ${n}` }, person(BEA, 10 + n))
+				made.hosted.attach(id, `run_newer_${n}`, 20 + n)
+				made.hosted.stood(id, "idle", 30 + n)
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page
+				.expect(HtmlLocator.role("region", { name: "Now" }))
+				.toHaveText(/What is stuck\?[^]*waiting for you/u)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("stands at the top of its page, what waits for its person first, each a link to its chat", async () => {
 		const { layer } = world((made) => {
 			made.hosted.make(

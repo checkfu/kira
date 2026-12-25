@@ -3,7 +3,7 @@ import { Option, Schema } from "effect"
 import { backupsText } from "./BotBackups.ts"
 import { engineOf, engineText } from "./BotEngine.ts"
 import type { Backups } from "./BotBackups.ts"
-import { reachedBy } from "./BotReach.ts"
+import { reachedBy, readBy } from "./BotReach.ts"
 import { BotId, trustOf } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
@@ -23,7 +23,7 @@ import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { keepWith, KeptWithColumn } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
-import type { Sql } from "./Sql.ts"
+import type { Bind, Sql } from "./Sql.ts"
 import { digestOf } from "./TextDigest.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -32,6 +32,7 @@ import {
 	BOT_INSTRUCTIONS_MOST,
 	BotVoice,
 	CHATS_LISTED,
+	CHATS_OF_BOT_LISTED,
 	HELD_FILES_MOST,
 	HeldFileInput,
 	HostedBotChanges,
@@ -51,6 +52,7 @@ import type {
 	BotSelf,
 	BotSiblingChange,
 	ChatAtWork,
+	ChatKey,
 	ChatStart,
 	HostedBotWork,
 	UnstartedChat,
@@ -68,6 +70,7 @@ import {
 	ChatRow,
 	HOST_FORGOT_AGAIN,
 	LIVE,
+	NEEDS,
 	REMADE_AGAIN_AFTER,
 	RETIRED_FIRST,
 	STAY,
@@ -132,6 +135,14 @@ export const makeHostedBots = (
 			id,
 			person,
 		)
+	/** Whether a person may read their own chats with a bot, whatever became of it: see `readBy`. */
+	const reads = (id: string, person: string): boolean =>
+		any(
+			sql,
+			`SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot WHERE h.bot = ?1 AND ${readBy("?2")}`,
+			id,
+			person,
+		)
 	/** Refuses a bot the person cannot reach: it is theirs, or one shared with them. */
 	const reached = (id: string, person: string): void => {
 		if (live(id) === undefined || !reaches(id, person)) {
@@ -178,8 +189,9 @@ export const makeHostedBots = (
 	})
 	/**
 	 * Sets who may use a bot. Whoever may not any more loses their key in the same write (triggers),
-	 * and their chats rest. The writes are in the order that spares the keys of who may still: the
-	 * list is written before `shared` is cleared, and cleared after `shared` is set.
+	 * and their chats rest. The vault it was in stays: put back, they get a new key in it, and the
+	 * chats that began with it go on. The writes are in the order that spares the keys of who may
+	 * still: the list is written before `shared` is cleared, and cleared after `shared` is set.
 	 */
 	const share = (bot: { readonly id: string; readonly owner: string }, to: Sharing, at: number) => {
 		const everyone = (shared: boolean) =>
@@ -323,6 +335,27 @@ export const makeHostedBots = (
 		const [found] = rows(sql, ChatRow, `${CHAT_SELECT} WHERE id = ? AND bot IS NOT NULL`, id)
 		return found === undefined ? undefined : shownChat(found)
 	}
+	/** Chats, newest first: the newest `most`, and any older one that waits for its person. */
+	const chatsListed = (
+		where: string,
+		most: number,
+		...binds: ReadonlyArray<Bind>
+	): ReadonlyArray<BotChat> => {
+		const read = (narrowed: string) =>
+			rows(
+				sql,
+				ChatRow,
+				`${CHAT_SELECT} WHERE ${narrowed} ORDER BY updated_at DESC, id LIMIT ${most}`,
+				...binds,
+			)
+		const newest = read(where)
+		if (newest.length < most) {
+			return newest.map(shownChat)
+		}
+		const listed = new Set(newest.map((each) => each.id))
+		const waiting = read(`${where} AND ${NEEDS} IS NOT NULL`)
+		return [...newest, ...waiting.filter((each) => !listed.has(each.id))].map(shownChat)
+	}
 	/**
 	 * A chat's row, once whoever asks for it may have it. A teammate's waits for a door key of their
 	 * own: asked for here, made by the server.
@@ -384,8 +417,7 @@ export const makeHostedBots = (
 			found === undefined ||
 			bot === undefined ||
 			found.person !== emailOf(actor.by) ||
-			// a teammate has a chat with a live bot only while its person shares it
-			(bot.stay === "live" && !reaches(bot.id, found.person))
+			!reads(bot.id, found.person)
 		) {
 			return undefined
 		}
@@ -779,7 +811,7 @@ export const makeHostedBots = (
 				FROM hosted_bots h JOIN bots b ON b.id = h.bot
 				WHERE b.connected = 0 AND ((b.owner = ?1 AND h.retired_at IS NOT NULL)
 					OR EXISTS (SELECT 1 FROM code_sessions c
-						WHERE c.bot = h.bot AND c.owner = ?1 AND c.archived = 0 AND ${notALane("c.id")}))
+						WHERE c.bot = h.bot AND c.owner = ?1 AND c.archived = 0 AND ${notALane("c.id")}) AND ${readBy("?1")})
 				ORDER BY b.disconnected_at DESC, h.bot LIMIT 200`,
 				emailOf(person),
 			),
@@ -1140,14 +1172,15 @@ export const makeHostedBots = (
 		},
 
 		/**
-		 * Teammates' door keys still to make on the host, oldest first: a key and a vault each, for a
-		 * shared bot the host has made. The server's work, as `work` is for bots.
+		 * Teammates' door keys still to make on the host, oldest first: a key each, in the vault of the
+		 * one before it or in a new one, for a shared bot the host has made. The server's work, as
+		 * `work` is for bots.
 		 */
 		keysWanted: (take: number): ReadonlyArray<KeyWanted> =>
 			rows(
 				sql,
 				KeyWanted,
-				`SELECT k.bot, k.person, 'key-' || k.rowid || '-' || k.created_at AS life, h.name, h.door
+				`SELECT k.bot, k.person, 'key-' || k.rowid || '-' || k.created_at AS life, k.vault, h.name, h.door
 				FROM hosted_bot_keys k JOIN hosted_bots h ON h.bot = k.bot
 				JOIN bots b ON b.id = k.bot
 				WHERE k.key_digest IS NULL AND k.failure IS NULL AND ${reachedBy("k.person")} AND b.connected = 1
@@ -1156,10 +1189,15 @@ export const makeHostedBots = (
 				take,
 			),
 
-		/** A teammate's key was made on the host: the vault holding it, and its digest. Once. */
+		/**
+		 * A teammate's key was made on the host: the vault holding it, and its digest. Once. Taken off
+		 * while it was being made, they have the vault and no key.
+		 */
 		keyMade: (bot: string, person: string, made: { vault: string; keyDigest: string }) => {
 			sql.run(
-				`UPDATE hosted_bot_keys SET vault = ?, key_digest = ?, failure = NULL
+				`UPDATE hosted_bot_keys SET vault = ?, failure = NULL,
+					key_digest = CASE WHEN EXISTS (SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
+						WHERE h.bot = hosted_bot_keys.bot AND b.connected = 1 AND ${reachedBy("hosted_bot_keys.person")}) THEN ? END
 				WHERE bot = ? AND person = ? AND key_digest IS NULL`,
 				made.vault,
 				made.keyDigest,
@@ -1194,6 +1232,28 @@ export const makeHostedBots = (
 				)
 			})
 			beat()
+		},
+
+		/**
+		 * Whether a chat that has begun can act for its person. A session keeps the vault it began
+		 * with (`key_vault`), so one whose person has a key in another vault, or none asked for, has
+		 * lost its own for good. Where the vault it began with is not known, it is taken to be theirs.
+		 */
+		chatKey: (id: string): ChatKey => {
+			const [found] = rows(
+				sql,
+				Schema.Struct({ own: Flag, made: Flag, kept: Flag }),
+				`SELECT c.owner = b.owner AS own, k.key_digest IS NOT NULL AS made,
+					(k.person IS NOT NULL AND (c.key_vault IS NULL OR c.key_vault IS k.vault)) AS kept
+				FROM code_sessions c JOIN bots b ON b.id = c.bot
+				LEFT JOIN hosted_bot_keys k ON k.bot = c.bot AND k.person = c.owner
+				WHERE c.id = ?`,
+				id,
+			)
+			if (found?.own === 1) {
+				return "Ready"
+			}
+			return found?.kept !== 1 ? "Gone" : found.made === 1 ? "Ready" : "Making"
 		},
 
 		/** Vaults of keys that went, for the server to drop on the host; `vaultDropped` when done. */
@@ -1477,33 +1537,29 @@ export const makeHostedBots = (
 
 		/** A person's chats with one of their bots, newest first: not those they put away. */
 		chats: (bot: string, person: string): ReadonlyArray<BotChat> =>
-			rows(
-				sql,
-				ChatRow,
+			chatsListed(
 				// a teammate's chats with a bot no longer shared are not listed, as `chatsOf` has it
-				`${CHAT_SELECT} WHERE bot = ?1 AND owner = ?2 AND archived = 0 AND ${notALane("id")}
-				-- and with one that is retired or gone, their own are still theirs to read
+				`bot = ?1 AND owner = ?2 AND archived = 0 AND ${notALane("id")}
+				-- and with one that is retired or gone, they are still theirs to read if they had it then
 				AND EXISTS (SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
-					WHERE h.bot = ?1 AND (b.connected = 0 OR ${reachedBy("?2")}))
-				ORDER BY updated_at DESC, id LIMIT 200`,
+					WHERE h.bot = ?1 AND ${readBy("?2")})`,
+				CHATS_OF_BOT_LISTED,
 				bot,
 				emailOf(person),
-			).map(shownChat),
+			),
 
 		/**
 		 * All a person's chats, with every bot of theirs that is still here, newest first: what a
-		 * list of their bots shows under each, but for those they put away and their side questions. The newest `CHATS_LISTED` in all.
+		 * list of their bots shows under each, but for those they put away and their side questions. The newest `CHATS_LISTED` in all, and any older one that waits for them.
 		 */
 		chatsOf: (person: string): ReadonlyArray<BotChat> =>
-			rows(
-				sql,
-				ChatRow,
-				`${CHAT_SELECT} WHERE bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot
+			chatsListed(
+				`bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot
 					WHERE b.connected = 1 AND ${reachedBy("?1")})
-				AND owner = ?1 AND archived = 0 AND aside_of IS NULL AND ${notALane("id")} ORDER BY updated_at DESC, id LIMIT ?2`,
-				emailOf(person),
+				AND owner = ?1 AND archived = 0 AND aside_of IS NULL AND ${notALane("id")}`,
 				CHATS_LISTED,
-			).map(shownChat),
+				emailOf(person),
+			),
 
 		/** A chat its person may talk in: theirs, with a bot that is live. */
 		ownChat: (id: string, actor: Actor): BotChat => {
@@ -1644,7 +1700,10 @@ export const makeHostedBots = (
 		attach: (id: string, run: string, at: number, after = 0) => {
 			sql.run(
 				`UPDATE code_sessions SET checkfu = ?, starting = NULL, feed_after = ?, failure = NULL, standing = 'working', updated_at = ?,
-					made_with = (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot)
+					made_with = (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot),
+					key_vault = COALESCE(
+						(SELECT p.key_vault FROM code_sessions p WHERE p.id = code_sessions.aside_of),
+						(SELECT k.vault FROM hosted_bot_keys k WHERE k.bot = code_sessions.bot AND k.person = code_sessions.owner))
 				WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL`,
 				run,
 				after,
@@ -2042,7 +2101,7 @@ export const makeHostedBots = (
 			const vault = rows(
 				sql,
 				Schema.Struct({ vault: Schema.String }),
-				"SELECT vault FROM hosted_bot_keys WHERE bot = ? AND person = ? AND vault IS NOT NULL",
+				"SELECT vault FROM hosted_bot_keys WHERE bot = ? AND person = ? AND vault IS NOT NULL AND key_digest IS NOT NULL",
 				bot,
 				emailOf(person),
 			)[0]?.vault

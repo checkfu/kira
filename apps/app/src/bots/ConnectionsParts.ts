@@ -26,7 +26,8 @@ import {
 	isBusy,
 	withoutFailure,
 } from "../Asked.ts"
-import { ConnectionsOf, failureText, StartConnection } from "../Kira.ts"
+import { ConnectionsOf, failureText, GetMe, People, StartConnection } from "../Kira.ts"
+import { askAnAdmin } from "../kira/Selectors.ts"
 import { nameFields, namesGiven, NO_NAMES, TypedNames, withAccount } from "./AccountNames.ts"
 import type { Failure } from "../kira/Client.ts"
 import { StandingList } from "./StandingList.ts"
@@ -203,7 +204,7 @@ export const styles = stylex.create({
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",
 	},
-	actions: { display: "flex", justifyContent: "flex-end", gap: 8 },
+	actions: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 },
 	body: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
 	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
 })
@@ -315,6 +316,8 @@ export type View = {
 	readonly me: { readonly email: string } | undefined
 	/** whether they are an admin: a bot's own connection is theirs to end once its person has gone */
 	readonly admin: boolean
+	/** who to ask for what an admin does; null for an admin, and until it is known who is here */
+	readonly ask: string | null
 	/** whether they may only look: they read a connection and change none */
 	readonly looking: boolean
 	readonly bots: ReadonlyArray<{
@@ -397,9 +400,13 @@ export const connectionDetail = (
 	// someone's own account, and a teammate's bot's own connection, are theirs to change: anyone else
 	// sees it, and changes nothing, as one who only looks does with every one
 	const theirAccount = connection.ownAccount !== null && connection.ownAccount !== view.me?.email
+	// the workspace's own is an admin's to change: a member reads it, and is told who to ask
+	const forAdmins =
+		connection.owner === WORKSPACE && connection.ownAccount === null && view.ask !== null
 	const theirs =
 		view.looking ||
 		theirAccount ||
+		forAdmins ||
 		(connection.owner !== WORKSPACE && !view.bots.some((each) => each.id === connection.owner))
 	/** Its bot's person has gone, and an admin is looking: theirs to end, and nothing else of it. */
 	const left = theirs && !theirAccount && connection.personGone === true && view.admin
@@ -427,6 +434,11 @@ export const connectionDetail = (
 									.join(", ")}.`
 							: "No bot uses this yet. Open a bot's page to give it this app.",
 					)
+			: h.div.attrs({ hidden: "" }),
+		forAdmins && !view.looking
+			? h.p
+					.attrs(sx(styles.hint))
+					.children(`You can read what is set here, and not change it. ${view.ask}`)
 			: h.div.attrs({ hidden: "" }),
 		// what a press in this drawer could not do, said here: the page behind it is covered
 		view.failed === null
@@ -556,8 +568,11 @@ export const connectionDetail = (
 							.children("Check and confirm"),
 					),
 				),
-		// what may run without a yes: only on a working connection, for tools set to ask
-		connection.state === "working" && connection.tools.length > 0 && !theirs
+		// what may run without a yes: only on a working connection, for tools set to ask. On the
+		// workspace's own it is each person's to say for their bots, an admin or not
+		connection.state === "working" &&
+			connection.tools.length > 0 &&
+			(!theirs || (forAdmins && !view.looking))
 			? StandingList(h, {
 					key: `standing:${connection.id}`,
 					props: {
@@ -589,8 +604,9 @@ export const connectionDetail = (
 			connection.state === "disconnected"
 			? h.div.attrs({ hidden: "" })
 			: h.div.attrs(sx(styles.actions)).children(
+					view.ask !== null && h.p.attrs(sx(styles.hint)).children(view.ask),
 					Button(h, { size: "sm" })
-						.attrs({ disabled: view.busy ? "" : undefined })
+						.attrs({ disabled: view.busy || view.ask !== null ? "" : undefined })
 						.on("click", ConnectionsMessage.ClickedForWorkspace({ connection: connection.id }))
 						.children("Connect for the workspace"),
 				),
@@ -673,7 +689,11 @@ export const CustomServerForm = Html.component({
 	message: FormMessage,
 	events: CustomServerFormEvents,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
-	queries: { connections: { query: ConnectionsOf, args: () => ({}) } },
+	queries: {
+		connections: { query: ConnectionsOf, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+	},
 }).make({
 	init: ({ props }) => ({
 		server: props.server ?? "",
@@ -738,6 +758,7 @@ export const CustomServerForm = Html.component({
 	view: (h, model) => {
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
+		const ask = askAnAdmin(h.queries.me, h.queries.people)
 		return h.form
 			.attrs({ "aria-label": "Connect a server", ...sx(styles.form) })
 			.on("submit", FormMessage.ClickedConnect())
@@ -789,11 +810,12 @@ export const CustomServerForm = Html.component({
 				failed === null
 					? h.div.attrs({ hidden: "" })
 					: InlineNotice(h, { tone: "danger", text: failed }),
+				ask !== null && h.p.attrs(sx(styles.warn)).children(ask),
 				h.div.attrs(sx(styles.actions)).children(
 					Button(h, { size: "sm" })
 						.attrs({
 							type: "submit",
-							disabled: busy || model.server.trim() === "" ? "" : undefined,
+							disabled: busy || ask !== null || model.server.trim() === "" ? "" : undefined,
 						})
 						.children(busy ? "Connecting…" : "Connect"),
 				),

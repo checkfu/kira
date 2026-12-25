@@ -40,7 +40,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Sheet } from "../ui/uicontext/components/Sheet.ts"
 import { AppWall } from "./AppWall.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { isAdmin, peopleOf } from "../kira/Selectors.ts"
+import { askAnAdmin, isAdmin, peopleOf } from "../kira/Selectors.ts"
 import { lookingOf, lookingSource } from "../Looking.ts"
 import { plural } from "../Plural.ts"
 import { loading, part } from "./parts.ts"
@@ -330,8 +330,10 @@ export const Connections = Html.component({
 			!mine.some((bot) => bot.id === connection.owner)
 
 		// what the parts need: who is here, and the choices already made
+		const ask = askAnAdmin(h.queries.me, h.queries.people)
 		const view: View = {
 			me,
+			ask,
 			admin: isAdmin(h.queries.me, h.queries.people),
 			looking: lookingOf(h),
 			bots,
@@ -388,6 +390,7 @@ export const Connections = Html.component({
 								: []),
 						),
 				h.h2.attrs(sx(styles.section, styles.nextSection)).children("Add an app"),
+				ask !== null && h.p.attrs(sx(styles.note)).children(ask),
 				failed === null
 					? h.div.attrs({ hidden: "" })
 					: InlineNotice(h, { tone: "danger", text: failed }),

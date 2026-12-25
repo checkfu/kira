@@ -1193,7 +1193,10 @@ describe("a session's runner", () => {
 			}),
 		)
 		const kept = first.written.at(-1) ?? null
-		assert.deepStrictEqual(kept?.took, ["say_1"])
+		assert.deepStrictEqual(
+			kept?.begun?.map(({ id }) => id),
+			["say_1"],
+		)
 
 		const again = world("load", kept)
 		await run(
@@ -1215,7 +1218,10 @@ describe("a session's runner", () => {
 			again.events.filter(({ type }) => type === "user.message").map(({ text }) => text),
 			["and this"],
 		)
-		assert.deepStrictEqual(again.written.at(-1)?.took, ["say_1", "say_2"])
+		assert.deepStrictEqual(
+			again.written.at(-1)?.begun?.map(({ id }) => id),
+			["say_1", "say_2"],
+		)
 	}, 60_000)
 	it("an ask that comes while the session loads is still said", async () => {
 		const kept: SessionKept = { sessionId: "old_session", loadSession: true, lastSeq: null }

@@ -124,14 +124,15 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 	/** Where the member's link stands, said for the card: group conversations are never linked. */
 	const linkOf = (bot: string, person: string, now: number) => {
 		const link = board.chatChannels.of(bot, person)
-		const rests = link === undefined ? null : board.chatChannels.restOf(bot, now)
+		if (link === undefined) {
+			return { link: null, ...UNHEARD }
+		}
+		const { rests, untold } = board.chatChannels.standingOf(link, now)
 		return {
-			link:
-				link === undefined
-					? null
-					: { type: link.type, sender: link.sender, path: link.path, at: link.createdAt },
+			link: { type: link.type, sender: link.sender, path: link.path, at: link.createdAt },
 			...UNHEARD,
 			...(rests === null ? {} : { rests }),
+			...(untold ? { untold } : {}),
 		}
 	}
 

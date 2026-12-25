@@ -165,6 +165,10 @@ describe("a bot splitting work among helpers", () => {
 		)
 		door.answer(asked?.id ?? "", true, person(ADA, DAY + 1))
 		assert.strictEqual(board.helpers.open()[0]?.helpers.length, 3)
+		// sent again as its answer was lost: the set there is, and nobody is asked twice
+		assert.include(start(THREE, "h1", marked).done, "Started 3 helpers")
+		assert.lengthOf(board.approvals.open(DAY + 2), 0)
+		assert.strictEqual(board.hosted.unstarted(9).length, 3)
 	})
 
 	it("waits for a yes to a model that costs more, and starts on a cheaper one", () => {
