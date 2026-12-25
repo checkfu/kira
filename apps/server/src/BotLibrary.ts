@@ -1,4 +1,5 @@
 import type { BotLibrary } from "@kira/board/BotLibrary"
+import type { MadePicture } from "@kira/board/BotPictures"
 import type { BotChat } from "@kira/board/HostedBots"
 import * as Effect from "effect/Effect"
 import { hostWords } from "./Checkfu.ts"
@@ -6,7 +7,8 @@ import { isGone } from "./CodeRuns.ts"
 import type { CheckfuError, makeCheckfu, SavedOutputs } from "./Checkfu.ts"
 
 // The files a bot saved for its person over their conversations with it, read from the agents'
-// host when asked and kept nowhere. Whose conversations is the caller's to say.
+// host when asked and kept nowhere; and the pictures kira had made in them, which it keeps itself.
+// Whose conversations is the caller's to say.
 
 type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "outputHistory">
 
@@ -88,13 +90,31 @@ const libraryOf = (checkfu: Checkfu, chat: BotChat) => {
 /** The library of these conversations, newest first, `LIBRARY_CHATS` of them from `start`. */
 export const libraryFrom = (
 	checkfu: Checkfu,
+	/** the pictures made in a conversation */
+	pictures: (chat: string) => ReadonlyArray<MadePicture>,
 	chats: ReadonlyArray<BotChat>,
 	start: number,
 ): Effect.Effect<BotLibrary> =>
 	Effect.map(
-		Effect.forEach(chats.slice(start, start + LIBRARY_CHATS), (chat) => libraryOf(checkfu, chat), {
-			concurrency: 4,
-		}),
+		Effect.forEach(
+			chats.slice(start, start + LIBRARY_CHATS),
+			(chat) =>
+				Effect.map(libraryOf(checkfu, chat), (read) => ({
+					...read,
+					files: [
+						...read.files,
+						// no run of the service's saved them
+						...pictures(chat.id).map((picture) => ({
+							chat: chat.id,
+							title: chat.title,
+							bot: chat.bot,
+							turn: 0,
+							...picture,
+						})),
+					],
+				})),
+			{ concurrency: 4 },
+		),
 		(read) => ({
 			files: read.flatMap((one) => one.files).toSorted((a, b) => b.at - a.at),
 			skipped: read.flatMap((one) => one.skipped),

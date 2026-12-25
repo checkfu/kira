@@ -1,7 +1,7 @@
 export const modelsLabels = {
 	"settings.models.title": "AI models",
 	"settings.models.lede":
-		"Keys are kept by the agent service, never by kira. kira only sees a key while it is saving it.",
+		"These keys are kept by the agent service, not by kira. kira only sees one while it is saving it.",
 	"settings.models.reading": "Loading AI models…",
 	"settings.models.unread": "Couldn't load AI models.",
 	"settings.models.retry": "Try again",

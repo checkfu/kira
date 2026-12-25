@@ -255,6 +255,7 @@ describe("files given to a session before it begins", () => {
 				pushes: NO_PUSHES,
 				files: NO_PUSHES,
 				gitHub: [],
+				pictures: NO_PUSHES,
 				thumbs: NO_THUMBS,
 				storage,
 				runner,
