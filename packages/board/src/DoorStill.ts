@@ -60,7 +60,12 @@ export const givenOf = (
 		// a project with vaults: a yes gives the session their secrets
 		...(project === undefined || project.vaults === null
 			? []
-			: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
+			: [
+					secretsFrom(
+						vaultsOf(project.vaults).length,
+						repos.map(({ repo }) => repo),
+					),
+				]),
 	]
 }
 
@@ -151,6 +156,10 @@ const restsOn = (
 							(project === null ? null : board.projects.get(project)?.run_script) ?? "",
 						),
 					}
+		}
+		case "TaskChange": {
+			const made = board.automations.get(decode(Acts.TaskChange.input, input).task)
+			return { lines: made === undefined ? [] : [`Automation: ${made.title}`] }
 		}
 		case "InstructionsSet": {
 			const now = board.hosted.get(call.actor.by)?.instructions ?? ""
