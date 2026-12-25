@@ -175,6 +175,20 @@ export const fileType = (sql: Sql): RecordType => ({
 	},
 })
 
+/** Every stored file a text names by its address. */
+const NAMED = /\/api\/files\/([\w-]{1,80})/gu
+
+/** What a copy shows in place of the first's files: its own, with the same bytes. */
+export interface Carried {
+	/** the copy's own file for one of the first's; the first's where the copy has none */
+	readonly of: (id: string) => string
+	/** whether the copy has a file of its own for each that a text names */
+	readonly has: (text: string) => boolean
+	/** a text with the copy's own addresses in it */
+	readonly renamed: (text: string) => string
+}
+export type Carry = (text: string, homeType: "issue" | "doc", home: string, actor: Actor) => Carried
+
 const shown = (row: typeof FileRow.Type): File => {
 	const { blob: _blob, uploadedFor: _for, ...file } = row
 	return { ...file, archived: row.archived === 1 }
@@ -224,7 +238,7 @@ export const makeFiles = (sql: Sql, records: Records) => {
 		/**
 		 * Makes room for bytes about to be uploaded: checks their kind and
 		 * size, and answers the key to store them under. The key is random and
-		 * belongs to this one file. `blob` comes from the server, never a caller.
+		 * belongs to this one file and its copies (`carry`). `blob` comes from the server, never a caller.
 		 */
 		begin: (file: NewFile, blob: string, actor: Actor): string => {
 			if (!Schema.is(NewFile)(file)) {
@@ -319,6 +333,39 @@ export const makeFiles = (sql: Sql, records: Records) => {
 					}),
 				),
 			),
+
+		/**
+		 * Gives a copy, `home`, files of its own for those its text names: the same bytes, so that what is
+		 * done to the first's leaves the copy's. One put away stays the first's, and so does one of a
+		 * message, which not everyone may read. The making of the copy is their line in the history.
+		 */
+		carry: (text: string, homeType: "issue" | "doc", home: string, actor: Actor): Carried => {
+			const carried = new Map<string, string>()
+			for (const id of new Set([...text.matchAll(NAMED)].map(([, named = ""]) => named))) {
+				const own = `${home}-file-${carried.size + 1}`
+				sql.run(
+					`INSERT OR IGNORE INTO files (id, blob, name, kind, size, digest, uploader, uploaded_for, uploaded_at, home_type, home, created_at, updated_at)
+					SELECT ?1, blob, name, kind, size, digest, ?2, ?3, ?4, ?5, ?6, ?4, ?4 FROM files
+						WHERE id = ?7 AND archived = 0 AND home IS NOT NULL AND home_type <> 'message'`,
+					own,
+					actor.by,
+					actor.kind === "person" ? null : actor.for,
+					actor.at,
+					homeType,
+					home,
+					id,
+				)
+				if (read(own) !== undefined) {
+					carried.set(id, own)
+				}
+			}
+			const of = (id: string) => carried.get(id) ?? id
+			return {
+				of,
+				has: (named) => [...named.matchAll(NAMED)].every(([, id = ""]) => carried.has(id)),
+				renamed: (named) => named.replaceAll(NAMED, (_, id: string) => `/api/files/${of(id)}`),
+			}
+		},
 
 		/** Archives or restores a file: undo of attaching it archives it. */
 		edit: (id: string, was: boolean, to: boolean, actor: Actor, key: string): File =>

@@ -4350,4 +4350,43 @@ WHEN old.connected = 0 AND new.connected = 1 BEGIN
 	DELETE FROM hosted_bot_readers WHERE bot = new.id;
 END;
 `,
+	// a copy has files of its own with the first's bytes (Files.ts, carry): the bytes go, and their copy
+	// in the second bucket is let go of, with the last file that has them
+	`
+CREATE TABLE files_new (
+	id TEXT PRIMARY KEY,
+	blob TEXT NOT NULL,
+	name TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	digest TEXT NOT NULL,
+	uploader TEXT NOT NULL,
+	uploaded_at INTEGER NOT NULL,
+	home_type TEXT,
+	home TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	uploaded_for TEXT
+);
+INSERT INTO files_new (id, blob, name, kind, size, digest, uploader, uploaded_at, home_type, home, archived, created_at, updated_at, uploaded_for)
+	SELECT id, blob, name, kind, size, digest, uploader, uploaded_at, home_type, home, archived, created_at, updated_at, uploaded_for FROM files;
+DROP TABLE files;
+ALTER TABLE files_new RENAME TO files;
+CREATE INDEX files_home ON files (home_type, home, uploaded_at);
+CREATE INDEX files_unattached ON files (uploaded_at) WHERE home IS NULL;
+CREATE INDEX files_blob ON files (blob);
+CREATE TRIGGER files_removed AFTER DELETE ON files
+WHEN NOT EXISTS (SELECT 1 FROM files WHERE blob = old.blob) BEGIN
+	INSERT OR IGNORE INTO blobs_gone (blob) VALUES (old.blob);
+	UPDATE blob_copies SET state = 'gone', due = NULL WHERE blob = old.blob;
+END;
+CREATE TRIGGER files_kept AFTER INSERT ON files
+WHEN new.home IS NOT NULL AND NOT EXISTS (SELECT 1 FROM files WHERE blob = new.blob AND id <> new.id) BEGIN
+	INSERT OR REPLACE INTO blob_copies (blob, state, due) VALUES (new.blob, 'new', 0);
+END;
+CREATE TRIGGER files_attached AFTER UPDATE OF home ON files WHEN old.home IS NULL AND new.home IS NOT NULL BEGIN
+	INSERT OR REPLACE INTO blob_copies (blob, state, due) VALUES (new.blob, 'new', new.updated_at + 60000);
+END;
+`,
 ]

@@ -697,11 +697,17 @@ describe("a doc's icon and cover", () => {
 	})
 
 	it("go with a copy of it", () => {
-		const { docs } = withFiles()
+		const { docs, files } = withFiles()
 		docs.edit("d", "icon", null, "🚀", ada(), key())
 		docs.edit("d", "cover", null, "pic", ada(), key())
 		const copy = docs.create({ id: "c", title: "Plan (copy)", copyOf: "d" }, ben(), key())
-		assert.deepStrictEqual([copy.icon, copy.cover], ["🚀", "pic"])
+		assert.strictEqual(copy.icon, "🚀")
+		// the same picture, in a file of the copy's own
+		assert.notStrictEqual(copy.cover, "pic")
+		assert.strictEqual(
+			files.bytesOf(copy.cover ?? "", ben()).blob,
+			files.bytesOf("pic", ben()).blob,
+		)
 	})
 })
 

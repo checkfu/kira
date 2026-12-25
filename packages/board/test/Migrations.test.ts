@@ -1155,6 +1155,28 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 		])
 	})
 
+	it("keep every file as it was when one's bytes may be another's too", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE files_new"))
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		sql.run(
+			`INSERT INTO files (id, blob, name, kind, size, digest, uploader, uploaded_at, home_type, home, archived, created_at, updated_at, uploaded_for)
+			VALUES ('on', 'b1', 'a.png', 'image/png', 9, 'd', 'ada@example.com', 1, 'issue', 'i', 1, 2, 3, NULL),
+				('loose', 'b2', 'b.png', 'image/png', 8, 'e', 'agent_a', 4, NULL, NULL, 0, 5, 6, 'ada@example.com')`,
+		)
+		const all = () => ["files", "blob_copies"].map((table) => sql.all(`SELECT * FROM ${table}`))
+		const [files, copies] = all()
+		migrate(sql, MIGRATIONS)
+		const [now, copiesNow] = all()
+		assert.deepStrictEqual(
+			now?.map((row) => Object.entries(Object(row)).toSorted()),
+			files?.map((row) => Object.entries(Object(row)).toSorted()),
+		)
+		assert.deepStrictEqual(copiesNow, copies)
+		assert.deepStrictEqual(sql.all("SELECT * FROM blobs_gone"), [])
+	})
+
 	it("keep a main bot's check-in a task", () => {
 		const sql = memory()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN credential_id"))

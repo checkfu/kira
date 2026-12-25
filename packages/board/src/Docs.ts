@@ -5,6 +5,7 @@ import type { Body, Edit, Edits, Item, Op } from "./Body.ts"
 import { canvasOf, hasVersion, keepVersion, opened, show, versionOf } from "./CanvasStore.ts"
 import { undoneOver } from "./CanvasUndo.ts"
 import { attachedTo, SHOWN_PICTURES } from "./Files.ts"
+import type { Carry } from "./Files.ts"
 import { makeDocBody, SITTING_OPS } from "./DocBody.ts"
 import { digestOf } from "./TextDigest.ts"
 import { docPath, namesPath } from "./DocLinks.ts"
@@ -624,7 +625,13 @@ const TREE = `WITH RECURSIVE
 /** Copies a table into a doc, as `to`, with its columns, views and rows (`DataTables.copy`). */
 type CopyTable = (from: string, to: string, doc: string, actor: Actor, key: string) => void
 
-export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable: CopyTable) => {
+export const makeDocs = (
+	sql: Sql,
+	records: Records,
+	notices: Notices,
+	copyTable: CopyTable,
+	carry: Carry,
+) => {
 	/**
 	 * Whether a doc's text reads to this reader as a bot's own words, from outside: a bot's
 	 * memory whose text its bot wrote last, read by anyone but that bot.
@@ -897,20 +904,27 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 						doc.inside === true && doc.copyOf !== undefined
 							? copiesInside(doc.copyOf, doc.id)
 							: { relinked: (text: string) => text, docs: [], tables: [] }
-					const text = copies.relinked(doc.text ?? "")
-					const body = digestOf(text)
-					// a copy looks like what it copies
+					// a copy looks like what it copies, with pictures of its own
 					const [look] =
 						doc.copyOf === undefined
 							? []
 							: rows(sql, Look, "SELECT icon, cover, layout FROM docs WHERE id = ?", doc.copyOf)
+					const written = copies.relinked(doc.text ?? "")
+					const pictures =
+						doc.copyOf === undefined
+							? undefined
+							: carry(`${written} /api/files/${look?.cover ?? ""}`, "doc", doc.id, actor)
+					const text = pictures?.renamed(written) ?? written
+					const cover =
+						typeof look?.cover === "string" ? (pictures?.of(look.cover) ?? look.cover) : null
+					const body = digestOf(text)
 					const fields = {
 						title: doc.title,
 						body,
 						home,
 						project,
 						...(typeof look?.icon === "string" ? { icon: look.icon } : {}),
-						...(typeof look?.cover === "string" ? { cover: look.cover } : {}),
+						...(cover === null ? {} : { cover }),
 						...(typeof look?.layout === "string" ? { layout: look.layout } : {}),
 					}
 					type.check?.("project", project)
@@ -923,7 +937,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 						body,
 						text,
 						look?.icon ?? null,
-						look?.cover ?? null,
+						cover,
 						look?.layout ?? null,
 						personFor(actor),
 						actor.at,
