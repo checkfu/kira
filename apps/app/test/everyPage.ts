@@ -165,8 +165,8 @@ const clientOver = (
 						...answers,
 						DocGet: (...args: Parameters<typeof answers.DocGet>) =>
 							Effect.andThen(fileReads, answers.DocGet(...args)),
-						DesignEdit: (...args: Parameters<typeof answers.DesignEdit>) =>
-							Effect.andThen(fileReads, answers.DesignEdit(...args)),
+						DesignGet: (...args: Parameters<typeof answers.DesignGet>) =>
+							Effect.andThen(fileReads, answers.DesignGet(...args)),
 					}
 				}),
 			),
@@ -548,6 +548,24 @@ export const mountsIn = (group: Group) => {
 						`${at}: the main region is empty`,
 					)
 				}).pipe(Effect.scoped, Effect.provide(appLayer(at)), Effect.runPromise)
+			})
+		}
+	})
+
+	// SEEN: a viewer could open no design, and a doc asked for its text without end: both pages read
+	// with the call that changes, which the gate refuses a viewer
+	describe("every page reads for someone who may only look", () => {
+		for (const [name, at] of pagesIn(group)) {
+			it(`shows a viewer ${name} at ${at}`, async () => {
+				const board = seeded()
+				board.people.setRole(SAM, "owner", bea(100))
+				board.people.setRole(BEA, "viewer", person(SAM, 101))
+				await Effect.gen(function* () {
+					const page = yield* opened
+					const { log } = yield* TestHost.TestHost
+					assert.strictEqual(failuresIn(log.entries()), "", `${at}: something failed`)
+					assert.notMatch(Locator.textOf(page.root.get(main)), /Couldn['’]t load/u, at)
+				}).pipe(Effect.scoped, Effect.provide(appLayer(at, board)), Effect.runPromise)
 			})
 		}
 	})

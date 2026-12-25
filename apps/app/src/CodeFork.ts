@@ -13,6 +13,7 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 /** What the action under a turn is called, and the dialog it opens. */
 export const FORK_FROM_HERE = "Fork from here"
+const EDIT_AND_GO_ON = "Edit and go on from here"
 
 const ForkMessage = UiSchema.TaggedEnum({
 	Typed: { value: Schema.String },
@@ -45,12 +46,17 @@ const styles = stylex.create({
  */
 export const ForkDialog = Html.component({
 	name: "CodeFork",
-	props: Schema.Struct({ session: Schema.String, at: Schema.Int }),
+	props: Schema.Struct({
+		session: Schema.String,
+		at: Schema.Int,
+		/** the message being changed, which is sent in the new session in its place; null for a new one */
+		edits: Schema.NullOr(Schema.String),
+	}),
 	model: Schema.Struct({ draft: Schema.String, step: Step }),
 	message: ForkMessage,
 	events: ForkEvents,
 }).make({
-	init: () => ({ draft: "", step: Step.Writing({ refused: null }) }),
+	init: ($) => ({ draft: $.props.edits ?? "", step: Step.Writing({ refused: null }) }),
 	update: ($, message) =>
 		ForkMessage.match(message, {
 			Typed: ({ value }) => $.evolve({ draft: value }),
@@ -79,7 +85,7 @@ export const ForkDialog = Html.component({
 			key: "fork",
 			open: true,
 			size: "sm",
-			title: FORK_FROM_HERE,
+			title: h.props.edits === null ? FORK_FROM_HERE : EDIT_AND_GO_ON,
 			onOpenChange: (open) => (open ? undefined : ForkMessage.Canceled()),
 			children: DialogBody(
 				h,
@@ -87,13 +93,21 @@ export const ForkDialog = Html.component({
 					h.p
 						.attrs(sx(styles.note))
 						.children(
-							"A new session begins from the end of this turn, with the conversation and the files as they were then. This one stays as it is.",
+							h.props.edits === null
+								? "A new session begins from the end of this turn, with the conversation and the files as they were then. This one stays as it is."
+								: "A new session begins from just before this message, with the conversation and the files as they were then, and is sent it as you change it. This one stays as it is.",
 						),
-					FormField(h, { id: "fork-prompt", label: "What to do from here" }, (attrs) =>
-						Textarea(h)
-							.attrs({ ...attrs, rows: "4" })
-							.value(model.draft)
-							.on("input", ({ value }) => ForkMessage.Typed({ value })),
+					FormField(
+						h,
+						{
+							id: "fork-prompt",
+							label: h.props.edits === null ? "What to do from here" : "Your message",
+						},
+						(attrs) =>
+							Textarea(h)
+								.attrs({ ...attrs, rows: "4" })
+								.value(model.draft)
+								.on("input", ({ value }) => ForkMessage.Typed({ value })),
 					),
 					model.step._tag === "Writing" &&
 						model.step.refused !== null &&
@@ -107,7 +121,13 @@ export const ForkDialog = Html.component({
 				Button(h, { size: "sm" })
 					.disabled(making || model.draft.trim() === "")
 					.on("click", ForkMessage.Submitted())
-					.children(making ? "Starting…" : "Start the fork"),
+					.children(
+						making
+							? "Starting…"
+							: h.props.edits === null
+								? "Start the fork"
+								: "Send in a new session",
+					),
 			],
 		})
 	},

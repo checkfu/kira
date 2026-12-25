@@ -4,6 +4,7 @@ import type { LeftBehind } from "@kira/wire/Machine"
 import { holdsSecret, isRefName, PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
 import type {
 	FilePatch,
+	MachineFork,
 	MachineStart,
 	ScriptEnd,
 	SessionPlace,
@@ -45,7 +46,7 @@ import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
 import { namesIn } from "./TrackedNames.ts"
 
-const { basename, dirname, isAbsolute, join, resolve } = paths
+const { basename, dirname, isAbsolute, join, relative, resolve } = paths
 
 /**
  * Where each session works on this machine.
@@ -566,6 +567,26 @@ export const makePlaces = (machine: Machine) => {
 			},
 		)
 
+	/**
+	 * The worktree made for a session before, where it still is. One that was kept was archived and is
+	 * restored: it may be worked in again, so its end is not remembered.
+	 */
+	const housedBefore = (session: string) =>
+		Effect.gen(function* () {
+			const before = yield* read(session)
+			if (
+				before === undefined ||
+				(before.state !== "open" && before.state !== "kept") ||
+				!(yield* isThere(before.cwd))
+			) {
+				return undefined
+			}
+			const { settled: _, size: __, ...open } = before
+			const again: Kept = { ...open, state: "open" }
+			yield* before.state === "kept" ? write(session, again) : Effect.void
+			return { place: placeOf(again), cwd: again.cwd }
+		})
+
 	/** Where a new session in the repository at `top` begins: `head` unless it was asked to begin elsewhere. */
 	const beginAt = (
 		top: string,
@@ -908,18 +929,9 @@ export const makePlaces = (machine: Machine) => {
 				if (!isNameable(session)) {
 					return inFolder
 				}
-				const before = yield* read(session)
-				// kept: its session was archived and is restored, and its worktree is still where it was.
-				// It may be worked in again, so its end is not remembered
-				if (
-					before !== undefined &&
-					(before.state === "open" || before.state === "kept") &&
-					(yield* isThere(before.cwd))
-				) {
-					const { settled: _, size: __, ...open } = before
-					const again: Kept = { ...open, state: "open" }
-					yield* before.state === "kept" ? write(session, again) : Effect.void
-					return { place: placeOf(again), cwd: again.cwd }
+				const before = yield* housedBefore(session)
+				if (before !== undefined) {
+					return before
 				}
 				const top = yield* run(folder, ["rev-parse", "--show-toplevel"])
 				const base = yield* run(folder, ["rev-parse", "--verify", "HEAD^{commit}"])
@@ -953,6 +965,62 @@ export const makePlaces = (machine: Machine) => {
 					cwd: record.cwd,
 					...(beginning.note === undefined ? {} : { note: beginning.note }),
 				}
+			}),
+
+		/**
+		 * The place for a session made from a turn of another: a worktree and a branch of its own, begun
+		 * at the commit that one's branch was at then, with the files as they were and what was not
+		 * committed still not. That one's are left alone. Nothing where its files of then are not kept.
+		 */
+		fork: (session: string, { session: from, next }: Pick<MachineFork, "session" | "next">) =>
+			Effect.gen(function* () {
+				if (!isNameable(session) || !isNameable(from)) {
+					return undefined
+				}
+				const before = yield* housedBefore(session)
+				if (before !== undefined) {
+					return before
+				}
+				const first = yield* read(from)
+				if (
+					first === undefined ||
+					(first.state !== "open" && first.state !== "kept") ||
+					!(yield* isThere(first.path))
+				) {
+					return undefined
+				}
+				const stood = yield* checkpoints.stoodAt(first, from, next)
+				if (stood === undefined) {
+					return undefined
+				}
+				const path = join(worktreesPath(), `${basename(first.top)}-${session}`)
+				const branch = branchOf(session)
+				yield* makeWorktreesFolder
+				const added = yield* run(first.top, ["worktree", "add", "-b", branch, path, stood.head])
+				if (added.code !== 0) {
+					return undefined
+				}
+				const record: Kept = {
+					state: "open",
+					top: first.top,
+					path,
+					cwd: resolve(path, relative(first.path, first.cwd)),
+					branch,
+					// what it changed is told from where the first began: the first one's work is in it
+					base: first.base,
+					said: null,
+					...(first.pull === undefined ? {} : { pull: first.pull }),
+				}
+				const filled = yield* run(path, ["read-tree", "-m", "-u", "HEAD", stood.tree])
+				const unstaged = yield* run(path, ["reset", "-q"])
+				if (filled.code !== 0 || unstaged.code !== 0) {
+					// made just now, and nobody's yet
+					yield* remove(run, machine.files, record)
+					yield* run(first.top, ["branch", "-D", branch])
+					return undefined
+				}
+				yield* write(session, record)
+				return { place: placeOf(record), cwd: record.cwd }
 			}),
 
 		/**

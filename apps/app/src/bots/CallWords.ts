@@ -90,6 +90,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	RowRestore: ["Restoring a row", "Restored a row"],
 	DesignCreate: ["Making a design", "Made a design"],
 	DesignDraw: ["Drawing in a design", "Drew in a design"],
+	DesignCapture: ["Bringing a web page into a design", "Brought a web page into a design"],
 	DesignChange: ["Changing a design", "Changed a design"],
 	DesignDuplicate: ["Copying a layer of a design", "Copied a layer of a design"],
 	DesignRemove: ["Removing from a design", "Removed from a design"],

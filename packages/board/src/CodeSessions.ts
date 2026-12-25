@@ -8,6 +8,7 @@ import {
 	StandingDetail,
 } from "./MachineWords.ts"
 import { CodeEvent } from "./CodeFeed.ts"
+import { soFar } from "./SoFar.ts"
 import { FILES_BACK, writeFilesBack } from "./FilesBack.ts"
 import { SETTING, writeSetting } from "./SettingChanged.ts"
 import type { SettingChanged } from "./SettingChanged.ts"
@@ -102,6 +103,8 @@ export const EVENT_TEXT_MOST = 200_000
 export const SESSION_EVENTS_MOST = 20_000
 /** The most events one read of a session's feed gives: the next read goes on from the last. */
 export const EVENTS_PAGE = 500
+/** The most events a conversation is told again from: the newest, far past what its words have room for. */
+const SO_FAR_EVENTS = 2000
 /** What a session leaves behind that goes with it when it is purged, each keyed by its session. */
 const PURGED_WITH = [
 	"said",
@@ -611,10 +614,11 @@ export const makeCodeSessions = (
 			),
 
 		/**
-		 * Makes a session from a turn of one of the caller's own on the host, to try another way: the
-		 * first is left as it is. Its project, issue, model, base and limits (what it asks, plan first,
-		 * Ask) are the first session's as they stand, never the caller's to choose. It starts, and
-		 * waits for a free slot, as every session on the host does. A person's alone.
+		 * Makes a session from a turn of one of the caller's own, to try another way: the first is left
+		 * as it is. Its project, issue, agent, model, base and limits (what it asks, plan first, Ask) are
+		 * the first session's as they stand, never the caller's to choose. It starts where the first
+		 * runs: on the host, where it waits for a free slot as every session does, or on its person's
+		 * machine, by the same agent. A person's alone.
 		 */
 		fork: (fork: NewFork, actor: Actor, key: string): CodeSession =>
 			existing(
@@ -636,23 +640,28 @@ export const makeCodeSessions = (
 						throw refusal("Archived")
 					}
 					if (first.machine !== null) {
-						throw refusal("BadInput", "A session on a machine can't be forked.")
+						// refused where it is not connected any more
+						machines.open(first.machine, actor)
+						if (first.harness !== "acp") {
+							throw refusal("BadInput", "A session in a terminal can't be forked.")
+						}
 					}
-					if (runIn(first.life) === null) {
+					if (first.machine === null ? runIn(first.life) === null : lastSeq(first.id) === 0) {
 						throw refusal("BadInput", "This session has no run yet. Fork it once a turn has ended.")
 					}
 					type.check?.("project", first.project)
 					// what its person chose while a turn runs holds here from the first word
 					const { mode, asks } = first.nextLeeway === null ? first : heldTo(first.nextLeeway)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, servers_off, title_by, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, servers_off, title_by, created_at, updated_at, agent, agent_name, tools)
+						SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, agent_name, tools FROM code_sessions WHERE id = ?`,
 						fork.id,
 						first.owner,
 						fork.title,
 						fork.prompt,
 						first.project,
-						HOSTED_HARNESS,
+						first.harness,
+						first.machine,
 						first.model,
 						first.issue,
 						asks,
@@ -669,6 +678,7 @@ export const makeCodeSessions = (
 						titledBy(fork.title, fork.prompt),
 						actor.at,
 						actor.at,
+						first.id,
 					)
 					records.created(
 						"code_session",
@@ -676,7 +686,8 @@ export const makeCodeSessions = (
 						{
 							title: fork.title,
 							project: first.project,
-							harness: HOSTED_HARNESS,
+							harness: first.harness,
+							...(first.machine === null ? {} : { machine: first.machine }),
 							model: first.model,
 							forked_from: first.id,
 							...(first.issue === null ? {} : { issue: first.issue }),
@@ -1588,6 +1599,36 @@ export const makeCodeSessions = (
 			)
 			return { said: row?.said ?? null, last: lastSeq(id) }
 		},
+
+		/**
+		 * The message that began the turn after a place, by its own place: a machine keeps the files as
+		 * they were before each. Null where nothing was said since.
+		 */
+		turnAfter: (id: string, at: number): number | null =>
+			rows(
+				sql,
+				Schema.Struct({ said: Schema.NullOr(Schema.Int) }),
+				"SELECT MIN(seq) AS said FROM session_events WHERE session = ? AND type = 'user.message' AND seq > ?",
+				id,
+				at,
+			)[0]?.said ?? null,
+
+		/** What was said and done in a session on a machine up to a place, told in words (SoFar.ts). */
+		soFar: (id: string, at: number): string =>
+			soFar(
+				rows(
+					sql,
+					Schema.Struct({ payload: Schema.fromJsonString(CodeEvent) }),
+					`SELECT payload FROM (
+						SELECT seq, payload FROM session_events
+						WHERE session = ? AND seq <= ? AND type IN ('user.message', 'agent.message', 'agent.tool_use')
+						ORDER BY seq DESC LIMIT ?
+					) ORDER BY seq`,
+					id,
+					at,
+					SO_FAR_EVENTS,
+				).map(({ payload }) => payload),
+			),
 
 		/** The sessions on a machine that are not over, archived ones too. */
 		unendedOn: (machine: string): ReadonlyArray<string> =>
