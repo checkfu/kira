@@ -1569,10 +1569,23 @@ export const DocBody = Html.component({
 				// an op of a sitting that ended: the board said the whole body, and what the reader
 				// typed is still in their blocks, to go again against it
 				const met = answer.outcomes.includes("Changed")
-				const refused = answer.outcomes.includes("Refused")
+				// (a new line refused as it is there already landed with a save whose answer was lost:
+				// only what still differs goes again)
+				const landedBefore = (at: number) => {
+					const item = sent?.ops[at]
+					return (
+						item !== undefined &&
+						!$.model.held?.items.some((each) => each.id === item) &&
+						now.items.some((each) => each.id === item)
+					)
+				}
+				const refusals = answer.outcomes.flatMap((outcome, at) =>
+					outcome === "Refused" ? [at] : [],
+				)
+				const refused = !refusals.every(landedBefore)
 				// words the board would not take are not kept: they stay unsent, and wait for Retry
 				const answered = moved($.model.sync, { _tag: "Answered", met, clash: clashing })
-				const sync = refused ? moved(answered, { _tag: "Typed" }) : answered
+				const sync = refusals.length > 0 ? moved(answered, { _tag: "Typed" }) : answered
 				// a save that leaves nothing unsent is said, for a moment
 				const landed = $.model.sync._tag === "Saving" && sync._tag === "Clean"
 				const next = $.evolve({
