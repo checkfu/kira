@@ -98,6 +98,7 @@ export const ConversationPicker = Html.component({
 			issue: Schema.optionalKey(Schema.String),
 			tools: Schema.optionalKey(Schema.Boolean),
 			mayStart: Schema.optionalKey(Schema.Boolean),
+			browser: Schema.optionalKey(Schema.Boolean),
 			without: Schema.optionalKey(Schema.Array(Schema.String)),
 		}),
 	}),

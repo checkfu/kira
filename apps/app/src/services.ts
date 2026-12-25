@@ -82,6 +82,8 @@ import {
 } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
 import { ShellLayers } from "./TerminalShells.ts"
+import { KeepTerminals } from "./TerminalsKept.ts"
+import { KeepPreview } from "./PreviewKept.ts"
 import { ConversationsThere } from "./ConversationsThere.ts"
 import { MachineBranches } from "./MachineBranches.ts"
 import { PullLayers } from "./PullAtHost.ts"
@@ -124,6 +126,8 @@ const KeptLayers = Layer.mergeAll(
 	KeepTab.layer,
 	KeepFolds.layer,
 	KeepDetailsOpen.layer,
+	KeepTerminals.layer,
+	KeepPreview.layer,
 	ReadWalk.layer,
 	KeepWalk.layer,
 	ReadEditor.layer,

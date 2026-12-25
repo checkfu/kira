@@ -719,6 +719,9 @@ export const makeCodeSessions = (
 							"A session starts others only with kira's tools, and only its person lets it.",
 						)
 					}
+					if (session.browser === true && actor.kind !== "person") {
+						throw refusal("PeopleOnly", "Only its person gives a session a browser.")
+					}
 					const before = read(session.id)
 					if (before !== undefined) {
 						ownedBy(before.owner, actor)
@@ -744,8 +747,8 @@ export const makeCodeSessions = (
 					// what it works on stays so, unless it is given another
 					const issue = session.issue ?? going?.first.issue ?? null
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, may_start, started_by, begins, servers_off, title_by, created_at, updated_at, conversation, in_place)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, may_start, browser, started_by, begins, servers_off, title_by, created_at, updated_at, conversation, in_place)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personFor(actor),
@@ -763,6 +766,7 @@ export const makeCodeSessions = (
 						session.agentName ?? null,
 						session.tools === true ? 1 : 0,
 						session.mayStart === true ? 1 : 0,
+						session.browser === true ? 1 : 0,
 						lead?.session.id ?? null,
 						lead === null ? null : writeBeginsAs(lead.options),
 						leftOutText(session.without),
@@ -785,6 +789,7 @@ export const makeCodeSessions = (
 							...(session.tools === true ? { tools: 1 } : {}),
 							...(issue === null ? {} : { issue }),
 							...(session.mayStart === true ? { may_start: 1 } : {}),
+							...(session.browser === true ? { browser: 1 } : {}),
 							...(lead === null ? {} : { started_by: lead.session.id }),
 						},
 						actor,
@@ -942,8 +947,8 @@ export const makeCodeSessions = (
 					// what its person chose while a turn runs holds here from the first word
 					const { mode, asks } = first.nextLeeway === null ? first : heldTo(first.nextLeeway)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, servers_off, title_by, created_at, updated_at, agent, agent_name, tools, may_start)
-						SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, agent_name, tools, may_start FROM code_sessions WHERE id = ?`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, servers_off, title_by, created_at, updated_at, agent, agent_name, tools, may_start, browser)
+						SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, agent_name, tools, may_start, browser FROM code_sessions WHERE id = ?`,
 						fork.id,
 						first.owner,
 						fork.title,
@@ -2310,6 +2315,14 @@ export const makeCodeSessions = (
 		get: (id: string) => read(id),
 		/** The project's tool servers its person left out of it, by `serverKey`. */
 		leftOutOf,
+		/** Whether its person gave its agent a browser on its machine. */
+		givenBrowser: (id: string): boolean =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM code_sessions WHERE id = ? AND browser = 1",
+				id,
+			).length > 0,
 		/** Which of its machine's agents runs a session that is not in a terminal; none for any other. */
 		agentOf: (id: string): string | null =>
 			rows(

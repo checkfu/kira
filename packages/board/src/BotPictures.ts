@@ -44,6 +44,7 @@ const PictureRow = Schema.Struct({
 	/** null once its conversation was deleted */
 	session: Schema.NullOr(Schema.String),
 	bot: Schema.String,
+	person: Schema.String,
 	name: Schema.String,
 	prompt: Schema.String,
 	shape: PictureShape,
@@ -60,7 +61,7 @@ const PictureRow = Schema.Struct({
 })
 export type BotPicture = typeof PictureRow.Type
 const COLUMNS =
-	"id, session, bot, name, prompt, shape, quality, model, state, micros, why, blob, size, at"
+	"id, session, bot, person, name, prompt, shape, quality, model, state, micros, why, blob, size, at"
 
 /** A picture that was made, as a file of its conversation. */
 export interface MadePicture {
@@ -136,7 +137,13 @@ export const makeBotPictures = (
 	const found = (key: string, asked: PictureAsk, actor: Actor): BotPicture | undefined => {
 		const before = get(pictureId(key))
 		if (before !== undefined) {
-			if (before.prompt !== asked.prompt) {
+			// one bot's keys are one list, whoever it talks to: another's picture is not this one's answer
+			if (
+				before.person !== (actor.for === null ? null : emailOf(actor.for)) ||
+				before.prompt !== asked.prompt ||
+				before.shape !== asked.shape ||
+				before.quality !== asked.quality
+			) {
 				throw refusal("IdTaken")
 			}
 			return before

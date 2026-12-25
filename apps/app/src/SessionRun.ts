@@ -681,7 +681,9 @@ export const RunPanel = Html.component({
 						.attrs(sx(styles.words))
 						.children(`The first ${heard.from} lines were let go: only the last are kept.`),
 				lines.length === 0
-					? EmptyState(h, {
+					? // one that can't be read has said why, just above
+						(wrote.length > 0 || heard.trouble === null) &&
+						EmptyState(h, {
 							title: wrote.length === 0 ? "Nothing written yet" : "No lines like that",
 							hint:
 								wrote.length === 0
