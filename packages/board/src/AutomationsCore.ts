@@ -1805,6 +1805,20 @@ export const makeAutomationsCore = (
 	}
 
 	/**
+	 * A once automation is off once its moment is spent and no run of it is left. Not before: a run of
+	 * one that is off is never started, and one going is stopped.
+	 */
+	const offOnceSpent = (id: string) =>
+		sql.run(
+			`UPDATE automations SET turned_on = 0 WHERE id = ? AND turned_on = 1
+				AND (SELECT json_extract(live.definition, '$.trigger.once') FROM automation_versions AS live
+					WHERE live.automation = automations.id AND live.number = automations.live) <= last_slot
+				AND NOT EXISTS (SELECT 1 FROM automation_runs
+					WHERE automation = automations.id AND dry = 0 AND state != 'ended')`,
+			id,
+		)
+
+	/**
 	 * A run ends: when, how, and that it has. Every way a run ends comes through here, inside its
 	 * caller's one write, so no row is ever ended without a how or the reverse.
 	 */
@@ -1829,6 +1843,10 @@ export const makeAutomationsCore = (
 		notices.automationPast(run, ["run_waiting_long"])
 		records.set("automation_run", run, "ended_how", how, actor, keys.how)
 		records.set("automation_run", run, "state", "ended", actor, keys.state)
+		const ended = runOf(run)
+		if (ended !== undefined) {
+			offOnceSpent(ended.automation)
+		}
 	}
 
 	/** A queued run ends unstarted, saying why in the trigger kept. */
@@ -1923,6 +1941,7 @@ export const makeAutomationsCore = (
 		answerTo,
 		askOfStep,
 		endRun,
+		offOnceSpent,
 		stopRun,
 		goesOnFor,
 		doesWork,
