@@ -29,7 +29,7 @@ const Said = Schema.fromJsonString(
 type Said = typeof Said.Type
 const saidOf = Schema.decodeUnknownSync(Said)
 const holderOf = Schema.decodeUnknownSync(
-	Schema.fromJsonString(Schema.Struct({ holder: Schema.Struct({ pid: Schema.Number }) })),
+	Schema.fromJsonString(Schema.Struct({ holder: Schema.Struct({ pid: Schema.Int }) })),
 )
 
 const run = promisify(execFile)
