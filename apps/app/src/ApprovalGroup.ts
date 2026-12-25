@@ -1,4 +1,4 @@
-import { askedTogether, groupOf, whyTogether } from "@kira/board/ApprovalGroups"
+import { askedTogether, groupOf, isOneAnswer, whyTogether } from "@kira/board/ApprovalGroups"
 import type { Approval as HeldCommand } from "@kira/board/Approvals"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -166,6 +166,7 @@ export const ApprovalGroup = Html.component({
 										...whys.map((why) => h.p.key(why).attrs(sx(styles.line)).children(why)),
 									),
 								open.length > 1 &&
+									isOneAnswer(first) &&
 									h.div.attrs(sx(styles.answers)).children(
 										Button(h, { size: "sm", emphasis: "outline" })
 											.on("click", ApprovalGroupMessage.PickedAll({ yes: false, ids }))

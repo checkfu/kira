@@ -4121,6 +4121,12 @@ WHEN new.shared = 0 BEGIN
 	WHERE bot = old.bot AND person NOT IN (SELECT person FROM hosted_bot_people WHERE bot = old.bot);
 END;
 `,
+	// the chat a bot was at work in when it asked for a secret, or for a yes: that one waits on its
+	// person (HostedBotRows.ts). Null for one asked before this, and for a bot in no chat
+	`
+ALTER TABLE secret_asks ADD COLUMN chat TEXT;
+ALTER TABLE approvals ADD COLUMN chat TEXT;
+`,
 	// a run from when a script went in a terminal: no connector shows those now, so it would stand as
 	// going for good. Told without its terminal, it also kept a connector of v0.0.2 from reading any session
 	`

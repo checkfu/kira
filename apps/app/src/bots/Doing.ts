@@ -28,7 +28,7 @@ export const CHATS_SPEAKING = 8
 /** What a bot is doing, by the bot and its chats with the reader, newest first. */
 export const botDoing = (
 	bot: Pick<HostedBot, "state" | "paused">,
-	chats: ReadonlyArray<Pick<BotChat, "run" | "failure" | "standing" | "updatedAt">>,
+	chats: ReadonlyArray<Pick<BotChat, "run" | "failure" | "standing" | "needs" | "updatedAt">>,
 ): BotDoing => {
 	if (bot.state === "failed") {
 		return { _tag: "Failed" }

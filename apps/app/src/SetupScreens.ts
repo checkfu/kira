@@ -27,7 +27,7 @@ export const SKIP_CONNECT =
 
 /** What skipping the machine costs, said beside the button that skips it. */
 export const SKIP_MACHINE =
-	"Without a machine connected, sessions run in the cloud only. Code has this again."
+	"With your own machine connected, coding sessions can run on it. Code has this again."
 
 /** How a step ended, for the screen that placed it. */
 export const SetupEvents = UiSchema.TaggedEnum({
