@@ -50,9 +50,11 @@ bun run paths                                             # the main paths in a 
 
 Add a test that fails without your change. The database's migrations run by position, so a new one goes last and one that is merged is never edited; a test holds both.
 
-### Pictures
+### In a browser
 
 `bun run paths` runs on a pull request that touches the app or its server. A new screen adds its path to `tools/paths.ts`. An accessibility problem that is not in `tools/paths-accessibility.json` fails it, and that list may only get shorter. Run it with no other stage of the same checkout up: two of them share the app's built dependencies.
+
+`bun run gestures` presses and drags on the whiteboard and the design canvas with a real pointer. It runs on a pull request that touches either.
 
 `bun run goldens` draws the scenes of the design canvas and compares each with the picture kept in `apps/app/scenes/goldens`. It runs on main when what draws a design changes, not on a pull request. Where they differ, `.look/goldens/diff` shows it.
 
