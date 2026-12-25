@@ -532,7 +532,10 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				 */
 				const carrying = (held: Press): Carry | null => {
 					if (held.carried === undefined) {
-						const id = node.getAttribute("data-selected")
+						// a design that is only looked at gives nothing to carry
+						const id = node.hasAttribute("data-archived")
+							? null
+							: node.getAttribute("data-selected")
 						const drawn =
 							id === null
 								? null
