@@ -6,6 +6,7 @@ import { AskAutomationsOn, RUN_AUTOMATION } from "../AutomationsOnAsked.ts"
 import * as stylex from "@stylexjs/stylex"
 import { ArchivedBanner, archivedWords as wordsOf } from "../ArchivedBanner.ts"
 import { EditDoc, failureText } from "../Kira.ts"
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -68,6 +69,7 @@ export const archivedWords = (list: "designs" | "whiteboards"): string => wordsO
 
 export const FileMenu = Html.component({
 	name: "FileMenu",
+	reads: { looking: lookingSource },
 	props: Schema.Struct({
 		id: Schema.String,
 		title: Schema.String,
@@ -131,17 +133,26 @@ export const FileMenu = Html.component({
 						),
 		})
 	},
-	view: (h) =>
+	view: (h) => {
+		const ways = exportsOf(h.props).map(({ checked, ...each }) =>
+			checked === undefined
+				? { _tag: "Item" as const, ...each }
+				: { _tag: "Checkbox" as const, ...each, checked },
+		)
+		// a viewer changes nothing here: what is left is to save it, and with no way to, no menu
+		if (lookingOf(h) && !h.props.archived && ways.length === 0) {
+			return h.span.attrs({ hidden: "" })
+		}
 		// an archived file can be looked at and not changed: said, with the one thing left to
 		// do to it, as every archived thing here says it
 		// SEEN across the apps: a record's page said it in the shared banner under its header, and
 		// these two in a note where the menu was. One banner says it everywhere: the header's
 		// page draws this over its canvas once the file is archived, and no menu in its header
-		h.props.archived
+		return h.props.archived
 			? h.div.attrs(sx(styles.banner)).children(
 					ArchivedBanner(h, {
 						what: WHAT[h.props.list],
-						restore: { pressed: FileMenuMessage.ClickedRestore() },
+						...(lookingOf(h) ? {} : { restore: { pressed: FileMenuMessage.ClickedRestore() } }),
 					}),
 				)
 			: Menu(h, {
@@ -151,24 +162,23 @@ export const FileMenu = Html.component({
 						emphasis: "ghost",
 						size: "sm",
 						align: "end",
-						entries: [
-							{ _tag: "Item" as const, value: "rename", label: "Rename" },
-							// the row after Rename in a design's menu and a whiteboard's alike: the ways to
-							// save differ in number, and Archive was a different row in each
-							{ _tag: "Item" as const, value: "archive", label: "Archive" },
-							{ _tag: "Item" as const, ...RUN_AUTOMATION },
-							{ _tag: "Item" as const, ...AUTOMATE },
-							...(exportsOf(h.props).length > 0 ? [{ _tag: "Separator" as const }] : []),
-							...exportsOf(h.props).map(({ checked, ...each }) =>
-								checked === undefined
-									? { _tag: "Item" as const, ...each }
-									: { _tag: "Checkbox" as const, ...each, checked },
-							),
-						],
+						entries: lookingOf(h)
+							? ways
+							: [
+									{ _tag: "Item" as const, value: "rename", label: "Rename" },
+									// the row after Rename in a design's menu and a whiteboard's alike: the ways to
+									// save differ in number, and Archive was a different row in each
+									{ _tag: "Item" as const, value: "archive", label: "Archive" },
+									{ _tag: "Item" as const, ...RUN_AUTOMATION },
+									{ _tag: "Item" as const, ...AUTOMATE },
+									...(ways.length > 0 ? [{ _tag: "Separator" as const }] : []),
+									...ways,
+								],
 					},
 					onEmit: only({
 						RequestedPick: ({ value }) => FileMenuMessage.Picked({ value }),
 						RequestedToggle: ({ value }) => FileMenuMessage.Picked({ value }),
 					}),
-				}),
+				})
+	},
 })

@@ -1,4 +1,4 @@
-import { readFile } from "./DesignPageRead.ts"
+import { isLocked } from "./DesignPageRead.ts"
 import { pageBeside, pageMoved, pageCopied } from "./Pages.ts"
 import { CANVAS_OPS } from "@kira/board/Designs"
 import { cleared } from "./Steps.ts"
@@ -35,9 +35,7 @@ export const pagesUpdates = {
 	RemovedPage: DesignPageSpec.update("RemovedPage", ($, { page }) => {
 		const { canvas, edit, shownPage } = scopeOf($)
 		const pages = canvas?.pages ?? []
-		return pages.length < 2 ||
-			!pages.some((each) => each.id === page) ||
-			readFile($.queries)?.archived === true
+		return pages.length < 2 || !pages.some((each) => each.id === page) || isLocked($)
 			? $.model
 			: edit([{ _tag: "SetPage", page, slot: "deleted", value: "1" }]).evolve(
 					shownPage()?.id === page ? { page: pageBeside(pages, page), selected: null } : {},
@@ -46,13 +44,13 @@ export const pagesUpdates = {
 	MovedPage: DesignPageSpec.update("MovedPage", ($, { page, over, side }) => {
 		const { canvas, edit } = scopeOf($)
 		const move = pageMoved(canvas?.pages ?? [], page, over, side)
-		return move === undefined || readFile($.queries)?.archived === true ? $.model : edit([move])
+		return move === undefined || isLocked($) ? $.model : edit([move])
 	}),
 	DuplicatedPage: DesignPageSpec.update("DuplicatedPage", ($, { page: id }) => {
 		const { canvas, made, minted, stored } = scopeOf($)
 		const pages = canvas?.pages ?? []
 		const page = pages.find((each) => each.id === id)
-		if (page === undefined || readFile($.queries)?.archived === true) {
+		if (page === undefined || isLocked($)) {
 			return $.model
 		}
 		const copy = pageCopied(pages, stored, page, minted)
@@ -85,6 +83,9 @@ export const pagesUpdates = {
 			: edit([{ _tag: "SetPage", page: id, slot: "background", value: painted }])
 	}),
 	ClickedVersion: DesignPageSpec.update("ClickedVersion", ($, { mark }) => {
+		if (isLocked($)) {
+			return $.model
+		}
 		return $.evolve({
 			error: null,
 			selected: null,
@@ -104,6 +105,9 @@ export const pagesUpdates = {
 		)
 	}),
 	ClickedAddPage: DesignPageSpec.update("ClickedAddPage", ($) => {
+		if (isLocked($)) {
+			return $.model
+		}
 		const { canvas } = scopeOf($)
 		const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 		return $.evolve({ error: null, steps: cleared }).run(

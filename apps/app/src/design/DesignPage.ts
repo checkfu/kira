@@ -19,6 +19,7 @@ import {
 	linkTargets,
 	nudged,
 	readCanvas,
+	isLocked,
 	readFile,
 	motionsOf,
 	textStylesOf,
@@ -590,11 +591,13 @@ const DesignPageMade = DesignPageSpec.make({
 						presentingFrame.id,
 						showing?.trial,
 					)
-		const locked = file?.archived === true
+		const archived = file?.archived === true
+		// a viewer still picks a layer, to read what it is drawn with and to take it out as a file
+		const locked = isLocked(h)
 		// SEEN on the live board: an archived design kept its layer picked, the inspector open and
 		// its fields looking as if they could be changed. An archived file is looked at: nothing
 		// in it is picked
-		const selected = locked
+		const selected = archived
 			? undefined
 			: (layers.find((layer) => layer.id === model.selected) ??
 				drawnAll.find((layer) => layer.id === model.selected))
@@ -698,7 +701,7 @@ const DesignPageMade = DesignPageSpec.make({
 						...inState,
 						content: drawnAll.find((each) => each.id === inState.id)?.content ?? inState.content,
 					}
-		const also = new Set(locked ? [] : alsoOf(model))
+		const also = new Set(archived ? [] : alsoOf(model))
 		// with several picked, what they hold alike is shown and what differs is "Mixed"
 		const inspected =
 			onShow === undefined
@@ -707,9 +710,9 @@ const DesignPageMade = DesignPageSpec.make({
 						shownAs(onShow, typedIn(model.mode, drawnAll)),
 						drawnAll.filter((each) => also.has(each.id) && each.id !== onShow.id),
 					)
-		const pickedId = locked ? null : model.selected
+		const pickedId = archived ? null : model.selected
 		// the frame whose layout guides are drawn: the one picked, or the nearest around what is
-		const guided = locked
+		const guided = archived
 			? undefined
 			: guidedFrame(layers, model.selected, model.guidesHidden === true)
 		// where the selected layer's handles go, while it may be changed and is not being typed in
@@ -995,7 +998,7 @@ const DesignPageMade = DesignPageSpec.make({
 			actions: [
 				(others.length > 0 || working.length > 0) && !zoomInPanel && faces(),
 				file !== undefined &&
-					!locked &&
+					!archived &&
 					ShareMenu(h, {
 						key: `share:${file.id}`,
 						props: {
@@ -1006,22 +1009,26 @@ const DesignPageMade = DesignPageSpec.make({
 						onEmit: (event) => DesignPageMessage.ClickedShareLink({ value: event.value }),
 					}),
 				file !== undefined &&
-					!locked &&
+					!archived &&
 					FileMenu(h, {
 						key: `file:${file.id}`,
 						props: {
 							id: file.id,
 							title: file.title,
-							archived: locked,
+							archived,
 							list: "designs",
 							// a picture or the HTML of the layer picked, where a file is saved from
 							// the same four rows whatever is picked, so Archive stays under the pointer
 							// (SEEN, KIR-247: with nothing picked they collapsed to one line); with nothing
 							// picked they are off, and say why
 							exports: [
-								{ value: SAVE_VERSION, label: "Save a version", disabled: false },
-								{ value: IMPORT_PAGE, label: "Import HTML", disabled: false },
-								{ value: IMPORT_WEB, label: "Import from the web", disabled: false },
+								...(locked
+									? []
+									: [
+											{ value: SAVE_VERSION, label: "Save a version", disabled: false },
+											{ value: IMPORT_PAGE, label: "Import HTML", disabled: false },
+											{ value: IMPORT_WEB, label: "Import from the web", disabled: false },
+										]),
 								...SAVES.map(({ value, label }) => {
 									const none =
 										selected === undefined
@@ -1160,7 +1167,7 @@ const DesignPageMade = DesignPageSpec.make({
 		}
 		const notice =
 			file !== undefined &&
-			locked &&
+			archived &&
 			FileMenu(h, {
 				key: `archived:${file.id}`,
 				props: { id: file.id, title: file.title, archived: true, list: "designs" },
@@ -1464,7 +1471,7 @@ const DesignPageMade = DesignPageSpec.make({
 						tops: stage.tops,
 						inside: stage.inside,
 						selected: pickedId,
-						hovered: locked || playing !== null ? null : (model.hovered ?? null),
+						hovered: archived || playing !== null ? null : (model.hovered ?? null),
 						deep: model.deep === true,
 						panning: model.mode._tag === "Panning",
 						commenting: model.mode._tag === "Commenting",
@@ -1787,7 +1794,7 @@ const DesignPageMade = DesignPageSpec.make({
 							props: {
 								homeType: "doc",
 								home: h.props.id,
-								archived: locked,
+								archived,
 								heading: "Comments",
 								// with the comment tool a new one is written where it is put, on the canvas
 								spot:
@@ -1920,6 +1927,7 @@ const DesignPageMade = DesignPageSpec.make({
 								buttonOf(selected, (id) => drawnAll.find((each) => each.id === id)) !== undefined,
 							mixed: inspected?.mixed ?? new Set(),
 							locked,
+							archived,
 							picking: model.picking,
 							typing: model.typing ?? null,
 							page,
@@ -1957,7 +1965,7 @@ const DesignPageMade = DesignPageSpec.make({
 															height: model.box.height / model.camera.zoom,
 														},
 											settings: settingsFor(selected, model.exports),
-											canSave: drawnOwner === undefined && model.editing === undefined,
+											canSave: !locked && drawnOwner === undefined && model.editing === undefined,
 											changed: model.exports?.[selected.id] !== undefined,
 											formats: formatsFor(model.formats ?? []),
 											otherFiles: layers.reduce(

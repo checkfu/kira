@@ -3,7 +3,7 @@ import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
 import { ReadAs, whatCame } from "./ReadLayers.ts"
 import { savedExports, WIDEST } from "@kira/board/ExportSettings"
 import { ExportSize, asRead, baseName } from "./ExportSettings.ts"
-import { readFile, alsoOf, linkTarget } from "./DesignPageRead.ts"
+import { isLocked, readFile, alsoOf, linkTarget } from "./DesignPageRead.ts"
 import { CopyHtml } from "./CopyHtml.ts"
 import { aloneHtml, engineCanvas, pickedHtml } from "./Layers.ts"
 import { CopyText, linkCopied } from "../Clipboard.ts"
@@ -60,7 +60,7 @@ export const exportUpdates = {
 	}),
 	ClickedSaveExports: DesignPageSpec.update("ClickedSaveExports", ($) => {
 		const { selected, edit, said } = scopeOf($)
-		if (!selected || readFile($.queries)?.archived === true || $.model.editing !== undefined) {
+		if (!selected || isLocked($) || $.model.editing !== undefined) {
 			return $.model
 		}
 		const { [selected.id]: draft, ...exports } = $.model.exports ?? {}

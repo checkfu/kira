@@ -67,7 +67,9 @@ export const ComponentList = <M>(
 					.attrs(sx(panel.says))
 					.children(
 						options.find === ""
-							? "No components yet. Make one from a frame (⌥⌘K), or ask your agent."
+							? options.locked
+								? "No components yet."
+								: "No components yet. Make one from a frame (⌥⌘K), or ask your agent."
 							: "Nothing is named that.",
 					)
 			: h.ul.attrs(sx(side.list)).children(

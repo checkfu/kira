@@ -363,6 +363,8 @@ export const Inspector = <M, R>(
 		/** the properties a text's words, or those picked, differ in: each is left unset in `layer` */
 		readonly mixed: ReadonlySet<string>
 		readonly locked: boolean
+		/** the design is archived, which is why it is locked */
+		readonly archived: boolean
 		/** the words being typed for a text, kept by the page until they are written */
 		readonly typing: { readonly layer: string; readonly words: string } | null
 		/** the color property whose picker is open */
@@ -540,9 +542,11 @@ export const Inspector = <M, R>(
 				h.p
 					.attrs(sx(styles.none))
 					.children(
-						locked
+						options.archived
 							? "This design is archived. Restore it to change it."
-							: "Select a layer to see and change its styles.",
+							: locked
+								? "Select a layer to see its styles."
+								: "Select a layer to see and change its styles.",
 					),
 			)
 	}
