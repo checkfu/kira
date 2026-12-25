@@ -7,53 +7,11 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it } from "vitest"
 import { Listen } from "../src/bots/Listen.ts"
 import { VoiceSettings } from "../src/bots/Voice.ts"
+import { Synthesis, Utterance } from "./BrowserSpeech.ts"
 import { BEA, world } from "./world.ts"
 
 // Listen under an answer, and the voice a person hears a bot in. The browser does the speaking; here
 // a stand-in for its speech synthesis keeps what it is told, and ends when the test says so.
-
-class Utterance extends EventTarget {
-	rate = 1
-	lang = ""
-	voice: { readonly voiceURI: string } | null = null
-	readonly text: string
-	constructor(text: string) {
-		super()
-		this.text = text
-	}
-}
-
-class Synthesis extends EventTarget {
-	voices = [
-		{ voiceURI: "urn:kate", name: "Kate", lang: "en-GB" },
-		{ voiceURI: "urn:tom", name: "Tom", lang: "en-US" },
-	]
-	queue: ReadonlyArray<Utterance> = []
-	paused = false
-	getVoices() {
-		return this.voices
-	}
-	speak(utterance: Utterance) {
-		this.queue = [...this.queue, utterance]
-	}
-	cancel() {
-		this.queue = []
-	}
-	pause() {
-		this.paused = true
-	}
-	resume() {
-		this.paused = false
-	}
-	/** Says all there is to its end. */
-	finish() {
-		const said = this.queue
-		this.queue = []
-		for (const utterance of said) {
-			utterance.dispatchEvent(new Event("end"))
-		}
-	}
-}
 
 let synthesis = new Synthesis()
 
