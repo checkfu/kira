@@ -880,7 +880,7 @@ describe("the bridge over agent sessions", () => {
 				})
 				yield* heard.bridge.reconcile
 				yield* until(() => heard.told.some(([, state]) => state === "ended"), "the end")
-				assert.include(words(heard.said).join("\n"), "can't be given kira's tools")
+				assert.include(words(heard.said).join("\n"), "Fake can't be given kira's tools")
 			}),
 		)
 	}, 60_000)
