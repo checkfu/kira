@@ -124,7 +124,11 @@ describe("signing the desktop app in from the browser", () => {
 			{
 				ASSETS: { fetch: async () => new Response("the page") },
 				KIRA: { fetch: async () => new Response("the board") },
-				OAUTH_KV: { get: async () => null, put: async () => undefined },
+				OAUTH_KV: {
+					get: async () => null,
+					put: async () => undefined,
+					delete: async () => undefined,
+				},
 				ACCESS_AUD: "aud",
 			},
 			{},

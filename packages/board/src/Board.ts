@@ -19,6 +19,7 @@ import type { CycleMove } from "./Cycles.ts"
 import { makeBotChatChannels } from "./BotChatChannels.ts"
 import { makeConnectionSignIns } from "./ConnectionSignIns.ts"
 import { makeProjectChatApp } from "./ProjectChatApp.ts"
+import { makeBotAsks } from "./BotAsks.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makeBotPlaces } from "./BotPlaces.ts"
@@ -67,6 +68,7 @@ import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
 import { HookEvent, makeHookEvents } from "./HookEvents.ts"
+import { makePullComments } from "./PullComments.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import { makeStaleRules } from "./StaleRules.ts"
 import { makeSlas } from "./Slas.ts"
@@ -295,9 +297,10 @@ export const makeBoard = (
 			hearing.automations?.happened(it)
 			watches.happened(it)
 		})
-	const bots = makeBots(sql, people, (bot, event, actor) =>
-		toBot(bot, event, String(actor.at), actor),
-	)
+	const bots = makeBots(sql, people, (bot, event, actor) => {
+		botAsks.turnedOff(bot, actor.at)
+		toBot(bot, event, String(actor.at), actor)
+	})
 	// what a chat said stays between its person and the bot: only which task it was is told
 	const taskHappened: TaskHappened = ({ bot, person: whose, task, chat }, event, at) =>
 		toBot(bot, event, `${chat}:${at}`, actorOf(whose, bot, "system", at), { about: { task } })
@@ -566,6 +569,7 @@ export const makeBoard = (
 		settled: (session) => notices.codePast(session, []),
 	})
 	const codeComments = makeCodeComments(sql, records, code.get)
+	const pullComments = makePullComments(sql, { sessionOf: code.get, beat: () => records.beat() })
 	// a bot's chat is a session too: what is written to it while its bot works waits the same way
 	const codeWaiting = makeCodeWaiting(sql, (id) => {
 		const chat = code.get(id) === undefined ? hosted.chat(id) : undefined
@@ -573,6 +577,19 @@ export const makeBoard = (
 			? code.get(id)
 			: { owner: chat.person, archived: chat.archived === true }
 	})
+	// an app connected from outside kira talks to its person's bots, in conversations of theirs
+	const botAsks = makeBotAsks(
+		sql,
+		hosted,
+		bots,
+		codeWaiting,
+		(app) => {
+			const bot = bots.get(app)
+			return bot === undefined ? undefined : connectionName(bots.of(bot.owner), bot)
+		},
+		botBudgets.stopped,
+		() => records.beat(),
+	)
 	const costs = makeCosts(sql, () => records.beat())
 	const conversations = makeSaid(sql)
 	const botLearning = makeBotLearning(sql, {
@@ -1669,6 +1686,8 @@ export const makeBoard = (
 		duplicates,
 		/** Pull requests the code host told of, and the issues they move; see PullRequests.ts. */
 		pullRequests,
+		/** What people and bots write on them at the code host; see PullComments.ts. */
+		pullComments,
 		/** The rules kira comes with, as each is set; see BuiltInRules.ts. */
 		rules,
 		/** Triage's rules, in order, and who is on triage; see TriageRules.ts. */
@@ -2112,6 +2131,7 @@ export const makeBoard = (
 		skills,
 		sharedNotes,
 		handoffs,
+		botAsks,
 		botGroups,
 		botFiles,
 		timeline,
@@ -2461,7 +2481,11 @@ export const makeBoard = (
 					if (held.length > 0) {
 						skills.give(id, [], held, actor, `${id}:copy:skills`)
 					}
-					hosted.edit(id, { mode: mine.mode }, actor)
+					hosted.edit(
+						id,
+						{ mode: mine.mode, tools: mine.toolsOff.map((tool) => ({ tool, on: false })) },
+						actor,
+					)
 					if (mine.purpose !== "") {
 						hosted.edit(id, { purpose: mine.purpose }, actor)
 					}

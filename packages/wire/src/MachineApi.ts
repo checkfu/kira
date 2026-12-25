@@ -144,6 +144,8 @@ type MachineProject = typeof MachineProject.Type
 export const MachineStart = Schema.Struct({
 	base: Schema.NullOr(SessionBase),
 	baseBranch: Schema.NullOr(Schema.String),
+	/** the folders of its repository to check out; left out for all of it, and by a kira built before this */
+	folders: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 export type MachineStart = typeof MachineStart.Type
 

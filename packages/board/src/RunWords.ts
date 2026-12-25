@@ -1,5 +1,4 @@
 import * as Schema from "effect/Schema"
-import { TerminalAddress } from "./MachineWords.ts"
 import { OUTPUT_MOST } from "./SetupWords.ts"
 
 /**
@@ -12,17 +11,9 @@ import { OUTPUT_MOST } from "./SetupWords.ts"
  */
 
 /**
- * Where the app says it answers: this computer and a port, and nothing after them. The rest of such an
- * address may hold a way in, so it stays on the machine.
- */
-const LocalAddress = Schema.String.check(
-	Schema.isPattern(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/u),
-)
-
-/**
  * Why a run is over: its script ended by itself; its owner, or the session's end, stopped it; another
  * run of a project that has one at a time took its place; or it never began, for want of the script,
- * of ports or of a terminal.
+ * of ports or because it could not be started.
  */
 const RunOver = Schema.Literals([
 	"exited",
@@ -38,12 +29,8 @@ type RunOver = typeof RunOver.Type
 export const RunState = Schema.Union([
 	/** The machine waits for its owner's yes to the script, said there. */
 	Schema.TaggedStruct("Asks", {}),
-	Schema.TaggedStruct("Going", {
-		terminal: TerminalAddress,
-		port: Schema.Int,
-		/** what its output said last of where it answers; null until it has */
-		address: Schema.NullOr(LocalAddress),
-	}),
+	/** `port` is the first of the ten kept for it, told to the script as KIRA_PORT. */
+	Schema.TaggedStruct("Going", { port: Schema.Int }),
 	Schema.TaggedStruct("Over", {
 		why: RunOver,
 		code: Schema.NullOr(Schema.Int),
@@ -87,3 +74,50 @@ export const RunShown = Schema.Struct({
 	yours: Schema.Boolean,
 })
 export type RunShown = typeof RunShown.Type
+
+/** How many ports are kept for a run, one after another. */
+export const RUN_PORTS = 10
+/** The most lines of a run's output its machine keeps; the first go as more come. */
+export const RUN_LINES_KEPT = 2000
+/** The most of one line that is kept. */
+export const RUN_LINE_MOST = 2000
+/** The most lines answered at once. */
+export const RUN_LINES_AT_ONCE = 500
+
+/** The place of a line in what a run wrote, counted from its start. */
+const LineAt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+
+/** What is asked of a run's output: the lines from this place on. */
+export const RunLogWant = Schema.Struct({
+	run: Schema.String.check(Schema.isMaxLength(200)),
+	after: LineAt,
+})
+export type RunLogWant = typeof RunLogWant.Type
+
+/**
+ * What a run wrote, from its machine, which alone keeps it. Each line is from outside: the script and
+ * whatever it runs may write anything. What looks like a secret was taken out on the machine.
+ */
+export const RunLog = Schema.Struct({
+	/** the place of the first of `lines`: past what was asked for where the ones between were let go */
+	from: LineAt,
+	lines: Schema.Array(Schema.String.check(Schema.isMaxLength(RUN_LINE_MOST))).check(
+		Schema.isMaxLength(RUN_LINES_AT_ONCE),
+	),
+	/** there are more after these already */
+	more: Schema.Boolean,
+	/** it still goes, so more may come */
+	going: Schema.Boolean,
+	/** where it answers now: a port kept for the session, or another its processes opened */
+	ports: Schema.Array(Schema.Struct({ port: Schema.Int, kept: Schema.Boolean })).check(
+		Schema.isMaxLength(50),
+	),
+})
+export type RunLog = typeof RunLog.Type
+
+/** What its machine answers: the lines, or that it holds nothing of that run. */
+export const RunLogTold = Schema.Union([
+	Schema.TaggedStruct("Log", { log: RunLog }),
+	Schema.TaggedStruct("Gone", {}),
+])
+export type RunLogTold = typeof RunLogTold.Type

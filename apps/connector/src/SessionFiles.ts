@@ -16,6 +16,7 @@ import { createHash } from "node:crypto"
 import * as Effect from "effect/Effect"
 import type * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
+import type { PlatformError } from "effect/PlatformError"
 import { SAID_TOO_MUCH } from "./Differing.ts"
 import { paths } from "./Paths.ts"
 import type { Git } from "./Places.ts"
@@ -186,7 +187,7 @@ export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
 	const write = (
 		root: string,
 		{ path, was, text }: FileSave,
-		writing: (name: string) => Effect.Effect<void, unknown>,
+		writing: (name: string) => Effect.Effect<void, PlatformError>,
 	): Effect.Effect<FilesTold> =>
 		Effect.gen(function* () {
 			const bytes = new TextEncoder().encode(text)
@@ -198,9 +199,13 @@ export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
 				return not(OUTSIDE)
 			}
 			if (now._tag !== "Text" || now.version !== was) {
-				return now._tag === "Text" && now.text === text
-					? { _tag: "Write", saved: { _tag: "Saved", version: versionOf(bytes) } }
-					: { _tag: "Write", saved: { _tag: "Changed", read: now } }
+				return {
+					_tag: "Write",
+					saved:
+						now._tag === "Text" && now.text === text
+							? { _tag: "Saved", version: versionOf(bytes) }
+							: { _tag: "Changed", read: now },
+				} satisfies FilesTold
 			}
 			const place = yield* placed(root, partsOf(path) ?? [])
 			if (place._tag !== "In") {
@@ -209,7 +214,10 @@ export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
 			yield* writing(place.name)
 			// into the file that is there, so it stays the same file, and may be run if it could be
 			yield* files.writeFile(place.at, bytes)
-			return { _tag: "Write", saved: { _tag: "Saved", version: versionOf(bytes) } }
+			return {
+				_tag: "Write",
+				saved: { _tag: "Saved", version: versionOf(bytes) },
+			} satisfies FilesTold
 		}).pipe(Effect.orElseSucceed(() => not("Its machine could not write that file.")))
 
 	const find = (root: string, query: string) =>
@@ -267,7 +275,7 @@ export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
 	return (
 		root: string,
 		want: FilesWant,
-		writing: (name: string) => Effect.Effect<void, unknown>,
+		writing: (name: string) => Effect.Effect<void, PlatformError>,
 	): Effect.Effect<FilesTold> => {
 		switch (want._tag) {
 			case "Folder":

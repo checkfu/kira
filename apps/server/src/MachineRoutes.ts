@@ -7,6 +7,8 @@ import {
 } from "@kira/wire/ConnectorInstall"
 import type { Board } from "@kira/board/Board"
 import { NewRun } from "@kira/board/CodeScriptRuns"
+import { RunLogWant } from "@kira/board/RunWords"
+import type { RunLogTold } from "@kira/board/RunWords"
 import { NewSessionTerminal } from "@kira/board/CodeTerminals"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import type { ForkedFrom } from "@kira/board/CodeSessions"
@@ -21,7 +23,7 @@ import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
 import { trustOf } from "@kira/board/SessionBase"
 import type { SessionBase } from "@kira/board/SessionBase"
-import { SetupAnswer } from "@kira/board/SetupWords"
+import { foldersOf, SetupAnswer } from "@kira/board/SetupWords"
 import { onGitHub } from "@kira/board/PullRequests"
 import { person } from "@kira/board/Values"
 import type {
@@ -80,7 +82,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, answerFor, askBoard } from "./Answered.ts"
 import { editWaiting, originalText } from "./WaitingChange.ts"
 import { attachedAsk } from "./AttachedAsk.ts"
-import { sendComments } from "./CommentSending.ts"
+import { sendComments, sendPullComments } from "./CommentSending.ts"
 import type { ModeAsked, PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
 import { makeMachineWaiting } from "./MachineWaiting.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
@@ -155,6 +157,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *                                           { outcome }: "sent", or "queued" until its agent rests
  *   PATCH /api/code/sessions/:id/waiting/:message  edits an unsent instruction
  *   DELETE /api/code/sessions/:id/waiting/:message  takes it back
+ *   POST /api/code/sessions/:id/pull-comments  { ids } the same of those on its pull request
  *   POST /api/code/sessions/:id/comments    { ids, settle? } says those comments on its changes to its
  *                                           agent, once it rests: none is held for it
  *   POST /api/code/sessions/:id/option      { option, value }: its agent's model, or what else it lets be
@@ -168,6 +171,8 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *                                           the session's run of it stands
  *   POST /api/code/sessions/:id/run         { id } runs it where the session works, its owner's alone
  *   DELETE /api/code/sessions/:id/run/:run  stops that run
+ *   GET /api/code/sessions/:id/run/:run/log?after=  RunLogTold: what it wrote from that line on, and
+ *                                           where it answers, its owner's alone, from the machine
  *   POST /api/code/sessions/:id/push        its machine pushes its branch and opens its pull request →
  *                                           { url, left }: where it is, and how many changed files
  *                                           were not committed, so are only on that machine
@@ -334,6 +339,12 @@ export interface MachineHand {
 		session: string,
 		want: TurnWant,
 	) => Effect.Effect<LandAnswer<TurnTold>>
+	/** What a session's run wrote, and where it answers. */
+	readonly runLog: (
+		machine: string,
+		session: string,
+		want: RunLogWant,
+	) => Effect.Effect<LandAnswer<RunLogTold>>
 	/** Reads the files in a session's worktree. */
 	readonly files: (
 		machine: string,
@@ -364,7 +375,7 @@ const WAITING_ROUTE =
 const SETUP_UNREAD =
 	"Setup is allowed on the machine itself. Load this page again to see how, or to start without it."
 const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
-const RUN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64}))?$/u
+const RUN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64})(\/log)?)?$/u
 const LAND_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(commit|review|push|push-to-pull|merge)$/u
 const AgentWord = Schema.String.check(Schema.isMaxLength(200))
@@ -375,7 +386,7 @@ const readSetting = Schema.decodeUnknownEffect(
 	]),
 )
 const ACT_ROUTE =
-	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|mode|option|end)$/u
+	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|pull-comments|interrupt|mode|option|end)$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
 	pictures: Schema.optional(MessagePictures),
@@ -675,6 +686,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		merge: () => Effect.succeed({ _tag: "Offline" }),
 		turns: () => Effect.succeed({ _tag: "Offline" }),
 		files: () => Effect.succeed({ _tag: "Offline" }),
+		runLog: () => Effect.succeed({ _tag: "Offline" }),
 		branches: () => Effect.succeed({ _tag: "Offline" }),
 		arrange: () => Effect.succeed({ _tag: "Offline" }),
 		poke: () => Effect.void,
@@ -843,11 +855,18 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		readonly base: SessionBase | null
 		readonly project: string | null
 	}) => {
-		const baseBranch =
-			session.project === null ? null : (board.projects.get(session.project)?.base_branch ?? null)
-		return session.base === null && baseBranch === null
+		const project = session.project === null ? undefined : board.projects.get(session.project)
+		const baseBranch = project?.base_branch ?? null
+		const folders = foldersOf(project?.checkout_paths ?? "")
+		return session.base === null && baseBranch === null && folders.length === 0
 			? {}
-			: { start: { base: session.base, baseBranch } }
+			: {
+					start: {
+						base: session.base,
+						baseBranch,
+						...(folders.length === 0 ? {} : { folders }),
+					},
+				}
 	}
 	/** The files its person gave a session that is about to start; nothing to say of one given none. */
 	const filesOf = (session: { readonly id: string; readonly owner: string }) => {
@@ -1511,7 +1530,35 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			yield* hand.poke(machine)
 			return HttpServerResponse.empty({ status: 204 })
 		})
-	const runAsked = (id: string, run: string | undefined, method: string) => {
+
+	/** What its run wrote, for its owner alone: read from its machine now, and kept by nobody here. */
+	const runLog = (id: string, run: string) =>
+		Effect.gen(function* () {
+			const { request, actor } = yield* asking
+			const { machine } = yield* askBoard(() => board.code.steered(id, actor()))
+			const after = new URL(request.url, "http://kira").searchParams.get("after") ?? "0"
+			const want = yield* Effect.mapError(
+				Schema.decodeUnknownEffect(RunLogWant)({ run, after: Number(after) }),
+				() => new Answered({ status: 400, message: "Say which line to read from." }),
+			)
+			const asked = yield* hand.runLog(machine, id, want)
+			switch (asked._tag) {
+				case "Offline":
+					return yield* not("Its machine is not connected right now.")
+				case "Outdated":
+					return yield* not("Update the connector on that machine to read what a run writes.")
+				case "Unanswered":
+					return yield* not("Its machine did not answer in time.")
+				case "Answered":
+					return HttpServerResponse.jsonUnsafe(asked.outcome, {
+						headers: { "cache-control": "private, no-store" },
+					})
+			}
+		})
+	const runAsked = (id: string, run: string | undefined, method: string, log: boolean) => {
+		if (log) {
+			return run !== undefined && method === "GET" ? runLog(id, run) : undefined
+		}
 		if (run !== undefined) {
 			return method === "DELETE" ? runStopped(id, run) : undefined
 		}
@@ -1738,21 +1785,16 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	 * nothing, so comments it turns away are still unsent. Each batch goes under a name of its own,
 	 * which the machine types once.
 	 */
-	const comments = (id: string) =>
+	const comments = (id: string, from: "kira" | "pull") =>
 		Effect.gen(function* () {
-			const email = yield* signedInAs
-			const at = yield* Clock.currentTimeMillis
+			const { actor } = yield* asking
 			const { machine, over } = yield* askBoard(() =>
-				board.code.steered(
-					id,
-					onScreen(board, email, at),
-					"Its terminal is not open yet. Send them once it is.",
-				),
+				board.code.steered(id, actor(), "Its agent has not started yet. Send them once it has."),
 			)
 			if (over) {
 				return yield* new Answered({ status: 409, message: "This session has ended." })
 			}
-			return yield* sendComments(board, id, (text, name) =>
+			const say = (text: string, name: string) =>
 				Effect.map(hand.say(machine, id, { text, mode: "rest", id: name }), (asked) => {
 					const why = sayRefused(asked)
 					return why === null
@@ -1761,8 +1803,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								_tag: turnedAway(asked) ? ("TurnedAway" as const) : ("NotKnown" as const),
 								failed: new Answered({ status: 409, message: why }),
 							}
-				}),
-			)
+				})
+			return yield* from === "kira"
+				? sendComments(board, id, say)
+				: sendPullComments(board, id, actor(), say)
 		})
 
 	/** A session on the caller's own machine that has had a terminal, going or over. */
@@ -2009,10 +2053,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
 			}
-			const [, runOf, run] = RUN_ROUTE.exec(path) ?? []
+			const [, runOf, run, log] = RUN_ROUTE.exec(path) ?? []
 			if (runOf !== undefined) {
 				return Option.map(
-					Option.fromUndefinedOr(isOnMachine(runOf) ? runAsked(runOf, run, method) : undefined),
+					Option.fromUndefinedOr(
+						isOnMachine(runOf) ? runAsked(runOf, run, method, log !== undefined) : undefined,
+					),
 					(found) => answering({ method, path }, found, "kira couldn't do that."),
 				)
 			}
@@ -2062,8 +2108,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						? undefined
 						: action === "messages"
 							? message(id)
-							: action === "comments"
-								? comments(id)
+							: action === "comments" || action === "pull-comments"
+								? comments(id, action === "comments" ? "kira" : "pull")
 								: action === "interrupt" || action === "end"
 									? act(id, action)
 									: action === "mode" || action === "option"
@@ -2137,8 +2183,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				board.people.needs("member", actor)
 				return terminal === null
 					? board.code.terminalOf(session, actor)
-					: (board.codeScriptRuns.reach(session, terminal, actor) ??
-							board.codeTerminals.reach(terminal, session, actor))
+					: board.codeTerminals.reach(terminal, session, actor)
 			}),
 		/** Nobody has started this workspace yet: a machine signed in now is not yet one of kira's to refuse. */
 		unclaimed: (): boolean => board.people.claiming(),

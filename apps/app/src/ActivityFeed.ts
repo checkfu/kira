@@ -194,6 +194,12 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 			]
 		case "copy_files":
 			return ["changed the files to copy"]
+		case "checkout_paths":
+			return [
+				line.now === null
+					? "had sessions check out the whole repository"
+					: "changed the folders to check out",
+			]
 		case "base_branch":
 			return [line.now === null ? "removed the base branch" : "changed the base branch"]
 		case "tool_servers":
@@ -429,6 +435,7 @@ const WORDS_OF_THE_HOST = new Set([
 	"setup_script",
 	"run_script",
 	"copy_files",
+	"checkout_paths",
 	"base_branch",
 	"archive_script",
 	"review_looks",
