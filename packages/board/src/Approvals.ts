@@ -250,18 +250,21 @@ export const unseenWritten = (text: string) => text.replaceAll(UNSEEN, byCode)
 /** What draws as a space or as nothing, and is neither to what reads a command. */
 const LOOKS_BLANK = /[^\S \n\t]|[\p{Default_Ignorable_Code_Point}\u2800]/gu
 
+const EMPTY_LINES = /\n(?:(?:(?!\n)[\s\p{Default_Ignorable_Code_Point}\u2800])*\n){4,}/gu
+const MANY_SPACES = /(?:(?!\n)[\s\p{Default_Ignorable_Code_Point}\u2800]){41,}/gu
+
 /**
- * Words that will run or be written, as a card shows them: what only looks like a space is written out,
- * and a long stretch of nothing is said in words, so that it can't push what follows out of sight.
+ * Words a card gives whole: a long stretch of nothing is said in words, so that it can't push what
+ * follows out of sight. A space of another script stays as it is written.
  */
-export const runWritten = (text: string) =>
+const wholeWritten = (text: string) =>
 	unseenWritten(text)
-		.replaceAll(LOOKS_BLANK, byCode)
-		.replaceAll(
-			/\n(?:[ \t]*\n){4,}/gu,
-			(found) => `\n⟨${found.split("\n").length - 2} empty lines⟩\n`,
-		)
-		.replaceAll(/[ \t]{41,}/gu, (found) => `⟨${found.length} spaces⟩`)
+		.replaceAll(EMPTY_LINES, (found) => `\n⟨${found.split("\n").length - 2} empty lines⟩\n`)
+		.replaceAll(MANY_SPACES, (found) => `⟨${found.length} spaces⟩`)
+
+/** Words that will run or be written: the same, and what only looks like a space is written out. */
+export const runWritten = (text: string) =>
+	wholeWritten(unseenWritten(text).replaceAll(LOOKS_BLANK, byCode))
 
 /** A value on one line of a card: a title with a line break in it can't pass for another of its fields. */
 const onOneLine = (text: string) => unseenWritten(text.replaceAll(/\s+/gu, " "))
@@ -279,7 +282,7 @@ export const cardOf = (
 			const [label, value] = field
 			return value === undefined || value === null ? [] : [`${label}: ${onOneLine(value)}`]
 		}),
-		...(said === undefined ? [] : ["", unseenWritten(said)]),
+		...(said === undefined ? [] : ["", wholeWritten(said)]),
 	].join("\n")
 
 /** A held command as a card shows it: its name, then a line per field. */

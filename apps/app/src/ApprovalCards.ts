@@ -110,7 +110,7 @@ interface Said {
 	readonly title: string
 	readonly facts: ReadonlyArray<Fact>
 	readonly warnings: ReadonlyArray<string>
-	/** What a yes would run or write on a person's own computer, every line of it, for the card alone. */
+	/** What a yes would run, write or tell a coding session, every line of it, for the card alone. */
 	readonly whole?: Whole
 }
 
@@ -140,6 +140,16 @@ const priorityOf = (value: string | undefined) =>
 const PUSHES = /^It works on a copy of (\S+?),/u
 const repositoriesOf = (head: ReadonlyArray<string>) =>
 	head.flatMap((line) => PUSHES.exec(line)?.[1] ?? [])
+
+/** All that a session would be told, on the card's face; its title quotes only how that begins. */
+const toldWhole = (
+	label: string,
+	said: string,
+	command: "CodeStart" | "CodeSay",
+): Pick<Said, "whole"> =>
+	said.trim() === ""
+		? {}
+		: { whole: { label, value: said, title: sentence(HELD_WORDS[command].does) } }
 
 /**
  * What a held command is, as a title that begins with what is asked and the facts a person needs to
@@ -264,49 +274,61 @@ export const saidOf = (approval: HeldCommand): Said => {
 				},
 			])
 		case "CodeStart": {
+			const prompt = toldWhole("Prompt", said, command)
 			const machine = fields.get("Machine")
 			const project = facts(["Project", fields.get("Project")], ["Issue", fields.get("Issue")])
 			if (machine !== undefined) {
-				return told([
-					...facts(["Machine", machine], ["Started by", fields.get("Started by")]),
-					...project,
-					...facts(
-						// it may be someone else's code: a fork's pull request says so
-						["Starts from", fields.get("Starts from")],
-						["Repositories", fields.get("Repositories")],
-						["Tool", fields.get("Tool")],
-						["Works as", fields.get("Works as")],
-					),
-				])
+				return {
+					...told([
+						...facts(["Machine", machine], ["Started by", fields.get("Started by")]),
+						...project,
+						...facts(
+							// it may be someone else's code: a fork's pull request says so
+							["Starts from", fields.get("Starts from")],
+							["Repositories", fields.get("Repositories")],
+							["Tool", fields.get("Tool")],
+							["Works as", fields.get("Works as")],
+						),
+					]),
+					...prompt,
+				}
 			}
 			const model = fields.get("Model")
 			const repositories = repositoriesOf(head)
-			return told(
-				[
-					...facts(["Runs on", fields.get("Runs on")]),
-					...project,
-					...facts(
-						["Starts from", fields.get("Starts from")],
-						[repositories.length > 1 ? "Repositories" : "Repository", repositories.join(", ")],
-						// whether it asks before it does a thing, by its own name
-						...Object.values(LEEWAY_WORDS).map(({ label }) => [label, fields.get(label)] as const),
-						// the service's own first model is no fact to decide by; one named is
-						["Model", model === undefined || model.endsWith("'s first") ? undefined : model],
-						["Spends", "Model time on this workspace's key"],
-					),
-				],
-				// secrets handed to it are worth a look before the yes
-				head.filter((line) => line.startsWith("It gets the secrets")),
-			)
+			return {
+				...told(
+					[
+						...facts(["Runs on", fields.get("Runs on")]),
+						...project,
+						...facts(
+							["Starts from", fields.get("Starts from")],
+							[repositories.length > 1 ? "Repositories" : "Repository", repositories.join(", ")],
+							// whether it asks before it does a thing, by its own name
+							...Object.values(LEEWAY_WORDS).map(
+								({ label }) => [label, fields.get(label)] as const,
+							),
+							// the service's own first model is no fact to decide by; one named is
+							["Model", model === undefined || model.endsWith("'s first") ? undefined : model],
+							["Spends", "Model time on this workspace's key"],
+						),
+					],
+					// secrets handed to it are worth a look before the yes
+					head.filter((line) => line.startsWith("It gets the secrets")),
+				),
+				...prompt,
+			}
 		}
 		case "CodeSay":
-			return told(
-				facts(
-					["Session", fields.get("Session")],
-					["Said by", fields.get("Said by")],
-					["Machine", fields.get("Machine")],
+			return {
+				...told(
+					facts(
+						["Session", fields.get("Session")],
+						["Said by", fields.get("Said by")],
+						["Machine", fields.get("Machine")],
+					),
 				),
-			)
+				...toldWhole("Message", said, command),
+			}
 		case "CodeRun":
 			return {
 				...told(
