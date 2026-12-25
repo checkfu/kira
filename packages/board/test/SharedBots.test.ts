@@ -655,6 +655,7 @@ const ROWS = {
 	},
 	CodeSay: { input: () => ({ code: "nothing", text: "Hi" }), expect: "NotFound" },
 	CodeRun: { input: () => ({ code: "nothing", do: "start" }), expect: "NotFound" },
+	CodeStop: { input: () => ({ code: "nothing" }), expect: "NotFound" },
 	TaskAdd: {
 		input: () => ({ prompt: "Morning list", cron: "0 9 * * *", timezone: "UTC" }),
 		expect: "NotYours",
@@ -669,6 +670,10 @@ const ROWS = {
 	TaskRemove: { input: () => ({ task: "task_1" }), expect: "NotYours" },
 	// a shared bot keeps and reads no notes for a teammate: they are its person's
 	Handoff: { input: () => ({ bot: "Another", what: "Look into the crash" }), expect: "NotYours" },
+	HelpersStart: {
+		input: () => ({ helpers: [{ what: "Read the logs" }, { what: "Read the code" }] }),
+		expect: "NotYours",
+	},
 	// for an app outside kira: no bot that lives here, whoever's conversation it is in
 	BotAsk: { input: () => ({ bot: "Another", message: "Hi" }), expect: "NotAllowedHere" },
 	BotSay: { input: () => ({ chat: "chat_1", message: "Hi" }), expect: "NotAllowedHere" },

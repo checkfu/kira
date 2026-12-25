@@ -245,6 +245,11 @@ export const readsOf = (
 			(chat) => `code_sessions ${chat.id}`,
 			(chat) => api.BotChatHandoffs({ id: chat.id }, who),
 		),
+		BotChatHelpers: each(
+			held.chats.filter((chat) => chat.person === me),
+			(chat) => `code_sessions ${chat.id}`,
+			(chat) => api.BotChatHelpers({ id: chat.id }, who),
+		),
 		BotChatCosts: each(
 			held.chats.filter((chat) => chat.person === me),
 			(chat) => `code_sessions ${chat.id}`,

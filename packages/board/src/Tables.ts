@@ -3948,4 +3948,35 @@ CREATE TABLE bot_reviews (
 	PRIMARY KEY (session, call)
 ) STRICT, WITHOUT ROWID;
 `,
+	// work a bot split among helpers that run side by side (BotHelpers.ts). A set is told to the bot
+	// once, in the chat it was working in; `stop_at` is when its person asked for them all to stop. Each
+	// helper is a chat of its own, and a hand-off (bot_handoffs) by the same id; `state` is how it ended
+	`
+CREATE TABLE bot_helper_sets (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	chat TEXT NOT NULL,
+	asked_at INTEGER NOT NULL,
+	stop_at INTEGER,
+	told_at INTEGER
+) STRICT;
+CREATE INDEX bot_helper_sets_chat ON bot_helper_sets (chat, asked_at);
+CREATE INDEX bot_helper_sets_open ON bot_helper_sets (asked_at) WHERE told_at IS NULL;
+CREATE TABLE bot_helpers (
+	session TEXT PRIMARY KEY,
+	helper_set TEXT NOT NULL,
+	place INTEGER NOT NULL,
+	state TEXT NOT NULL DEFAULT 'running',
+	said TEXT
+) STRICT;
+CREATE INDEX bot_helpers_set ON bot_helpers (helper_set, place);
+`,
+	// the conversation its person had with its agent on its machine before, by the agent's own name for it,
+	// that a session opened; and whether it works in its project's folder as that is, with no worktree
+	`
+ALTER TABLE code_sessions ADD COLUMN conversation TEXT;
+ALTER TABLE code_sessions ADD COLUMN in_place INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX code_sessions_conversation ON code_sessions (machine, conversation) WHERE conversation IS NOT NULL;
+`,
 ]

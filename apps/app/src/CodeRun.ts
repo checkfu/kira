@@ -62,6 +62,9 @@ import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallG
 // A session that runs on the agents' host: start it, talk to it, and follow what its agent does.
 // Every call goes to kira's server, which passes it on to the host.
 
+/** What a conversation says where what was said before kira opened it ends. */
+export const SAID_BEFORE =
+	"**Opened in kira here.** Everything above was said before, in the agent's own tool."
 /** What a conversation says when its agent was begun again without it. */
 export const AGENT_STARTED_OVER =
 	"**The agent started over.** Its machine began it again and it doesn't remember the turns above: say again what it needs to know."
@@ -1867,6 +1870,9 @@ export const turnsOf = (
 						.map((line) => `- ${line}`)
 						.join("\n")}`,
 				})
+				break
+			case "session.from_before":
+				turn.items.push({ _tag: "Text", id: event.id, body: SAID_BEFORE })
 				break
 			case "session.started_over":
 				// its machine began the agent again without the conversation: said, so nobody takes it to remember

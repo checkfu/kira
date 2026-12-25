@@ -194,6 +194,7 @@ export const world = (
 						// what goes on from a session: any machine takes it up, and its run said this one thing
 						goingOn: {
 							takesUp: () => Effect.succeed(true),
+							opens: () => Effect.succeed(true),
 							saidIn: () =>
 								Effect.succeed([
 									{

@@ -455,6 +455,78 @@ describe("the door's tools", () => {
 			}),
 	)
 
+	it.effect("an agent stops the session it started, by its machine, and not its person's own", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			const machine = `machine_${"a".repeat(32)}`
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			board.bots.connect(AGENT, "Claude", person(ADA, 2))
+			board.machines.connect({ id: machine, name: "Studio" }, person(ADA, 2))
+			board.machines.saidAcp(machine, true)
+			board.projects.create({ id: "p1", title: "Web", code: true }, person(ADA, 2), "p")
+			for (const [id, by] of [
+				["code_its", { by: AGENT, kind: "agent", for: ADA, door: "mcp", at: 3 }],
+				["code_own", person(ADA, 3)],
+			] as const) {
+				board.code.start({ id, title: "Fix it", machine, harness: "acp", project: "p1" }, by, id)
+				board.code.placed(id, "agent", person(ADA, 4), `${id}-placed`)
+				board.code.told(id, "working", person(ADA, 5), 5)
+			}
+			const stopped: Array<string> = []
+			let up = false
+			const tools = yield* DoorTools.pipe(
+				Effect.provide(
+					doorHandlers(
+						board,
+						PLAIN_HEADERS,
+						false,
+						undefined,
+						undefined,
+						undefined,
+						undefined,
+						undefined,
+						{
+							runs: () => Effect.succeed(false),
+							runLog: () => Effect.succeed({ _tag: "Unanswered" } as const),
+							stop: (_machine: string, session: string) =>
+								Effect.sync(() => {
+									if (!up) {
+										return { _tag: "Offline" } as const
+									}
+									stopped.push(session)
+									return { _tag: "Answered", outcome: "stopped" } as const
+								}),
+						},
+					),
+				),
+			)
+			const stop = (code: string) =>
+				tools.handle("act", { command: "CodeStop", input: { code }, key: `stop-${code}` }).pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.map((results) => JSON.stringify([...results].at(-1)?.result)),
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request("http://kira/mcp", {
+								headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+							}),
+						),
+					),
+				)
+			const standing = (code: string) => board.code.get(code)?.life
+			const working = standing("code_its")
+			assert.include(yield* stop("code_its"), "not connected right now")
+			assert.deepStrictEqual(standing("code_its"), working)
+			up = true
+			assert.include(yield* stop("code_own"), "started yourself")
+			assert.include(yield* stop("code_its"), "Stopped the agent")
+			assert.notDeepEqual(standing("code_its"), working)
+			// the same key again asks its machine nothing
+			yield* stop("code_its")
+			assert.deepStrictEqual(stopped, ["code_its"])
+		}),
+	)
+
 	it.effect("a bot changes to a model the host lists, the list read only when one is named", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
