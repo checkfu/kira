@@ -285,6 +285,25 @@ describe("a conversation on a machine", () => {
 		}
 	})
 
+	it("says it is over once it ended there, and not while it only never began", () => {
+		const place = (board: Made) => board.hosted.readChat(CHAT, ada()).place
+		const moved = running()
+		assert.deepStrictEqual(place(moved), { machine: "Studio", tool: "Claude", over: false })
+		moved.hosted.edit(MAX, { engine: null }, ada())
+		assert.strictEqual(place(moved)?.over, true)
+
+		const stopped = running()
+		stopped.botMachines.stood(CHAT, "ended", T0 + 1)
+		assert.strictEqual(place(stopped)?.over, true)
+
+		// moved before it began: it is tried again where its bot runs now
+		const unbegun = setUp()
+		unbegun.hosted.edit(MAX, { engine: ENGINE }, ada())
+		unbegun.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, ada())
+		unbegun.hosted.edit(MAX, { engine: null }, ada())
+		assert.isFalse(place(unbegun)?.over ?? false)
+	})
+
 	it("has its keys forgotten by its person alone", () => {
 		const board = running()
 		for (const [by, why] of [

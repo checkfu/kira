@@ -223,9 +223,13 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 		)
 	},
 
-	/** It was read, or nothing more can be. */
-	readDone: (session: string): void => {
-		sql.run("UPDATE code_sessions SET costs_due = NULL WHERE id = ?", session)
+	/** What was due at this time was read, or can't be. A turn that ended meanwhile is due later, and stays. */
+	readDone: (session: string, now: number): void => {
+		sql.run(
+			"UPDATE code_sessions SET costs_due = NULL WHERE id = ? AND costs_due <= ?",
+			session,
+			now,
+		)
 	},
 
 	/** When the soonest is to be read; null when none is. */
