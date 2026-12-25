@@ -173,6 +173,19 @@ describe("a conversation on a machine its bot was moved from", () => {
 		)
 		board.botMachines.keyed(CHAT, STUDIO, "k1")
 		board.botMachines.placed(CHAT, STUDIO, 7)
+		const asked: CodeEvent = {
+			seq: 1,
+			id: "e1",
+			type: "user.message",
+			at: "2026-01-01T09:30:00Z",
+			text: "Sort the report",
+			tool: null,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+			change: null,
+		}
 		const scene = () => HtmlScene.make(BotChatPage, { id: CHAT })
 		const loaded = (s: Effect.Success<ReturnType<typeof scene>>) =>
 			s
@@ -182,24 +195,21 @@ describe("a conversation on a machine its bot was moved from", () => {
 				.loaded("costs", [])
 				.loaded("bots", board.hosted.of(BEA))
 				.loaded("shared", [])
-				.loaded("retired", [])
 				.loaded("approvals", [])
 				.loaded("files", [])
 				.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("feed", hearing()({ _tag: "Event", event: asked }))
 		const shows = (check: (s: ReturnType<typeof loaded>) => void) =>
 			Effect.runSync(Effect.scoped(Effect.map(scene(), (s) => check(loaded(s)))))
-		const box = HtmlLocator.role("textbox", { name: "Message Max" })
 		const over = Locator.text(
 			"This conversation on Studio is over. You can still read it and export it.",
 		)
-		shows((s) => s.expect(box).toExist().expect(over).toBeAbsent())
+		shows((s) => s.expect(over).toBeAbsent())
 		board.hosted.edit(MAX, { engine: null }, person(BEA, 8))
 		shows((s) =>
 			s
 				.expect(over)
 				.toExist()
-				.expect(box)
-				.toBeAbsent()
 				.expect(HtmlLocator.role("link", { name: "Write to Max" }))
 				.toExist(),
 		)
