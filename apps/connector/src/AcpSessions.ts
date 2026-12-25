@@ -1039,13 +1039,9 @@ export const runAcpSession = (
 						if (Array.from(asks.values()).some((open) => open.id === ask.id)) {
 							return
 						}
-						// ACP distinguishes numeric and text IDs. The page can only send back a string.
-						let key = String(ask.id)
-						let alias = feed.nextSeq()
-						while (asks.has(key) || key.length > 200) {
-							key = `approval_${alias}`
-							alias += 1
-						}
+						// named by its place in the session's feed, not by the agent's own number: an agent started
+						// again counts from the same one, and a yes to what it asked before would be one to this
+						const key = `asked_${feed.nextSeq()}`
 						asks.set(key, ask)
 						yield* move(() => ({ _tag: "Asking", asks }))
 						yield* taken
