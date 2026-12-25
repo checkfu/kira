@@ -11,7 +11,8 @@ import { escaped, plainPage, fromThisPage } from "./Consent.ts"
  * the app's own scheme, so to the computer this browser runs on, and never to an address asked for.
  */
 
-export const DESKTOP_PATH = "/desktop/sign-in"
+/** Under /api, which a deployment hands to the worker before it looks for a page (alchemy.run.ts). */
+export const DESKTOP_PATH = "/api/desktop/sign-in"
 /** Where the browser is sent back to: the app holds this scheme on the computer it is on. */
 const BACK = "kira://signed-in"
 

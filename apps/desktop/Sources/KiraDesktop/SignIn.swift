@@ -28,7 +28,7 @@ public struct SignIn: Sendable {
 	/// The page to open in the browser.
 	public var page: URL? {
 		let mine = base64url(key.publicKey.x963Representation)
-		return address.page("/desktop/sign-in?key=\(mine)&state=\(state)")
+		return address.page("/api/desktop/sign-in?key=\(mine)&state=\(state)")
 	}
 
 	public enum Answer: Equatable, Sendable {
