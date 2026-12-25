@@ -5,7 +5,7 @@ import { isAbout } from "./CodeFeed.ts"
 // session was made from. Any agent can read it, whatever kept the first one's own memory.
 
 /** The most characters of it: enough for the last few turns, and a small part of what an agent can hold. */
-export const SO_FAR_MOST = 24_000
+const SO_FAR_MOST = 24_000
 /** The most of one message of an earlier turn, which is told short. */
 const SHORT_MOST = 400
 /** The most files named in one turn. */
