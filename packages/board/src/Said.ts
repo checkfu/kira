@@ -183,6 +183,9 @@ export const makeSaid = (sql: Sql) => {
 					return
 				}
 				let turn: string | null = null
+				const said: Array<
+					readonly [seq: number, by: string, turn: string | null, text: string, at: number]
+				> = []
 				for (const event of due.after === null ? withOneOpening(events) : events) {
 					const person = event.type === "user.message"
 					if (!person && event.type !== "agent.message") {
@@ -204,15 +207,27 @@ export const makeSaid = (sql: Sql) => {
 						continue
 					}
 					const at = Date.parse(event.at)
-					sql.run(
-						'INSERT OR IGNORE INTO said (session, run, seq, "by", turn, text, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-						due.session,
-						due.run,
+					said.push([
 						event.seq,
 						person ? "person" : "agent",
 						turn,
 						text,
 						Number.isNaN(at) ? due.moved : at,
+					])
+				}
+				// a long conversation read for the first time holds far more than is kept: what would go
+				// again at once is not written, as each word written is put in the search's index too
+				let size = 0
+				const from = said.findLastIndex(([, , , text]) => {
+					size += [...text].length
+					return size > SAID_IN_ONE_MOST
+				})
+				for (const line of said.slice(from + 1)) {
+					sql.run(
+						'INSERT OR IGNORE INTO said (session, run, seq, "by", turn, text, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+						due.session,
+						due.run,
+						...line,
 					)
 				}
 				sql.run(
