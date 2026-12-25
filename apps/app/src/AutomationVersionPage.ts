@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { templateOf } from "./AutomationTemplate.ts"
 import { AppCommand } from "./AppCommand.ts"
 import { saveFile } from "./Download.ts"
@@ -214,7 +215,7 @@ const changesView = <M>(h: Html.H<M>, changes: VersionDiffers, older: number, ne
 
 export const AutomationVersionPage = Html.component({
 	name: "AutomationVersionPage",
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		/** the automation's id */
 		id: Schema.String,
@@ -382,7 +383,8 @@ export const AutomationVersionPage = Html.component({
 				trail,
 				heading: false,
 				// the newest is the draft already: there is nothing to bring back
-				actions: !archivedNow(automation) &&
+				actions: !lookingOf(h) &&
+					!archivedNow(automation) &&
 					!newest && [
 						Button(h, { size: "sm", emphasis: "outline" })
 							.attrs({

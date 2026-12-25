@@ -99,10 +99,13 @@ const styles = stylex.create({
 	},
 })
 
+const WHAT_ONE_IS =
+	"An automation is a trigger and steps: a schedule, a webhook or something in kira starts a run, and its steps do the rest."
+
 /** What the list says where none is made. */
 const NONE_YET = {
 	title: "No automations yet",
-	hint: "An automation is a trigger and steps: a schedule, a webhook or something in kira starts a run, and its steps do the rest. Start from one of these, or from New automation.",
+	hint: `${WHAT_ONE_IS} Start from one of these, or from New automation.`,
 	art: "statuses",
 } as const
 
@@ -655,7 +658,7 @@ export const AutomationsPage = Html.component({
 													}
 												: {
 														title: NONE_YET.title,
-														hint: NONE_YET.hint,
+														hint: lookingOf(h) ? WHAT_ONE_IS : NONE_YET.hint,
 														art: "statuses",
 													},
 					},
@@ -674,13 +677,18 @@ export const AutomationsPage = Html.component({
 									})
 								: noneYet
 									? h.div.attrs(sx(styles.recipes)).children(
-											EmptyState(h, { ...NONE_YET, density: "compact" }),
-											RecipeGallery(h, (recipe) =>
-												ButtonLink(h, automationFromHref(recipe.id), { size: "sm" })
-													.key(recipe.id)
-													.attrs({ title: recipe.says })
-													.children(recipe.name),
-											),
+											EmptyState(h, {
+												...NONE_YET,
+												...(lookingOf(h) && { hint: WHAT_ONE_IS }),
+												density: "compact",
+											}),
+											!lookingOf(h) &&
+												RecipeGallery(h, (recipe) =>
+													ButtonLink(h, automationFromHref(recipe.id), { size: "sm" })
+														.key(recipe.id)
+														.attrs({ title: recipe.says })
+														.children(recipe.name),
+												),
 										)
 									: null,
 					},

@@ -6,6 +6,8 @@ import { Html } from "effect/ui/html"
 import { GetMe, People, peopleOf } from "./Kira.ts"
 import * as stylex from "@stylexjs/stylex"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { stillOpen } from "./StillOpen.ts"
 
@@ -43,6 +45,19 @@ export const lookingOf = (from: Looks): boolean => from.reads.looking === true
 /** Why a composer takes nothing from a viewer, in its one line: the shell's says the rest. Null for anyone else. */
 export const lookingWords = (looking: boolean): string | null =>
 	looking ? "Only members can write here." : null
+
+/** What a page that only makes something says to a viewer who opened its address, in place of its form. */
+export const membersOnly = <M>(
+	h: Html.H<M>,
+	/** what it makes, as "make an automation" */
+	what: string,
+	back: { readonly href: string; readonly label: string },
+) =>
+	EmptyState(h, {
+		placement: "page",
+		title: `Only members can ${what}`,
+		actions: ButtonLink(h, back.href, { size: "sm" }).children(back.label),
+	})
 
 const LookingOwner = Html.component({
 	name: "Looking",
