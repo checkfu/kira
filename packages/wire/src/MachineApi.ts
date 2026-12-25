@@ -7,6 +7,7 @@ import {
 	HttpApiMiddleware,
 	HttpApiSchema,
 } from "effect/http-api"
+import { ConversationId } from "@kira/board/MachineConversations"
 import {
 	AGENT_COMMANDS_MOST,
 	AGENT_OPTIONS_MOST,
@@ -59,6 +60,8 @@ import { MachineServer } from "@kira/board/ToolServers"
 export * from "@kira/board/SetupWords"
 export { MachineServer, ServerTried } from "@kira/board/ToolServers"
 export * from "@kira/board/MachineArranging"
+export * from "@kira/board/MachineConversations"
+export { goesOnNote } from "@kira/board/SoFar"
 export { Repo } from "@kira/board/RepoAddress"
 export * from "@kira/board/StayWords"
 export * from "@kira/board/SessionTurns"
@@ -215,6 +218,16 @@ export const MachineSession = Schema.Struct({
 	fork: Schema.optionalKey(MachineFork),
 	/** It goes on from another, only until its agent has started; left out for any other. */
 	goesOn: Schema.optionalKey(MachineGoesOn),
+	/**
+	 * The conversation its person had with its agent on this machine before, by the agent's own name for
+	 * it: it opens that one. Said for as long as the session is there; left out for any other.
+	 */
+	conversation: Schema.optionalKey(ConversationId),
+	/**
+	 * It works in the folder kept for its project as that is, with no worktree of its own: where a
+	 * conversation from before was had, and where one goes on from that. Left out for any other.
+	 */
+	inPlace: Schema.optionalKey(Schema.Literal(true)),
 	/**
 	 * The files its person gave with its first words, only until its terminal has started: the machine
 	 * fetches each (`file`). Left out when there are none, and by a kira built before them.

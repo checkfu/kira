@@ -22,12 +22,14 @@ import type {
 	PullPushOutcome,
 	PushOutcome,
 } from "@kira/wire/Machine"
+import type { MachineConversations } from "@kira/board/MachineConversations"
 import type { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import type { FilesTold, FilesWant, StartBranches, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 import type {
 	ArrangeAnswer,
 	Arranging,
 	BranchesOf,
+	ConversationsOf,
 	ForgetAnswer,
 	LandAnswer,
 	MachineLine,
@@ -104,7 +106,7 @@ const LAND_WAIT = "150 seconds"
 
 /** How long a machine is given to read or change its setup: it asks git of each folder it keeps. */
 const ARRANGE_WAIT = "15 seconds"
-/** Longer than a connector tries a tool server for: a program may be fetched first. */
+/** Longer than a connector tries a tool server for, or starts an agent to ask it: a program may be fetched first. */
 const TRY_WAIT = "40 seconds"
 
 /** How long a machine is given to put a session's files back: it reads them all twice. */
@@ -637,6 +639,17 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<StartBranches> => ({ _tag: "Unanswered" }))),
+					),
+				/** The conversations its owner had with an agent there. Nothing of it is kept here. */
+				conversations: (of: ConversationsOf): Effect.Effect<LandAnswer<MachineConversations>> =>
+					asking<LandAnswer<MachineConversations>>((resume) => {
+						const giveUp = relay.askConversations(of, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(TRY_WAIT),
+						Effect.map(
+							Option.getOrElse((): LandAnswer<MachineConversations> => ({ _tag: "Unanswered" })),
+						),
 					),
 				/** Reads or changes how it is set up, for its owner. Nothing of it is kept here. */
 				arrange: (asked: Arranging): Effect.Effect<ArrangeAnswer> =>

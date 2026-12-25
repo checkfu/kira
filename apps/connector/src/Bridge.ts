@@ -1,4 +1,3 @@
-import { goesOnNote } from "@kira/board/SoFar"
 import { makeDeliveries } from "./Deliveries.ts"
 import type { Attempt, Deliveries } from "./Deliveries.ts"
 import type {
@@ -25,7 +24,14 @@ import type {
 	FilesWant,
 	TurnWant,
 } from "@kira/wire/MachineApi"
-import { isSamePlan, NAMED_MOST, oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
+import {
+	goesOnNote,
+	isSamePlan,
+	NAMED_MOST,
+	oneLine,
+	scriptWords,
+	stayWords,
+} from "@kira/wire/MachineApi"
 import {
 	ACP_SESSIONS,
 	ATTACHES,
@@ -34,6 +40,7 @@ import {
 	LANDS,
 	LANDS_PULL,
 	LISTS_BRANCHES,
+	LISTS_CONVERSATIONS,
 	REVIEWS,
 	FOLLOW_UP_PICTURES,
 	NAMES,
@@ -569,6 +576,7 @@ export const makeBridge = (
 									agentName: session.agent ?? null,
 									refusal,
 									cwd,
+									conversation: session.conversation,
 									prompt: session.prompt ?? null,
 									attached: session.attached,
 									before,
@@ -1111,7 +1119,8 @@ export const makeBridge = (
 							? undefined
 							: taken !== "none"
 								? taken
-								: places === undefined
+								: // one its person has work in, as in a conversation from before, is worked in as it is
+									places === undefined || session.inPlace === true
 									? { place: { _tag: "Folder", path: folder } as const, cwd: folder }
 									: session.fork === undefined
 										? yield* places.house(session.id, folder, session.start)
@@ -1123,8 +1132,11 @@ export const makeBridge = (
 						continue
 					}
 					cwds.set(session.id, housed.cwd)
-					// a folder taken over was made ready for the session before
-					const ready = typeof taken === "string" ? yield* readied(session, housed.cwd) : NOW
+					// a folder taken over was made ready for the session before, and no setup is run in a person's own
+					const ready =
+						typeof taken === "string" && session.inPlace !== true
+							? yield* readied(session, housed.cwd)
+							: NOW
 					if (ready._tag === "NotYet") {
 						yield* house(session.id, housed.place)
 						continue
@@ -1227,7 +1239,7 @@ export const makeBridge = (
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined
 							? []
-							: [ARRANGES, LISTS_BRANCHES, NAMES_FOLDER, TAKES_SERVERS]),
+							: [ARRANGES, LISTS_BRANCHES, LISTS_CONVERSATIONS, NAMES_FOLDER, TAKES_SERVERS]),
 						...(options.landing === undefined
 							? []
 							: [LANDS, LANDS_PULL, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS]),
@@ -1463,6 +1475,15 @@ export const makeBridge = (
 									options.arranging?.branches(words.project, words.repo) ??
 										Effect.succeed({ _tag: "NoFolder" } as const),
 									(told) => say({ _tag: "branched", ask: words.ask, told }),
+								),
+							)
+						case "conversations":
+							// apart from the line too: an agent may take a while to start
+							return Effect.forkScoped(
+								Effect.flatMap(
+									options.arranging?.conversations(words.project, words.repo, words.agent) ??
+										Effect.succeed({ _tag: "NoFolder" } as const),
+									(told) => say({ _tag: "conversed", ask: words.ask, told }),
 								),
 							)
 						case "names":
