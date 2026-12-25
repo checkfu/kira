@@ -1,4 +1,10 @@
-import { callStates, changedNothing, pathIn, withOneOpening } from "@kira/board/CodeFeed"
+import {
+	callStates,
+	changedNothing,
+	pathIn,
+	toldChanges,
+	withOneOpening,
+} from "@kira/board/CodeFeed"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import type { ChangedFile } from "./ui/uicontext/components/Diff.ts"
 
@@ -60,13 +66,19 @@ export const changesOf = (
 	root?: string,
 ): SessionChanges => {
 	const stateOf = callStates(events)
+	const stands = toldChanges(events)
 	const files = new Map<string, FileState>()
 	let more = false
 	let cut = false
 	let size = 0
 	for (const event of events) {
 		const change = event.change
-		if (change === undefined || change === null || changedNothing(stateOf(event))) {
+		if (
+			change === undefined ||
+			change === null ||
+			!stands(event) ||
+			changedNothing(stateOf(event))
+		) {
 			continue
 		}
 		const added = change.edits.reduce(

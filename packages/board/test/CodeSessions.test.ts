@@ -101,7 +101,14 @@ describe("code sessions", () => {
 	}, 60_000)
 
 	it("gives what an ask says to its person to nobody else, and keeps it only until the ask is over", () => {
-		const whole = { title: "Terminal", input: "PASSWORD=hunter2 mysql" }
+		const whole = {
+			title: "Terminal",
+			input: "PASSWORD=hunter2 mysql",
+			changes: [
+				{ path: ".env", edits: [{ before: "", after: "hunter2" }], whole: true, cut: false },
+			],
+			moreChanges: 1,
+		}
 		const asked = (seq: number, toolId = "t1") => ({
 			...event(seq, "PASSWORD=[hidden] mysql"),
 			type: "agent.tool_use",

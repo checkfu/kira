@@ -26,7 +26,7 @@ import { withOneMore } from "./ToolServers.ts"
 import type { AgentServer } from "./ToolServers.ts"
 import { attachedBlock } from "@kira/wire/Machine"
 import type { ProbeResult } from "@kira/wire/MachineApi"
-import { folderIn, inputSaid } from "@kira/wire/ToolInput"
+import { folderIn, fromOwn, inputSaid } from "@kira/wire/ToolInput"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 
@@ -89,6 +89,7 @@ const Diff = Schema.Struct({
 	oldText: Schema.NullOr(Schema.String),
 	newText: Schema.String,
 })
+type Diff = typeof Diff.Type
 
 /**
  * The one union of what an agent says while it works, decoded with the schema
@@ -134,6 +135,8 @@ export interface PermissionAsk {
 	readonly kind?: string | undefined
 	/** all it would run, where the ask itself says it */
 	readonly rawInput?: string
+	/** what it would change in files, where the ask itself says it */
+	readonly diffs?: ReadonlyArray<Diff>
 	/** the folder it names, where that isn't its session's own */
 	readonly folder?: string | null
 	readonly options: ReadonlyArray<{
@@ -415,6 +418,16 @@ const isToolStatus = Schema.is(ToolStatus)
 const textOf = (content: typeof TextContent.Type): string | null =>
 	content.type === "text" && content.text !== undefined ? content.text : null
 
+/** The changes among the parts a call or an ask says, their files as seen from the session's folder. */
+const diffsIn = (parts: ReadonlyArray<unknown>, folder: string): ReadonlyArray<Diff> =>
+	parts.flatMap((part) =>
+		Option.toArray(readDiffPart(part)).map((diff) => ({
+			path: fromOwn(diff.path, folder),
+			oldText: diff.oldText ?? null,
+			newText: diff.newText,
+		})),
+	)
+
 /** The update as the feed reads it, from an agent in `folder`: null for what says nothing to the feed. */
 const updateOf = (wire: WireUpdate, folder: string): Update | null => {
 	switch (wire.sessionUpdate) {
@@ -430,13 +443,7 @@ const updateOf = (wire: WireUpdate, folder: string): Update | null => {
 		case "tool_call":
 		case "tool_call_update": {
 			const parts = wire.content ?? []
-			const diffs = parts.flatMap((part) =>
-				Option.toArray(readDiffPart(part)).map((diff) => ({
-					path: diff.path,
-					oldText: diff.oldText ?? null,
-					newText: diff.newText,
-				})),
-			)
+			const diffs = diffsIn(parts, folder)
 			// what a call printed, for the feed's tool result to say
 			const output = parts
 				.flatMap((part) => Option.toArray(readPrintedPart(part)))
@@ -539,6 +546,7 @@ const PermissionParams = Schema.Struct({
 			title: NullableString,
 			kind: NullableString,
 			rawInput: Schema.optionalKey(Schema.Unknown),
+			content: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.Unknown))),
 		}),
 	),
 	options: Schema.optionalKey(Schema.Array(Schema.Unknown)),
@@ -1026,6 +1034,7 @@ export const makeAcp = Effect.gen(function* () {
 							title: toolCall?.title ?? ways[0]?.name ?? "",
 							kind: toolCall?.kind ?? kinds.get(toolCall?.toolCallId ?? ""),
 							rawInput: inputSaid(toolCall?.rawInput, options.cwd),
+							diffs: diffsIn(toolCall?.content ?? [], options.cwd),
 							folder: folderIn(toolCall?.rawInput, options.cwd),
 							options: ways,
 						})
