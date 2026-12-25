@@ -3803,6 +3803,10 @@ ALTER TABLE connections ADD COLUMN label TEXT;
 	`
 ALTER TABLE public_links ADD COLUMN kept_at INTEGER;
 `,
+	// the folders of its repository a project's sessions check out (SetupWords.ts); null is all of it
+	`
+ALTER TABLE projects ADD COLUMN checkout_paths TEXT;
+`,
 	// the models a bot goes over to when its own gives out, as JSON; and each conversation on one: for
 	// which turn it went over (the place of its end), from which model to which, and when it goes back
 	`

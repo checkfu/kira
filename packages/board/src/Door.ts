@@ -14,6 +14,7 @@ import { digestOf } from "./Docs.ts"
 import type { Note } from "./BotNotes.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { baseWords, trustOf } from "./SessionBase.ts"
+import { WAITING_TEXT_MOST } from "./CodeWaiting.ts"
 import { LEEWAY_WORDS, NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
@@ -648,15 +649,30 @@ export const makeDoor = (board: Board, hosted = false) => {
 		if (command === "CodeSay") {
 			// it speaks for the person in their session: it waits for them, as a start does
 			const given = decode(Acts.CodeSay.input, input)
-			if (!hosted) {
+			const session = board.code.get(given.code)
+			if (!hosted && (session === undefined || session.machine === null)) {
 				throw refusal("NotAllowedHere", NO_HOST)
 			}
-			const session = board.code.get(given.code)
 			if (session === undefined) {
 				throw refusal("NotFound", "There is no coding session with that id.")
 			}
 			board.code.sayable(session.id, actor)
+			const machine =
+				session.machine === null
+					? undefined
+					: board.machines.of(session.owner).find((each) => each.id === session.machine)
+			if (machine !== undefined && given.text.length > WAITING_TEXT_MOST) {
+				throw refusal(
+					"BadInput",
+					`To a session on a machine, say at most ${WAITING_TEXT_MOST} characters at once.`,
+				)
+			}
 			if (
+				// one its person started on their machine may do more there than any the agent could start
+				(machine === undefined ||
+					board
+						.history("code_session", session.id)
+						.some((line) => line.field === "created" && line.by === actor.by)) &&
 				board.bots.get(actor.by)?.mayStartCode === true &&
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
@@ -673,10 +689,15 @@ export const makeDoor = (board: Board, hosted = false) => {
 					bot: actor.by,
 					for: actor.for,
 					day,
-					why: `${name} asks to say this to ${whose}'s coding session on the agent service. Only ${whose} can answer.`,
+					why: `${name} asks to say this to ${whose}'s coding session on ${machine === undefined ? "the agent service" : `their machine ${machine.name}`}. Only ${whose} can answer.`,
 					// what is held is what is sent, whole; a yes or a no erases it
 					held: { command, input: JSON.stringify(given), key },
-					shown: [`Session: ${session.title}`, SENT_TO_HOST, "", given.text].join("\n"),
+					shown: [
+						`Session: ${session.title}`,
+						machine === undefined ? SENT_TO_HOST : `Machine: ${machine.name}`,
+						"",
+						given.text,
+					].join("\n"),
 				},
 				actor.at,
 			)

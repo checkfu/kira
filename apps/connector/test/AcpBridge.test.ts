@@ -34,6 +34,7 @@ import {
 	writeFileSync,
 } from "node:fs"
 import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -45,7 +46,7 @@ import { repoOfAddress } from "../src/Origin.ts"
 import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
 import { fakePictures } from "./fakeBridge.ts"
 import { SessionKept, writeKept } from "../src/AcpSessions.ts"
-import { committedNote, FILES_PUT_BACK } from "../src/TurnNotes.ts"
+import { committedNote, editedNote, FILES_PUT_BACK } from "../src/TurnNotes.ts"
 import { makeLanding, runningHere } from "../src/Landing.ts"
 import { makePlaces } from "../src/Places.ts"
 import { isAgreed, keepAgreed } from "../src/Agreed.ts"
@@ -1174,6 +1175,53 @@ describe("a session's files between its turns", () => {
 				)
 				assert.include(made(), "made-3.txt")
 				yield* turned(3)
+			}),
+		)
+	}, 60_000)
+
+	it("are changed by its person while its agent rests, never while it works, and it is told", async () => {
+		await run(
+			Effect.gen(function* () {
+				const { turned, cwd, line, say } = yield* writing
+				const at = join(cwd, "made-1.txt")
+				let asks = 0
+				const save = (text: string) =>
+					Effect.gen(function* () {
+						asks += 1
+						const ask = asks
+						yield* line.send({
+							_tag: "files",
+							ask,
+							session: "s1",
+							want: {
+								_tag: "Write",
+								path: "/made-1.txt",
+								was: createHash("sha256").update(readFileSync(at)).digest("hex"),
+								text,
+							},
+						})
+						const answer = () => line.said.find((each) => each._tag === "filed" && each.ask === ask)
+						yield* until(() => answer() !== undefined, "the machine's answer")
+						const found = answer()
+						return found?._tag === "filed" ? found.told : assert.fail("no answer")
+					})
+				// a turn says it ended a moment before it lets go of the files
+				let first = yield* save("mine")
+				while (first._tag === "Not" && first.why.includes("at work")) {
+					first = yield* save("mine")
+				}
+				assert.strictEqual(readFileSync(at, "utf8"), "mine")
+
+				yield* say("slowly now")
+				yield* until(() => existsSync(join(cwd, "made-2.txt")), "the second turn wrote")
+				assert.strictEqual(
+					readFileSync(join(cwd, "made-2.txt"), "utf8"),
+					`${editedNote(["made-1.txt"])}\n\nslowly now`,
+				)
+				const during = yield* save("again")
+				assert.include(during._tag === "Not" ? during.why : "", "at work")
+				assert.strictEqual(readFileSync(at, "utf8"), "mine")
+				yield* turned(2)
 			}),
 		)
 	}, 60_000)

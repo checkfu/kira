@@ -163,6 +163,8 @@ export const WaitingOne = Schema.Struct({
 	why: Schema.optionalKey(Schema.String),
 	/** the files its person sent with it */
 	files: Schema.optionalKey(SentFiles),
+	/** the agent that wrote it, by its name; left out for its person's own words */
+	from: Schema.optionalKey(Schema.String),
 })
 export type WaitingOne = typeof WaitingOne.Type
 

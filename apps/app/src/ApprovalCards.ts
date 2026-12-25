@@ -192,7 +192,7 @@ export const saidOf = (approval: HeldCommand): Said => {
 			)
 		}
 		case "CodeSay":
-			return told(facts(["Session", fields.get("Session")]))
+			return told(facts(["Session", fields.get("Session")], ["Machine", fields.get("Machine")]))
 		case "automation_step":
 			return told(
 				facts(["Automation", head[0]], ["Step", inWords(fields.get("step"))]),
