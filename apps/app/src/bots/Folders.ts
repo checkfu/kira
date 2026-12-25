@@ -159,31 +159,34 @@ export const BotFolders = Html.component({
 					h.div.attrs(sx(settings.card, settings.afterHeading)).children(
 						folders.map(({ machine, project, name, writes }) => {
 							const on = named(machine)?.name ?? "a computer no longer connected"
-							return h.div
-								.key(`${machine} ${project}`)
-								.attrs(sx(settings.row))
-								.children(
-									h.div
-										.attrs(sx(settings.rowText))
-										.children(
-											h.span.attrs(sx(settings.label, styles.name)).children(`${name} on ${on}`),
-										),
-									Select(h, { size: "sm", style: styles.writes })
-										.attrs({ "aria-label": `What it may do in ${name} on ${on}`, disabled: busy })
-										.value(writes)
-										.on("change", ({ value }) =>
-											FoldersMessage.Changed({ machine, project, value }),
-										)
-										.children(
-											FolderWrites.literals.map((each) =>
-												h.option
-													.key(each)
-													.attrs({ value: each, selected: each === writes ? "" : undefined })
-													.children(WRITES[each]),
+							return (
+								h.div
+									.key(`${machine} ${project}`)
+									// its pick is as wide as its longest rule: on a phone it goes under the words
+									.attrs(sx(settings.row, settings.person))
+									.children(
+										h.div
+											.attrs(sx(settings.rowText, settings.personText))
+											.children(
+												h.span.attrs(sx(settings.label, styles.name)).children(`${name} on ${on}`),
 											),
-											h.option.key("off").attrs({ value: "" }).children("Take it away"),
-										),
-								)
+										Select(h, { size: "sm", style: styles.writes })
+											.attrs({ "aria-label": `What it may do in ${name} on ${on}`, disabled: busy })
+											.value(writes)
+											.on("change", ({ value }) =>
+												FoldersMessage.Changed({ machine, project, value }),
+											)
+											.children(
+												FolderWrites.literals.map((each) =>
+													h.option
+														.key(each)
+														.attrs({ value: each, selected: each === writes ? "" : undefined })
+														.children(WRITES[each]),
+												),
+												h.option.key("off").attrs({ value: "" }).children("Take it away"),
+											),
+									)
+							)
 						}),
 					),
 				mine.length === 0
