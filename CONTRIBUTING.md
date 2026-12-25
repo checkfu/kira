@@ -63,7 +63,7 @@ It is made for an agent. Every run is a stage of its own, on free ports, with th
 The scene's owner, an admin, a member, a viewer and somebody who was removed are all on its board. `people` in the line gives each an address, such as `http://viewer.localhost:1355`: open it in a browser, or ask it over HTTP, to be that person. Two pages at two addresses are two people at once.
 
 ```sh
-echo '{"_tag":"Request","id":"1","tag":"GetMe","payload":{},"headers":[]}' |
+echo '{"_tag":"Request","id":"1","tag":"Me","payload":null,"headers":[]}' |
 	curl -s http://viewer.localhost:1355/api/rpc -H 'content-type: application/ndjson' --data-binary @-
 ```
 
