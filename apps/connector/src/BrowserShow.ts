@@ -4,25 +4,19 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
-import type { PageAt, SessionBrowser } from "./Browser.ts"
+import type { SessionBrowser } from "./Browser.ts"
 import type { Broken, Channel } from "./DataLine.ts"
 
 // A session's browser, shown to its person on a channel of the data line, and handed to them. It is
 // looked at only while such a channel is open, and the next picture is taken only once the page has
-// drawn the last. Who has it is said beside the pictures and never waits for one: a browser may leave
-// one unanswered, and a page nobody looks at draws none. Nothing that passes here is logged or kept: it
-// may be a password.
+// drawn the last. Nothing that passes here is logged or kept: it may be a password.
 
-/** How often it is looked at: at most five pictures go in a second. */
+/** The least time between two pictures: at most five go in a second. */
 const EVERY = "200 millis"
-/** How long the browser may take to say what page it is at, before who has it is said without. */
-const PAGE_TAKES = "500 millis"
-/** How long it may take over a picture, before the next is asked for in its place. */
-const PICTURE_TAKES = "5 seconds"
+/** How long until a browser that isn't there, or did not answer, is looked for again. */
+const AGAIN = "1 second"
 /** How long the owner's yes is taken as it was last read. */
 const YES_LASTS = "5 seconds"
-
-const NOWHERE: PageAt = { address: "", title: "" }
 
 const withIt = <A, E>(
 	browser: Effect.Effect<SessionBrowser | undefined>,
@@ -42,6 +36,8 @@ export const showBrowser = (
 		yield* channel.opened({ _tag: "Socket", protocol: "" })
 
 		let told = ""
+		/** the picture last sent: empty where there was none to show, null before any was */
+		let shown: string | null = null
 		const tell = (stands: BrowserStands) =>
 			Effect.suspend(() => {
 				const words = writeStands(stands)
@@ -51,34 +47,23 @@ export const showBrowser = (
 				told = words
 				return channel.send(words)
 			})
-		let at: PageAt = NOWHERE
-		const stand = Effect.gen(function* () {
-			const page = yield* withIt(browser, (its) => its.page).pipe(
-				Effect.timeout(PAGE_TAKES),
-				Effect.option,
-			)
-			at = Option.isSome(page) ? (page.value ?? NOWHERE) : at
-			const may = yield* typing
-			// read last, so it is never older than what was said before it
-			const held = yield* withIt(browser, (its) => its.held)
-			yield* tell(held === undefined ? { _tag: "Shut" } : { _tag: "Up", held, typing: may, ...at })
-			yield* Effect.sleep(EVERY)
-		})
-
-		/** the picture last sent: empty where there was none to show, undefined before any was */
-		let shown: string | undefined
-		const show = Effect.gen(function* () {
-			const picture = yield* withIt(browser, (its) => its.picture).pipe(
-				Effect.timeout(PICTURE_TAKES),
-				Effect.option,
-			)
-			if (Option.isSome(picture)) {
-				const next = picture.value === null ? "" : picture.value
-				if (next !== undefined && next !== shown) {
-					yield* channel.send(Buffer.from(next, "base64"))
-					yield* Queue.take(drew)
-				}
+		const look = Effect.gen(function* () {
+			const now = yield* Effect.option(withIt(browser, (its) => its.look))
+			if (Option.isNone(now)) {
+				return yield* Effect.sleep(AGAIN)
+			}
+			if (now.value === undefined) {
+				shown = null
+				yield* tell({ _tag: "Shut" })
+				return yield* Effect.sleep(AGAIN)
+			}
+			const { held, address, title, picture } = now.value
+			yield* tell({ _tag: "Up", held, typing: yield* typing, address, title })
+			const next = picture ?? ""
+			if (next !== shown) {
 				shown = next
+				yield* channel.send(Buffer.from(next, "base64"))
+				yield* Queue.take(drew)
 			}
 			yield* Effect.sleep(EVERY)
 		})
@@ -119,9 +104,5 @@ export const showBrowser = (
 			}
 		})
 		// kira ends its side only by closing the channel
-		return yield* Effect.raceAllFirst([
-			Effect.forever(stand),
-			Effect.forever(show),
-			Effect.andThen(hear, Effect.never),
-		])
+		return yield* Effect.raceFirst(Effect.forever(look), Effect.andThen(hear, Effect.never))
 	}).pipe(Effect.scoped)
