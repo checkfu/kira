@@ -26,13 +26,15 @@ const SITES = {
 	"packages/board/src/CodeSessions.ts": 1,
 	// the board could not be read just now
 	"packages/board/src/DataTables.ts": 1,
-	"packages/board/src/Handlers.ts": 4,
+	"packages/board/src/Handlers.ts": 5,
 	// the agent service could not be reached just now
 	"packages/board/src/DoorModels.ts": 1,
 	"packages/board/src/DoorRead.ts": 1,
 	"packages/board/src/DoorRunTalk.ts": 1,
 	"packages/board/src/DoorAsked.ts": 1,
 	"apps/server/src/Workspace.ts": 3,
+	// a machine that is away, or did not answer in time
+	"apps/server/src/MachineRoutes.ts": 2,
 	"apps/server/src/AutomationRunner.ts": 1,
 	// no page or browser drew a design just now, or it drew all it may this minute
 	"apps/server/src/Looks.ts": 4,
