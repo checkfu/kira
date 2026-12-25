@@ -21,7 +21,8 @@ import { KeptFilesOf } from "./LibraryReads.ts"
 import { stillOpen } from "../StillOpen.ts"
 
 // The text files a bot keeps for its person between their conversations. The bot writes them as it
-// works; here its person reads what there is, downloads one, or deletes it. None kept, none shown.
+// works; here its person reads what there is, downloads one, or deletes it. None kept, none shown,
+// unless the agent service lost them: that is said.
 
 const keptHref = (bot: string, file: string) => `/api/bots/${bot}/kept/${file}`
 
@@ -119,12 +120,14 @@ export const KeptFiles = Html.component({
 	view: (h, model) => {
 		const { bot } = h.props
 		const { kept } = h.queries
-		const files = Option.getOrUndefined(stillOpen(kept))?.files ?? []
+		const read = Option.getOrUndefined(stillOpen(kept))
+		const files = read?.files ?? []
+		const lost = read?.lost === true
 		const unread = AsyncResult.isFailure(kept)
 			? Option.getOrUndefined(Option.map(AsyncResult.error(kept), refusalWords))
 			: undefined
 		const failed = failureOf(model.asked)
-		if (files.length === 0 && !AsyncResult.isFailure(kept) && failed === null) {
+		if (files.length === 0 && !lost && !AsyncResult.isFailure(kept) && failed === null) {
 			return h.div.children()
 		}
 		const now = nowOf(h)
@@ -138,6 +141,12 @@ export const KeptFiles = Html.component({
 					InlineNotice(h, {
 						tone: "danger",
 						text: ["Couldn't read the kept files just now.", unread].filter(Boolean).join(" "),
+					}),
+				lost &&
+					!AsyncResult.isFailure(kept) &&
+					InlineNotice(h, {
+						tone: "info",
+						text: "Any text files this bot kept for you are gone: the agent service no longer has them. It can keep new ones from your next conversation on.",
 					}),
 				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				files.length > 0 &&
