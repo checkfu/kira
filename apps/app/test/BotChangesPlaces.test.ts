@@ -23,7 +23,7 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 
 // A list of changes, a group a record: each group's heading leads to that record's own page, and
-// only a record that is really gone is "Erased since".
+// a record that is gone has none, as nothing of it can be put back.
 
 /** Everything Bea changed since the start, as the page asks for it. */
 const GROUP: UndoGroup = { by: BEA, from: 0, until: Number.MAX_SAFE_INTEGER }
@@ -176,7 +176,7 @@ describe("a list of changes, by record", () => {
 		)
 	})
 
-	it("says erased only of a record that is gone, and never links one that has no page", () => {
+	it("lists nothing of a record that is gone, and never links one that has no page", () => {
 		scene(
 			(board) => {
 				board.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "i1")
@@ -185,8 +185,11 @@ describe("a list of changes, by record", () => {
 				board.labels.create({ id: "l1", name: "Bug" }, person(BEA, 5), "l1")
 			},
 			(s) => {
+				// no undo brings an erased record back, so none of its changes still stands
 				s.expect(Locator.text("Erased since"))
-					.toHaveCount(1)
+					.toBeAbsent()
+					.expect(Locator.text("an issue", { exact: false }))
+					.toBeAbsent()
 					// a label is still here, with no page of its own: named, not erased, not a wrong link
 					.expect(Locator.text("Bug", { exact: true }))
 					.toExist()

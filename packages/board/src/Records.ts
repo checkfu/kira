@@ -86,12 +86,20 @@ export interface RecordType {
 	 * approval is revoked, an app disconnected). So no undo takes back that one was made.
 	 */
 	readonly neverPutAway?: true
+	/** What an undo of a record's making does where it is never put away, if anything: the fact that ends it. */
+	readonly undoEnds?: { readonly field: string; readonly from: string; readonly to: string }
 	/**
 	 * Who may change a record, such as only its owner. Checked on every
 	 * change and undo with the field, and on a purge with "purged"; `undoing` says the change puts
-	 * back one the actor may undo. Throws Refused.
+	 * back one the actor may undo, and `to` is what the field becomes. Throws Refused.
 	 */
-	readonly mayChange?: (record: Row, actor: Actor, field: string, undoing?: boolean) => void
+	readonly mayChange?: (
+		record: Row,
+		actor: Actor,
+		field: string,
+		undoing?: boolean,
+		to?: Value,
+	) => void
 	/**
 	 * The fields an archived record still takes, besides coming back: a channel's name, so one
 	 * whose name a live channel has taken can be renamed and then restored (KIR-1391).
@@ -217,6 +225,7 @@ const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
 	"facts",
 	"notes",
 	"neverPutAway",
+	"undoEnds",
 	"mayChange",
 	"archivedTakes",
 	"belongingTo",
@@ -302,7 +311,8 @@ export const makeRecords = (
 				? type.fields[field]
 				: undefined
 	const accepted = (type: RecordType, field: string, value: Value, back = false) => {
-		const schema = schemaOf(type, field)
+		const ends = back && type.undoEnds?.field === field ? type.undoEnds : undefined
+		const schema = ends === undefined ? schemaOf(type, field) : Schema.Literal(ends.to)
 		if (schema === undefined || !Schema.is(schema)(value)) {
 			throw refusal("BadInput", `That can't be the ${field} of a ${type.name}.`)
 		}
@@ -374,7 +384,7 @@ export const makeRecords = (
 	) => {
 		accepted(type, field, to, undoes !== null)
 		const before = existing(type, id)
-		type.mayChange?.(before, actor, field, undoes !== null)
+		type.mayChange?.(before, actor, field, undoes !== null, to)
 		if (before["archived"] === 1 && field !== "archived" && !type.archivedTakes?.includes(field)) {
 			throw refusal("Archived")
 		}
@@ -422,7 +432,7 @@ export const makeRecords = (
 		}
 		accepted(type, field, full)
 		const before = existing(type, id)
-		type.mayChange?.(before, actor, field, undoes !== null)
+		type.mayChange?.(before, actor, field, undoes !== null, full)
 		if (before["archived"] === 1) {
 			throw refusal("Archived")
 		}
@@ -539,7 +549,7 @@ export const makeRecords = (
 		}
 		accepted(type, field, to)
 		const before = existing(type, id)
-		type.mayChange?.(before, actor, field)
+		type.mayChange?.(before, actor, field, false, to)
 		if (before["archived"] === 1 && field !== "archived" && !type.archivedTakes?.includes(field)) {
 			throw refusal("Archived")
 		}
@@ -580,9 +590,10 @@ export const makeRecords = (
 	}
 
 	/**
-	 * What an undo of a line does. A record's creation is undone by putting the record away, and a field its type keeps goes back to what it was.
-	 * Undefined for a line no undo puts back, whatever has happened since: a fact, something kept
-	 * beside the row, or that a record was made which is never put away. The undo itself, what is
+	 * What an undo of a line does. A record's creation is undone by putting the record away, or by
+	 * what its type says ends it, and a field its type keeps goes back to what it was. Undefined for
+	 * a line no undo puts back, whatever has happened since: a fact, something kept beside the row,
+	 * or the making of a record that is never put away and that no undo ends. The undo itself, what is
 	 * offered to be undone and what is counted as standing all ask here.
 	 */
 	const wayBack = (line: Change): WayBack | undefined => {
@@ -591,7 +602,9 @@ export const makeRecords = (
 			return undefined
 		}
 		if (line.field === "created") {
-			return type.neverPutAway === true ? undefined : { field: "archived", from: false, to: true }
+			return type.neverPutAway === true
+				? type.undoEnds
+				: { field: "archived", from: false, to: true }
 		}
 		const kept =
 			line.field === "archived"

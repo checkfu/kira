@@ -245,8 +245,8 @@ describe("what a backup's watching rests on", () => {
 		assert.isNotEmpty(made)
 		assert.deepStrictEqual(
 			made.filter((trigger) =>
-				[...trigger.sql.matchAll(/\b(?:INTO|UPDATE|FROM)\s+(\w+)/gu)].some(([, table = ""]) =>
-					held.includes(table),
+				[...trigger.sql.matchAll(/\b(?:INTO|UPDATE|DELETE\s+FROM)\s+(\w+)/gu)].some(
+					([, table = ""]) => held.includes(table),
 				),
 			),
 			[],

@@ -513,7 +513,7 @@ export const makeBoard = (
 			pinType(sql),
 			connectionType(sql),
 			toolType(sql),
-			standingType(),
+			standingType(sql),
 			docType(sql),
 			viewType(sql),
 			templateType(sql),
@@ -1705,9 +1705,10 @@ export const makeBoard = (
 	}
 	/**
 	 * Stops everything that works for a person who does no work here now: their agents are
-	 * disconnected and hold no issue, channel or standing yes, their questions are withdrawn, their
-	 * machines revoked, their tasks, watches and automations off. Their sessions on the host are
-	 * ended by the clock that follows them (CodeStandings.ts), which asks again until it is done.
+	 * disconnected and hold no issue, channel or standing yes, the questions asked of them and by
+	 * their bots are withdrawn, their machines revoked, their tasks, watches and automations off.
+	 * Their sessions on the host are ended by the clock that follows them (CodeStandings.ts), which
+	 * asks again until it is done.
 	 */
 	const endWork = (
 		gone: string,
@@ -1728,8 +1729,9 @@ export const makeBoard = (
 		)
 		sql.run(
 			`UPDATE approvals SET state = 'withdrawn', input = NULL, shown = command, answered_at = ?
-			WHERE "for" = ? AND state = 'asked'`,
+			WHERE state = 'asked' AND ("for" = ? OR bot IN (SELECT id FROM bots WHERE owner = ?))`,
 			actor.at,
+			gone,
 			gone,
 		)
 		// the keys teammates' shared bots act for them by: each one's vault is queued to be dropped

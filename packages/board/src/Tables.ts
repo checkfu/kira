@@ -4401,4 +4401,15 @@ CREATE TRIGGER files_attached AFTER UPDATE OF home ON files WHEN old.home IS NUL
 	INSERT OR REPLACE INTO blob_copies (blob, state, due) VALUES (new.blob, 'new', new.updated_at + 60000);
 END;
 `,
+	// undoing "Granted an approval ahead" once put the grant away and left it active, so its bot went on
+	// using it: each still put away is revoked, with the line the board writes when it revokes one
+	`
+INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes, outside)
+SELECT 'standing:' || id || ':undone', 'standing', id, 'state', '"active"', '"revoked"',
+	'standing', 'system', NULL, 'system', unixepoch() * 1000, NULL, 0
+FROM standing_approvals WHERE archived = 1 AND state = 'active' ORDER BY created_at, id;
+UPDATE standing_approvals SET state = 'revoked',
+	updated_at = (SELECT at FROM changes WHERE key = 'standing:' || standing_approvals.id || ':undone')
+WHERE archived = 1 AND state = 'active';
+`,
 ]

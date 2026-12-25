@@ -67,9 +67,9 @@ const seeded = () =>
 				bot: MAX,
 				for: BEA,
 				day: new Date().toISOString().slice(0, 10),
-				why: "It archives an issue.",
-				held: { command: "IssueArchive", input: JSON.stringify({ issue: "KIR-1" }), key: "k1" },
-				shown: "IssueArchive\nissue: KIR-1",
+				why: "It takes a column off.",
+				held: { command: "TableRemoveColumn", input: "{}", key: "k1" },
+				shown: "Table: Leads\nTakes: the column Size",
 			},
 			Date.now(),
 		)

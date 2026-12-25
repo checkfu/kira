@@ -326,6 +326,7 @@ const MERGED: ReadonlyArray<string> = [
 	"fd8b88d601c43b28",
 	"5c9415afb3f624a7",
 	"cd47e4c5ee7448f3",
+	"9d0fbdf6ced4047e",
 ]
 
 /**
@@ -1168,14 +1169,9 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 				('loose', 'b2', 'b.png', 'image/png', 8, 'e', 'agent_a', 4, NULL, NULL, 0, 5, 6, 'ada@example.com')`,
 		)
 		const all = () => ["files", "blob_copies"].map((table) => sql.all(`SELECT * FROM ${table}`))
-		const [files, copies] = all()
+		const before = all()
 		migrate(sql, MIGRATIONS)
-		const [now, copiesNow] = all()
-		assert.deepStrictEqual(
-			now?.map((row) => Object.entries(Object(row)).toSorted()),
-			files?.map((row) => Object.entries(Object(row)).toSorted()),
-		)
-		assert.deepStrictEqual(copiesNow, copies)
+		assert.deepStrictEqual(all(), before)
 		assert.deepStrictEqual(sql.all("SELECT * FROM blobs_gone"), [])
 	})
 
@@ -1321,5 +1317,95 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 				{ bot: "everyone", behind: 1, folders: folders("each"), tools: "[]" },
 			],
 		)
+	})
+
+	// SEEN: undoing "Granted an approval ahead" said it was undone, and its bot went on using it
+	it("revoke the approvals given ahead that somebody undid, and no other", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("|| ':undone'"))
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		const lined = (id: string, now: boolean, undoes: number) => {
+			sql.run(
+				`INSERT INTO changes (key, type, record, field, was, now, by, kind, door, at, undoes, outside)
+				VALUES (?, 'standing', ?, 'archived', ?, ?, 'ada@example.com', 'person', 'screen', 2, ?, 0)`,
+				`${id}:${undoes}`,
+				id,
+				JSON.stringify(!now),
+				JSON.stringify(now),
+				undoes,
+			)
+		}
+		for (const [id, state, archived] of [
+			["kept", "active", 0],
+			["undone", "active", 1],
+			["undone_and_back", "active", 0],
+			["undone_once_spent", "spent", 1],
+		] as const) {
+			sql.run(
+				`INSERT INTO standing_approvals (id, bot, connection, tool, fixed, uses, remaining, expires_at, state, granted_by, archived, created_at, updated_at)
+				VALUES (?, 'bot', 'link', 'post', '{}', 5, 3, 9000000000000, ?, 'ada@example.com', ?, 1, 1)`,
+				id,
+				state,
+				archived,
+			)
+		}
+		lined("undone", true, 1)
+		lined("undone_and_back", true, 2)
+		lined("undone_and_back", false, 3)
+		lined("undone_once_spent", true, 4)
+		const before = Date.now()
+		migrate(sql, MIGRATIONS)
+		const Kept = Schema.Struct({ id: Schema.String, state: Schema.String, updated: Schema.Int })
+		const read = () =>
+			rows(sql, Kept, "SELECT id, state, updated_at AS updated FROM standing_approvals ORDER BY id")
+		const after = read()
+		assert.deepStrictEqual(
+			after.map(({ id, state, updated }) => [id, state, updated === 1]),
+			[
+				["kept", "active", true],
+				["undone", "revoked", false],
+				["undone_and_back", "active", true],
+				["undone_once_spent", "spent", true],
+			],
+		)
+		assert.isAtLeast(after[1]?.updated ?? 0, before - 1000)
+		// as the board's own revoke of one writes it
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({
+					record: Schema.String,
+					was: Schema.String,
+					now: Schema.String,
+					by: Schema.String,
+					kind: Schema.String,
+					door: Schema.String,
+					at: Schema.Int,
+				}),
+				`SELECT record, was, now, by, kind, door, at FROM changes
+				WHERE type = 'standing' AND field = 'state'`,
+			),
+			[
+				{
+					record: "undone",
+					was: '"active"',
+					now: '"revoked"',
+					by: "standing",
+					kind: "system",
+					door: "system",
+					at: after[1]?.updated ?? 0,
+				},
+			],
+		)
+		// its bot can no longer use it, and can use the ones nobody took back
+		sql.run(
+			`INSERT INTO connection_tools (id, connection, name, description, read_only, policy, created_at, updated_at)
+			VALUES ('link/post', 'link', 'post', '', 0, 'ask', 1, 1)`,
+		)
+		const { standing } = makeBoard(sql)
+		const call = { bot: "bot", connection: "link", tool: "post", input: {}, marked: false }
+		const used = new Set(Array.from({ length: 6 }, () => standing.use(call, 5)?.id))
+		assert.deepStrictEqual([...used].toSorted(), ["kept", "undone_and_back"])
 	})
 })

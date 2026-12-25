@@ -4,6 +4,7 @@ import type { Approval } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import { pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { botRests, instructionsCard, isBotCommand } from "./DoorBots.ts"
+import type { Rests } from "./DoorBots.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import { isMachineCommand, machineRests } from "./DoorMachine.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
@@ -98,12 +99,6 @@ export const undoable = (
 	return board.standingCalledBy(actor.by, start, until).filter((line) => line.for === actor.for)
 }
 
-/** The lines and the words of a card that are read again, as they would be written now. */
-interface Rests {
-	readonly lines: ReadonlyArray<string>
-	readonly said?: string
-}
-
 const restsOn = (
 	board: Board,
 	finders: Pick<DoorFinders, "findIssue" | "findProject" | "onHost">,
@@ -112,7 +107,7 @@ const restsOn = (
 	call: DoorCall,
 ): Rests => {
 	if (isBotCommand(command)) {
-		return { lines: botRests(board, command, input, call.actor) }
+		return botRests(board, command, input, call.actor)
 	}
 	if (isMachineCommand(command)) {
 		return { lines: machineRests(board, command, input, call.actor) }
@@ -185,10 +180,11 @@ export const standsAsSaid = (
 	call: DoorCall,
 ): void => {
 	const card = linesOf(shown)
-	const { lines, said } = restsOn(board, finders, command, input, call)
+	const { lines, said, without } = restsOn(board, finders, command, input, call)
 	const now = linesOf(cardOf(lines, said))
 	if (
 		now.head.some((line) => !card.head.includes(line)) ||
+		(without !== undefined && card.head.some((line) => line.startsWith(`${without}: `))) ||
 		(said !== undefined && now.said !== card.said)
 	) {
 		throw refusal("Changed", CARD_CHANGED)

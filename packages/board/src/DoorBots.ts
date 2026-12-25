@@ -111,23 +111,40 @@ const changeOf = (board: Pick<Board, "siblings">, input: unknown, actor: Actor) 
 	}
 }
 
+const RUNS_ON = "Runs on"
+const engineField = ({ engine }: Pick<HostedBot, "engine">): Field => [
+	RUNS_ON,
+	engine === null ? null : `Your own computer, with ${engine.name}`,
+]
+
+/** The lines and the words of a card that are read again, as they would be written now. */
+export interface Rests {
+	readonly lines: ReadonlyArray<string>
+	readonly said?: string
+	/** a line the card may not have either, by its label */
+	readonly without?: string
+}
+
 /** The lines of a card its yes rests on, as they would be written now. */
 export const botRests = (
 	board: Pick<Board, "siblings" | "botBudgets">,
 	command: BotCommand,
 	input: unknown,
 	actor: Actor,
-): ReadonlyArray<string> => {
+): Rests => {
 	switch (command) {
 		case "BotMake":
-			return linesOf(cardOf([limitField(board, board.siblings.planMake(actor))])).head
+			return { lines: linesOf(cardOf([limitField(board, board.siblings.planMake(actor))])).head }
 		case "BotChange": {
 			const { to, now } = changeOf(board, input, actor)
-			return linesOf(cardOf(sharedFields(to, now))).head
+			return {
+				lines: linesOf(cardOf([engineField(to), ...sharedFields(to, now)])).head,
+				...(to.engine === null ? { without: RUNS_ON } : {}),
+			}
 		}
 		case "BotRetire": {
 			const to = board.siblings.planRetire(decode(Acts.BotRetire.input, input).bot, actor)
-			return linesOf(cardOf([retireField(to)])).head
+			return { lines: linesOf(cardOf([retireField(to)])).head }
 		}
 	}
 }
@@ -194,7 +211,7 @@ export const botAsked = (
 				shown: cardOf(
 					[
 						["Bot", to.name],
-						["Runs on", to.engine === null ? null : `Your own computer, with ${to.engine.name}`],
+						engineField(to),
 						["Name", now.name],
 						["Look", now.emoji],
 						["Model", now.model],

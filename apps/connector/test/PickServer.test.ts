@@ -59,7 +59,12 @@ describe("what is told of a picked element", () => {
 		])
 		const said = JSON.stringify(told(form))
 		assert.notInclude(said, "SECRET")
-		for (const kept of ['name=\\"user\\"', 'type=\\"PassWord\\"', "Blue", "Sign in"]) {
+		for (const kept of [
+			String.raw`name=\"user\"`,
+			String.raw`type=\"PassWord\"`,
+			"Blue",
+			"Sign in",
+		]) {
 			assert.include(said, kept)
 		}
 		// one inside an editor is what its person wrote, though it is no field itself

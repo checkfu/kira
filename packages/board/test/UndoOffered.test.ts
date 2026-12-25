@@ -4,6 +4,7 @@ import { attachmentType } from "../src/Attachments.ts"
 import { automationType } from "../src/AutomationRecord.ts"
 import { automationRunType } from "../src/AutomationRunTypes.ts"
 import { botGroupType } from "../src/BotGroups.ts"
+import { actorOf } from "../src/Bots.ts"
 import { FIRST_PAGE } from "../src/CanvasStore.ts"
 import { channelType } from "../src/Channels.ts"
 import type { RecordTypeName } from "../src/Channels.ts"
@@ -33,7 +34,7 @@ import { isRefused } from "../src/Refused.ts"
 import { sharedNoteType } from "../src/SharedNotes.ts"
 import { skillType } from "../src/Skills.ts"
 import type { Sql, Value } from "../src/Sql.ts"
-import { rows } from "../src/Sql.ts"
+import { rows, tryOut } from "../src/Sql.ts"
 import { standingType } from "../src/Standing.ts"
 import { suggestionType } from "../src/Suggestions.ts"
 import { updateType } from "../src/Updates.ts"
@@ -94,7 +95,7 @@ const SAID: Record<RecordTypeName, { readonly back: string; readonly stays: stri
 			"created archived purged state why attempt checked checking_since signed_in_by tools_digest attached",
 	},
 	tool: { back: "policy", stays: "created archived purged" },
-	standing: { back: "", stays: "created archived purged state" },
+	standing: { back: "created", stays: "archived purged state" },
 	doc: {
 		back: "created archived title body home project icon cover canvas layout",
 		stays: "purged",
@@ -145,7 +146,7 @@ const typesOf = (sql: Sql): ReadonlyArray<RecordType> => [
 	pinType(sql),
 	connectionType(sql),
 	toolType(sql),
-	standingType(),
+	standingType(sql),
 	docType(sql),
 	viewType(sql),
 	templateType(sql),
@@ -157,11 +158,15 @@ const typesOf = (sql: Sql): ReadonlyArray<RecordType> => [
 	modelKeyType(),
 	workspaceType(sql),
 ]
+/** Something for each kind of line it names: "issue.title", or a record's type. */
+interface ByKind<Of> {
+	readonly [kind: string]: Of
+}
 const words = (list: string) => list.split(" ").filter((each) => each !== "")
 
 /** The id of the made-up workspace's record of a type. */
 const idOf = ({ sql, ids }: Workspace, type: string): string => {
-	const named: Readonly<Record<string, string>> = {
+	const named: ByKind<string> = {
 		hosted_bot: MAX,
 		tool: "connection/send",
 		pin: "pin_message",
@@ -177,7 +182,7 @@ const idOf = ({ sql, ids }: Workspace, type: string): string => {
 }
 
 /** Something else for each field to be, where the field is changed as any caller changes it. */
-const OTHERWISE: Record<string, Value> = {
+const OTHERWISE: ByKind<Value> = {
 	"issue.title": "Ship 2",
 	"issue.description": "Words",
 	"issue.status": "done",
@@ -303,7 +308,7 @@ const OTHERWISE: Record<string, Value> = {
 }
 
 /** The kinds made another way than by setting the workspace's record of the type. */
-const MADE: Record<string, (made: Workspace) => void> = {
+const MADE: ByKind<(made: Workspace) => void> = {
 	"code_session.reviewed": ({ board }) => {
 		board.code.attach("code", "run_1", ada(50), "attached")
 		board.code.finished("code", 51, "finished")
@@ -458,7 +463,7 @@ const undoing = (made: Workspace, type: RecordType, field: string): string => {
 	if (line === undefined) {
 		return "no line was made"
 	}
-	const moves = field === "created" ? "archived" : field
+	const moves = field === "created" ? (type.undoEnds?.field ?? "archived") : field
 	const set = holds(made, type, line.record, moves)
 	const did = tagOf(() => board.undo(line.seq, ada(9_000_100), "undo"))
 	if (!line.undo || did !== "ran") {
@@ -473,7 +478,7 @@ const undoing = (made: Workspace, type: RecordType, field: string): string => {
 		return `offered a second time, or: ${again}`
 	}
 	const redone = tagOf(() => board.undo(undone.seq, ada(9_000_102), "redo"))
-	if (!undone.undo && redone === "NotAllowedHere") {
+	if (!undone.undo && (redone === "NotAllowedHere" || redone === "CannotUndo")) {
 		return "goes back for good"
 	}
 	return undone.undo && redone === "ran" && read(made, line.seq)?.undo === true
@@ -504,27 +509,22 @@ const staying = (made: Workspace, type: RecordType, field: string): string => {
 		: `offered: ${line?.undo}, counted: ${counted}, and the undo: ${did}`
 }
 
-/** The kinds whose undo is offered no undo of its own: a bot goes to a machine from its page alone. */
-const FOR_GOOD: ReadonlySet<string> = new Set(["hosted_bot.engine"])
+/**
+ * The kinds whose undo is offered no undo of its own: a bot goes to a machine from its page alone,
+ * and what it may do without asking is granted again, never given back by an undo.
+ */
+const FOR_GOOD: ReadonlySet<string> = new Set(["hosted_bot.engine", "standing.created"])
 
 describe("a line of history", () => {
 	// one workspace for all, as making it takes most of the time: what each kind does to it is taken back
 	const made = oneOfEach()
 	const types = typesOf(made.sql)
 	const andBack = (work: () => string): string => {
-		let answer = ""
-		class Back extends Error {}
 		try {
-			made.sql.atomically(() => {
-				answer = work()
-				throw new Back()
-			})
+			return tryOut(made.sql, work)
 		} catch (error) {
-			if (!(error instanceof Back)) {
-				return String(error)
-			}
+			return String(error)
 		}
-		return answer
 	}
 
 	it("is of a kind somebody has said can be undone, or can't", () => {
@@ -645,7 +645,7 @@ describe("what has happened since", () => {
 		)
 	})
 
-	it("a design goes back whole, from the newest back, while the version before is kept", () => {
+	it("a design's edit is undone and what was drawn since stays, while its versions are kept", () => {
 		const made = oneOfEach()
 		const { sql, board } = made
 		const draw = (layer: string, at: number) =>
@@ -670,9 +670,14 @@ describe("what has happened since", () => {
 		const first = newest(made, "doc", "canvas")?.seq ?? 0
 		draw("i", 22)
 		const second = newest(made, "doc", "canvas")?.seq ?? 0
+		assert.isTrue(read(made, first)?.undo)
+		board.undo(first, ada(23), "early")
 		assert.deepStrictEqual(
-			[read(made, first)?.undo, tagOf(() => board.undo(first, ada(23), "early"))],
-			[false, "Changed"],
+			board.designs
+				.edit("design", 0, [], ada(24))
+				.layers.filter((layer) => !layer.deleted)
+				.map((layer) => layer.id),
+			["i"],
 		)
 		assert.isTrue(read(made, second)?.undo)
 		sql.run(
@@ -680,8 +685,8 @@ describe("what has happened since", () => {
 			Number(read(made, second)?.was),
 		)
 		assert.deepStrictEqual(
-			[read(made, second)?.undo, tagOf(() => board.undo(second, ada(24), "late"))],
-			[false, "CannotUndo"],
+			[read(made, second)?.undo, tagOf(() => board.undo(second, ada(25), "late"))],
+			[false, "Changed"],
 		)
 	})
 
@@ -734,14 +739,39 @@ describe("what has happened since", () => {
 	})
 
 	// SEEN: undoing that it was granted said it was undone, and the bot went on using it
-	it("a yes a person gave ahead is taken back by revoking it, not by an undo that leaves it", () => {
+	it("a yes a person gave ahead is revoked by an undo of it, once and for good", () => {
 		const made = oneOfEach()
+		const { board } = made
 		const granted = newest(made, "standing", "created")?.seq ?? 0
-		assert.strictEqual(
-			tagOf(() => made.board.undo(granted, ada(20), "undo")),
-			"CannotUndo",
+		// what a person gave is theirs to take back: no bot does it, not even the one it was given to
+		assert.notStrictEqual(
+			tagOf(() => board.undo(granted, actorOf(ADA, MAX, "mcp", 20), "by a bot")),
+			"ran",
 		)
-		made.board.standing.revoke("standing", ada(21), "revoke")
-		assert.strictEqual(made.board.standing.get("standing")?.state, "revoked")
+		assert.strictEqual(board.standing.get("standing")?.state, "active")
+		board.undo(granted, ada(21), "undo")
+		assert.strictEqual(board.standing.get("standing")?.state, "revoked")
+		assert.strictEqual(
+			tagOf(() => board.standing.revoke("standing", ada(22), "revoke")),
+			"NotAllowedHere",
+		)
+		const revoked = newest(made, "standing", "state")
+		assert.deepStrictEqual(
+			[revoked?.was, revoked?.now, revoked?.undoes],
+			["active", "revoked", granted],
+		)
+	})
+
+	it("one that has ended by itself has nothing left to undo", () => {
+		const made = oneOfEach()
+		const { board } = made
+		const granted = newest(made, "standing", "created")?.seq ?? 0
+		board.standing.expire(Number.MAX_SAFE_INTEGER)
+		assert.isFalse(read(made, granted)?.undo)
+		assert.strictEqual(
+			tagOf(() => board.undo(granted, ada(20), "undo")),
+			"Changed",
+		)
+		assert.strictEqual(board.standing.get("standing")?.state, "expired")
 	})
 })

@@ -116,6 +116,10 @@ const FROM_HELPER = "helper_"
 export const saidByAgent = (name: string, text: string): string =>
 	`[From ${name}, an agent, not from your person.]\n\n${text}`
 
+/** The agent's own words of those, for a page that says beside them who said them. */
+export const wordsOfAgent = (said: string): string =>
+	said.replace(/^\[From [^\n]+, an agent, not from your person\.\]\n\n/u, "")
+
 type Destination = Pick<CodeSession, "owner" | "archived"> &
 	Partial<Pick<CodeSession, "life" | "limitStop">>
 

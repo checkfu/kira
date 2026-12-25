@@ -329,8 +329,7 @@ export interface Programs {
 }
 
 /** Whether this machine's owner said yes here to this very program. */
-export const isProgramAgreed = ({ id, server }: OwnProgram) =>
-	isAgreed(id, { _tag: "OwnProgram", server })
+const isProgramAgreed = ({ id, server }: OwnProgram) => isAgreed(id, { _tag: "OwnProgram", server })
 
 export const makePrograms = (options: {
 	readonly variables: Variables

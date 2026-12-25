@@ -221,7 +221,8 @@ export const automationsHosting = (core: AutomationsCore) => {
 						"waiting_on",
 						seen.waitingOn,
 						actor,
-						`mirror:${run}:on:${at}`,
+						// what it waits on may move from one step to the next within one moment
+						`mirror:${run}:on:${seen.waitingOn ?? ""}:${at}`,
 					)
 				}
 				if (seen.spent > known.spent) {
@@ -231,7 +232,7 @@ export const automationsHosting = (core: AutomationsCore) => {
 						"spent",
 						seen.spent,
 						actor,
-						`mirror:${run}:spent:${at}`,
+						`mirror:${run}:spent:${seen.spent}:${at}`,
 					)
 				}
 			}),

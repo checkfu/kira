@@ -5,7 +5,6 @@ import type { HeldCall } from "@kira/wire/BotApi"
 import { Option, Schema } from "effect"
 import type { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
-import { detailsOf } from "../ApprovalCards.ts"
 import { askWords } from "./Asks.ts"
 import { stillOpen } from "../StillOpen.ts"
 
@@ -60,7 +59,7 @@ const ofCall = (ask: HeldCall, connections: ReadonlyArray<Named>): SpokenAsk | n
 
 const ofCommand = (approval: HeldCommand): SpokenAsk | null => {
 	const { command, id, shown } = approval
-	const says = saidWhole(`${askedFor(approval)}\n${detailsOf(approval)}`)
+	const says = saidWhole(`${askedFor(approval)}\n${approval.shown}`)
 	return approval.aloud !== true || says === null
 		? null
 		: SpokenAsk.Command({ id, says, command, shown })

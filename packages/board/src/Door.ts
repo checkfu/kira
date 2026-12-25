@@ -2,12 +2,11 @@ import { dollars, monthOf, spendWords } from "./BotBudgets.ts"
 import { pageOf, pageRefused } from "./WatchedPages.ts"
 import { CODE_STARTS } from "./CodeStarts.ts"
 import { admitCommand } from "./Gate.ts"
-import { batchRan } from "./ApprovalGroups.ts"
 import { Trigger } from "./AutomationDefinition.ts"
 import { STEP_HELD } from "./Automations.ts"
 import { Result, Schema } from "effect"
 import { botsIn } from "./BotMentions.ts"
-import { ANSWER_ON_SCREEN, MANY_HELD, cardOf, mayBeSpoken, personsOwn } from "./Approvals.ts"
+import { ANSWER_ON_SCREEN, cardOf, mayBeSpoken, personsOwn } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import type { CodeSession } from "./CodeSessionTypes.ts"
@@ -99,13 +98,6 @@ const again = (where: WhereItIs): Done =>
 		? { done: "This key ran before, so nothing new ran. What it changed has since been erased." }
 		: { done: "This key ran before, so nothing new ran. This is how it is now.", ...where }
 
-/** What a held batch is called on its card. */
-const HeldOne = Schema.Struct({
-	command: Schema.Literals(COMMANDS),
-	input: Schema.Unknown,
-	key: Schema.optional(Schema.String),
-})
-
 /** How many of its changes today an agent may undo at once before the undo waits for a yes. */
 const ALLOWANCE = 20
 /** Why a card asks while a message or an issue has the bot at work. */
@@ -114,7 +106,9 @@ const CALLED =
 /** What a yes is told when what it held can no longer be read by this version of kira. */
 export const HELD_UNREADABLE =
 	"This can't be run any more: kira has changed since it was asked. Ask for it again."
-const readHeldMany = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(HeldOne)))
+const readStepHeld = Schema.decodeUnknownOption(
+	Schema.fromJsonString(Schema.Struct({ run: Schema.String })),
+)
 const readDesignOf = Schema.decodeUnknownOption(Schema.Struct({ design: Schema.String }))
 const readCommand = Schema.decodeUnknownOption(Schema.Literals(COMMANDS))
 const readHeldInput = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
@@ -1119,11 +1113,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const page = pageOf(given)
 			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
 			const says = board.botSites.says(actor.by, page.url)
+			// refused as it runs, as after a yes (DoorRunAgents.ts)
 			if (says === "block") {
-				throw refusal(
-					"NotAllowedHere",
-					`${whose} blocked this website for you: it can't be watched.`,
-				)
+				return
 			}
 			// a page's address, asked for over and over, can carry out what the bot was told
 			const outside = !board.bots.mayActUnasked(actor)
@@ -1230,33 +1222,16 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 		}
 	}
-	/** Runs a held batch after its yes: each command on its own, as act_many does. Answers how many ran, and why the rest did not. */
-	const runHeldMany = (
-		id: string,
-		commands: ReadonlyArray<typeof HeldOne.Type>,
-		call: DoorCall,
-	): string => {
-		let ran = 0
-		const refused: Array<string> = []
-		commands.forEach((one, index) => {
-			const key = `${callerOf(call)}:${one.key ?? `${id}_${index}`}`
-			if (one.command !== "DesignChange" && board.ran(key) !== undefined) {
-				ran += 1
-				return
-			}
-			try {
-				admitCommand(one.command, call.actor, one.input, board)
-				run(one.command, one.input, { ...call, newId: (type) => `${type}_for_${id}_${index}` }, key)
-				ran += 1
-			} catch (error) {
-				if (!isRefused(error)) {
-					throw error
-				}
-				board.refusals.note(one.command, error.tag, call.actor)
-				refused.push(error.message)
-			}
-		})
-		return batchRan(ran, refused)
+	/** Whether the run that a step's question is for is being stopped: a yes lets nothing on. */
+	const isRunStopping = (input: string): boolean => {
+		const held = readStepHeld(input)
+		const run = held._tag === "Some" ? board.automations.run(held.value.run) : undefined
+		return (
+			run !== undefined &&
+			(run.life?._tag === "Stopping" ||
+				board.automations.paused() ||
+				(!run.dry && board.automations.get(run.automation)?.on !== true))
+		)
 	}
 	/** Runs a command; a refusal leaves its line in the gate log, then goes on to the caller. */
 	const noting = <A>(command: Command, call: DoorCall, work: () => A): A => {
@@ -1937,6 +1912,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 				throw refusal("NotYours", notYoursWords(approval.command, whose))
 			}
 			if (held.command === STEP_HELD) {
+				if (yes && isRunStopping(held.input)) {
+					throw refusal(
+						"NotAllowedHere",
+						"Its run is being stopped, so a yes would let nothing on.",
+					)
+				}
 				// the answer goes to the waiting run; nothing runs here
 				board.approvals.settle(
 					id,
@@ -1967,6 +1948,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 					actor.at,
 					"The bot is no longer shared with the person it asked for.",
 				)
+			} else if (!board.bots.mayActNow(approval.bot)) {
+				// the question stays: its person may resume the bot, and it is answered then
+				throw refusal(
+					"Paused",
+					`${board.botName(approval.bot) ?? "This bot"} is paused, so nothing ran. Say yes once its person resumes it, or say no now.`,
+				)
 			} else {
 				const call: DoorCall = {
 					actor: {
@@ -1987,27 +1974,15 @@ export const makeDoor = (board: Board, hosted = false) => {
 					// What was held is read as this version reads it. A command that was renamed or
 					// taken away since, or words that no longer parse, is a refusal like any other:
 					// the question settles as failed, where a throw left it open to every yes.
-					const many = held.command === MANY_HELD ? readHeldMany(held.input) : undefined
 					const command = readCommand(held.command)
 					const input = readHeldInput(held.input)
-					if (
-						held.command === MANY_HELD
-							? many?._tag !== "Some"
-							: command._tag !== "Some" || input._tag !== "Some"
-					) {
+					if (command._tag !== "Some" || input._tag !== "Some") {
 						throw refusal("BadInput", HELD_UNREADABLE)
 					}
-					if (command._tag === "Some" && input._tag === "Some") {
-						// asked under what its agent and its person might do then: read again as it runs
-						admitCommand(command.value, call.actor, input.value, board, call.code)
-						standsAsSaid(board, finders, approval, command.value, input.value, call)
-					}
-					const done =
-						many?._tag === "Some"
-							? runHeldMany(id, many.value, call)
-							: command._tag === "Some" && input._tag === "Some"
-								? run(command.value, input.value, call, held.key).done
-								: null
+					// asked under what its agent and its person might do then: read again as it runs
+					admitCommand(command.value, call.actor, input.value, board, call.code)
+					standsAsSaid(board, finders, approval, command.value, input.value, call)
+					const { done } = run(command.value, input.value, call, held.key)
 					board.approvals.settle(id, "used", actor.by, actor.at, done)
 				} catch (error) {
 					if (!isRefused(error)) {

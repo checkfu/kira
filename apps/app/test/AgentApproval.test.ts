@@ -1,8 +1,8 @@
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
 import { cutSaying } from "@kira/board/CodeFeed"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, Scene } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AgentApproval, choicesOf, inFullOf } from "../src/AgentApproval.ts"
 import { leftOutOf } from "../src/CallReading.ts"
@@ -43,6 +43,13 @@ const scene = (
 		Effect.scoped(
 			Effect.map(HtmlScene.make(AgentApproval, { ...props, standing: "Waiting", ...more }), work),
 		),
+	)
+
+const Warned = Schema.Struct({ warnings: Schema.Array(Schema.String) })
+/** What the card is given to warn of: a scene draws nothing of a child, so it is read from what the child is given. */
+const warnedOf = (s: { readonly view: Parameters<typeof Scene.children>[0] }) =>
+	Scene.children(s.view, Approval).map(({ props: given }) =>
+		Schema.is(Warned)(given) ? given.warnings : null,
 	)
 
 describe("what an agent that is not in a terminal asks about its call", () => {
@@ -118,12 +125,13 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 	})
 
 	it("says so where a part of what a yes would run is not shown", () => {
-		const hidden = "Part of this looks like a secret, so it is not shown."
+		const hidden =
+			"Part of this looks like a secret, so it is not shown. Allow it only if you know what is there."
 		scene({ title: "sh [hidden]", input: "sh [hidden]" }, (s) => {
-			s.expect(Locator.text(hidden)).toExist()
+			assert.deepStrictEqual(warnedOf(s), [[hidden]])
 		})
 		scene({}, (s) => {
-			s.expect(Locator.text(hidden)).toBeAbsent()
+			assert.deepStrictEqual(warnedOf(s), [[]])
 		})
 		assert.lengthOf(leftOutOf(cutSaying("a".repeat(5000), 4000)), 1)
 		assert.deepStrictEqual(leftOutOf("make build"), [])

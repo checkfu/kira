@@ -1455,9 +1455,12 @@ describe("automations", () => {
 				kind: "schedule",
 				slot: moment,
 			})
-			assert.isFalse(made.automations.get("a1")?.on)
+			// on till that run is over: a run of one that is off is never started
+			assert.isTrue(made.automations.get("a1")?.on)
 			assert.strictEqual(made.automations.nextScheduled(), null)
 			assert.deepStrictEqual(made.automations.tendSchedules(moment + 120_000), [])
+			made.automations.ended("a1.1", "done", 0, moment + 180_000)
+			assert.isFalse(made.automations.get("a1")?.on)
 		})
 
 		it("through the door: a bot runs one that is on, and none while it is off", () => {
@@ -1525,6 +1528,23 @@ describe("running on Checkfu", () => {
 		// told twice, a run ends once
 		made.automations.ended("a1.1", "failed", 9, 41)
 		assert.strictEqual(made.automations.run("a1.1")?.endedHow, "done")
+	})
+
+	it("goes from one wait to the next within one reading of the clock", () => {
+		const made = on()
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		manual(made, "k1", 20)
+		made.automations.started("a1.1", "run_1", 30)
+		const stands = () => {
+			const run = made.automations.run("a1.1")
+			return { life: run?.life, spent: run?.spent }
+		}
+		made.automations.mirrored("a1.1", { waitingOn: "look", spent: 1 }, 31)
+		assert.deepStrictEqual(stands(), { life: { _tag: "Waiting", on: "look" }, spent: 1 })
+		made.automations.mirrored("a1.1", { waitingOn: "tell", spent: 2 }, 31)
+		assert.deepStrictEqual(stands(), { life: { _tag: "Waiting", on: "tell" }, spent: 2 })
+		made.automations.mirrored("a1.1", { waitingOn: null, spent: 3 }, 31)
+		assert.deepStrictEqual(stands(), { life: { _tag: "Running" }, spent: 3 })
 	})
 
 	it("turns itself off after failures in a row at its limit, and its queued runs never start", () => {
