@@ -291,7 +291,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	WhiteboardEdit: CANVAS,
 	WhiteboardRemove: CANVAS,
 	WhiteboardMove: CANVAS,
-	UndoSession: "Puts back what an agent did on a day: its own, by its own key (Sessions.ts)",
+	UndoSession: "Puts back what an agent did on a day: its own, by its own key (DoorRun.ts)",
 	CodeStart: NEEDS_A_HOST,
 	CodeSay: "A session is its person's: ownedBy (CodeSessions.ts), CodeSessions.test.ts",
 	CodeRun: "Same, and on its person's machine alone: CodeRunDoor.test.ts",
@@ -684,7 +684,6 @@ const PERSON_ONLY_WHY: Readonly<
 	Follow: { why: "a person's own follows and what they have seen" },
 	Notifications: { why: "a person's own notification settings" },
 	Preferences: { why: "how the app is for one person: the keys they changed" },
-	UndoSession: { why: "putting back a bot's day is a person's, after reading what it holds" },
 	PurgeSession: { why: "erasing a session for good cannot be undone: a person, not an agent" },
 	UndoGroup: {
 		why: "putting back a group of changes at once is a person's, after reading the plan",
@@ -692,7 +691,6 @@ const PERSON_ONLY_WHY: Readonly<
 	GoBack: {
 		why: "going back to an earlier version of a record is a person's, after reading the plan",
 	},
-	ReviewSession: { why: "a person says they looked a day's work over" },
 	AnswerApproval: { why: "an agent cannot answer the yes it waits for" },
 	ManagePeople: { why: "inviting, withdrawing and what someone may do are a person's, an admin" },
 	RemovePerson: { why: "leaving is a person's; removing someone else, an admin's" },
@@ -936,8 +934,8 @@ const RESTRICTED = {
 		why: "an ask for a secret is answered by a person",
 	},
 	"packages/board/src/Sessions.ts": {
-		count: 6,
-		why: "putting back or reviewing a bot's day is a person's",
+		count: 3,
+		why: "putting back a group of changes at once is a person's (PERSON_ONLY UndoGroup)",
 	},
 	"packages/board/src/SharedNotes.ts": {
 		count: 3,

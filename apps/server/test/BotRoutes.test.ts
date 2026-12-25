@@ -1349,6 +1349,31 @@ describe("a plain yes or no in a chat", () => {
 		}),
 	)
 
+	it.effect("says no, and never yes, to what would run on its person's own computer", () =>
+		Effect.gen(function* () {
+			const { answer, board, confirmed, held, sent } = setUp()
+			const mini = `machine_${"a".repeat(32)}`
+			const there = "chat_00000009"
+			board.machines.connect({ id: mini, name: "Studio" }, person(ADA, 6))
+			board.machines.saidRunsBots(mini, true)
+			const engine = { machine: mini, tool: "claude", name: "Claude" }
+			board.hosted.edit(MAX, { engine }, person(ADA, 7))
+			board.hosted.startChat({ id: there, bot: MAX, text: "Hi" }, person(ADA, 8))
+			board.botMachines.placed(there, mini, 9)
+			held.push({ id: "ask_1", tool: "Terminal" })
+			const say = (text: string) => answer(ADA, `/api/bots/chats/${there}/messages`, { text })
+			const refused = yield* say("yes")
+			assert.strictEqual(refused.status, 409)
+			assert.include(refused.body, "on its card")
+			assert.deepStrictEqual([sent, confirmed], [[], []])
+			assert.strictEqual((yield* say("no")).status, 204)
+			assert.deepStrictEqual(
+				confirmed.map(({ ask, allow }) => [ask, allow]),
+				[["ask_1", false]],
+			)
+		}),
+	)
+
 	it.effect("is never a spoken one's to give, nor to skip a question with", () =>
 		Effect.gen(function* () {
 			const { ask, confirmed, held, sent } = setUp()

@@ -1207,14 +1207,7 @@ export const handlers = (
 				}),
 			)
 		},
-		Sessions: ({ take }) => acting(() => board.sessions.list(take)),
-		SessionChanges: ({ bot, day }) => acting((actor) => board.sessions.changes(bot, day, actor)),
 		BotTimeline: ({ asked }) => acting((actor) => board.timeline.of(asked, actor)),
-		SessionUndo: ({ bot, day, key }) =>
-			acting((actor) => board.sessions.undo(bot, day, actor, key)),
-		SessionUndoPlan: ({ bot, day }) => acting((actor) => board.sessions.plan(bot, day, actor)),
-		SessionReview: ({ bot, day, on }) =>
-			acting((actor) => board.sessions.review(bot, day, on, actor)),
 		Channels: ({ archived }) =>
 			acting((actor) => board.channels.list(board.readerOf(actor), archived === true)),
 		ProjectThreads: (_) => acting(() => board.messages.projectThreads()),

@@ -341,19 +341,21 @@ describe("an undo after a redo", () => {
 		assert.strictEqual(title(made), "Fix")
 	})
 
-	it("is offered and done for a bot's session as for its person, by every way of asking", () => {
+	it("is offered and done for what a bot changed as for its person, by every way of asking", () => {
 		const made = board()
 		const bot = `agent_${"c".repeat(32)}`
+		made.bots.connect(bot, "Claude", person(ADA, 2))
 		made.issues.edit("t", "title", "Fix", "Theirs", claude(3, { by: bot }), "e1")
-		const day = "1970-01-01"
+		const group = { by: bot, from: 0, until: 50 }
 		const line = newest(made)
 		const standing = () => ({
-			listed: made.sessions.list(10)[0]?.standing,
-			shown: made.sessions.changes(bot, day, person(ADA, 50)).map((each) => each.standing),
-			planned: made.undoGroups.plan({ by: bot, from: 0, until: 1000 }, person(ADA, 50)).run.undone,
+			shown: made.timeline
+				.of({ bot: bot, kind: "changes", take: 10 }, person(ADA, 50))
+				.did.flatMap((each) => (each._tag === "Changed" ? [each.line.standing] : [])),
+			planned: made.undoGroups.plan(group, person(ADA, 50)).run.undone,
 		})
-		const stood = { listed: 1, shown: [true], planned: 1 }
-		const gone = { listed: 0, shown: [false], planned: 0 }
+		const stood = { shown: [true], planned: 1 }
+		const gone = { shown: [false], planned: 0 }
 		assert.deepStrictEqual(standing(), stood)
 		for (let round = 0; round < 3; round++) {
 			made.undo(line, person(ADA, 10 + round), `u${round}`)
@@ -361,7 +363,11 @@ describe("an undo after a redo", () => {
 			made.undo(newest(made), person(ADA, 10 + round), `r${round}`)
 			assert.deepStrictEqual(standing(), stood, `redone, round ${round}`)
 		}
-		const { undone } = made.sessions.undo(bot, day, person(ADA, 20), "all")
+		const { undone } = made.undoGroups.run(
+			made.undoGroups.plan(group, person(ADA, 50)),
+			person(ADA, 50),
+			"all",
+		)
 		assert.strictEqual(undone, 1)
 		assert.strictEqual(title(made), "Fix")
 	})

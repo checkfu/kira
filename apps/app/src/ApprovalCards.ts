@@ -59,17 +59,8 @@ const styles = stylex.create({
 	},
 	list: { display: "flex", flexDirection: "column", gap: 8, paddingBlockEnd: 8 },
 	// a chat's stand over the box its person writes in, and grow upward from it: the first asked is
-	// nearest the thumb and stays where it is as others come in. They never push the box off a phone
-	docked: {
-		flexDirection: "column-reverse",
-		maxBlockSize: "55dvh",
-		overflowY: "auto",
-		overscrollBehavior: "contain",
-		// room for a card's focus ring, which this would clip
-		marginInline: -4,
-		paddingInline: 4,
-		paddingBlockStart: 4,
-	},
+	// nearest the thumb and stays where it is as others come in (what they stand in scrolls: AsksRoom.ts)
+	docked: { flexDirection: "column-reverse" },
 	count: { margin: 0, paddingBlockEnd: 8, fontSize: font.sm, color: color.muted },
 	// the inbox's: rows of the list the notices under them are, a hairline between
 	rows: { gap: 0, minWidth: 0 },

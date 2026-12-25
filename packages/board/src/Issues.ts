@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import { placeBetween } from "./Body.ts"
 import { COPIED_STILL, wordsFromOutside } from "./CopiedWords.ts"
+import type { Carry } from "./Files.ts"
 import type { IssueGroup } from "./IssueGroups.ts"
 import type { IssueOrder } from "./IssueOrders.ts"
 import { PLACE_REACH } from "./IssuePlace.ts"
@@ -1031,7 +1032,7 @@ const IdRow = Schema.Struct({ id: Schema.String })
 const TotalRow = Schema.Struct({ total: Schema.Int })
 const StatusTotalRow = Schema.Struct({ status: Schema.String, total: Schema.Int })
 
-export const makeIssues = (sql: Sql, records: Records) => {
+export const makeIssues = (sql: Sql, records: Records, carry: Carry) => {
 	const type = issueType(sql)
 	const read = (id: string): Issue | undefined => {
 		const [row] = rows(
@@ -1250,7 +1251,9 @@ export const makeIssues = (sql: Sql, records: Records) => {
 						{
 							id,
 							title: source.title,
-							description: source.description,
+							description: carry(source.description, "issue", id, actor).renamed(
+								source.description,
+							),
 							priority: source.priority,
 							project: source.project,
 							labels: [...source.labels],

@@ -316,6 +316,21 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 			)
 		},
 
+		/** When a link that keeps a copy ends next, or ended; null for none. */
+		nextDue: (): number | null =>
+			rows(
+				sql,
+				Schema.Struct({ due: Schema.NullOr(Schema.Int) }),
+				"SELECT min(expires_at) AS due FROM public_links WHERE kept IS NOT NULL",
+			)[0]?.due ?? null,
+
+		/** Lets go of what was kept for links that ended: none opens again, and it is a member's words. */
+		tend: (now: number): void =>
+			sql.run(
+				"UPDATE public_links SET kept = NULL WHERE kept IS NOT NULL AND expires_at <= ?",
+				now,
+			),
+
 		/** Stops a link at once, for good. One that is off already stays as it was. */
 		revoke: (id: string, actor: Actor): void => {
 			if (!any(sql, "SELECT 1 FROM public_links WHERE id = ?", id)) {

@@ -117,6 +117,121 @@ describe("duplicating a whiteboard", () => {
 	})
 })
 
+describe("duplicating what has pictures", () => {
+	const world = () => {
+		const made = board()
+		made.docs.create({ id: "f", kind: "design", title: "Home screen" }, ada(10), "make")
+		made.docs.create({ id: "w", kind: "whiteboard", title: "Sketches" }, ada(10), "make-w")
+		for (const [id, home, kind] of [
+			["photo", "f", "image/png"],
+			["paper", "f", "image/png"],
+			["letters", "f", "font/woff2"],
+			["away", "f", "image/png"],
+			["front", "f", "image/png"],
+			["pinned", "w", "image/png"],
+		] as const) {
+			made.files.begin(
+				{ id, name: id, kind, size: 9, digest: "a".repeat(64) },
+				`blob-${id}`,
+				ada(11),
+			)
+			made.files.attach(id, "doc", home, ada(12), `attach-${id}`)
+		}
+		const image = (layer: string, file: string, place: string) => ({
+			_tag: "AddLayer" as const,
+			id: `add:${layer}`,
+			layer,
+			kind: "image",
+			home: { parent: "behind" },
+			place,
+			content: `/api/files/${file}`,
+			styles: { width: "100px", height: "50px" },
+		})
+		made.designs.change(
+			"f",
+			[
+				{
+					_tag: "SetFont",
+					id: "font",
+					family: "Brand Display",
+					file: "/api/files/letters",
+				},
+				{
+					_tag: "AddLayer",
+					id: "add:behind",
+					layer: "behind",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "k",
+					styles: {
+						width: "100px",
+						height: "50px",
+						"background-image": 'url("/api/files/paper")',
+					},
+				},
+				image("shown", "photo", "i"),
+				image("gone", "away", "j"),
+			],
+			ada(20),
+			"draw",
+		)
+		made.files.edit("away", false, true, ada(21), "put-away")
+		made.docs.edit("f", "cover", null, "front", ada(22), "cover")
+		made.whiteboards.change(
+			"w",
+			[
+				{
+					_tag: "Create",
+					shapes: [{ id: "pic", kind: "image", parent: null, src: "/api/files/pinned" }],
+				},
+			],
+			ada(20),
+			"draw-w",
+		)
+		return made
+	}
+	const blobOf = (made: ReturnType<typeof board>, address: unknown) => {
+		const id = /\/api\/files\/([\w-]+)/u.exec(String(address))?.[1] ?? ""
+		return [made.files.get(id)?.home, made.files.bytesOf(id, ada(50)).blob]
+	}
+
+	it("gives a design's copy its own pictures and fonts, and leaves out one that was put away", () => {
+		const made = world()
+		made.duplicates.duplicate("f", "f2", ada(30), "copy")
+		// erased, the first takes nothing the copy draws
+		made.docs.edit("f", "archived", false, true, ada(40), "x")
+		made.docs.purge("f", ada(41), "p")
+		const cover = made.docs.get("f2")?.cover ?? ""
+		assert.deepStrictEqual(blobOf(made, `/api/files/${cover}`), ["f2", "blob-front"])
+		const { layers, fonts } = made.designs.canvas("f2")
+		assert.deepStrictEqual(blobOf(made, layers.get("shown")?.content), ["f2", "blob-photo"])
+		assert.deepStrictEqual(blobOf(made, layers.get("behind")?.styles.get("background-image")), [
+			"f2",
+			"blob-paper",
+		])
+		assert.deepStrictEqual(blobOf(made, fonts.get("Brand Display")?.file), ["f2", "blob-letters"])
+		assert.strictEqual(layers.get("gone")?.content, "")
+		assert.deepStrictEqual(made.files.sweep(42), ["blob-away"])
+	})
+
+	it("leaves the first its pictures when the copy is erased, and gives a whiteboard's copy its own", () => {
+		const made = world()
+		for (const id of ["f", "w"]) {
+			made.duplicates.duplicate(id, `${id}2`, ada(30), `copy-${id}`)
+		}
+		const [shape] = made.whiteboards.read("w2").shapes
+		assert.deepStrictEqual(blobOf(made, shape?.["src"]), ["w2", "blob-pinned"])
+		for (const id of ["f2", "w2"]) {
+			made.docs.edit(id, "archived", false, true, ada(40), `x-${id}`)
+			made.docs.purge(id, ada(41), `p-${id}`)
+		}
+		assert.deepStrictEqual(made.files.sweep(42), [])
+		for (const id of ["photo", "paper", "letters", "pinned", "front"]) {
+			assert.strictEqual(made.files.bytesOf(id, ada(50)).blob, `blob-${id}`)
+		}
+	})
+})
+
 describe("duplicating a design", () => {
 	const html =
 		'<div style="width: 200px; height: 100px; background-color: #ff0000"><p style="color: #000000">Hello</p></div>'

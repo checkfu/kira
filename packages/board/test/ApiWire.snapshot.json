@@ -1697,39 +1697,9 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
-	"SessionChanges": {
-		"payload": "1dd39725acef8ef8",
-		"success": "7535d2e10c98499f",
-		"error": "1b40248a0fbd890e",
-		"middlewares": ["kira/board/Gated"]
-	},
 	"SessionPulls": {
 		"payload": "3eacb7e067800267",
 		"success": "e656198bdb41b988",
-		"error": "1b40248a0fbd890e",
-		"middlewares": ["kira/board/Gated"]
-	},
-	"SessionReview": {
-		"payload": "3e461d4485536cc2",
-		"success": "3eacb7e067800267",
-		"error": "1b40248a0fbd890e",
-		"middlewares": ["kira/board/Gated"]
-	},
-	"SessionUndo": {
-		"payload": "97b17b83a3976629",
-		"success": "a21a2a37b81a8528",
-		"error": "1b40248a0fbd890e",
-		"middlewares": ["kira/board/Gated"]
-	},
-	"SessionUndoPlan": {
-		"payload": "1dd39725acef8ef8",
-		"success": "a21a2a37b81a8528",
-		"error": "1b40248a0fbd890e",
-		"middlewares": ["kira/board/Gated"]
-	},
-	"Sessions": {
-		"payload": "2f65e70264ee6676",
-		"success": "a34fd6ef62d3f054",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

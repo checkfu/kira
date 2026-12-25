@@ -231,6 +231,10 @@ const KEY_COMING =
 
 const WAITS_ON_SCREEN = "The bot is waiting for your answer, on the screen. Answer that first."
 
+/** A typed yes may be to what the bot last wrote: on its person's own computer it runs what they read on its card. */
+const YES_ON_ITS_CARD =
+	"The bot waits for a yes to something on your own computer. Read it on its card, and allow it there."
+
 const runOf = (chat: BotChat) =>
 	chat.run === null
 		? Effect.fail(new Answered({ status: 409, message: "The chat is still starting" }))
@@ -343,6 +347,9 @@ export const makeBotRoutes = (
 						each.tool !== ASK_TOOL,
 				)
 				const [only] = waiting
+				if (only !== undefined && word === "yes" && board.hosted.onMachine(id)) {
+					return yield* new Answered({ status: 409, message: YES_ON_ITS_CARD })
+				}
 				if (only !== undefined && waiting.length === 1) {
 					yield* checkfu.confirm(run, only.id, word === "yes", null)
 					const at = yield* Clock.currentTimeMillis
