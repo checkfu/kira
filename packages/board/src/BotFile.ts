@@ -221,11 +221,19 @@ export const makeBotFiles = ({
 									},
 								]
 							: []
+					case "app":
+						return []
 				}
 			})
-			if (fileWatches.length < theirs.length) {
+			const onApps = theirs.filter(({ kind }) => kind === "app").length
+			if (onApps > 0) {
 				left.push(
-					`${theirs.length - fileWatches.length} of ${bot.name}'s watches: what starts it holds an email address or what looks like a key`,
+					`${onApps} of ${bot.name}'s watches: they ask a connected app, which is only named here`,
+				)
+			}
+			if (fileWatches.length + onApps < theirs.length) {
+				left.push(
+					`${theirs.length - onApps - fileWatches.length} of ${bot.name}'s watches: what starts it holds an email address or what looks like a key`,
 				)
 			}
 			return {

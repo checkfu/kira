@@ -223,6 +223,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "agents of deleted bots the server has still to archive on the host: a chore, not content",
 	},
 	{
+		table: "bot_watch_copies_gone",
+		why: "copies of watches that are gone the server has still to archive on the host: a chore, not content",
+	},
+	{
 		table: "host_runs_to_stop",
 		why: "runs the server has still to stop on the host: a chore, not content",
 	},
@@ -333,6 +337,8 @@ export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyA
 	],
 	// the proof of a sign-in that is not finished: nothing to take back out of a backup
 	connection_signins: ["verifier", "redirect"],
+	// what the agent service holds of a watched app is this workspace's: one restored has its own made
+	bot_watch_pages: ["copy", "sent", "run", "run_at"],
 }
 
 /** The columns of a table that a backup holds. */

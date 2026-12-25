@@ -221,6 +221,7 @@ export const conversation = (
 				keptOutputs: () => Effect.succeed([]),
 				dropFolder: () => Effect.void,
 				archiveAgent: () => Effect.void,
+				archiveAutomation: () => Effect.void,
 			},
 			(work) => Effect.sync(() => void held.push(work)),
 		).pipe(
