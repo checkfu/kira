@@ -108,7 +108,7 @@ const TOOLS_THERE: Readonly<Record<BotTool, string>> = {
 	browser:
 		"It has none on your computer. What runs on the agent service, such as a watch or a mention, still has one.",
 	computer:
-		"In a conversation with you it works on your own computer, and asks you before each command and change that its coding tool there isn't set up to allow.",
+		"In a conversation with you it works on your own computer, and asks you before each command and each change to a file.",
 }
 
 /** What letting it make pictures comes to. */

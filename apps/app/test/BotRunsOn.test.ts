@@ -128,7 +128,7 @@ describe("where a bot runs", () => {
 			yield* page.expect(words("You turned off searching the web")).toBeAbsent()
 
 			const there = yield* HtmlPlay.make(BotRunsOn, { ...bot, engine: CLAUDE })
-			yield* there.expect(words("what Claude is set up on Studio to do without asking")).toExist()
+			yield* there.expect(words("what a hook you set up on Studio answers for you")).toExist()
 			yield* there.expect(words("You blocked example.com")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([max().layer, setup]), Effect.runPromise)
 	})

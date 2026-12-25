@@ -446,7 +446,7 @@ export type SessionShown = typeof SessionShown.Type
  * Capital letters do not matter: `.ENV` is `.env`.
  */
 export const holdsSecret = (path: string): boolean =>
-	/(^|\/)(\.env[^/]*|\.dev\.vars[^/]*|\.npmrc|\.netrc|[^/]*\.pem|[^/]*\.key|[^/]*\.p12|[^/]*\.pfx|id_rsa[^/]*|id_dsa[^/]*|id_ecdsa[^/]*|id_ed25519[^/]*)$/iu.test(
+	/(^|\/)(\.env[^/]*|\.dev\.vars[^/]*|\.npmrc|\.netrc|[^/]*\.pem|[^/]*\.key|[^/]*\.p12|[^/]*\.pfx|id_rsa[^/]*|id_dsa[^/]*|id_ecdsa[^/]*|id_ed25519[^/]*|\.git-credentials|\.pgpass|\.pypirc|\.htpasswd|credentials\.(json|toml)|[^/]*\.jks|[^/]*\.keystore|\.docker\/config\.json|\.(ssh|aws|gnupg|kube)\/.+)$/iu.test(
 		path,
 	)
 

@@ -460,6 +460,28 @@ describe("a bot that sets up its person's other bots", () => {
 		assert.deepInclude(b.hosted.get(OWL), { instructions: "Be Owl.", draft: "Be Heron." })
 	})
 
+	it("sent again with its key as its answer was lost, changes and retires nothing twice, and asks nobody", () => {
+		const { b, door, call, waiting, yes } = setUp()
+		const base = door.get({ bot: OWL }, call()).bot?.base
+		for (const ask of [
+			{
+				command: "BotChange",
+				input: { bot: "Owl", name: "Heron", instructions: "Be Heron.", base },
+				key: "c",
+			},
+			{ command: "BotRetire", input: { bot: OWL }, key: "r" },
+		] as const) {
+			assert.strictEqual(
+				refusedAs(() => door.act(ask, call())),
+				"NeedsApproval",
+			)
+			assert.strictEqual(yes().state, "used")
+			assert.include(door.act(ask, call()).done, "ran before")
+			assert.lengthOf(waiting(), 0)
+		}
+		assert.strictEqual(b.hosted.life(OWL)?._tag, "Retired")
+	})
+
 	it("retires another, which only their person brings back, and none in the middle of something", () => {
 		const { b, door, call, yes } = setUp()
 		const retire = (key: string) =>

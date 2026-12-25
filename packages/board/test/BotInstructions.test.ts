@@ -277,10 +277,48 @@ describe("a bot leaving itself words for later", () => {
 		assert.strictEqual(watch({ when: "event", event: "no.such" }), "BadInput")
 	})
 
+	it("sent again with its key as its answer was lost, does nothing twice and asks nobody", () => {
+		for (const outside of [true, false]) {
+			const { b, door, call, instructions } = setUp()
+			const twice = (
+				command: "TaskAdd" | "TaskChange" | "WatchAdd" | "InstructionsSet" | "SelfSet",
+				input: unknown,
+			) => {
+				const send = () => door.act({ command, input, key: `k-${command}` }, call(outside))
+				if (outside) {
+					assert.strictEqual(tagOf(send), "NeedsApproval", command)
+					const [asked] = b.approvals.open(T0)
+					assert.strictEqual(
+						door.answer(asked?.id ?? "", true, person(ADA, T0 + 1)).state,
+						"used",
+						command,
+					)
+				} else {
+					send()
+				}
+				assert.include(send().done, "ran before", command)
+				assert.deepStrictEqual(b.approvals.open(T0 + 2), [], command)
+			}
+			twice("TaskAdd", DAILY)
+			const [made, ...others] = b.automations.list()
+			assert.lengthOf(others, 0)
+			twice("TaskChange", { task: made?.id, prompt: "Say what is late." })
+			assert.strictEqual(b.automations.get(made?.id ?? "")?.latest, 2)
+			twice("WatchAdd", { prompt: "Say so.", when: "event", event: "issue.status" })
+			assert.lengthOf(b.watches.of(MAX, ADA), 1)
+			twice("SelfSet", { name: "Maxine" })
+			assert.strictEqual(b.hosted.get(MAX)?.name, "Maxine")
+			// the words it has already: no line of history says it ran
+			twice("InstructionsSet", { text: "Keep the board tidy." })
+			assert.strictEqual(instructions(), "Keep the board tidy.")
+		}
+	})
+
 	it("waits while an issue given to it has it at work, trusted or not, and no longer", () => {
 		for (const trusted of [true, false]) {
 			const { b, door, call } = setUp()
 			b.bots.set(MAX, "trusted", trusted, person(ADA, 4))
+			b.people.invite("ben@example.com", person(ADA, 5))
 			b.people.join("ben@example.com", "Ben", person("ben@example.com", 5))
 			b.issues.file({ id: "i1", title: "Sort it" }, person("ben@example.com", 6), "i1")
 			b.issues.edit("i1", "delegate", null, MAX, person("ben@example.com", T0), "d1")

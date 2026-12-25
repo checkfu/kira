@@ -90,12 +90,30 @@ describe("a bot in a folder of its person's", () => {
 		}),
 	)
 
+	it.effect("writes no other file than the one that was asked for", () =>
+		Effect.gen(function* () {
+			const { write, at } = yield* setUp
+			mkdirSync(at("docs"))
+			mkdirSync(at("tools"))
+			writeFileSync(at("tools/start"), "mine\n")
+			symlinkSync("../tools/start", at("docs/notes.md"))
+			symlinkSync("tools", at("notes"))
+			for (const path of ["docs/notes.md", "notes/start", "notes/new"]) {
+				const told = yield* write(path, "theirs\n")
+				assert.isTrue(told._tag === "Refused" && told.why.includes("tools/"), path)
+			}
+			assert.strictEqual(readFileSync(at("tools/start"), "utf8"), "mine\n")
+			assert.isFalse(existsSync(at("tools/new")))
+			assert.deepStrictEqual(yield* write("tools/start", "asked\n"), DONE)
+		}),
+	)
+
 	it.effect(
 		"neither reads nor writes what holds secrets, git's own folder or the connector's",
 		() =>
 			Effect.gen(function* () {
 				const { root, act, read, write, at } = yield* setUp
-				for (const path of [".env", ".git/config", "deploy.pem"]) {
+				for (const path of [".env", ".git/config", ".g\u200Cit/config", "deploy.pem"]) {
 					assert.strictEqual((yield* read(path))._tag, "Refused", path)
 					assert.strictEqual((yield* write(path, "x"))._tag, "Refused", path)
 				}

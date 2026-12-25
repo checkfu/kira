@@ -46,7 +46,9 @@ export const makeBlobCopies = (sql: Sql) => ({
 		rows(
 			sql,
 			Wanted,
-			`SELECT c.blob, f.kind, f.size, f.digest FROM blob_copies c JOIN files f ON f.blob = c.blob
+			// a copy's file has the first's bytes: either says what they are
+			`SELECT c.blob, f.kind, f.size, f.digest FROM blob_copies c
+			JOIN files f ON f.id = (SELECT min(id) FROM files WHERE blob = c.blob)
 			WHERE c.due <= ? ORDER BY c.due LIMIT ?`,
 			now,
 			take,

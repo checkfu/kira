@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import type { Happening } from "./AutomationEvents.ts"
 import { optionsIn, writeBase } from "./CodeSessionRows.ts"
-import { isOver, stateIn } from "./CodeSessionTypes.ts"
+import { isAtRest, isOver } from "./CodeSessionTypes.ts"
 import type { CodeSession } from "./CodeSessionTypes.ts"
 import { HELPERS_MOST } from "./CodeStarts.ts"
 import type { Machines } from "./Machines.ts"
@@ -112,9 +112,7 @@ export const makeCodeHelpers = (
 
 	/** Refused where as many of its helpers are at work as may be at once; one that rests is not. */
 	const roomIn = (id: string): void => {
-		const atWork = of(id).filter(
-			(helper) => !helper.archived && !isOver(helper.life) && stateIn(helper.life) !== "idle",
-		)
+		const atWork = of(id).filter((helper) => !helper.archived && !isAtRest(helper.life))
 		if (atWork.length >= HELPERS_MOST) {
 			throw refusal(
 				"TooMany",
@@ -146,6 +144,7 @@ export const makeCodeHelpers = (
 					actor.at - helper.createdAt < SAME_START &&
 					!helper.archived &&
 					helper.endAskedAt === null &&
+					helper.life._tag !== "NotStarted" &&
 					!isOver(helper.life),
 			)
 		},

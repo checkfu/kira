@@ -312,6 +312,7 @@ describe("a bot that could not be made", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Yours, {}), (s) => {
 					s.loaded("me", SCENE_ME)
+						.loaded("people", [])
 						.loaded("bots", [])
 						.loaded("chats", [])
 						.loaded("models", MODELS)
@@ -419,6 +420,7 @@ describe("a bot made to only read", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Yours, {}), (s) => {
 					s.loaded("me", SCENE_ME)
+						.loaded("people", [])
 						.loaded("bots", [])
 						.loaded("chats", [])
 						.loaded("models", MODELS)

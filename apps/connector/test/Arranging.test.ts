@@ -9,6 +9,7 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { execFileSync } from "node:child_process"
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -426,6 +427,43 @@ describe("a project's folder on this machine", () => {
 		}
 		assert.isTrue(Option.isSome(decoded({ _tag: "Clone", project: "p1", repo: WEB })))
 	})
+
+	it.effect(
+		"lists the folder of each bot that worked here, and deletes the one its person says",
+		() =>
+			Effect.gen(function* () {
+				const { arranging, root } = yield* setUp()
+				assert.deepStrictEqual(stands(yield* arranging.arrange(null, null)).botFolders, [])
+				const [max, scout] = [`agent_${"a".repeat(32)}`, `agent_${"b".repeat(32)}`]
+				const at = join(root, "config", "bots")
+				const kept = join(root, "work", "letters")
+				for (const name of [max, scout, "notes"]) {
+					mkdirSync(join(at, name, "src"), { recursive: true })
+					writeFileSync(join(at, name, "src", "made.txt"), "made")
+				}
+				// what the bot pointed to is not its folder's
+				symlinkSync(kept, join(at, max, "letters"))
+				const listed = stands(yield* arranging.arrange(null, null)).botFolders
+				assert.deepStrictEqual(listed, [
+					{ bot: max, path: join(at, max) },
+					{ bot: scout, path: join(at, scout) },
+				])
+				const gone = { _tag: "DeleteBotFolder", bot: max } as const
+				// said again after a lost answer, it is as gone
+				for (const change of [gone, gone]) {
+					assert.deepStrictEqual(stands(yield* arranging.arrange(change, null)).botFolders, [
+						{ bot: scout, path: join(at, scout) },
+					])
+				}
+				assert.isFalse(existsSync(join(at, max)))
+				assert.isTrue(existsSync(join(at, "notes", "src", "made.txt")))
+				assert.isTrue(existsSync(join(kept, "diary.txt")))
+				const decoded = Schema.decodeUnknownOption(ArrangeChange)
+				for (const bot of ["..", "notes", `${max}/..`, ""]) {
+					assert.isTrue(Option.isNone(decoded({ _tag: "DeleteBotFolder", bot })), bot)
+				}
+			}).pipe(Effect.provide(NodeServices.layer)),
+	)
 
 	it.effect("never runs git for one that got past the wire: it is refused first", () =>
 		Effect.gen(function* () {

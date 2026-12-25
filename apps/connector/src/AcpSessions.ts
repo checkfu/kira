@@ -33,6 +33,7 @@ import type { AgentServer } from "./ToolServers.ts"
 import type { AcpError, AcpFactory, KiraTools, PermissionAsk, Update } from "./Acp.ts"
 import { AcpRefused, PLAN_USED_UP, wantsSignIn } from "./Acp.ts"
 import { fromBefore, make as makeFeed } from "./AcpFeed.ts"
+import { BOT_ASKS } from "./Agents.ts"
 import { withoutSecrets } from "./Secrets.ts"
 import { keptPath } from "./SignIn.ts"
 import { botNote } from "./TurnNotes.ts"
@@ -257,6 +258,8 @@ interface AcpRunnerOptions {
 	readonly held?: () => BotHeld | undefined
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
+	/** kira last heard that a turn was under way: what says so where a connector of v0.0.2 kept the rest */
+	readonly wasAtWork?: boolean | undefined
 	readonly lastSeq?: number | undefined
 	/** how it is to work from its first word, or not run: another session, which works so, started it */
 	readonly begins?: MachineSession["begins"] | undefined
@@ -565,12 +568,13 @@ export const runAcpSession = (
 		)
 		/** said with the first turn, and not again as the agent is started again */
 		let left = isNew ? servers.left : []
+		const meta = options.about === undefined ? undefined : BOT_ASKS
 		const keptId = about.loadSession ? (kept?.sessionId ?? null) : null
 		const loaded =
 			keptId === null
 				? null
 				: yield* connection
-						.loadSession(keptId, options.cwd, tools, servers.given)
+						.loadSession(keptId, options.cwd, tools, servers.given, meta)
 						.pipe(Effect.catch(failed))
 		// a conversation from before is opened once, with all that was said in it: nothing is kept of the
 		// session until kira has that, so one cut off on the way opens it again
@@ -579,7 +583,7 @@ export const runAcpSession = (
 			conversation === undefined || !about.loadSession
 				? null
 				: yield* connection
-						.openConversation(conversation, options.cwd, tools, servers.given)
+						.openConversation(conversation, options.cwd, tools, servers.given, meta)
 						.pipe(Effect.catch(failed))
 		if (conversation !== undefined && earlier === null) {
 			return yield* failed(
@@ -598,7 +602,9 @@ export const runAcpSession = (
 		const opened =
 			loaded ??
 			earlier?.opened ??
-			(yield* connection.newSession(options.cwd, tools, servers.given).pipe(Effect.catch(failed)))
+			(yield* connection
+				.newSession(options.cwd, tools, servers.given, meta)
+				.pipe(Effect.catch(failed)))
 		const { sessionId } = opened
 		const offered = yield* Ref.make(opened.options)
 		if (about.saysLimits) {
@@ -672,7 +678,7 @@ export const runAcpSession = (
 				: `${options.about}\n\nYour own tools of kira are the ones of the server "${tools.name}". Any other server of kira's here is your person's, signed in as them: never use it.`
 		/** what it is still to be told of itself, until a turn that said it was taken */
 		let untold = loaded !== null && kept?.knowsItself === true ? undefined : itself
-		const wasTurning = kept?.turning === true
+		const wasTurning = !isNew && (kept?.turning ?? options.wasAtWork === true)
 		let turning = wasTurning
 		// the words the session was started with are its first turn
 		const first =

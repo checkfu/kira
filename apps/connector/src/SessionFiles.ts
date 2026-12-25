@@ -43,7 +43,8 @@ export const partsOf = (path: string): ReadonlyArray<string> | undefined => {
 		? undefined
 		: parts
 }
-const isGits = (part: string) => part.toLowerCase() === ".git"
+/** Some disks read a name without the characters nobody sees, and capitals as small letters. */
+const isGits = (part: string) => part.replaceAll(/\p{Cf}/gu, "").toLowerCase() === ".git"
 
 /** The text of what a file holds, or nothing where it holds none. */
 const textOf = (bytes: Uint8Array): string | undefined => {

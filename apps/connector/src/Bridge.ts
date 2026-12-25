@@ -88,8 +88,8 @@ import * as Stream from "effect/Stream"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import { Scope } from "effect/Scope"
 import type { WebSocketConstructor } from "effect/socket/Socket"
-import { dirname, join } from "node:path"
-import { keptPath } from "./SignIn.ts"
+import { join } from "node:path"
+import { botFoldersPath } from "./Folders.ts"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import { BrowserError } from "./BrowserPipe.ts"
 import type { Browsers } from "./Browsers.ts"
@@ -637,6 +637,7 @@ export const makeBridge = (
 									about: session.bot?.about,
 									held: () => bots.get(session.id)?.held,
 									lastSeq: session.lastSeq,
+									wasAtWork: session.state === "working" || session.state === "waiting",
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
 									),
@@ -1226,9 +1227,12 @@ export const makeBridge = (
 
 		/** Where a bot's agent works: a folder of the bot's own beside the sign-in, the same for all its conversations. */
 		const botFolder = (bot: string) => {
-			const folder = join(dirname(keptPath()), "bots", bot)
+			const folder = join(botFoldersPath(), bot)
 			return Effect.as(files.makeDirectory(folder, { recursive: true, mode: 0o700 }), folder)
 		}
+
+		/** Whether an agent of a bot's works here now, in the folder that is the bot's. */
+		const botIsHere = (bot: string) => [...bots.values()].some(({ id }) => id === bot)
 
 		/** The sessions kira names no more whose waiting words were let go. */
 		const wordless = new Set<string>()
@@ -1679,7 +1683,9 @@ export const makeBridge = (
 											? triedServer(words.change.project, words.change.server)
 											: words.change?._tag === "TestProgram"
 												? triedProgram(words.change)
-												: options.arranging?.arrange(words.change, words.title)) ??
+												: words.change?._tag === "DeleteBotFolder" && botIsHere(words.change.bot)
+													? Effect.succeed({ _tag: "Refused", why: "bot_here" } as const)
+													: options.arranging?.arrange(words.change, words.title)) ??
 										Effect.succeed({ _tag: "Refused", why: "not_kept" } as const)
 									).pipe(Effect.provideService(FileSystem.FileSystem, files))
 									yield* say({

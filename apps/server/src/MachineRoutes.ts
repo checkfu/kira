@@ -8,6 +8,7 @@ import {
 import type { Board } from "@kira/board/Board"
 import { NewRun } from "@kira/board/CodeScriptRuns"
 import { isKeptPort, RunLogWant, RunShared } from "@kira/board/RunWords"
+import type { RunWanted } from "@kira/board/RunWords"
 import type { RunLogTold, RunShown } from "@kira/board/RunWords"
 import { entering, shownAt } from "./Previews.ts"
 import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
@@ -1021,6 +1022,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			})),
 		}
 	}
+	/** Its run, so that a connector from before runs left their terminals can read it too (RunWords.ts). */
+	const runOf = (session: string): RunWanted | null => {
+		const run = board.codeScriptRuns.wanted(session)
+		return run?.state._tag === "Going"
+			? { ...run, state: { ...run.state, terminal: "none", address: null } }
+			: run
+	}
 	/** The files its person gave a session that is about to start; nothing to say of one given none. */
 	const filesOf = (session: { readonly id: string; readonly owner: string }) => {
 		const given = board.code.heldFiles(session.id, session.owner, "kira")
@@ -1186,7 +1194,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											project: projectOf(session.project),
 											ending: session.endAskedAt !== null,
 											terminals: [],
-											run: board.codeScriptRuns.wanted(session.id),
+											run: runOf(session.id),
 											...toolsOf(session),
 											...openedOf(session.id),
 											...(board.codeKeys.given(session.id) ? { tools: true as const } : {}),
@@ -1577,6 +1585,39 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					headers: { "cache-control": "private, no-store" },
 				})
 			}
+			/** What is answered: each bot's folder there with the bot it is of, which the machine doesn't know. */
+			const answered = (arranged: Arranged) =>
+				HttpServerResponse.jsonUnsafe(
+					arranged._tag === "Stands" && arranged.arrangement.botFolders !== undefined
+						? {
+								...arranged,
+								arrangement: {
+									...arranged.arrangement,
+									botFolders: arranged.arrangement.botFolders.map(({ bot, path }) => ({
+										bot,
+										path,
+										...board.botMachines.folderOf(bot, id, actor().by),
+									})),
+								},
+							}
+						: arranged,
+					{ headers: { "cache-control": "private, no-store" } },
+				)
+			if (change?._tag === "DeleteBotFolder") {
+				// asked first, as a connector that lists none doesn't know these words
+				const stands = yield* arrangedOf(yield* hand.arrange(id, { change: null, title: null }))
+				if (stands._tag !== "Stands" || stands.arrangement.botFolders === undefined) {
+					return yield* not("Update the connector on this machine to delete a bot's folder there.")
+				}
+				if (!stands.arrangement.botFolders.some(({ bot }) => bot === change.bot)) {
+					return answered(stands)
+				}
+				if (board.botMachines.folderOf(change.bot, id, actor().by).here === true) {
+					return yield* not(
+						"This bot is set to run on this machine. Move it on its page first. Nothing was deleted.",
+					)
+				}
+			}
 			// the machine is told of no project that is not here; a folder kept for one that went can still go.
 			// One for a repository beside a project's first is kept under that one's own address
 			const repo =
@@ -1600,9 +1641,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (arranged._tag === "Stands" && arranged.arrangement.forBots !== undefined) {
 				board.botMachines.saidForBots(id, arranged.arrangement.forBots)
 			}
-			return HttpServerResponse.jsonUnsafe(arranged, {
-				headers: { "cache-control": "private, no-store" },
-			})
+			return answered(arranged)
 		})
 
 	/** The project a machine's owner asks about there, and what else the address says. */
