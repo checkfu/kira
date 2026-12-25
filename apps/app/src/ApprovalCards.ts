@@ -1,5 +1,5 @@
 import { APPROVAL_LASTS, isTheirsAlone } from "@kira/board/Approvals"
-import type { Approval as HeldCommand } from "@kira/board/Approvals"
+import type { Approval as HeldCommand, Holdable } from "@kira/board/Approvals"
 import {
 	askedTogether,
 	cameOf,
@@ -12,15 +12,7 @@ import {
 	waitingIn,
 	whyTogether,
 } from "@kira/board/ApprovalGroups"
-import {
-	askedFor,
-	batchOf,
-	HELD_WORDS,
-	isHoldable,
-	linesOf,
-	sentence,
-	WHY_IT_ASKS,
-} from "@kira/board/ApprovalWords"
+import { askedFor, batchOf, isHoldable, linesOf, WHY_IT_ASKS } from "@kira/board/ApprovalWords"
 import { LEEWAY_WORDS, SENT_TO_HOST } from "@kira/board/CodeSessions"
 import { Priority } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
@@ -110,15 +102,15 @@ interface Said {
 	readonly title: string
 	readonly facts: ReadonlyArray<Fact>
 	readonly warnings: ReadonlyArray<string>
-	/** What a yes would run, write or tell a coding session, every line of it, for the card alone. */
+	/** The words a yes would send, write or run, every line of them, for the card alone. */
 	readonly whole?: Whole
 }
 
 interface Whole {
 	readonly label: string
 	readonly value: string
-	/** the card's title beside it, where the title in a list quotes how it begins */
-	readonly title?: string
+	/** the card's title beside it: in a list, the title may quote how it begins */
+	readonly title: string
 }
 
 const facts = (
@@ -141,15 +133,55 @@ const PUSHES = /^It works on a copy of (\S+?),/u
 const repositoriesOf = (head: ReadonlyArray<string>) =>
 	head.flatMap((line) => PUSHES.exec(line)?.[1] ?? [])
 
-/** All that a session would be told, on the card's face; its title quotes only how that begins. */
-const toldWhole = (
-	label: string,
-	said: string,
-	command: "CodeStart" | "CodeSay",
-): Pick<Said, "whole"> =>
-	said.trim() === ""
-		? {}
-		: { whole: { label, value: said, title: sentence(HELD_WORDS[command].does) } }
+/** Asked for by older boards, with a line for each of the command's fields and no words given whole. */
+const FIELDS_ALONE: ReadonlySet<string> = new Set([
+	"IssueFile",
+	"IssueArchive",
+	"ProjectCreate",
+	"ProjectArchive",
+	"act_many",
+])
+
+/** What the words a card gives whole are called; those of any command not here stand under "In full". */
+const WORDS_ARE: Partial<Record<Holdable, string>> = {
+	CodeStart: "Prompt",
+	CodeSay: "Message",
+	CodeRun: "Script",
+	Handoff: "Work",
+	HelpersStart: "What each does",
+	Propose: "Note",
+	// the card's own line above the changes, which says how to read them
+	InstructionsSet: "What it should do: - goes, + comes",
+	BotMake: "What it should do",
+	BotChange: "What it should do, line by line",
+	TaskAdd: "What to do",
+	TaskChange: "What to do",
+	WatchAdd: "What to do",
+	PictureMake: "Prompt",
+	MachineWrite: "Text",
+	MachineRun: "Command",
+	automation_step: "Question",
+}
+
+/**
+ * The words a card gives whole, for its face: whoever says yes reads all of them before the press,
+ * whatever the command. An automation's question that its title holds is not said twice.
+ */
+const wholeOf = (approval: HeldCommand): Whole | undefined => {
+	const { command, shown } = approval
+	const { head, said } = linesOf(shown)
+	const step = command === "automation_step"
+	return !isHoldable(command) ||
+		FIELDS_ALONE.has(command) ||
+		said === "" ||
+		(step && askedFor(approval).endsWith(`\u201c${said.trim()}\u201d`))
+		? undefined
+		: {
+				label: WORDS_ARE[command] ?? "In full",
+				value: said,
+				title: step ? "Answer an automation" : askedFor({ command, shown: head.join("\n") }),
+			}
+}
 
 /**
  * What a held command is, as a title that begins with what is asked and the facts a person needs to
@@ -159,11 +191,13 @@ const toldWhole = (
 export const saidOf = (approval: HeldCommand): Said => {
 	const { head, fields, said } = linesOf(approval.shown)
 	const title = askedFor(approval)
+	const whole = wholeOf(approval)
 	const told = (more: ReadonlyArray<Fact> = [], warnings: ReadonlyArray<string> = []): Said => ({
 		title,
 		// last: what is asked comes before why it waits at all
 		facts: [...more, ...facts([WHY_IT_ASKS, fields.get(WHY_IT_ASKS)])],
 		warnings,
+		...(whole === undefined ? {} : { whole }),
 	})
 	const { command } = approval
 	if (!isHoldable(command)) {
@@ -191,24 +225,16 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "MachineRead":
 			return told(facts(["Folder", fields.get("Folder")], ["From line", fields.get("From line")]))
 		case "MachineWrite":
-			return said === ""
-				? told(
-						facts(
-							["Folder", fields.get("Folder")],
-							["Text", "None: the file is left with nothing in it"],
-						),
-					)
-				: {
-						...told(facts(["Folder", fields.get("Folder")])),
-						whole: { label: "Text", value: said },
-					}
+			return told(
+				facts(
+					["Folder", fields.get("Folder")],
+					["Text", said === "" ? "None: the file is left with nothing in it" : undefined],
+				),
+			)
 		case "MachineRun":
-			return {
-				...told(facts(["Folder", fields.get("Folder")]), [
-					"It runs as you on that computer, and can reach all that you can there. It can't be undone.",
-				]),
-				whole: { label: "Command", value: said, title: sentence(HELD_WORDS[command].does) },
-			}
+			return told(facts(["Folder", fields.get("Folder")]), [
+				"It runs as you on that computer, and can reach all that you can there. It can't be undone.",
+			])
 		case "WatchAdd":
 			return told(
 				facts(
@@ -274,73 +300,57 @@ export const saidOf = (approval: HeldCommand): Said => {
 				},
 			])
 		case "CodeStart": {
-			const prompt = toldWhole("Prompt", said, command)
 			const machine = fields.get("Machine")
 			const project = facts(["Project", fields.get("Project")], ["Issue", fields.get("Issue")])
 			if (machine !== undefined) {
-				return {
-					...told([
-						...facts(["Machine", machine], ["Started by", fields.get("Started by")]),
-						...project,
-						...facts(
-							// it may be someone else's code: a fork's pull request says so
-							["Starts from", fields.get("Starts from")],
-							["Repositories", fields.get("Repositories")],
-							["Tool", fields.get("Tool")],
-							["Works as", fields.get("Works as")],
-						),
-					]),
-					...prompt,
-				}
+				return told([
+					...facts(["Machine", machine], ["Started by", fields.get("Started by")]),
+					...project,
+					...facts(
+						// it may be someone else's code: a fork's pull request says so
+						["Starts from", fields.get("Starts from")],
+						["Repositories", fields.get("Repositories")],
+						["Tool", fields.get("Tool")],
+						["Works as", fields.get("Works as")],
+					),
+				])
 			}
 			const model = fields.get("Model")
 			const repositories = repositoriesOf(head)
-			return {
-				...told(
-					[
-						...facts(["Runs on", fields.get("Runs on")]),
-						...project,
-						...facts(
-							["Starts from", fields.get("Starts from")],
-							[repositories.length > 1 ? "Repositories" : "Repository", repositories.join(", ")],
-							// whether it asks before it does a thing, by its own name
-							...Object.values(LEEWAY_WORDS).map(
-								({ label }) => [label, fields.get(label)] as const,
-							),
-							// the service's own first model is no fact to decide by; one named is
-							["Model", model === undefined || model.endsWith("'s first") ? undefined : model],
-							["Spends", "Model time on this workspace's key"],
-						),
-					],
-					// secrets handed to it are worth a look before the yes
-					head.filter((line) => line.startsWith("It gets the secrets")),
-				),
-				...prompt,
-			}
+			return told(
+				[
+					...facts(["Runs on", fields.get("Runs on")]),
+					...project,
+					...facts(
+						["Starts from", fields.get("Starts from")],
+						[repositories.length > 1 ? "Repositories" : "Repository", repositories.join(", ")],
+						// whether it asks before it does a thing, by its own name
+						...Object.values(LEEWAY_WORDS).map(({ label }) => [label, fields.get(label)] as const),
+						// the service's own first model is no fact to decide by; one named is
+						["Model", model === undefined || model.endsWith("'s first") ? undefined : model],
+						["Spends", "Model time on this workspace's key"],
+					),
+				],
+				// secrets handed to it are worth a look before the yes
+				head.filter((line) => line.startsWith("It gets the secrets")),
+			)
 		}
 		case "CodeSay":
-			return {
-				...told(
-					facts(
-						["Session", fields.get("Session")],
-						["Said by", fields.get("Said by")],
-						["Machine", fields.get("Machine")],
-					),
+			return told(
+				facts(
+					["Session", fields.get("Session")],
+					["Said by", fields.get("Said by")],
+					["Machine", fields.get("Machine")],
 				),
-				...toldWhole("Message", said, command),
-			}
+			)
 		case "CodeRun":
-			return {
-				...told(
-					facts(
-						["Session", fields.get("Session")],
-						["Machine", fields.get("Machine")],
-						["Project", fields.get("Project")],
-					),
+			return told(
+				facts(
+					["Session", fields.get("Session")],
+					["Machine", fields.get("Machine")],
+					["Project", fields.get("Project")],
 				),
-				// one that is stopped has none
-				...(said === "" ? {} : { whole: { label: "Script", value: said } }),
-			}
+			)
 		case "automation_step":
 			return told(
 				facts(["Automation", head[0]], ["Step", inWords(fields.get("step"))]),
@@ -384,12 +394,13 @@ const IN_TITLE = new Map([
 const nameOfLine = (
 	approval: HeldCommand,
 	line: string,
-	{ title, facts: told, warnings }: Said,
+	{ title, facts: told, warnings, whole }: Said,
 ) => {
 	const { command, shown } = approval
 	// the command's own name is no part of what it says
 	if (
 		line === command ||
+		line === whole?.label ||
 		warnings.includes(line) ||
 		(command === "UndoSession" && /^Undo \d+ /u.test(line)) ||
 		(command === "CodeRun" && line.startsWith("Run: "))
@@ -418,8 +429,8 @@ const nameOfLine = (
 
 /**
  * What a card holds that neither its title nor its facts say, by name: the yes is for all of it, so
- * the card says what else is behind Details. Undefined where it says everything. An automation's
- * step has what its title cut below it instead (moreOf).
+ * the card says what else is behind Details. Undefined where it says everything, as an automation's
+ * step does.
  */
 export const leftToDetails = (approval: HeldCommand): string | undefined => {
 	const { command, shown } = approval
@@ -433,8 +444,7 @@ export const leftToDetails = (approval: HeldCommand): string | undefined => {
 	const face = saidOf(approval)
 	const { head, said } = linesOf(shown)
 	const left = new Set(head.flatMap((line) => nameOfLine(approval, line, face) ?? []))
-	const words = said.trim()
-	if (words !== "" && face.whole === undefined && !face.title.endsWith(`\u201c${words}\u201d`)) {
+	if (said.trim() !== "" && face.whole === undefined) {
 		left.add("the words in full")
 	}
 	return left.size === 0 ? undefined : [...left].join(", ")
@@ -446,18 +456,13 @@ interface More {
 
 /**
  * What a card shows beside its title and facts: why it waits and what will run, word for word. An
- * automation's question is its title, and its facts say which run and step ask it, so it has more
- * only when the title cut the question short. SEEN: the run's page said each of the three twice.
+ * automation's step has no more: its face says what it asks, and which run and step ask it.
+ * SEEN: the run's page said each of the three twice.
  */
-export const moreOf = (approval: HeldCommand): More => {
-	if (approval.command !== "automation_step") {
-		return { details: `${approval.why}\n\n${detailsOf(approval)}` }
-	}
-	const { said } = linesOf(approval.shown)
-	return said.trim() === "" || askedFor(approval).includes(`\u201c${said.trim()}\u201d`)
+export const moreOf = (approval: HeldCommand): More =>
+	approval.command === "automation_step"
 		? {}
-		: { details: said }
-}
+		: { details: `${approval.why}\n\n${detailsOf(approval)}` }
 
 /**
  * Who asks, to who is reading: their own bot by its name alone ("Claude"), as a narrow row that
@@ -796,6 +801,7 @@ export const ApprovalCards = Html.component({
 		/** One request's card, or its row when it is one of several in a list. */
 		const cardOf = (approval: HeldCommand, look: "card" | "row", inGroup: boolean) => {
 			const { title, facts: told, warnings, whole } = saidOf(approval)
+			const more = moreOf(approval)
 			return Approval(h, {
 				key: `approval:${approval.id}`,
 				props: {
@@ -803,8 +809,8 @@ export const ApprovalCards = Html.component({
 					title: whole?.title ?? title,
 					fields: [
 						// first, and before any press: the yes is for these very words. Opened alone, the card's
-						// Details are open under it and hold them
-						...(whole === undefined || alone !== undefined
+						// Details, where it has them, are open under it and hold them
+						...(whole === undefined || (alone !== undefined && more.details !== undefined)
 							? []
 							: [{ label: whole.label, value: whole.value, kind: "code" as const }]),
 						...promptedBy(approval),
@@ -821,7 +827,7 @@ export const ApprovalCards = Html.component({
 								]),
 					],
 					warnings,
-					...moreOf(approval),
+					...more,
 					also: leftToDetails(approval),
 					expires: expiresWords(approval.askedAt, now),
 					digest: approval.id,

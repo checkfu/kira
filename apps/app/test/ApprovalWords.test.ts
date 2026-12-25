@@ -2,6 +2,7 @@ import { answering, makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
 import { cardOf, HOLDABLE, MANY_HELD, shownOf } from "@kira/board/Approvals"
 import type { Approval } from "@kira/board/Approvals"
+import { instructionsCard } from "@kira/board/DoorBots"
 import { dayOf, person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -213,7 +214,6 @@ describe("a card waiting for a yes", () => {
 		const late = asking("CodeStart", cardOf([["Machine", "Mini"]], `${"\n".repeat(9)}Go`))
 		assert.strictEqual(saidOf(late).title, "Start a coding session: \u201cGo\u201d")
 		assert.strictEqual(cardOf([], "a\u3000b"), "\na\u3000b")
-		assert.isUndefined(saidOf(asking("CodeStart", "Machine: Mini\n\n ")).whole)
 	})
 
 	it("shows all of what a yes would run or write on their own computer, with nothing left to Details", async () => {
@@ -277,7 +277,11 @@ describe("a card waiting for a yes", () => {
 	it("shows the script a yes would start on their machine", () => {
 		const script = "bun install\nbun run dev"
 		const start = asking("CodeRun", `Run: start\nSession: Tidy\nMachine: Mini\n\n${script}`)
-		assert.deepStrictEqual(saidOf(start).whole, { label: "Script", value: script })
+		assert.deepStrictEqual(saidOf(start).whole, {
+			label: "Script",
+			value: script,
+			title: "Run a project's script in a coding session",
+		})
 		assert.isUndefined(leftToDetails(start))
 		assert.isUndefined(saidOf(asking("CodeRun", "Run: stop\nSession: Tidy")).whole)
 	})
@@ -288,11 +292,65 @@ describe("a card waiting for a yes", () => {
 		}
 	})
 
-	it("says a bot asks to change what it should do, with its new words in Details", () => {
-		const words = "Answer in one line."
-		const one = asking("InstructionsSet", `\n${words}`)
-		assert.strictEqual(saidOf(one).title, "Change what it should do")
-		assert.include(detailsOf(one), words)
+	it("shows all the words a yes sends, writes or runs, before the press, for every command", async () => {
+		// a command added later is held to this too: its words stand whole, whatever they are called.
+		// These give none: their cards, from older boards, have a line for each field
+		const fieldsAlone = ["IssueFile", "IssueArchive", "ProjectCreate", "ProjectArchive", MANY_HELD]
+		const commands = HOLDABLE.filter((command) => !fieldsAlone.includes(command))
+		const wordsOf = (command: string) =>
+			`${command} begins.\n\nIts last line, which is easy to miss.`
+		const { layer } = world((board) => {
+			board.bots.connect(CLAUDE, "Claude", person(BEA, 1))
+			for (const command of commands) {
+				board.approvals.ask(
+					{
+						id: `approval_${command}`,
+						bot: CLAUDE,
+						for: BEA,
+						day: dayOf(Date.now()),
+						why: "It waits.",
+						held: { command, input: "{}", key: command },
+						shown: cardOf([["To", "Owl"]], wordsOf(command)),
+					},
+					Date.now(),
+				)
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCards, {})
+			for (const command of commands) {
+				yield* page.expect(onFace(wordsOf(command))).toHaveCount(1)
+				// the title beside them doesn't quote them as well
+				yield* page.expect(onFace(`${command} begins.`)).toHaveCount(1)
+			}
+			yield* page.expect(Locator.text("the words in full", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("names a hand-off's, a note's and a picture's words, and how to read changed ones", () => {
+		const whole = (command: string, shown: string) => saidOf(asking(command, shown)).whole
+		assert.deepStrictEqual(whole("Handoff", "To: Owl\n\nRead the notes.\nThen file them."), {
+			label: "Work",
+			value: "Read the notes.\nThen file them.",
+			title: "Hand work to Owl",
+		})
+		assert.deepStrictEqual(whole("Propose", "Path: rules.md\nRead by: Ada\n\nBe brief."), {
+			label: "Note",
+			value: "Be brief.",
+			title: "Propose a note for its own memory",
+		})
+		assert.deepStrictEqual(whole("PictureMake", "Costs: $0.20\n\nA fox"), {
+			label: "Prompt",
+			value: "A fox",
+			title: "Make a picture",
+		})
+		const changed = asking("InstructionsSet", instructionsCard("Be kind.", "Be brief."))
+		assert.deepStrictEqual(saidOf(changed).whole, {
+			label: "What it should do: - goes, + comes",
+			value: "- Be kind.\n+ Be brief.",
+			title: "Change what it should do",
+		})
+		assert.isUndefined(leftToDetails(changed))
 	})
 
 	it("names what its face leaves to Details, and nothing where it says it all", () => {
@@ -410,9 +468,15 @@ describe("a card waiting for a yes", () => {
 			{ label: "Step", value: "File issue" },
 		])
 		assert.deepStrictEqual(moreOf(ask("File it?")), {})
+		assert.isUndefined(one.whole)
 		// a question the title can't hold is whole below it
 		const long = "File it?\nIt names a customer."
-		assert.deepStrictEqual(moreOf(ask(long)), { details: long })
+		assert.deepStrictEqual(saidOf(ask(long)).whole, {
+			label: "Question",
+			value: long,
+			title: "Answer an automation",
+		})
+		assert.deepStrictEqual(moreOf(ask(long)), {})
 		assert.deepStrictEqual(one.warnings, [])
 		assert.lengthOf(saidOf(ask("File it?", " (marked outside)")).warnings, 1)
 	})
