@@ -1,6 +1,7 @@
 import { Effect, Schema, SchemaTransformation } from "effect"
 import { FilesBackOffer } from "@kira/board/FilesBack"
 import { SentFiles } from "@kira/board/SentWith"
+import { FormShown } from "@kira/board/ServerForms"
 import { FileRead, FilesFound, FolderRead, SessionWork } from "@kira/board/MachineWords"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 
@@ -127,6 +128,8 @@ export const CodeAsk = Schema.Struct({
 	input: Schema.String,
 	/** the connected server the tool belongs to, by the agent's name for it, when it is one's */
 	server: Schema.optional(Schema.String),
+	/** the form a connected server asks to have filled in, where that is what waits */
+	form: Schema.optional(FormShown),
 })
 export type CodeAsk = typeof CodeAsk.Type
 

@@ -1,6 +1,8 @@
 import { isPictureFile, readPaths, readSentWith, withPaths } from "@kira/board/SentWith"
 import { CHANGE_TEXT_MOST, CodeEvent } from "@kira/board/CodeFeed"
 import type { CodeChange, CodeGate } from "@kira/board/CodeFeed"
+import { FORM_TOOL, saidOfReply, serverFormOf } from "@kira/board/ServerForms"
+import type { ServerForm } from "@kira/board/ServerForms"
 import { inputSaid } from "@kira/wire/ToolInput"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -282,6 +284,18 @@ const gateOf = (event: typeof StoredEvent.Type, isCall: boolean): CodeGate | nul
 		: null
 }
 
+/**
+ * The form a connected server asks to have filled in, where a call stopped for one. The service sends
+ * it as a call of a custom tool, as kira's own tools are, but names the server: no name a server
+ * gives its tool makes it one of kira's.
+ */
+export const formOf = (event: typeof StoredEvent.Type): ServerForm | undefined =>
+	event.type === "agent.custom_tool_use" &&
+	event.mcp_server_name !== undefined &&
+	event.mcp_server_name !== null
+		? serverFormOf(event.name ?? "a tool", event.input)
+		: undefined
+
 /** A host's event as kira's feed carries it. */
 export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 	const isCall =
@@ -289,6 +303,10 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 		event.type === "agent.mcp_tool_use" ||
 		event.type === "agent.custom_tool_use"
 	const gate = gateOf(event, isCall)
+	const form = formOf(event)
+	// what a person filled in is for the server that asked: the feed says only that it was answered
+	const replied =
+		event.type === "user.custom_tool_result" ? saidOfReply(textOf(event.content)) : undefined
 	const said =
 		event.type === "user.message"
 			? saidIn(event.content)
@@ -306,7 +324,9 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 		type: event.type,
 		at: event.created_at ?? "",
 		text: isCall
-			? inputLine(event.input)
+			? form === undefined
+				? inputLine(event.input)
+				: form.parts.map(({ message }) => message).join("\n\n")
 			: event.type === "session.error"
 				? (event.error?.message ?? event.error?.type ?? "Something went wrong.")
 				: event.type === "session.status_idle"
@@ -316,11 +336,11 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 							(event.deny_message ?? "").slice(0, DENY_REASON_SHOWN)
 						: event.type === "user.message"
 							? said.plain
-							: textOf(event.content),
-		tool: event.name ?? null,
+							: (replied ?? textOf(event.content)),
+		tool: form === undefined ? (event.name ?? null) : FORM_TOOL,
 		toolId: event.tool_use_id ?? event.mcp_tool_use_id ?? event.custom_tool_use_id ?? null,
 		// an edit or a write: what it did, for the session's changes
-		...(isCall ? { change: changeOf(event.input) } : {}),
+		...(isCall && form === undefined ? { change: changeOf(event.input) } : {}),
 		...(gate === null ? {} : { gate }),
 		...(kira === null ? {} : { kira }),
 		...(unkept === 0 ? {} : { pictures: unkept }),
