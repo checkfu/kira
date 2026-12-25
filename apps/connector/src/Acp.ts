@@ -248,7 +248,6 @@ const readAsked = Schema.decodeUnknownOption(
 	Schema.Struct({
 		sessionUpdate: Schema.Literal("user_message_chunk"),
 		content: TextContent,
-		messageId: NullableString,
 	}),
 )
 const parentOf = (meta: unknown): string | undefined =>
@@ -1046,10 +1045,10 @@ export const makeAcp = Effect.gen(function* () {
 					if (message.method === "session/update") {
 						const { replaying } = yield* Ref.get(conn)
 						const keeping = yield* Ref.get(replayed)
-						const params = readUpdateParams(message.params)
+						const heard = readUpdateParams(message.params)
 						if (keeping !== null) {
 							const asked = Option.getOrUndefined(
-								Option.flatMap(params, ({ update }) => readAsked(update)),
+								Option.flatMap(heard, ({ update }) => readAsked(update)),
 							)
 							const text = asked === undefined ? null : textOf(asked.content)
 							if (text !== null) {
@@ -1057,7 +1056,7 @@ export const makeAcp = Effect.gen(function* () {
 								return
 							}
 						}
-						const update = params.pipe(
+						const update = heard.pipe(
 							Option.flatMap((params) => readUpdate(params.update)),
 							Option.flatMap((wire) => Option.fromNullishOr(updateOf(wire))),
 						)
