@@ -48,7 +48,7 @@ const PICTURES_CANT_WAIT_FOR_LIMIT =
  * What a chat with a bot that lives in kira asks of its run on the host:
  *
  *   (the chat's feed, GET /api/bots/chats/:id/feed, is carried by the server's Worker: FeedRoutes.ts)
- *   POST /api/bots/chats/:id/messages    { text, pictures? }: pictures as { mediaType, data } in base64
+ *   POST /api/bots/chats/:id/messages    { text, pictures?, mode? }: pictures as { mediaType, data } in base64
  *   POST /api/bots/chats/:id/files       a file's bytes, its name in x-file-name: the bot may read it
  *   GET  /api/bots/chats/:id/files       the files the bot left for its person
  *   GET  /api/bots/chats/:id/files/:file one of them, to download
