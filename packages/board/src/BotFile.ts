@@ -11,6 +11,7 @@ import type { Automations } from "./Automations.ts"
 import { TASKS_MOST } from "./BotTasks.ts"
 import { WATCHES_MOST, WatchFilters, WatchPhrase, WatchPrompt } from "./BotWatches.ts"
 import type { BotWatch, WatchAsked } from "./BotWatches.ts"
+import { BotTool } from "./BotTools.ts"
 import { BotId, ClientName } from "./Bots.ts"
 import type { Bots } from "./Bots.ts"
 import type { Connection } from "./Connections.ts"
@@ -276,8 +277,9 @@ const keysWrong = (file: BotFile): string | undefined => {
 
 /**
  * Bots in files. A person takes only their own out: a teammate's shared bot is not theirs to take away.
- * Those they bring in are theirs, and start careful: they change nothing in kira and ask before each
- * call out until their person says otherwise, hold no connection, and do nothing on their own.
+ * Those they bring in are theirs, and start careful: until their person says otherwise they change
+ * nothing in kira, are not trusted, and have no web, browser or computer. They hold no connection and
+ * do nothing on their own.
  */
 export const makeBotFiles = ({
 	sql,
@@ -519,7 +521,9 @@ export const makeBotFiles = ({
 						actor,
 						door,
 					)
-					hosted.edit(id, { mode: "careful", purpose: bot.purpose }, actor)
+					// what it reads here can't leave by a web address its instructions name
+					const tools = BotTool.literals.map((tool) => ({ tool, on: false }))
+					hosted.edit(id, { mode: "careful", tools, purpose: bot.purpose }, actor)
 					const has = plan.skills.flatMap(({ words, id: held }) =>
 						held !== null && bot.skills.includes(words.name) ? [held] : [],
 					)

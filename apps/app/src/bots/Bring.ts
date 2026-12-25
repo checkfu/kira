@@ -244,7 +244,7 @@ export const Bring = Html.component({
 				h.p
 					.attrs(sx(part.hint, styles.line))
 					.children(
-						"They start careful: they change nothing in kira until you let them, ask before each call out, and are connected to nothing. Every task and watch is off until you turn it on.",
+						"They start careful: until you change it on a bot's page, it changes nothing in kira, has no web, browser or computer, and is connected to nothing. Every task and watch is off until you turn it on, and a task runs only once its bot may change things.",
 					),
 				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			)

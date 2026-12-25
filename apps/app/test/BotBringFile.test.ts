@@ -46,7 +46,12 @@ describe("bringing in a file of bots", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Bring in" }))
 			yield* page.expect(said("Say what closed.")).toBeAbsent()
 			const [bot] = board.hosted.of(BEA)
-			assert.deepInclude(bot, { name: "Max", mode: "careful", mayWrite: false })
+			assert.deepInclude(bot, {
+				name: "Max",
+				mode: "careful",
+				mayWrite: false,
+				toolsOff: ["web", "browser", "computer"],
+			})
 			// the same file again says so before anything is made twice
 			yield* page.change(input, { files: [picked({ "kira-bots": 1, bots: [MAX] })] })
 			yield* page.expect(said("You brought this same file in before")).toExist()

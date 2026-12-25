@@ -1,5 +1,4 @@
 import { GROUP_INSTRUCTIONS_MOST, GroupAnswers } from "@kira/board/BotGroups"
-import type { GroupView } from "@kira/board/BotGroups"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"

@@ -286,10 +286,12 @@ describe("a file of bots, brought in", () => {
 			assert.deepInclude(b.hosted.get(id), {
 				mode: "careful",
 				mayWrite: false,
+				toolsOff: ["web", "browser", "computer"],
 				shared: false,
 				offered: false,
 				skills: [],
 			})
+			assert.isFalse(b.bots.get(id)?.trusted)
 			assert.deepStrictEqual(b.connections.listForBot(id), [])
 			assert.isTrue(b.watches.of(id, BOB).every(({ paused, hook }) => paused && !hook))
 		}
