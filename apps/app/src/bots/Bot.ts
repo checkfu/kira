@@ -8,7 +8,7 @@ import { BotSites } from "./Sites.ts"
 import { skillCommands } from "./SkillCommands.ts"
 import { modelChoices, modelLabel, modelProvider } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
-import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord } from "@kira/board/HostedBots"
+import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord, sharingOf } from "@kira/board/HostedBots"
 import { REMADE_SAID_FOR, remadeWords } from "../CodeStart.ts"
 import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
@@ -86,6 +86,7 @@ import { ChatApp } from "./ChatApp.ts"
 import { Learning } from "./Learning.ts"
 import { Memory } from "./Memory.ts"
 import { Publish } from "./Publish.ts"
+import { BotSharing, usedByWords } from "./Sharing.ts"
 import { BotSkills } from "./Skills.ts"
 import { Versions } from "./Versions.ts"
 import { VoiceSettings } from "./Voice.ts"
@@ -161,7 +162,6 @@ const BotMessage = UiSchema.TaggedEnum({
 	ModelSaved: { reason: Schema.NullOr(Schema.String) },
 	TypedFind: { value: Schema.String },
 	ClickedOffer: { offered: Schema.Boolean },
-	ClickedShare: { shared: Schema.Boolean },
 	ClickedRetire: {},
 	/** the line under which sharing, memory and the chat app are folded */
 	ToggledMore: {},
@@ -666,12 +666,6 @@ const BotHomeShown = Html.component({
 						settledAs((reason) => BotMessage.Settled({ reason })),
 					),
 				),
-			ClickedShare: ({ shared }) =>
-				asking(mode).run(
-					EditHostedBot.make({ id: $.props.id, edit: { shared } }).pipe(
-						settledAs((reason) => BotMessage.Settled({ reason })),
-					),
-				),
 			ClickedRetry: () =>
 				asking(mode).run(
 					RetryHostedBot.make({ id: $.props.id }).pipe(
@@ -756,10 +750,8 @@ const BotHomeShown = Html.component({
 		// a viewer reads the page: what would change the bot is left out, their own bot's too
 		const looking = lookingOf(h)
 		const mine = !teammate && !looking
-		const person = personOf(
-			Option.getOrElse(stillOpen(h.queries.people), () => []),
-			bot.owner,
-		)
+		const members = Option.getOrElse(stillOpen(h.queries.people), () => [])
+		const person = personOf(members, bot.owner)
 		const draft = draftOf(model.mode)
 		const unsaved = unsavedOf(bot.instructions, typedWords(draft))
 		const models = Option.getOrElse(stillOpen(h.queries.models), () => [])
@@ -937,6 +929,8 @@ const BotHomeShown = Html.component({
 							.on("click", BotMessage.ClickedRetire())
 							.children("Retire"),
 				),
+				// who can chat with it, said before the fold it is changed under
+				mine && h.p.attrs(sx(part.hint)).children(usedByWords(bot.name, sharingOf(bot), members)),
 				// what the bot is for, as its person wrote it
 				(teammate || looking) &&
 					bot.purpose !== "" &&
@@ -945,7 +939,7 @@ const BotHomeShown = Html.component({
 				teammate &&
 					InlineNotice(h, {
 						tone: "info",
-						text: `${person} shares ${bot.name} with you. ${TEAMMATE_TRUST} Any member may change what it is told and name it; its watches, automations and memory are ${person}'s.`,
+						text: `${person} shares ${bot.name} with you. ${TEAMMATE_TRUST} Whoever it is shared with may name it and change what it is told; its watches, automations and memory are ${person}'s.`,
 					}),
 				bot.state === "failed" &&
 					teammate &&
@@ -1270,24 +1264,26 @@ const BotHomeShown = Html.component({
 							mine &&
 								h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
 									h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),
-									// a row as Settings draws one: what it is and means at the left, its switch at the end
-									h.div.attrs(sx(settings.card, settings.afterHeading)).children(
-										row(
-											h,
-											"Share with teammates",
-											h.span
-												.attrs(sx(settings.hint, settings.hintWrap))
-												.children(
-													`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read and change what it is told, and name it. Its watches, automations and memory stay yours.`,
-												),
-											Switch(h, {
-												key: "shared",
-												checked: bot.shared,
-												ariaLabel: "Share with teammates",
-												onToggle: (shared) => BotMessage.ClickedShare({ shared }),
-											}),
+									BotSharing(h, {
+										key: `sharing:${bot.id}`,
+										props: {
+											bot: bot.id,
+											name: bot.name,
+											shared: bot.shared,
+											people: bot.people,
+											members: members.flatMap(({ email, name, state, role }) =>
+												email !== bot.owner &&
+												((state === "active" && role !== "viewer") || bot.people.includes(email))
+													? [{ email, name }]
+													: [],
+											),
+										},
+									}),
+									h.p
+										.attrs(sx(part.hint))
+										.children(
+											`Each chats with ${bot.name} in chats of their own. ${TEAMMATE_TRUST} They can read what it was told, and change that, its name, its look and its model. Its watches, automations and memory stay yours. Any member can still name ${bot.name} in a message or give it an issue: it then works for you.`,
 										),
-									),
 								),
 							mine &&
 								h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
