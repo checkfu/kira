@@ -940,9 +940,11 @@ export const makeNotices = (sql: Sql) => {
 		const strongest = new Map<string, NoticeReason>()
 		for (const { person, reason } of told.hear) {
 			const was = strongest.get(person)
-			// a bot's suggestion is the one thing its own person is told of: it waits on them
+			// its own person is told of a bot's suggestion, which waits on them, and where one that
+			// somebody else woke names them: it lacks what is theirs, and only they can have it done
+			const named = line.actor.bare === true && reason === "mention"
 			if (
-				(person !== self || told.own === true) &&
+				(person !== self || told.own === true || named) &&
 				(was === undefined || RANK.indexOf(reason) < RANK.indexOf(was))
 			) {
 				strongest.set(person, reason)

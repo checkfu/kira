@@ -444,22 +444,29 @@ export const NAMED_APART = 60_000
 export const NAMED_AN_HOUR = 20
 const HOUR_MS = 60 * 60 * 1000
 
+const READ_THEM =
+	"Read them with get (mentions: true), and answer each where it was said: MessagePost with replyTo, the message's own replyTo, or its id when it has none."
+
 /**
  * What a bot is told when messages name it. kira says it, not its person, and says so: the
  * requests are whoever wrote the messages', and what it does in answer is checked as always.
  */
 export const NAMED_PROMPT = [
-	"kira here, not your person: messages in kira's chat name you.",
-	"Read them with get (mentions: true), and answer each where it was said: MessagePost in its thread (parent is the message's replyTo, or its own id when it has none).",
-	"Each is a request from whoever wrote it. Help as you would help them at their desk, and keep what is your person's alone (your memory, their private chats with you) to yourself.",
+	"kira here: your person named you in kira's chat.",
+	READ_THEM,
+	"What they say there is their own request. A yes or a \"do it\" is about what its thread says before it (thread), which may be somebody else's words: do what your person says of them, and nothing else they ask. Where it isn't clear what is meant, read the place with get, or ask. Everybody there reads your answer: keep what is your person's alone (your notes, their private chats with you) out of it, but for what they ask you to say.",
 	"If none wait, say so and stop.",
 ].join("\n")
 
+/** What a bot does about a request that needs its person's things, when somebody else woke it. */
+export const THEIRS_TO_ASK =
+	"Where a request needs one of these, say plainly in your answer that you can't do it from here, and name your person there with @ and their name (whoami says who they are): they hear of it, and can have you do it by naming you in a reply. Do the rest of it, and name them for nothing else."
+
 /** The same where somebody else named it: it starts without what is its person's alone, and is told so. */
 export const NAMED_BY_OTHERS_PROMPT = [
-	"kira here, not your person: messages in kira's chat are for you, and not all are your person's.",
-	"Read them with get (mentions: true), and answer each where it was said: MessagePost in its thread (parent is the message's replyTo, or its own id when it has none).",
-	"Each is a request from whoever wrote it. Help as you would help them at their desk. You work here with what everyone in the workspace may read, and without your person's own things: your notes, your other conversations, the files you keep and the apps they connected for you. Where an answer needs one of these, say that your person can ask you themselves.",
+	"kira here, not your person: messages in kira's chat are for you, from others than your person.",
+	READ_THEM,
+	`Each is a request from whoever wrote it. Help as you would help them at their desk. You work here with what everyone in the workspace may read, and without your person's own things: your notes, your other conversations, the files you keep and the apps they connected for you. ${THEIRS_TO_ASK}`,
 	"If none wait, say so and stop.",
 ].join("\n")
 
@@ -577,23 +584,21 @@ export const makeBotTasks = (
 	 * Bots that live in kira, named in messages they haven't read since they were last woken for
 	 * that: each with the newest such message's time, and when it may be woken. One that is
 	 * paused or not made yet waits; one woken NAMED_AN_HOUR times this hour waits out the hour.
-	 * `personal` is whether all of them are its person's own words: as soon as one is not, it is woken
-	 * without what is theirs alone. A chat that has their things is handed nobody else's words, so
-	 * those that came once it was woken wake it again.
+	 * Its person's own words and everyone else's wake it apart: the first in a chat with what is
+	 * theirs alone (`personal`), the others in one without. Neither is handed the other's messages.
 	 */
 	const named = (now: number) =>
 		rows(
 			sql,
-			Schema.Struct({ bot: BotId, latest: Schema.Int, others: Schema.NullOr(Schema.Int) }),
-			`SELECT n.bot AS bot, MAX(n.at) AS latest,
-				MAX(CASE WHEN ${BY_ITS_PERSON("n.bot")} THEN NULL ELSE n.at END) AS others FROM hosted_bots h
+			Schema.Struct({ bot: BotId, personal: Flag, latest: Schema.Int }),
+			`SELECT n.bot AS bot, ${BY_ITS_PERSON("n.bot")} AS personal, MAX(n.at) AS latest FROM hosted_bots h
 			CROSS JOIN bot_mentions n ON n.bot = h.bot
 			JOIN messages m ON m.id = n.message AND m.archived = 0
-			WHERE n.seen_at IS NULL AND n.at > ? AND (n.held_at IS NULL OR n.held_at >= ?) GROUP BY n.bot`,
+			WHERE n.seen_at IS NULL AND n.at > ? AND (n.held_at IS NULL OR n.held_at >= ?) GROUP BY 1, 2`,
 			now - MENTION_KEPT_MS,
 			// held at its limit in a month that is over, it wakes nobody: its thread said to name it again
 			monthOf(now).from,
-		).flatMap(({ bot, latest, others }) => {
+		).flatMap(({ bot, personal, latest }) => {
 			const found = hosted.get(bot)
 			// one stopped at its monthly limit waits too: what names it is read once it goes on
 			if (found === undefined || found.state !== "ready" || found.paused || atLimit(bot, now)) {
@@ -603,21 +608,20 @@ export const makeBotTasks = (
 				sql,
 				Schema.Struct({
 					named: Schema.NullOr(Schema.Int),
-					bare: Schema.NullOr(Schema.Int),
 					started: Schema.NullOr(Schema.Int),
 					hour: Schema.NullOr(Schema.Int),
 					first: Schema.NullOr(Schema.Int),
 				}),
-				// one still at work with its person's things leaves others' words unread: it was not woken for them
-				`SELECT MAX(named_at) AS named, MAX(created_at) AS started,
-					MAX(CASE WHEN personal = 0 OR woken_at IS NULL THEN named_at END) AS bare,
-					SUM(created_at > ?) AS hour, MIN(CASE WHEN created_at > ? THEN created_at END) AS first
-				FROM code_sessions WHERE bot = ? AND named_at IS NOT NULL`,
-				now - HOUR_MS,
+				// the hour's count is of both kinds, as the bot is one
+				`SELECT MAX(CASE WHEN personal = ?3 THEN named_at END) AS named,
+					MAX(CASE WHEN personal = ?3 THEN created_at END) AS started,
+					SUM(created_at > ?1) AS hour, MIN(CASE WHEN created_at > ?1 THEN created_at END) AS first
+				FROM code_sessions WHERE bot = ?2 AND named_at IS NOT NULL`,
 				now - HOUR_MS,
 				bot,
+				personal,
 			)
-			if (latest <= (woken?.named ?? 0) && (others ?? 0) <= (woken?.bare ?? 0)) {
+			if (latest <= (woken?.named ?? 0)) {
 				return []
 			}
 			const apart = (woken?.started ?? 0) + NAMED_APART
@@ -625,7 +629,7 @@ export const makeBotTasks = (
 				(woken?.hour ?? 0) >= NAMED_AN_HOUR
 					? Math.max(apart, (woken?.first ?? now) + HOUR_MS)
 					: apart
-			return [{ bot, person: found.owner, latest, due, personal: others === null }]
+			return [{ bot, person: found.owner, latest, due, personal: personal === 1 }]
 		})
 
 	/**

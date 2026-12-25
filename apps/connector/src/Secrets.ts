@@ -19,9 +19,9 @@ export const withoutSecrets = (text: string): string =>
 	SECRETS.reduce((left, secret) => left.replaceAll(secret, "$1[hidden]"), text)
 
 /** Words given where a secret is that are none: hidden wherever they stand, a text could not be read. */
-const PLAIN = new Set([
-	..."true false null none undefined auto default test bearer basic hidden".split(" "),
-])
+const PLAIN = new Set(
+	"true false null none undefined auto default test bearer basic hidden".split(" "),
+)
 
 /** The secrets in some texts, as they may stand again without what says they are one. */
 const secretsIn = (texts: ReadonlyArray<string>): ReadonlySet<string> => {
