@@ -1022,7 +1022,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							detail,
 						)
 						return { state: stateIn(life) }
-					}).pipe(Effect.tap(() => waiting.deliver(session))),
+					}).pipe(
+						Effect.tap(() => waiting.deliver(session)),
+						// one that another session started: that one, at rest, goes on from how this one stands
+						Effect.tap(() => {
+							const lead = board.code.get(session)?.startedBy ?? null
+							return lead === null ? Effect.void : waiting.deliver(lead)
+						}),
+					),
 				),
 			extra: ({ payload: { session, id, terminal, state } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, at }) =>

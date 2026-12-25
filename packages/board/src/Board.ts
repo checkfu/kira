@@ -6,7 +6,7 @@ import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
 import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
-import { makeCodeHelpers } from "./CodeHelpers.ts"
+import { helperWords, makeCodeHelpers } from "./CodeHelpers.ts"
 import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
 import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
@@ -1289,7 +1289,20 @@ export const makeBoard = (
 		}
 		const before = standOf(was.life, was.endedWhy, was.limitStop)
 		const after = standOf(now.life, now.endedWhy, now.limitStop)
-		for (const event of happensOf(before, after)) {
+		const events = happensOf(before, after)
+		const lead = now.startedBy ?? null
+		const speaker = lead === null ? undefined : helpers.botOf(now.id)
+		// a session that started it goes on from there; what its person did by hand is theirs to say
+		if (
+			lead !== null &&
+			speaker !== undefined &&
+			by === "host" &&
+			events.length > 0 &&
+			helpers.hears(lead)
+		) {
+			codeWaiting.fromHelper(lead, now.id, { text: helperWords(now, events), by: speaker, at })
+		}
+		for (const event of events) {
 			hear(() =>
 				happenedBoth({
 					on: "code_session",

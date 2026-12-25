@@ -99,6 +99,9 @@ const checkedText = (text: string) => {
 	}
 }
 
+/** What tells a session how one it started stands: the newest word on each of those waits, and no other. */
+const FROM_HELPER = "helper_"
+
 /** An agent's words as the agent that reads them is given them: they are never taken for its person's. */
 export const saidByAgent = (name: string, text: string): string =>
 	`[From ${name}, an agent, not from your person.]\n\n${text}`
@@ -211,7 +214,9 @@ export const makeCodeWaiting = (
 				if (one(message.id) !== undefined) {
 					throw refusal("IdTaken")
 				}
-				if (queued(message.session).length >= WAITING_MOST) {
+				// how its helpers stand is kira's to say, and takes no room from what is written to it
+				const written = queued(message.session).filter(({ id }) => !id.startsWith(FROM_HELPER))
+				if (written.length >= WAITING_MOST) {
 					throw refusal(
 						"TooMany",
 						`${WAITING_MOST} messages wait at most. Take one back, or wait for one to go.`,
@@ -257,6 +262,32 @@ export const makeCodeWaiting = (
 				text,
 				personFor(actor),
 				actor.at,
+			)
+		},
+
+		/**
+		 * How a session another one started stands, for that one's next turn, in place of what was said
+		 * of it and not sent. Each has an id of its own, as what is sent under one id is taken once.
+		 */
+		fromHelper: (
+			lead: string,
+			helper: string,
+			said: { readonly text: string; readonly by: string; readonly at: number },
+		): void => {
+			const about = `${FROM_HELPER}${helper}_`
+			sql.run(
+				"DELETE FROM code_waiting WHERE session = ? AND sending_at IS NULL AND substr(id, 1, ?) = ?",
+				lead,
+				about.length,
+				about,
+			)
+			sql.run(
+				"INSERT INTO code_waiting (id, session, text, by, at, held) VALUES (?, ?, ?, ?, ?, NULL) ON CONFLICT (id) DO NOTHING",
+				`${about}${said.at}`,
+				lead,
+				said.text,
+				said.by,
+				said.at,
 			)
 		},
 

@@ -175,6 +175,9 @@ export const makeTalkActs = (core: DoorCore) => {
 			case "CodeSay": {
 				// from the agent, or from what its person said yes to; checked again, as things may have moved since
 				const given = decode(Acts.CodeSay.input, input)
+				if (call.code !== undefined) {
+					board.code.helpers.helper(given.code, call.code, call.actor)
+				}
 				const session = board.code.say(
 					given.code,
 					{ id: call.newId("say"), text: given.text },

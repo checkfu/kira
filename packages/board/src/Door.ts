@@ -378,6 +378,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 			more,
 		}
 	}
+	/** Whether a session's words to one it starts or started need no yes: none from outside, few today. */
+	const goesAtOnce = (code: string, actor: Actor, day: string): boolean =>
+		board.bots.get(actor.by)?.trusted === true &&
+		actor.untrusted !== true &&
+		actor.outside !== true &&
+		board.outside("code_session", code).length === 0 &&
+		board.sessions.codeStarted(actor.by, day) < CODE_STARTS
 	/**
 	 * A session asks to start another (CodeHelpers.ts): its person said it may, so it goes at once,
 	 * unless its words may be from outside, it or the new one works on someone else's code, or many
@@ -405,13 +412,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 		const base = board.code.startsFrom(session.project, from) ?? null
 		const day = utcDayOf(actor.at)
 		if (
-			board.bots.get(actor.by)?.trusted === true &&
-			actor.untrusted !== true &&
-			actor.outside !== true &&
-			board.outside("code_session", code).length === 0 &&
+			goesAtOnce(code, actor, day) &&
 			trustOf(session.base) === "own" &&
-			trustOf(base) === "own" &&
-			board.sessions.codeStarted(actor.by, day) < CODE_STARTS
+			trustOf(base) === "own"
 		) {
 			return
 		}
@@ -447,6 +450,52 @@ export const makeDoor = (board: Board, hosted = false) => {
 		)
 	}
 	/**
+	 * A session says more to one it started: at once while that one works as it does itself, and under
+	 * the rules its start has. Otherwise its person says yes first.
+	 */
+	const holdHelperSay = (
+		given: typeof Acts.CodeSay.input.Type,
+		code: string,
+		call: DoorCall,
+		key: string,
+	): void => {
+		const { actor } = call
+		if (actor.for === null) {
+			throw refusal("NotAllowedHere")
+		}
+		const { session, asLead } = board.code.helpers.helper(given.code, code, actor)
+		board.code.sayable(session.id, actor)
+		if (given.text.length > WAITING_TEXT_MOST) {
+			throw refusal(
+				"BadInput",
+				`To a session on a machine, say at most ${WAITING_TEXT_MOST} characters at once.`,
+			)
+		}
+		const day = utcDayOf(actor.at)
+		if (asLead && goesAtOnce(code, actor, day)) {
+			return
+		}
+		const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+		const lead = board.code.get(code)?.title ?? "Another session"
+		const approval = board.approvals.ask(
+			{
+				id: call.newId("approval"),
+				bot: actor.by,
+				for: actor.for,
+				day,
+				why: `The coding session "${lead}" asks to say this to one it started.${asLead ? "" : " The two no longer work the same way."} Only ${whose} can answer.`,
+				held: { command: "CodeSay", input: JSON.stringify(given), key },
+				session: code,
+				shown: [`Session: ${session.title}`, `Said by: ${lead}`, "", given.text].join("\n"),
+			},
+			actor.at,
+		)
+		throw refusal(
+			"NeedsApproval",
+			`This waits for ${whose}'s yes in kira: it speaks in another of their sessions ${whereYes(call, approval.id, "they")}`,
+		)
+	}
+	/**
 	 * What waits for a person's yes: an agent's big undo, and the asks that
 	 * are another person's to answer. How many issues and projects an agent
 	 * makes is never held. A person's own command is never held.
@@ -454,6 +503,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 	const hold = (command: Command, input: unknown, call: DoorCall, key: string): void => {
 		if (command === "CodeStart" && call.code !== undefined) {
 			holdHelper(decode(Acts.CodeStart.input, input), call.code, call, key)
+			return
+		}
+		if (command === "CodeSay" && call.code !== undefined) {
+			holdHelperSay(decode(Acts.CodeSay.input, input), call.code, call, key)
 			return
 		}
 		const { actor } = call
@@ -702,9 +755,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 		}
 		if (command === "CodeSay") {
-			if (call.code !== undefined) {
-				throw refusal("NotAllowedHere", "A session says nothing to another one.")
-			}
 			// it speaks for the person in their session: it waits for them, as a start does
 			const given = decode(Acts.CodeSay.input, input)
 			const session = board.code.get(given.code)

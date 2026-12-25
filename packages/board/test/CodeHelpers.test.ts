@@ -83,8 +83,26 @@ const led = (mayStart = true) => {
 			? `${result.failure.refused}: ${result.failure.reason}`
 			: result.success.done
 	}
+	const say = (to: string, key: string, code = "lead") => {
+		const result = answering(() =>
+			door.act({ command: "CodeSay", input: { code: to, text: `Say ${key}` }, key }, callOf(code)),
+		)
+		return Result.isFailure(result)
+			? `${result.failure.refused}: ${result.failure.reason}`
+			: result.success.done
+	}
 	const helpers = () => board.code.helpers.of("lead")
-	return { board, door, callOf, start, helpers }
+	/** One it started, its agent running and at rest. */
+	const rested = (key: string) => {
+		start(key)
+		const id = helpers().at(-1)?.id ?? ""
+		board.code.placed(id, "agent", ada(10), `placed:${id}`)
+		board.code.told(id, "working", ada(11), 11)
+		board.code.told(id, "idle", ada(12), 12)
+		return id
+	}
+	const waiting = (id: string) => board.codeWaiting.list(id, ada(AT))
+	return { board, door, callOf, start, say, helpers, rested, waiting }
 }
 
 describe("a session that starts another", () => {
@@ -180,6 +198,77 @@ describe("a session that starts another", () => {
 		const [asked] = door.inbox(ada(AT))
 		assert.strictEqual(door.answer(asked?.id ?? "", true, ada(AT + 1)).state, "failed")
 		assert.strictEqual(helpers().length, 0)
+	})
+
+	it("says more to one it started, and to no other", () => {
+		const { board, say, rested, waiting } = led()
+		const id = rested("one")
+		assert.include(say(id, "a"), "Kept for")
+		assert.deepStrictEqual(
+			waiting(id).map(({ text, by }) => [text, by]),
+			[["Say a", BOT]],
+		)
+		// one its person started, itself, and the one that started it
+		board.code.start(
+			{ id: "own", title: "Own", machine: MINI, harness: "acp", agent: "claude" },
+			ada(20),
+			"own",
+		)
+		board.code.placed("own", "agent", ada(21), "own placed")
+		assert.include(say("own", "b"), "only to the ones it started")
+		assert.include(say("lead", "c"), "only to the ones it started")
+		assert.include(say("lead", "d", id), "says nothing to others")
+		assert.deepStrictEqual([...waiting("own"), ...waiting("lead").filter((m) => m.by !== BOT)], [])
+	})
+
+	it("asks its person first once the two no longer work the same way", () => {
+		const { board, door, say, rested, waiting } = led()
+		const id = rested("one")
+		const freer = {
+			...WORKS,
+			modes: { current: "default", offered: WORKS.modes?.offered ?? [] },
+		}
+		board.code.offers(id, freer, ada(20))
+		assert.include(say(id, "a"), "NeedsApproval")
+		assert.strictEqual(waiting(id).length, 0)
+		const [asked] = door.inbox(ada(AT))
+		assert.include(asked?.shown ?? "", "Said by: Lead")
+		assert.strictEqual(door.answer(asked?.id ?? "", true, ada(AT + 1)).state, "used")
+		assert.strictEqual(waiting(id).length, 1)
+		// another model is no more freedom
+		board.code.offers(
+			id,
+			{ ...WORKS, options: WORKS.options.map((each) => ({ ...each, current: "small" })) },
+			ada(21),
+		)
+		assert.include(say(id, "b"), "Kept for")
+	})
+
+	it("is told once how each it started stands now, and nothing of what its person did by hand", () => {
+		const { board, rested, waiting } = led()
+		const id = rested("one")
+		assert.strictEqual(waiting("lead").length, 1)
+		assert.include(waiting("lead")[0]?.text ?? "", "finished its turn")
+		assert.strictEqual(waiting("lead")[0]?.by, BOT)
+		// a newer word takes the place of one not sent
+		board.code.told(id, "working", ada(13), 13)
+		board.code.told(id, "waiting", ada(14), 14)
+		assert.strictEqual(waiting("lead").length, 1)
+		assert.include(waiting("lead")[0]?.text ?? "", "waits on its person")
+		// and one on its way is left, with the newer behind it
+		board.codeWaiting.claim(waiting("lead")[0]?.id ?? "", 15, "byItself")
+		board.code.told(id, "ended", ada(16), 16)
+		assert.strictEqual(waiting("lead").length, 2)
+		const other = rested("two")
+		const before = waiting("lead").length
+		board.code.told(other, "working", ada(17), 17)
+		board.code.told(other, "idle", ada(18), 18, undefined, "owner")
+		assert.strictEqual(waiting("lead").length, before)
+		// one that has ended is told nothing
+		board.code.told("lead", "ended", ada(19), 19)
+		board.code.told(other, "working", ada(20), 20)
+		board.code.told(other, "idle", ada(21), 21)
+		assert.strictEqual(waiting("lead").length, before)
 	})
 
 	it("leaves what it started standing when it is deleted", () => {
