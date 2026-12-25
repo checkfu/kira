@@ -401,7 +401,10 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 		}),
 	)
 	if (!connected.ok) {
-		return page(403, "kira could not connect this app for you. Have you joined the workspace?")
+		return page(
+			403,
+			"kira could not connect this app for you. A member of the workspace can connect one; a viewer can't.",
+		)
 	}
 	const { redirectTo } = await oauth.completeAuthorization({
 		request: approved.request,
