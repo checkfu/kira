@@ -31,6 +31,7 @@ export const words: Record<
 	fetch: ["Fetched", "Fetching", "page", "pages"],
 	browse: ["Opened", "Opening", "page", "pages"],
 	think: ["Thought", "Thinking", "time", "times"],
+	helper: ["Helper:", "Helper at work:", "helper", "helpers"],
 	other: ["Called", "Calling", "tool", "tools"],
 }
 
@@ -46,6 +47,7 @@ const verbs: Record<ToolCallKind, string> = {
 	fetch: "fetch",
 	browse: "open",
 	think: "think",
+	helper: "start a helper:",
 	other: "call",
 }
 
@@ -60,6 +62,7 @@ const order: ReadonlyArray<ToolCallKind> = [
 	"delete",
 	"run",
 	"think",
+	"helper",
 	"other",
 ]
 
@@ -76,6 +79,7 @@ const summaries = {
 	run: ["toolCallGroup.ranCount", "command"],
 	fetch: ["toolCallGroup.fetchedCount", "page"],
 	browse: ["toolCallGroup.openedCount", "page"],
+	helper: ["toolCallGroup.helperCount", "helper"],
 	other: ["toolCallGroup.calledCount", "tool"],
 } as const
 
@@ -206,9 +210,11 @@ export const ToolCallGroupEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 
 /** Some call is still going. */
 export const running = (props: ToolCallGroupProps) => props.calls.some((c) => live(c.status))
-/** Open as the person left it, or while a call runs among others: a lone call's header already says it. */
+/** Open as the person left it, or while a call runs among others: a lone call's header already says it, but not a helper's steps. */
 export const isOpen = (model: ToolCallGroupModel, props: ToolCallGroupProps) =>
-	model.open ?? props.open ?? (running(props) && props.calls.length > 1)
+	model.open ??
+	props.open ??
+	(running(props) && (props.calls.length > 1 || props.calls.some((c) => c.steps !== undefined)))
 
 /** A path reads best with its file name whole: the middle of a long one goes. */
 export const shortTarget = (call: ToolCall) =>

@@ -6,6 +6,7 @@ import {
 	TAKES_SERVERS,
 	CHECKS_PROGRAM,
 	KEEPS_TURNS,
+	READS_FILES,
 	LANDS,
 	LANDS_PULL,
 	LISTS_BRANCHES,
@@ -20,7 +21,7 @@ import {
 	unpackView,
 } from "@kira/wire/Machine"
 import type { PullPushOutcome, PushOutcome, Size } from "@kira/wire/Machine"
-import type { StartBranches, TurnTold } from "@kira/wire/MachineApi"
+import type { FilesTold, StartBranches, TurnTold } from "@kira/wire/MachineApi"
 import { assert, describe, it } from "@effect/vitest"
 import { SILENT_AFTER } from "../src/MachinePing.ts"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
@@ -531,6 +532,20 @@ describe("a changed file asked of a machine", () => {
 		])
 		const told = { _tag: "Not", why: "gone" } as const
 		relay.machineSaid(JSON.stringify({ _tag: "turned", ask: 1, told }))
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", outcome: told }])
+	})
+
+	it("reads a session's files only of a connector that can", () => {
+		const heard: Array<LandAnswer<FilesTold>> = []
+		const want = { _tag: "File", path: "/a.ts" } as const
+		const before = setUp({ online: true, can: [KEEPS_TURNS] })
+		before.relay.askFiles("s1", want, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(before.words(), [])
+		const { relay, words } = setUp({ online: true, can: [READS_FILES] })
+		relay.askFiles("s1", want, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "files", ask: 1, session: "s1", want }])
+		const told = { _tag: "File", read: { _tag: "Gone", path: "/a.ts" } } as const
+		relay.machineSaid(JSON.stringify({ _tag: "filed", ask: 1, told }))
 		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", outcome: told }])
 	})
 

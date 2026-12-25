@@ -43,26 +43,28 @@ export const shellOf = (turns: ReadonlyArray<Turn>): ReadonlyArray<ShellEntry> =
 	turns.flatMap((turn) =>
 		turn.items.flatMap((item) =>
 			item._tag === "Tools"
-				? item.calls.flatMap((call) =>
-						call.kind === "run"
-							? [
-									{
-										turn: turn.id,
-										id: call.id,
-										command: call.target,
-										failed: call.status === "failed",
-										running: call.status === "running" || call.status === "queued",
-										waiting: call.status === "waiting",
-										duration: call.duration ?? null,
-										notRun:
-											call.status === "refused" ||
-											call.status === "held" ||
-											call.status === "skipped",
-										output: call.output ?? null,
-									},
-								]
-							: [],
-					)
+				? item.calls
+						.flatMap((call) => [call, ...(call.steps ?? [])])
+						.flatMap((call) =>
+							call.kind === "run"
+								? [
+										{
+											turn: turn.id,
+											id: call.id,
+											command: call.target,
+											failed: call.status === "failed",
+											running: call.status === "running" || call.status === "queued",
+											waiting: call.status === "waiting",
+											duration: call.duration ?? null,
+											notRun:
+												call.status === "refused" ||
+												call.status === "held" ||
+												call.status === "skipped",
+											output: call.output ?? null,
+										},
+									]
+								: [],
+						)
 				: [],
 		),
 	)

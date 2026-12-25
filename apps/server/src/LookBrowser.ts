@@ -104,6 +104,8 @@ export interface LookBrowser {
 		as: SavedAs,
 		by: Actor,
 	) => Effect.Effect<Uint8Array | undefined, Refused>
+	/** A page that says what it found (`data-look`), as wide as asked: that, or undefined if it said nothing. */
+	readonly told: (html: string, width: number) => Effect.Effect<string | undefined, Refused>
 }
 
 /** How many looks a workspace has drawn for it in a minute, and how many at once. */
@@ -258,15 +260,15 @@ export const makeLookBrowser = (
 	}
 
 	/** Work in the browser, in its turn and within its bounds; undefined when it came to nothing. */
-	const bounded = <A>(work: Effect.Effect<A, BrowserSilent>) =>
+	const bounded = <A>(
+		work: Effect.Effect<A, BrowserSilent>,
+		busy = `No open page drew this design, and kira's own browser draws ${IN_A_MINUTE} looks a minute for a workspace. Try again in a minute, or read the design's html.`,
+	) =>
 		Effect.gen(function* () {
 			const now = yield* Clock.currentTimeMillis
 			drawn = drawn.filter((at) => at > now - MINUTE)
 			if (drawn.length >= IN_A_MINUTE) {
-				return yield* refusal(
-					"Unavailable",
-					`No open page drew this design, and kira's own browser draws ${IN_A_MINUTE} looks a minute for a workspace. Try again in a minute, or read the design's html.`,
-				)
+				return yield* refusal("Unavailable", busy)
 			}
 			drawn = [...drawn, now]
 			return yield* turns
@@ -286,5 +288,15 @@ export const makeLookBrowser = (
 	return {
 		look: (asked, by) => Effect.map(bounded(answerTo(asked, by)), (answer) => answer ?? NOT_DRAWN),
 		save: (asked, as, by) => bounded(saved(asked, as, by)),
+		told: (html, width) => {
+			const asked = givenTo(html, 1)
+			return bounded(
+				Effect.map(
+					browser.content({ ...asked, viewport: { ...asked.viewport, width } }),
+					stillSaid,
+				),
+				`kira's own browser draws ${IN_A_MINUTE} pages a minute for a workspace. Try again in a minute.`,
+			)
+		},
 	}
 }
