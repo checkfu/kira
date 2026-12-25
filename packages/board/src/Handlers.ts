@@ -604,9 +604,10 @@ export const handlers = (
 			}),
 		BotSpend: ({ bot }) =>
 			acting((actor) => {
-				const { owner, shared } = found(board.hosted.get(bot))
-				const own = owner === emailOf(personFor(actor))
-				if (!own && !shared) {
+				const { owner } = found(board.hosted.get(bot))
+				const person = emailOf(personFor(actor))
+				const own = owner === person
+				if (!board.hosted.reaches(bot, person)) {
 					throw refusal("NotFound")
 				}
 				return {

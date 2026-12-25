@@ -97,7 +97,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 	const mineFor = (bot: string, person: string) =>
 		Effect.gen(function* () {
 			const found = board.hosted.get(bot)
-			if (found === undefined || (found.owner !== emailOf(person) && !found.shared)) {
+			if (found === undefined || !board.hosted.reaches(bot, emailOf(person))) {
 				return yield* new Answered({ status: 404, message: "There is no such bot." })
 			}
 			const where = board.hosted.vaultFor(bot, person)

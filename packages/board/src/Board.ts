@@ -2136,7 +2136,7 @@ export const makeBoard = (
 					const bot = hosted.get(id)
 					return {
 						limit: botBudgets.limitOf(id),
-						opens: bot !== undefined && (bot.owner === reader || bot.shared),
+						opens: bot !== undefined && hosted.reaches(bot.id, reader),
 					}
 				}
 				const project = id !== null && by === "project" ? projects.get(id) : undefined
