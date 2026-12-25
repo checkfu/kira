@@ -267,20 +267,17 @@ export const makeBotPictures = (
 		made: (
 			id: string,
 			kept: { readonly blob: string; readonly size: number; readonly micros: number | null },
-		): void =>
-			sql.atomically(() => {
-				// one told of late, after it was given up as lost, was made and paid for all the same
-				sql.run(
-					"UPDATE bot_pictures SET state = 'made', why = NULL, micros = COALESCE(?, micros), blob = ?, size = ? WHERE id = ? AND state IN ('making', 'unsure')",
-					kept.micros,
-					kept.blob,
-					kept.size,
-					id,
-				)
-				// its conversation was deleted while it was made: what it cost stays, its bytes go
-				sql.run("UPDATE bot_pictures SET blob = NULL WHERE id = ? AND session IS NULL", id)
-				beat()
-			}),
+		): void => {
+			// one told of late, after it was given up as lost, was made and paid for all the same
+			sql.run(
+				"UPDATE bot_pictures SET state = 'made', why = NULL, micros = COALESCE(?, micros), blob = ?, size = ? WHERE id = ? AND state IN ('making', 'unsure')",
+				kept.micros,
+				kept.blob,
+				kept.size,
+				id,
+			)
+			beat()
+		},
 
 		/** The service made none, and takes nothing for it. */
 		refused: (id: string, why: string): void => {
