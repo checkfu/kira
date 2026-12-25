@@ -117,8 +117,8 @@ export const SETTLED = "settled"
 /** What its person hears of a change: something told, what they were told settled, or nothing. */
 export type Heard = Told | typeof SETTLED | null
 
-/** Whose doing a change was: the host's or a machine's word, or the session's own person on its page. */
-export type Doer = "host" | "owner"
+/** Whose doing a change was: the host's word, a machine's, or the session's own person on its page. */
+export type Doer = "host" | "machine" | "owner"
 
 /** Whether it rested because it was stopped for its spending limit. */
 const atLimit = (was: Stand): boolean => was === "at_limit" || was === "no_price"
@@ -150,6 +150,8 @@ type Rules = Readonly<Record<Stand, (was: Stand, by: Doer) => Heard>>
  * - What they were told never says what is no longer so. One told it needs them is told the
  *   end when it ends while it waits; when the wait is over by their own hand (they answered,
  *   stopped it or ended it) or one at rest is ended by them, what they were told is settled.
+ *   So it is when an agent on a machine comes to rest while it waits: an ask there ends with its
+ *   turn, where one on the host may still be answered at rest.
  *   What says it came to rest stays when that rest runs out, and goes once it works again (STILL_SO).
  * - One stopped for its spending limit is told that once, in the place of "ready", and it is
  *   settled when it goes on or its limit no longer stops it.
@@ -166,12 +168,12 @@ const RULES: Rules = {
 	idle: (was, by) =>
 		atLimit(was)
 			? SETTLED
-			: by === "host"
-				? was === "started" || was === "working"
+			: was === "waiting"
+				? by === "host"
+					? null
+					: SETTLED
+				: by !== "owner" && (was === "started" || was === "working")
 					? "ready"
-					: null
-				: was === "waiting"
-					? SETTLED
 					: null,
 	finished: (was) =>
 		was === "started" || was === "working" || was === "waiting" ? "finished" : null,
