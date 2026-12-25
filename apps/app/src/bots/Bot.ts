@@ -1527,7 +1527,10 @@ const BotHomeShown = Html.component({
 					key: "retire-bot",
 					open: model.mode._tag === "ConfirmingRetire",
 					title: `Retire ${bot.name}?`,
-					description: RETIRE_MEANS,
+					description:
+						bot.engine === null
+							? RETIRE_MEANS
+							: `${RETIRE_MEANS} What it made on your machine stays in its folder there until you delete it: the Machines page says where it is.`,
 					confirmLabel: "Retire",
 					onCancel: BotMessage.CanceledRetire(),
 					onConfirm: BotMessage.ConfirmedRetire(),

@@ -677,10 +677,33 @@ describe("the bridge over agent sessions", () => {
 					() => line.said.some((each) => each._tag === "moded" && each.outcome === "refused"),
 					"the refusal",
 				)
-				// kira names it no more: its person took it off this machine, and its agent goes
-				heard.sessions.splice(0)
+				// its folder is not deleted under it
+				const forget = {
+					_tag: "arrange",
+					change: { _tag: "DeleteBotFolder", bot: `agent_${"b".repeat(32)}` },
+					title: null,
+				} as const
+				yield* line.send({ ...forget, ask: 6 })
+				yield* until(
+					() =>
+						line.said.some(
+							(each) =>
+								each._tag === "arranged" &&
+								each.arranged._tag === "Refused" &&
+								each.arranged.why === "bot_here",
+						),
+					"it is kept",
+				)
+				// kira names it no more: its person paused it or took it off this machine, and its agent goes.
+				// Nothing is said of that, or one resumed meanwhile would be over
+				const [paused] = heard.sessions.splice(0)
 				yield* heard.bridge.reconcile
-				yield* until(() => heard.told.at(-1)?.[1] === "ended", "the end")
+				assert.isFalse(heard.told.some(([, state]) => state === "ended"))
+				// resumed, it goes on: the turn that was cut off is said to be
+				heard.sessions.push(...(paused === undefined ? [] : [{ ...paused, prompt: null }]))
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.at(-1)?.[1] === "idle", "at rest again")
+				assert.isTrue(heard.said.some(({ text }) => text === "interrupted"))
 			}),
 		)
 	}, 60_000)

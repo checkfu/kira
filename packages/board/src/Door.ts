@@ -69,6 +69,7 @@ import { makeDoorRun } from "./DoorRun.ts"
 import { linkAsked } from "./DoorRunCanvases.ts"
 import { givenOf, reposFor, standsAsSaid, undoable, worksAs } from "./DoorStill.ts"
 import type { AskedReading } from "./DoorAsked.ts"
+import { handoffChatId } from "./BotHandoffs.ts"
 import { pictureAskOf } from "./BotPictures.ts"
 import { PICTURE_SERVICE } from "./Pictures.ts"
 import type { StepsRead } from "./DoorRuns.ts"
@@ -226,10 +227,24 @@ export const makeDoor = (board: Board, hosted = false) => {
 	const targetOf = (
 		command: Command,
 		input: unknown,
-	): { readonly id: string; readonly where: WhereItIs } | undefined => {
+	): { readonly id: string; readonly where?: WhereItIs } | undefined => {
 		switch (command) {
 			case "TaskChange":
-				return { id: decode(Acts.TaskChange.input, input).task, where: {} }
+				return { id: decode(Acts.TaskChange.input, input).task }
+			// these leave no line under the key itself, and what a yes ran is not word for word what was
+			// sent: the command alone is kept
+			case "TaskAdd":
+			case "WatchAdd":
+			case "InstructionsSet":
+			case "SelfSet":
+			case "BotChange":
+			case "Propose":
+			case "DesignShare":
+			case "UndoSession":
+				return { id: command }
+			case "Handoff":
+				// one to a bot outside a group is named by its key (BotHandoffs.ts)
+				return decode(Acts.Handoff.input, input).group === undefined ? undefined : { id: command }
 			case "IssueArchive":
 			case "IssueRestore": {
 				const issue = findIssue(decode(Acts[command].input, input).issue)
@@ -291,8 +306,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 			if (design !== undefined) {
 				board.designs.revision(design.design, call.actor)
 			}
-			return command === "TaskChange"
-				? { done: "This task change ran before, so nothing changed." }
+			return target.where === undefined
+				? { done: "This key ran before, so nothing new ran." }
 				: again(target.where)
 		}
 		if (command === "DesignChange" && board.ran(key) !== undefined) {
@@ -709,6 +724,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 			if (given.group !== undefined) {
 				return
 			}
+			// its answer was lost: it answers with the hand-off there is
+			if (board.handoffs.get(handoffChatId(key)) !== undefined) {
+				return
+			}
 			const { to } = board.handoffs.plan(actor.by, actor.for, given.bot, actor.at)
 			if (
 				board.bots.get(actor.by)?.trusted === true &&
@@ -837,6 +856,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 						"BadInput",
 						"askedIn must be a message that stands and names you. get with mentions: true gives their ids; leave it out otherwise.",
 					)
+				}
+				// the thread's session is still at it: nothing starts, so nobody is asked
+				if (board.code.seated(actor, given.askedIn) !== undefined) {
+					return
 				}
 			}
 			// read before anybody is asked, in the project the session will have, which an issue's is not:
@@ -2059,7 +2082,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 									return already
 								}
 							}
-							hold(given.command, given.input, call, key)
+							// done already and its answer lost: `run` answers from the receipt, and nobody is asked
+							if (board.records.doorReceipt(key) === undefined) {
+								hold(given.command, given.input, call, key)
+							}
 							return given.key === undefined && given.command !== "DesignChange"
 								? execute(given.command, given.input, call, key)
 								: run(given.command, given.input, call, key)

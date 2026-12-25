@@ -731,6 +731,11 @@ describe("the door", () => {
 		assert.match(asked?.shown ?? "", /Undo 21 changes/u)
 		answer(asked?.id ?? "", true, person(ADA, call.actor.at + 1))
 		assert.strictEqual(board.issues.get("p")?.priority, "none")
+		// sent again as its answer was lost: what it did since stays, and nobody is asked
+		act({ command: "IssueRename", input: { issue: "KIR-1", title: "Since" }, key: "since" }, call)
+		assert.include(act({ command: "UndoSession", input: {}, key: "s2" }, call).done, "ran before")
+		assert.strictEqual(board.issues.get("p")?.title, "Since")
+		assert.lengthOf(board.approvals.open(call.actor.at + 2), 0)
 	})
 
 	it("undoes on a yes what stood when it asked: nothing it did since, though the day is over", () => {
@@ -5068,6 +5073,11 @@ describe("the door: messages that name an agent", () => {
 			const again = act(asking("m2", "s2"), call)
 			assert.include(again.done, "Already working on this thread's ask")
 			assert.include(again.done, `/code/${first?.id}`)
+			// an agent that asks before it starts one is told the same: nothing starts, so nobody is asked
+			board.bots.set(CLAUDE, "mayStartCode", false, person(ADA, 10))
+			assert.include(act(asking("m2", "s5"), call).done, "Already working on this thread's ask")
+			assert.lengthOf(board.approvals.open(AT), 0)
+			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 11))
 			assert.deepStrictEqual(
 				sessions().map((each) => each.id),
 				[first?.id],

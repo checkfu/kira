@@ -65,6 +65,7 @@ const SERVICE = ""
 /** What it means for a bot to run there, for its person to read before they say so. */
 const meansOf = (machine: string, tool: string): ReadonlyArray<string> => [
 	`What you say to it, its check-ins and the schedules you or it wrote run on ${machine}, on ${tool}'s own sign-in and plan. kira's monthly limit doesn't count them.`,
+	"A conversation it already has on the agent service goes on there, with its check-ins, until you choose Reset conversation.",
 	"What anything else starts (a watch, a mention, another bot, a webhook) runs on the agent service, not there.",
 	`It asks you before each command and each change to a file, except what ${tool} is already set up there to do without asking. The tool servers you set up there are its to use too.`,
 	`Its key to kira is kept on ${machine} while a conversation is open there.`,
@@ -422,7 +423,7 @@ export const BotRunsOn = Html.component({
 				h.p
 					.attrs(sx(part.hint))
 					.children(
-						`${name}'s conversations on your machine end now, and its key there stops working. New ones run on the agent service, within its monthly limit.`,
+						`${name}'s conversations on your machine end now, and its key there stops working. New ones run on the agent service, within its monthly limit. What it made stays in its folder on that machine until you delete it: the Machines page says where it is.`,
 					),
 			changing &&
 				h.div.attrs(sx(styles.acts)).children(

@@ -72,6 +72,7 @@ describe("a workspace that holds a lot", () => {
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.projects.create({ id: "p", title: "Launch" }, person(ADA, 2), "p")
 	board.issues.file({ id: "a", title: "Plan", project: "p" }, person(ADA, 3), "a")
+	board.docs.create({ id: "d", title: "Notes", text: "" }, person(ADA, 3), "d")
 	board.push.turnOn(
 		{
 			id: "phone",
@@ -111,11 +112,25 @@ describe("a workspace that holds a lot", () => {
 		["runs long over", () => board.conversationRuns.prune(NOW), []],
 		["where a page was talked about", () => board.messages.naming("/code/x", 20, ADA), []],
 		["issues that link to a page", () => board.issues.linkingTo("/doc/x"), []],
+		["one doc", () => board.docs.get("d"), ["docs", "d"]],
+		["the row a doc is on", () => board.docs.rowOver("d"), ["docs", "d"]],
+		["docs that link to a doc", () => board.docs.linkingTo("d"), ["docs", "d"]],
+		["what a person starred", () => board.stars.of(ADA), ["docs", "d"]],
 		["talk of projects", () => board.messages.projectThreads(), []],
 		["the session that went on from one", () => board.code.wentOnIn("s"), []],
 	]
 	it.each(asks)("reads no whole table for %s", (_name, ask, called) => {
 		assert.deepStrictEqual(whole(stepsOf(ask), [...GROWS, ...called]), [])
+	})
+
+	it("reads the newest issues by their number and stops, not sorting all there are", () => {
+		for (const order of ["newest", "oldest"] as const) {
+			const steps = stepsOf(() => board.issues.list({}, { take: 50, order }))
+			assert.deepStrictEqual(
+				steps.filter((step) => step.includes("FOR ORDER BY") || step.includes("issues_counts")),
+				[],
+			)
+		}
 	})
 
 	it("counts a page's sub-issues by their parents, and reads times by those that have one", () => {

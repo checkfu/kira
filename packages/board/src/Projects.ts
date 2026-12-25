@@ -345,6 +345,10 @@ const makerOf = (sql: Sql, id: string): string | null =>
 		id,
 	)[0]?.maker ?? null
 
+/** Who alone sets a project's `HOST_FIELDS`: its lead, or, with none, whoever made it. */
+const answersOf = (sql: Sql, id: string, lead: string | null): string | null =>
+	lead ?? makerOf(sql, id)
+
 export const projectType = (sql: Sql): RecordType => ({
 	name: "project",
 	table: "projects",
@@ -420,7 +424,7 @@ export const projectType = (sql: Sql): RecordType => ({
 			throw refusal("PeopleOnly")
 		}
 		const lead = typeof record["lead"] === "string" ? record["lead"] : null
-		const answerable = lead ?? makerOf(sql, String(record["id"]))
+		const answerable = answersOf(sql, String(record["id"]), lead)
 		if (actor.for !== answerable) {
 			const what =
 				field === "lead"
@@ -506,6 +510,10 @@ export const makeProjects = (sql: Sql, records: Records) => {
 	}
 
 	return {
+		/** Who alone sets where a project's sessions run and what they are given. */
+		answers: ({ id, lead }: Pick<Project, "id" | "lead">): string | null =>
+			answersOf(sql, id, lead),
+
 		/**
 		 * Whether an actor may change a field of a project, asked before work that would be wasted if
 		 * they may not (the host's environment is made before the field is set). Throws Refused.

@@ -1,6 +1,6 @@
 import type { KeptAgent } from "./Agents.ts"
 import { makeDeliveries } from "./Deliveries.ts"
-import type { Attempt, Deliveries } from "./Deliveries.ts"
+import type { Attempt, Came, Deliveries } from "./Deliveries.ts"
 import type {
 	AgentOptions,
 	Arrangement,
@@ -69,13 +69,7 @@ import {
 	readToMachine,
 	unpackView,
 } from "@kira/wire/Machine"
-import type {
-	FromMachine,
-	LeftBehind,
-	ModeOutcome,
-	ToMachine,
-	SayOutcome,
-} from "@kira/wire/Machine"
+import type { FromMachine, LeftBehind, ModeOutcome, ToMachine } from "@kira/wire/Machine"
 import { DATA_LINE } from "@kira/wire/DataLine"
 import * as Clock from "effect/Clock"
 import * as Console from "effect/Console"
@@ -94,8 +88,8 @@ import * as Stream from "effect/Stream"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import { Scope } from "effect/Scope"
 import type { WebSocketConstructor } from "effect/socket/Socket"
-import { dirname, join } from "node:path"
-import { keptPath } from "./SignIn.ts"
+import { join } from "node:path"
+import { botFoldersPath } from "./Folders.ts"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import { BrowserError } from "./BrowserPipe.ts"
 import type { Browsers } from "./Browsers.ts"
@@ -703,11 +697,14 @@ export const makeBridge = (
 											Effect.ignore({ log: true }),
 										),
 									told: (state) =>
-										Effect.andThen(
-											// one that never started has no place: it says only that it is over
-											state === "ended" ? Effect.void : Deferred.await(placed),
-											tell(kira.told(session.id, state)),
-										),
+										// kira stopped naming it, so it knows: said now, it could end one named again since
+										state === "ended" && session.bot !== undefined && !bots.has(session.id)
+											? Effect.void
+											: Effect.andThen(
+													// one that never started has no place: it says only that it is over
+													state === "ended" ? Effect.void : Deferred.await(placed),
+													tell(kira.told(session.id, state)),
+												),
 									offers: (choices) =>
 										Effect.andThen(
 											Deferred.await(placed),
@@ -725,7 +722,9 @@ export const makeBridge = (
 											...(options.door === undefined ? {} : { door: options.door }),
 										}).pipe(
 											Effect.provideService(FileSystem.FileSystem, files),
-											Effect.ignore({ log: true }),
+											Effect.tapError((error) =>
+												log(`Could not keep how a session stands. ${error.message}`),
+											),
 										),
 									log: (line) => Console.log(line),
 									run: makeAcps,
@@ -755,10 +754,7 @@ export const makeBridge = (
 						),
 					)
 				}).pipe(Effect.asVoid),
-			say: (
-				words: Extract<ToMachine, { _tag: "say" }>,
-				attempt?: Attempt,
-			): Effect.Effect<SayOutcome> =>
+			say: (words: Extract<ToMachine, { _tag: "say" }>, attempt?: Attempt): Effect.Effect<Came> =>
 				Effect.gen(function* () {
 					const ready = yield* runnerOf(words.session)
 					if (Option.isNone(ready)) {
@@ -1230,9 +1226,12 @@ export const makeBridge = (
 
 		/** Where a bot's agent works: a folder of the bot's own beside the sign-in, the same for all its conversations. */
 		const botFolder = (bot: string) => {
-			const folder = join(dirname(keptPath()), "bots", bot)
+			const folder = join(botFoldersPath(), bot)
 			return Effect.as(files.makeDirectory(folder, { recursive: true, mode: 0o700 }), folder)
 		}
+
+		/** Whether an agent of a bot's works here now, in the folder that is the bot's. */
+		const botIsHere = (bot: string) => [...bots.values()].some(({ id }) => id === bot)
 
 		/** The sessions kira names no more whose waiting words were let go. */
 		const wordless = new Set<string>()
@@ -1544,7 +1543,16 @@ export const makeBridge = (
 									? acpSessions.say(words)
 									: deliver(words.session, words.id, (attempt) => acpSessions.say(words, attempt))
 							return Effect.forkScoped(
-								Effect.flatMap(answer, (outcome) => say({ _tag: "said", ask: words.ask, outcome })),
+								Effect.flatMap(answer, (came) =>
+									say({
+										_tag: "said",
+										ask: words.ask,
+										// an outcome every server knows: it waits for its person to send it
+										...(typeof came === "string"
+											? { outcome: came }
+											: { outcome: "no_terminal" as const, why: came.why }),
+									}),
+								),
 							)
 						}
 						case "stop": {
@@ -1674,7 +1682,9 @@ export const makeBridge = (
 											? triedServer(words.change.project, words.change.server)
 											: words.change?._tag === "TestProgram"
 												? triedProgram(words.change)
-												: options.arranging?.arrange(words.change, words.title)) ??
+												: words.change?._tag === "DeleteBotFolder" && botIsHere(words.change.bot)
+													? Effect.succeed({ _tag: "Refused", why: "bot_here" } as const)
+													: options.arranging?.arrange(words.change, words.title)) ??
 										Effect.succeed({ _tag: "Refused", why: "not_kept" } as const)
 									).pipe(Effect.provideService(FileSystem.FileSystem, files))
 									yield* say({

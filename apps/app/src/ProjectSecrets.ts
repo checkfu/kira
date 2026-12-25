@@ -243,6 +243,8 @@ export const ProjectRepoAccess = Html.component({
 		archived: Schema.Boolean,
 		/** the project's repository address, which the access is for */
 		repo: Schema.NullOr(Schema.String),
+		/** who sets it, in words, where that is not the reader: they read it and change nothing */
+		closed: Schema.optional(Schema.String),
 	}),
 	model: Schema.Struct({
 		open: Schema.Boolean,
@@ -262,7 +264,7 @@ export const ProjectRepoAccess = Html.component({
 			ChangedOpen: ({ open }) => $.evolve({ open, token: NOTHING, save: IDLE, removing: false }),
 			TypedToken: ({ value }) => $.evolve({ token: value, save: cleared }),
 			ClickedSave: () => {
-				if (isSaving($.model.save)) {
+				if (isSaving($.model.save) || $.props.closed !== undefined) {
 					return $.model
 				}
 				const made = valueFrom(Redacted.value($.model.token))
@@ -280,7 +282,7 @@ export const ProjectRepoAccess = Html.component({
 				)
 			},
 			ClickedApp: () =>
-				isSaving($.model.save)
+				isSaving($.model.save) || $.props.closed !== undefined
 					? $.model
 					: $.evolve({ save: SAVING, token: NOTHING }).run(
 							UseGitHubApp.make({ id: $.props.id }).pipe(
@@ -291,7 +293,9 @@ export const ProjectRepoAccess = Html.component({
 							),
 						),
 			ClickedRemove: () =>
-				isSaving($.model.save) ? $.model : $.evolve({ removing: true, save: IDLE }),
+				isSaving($.model.save) || $.props.closed !== undefined
+					? $.model
+					: $.evolve({ removing: true, save: IDLE }),
 			KeptAccess: () => $.evolve({ removing: false }),
 			ConfirmedRemove: () =>
 				isSaving($.model.save)
@@ -312,7 +316,7 @@ export const ProjectRepoAccess = Html.component({
 	view: (h, model) => {
 		const shown = Option.getOrUndefined(stillOpen(h.queries.access))
 		const repo = h.props.repo
-		const locked = h.props.archived || isSaving(model.save)
+		const locked = h.props.archived || h.props.closed !== undefined || isSaving(model.save)
 		const why = whyOf(model.save)
 		const form = h.form
 			.attrs({ id: "repo-access-form", ...sx(styles.form) })
@@ -351,6 +355,8 @@ export const ProjectRepoAccess = Html.component({
 					onOpenChange: (open) => RepoMessage.ChangedOpen({ open }),
 					children: [
 						form.children(
+							h.props.closed !== undefined &&
+								h.p.attrs({ role: "status", ...sx(styles.note) }).children(h.props.closed),
 							shown?.canApp === true &&
 								!(shown._tag === "Set" && shown.byApp === true) &&
 								h.div.attrs(sx(styles.form)).children(
@@ -454,7 +460,13 @@ const SecretsMessage = UiSchema.TaggedEnum({
 /** A project's secrets, or a bot's: a row on its page, and the sheet that lists and sets them. */
 export const Secrets = Html.component({
 	name: "Secrets",
-	props: Schema.Struct({ of: SecretsFor, id: Schema.String, archived: Schema.Boolean }),
+	props: Schema.Struct({
+		of: SecretsFor,
+		id: Schema.String,
+		archived: Schema.Boolean,
+		/** who sets them, in words, where that is not the reader: they read them and change nothing */
+		closed: Schema.optional(Schema.String),
+	}),
 	model: Schema.Struct({
 		open: Schema.Boolean,
 		name: Schema.String,
@@ -479,7 +491,7 @@ export const Secrets = Html.component({
 			Typed: ({ field, value }) => $.evolve({ [field]: value, save: cleared }),
 			TypedValue: ({ value }) => $.evolve({ value, save: cleared }),
 			ClickedSave: () => {
-				if (isSaving($.model.save)) {
+				if (isSaving($.model.save) || $.props.closed !== undefined) {
 					return $.model
 				}
 				const made = secretFrom({ ...$.model, value: Redacted.value($.model.value) })
@@ -504,7 +516,9 @@ export const Secrets = Html.component({
 				)
 			},
 			ClickedRemove: ({ name }) =>
-				isSaving($.model.save) ? $.model : $.evolve({ removing: name, save: IDLE }),
+				isSaving($.model.save) || $.props.closed !== undefined
+					? $.model
+					: $.evolve({ removing: name, save: IDLE }),
 			KeptSecret: () => $.evolve({ removing: null }),
 			ConfirmedRemove: ({ name }) =>
 				isSaving($.model.save)
@@ -526,7 +540,7 @@ export const Secrets = Html.component({
 		}),
 	view: (h, model) => {
 		const listed = Option.getOrUndefined(stillOpen(h.queries.secrets))?.secrets
-		const locked = h.props.archived || isSaving(model.save)
+		const locked = h.props.archived || h.props.closed !== undefined || isSaving(model.save)
 		const why = whyOf(model.save)
 		const count = listed?.length ?? 0
 		const form = h.form
@@ -565,6 +579,8 @@ export const Secrets = Html.component({
 				onOpenChange: (open) => SecretsMessage.ChangedOpen({ open }),
 				children: [
 					form.children(
+						h.props.closed !== undefined &&
+							h.p.attrs({ role: "status", ...sx(styles.note) }).children(h.props.closed),
 						listed !== undefined &&
 							listed.length > 0 &&
 							h.ul.attrs({ "aria-label": "Its secrets", ...sx(styles.list) }).children(
