@@ -1,4 +1,4 @@
-import { CodeHostFailed } from "@kira/wire/CodeApi"
+import { CodeHostFailed, CodeNotFound } from "@kira/wire/CodeApi"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Checkbox as KitCheckbox, RadioGroup as KitRadioGroup } from "effect/ui/kit"
@@ -1308,6 +1308,11 @@ describe("what a machine offers to start a session on", () => {
 			_tag: "Unread",
 			said: "an earlier connector",
 		})
+		// disconnected since: in the server's words too
+		assert.deepStrictEqual(
+			offeredOn(AsyncResult.fail(new CodeNotFound({ error: "There is no such machine." }))),
+			{ _tag: "Unread", said: "There is no such machine." },
+		)
 	})
 
 	it("starts on the agent picked where it is offered, and on the first where it is not", () => {

@@ -10,7 +10,7 @@ import {
 	waitingIn,
 	whyTogether,
 } from "@kira/board/ApprovalGroups"
-import { askedFor, isHoldable, linesOf } from "@kira/board/ApprovalWords"
+import { askedFor, isHoldable, linesOf, WHY_IT_ASKS } from "@kira/board/ApprovalWords"
 import { Priority } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -122,7 +122,8 @@ export const saidOf = (approval: HeldCommand): Said => {
 	const title = askedFor(approval)
 	const told = (more: ReadonlyArray<Fact> = [], warnings: ReadonlyArray<string> = []): Said => ({
 		title,
-		facts: more,
+		// last: what is asked comes before why it waits at all
+		facts: [...more, ...facts([WHY_IT_ASKS, fields.get(WHY_IT_ASKS)])],
 		warnings,
 	})
 	const { command } = approval
@@ -646,6 +647,7 @@ export const ApprovalCards = Html.component({
 											},
 										]),
 								{ label: "Sent as", value: `${held.length} requests` },
+								...saidOf(first).facts.filter(({ label }) => label === WHY_IT_ASKS),
 							],
 							details: `${whyTogether(held).join("\n")}\n\n${names.join("\n")}`,
 							digest: id,
