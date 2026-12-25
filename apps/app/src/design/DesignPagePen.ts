@@ -3,7 +3,7 @@ import { turnedPoint, reachOf, pulled, squared } from "./PathHandles.ts"
 import { pathIn, inDrawing, withPoint, withoutPoint } from "./PathEdit.ts"
 import { along } from "./Turn.ts"
 import { halved } from "./Pixels.ts"
-import { readFile } from "./DesignPageRead.ts"
+import { isLocked } from "./DesignPageRead.ts"
 import { CLOSE_REACH } from "./Pen.ts"
 import { endUnder } from "./PenOn.ts"
 import { released } from "./Drag.ts"
@@ -150,7 +150,7 @@ export const penUpdates = {
 		const { enter } = scopeOf($)
 		return $.model.mode._tag === "Drawing"
 			? $.evolve({ mode: penAway })
-			: readFile($.queries)?.archived === true
+			: isLocked($)
 				? $.model
 				: enter(Mode.Drawing({ pen: NEW_PEN }))
 	}),

@@ -2,7 +2,7 @@ import { armedOf, Mode } from "./Mode.ts"
 import { isAbsolute, laysOut } from "./Flow.ts"
 import { constraintOf, constrained } from "./Constraints.ts"
 import {
-	readFile,
+	isLocked,
 	anchors,
 	tokensOf,
 	readCanvas,
@@ -96,7 +96,7 @@ export const propertiesUpdates = {
 								],
 					)
 		})
-		return changes.length === 0 || readFile($.queries)?.archived === true
+		return changes.length === 0 || isLocked($)
 			? $.model
 			: edit([
 					...changes,
@@ -375,7 +375,7 @@ export const propertiesUpdates = {
 				)
 			case "Found": {
 				const { color } = picked
-				if (selected === undefined || readFile($.queries)?.archived === true) {
+				if (selected === undefined || isLocked($)) {
 					return $.run(CopyText.make({ text: color, title: `Copied ${color}` }))
 				}
 				const ids = new Set([selected.id, ...alsoOf($.model)])
@@ -532,7 +532,7 @@ export const propertiesUpdates = {
 		if (pull._tag === "GaveUp") {
 			return $.evolve({ drag: released }).run(...untold())
 		}
-		if (selected === undefined || selected.locked || readFile($.queries)?.archived === true) {
+		if (selected === undefined || selected.locked || isLocked($)) {
 			return $.model
 		}
 		const { zoom } = $.model.camera

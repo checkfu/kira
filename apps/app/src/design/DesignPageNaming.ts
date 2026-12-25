@@ -1,4 +1,4 @@
-import { readFile, tokensOf, alsoOf } from "./DesignPageRead.ts"
+import { isLocked, tokensOf, alsoOf } from "./DesignPageRead.ts"
 import { stepNaming, NAME_SHOWN } from "./FileTitle.ts"
 import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
@@ -21,7 +21,7 @@ import { TOO_MANY } from "./DesignPageParts.ts"
 /** What the design page does on each message of the naming group: one handler for each. */
 export const namingUpdates = {
 	RenamingLayer: DesignPageSpec.update("RenamingLayer", ($, { layer }) => {
-		return readFile($.queries)?.archived === true ? $.model : $.evolve({ renaming: layer })
+		return isLocked($) ? $.model : $.evolve({ renaming: layer })
 	}),
 	RenamedLayer: DesignPageSpec.update("RenamedLayer", ($, { layer, name }) => {
 		const { layers, edit } = scopeOf($)
@@ -49,7 +49,7 @@ export const namingUpdates = {
 				)
 	}),
 	RenamingPage: DesignPageSpec.update("RenamingPage", ($, { page }) => {
-		return readFile($.queries)?.archived === true ? $.model : $.evolve({ renamingPage: page })
+		return isLocked($) ? $.model : $.evolve({ renamingPage: page })
 	}),
 	DescribingToken: DesignPageSpec.update("DescribingToken", ($, { name }) => {
 		return name === null
@@ -60,9 +60,7 @@ export const namingUpdates = {
 		const { canvas, edit } = scopeOf($)
 		const token = tokensOf(canvas).find((each) => each.name === name)
 		const description = describedAs(words)
-		return token === undefined ||
-			readFile($.queries)?.archived === true ||
-			description === (token.description ?? "")
+		return token === undefined || isLocked($) || description === (token.description ?? "")
 			? $.evolve({ describing: null })
 			: edit([{ _tag: "SetToken", token: name, value: token.value, description }]).evolve({
 					describing: null,
@@ -113,7 +111,7 @@ export const namingUpdates = {
 		const { canvas, said, atOnce } = scopeOf($)
 		// as it may be copied from a style sheet
 		const name = written.trim().replace(/^--/u, "")
-		if (name === from || canvas === undefined || readFile($.queries)?.archived === true) {
+		if (name === from || canvas === undefined || isLocked($)) {
 			return $.model
 		}
 		if (!TOKEN_NAME.test(name)) {

@@ -1,3 +1,4 @@
+import { lookingSource } from "../Looking.ts"
 import { ownKeysQuery } from "../OwnKeysHere.ts"
 import { STATES } from "@kira/board/States"
 import { Labelling } from "./LabelVersion.ts"
@@ -41,7 +42,7 @@ export const NOT_DRAGGED = {
 /** The design page: what it holds, hears and asks for. What it does is DesignPage.ts's. */
 export const DesignPageSpec = Html.component({
 	name: "DesignPage",
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, looking: lookingSource },
 	props: Schema.Struct({
 		id: Schema.String,
 		/** a link's page and layer: shown and picked as the file opens */
