@@ -1,7 +1,9 @@
 import {
+	BOT_FOLDERS_MOST,
 	BRANCHES_MOST,
 	CONVERSATIONS_MOST,
 	ConversationId,
+	MachineBotId,
 	OFFERED_MOST,
 	Repo,
 	WorktreeScripts,
@@ -27,7 +29,7 @@ import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
 import { homedir } from "node:os"
 import { paths } from "./Paths.ts"
-import { dropFolder, folderOf, keepFolder, keptFolders } from "./Folders.ts"
+import { botFoldersPath, dropFolder, folderOf, keepFolder, keptFolders } from "./Folders.ts"
 import { canRunBots, readAgents, shownAgent, withWhatIsSet, writeAgents } from "./Agents.ts"
 import type { KeptAgent } from "./Agents.ts"
 import { makeAcp, probeWith } from "./Acp.ts"
@@ -100,6 +102,7 @@ const branchesIn = (printed: string) => {
 	return [...found.values()].filter(({ name, here }) => !here || !name.startsWith("kira/"))
 }
 
+const isBotId = Schema.is(MachineBotId)
 const isConversation = Schema.is(ConversationId)
 /** An agent's name for a conversation, which may be its first words: on one line, and no secret in it. */
 const titleSaid = (title: string | null | undefined): string | null => {
@@ -178,6 +181,16 @@ export const makeArranging = (options: ArrangingOptions) =>
 				)
 			})
 
+		const botFolders = Effect.gen(function* () {
+			const names = yield* Effect.orElseSucceed(files.readDirectory(botFoldersPath()), () => [])
+			const bots = yield* Effect.filter(names.filter(isBotId).toSorted(), (bot) =>
+				isFolder(join(botFoldersPath(), bot)),
+			)
+			return bots
+				.slice(0, BOT_FOLDERS_MOST)
+				.map((bot) => ({ bot, path: join(botFoldersPath(), bot) }))
+		})
+
 		const read: Effect.Effect<Arrangement, FoldersError> = Effect.gen(function* () {
 			const kept = yield* here(keptFolders)
 			const folders = yield* Effect.forEach(
@@ -203,6 +216,7 @@ export const makeArranging = (options: ArrangingOptions) =>
 				forBots: agents.flatMap((agent) => (canRunBots(agent) ? [agent.id] : [])).slice(0, 50),
 				// the line knows them, from the sessions it runs
 				plans: {},
+				botFolders: yield* botFolders,
 				...((yield* options.browser ?? Effect.succeed(false)) ? { browser: true as const } : {}),
 			}
 		})
@@ -246,6 +260,15 @@ export const makeArranging = (options: ArrangingOptions) =>
 						return missing
 					}
 					return { _tag: "Defaults", source: { folder, revision, scripts } } as const
+				}
+				if (wanted._tag === "DeleteBotFolder") {
+					// one already gone is deleted: its person may ask again after an answer that was lost
+					return yield* files
+						.remove(join(botFoldersPath(), wanted.bot), { recursive: true, force: true })
+						.pipe(
+							Effect.as(null),
+							Effect.orElseSucceed(() => "not_deleted" as const),
+						)
 				}
 				if (wanted._tag === "Agents") {
 					const known = [...(yield* here(readAgents)), ...(yield* Ref.get(takenOut))]

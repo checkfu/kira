@@ -173,6 +173,32 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 			)
 		},
 
+		/** Whose folder on a person's machine this is: their bot's name, and whether it is still set to run there. */
+		folderOf: (
+			bot: string,
+			machine: string,
+			person: string,
+		): { readonly name?: string; readonly here?: true } => {
+			const [found] = rows(
+				sql,
+				Schema.Struct({
+					name: Schema.String,
+					live: Flag,
+					engine: Schema.NullOr(Schema.String),
+				}),
+				`SELECT h.name, b.connected AS live, h.engine FROM hosted_bots h JOIN bots b ON b.id = h.bot
+				WHERE h.bot = ? AND b.owner = ?`,
+				bot,
+				person,
+			)
+			if (found === undefined) {
+				return {}
+			}
+			return found.live === 1 && engineOf(found.engine)?.machine === machine
+				? { name: found.name, here: true }
+				: { name: found.name }
+		},
+
 		/**
 		 * A bot is moved, to a machine of its person's or back to the service: refused where it can't
 		 * run, and what it began on a machine before is over, its keys with it.

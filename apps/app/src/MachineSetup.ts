@@ -1,5 +1,5 @@
 import { ArrangeChange, Arranged, CommandLine, ProbeResult } from "@kira/board/MachineArranging"
-import type { ArrangedFolder, PlanLimit } from "@kira/board/MachineArranging"
+import type { ArrangedFolder, BotFolder, PlanLimit } from "@kira/board/MachineArranging"
 import { CONNECTOR } from "@kira/wire/ConnectorInstall"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
@@ -13,6 +13,7 @@ import { fullMoment } from "./Dates.ts"
 import { CodeProjects, liveProjectsOf, ProjectGet, Projects } from "./Kira.ts"
 import { FAULTS, isPath, PATH_WORDS } from "./MachineFolder.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -131,6 +132,9 @@ const withCodeProjects = <P extends { readonly id: string }>(
 	...codeProjects.filter((each) => !projects.some((known) => known.id === each.id)),
 ]
 
+/** What a bot is called whose folder is there, and that is none of the reader's here. */
+const UNKNOWN_BOT = "A bot kira doesn't know"
+
 const AGENT_COMMAND_WORDS = "One line with no control characters"
 const AGENT_COMMAND_MOST = 400
 
@@ -157,6 +161,8 @@ const Editing = Schema.Union([
 	Schema.TaggedStruct("Folder", { project: Schema.String, path: Schema.String }),
 	/** an agent being added: its form, until it is saved */
 	Schema.TaggedStruct("Agent", { form: AgentValidation.State }),
+	/** the bot whose folder is to be deleted, until its person says so */
+	Schema.TaggedStruct("BotFolder", { bot: Schema.String }),
 ])
 const NOTHING = { _tag: "Nothing" } as const
 
@@ -165,6 +171,8 @@ const Came = Schema.Union([
 	Schema.TaggedStruct("Nothing", {}),
 	Schema.TaggedStruct("Sending", { change: ArrangeChange, back: ArrangeChange }),
 	Schema.TaggedStruct("Saved", { change: ArrangeChange, back: ArrangeChange }),
+	/** a bot's folder is gone, which nothing puts back */
+	Schema.TaggedStruct("Deleted", {}),
 	Schema.TaggedStruct("Refused", { why: Schema.String }),
 	/** what the machine found when an agent of its was tested, by the agent's id: two may have one command */
 	Schema.TaggedStruct("Tested", { agent: Schema.String, result: ProbeResult }),
@@ -199,6 +207,8 @@ const SetupMessage = UiSchema.TaggedEnum({
 	LeftAgentField: { name: AgentField },
 	ClickedTestAgent: { id: Schema.String },
 	ClickedRemoveAgent: { id: Schema.String },
+	ClickedDeleteBotFolder: { bot: Schema.String },
+	ConfirmedDeleteBotFolder: {},
 })
 
 /** What a probe of an agent's command learned, in words for its person: one for each case. */
@@ -231,9 +241,9 @@ export const MachineSetup = Html.component({
 		came: Came,
 	}),
 	message: SetupMessage,
-	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	// a request that was out is not asked again by Back or a reload: nothing is on its way, nor to be deleted
 	restore: (model) => ({
-		...model,
+		editing: model.editing._tag === "BotFolder" ? NOTHING : model.editing,
 		came: model.came._tag === "Sending" ? NOTHING : model.came,
 	}),
 	queries: {
@@ -310,13 +320,22 @@ export const MachineSetup = Html.component({
 						)
 					: refused("The agent is gone from this machine's list.")
 			},
+			ClickedDeleteBotFolder: ({ bot }) =>
+				$.evolve({ editing: { _tag: "BotFolder", bot } as const, came: NOTHING }),
+			ConfirmedDeleteBotFolder: () =>
+				editing._tag === "BotFolder"
+					? send(
+							{ _tag: "DeleteBotFolder", bot: editing.bot },
+							{ _tag: "DeleteBotFolder", bot: editing.bot },
+						)
+					: $.model,
 			PickedProject: ({ project }) =>
 				editing._tag === "Folder" ? $.evolve({ editing: { ...editing, project } }) : $.model,
 			TypedPath: ({ path }) =>
 				editing._tag === "Folder" ? $.evolve({ editing: { ...editing, path } }) : $.model,
 			Canceled: () => $.evolve({ editing: NOTHING, came: NOTHING }),
 			Submitted: () => {
-				if (editing._tag === "Nothing") {
+				if (editing._tag === "Nothing" || editing._tag === "BotFolder") {
 					return $.model
 				}
 				if (editing._tag === "Agent") {
@@ -385,7 +404,13 @@ export const MachineSetup = Html.component({
 					}
 					case "Stands": {
 						return came._tag === "Sending"
-							? $.evolve({ editing: NOTHING, came: { ...came, _tag: "Saved" } as const })
+							? $.evolve({
+									editing: NOTHING,
+									came:
+										came.change._tag === "DeleteBotFolder"
+											? ({ _tag: "Deleted" } as const)
+											: ({ ...came, _tag: "Saved" } as const),
+								})
 							: $.model
 					}
 				}
@@ -565,6 +590,30 @@ export const MachineSetup = Html.component({
 						.children(field?._tag === "Invalid" ? field.errors[0] : null),
 				)
 		}
+		const botFolderRow = ({ bot, path, name, here }: BotFolder) =>
+			h.li.key(bot).children(
+				h.div.attrs(sx(styles.row)).children(
+					h.span
+						.attrs(sx(styles.words))
+						.children(
+							name ?? UNKNOWN_BOT,
+							h.span.attrs(sx(styles.path)).children(path),
+							here === true &&
+								h.span
+									.attrs(sx(styles.note))
+									.children("It runs on this machine. Move it on its page to delete this."),
+						),
+					here !== true &&
+						h.span.attrs(sx(styles.tools)).children(
+							press("Delete", `Delete the folder of ${name ?? path}`)
+								.on("click", SetupMessage.ClickedDeleteBotFolder({ bot }))
+								.children("Delete…"),
+						),
+				),
+			)
+		const botFolders = arrangement.botFolders ?? []
+		const deleting =
+			editing._tag === "BotFolder" ? botFolders.find(({ bot }) => bot === editing.bot) : undefined
 		const addingFolder =
 			editing._tag === "Folder" &&
 			!arrangement.folders.some((each) => each.project.id === editing.project)
@@ -664,7 +713,36 @@ export const MachineSetup = Html.component({
 										),
 								),
 				),
+			botFolders.length > 0 &&
+				h.div
+					.key("bot-folders")
+					.attrs(sx(styles.part))
+					.children(
+						h.h3.attrs(sx(styles.head)).children("Bots' folders"),
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								"A bot that runs here works in a folder of its own. It stays when the bot is moved or deleted, until you delete it.",
+							),
+						h.ul.attrs(sx(styles.list)).children(botFolders.map(botFolderRow)),
+					),
+			ConfirmDialog(h, {
+				key: "delete-bot-folder",
+				open: deleting !== undefined,
+				title: `Delete the folder of ${deleting?.name ?? "this bot"}?`,
+				description: `${deleting?.path ?? ""} and everything in it is deleted from this machine. This can't be undone.`,
+				body: [refusal],
+				confirmDisabled: busy,
+				confirmLabel: "Delete",
+				onCancel: SetupMessage.Canceled(),
+				onConfirm: SetupMessage.ConfirmedDeleteBotFolder(),
+			}),
 			editing._tag === "Nothing" && refusal,
+			came._tag === "Deleted" &&
+				h.p
+					.key("deleted")
+					.attrs({ role: "status", ...sx(styles.note) })
+					.children("Deleted from this machine."),
 			came._tag === "Saved" &&
 				h.div
 					.key("saved")
