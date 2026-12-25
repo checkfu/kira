@@ -2,6 +2,7 @@ import { BotPlaces, BotPlacesChange } from "./BotPlaces.ts"
 import { BotReaction, SAID_MOST } from "./BotReactions.ts"
 import { EmojiMark } from "./Emoji.ts"
 import { Approval } from "./Approvals.ts"
+import { AsksMore } from "./AsksMore.ts"
 import { BudgetStanding } from "./BotBudgets.ts"
 import { BotFile, BotFileLooked, BotFileMade, BotFileOf, BotsBrought } from "./BotFile.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
@@ -76,6 +77,8 @@ export class Me extends Rpc.make("Me", {
 		 * that meets an older server reads it as none (withDecodingDefaultKey).
 		 */
 		agentService: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** Whether a tracker's address is set, to import from. None from an older server. */
+		tracker: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	/** SignedOut when the request names nobody: a refusal like any other, not a broken call. */
 	error: Refused,
@@ -134,7 +137,13 @@ export class ScriptKeyMake extends Rpc.make("ScriptKeyMake", {
 
 /** The caller's own bots that live in kira, newest first. */
 export class HostedBots extends Rpc.make("HostedBots", {
-	success: Schema.Array(HostedBot),
+	success: Schema.Array(
+		Schema.Struct({
+			...HostedBot.fields,
+			/** why it asks before more than its person set, while it does */
+			asksMore: Schema.optional(AsksMore),
+		}),
+	),
 	error: Refused,
 }) {}
 
@@ -908,6 +917,8 @@ export class ConnectionStart extends Rpc.make("ConnectionStart", {
 		connection: NewConnection,
 		/** the bot's offer it is begun for: that bot takes it, in the same write */
 		offer: Schema.optional(OfferId),
+		/** the caller's bot whose page it is connected from: that bot takes it, in the same write */
+		bot: Schema.optional(BotId),
 		key: Key,
 	},
 	success: Connection,

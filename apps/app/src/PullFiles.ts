@@ -29,6 +29,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { unreadWords } from "./CodeRun.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 // The files a pull request changes, one to a row; a row opens to that file's change, drawn under it,
@@ -157,7 +158,7 @@ export const PullFiles = Html.component({
 							_tag: "Failed",
 							path: file.path,
 							why: Option.getOrElse(
-								AsyncResult.error(h.queries.file),
+								Option.map(AsyncResult.error(h.queries.file), unreadWords),
 								() => "It could not be read. Open the pull request on GitHub to read it.",
 							),
 						}

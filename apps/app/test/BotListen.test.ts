@@ -176,6 +176,34 @@ describe("listening to an answer", () => {
 			yield* again.expect(aloud).toHaveAttribute("aria-checked", "true")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("says which voices are made online, and that such a one's maker is sent the words", async () => {
+		const voice = HtmlLocator.role("combobox", { name: "Voice" })
+		const sent = Locator.text("sent to its maker")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(VoiceSettings, { bot: MAX, name: "Max" })
+			yield* TestHost.settle
+			yield* page.expect(voice).toHaveText(/Kate \(en-GB\)/u)
+			yield* page.expect(voice).toHaveText(/Tom \(en-US, online\)/u)
+			yield* page.expect(sent).toBeAbsent()
+			yield* page.change(voice, "urn:tom")
+			yield* page.expect(sent).toExist()
+			yield* page.change(voice, "urn:kate")
+			yield* page.expect(sent).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(max().layer), Effect.runPromise)
+	})
+
+	it("says so too where none is chosen and the device's own is such a voice", async () => {
+		synthesis.voices = synthesis.voices.map((each) => ({
+			...each,
+			default: each.voiceURI === "urn:tom",
+		}))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(VoiceSettings, { bot: MAX, name: "Max" })
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("sent to its maker")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(max().layer), Effect.runPromise)
+	})
 })
 
 describe("a browser that can't speak", () => {

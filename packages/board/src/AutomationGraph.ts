@@ -493,12 +493,12 @@ const nodeOf = (
 							},
 						}
 			}
-			// A web request in a loop carries no idempotency key: Checkfu offers no value per item to
-			// key it by, and one key for every item would let a receiver drop all but the first. A
-			// retry may send such a request again (KIR-179).
+			// A web request is keyed the same way: one key for every item would let a receiver drop all
+			// but the first, and none would have a retry send again what went already (KIR-179).
+			const change = each.kind === "web" ? keyOf(each, step.each) : undefined
 			const action =
 				each.kind === "web"
-					? webOf(each, secretOf)
+					? webOf(each, secretOf, change === undefined ? undefined : `${change}-{{trigger.index}}`)
 					: each.kind === "code" && each.tools.length === 0
 						? { type: "code", script: each.script }
 						: undefined

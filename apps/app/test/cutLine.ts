@@ -16,7 +16,15 @@ const lost = new RpcClientError.RpcClientError({
 
 /** What a command is made from, with one of the board's calls going over a line the test cuts. */
 export const overLine = <
-	Tag extends "DesignEdit" | "RowAdd" | "RowCells" | "RowsPaste" | "IssueEdit" | "DocEdit",
+	Tag extends
+		| "DesignEdit"
+		| "RowAdd"
+		| "RowCells"
+		| "RowsPaste"
+		| "IssueEdit"
+		| "DocEdit"
+		| "DocBodyEdit"
+		| "DocBodyGet",
 >(
 	line: Line,
 	tag: Tag,

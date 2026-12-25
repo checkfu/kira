@@ -13,6 +13,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
+import { holderHeaders } from "./LineHolder.ts"
 import { DATA_LINE_UP, LINE_HEADER, Machine, MACHINE_LINE, openHeaders } from "./Machine.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import type { Mail } from "./AutomationMail.ts"
@@ -196,7 +197,12 @@ export default KiraServer.make(
 						previewKeys,
 						(grant) => board().looks(grant).pipe(Effect.orDie),
 						reachLine,
-						(machine, open, request) => handOn(machine, openHeaders(open), request),
+						(machine, open, request, grant) =>
+							handOn(
+								machine,
+								{ ...openHeaders(open), ...holderHeaders({ _tag: "Looker", grant }) },
+								request,
+							),
 					)
 		const pageLines = makePageLines(
 			(session, caller) => board().shellReach(session, caller).pipe(Effect.orDie),

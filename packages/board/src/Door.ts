@@ -58,6 +58,8 @@ import {
 import { csvPage, issuesSheet, ROWS_IN_A_SHEET } from "./Csv.ts"
 import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
+import { WHY_IT_ASKS } from "./ApprovalWords.ts"
+import { asksMore, asksMoreWords } from "./AsksMore.ts"
 import { botAsked, instructionsCard, isBotCommand } from "./DoorBots.ts"
 import { isStandingCommand, standingAsked } from "./DoorStanding.ts"
 import { priceAsked } from "./DoorModels.ts"
@@ -103,6 +105,9 @@ const HeldOne = Schema.Struct({
 
 /** How many of its changes today an agent may undo at once before the undo waits for a yes. */
 const ALLOWANCE = 20
+/** Why a card asks while a message or an issue has the bot at work. */
+const CALLED =
+	"A message or an issue had it start, not you in its conversation. It asks before this until that work is done."
 /** What a yes is told when what it held can no longer be read by this version of kira. */
 export const HELD_UNREADABLE =
 	"This can't be run any more: kira has changed since it was asked. Ask for it again."
@@ -159,6 +164,7 @@ type SelfGiven = typeof Acts.SelfSet.input.Type
 const selfShown = (
 	{ name, look, model, backups, effort }: SelfGiven,
 	price: string | null,
+	why: string | null,
 ): string =>
 	cardOf([
 		["Name", name],
@@ -167,6 +173,7 @@ const selfShown = (
 		["Backup models", backups?.length === 0 ? "none" : backups?.join(", ")],
 		["Price", price],
 		["Thinking", effort],
+		[WHY_IT_ASKS, why],
 	])
 
 /**
@@ -355,6 +362,15 @@ export const makeDoor = (board: Board, hosted = false) => {
 		board.hosted.get(call.actor.by) === undefined
 			? `(approval ${id}, ${call.link("/inbox")}).${whose === "they" ? " Tell them." : ""}`
 			: `(approval ${id}). ${whose === "they" ? "They answer" : "Your person answers"} it in this chat, under your answer, or in their inbox: tell them in a line, with no ids or links.`
+	/** Why a card asks for what this bot does unasked on another day; null where it always asks. */
+	const whyAsks = ({ actor }: DoorCall): string | null => {
+		const bot = board.bots.get(actor.by)
+		const more =
+			bot?.trusted === true && bot.owner === actor.for && actor.outside === true
+				? asksMore(board, actor.by, false, actor.at)
+				: undefined
+		return more === undefined ? null : asksMoreWords(more)
+	}
 	/**
 	 * Outside before handover: an answer that carries anything from outside the
 	 * team marks the agent's session before it is given, so what the agent writes
@@ -688,7 +704,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 					why: `${name} asks to hand this work to ${to.name}, another of ${whose}'s bots. Only ${whose} can answer.`,
 					// what is held is what is handed on, whole
 					held: { command, input: JSON.stringify({ ...given, bot: to.id }), key },
-					shown: cardOf([["To", to.name]], given.what),
+					shown: cardOf(
+						[
+							["To", to.name],
+							[WHY_IT_ASKS, board.bots.get(to.id)?.trusted === true ? whyAsks(call) : null],
+						],
+						given.what,
+					),
 				},
 				actor.at,
 			)
@@ -713,14 +735,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 				}
 			})
 			const price = parts.find((part) => part.price !== null)?.price
-			if (
+			const usually =
 				price === undefined &&
-				[actor.by, ...to.map((bot) => bot.id)].every(
-					(id) => board.bots.get(id)?.trusted === true,
-				) &&
-				actor.untrusted !== true &&
-				actor.outside !== true
-			) {
+				[actor.by, ...to.map((bot) => bot.id)].every((id) => board.bots.get(id)?.trusted === true)
+			if (usually && actor.untrusted !== true && actor.outside !== true) {
 				return
 			}
 			const name = board.botName(actor.by) ?? "This bot"
@@ -748,6 +766,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 						[
 							["Helpers", String(parts.length)],
 							["Price", price],
+							[WHY_IT_ASKS, usually ? whyAsks(call) : null],
 						],
 						parts
 							.map(
@@ -801,15 +820,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 				throw refusal("BadInput", tooOld)
 			}
 			const started = board.sessions.codeStarted(actor.by, day)
-			if (
+			const usually =
 				board.bots.get(actor.by)?.mayStartCode === true &&
 				// asked of the agent's own row too: this guard does not lean on how it was admitted
 				board.bots.get(actor.by)?.trusted === true &&
-				actor.untrusted !== true &&
-				actor.outside !== true &&
 				trustOf(base) === "own" &&
 				started < CODE_STARTS
-			) {
+			if (usually && actor.untrusted !== true && actor.outside !== true) {
 				return
 			}
 			const name = board.botName(actor.by) ?? "This agent"
@@ -851,6 +868,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 							["Starts from", base === null ? null : baseWords(base)],
 							["Issue", issue === undefined ? null : `${keyOf(issue.number)} ${issue.title}`],
 							["Title", given.title],
+							[WHY_IT_ASKS, usually ? whyAsks(call) : null],
 						],
 						given.prompt,
 					),
@@ -865,7 +883,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 		}
 		/** Whether the agent acts in a session with no yes: its person lets it start them, and today's are not used up. */
-		const speaksFreely = (session: string, onMachine: boolean): boolean =>
+		const speaksUsually = (session: string, onMachine: boolean): boolean =>
 			// one its person started on their machine may do more there than any the agent could start
 			(!onMachine ||
 				board
@@ -873,9 +891,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 					.some((line) => line.field === "created" && line.by === actor.by)) &&
 			board.bots.get(actor.by)?.mayStartCode === true &&
 			board.bots.get(actor.by)?.trusted === true &&
-			actor.untrusted !== true &&
-			actor.outside !== true &&
 			board.sessions.codeStarted(actor.by, day) < CODE_STARTS
+		/** The same now: never where its words may be from outside. */
+		const speaksFreely = (session: string, onMachine: boolean): boolean =>
+			actor.untrusted !== true && actor.outside !== true && speaksUsually(session, onMachine)
 		if (command === "CodeSay") {
 			// it speaks for the person in their session: it waits for them, as a start does
 			const given = decode(Acts.CodeSay.input, input)
@@ -915,6 +934,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 						[
 							["Session", session.title],
 							machine === undefined ? SENT_TO_HOST : ["Machine", machine.name],
+							[
+								WHY_IT_ASKS,
+								speaksUsually(session.id, machine !== undefined) ? whyAsks(call) : null,
+							],
 						],
 						given.text,
 					),
@@ -954,6 +977,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 							["Session", session.title],
 							["Machine", on],
 							["Project", project?.title],
+							[WHY_IT_ASKS, speaksUsually(session.id, true) ? whyAsks(call) : null],
 						],
 						given.do === "stop" ? undefined : plainly(project?.run_script ?? ""),
 					),
@@ -993,6 +1017,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 							["Name", asked.name],
 							["Shape", asked.shape],
 							["Quality", asked.quality],
+							[WHY_IT_ASKS, whyAsks(call)],
 						],
 						asked.prompt,
 					),
@@ -1009,7 +1034,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 			// be someone else's. A bot its person doesn't trust acts as marked whenever they do
 			const called = board.tasks.wokenByOthers(actor.by)
 			const read = board.bots.get(actor.by)?.trusted === true && actor.outside === true
-			const asked = called || read ? standingAsked(board, command, input, call) : undefined
+			const asked =
+				called || read
+					? standingAsked(board, command, input, call, whyAsks(call) ?? (called ? CALLED : null))
+					: undefined
 			if (asked !== undefined) {
 				const name = board.botName(actor.by) ?? "This bot"
 				const whose =
@@ -1065,6 +1093,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 							["Page", page.url],
 							["Read", `Every ${page.every} minutes`],
 							["Only", page.pick === undefined ? null : `Its lines that say “${page.pick}”`],
+							[WHY_IT_ASKS, says === "ask" ? null : whyAsks(call)],
 						],
 						given.prompt,
 					),
@@ -1119,6 +1148,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const name = board.botName(actor.by) ?? "This bot"
 			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
 			const what = command === "InstructionsSet" ? "what it should do" : "its own settings"
+			// one its person doesn't trust, or a dearer model, asks on any day
+			const whyNow =
+				board.bots.get(actor.by)?.trusted === true && held.price === null
+					? (whyAsks(call) ?? (board.tasks.wokenByOthers(actor.by) ? CALLED : null))
+					: null
 			const approval = board.approvals.ask(
 				{
 					id: call.newId("approval"),
@@ -1130,8 +1164,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 					held: { command, input: JSON.stringify(held.given), key },
 					shown:
 						"text" in held.given
-							? instructionsCard(board.hosted.get(actor.by)?.instructions ?? "", held.given.text)
-							: selfShown(held.given, held.price),
+							? instructionsCard(
+									board.hosted.get(actor.by)?.instructions ?? "",
+									held.given.text,
+									whyNow,
+								)
+							: selfShown(held.given, held.price, whyNow),
 				},
 				actor.at,
 			)
@@ -1862,6 +1900,18 @@ export const makeDoor = (board: Board, hosted = false) => {
 					actor.by,
 					actor.at,
 					"The agent is no longer connected.",
+				)
+			} else if (
+				board.hosted.get(approval.bot) !== undefined &&
+				!board.hosted.reaches(approval.bot, emailOf(approval.for))
+			) {
+				// asked in the chat of someone its person shared it with, and shares it with no longer
+				board.approvals.settle(
+					id,
+					"withdrawn",
+					actor.by,
+					actor.at,
+					"The bot is no longer shared with the person it asked for.",
 				)
 			} else {
 				const call: DoorCall = {

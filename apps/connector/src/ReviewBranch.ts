@@ -3,8 +3,7 @@ import type { BranchReview, ReviewOutcome } from "@kira/wire/Machine"
 import { holdsSecret } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import { filesOf } from "./Differing.ts"
-import type { Run } from "./Landing.ts"
-import type { Places } from "./Places.ts"
+import type { LandPlaces, Run } from "./Landing.ts"
 
 type File = BranchReview["files"][number]
 const failed = (said: string) => ({ _tag: "Refused", why: "push_failed", said }) as const
@@ -13,12 +12,13 @@ const maximum = 100
 
 /** Only names returned by Git for this comparison are ever used to read a patch. */
 export const reviewBranch = (
-	places: Pick<Places, "landing">,
+	places: LandPlaces,
 	run: Run,
 	session: string,
+	repo?: string,
 ): Effect.Effect<ReviewOutcome> =>
 	Effect.gen(function* () {
-		const at = yield* places.landing(session, true)
+		const at = yield* places.landing(session, true, repo)
 		if (at === undefined || at.regular === undefined) {
 			return { _tag: "Refused", why: "no_worktree", said: "" } as const
 		}

@@ -274,6 +274,68 @@ describe("pull requests from the code host", () => {
 		assert.strictEqual(statusOf(made, "i1"), "todo")
 	})
 
+	it("moves an issue once the last of the pull requests one session opened for it merges", () => {
+		const made = board()
+		made.rules.set("pr_merged", null, { _tag: "Move", to: "done" }, ada(5), "r0m")
+		const session = made.code.host({ id: "s1", title: "Fix", prompt: "Fix it" }, ada(6), "s1")
+		const ours = { branch: `kira/${session.id}` }
+		made.pullRequests.seen(pull(ours), 100)
+		made.pullRequests.seen(pull({ ...ours, number: 8 }), 100)
+		// somebody else's, still open, holds nothing back
+		made.pullRequests.seen(pull({ number: 9 }), 100)
+		assert.deepStrictEqual(made.pullRequests.seen(pull({ ...ours, state: "merged" }), 200), [])
+		assert.strictEqual(statusOf(made, "i1"), "todo")
+		assert.deepStrictEqual(
+			made.pullRequests.seen(pull({ ...ours, number: 8, state: "merged" }), 300),
+			[{ issue: "i1", to: "done" }],
+		)
+	})
+
+	it("goes by the one that merged, where the last of a session's pull requests closes without merging", () => {
+		const made = board()
+		made.rules.set("pr_merged", null, { _tag: "Move", to: "done" }, ada(5), "r0m")
+		made.rules.set("pr_closed", null, { _tag: "Move", to: "backlog" }, ada(5), "r0c")
+		const session = made.code.host({ id: "s1", title: "Fix", prompt: "Fix it" }, ada(6), "s1")
+		const [api, web] = [7, 8].map((number) => ({ branch: `kira/${session.id}`, number }))
+		made.pullRequests.seen(pull(api), 100)
+		made.pullRequests.seen(pull(web), 100)
+		assert.deepStrictEqual(made.pullRequests.seen(pull({ ...api, state: "merged" }), 200), [])
+		assert.deepStrictEqual(made.pullRequests.seen(pull({ ...web, state: "closed" }), 300), [
+			{ issue: "i1", to: "done" },
+		])
+	})
+
+	it("waits for none on a repository that was taken off its project", () => {
+		const made = board()
+		made.rules.set("pr_merged", null, { _tag: "Move", to: "done" }, ada(5), "r0m")
+		const more = "https://github.com/acme/api"
+		made.projects.edit("p1", "more_repos", null, more, ada(5), "p1m")
+		const session = made.code.host({ id: "s1", title: "Fix", prompt: "Fix it" }, ada(6), "s1")
+		const branch = `kira/${session.id}`
+		const api = { repo: "acme/api", url: "https://github.com/acme/api/pull/7" }
+		made.pullRequests.seen(pull({ branch }), 100)
+		made.pullRequests.seen(pull({ branch, ...api }), 100)
+		made.projects.edit("p1", "more_repos", more, null, ada(150), "p1n")
+		assert.deepStrictEqual(made.pullRequests.seen(pull({ branch, state: "merged" }), 200), [
+			{ issue: "i1", to: "done" },
+		])
+	})
+
+	it("takes an issue back where one closes that opened after the session's other had merged", () => {
+		const made = board()
+		made.rules.set("pr_closed", null, { _tag: "Move", to: "backlog" }, ada(5), "r0c")
+		const session = made.code.host({ id: "s1", title: "Fix", prompt: "Fix it" }, ada(6), "s1")
+		const branch = `kira/${session.id}`
+		made.rules.set("pr_merged", null, { _tag: "Off" }, ada(7), "r0m")
+		made.pullRequests.seen(pull({ branch, number: 7, state: "merged" }), 100)
+		made.rules.set("pr_merged", null, { _tag: "Move", to: "done" }, ada(150), "r1m")
+		made.pullRequests.seen(pull({ branch, number: 8 }), 200)
+		assert.deepStrictEqual(
+			made.pullRequests.seen(pull({ branch, number: 8, state: "closed" }), 300),
+			[{ issue: "i1", to: "backlog" }],
+		)
+	})
+
 	it("ties a pull request from a session's own branch to that session, and no other", () => {
 		const made = board()
 		const session = made.code.host(

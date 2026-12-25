@@ -8,7 +8,7 @@ import { BotSites } from "./Sites.ts"
 import { skillCommands } from "./SkillCommands.ts"
 import { modelChoices, modelLabel, modelProvider } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
-import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord } from "@kira/board/HostedBots"
+import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord, sharingOf } from "@kira/board/HostedBots"
 import { REMADE_SAID_FOR, remadeWords } from "../CodeStart.ts"
 import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
@@ -20,6 +20,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
+	askAnAdmin,
 	AutomationsOf,
 	BotChats,
 	BotSpend,
@@ -36,6 +37,7 @@ import {
 	SkillsOf,
 	StartBotChat,
 } from "../Kira.ts"
+import { noModels } from "../NoModels.ts"
 import type { Failure } from "../kira/Client.ts"
 import { keptAs } from "../Drafts.ts"
 import {
@@ -85,6 +87,7 @@ import { ChatApp } from "./ChatApp.ts"
 import { Learning } from "./Learning.ts"
 import { Memory } from "./Memory.ts"
 import { Publish } from "./Publish.ts"
+import { BotSharing, usedByWords } from "./Sharing.ts"
 import { BotSkills } from "./Skills.ts"
 import { Versions } from "./Versions.ts"
 import { VoiceSettings } from "./Voice.ts"
@@ -160,7 +163,6 @@ const BotMessage = UiSchema.TaggedEnum({
 	ModelSaved: { reason: Schema.NullOr(Schema.String) },
 	TypedFind: { value: Schema.String },
 	ClickedOffer: { offered: Schema.Boolean },
-	ClickedShare: { shared: Schema.Boolean },
 	ClickedRetire: {},
 	/** the line under which sharing, memory and the chat app are folded */
 	ToggledMore: {},
@@ -235,7 +237,9 @@ const styles = stylex.create({
  * How a chat stands, in a word, as the server last saw it: null when it rests, as most do, so a
  * row says only what is not the usual (working, waiting for you, starting, didn't start).
  */
-export const chatState = (chat: Pick<BotChat, "run" | "failure" | "standing">): string | null => {
+export const chatState = (
+	chat: Pick<BotChat, "run" | "failure" | "standing" | "needs">,
+): string | null => {
 	const life = chatLifeOf(chat)
 	return life._tag === "Resting" ? null : chatWord(life)
 }
@@ -671,12 +675,6 @@ const BotHomeShown = Html.component({
 						settledAs((reason) => BotMessage.Settled({ reason })),
 					),
 				),
-			ClickedShare: ({ shared }) =>
-				asking(mode).run(
-					EditHostedBot.make({ id: $.props.id, edit: { shared } }).pipe(
-						settledAs((reason) => BotMessage.Settled({ reason })),
-					),
-				),
 			ClickedRetry: () =>
 				asking(mode).run(
 					RetryHostedBot.make({ id: $.props.id }).pipe(
@@ -761,10 +759,8 @@ const BotHomeShown = Html.component({
 		// a viewer reads the page: what would change the bot is left out, their own bot's too
 		const looking = lookingOf(h)
 		const mine = !teammate && !looking
-		const person = personOf(
-			Option.getOrElse(stillOpen(h.queries.people), () => []),
-			bot.owner,
-		)
+		const members = Option.getOrElse(stillOpen(h.queries.people), () => [])
+		const person = personOf(members, bot.owner)
 		const draft = draftOf(model.mode)
 		const unsaved = unsavedOf(bot.instructions, typedWords(draft))
 		const models = Option.getOrElse(stillOpen(h.queries.models), () => [])
@@ -782,21 +778,12 @@ const BotHomeShown = Html.component({
 		const running = settled === "" ? choices[0]?.id : settled
 		const provider = running === undefined ? null : modelProvider(running)
 		// nothing can be said to it until there is one: said above the box, not in the section below
-		const noModels =
+		const nothingToRunOn =
 			mine &&
 			AsyncResult.isSuccess(h.queries.models) &&
 			running === undefined &&
 			models.length === 0 &&
-			h.p.attrs(sx(part.hint)).children(
-				"No models yet. Add a key in ",
-				h.a
-					.attrs({
-						href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
-						...sx(settings.inlineLink),
-					})
-					.children("Settings → AI models"),
-				".",
-			)
+			h.p.attrs(sx(part.hint)).children(noModels(h, askAnAdmin(h.queries.me, h.queries.people)))
 		const runsOn =
 			mine &&
 			h.section.attrs({ "aria-label": "What it runs on", ...sx(styles.section) }).children(
@@ -952,6 +939,8 @@ const BotHomeShown = Html.component({
 							.on("click", BotMessage.ClickedRetire())
 							.children("Retire"),
 				),
+				// who can chat with it, said before the fold it is changed under
+				mine && h.p.attrs(sx(part.hint)).children(usedByWords(bot.name, sharingOf(bot), members)),
 				// what the bot is for, as its person wrote it
 				(teammate || looking) &&
 					bot.purpose !== "" &&
@@ -960,7 +949,7 @@ const BotHomeShown = Html.component({
 				teammate &&
 					InlineNotice(h, {
 						tone: "info",
-						text: `${person} shares ${bot.name} with you. ${TEAMMATE_TRUST} Any member may change what it is told and name it; its watches, automations and memory are ${person}'s.`,
+						text: `${person} shares ${bot.name} with you. ${TEAMMATE_TRUST} Whoever it is shared with may name it and change what it is told; its watches, automations and memory are ${person}'s.`,
 					}),
 				bot.state === "failed" &&
 					teammate &&
@@ -990,7 +979,7 @@ const BotHomeShown = Html.component({
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				AsyncResult.isFailure(h.queries.models) &&
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
-				noModels,
+				nothingToRunOn,
 				// stopped at its monthly limit, that is first: nothing else here goes until it is raised
 				stopped && spending,
 				// the person's conversation with this bot goes on where it is; a first message makes it
@@ -1048,7 +1037,9 @@ const BotHomeShown = Html.component({
 										(bot.state === "failed"
 											? "This bot couldn't be made yet."
 											: bot.paused
-												? "This bot is paused. Resume it below, under What it may do."
+												? teammate
+													? `This bot is paused. ${person} can resume it.`
+													: "This bot is paused. Resume it below, under What it may do."
 												: null),
 									// arriving (the sidebar's "+" too), the caret is in the box: what is typed is asked
 									autoFocus: bot.state === "failed" || bot.paused ? false : "fine",
@@ -1283,24 +1274,26 @@ const BotHomeShown = Html.component({
 							mine &&
 								h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
 									h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),
-									// a row as Settings draws one: what it is and means at the left, its switch at the end
-									h.div.attrs(sx(settings.card, settings.afterHeading)).children(
-										row(
-											h,
-											"Share with teammates",
-											h.span
-												.attrs(sx(settings.hint, settings.hintWrap))
-												.children(
-													`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read what it was told. Its watches, automations and memory stay yours, and only you change it.`,
-												),
-											Switch(h, {
-												key: "shared",
-												checked: bot.shared,
-												ariaLabel: "Share with teammates",
-												onToggle: (shared) => BotMessage.ClickedShare({ shared }),
-											}),
+									BotSharing(h, {
+										key: `sharing:${bot.id}`,
+										props: {
+											bot: bot.id,
+											name: bot.name,
+											shared: bot.shared,
+											people: bot.people,
+											members: members.flatMap(({ email, name, state, role }) =>
+												email !== bot.owner &&
+												((state === "active" && role !== "viewer") || bot.people.includes(email))
+													? [{ email, name }]
+													: [],
+											),
+										},
+									}),
+									h.p
+										.attrs(sx(part.hint))
+										.children(
+											`Each chats with ${bot.name} in chats of their own. ${TEAMMATE_TRUST} They can read what it was told, and change that, its name, its look and its model. Its watches, automations and memory stay yours. Any member can still name ${bot.name} in a message or give it an issue: it then works for you.`,
 										),
-									),
 								),
 							mine &&
 								h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(

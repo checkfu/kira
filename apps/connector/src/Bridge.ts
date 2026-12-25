@@ -51,6 +51,7 @@ import {
 	COMMITS_AT_REST,
 	TAKES_SERVERS,
 	RUNS_BOTS,
+	LANDS_EACH,
 	PULL_WORDS,
 	KEEPS_TURNS,
 	READS_FILES,
@@ -251,6 +252,9 @@ type Readied =
 
 const NOW: Readied = { _tag: "Now" }
 const NOT_YET: Readied = { _tag: "NotYet" }
+
+/** What kira answers to something it will never take as it is: the session is gone, say. Not said again. */
+const REFUSES_FOR_GOOD: ReadonlySet<number> = new Set([400, 403, 404, 409])
 
 const failed = (
 	{ project }: MachineSession,
@@ -726,8 +730,10 @@ export const makeBridge = (
 						return "no_terminal" as const
 					}
 					if (words.pick !== undefined) {
-						yield* ready.value.pick(words.pick.ask, words.pick.option)
-						return "sent" as const
+						// one it no longer asks was answered, taken back, or cut off with this program
+						return (yield* ready.value.pick(words.pick.ask, words.pick.option))
+							? ("sent" as const)
+							: ("failed" as const)
 					}
 					const hand = deliverToAgent(ready.value, words, pictures, attempt)
 					if (attempt === undefined) {
@@ -993,17 +999,26 @@ export const makeBridge = (
 					return NOT_YET
 				}
 				if (came !== undefined) {
-					if (came.code === 0) {
-						yield* told({
-							_tag: "Ready",
-							script: "passed",
-							copied: came.copied,
-							output: came.output,
-						})
-						return NOW
+					const heard = yield* tell(
+						session.id,
+						came.code === 0
+							? { _tag: "Ready", script: "passed", copied: came.copied, output: came.output }
+							: { _tag: "Failed", ...came },
+					).pipe(
+						Effect.as(true),
+						// kira was not reached: it is said at the next look. What it refuses it will never take
+						Effect.catch((error) =>
+							Effect.as(
+								log(`Could not tell kira how a setup went. ${error.message}`),
+								REFUSES_FOR_GOOD.has(error.status ?? 0),
+							),
+						),
+					)
+					if (!heard) {
+						return NOT_YET
 					}
-					yield* told({ _tag: "Failed", ...came })
-					return failed(session, came)
+					yield* setups.heard(session.id)
+					return came.code === 0 ? NOW : failed(session, came)
 				}
 				// a run kira heard failed that this program did not see: it ended the start, and ends it again
 				if (state?._tag === "Failed") {
@@ -1387,7 +1402,7 @@ export const makeBridge = (
 							: [ARRANGES, LISTS_BRANCHES, LISTS_CONVERSATIONS, NAMES_FOLDER, TAKES_SERVERS]),
 						...(options.landing === undefined
 							? []
-							: [LANDS, LANDS_PULL, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS]),
+							: [LANDS, LANDS_PULL, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS, LANDS_EACH]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
 						...(shells === undefined ? [] : [SHELLS]),
 					],
@@ -1520,7 +1535,8 @@ export const makeBridge = (
 						case "review": {
 							return Effect.forkScoped(
 								Effect.flatMap(
-									options.landing?.review(words.session) ?? Effect.succeed(NO_WORKTREES),
+									options.landing?.review(words.session, words.repo) ??
+										Effect.succeed(NO_WORKTREES),
 									(outcome) => say({ _tag: "reviewed", ask: words.ask, outcome }),
 								),
 							)
@@ -1539,7 +1555,7 @@ export const makeBridge = (
 										known && !setups.has(id) && !options.scripts?.has(id) && landing !== undefined
 											? yield* betweenTurns(
 													id,
-													one.withPermits(1)(landing.commit(id, words.request)),
+													one.withPermits(1)(landing.commit(id, words.request, words.repo)),
 												).pipe(Effect.orElseSucceed(() => Option.none()))
 											: Option.none()
 									yield* say({
@@ -1570,8 +1586,13 @@ export const makeBridge = (
 							if (words._tag === "push") {
 								return publish(
 									Effect.flatMap(
-										options.landing?.push(words.session, words.fixes, words.snapshot, words.as) ??
-											Effect.succeed(NO_WORKTREES),
+										options.landing?.push(
+											words.session,
+											words.fixes,
+											words.snapshot,
+											words.as,
+											words.repo,
+										) ?? Effect.succeed(NO_WORKTREES),
 										(outcome) => say({ _tag: "pushed", ask: words.ask, outcome }),
 									),
 								)

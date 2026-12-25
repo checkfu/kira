@@ -3,6 +3,7 @@ import type { Tokened } from "@kira/board/TokenKinds"
 import { DRAWN_STYLE } from "@kira/board/Alone"
 import { drawingSrc } from "@kira/board/CanvasHtml"
 import { drawnStyles } from "@kira/board/ColourText"
+import { isStoredFile } from "@kira/board/StoredFile"
 import { piecesOf } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
 import { runAttrs } from "./TextDom.ts"
@@ -64,9 +65,6 @@ const unplaced = <L extends { readonly styles: Readonly<Record<string, string>> 
 	const { left: _left, top: _top, ...styles } = layer.styles
 	return { ...layer, styles }
 }
-
-/** The address of a stored file: the only thing an image fetches. */
-const STORED = /^\/api\/files\/[\w-]{1,80}$/u
 
 const styles = stylex.create({
 	handles: { position: "absolute", pointerEvents: "none" },
@@ -663,7 +661,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					: element.style(styled(layer)).children(...wordsDrawn(layer))
 			case "image":
 				// only a stored file is fetched: any other address is the empty box
-				return STORED.test(layer.content)
+				return isStoredFile(layer.content)
 					? h.img
 							.key(layer.id)
 							.attrs({

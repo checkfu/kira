@@ -269,6 +269,7 @@ export {
 	emptyWords,
 	refusalWords,
 	askAnAdmin,
+	isAdmin,
 	failureText,
 } from "./kira/Selectors.ts"
 export { refusedAs } from "./StillOpen.ts"

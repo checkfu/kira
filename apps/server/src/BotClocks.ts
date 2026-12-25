@@ -1,8 +1,14 @@
 import type { Board as TheBoard } from "@kira/board/Board"
 import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAIT, cappedWords } from "@kira/board/BotTasks"
-import { MACHINE_AWAY, MACHINE_AWAY_MOST } from "@kira/board/BotMachines"
-import { runNote, SEND_GIVE_UP, STILL_BUSY } from "@kira/board/ConversationRuns"
+import { MACHINE_AWAY, MACHINE_AWAY_MOST, MACHINE_NOT_KNOWN } from "@kira/board/BotMachines"
+import {
+	NAME_KNOWN,
+	runNote,
+	SEND_GIVE_UP,
+	SEND_NOT_KNOWN,
+	STILL_BUSY,
+} from "@kira/board/ConversationRuns"
 import type { Heard } from "@kira/board/BotTasks"
 import { limitStopOf } from "@kira/board/SpendLimits"
 import { noteOf } from "@kira/board/SentWith"
@@ -14,7 +20,7 @@ import * as Option from "effect/Option"
 import { bytesAt } from "./FromWeb.ts"
 import { backClock, onBackup } from "./BackupModel.ts"
 import { carryOn } from "./CarryOnLook.ts"
-import { sendNext } from "./CodeWaitingSend.ts"
+import { notTaken, sendNext } from "./CodeWaitingSend.ts"
 import { chatNotes } from "./ChatNotes.ts"
 import type { Checkfu, CheckfuError, HostTurn } from "./Checkfu.ts"
 import { helperClock } from "./HelperClock.ts"
@@ -199,24 +205,42 @@ const botClocksOf = (
 	 * Runs of tasks and watches that land in their person's conversation: each is sent to the bot
 	 * when the conversation is at rest, under its own name so the host takes it once however often
 	 * it is sent. One that waited longer than its interval is skipped, and says it was still busy;
-	 * one the host would not take for ten minutes fails. Finished runs are removed after thirty days.
+	 * one the host would not take for ten minutes fails. One the host was asked to take and never
+	 * answered for may be in the conversation: it is asked for again under its name, and is never
+	 * said to have been skipped, or not taken. Finished runs are removed after thirty days.
 	 */
 	const deliver = (now: number) =>
 		Effect.forEach(
 			board.conversationRuns.due(),
 			({ run, where }) => {
-				if (where._tag !== "Rests") {
-					return now - run.slot > run.patience
-						? Effect.sync(() =>
-								board.conversationRuns.ended(
-									run.id,
-									"skipped",
-									where._tag === "Busy" ? STILL_BUSY : "its conversation is gone",
-									now,
-								),
-							)
-						: Effect.void
+				const { sentAt } = run
+				const notKnown =
+					run.chat !== null && board.hosted.onMachine(run.chat) ? MACHINE_NOT_KNOWN : SEND_NOT_KNOWN
+				if (where._tag !== "Rests" || (sentAt !== null && run.chat !== where.chat)) {
+					if (now - run.slot <= run.patience) {
+						return Effect.void
+					}
+					if (sentAt === null) {
+						return Effect.sync(() =>
+							board.conversationRuns.ended(
+								run.id,
+								"skipped",
+								where._tag === "Busy" ? STILL_BUSY : "its conversation is gone",
+								now,
+							),
+						)
+					}
+					// what the conversation is at may be this very run
+					return where._tag === "Busy" && now - sentAt < NAME_KNOWN
+						? Effect.void
+						: Effect.sync(() => board.conversationRuns.ended(run.id, "failed", notKnown, now))
 				}
+				if (sentAt !== null && now - sentAt >= NAME_KNOWN) {
+					return Effect.sync(() => board.conversationRuns.ended(run.id, "failed", notKnown, now))
+				}
+				board.conversationRuns.going(run.id, where.chat, now)
+				// a no to a later try says nothing of an earlier one that was never answered for
+				const never = (error: CheckfuError) => sentAt === null && notTaken(error)
 				const along = chatNotes(board, where.chat, run.text, now)
 				return checkfu
 					.message(where.host, run.text, [], run.id, undefined, { kira: runNote(run) }, along.notes)
@@ -233,21 +257,32 @@ const botClocksOf = (
 								conversation: where.chat,
 								...faultOf(error),
 							}).pipe(
+								Effect.tap(() =>
+									Effect.sync(() => {
+										if (never(error)) {
+											board.conversationRuns.notTaken(run.id)
+										}
+									}),
+								),
 								Effect.andThen(
 									// a machine is waited for longer, as it may be asleep: then that time is
 									// skipped, which is no failure of the task's
 									board.hosted.onMachine(where.chat)
 										? now - run.slot > Math.min(run.patience, MACHINE_AWAY_MOST)
-											? Effect.sync(() =>
-													board.conversationRuns.ended(run.id, "skipped", MACHINE_AWAY, now),
-												)
+											? Effect.sync(() => {
+													if (never(error)) {
+														board.conversationRuns.ended(run.id, "skipped", MACHINE_AWAY, now)
+													} else {
+														board.conversationRuns.ended(run.id, "failed", MACHINE_NOT_KNOWN, now)
+													}
+												})
 											: Effect.void
 										: now - run.slot > SEND_GIVE_UP
 											? Effect.sync(() => {
 													board.conversationRuns.ended(
 														run.id,
 														"failed",
-														"the agent service did not take it",
+														never(error) ? "the agent service did not take it" : SEND_NOT_KNOWN,
 														now,
 													)
 													// a task that could not be put to its bot three times in a row is paused
@@ -472,13 +507,13 @@ const botClocksOf = (
 					board.hosted.atWork(pulsed ? now : now - ASK_EVERY),
 					(chat) =>
 						(chat.over
-							? // its person does no work here now
+							? // its person does no work here now, or may no longer use the bot
 								Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run))
 							: checkfu.latest(chat.run)
 						).pipe(
-							// a turn the host ended at its cap is carried on, unless its bot is paused
+							// a turn the host ended at its cap is carried on, unless its bot is paused or it was stopped here
 							Effect.flatMap((turn) =>
-								chat.paused
+								chat.paused || chat.over
 									? Effect.succeed({ turn, carried: "not" as const })
 									: Effect.map(goesOn(chat, turn, now), (carried) => ({
 											turn,
@@ -708,28 +743,48 @@ const botClocksOf = (
 			),
 	}
 	// an issue given to a bot starts it on the work; one taken from it while it works stops it
+	let stopAskedAt = 0
 	const delegated: Clock = {
 		name: "bot delegations",
 		nextDue: (now) =>
 			Effect.sync(() =>
-				board.delegations.released().length > 0 ? now : board.delegations.due(now),
+				board.delegations.released().length > 0
+					? Math.min(
+							Math.max(now, stopAskedAt + ASK_EVERY),
+							board.delegations.due(now) ?? Number.POSITIVE_INFINITY,
+						)
+					: board.delegations.due(now),
 			),
 		tend: (now) =>
 			Effect.suspend(() => {
 				const woken = board.delegations.wake(now)
+				const released = now - stopAskedAt < ASK_EVERY ? [] : board.delegations.released()
 				return Effect.forEach(
-					board.delegations.released(),
+					released,
 					({ chat, run }) =>
 						checkfu.interrupt(run).pipe(
-							// the run is released either way: a host that would not stop it is said, not asked again
+							Effect.as(true),
+							// one the host has no more, or says no to, is not asked again. One it did not answer for
+							// may still be at work on what is no longer its bot's: it is, until it answers
 							Effect.catch((error) =>
-								Effect.logWarning("bots: a run for an issue taken away could not be stopped", {
-									chat,
-									run,
-									...faultOf(error),
+								Effect.as(
+									Effect.logWarning("bots: a run for an issue taken away could not be stopped", {
+										chat,
+										run,
+										...faultOf(error),
+									}),
+									error.status < 500 && error.status !== 408 && error.status !== 429,
+								),
+							),
+							Effect.andThen((over) =>
+								Effect.sync(() => {
+									if (over) {
+										board.delegations.release(chat)
+									} else {
+										stopAskedAt = now
+									}
 								}),
 							),
-							Effect.andThen(Effect.sync(() => board.delegations.release(chat))),
 						),
 					{ discard: true, concurrency: 4 },
 				).pipe(Effect.andThen(woken.length > 0 ? started : Effect.void))

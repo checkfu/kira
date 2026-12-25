@@ -3,7 +3,7 @@ import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
 import { JoinWorkspace, RefreshAll } from "../src/Kira.ts"
-import { started } from "../src/Onboarding.ts"
+import { INVITED, started } from "../src/Onboarding.ts"
 import { NOT_STARTED, Welcome, WelcomeEvents } from "../src/Welcome.ts"
 
 // The welcome screen, driven as a person drives it: what it shows for each
@@ -16,6 +16,7 @@ const person = {
 	mayJoin: true,
 	claiming: false,
 	agentService: false,
+	tracker: false,
 	formerPrefixes: [],
 }
 
@@ -45,6 +46,7 @@ describe("the welcome screen", () => {
 				.click(join)
 				.expectExact(JoinWorkspace.make({ name: "Bea" }))
 				.resolve(JoinWorkspace, { error: null })
+				.emitted(WelcomeEvents.Started({ setup: INVITED }))
 				// joined: what the screens hold is read again for a member
 				.expectExact(RefreshAll.make({}))
 				.resolve(RefreshAll, undefined)
@@ -80,6 +82,7 @@ describe("the welcome screen", () => {
 				.click(join)
 				.expectExact(JoinWorkspace.make({ name: "Bea" }))
 				.resolve(JoinWorkspace, { error: null })
+				.emitted(WelcomeEvents.Started({ setup: INVITED }))
 				.expectExact(RefreshAll.make({}))
 				.keepPending(RefreshAll)
 				.expect(HtmlLocator.role("button", { name: "Joining…" }))
@@ -123,6 +126,7 @@ describe("the welcome screen", () => {
 				.click(join)
 				.expectExact(JoinWorkspace.make({ name: "Bea" }))
 				.resolve(JoinWorkspace, { error: null })
+				.emitted(WelcomeEvents.Started({ setup: INVITED }))
 				// joined: what the screens hold is read again for a member
 				.expectExact(RefreshAll.make({}))
 				.resolve(RefreshAll, undefined)
@@ -159,7 +163,6 @@ describe("the welcome screen", () => {
 		})
 	})
 
-	// the setup after starting (Onboarding.ts) is only for whoever started it
 	it("tells the app that the person started a workspace that has an agent service, once the board took it", () => {
 		scene((s) => {
 			s.loaded("whoami", { ...person, claiming: true, agentService: true })
@@ -183,12 +186,13 @@ describe("the welcome screen", () => {
 		})
 	})
 
-	it("offers no setup to someone who joined, and only the import where there is no agent service", () => {
+	it("offers their own two steps to someone who joined, and no model key where there is no agent service", () => {
 		scene((s) => {
 			s.loaded("whoami", { ...person, agentService: true })
 				.click(join)
 				.expectExact(JoinWorkspace.make({ name: "Bea" }))
 				.resolve(JoinWorkspace, { error: null })
+				.emitted(WelcomeEvents.Started({ setup: INVITED }))
 				.expectExact(RefreshAll.make({}))
 				.resolve(RefreshAll, undefined)
 		})

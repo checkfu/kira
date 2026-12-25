@@ -38,6 +38,8 @@ export interface Typed {
 	readonly shaped?: (blocks: ReadonlyArray<Block>) => ReadonlyArray<Block>
 	/** typed before the page's first read of the doc's items came back: it holds none yet */
 	readonly unread?: true
+	/** the doc's edit count as its page was last told; none said, the one `held` was read at */
+	readonly edits?: number
 }
 
 /** Doc "d"'s page with block `index` retyped to `words` and not yet sent: what typing leaves. */
@@ -58,7 +60,7 @@ export const typing = (
 				title: "Plan",
 				text: doc?.text ?? "",
 				body: doc?.body ?? "",
-				edits: held.seq,
+				edits: typed.edits ?? held.seq,
 				archived: false,
 				restorable: false,
 				by: "Bea",

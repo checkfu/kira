@@ -1,4 +1,5 @@
 import type { Import } from "@kira/board/Imports"
+import type { Role } from "@kira/board/People"
 import { Effect, Schema } from "effect"
 import { Command, Component } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
@@ -6,6 +7,7 @@ import { Locator, Scene } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	remaining,
+	INVITED,
 	KeepOnboarding,
 	Onboarding,
 	ReadOnboarding,
@@ -21,9 +23,23 @@ const member = {
 	mayJoin: true,
 	claiming: false,
 	agentService: true,
+	tracker: false,
 	formerPrefixes: [],
 }
 const STARTED = started(true)
+/** The workspace's people, with the reader in this role. */
+const peopleAs = (role: Role) => [
+	{
+		email: member.email,
+		name: member.name,
+		joinedAt: 1,
+		state: "active" as const,
+		invitedBy: null,
+		invitedAt: null,
+		role,
+		owner: role === "owner",
+	},
+]
 const APP = "The app"
 const provider = (id: string, state: "key" | "service_key" | "none") => ({
 	id,
@@ -102,12 +118,13 @@ describe("who is shown the setup", () => {
 				.expectExact(KeepOnboarding.make({ stage: STARTED }).pipe(Command.asNoop))
 				.resolve(KeepOnboarding, Component.noop)
 				.loaded("whoami", member)
+				.loaded("people", peopleAs("owner"))
 				.loaded("imports", [])
 				.loaded("keys", NO_KEYS)
 				.loaded("machines", [])
 				.expect(Locator.text(APP))
 				.toExist()
-			s.click(HtmlLocator.role("button", { name: "Connect a computer" })).loaded("machines", [
+			s.click(HtmlLocator.role("button", { name: "Connect a machine" })).loaded("machines", [
 				machine(member.email, "Mac", true),
 			])
 			assert.equal(shows(s).machine, 1)
@@ -129,7 +146,14 @@ describe("who is shown the setup", () => {
 				)
 				.resolve(KeepOnboarding, Component.noop)
 			s.click(HtmlLocator.role("button", { name: "Connect an AI app" }))
-			s.childEmit(SetupConnect, "setup-connect", SetupEvents.SkippedRest())
+			s.childEmit(SetupConnect, "setup-connect", SetupEvents.Answered({ answer: "Skipped" }))
+				.expectExact(
+					KeepOnboarding.make({ stage: { _tag: "Checklist", remaining: ["import"] } }).pipe(
+						Command.asNoop,
+					),
+				)
+				.resolve(KeepOnboarding, Component.noop)
+			s.click(HtmlLocator.role("button", { name: "Dismiss" }))
 				.expectExact(
 					KeepOnboarding.make({ stage: { _tag: "Checklist", remaining: [] } }).pipe(Command.asNoop),
 				)
@@ -142,15 +166,16 @@ describe("who is shown the setup", () => {
 		scene((s) => {
 			s.resolve(ReadOnboarding, STARTED)
 				.loaded("whoami", member)
+				.loaded("people", peopleAs("owner"))
 				.loaded("imports", [])
 				.loaded("keys", keysOf(provider("openai", "service_key")))
 				.loaded("machines", [machine("other", "Mac", true), machine(member.email, "Mine", false)])
 				.expect(Locator.text("Add a model key"))
 				.toBeAbsent()
-				.expect(Locator.text("Connect a computer"))
+				.expect(Locator.text("Connect a machine"))
 				.toExist()
 				.loaded("machines", [machine(member.email, "Mine", true)])
-				.expect(Locator.text("Connect a computer"))
+				.expect(Locator.text("Connect a machine"))
 				.toBeAbsent()
 				.click(HtmlLocator.role("button", { name: "Dismiss" }))
 				.expectExact(
@@ -163,8 +188,9 @@ describe("who is shown the setup", () => {
 	it("offers to bring work in first, until an import is done or the step is skipped", () => {
 		const opened = (s: Effect.Success<ReturnType<typeof start>>) =>
 			s
-				.resolve(ReadOnboarding, started(false))
+				.resolve(ReadOnboarding, { _tag: "Checklist", remaining: ["import"] })
 				.loaded("whoami", member)
+				.loaded("people", peopleAs("owner"))
 				.loaded("imports", [])
 				.expect(HtmlLocator.role("link", { name: "Bring your work in" }))
 				.toHaveAttribute("href", "/settings/import")
@@ -207,7 +233,49 @@ describe("who is shown the setup", () => {
 		})
 	})
 
-	it("never offers it to someone who joined: nothing was kept for them", () => {
+	it("offers a member who was invited their own two steps, and a viewer none", () => {
+		const joined = (s: Effect.Success<ReturnType<typeof start>>, role: Role) =>
+			s
+				.resolve(ReadOnboarding, INVITED)
+				.loaded("whoami", member)
+				.loaded("machines", [])
+				// nothing is offered before their role is read
+				.expect(Locator.text("Finish setting up"))
+				.toBeAbsent()
+				.loaded("people", peopleAs(role))
+		scene((s) => {
+			joined(s, "member")
+				.expect(HtmlLocator.role("button", { name: "Connect an AI app" }))
+				.toExist()
+				.expect(HtmlLocator.role("button", { name: "Connect a machine" }))
+				.toExist()
+				.expect(Locator.text("Add a model key"))
+				.toBeAbsent()
+				.expect(Locator.text("Bring your work in"))
+				.toBeAbsent()
+		})
+		scene((s) => {
+			joined(s, "viewer")
+				.expect(Locator.text("Finish setting up"))
+				.toBeAbsent()
+				.expect(Locator.text(APP))
+				.toExist()
+		})
+	})
+
+	it("offers a member no step only an admin can finish, whatever was kept", () => {
+		scene((s) => {
+			s.resolve(ReadOnboarding, { _tag: "Checklist", remaining: ["import", "key"] })
+				.loaded("whoami", member)
+				.loaded("people", peopleAs("member"))
+				.loaded("imports", [])
+				.loaded("keys", NO_KEYS)
+				.expect(Locator.text("Finish setting up"))
+				.toBeAbsent()
+		})
+	})
+
+	it("never offers it where nothing was kept", () => {
 		scene((s) => {
 			s.resolve(ReadOnboarding, null)
 				.loaded("whoami", { ...member, name: null })
