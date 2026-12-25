@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { siblingNamed } from "./BotSiblings.ts"
 import { shortOf } from "./BotTasks.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBot, HostedBots } from "./HostedBots.ts"
@@ -84,33 +85,6 @@ interface HandedChat {
 	readonly at: number
 }
 
-/** Another of a person's own bots, by its name or its id: `bots` are all of theirs, `from` the one
- * that asks, or null where it may name itself. */
-export const anotherOf = (
-	bots: ReadonlyArray<HostedBot>,
-	from: string | null,
-	named: string,
-): HostedBot => {
-	const said = named.trim()
-	const [one, ...more] = bots.filter(
-		(each) =>
-			each.id !== from && (each.id === said || each.name.toLowerCase() === said.toLowerCase()),
-	)
-	if (more.length > 0) {
-		throw refusal(
-			"Ambiguous",
-			`More than one of your person's bots is called "${said}": give its id.`,
-		)
-	}
-	if (one === undefined) {
-		throw refusal(
-			"NotFound",
-			"That isn't another of your person's bots. whoami's bots lists them: take one with inKira.",
-		)
-	}
-	return one
-}
-
 export const makeBotHandoffs = (
 	sql: Sql,
 	hosted: Pick<HostedBots, "get" | "of" | "nameOf">,
@@ -139,7 +113,10 @@ export const makeBotHandoffs = (
 				"Only a bot that lives in kira hands work on, and only to another of its own person's bots.",
 			)
 		}
-		const to = anotherOf(hosted.of(owner), itself ? null : from, named)
+		const to = siblingNamed(
+			hosted.of(owner).filter((each) => itself || each.id !== from),
+			named,
+		)
 		if (to.state !== "ready" || to.paused) {
 			throw refusal(
 				"Unavailable",

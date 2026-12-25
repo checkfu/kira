@@ -7,8 +7,7 @@ import { Trigger } from "./AutomationDefinition.ts"
 import { STEP_HELD } from "./Automations.ts"
 import { Result, Schema } from "effect"
 import { botsIn } from "./BotMentions.ts"
-import { MANY_HELD, personsOwn, unseenWritten } from "./Approvals.ts"
-import { baseHolds, botMadeId } from "./DoorBots.ts"
+import { MANY_HELD, personsOwn } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import type { CodeSession } from "./CodeSessionTypes.ts"
@@ -60,6 +59,7 @@ import {
 import { csvPage, issuesSheet, ROWS_IN_A_SHEET } from "./Csv.ts"
 import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
+import { botAsked, isBotCommand } from "./DoorBots.ts"
 import { priceAsked } from "./DoorModels.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import { linkAsked } from "./DoorRunCanvases.ts"
@@ -136,19 +136,17 @@ const callerOf = ({ actor, code }: DoorCall): string =>
 const notYoursWords = (command: string, whose: string): string =>
 	command === "CodeSay" || command === "CodeRun"
 		? `Only ${whose} can answer this: it ${command === "CodeSay" ? "speaks" : "runs their project's script"} in their coding session.`
-		: command === "InstructionsSet" ||
-			  command === "SelfSet" ||
-			  command === "WatchAdd" ||
-			  command === "BotMake" ||
-			  command === "BotChange"
-			? `Only ${whose} can answer this: it changes what their bots do.`
-			: command === "CodeStart"
-				? `Only ${whose} can answer this: it starts a coding session for them.`
-				: command === "Handoff" || command === "HelpersStart"
-					? `Only ${whose} can answer this: it puts their bots to work.`
-					: command === "Propose"
-						? `Only ${whose} can answer this: it passes on what they told a bot.`
-						: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
+		: command === "InstructionsSet" || command === "SelfSet" || command === "WatchAdd"
+			? `Only ${whose} can answer this: it changes what their bot does.`
+			: command === "BotMake" || command === "BotChange" || command === "BotRetire"
+				? `Only ${whose} can answer this: it sets up their bots.`
+				: command === "CodeStart"
+					? `Only ${whose} can answer this: it starts a coding session for them.`
+					: command === "Handoff" || command === "HelpersStart"
+						? `Only ${whose} can answer this: it puts their bots to work.`
+						: command === "Propose"
+							? `Only ${whose} can answer this: it passes on what they told a bot.`
+							: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
 
 type SelfGiven = typeof Acts.SelfSet.input.Type
 
@@ -204,7 +202,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 		personNamed,
 		botNamed,
 		runsAsOf,
-		anotherBot,
 
 		findDoc,
 	} = finders
@@ -506,57 +503,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 			"NeedsApproval",
 			`This waits for ${whose}'s yes in kira: it speaks in another of their sessions ${whereYes(call, approval.id, "they")}`,
 		)
-	}
-	/** What a bot's person is asked when it would make another; nothing where this same call made it already. */
-	const makeAsked = (input: unknown, call: DoorCall, key: string) => {
-		const given = decode(Acts.BotMake.input, input)
-		if (board.hosted.nameOf(botMadeId(key)) !== undefined) {
-			return undefined
-		}
-		const by = board.hosted.get(call.actor.by)
-		const price = priceAsked(
-			given.model === undefined || given.model === by?.model ? [] : [given.model],
-			by?.model ?? null,
-			call.models,
-		)
-		return {
-			what: `make a bot called ${given.name.replaceAll(/\s+/gu, " ")}`,
-			held: given,
-			shown: [
-				selfShown(given, price),
-				`May do: No more than ${by?.name ?? "the bot that asks"} may`,
-				"",
-				given.instructions,
-			].join("\n"),
-		}
-	}
-	/** What a bot's person is asked when it would change another of theirs. */
-	const changeAsked = (input: unknown, call: DoorCall) => {
-		const given = decode(Acts.BotChange.input, input)
-		const { bot, base, ...changes } = given
-		if (Object.values(changes).every((value) => value === undefined)) {
-			throw refusal("BadInput", "Say what to change: name, look, model, effort or instructions.")
-		}
-		const other = anotherBot(bot, call)
-		baseHolds(other, given.instructions, base)
-		const price = priceAsked(
-			given.model === undefined || given.model === other.model ? [] : [given.model],
-			other.model,
-			call.models,
-		)
-		const settings = selfShown(changes, price)
-		return {
-			what: `change the bot ${other.name.replaceAll(/\s+/gu, " ")}`,
-			// held by its id: a name can be another bot's by the time of the yes
-			held: { ...given, bot: other.id },
-			shown: [
-				`Bot: ${other.name.replaceAll(/\s+/gu, " ")}`,
-				...(settings === "" ? [] : [settings]),
-				...(given.instructions === undefined
-					? []
-					: ["Should do: Something new, whole in Details", "", given.instructions]),
-			].join("\n"),
-		}
 	}
 	/**
 	 * What waits for a person's yes: an agent's big undo, and the asks that
@@ -1010,30 +956,28 @@ export const makeDoor = (board: Board, hosted = false) => {
 				`This waits for ${whose}'s yes in kira: you have read words from outside, and a page's address is sent out each time it is read ${whereYes(call, approval.id, "they")}`,
 			)
 		}
-		if (command === "BotMake" || command === "BotChange") {
-			// another bot of its person's: they say yes every time, whatever the bot's mode, to all of what
-			// it was given to do. A name or a base that is wrong is refused now, and nobody is asked
-			const asked = command === "BotMake" ? makeAsked(input, call, key) : changeAsked(input, call)
+		if (isBotCommand(command)) {
+			const asked = botAsked(board, command, input, call, key)
 			if (asked === undefined) {
 				return
 			}
+			const name = board.botName(actor.by) ?? "This bot"
 			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
-			const read = actor.outside === true || actor.untrusted === true
 			const approval = board.approvals.ask(
 				{
 					id: call.newId("approval"),
 					bot: actor.by,
 					for: actor.for,
 					day,
-					why: `${board.botName(actor.by) ?? "This bot"} asks to ${asked.what}.${read ? " It has read words from outside kira, so read what it wrote with care." : ""} Only ${whose} can answer.`,
-					held: { command, input: JSON.stringify(asked.held), key },
-					shown: unseenWritten(asked.shown),
+					why: `${name} asks to ${asked.does}. Only ${whose} can answer.`,
+					held: { command, input: asked.input, key },
+					shown: asked.shown,
 				},
 				actor.at,
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for ${whose}'s yes in kira: to ${asked.what} ${whereYes(call, approval.id, "they")}`,
+				`This waits for ${whose}'s yes in kira: you asked to ${asked.does} ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (command === "InstructionsSet" || command === "SelfSet") {
@@ -1320,6 +1264,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const person = personFor(call.actor)
 			// a shared bot's notes are its person's: in a teammate's chat it brings none of them
 			const kept = board.hosted.teammate(call.actor.by, person) ? null : keptFor(call)
+			const siblings = board.siblings.glance(call.actor)
 			return {
 				agent: call.actor.by,
 				for: {
@@ -1381,6 +1326,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 								})),
 							// what it was told to do, whole: InstructionsSet writes the new words over these
 							instructions: board.hosted.get(call.actor.by)?.instructions ?? "",
+							// its person's other bots, where they let it set them up
+							...(siblings === undefined ? {} : { siblings }),
 							// what it costs, to its person alone: the limit is theirs to set
 							...(kept === null ? {} : { spend: spendOf(call.actor.by, call.actor.at) }),
 							// where its person's clock is, once kira knows: the zone to set tasks in
@@ -1615,6 +1562,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly pulls?: boolean | undefined
 				readonly codes?: boolean | undefined
 				readonly library?: boolean | undefined
+				/** Another of a bot's person's bots, for one that may set them up: its name or id. */
+				readonly bot?: string | undefined
 				readonly icons?: string | undefined
 				/** Words of an app's name, to find it in the agent service's list. */
 				readonly catalog?: string | undefined
@@ -1627,7 +1576,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly table?: string | undefined
 				readonly code?: string | undefined
 				readonly conversation?: string | undefined
-				readonly bot?: string | undefined
 				/** A conversation the caller started with a bot; `wait` is the server's, which reads the agent service. */
 				readonly chat?: string | undefined
 				readonly wait?: number | undefined
@@ -1667,6 +1615,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					(given_.pulls === true ? "the open pull requests" : undefined) ??
 					(given_.codes === true ? "your person's coding sessions" : undefined) ??
 					(given_.library === true ? "the whiteboard library" : undefined) ??
+					found.bot?.name ??
 					(given_.icons === undefined ? undefined : "icons") ??
 					(given_.catalog === undefined ? undefined : "the list of apps") ??
 					given_.key?.toUpperCase() ??

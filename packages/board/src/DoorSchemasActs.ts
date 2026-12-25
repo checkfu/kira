@@ -1322,43 +1322,43 @@ export const Acts = {
 		}),
 	},
 	BotMake: {
-		does: "Only for a bot that lives in kira: make another bot for the person you act for, when they ask for one in this chat. It always waits for their yes, and they read all you wrote for it first. It may do no more than you may: it starts with your mode, tools and spend limit, and with none of your apps, notes, skills or secrets. It is theirs, to change or retire on its page. Say in a line what you asked for.",
+		does: "Only for a bot that lives in kira whose person lets it set up their other bots (whoami then has siblings): ask to make another bot of theirs, when they ask you for one in this chat. It always waits for their yes, and they see its whole instructions. It starts with no apps, changes nothing in kira and asks before each step: only they raise that. Three a day at most, for all of a person's bots together.",
 		input: Schema.Struct({
 			name: ClientName,
 			look: Schema.optional(Schema.Literals(LOOKS)),
 			instructions: Instructions.annotate({
 				description:
-					"What it should do and how, written to it: it knows nothing of this chat, so say it whole. At most 8000 characters",
+					"What it should do and how, whole, written to it: it knows nothing of this chat",
 			}),
 			model: Schema.optional(
 				Model.annotate({
 					description:
-						"A model's id as the agent service lists it; left out, it runs on the one you do",
+						"A model's id as the agent service lists it, only when they named one; the usual one if left out",
 				}),
 			),
-			effort: Schema.optional(CodeEffort),
 		}),
 	},
 	BotChange: {
-		does: "Only for a bot that lives in kira: change another bot of the person you act for (its name, look, model, how hard it thinks, or what it should do), when they ask for it in this chat. Give only what changes. It always waits for their yes. To change what it should do, read it first (get with bot) and send base with the whole new instructions. What it may do or spend, its apps and who it is shared with are theirs to change on its page. For yourself, use SelfSet and InstructionsSet.",
+		does: "Only for a bot that lives in kira whose person lets it set up their other bots: ask to change what another of them is called, looks like, runs on or should do, when they ask you to in this chat. It always waits for their yes. Give only what changes. To change its instructions, read them first with get and bot: give the whole new text, and the base you were given with them. SelfSet and InstructionsSet change yourself.",
 		input: Schema.Struct({
-			bot: Schema.String.annotate({ description: "The other bot's name, or its id from whoami" }),
+			bot: Schema.String.annotate({ description: "The other bot's name, or its id" }),
 			name: Schema.optional(ClientName),
 			look: Schema.optional(Schema.Literals(LOOKS)),
-			model: Schema.optional(
-				Model.annotate({ description: "A model's id as the agent service lists it" }),
-			),
-			effort: Schema.optional(CodeEffort),
 			instructions: Schema.optional(
-				Instructions.annotate({
-					description: "Its whole new instructions, as they should read from now on",
-				}),
+				Instructions.annotate({ description: "What it should do from now on, whole" }),
 			),
 			base: Schema.optional(
 				Schema.String.annotate({
-					description: "With instructions: the base get gave with the ones it has now",
+					description: "With instructions: the base that get with bot answered beside them",
 				}),
 			),
+			model: Schema.optional(Model),
+		}),
+	},
+	BotRetire: {
+		does: "Only for a bot that lives in kira whose person lets it set up their other bots: ask to retire another of them, when they ask you to in this chat. It always waits for their yes. A retired bot does nothing more and loses its place in issues and channels; they can bring it back. One in the middle of something can't be retired this way.",
+		input: Schema.Struct({
+			bot: Schema.String.annotate({ description: "The other bot's name, or its id" }),
 		}),
 	},
 	SecretAsk: {

@@ -312,6 +312,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	SelfSet: OF_THE_AGENT,
 	BotMake: OF_THE_AGENT,
 	BotChange: OF_THE_AGENT,
+	BotRetire: OF_THE_AGENT,
 	SecretAsk: OF_THE_AGENT,
 	ConnectionOffer: OF_THE_AGENT,
 	Handoff: OF_THE_AGENT,
@@ -870,7 +871,7 @@ const RESTRICTED = {
 		why: "making a bot, chatting with one and importing are a person's (PERSON_ONLY)",
 	},
 	"packages/board/src/HostedBotRows.ts": {
-		count: 4,
+		count: 5,
 		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; HostedBots.test.ts, SharedBots.test.ts",
 	},
 	"packages/board/src/HostedBots.ts": {

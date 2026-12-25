@@ -17,7 +17,6 @@ import {
 	DocSummary,
 	CodeInFull,
 	ConversationHit,
-	BotInFull,
 	ConversationInFull,
 	MentionsRead,
 	CatalogRead,
@@ -26,6 +25,7 @@ import {
 	PullsRead,
 	CodesRead,
 	LibraryRead,
+	SiblingRead,
 	ProjectInFull,
 	MessageHit,
 	ProjectSummary,
@@ -201,6 +201,19 @@ const Whoami = Tool.make("whoami", {
 			Schema.String.annotate({
 				description:
 					"Only for a bot that lives in kira: your standing instructions, whole, as your person has them now. InstructionsSet writes new ones.",
+			}),
+		),
+		siblings: Schema.optional(
+			Schema.Array(
+				Schema.Struct({
+					id: Schema.String,
+					name: Schema.String,
+					purpose: Schema.String,
+					instructions: Schema.String,
+				}),
+			).annotate({
+				description:
+					"Only for a bot whose person lets it set up their other bots: each of them, with the start of what it should do. get with bot reads one whole; BotMake, BotChange and BotRetire each ask your person.",
 			}),
 		),
 		spend: Schema.optional(
@@ -405,6 +418,12 @@ const Get = Tool.make("get", {
 					"true lists the whiteboard library: shapes people put aside to use again, which WhiteboardPlace puts on a whiteboard",
 			}),
 		),
+		bot: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"Only for a bot whose person lets it set up their other bots: another of them, by its name or id, with its whole instructions and the base BotChange takes",
+			}),
+		),
 		icons: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -485,12 +504,6 @@ const Get = Tool.make("get", {
 					"An earlier conversation of yours with the person you act for, by its id, as search with conversations: true shows it: what was said, a page at a time (after takes its cursor, or a hit's place). The newest 100,000 characters of each are kept",
 			}),
 		),
-		bot: Schema.optional(
-			Schema.String.annotate({
-				description:
-					"Only for a bot that lives in kira: another of your person's bots, by its name or id, with what it should do whole and the base BotChange takes",
-			}),
-		),
 		chat: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -558,7 +571,6 @@ const Get = Tool.make("get", {
 		table: Schema.optional(TableInFull),
 		code: Schema.optional(CodeInFull),
 		conversation: Schema.optional(ConversationInFull),
-		bot: Schema.optional(BotInFull),
 		chat: Schema.optional(AskedInFull),
 		automation: Schema.optional(AutomationInFull),
 		run: Schema.optional(RunInFull),
@@ -570,6 +582,7 @@ const Get = Tool.make("get", {
 		pulls: Schema.optional(PullsRead),
 		codes: Schema.optional(CodesRead),
 		library: Schema.optional(LibraryRead),
+		bot: Schema.optional(SiblingRead),
 		icons: Schema.optional(IconsRead),
 		catalog: Schema.optional(CatalogRead),
 		picture: Schema.optional(PictureShown),

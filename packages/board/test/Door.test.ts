@@ -834,8 +834,6 @@ describe("the door", () => {
 			["SecretAsk", { name: "TOKEN", header: "Authorization", why: "y" }],
 			["WatchAdd", { prompt: "x", when: "message", phrase: "hello" }],
 			["InstructionsSet", { text: "Be brief." }],
-			["BotMake", { name: "Owl", instructions: "Be brief." }],
-			["BotChange", { bot: "Owl", name: "Scout" }],
 		] as const
 		for (const [command, input] of asks) {
 			const refused = refusedBy(() => act({ command, input, key: `k-${command}` }, call))

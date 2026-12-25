@@ -1,42 +1,144 @@
-import type { BotInFull } from "./DoorSchemasReads.ts"
-import type { HostedBot } from "./HostedBots.ts"
-import { refusal } from "./Refused.ts"
-import { digestOf } from "./TextDigest.ts"
+import { unseenWritten } from "./Approvals.ts"
+import type { Board } from "./Board.ts"
+import { siblingIdOf } from "./BotSiblings.ts"
+import { priceAsked } from "./DoorModels.ts"
+import { Acts, decode } from "./DoorSchemas.ts"
+import type { Command, DoorCall } from "./DoorSchemas.ts"
 
-// What the door says of another bot of the same person's, to a bot that asks to make or change one.
+// What a bot asks its person before it makes, changes or retires another of their bots: always,
+// trusted or not, and the whole of it on the card (BotSiblings.ts says what it may not ask at all).
 
-/** The id of the bot a call makes: the same key again is the bot there is. */
-export const botMadeId = (key: string): string =>
-	`agent_${digestOf(key).slice(0, 16)}${digestOf(`bot:${key}`).slice(0, 16)}`
+type BotCommand = Extract<Command, "BotMake" | "BotChange" | "BotRetire">
+export const isBotCommand = (command: Command): command is BotCommand =>
+	command === "BotMake" || command === "BotChange" || command === "BotRetire"
 
-export const botInFull = (bot: HostedBot): BotInFull => ({
-	id: bot.id,
-	name: bot.name,
-	look: bot.emoji,
-	model: bot.model,
-	effort: bot.effort,
-	paused: bot.paused,
-	instructions: bot.instructions,
-	base: digestOf(bot.instructions),
-})
+/** A question to a bot's person: the command's input as it will run, what it asks to do, and the card's words. */
+interface BotAsked {
+	readonly input: string
+	readonly does: string
+	readonly shown: string
+}
 
-/**
- * Refuses new instructions for a bot that are not written over the ones it has: whoever wrote them
- * never read those, or they changed since, while this waited for a yes too.
- */
-export const baseHolds = (
-	bot: HostedBot,
-	instructions: string | undefined,
-	base: string | undefined,
-): void => {
-	if (instructions === undefined || base === digestOf(bot.instructions)) {
-		return
+const onOneLine = (text: string) => unseenWritten(text.replaceAll(/\s+/gu, " "))
+
+/** Two texts as one, line by line: what goes, what comes in its place, and what stays around it. */
+const changedLines = (before: string, after: string): string => {
+	const [was, now] = [before.split("\n"), after.split("\n")]
+	const most = Math.min(was.length, now.length)
+	let top = 0
+	while (top < most && was[top] === now[top]) {
+		top += 1
 	}
-	if (base === undefined) {
-		throw refusal(
-			"BadInput",
-			`Read what ${bot.name} should do first (get with bot), and send its base with the whole new instructions.`,
-		)
+	let end = 0
+	while (end < most - top && was[was.length - 1 - end] === now[now.length - 1 - end]) {
+		end += 1
 	}
-	throw refusal("Changed", `What ${bot.name} should do has changed since you read it.`)
+	const marked = (mark: string, lines: ReadonlyArray<string>) =>
+		lines.map((line) => `${mark} ${unseenWritten(line)}`)
+	return [
+		...marked(" ", now.slice(0, top)),
+		...marked("-", was.slice(top, was.length - end)),
+		...marked("+", now.slice(top, now.length - end)),
+		...marked(" ", now.slice(now.length - end)),
+	].join("\n")
+}
+
+const card = (
+	fields: ReadonlyArray<readonly [label: string, value: string | null | undefined]>,
+	text?: string,
+): string =>
+	[
+		...fields.flatMap(([label, value]) =>
+			value === undefined || value === null ? [] : [`${label}: ${onOneLine(value)}`],
+		),
+		...(text === undefined ? [] : ["", text]),
+	].join("\n")
+
+/** What its person is asked; undefined where there is nothing to ask, as the command changes nothing more. */
+export const botAsked = (
+	board: Pick<Board, "siblings">,
+	command: BotCommand,
+	input: unknown,
+	{ actor, models }: Pick<DoorCall, "actor" | "models">,
+	key: string,
+): BotAsked | undefined => {
+	switch (command) {
+		case "BotMake": {
+			if (board.siblings.madeBefore(siblingIdOf(key), actor.by)) {
+				return undefined
+			}
+			const given = decode(Acts.BotMake.input, input)
+			board.siblings.planMake(actor)
+			const price = priceAsked(
+				given.model === undefined ? [] : [given.model],
+				null,
+				models,
+				"the usual one",
+			)
+			return {
+				input: JSON.stringify(given),
+				does: "make a new bot",
+				shown: card(
+					[
+						["Name", given.name],
+						["Look", given.look],
+						["Model", given.model],
+						["Price", price],
+						["Starts with", "No apps, no changes in kira, and a yes from you before each step"],
+					],
+					unseenWritten(given.instructions),
+				),
+			}
+		}
+		case "BotChange": {
+			const { bot, look, base, ...given } = decode(Acts.BotChange.input, input)
+			const { to, told, now } = board.siblings.planChange(
+				bot,
+				{ ...given, base, ...(look === undefined ? {} : { emoji: look }) },
+				actor,
+			)
+			if (Object.keys(now).length === 0) {
+				return undefined
+			}
+			const price = priceAsked(
+				now.model === undefined || now.model === null ? [] : [now.model],
+				to.model,
+				models,
+			)
+			return {
+				// the bot by its id: a name may be another's by the time they answer
+				input: JSON.stringify({ bot: to.id, ...given, look, base }),
+				does: `change ${to.name}`,
+				shown: card(
+					[
+						["Bot", to.name],
+						["Name", now.name],
+						["Look", now.emoji],
+						["Model", now.model],
+						["Price", price],
+						[
+							"What it should do",
+							now.instructions === undefined
+								? null
+								: to.shared
+									? "Kept as a draft until you publish it, as it is shared. - goes, + comes"
+									: "- goes, + comes",
+						],
+					],
+					now.instructions === undefined ? undefined : changedLines(told, now.instructions),
+				),
+			}
+		}
+		case "BotRetire": {
+			const to = board.siblings.planRetire(decode(Acts.BotRetire.input, input).bot, actor)
+			return {
+				input: JSON.stringify({ bot: to.id }),
+				does: `retire ${to.name}`,
+				shown: card([
+					["Bot", to.name],
+					["Then", "It does nothing more. You can bring it back from your bots"],
+				]),
+			}
+		}
+	}
 }

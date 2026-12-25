@@ -203,14 +203,18 @@ describe("a card waiting for a yes", () => {
 		])
 	})
 
-	it("says which bot a bot asks to make or change, and what it would be given to do in Details", () => {
-		const made = asking("BotMake", "Name: Owl\nMay do: No more than Max may\n\nSort the inbox.")
-		assert.strictEqual(saidOf(made).title, "Make a bot called Owl")
-		assert.deepStrictEqual(saidOf(made).facts, [{ label: "May do", value: "No more than Max may" }])
-		assert.include(detailsOf(made), "Sort the inbox.")
-		const changed = asking("BotChange", "Bot: Owl\nName: Night owl")
-		assert.strictEqual(saidOf(changed).title, "Change the bot Owl")
-		assert.deepStrictEqual(saidOf(changed).facts, [{ label: "New name", value: "Night owl" }])
+	it("says which bot a bot asks to make, change or retire, and what comes with it", () => {
+		const made = asking("BotMake", "Name: Notes\nModel: house/large\n\nWrite the release notes.")
+		assert.strictEqual(saidOf(made).title, "Make a new bot: Notes")
+		assert.deepStrictEqual(saidOf(made).facts, [{ label: "Model", value: "house/large" }])
+		assert.include(detailsOf(made), "Write the release notes.")
+		const renamed = asking("BotChange", "Bot: Owl\nName: Heron")
+		assert.strictEqual(saidOf(renamed).title, "Change another of your bots: Owl")
+		assert.deepStrictEqual(saidOf(renamed).facts, [{ label: "Name", value: "Heron" }])
+		assert.strictEqual(
+			saidOf(asking("BotRetire", "Bot: Owl")).title,
+			"Retire another of your bots: Owl",
+		)
 	})
 
 	// SEEN: a run's page said the question, the run and the step twice each

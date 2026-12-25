@@ -1,6 +1,7 @@
 import { skillWrong } from "./Skills.ts"
 import { pageOf } from "./WatchedPages.ts"
 import { nextOf, onceCronOf, ONCE_WITHIN, shortOf, TASKS_MOST } from "./BotTasks.ts"
+import { siblingIdOf } from "./BotSiblings.ts"
 import { suggestionId } from "./BotSuggestions.ts"
 import { isZone } from "./Cron.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
@@ -8,8 +9,7 @@ import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
 import { emailOf } from "./People.ts"
-import { LOOKS, titleOf } from "./HostedBotTypes.ts"
-import { baseHolds, botMadeId } from "./DoorBots.ts"
+import { titleOf } from "./HostedBotTypes.ts"
 import type { Step } from "./AutomationDefinition.ts"
 import type { Definition, EventCondition } from "./Automations.ts"
 import { priceAsked } from "./DoorModels.ts"
@@ -33,6 +33,7 @@ type AgentsCommand = Extract<
 	| "SelfSet"
 	| "BotMake"
 	| "BotChange"
+	| "BotRetire"
 	| "WatchRemove"
 	| "AutomationCreate"
 	| "AutomationSaveDraft"
@@ -67,7 +68,7 @@ const rewritten = (
 const WATCH_KINDS = { message: "phrase", event: "event", webhook: "hook", page: "page" } as const
 
 export const makeAgentsActs = (core: DoorCore) => {
-	const { board, findIssue, findProject, issue, runsAsOf, anotherBot } = core
+	const { board, findIssue, findProject, issue, runsAsOf } = core
 	/** A message's home as the door names it, kept as the board's id: an issue by its key, a channel by its name. */
 	const homeKept = <V>(value: V): V | string => {
 		if (typeof value !== "string") {
@@ -443,35 +444,33 @@ export const makeAgentsActs = (core: DoorCore) => {
 			}
 			case "BotMake": {
 				const { look, ...given } = decode(Acts.BotMake.input, input)
-				const by = board.hosted.get(call.actor.by)
-				const bot = board.hosted.makeFor(
-					call.actor.by,
-					{
-						...given,
-						id: botMadeId(key),
-						emoji: look ?? LOOKS[0],
-						model: given.model ?? by?.model ?? null,
-					},
+				const made = board.siblings.make(
+					{ ...given, id: siblingIdOf(key), emoji: look },
 					call.actor,
 				)
 				return {
-					done: `Made the bot ${bot.name} (${bot.id}). It is your person's, on their Bots page, and can be written to once the agent service has made it.`,
+					done: `Made ${made.name} (${made.id}), another of your person's bots. It has no apps, changes nothing in kira and asks before each step until they raise that on its page. Once it is ready, Handoff gives it work.`,
 				}
 			}
 			case "BotChange": {
-				const { bot: named, base, look, ...given } = decode(Acts.BotChange.input, input)
-				const other = anotherBot(named, call)
-				baseHolds(other, given.instructions, base)
-				const bot = board.hosted.setOther(
-					call.actor.by,
-					other.id,
-					{ ...given, ...(look === undefined ? {} : { emoji: look }) },
+				const { bot, look, ...given } = decode(Acts.BotChange.input, input)
+				const { name, shared } = board.siblings.change(
+					bot,
+					{ ...given, emoji: look },
 					call.actor,
 					key,
 				)
 				return {
-					done: `Changed ${bot.name}. Its next conversation starts from this.`,
+					done: `Changed ${name}. Conversations begun from now on have it.${shared && given.instructions !== undefined ? " It is shared, so what it should do waits as a draft until your person publishes it." : ""}`,
 				}
+			}
+			case "BotRetire": {
+				const { name } = board.siblings.retire(
+					decode(Acts.BotRetire.input, input).bot,
+					call.actor,
+					key,
+				)
+				return { done: `Retired ${name}. Your person can bring it back from their bots.` }
 			}
 			case "WatchRemove": {
 				const given = decode(Acts.WatchRemove.input, input)

@@ -95,7 +95,6 @@ export const makeDoorCore = (board: Board, finders: DoorFinders, tables: DoorTab
 		findDoc,
 		homeOfDoc,
 		runsAsOf,
-		anotherBot,
 	} = finders
 	/** A design file, named by its id; a doc of text is not one. */
 	const findDesign = (id: string) => {

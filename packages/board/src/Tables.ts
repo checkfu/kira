@@ -3979,4 +3979,13 @@ ALTER TABLE code_sessions ADD COLUMN conversation TEXT;
 ALTER TABLE code_sessions ADD COLUMN in_place INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX code_sessions_conversation ON code_sessions (machine, conversation) WHERE conversation IS NOT NULL;
 `,
+	// when a pull request's reviews and comments are next to be read from the code host: null once they were
+	`
+ALTER TABLE code_changes ADD COLUMN talk_due INTEGER DEFAULT 0;
+`,
+	// whether a bot may ask to make, change and retire its person's others; and which bot asked for one
+	`
+ALTER TABLE hosted_bots ADD COLUMN may_manage INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE hosted_bots ADD COLUMN made_by TEXT;
+`,
 ]

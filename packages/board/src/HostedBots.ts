@@ -3,7 +3,7 @@ import { Option, Schema } from "effect"
 import { backupsText } from "./BotBackups.ts"
 import type { Backups } from "./BotBackups.ts"
 import { reachedBy } from "./BotReach.ts"
-import { BotId } from "./Bots.ts"
+import { BotId, trustOf } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import type { Bot } from "./Bots.ts"
@@ -15,7 +15,7 @@ import { refusal } from "./Refused.ts"
 import { keepWith, KeptWithColumn } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Email, person as asPerson } from "./Values.ts"
+import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import {
 	ASIDE_KEPT_MS,
@@ -38,8 +38,8 @@ import {
 	titleOf,
 } from "./HostedBotTypes.ts"
 import type {
-	BotOther,
 	BotSelf,
+	BotSiblingChange,
 	ChatAtWork,
 	ChatStart,
 	HostedBotWork,
@@ -134,7 +134,7 @@ export const makeHostedBots = (
 			Schema.Struct({ value: Schema.String }),
 			"SELECT value FROM settings WHERE name = 'door_url'",
 		)[0]?.value ?? null
-	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before and what it goes without. */
+	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before, what it goes without and whether it sets up others. */
 	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = [
 		"shared",
 		"offered",
@@ -143,6 +143,7 @@ export const makeHostedBots = (
 		"backups",
 		"mode",
 		"tools",
+		"mayManage",
 	]
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
 	const mayEdit = (id: string, actor: Actor, edit: HostedBotChanges) => {
@@ -305,16 +306,26 @@ export const makeHostedBots = (
 	const backupsKept = (backups: Backups | undefined) =>
 		backups === undefined ? undefined : backupsText(backups)
 
-	/** Makes a bot for the member who asks, on a screen. See `make` below for what it answers. */
-	const makeBot = (input: NewHostedBot, actor: Actor, door: string | null): HostedBot =>
+	/**
+	 * Makes a bot for a person. One another of their bots asked for (`by`) starts with the least: it
+	 * changes nothing in kira, asks before each step, and its person doesn't trust it yet.
+	 */
+	const insertBot = (
+		input: NewHostedBot,
+		made: {
+			readonly owner: string
+			readonly by: string | null
+			readonly door: string | null
+			readonly at: number
+		},
+	): HostedBot =>
 		sql.atomically(() => {
-			personOnly("MakeBot", actor)
 			if (!Schema.is(NewHostedBot)(input)) {
 				throw refusal("BadInput")
 			}
 			const before = row(input.id)
 			if (before !== undefined) {
-				if (before.owner !== emailOf(actor.by)) {
+				if (before.owner !== emailOf(made.owner)) {
 					throw refusal("NotYours")
 				}
 				return shownBot(before)
@@ -322,36 +333,53 @@ export const makeHostedBots = (
 			if (bots.get(input.id) !== undefined) {
 				throw refusal("IdTaken")
 			}
-			if (!people.has(actor.by)) {
+			if (!people.has(made.owner)) {
 				throw refusal("NotAMember")
 			}
+			const least = made.by !== null
 			sql.run(
-				"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, ?, ?, 1, ?, ?, 1)",
+				"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, ?, ?, 1, ?, ?, ?)",
 				input.id,
 				input.name,
-				emailOf(actor.by),
-				actor.at,
-				input.mayWrite === false ? 0 : 1,
+				emailOf(made.owner),
+				made.at,
+				least || input.mayWrite === false ? 0 : 1,
+				trustOf(!least),
 			)
 			sql.run(
-				`INSERT INTO hosted_bots (bot, name, emoji, instructions, model, effort, door, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO hosted_bots (bot, name, emoji, instructions, model, effort, door, mode, made_by, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				input.id,
 				input.name,
 				input.emoji,
 				input.instructions,
 				input.model ?? null,
 				input.effort ?? null,
-				door,
-				actor.at,
-				actor.at,
+				made.door,
+				least ? "careful" : "free",
+				made.by,
+				made.at,
+				made.at,
 			)
-			const made = get(input.id)
-			if (made === undefined) {
+			const bot = get(input.id)
+			if (bot === undefined) {
 				throw refusal("NotFound")
 			}
-			return made
+			return bot
 		})
+
+	/** What a bot should do from now on. One that is shared takes it as a draft, which waits for Publish, so teammates never get half of one. */
+	const tell = (before: typeof BotRow.Type, words: string, actor: Actor, key: string): void => {
+		if (before.shared === 1) {
+			sql.run(
+				"UPDATE hosted_bots SET draft = ? WHERE bot = ?",
+				words === before.instructions ? null : words,
+				before.id,
+			)
+		} else if (words !== before.instructions) {
+			changed(before.id, "instructions", before.instructions, words, actor, key)
+		}
+	}
 
 	return {
 		get,
@@ -366,7 +394,36 @@ export const makeHostedBots = (
 		 * with the bot; someone else's id is refused. It may change things and is trusted, as a bot
 		 * its person wrote the instructions for: its person can change either, like any bot's.
 		 */
-		make: makeBot,
+		make: (input: NewHostedBot, actor: Actor, door: string | null): HostedBot => {
+			personOnly("MakeBot", actor)
+			return insertBot(input, { owner: actor.by, by: null, door, at: actor.at })
+		},
+
+		/** Makes a bot another of its person's asked for, once they said yes to it (BotSiblings.ts). */
+		makeFor: (input: NewHostedBot, by: Pick<HostedBot, "id" | "owner">, at: number): HostedBot =>
+			insertBot(input, { owner: by.owner, by: by.id, door: row(by.id)?.door ?? null, at }),
+
+		/**
+		 * Changes a bot as another of its person's asked, once they said yes to it (BotSiblings.ts): each
+		 * field a line of history of the bot that asked.
+		 */
+		editFor: (id: string, to: BotSiblingChange, actor: Actor, key: string): HostedBot =>
+			sql.atomically(() => {
+				const before = live(id)
+				if (before === undefined) {
+					throw refusal("NotFound")
+				}
+				for (const field of ["name", "emoji", "model"] as const) {
+					const value = to[field]
+					if (value !== undefined && value !== before[field]) {
+						changed(id, field, before[field], value, actor, `${key}:${field}`)
+					}
+				}
+				if (to.instructions !== undefined) {
+					tell(before, to.instructions, actor, `${key}:instructions`)
+				}
+				return get(id) ?? shownBot(before)
+			}),
 
 		/**
 		 * Changes what a bot is: its name, look, instructions or model. Its person, or any member where
@@ -411,26 +468,23 @@ export const makeHostedBots = (
 				}
 				set("backups", before.backups, backupsKept(edit.backups))
 				sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ?", actor.at, id)
-				// its instructions are a record of their own: a line says what they were and became. A bot that
-				// is shared takes an edit as a draft, which waits for Publish, so teammates never get half of one
+				if (edit.mayManage !== undefined && edit.mayManage !== (before.mayManage === 1)) {
+					changed(
+						id,
+						"may_manage",
+						before.mayManage,
+						edit.mayManage ? 1 : 0,
+						actor,
+						`${actor.by}:bot-manages:${actor.at}:${id}`,
+					)
+				}
 				if (edit.instructions !== undefined) {
-					const words = edit.instructions.trim()
-					if (before.shared === 1) {
-						sql.run(
-							"UPDATE hosted_bots SET draft = ? WHERE bot = ?",
-							words === before.instructions ? null : words,
-							id,
-						)
-					} else if (words !== before.instructions) {
-						changed(
-							id,
-							"instructions",
-							before.instructions,
-							words,
-							actor,
-							`${actor.by}:bot-instructions:${actor.at}:${id}`,
-						)
-					}
+					tell(
+						before,
+						edit.instructions.trim(),
+						actor,
+						`${actor.by}:bot-instructions:${actor.at}:${id}`,
+					)
 				}
 				if (edit.publish === true && before.draft !== null) {
 					if (before.draft !== before.instructions) {
@@ -501,54 +555,6 @@ export const makeHostedBots = (
 				const found = itself(id, actor)
 				for (const field of ["name", "emoji", "model", "effort", "backups"] as const) {
 					const value = field === "backups" ? backupsKept(to.backups) : to[field]
-					if (value !== undefined && value !== found[field]) {
-						changed(id, field, found[field], value, actor, `${key}:${field}`)
-					}
-				}
-				return get(id) ?? shownBot(found)
-			}),
-
-		/**
-		 * A bot makes another for its person, who said yes to it (Door.ts, `hold`). It may do no more than
-		 * the one that asked, or asking would be a way out of its person's limits: it has the same
-		 * mode, tools, spend limit and leave to change things, which its person may change after. Made
-		 * again with the same id it answers with the bot.
-		 */
-		makeFor: (from: string, input: NewHostedBot, actor: Actor): HostedBot =>
-			sql.atomically(() => {
-				const by = itself(from, actor)
-				const its = asPerson(by.owner, actor.at)
-				const before = row(input.id)
-				const made = makeBot({ ...input, mayWrite: by.mayWrite === 1 }, its, by.door)
-				if (before !== undefined) {
-					return made
-				}
-				const now = row(made.id)
-				for (const [field, was, to] of [
-					["mode", now?.mode ?? null, by.mode],
-					["tools_off", now?.toolsOff ?? null, by.toolsOff],
-					["spend_limit", now?.limit ?? null, by.limit],
-				] as const) {
-					if (was !== to) {
-						changed(made.id, field, was, to, its, `${made.id}:made:${field}`)
-					}
-				}
-				return get(made.id) ?? made
-			}),
-
-		/**
-		 * A bot changes another of its person's bots, who said yes to it (Door.ts, `hold`): each a line
-		 * of history under the bot that asked. What the other may do, spend or share is never among it.
-		 */
-		setOther: (from: string, id: string, to: BotOther, actor: Actor, key: string): HostedBot =>
-			sql.atomically(() => {
-				const { owner } = itself(from, actor)
-				const found = live(id)
-				if (found === undefined || found.owner !== owner) {
-					throw refusal("NotFound")
-				}
-				for (const field of ["name", "emoji", "model", "effort", "instructions"] as const) {
-					const value = field === "instructions" ? to.instructions?.trim() : to[field]
 					if (value !== undefined && value !== found[field]) {
 						changed(id, field, found[field], value, actor, `${key}:${field}`)
 					}

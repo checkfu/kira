@@ -76,6 +76,7 @@ describe("the gate", () => {
 			"SelfSet",
 			"BotMake",
 			"BotChange",
+			"BotRetire",
 			"SecretAsk",
 			"ConnectionOffer",
 			"Handoff",
