@@ -9,7 +9,7 @@ import {
 } from "@kira/wire/MachineApi"
 import type { ContextUse, TurnTokens } from "@kira/wire/MachineApi"
 import * as Schema from "effect/Schema"
-import { withoutKeys, withoutSecrets, withoutSecretsGiven } from "./Secrets.ts"
+import { hidingIn, withoutKeys, withoutSecrets } from "./Secrets.ts"
 import type { PermissionAsk, Replayed, Update } from "./Acp.ts"
 
 // An agent's sayings as kira's feed carries them. The types are the very ones a
@@ -109,14 +109,12 @@ const said = (text: string): string => withoutSecrets(text)
 
 /** The most of a call's input the feed carries: a person allows it by this, so a cut one says so. */
 const INPUT_MOST = 4000
-/** A call's input as it was given, its lines kept: joined, a script would read as another one. */
-const inputOf = (text: string): string => cutSaying(said(text).trim(), INPUT_MOST)
 /** The most of it where its person is asked: they say yes to what they read. */
 const ASK_SHOWN_MOST = 20_000
 /** The most of the folder a call names that the feed carries. */
 const FOLDER_SHOWN_MOST = 1000
-/** The most of it that is looked through for secrets: past what is shown, and no more, as an agent may ask with a whole file. */
-const ASK_READ_MOST = 2 * ASK_SHOWN_MOST
+/** The most of either that is looked through for secrets: past what is shown, and no more, as it may be a whole file. */
+const INPUT_READ_MOST = 2 * ASK_SHOWN_MOST
 
 /** The kinds of answer the page knows a way by; a way of another kind is a yes, once. */
 const isWay = Schema.is(
@@ -176,10 +174,7 @@ const changeOf = (diff: {
 export const make = (
 	place: FeedPlace,
 	now: () => string = () => new Date().toISOString(),
-	/** who reads its asks: only its person, as in a bot's conversation, or everybody in the workspace */
-	readBy: "person" | "everyone" = "everyone",
 ): AcpFeed => {
-	const askable = readBy === "person" ? withoutKeys : withoutSecretsGiven
 	let seq = place.seq
 	let buffer: string | null = null
 	const tools = new Map<string, ToolSaid>()
@@ -279,10 +274,15 @@ export const make = (
 					const spoken = flush()
 					const events: Array<FeedEvent> = spoken === null ? [] : [spoken]
 					const known = tools.get(update.id)
-					const title = said(update.title ?? known?.title ?? "")
+					const given = (update.rawInput ?? "").trim()
+					const read = given.slice(0, INPUT_READ_MOST)
+					const hide = hidingIn([update.title ?? "", read])
+					const title = hide(update.title ?? known?.title ?? "")
 					const kind = KIND_OF.get(update.kind ?? known?.kind ?? "other") ?? "other"
-					const input = inputOf(update.rawInput ?? "") || (known?.input ?? "")
-					const asked = (update.rawInput ?? "").trim() || (known?.asked ?? "")
+					// as it was given, its lines kept: joined, a script would read as another one
+					const input =
+						cutSaying(hide(read), INPUT_MOST, given.length - read.length) || (known?.input ?? "")
+					const asked = given || (known?.asked ?? "")
 					// the call is said once, at its first word; a later word only changes it
 					const output = update.output ?? known?.output ?? null
 					const finished = update.status === "completed" || update.status === "failed"
@@ -386,20 +386,28 @@ export const make = (
 			const call = ask.toolCallId === null ? undefined : tools.get(ask.toolCallId)
 			// all that a yes would run: what the ask says, else what its call last said
 			const whole = (ask.rawInput ?? "").trim() || call?.asked || ask.title
-			const shown = askable(whole.slice(0, ASK_READ_MOST))
-			const unread = Math.max(0, whole.length - ASK_READ_MOST)
+			const read = whole.slice(0, INPUT_READ_MOST)
+			const unread = whole.length - read.length
+			const readTitle = ask.title.slice(0, INPUT_READ_MOST)
+			const titled = (text: string) =>
+				cutSaying(text, ASK_SHOWN_MOST, ask.title.length - readTitle.length)
+			const shown = withoutKeys(read)
+			// its person says yes to this, so it is as whole as it can be. Everybody in the workspace reads the
+			// event: its own words are those of any call
+			const theirs = {
+				title: titled(withoutKeys(readTitle)),
+				input: cutSaying(shown, ASK_SHOWN_MOST, unread),
+			}
+			const hide = hidingIn([readTitle, read])
+			const text = cutSaying(hide(read).trim(), INPUT_MOST, unread)
 			const meta = {
 				toolCallId: ask.toolCallId,
-				title: cutSaying(
-					askable(ask.title.slice(0, ASK_READ_MOST)),
-					ASK_SHOWN_MOST,
-					Math.max(0, ask.title.length - ASK_READ_MOST),
-				),
+				title: titled(hide(readTitle)),
 				kind: call?.kind ?? "execute",
 			}
 			const isCut = unread > 0 || shown.length > ASK_SHOWN_MOST
 			// a yes to what is not all shown is for that once; to a command cut short there is none here
-			const isWhole = !isCut && shown === whole && meta.title === ask.title
+			const isWhole = !isCut && shown === whole && theirs.title === ask.title
 			const choices = ask.options
 				.map(wayOf)
 				.filter(
@@ -408,11 +416,12 @@ export const make = (
 						isWhole ||
 						(kind === "allow_once" && (!isCut || meta.kind === "write")),
 				)
-			const folder = askable((ask.folder ?? "").slice(0, ASK_READ_MOST))
+			// everybody may read this one, as they may the event's own words
+			const folder = said((ask.folder ?? "").slice(0, INPUT_READ_MOST))
 			asks.set(ask.id, meta)
 			const card = event({
 				type: FEED_TYPES.toolUse,
-				text: cutSaying(shown, ASK_SHOWN_MOST, unread),
+				text,
 				tool: meta.title,
 				// the gate lands on the card of the call it belongs to
 				toolId: meta.toolCallId ?? `ask_${String(ask.id)}`,
@@ -426,6 +435,7 @@ export const make = (
 					id: String(ask.id),
 					choices,
 					...(folder === "" ? {} : { folder: cutSaying(folder, FOLDER_SHOWN_MOST) }),
+					...(theirs.title === meta.title && theirs.input === text ? {} : { whole: theirs }),
 				},
 			})
 			// the turn rests on the ask until it is answered: the page says it needs its person

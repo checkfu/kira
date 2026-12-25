@@ -4,8 +4,9 @@ import { Effect, Schema } from "effect"
 
 /**
  * How a delivery is checked by the scheme its automation picked, against the signing secret its
- * person gave: Web Crypto verifies, which compares in constant time, so a wrong signature is
- * answered in no less time than a right one. A scheme that says when the delivery was signed
+ * person gave: Web Crypto signs the delivery once, and every byte of each signature sent is compared
+ * with that, so a wrong one is answered in no less time than a right one, and a header that holds
+ * thousands of them costs no more than one. A scheme that says when the delivery was signed
  * (StandardWebhooks, Stripe, and a Header one whose delivery carries a Date header) also refuses
  * one that is too old, so a delivery taken once cannot be sent again much later to look new.
  *
@@ -109,16 +110,27 @@ const base64Bytes = (written: string): Uint8Array<ArrayBuffer> | undefined => {
 	return bytes
 }
 
-/** The HMAC key a secret makes, for the hash its scheme signs with. */
-const keyOf = (secret: string, hash: "SHA-256" | "SHA-1") =>
-	crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash }, false, ["verify"])
-
-/** Whether `signature` is the key's HMAC of `message`. */
-const matches = async (
-	key: CryptoKey,
-	signature: Uint8Array<ArrayBuffer>,
+/** The secret's HMAC of `message`, by the hash its scheme signs with. */
+const hmacOf = async (
+	secret: Uint8Array<ArrayBuffer>,
+	hash: "SHA-256" | "SHA-1",
 	message: Uint8Array<ArrayBuffer>,
-) => crypto.subtle.verify("HMAC", key, signature, message)
+): Promise<Uint8Array<ArrayBuffer>> => {
+	const key = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash }, false, ["sign"])
+	return new Uint8Array(await crypto.subtle.sign("HMAC", key, message))
+}
+
+/** Whether two are the same bytes, taking as long whichever byte differs. */
+const sameBytes = (one: Uint8Array, other: Uint8Array): boolean => {
+	if (one.byteLength !== other.byteLength) {
+		return false
+	}
+	let apart = 0
+	for (let index = 0; index < one.byteLength; index += 1) {
+		apart |= (one[index] ?? 0) ^ (other[index] ?? 0)
+	}
+	return apart === 0
+}
 
 /**
  * Whether two secrets are the same bytes: each is hashed first, and every byte of the hashes is
@@ -129,13 +141,7 @@ const sameSecret = async (one: string, other: string): Promise<boolean> => {
 		crypto.subtle.digest("SHA-256", encoder.encode(one)),
 		crypto.subtle.digest("SHA-256", encoder.encode(other)),
 	])
-	const a = new Uint8Array(mine)
-	const b = new Uint8Array(theirs)
-	let apart = 0
-	for (let index = 0; index < a.length; index += 1) {
-		apart |= (a[index] ?? 0) ^ (b[index] ?? 0)
-	}
-	return apart === 0
+	return sameBytes(new Uint8Array(mine), new Uint8Array(theirs))
 }
 
 /** Whether a time the scheme says is within how old a delivery may be. */
@@ -205,7 +211,8 @@ const checkDelivery = async (
 				return MISMATCH
 			}
 			const hash = verification.algorithm === "sha1" ? ("SHA-1" as const) : ("SHA-256" as const)
-			return (await matches(await keyOf(secret, hash), given, body)) ? VERIFIED : MISMATCH
+			const signed = await hmacOf(encoder.encode(secret), hash, body)
+			return sameBytes(given, signed) ? VERIFIED : MISMATCH
 		}
 		case "SharedToken": {
 			// the token the person shares with the sender, sent as it is: it signs nothing and
@@ -227,18 +234,15 @@ const checkDelivery = async (
 			if (!fresh(at, nowSeconds, VERIFY_TOLERANCE)) {
 				return STALE
 			}
-			const key = await crypto.subtle.importKey(
-				"raw",
+			const signed = await hmacOf(
 				secretBytes(secret),
-				{ name: "HMAC", hash: "SHA-256" },
-				false,
-				["verify"],
+				"SHA-256",
+				signedWith(`${id}.${at.trim()}.`, body),
 			)
-			const message = signedWith(`${id}.${at.trim()}.`, body)
 			// a secret being replaced, the sender signs with both while that goes on
 			for (const token of signature.trim().split(/\s+/u)) {
 				const given = token.startsWith("v1,") ? base64Bytes(token.slice(3)) : undefined
-				if (given !== undefined && (await matches(key, given, message))) {
+				if (given !== undefined && sameBytes(given, signed)) {
 					return VERIFIED
 				}
 			}
@@ -253,14 +257,15 @@ const checkDelivery = async (
 			if (given === undefined || given.byteLength !== 32) {
 				return MISMATCH
 			}
-			return (await matches(await keyOf(secret, "SHA-256"), given, body)) ? VERIFIED : MISMATCH
+			const signed = await hmacOf(encoder.encode(secret), "SHA-256", body)
+			return sameBytes(given, signed) ? VERIFIED : MISMATCH
 		}
 		case "Stripe": {
 			const signature = ofHeader(headers, "stripe-signature")
 			if (signature === undefined) {
 				return MISSING_HEADER
 			}
-			const said = /(?:^|,)\s*t=([\s\d]+)\s*(?:,|$)/u.exec(signature)?.[1]
+			const said = /(?:^|,)\s*t=([\s\d]+)(?:,|$)/u.exec(signature)?.[1]
 			const stamps = signature.match(/v1=([0-9a-f]+)/giu) ?? []
 			if (said === undefined || stamps.length === 0) {
 				return MISSING_HEADER
@@ -268,11 +273,14 @@ const checkDelivery = async (
 			if (!fresh(said, nowSeconds, VERIFY_TOLERANCE)) {
 				return STALE
 			}
-			const message = signedWith(`${said.trim()}.`, body)
-			const key = await keyOf(secret, "SHA-256")
+			const signed = await hmacOf(
+				encoder.encode(secret),
+				"SHA-256",
+				signedWith(`${said.trim()}.`, body),
+			)
 			for (const stamp of stamps) {
 				const given = hexBytes(stamp.slice(3))
-				if (given !== undefined && (await matches(key, given, message))) {
+				if (given !== undefined && sameBytes(given, signed)) {
 					return VERIFIED
 				}
 			}

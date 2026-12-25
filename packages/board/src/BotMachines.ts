@@ -4,7 +4,7 @@ import type { BotEngine } from "./BotEngine.ts"
 import { USED_BY_OTHERS } from "./BotReach.ts"
 import { BotId } from "./Bots.ts"
 import type { AskOnMachine } from "./CodeFeed.ts"
-import { CodeEvent } from "./CodeFeed.ts"
+import { AskWhole, CodeEvent } from "./CodeFeed.ts"
 import { appliedOf } from "./HostedBotTypes.ts"
 import { noBotOn } from "./MachineArranging.ts"
 import { SessionState } from "./MachineWords.ts"
@@ -76,7 +76,9 @@ export interface MachineAsk {
 	readonly call: string
 	/** the ask, as its machine names it */
 	readonly ask: string
+	/** its title with what may be a secret taken out: it is told in tasks and notices, which stay */
 	readonly tool: string
+	/** all that a yes would run */
 	readonly input: string
 	/** where a yes would do it */
 	readonly on: AskOnMachine
@@ -488,10 +490,13 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 			}
 			const answered = new Set<string>()
 			const found: Array<MachineAsk> = []
-			for (const { payload } of rows(
+			for (const { payload, whole } of rows(
 				sql,
-				Schema.Struct({ payload: Schema.fromJsonString(CodeEvent) }),
-				`SELECT payload FROM session_events WHERE session = ?
+				Schema.Struct({
+					payload: Schema.fromJsonString(CodeEvent),
+					whole: Schema.NullOr(Schema.fromJsonString(AskWhole)),
+				}),
+				`SELECT payload, whole FROM session_events WHERE session = ?
 					AND type IN ('user.message', 'user.tool_confirmation', 'agent.tool_use', 'session.status_terminated')
 				ORDER BY seq DESC LIMIT ?`,
 				chat,
@@ -511,7 +516,7 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 						call: payload.toolId,
 						ask: id,
 						tool: payload.tool ?? "a tool",
-						input: payload.text,
+						input: whole?.input ?? payload.text,
 						on: { machine, kind: payload.kind ?? "other", folder: folder ?? null },
 						yes: choices.find(({ kind }) => kind === "allow_once")?.id ?? null,
 						no: choices.find(({ kind }) => kind.startsWith("reject"))?.id ?? null,

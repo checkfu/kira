@@ -406,6 +406,40 @@ describe("a turn that ended at the host's cap", () => {
 			}),
 	)
 
+	it.effect(
+		"stops the turn of one that is archived, keeps its run, and goes on once restored",
+		() =>
+			Effect.gen(function* () {
+				const { board, clock, host, runs, lifeOf } = setUp()
+				const [run = ""] = runs
+				board.codeWaiting.add({ id: "w1", session: "code_0", text: "and then" }, person(ADA, START))
+				host.moves(run, { turn: "working", said: null, asks: false, at: START + 1000 })
+				yield* clock.tend(START + MINUTE)
+				assert.deepStrictEqual([lifeOf(), host.interrupted], ["Working", []])
+				board.code.edit("code_0", "archived", false, true, person(ADA, START + MINUTE), "put away")
+				const at = START + MINUTE + 1
+				assert.strictEqual(yield* clock.nextDue(at), at)
+				// a host that takes no stop is asked again, after a while
+				host.stops("refused")
+				yield* Effect.ignore(clock.tend(at))
+				assert.strictEqual(lifeOf(), "Working")
+				const again = at + LOOK_AT_WORK_EVERY
+				assert.strictEqual(yield* clock.nextDue(at + 1), again)
+				host.stops("taken")
+				yield* clock.tend(again)
+				assert.deepStrictEqual([lifeOf(), host.interrupted, host.ended], ["Idle", [run], []])
+				// at rest, it is neither carried on nor told what waits for it
+				host.moves(run, { ...CAPPED, at: again + 1 })
+				host.capped(run, { capped: true, carried: 0 })
+				yield* clock.tend(again + 1 + LOOK_AT_REST_EVERY)
+				assert.deepStrictEqual([lifeOf(), host.carriedOn, host.heard], ["Idle", [], []])
+				const back = again + 2 + LOOK_AT_REST_EVERY
+				board.code.edit("code_0", "archived", true, false, person(ADA, back), "back")
+				yield* clock.tend(back + LOOK_AT_REST_EVERY)
+				assert.deepStrictEqual(host.heard, [{ run, text: "and then" }])
+			}),
+	)
+
 	it.effect("sends what waits instead of carrying on a turn the host ended at its cap", () =>
 		Effect.gen(function* () {
 			const { board, clock, host, runs } = setUp()

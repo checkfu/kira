@@ -865,7 +865,10 @@ const tending = (
 				: null
 		}).pipe(Effect.timeout(ASK_FOR))
 
-	/** What a conversation's own session starts with: what its bot keeps and knows for its person now. */
+	/**
+	 * What a conversation's own session starts with: what its bot keeps and knows for its person now. One
+	 * that somebody else woke is told and given none of that, and holds the door alone.
+	 */
 	const startOf = ({
 		chat,
 		files,
@@ -876,12 +879,16 @@ const tending = (
 		toolsOff,
 		pagesHeld,
 		teammate,
+		bare,
 		door,
 		ownModel,
 	}: UnstartedChat) =>
 		Effect.gen(function* () {
-			const kept = yield* gatherKept(board, checkfu, chat.bot, chat.person)
-			const folder = board.hosted.folderOf(chat.bot, chat.person) ?? (yield* newFolder(chat))
+			const alone = teammate || bare
+			const kept = bare ? [] : yield* gatherKept(board, checkfu, chat.bot, chat.person)
+			const folder = bare
+				? null
+				: (board.hosted.folderOf(chat.bot, chat.person) ?? (yield* newFolder(chat)))
 			const start: ChatStart = {
 				agent,
 				vault,
@@ -889,8 +896,8 @@ const tending = (
 				folder,
 				files: [...files, ...keptToGive(kept, files.length)],
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
-				teammate: teammate && door !== null ? { door, mode, toolsOff, pagesHeld } : null,
-				signIns: teammate ? [] : yield* signInsNow(chat.bot, vault),
+				teammate: alone && door !== null ? { door, mode, toolsOff, pagesHeld } : null,
+				signIns: alone ? [] : yield* signInsNow(chat.bot, vault),
 				model: ownModel,
 			}
 			board.hosted.starting(chat.id, start)
@@ -930,16 +937,20 @@ const tending = (
 	const startChat = (waiting: UnstartedChat): Effect.Effect<boolean> => {
 		const { chat, starting } = waiting
 		const folder =
-			starting === null ? board.hosted.folderOf(chat.bot, chat.person) : starting.folder
+			starting === null
+				? waiting.bare
+					? null
+					: board.hosted.folderOf(chat.bot, chat.person)
+				: starting.folder
 		/** The file a bot keeps that the host says it no longer has. */
 		const missing = (error: Parameters<typeof forgets>[0]) =>
 			(starting?.files ?? board.hosted.keptOf(chat.bot, chat.person)).find(({ file }) =>
 				forgets(error, [file]),
 			)?.file
 		return Effect.gen(function* () {
-			// a teammate's session holds the door alone: with no door known it is not started on the
-			// bot's agent, which may hold its owner's connections
-			if (waiting.teammate && waiting.door === null) {
+			// such a session holds the door alone: with no door known it is not started on the bot's
+			// agent, which may hold its owner's connections
+			if ((waiting.teammate || waiting.bare) && waiting.door === null) {
 				const at = yield* Clock.currentTimeMillis
 				board.hosted.failChat(chat.id, NO_DOOR, at)
 				return

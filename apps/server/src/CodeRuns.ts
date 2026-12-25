@@ -123,8 +123,10 @@ export const look = (
 				return { _tag: "Stands", standing, since, unanswered: turn.unanswered === true }
 			}
 			// a turn the host ended at its own cap is carried on, as its person would say "continue"
-			// unless its person wrote something for it to read next: that goes in the place of "continue"
+			// unless its person wrote something for it to read next: that goes in the place of "continue".
+			// One that is archived stays stopped
 			if (
+				!session.archived &&
 				turn.turn === "ready" &&
 				turn.stopped === "retries_exhausted" &&
 				board.codeWaiting.next(session.id) === undefined

@@ -4710,6 +4710,28 @@ describe("How a hosted session's work lands", () => {
 		assert.isFalse(board.code.get("code_one")?.archived)
 	})
 
+	it("an archived session whose run is kept says that its agent is stopped, or is being stopped", async () => {
+		for (const [standing, says] of [
+			["idle", "Its agent is stopped, and its work is kept."],
+			["working", "Its agent is being stopped."],
+		] as const) {
+			const { layer } = hosted(BEA, false, "running", (made) => {
+				made.code.stood("code_one", standing, Date.now())
+				made.code.edit("code_one", "archived", false, true, person(BEA, Date.now() + 1), "arch1")
+			})
+			const { client } = rested()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(press("Restore")).toExist()
+				yield* page.expect(Locator.text(says, { exact: false })).toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
+				Effect.runPromise,
+			)
+		}
+	})
+
 	it("an ended session of its owner can be archived from its page at once, without a review first", async () => {
 		const { board, layer } = hosted(BEA, false, "ended")
 		const { client } = rested()

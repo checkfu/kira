@@ -36,6 +36,15 @@ export type CodeChange = typeof CodeChange.Type
 export const CodeGate = Schema.Literals(["asked", "allowed", "denied"])
 export type CodeGate = typeof CodeGate.Type
 
+/** The most characters of either: more than a machine shows of an ask, and far under what a row takes. */
+const ASK_WHOLE_MOST = 40_000
+/** An ask as its person reads it. */
+export const AskWhole = Schema.Struct({
+	title: Schema.String.check(Schema.isMaxLength(ASK_WHOLE_MOST)),
+	input: Schema.String.check(Schema.isMaxLength(ASK_WHOLE_MOST)),
+})
+export type AskWhole = typeof AskWhole.Type
+
 /**
  * What an agent that is not in a terminal asks its person, and the ways they may answer: each way
  * is the agent's own (`id`, `name`) and the kind of answer it is, so the page words and orders them
@@ -52,6 +61,12 @@ export const AgentAsk = Schema.Struct({
 	).check(Schema.isMaxLength(8)),
 	/** the folder the call names, where that isn't the one its session is in */
 	folder: Schema.optional(Schema.String),
+	/**
+	 * All that a yes would run, where the event's own words have something taken out that may be a secret.
+	 * It is for the session's person, who answers it, and only until the ask is over: SessionEvents.ts
+	 * keeps it apart from the event, which everybody may read.
+	 */
+	whole: Schema.optional(AskWhole),
 })
 export type AgentAsk = typeof AgentAsk.Type
 

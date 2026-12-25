@@ -174,8 +174,8 @@ const onMachineFields = (ask: HeldCall, on: AskOnMachine) => [
 	...(on.folder === null
 		? []
 		: [{ label: "In the folder", value: runWritten(on.folder), kind: "code" as const }]),
-	// what its agent calls it, where that is more than the act itself
-	...(ask.input.includes(ask.tool)
+	// what its agent calls it, where that is more than the act itself, whole or with a secret taken out
+	...(ask.input.includes(ask.tool) || ask.tool.includes("[hidden]")
 		? []
 		: [{ label: "It says", value: runWritten(ask.tool), kind: "long" as const }]),
 	{ label: doingOn(on).label, value: readingOf(ask.input), kind: "code" as const },

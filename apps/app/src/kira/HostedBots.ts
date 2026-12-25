@@ -254,8 +254,19 @@ export class EditHostedBot extends UiRpc.CommandService<EditHostedBot>()("kira/E
 	group: Api,
 	client: KiraClient,
 	tag: "HostedBotEdit",
-	// its monthly limit too, at which a chat app linked to it rests
-	invalidates: () => [...MADE_BOTS, Bots, BotNames, BotSpend, HostedBotVersions, ChatAppOf],
+	// its monthly limit too, at which a chat app linked to it rests; moved, its conversations on the
+	// machine it left are over
+	invalidates: () => [
+		...MADE_BOTS,
+		Bots,
+		BotNames,
+		BotSpend,
+		HostedBotVersions,
+		ChatAppOf,
+		BotChats,
+		BotChatsMine,
+		BotChatGet,
+	],
 }) {}
 
 /** Has the key of a bot on its person's machine forgotten: its conversations there end at once. */

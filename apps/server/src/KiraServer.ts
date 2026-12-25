@@ -131,7 +131,8 @@ export default KiraServer.make(
 			run: string,
 			after: number,
 			thoughts: boolean,
-		) => ReturnType<NonNullable<typeof host>["follow"]> = (run, after, thoughts) => {
+			own: boolean,
+		) => ReturnType<NonNullable<typeof host>["follow"]> = (run, after, thoughts, own) => {
 			if (!run.startsWith("machine:")) {
 				if (host === undefined) {
 					return Stream.empty
@@ -142,7 +143,7 @@ export default KiraServer.make(
 			let cursor = after
 			return Stream.fromIterableEffect(
 				Effect.gen(function* () {
-					const events = yield* board().eventsOf(id, cursor)
+					const events = yield* board().eventsOf(id, cursor, own)
 					for (const event of events) {
 						cursor = Math.max(cursor, event.seq)
 					}

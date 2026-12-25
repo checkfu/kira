@@ -2142,8 +2142,8 @@ export const turnsOf = (
 						_tag: "Approval",
 						id: `${event.id}:ask`,
 						call: asksAbout?.id ?? call.id,
-						title: event.tool ?? "",
-						input: event.text,
+						title: event.ask?.whole?.title ?? event.tool ?? "",
+						input: event.ask?.whole?.input ?? event.text,
 						ask: event.ask,
 						standing:
 							went._tag === "Waiting" ? "Waiting" : went._tag === "Denied" ? "Denied" : "Allowed",

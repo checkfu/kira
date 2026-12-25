@@ -56,8 +56,7 @@ const notTaken = (message: string) => new CheckfuError({ status: 422, message, k
 const unsure = (message: string) => new CheckfuError({ status: 504, message, kiras: true })
 
 const AWAY = "Your machine is not connected right now, so this was not sent."
-const OVER =
-	"This conversation on your machine is over. To go on, choose Reset conversation or start a new one."
+const OVER = "This conversation on your machine is over. To go on, write to the bot from its page."
 const NOT_THERE = "A bot that runs on your own machine doesn't have this."
 
 /** Why words did not go, or null when they did. */

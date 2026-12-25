@@ -10,9 +10,10 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { toldTo } from "../../../packages/board/test/Told.ts"
 import { TOLD_AFTER } from "../src/Backoff.ts"
 import { BUDGET_AGAIN_AFTER, makeBotBudgetClock, SEND_AGAIN_AFTER } from "../src/BotBudgetClock.ts"
-import { SETTLED_AFTER, usedBy } from "../src/BotUse.ts"
+import { usedBy } from "../src/BotUse.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import { Board, Host as HostService } from "../src/Services.ts"
+import { SETTLED_AFTER } from "../src/SessionCosts.ts"
 import type { AgentBudget } from "../src/Checkfu.ts"
 
 // A bot's monthly limit is carried to the agent service, read there once its turns end, and taken
@@ -229,6 +230,37 @@ describe("a bot's monthly limit on the agent service", () => {
 			yield* clock.tend(T + 5002)
 			assert.strictEqual(stands(T + 5002), "Within")
 			assert.strictEqual(board.codeWaiting.chatsToSend(9).length, 1)
+		}),
+	)
+
+	it.effect("is told less for the month's pictures, and the whole again as the month turns", () =>
+		Effect.gen(function* () {
+			const { board, sql, clock, asked, host, set } = yield* setUp
+			set(FIVE, T)
+			yield* clock.tend(T)
+			assert.isNull(yield* clock.nextDue(T))
+			sql.run(
+				`INSERT INTO bot_pictures (id, session, bot, person, name, prompt, shape, quality, model, state, micros, size, at)
+				VALUES ('pic_1', ?, ?, ?, 'H.png', 'H', 'square', 'low', 'm', 'made', 400000, 9, ?)`,
+				CHAT,
+				MAX,
+				ADA,
+				T,
+			)
+			// a turn that ended is still to be read once it was told
+			board.botBudgets.look(CHAT, T + 5000)
+			yield* clock.tend(T + 1)
+			assert.deepInclude(asked.at(-1), { limit: FIVE - 400_000, budget: "bdg_1" })
+			assert.strictEqual(yield* clock.nextDue(T + 2), T + 5000)
+			host.spent = FIVE - 400_000
+			yield* clock.tend(T + 5000)
+			assert.isTrue(board.botBudgets.stopped(MAX, T + 5000))
+			const { to } = monthOf(T)
+			assert.strictEqual(yield* clock.nextDue(T + 5001), to)
+			host.spent = 0
+			yield* clock.tend(to)
+			assert.deepInclude(asked.at(-1), { limit: FIVE, budget: "bdg_1" })
+			assert.isNull(yield* clock.nextDue(to))
 		}),
 	)
 

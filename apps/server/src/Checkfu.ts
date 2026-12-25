@@ -1251,6 +1251,8 @@ export interface HostTurn {
 	 * stopped it at rest, with nothing run between. Left out, it was not.
 	 */
 	readonly unanswered?: boolean
+	/** a turn that ended because someone stopped it, or kira did for them. Left out, it was not. */
+	readonly interrupted?: true
 	/** when its run last started or stopped a turn, as the host said */
 	readonly at?: number
 	/** a ready turn's stop reason, as the host said it: "end_turn", "retries_exhausted", … */
@@ -2626,6 +2628,7 @@ export const makeCheckfu = (
 						HttpClientRequest.setUrlParam("order", "desc"),
 						HttpClientRequest.setUrlParam("limit", "50"),
 						HttpClientRequest.appendUrlParam("types[]", "agent.message"),
+						HttpClientRequest.appendUrlParam("types[]", "user.interrupt"),
 						HttpClientRequest.appendUrlParam("types[]", "session.status_running"),
 						HttpClientRequest.appendUrlParam("types[]", "session.status_idle"),
 						HttpClientRequest.appendUrlParam("types[]", "session.status_terminated"),
@@ -2633,7 +2636,18 @@ export const makeCheckfu = (
 				),
 				({ data }): HostTurn => {
 					// the newest first: how the run stands now, and how it stood before that
-					const [status, before] = data.filter((event) => event.type !== "agent.message")
+					const [status, before] = data.filter(
+						(event) => event.type !== "agent.message" && event.type !== "user.interrupt",
+					)
+					// one sent while nothing ran stopped nothing: it lies outside the turn's two ends
+					const interrupted =
+						status !== undefined &&
+						before !== undefined &&
+						(before.type === "session.status_running" || restsOnAYes(before)) &&
+						data.some(
+							(event) =>
+								event.type === "user.interrupt" && event.seq < status.seq && event.seq > before.seq,
+						)
 					const said = data.find((event) => event.type === "agent.message")
 					// A long turn can push its start off the page. A visible earlier stop still bounds it.
 					const answer = data.find(
@@ -2665,6 +2679,9 @@ export const makeCheckfu = (
 						// stopped while it rested on a yes: at rest again with nothing run since it asked
 						unanswered:
 							status?.type === "session.status_idle" && !restsOnAYes(status) && restsOnAYes(before),
+						...(interrupted && status?.type === "session.status_idle" && !restsOnAYes(status)
+							? { interrupted: true as const }
+							: {}),
 						...(status?.type === "session.status_idle" && status.stop_reason?.type !== undefined
 							? { stopped: status.stop_reason.type, endedAt: status.seq }
 							: {}),

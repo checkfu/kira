@@ -26,7 +26,7 @@ import { QUESTION_SKIPPED } from "@kira/board/CodeFeed"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import type { SentWith } from "@kira/board/SentWith"
 import type { TurnCost } from "@kira/board/Costs"
-import { SETTLED_AFTER } from "../src/BotUse.ts"
+import { SETTLED_AFTER } from "../src/SessionCosts.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import type { HostAsk, Picture, SavedOutputs } from "../src/Checkfu.ts"
 
@@ -1588,6 +1588,31 @@ describe("a message sent while the bot works", () => {
 			// under a name of its own: the host takes it once however often it is sent
 			assert.match(sent[0]?.once ?? "", /^kira-waiting-wait_/u)
 		}),
+	)
+})
+
+describe("a paused bot", () => {
+	it.effect(
+		"is told nothing in a chat until it is resumed, and what waited for it still waits",
+		() =>
+			Effect.gen(function* () {
+				const { board, answer, ask, sent, confirmed } = setUp()
+				board.hosted.stood(CHAT, "working", 6)
+				assert.strictEqual(yield* ask(ADA, { text: "Later", mode: "queue" }), 202)
+				board.bots.set(MAX, "paused", true, person(ADA, 7))
+				board.hosted.stood(CHAT, "idle", 8)
+				const said = yield* answer(ADA, PATH, { text: "Hello?" })
+				assert.strictEqual(said.status, 409)
+				assert.include(said.body, "Max is paused")
+				const held = `/api/bots/chats/${CHAT}/asks/evt_handoff`
+				assert.strictEqual((yield* answer(ADA, held, { allow: true })).status, 409)
+				assert.deepStrictEqual([sent, confirmed], [[], []])
+				assert.isUndefined(board.codeWaiting.next(CHAT))
+				assert.deepStrictEqual(board.codeWaiting.chatsToSend(5), [])
+				board.bots.set(MAX, "paused", false, person(ADA, 9))
+				assert.strictEqual(board.codeWaiting.next(CHAT)?.text, "Later")
+				assert.deepStrictEqual(board.codeWaiting.chatsToSend(5), [{ chat: CHAT, run: "sesn_1" }])
+			}),
 	)
 })
 
