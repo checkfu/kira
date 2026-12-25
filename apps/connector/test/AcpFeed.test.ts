@@ -297,8 +297,29 @@ describe("the ACP feed mapping", () => {
 		expect(feed.answered(9002, "allow_once", "allow_once")[0]?.toolId).toBe("call_8")
 	})
 
+	it("shows a plain secret to a bot's person alone, and to nobody else in a coding session", () => {
+		const options = [
+			{ id: "once", name: "Allow", kind: "allow_once" },
+			{ id: "always", name: "Always allow", kind: "allow_always" },
+		]
+		const rawInput = "mysql --password hunter2 app"
+		const asked = (readBy?: "person") =>
+			make(at, undefined, readBy).ask({
+				id: 1,
+				sessionId: "s",
+				toolCallId: null,
+				title: rawInput,
+				rawInput,
+				options,
+			})
+		expect(asked("person")[0]?.text).toBe(rawInput)
+		expect(JSON.stringify(asked())).not.toContain("hunter2")
+		expect(asked()[0]?.text).toBe("mysql --password [hidden] app")
+		expect(asked()[0]?.ask?.choices.map(({ id }) => id)).toEqual(["once"])
+	})
+
 	it("shows its person all that a yes would run, whatever name it is given to", () => {
-		const feed = make(at)
+		const feed = make(at, undefined, "person")
 		const card = (rawInput: string) =>
 			feed.ask({
 				id: 1,

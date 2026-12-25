@@ -68,6 +68,44 @@ export const breaches = (source: string, file: string, home: Home): ReadonlyArra
 	return reachedBy(source, file, home).filter((name) => !allowed.has(name))
 }
 
+/** The files beside it that a file loads as it starts: what it imports, but for types alone. */
+const loadsOf = (source: string): ReadonlyArray<string> =>
+	[
+		...source.matchAll(
+			/^(?:import|export) (?:\{[^}]*\}|\*(?: as \w+)?|\w+) from "\.\/([\w.]+)"/gmu,
+		),
+	].flatMap(([, name]) => (name === undefined ? [] : [name]))
+
+/** The first circle among files that load each other, from a file back to itself. */
+const circleIn = (
+	loads: ReadonlyMap<string, ReadonlyArray<string>>,
+): ReadonlyArray<string> | undefined => {
+	const clear = new Set<string>()
+	const walk = (file: string, path: ReadonlyArray<string>): ReadonlyArray<string> | undefined => {
+		if (path.includes(file)) {
+			return [...path.slice(path.indexOf(file)), file]
+		}
+		if (clear.has(file)) {
+			return undefined
+		}
+		for (const next of loads.get(file) ?? []) {
+			const circle = walk(next, [...path, file])
+			if (circle !== undefined) {
+				return circle
+			}
+		}
+		clear.add(file)
+		return undefined
+	}
+	for (const file of loads.keys()) {
+		const circle = walk(file, [])
+		if (circle !== undefined) {
+			return circle
+		}
+	}
+	return undefined
+}
+
 const sourcesUnder = (dir: string): ReadonlyArray<string> => {
 	const found: Array<string> = []
 	for (const entry of readdirSync(dir)) {
@@ -133,6 +171,25 @@ describe("what keeps kira's parts apart", () => {
 			),
 			["board"],
 		)
+	})
+
+	// SEEN: Issues.ts ran before Bots.ts, whose BotId its schemas are made of, and the board didn't start
+	it("no two files of the board wait for each other to start", () => {
+		const board = join(ROOT, "packages/board/src")
+		const loads = new Map(
+			sourcesUnder(board).map((file) => [
+				relative(board, file),
+				loadsOf(readFileSync(file, "utf8")),
+			]),
+		)
+		assert.isAbove([...loads.values()].flat().length, 500)
+		assert.isUndefined(circleIn(loads))
+		const planted = new Map([
+			["A.ts", loadsOf('import { b } from "./B.ts"')],
+			["B.ts", loadsOf('import {\n\tc,\n} from "./C.ts"\nimport type { A } from "./A.ts"')],
+			["C.ts", loadsOf('export { b } from "./B.ts"')],
+		])
+		assert.deepStrictEqual(circleIn(planted), ["B.ts", "C.ts", "B.ts"])
 	})
 
 	// `Date.now` and the other globals are the linter's to find; it has no rule for this one alone

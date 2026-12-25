@@ -1,16 +1,17 @@
-import { WORKSPACE } from "@kira/board/Connections"
+import { appNameOf, mayBringOutside, WORKSPACE } from "@kira/board/Connections"
 import type { Connection as BotConnection } from "@kira/board/Connections"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
-import { ConnectionAttach, ConnectionsOf, failureText, GetMe, People } from "../Kira.ts"
+import { ConnectionAttach, ConnectionsOf, failureText, GetMe, HostedBots, People } from "../Kira.ts"
 import { askAnAdmin, peopleOf } from "../kira/Selectors.ts"
 import type { Failure } from "../kira/Client.ts"
 import { AppWall, hostOf, logo } from "./AppWall.ts"
 import { ConnectForm } from "./ConnectApp.ts"
 import { withAccount } from "./AccountNames.ts"
+import { holdsNote } from "./Choices.ts"
 import { CustomServerForm, pillOf } from "./ConnectionsParts.ts"
 import { AppRoute } from "../routes.ts"
 import { part as settings } from "../settings/parts.ts"
@@ -96,6 +97,7 @@ export const BotConnections = Html.component({
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		connections: { query: ConnectionsOf, args: () => ({}) },
+		hosted: { query: HostedBots, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 	},
@@ -152,6 +154,19 @@ export const BotConnections = Html.component({
 		/** Someone else's own account serves their bots alone: here it is only let go. */
 		const theirs = (connection: BotConnection) =>
 			connection.ownAccount !== null && connection.ownAccount !== me?.email
+		const mode = Option.getOrElse(stillOpen(h.queries.hosted), () => []).find(
+			(each) => each.id === h.props.bot,
+		)?.mode
+		const bringing = [...own, ...taken].filter(mayBringOutside)
+		const holds =
+			mode === undefined
+				? null
+				: holdsNote(mode, bringing.map(appNameOf), {
+						own: own.some(mayBringOutside),
+						admins:
+							ask !== null &&
+							taken.some((each) => mayBringOutside(each) && each.ownAccount !== me?.email),
+					})
 		const line = (connection: BotConnection, mark?: string) =>
 			h.div.attrs(sx(styles.row)).children(
 				logo(h, connection.id, connection.server, hostOf(connection.server)),
@@ -204,6 +219,7 @@ export const BotConnections = Html.component({
 											...own.map((each) => row(each, "this bot's own")),
 											...taken.map((each) => row(each)),
 										]),
+							holds !== null && h.p.attrs(sx(styles.note)).children(holds),
 							rest.length > 0 &&
 								h.div
 									.attrs({})
