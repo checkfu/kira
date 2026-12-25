@@ -148,6 +148,8 @@ const NOT_MOVES = {
 	agentOf: "a read: which of its machine's agents runs it, said when it began",
 	lastSeq: "reads the highest stored feed sequence without changing session state",
 	eventsOf: "a read: the events its agent said, after a place",
+	turnAfter: "a read: the message that began the turn after a place",
+	soFar: "a read: what was said until a place, told in words",
 	said: "the events its agent said, kept as the machine sent them: never its life",
 	purge: "erases an archived session's rows for good: no state is left for it to move",
 	forgetsOn: "a read: the deleted sessions a machine is still to forget",
