@@ -198,6 +198,12 @@ const askedWords = (what: string | null) =>
 const TOLD_ANSWERED = 1
 const TOLD_STOPPED = 2
 const TOLD_FAILED = 3
+const TOLD_SKIPPED = 4
+
+/** What the chat of a time that was skipped says, and why it was, out of that. */
+const SKIPPED = "Skipped: "
+const skippedWords = (why: string): string => `${SKIPPED}${why}.`
+const whySkipped = (words: string): string => words.slice(SKIPPED.length, -1)
 
 /** How a chat kira woke a bot in went, read off its row here and nowhere else. */
 export const wokenState = (chat: {
@@ -206,7 +212,9 @@ export const wokenState = (chat: {
 	readonly told: number
 }): TaskRunState =>
 	chat.failure !== null
-		? "failed"
+		? chat.told === TOLD_SKIPPED
+			? "skipped"
+			: "failed"
 		: chat.wokenAt !== null
 			? "waiting"
 			: chat.told === TOLD_FAILED
@@ -825,6 +833,7 @@ export const makeBotTasks = (
 				at,
 				...(wokenAt === null && failure === null ? { took: Math.max(0, updatedAt - at) } : {}),
 				state: wokenState({ failure, wokenAt, told }),
+				...(failure !== null && told === TOLD_SKIPPED ? { why: whySkipped(failure) } : {}),
 			}))
 			return [...inConversation, ...inChats]
 				.toSorted((a, b) => b.at - a.at)
@@ -1155,8 +1164,9 @@ export const makeBotTasks = (
 					return
 				}
 				sql.run(
-					"UPDATE code_sessions SET failure = ?, woken_at = NULL, updated_at = ? WHERE id = ?",
-					`Skipped: ${why}.`,
+					"UPDATE code_sessions SET failure = ?, told = ?, woken_at = NULL, updated_at = ? WHERE id = ?",
+					skippedWords(why),
+					TOLD_SKIPPED,
 					at,
 					chat,
 				)

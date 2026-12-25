@@ -202,7 +202,7 @@ describe("a conversation on a machine", () => {
 
 	it("ends at once with its key, whichever way it is turned off", () => {
 		const ways: ReadonlyArray<readonly [string, (board: Made) => void]> = [
-			["set back to the service", (board) => board.hosted.edit(MAX, { engine: null }, ada())],
+			["set back to the service", (board) => board.hosted.edit(MAX, { engine: null }, ada(T0 + 1))],
 			["the machine disconnected", (board) => void board.revokeMachine(MINI, ada())],
 			["its keys forgotten", (board) => board.botMachines.forgetKeys(MAX, ada())],
 			["retired", (board) => void board.disconnectBot(MAX, ada())],
@@ -282,7 +282,7 @@ describe("a conversation on a machine", () => {
 		assert.include(restarted.cut ?? "", "started again")
 		// at work, nothing is wrong yet; paused then, its half-said words are no answer
 		assert.isNull(said(event(10, "user.message"), event(11, "agent.message", { text: "So" })).cut)
-		board.hosted.edit(MAX, { paused: true }, ada())
+		board.bots.set(MAX, "paused", true, ada())
 		assert.isNotNull(board.botMachines.turn(CHAT).cut)
 	})
 
@@ -290,7 +290,7 @@ describe("a conversation on a machine", () => {
 		const board = setUp()
 		board.hosted.edit(MAX, { engine: ENGINE }, ada())
 		board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, ada())
-		board.hosted.edit(MAX, { engine: null }, ada())
+		board.hosted.edit(MAX, { engine: null }, ada(T0 + 1))
 		assert.isNotNull(board.hosted.chat(CHAT)?.failure)
 		board.hosted.retryChat(CHAT, ada())
 		assert.isFalse(board.hosted.onMachine(CHAT))
@@ -330,7 +330,8 @@ const stepOf = (
 ) => {
 	board.automations.create({ id: "a1", title: "Look" }, ada(), "a1")
 	const saved = board.automations.saveDraft("a1", 0, definition, person(writer, T0), "a1:d")
-	assert.deepStrictEqual(saved.problems, [])
+	// as another member's it can't run; its person turns it on as theirs all the same
+	assert.lengthOf(saved.problems, writer === ADA ? 0 : 1)
 	board.automations.turnOn("a1", 1, saved.digest, {}, ada(), "on")
 	board.automations.tendSchedules(NINE)
 	const [clocks] = board.automations.runs("a1")
@@ -526,7 +527,7 @@ describe("what goes to a machine by itself", () => {
 			event(1, "user.message", { text: "What's due?" }),
 			event(2, "agent.message", { text: "Looking now." }),
 		])
-		board.machines.revoke(MINI, ada(NINE + 2))
+		board.revokeMachine(MINI, ada(NINE + 2))
 		assert.deepStrictEqual(
 			board.tasks.unheard().map((each) => each.chat),
 			[chat],
@@ -535,7 +536,8 @@ describe("what goes to a machine by itself", () => {
 		assert.strictEqual(state, "ended")
 		board.tasks.told(chat, { _tag: "Cut", why: cut ?? "" }, NINE + 3)
 		assert.deepStrictEqual(board.tasks.unheard(), [])
-		assert.include(board.tasks.history(task, ada())[0]?.why ?? "", "ended on that machine")
+		assert.strictEqual(board.tasks.history(task, ada())[0]?.state, "stopped")
+		assert.include(JSON.stringify(board.notices.inbox(ADA)), "ended on that machine")
 	})
 
 	it("is nothing of another member's, who can't write to the bot at all", () => {
