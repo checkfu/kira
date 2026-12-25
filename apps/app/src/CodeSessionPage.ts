@@ -582,6 +582,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 		text: Schema.String,
 		files: Schema.Array(Schema.String),
 		request: Schema.String,
+		/** the composer's name for the message, the same when it is sent again */
+		said: Schema.optional(Schema.String),
 		/** while its agent works: steering the turn it is in, or waiting for it to end */
 		how: Schema.optional(WhileRunning),
 	},
@@ -1077,7 +1079,7 @@ export const CodeSessionPage = Html.component({
 			Quoted: ({ text }) => $.evolve({ given: givenAfter($.model.given, text) }),
 			ToggledLimit: ({ open }) => $.evolve({ limiting: open }),
 			SaidOnMachine: () => $.evolve({ latest: (sends) => String(Number(sends || "0") + 1) }),
-			SentMessage: ({ text, files, request, how }) => {
+			SentMessage: ({ text, files, request, said, how }) => {
 				const pictures = filesFor($.model.held, files)
 				if (pictures === null) {
 					return $.evolve({ sending: refused(request, missingPicture) })
@@ -1097,6 +1099,7 @@ export const CodeSessionPage = Html.component({
 						files: pictures,
 						...(isOnMachine($.queries.detail) && pictures.length > 0 ? { local: true } : {}),
 						...(how === undefined ? {} : { how }),
+						...(said === undefined ? {} : { said }),
 					}).pipe(
 						Command.match({
 							onSuccess: (note) =>
@@ -2948,6 +2951,7 @@ export const CodeSessionPage = Html.component({
 											text: event.text,
 											files: (event.files ?? []).map((file) => file.id),
 											request: event.request ?? "send",
+											...(event.id === undefined ? {} : { said: event.id }),
 											// while its machine is away nothing steers: what is sent waits for its person to send
 											...(event.how === undefined || machineAway ? {} : { how: event.how }),
 										})
