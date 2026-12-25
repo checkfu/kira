@@ -75,7 +75,10 @@ const refusedAs = (work: () => void): string => {
 describe("a program for a bot", () => {
 	it("is its own person's alone: no teammate and no bot gives, reads or takes away one", () => {
 		const board = given()
-		for (const by of [person(BOB, T0), actorOf(ADA, MAX, "mcp", T0)]) {
+		for (const [by, why] of [
+			[person(BOB, T0), "NotFound"],
+			[actorOf(ADA, MAX, "mcp", T0), "PeopleOnly"],
+		] as const) {
 			for (const work of [
 				() => board.botPrograms.list(MAX, by),
 				() => board.botPrograms.add({ ...notes, id: NEXT, name: "more" }, by),
@@ -84,7 +87,7 @@ describe("a program for a bot", () => {
 				() => board.botPrograms.confirm(NOTES, [SEND], by),
 				() => board.botPrograms.remove(NOTES, MAX, by),
 			]) {
-				assert.notStrictEqual(refusedAs(work), "none")
+				assert.strictEqual(refusedAs(work), why)
 			}
 		}
 		assert.deepStrictEqual(board.botPrograms.givenTo(MAX)[0]?.tools, [READ])

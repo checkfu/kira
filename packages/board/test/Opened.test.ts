@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { person } from "../src/Values.ts"
+import { refusedAs } from "./refused.ts"
 import { memory } from "./sqlite.ts"
 
 // Where a person last was: a chat or a group they opened, or wrote in. A bot's answer or a task
@@ -70,8 +71,14 @@ describe("where a person last was", () => {
 		// someone else's chat, and a group that is not there, are no conversation of theirs
 		board.people.invite("ada@example.com", person(BEA, 7))
 		board.people.join("ada@example.com", "Ada", person("ada@example.com", 9))
-		assert.throws(() => board.hosted.open(`chat_${"1".repeat(32)}`, person("ada@example.com", 10)))
-		assert.throws(() => board.botGroups.open(`group_${"9".repeat(24)}`, person(BEA, 10)))
+		assert.strictEqual(
+			refusedAs(() => board.hosted.open(`chat_${"1".repeat(32)}`, person("ada@example.com", 10))),
+			"NotFound",
+		)
+		assert.strictEqual(
+			refusedAs(() => board.botGroups.open(`group_${"9".repeat(24)}`, person(BEA, 10))),
+			"NotFound",
+		)
 		assert.deepStrictEqual(board.opened.list("ada@example.com"), [])
 	})
 })
