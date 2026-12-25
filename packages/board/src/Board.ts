@@ -49,6 +49,7 @@ import type { AtLimit } from "./BotBudgets.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
 import { makeBotFiles } from "./BotFile.ts"
+import type { StartsWith } from "./BotFile.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
@@ -817,14 +818,6 @@ export const makeBoard = (
 	const connections = makeConnections(sql, records)
 	const hostKeys = makeHostKeys(sql)
 	const connectionOffers = makeConnectionOffers(sql, hosted, connections)
-	const botFiles = makeBotFiles({
-		hosted,
-		automations,
-		watches,
-		skills,
-		connections,
-		groups: botGroups,
-	})
 	const projectTools = makeProjectTools(sql, records, projects, connections)
 	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
@@ -1028,6 +1021,34 @@ export const makeBoard = (
 		automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on:${actor.at}`)
 		return id
 	}
+	/** Gives a bot just made what it does on its own: the tasks and watches of what it was made from. */
+	const startsWith = (
+		bot: string,
+		{ tasks: given, watches: listening }: StartsWith,
+		/** they arrive turned off, for its person to turn on */
+		off: boolean,
+		actor: Actor,
+	): void => {
+		for (const { source, id, prompt, cron, timezone, through, catchUp } of given) {
+			const task = botSchedule(
+				{ kind: "copy", source, id },
+				{ bot, person: personFor(actor), words: prompt, cron, timezone, through, catchUp },
+				actor,
+			)
+			if (off) {
+				automations.turnOff(task, actor, `auto:${task}:copy:off`)
+			}
+		}
+		for (const [index, asked] of listening.entries()) {
+			const watch = watches.add(
+				{ ...asked, id: `watch_${shortOf(`${bot}:watch:${index}`)}`, bot },
+				actor,
+			)
+			if (off) {
+				watches.pause(watch.id, true, actor)
+			}
+		}
+	}
 	const templateParts = (template: string, by: string, at: number, zone?: string) => {
 		const schedules = automations.ofBot(template, at).flatMap((each) =>
 			each.on && each.trigger?.kind === "schedule" && each.prompt !== ""
@@ -1074,6 +1095,17 @@ export const makeBoard = (
 			left,
 		}
 	}
+	const botFiles = makeBotFiles({
+		sql,
+		bots,
+		hosted,
+		automations,
+		watches,
+		skills,
+		connections,
+		groups: botGroups,
+		startsWith,
+	})
 	const botSuggestions = makeBotSuggestions(sql, {
 		hosted,
 		tasks,
@@ -2587,29 +2619,14 @@ export const makeBoard = (
 								})),
 								left: [],
 							}
-				copied.tasks.forEach((each) => {
-					const task = botSchedule(
-						{ kind: "copy", source: each.source, id: each.id },
-						{
-							bot: id,
-							person: personFor(actor),
-							words: each.prompt,
-							cron: each.cron,
-							catchUp: each.catchUp,
-							through: each.through,
+				startsWith(
+					id,
+					{
+						tasks: copied.tasks.map((each) => ({
+							...each,
 							timezone: mine === undefined ? zone : each.timezone,
-						},
-						actor,
-					)
-					if (off) {
-						automations.turnOff(task, actor, `auto:${task}:copy:off`)
-					}
-				})
-				copied.watches.forEach((each, index) => {
-					const watch = watches.add(
-						{
-							id: `watch_${shortOf(`${id}:watch:${index}`)}`,
-							bot: id,
+						})),
+						watches: copied.watches.map((each) => ({
 							prompt: each.prompt,
 							kind: each.kind,
 							...(each.kind === "phrase" ? { phrase: each.phrase } : {}),
@@ -2624,13 +2641,11 @@ export const makeBoard = (
 										},
 									}),
 							...(each.filters.length === 0 ? {} : { filters: each.filters }),
-						},
-						actor,
-					)
-					if (off) {
-						watches.pause(watch.id, true, actor)
-					}
-				})
+						})),
+					},
+					off,
+					actor,
+				)
 				// what a copy does not come with is said, not dropped in silence
 				return { bot, left: copied.left }
 			}),

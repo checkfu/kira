@@ -46,6 +46,7 @@ import { BotFace, FACES, FacePicker, faceMark } from "./Face.ts"
 import { AS_YOU_MEANS, CHOICE_HINTS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
 import { part as settingsPart } from "../settings/parts.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
+import { Bring } from "./Bring.ts"
 import { Browse } from "./Browse.ts"
 import { RetiredBots } from "./Retired.ts"
 import { Templates } from "./Templates.ts"
@@ -515,6 +516,7 @@ const YoursShown = Html.component({
 				yours,
 				// what teammates offer to copy: nothing where there is no host to make a copy on
 				canMake && Templates(h, { key: "templates", props: {} }),
+				canMake && Bring(h, { key: "bring", props: {} }),
 				// the bots teammates share, each with what it is for
 				Browse(h, { key: "browse", props: {} }),
 				RetiredBots(h, { key: "retired", props: {} }),
