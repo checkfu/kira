@@ -918,6 +918,7 @@ export const CodeSessionPage = Html.component({
 					card.id !== props.id ||
 					card.machine === null ||
 					whereRuns(card) !== "agent" ||
+					card.machine === null ||
 					card.place?._tag !== "Worktree" ||
 					card.archived ||
 					model.naming === null ||
