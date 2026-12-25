@@ -119,6 +119,13 @@ const memoryLine = (doc: string, memory: Note | null) => ({
  */
 const triggerAsJson = Schema.encodeUnknownSync(Schema.Json)
 
+/**
+ * Whose a retry key is: two agents may pick the same one, and the sessions on a machine act as one
+ * agent, so each of those has keys of its own too.
+ */
+const callerOf = ({ actor, code }: DoorCall): string =>
+	code === undefined ? actor.by : `${actor.by}:${code}`
+
 /** Why someone else is refused answering a question only its person may answer, by its command. */
 const notYoursWords = (command: string, whose: string): string =>
 	command === "CodeSay"
@@ -891,7 +898,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		let ran = 0
 		const refused: Array<string> = []
 		commands.forEach((one, index) => {
-			const key = `${call.actor.by}:${one.key ?? `${id}_${index}`}`
+			const key = `${callerOf(call)}:${one.key ?? `${id}_${index}`}`
 			if (one.command !== "DesignChange" && board.ran(key) !== undefined) {
 				ran += 1
 				return
@@ -966,7 +973,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			if (command !== "DesignDraw" && command !== "DesignSetFont" && command !== "DesignCapture") {
 				return undefined
 			}
-			if (asked.key !== undefined && board.ran(`${call.actor.by}:${asked.key}`) !== undefined) {
+			if (asked.key !== undefined && board.ran(`${callerOf(call)}:${asked.key}`) !== undefined) {
 				return undefined
 			}
 			const allowed = answering(() => {
@@ -992,7 +999,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			if (asked.command !== "AttachFile") {
 				return false
 			}
-			if (asked.key !== undefined && board.ran(`${call.actor.by}:${asked.key}`) !== undefined) {
+			if (asked.key !== undefined && board.ran(`${callerOf(call)}:${asked.key}`) !== undefined) {
 				return false
 			}
 			return Result.isSuccess(
@@ -1594,10 +1601,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			},
 			call: DoorCall,
 		): ActAnswer => {
-			// A key is the agent's own: two agents may pick the same one.
-			// The sessions on a machine act as one agent, so each has keys of its own too.
-			const caller = call.code === undefined ? call.actor.by : `${call.actor.by}:${call.code}`
-			const key = `${caller}:${given.key ?? call.newId("issue")}`
+			const key = `${callerOf(call)}:${given.key ?? call.newId("issue")}`
 			const ran = given.command === "DesignChange" ? undefined : board.ran(key)
 			const result: Done =
 				ran === undefined
