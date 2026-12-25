@@ -15,6 +15,7 @@ import type { SettingChanged } from "./SettingChanged.ts"
 import { MachineId } from "./Machines.ts"
 import type { FilesBack } from "./FilesBack.ts"
 import type { Lead } from "./CodeHelpers.ts"
+import { AgentBegins } from "./MachineWords.ts"
 import type { AgentOptions, SessionShown } from "./MachineWords.ts"
 import { Option, Schema } from "effect"
 import type { Machines } from "./Machines.ts"
@@ -89,6 +90,7 @@ import {
 	shownKey,
 	writeBase,
 	writeDetail,
+	writeBeginsAs,
 	writeOptions,
 	writePlace,
 	writeShown,
@@ -488,7 +490,7 @@ export const makeCodeSessions = (
 					type.check?.("project", project)
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, may_start, started_by, agent_options, servers_off, title_by, created_at, updated_at)
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, may_start, started_by, begins, servers_off, title_by, created_at, updated_at)
 					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
@@ -508,8 +510,7 @@ export const makeCodeSessions = (
 						session.tools === true ? 1 : 0,
 						session.mayStart === true ? 1 : 0,
 						lead?.session.id ?? null,
-						// what its agent is set to before it runs: how the one that started it works
-						lead === null ? null : writeOptions(lead.options),
+						lead === null ? null : writeBeginsAs(lead.options),
 						leftOutText(session.without),
 						titledBy(session.title, prompt),
 						actor.at,
@@ -1458,9 +1459,17 @@ export const makeCodeSessions = (
 			return existing(id)
 		},
 
-		/** How a session another one started is to work from its first word; null for any other. */
-		beginsAs: (id: string): AgentOptions | null =>
-			(existing(id).startedBy ?? null) === null ? null : keptOptions(id),
+		/**
+		 * How a session is to work from its first word: as the one that started it did then, whatever
+		 * became of that one since. Null for one a person started.
+		 */
+		beginsAs: (id: string): AgentBegins | null =>
+			rows(
+				sql,
+				Schema.Struct({ begins: Schema.NullOr(Schema.fromJsonString(AgentBegins)) }),
+				"SELECT begins FROM code_sessions WHERE id = ?",
+				id,
+			)[0]?.begins ?? null,
 
 		/** Its machine says what its agent lets its person choose. A reading, as `housed` is. */
 		offers: (id: string, options: AgentOptions, actor: Actor): void => {

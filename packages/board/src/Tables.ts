@@ -3827,9 +3827,11 @@ CREATE INDEX bot_asks_day ON bot_asks (app, at);
 ALTER TABLE hosted_bots ADD COLUMN tools_off TEXT NOT NULL DEFAULT '[]';
 `,
 	`
--- a session its person let start others, the session that started one, and the session that asked for a yes
+-- a session its person let start others; the session that started one, and how that one worked, as JSON
+-- (AgentBegins in MachineWords.ts); and the session that asked for a yes
 ALTER TABLE code_sessions ADD COLUMN may_start INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE code_sessions ADD COLUMN started_by TEXT;
+ALTER TABLE code_sessions ADD COLUMN begins TEXT;
 CREATE INDEX code_sessions_started_by ON code_sessions (started_by) WHERE started_by IS NOT NULL;
 ALTER TABLE approvals ADD COLUMN session TEXT;
 `,

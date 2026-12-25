@@ -1,5 +1,6 @@
 import { Result } from "effect"
 import { assert, describe, it } from "vitest"
+import { backup } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
@@ -39,7 +40,8 @@ const WORKS: AgentOptions = {
 
 /** A session at work on Ada's machine with kira's tools, let start others or not. */
 const led = (mayStart = true) => {
-	const board = makeBoard(memory())
+	const sql = memory()
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", ada(1))
 	board.machines.connect({ id: MINI, name: "Studio" }, ada(2))
 	board.machines.saidAcp(MINI, true)
@@ -102,7 +104,7 @@ const led = (mayStart = true) => {
 		return id
 	}
 	const waiting = (id: string) => board.codeWaiting.list(id, ada(AT))
-	return { board, door, callOf, start, say, helpers, rested, waiting }
+	return { board, sql, door, callOf, start, say, helpers, rested, waiting }
 }
 
 describe("a session that starts another", () => {
@@ -120,8 +122,7 @@ describe("a session that starts another", () => {
 		const id = helper?.id ?? ""
 		assert.isFalse(board.codeKeys.given(id))
 		assert.strictEqual(board.code.agentOf(id), "claude")
-		assert.deepStrictEqual(board.code.beginsAs(id), WORKS)
-		assert.isNull(board.code.beginsAs("lead"))
+		assert.deepStrictEqual(board.code.beginsAs(id), { mode: "plan", set: { model: "big" } })
 	})
 
 	it("is refused where its person did not let it, and one that was started starts none", () => {
@@ -168,6 +169,16 @@ describe("a session that starts another", () => {
 		board.code.told(id, "idle", ada(21), 21)
 		assert.include(start("five"), "Started")
 		assert.include(start("six"), "TooMany")
+	})
+
+	it("keeps how one is to begin in a backup, where it had not begun", () => {
+		const { sql, start, helpers } = led()
+		start("one")
+		const id = helpers()[0]?.id
+		assert.strictEqual(
+			backup(sql).tables["code_sessions"]?.find((row) => row["id"] === id)?.["begins"],
+			'{"mode":"plan","set":{"model":"big"}}',
+		)
 	})
 
 	it("waits for its person once ten were started that day, and runs as its own on their yes", () => {
@@ -279,5 +290,7 @@ describe("a session that starts another", () => {
 		board.code.edit("lead", "archived", false, true, ada(AT + 1), "a")
 		board.code.purge("lead", ada(AT + 2), "x")
 		assert.isNull(board.code.get(id)?.startedBy)
+		// one that had not begun is still told how to
+		assert.deepStrictEqual(board.code.beginsAs(id), { mode: "plan", set: { model: "big" } })
 	})
 })

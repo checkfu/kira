@@ -10,6 +10,7 @@ import {
 	modeOf,
 } from "./CodeSessionTypes.ts"
 import {
+	AgentBegins,
 	AgentOptions,
 	SHOWN_MOST,
 	SessionPlace,
@@ -301,6 +302,13 @@ const baseIn = (kept: string | null): SessionBase | null =>
 const readOptions = Schema.decodeUnknownOption(Schema.fromJsonString(AgentOptions))
 
 export const writeOptions = Schema.encodeSync(Schema.fromJsonString(AgentOptions))
+const writeBegins = Schema.encodeSync(Schema.fromJsonString(AgentBegins))
+/** How an agent that works so is written down for another that is to begin as it does. */
+export const writeBeginsAs = ({ modes, options }: AgentOptions): string =>
+	writeBegins({
+		...(modes === null ? {} : { mode: modes.current }),
+		set: Object.fromEntries(options.map(({ id, current }) => [id, current])),
+	})
 
 /** What a row keeps of what its agent lets its person choose; one that cannot be read is not said. */
 export const optionsIn = (kept: string | null): AgentOptions | null =>

@@ -880,15 +880,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	}
 	/** How the agent of a session another one started is to work, told until it has started. */
 	const beginsOf = (session: string) => {
-		const options = board.code.beginsAs(session)
-		return options === null
-			? {}
-			: {
-					begins: {
-						...(options.modes === null ? {} : { mode: options.modes.current }),
-						set: Object.fromEntries(options.options.map(({ id, current }) => [id, current])),
-					},
-				}
+		const begins = board.code.beginsAs(session)
+		return begins === null ? {} : { begins }
 	}
 	/** What a session made from a turn of another begins with, told until its agent has started. */
 	const forkOf = ({ forked }: { readonly forked: ForkedFrom | null }) =>
