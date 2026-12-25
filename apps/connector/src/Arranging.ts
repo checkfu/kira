@@ -1,5 +1,7 @@
 import {
 	BRANCHES_MOST,
+	CONVERSATIONS_MOST,
+	ConversationId,
 	OFFERED_MOST,
 	Repo,
 	WorktreeScripts,
@@ -11,9 +13,11 @@ import type {
 	ArrangedFolder,
 	Arrangement,
 	FolderFault,
+	MachineConversations,
 	StartBranches,
 } from "@kira/wire/MachineApi"
 import { fileQuery } from "@kira/wire/Machine"
+import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as FileSystem from "effect/FileSystem"
@@ -27,6 +31,7 @@ import { readAgents, writeAgents } from "./Agents.ts"
 import { makeAcp, probeWith } from "./Acp.ts"
 import type { FoldersError } from "./Folders.ts"
 import { makeGit } from "./Machine.ts"
+import { withoutSecrets } from "./Secrets.ts"
 import { repoOfAddress } from "./Origin.ts"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { Git } from "./Places.ts"
@@ -91,6 +96,15 @@ const branchesIn = (printed: string) => {
 		}
 	}
 	return [...found.values()].filter(({ name, here }) => !here || !name.startsWith("kira/"))
+}
+
+const isConversation = Schema.is(ConversationId)
+/** An agent's name for a conversation, which may be its first words: on one line, and no secret in it. */
+const titleSaid = (title: string | null | undefined): string | null => {
+	const words = withoutSecrets(title ?? "")
+		.replaceAll(/\s+/gu, " ")
+		.trim()
+	return words === "" ? null : words.slice(0, 200)
 }
 
 interface ArrangingOptions {
@@ -347,6 +361,59 @@ export const makeArranging = (options: ArrangingOptions) =>
 						fresh,
 					} as const
 				}),
+			/**
+			 * The conversations its owner had with one of the agents here, in the folder kept for a project.
+			 * The agent is started only to be asked, and stopped after.
+			 */
+			conversations: (
+				project: string,
+				repo: string,
+				agent: string,
+			): Effect.Effect<MachineConversations> =>
+				Effect.gen(function* () {
+					const folder = yield* cloneOf(project, repo)
+					if (folder === undefined) {
+						return { _tag: "NoFolder" } as const
+					}
+					const runs = (yield* here(readAgents)).find(({ id }) => id === agent)
+					if (runs === undefined) {
+						return { _tag: "Failed", why: "That agent isn't set up on this machine." } as const
+					}
+					const connection = yield* acp.run({ command: runs.command, cwd: folder })
+					const about = yield* connection.initialize
+					if (!about.loadSession || !about.listsSessions) {
+						return { _tag: "CantList" } as const
+					}
+					const listed = yield* connection.listSessions(folder, CONVERSATIONS_MOST)
+					const real = (path: string) => Effect.orElseSucceed(files.realPath(path), () => path)
+					const at = yield* real(folder)
+					// one of another folder can't be opened in this one, whatever the agent made of being asked
+					const mine = yield* Effect.filter(listed, ({ sessionId, cwd }) =>
+						isConversation(sessionId)
+							? Effect.map(real(cwd), (path) => path === at)
+							: Effect.succeed(false),
+					)
+					return {
+						_tag: "Listed",
+						folder,
+						conversations: mine
+							.map(({ sessionId, title, updatedAt }) => ({
+								id: sessionId,
+								title: titleSaid(title),
+								at: Option.match(DateTime.make(updatedAt ?? ""), {
+									onNone: () => null,
+									onSome: DateTime.toEpochMillis,
+								}),
+							}))
+							.toSorted((one, other) => (other.at ?? 0) - (one.at ?? 0))
+							.slice(0, CONVERSATIONS_MOST),
+					} as const
+				}).pipe(
+					Effect.scoped,
+					Effect.catch((error) =>
+						Effect.succeed({ _tag: "Failed", why: error.message.slice(0, 1000) } as const),
+					),
+				),
 			/** The files of a project's repository here whose path holds some letters; none where it has no folder. */
 			names: (project: string, repo: string, query: string) =>
 				Effect.flatMap(cloneOf(project, repo), (folder) =>

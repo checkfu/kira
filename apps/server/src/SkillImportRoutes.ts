@@ -29,6 +29,7 @@ import { bytesAt } from "./FromWeb.ts"
 import { answeringFault } from "./Recover.ts"
 import type { Calls } from "./RouteCalls.ts"
 import { orNotOurs } from "./RouteCalls.ts"
+import { textOf } from "./TextBytes.ts"
 import { inHand, listZip } from "./Zip.ts"
 import type { ZipError, ZipFile } from "./Zip.ts"
 
@@ -50,16 +51,6 @@ const sha256 = (bytes: Uint8Array) =>
 			.map((byte) => byte.toString(16).padStart(2, "0"))
 			.join(""),
 	)
-
-/** A file's text, or undefined where its bytes are not text. */
-const textOf = (bytes: Uint8Array): string | undefined => {
-	try {
-		const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
-		return text.includes("\0") ? undefined : text
-	} catch {
-		return undefined
-	}
-}
 
 /** The commit an archive was made of, which the tool that makes one writes at its very end. */
 const commitOf = (bytes: Uint8Array): string | null => {

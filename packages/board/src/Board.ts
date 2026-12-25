@@ -55,6 +55,7 @@ import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { BOT_VERSIONS_SHOWN, titleOf } from "./HostedBotTypes.ts"
 import type { BotVersion } from "./HostedBotTypes.ts"
+import { makeBotReviews } from "./BotReviews.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -818,6 +819,12 @@ export const makeBoard = (
 	const connections = makeConnections(sql, records)
 	const hostKeys = makeHostKeys(sql)
 	const connectionOffers = makeConnectionOffers(sql, hosted, connections)
+	const botReviews = makeBotReviews(sql, {
+		bots,
+		connections,
+		stopped: botBudgets.stopped,
+		beat: () => records.beat(),
+	})
 	const projectTools = makeProjectTools(sql, records, projects, connections)
 	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
@@ -1465,6 +1472,7 @@ export const makeBoard = (
 				IdRepoRow,
 				"SELECT id, repo FROM projects WHERE archived = 0 AND code = 1 AND repo IS NOT NULL",
 			).find((project) => repoName(project.repo).toLowerCase() === repo)?.id,
+		mergesBy: (project) => projects.get(project)?.merge_method,
 		repoOf: (project) => {
 			const held = projects.get(project)
 			return held === undefined || held.archived || held.repo === null
@@ -2136,7 +2144,7 @@ export const makeBoard = (
 					const bot = hosted.get(id)
 					return {
 						limit: botBudgets.limitOf(id),
-						opens: bot !== undefined && (bot.owner === reader || bot.shared),
+						opens: bot !== undefined && hosted.reaches(bot.id, reader),
 					}
 				}
 				const project = id !== null && by === "project" ? projects.get(id) : undefined
@@ -2231,6 +2239,7 @@ export const makeBoard = (
 		botGroups,
 		botFiles,
 		timeline,
+		botReviews,
 		conversationRuns,
 
 		/**

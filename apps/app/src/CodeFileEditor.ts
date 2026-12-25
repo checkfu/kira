@@ -33,7 +33,7 @@ import {
 // changed meanwhile is never written over: both are shown, and its person says which it is.
 
 /** The field a file is changed in: focused as it opens. */
-export const FileBox = Html.ref("CodeFileEditor.box", "textarea")
+const FileBox = Html.ref("CodeFileEditor.box", "textarea")
 
 /** A file's text with which version of it that is. */
 export const FileText = Schema.Struct({ ...FieldText.fields, version: Schema.String })
@@ -149,15 +149,19 @@ const FileEditorShown = Html.component({
 	restore: false,
 	queries: { me: { query: GetMe, args: () => ({}) } },
 }).make({
-	init: ($) => ({
-		file: $.props.opened,
-		from: $.props.opened.version,
-		text: $.props.opened.text,
-		theirs: null,
-		tabLeaves: false,
-		asked: IDLE,
-		leaving: STAYING,
-	}),
+	init: ($) =>
+		$.set({
+			file: $.props.opened,
+			from: $.props.opened.version,
+			text: $.props.opened.text,
+			theirs: null,
+			tabLeaves: false,
+			asked: IDLE,
+			leaving: STAYING,
+		})
+			// the caret first: a field takes the focus where its caret is, and shows that place
+			.run(HtmlCommand.select(FileBox, () => Component.noop, { start: 0 }))
+			.run(HtmlCommand.focus(FileBox, () => Component.noop)),
 	subscriptions: ($) =>
 		unsavedGuard(
 			placeOf($.props),
@@ -216,7 +220,10 @@ const FileEditorShown = Html.component({
 							from: model.theirs.version,
 							theirs: null,
 							asked: BUSY,
-						}).run(save(model.theirs.version, model.theirs.ends)),
+						}).run(
+							save(model.theirs.version, model.theirs.ends),
+							HtmlCommand.focus(FileBox, () => Component.noop),
+						),
 			ClickedTheirs: () =>
 				model.theirs === null
 					? model
@@ -226,7 +233,7 @@ const FileEditorShown = Html.component({
 							text: model.theirs.text,
 							theirs: null,
 							asked: IDLE,
-						}),
+						}).run(HtmlCommand.focus(FileBox, () => Component.noop)),
 			ClickedClose: () => {
 				const key = unsavedKey($.queries.me, placeOf(props))
 				return $.emit({ _tag: "Closed" }).run(
@@ -236,7 +243,11 @@ const FileEditorShown = Html.component({
 			Restored: ({ text }) =>
 				Option.match(readKept(text), {
 					onNone: () => model,
-					onSome: ([from, words]) => $.evolve({ from, text: words }),
+					onSome: ([from, words]) =>
+						// new words put the caret, and what is in view, at their end
+						$.evolve({ from, text: words })
+							.run(HtmlCommand.select(FileBox, () => Component.noop, { start: 0 }))
+							.run(HtmlCommand.scrollIntoView(FileBox, () => Component.noop, { block: "start" })),
 				}),
 			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
 			KeptEditing: () => $.evolve({ leaving: STAYING }),

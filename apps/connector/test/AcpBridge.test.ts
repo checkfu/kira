@@ -92,6 +92,7 @@ const agentsOf = (agents: () => ReadonlyArray<Agent>): Arranging => ({
 	arrange: () => Effect.die("not asked of a bridge"),
 	folderOf: () => Effect.die("not asked of a bridge"),
 	branches: () => Effect.die("not asked of a bridge"),
+	conversations: () => Effect.die("not asked of a bridge"),
 	names: () => Effect.die("not asked of a bridge"),
 	checkFolder: () => Effect.die("not asked of a bridge"),
 	agentsOf: Effect.sync(agents),
@@ -1250,6 +1251,29 @@ describe("a session made from a turn of another", () => {
 })
 
 describe("a session that goes on from another here", () => {
+	it("works in the project's folder as it is where the first one did, with no worktree", async () => {
+		await run(
+			Effect.gen(function* () {
+				const { seen, places, turned } = yield* writing
+				seen.sessions.push({
+					id: "s2",
+					title: "Then",
+					agent: "fake",
+					harness: "acp",
+					terminal: null,
+					state: null,
+					prompt: "now the tests",
+					project: null,
+					inPlace: true,
+				})
+				yield* seen.bridge.reconcile
+				yield* turned(2)
+				assert.isDefined(yield* places.landing("s1"))
+				assert.isUndefined(yield* places.landing("s2"))
+			}),
+		)
+	}, 60_000)
+
 	it("has its folder, branch and files, once that one is over, and is told what was said", async () => {
 		await run(
 			Effect.gen(function* () {

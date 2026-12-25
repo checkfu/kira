@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema"
 import { ProjectChatAppApi } from "@kira/wire/ChatAppApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
-import { signingOf } from "./ChatAppRoutes.ts"
+import { botTokenOf, heardBy, signingOf, UNHEARD } from "./ChatAppRoutes.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
 import { answeringWith, shown, unlinked } from "./RouteAnswers.ts"
 import type { Answer } from "./RouteAnswers.ts"
@@ -28,7 +28,7 @@ import { memberCalling } from "./Callers.ts"
  * sessions, the one time kira sees the app's token and signing secret:
  *
  *   GET    /api/projects/:id/chat-app                    their link, if they have one
- *   POST   /api/projects/:id/chat-app { app, application, team, space, token, signing }   links it
+ *   POST   /api/projects/:id/chat-app { app, application, team, sender, token, signing }   links it
  *   DELETE /api/projects/:id/chat-app                    takes it away
  *
  * One channel on the agent service for each linked member, bound to the project's code agent, its
@@ -46,6 +46,7 @@ type Checkfu = Pick<
 	| "bindProjectChannel"
 	| "revokeChannel"
 	| "channelConversations"
+	| "channelSteps"
 	| "catalogEntry"
 	| "memberVault"
 	| "models"
@@ -56,15 +57,15 @@ const Given = Schema.Struct({
 	app: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_-]{0,79}$/u)),
 	application: Id,
 	team: Id,
-	/** their own private conversation with the app's bot */
-	space: Id,
+	/** their own ID in the app: what it writes to the app's bot is all that is heard */
+	sender: Id,
 	token: SecretValue,
 	/** read by `signingOf`, which says what is wrong with one */
 	signing: Schema.String,
 })
 
 const UNREAD =
-	"That isn't a link. Give the chat app, the app's ID, the workspace's ID, your own private conversation's ID, the bot's token and the app's signing secret."
+	"That isn't a link. Give the chat app, the app's ID, the workspace's ID, your own user ID in the app, the bot's token and the app's signing secret."
 
 /** What the part of a route's path must look like: a path that does not is not this file's. */
 const OfProject = Schema.Struct({
@@ -103,9 +104,8 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 			link:
 				link === undefined
 					? null
-					: { type: link.type, space: link.space, path: link.path, at: link.createdAt },
-			conversations: [] as ReadonlyArray<{ readonly at: string }>,
-			groups: false,
+					: { type: link.type, sender: link.sender, path: link.path, at: link.createdAt },
+			...UNHEARD,
 		}
 	}
 
@@ -114,14 +114,10 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 			const actor = yield* actorOf
 			yield* projectOf(id)
 			const link = board.projectChat.of(id, actor.by)
-			const said =
-				link === undefined || checkfu === undefined
-					? []
-					: yield* checkfu.channelConversations(link.id).pipe(
-							Effect.map((all) => all.map((each) => ({ at: each.last_activity_at }))),
-							Effect.orElseSucceed(() => []),
-						)
-			return { ...linkOf(id, actor.by), conversations: said }
+			const state = linkOf(id, actor.by)
+			return link === undefined || checkfu === undefined
+				? state
+				: { ...state, ...(yield* heardBy(checkfu, link.id)) }
 		})
 
 	const projectGroup = HttpApiBuilder.group(ProjectChatAppApi, "projectChatApp", (handlers) =>
@@ -157,9 +153,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 				})
 			}
 			const entry = yield* Effect.mapError(service.catalogEntry(body.app), unlinked)
-			const credential = entry.kinds.includes("channel")
-				? entry.api?.credentials.find((each) => each.checkable)
-				: undefined
+			const credential = botTokenOf(entry)
 			if (credential === undefined) {
 				return yield* new Answered({
 					status: 409,
@@ -203,7 +197,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 					model,
 					vault,
 					credential: kept,
-					space: body.space,
+					sender: body.sender,
 					application: body.application,
 					team: body.team,
 					signing,
@@ -229,7 +223,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 						project: id,
 						person: actor.by,
 						type: body.app,
-						space: body.space,
+						sender: body.sender,
 						path: bound.path,
 						agent: bound.agent,
 						application: body.application,
