@@ -132,6 +132,21 @@ export const withoutPull = (
 			!pulls.some((pull) => isOf(pull)(repo)),
 	)
 
+/**
+ * The folders of a session's repositories whose branch can be pushed to a pull request, new or open;
+ * nothing for a session with one. One merged or closed takes no more: once its commits are squashed
+ * into the default branch they still look like work of its own.
+ */
+export const pushableRepos = (
+	session: Pick<CodeSession, "repos"> | undefined,
+	pulls: ReadonlyArray<PullRequest>,
+): ReadonlyArray<string> | undefined => {
+	const over = pullsShown(session, pulls).filter(({ state }) => state !== "open")
+	return session?.repos
+		?.filter((repo) => !over.some((pull) => isOf(pull)(repo)))
+		.map(({ name }) => name)
+}
+
 /** How a session's work stands on its way into the repository. */
 export const landingOf = ({
 	session,

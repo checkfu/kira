@@ -177,6 +177,7 @@ import {
 	landingOf,
 	nextStep,
 	pullsShown,
+	pushableRepos,
 	repoOfPull,
 } from "./CodeLanding.ts"
 import type { Landing } from "./CodeLanding.ts"
@@ -1655,7 +1656,7 @@ export const CodeSessionPage = Html.component({
 				: !pulls.some(({ id, state }) => id === action.pull && state === "open"))
 				? null
 				: action
-		const repos = card?.repos?.map(({ name }) => name)
+		const repos = pushableRepos(card, pulls)
 		// on a machine nothing prices it; one at work for the first time has nothing to say yet
 		const cost =
 			card === undefined ||

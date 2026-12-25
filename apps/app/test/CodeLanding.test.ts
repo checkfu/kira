@@ -13,6 +13,7 @@ import {
 	mergeQuestion,
 	mergeWords,
 	nextStep,
+	pushableRepos,
 	repoOfPull,
 } from "../src/CodeLanding.ts"
 import type { Landing, LandingFacts, NextStep } from "../src/CodeLanding.ts"
@@ -306,6 +307,17 @@ describe("How a session's work lands", () => {
 			assert.strictEqual(repoOfPull(both, { repo: "ops/web" }), "ops-web")
 			assert.strictEqual(repoOfPull(both, { repo: "else/web" }), "else/web")
 			assert.isNull(repoOfPull({}, { repo: "acme/web" }))
+		})
+
+		it("pushes to none whose pull request is merged or closed", () => {
+			assert.deepStrictEqual(pushableRepos({ repos }, []), ["api", "web", "docs"])
+			assert.deepStrictEqual(pushableRepos({ repos }, [inApi("merged"), pull("open")]), [
+				"web",
+				"docs",
+			])
+			// the newest says how a repository stands
+			assert.include(pushableRepos({ repos }, [inApi("open"), inApi("closed")]) ?? [], "api")
+			assert.isUndefined(pushableRepos({}, [pull("open")]))
 		})
 
 		it("lands each one it changed, and no other", () => {

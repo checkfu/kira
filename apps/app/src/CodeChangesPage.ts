@@ -47,7 +47,7 @@ import {
 	pushedWords,
 	pushesOf,
 } from "./CodeSessionState.ts"
-import { pullsShown, withoutPull } from "./CodeLanding.ts"
+import { pullsShown, pushableRepos, withoutPull } from "./CodeLanding.ts"
 import { CodeTurns, TurnWork } from "./CodeTurns.ts"
 import type { TurnWorked } from "./CodeTurns.ts"
 import {
@@ -669,6 +669,7 @@ export const CodeChangesPage = Html.component({
 		// its machine opened one, and the code host has not told of it yet
 		const justOpened = (model.pushed?.links.length ?? 0) > 0
 		const repos = session?.repos?.map(({ name }) => name)
+		const pushable = pushableRepos(session, pulls)
 		const left = withoutPull(
 			session,
 			files.map(({ path }) => path),
@@ -1014,7 +1015,7 @@ export const CodeChangesPage = Html.component({
 							key: "publish",
 							props: {
 								session: h.props.id,
-								...(repos === undefined ? {} : { repos }),
+								...(pushable === undefined ? {} : { repos: pushable }),
 								label: isBusy(model.asked)
 									? "Working…"
 									: repos !== undefined
