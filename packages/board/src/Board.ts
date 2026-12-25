@@ -2510,22 +2510,35 @@ export const makeBoard = (
 		/** What a bot was told to do, each text of it, the newest first: for whoever may change it. */
 		botVersions: (id: string, actor: Actor): ReadonlyArray<BotVersion> => {
 			const bot = hosted.mayTell(id, actor)
-			const lines = records
-				.history("hosted_bot", id)
-				.filter((line) => line.field === "instructions")
+			const history = records.history("hosted_bot", id)
+			const lines = history.filter((line) => line.field === "instructions")
+			// one on a machine is nobody else's, and its person read what it is told as they put it there
+			const read =
+				history.findLast((line) => line.field === "engine" && line.now !== null)?.seq ?? 0
 			const text = Schema.decodeUnknownSync(Schema.String)
 			const [first] = lines
-			return [
-				{
-					text: first === undefined ? bot.instructions : text(first.was),
-					by: bot.owner,
-					at: bot.createdAt,
-				},
-				...lines.map(({ now, by, at }) => ({ text: text(now), by, at })),
-			]
-				.map((version, i) => ({ number: i + 1, ...version }))
-				.toReversed()
-				.slice(0, BOT_VERSIONS_SHOWN)
+			return (
+				[
+					{
+						text: first === undefined ? bot.instructions : text(first.was),
+						by: bot.owner,
+						at: bot.createdAt,
+					},
+					...lines.map(({ seq, now, by, kind, at }) => ({
+						text: text(now),
+						by,
+						at,
+						// a bot writes this for its own person alone
+						...(seq > read && kind === "person" && emailOf(by) !== bot.owner
+							? { byAnother: true as const }
+							: {}),
+					})),
+				]
+					.map((version, i) => ({ number: i + 1, ...version }))
+					.toReversed()
+					// however many came after, one its person is still to read is never left out
+					.filter((version, i) => i < BOT_VERSIONS_SHOWN || "byAnother" in version)
+			)
 		},
 		/** A bot's one name (`connectionName`: "Claude", "Claude 2"), for "Ada via Claude". */
 		botName: (id: string): string | undefined => {

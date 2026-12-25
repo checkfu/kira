@@ -319,6 +319,13 @@ export const hostedBotType = (
 		) {
 			personOnly("ChangeBot", actor)
 		}
+		// it is put on a machine only where its person reads what it is told first: an undo shows none of it
+		if (field === "engine" && undoing === true && record["engine"] === null) {
+			throw refusal(
+				"NotAllowedHere",
+				"Pick the machine under Runs on, on its page: it shows what the bot is told before it goes there.",
+			)
+		}
 		if (field === "retired_at") {
 			// one its person lets set up their others retires one, on their yes; only they bring it back
 			if (record["retired_at"] !== null || !setsUp(sql, String(record["bot"]), actor)) {

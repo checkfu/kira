@@ -1,7 +1,9 @@
+import { unseenWritten } from "@kira/board/Approvals"
 import { BotEngine } from "@kira/board/BotEngine"
 import type { BotHeld } from "@kira/board/BotHeld"
 import { Sites } from "@kira/board/BotSites"
 import type { SiteSays } from "@kira/board/BotSites"
+import type { BotVersion } from "@kira/board/HostedBots"
 import { ToolsOff } from "@kira/board/BotTools"
 import type { MachineListed } from "@kira/board/Machines"
 import { Option, Schema } from "effect"
@@ -9,7 +11,18 @@ import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { EditHostedBot, ForgetBotKeys, GetMe, Machines, settledAs } from "../Kira.ts"
+import { fullMoment } from "../Dates.ts"
+import {
+	EditHostedBot,
+	ForgetBotKeys,
+	GetMe,
+	HostedBotVersions,
+	Machines,
+	nameOf,
+	People,
+	peopleOf,
+	settledAs,
+} from "../Kira.ts"
 import { MachineSetupOf, planWords } from "../MachineSetup.ts"
 import { codeMachinesHref } from "../routes.ts"
 import { part as settings } from "../settings/parts.ts"
@@ -17,6 +30,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part } from "./parts.ts"
 
 // What runs a bot's conversations with its person: the agent service, or a coding tool on a machine of
@@ -28,6 +42,19 @@ const styles = stylex.create({
 	picks: { display: "flex", flexWrap: "wrap", gap: 8 },
 	means: { margin: 0, paddingInlineStart: 18, display: "flex", flexDirection: "column", gap: 4 },
 	acts: { display: "flex", flexWrap: "wrap", gap: 8 },
+	told: {
+		maxHeight: 320,
+		overflowY: "auto",
+		paddingBlock: space.sm,
+		paddingInline: space.md,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: corner.control,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+		fontSize: font.sm,
+	},
 })
 
 /** The agent service, among the machines to pick from. */
@@ -41,7 +68,29 @@ const meansOf = (machine: string, tool: string): ReadonlyArray<string> => [
 	`Its key to kira is kept on ${machine} while a conversation is open there.`,
 	"It goes without what the agent service gives it: connected apps, skills, the browser, files you attach and side questions.",
 	"A time that comes while the machine is away waits an hour, and is then skipped.",
+	"It follows the workspace's rules there too, which its admins write.",
 ]
+
+/** Who else wrote what it is told, since it was last its person's alone; null when nobody did. */
+const othersOf = (
+	versions: ReadonlyArray<BotVersion>,
+	called: (by: string) => string,
+): string | null => {
+	const [last, ...before] = versions
+	const earlier = before.filter((version) => version.byAnother === true)
+	const names = new Intl.ListFormat("en").format(new Set(earlier.map(({ by }) => called(by))))
+	const words = [
+		...(last?.byAnother === true
+			? [`${called(last.by)} wrote the last change to it, ${fullMoment(last.at)}.`]
+			: []),
+		...(earlier[0] === undefined
+			? []
+			: [
+					`${names} changed it earlier, since it was last yours alone: the last time ${fullMoment(earlier[0].at)}.`,
+				]),
+	]
+	return words.length === 0 ? null : `${words.join(" ")} Read it before you go on.`
+}
 
 /** How many websites are named before the rest are counted. */
 const NAMED_MOST = 5
@@ -95,6 +144,14 @@ const heldOf = (
 	]
 }
 
+/** Whether a machine is picked for it, or another tool on the one it has: what its person is to say yes to. */
+const isMoving = (
+	{ engine }: { readonly engine: BotEngine | null },
+	{ machine, tool }: { readonly machine: Option.Option<string>; readonly tool: string | null },
+): boolean =>
+	(Option.isSome(machine) || tool !== null) &&
+	Option.getOrElse(machine, () => engine?.machine ?? SERVICE) !== SERVICE
+
 const EngineMessage = UiSchema.TaggedEnum({
 	PickedMachine: { machine: Schema.String },
 	PickedTool: { tool: Schema.String },
@@ -136,6 +193,12 @@ export const BotRunsOn = Html.component({
 				const id = Option.getOrElse(model.machine, () => props.engine?.machine ?? SERVICE)
 				return id === SERVICE ? undefined : { id }
 			},
+		},
+		people: { query: People, args: () => ({}) },
+		// what it is told, read before it is put on a machine
+		told: {
+			query: HostedBotVersions,
+			args: ({ props, model }) => (isMoving(props, model) ? { id: props.bot } : undefined),
 		},
 	},
 }).make({
@@ -225,6 +288,12 @@ export const BotRunsOn = Html.component({
 		const optionWords = ({ name: called, online, runsBots }: MachineListed) =>
 			`${called}${runsBots === 0 ? " (its connector is too old)" : online ? "" : " (offline)"}`
 		const disabled = model.busy ? "" : undefined
+		// one that could not be read again is not shown as it was before: it may have changed since
+		const unread = AsyncResult.isFailure(h.queries.told)
+		const told = unread ? undefined : Option.getOrUndefined(AsyncResult.value(h.queries.told))
+		const text = told?.[0]?.text ?? ""
+		const people = peopleOf(h.queries.people)
+		const others = told === undefined ? null : othersOf(told, (by) => nameOf(people, by))
 		const held =
 			engine === null || machine === undefined ? [] : heldOf(machine.name, engine.name, h.props)
 		return h.section.attrs({ "aria-label": "Where it runs", ...sx(styles.box) }).children(
@@ -304,6 +373,30 @@ export const BotRunsOn = Html.component({
 											...meansOf(machine.name, agent.name),
 										].map((words) => h.li.key(words).children(words)),
 									)),
+			isMoving(h.props, model) &&
+				agent !== undefined && [
+					h.p.key("told").attrs(sx(part.hint)).children(`What ${name} is told, whole:`),
+					told === undefined
+						? h.p
+								.key("told-unread")
+								.attrs(sx(part.hint))
+								.children(
+									unread
+										? "This couldn't be read, so it can't go there yet. Reload to try again."
+										: "Reading…",
+								)
+						: h.div
+								.key("told-text")
+								.attrs({
+									role: "region",
+									"aria-label": `What ${name} is told`,
+									tabindex: "0",
+									...sx(styles.told),
+								})
+								.children(text === "" ? "Nothing written" : unseenWritten(text)),
+					others !== null &&
+						h.div.key("told-others").children(InlineNotice(h, { tone: "warning", text: others })),
+				],
 			changing &&
 				picked === SERVICE &&
 				h.p
@@ -313,7 +406,9 @@ export const BotRunsOn = Html.component({
 					),
 			changing &&
 				h.div.attrs(sx(styles.acts)).children(
-					(picked === SERVICE || (machine !== undefined && agent !== undefined)) &&
+					// not before what it is told is there to read
+					(picked === SERVICE ||
+						(machine !== undefined && agent !== undefined && told !== undefined)) &&
 						Button(h, { size: "sm", tone: "primary" })
 							.attrs({ disabled })
 							.on(
