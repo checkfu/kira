@@ -68,6 +68,7 @@ import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
 import { HookEvent, makeHookEvents } from "./HookEvents.ts"
+import { makePullComments } from "./PullComments.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import { makeStaleRules } from "./StaleRules.ts"
 import { makeSlas } from "./Slas.ts"
@@ -568,6 +569,7 @@ export const makeBoard = (
 		settled: (session) => notices.codePast(session, []),
 	})
 	const codeComments = makeCodeComments(sql, records, code.get)
+	const pullComments = makePullComments(sql, { sessionOf: code.get, beat: () => records.beat() })
 	// a bot's chat is a session too: what is written to it while its bot works waits the same way
 	const codeWaiting = makeCodeWaiting(sql, (id) => {
 		const chat = code.get(id) === undefined ? hosted.chat(id) : undefined
@@ -1684,6 +1686,8 @@ export const makeBoard = (
 		duplicates,
 		/** Pull requests the code host told of, and the issues they move; see PullRequests.ts. */
 		pullRequests,
+		/** What people and bots write on them at the code host; see PullComments.ts. */
+		pullComments,
 		/** The rules kira comes with, as each is set; see BuiltInRules.ts. */
 		rules,
 		/** Triage's rules, in order, and who is on triage; see TriageRules.ts. */

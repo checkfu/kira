@@ -3803,6 +3803,10 @@ ALTER TABLE connections ADD COLUMN label TEXT;
 	`
 ALTER TABLE public_links ADD COLUMN kept_at INTEGER;
 `,
+	// the folders of its repository a project's sessions check out (SetupWords.ts); null is all of it
+	`
+ALTER TABLE projects ADD COLUMN checkout_paths TEXT;
+`,
 	// what an app connected from outside kira sent a bot (BotAsks.ts), by the chat it started or the
 	// message that waited to go to one; a digest of its words, so a key sent again is known; and
 	// whether they count as words from outside

@@ -129,6 +129,7 @@ const LONG_FIELDS: ReadonlySet<string> = new Set([
 	"prompts",
 	"setup_script",
 	"copy_files",
+	"checkout_paths",
 	"archive_script",
 	"review_looks",
 	"run_script",
