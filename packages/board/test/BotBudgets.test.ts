@@ -187,7 +187,7 @@ describe("a bot's monthly limit", () => {
 			{
 				count: 1,
 				excerpt:
-					"It stopped: a request had no price, so its monthly limit of $5.00 can't be checked. Raise or remove the limit on its page to let it go on.",
+					"It stopped: a request had no price, so its monthly limit of $5.00 can't be checked. Raise or remove the limit on its page to let it go on. The conversation that request was in goes on only once the limit is removed.",
 				path: `/bots/yours/${MAX}/settings#costs`,
 			},
 		])
@@ -195,6 +195,30 @@ describe("a bot's monthly limit", () => {
 		assert.isFalse(b.botBudgets.stopped(MAX, NINE + 3))
 		assert.deepStrictEqual(told(), [])
 	})
+
+	for (const known of [false, true]) {
+		it(`a run stopped for a request with no price is told of ${known ? "by its bot alone, which is stopped too" : "though its bot is not stopped"}`, () => {
+			const { b, limited, told } = setUp()
+			b.tasks.add(
+				{ id: TASK, bot: MAX, prompt: "What's due?", cron: "0 9 * * 1-5", timezone: "UTC" },
+				ada(MONDAY_8),
+			)
+			limited(FIVE, 10, MONDAY_8)
+			const [chat] = b.tasks.due(NINE)
+			b.hosted.attach(chat ?? "", "sesn_1", NINE)
+			if (known) {
+				b.botBudgets.kept(
+					{ bot: MAX, agent: AGENT },
+					{ budget: "bdg_1", limit: FIVE, spent: 10, unpriced: true },
+					NINE + 1,
+				)
+			}
+			b.tasks.told(chat ?? "", { _tag: "Limited", stop: "unpriced" }, NINE + 2)
+			const said = told().map(({ excerpt }) => excerpt ?? "")
+			assert.strictEqual(said.length, 1)
+			assert.match(said[0] ?? "", known ? /^It stopped: a request/ : /^Stopped: a request/)
+		})
+	}
 
 	it("is forgotten with the agent it was on: one made again there is told it anew", () => {
 		const { b, limited } = setUp()
