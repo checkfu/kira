@@ -1609,6 +1609,15 @@ export const StartSession = Html.component({
 				machine !== null &&
 					machine !== undefined &&
 					model.tools &&
+					h.p
+						.key("kira-tools-means")
+						.attrs(sx(styles.note))
+						.children(
+							`This key only reads kira${model.mayStart ? ", comments and starts sessions" : " and comments"}. If you added a kira server to your coding tool yourself, the agent has that too, signed in as you.`,
+						),
+				machine !== null &&
+					machine !== undefined &&
+					model.tools &&
 					Checkbox(h, {
 						key: "may-start",
 						checked: model.mayStart,
