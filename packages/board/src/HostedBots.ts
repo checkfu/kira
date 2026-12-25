@@ -1,6 +1,7 @@
 import type { Opened } from "./Opened.ts"
 import { Option, Schema } from "effect"
 import { backupsText } from "./BotBackups.ts"
+import { engineOf, engineText } from "./BotEngine.ts"
 import type { Backups } from "./BotBackups.ts"
 import { reachedBy } from "./BotReach.ts"
 import { BotId, trustOf } from "./Bots.ts"
@@ -10,6 +11,13 @@ import type { Bot } from "./Bots.ts"
 import { Sites, SITES_MOST, sitesAfter, sitesOf, sitesText } from "./BotSites.ts"
 import { switched, toolsOffOf, toolsOffText } from "./BotTools.ts"
 import { BotMode } from "./Outward.ts"
+import {
+	MACHINE_FOLDERS_MOST,
+	isFolder,
+	machineFoldersOf,
+	machineFoldersText,
+} from "./MachineFolders.ts"
+import type { MachineFolderChange, MachineFolders } from "./MachineFolders.ts"
 import { DOES_WORK, emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -140,7 +148,7 @@ export const makeHostedBots = (
 			Schema.Struct({ value: Schema.String }),
 			"SELECT value FROM settings WHERE name = 'door_url'",
 		)[0]?.value ?? null
-	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before, what it goes without, which websites it may read and whether it sets up others. */
+	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before, what it goes without, which websites it may read, whether it sets up others, where it runs and which of their own folders it works in. */
 	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = [
 		"sharing",
 		"shared",
@@ -153,6 +161,8 @@ export const makeHostedBots = (
 		"sites",
 		"pictures",
 		"mayManage",
+		"engine",
+		"machineFolder",
 	]
 	/** A bot as its own person reads it: with whom they chose to share it with. */
 	const toItsPerson = (bot: HostedBot): HostedBot => ({
@@ -209,6 +219,54 @@ export const makeHostedBots = (
 				everyone(false)
 			}
 		}
+	}
+	const spoke = (chat: string, at: number): void => {
+		sql.run(
+			"UPDATE code_sessions SET person_spoke_at = ? WHERE id = ? AND bot IS NOT NULL",
+			at,
+			chat,
+		)
+	}
+	/** A bot's folders with one given, changed or taken away: only on a machine its person has linked. */
+	const withFolder = (
+		folders: MachineFolders,
+		{ machine, project, writes }: typeof MachineFolderChange.Type,
+		owner: string,
+	): MachineFolders => {
+		const others = folders.filter((each) => !isFolder({ machine, project })(each))
+		if (writes === null) {
+			return others
+		}
+		if (
+			!any(
+				sql,
+				"SELECT 1 FROM machines WHERE id = ? AND owner = ? AND revoked_at IS NULL",
+				machine,
+				owner,
+			)
+		) {
+			throw refusal("NotFound", "That computer isn't linked to you any more.")
+		}
+		const kept = folders.find(isFolder({ machine, project }))
+		if (kept !== undefined) {
+			return folders.map((each) => (each === kept ? { ...each, writes } : each))
+		}
+		if (folders.length >= MACHINE_FOLDERS_MOST) {
+			throw refusal(
+				"TooMany",
+				`A bot works in ${MACHINE_FOLDERS_MOST} folders at most. Take one away first.`,
+			)
+		}
+		const [found] = rows(
+			sql,
+			Schema.Struct({ title: Schema.String }),
+			"SELECT title FROM projects WHERE id = ?",
+			project,
+		)
+		if (found === undefined) {
+			throw refusal("NotFound", "There is no such project any more.")
+		}
+		return [...others, { machine, project, name: found.title, writes }]
 	}
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
 	const mayEdit = (id: string, actor: Actor, edit: HostedBotChanges) => {
@@ -506,7 +564,7 @@ export const makeHostedBots = (
 				// its person changes all of it; any other member, what a shared bot is and is told
 				const before = mayEdit(id, actor, edit)
 				const set = (
-					field: "name" | "emoji" | "model" | "effort" | "mode" | "backups",
+					field: "name" | "emoji" | "model" | "effort" | "mode" | "backups" | "engine",
 					was: string | null,
 					to: string | null | undefined,
 				) => {
@@ -562,6 +620,34 @@ export const makeHostedBots = (
 					}
 				}
 				set("backups", before.backups, backupsKept(edit.backups))
+				if (
+					(edit.sharing === undefined ? edit.shared === true : edit.sharing._tag !== "Mine") &&
+					(edit.engine === undefined ? engineOf(before.engine) : edit.engine) !== null
+				) {
+					throw refusal(
+						"BadInput",
+						"It runs on your own machine, where no teammate's words go. Run it on the agent service first, then share it.",
+					)
+				}
+				if (edit.engine !== undefined) {
+					set("engine", before.engine, edit.engine === null ? null : engineText(edit.engine))
+				}
+				if (edit.machineFolder !== undefined) {
+					const to = machineFoldersText(
+						withFolder(machineFoldersOf(before.machineFolders), edit.machineFolder, before.owner),
+					)
+					if (to !== before.machineFolders) {
+						// named by what it has now too: two folders may be given in one moment
+						changed(
+							id,
+							"machine_folders",
+							before.machineFolders,
+							to,
+							actor,
+							`${actor.by}:bot-folders:${actor.at}:${id}:${digestOf(to)}`,
+						)
+					}
+				}
 				sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ?", actor.at, id)
 				if (edit.mayManage !== undefined && edit.mayManage !== (before.mayManage === 1)) {
 					changed(
@@ -696,6 +782,14 @@ export const makeHostedBots = (
 				emailOf(person),
 			),
 
+		/** Whether a conversation is on its person's machine, and not on the agent service. */
+		onMachine: (id: string): boolean =>
+			any(
+				sql,
+				"SELECT 1 FROM code_sessions WHERE id = ? AND bot IS NOT NULL AND machine IS NOT NULL",
+				id,
+			),
+
 		/** The runs of a bot at work now, whoever's chat each is in: what retiring it stops. */
 		atWorkNow: (id: string): ReadonlyArray<{ readonly chat: string; readonly run: string }> =>
 			rows(
@@ -781,7 +875,8 @@ export const makeHostedBots = (
 			)
 				.map(shownBot)
 				// why the host failed it is about its person's setup, theirs to read: a teammate hears it failed
-				.map((bot) => ({ ...bot, failure: null })),
+				// and which folders of its person's it works in is theirs alone
+				.map((bot) => ({ ...bot, failure: null, machineFolders: [] })),
 
 		/**
 		 * The bot of a person who ever had one: the newest that is still theirs. One who retired every
@@ -1128,7 +1223,7 @@ export const makeHostedBots = (
 				sql,
 				Schema.Struct({ run: Schema.String }),
 				`SELECT checkfu AS run FROM code_sessions
-				WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL AND aside_of IS NULL
+				WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL AND machine IS NULL AND aside_of IS NULL
 				ORDER BY updated_at DESC, id LIMIT 10`,
 				bot,
 				emailOf(person),
@@ -1333,6 +1428,7 @@ export const makeHostedBots = (
 				if (input.attached !== undefined && input.attached.length > 0) {
 					keepWith(sql, input.id, { files: input.attached })
 				}
+				spoke(input.id, actor.at)
 				const started = chat(input.id)
 				if (started === undefined) {
 					throw refusal("NotFound")
@@ -1451,14 +1547,14 @@ export const makeHostedBots = (
 					from: Schema.NullOr(Schema.String),
 				}),
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
-					NULL AS madeWith, NULL AS applied, NULL AS askedBy, c.created_at AS createdAt,
+					NULL AS madeWith, NULL AS applied, NULL AS askedBy, NULL AS machine, NULL AS tool, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, c.starting, h.agent,
 					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, c.model AS ownModel, h.mode, h.tools_off AS toolsOff, h.sites,
 					c.owner <> b.owner AS teammate, h.door AS door, c.aside_of AS asideOf,
 					(SELECT p.checkfu FROM code_sessions p WHERE p.id = c.aside_of) AS "from"
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
 				LEFT JOIN hosted_bot_keys k ON k.bot = c.bot AND k.person = c.owner
-				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND ${LIVE}
+				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND c.machine IS NULL AND ${LIVE}
 					-- a teammate's chat starts on their own key, never its person's: once it is made
 					AND (c.owner = b.owner OR (${reachedBy("c.owner")} AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
 				ORDER BY c.created_at, c.id LIMIT ?`,
@@ -1591,8 +1687,9 @@ export const makeHostedBots = (
 					madeWith: Schema.NullOr(Schema.String),
 					applied: Schema.NullOr(Schema.String),
 				}),
+				// those are on the service: one on its person's machine never has them
 				`SELECT c.made_with AS madeWith, h.applied FROM code_sessions c
-				JOIN hosted_bots h ON h.bot = c.bot WHERE c.id = ?`,
+				JOIN hosted_bots h ON h.bot = c.bot WHERE c.id = ? AND c.machine IS NULL`,
 				chat,
 			)
 			const made =
@@ -1891,7 +1988,7 @@ export const makeHostedBots = (
 				sql,
 				Schema.Struct({ run: Schema.String }),
 				`SELECT checkfu AS run FROM code_sessions
-				WHERE bot = ? AND checkfu IS NOT NULL AND aside_of IS NULL AND updated_at >= ?
+				WHERE bot = ? AND checkfu IS NOT NULL AND machine IS NULL AND aside_of IS NULL AND updated_at >= ?
 				ORDER BY updated_at DESC LIMIT ?`,
 				bot,
 				since,
@@ -1964,6 +2061,16 @@ export const makeHostedBots = (
 		/** Its person said something more: the chat moves to the top. */
 		touched: (id: string, at: number) => {
 			sql.run("UPDATE code_sessions SET updated_at = ? WHERE id = ? AND bot IS NOT NULL", at, id)
+		},
+
+		/** Its person's own words went to the conversation, and none since: the bot may work in their folders. */
+		spoke,
+		/** Words are on their way to a run, whoever's: they are not its person's until `spoke` says so. */
+		wordGoes: (run: string): void => {
+			sql.run(
+				"UPDATE code_sessions SET person_spoke_at = NULL WHERE checkfu = ? AND person_spoke_at IS NOT NULL",
+				run,
+			)
 		},
 	}
 }

@@ -1,4 +1,4 @@
-import type { MachineServer, SetupPlan } from "@kira/wire/MachineApi"
+import type { MachineServer, OwnProgram, SetupPlan } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
@@ -22,6 +22,8 @@ export type ProjectText =
 	| { readonly _tag: "Server"; readonly server: MachineServer }
 	/** the browser agents here may be given: of no project, so its `project` is "" */
 	| { readonly _tag: "Browser"; readonly program: string }
+	/** a program its owner gave a bot of theirs: its `project` is the program's id */
+	| { readonly _tag: "OwnProgram"; readonly server: OwnProgram["server"] }
 
 const Agreed = Schema.Record(Schema.String, Schema.String)
 
@@ -37,6 +39,8 @@ const keyOf = (project: string, text: ProjectText): string => {
 			return `server:${project}:${text.server.name}`
 		case "Browser":
 			return "browser:"
+		case "OwnProgram":
+			return `program:${project}`
 		default:
 			return `${KINDS[text._tag]}:${project}`
 	}
@@ -49,6 +53,10 @@ const saidOf = (project: string, text: ProjectText): ReadonlyArray<unknown> => {
 			return [project, text.plan.script, text.plan.copy]
 		case "Browser":
 			return ["browser", text.program]
+		case "OwnProgram": {
+			const { name, command, args, values } = text.server
+			return ["own", project, name, command, args, values.map((value) => [value.name, value.from])]
+		}
 		case "Server": {
 			const { server } = text
 			return server._tag === "Http"

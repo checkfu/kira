@@ -1,7 +1,9 @@
 import { Backups } from "./BotBackups.ts"
+import { BotEngine } from "./BotEngine.ts"
 import { BotId, ClientName, cannotRun } from "./Bots.ts"
 import { SiteChange, Sites } from "./BotSites.ts"
 import { ToolSwitch, ToolsOff } from "./BotTools.ts"
+import { MachineFolderChange, MachineFolders } from "./MachineFolders.ts"
 import { BotMode } from "./Outward.ts"
 import type { Bot } from "./Bots.ts"
 import { SentFiles } from "./SentWith.ts"
@@ -39,6 +41,11 @@ export const BotVersion = Schema.Struct({
 	text: Schema.String,
 	by: Schema.String,
 	at: Schema.Int,
+	/**
+	 * There when somebody other than its person wrote it, since that person last put the bot on a machine
+	 * of theirs and read what it is told: what they are to read before they put it on one again.
+	 */
+	byAnother: Schema.optionalKey(Schema.Literal(true)),
 })
 export type BotVersion = typeof BotVersion.Type
 
@@ -110,6 +117,10 @@ export const HostedBotChanges = Schema.Struct({
 	pictures: Schema.optional(Schema.Boolean),
 	/** Whether it may ask to make, change and retire its person's other bots. */
 	mayManage: Schema.optional(Schema.Boolean),
+	/** What runs its person's conversations with it: a tool on a machine of theirs; null for the service. */
+	engine: Schema.optional(Schema.NullOr(BotEngine)),
+	/** A folder on a machine of its person's that it may work in, given, changed or taken away. */
+	machineFolder: Schema.optional(MachineFolderChange),
 })
 
 export type HostedBotChanges = typeof HostedBotChanges.Type
@@ -180,6 +191,10 @@ export const HostedBot = Schema.Struct({
 	pictures: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** Whether it may ask to make, change and retire its person's other bots (BotSiblings.ts). */
 	mayManage: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** The tool on a machine of its person's that runs their conversations with it; null for the service. */
+	engine: Schema.NullOr(BotEngine).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** The folders on its person's own machines it may work in (MachineFolders.ts): none for a teammate. */
+	machineFolders: MachineFolders.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** The skills it has, by id (Skills.ts). */
 	skills: SkillIds.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
@@ -356,6 +371,9 @@ export const KeyWanted = Schema.Struct({
 
 export type KeyWanted = typeof KeyWanted.Type
 
+/** Where a chat on its person's machine runs: the names of the machine and of the tool there. */
+const BotPlace = Schema.Struct({ machine: Schema.String, tool: Schema.String })
+
 export const BotChat = Schema.Struct({
 	id: ChatId,
 	bot: BotId,
@@ -400,6 +418,8 @@ export const BotChat = Schema.Struct({
 	unreadAt: Schema.optional(Schema.NullOr(Schema.Int)),
 	/** The connected app that started it for its person; null where nobody but they or kira did. */
 	askedBy: Schema.optional(Schema.NullOr(Schema.String)),
+	/** Where it runs, on a machine of its person's; null, or absent, for the agent service. */
+	place: Schema.optional(Schema.NullOr(BotPlace)),
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })

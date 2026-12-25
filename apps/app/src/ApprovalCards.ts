@@ -168,6 +168,14 @@ export const saidOf = (approval: HeldCommand): Said => {
 			return told(facts(["Path", fields.get("Path")], ["Read by", fields.get("Read by")]))
 		case "PictureMake":
 			return told(facts(["Costs", fields.get("Costs")], ["Sent to", fields.get("Sent to")]))
+		// which file it is, or what is run, is the title's
+		case "MachineRead":
+		case "MachineWrite":
+			return told(facts(["Folder", fields.get("Folder")]))
+		case "MachineRun":
+			return told(facts(["Folder", fields.get("Folder")]), [
+				"It runs as you on that computer, and can reach all that you can there. It can't be undone.",
+			])
 		case "WatchAdd":
 			return told(
 				facts(

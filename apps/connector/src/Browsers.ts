@@ -129,7 +129,7 @@ export const makeBrowsers = <E>(options: {
 	readonly listen: Effect.Effect<HttpServer.HttpServer["Service"], E, Scope.Scope>
 	/** how this program is started: the program, and what comes before its command */
 	readonly itself: ReadonlyArray<string>
-	/** whether this machine's owner lets kira type here (TerminalsSwitch.ts) */
+	/** whether this machine's owner lets kira type here (Switches.ts) */
 	readonly mayType: Effect.Effect<boolean>
 }): Effect.Effect<Browsers, never, FileSystem.FileSystem | ChildProcessSpawner | Scope.Scope> =>
 	Effect.gen(function* () {

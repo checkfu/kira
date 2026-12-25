@@ -390,6 +390,42 @@ describe("a file changed by its person", () => {
 		])
 	})
 
+	// the machine wrote it and its answer was lost: pressed again, the page said the file had changed
+	// there, and showed its person their own words as someone else's
+	it("whose saved answer was lost is saved again over their own words, not asked about", async () => {
+		const { sent, layer } = saving(textOf("one", ONE), [
+			"Couldn't reach the server.",
+			{ _tag: "Changed", read: textOf("two", TWO) },
+			{ _tag: "Saved", version: THREE },
+			"Couldn't reach the server.",
+			{ _tag: "Changed", read: textOf("four", ONE) },
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Changing, {})
+			yield* page.click(entry("a.txt"))
+			yield* page.click(button("Edit"))
+			yield* page.type(box, "two")
+			yield* page.click(button("Save"))
+			// typed on before it is pressed again
+			yield* page.type(box, "three")
+			yield* page.click(button("Save"))
+			yield* page.expect(button("Close")).toExist()
+			// and the very same words again
+			yield* page.type(box, "four")
+			yield* page.click(button("Save"))
+			yield* page.click(button("Save"))
+			yield* page.expect(HtmlLocator.role("group", { name: "Two versions" })).toBeAbsent()
+			yield* page.expect(button("Close")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(sent, [
+			[ONE, "two"],
+			[ONE, "three"],
+			[TWO, "three"],
+			[THREE, "four"],
+			[THREE, "four"],
+		])
+	})
+
 	it("is offered only where it can be saved whole", async () => {
 		const says = (read: FileRead, words: string) =>
 			Effect.gen(function* () {

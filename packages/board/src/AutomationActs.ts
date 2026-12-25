@@ -46,6 +46,10 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	"BotSay",
 	// kept in the conversation it is made in, which a run has none of
 	"PictureMake",
+	// a bot works on its person's computer only while they are in a conversation with it
+	"MachineRead",
+	"MachineWrite",
+	"MachineRun",
 	"Propose",
 	// a bot's notes are its own, kept in its conversations
 	"Remember",

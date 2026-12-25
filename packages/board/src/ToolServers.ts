@@ -35,6 +35,13 @@ const Headers = Schema.Array(Schema.Struct({ header: HeaderName, from: Variable 
 	Schema.isMaxLength(VALUES_MOST),
 )
 
+/** What says which program to run, and with what. */
+const PROGRAM = {
+	command: Line.check(Schema.isPattern(/^\S.{0,499}$/u)),
+	args: Schema.Array(Line).check(Schema.isMaxLength(ARGS_MOST)),
+	values: Values,
+}
+
 /** One entry of a project's list. One that is not `on` is kept, and given to no session. */
 export const ProjectServer = Schema.Union([
 	Schema.TaggedStruct("Connection", {
@@ -45,9 +52,7 @@ export const ProjectServer = Schema.Union([
 	}),
 	Schema.TaggedStruct("Program", {
 		name: ServerName,
-		command: Line.check(Schema.isPattern(/^\S.{0,499}$/u)),
-		args: Schema.Array(Line).check(Schema.isMaxLength(ARGS_MOST)),
-		values: Values,
+		...PROGRAM,
 		on: Schema.Boolean,
 	}),
 ])
@@ -177,13 +182,17 @@ export const machineServers = (
 	})
 }
 
+/** A tool a server listed, in its own words: outside text, on one line and cut short. */
+export const ServerTool = Schema.Struct({ name: Schema.String, description: Schema.String })
+export type ServerTool = typeof ServerTool.Type
+/** Whether two are one tool in the same words: what its person read is all that a yes to it covers. */
+export const isSameTool = (one: ServerTool, other: ServerTool): boolean =>
+	one.name === other.name && one.description === other.description
+export const ServerTools = Schema.Array(ServerTool).check(Schema.isMaxLength(200))
+
 /** What trying a server on a machine came to. */
 export const ServerTried = Schema.Union([
-	Schema.TaggedStruct("Lists", {
-		tools: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.String })).check(
-			Schema.isMaxLength(200),
-		),
-	}),
+	Schema.TaggedStruct("Lists", { tools: ServerTools }),
 	/** its owner has not said yes to this very entry there: nothing was run or asked */
 	Schema.TaggedStruct("NotAllowed", {}),
 	/** these variables hold nothing where the connector runs */
@@ -191,3 +200,38 @@ export const ServerTried = Schema.Union([
 	Schema.TaggedStruct("Failed", { detail: Schema.String }),
 ])
 export type ServerTried = typeof ServerTried.Type
+
+export const ProgramId = Schema.String.check(Schema.isPattern(/^program_[0-9a-f]{32}$/u))
+
+/**
+ * What a bot calls a program of its person's by. None begins as kira's own does: a call of kira's tools
+ * is known on a machine by that name, and is not asked about there.
+ */
+const ProgramName = ServerName.check(Schema.isPattern(/^(?!kira)/u))
+
+/** What of a bot's program is run, and by what name the bot has it. */
+export const BotProgramRuns = Schema.Struct({ name: ProgramName, ...PROGRAM })
+
+/** The program a person gives a bot of theirs that runs on their machine (BotPrograms.ts). It never changes: another is added in its place. */
+export const NewBotProgram = Schema.Struct({
+	id: ProgramId,
+	bot: Schema.String.check(Schema.isMaxLength(80)),
+	...BotProgramRuns.fields,
+})
+export type NewBotProgram = typeof NewBotProgram.Type
+
+/** It as its machine is told of it, for the machine's owner to allow and to try. */
+export const OwnProgram = Schema.Struct({
+	id: ProgramId,
+	server: Schema.TaggedStruct("Program", {
+		name: ProgramName,
+		command: Schema.String,
+		args: Schema.Array(Schema.String),
+		values: Values,
+	}),
+})
+export type OwnProgram = typeof OwnProgram.Type
+
+/** And as a bot's conversation there is given it: with the tools its person confirmed, and no others. */
+export const GivenProgram = Schema.Struct({ ...OwnProgram.fields, tools: ServerTools })
+export type GivenProgram = typeof GivenProgram.Type
