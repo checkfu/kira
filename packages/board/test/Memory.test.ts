@@ -191,11 +191,11 @@ describe("a bot's notes, through the door", () => {
 			"answered",
 		)
 		for (const path of ["../x", "/x", "a//b", " ", ""]) {
-			assert.notStrictEqual(
+			assert.strictEqual(
 				doorTag(() =>
 					act({ command: "Remember", input: { path, text: "x" }, key: `p${path}` }, call()),
 				),
-				"answered",
+				"BadInput",
 				path,
 			)
 		}
@@ -343,7 +343,7 @@ describe("a bot's notes, from everyone else", () => {
 		assert.isNull(told.memory)
 		assert.isNull(told.notes)
 		for (const command of ["Remember", "Forget", "Recall"] as const) {
-			assert.notStrictEqual(
+			assert.strictEqual(
 				doorTag(() =>
 					act(
 						{
@@ -357,7 +357,7 @@ describe("a bot's notes, from everyone else", () => {
 						forBen(),
 					),
 				),
-				"answered",
+				"NotYours",
 				command,
 			)
 		}
@@ -593,9 +593,9 @@ it("searches current paths and full text past the latest hundred, with bounded l
 		{ query: phrase, path: "old.md" },
 		{},
 	]) {
-		assert.notStrictEqual(
+		assert.strictEqual(
 			doorTag(() => act({ command: "Recall", input, key: "bad" }, call())),
-			"answered",
+			"BadInput",
 		)
 	}
 	assert.strictEqual(

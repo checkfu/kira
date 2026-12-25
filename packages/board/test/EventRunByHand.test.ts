@@ -95,6 +95,9 @@ describe("an automation started by an event, run through the door", () => {
 			),
 		)
 		assert.isTrue(Result.isFailure(result))
+		if (Result.isFailure(result)) {
+			assert.include(result.failure.reason, "Issue keys look like KIR-12")
+		}
 		assert.lengthOf(board.automations.runs("a1"), 1)
 	})
 })
