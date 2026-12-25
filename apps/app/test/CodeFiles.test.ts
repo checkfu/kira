@@ -1,6 +1,6 @@
 import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { OLDER_HOST } from "@kira/board/MachineWords"
-import type { FileRead, FilesFound, FolderRead } from "@kira/board/MachineWords"
+import type { FileRead, FileSaved, FilesFound, FolderRead } from "@kira/board/MachineWords"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -9,7 +9,7 @@ import { assert, describe, it } from "vitest"
 import { FilesPanel } from "../src/CodeFiles.ts"
 import type { SavedKind } from "../src/SavedFiles.ts"
 import { parentOf } from "../src/CodeNames.ts"
-import { FileOf, FolderOf, FoundIn } from "../src/SavedFiles.ts"
+import { FileOf, FolderOf, FoundIn, SaveFile } from "../src/SavedFiles.ts"
 import { bytesWords } from "../src/SizeWords.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -21,7 +21,7 @@ import { StageMessage, world } from "./world.ts"
 
 const SESSION = "code_a"
 
-const stageOf = (kind: SavedKind) =>
+const stageOf = (kind: SavedKind, edits = false) =>
 	Html.component({
 		name: "FilesStage",
 		model: Schema.Struct({}),
@@ -32,7 +32,7 @@ const stageOf = (kind: SavedKind) =>
 		view: (h) =>
 			LocaleProvider(h, {
 				props: { locale: "en", labels: KIRA_WORDS },
-				view: () => FilesPanel(h, { key: "panel", props: { kind, session: SESSION } }),
+				view: () => FilesPanel(h, { key: "panel", props: { kind, session: SESSION, edits } }),
 			}),
 	})
 const Stage = stageOf("code")
@@ -308,5 +308,100 @@ describe("the files of a session on its person's machine", () => {
 			yield* page.expect(Locator.text(`Couldn't read this folder just now. ${why}`)).toExist()
 			yield* page.expect(HtmlLocator.label("Search for text in the files")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(failing(why)), Effect.runPromise)
+	})
+})
+
+describe("a file changed by its person", () => {
+	const Changing = stageOf("machine", true)
+	const [ONE, TWO, THREE] = ["1".repeat(64), "2".repeat(64), "3".repeat(64)] as const
+	const textOf = (text: string, version: string) =>
+		({ _tag: "Text", path: "/a.txt", size: text.length, text, version }) as const
+	const box = HtmlLocator.role("textbox", { name: "The text of /a.txt" })
+	const button = (name: string) => HtmlLocator.role("button", { name })
+
+	/** The panel with one file, and what each save of it answers. */
+	const saving = (read: FileRead, answers: ReadonlyArray<FileSaved | string>) => {
+		const sent: Array<readonly [string, string]> = []
+		const files = host({ "/": folder([{ name: "a.txt" }]) }, { "/a.txt": read })
+		const layer = Layer.merge(
+			files.layer,
+			SaveFile.toLayer(({ was, text }) =>
+				Effect.suspend(() => {
+					sent.push([was, text])
+					const answer = answers[sent.length - 1]
+					return answer === undefined || typeof answer === "string"
+						? Effect.fail(answer ?? "asked too often")
+						: Effect.succeed(answer)
+				}),
+			),
+		)
+		return { sent, layer }
+	}
+
+	it("is saved over the version it was opened at, with its own line ends", async () => {
+		const { sent, layer } = saving(textOf("one\r\n", ONE), [
+			"Its agent is at work.",
+			{ _tag: "Saved", version: TWO },
+			{ _tag: "Saved", version: THREE },
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Changing, {})
+			yield* page.click(entry("a.txt"))
+			yield* page.click(button("Edit"))
+			yield* page.type(box, "two\n")
+			yield* page.click(button("Save"))
+			yield* page.expect(Locator.text("Its agent is at work.")).toExist()
+			yield* page.keydown(box, "s", { meta: true })
+			yield* page.expect(button("Close")).toExist()
+			yield* page.type(box, "three\n")
+			yield* page.click(button("Save"))
+			yield* page.click(button("Close"))
+			yield* page.expect(button("Back to the folder")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(sent, [
+			[ONE, "two\r\n"],
+			[ONE, "two\r\n"],
+			[TWO, "three\r\n"],
+		])
+	})
+
+	it("that its agent changed meanwhile shows both, and is written over only when they say so", async () => {
+		const { sent, layer } = saving(textOf("one", ONE), [
+			{ _tag: "Changed", read: textOf("theirs", TWO) },
+			{ _tag: "Saved", version: THREE },
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Changing, {})
+			yield* page.click(entry("a.txt"))
+			yield* page.click(button("Edit"))
+			yield* page.type(box, "mine")
+			yield* page.click(button("Save"))
+			yield* page.expect(HtmlLocator.role("group", { name: "Two versions" })).toExist()
+			assert.strictEqual(sent.length, 1)
+			yield* page.click(button("Keep mine"))
+			yield* page.expect(button("Close")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(sent, [
+			[ONE, "mine"],
+			[TWO, "mine"],
+		])
+	})
+
+	it("is offered only where it can be saved whole", async () => {
+		const says = (read: FileRead, words: string) =>
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Changing, {})
+				yield* page.click(entry("a.txt"))
+				yield* page.expect(Locator.text(words)).toExist()
+				yield* page.expect(button("Edit")).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(saving(read, []).layer), Effect.runPromise)
+		await says(
+			{ _tag: "Text", path: "/a.txt", size: 3, text: "one" },
+			"Update the connector on your machine to change files here.",
+		)
+		await says(
+			textOf("a\r\nb\n", ONE),
+			"Its lines end in more than one way, so changing it here would change every line. Open it on your machine.",
+		)
 	})
 })

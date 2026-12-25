@@ -39,7 +39,8 @@ import {
 import type { Stays } from "./Archiving.ts"
 import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
 import { makeCheckpoints } from "./Checkpoints.ts"
-import { committedNote, FILES_PUT_BACK } from "./TurnNotes.ts"
+import { committedNote, editedNote, FILES_PUT_BACK } from "./TurnNotes.ts"
+import { makeEditedFiles } from "./EditedFiles.ts"
 import { makeSessionFiles } from "./SessionFiles.ts"
 import { makeTurnReading } from "./TurnReading.ts"
 import { copyIgnored } from "./Copying.ts"
@@ -432,6 +433,9 @@ export const makePlaces = (machine: Machine) => {
 	const run = machine.git
 	const checkpoints = makeCheckpoints(run, machine.files)
 	const readFiles = makeSessionFiles(run, machine.files)
+	const edited = makeEditedFiles(machine.files, (session) =>
+		join(worktreesPath(), `${session}.edited`),
+	)
 	const readTurns = makeTurnReading(run, checkpoints)
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
@@ -1249,6 +1253,7 @@ export const makePlaces = (machine: Machine) => {
 					machine.files.remove(join(worktreesPath(), `${session}.archive.log`), { force: true }),
 				)
 				yield* checkpoints.drop(record, session)
+				yield* edited.drop(session)
 				if (left.length === 0) {
 					yield* forget(session)
 				}
@@ -1265,13 +1270,16 @@ export const makePlaces = (machine: Machine) => {
 					: { _tag: "Not", why: "no_worktree" }
 			}),
 
-		/** Reads the files in a session's worktree for its owner, as they are now. */
+		/**
+		 * Reads the files in a session's worktree for its owner, as they are now, or writes one. Whether
+		 * its agent is at work is not looked at.
+		 */
 		files: (session: string, want: FilesWant): Effect.Effect<FilesTold> =>
 			Effect.gen(function* () {
 				const record = isNameable(session) ? yield* read(session) : undefined
 				return (record?.state === "open" || record?.state === "kept") &&
 					(yield* isThere(record.path))
-					? yield* readFiles(record.path, want)
+					? yield* readFiles(record.path, want, (name) => edited.note(session, name))
 					: {
 							_tag: "Not",
 							why: "This session has no folder of its own on its machine now, so there are no files to read.",
@@ -1290,8 +1298,10 @@ export const makePlaces = (machine: Machine) => {
 				}
 				const { putBack, since } = yield* checkpoints.begins(record, session, said)
 				const commits = since === null ? [] : yield* committedSince(machine, record.path, since)
+				const names = yield* edited.take(session)
 				return [
 					...(putBack ? [FILES_PUT_BACK] : []),
+					...(names.length === 0 ? [] : [editedNote(names)]),
 					...(commits.length === 0 ? [] : [committedNote(commits)]),
 				]
 			}),
