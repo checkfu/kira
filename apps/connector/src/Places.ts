@@ -1460,6 +1460,7 @@ export const makePlaces = (machine: Machine) => {
 							treeNow: checkpoints.treeNow(record),
 							against: (target, shown) => checkpoints.against(record, target, shown),
 							keep: (tree, as) => checkpoints.keepPutBack(record, session, tree, as),
+							unkeep: (number) => checkpoints.unkeep(record, session, number),
 							move: (target, shown) => checkpoints.move(record, target, shown),
 						},
 			),

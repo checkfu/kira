@@ -209,6 +209,10 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 			return number
 		})
 
+	/** Lets one checkpoint go: files that were to be put back never were. */
+	const unkeep = ({ top }: Pick<Tree, "top">, session: string, number: number) =>
+		Effect.asVoid(run(top, ["update-ref", "-d", turnRef(session, number)]))
+
 	const treeAt = ({ top }: Tree, ref: string) =>
 		Effect.map(run(top, ["rev-parse", "--verify", "-q", `${ref}^{tree}`]), (found) =>
 			found.code === 0 ? line(found) : undefined,
@@ -329,6 +333,9 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 						return not("failed")
 					}
 					if (!(yield* goTo(run, at.path, shown, target, env))) {
+						if ((yield* treeNow(at)) === shown) {
+							yield* unkeep(at, session, kept)
+						}
 						return not("failed")
 					}
 					// read again: another .gitignore came back with them, it may leave out other files
@@ -342,6 +349,7 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 		/** Keeps files as they were when some were put back, under `as` or the next number. */
 		keepPutBack: (at: Tree, session: string, tree: string, as?: number) =>
 			keepNext(at, session, tree, PUT_BACK, as),
+		unkeep,
 		/**
 		 * Makes a worktree's files go from `shown` to `target`, with nothing kept of them here. `Broke`:
 		 * git stopped on the way, so some may have gone.
