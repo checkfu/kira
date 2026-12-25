@@ -26,6 +26,7 @@ const typed = (...words: ReadonlyArray<string>) =>
 				wait: (chat, after, json) => did("wait", chat, after, json),
 				sessionStart: (start) => did("start", start),
 				sessionSay: (said) => did("tell", said),
+				sessionStop: (session, json) => did("stop", session, json),
 				sessions: (json) => did("sessions", json),
 				sessionShow: (session, follow, json) => did("show", session, follow, json),
 			})(words),

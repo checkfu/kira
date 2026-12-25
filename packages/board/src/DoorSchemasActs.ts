@@ -1109,6 +1109,12 @@ export const Acts = {
 			do: Schema.Literals(["start", "stop"]),
 		}),
 	},
+	CodeStop: {
+		does: "Stop what the agent of a coding session is doing, in a session you started yourself: it keeps its work so far and rests, and CodeSay has it go on. Any other session is its person's to stop, on its page. It waits for no yes. Refused as Unavailable when its machine can't be reached: nothing was stopped, so try again. Not in an automation.",
+		input: Schema.Struct({
+			code: Schema.String.annotate({ description: "The session's id, from its address" }),
+		}),
+	},
 	AutomationCreate: {
 		does: "Make an automation: a trigger and steps that run on Checkfu. It starts off, with no draft: save one with AutomationSaveDraft. Put it in a project by name, or leave it at the top. Answers with its id.",
 		input: Schema.Struct({

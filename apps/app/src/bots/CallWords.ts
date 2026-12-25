@@ -124,6 +124,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	CodeStart: ["Starting a coding session", "Started a coding session"],
 	CodeSay: ["Messaging a coding session", "Messaged a coding session"],
 	CodeRun: ["Running a project's script", "Ran a project's script"],
+	CodeStop: ["Stopping a coding session", "Stopped a coding session"],
 	AutomationCreate: ["Making an automation", "Made an automation"],
 	AutomationSaveDraft: ["Saving an automation's draft", "Saved an automation's draft"],
 	AutomationTurnOff: ["Turning off an automation", "Turned off an automation"],
