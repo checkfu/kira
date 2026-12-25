@@ -8,7 +8,8 @@ import { stillOpen } from "./StillOpen.ts"
  * known there is no key, and the composer keeps nothing; it reads the draft once the key comes.
  *
  * Places: `channel:<id>`, `issue:<id>` and the other thread homes, a thread's reply under its root
- * message, `update:<project>`, `bot-chat:<id>`, `new-chat:<bot>`, `code:<session>`.
+ * message, `update:<project>`, `bot-chat:<id>`, `new-chat:<bot>`, `code:<session>`,
+ * `new-code:<project>`.
  */
 export const keptAs = (
 	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,

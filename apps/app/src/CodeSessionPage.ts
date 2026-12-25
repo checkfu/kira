@@ -2365,7 +2365,9 @@ export const CodeSessionPage = Html.component({
 						InlineNotice(h, {
 							tone: "warning",
 							style: styles.offline,
-							text: `${machineName} is offline. The agent can't answer until it is back. A message you send now is kept here, for you to send once it is.`,
+							text: starting
+								? `${machineName} is offline. This session starts once it is back.`
+								: `${machineName} is offline. The agent can't answer until it is back. A message you send now is kept here, for you to send once it is.`,
 						}),
 					runs === "terminal"
 						? h.p
@@ -2906,7 +2908,9 @@ export const CodeSessionPage = Html.component({
 							props: { lead: h.props.id, mine: card.owner === me?.email },
 						}),
 					// what was written while it worked and has not been read yet: above the box, in order
+					// one still starting has nobody to write to yet
 					card !== undefined &&
+						run === "running" &&
 						runs !== "terminal" &&
 						card.owner === me?.email &&
 						WaitingMessages(h, {

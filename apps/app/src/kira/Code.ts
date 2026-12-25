@@ -5,6 +5,7 @@ import { Refused } from "@kira/board/Refused"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
 import { Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import {
@@ -99,8 +100,14 @@ export class Machines extends UiRpc.QueryService<Machines>()("kira/Machines", {
 	group: Api,
 	client: KiraClient,
 	tag: "Machines",
-	// a line that closed is not pushed (only its machine's object knows): this is how soon a page learns
 	staleTime: "15 seconds",
+	// A machine that connects is pushed; one that goes away is not (only its own object knows, and
+	// not always at once). So while one is said to be online it is asked again: this is how soon an
+	// open page learns that it left. An answer that failed says nothing of them: asked again too.
+	refetchInterval: (result) =>
+		AsyncResult.isSuccess(result) && !result.value.some((machine) => machine.online)
+			? undefined
+			: "15 seconds",
 }) {}
 
 /** The caller's coding sessions, archived ones too, newest first. */
