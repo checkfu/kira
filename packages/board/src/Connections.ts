@@ -131,6 +131,8 @@ export const Connection = Schema.Struct({
 	bringsOutside: Schema.Boolean,
 	/** Whose own account it is, when it is one person's rather than a shared one. */
 	ownAccount: Schema.NullOr(Schema.String),
+	/** There when it is a bot's own whose person is no longer here: an admin's to end. */
+	personGone: Schema.optionalKey(Schema.Literal(true)),
 	state: ConnectionState,
 	/** Why it is broken, in words; null otherwise. */
 	why: Schema.NullOr(Schema.String),
@@ -249,13 +251,21 @@ export const yoursAlone = (sql: Sql, ownAccount: unknown, actor: Actor) => {
 const attachedNames = (value: unknown): ReadonlyArray<string> =>
 	Schema.decodeUnknownSync(Attached)(value) ?? []
 
+/** Whether a bot's person is no longer here. */
+const personGone = (sql: Sql, bot: string): boolean =>
+	any(
+		sql,
+		`SELECT 1 FROM bots WHERE id = ? AND NOT EXISTS (
+			SELECT 1 FROM people WHERE email = bots.owner AND state = 'active')`,
+		bot,
+	)
+
 /** A bot acts as its person: what it may do with nobody asked is that person's to say. */
 export const botsPersonAlone = (sql: Sql, bot: string, actor: Actor) => {
 	const its = rows(
 		sql,
-		Schema.Struct({ bot: Schema.String, person: Schema.String, here: Flag }),
-		`SELECT bots.client AS bot, COALESCE(people.name, bots.owner) AS person,
-			people.email IS NOT NULL AS here
+		Schema.Struct({ bot: Schema.String, person: Schema.String }),
+		`SELECT bots.client AS bot, COALESCE(people.name, bots.owner) AS person
 		FROM bots LEFT JOIN people ON people.email = bots.owner AND people.state = 'active'
 		WHERE bots.id = ? AND bots.owner != ?`,
 		bot,
@@ -264,7 +274,7 @@ export const botsPersonAlone = (sql: Sql, bot: string, actor: Actor) => {
 	if (its === undefined) {
 		return
 	}
-	if (its.here === 0) {
+	if (personGone(sql, bot)) {
 		roleOnly(sql, "admin", actor)
 		return
 	}
@@ -417,6 +427,9 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			signedInBy: stored.signedInBy,
 			bringsOutside: stored.bringsOutside === 1,
 			ownAccount: stored.ownAccount,
+			...(stored.owner !== WORKSPACE && personGone(sql, stored.owner)
+				? { personGone: true as const }
+				: {}),
 			state: stored.state,
 			why: stored.why,
 			found,
