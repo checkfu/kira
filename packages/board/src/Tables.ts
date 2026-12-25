@@ -3799,4 +3799,8 @@ ALTER TABLE person_settings ADD COLUMN theme TEXT;
 	`
 ALTER TABLE connections ADD COLUMN label TEXT;
 `,
+	// which of the web, a browser and its computer a bot goes without, as JSON (BotTools.ts)
+	`
+ALTER TABLE hosted_bots ADD COLUMN tools_off TEXT NOT NULL DEFAULT '[]';
+`,
 ]

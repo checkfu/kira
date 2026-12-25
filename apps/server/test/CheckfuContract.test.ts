@@ -465,11 +465,16 @@ const calls = (host: Checkfu) =>
 				from: "sesn_1",
 				title: "What is that flag?",
 				text: "What is that flag?",
+				toolsOff: [],
 			}),
 		],
 		startChat: [
 			host.startChat(chatted),
-			host.startChat({ ...chatted, folder: "memstore_1", teammate: { door: DOOR, mode: "free" } }),
+			host.startChat({
+				...chatted,
+				folder: "memstore_1",
+				teammate: { door: DOOR, mode: "free", toolsOff: [] },
+			}),
 		],
 		twin: [null, { agent: "agent_host_1", vault: "vlt_1" }].flatMap((as) =>
 			[null, "auto_1"].map((checkfuId) =>

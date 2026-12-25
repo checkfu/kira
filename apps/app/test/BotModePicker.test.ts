@@ -33,4 +33,28 @@ describe("how a bot asks", () => {
 			yield* again.expect(words("every command on its computer")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("has a switch for the web, a browser and its computer, all on until its person turns one off", async () => {
+		const { layer, board } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotChoices, { bot: MAX, name: "Max" })
+			const browser = HtmlLocator.role("switch", { name: "Use a browser" })
+			const computer = HtmlLocator.role("switch", { name: "Run commands and write files" })
+			yield* page.expect(HtmlLocator.role("switch", { name: "Search the web" })).toBeChecked()
+			yield* page.click(browser)
+			yield* page.expect(browser).not.toBeChecked()
+			yield* page.click(computer)
+			yield* page.expect(computer).not.toBeChecked()
+			assert.deepStrictEqual(board.hosted.get(MAX)?.toolsOff, ["browser", "computer"])
+			yield* page.click(browser)
+			yield* page.expect(browser).toBeChecked()
+			assert.deepStrictEqual(board.hosted.get(MAX)?.toolsOff, ["computer"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

@@ -2397,7 +2397,7 @@ export const makeBoard = (
 					if (held.length > 0) {
 						skills.give(id, [], held, actor, `${id}:copy:skills`)
 					}
-					hosted.edit(id, { mode: mine.mode }, actor)
+					hosted.edit(id, { mode: mine.mode, toolsOff: mine.toolsOff }, actor)
 					if (mine.purpose !== "") {
 						hosted.edit(id, { purpose: mine.purpose }, actor)
 					}

@@ -71,6 +71,25 @@ describe("how much a bot does without asking", () => {
 		assert.strictEqual(board.hosted.get(MAX)?.mode, "careful")
 	})
 
+	it("goes without the tools its person turned off, a line of history they alone write", () => {
+		const board = setUp()
+		board.hosted.edit(MAX, { shared: true }, person(ADA, 4))
+		board.hosted.edit(MAX, { toolsOff: ["computer", "web"] }, person(ADA, 5))
+		assert.deepStrictEqual(board.hosted.get(MAX)?.toolsOff, ["web", "computer"])
+		assert.isTrue(board.hosted.get(MAX)?.behind)
+		const line = board.line(board.lastLine())
+		assert.throws(() => board.hosted.edit(MAX, { toolsOff: [] }, person(BOB, 6)))
+		const itself: Actor = { by: MAX, kind: "agent", for: ADA, door: "mcp", at: 6 }
+		assert.throws(() => board.undo(line?.seq ?? 0, itself, "u1"))
+		// the same ones again, in any order, are no change
+		board.hosted.edit(MAX, { toolsOff: ["web", "computer"] }, person(ADA, 7))
+		assert.strictEqual(board.line(board.lastLine())?.seq, line?.seq)
+		board.copyBot(MAX, COPY, "UTC", person(ADA, 8), null)
+		assert.deepStrictEqual(board.hosted.get(COPY)?.toolsOff, ["web", "computer"])
+		board.undo(line?.seq ?? 0, person(ADA, 9), "u2")
+		assert.deepStrictEqual(board.hosted.get(MAX)?.toolsOff, [])
+	})
+
 	it("goes with a copy of one's own bot", () => {
 		const board = setUp()
 		board.hosted.edit(MAX, { mode: "careful" }, person(ADA, 4))
