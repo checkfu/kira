@@ -135,8 +135,9 @@ const workspace = (withHerOwn: boolean, standing: Standing = "member") => {
 	const held = heldBy(sql)
 	if (withHerOwn) {
 		// and a row of hers in every other table that has any, those a later change adds too. Ben asks
-		// for none by its id. What a turn cost is left out: Usage tells everyone the sums, by bot
-		putOwnRows(sql, { person: ADA, bot: MAX }, ["hosted_bots", "code_turn_costs", "side_costs"])
+		// for none by its id. What cost money is left out: Usage tells everyone the sums, by bot
+		const costs = ["code_turn_costs", "side_costs", "bot_pictures"]
+		putOwnRows(sql, { person: ADA, bot: MAX }, ["hosted_bots", ...costs])
 	}
 	return { made, held, standing }
 }
