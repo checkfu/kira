@@ -46,6 +46,8 @@ const givenOps = (
 				]
 	})
 
+const nameOf = (home: Home) => ("page" in home ? `page ${home.page}` : `in ${home.parent}`)
+
 /** Layers in one frame with nothing else in it, each with its place there. */
 const placed = (inside: ReadonlyArray<Drawn>): ReadonlyArray<readonly [Drawn, string]> => {
 	const places = placesBetween("", null, inside.length)
@@ -413,7 +415,6 @@ export const drawnOps = (
 		}
 		return name
 	}
-	const nameOf = (home: Home) => ("page" in home ? `page ${home.page}` : `in ${home.parent}`)
 	const going = layers.map((layer, at) => ({ layer, home: homeAt(at) }))
 	/** the places for what is drawn in each home, after what it holds */
 	const free = new Map(
