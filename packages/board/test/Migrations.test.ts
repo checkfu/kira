@@ -324,6 +324,7 @@ const MERGED: ReadonlyArray<string> = [
 	"dbfb794e31b32d07",
 	"24b40a2da149f85d",
 	"fd8b88d601c43b28",
+	"5c9415afb3f624a7",
 ]
 
 /**
@@ -1155,6 +1156,28 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 		])
 	})
 
+	it("keep every file as it was when one's bytes may be another's too", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE files_new"))
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		sql.run(
+			`INSERT INTO files (id, blob, name, kind, size, digest, uploader, uploaded_at, home_type, home, archived, created_at, updated_at, uploaded_for)
+			VALUES ('on', 'b1', 'a.png', 'image/png', 9, 'd', 'ada@example.com', 1, 'issue', 'i', 1, 2, 3, NULL),
+				('loose', 'b2', 'b.png', 'image/png', 8, 'e', 'agent_a', 4, NULL, NULL, 0, 5, 6, 'ada@example.com')`,
+		)
+		const all = () => ["files", "blob_copies"].map((table) => sql.all(`SELECT * FROM ${table}`))
+		const [files, copies] = all()
+		migrate(sql, MIGRATIONS)
+		const [now, copiesNow] = all()
+		assert.deepStrictEqual(
+			now?.map((row) => Object.entries(Object(row)).toSorted()),
+			files?.map((row) => Object.entries(Object(row)).toSorted()),
+		)
+		assert.deepStrictEqual(copiesNow, copies)
+		assert.deepStrictEqual(sql.all("SELECT * FROM blobs_gone"), [])
+	})
+
 	it("keep a main bot's check-in a task", () => {
 		const sql = memory()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN credential_id"))
@@ -1242,6 +1265,59 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 				"SELECT id FROM code_script_runs ORDER BY id",
 			),
 			[{ id: "going" }, { id: "over" }, { id: "unread" }],
+		)
+	})
+
+	it("have a bot shared already ask again before it writes a file or uses a program, and no other", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) => entry.includes('\'"writes":"always"\''))
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		const folders = (writes: string) =>
+			JSON.stringify([{ machine: "m1", project: "p1", name: 'The "writes":"always" one', writes }])
+		for (const [bot, shared] of [
+			["everyone", 1],
+			["ben", 0],
+			["alone", 0],
+		] as const) {
+			sql.run(
+				"INSERT INTO bots (id, owner, client, connected, connected_at) VALUES (?, 'ada@example.com', 'kira', 1, 1)",
+				bot,
+			)
+			sql.run(
+				`INSERT INTO hosted_bots (bot, name, emoji, instructions, created_at, updated_at, shared, behind, machine_folders)
+				VALUES (?, 'Max', '', '', 1, 1, ?, 0, ?)`,
+				bot,
+				shared,
+				folders("always"),
+			)
+			sql.run(
+				"INSERT INTO bot_programs (id, bot, machine, program, tools, created_at) VALUES (?, ?, 'm1', '{}', '[{}]', 1)",
+				`program_${bot}`,
+				bot,
+			)
+		}
+		sql.run(
+			"INSERT INTO hosted_bot_people (bot, person, added_at) VALUES ('ben', 'ben@example.com', 1)",
+		)
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({
+					bot: Schema.String,
+					behind: Schema.Int,
+					folders: Schema.String,
+					tools: Schema.String,
+				}),
+				`SELECT h.bot, h.behind, h.machine_folders AS folders, p.tools
+				FROM hosted_bots h JOIN bot_programs p ON p.bot = h.bot ORDER BY h.bot`,
+			),
+			[
+				{ bot: "alone", behind: 0, folders: folders("always"), tools: "[{}]" },
+				{ bot: "ben", behind: 1, folders: folders("each"), tools: "[]" },
+				{ bot: "everyone", behind: 1, folders: folders("each"), tools: "[]" },
+			],
 		)
 	})
 })

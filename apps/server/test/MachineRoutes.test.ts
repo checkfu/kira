@@ -2123,6 +2123,12 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				const said = { session: "s1", id: "r1", state: { _tag: "Going", port: 20_000 } }
 				assert.strictEqual(yield* told({ ...said, session: "none" }), 403)
 				assert.strictEqual(yield* told(said), 200)
+				// a connector of v0.0.2 reads none of its sessions where these two are missing
+				const send = yield* sending(gate)
+				const { text } = yield* send("GET", "/machine/sessions")
+				assert.include(text, '"port":20000')
+				assert.include(text, '"terminal":"none"')
+				assert.include(text, '"address":null')
 				assert.strictEqual(yield* asks("GET", BEN), 200)
 				// what it wrote is its owner's alone to read, from a line it names
 				assert.strictEqual(yield* asks("GET", BEN, undefined, "/r1/log"), 403)

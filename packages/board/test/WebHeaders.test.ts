@@ -59,7 +59,10 @@ describe("a web request's headers", () => {
 			type: "http",
 			method: "POST",
 			url: "https://api.example.com/x",
-			headers: { Accept: "text/plain" },
+			headers: {
+				Accept: "text/plain",
+				"Idempotency-Key": "kira-{{trigger.body.run}}-post-{{trigger.index}}",
+			},
 			body: "{}",
 		})
 	})

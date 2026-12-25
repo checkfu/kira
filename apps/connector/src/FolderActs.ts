@@ -49,6 +49,11 @@ const done = (said: string): FolderActTold => ({ _tag: "Done", said })
 const OUTSIDE = refused("That is not in the folder.")
 const HIDDEN = refused("That file may hold a secret, so it is not read or written from kira.")
 
+/** Whether a file is where it was asked for: some disks read capitals, and letters made of two, as the same. */
+const isSamePlace = (asked: ReadonlyArray<string>, name: string): boolean =>
+	asked.join("/").normalize("NFC").toLowerCase() ===
+	name.split(sep).join("/").normalize("NFC").toLowerCase()
+
 const keptIn = () => join(dirname(keptPath()), "folder-acts")
 
 /** A long file from a line on, as much as one answer holds, and where to go on from. */
@@ -212,6 +217,12 @@ export const makeFolderActs = (
 				}
 				if (holdsSecret(path) || holdsSecret(place.name) || (yield* isOwn(place.at))) {
 					return HIDDEN
+				}
+				// a link within the folder: its person was shown, or let go unasked, another file than this
+				if (!isSamePlace(parts, place.name)) {
+					return refused(
+						`A link leads from there to ${place.name.slice(0, 500)}, so nothing was written. Ask for that path itself if you mean it.`,
+					)
 				}
 				if (place.exists) {
 					const { type, size } = yield* files.stat(place.at)

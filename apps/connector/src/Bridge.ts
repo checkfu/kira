@@ -637,6 +637,7 @@ export const makeBridge = (
 									about: session.bot?.about,
 									held: () => bots.get(session.id)?.held,
 									lastSeq: session.lastSeq,
+									wasAtWork: session.state === "working" || session.state === "waiting",
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
 									),

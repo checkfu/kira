@@ -474,7 +474,7 @@ export const BotRunsOn = Html.component({
 								...sx(part.hint, styles.means),
 							})
 							.children(held.map((words) => h.li.key(words).children(words))),
-					limits.map((limit) =>
+					...limits.map((limit) =>
 						h.p.key(`limit:${limit.name}`).attrs(sx(part.hint)).children(planWords(limit)),
 					),
 					h.div

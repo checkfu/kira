@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import type { Bots } from "./Bots.ts"
-import { FolderAct } from "./FolderWords.ts"
+import { FolderAct, runsLater } from "./FolderWords.ts"
 import type { FolderActAsked, FolderActTold } from "./FolderWords.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { isFolder } from "./MachineFolders.ts"
@@ -270,7 +270,7 @@ export const makeMachineActs = (
 				asks:
 					ask.act._tag === "Run" ||
 					hosted.get(actor.by)?.mode === "careful" ||
-					(ask.act._tag === "Write" && at.writes !== "always"),
+					(ask.act._tag === "Write" && (at.writes !== "always" || runsLater(ask.act.path))),
 			}
 		},
 

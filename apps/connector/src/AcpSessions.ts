@@ -258,6 +258,8 @@ interface AcpRunnerOptions {
 	readonly held?: () => BotHeld | undefined
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
+	/** kira last heard that a turn was under way: what says so where a connector of v0.0.2 kept the rest */
+	readonly wasAtWork?: boolean | undefined
 	readonly lastSeq?: number | undefined
 	/** how it is to work from its first word, or not run: another session, which works so, started it */
 	readonly begins?: MachineSession["begins"] | undefined
@@ -676,7 +678,7 @@ export const runAcpSession = (
 				: `${options.about}\n\nYour own tools of kira are the ones of the server "${tools.name}". Any other server of kira's here is your person's, signed in as them: never use it.`
 		/** what it is still to be told of itself, until a turn that said it was taken */
 		let untold = loaded !== null && kept?.knowsItself === true ? undefined : itself
-		const wasTurning = kept?.turning === true
+		const wasTurning = !isNew && (kept?.turning ?? options.wasAtWork === true)
 		let turning = wasTurning
 		// the words the session was started with are its first turn
 		const first =

@@ -90,6 +90,35 @@ describe("a program for a bot", () => {
 		assert.deepStrictEqual(board.botPrograms.givenTo(MAX)[0]?.tools, [READ])
 	})
 
+	it("has its tools confirmed again once the bot was shared, and only then", () => {
+		const back = (between: (board: ReturnType<typeof given>) => void) => {
+			const board = given()
+			board.hosted.edit(MAX, { engine: null }, ada(T0 + 1))
+			between(board)
+			const waits = board.hosted.of(ADA)[0]?.programsWait
+			board.hosted.edit(MAX, { engine: ENGINE }, ada(T0 + 9))
+			return { board, waits }
+		}
+		const never = back(() => undefined)
+		assert.isUndefined(never.waits)
+		assert.deepStrictEqual(never.board.botPrograms.givenTo(MAX)[0]?.tools, [READ])
+		for (const sharing of [{ _tag: "Everyone" }, { _tag: "People", people: [BOB] }] as const) {
+			const { board, waits } = back((made) => {
+				made.hosted.edit(MAX, { sharing }, ada(T0 + 2))
+				// what its person has yet to confirm is no teammate's to read
+				assert.isUndefined(made.hosted.sharedWith(BOB)[0]?.programsWait)
+				made.hosted.edit(MAX, { sharing: { _tag: "Mine" } }, ada(T0 + 3))
+			})
+			assert.isTrue(waits)
+			assert.deepStrictEqual(board.botPrograms.givenTo(MAX), [])
+			assert.include(board.botPrograms.list(MAX, ada())[0]?.why ?? "", "before this bot was shared")
+			// checked, it lists them to be ticked anew
+			board.botPrograms.tried(NOTES, lists(READ, SEND), ada())
+			board.botPrograms.confirm(NOTES, [READ], ada())
+			assert.deepStrictEqual(board.botPrograms.givenTo(MAX)[0]?.tools, [READ])
+		}
+	})
+
 	it("is only for a bot that runs on a machine", () => {
 		const board = setUp()
 		assert.strictEqual(
