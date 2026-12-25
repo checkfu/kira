@@ -45,6 +45,16 @@ const RepoRow = Schema.Struct({
 	installation: Schema.Int,
 })
 
+/** An open pull request whose reviews and comments were not read yet. */
+const PullToRead = Schema.Struct({
+	id: Schema.String,
+	repo: Schema.String,
+	number: Schema.Int,
+	/** who opened it, by the code host's name for them */
+	author: Schema.NullOr(Schema.String),
+})
+type PullToRead = typeof PullToRead.Type
+
 const Lent = Schema.Struct({
 	project: Schema.String,
 	/** the repository's whole address, as its project had it */
@@ -223,9 +233,39 @@ export const makeGitHubApps = (
 			unread()
 				.filter(({ retryAt }) => retryAt === null || retryAt <= now)
 				.map(({ repo }) => repo),
-		/** When the next of them is due; null while none is. */
+		/**
+		 * The open pull requests, as many as `most`, whose reviews and comments are to be read now: once
+		 * each, since the code host tells only of what is written after kira is connected.
+		 */
+		talkToRead: (now: number, most: number): ReadonlyArray<PullToRead> =>
+			rows(
+				sql,
+				PullToRead,
+				`SELECT c.id, c.repo, c.number, c.author FROM code_changes c
+				JOIN github_repos g ON g.repo = c.repo
+				WHERE c.state = 'open' AND c.talk_due <= ? ORDER BY c.at DESC, c.id LIMIT ?`,
+				now,
+				most,
+			),
+		/** They were read, or could not be and are tried again later. */
+		talkRead: (id: string, well: boolean, at: number): void =>
+			sql.run(
+				"UPDATE code_changes SET talk_due = ? WHERE id = ?",
+				well ? null : at + READ_AGAIN,
+				id,
+			),
+		/** When the next repository or pull request is due to be read; null while none is. */
 		nextRead: (): number | null => {
-			const due = unread().map(({ retryAt }) => retryAt ?? 0)
+			const [talk] = rows(
+				sql,
+				Schema.Struct({ due: Schema.NullOr(Schema.Int) }),
+				`SELECT min(c.talk_due) AS due FROM code_changes c
+				JOIN github_repos g ON g.repo = c.repo WHERE c.state = 'open'`,
+			)
+			const due = [
+				...unread().map(({ retryAt }) => retryAt ?? 0),
+				...(talk === undefined || talk.due === null ? [] : [talk.due]),
+			]
 			return due.length === 0 ? null : Math.min(...due)
 		},
 		/** The token the app gave a project's hosted sessions: where the agent service holds it, and until when. */

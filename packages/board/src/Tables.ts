@@ -3972,4 +3972,8 @@ CREATE TABLE bot_helpers (
 ) STRICT;
 CREATE INDEX bot_helpers_set ON bot_helpers (helper_set, place);
 `,
+	// when a pull request's reviews and comments are next to be read from the code host: null once they were
+	`
+ALTER TABLE code_changes ADD COLUMN talk_due INTEGER DEFAULT 0;
+`,
 ]
