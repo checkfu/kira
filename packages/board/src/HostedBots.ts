@@ -733,10 +733,15 @@ export const makeHostedBots = (
 				if (edit.offered !== undefined) {
 					sql.run("UPDATE hosted_bots SET offered = ? WHERE bot = ?", edit.offered ? 1 : 0, id)
 				}
-				if (edit.sharing !== undefined) {
-					share(before, edit.sharing, actor.at)
-				} else if (edit.shared !== undefined) {
-					share(before, { _tag: edit.shared ? "Everyone" : "Mine" }, actor.at)
+				const sharing: Sharing | undefined =
+					edit.sharing ??
+					(edit.shared === undefined ? undefined : { _tag: edit.shared ? "Everyone" : "Mine" })
+				if (sharing !== undefined) {
+					share(before, sharing, actor.at)
+					// it works in its person's folders only while it is theirs alone: its agent is told again
+					if (before.machineFolders !== machineFoldersText([])) {
+						sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", id)
+					}
 				}
 				const now = get(id) ?? shownBot(before)
 				return before.owner === emailOf(actor.by) ? toItsPerson(now) : toTeammate(now)

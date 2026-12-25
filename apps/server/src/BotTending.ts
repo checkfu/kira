@@ -219,7 +219,8 @@ const tending = (
 		sites: work.bot.sites,
 		secrets,
 		mayManage: work.bot.mayManage,
-		hasFolders: work.bot.machineFolders.length > 0,
+		// shared, it works in none of them (MachineActs.ts), and a teammate's chat is told of none
+		hasFolders: !work.bot.shared && work.bot.machineFolders.length > 0,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
