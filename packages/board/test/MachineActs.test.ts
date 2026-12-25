@@ -109,6 +109,15 @@ describe("a bot in a folder on its person's computer", () => {
 		assert.lengthOf(waiting(), 0)
 	})
 
+	it("sends what its person said yes to hours later: the time it may wait counts from the yes", () => {
+		const { b, door, write, waiting } = setUp()
+		refusedAs(write)
+		const later = T0 + 10 * 3_600_000
+		assert.strictEqual(door.answer(waiting()[0]?.id ?? "", true, ada(later)).state, "used")
+		const [id] = b.machineActs.wanted()
+		assert.strictEqual(b.machineActs.begin(id ?? "", later + 60_000)?.asked.act._tag, "Write")
+	})
+
 	it("shows a path as it is, and does nothing on a yes to a card that no longer says where", () => {
 		const { b, act, waiting, yes } = setUp()
 		refusedAs(() => act("MachineWrite", { folder: "App", path: "a  b.md ", text: "New" }))
@@ -210,12 +219,15 @@ describe("a bot in a folder on its person's computer", () => {
 			refusedAs(() => b.hosted.edit(MAX, change, person(BOB, T0))),
 			"NotYours",
 		)
+		// they never read where it works, nor by changing what is theirs to change
 		assert.deepStrictEqual(b.hosted.sharedWith(BOB)[0]?.machineFolders, [])
+		assert.deepStrictEqual(b.hosted.edit(MAX, { emoji: "X" }, person(BOB, T0)).machineFolders, [])
 	})
 
 	it("stops at once: shared, its folder taken away or the computer disconnected", () => {
 		const ends: ReadonlyArray<(made: ReturnType<typeof setUp>) => void> = [
 			({ b }) => b.hosted.edit(MAX, { shared: true }, ada()),
+			({ b }) => b.hosted.edit(MAX, { sharing: { _tag: "People", people: [BOB] } }, ada()),
 			({ b }) => b.machines.revoke(MINI, ada()),
 			({ give }) => give(null),
 		]

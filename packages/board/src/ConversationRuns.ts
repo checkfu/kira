@@ -327,10 +327,11 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 						archived: Schema.Int,
 						barred: Schema.Int,
 					}),
-					// on its person's machine only their own words go: a task's, or an automation's marked so
+					// on its person's machine only their own words go: a task's, or an automation's marked so.
+					// one that ended there takes nothing more
 					`SELECT id, checkfu AS host, standing, woken_at AS wokenAt, failure, archived,
-						(machine IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bot_conversation_runs r WHERE r.id = ?
-							AND r.outside = 0 AND (r.source = 'task' OR json_extract(r.automation_visit, '$.own') = 1))) AS barred
+						(machine IS NOT NULL AND (state IS 'ended' OR NOT EXISTS (SELECT 1 FROM bot_conversation_runs r WHERE r.id = ?
+							AND r.outside = 0 AND (r.source = 'task' OR json_extract(r.automation_visit, '$.own') = 1)))) AS barred
 					FROM code_sessions
 					WHERE bot = ? AND owner = ? AND main = 1
 						-- a bot that is retired or gone has nowhere to run

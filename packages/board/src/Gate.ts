@@ -431,6 +431,7 @@ export const REACH = {
 	PersonInvite: { person: "ManagePeople" },
 	PersonWithdraw: { person: "ManagePeople" },
 	PersonRemove: { person: "RemovePerson" },
+	PersonEndSignIns: { person: "ManagePeople" },
 	PersonSetRole: { person: "ManagePeople" },
 	ApprovalAnswer: { person: "AnswerApproval" },
 	MachineRename: { person: "Machine" },

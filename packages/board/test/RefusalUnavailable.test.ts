@@ -36,6 +36,8 @@ const SITES = {
 	// a machine that is away, or did not answer in time
 	"apps/server/src/MachineRoutes.ts": 2,
 	"apps/server/src/AutomationRunner.ts": 1,
+	// a machine that is away, or did not answer in time, as a bot's program there was checked
+	"apps/server/src/MachineRoutes.ts": 2,
 	// no page or browser drew a design just now, or it drew all it may this minute
 	"apps/server/src/Looks.ts": 4,
 	"apps/server/src/LookBrowser.ts": 1,

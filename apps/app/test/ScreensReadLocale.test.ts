@@ -132,8 +132,8 @@ const TheDashboards = Html.component({
 		}),
 })
 
-const TheConnectors = Html.component({
-	name: "TheConnectors",
+const TheConnections = Html.component({
+	name: "TheConnections",
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -148,7 +148,7 @@ const TheConnectors = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => BotsPage(h, { key: "page", props: { shows: { _tag: "Connectors" } } }),
+							view: () => BotsPage(h, { key: "page", props: { shows: { _tag: "Connections" } } }),
 						}),
 				}),
 		}),
@@ -234,7 +234,7 @@ describe("screens read the reader's locale, so their labels follow the LocalePro
 	it("BotsPage", async () => {
 		const said = await ignoredBy("BotsPage", () =>
 			Effect.gen(function* () {
-				const page = yield* HtmlPlay.make(TheConnectors, {})
+				const page = yield* HtmlPlay.make(TheConnections, {})
 				yield* page.expect(HtmlLocator.role("heading")).toExist()
 			}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise),
 		)

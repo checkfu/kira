@@ -27,7 +27,7 @@ const sidebarAt = (at: {
 	readonly bot: string | null
 	readonly chat: string | null
 	readonly group: string | null
-	readonly page: "new" | "connectors" | null
+	readonly page: "new" | "connections" | null
 }) =>
 	Html.component({
 		name: "TheBotsSidebar",

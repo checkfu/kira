@@ -37,6 +37,12 @@ export const DOES_WORK = (address: string): string =>
 /** How long an invitation waits for its person to sign in. */
 export const INVITE_LASTS = 7 * 86_400_000
 
+/**
+ * How long what bots kept for somebody, and what their own bots could sign in to, outlives their
+ * removal: one removed by mistake and asked back by then finds it.
+ */
+export const LEFT_RESTS = 30 * 86_400_000
+
 export const Person = Schema.Struct({
 	email: Email,
 	name: PersonName,
@@ -49,10 +55,15 @@ export const Person = Schema.Struct({
 	role: Role.pipe(Schema.withDecodingDefaultKey(Effect.succeed("member" as const))),
 	/** Whether their role is owner, for a page from before roles. */
 	owner: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** Of somebody removed whose bots' sign-ins are still kept: when those are deleted. */
+	signInsUntil: Schema.optionalKey(Schema.Int),
 })
 export type Person = typeof Person.Type
 
-const PersonRow = Person.mapFields(({ owner: _, ...fields }) => ({ ...fields, role: Role }))
+const PersonRow = Person.mapFields(({ owner: _, signInsUntil: __, ...fields }) => ({
+	...fields,
+	role: Role,
+}))
 
 /**
  * Where a person is at a moment, each state its own variant, read off their row here and nowhere
@@ -205,6 +216,19 @@ const peopleIn = (
 	...values: ReadonlyArray<string>
 ): ReadonlyArray<Person> =>
 	rows(sql, PersonRow, query, ...values).map((row) => ({ ...row, owner: row.role === "owner" }))
+
+/** Those removed whose bots still hold a sign-in: a vault on the agents' host, or a connection. */
+const signInsLeft = (sql: Sql) =>
+	rows(
+		sql,
+		Schema.Struct({ email: Schema.String, removedAt: Schema.Int }),
+		`SELECT email, removed_at AS removedAt FROM people
+		WHERE state = 'removed' AND removed_at IS NOT NULL AND EXISTS (
+			SELECT 1 FROM bots b WHERE b.owner = people.email AND (
+				EXISTS (SELECT 1 FROM hosted_bots h WHERE h.bot = b.id AND h.vault IS NOT NULL)
+				OR EXISTS (SELECT 1 FROM connections c WHERE c.owner = b.id AND c.state != 'disconnected')))
+		ORDER BY email`,
+	).map(({ email, removedAt }) => ({ email, until: removedAt + LEFT_RESTS }))
 
 export const makePeople = (sql: Sql, beat: () => void) => {
 	const change = (statement: string, ...values: ReadonlyArray<Bind>) =>
@@ -482,8 +506,15 @@ export const makePeople = (sql: Sql, beat: () => void) => {
 		 */
 		everyone: (at: number): ReadonlyArray<Person> => {
 			expire(at)
-			return peopleIn(sql, `${SELECT} ORDER BY name, email`)
+			const until = new Map(signInsLeft(sql).map((left) => [left.email, left.until]))
+			return peopleIn(sql, `${SELECT} ORDER BY name, email`).map((person) => {
+				const signInsUntil = until.get(person.email)
+				return signInsUntil === undefined ? person : { ...person, signInsUntil }
+			})
 		},
+		/** Those removed whose bots' sign-ins have been kept long enough: the board's `signInsLeft` ends them. */
+		signInsDue: (at: number): ReadonlyArray<string> =>
+			signInsLeft(sql).flatMap(({ email, until }) => (until <= at ? [email] : [])),
 	}
 }
 export type People = ReturnType<typeof makePeople>

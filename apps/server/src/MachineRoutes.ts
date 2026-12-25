@@ -710,6 +710,7 @@ export const programTriedOf = (asked: ArrangeAnswer): Effect.Effect<ServerTried,
 		case "Outdated":
 			return Effect.fail(
 				refusal(
+					// another check says the same until its person updates it
 					"NotAllowedHere",
 					"The connector on that machine can't run a program for a bot yet. Update it there, then check again.",
 				),

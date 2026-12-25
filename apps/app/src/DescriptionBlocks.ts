@@ -16,6 +16,16 @@ export const storedFileOf = (src: string): string | undefined => STORED.exec(src
 export const pictureMarkdown = (file: { readonly id: string; readonly name: string }) =>
 	`![${file.name.replaceAll(/[[\]\\]/gu, "")}](/api/files/${file.id})`
 
+/** A picture as a text writes it, up to the end of its address; one round bracket may be in it. */
+const PICTURE_IN_TEXT = /(!\[[^\]]*\]\()((?:[^()\s]|\([^()\s]*\))+)(?=\))/gu
+
+/** The text with each picture's web address that was brought in as a file (`files`) that file's own. */
+export const withStored = (text: string, files: ReadonlyMap<string, string>): string =>
+	text.replaceAll(PICTURE_IN_TEXT, (whole: string, before: string, address: string) => {
+		const file = files.get(address)
+		return file === undefined ? whole : `${before}/api/files/${file}`
+	})
+
 /** A picture's block as a link with its words: what stands in for a picture that is not drawn. */
 export const asLink = (block: Block): Block => {
 	const src = block.image?.src ?? ""

@@ -105,6 +105,8 @@ describe("a bot in a folder of its person's", () => {
 				for (const did of [
 					{ _tag: "Read", path: "config/folders.json", from: 1 },
 					{ _tag: "Write", path: "config/folders.json", text: "{}" },
+					// on many a computer this is the same folder; elsewhere there is none by this name
+					{ _tag: "Write", path: "CONFIG/folders.json", text: "{}" },
 				] as const) {
 					assert.strictEqual((yield* act(did, "act_1", "all"))._tag, "Refused")
 				}
@@ -131,6 +133,28 @@ describe("a bot in a folder of its person's", () => {
 			// asked again, there is nothing more to do
 			assert.deepStrictEqual(yield* putBack("act_a"), DONE)
 		}),
+	)
+
+	it.effect(
+		"keeps the first copy when a write is asked again, and never writes over a change",
+		() =>
+			Effect.gen(function* () {
+				const { write, putBack, at } = yield* setUp
+				assert.deepStrictEqual(yield* write("readme.md", "new\n", "act_a"), DONE)
+				// its answer was lost: it is done, and what was there before it is still kept
+				assert.deepStrictEqual(yield* write("readme.md", "new\n", "act_a"), DONE)
+				assert.deepStrictEqual(yield* putBack("act_a"), DONE)
+				assert.strictEqual(readFileSync(at("readme.md"), "utf8"), "one\ntwo\n")
+				// kept, but cut off before it was written: it is written now
+				assert.deepStrictEqual(yield* write("readme.md", "new\n", "act_a"), DONE)
+				assert.strictEqual(readFileSync(at("readme.md"), "utf8"), "new\n")
+				writeFileSync(at("readme.md"), "by hand\n")
+				assert.strictEqual((yield* write("readme.md", "new\n", "act_a"))._tag, "Refused")
+				assert.strictEqual(readFileSync(at("readme.md"), "utf8"), "by hand\n")
+				// another write under the same id is not this one
+				assert.strictEqual((yield* write("other.md", "new\n", "act_a"))._tag, "Refused")
+				assert.isFalse(existsSync(at("other.md")))
+			}),
 	)
 
 	it.effect("takes away a file that was new, with its folders made on the way", () =>

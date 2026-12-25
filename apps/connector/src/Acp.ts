@@ -174,6 +174,16 @@ export interface KiraTools extends KiraKey {
  */
 export const SESSION_SERVER = "kira_session"
 
+/**
+ * What a bot's agent calls that door: a name of the bot's own, which no agent here has for another
+ * server. Its person hears nothing of a call to it, so it is told apart from their own by more than "kira".
+ */
+export const botServer = (bot: string): string =>
+	`kira_bot_${bot
+		.toLowerCase()
+		.replace(/[^a-z0-9]/gu, "")
+		.slice(-12)}`
+
 /** The tool servers a session is given at its start: kira's own, and its project's. */
 const mcpServersOf = (tools: KiraTools | null, servers: ReadonlyArray<AgentServer>) =>
 	tools === null
