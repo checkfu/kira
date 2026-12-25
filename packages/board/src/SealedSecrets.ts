@@ -9,7 +9,7 @@ import type { Sql } from "./Sql.ts"
  */
 
 /** Every secret kept so. No call, screen or agent is given one: a test holds who may name them. */
-export type SealedName = "push_keys" | "github_app" | GitHubPerson
+export type SealedName = "push_keys" | "github_app" | "picture_key" | GitHubPerson
 
 /** A member's own sign-in to GitHub, by their address. */
 type GitHubPerson = `github_person:${string}`

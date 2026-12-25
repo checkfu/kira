@@ -293,9 +293,21 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"BotFileBring": {
+		"payload": "1108b4b8b8eed1f8",
+		"success": "5e0383c59e21e772",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"BotFileGet": {
 		"payload": "46d89b240ecc98ba",
 		"success": "92a7a9c21cb7885c",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"BotFileLook": {
+		"payload": "a44ed35cb1865776",
+		"success": "f56d349bbb55a4d1",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -625,25 +637,25 @@
 	},
 	"CodeEdit": {
 		"payload": "01e090dbd4ca351a",
-		"success": "d40d7f407b4bd3cd",
+		"success": "3dd8081e71f302c4",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"CodeGet": {
 		"payload": "eeb724f98ae24fca",
-		"success": "94ef2c55c3ec3d32",
+		"success": "4e98c4344f855951",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"CodeHost": {
-		"payload": "863f359b230a67c3",
-		"success": "d40d7f407b4bd3cd",
+		"payload": "9815675e16110776",
+		"success": "3dd8081e71f302c4",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"CodeList": {
 		"payload": "212ea909b8578bd4",
-		"success": "9a670151264ca98c",
+		"success": "3ca71148e7e7696c",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -673,13 +685,13 @@
 	},
 	"CodeRetry": {
 		"payload": "4a6ce5f90e2975b9",
-		"success": "d40d7f407b4bd3cd",
+		"success": "3dd8081e71f302c4",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"CodeStart": {
-		"payload": "474b1c8d3dd55d17",
-		"success": "d40d7f407b4bd3cd",
+		"payload": "1378ce98aea623ef",
+		"success": "3dd8081e71f302c4",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

@@ -9,8 +9,13 @@ import { ownKeysQuery } from "../OwnKeysHere.ts"
 import { isDark, READY } from "../OwnTheme.ts"
 import { ChangeScheme, currentScheme, SchemeChoice } from "../ui/uicontext/components/AppTheme.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { appearanceLabels } from "./locale/en/appearance.ts"
 import { failed, header, part } from "./parts.ts"
+
+const { t: say } = wordsOf(appearanceLabels)
 
 // with a color picker in it, so it is fetched by who has colors of their own
 const OwnColors = lazyPage("SettingsOwnColors", () =>
@@ -44,6 +49,7 @@ const AppearanceMessage = UiSchema.TaggedEnum({
 /** How kira looks: the system's theme, light or dark on this device, or a person's own colors on all of theirs. */
 export const Appearance = Html.component({
 	name: "SettingsAppearance",
+	reads: { locale: localeSource },
 	model: Schema.Struct({
 		scheme: SchemeChoice,
 		dark: Schema.Boolean,
@@ -85,28 +91,28 @@ export const Appearance = Html.component({
 	view: (h, model) => {
 		const own = Option.getOrUndefined(AsyncResult.value(h.queries.preferences))?.theme
 		return h.div.attrs(sx(part.section)).children(
-			...header(h, "Appearance", "How kira looks to you."),
+			...header(h, say(h, "settings.appearance.title"), say(h, "settings.appearance.lede")),
 			h.div.attrs(sx(part.card)).children(
 				h.div.attrs(sx(part.row, part.person)).children(
 					h.div
 						.attrs(sx(part.rowText, part.personText))
 						.children(
-							h.span.attrs(sx(part.label)).children("Interface theme"),
+							h.span.attrs(sx(part.label)).children(say(h, "settings.appearance.theme")),
 							h.span
 								.attrs(sx(part.hint, part.hintWrap))
-								.children("Light or dark on this device, or your own colors on all of them"),
+								.children(say(h, "settings.appearance.themeHint")),
 						),
 					SegmentedControl(h, {
-						label: "Interface theme",
+						label: say(h, "settings.appearance.theme"),
 						size: "sm",
 						// what is on is not known until it is read, so nothing could be put off
 						disabled: AsyncResult.isInitial(h.queries.preferences),
 						value: own?.on === true ? "own" : model.scheme,
 						options: [
-							{ value: "system", label: "System" },
-							{ value: "light", label: "Light" },
-							{ value: "dark", label: "Dark" },
-							{ value: "own", label: "Yours" },
+							{ value: "system", label: say(h, "settings.appearance.system") },
+							{ value: "light", label: say(h, "settings.appearance.light") },
+							{ value: "dark", label: say(h, "settings.appearance.dark") },
+							{ value: "own", label: say(h, "settings.appearance.own") },
 						],
 						onChange: (value) =>
 							Option.match(Schema.decodeUnknownOption(ThemeChoice)(value), {

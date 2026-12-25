@@ -9,15 +9,19 @@ import { arrivingInside, lazyPage } from "./LazyPage.ts"
 import { AppRoute } from "./routes.ts"
 import { Appearance } from "./settings/Appearance.ts"
 import { Import } from "./settings/Import.ts"
+import { menuLabels } from "./settings/locale/en/menu.ts"
 import { ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { localeSource } from "./ui/uicontext/components/locale/key.ts"
+import { labels as wordsOf } from "./ui/uicontext/components/locale/labels.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+
+const { t: say } = wordsOf(menuLabels)
 
 // Each section but the first is fetched when it is opened
 const Backup = lazyPage("Backup", () =>
@@ -63,37 +67,37 @@ type Section = typeof Section.Type
 const decodeSection = Schema.decodeUnknownOption(Section)
 
 const groups: ReadonlyArray<{
-	readonly label: string
+	readonly label: keyof typeof menuLabels
 	readonly items: ReadonlyArray<{
 		readonly id: Section
-		readonly label: string
+		readonly label: keyof typeof menuLabels
 		readonly icon: FrameIconName
 	}>
 }> = [
 	{
-		label: "Account",
+		label: "settings.menu.groupAccount",
 		items: [
-			{ id: "appearance", label: "Appearance", icon: "sun" },
-			{ id: "profile", label: "Profile", icon: "person" },
-			{ id: "notifications", label: "Notifications", icon: "bell" },
+			{ id: "appearance", label: "settings.menu.appearance", icon: "sun" },
+			{ id: "profile", label: "settings.menu.profile", icon: "person" },
+			{ id: "notifications", label: "settings.menu.notifications", icon: "bell" },
 		],
 	},
 	{
-		label: "Workspace",
+		label: "settings.menu.groupWorkspace",
 		items: [
-			{ id: "workspace", label: "General", icon: "building" },
-			{ id: "members", label: "Members", icon: "people" },
-			{ id: "labels", label: "Labels", icon: "tag" },
-			{ id: "github", label: "GitHub", icon: "branch" },
-			{ id: "import", label: "Import", icon: "upload" },
-			{ id: "backup", label: "Backup", icon: "archive" },
+			{ id: "workspace", label: "settings.menu.workspace", icon: "building" },
+			{ id: "members", label: "settings.menu.members", icon: "people" },
+			{ id: "labels", label: "settings.menu.labels", icon: "tag" },
+			{ id: "github", label: "settings.menu.github", icon: "branch" },
+			{ id: "import", label: "settings.menu.import", icon: "upload" },
+			{ id: "backup", label: "settings.menu.backup", icon: "archive" },
 		],
 	},
 	{
-		label: "Bots",
+		label: "settings.menu.groupBots",
 		items: [
-			{ id: "mcp", label: "Connect an AI app", icon: "plug" },
-			{ id: "models", label: "AI models", icon: "key" },
+			{ id: "mcp", label: "settings.menu.mcp", icon: "plug" },
+			{ id: "models", label: "settings.menu.models", icon: "key" },
 		],
 	},
 ]
@@ -101,11 +105,13 @@ const groups: ReadonlyArray<{
 /**
  * The tab's title while Settings is open by its address (/settings/members): the section's name,
  * then Settings. The page behind the dialog says it, since two places naming one tab name none.
+ * English, as every page's title is.
  */
 export const settingsTitle = (at: string | null): string => {
 	const section = Option.getOrElse(decodeSection(at), () => "appearance" as const)
 	const label = groups.flatMap((group) => group.items).find((item) => item.id === section)?.label
-	return label === undefined ? "Settings" : `${label} · Settings`
+	const settings = menuLabels["settings.menu.title"]
+	return label === undefined ? settings : `${menuLabels[label]} · ${settings}`
 }
 
 /**
@@ -363,7 +369,7 @@ export const Settings = Html.component({
 			key: "settings",
 			open: model.open,
 			onOpenChange: (open) => SettingsMessage.ChangedOpen({ open }),
-			title: "Settings",
+			title: say(h, "settings.menu.title"),
 			hideTitle: true,
 			size: "lg",
 			style: styles.dialog,
@@ -372,8 +378,8 @@ export const Settings = Html.component({
 					.trigger(
 						h.button.attrs({
 							type: "button",
-							"aria-label": "Settings",
-							title: "Settings",
+							"aria-label": say(h, "settings.menu.title"),
+							title: say(h, "settings.menu.title"),
 							...sx(styles.railButton),
 						}),
 					)
@@ -382,13 +388,13 @@ export const Settings = Html.component({
 				h.div.attrs(sx(styles.frame)).children(
 					h.div.attrs(sx(styles.layout)).children(
 						h.nav
-							.attrs({ "aria-label": "Settings", ...sx(styles.nav) })
+							.attrs({ "aria-label": say(h, "settings.menu.title"), ...sx(styles.nav) })
 							.onMount(InView({ section: model.section }))
 							.children(
 								groups.flatMap((group, index) => [
 									h.h3
 										.attrs(sx(styles.group, index === 0 && styles.firstGroup))
-										.children(group.label),
+										.children(say(h, group.label)),
 									...group.items.map((item) =>
 										h.button
 											.attrs({
@@ -401,7 +407,7 @@ export const Settings = Html.component({
 											.on("click", SettingsMessage.Picked({ section: item.id }))
 											.children(
 												h.span.attrs(sx(styles.itemIcon)).children(FrameIcon(h, item.icon, 15)),
-												item.label,
+												say(h, item.label),
 											),
 									),
 								]),
@@ -414,7 +420,10 @@ export const Settings = Html.component({
 						),
 					),
 					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true, style: styles.close })
-						.attrs({ "aria-label": "Close settings", title: "Close (Esc)" })
+						.attrs({
+							"aria-label": say(h, "settings.menu.close"),
+							title: say(h, "settings.menu.closeKey"),
+						})
 						.on("click", SettingsMessage.ChangedOpen({ open: false }))
 						.children(FrameIcon(h, "close", 15)),
 				),
@@ -427,7 +436,7 @@ export const Settings = Html.component({
 				h.button
 					.attrs({
 						type: "button",
-						"aria-label": `Account: ${me.name ?? me.email}`,
+						"aria-label": say(h, "settings.menu.account", { name: me.name ?? me.email }),
 						title: me.name ?? me.email,
 						...sx(styles.railButton),
 					})

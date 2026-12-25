@@ -30,6 +30,7 @@ import {
 import { settingsIn } from "@kira/board/SettingChanged"
 import { FORM_TOOL } from "@kira/board/ServerForms"
 import { enterWords, KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
+import { CodeHelperSessions } from "./CodeHelperSessions.ts"
 import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
 import { SessionRestore } from "./SessionRestore.ts"
@@ -983,6 +984,14 @@ export const CodeSessionPage = Html.component({
 				return forked === null ? undefined : { id: forked.session }
 			},
 		},
+		// the session that started it, for its title; nothing for any other
+		starter: {
+			query: CodeGet,
+			args: ({ queries }) => {
+				const id = sessionOf(queries.detail)?.startedBy ?? null
+				return id === null ? undefined : { id }
+			},
+		},
 		// whether its owner may fork it where it runs: asked for theirs alone, once it has a run
 		forkable: {
 			query: ForkOffered,
@@ -1382,8 +1391,12 @@ export const CodeSessionPage = Html.component({
 		const worksOn = detail?.issue ?? null
 		// whether its owner can carry it on, and the session it carries on itself
 		const carryOn =
-			card === undefined ? ({ _tag: "None" } as const) : carryOnOf({ session: card, me: me?.email })
-		const earlier = carriedFrom(card?.prompt ?? null)
+			card === undefined
+				? ({ _tag: "None" } as const)
+				: carryOnOf({ session: card, me: me?.email, wentOnIn: detail?.wentOnIn ?? null })
+		const earlier = detail?.wentOnFrom ?? carriedFrom(card?.prompt ?? null)
+		const later = detail?.wentOnIn ?? null
+		const startedBy = `Started by ${sessionOf(h.queries.starter)?.title ?? "another session"}`
 		const forkedFrom = `Forked from ${sessionOf(h.queries.first)?.title ?? "another session"}`
 		// the newest pull request from its branch, as the code host told of it
 		const pull = detail?.pullRequests[0]
@@ -1859,6 +1872,14 @@ export const CodeSessionPage = Html.component({
 							Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
 								.on("click", CodeSessionMessage.ClickedArchive())
 								.children("Archive session"),
+						// another agent, or another place, takes it from here: at any moment its agent rests
+						carryOn._tag === "Offered" &&
+							!ended &&
+							ButtonLink(h, carryOn.href, {
+								size: "sm",
+								emphasis: "ghost",
+								style: styles.end,
+							}).children("Continue with…"),
 						// its owner ends it for good: its run on the host, or its terminal on their machine
 						card !== undefined &&
 							((card.owner === me?.email && !card.archived && isLive(card.life)) || steers) &&
@@ -1921,6 +1942,19 @@ export const CodeSessionPage = Html.component({
 									FrameIcon(h, "issues", 12),
 									h.span.attrs(sx(factWords)).children(issueKey(prefix, worksOn)),
 								),
+						// the session that started it, which is told how it stands
+						card !== undefined &&
+							(card.startedBy ?? null) !== null &&
+							h.a
+								.attrs({
+									href: codeSessionHref(card.startedBy ?? ""),
+									title: startedBy,
+									...sx(...factLink(styles.otherSession)),
+								})
+								.children(
+									FrameIcon(h, "code", 12),
+									h.span.attrs(sx(styles.whereWords)).children(startedBy),
+								),
 						// the session it was made from, and stays apart from
 						card !== undefined &&
 							card.forked !== null &&
@@ -1934,17 +1968,30 @@ export const CodeSessionPage = Html.component({
 									FrameIcon(h, "branch", 12),
 									h.span.attrs(sx(styles.whereWords)).children(forkedFrom),
 								),
-						// the session it carries on, by the lines kira wrote in what it was asked
+						// the session it goes on from
 						earlier !== null &&
 							h.a
 								.attrs({
 									href: codeSessionHref(earlier.id),
-									title: `Carries on from ${earlier.title}`,
+									title: `Goes on from ${earlier.title}`,
 									...sx(...factLink(styles.otherSession)),
 								})
 								.children(
 									FrameIcon(h, "thread", 12),
-									h.span.attrs(sx(styles.whereWords)).children(`Carries on from ${earlier.title}`),
+									h.span.attrs(sx(styles.whereWords)).children(`Goes on from ${earlier.title}`),
+								),
+						// the one that went on from it
+						later !== null &&
+							h.a
+								.key("later")
+								.attrs({
+									href: codeSessionHref(later.id),
+									title: `Went on in ${later.title}`,
+									...sx(...factLink(styles.otherSession)),
+								})
+								.children(
+									FrameIcon(h, "thread", 12),
+									h.span.attrs(sx(styles.whereWords)).children(`Went on in ${later.title}`),
 								),
 						pull !== undefined &&
 							h.a
@@ -2572,15 +2619,17 @@ export const CodeSessionPage = Html.component({
 							.children(
 								h.p.attrs(sx(styles.endedWords)).children(
 									// a terminal's screen is its machine's: what it changed is in its folder there
-									onMachine
-										? machineEndedWords(card?.place ?? null, landing._tag === "BranchOnly")
-										: `${endedSentence(endedWhy)} What it said and changed stays here. `,
+									later?.here === true
+										? "This session is over: a later one went on in its folder. What it said stays here. "
+										: onMachine
+											? machineEndedWords(card?.place ?? null, landing._tag === "BranchOnly")
+											: `${endedSentence(endedWhy)} What it said and changed stays here. `,
 									// its owner can go on from it: the same ask, told of this session
 									carryOn._tag === "Offered" && [
 										h.a
 											.key("carry")
 											.attrs({ href: carryOn.href, ...sx(styles.endedLink) })
-											.children("Carry on in a new session"),
+											.children("Go on in a new session"),
 										" · ",
 									],
 									!looking &&
@@ -2695,6 +2744,14 @@ export const CodeSessionPage = Html.component({
 									: CodeSessionMessage.SaidOnMachine(),
 						}),
 					helpers.length > 0 && h.p.attrs(sx(styles.waits)).children(helpersWords(helpers)),
+					// only one on a machine starts others, and one that was started starts none
+					card !== undefined &&
+						onMachine &&
+						(card.startedBy ?? null) === null &&
+						CodeHelperSessions(h, {
+							key: `started:${h.props.id}`,
+							props: { lead: h.props.id, mine: card.owner === me?.email },
+						}),
 					// what was written while it worked and has not been read yet: above the box, in order
 					card !== undefined &&
 						runs !== "terminal" &&
