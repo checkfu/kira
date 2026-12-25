@@ -93,7 +93,12 @@ const statusOf = (refused: MachineRefused): number => {
 export const kiraOf = (
 	signedIn: SignedIn,
 	http: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
-): Kira & MachineProjects & { readonly refused: Effect.Effect<never, KiraError> } => {
+): Kira &
+	MachineProjects & {
+		readonly refused: Effect.Effect<never, KiraError>
+		/** This machine's id in kira, once its sessions were read; undefined from a kira that doesn't say it. */
+		readonly machine: Effect.Effect<string | undefined>
+	} => {
 	let next = Deferred.makeUnsafe<never, KiraError>()
 	const signInRefused = (error: KiraError) =>
 		Effect.suspend(() => {
@@ -124,6 +129,7 @@ export const kiraOf = (
 			Effect.provide(http),
 		)
 	/** Said beside the sessions, so it is kept from there and not asked for again. */
+	let machine: string | undefined
 	let archived: ReadonlyArray<string> = []
 	let archiving: ReadonlyArray<MachineArchiving> = []
 	let servers: ReadonlyArray<MachineProjectServers> = []
@@ -131,12 +137,14 @@ export const kiraOf = (
 		refused: Effect.suspend(() => Deferred.await(next)),
 		sessions: asking((calls) => calls.sessions()).pipe(
 			Effect.map((said) => {
+				machine = said.machine
 				archived = said.archived ?? []
 				archiving = said.archiving ?? []
 				servers = said.servers ?? []
 				return said.sessions
 			}),
 		),
+		machine: Effect.sync(() => machine),
 		archived: Effect.sync(() => archived),
 		archiving: Effect.sync(() => archiving),
 		servers: Effect.sync(() => servers),
