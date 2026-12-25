@@ -544,8 +544,12 @@ export const LANDS = "lands"
 
 /** What a connector says it can do: read and change the folders and agents it keeps, for its owner. */
 export const ARRANGES = "arranges"
-/** What a connector says it can do, on every call and at its hello: run its owner's bots on an agent of the machine. */
-export const RUNS_BOTS = "runs_bots"
+/**
+ * What a connector says it can do, on every call and at its hello: run its owner's bots on an agent of the
+ * machine. One of 0.2.2 may say "runs_bots", and is given none: it could begin a bot's turn twice, and gave
+ * the bot's tools the name its person's own kira has.
+ */
+export const RUNS_BOTS = "runs_bots_once"
 /** What a connector says it can do: read, write and run in the folders its owner gave a bot of theirs. */
 export const ACTS_IN_FOLDERS = "acts_in_folders"
 /** What a connector says it can do: give its agents a project's tool servers, and try one. */
