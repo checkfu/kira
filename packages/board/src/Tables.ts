@@ -4073,4 +4073,8 @@ ALTER TABLE hosted_bots ADD COLUMN made_by TEXT;
 	`
 DROP TABLE code_terminals;
 `,
+	// whether members may open the app a run started
+	`
+ALTER TABLE code_script_runs ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
+`,
 ]

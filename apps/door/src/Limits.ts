@@ -30,6 +30,8 @@ export const LIMITS = {
 	GUEST_LIMIT: { namespaceId: 5_470_004, simple: { limit: 300, period: 60 } },
 	/** One script's calls on the key its person made for it. */
 	KEY_LIMIT: { namespaceId: 5_470_005, simple: { limit: 120, period: 60 } },
+	/** One browser's requests to one running app: a page of one in development is hundreds of files. */
+	PREVIEW_LIMIT: { namespaceId: 5_470_006, simple: { limit: 3000, period: 60 } },
 } as const
 type LimitName = keyof typeof LIMITS
 /** Where a limit's binding is missing, nothing is counted by it. */
@@ -76,6 +78,13 @@ const reached = async (limiter: Limiter | undefined, key: string): Promise<boole
 		return false
 	}
 }
+
+/** Whether a browser asks one running app for too much. */
+export const lookedTooOften = (request: Request, limiters: Limiters) =>
+	reached(
+		limiters.PREVIEW_LIMIT,
+		`${new URL(request.url).host}:${request.headers.get("cf-connecting-ip") ?? "unknown"}`,
+	)
 
 /** Whether a script calls too often, counted by a digest of its key: the key itself goes into no count. */
 export const keyTooOften = async (request: Request, key: string, limiters: Limiters) =>
