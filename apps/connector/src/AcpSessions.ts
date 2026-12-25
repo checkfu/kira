@@ -611,7 +611,11 @@ export const runAcpSession = (
 			Ref.update(has, (last) => Math.max(last, seq)),
 		).pipe(Effect.catch(({ message }) => failed(new AcpRefused({ message, tail: "" }))))
 		const seed = yield* Ref.get(has)
-		const feed = makeFeed({ seq: seed + 1, id: options.session }, now)
+		const feed = makeFeed(
+			{ seq: seed + 1, id: options.session },
+			now,
+			options.about === undefined ? "everyone" : "person",
+		)
 		const opened =
 			loaded ??
 			earlier?.opened ??
