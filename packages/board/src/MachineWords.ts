@@ -111,6 +111,21 @@ const FellBack = Schema.Struct({
 	name: Schema.optionalKey(PlaceBranch),
 })
 
+/** The most repositories one session works in. */
+export const REPOS_MOST = 8
+
+/** One of a session's several repositories, by its folder in the session's: `api` for `api/src/a.ts`. */
+const PlaceRepo = Schema.Struct({
+	name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+	/** left out where its own worktree is gone */
+	branch: Schema.optionalKey(PlaceBranch),
+	folders: Schema.optionalKey(Schema.Array(PlacePath)),
+	fellBack: Schema.optionalKey(FellBack),
+	/** its work is saved, and its folder gone */
+	saved: Schema.optionalKey(Schema.Literal(true)),
+	stays: Schema.optionalKey(Came),
+})
+
 /**
  * Where on its machine a session works, as the machine says:
  *
@@ -137,6 +152,11 @@ export const SessionPlace = Schema.Union([
 		script: Schema.optionalKey(Came),
 		/** said when it did not begin where it was asked to: left out when it did */
 		fellBack: Schema.optionalKey(FellBack),
+		/**
+		 * each of its repositories, where it has several: `path` is then the folder they are in, and the
+		 * branch and the commit it began at are the first one's
+		 */
+		repos: Schema.optionalKey(Schema.Array(PlaceRepo).check(Schema.isMaxLength(REPOS_MOST))),
 	}),
 	/** Its folder is gone: it was left as it was found, or all in it was saved when it was archived. */
 	Schema.TaggedStruct("Cleared", {
@@ -255,6 +275,8 @@ export type WorkFile = typeof WorkFile.Type
 export const SessionWork = Schema.Struct({
 	files: Schema.Array(WorkFile).check(Schema.isMaxLength(WORK_FILES_MOST)),
 	more: WorkCount,
+	/** its repositories, where it has several: each file's path begins with one of these names */
+	repos: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(REPOS_MOST))),
 })
 export type SessionWork = typeof SessionWork.Type
 
