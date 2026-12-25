@@ -76,6 +76,17 @@ export class CodeModels extends UiHttpApi.QueryService<CodeModels>()("kira/CodeM
 	staleTime: "5 minutes",
 }) {}
 
+/** The models that can take over from one when it gives out; from the host's first where none is named. */
+export class BackupModels extends UiHttpApi.QueryService<BackupModels>()("kira/BackupModels", {
+	api: CodeApi,
+	client: CodeClient,
+	group: "models",
+	endpoint: "backups",
+	args: { model: Schema.NullOr(Schema.String) },
+	request: ({ model }) => ({ query: model === null ? {} : { model } }),
+	staleTime: "5 minutes",
+}) {}
+
 export type { HostThing } from "@kira/wire/CodeApi"
 
 /** The host's environments and vaults, as a project picks them. None where no host is set up. */
@@ -1987,6 +1998,10 @@ export const turnsOf = (
 		carried = isCarriedOn(turn) ? carried + 1 : 0
 		const next = turns[index + 1]
 		const wentOn = next !== undefined && isCarriedOn(next)
+		// a backup did this turn again: there is nothing left to try
+		if (turn.failure !== undefined && next?.kira?.kind === "backup") {
+			turn.failure = { ...turn.failure, said: "The model service didn't answer." }
+		}
 		const cap = caps.get(turn.id)
 		// carried on as often as it is, it needs its person: then it did fail, and says so
 		if (cap !== undefined && turn.state === "failed" && (wentOn || carried < most)) {

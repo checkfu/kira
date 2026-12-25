@@ -3826,4 +3826,17 @@ CREATE INDEX bot_asks_day ON bot_asks (app, at);
 	`
 ALTER TABLE hosted_bots ADD COLUMN tools_off TEXT NOT NULL DEFAULT '[]';
 `,
+	// the models a bot goes over to when its own gives out, as JSON; and each conversation on one: for
+	// which turn it went over (the place of its end), from which model to which, and when it goes back
+	`
+ALTER TABLE hosted_bots ADD COLUMN backups TEXT NOT NULL DEFAULT '[]';
+CREATE TABLE bot_model_moves (
+	session TEXT NOT NULL,
+	turn INTEGER NOT NULL,
+	was TEXT NOT NULL,
+	model TEXT NOT NULL,
+	back_at INTEGER NOT NULL,
+	PRIMARY KEY (session, turn)
+) STRICT, WITHOUT ROWID;
+`,
 ]
