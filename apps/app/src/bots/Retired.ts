@@ -67,7 +67,7 @@ export class RetireBot extends AppCommand.Service<RetireBot>()("kira/RetireBot",
 
 /** What retiring a bot does, asked before it is done. */
 export const RETIRE_MEANS =
-	"It stops what it is doing and can't act in kira. Its automations and watches wait, and nobody can write to it. Every conversation with it stays to read, and you can restore it at any time."
+	"It stops what it is doing and can't act in kira. Its automations and watches wait, and nobody can write to it: a chat app linked to it is let go, to be linked again. Every conversation with it stays to read, and you can restore it at any time."
 
 /** What deleting a bot does, asked before it is done: everything that is lost, and what is not. */
 export const DELETE_MEANS =
