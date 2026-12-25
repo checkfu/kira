@@ -11,15 +11,8 @@ import { person as by } from "@kira/board/Values"
 import { assert, describe, it } from "vitest"
 import { InvitePerson, SetPersonRole, WithdrawInvite } from "../src/Kira.ts"
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
-import {
-	INVITE_NEXT,
-	JOINED_CAN,
-	Members,
-	MEMBERS_LEDE,
-	ONLY_OWNERS,
-	JOIN_WITHOUT_INVITE,
-	LOWERED_SAYS,
-} from "../src/settings/Members.ts"
+import { Members } from "../src/settings/Members.ts"
+import { membersLabels as WORDS } from "../src/settings/locale/en/members.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { BEA, world } from "./world.ts"
@@ -95,7 +88,7 @@ describe("settings: members", () => {
 	it("opens with one short line of what it is for; what joining allows is said by the invite field", () => {
 		scene((s) => {
 			loaded(s)
-				.expect(Locator.text(MEMBERS_LEDE, { exact: true }))
+				.expect(Locator.text(WORDS["settings.members.lede"], { exact: true }))
 				.toExist()
 				.expect(Locator.text("Only an invited address", { exact: false }))
 				.toBeAbsent()
@@ -103,7 +96,7 @@ describe("settings: members", () => {
 					Locator.text("Invite people to this workspace and see who is in it.", { exact: true }),
 				)
 				.toExist()
-				.expect(Locator.text(JOINED_CAN, { exact: false }))
+				.expect(Locator.text(WORDS["settings.members.roles"], { exact: false }))
 				.toHaveCount(1)
 		})
 	})
@@ -111,7 +104,7 @@ describe("settings: members", () => {
 	it("says who joins without an invitation and who needs one", () => {
 		scene((s) => {
 			loaded(s)
-				.expect(Locator.text(JOIN_WITHOUT_INVITE))
+				.expect(Locator.text(WORDS["settings.members.whoNeeds"]))
 				.toExist()
 				// said once, by the field: not in the paragraph every member reads too
 				.expect(Locator.text("Cloudflare account", { exact: false }))
@@ -141,7 +134,7 @@ describe("settings: members", () => {
 				.toBeAbsent()
 				.expect(Locator.text("Owner", { exact: true }))
 				.toHaveCount(1)
-				.expect(Locator.text(ONLY_OWNERS))
+				.expect(Locator.text(WORDS["settings.members.onlyOwners"]))
 				.toBeAbsent()
 		})
 	})
@@ -149,13 +142,13 @@ describe("settings: members", () => {
 	it("has an owner give a role, and says what members can't do until someone is an admin", () => {
 		scene((s) => {
 			loaded(s)
-				.expect(Locator.text(ONLY_OWNERS))
+				.expect(Locator.text(WORDS["settings.members.onlyOwners"]))
 				.toExist()
 				.change(HtmlLocator.label("Role of Ben"), "admin")
 				.expectExact(SetPersonRole.make({ email: BEN, role: "admin" }).pipe(asked))
 				.resolve(SetPersonRole, { ...person(BEN, "Ben", "admin") })
 				.loaded("directory", [person(ADA, "Ada", "owner"), person(BEN, "Ben", "admin")])
-				.expect(Locator.text(ONLY_OWNERS))
+				.expect(Locator.text(WORDS["settings.members.onlyOwners"]))
 				.toBeAbsent()
 		})
 	})
@@ -218,7 +211,7 @@ describe("settings: members", () => {
 					{ ...person(BEN, "ben"), state: "invited", invitedBy: ADA, invitedAt: 1 },
 				])
 				.loaded("automations", [])
-				.expect(Locator.text(INVITE_NEXT))
+				.expect(Locator.text(WORDS["settings.members.inviteNext"]))
 				.toHaveCount(1)
 				.click(HtmlLocator.role("button", { name: "Copy invite link" }))
 				.expectExact(CopyText.make({ text: "/", title: "Invite link copied", here: true }))
@@ -237,7 +230,7 @@ describe("settings: members", () => {
 	it("says nothing of invitations while no one is invited", () => {
 		scene((s) => {
 			loaded(s)
-				.expect(Locator.text(INVITE_NEXT))
+				.expect(Locator.text(WORDS["settings.members.inviteNext"]))
 				.toHaveCount(0)
 				.expect(HtmlLocator.role("button", { name: "Copy invite link" }))
 				.toHaveCount(0)
@@ -287,7 +280,7 @@ it("says what stops before making someone a viewer, and does it only once told t
 	await Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(InSettings, {})
 		yield* page.change(HtmlLocator.label("Role of Ben"), "viewer")
-		yield* page.expect(Locator.text(LOWERED_SAYS)).toExist()
+		yield* page.expect(Locator.text(WORDS["settings.members.lowerHint"])).toExist()
 		assert.strictEqual(board.people.get(BEN)?.role, "member")
 		yield* page.click(HtmlLocator.role("button", { name: "Make viewer" }))
 		yield* TestHost.settle

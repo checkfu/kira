@@ -12,7 +12,7 @@ import { StageMessage, world } from "./world.ts"
 
 // Every file of Settings has its words in a table (settings/locale/en), so a translation reaches
 // each one. These have not moved yet: a file leaves this list as its words do, and none joins it.
-const NOT_YET = ["Door.ts", "GitHub.ts", "McpClients.ts", "Members.ts", "Models.ts"]
+const NOT_YET = ["Door.ts", "McpClients.ts", "Models.ts"]
 
 const SETTINGS = new URL("../src/settings/", import.meta.url)
 const TABLES = new URL("locale/en/", SETTINGS)
