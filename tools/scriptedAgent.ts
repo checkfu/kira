@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process"
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
 import { createInterface } from "node:readline"
 import { Schema } from "effect"
@@ -7,6 +8,8 @@ import { Schema } from "effect"
 //   "Change note.txt to blue"                  asks, and on a yes writes the file; two such are asked at once
 //   "Change list.txt: tea to milk, then a to b"    one call that says a second edit after the first
 //   "Change list.txt: tea to milk, rather tea to b"  one call that says another edit in place of the first
+//   "Open http://localhost:3000 in the browser"      with the browser it was given: says what came of it
+//   "Read the page in the browser"
 // To anything else it answers with what note.txt says where it works.
 
 /** Where it says what it was told, one JSON line each: the walk reads where it works and who it is. */
@@ -19,6 +22,15 @@ const note = (what: Readonly<Record<string, Schema.Json>>) => {
 }
 
 const Id = Schema.Union([Schema.Finite, Schema.String])
+/** A tool server it is given: one it starts has a command, one it only asks has none. */
+const ToolServer = Schema.Struct({
+	name: Schema.String,
+	command: Schema.optionalKey(Schema.String),
+	args: Schema.optionalKey(Schema.Array(Schema.String)),
+	env: Schema.optionalKey(
+		Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
+	),
+})
 const Heard = Schema.fromJsonString(
 	Schema.Struct({
 		id: Schema.optionalKey(Id),
@@ -28,6 +40,7 @@ const Heard = Schema.fromJsonString(
 				prompt: Schema.optionalKey(
 					Schema.Array(Schema.Struct({ text: Schema.optionalKey(Schema.String) })),
 				),
+				mcpServers: Schema.optionalKey(Schema.Array(ToolServer)),
 			}),
 		),
 		result: Schema.optionalKey(
@@ -159,6 +172,70 @@ const answered = (id: typeof Id.Type, option: string | undefined) => {
 	endTurn()
 }
 
+const readTool = Schema.decodeUnknownSync(
+	Schema.fromJsonString(
+		Schema.Struct({
+			id: Schema.optionalKey(Id),
+			result: Schema.optionalKey(
+				Schema.Struct({
+					content: Schema.optionalKey(
+						Schema.Array(Schema.Struct({ text: Schema.optionalKey(Schema.String) })),
+					),
+				}),
+			),
+		}),
+	),
+)
+
+/** Starts the tool server of its browser, as any agent does, and asks it by a line each. */
+const startTools = ({ command = "", args = [], env = [] }: typeof ToolServer.Type) => {
+	const child = spawn(command, args, {
+		stdio: ["pipe", "pipe", "inherit"],
+		env: { ...process.env, ...Object.fromEntries(env.map(({ name, value }) => [name, value])) },
+	})
+	const waiting = new Map<typeof Id.Type, (said: string) => void>()
+	createInterface({ input: child.stdout }).on("line", (line) => {
+		const { id, result } = readTool(line)
+		if (id !== undefined) {
+			waiting.get(id)?.((result?.content ?? []).map(({ text = "" }) => text).join("\n"))
+			waiting.delete(id)
+		}
+	})
+	const tell = (message: Readonly<Record<string, Schema.Json>>) => {
+		child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`)
+	}
+	let last = 0
+	const call = (method: string, params: Schema.Json) =>
+		new Promise<string>((resolve) => {
+			last += 1
+			waiting.set(last, resolve)
+			tell({ id: last, method, params })
+		})
+	const ready = call("initialize", {
+		protocolVersion: "2025-06-18",
+		capabilities: {},
+		clientInfo: { name: "Scripted agent", version: "1.0.0" },
+	}).then(() => tell({ method: "notifications/initialized" }))
+	return {
+		use: async (name: string, given: Readonly<Record<string, string>>) => {
+			await ready
+			return call("tools/call", { name, arguments: given })
+		},
+		stop: () => void child.kill(),
+	}
+}
+let browser: ReturnType<typeof startTools> | undefined
+
+/** What these words ask of its browser; undefined where they ask nothing of it. */
+const browsed = (words: string): Promise<string> | undefined => {
+	const address = /Open (http\S+) in the browser/u.exec(words)?.[1]
+	return address !== undefined
+		? browser?.use("open", { address })
+		: words.includes("Read the page in the browser")
+			? browser?.use("read", {})
+			: undefined
+}
+
 const hear = ({ id, method, params, result }: Heard) => {
 	if (id === undefined) {
 		return
@@ -184,12 +261,22 @@ const hear = ({ id, method, params, result }: Heard) => {
 		case "session/load": {
 			again = method === "session/load"
 			note({ began: method })
+			const given = params?.mcpServers?.find(({ name }) => name === "browser")
+			browser = given === undefined ? undefined : startTools(given)
 			send({ id, result: { sessionId: SESSION } })
 			return
 		}
 		case "session/prompt": {
 			turn = id
 			const words = (params?.prompt ?? []).map(({ text = "" }) => text).join("\n")
+			const browsing = browsed(words)
+			if (browsing !== undefined) {
+				void browsing.then((said) => {
+					say(said)
+					endTurn()
+				})
+				return
+			}
 			askFor(words)
 			if (wanted.size === 0) {
 				const says = readFileSync("note.txt", "utf8").trim()
@@ -204,8 +291,10 @@ const hear = ({ id, method, params, result }: Heard) => {
 	}
 }
 
-createInterface({ input: process.stdin }).on("line", (line) => {
-	if (line.trim() !== "") {
-		hear(read(line))
-	}
-})
+createInterface({ input: process.stdin })
+	.on("line", (line) => {
+		if (line.trim() !== "") {
+			hear(read(line))
+		}
+	})
+	.on("close", () => browser?.stop())
