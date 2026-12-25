@@ -96,7 +96,7 @@ import { makeChatAppRoutes } from "./ChatAppRoutes.ts"
 import { makeProjectChatAppRoutes } from "./ProjectChatAppRoutes.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
 import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
-import { makeCatalogRoutes } from "./CatalogRoutes.ts"
+import { makeCatalog, makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
@@ -506,8 +506,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.provide(FetchHttpClient.layer),
 					Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 				)
-				// where a person gives an automation's secret, which goes on to the agent service
-				const secretRoutes = yield* makeAutomationSecretRoutes(board, checkfu, web)
+				// where a person gives a bot of theirs its own secrets, which go on to the bot's vault
+				const botSecrets = makeBotSecretRoutes(board, checkfu)
+				const botSecretRoutes = yield* botSecrets.calls
+				// where a person gives an automation's secret, or what a bot asked for, which goes on to the agent service
+				const secretRoutes = yield* makeAutomationSecretRoutes(
+					board,
+					checkfu,
+					web,
+					botSecrets.keepFor,
+				)
 				// where a person gives a connection its key, which goes on to the bot's own vault
 				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu, web).calls
 				// where a member links their private conversation in the team's chat app to a bot
@@ -517,8 +525,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu, lends)
-				// and where a person gives a bot of theirs its own secrets, which go on to the bot's vault
-				const botSecretRoutes = yield* makeBotSecretRoutes(board, checkfu)
 				// where a member keeps the model keys that pay for hosted sessions and bots
 				const modelKeyRoutes = yield* makeModelKeyRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
@@ -532,7 +538,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					hostMoved.said,
 				)
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
-				const catalogRoutes = yield* makeCatalogRoutes(board, checkfu)
+				const catalog = makeCatalog(checkfu)
+				const catalogRoutes = yield* makeCatalogRoutes(board, catalog)
 				// a person's group conversations with several of their own bots
 				const groupRoutes = yield* makeBotGroupRoutes(
 					board,
@@ -895,7 +902,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						board,
 						names,
 						checkfu !== undefined,
-						checkfu === undefined ? undefined : { ...checkfu, stepsOf: stepsOn(checkfu) },
+						checkfu === undefined ? undefined : { ...checkfu, stepsOf: stepsOn(checkfu), catalog },
 						(blob) =>
 							Effect.flatMap(bucket.get(blob), (found) =>
 								found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),

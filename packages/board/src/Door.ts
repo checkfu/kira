@@ -58,12 +58,13 @@ import {
 import { csvPage, issuesSheet, ROWS_IN_A_SHEET } from "./Csv.ts"
 import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
+import { priceAsked } from "./DoorModels.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import { linkAsked } from "./DoorRunCanvases.ts"
 import type { AskedReading } from "./DoorAsked.ts"
 import type { StepsRead } from "./DoorRuns.ts"
 import type { QuestionAsked } from "./Questions.ts"
-import type { IconsRead } from "./DoorSchemasReads.ts"
+import type { CatalogRead, IconsRead } from "./DoorSchemasReads.ts"
 import { makeDoorTables } from "./DoorTables.ts"
 import { makeDoorRead, projectSummaryOf } from "./DoorRead.ts"
 import { dayOf as utcDayOf, personFor } from "./Values.ts"
@@ -153,9 +154,8 @@ const selfShown = (
 		.join("\n")
 
 /**
- * What a bot asks to change of itself, and what its person is to be asked about the price: null when
- * each model it names is known to cost no more than the one it will run on. One whose price is not known asks too, or it would be a step on the way
- * to a dearer one that nobody was asked about.
+ * What a bot asks to change of itself, and what its person is to be asked about the price of the
+ * models it names (DoorModels.ts); null when there is nothing to ask.
  */
 const selfAsked = (
 	input: unknown,
@@ -170,33 +170,7 @@ const selfAsked = (
 		...(given.model === undefined || given.model === now.model ? [] : [given.model]),
 		...(given.backups ?? []).filter((model) => !now.backups.includes(model)),
 	]
-	if (named.length === 0) {
-		return { given, price: null }
-	}
-	if (models === undefined) {
-		throw refusal("Unavailable", "The agent service couldn't say which models it has just now.")
-	}
-	const [usual] = models.values()
-	const costNow = now.model === null ? usual : models.get(now.model)
-	const prices = named.map((model) => {
-		const cost = models.get(model)
-		if (cost === undefined) {
-			throw refusal(
-				"BadInput",
-				`The agent service has no model ${model}. It has: ${[...models.keys()].slice(0, 50).join(", ")}.`,
-			)
-		}
-		return cost
-	})
-	return {
-		given,
-		price:
-			costNow === undefined || costNow === null || prices.includes(null)
-				? "Not known, so it may cost more than the model it has"
-				: prices.some((cost) => cost !== null && cost > costNow)
-					? "Costs more than the model it has"
-					: null,
-	}
+	return { given, price: priceAsked(named, now.model, models) }
 }
 
 export const makeDoor = (board: Board, hosted = false) => {
@@ -1076,6 +1050,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 								id: made.id,
 								title: made.title,
 								prompt: made.prompt,
+								...(made.model === undefined ? {} : { model: made.model }),
 								on: made.on,
 								runsAs: made.runsAs,
 								// the schedule whole, since TaskChange rewrites it
@@ -1333,6 +1308,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly codes?: boolean | undefined
 				readonly library?: boolean | undefined
 				readonly icons?: string | undefined
+				/** Words of an app's name, to find it in the agent service's list. */
+				readonly catalog?: string | undefined
 				/** An issue's key; `issue` is the same word the commands use for it. */
 				readonly issue?: string | undefined
 				readonly key?: string | undefined
@@ -1366,12 +1343,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 			icons?: IconsRead,
 			/** For a conversation an app started: what the agent service says of it. */
 			asked?: AskedReading,
+			/** The apps its words find, as the agent service lists them. */
+			catalog?: CatalogRead,
 		) => {
 			// the commands name an issue `issue`, and act's own `key` is the retry key: get takes the
 			// commands' word, and still `key`, for the clients that send it
 			const { issue: named, ...rest } = given
 			const given_ = { ...rest, key: named ?? rest.key }
-			const found = read(given_, call, steps, icons, asked)
+			const found = read(given_, call, steps, icons, asked, catalog)
 			return handing(
 				call,
 				(given_.mentions === true ? "messages that name it" : undefined) ??
@@ -1380,6 +1359,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					(given_.codes === true ? "your person's coding sessions" : undefined) ??
 					(given_.library === true ? "the whiteboard library" : undefined) ??
 					(given_.icons === undefined ? undefined : "icons") ??
+					(given_.catalog === undefined ? undefined : "the list of apps") ??
 					given_.key?.toUpperCase() ??
 					given_.project ??
 					given_.doc ??

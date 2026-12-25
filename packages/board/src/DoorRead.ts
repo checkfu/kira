@@ -34,6 +34,7 @@ import type {
 	PullRequestLine,
 	PullsRead,
 	CodesRead,
+	CatalogRead,
 	IconsRead,
 	CyclesRead,
 	LibraryRead,
@@ -159,7 +160,7 @@ const CONVERSATION_PAGE = 12_000
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), codes: true (your person's coding sessions), conversation (an earlier conversation of yours), chat (a conversation you started with BotAsk), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), pulls: true (the open pull requests), library: true (the whiteboard library) or icons (words an icon is found by)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), codes: true (your person's coding sessions), conversation (an earlier conversation of yours), chat (a conversation you started with BotAsk), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), pulls: true (the open pull requests), library: true (the whiteboard library), icons (words an icon is found by) or catalog (words of an app's name)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -177,7 +178,6 @@ export const projectSummaryOf = (project: ProjectListed, call: DoorCall): Projec
 /** Who said it, as the bot reading it hears: its own words are "you". */
 const saidBy = (by: "person" | "agent") => (by === "agent" ? "you" : by)
 
-/** What the door answers when it is read: an issue, a project or a doc in full, with its thread, activity and links. */
 /** How a run stands, as the board knows it; its lines and ports are its machine's to tell. */
 const runRead = ({ state, stopping }: Pick<RunWanted, "state" | "stopping">): CodeRunRead => {
 	if (state._tag === "Over") {
@@ -203,6 +203,7 @@ const runRead = ({ state, stopping }: Pick<RunWanted, "state" | "stopping">): Co
 	}
 }
 
+/** What the door answers when it is read: an issue, a project or a doc in full, with its thread, activity and links. */
 export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTables) => {
 	const runs = makeDoorRuns(board)
 	const dashboards = makeDoorDashboards(board)
@@ -989,6 +990,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			readonly codes?: boolean | undefined
 			readonly library?: boolean | undefined
 			readonly icons?: string | undefined
+			readonly catalog?: string | undefined
 			readonly key?: string | undefined
 			readonly project?: string | undefined
 			readonly channel?: string | undefined
@@ -1015,6 +1017,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		icons?: IconsRead,
 		/** For a conversation an app started: what the agent service says of it, undefined if it can't be read. */
 		asked?: AskedReading,
+		/** The apps its words find, as the agent service lists them. */
+		catalog?: CatalogRead,
 	) => {
 		const subjects = [
 			given.template,
@@ -1036,6 +1040,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.codes === true ? "codes" : undefined,
 			given.library === true ? "library" : undefined,
 			given.icons === undefined ? undefined : "icons",
+			given.catalog === undefined ? undefined : "catalog",
 		].filter((subject) => subject !== undefined)
 		if (subjects.length > 1) {
 			throw refusal(
@@ -1196,6 +1201,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}
 		if (given.icons !== undefined) {
 			return { icons: icons ?? { names: [], more: 0 } }
+		}
+		if (given.catalog !== undefined) {
+			if (catalog === undefined) {
+				throw refusal("Unavailable", "The agent service's list of apps couldn't be read just now.")
+			}
+			return { catalog }
 		}
 		if (given.doc !== undefined) {
 			const doc = findDoc(given.doc)

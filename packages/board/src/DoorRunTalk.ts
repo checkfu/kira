@@ -9,6 +9,7 @@ import type { RunAsked } from "./CodeScriptRuns.ts"
 import { refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
 import { startsWith, titleOfPrompt } from "./CodeSessionTypes.ts"
+import { offeredOf } from "./ConnectionOffers.ts"
 import { shapeSaid } from "./DoorRunCore.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 
@@ -25,6 +26,7 @@ type TalkCommand = Extract<
 	| "BotAsk"
 	| "BotSay"
 	| "SecretAsk"
+	| "ConnectionOffer"
 >
 
 /** What a CodeRun asks of its session's run. A machine nobody looked at is taken to be able. */
@@ -378,6 +380,20 @@ export const makeTalkActs = (core: DoorCore) => {
 					chat,
 				}
 			}
+			case "ConnectionOffer": {
+				const given = decode(Acts.ConnectionOffer.input, input)
+				const offered = offeredOf(given, call.apps)
+				const card = board.connectionOffers.offer(
+					{ id: call.newId("offer"), why: given.why, ...offered },
+					call.actor,
+				)
+				return {
+					done:
+						card === "held"
+							? `You have ${offered.name} already. If you see none of its tools, your person has yet to finish connecting it: tell them so.`
+							: `Offered ${offered.name}: a card in this chat. Nothing is connected until they say yes. You are told here when they answer, and its tools are yours from your next turn.`,
+				}
+			}
 			case "SecretAsk": {
 				const given = decode(Acts.SecretAsk.input, input)
 				const asked = board.secretAsks.ask(
@@ -391,6 +407,7 @@ export const makeTalkActs = (core: DoorCore) => {
 						},
 						why: given.why,
 						...(given.connection === undefined ? {} : { connection: given.connection }),
+						...(given.own === undefined ? {} : { own: given.own }),
 					},
 					call.actor.by,
 					call.actor,
@@ -399,7 +416,7 @@ export const makeTalkActs = (core: DoorCore) => {
 					done:
 						"saved" in asked
 							? `${given.name} is already saved: use it as {{secrets.${given.name}}} in an automation's web step.`
-							: `Asked your person for ${asked.ask.name}: they see a card in this chat saying it goes to ${asked.ask.site} in the ${asked.ask.header} header. You are told here when they save or decline. Wait for that; you never see the value.`,
+							: `Asked your person for ${asked.ask.name}: they see a card in this chat saying it goes to ${asked.ask.site} in the ${asked.ask.header} header. You are told here when they save or decline. Wait for that; you never see the value.${asked.ask.own ? " Your commands have it in conversations begun after it is saved, not in this one." : ""}`,
 				}
 			}
 		}

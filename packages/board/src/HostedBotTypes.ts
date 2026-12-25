@@ -503,6 +503,8 @@ export const ChatStart = Schema.Struct({
 	signIns: Schema.Array(
 		Schema.Struct({ mcp_server_name: Schema.String, credential_id: Schema.String }),
 	).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** the model it runs on in place of its bot's; null for its bot's */
+	model: Schema.NullOr(Model).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type ChatStart = typeof ChatStart.Type
 
@@ -523,6 +525,8 @@ export interface UnstartedChat {
 	readonly agent: string
 	readonly vault: string
 	readonly model: string | null
+	/** the model asked for this chat alone, by the automation it is for; null for its bot's */
+	readonly ownModel: string | null
 	readonly mode: BotMode
 	readonly toolsOff: ToolsOff
 	/** a teammate's chat on a bot that is not theirs: it holds none of its owner's connections */

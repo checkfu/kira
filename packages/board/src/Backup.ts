@@ -140,6 +140,7 @@ export const TABLES = [
 	"connections",
 	"connection_tools",
 	"connection_bots",
+	"connection_offers",
 	"standing_approvals",
 	"standing_uses",
 	"code_changes",
@@ -214,6 +215,14 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{
 		table: "hosted_vaults_gone",
 		why: "vaults the server has still to drop on the host: a chore, not content",
+	},
+	{
+		table: "host_keys_gone",
+		why: "keys the server has still to remove on the host: a chore, not content",
+	},
+	{
+		table: "connections_gone",
+		why: "disconnected connections whose keys the server has still to find on the host: a chore, not content",
 	},
 	{
 		table: "host_folders_gone",
@@ -403,6 +412,8 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	script_keys: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// which of a person's bots take a workspace connection's tools: theirs alone
 	connection_bots: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
+	// which apps a bot offered its person to use: theirs alone
+	connection_offers: "person = ?1",
 	// a note proposed from a teammate's conversation: its text is theirs and the bot's person's alone
 	bot_note_proposals: "from_person = ?1 OR bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// a shared note proposed and not sent on yet is its person's alone, as is what they say of themselves

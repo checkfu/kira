@@ -4,6 +4,8 @@ import { OLDER_HOST } from "@kira/board/MachineWords"
 import { filesBackIn } from "@kira/board/FilesBack"
 import { NO_SUCH_TURN, NOTHING_BEFORE, STOP_IT_FIRST } from "../src/FilesBack.ts"
 import { makeBoard } from "@kira/board/Board"
+import { WORKSPACE } from "@kira/board/Connections"
+import { FORM_TOOL, serverFormOf } from "@kira/board/ServerForms"
 import { cloudOf, configOf, NO_CLOUD, withUsualMachine } from "@kira/board/CloudEnvironment"
 import type { CloudEnvironment } from "@kira/board/CloudEnvironment"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
@@ -893,6 +895,41 @@ describe("Code's routes", () => {
 				assert.strictEqual(yield* ask(ADA, "POST", `${path}/sevt_q`, { answer: "dev" }), 409)
 				assert.strictEqual(sent.length, 1)
 			}),
+	)
+
+	it.effect("give a connected server's form to its owner alone, to answer or decline", () =>
+		Effect.gen(function* () {
+			const { board, sent, ask, waiting } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			const server = "https://air.example.com/mcp"
+			board.connections.start({ id: "c1", owner: WORKSPACE, server }, person(ADA, 4), "k-air")
+			const form = serverFormOf("book", {
+				input_requests: {
+					a: {
+						method: "elicitation/create",
+						params: {
+							message: "Which seat?",
+							requestedSchema: { type: "object", properties: { seat: { type: "string" } } },
+						},
+					},
+				},
+			})
+			assert.isDefined(form)
+			const held = { tool: FORM_TOOL, input: "", server: "app_0000000000c1", form }
+			waiting.push({ id: "sevt_f", ...held }, { id: "sevt_g", ...held })
+			const path = `/api/code/sessions/${SESSION}/asks`
+			const seat = { form: { action: "accept", values: { "0-0": "12A" } } }
+			assert.strictEqual(yield* ask(BEN, "POST", `${path}/sevt_f`, seat), 404)
+			// an older page's yes is no answer to it
+			assert.strictEqual(yield* ask(ADA, "POST", `${path}/sevt_f`, { allow: true }), 400)
+			assert.strictEqual(yield* ask(ADA, "POST", `${path}/sevt_f`, seat), 204)
+			const no = { form: { action: "decline" } }
+			assert.strictEqual(yield* ask(ADA, "POST", `${path}/sevt_g`, no), 204)
+			assert.deepStrictEqual(sent, [
+				'cf_1: answer sevt_f ({"action":"accept","content":{"seat":"12A"}})',
+				'cf_1: answer sevt_g ({"action":"decline"})',
+			])
+		}),
 	)
 
 	it.effect("skip a waiting question when a message is sent instead, but not a held command", () =>

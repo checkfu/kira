@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { SecretAskCards, savedWords, wherewords } from "../src/bots/SecretAsks.ts"
+import { ownWords, SecretAskCards, savedWords, wherewords } from "../src/bots/SecretAsks.ts"
 import { GiveAsked } from "../src/Kira.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -47,13 +47,13 @@ const Stage = Html.component({
 		}),
 })
 
-const setUp = (outside: boolean) =>
+const setUp = (outside: boolean, own = false) =>
 	world((made) => {
 		const bea = person(BEA, 2)
 		made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, bea, null)
 		made.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
 		made.secretAsks.ask(
-			{ id: "ask_one0000", secret: KEY, why: "To read your pull requests" },
+			{ id: "ask_one0000", secret: KEY, why: "To read your pull requests", own },
 			MAX,
 			{
 				by: MAX,
@@ -103,9 +103,34 @@ describe("a bot's ask for a secret", () => {
 			yield* page.click(button("Save"))
 			assert.deepStrictEqual(sent, [{ id: "ask_one0000", value: TOKEN }])
 			yield* page.expect(Locator.text(TOKEN)).toBeAbsent()
-			yield* page.expect(Locator.text(`Told: ${savedWords("GITHUB_KEY")}`)).toExist()
+			yield* page
+				.expect(Locator.text(`Told: ${savedWords({ name: "GITHUB_KEY", own: false })}`))
+				.toExist()
 			yield* page.expect(Locator.text("Max asks for GITHUB_KEY")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(gives, layer)), Effect.runPromise)
+	})
+
+	it("says of one that is to be the bot's own who may have it and from when, and so does the bot's word of it", async () => {
+		const { layer, board } = setUp(false, true)
+		const gives = GiveAsked.toLayer(
+			Effect.succeed(({ id }) =>
+				Effect.sync(() => {
+					board.secretAsks.saved(id, person(BEA, 9))
+					return { error: null }
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text(ownWords("Max", KEY))).toExist()
+			yield* page.type(HtmlLocator.label("Value of GITHUB_KEY"), TOKEN)
+			yield* page.click(button("Save"))
+			yield* page
+				.expect(Locator.text(`Told: ${savedWords({ name: "GITHUB_KEY", own: true })}`))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(gives, layer)), Effect.runPromise)
+		assert.include(ownWords("Max", KEY), "any address on api.github.com and nowhere else")
+		assert.notInclude(savedWords({ name: "GITHUB_KEY", own: true }), "{{secrets.")
 	})
 
 	it("is declined without a value, and the bot is told", async () => {
