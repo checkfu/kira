@@ -3,6 +3,7 @@ import { vi } from "vitest"
 import * as Effect from "effect/Effect"
 import { execFileSync } from "node:child_process"
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -191,6 +192,32 @@ describe("a checkpoint of a session's worktree", () => {
 				assert.strictEqual((yield* back(undo._tag === "Done" ? undo.kept : 0))._tag, "Done")
 				assert.deepStrictEqual(yield* places.turnBegins("code_a", 10), [])
 			}),
+	)
+
+	it.effect("tells the agent of files put back only where some were, once git has stopped", () =>
+		Effect.gen(function* () {
+			// a folder nothing can be written in, alone at first, then beside a file that can
+			for (const [others, told] of [
+				[[], []],
+				[["a.txt"], [FILES_PUT_BACK]],
+			] as const) {
+				const { places, repo, cwd, at } = yield* going
+				put(cwd, "shut/b.txt", "one\n")
+				yield* places.turnBegins("code_a", 1)
+				for (const path of ["shut/b.txt", ...others]) {
+					put(cwd, path, "by the agent\n")
+				}
+				const shown = (yield* checkpoints.treeNow(at)) ?? ""
+				chmodSync(join(cwd, "shut"), 0o555)
+				const back = yield* checkpoints
+					.putBack(at, "code_a", 1, shown)
+					.pipe(Effect.ensuring(Effect.sync(() => chmodSync(join(cwd, "shut"), 0o755))))
+				assert.deepStrictEqual(back, { _tag: "Not", why: "failed" })
+				assert.strictEqual(held(cwd, "shut/b.txt"), "by the agent\n")
+				assert.lengthOf(refs(repo).split("\n"), 1 + told.length)
+				assert.deepStrictEqual(yield* places.turnBegins("code_a", 4), [...told])
+			}
+		}),
 	)
 
 	it.effect("puts the files back, and can be taken back itself", () =>

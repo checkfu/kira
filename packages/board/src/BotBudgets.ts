@@ -106,6 +106,10 @@ export const heldWords = (at: AtLimit): string =>
 export const cantBeginWords = (at: AtLimit): string =>
 	`${at.name} reached its monthly limit of ${dollars(at.limit)}. Write to it once ${raised(at)}, or next month.`
 
+/** To a teammate whose chat app is linked to it: what they write there is not kept for later. */
+export const chatRestsWords = (at: AtLimit): string =>
+	`${at.name} reached its monthly limit of ${dollars(at.limit)}, so it doesn't read what you write to it in your chat app, and won't later. It reads you there again once ${raised(at)}, or next month.`
+
 /** Under a message held until the month was over. */
 export const LEFT_OVER = "Not sent: the bot was at its monthly limit, and a new month has begun."
 

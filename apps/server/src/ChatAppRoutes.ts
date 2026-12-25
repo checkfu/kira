@@ -122,14 +122,16 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 	const actorOf = memberCalling(board)
 
 	/** Where the member's link stands, said for the card: group conversations are never linked. */
-	const linkOf = (bot: string, person: string) => {
+	const linkOf = (bot: string, person: string, now: number) => {
 		const link = board.chatChannels.of(bot, person)
+		const rests = link === undefined ? null : board.chatChannels.restOf(bot, now)
 		return {
 			link:
 				link === undefined
 					? null
 					: { type: link.type, sender: link.sender, path: link.path, at: link.createdAt },
 			...UNHEARD,
+			...(rests === null ? {} : { rests }),
 		}
 	}
 
@@ -164,7 +166,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 	const linkRead = (bot: string) =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
-			const state = linkOf(bot, actor.by)
+			const state = linkOf(bot, actor.by, actor.at)
 			const link = board.chatChannels.of(bot, actor.by)
 			return link === undefined || checkfu === undefined
 				? state
@@ -254,7 +256,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 					),
 				),
 			)
-			return shown(linkOf(bot, actor.by), 201)
+			return shown(linkOf(bot, actor.by, at), 201)
 		})
 
 	const remove = (bot: string): Answer =>
@@ -266,7 +268,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 				yield* Effect.mapError(service.revokeChannel(link.id), unlinked)
 				yield* askBoard(() => board.chatChannels.revoked(link.id, actor.at))
 			}
-			return shown(linkOf(bot, actor.by))
+			return shown(linkOf(bot, actor.by, actor.at))
 		})
 
 	/** The chat apps the agent service can bind, as its catalogue lists them: by id and name. */

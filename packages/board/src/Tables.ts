@@ -4087,6 +4087,10 @@ ALTER TABLE hosted_bots ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE projects ADD COLUMN more_repos TEXT;
 ALTER TABLE code_sessions ADD COLUMN repos TEXT;
 `,
+	// whether the agent service was last told that a chat app's link rests, its bot paused or at its limit
+	`
+ALTER TABLE bot_chat_channels ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
+`,
 	// a run from when a script went in a terminal: no connector shows those now, so it would stand as
 	// going for good. Told without its terminal, it also kept a connector of v0.0.2 from reading any session
 	`
