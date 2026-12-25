@@ -412,6 +412,10 @@ const kiraToolYes = (server: string, { title, kind, options }: PermissionAsk): s
  * there. A bot reads words others wrote, so it works in no other, and an agent without it can't run
  * one: left to itself an agent may begin in a way that asks nothing. A way that is only read-only is
  * not it: it runs the commands that read, anywhere on the machine, with no ask.
+ *
+ * An adapter may still begin in the way its person's own settings name, whatever a session is told to
+ * read of them. Beside the rules to ask (`BOT_SESSION`), setting this is all that keeps a bot out of a
+ * way that accepts what it does: once the session is open, and again before each turn.
  */
 const ASKS_FIRST = "default"
 
