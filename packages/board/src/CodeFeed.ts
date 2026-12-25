@@ -28,7 +28,7 @@ export const CodeChange = Schema.Struct({
 	 * Which telling of its call's changes this is a part of, where the agent said other changes than before:
 	 * the newest telling is all that the call changes (`toldChanges`). None is the first.
 	 */
-	telling: Schema.optional(Schema.Int),
+	telling: Schema.optionalKey(Schema.Int),
 })
 export type CodeChange = typeof CodeChange.Type
 
