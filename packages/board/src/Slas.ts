@@ -82,7 +82,8 @@ const Held = Schema.Struct({
 
 /** When an issue's next word is due, read off its row: nearly late, then late. */
 const NEXT = `CASE WHEN sla_told IS NULL THEN created_at + CAST((sla_by - created_at) * ${NEARLY} AS INTEGER) ELSE sla_by END`
-const WAITS = "sla_by IS NOT NULL AND archived = 0 AND COALESCE(sla_told, '') != 'breached'"
+// `+archived` so the few with a time are read by it, not every issue that is not archived
+const WAITS = "sla_by IS NOT NULL AND +archived = 0 AND COALESCE(sla_told, '') != 'breached'"
 /** The issues below one, however far: a change to it may change them, with no line of their own. */
 const BELOW = `WITH RECURSIVE down (id) AS (
 	SELECT id FROM issues WHERE parent = ?

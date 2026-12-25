@@ -238,7 +238,7 @@ An older version of kira does not open a database that a newer one has upgraded,
    cf r2 objects get bookmarks/<time>-before-step-<number>.txt --bucket-name <files bucket> --text
    ```
 
-2. Deploy the older release. The workspace stays closed until the next step.
+2. Deploy the older release. The workspace stays closed until the next step. A release from before the second bucket leaves that bucket where it is; the next upgrade makes a new one and fills it again.
 
    ```sh
    bun run deploy --version <tag>

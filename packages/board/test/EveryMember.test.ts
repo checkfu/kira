@@ -792,8 +792,8 @@ const RESTRICTED = {
 		why: "a watch's hook is made by a person, and what is asked of an app on a schedule is chosen by one",
 	},
 	"packages/board/src/Board.ts": {
-		count: 5,
-		why: "a chat with a bot, disconnecting a connected bot, having one's keys on its machine forgotten, 'undo my last' and downloading a backup are a person's",
+		count: 7,
+		why: "a chat with a bot, disconnecting a connected bot, having one's keys on its machine forgotten, 'undo my last' and downloading a backup are a person's; deleting what the bots of somebody who left can sign in to is a person's, and an admin's",
 	},
 	"packages/board/src/Bots.ts": {
 		count: 7,

@@ -215,6 +215,14 @@ export class WithdrawInvite extends UiRpc.CommandService<WithdrawInvite>()("kira
 	invalidates: () => [People],
 }) {}
 
+/** Deletes now what a removed person's bots can sign in to. */
+export class EndSignIns extends UiRpc.CommandService<EndSignIns>()("kira/EndSignIns", {
+	group: Api,
+	client: KiraClient,
+	tag: "PersonEndSignIns",
+	invalidates: () => [People],
+}) {}
+
 /**
  * Removes a member: their bots disconnect, their issues are unassigned, their projects left without a
  * lead, and the automations that run as them turn off, offered to `automationsTo`.
@@ -271,6 +279,7 @@ export const WorkspaceData = together(
 	held(InvitePerson),
 	held(SetPersonRole),
 	held(WithdrawInvite),
+	held(EndSignIns),
 	held(RemovePerson),
 	held(SetBot),
 )

@@ -50,8 +50,8 @@ export type FileKept = typeof FileKept.Type
  * The files whose session will not take them any more: it never began. One in kira's bucket is also
  * over once its machine has started the session, and has it, or could not.
  */
-export const HELD_OVER = `code_start_files.session NOT IN (SELECT id FROM code_sessions WHERE code_start_files.kept = 'host'
-	OR (terminal IS NULL AND state IS NOT 'ended' AND archived = 0))`
+export const HELD_OVER = `NOT EXISTS (SELECT 1 FROM code_sessions WHERE code_sessions.id = code_start_files.session
+	AND (code_start_files.kept = 'host' OR (terminal IS NULL AND state IS NOT 'ended' AND archived = 0)))`
 
 /** What its coding agent is asked first, when the person wrote it in kira. */
 export const CodePrompt = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000))

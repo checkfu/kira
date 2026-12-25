@@ -259,7 +259,7 @@ export const makeCodeScriptRuns = (
 				sql,
 				Schema.Struct({ machine: Schema.String, run: Schema.String, stopping: Schema.Int }),
 				`SELECT s.machine, r.id AS run, r.stop_asked_at IS NOT NULL AS stopping
-				FROM code_script_runs r JOIN code_sessions s ON s.id = r.session
+				FROM code_script_runs r CROSS JOIN code_sessions s ON s.id = r.session
 				WHERE s.machine IS NOT NULL
 					AND (json_extract(r.state, '$._tag') = 'Sent' OR r.stop_asked_at IS NOT NULL)`,
 			).map(({ machine, run, stopping }) => ({ machine, what: `${run}:${stopping}` })),
@@ -270,7 +270,7 @@ export const makeCodeScriptRuns = (
 				sql,
 				Schema.Struct({ id: Schema.String, machine: Schema.String, shared: Schema.Int }),
 				`SELECT r.id, s.machine, r.shared
-				FROM code_script_runs r JOIN code_sessions s ON s.id = r.session
+				FROM code_script_runs r CROSS JOIN code_sessions s ON s.id = r.session
 				WHERE s.machine IS NOT NULL`,
 			),
 

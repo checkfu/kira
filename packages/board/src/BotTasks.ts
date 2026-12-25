@@ -532,9 +532,9 @@ export const makeBotTasks = (
 		rows(
 			sql,
 			Schema.Struct({ bot: BotId, latest: Schema.Int }),
-			`SELECT n.bot AS bot, MAX(n.at) AS latest FROM bot_mentions n
+			`SELECT n.bot AS bot, MAX(n.at) AS latest FROM hosted_bots h
+			CROSS JOIN bot_mentions n ON n.bot = h.bot
 			JOIN messages m ON m.id = n.message AND m.archived = 0
-			JOIN hosted_bots h ON h.bot = n.bot
 			WHERE n.seen_at IS NULL AND n.at > ? AND (n.held_at IS NULL OR n.held_at >= ?) GROUP BY n.bot`,
 			now - MENTION_KEPT_MS,
 			// held at its limit in a month that is over, it wakes nobody: its thread said to name it again
