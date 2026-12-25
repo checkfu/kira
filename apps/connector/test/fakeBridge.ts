@@ -2,13 +2,40 @@ import { readFromMachine } from "@kira/wire/Machine"
 import type { FromMachine, ToMachine } from "@kira/wire/Machine"
 import type { SessionPlace } from "@kira/board/MachineWords"
 import type { MachineArchiving, RunState } from "@kira/wire/MachineApi"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
+import type { KeptAgent } from "../src/Agents.ts"
+import type { Arranging } from "../src/Arranging.ts"
 import { makeBridge } from "../src/Bridge.ts"
 import type { BridgeOptions, MachineSession } from "../src/Bridge.ts"
 import { PicturesError } from "../src/Pictures.ts"
 import type { Pictures } from "../src/Pictures.ts"
+
+/** Waits, on the clock that is the real one, until the thing is so. */
+export const until = (check: () => boolean, what: string, takes = 15_000) =>
+	Effect.gen(function* () {
+		const clock = yield* Clock.Clock
+		const began = clock.currentTimeMillisUnsafe()
+		while (!check()) {
+			if (clock.currentTimeMillisUnsafe() - began > takes) {
+				return yield* Effect.die(new Error(`never came to be: ${what}`))
+			}
+			yield* Effect.sleep("20 millis")
+		}
+	})
+
+/** The machine's agents as the bridge reads them at each look. */
+export const agentsOf = (agents: () => ReadonlyArray<KeptAgent>): Arranging => ({
+	arrange: () => Effect.die("not asked of a bridge"),
+	folderOf: () => Effect.die("not asked of a bridge"),
+	branches: () => Effect.die("not asked of a bridge"),
+	conversations: () => Effect.die("not asked of a bridge"),
+	names: () => Effect.die("not asked of a bridge"),
+	checkFolder: () => Effect.die("not asked of a bridge"),
+	agentsOf: Effect.sync(agents),
+})
 
 /** The pictures of each session, held in memory: how many it was sent, by its id. */
 export const fakePictures = () => {
