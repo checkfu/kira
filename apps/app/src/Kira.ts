@@ -28,6 +28,7 @@ import { TriageData } from "./kira/Triage.ts"
 import { RepeatsData } from "./kira/Repeats.ts"
 import { AutomationSecretsData } from "./kira/AutomationSecrets.ts"
 import { ChatMadeData } from "./kira/ChatMade.ts"
+import { BotFilesData } from "./kira/BotFiles.ts"
 import { HostedBotsData } from "./kira/HostedBots.ts"
 import { LabelsData } from "./kira/Labels.ts"
 import { CyclesData } from "./kira/Cycles.ts"
@@ -487,6 +488,7 @@ export {
 	UndoBotNote,
 	HostedBotsData,
 } from "./kira/HostedBots.ts"
+export { TakeBotFile } from "./kira/BotFiles.ts"
 export {
 	ALL_LABELS,
 	CreateLabel,
@@ -530,6 +532,7 @@ const everything = together(
 	TriageData,
 	RepeatsData,
 	HostedBotsData,
+	BotFilesData,
 	ChatMadeData,
 	ConnectionsData,
 	LabelsData,

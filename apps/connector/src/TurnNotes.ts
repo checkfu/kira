@@ -26,8 +26,14 @@ export const botNote = (about: string): string =>
 		"[That is the end of it. Your person's message follows.]",
 	].join("\n\n")
 
-/** The most commits named; the rest are counted. */
+/** The most commits or files named; the rest are counted. */
 const NAMED_MOST = 10
+
+export const editedNote = (names: ReadonlyArray<string>): string => {
+	const named = names.slice(0, NAMED_MOST).map((name) => JSON.stringify(name))
+	const more = names.length - named.length
+	return `[From kira, not your person: since your last turn they changed files in this folder themselves: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}. Read a file again before you change it, and keep what they wrote unless they ask.]`
+}
 
 export const committedNote = (commits: ReadonlyArray<PersonsCommit>): string => {
 	const named = commits

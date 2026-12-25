@@ -1,7 +1,8 @@
 import { FILE_READ_MOST, OLDER_HOST } from "@kira/board/MachineWords"
 import type { FileRead, FolderEntry } from "@kira/board/MachineWords"
 import { Option, Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Component, UiSchema } from "effect/ui"
+import { changeable, FileBox, FileEditor, FileText } from "./CodeFileEditor.ts"
 import type { CodeRefused } from "@kira/wire/CodeApi"
 import type { HttpApiClientError } from "effect/http-api"
 import { refusalWords } from "./CodeClient.ts"
@@ -9,7 +10,7 @@ import { FileOf, FolderOf, FoundIn, HostOffers, SavedKind } from "./SavedFiles.t
 import { bytesWords } from "./SizeWords.ts"
 import { parentOf } from "./CodeNames.ts"
 import { AsyncResult } from "effect/reactivity"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { CodeText } from "./ui/uicontext/components/CodeText.ts"
@@ -88,6 +89,10 @@ const fileWords = (read: Exclude<FileRead, { readonly _tag: "Text" }>, kind: Sav
 		}
 	}
 }
+
+const OLD_CONNECTOR = "Update the connector on your machine to change files here."
+const TWO_LINE_ENDS =
+	"Its lines end in more than one way, so changing it here would change every line. Open it on your machine."
 
 /** Why a read of the saved files failed: what could not be read, then the server's words for it. */
 const unread = (
@@ -284,12 +289,23 @@ const FolderPage = Html.component({
 	},
 })
 
+const FileViewMessage = UiSchema.TaggedEnum({ ClickedEdit: { file: FileText } })
+/** What a file read tells the panel: its person wants to change this version of it. */
+const FileViewEvents = UiSchema.TaggedEnum({ Edited: { file: FileText } })
+
 /** One file read from the last save: its text, or the words for why there is none. */
 const FileView = Html.component({
 	name: "FileView",
-	props: Schema.Struct({ kind: SavedKind, session: Schema.String, path: Schema.String }),
+	props: Schema.Struct({
+		kind: SavedKind,
+		session: Schema.String,
+		path: Schema.String,
+		/** its person may change it from here */
+		edits: Schema.Boolean,
+	}),
 	model: Schema.Struct({}),
-	message: Schema.Never,
+	message: FileViewMessage,
+	events: FileViewEvents,
 	queries: {
 		file: {
 			query: FileOf,
@@ -298,7 +314,10 @@ const FileView = Html.component({
 	},
 }).make({
 	init: () => ({}),
-	update: ($) => $.model,
+	update: ($, message) =>
+		FileViewMessage.match(message, {
+			ClickedEdit: ({ file }) => $.emit(FileViewEvents.Edited({ file })),
+		}),
 	view: (h) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.file))
 		if (read === undefined) {
@@ -306,22 +325,32 @@ const FileView = Html.component({
 				? InlineNotice(h, { tone: "danger", text: unread("this file", h.queries.file) })
 				: SkeletonList(h, { label: "Reading the file", count: 5 })
 		}
+		if (read._tag !== "Text") {
+			return h.p.attrs(sx(styles.note)).children(fileWords(read, h.props.kind))
+		}
 		const language = languageOfPath(h.props.path)
-		return read._tag === "Text"
-			? h.pre
-					.attrs({
-						tabindex: "0",
-						"aria-label": `The text of ${read.path}`,
-						...sx(styles.text),
-					})
-					.children(
-						...CodeText(
-							h,
-							read.text,
-							language === null ? [] : coloured(read.text, language).tokens,
-						),
-					)
-			: h.p.attrs(sx(styles.note)).children(fileWords(read, h.props.kind))
+		const file = h.props.edits ? changeable(read) : null
+		return h.div.attrs(sx(styles.panel)).children(
+			h.pre
+				.attrs({
+					tabindex: "0",
+					"aria-label": `The text of ${read.path}`,
+					...sx(styles.text),
+				})
+				.children(
+					...CodeText(h, read.text, language === null ? [] : coloured(read.text, language).tokens),
+				),
+			h.props.edits &&
+				(file === null
+					? h.p
+							.attrs(sx(styles.note))
+							.children(read.version === undefined ? OLD_CONNECTOR : TWO_LINE_ENDS)
+					: h.div.children(
+							Button(h, { size: "sm" })
+								.on("click", FileViewMessage.ClickedEdit({ file }))
+								.children("Edit"),
+						)),
+		)
 	},
 })
 
@@ -393,6 +422,8 @@ const PanelMessage = UiSchema.TaggedEnum({
 	OpenedFile: { path: Schema.String },
 	ShowedMore: { cursor: Schema.String },
 	ClickedBack: {},
+	ClickedEdit: { file: FileText },
+	ClosedEditor: {},
 	TypedQuery: { query: Schema.String },
 	SubmittedSearch: {},
 	ClearedSearch: {},
@@ -404,7 +435,12 @@ const PanelMessage = UiSchema.TaggedEnum({
  */
 export const FilesPanel = Html.component({
 	name: "FilesPanel",
-	props: Schema.Struct({ kind: SavedKind, session: Schema.String }),
+	props: Schema.Struct({
+		kind: SavedKind,
+		session: Schema.String,
+		/** its person may change a file from here; nobody may when left out */
+		edits: Schema.optional(Schema.Boolean),
+	}),
 	model: Schema.Struct({
 		/** the folder shown */
 		path: Schema.String,
@@ -412,11 +448,15 @@ export const FilesPanel = Html.component({
 		pages: Schema.Array(Schema.String),
 		/** the file read, when one is */
 		file: Schema.NullOr(Schema.String),
+		/** that file being changed, from the text it had */
+		editing: Schema.NullOr(FileText),
 		query: Schema.String,
 		/** the text searched for, once it was asked */
 		searched: Schema.NullOr(Schema.String),
 	}),
 	message: PanelMessage,
+	// a file is too long for the page's history; words typed in it are kept by its editor
+	restore: (model) => ({ ...model, editing: null }),
 	queries: {
 		// its top folder, which the first page reads too: whether this agent service has these reads
 		top: {
@@ -425,7 +465,7 @@ export const FilesPanel = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ path: "/", pages: [], file: null, query: "", searched: null }),
+	init: () => ({ path: "/", pages: [], file: null, editing: null, query: "", searched: null }),
 	update: ($, message) =>
 		PanelMessage.match(message, {
 			OpenedFolder: ({ path }) =>
@@ -440,6 +480,11 @@ export const FilesPanel = Html.component({
 				$.model.file !== null
 					? $.evolve({ file: null })
 					: $.evolve({ path: parentOf($.model.path), pages: [] }),
+			ClickedEdit: ({ file }) =>
+				$.evolve({ editing: file })
+					.run(HtmlCommand.focus(FileBox, () => Component.noop))
+					.run(HtmlCommand.select(FileBox, () => Component.noop, { start: 0 })),
+			ClosedEditor: () => $.evolve({ editing: null }),
 			TypedQuery: ({ query }) => $.evolve({ query }),
 			SubmittedSearch: () =>
 				$.model.query.trim() === ""
@@ -475,6 +520,7 @@ export const FilesPanel = Html.component({
 			h.p.attrs(sx(styles.note)).children(NOTES[kind]),
 			// an older agent service, or a machine that can't be read now, can't search either
 			!unreadable &&
+				model.editing === null &&
 				h.form
 					.attrs({ role: "search", "aria-label": "Search the files", ...sx(styles.search) })
 					.on("submit", PanelMessage.SubmittedSearch(), { preventDefault: true })
@@ -505,16 +551,24 @@ export const FilesPanel = Html.component({
 				: h.div.attrs(sx(styles.panel)).children(
 						h.div.attrs(sx(styles.head)).children(
 							h.h3.attrs(sx(styles.title)).children(here),
-							(model.file !== null || model.path !== "/") &&
+							model.editing === null &&
+								(model.file !== null || model.path !== "/") &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.on("click", PanelMessage.ClickedBack())
 									.children(model.file !== null ? "Back to the folder" : "Up one folder"),
 						),
 						model.file !== null
-							? FileView(h, {
-									key: `file:${model.file}`,
-									props: { kind, session, path: model.file },
-								})
+							? model.editing === null
+								? FileView(h, {
+										key: `file:${model.file}`,
+										props: { kind, session, path: model.file, edits: h.props.edits === true },
+										onEmit: { Edited: ({ file }) => PanelMessage.ClickedEdit({ file }) },
+									})
+								: FileEditor(h, {
+										key: `edit:${model.file}`,
+										props: { session, path: model.file, opened: model.editing },
+										onEmit: { Closed: () => PanelMessage.ClosedEditor() },
+									})
 							: [page(null), ...model.pages.map((cursor) => page(cursor))],
 					),
 		)

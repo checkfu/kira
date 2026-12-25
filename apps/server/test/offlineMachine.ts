@@ -25,6 +25,5 @@ export const NOT_CONNECTED: MachineHand = {
 	turns: () => Effect.succeed({ _tag: "Offline" }),
 	poke: () => Effect.void,
 	runs: () => Effect.succeed(false),
-	carries: () => Effect.succeed(false),
 	takesFiles: () => Effect.succeed(false),
 }

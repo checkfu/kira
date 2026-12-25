@@ -283,9 +283,15 @@ interface Said {
 /** One of the tools of kira's door, as an agent names it: the whole title, so no command passes for one. */
 const KIRA_TOOL = /^mcp__kira__[a-z_]{1,40}$/u
 
-/** The way to say yes, once, to an ask that is only for a tool of kira's; none for any other ask. */
-const kiraToolYes = ({ title, options }: PermissionAsk): string | undefined =>
-	KIRA_TOOL.test(title) ? options.find(({ kind }) => kind === "allow_once")?.id : undefined
+/**
+ * The way to say yes, once, to an ask that is only for a tool of kira's; none for any other ask. The
+ * title alone is not enough: a command's may be words the model wrote. A command, a file's change or a
+ * fetch has a kind of its own in the protocol, and an ask with no kind goes to the person.
+ */
+const kiraToolYes = ({ title, kind, options }: PermissionAsk): string | undefined =>
+	kind === "other" && KIRA_TOOL.test(title)
+		? options.find(({ kind }) => kind === "allow_once")?.id
+		: undefined
 
 /** The most of the person's words that wait for the turn under way. */
 const WAITING_MOST = 64

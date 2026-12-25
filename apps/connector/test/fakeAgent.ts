@@ -472,11 +472,19 @@ const onMessage = (message: Wire) => {
 				endTurn(id)
 				return
 			}
-			if (mode === "kira-ask") {
-				// it asks before a tool of kira's, as an agent does before any server's
+			if (mode === "kira-ask" || mode === "kira-named") {
+				// it asks before a tool of kira's, as an agent does before any server's; or before a command
+				// that its model described with such a tool's name
 				writeFileSync("ran-here", "")
 				promptId = id
 				askId = 9003
+				say(sessionId, {
+					sessionUpdate: "tool_call",
+					toolCallId: "call_kira",
+					title: "mcp__kira__whoami",
+					kind: mode === "kira-ask" ? "other" : "execute",
+					status: "pending",
+				})
 				write({
 					jsonrpc: "2.0",
 					id: askId,

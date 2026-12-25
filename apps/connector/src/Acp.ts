@@ -126,6 +126,8 @@ export interface PermissionAsk {
 	/** the call it belongs to, as the agent named it */
 	readonly toolCallId: string | null
 	readonly title: string
+	/** what kind of call it is, as the protocol has it and never read from the title, which may be words the model wrote */
+	readonly kind?: string | undefined
 	/** all it would run, where the ask itself says it */
 	readonly rawInput?: string
 	readonly options: ReadonlyArray<{
@@ -498,6 +500,7 @@ const PermissionParams = Schema.Struct({
 		Schema.Struct({
 			toolCallId: Schema.optionalKey(Schema.String),
 			title: NullableString,
+			kind: NullableString,
 			rawInput: Schema.optionalKey(Schema.Unknown),
 		}),
 	),
@@ -716,6 +719,8 @@ interface Conn {
 	readonly pending: ReadonlyMap<RequestId, Deferred.Deferred<unknown, AcpError>>
 	/** the asks left open, by their wire id, with the session they are in */
 	readonly openAsks: ReadonlyMap<RequestId, string>
+	/** the kind of each call under way, by its id: an ask on one may leave it out */
+	readonly kinds: ReadonlyMap<string, string>
 	/** what the agent wrote last */
 	readonly tail: string
 	readonly words: boolean
@@ -772,6 +777,7 @@ export const makeAcp = Effect.gen(function* () {
 				nextId: 1,
 				pending: new Map(),
 				openAsks: new Map(),
+				kinds: new Map(),
 				tail: "",
 				words: false,
 				plainOut: false,
@@ -911,6 +917,7 @@ export const makeAcp = Effect.gen(function* () {
 						)
 						const sessionId = read.value.sessionId ?? ""
 						const toolCall = read.value.toolCall
+						const { kinds } = yield* Ref.get(conn)
 						yield* Ref.update(conn, (state) => ({
 							...state,
 							openAsks: new Map(state.openAsks).set(id, sessionId),
@@ -921,6 +928,7 @@ export const makeAcp = Effect.gen(function* () {
 							// the ask is said on the call it belongs to, so the gate lands on its card
 							toolCallId: toolCall?.toolCallId ?? null,
 							title: toolCall?.title ?? ways[0]?.name ?? "",
+							kind: toolCall?.kind ?? kinds.get(toolCall?.toolCallId ?? ""),
 							rawInput: inputSaid(toolCall?.rawInput),
 							options: ways,
 						})
@@ -987,6 +995,18 @@ export const makeAcp = Effect.gen(function* () {
 							Option.flatMap((params) => readUpdate(params.update)),
 							Option.flatMap((wire) => Option.fromNullishOr(updateOf(wire))),
 						)
+						if (Option.isSome(update) && update.value._tag === "tool_call") {
+							const { id, kind, status } = update.value
+							yield* Ref.update(conn, (state) => {
+								const kinds = new Map(state.kinds)
+								if (status === "completed" || status === "failed") {
+									kinds.delete(id)
+								} else if (kind !== undefined) {
+									kinds.set(id, kind)
+								}
+								return { ...state, kinds }
+							})
+						}
 						// the commands it takes are what stands now, not its history
 						if (Option.isSome(update) && (!replaying || update.value._tag === "commands")) {
 							yield* Queue.offer(updates, update.value)

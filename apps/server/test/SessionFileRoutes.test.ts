@@ -1,7 +1,7 @@
 import { NOT_CONNECTED } from "./offlineMachine.ts"
 import { assert, describe, it } from "@effect/vitest"
 import { makeBoard } from "@kira/board/Board"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import type { FilesTold, FilesWant } from "@kira/board/MachineWords"
 import { person } from "@kira/board/Values"
 import { SecureRandom } from "effect/crypto"
@@ -38,6 +38,7 @@ const setUp = (answer: LandAnswer<FilesTold>, placed = true) => {
 		board.code.placed(ID, "t1", person(ADA, 4), "k2")
 	}
 	const asked: Array<FilesWant> = []
+	const poked: Array<string> = []
 	const gate = makeMachineRoutes<string, never, never>(
 		board,
 		{
@@ -49,6 +50,7 @@ const setUp = (answer: LandAnswer<FilesTold>, placed = true) => {
 		{
 			...NOT_CONNECTED,
 			online: () => Effect.succeed(true),
+			poke: (machine) => Effect.sync(() => void poked.push(machine)),
 			files: (_machine, _session, want) =>
 				Effect.sync(() => {
 					asked.push(want)
@@ -56,13 +58,23 @@ const setUp = (answer: LandAnswer<FilesTold>, placed = true) => {
 				}),
 		},
 	)
-	const ask = (rest: string, as = ADA) => {
+	const ask = (
+		rest: string,
+		as = ADA,
+		body?: unknown,
+		headers: Readonly<Record<string, string>> = {},
+	) => {
 		const path = `/api/code/sessions/${ID}/files${rest}`
-		return Option.getOrThrow(gate.act(path.split("?")[0] ?? "", "GET")).pipe(
+		const method = body === undefined ? "GET" : "POST"
+		return Option.getOrThrow(gate.act(path.split("?")[0] ?? "", method)).pipe(
 			Effect.provideService(
 				HttpServerRequest.HttpServerRequest,
 				HttpServerRequest.fromWeb(
-					new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: as } }),
+					new Request(`http://kira${path}`, {
+						method,
+						headers: { [ACTOR_HEADER]: as, ...headers },
+						...(body === undefined ? {} : { body: JSON.stringify(body) }),
+					}),
 				),
 			),
 			Effect.provide(SecureRandom.layerWebCrypto),
@@ -72,7 +84,7 @@ const setUp = (answer: LandAnswer<FilesTold>, placed = true) => {
 			}),
 		)
 	}
-	return { asked, ask }
+	return { asked, ask, board, poked }
 }
 
 const TEXT = { _tag: "Text", path: "/src/a.ts", size: 3, text: "one" } as const
@@ -122,6 +134,46 @@ describe("the files of a session on a machine", () => {
 				yield* why({ _tag: "Answered", outcome: { _tag: "Not", why: "That is outside." } }),
 				{ status: 409, said: JSON.stringify({ error: "That is outside." }) },
 			)
+		}),
+	)
+
+	const CHANGE = { path: "/src/a.ts", was: "a".repeat(64), text: "two" }
+
+	it.effect("are written for its owner, who hears what is there where they changed", () =>
+		Effect.gen(function* () {
+			const saved = { _tag: "Saved", version: "b".repeat(64) } as const
+			const { ask, asked, poked } = setUp({
+				_tag: "Answered",
+				outcome: { _tag: "Write", saved },
+			})
+			assert.deepStrictEqual(yield* ask("/content", ADA, CHANGE), {
+				status: 200,
+				said: JSON.stringify(saved),
+			})
+			assert.deepStrictEqual(asked, [{ _tag: "Write", ...CHANGE }])
+			assert.deepStrictEqual(poked, [MINI])
+			const changed = { _tag: "Changed", read: TEXT } as const
+			const met = setUp({ _tag: "Answered", outcome: { _tag: "Write", saved: changed } })
+			assert.strictEqual((yield* met.ask("/content", ADA, CHANGE)).said, JSON.stringify(changed))
+			assert.deepStrictEqual(met.poked, [])
+		}),
+	)
+
+	it.effect("are written for nobody else, for no agent, and not once the session is over", () =>
+		Effect.gen(function* () {
+			const { ask, asked, board } = setUp({ _tag: "Offline" })
+			assert.strictEqual((yield* ask("/content", BEN, CHANGE)).status, 403)
+			const agent = yield* ask("/content", ADA, CHANGE, { [AGENT_HEADER]: "some app" })
+			assert.strictEqual(agent.status, 403)
+			assert.strictEqual((yield* ask("/content", ADA, { ...CHANGE, was: "x" })).status, 400)
+			assert.include((yield* ask("/content", ADA, { ...CHANGE, path: "/.env" })).said, "secret")
+			board.code.told(ID, "ended", person(ADA, 5), 5)
+			assert.include((yield* ask("/content", ADA, CHANGE)).said, "has ended")
+			assert.deepStrictEqual(asked, [])
+			const old = setUp({ _tag: "Outdated" })
+			assert.include((yield* old.ask("/content", ADA, CHANGE)).said, "Update the connector")
+			const lost = setUp({ _tag: "Unanswered" })
+			assert.include((yield* lost.ask("/content", ADA, CHANGE)).said, "may be saved all the same")
 		}),
 	)
 })
