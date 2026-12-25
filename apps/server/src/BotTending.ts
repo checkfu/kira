@@ -144,6 +144,7 @@ export const makeBotTending = (
 				| "makeFolder"
 				| "dropFolder"
 				| "keptOutputs"
+				| "keptFiles"
 				| "archiveAgent"
 				| "archiveAutomation"
 				| "credentials"
@@ -183,6 +184,7 @@ const tending = (
 				| "makeFolder"
 				| "dropFolder"
 				| "keptOutputs"
+				| "keptFiles"
 				| "archiveAgent"
 				| "archiveAutomation"
 				| "credentials"
@@ -848,6 +850,30 @@ const tending = (
 		)
 
 	/**
+	 * The folder a bot keeps files in for its person, while the host still has it. A host emptied since
+	 * may start a conversation on one it doesn't know, so it is asked: else the bot keeps nothing from
+	 * then on, and its page says for good that its files are gone.
+	 */
+	const folderStill = (chat: UnstartedChat["chat"]) => {
+		const folder = board.hosted.folderOf(chat.bot, chat.person)
+		return folder === null
+			? Effect.succeed(null)
+			: checkfu.keptFiles(folder).pipe(
+					Effect.timeout(ASK_FOR),
+					Effect.as(folder),
+					Effect.catch((error) =>
+						Effect.sync(() => {
+							if (!forgets(error, [folder])) {
+								return folder
+							}
+							board.hosted.folderLost(folder)
+							return null
+						}),
+					),
+				)
+	}
+
+	/**
 	 * Which credentials sign in the apps its bot's agent holds now, for a conversation about to start:
 	 * only those the agent was told of, by the names it was told, as the host refuses one for a server
 	 * it does not have.
@@ -922,9 +948,7 @@ const tending = (
 		Effect.gen(function* () {
 			const alone = teammate || bare
 			const kept = bare ? [] : yield* gatherKept(board, checkfu, chat.bot, chat.person)
-			const folder = bare
-				? null
-				: (board.hosted.folderOf(chat.bot, chat.person) ?? (yield* newFolder(chat)))
+			const folder = bare ? null : ((yield* folderStill(chat)) ?? (yield* newFolder(chat)))
 			const start: ChatStart = {
 				agent,
 				vault,

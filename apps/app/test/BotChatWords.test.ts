@@ -207,6 +207,13 @@ describe("a bot's steps in its chat", () => {
 		)
 	})
 
+	it("never say a command that failed was done", () => {
+		const act = (status: "succeeded" | "failed") =>
+			spoken({ id: "c", kind: "other", target: "DocRename", status, label: "Called act" }).label
+		assert.strictEqual(act("succeeded"), "Renamed a doc")
+		assert.strictEqual(act("failed"), "Renaming a doc")
+	})
+
 	it("say that a skill is used when its file is read", () => {
 		const read = (target: string, status: "running" | "succeeded") =>
 			spoken({ id: "c", kind: "read", target, status }, "read_file")

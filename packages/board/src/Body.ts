@@ -169,8 +169,8 @@ export const writing = (body: Body) => {
 			})
 			return "applied"
 		},
-		/** The body as written; nothing more goes in once it is taken. */
-		body: (): Body => ({ items, log }),
+		/** The body as written, or the one it began as where nothing was; nothing more goes in once it is taken. */
+		body: (): Body => (log.length === body.log.length ? body : { items, log }),
 	}
 }
 
@@ -178,14 +178,14 @@ export const writing = (body: Body) => {
 export const apply = (body: Body, op: Op): Result => {
 	const now = writing(body)
 	const outcome = now.apply(op)
-	return { body: outcome === "applied" ? now.body() : body, outcome }
+	return { body: now.body(), outcome }
 }
 
-/** Applies ops in order; the outcomes line up with the ops. */
+/** Applies ops in order; the outcomes line up with the ops. A body none of them changed is given back itself. */
 export const applyAll = (body: Body, ops: ReadonlyArray<Op>) => {
 	const now = writing(body)
 	const outcomes = ops.map(now.apply)
-	return { body: now.body(), outcomes }
+	return { body: outcomes.includes("applied") ? now.body() : body, outcomes }
 }
 
 // two items at one place are ordered by their ids: an order no later op changes, so putting

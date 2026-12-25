@@ -19,6 +19,13 @@ import { containing } from "./Issues.ts"
 import { Day, Description, Email, Id, Priority, Title } from "./Values.ts"
 import type { Actor, Page } from "./Values.ts"
 
+/**
+ * An issue's `status_rank` (Tables.ts), which a project's index of issues holds and its status is not
+ * in: done, and the first of those that are not counted, canceled and duplicate.
+ */
+const RANK_DONE = 5
+const RANK_CANCELED = 6
+
 export const ProjectStatus = Schema.Literals([
 	"backlog",
 	"planned",
@@ -719,8 +726,8 @@ export const makeProjects = (sql: Sql, records: Records) => {
 				ListedRow,
 				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, members, start, target, repo, environment, vaults, session_hours, merge_method, projects.spend_limit, projects.effort, projects.code,
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
-					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS issues,
-					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done
+					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status_rank < ${RANK_CANCELED}) AS issues,
+					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status_rank = ${RANK_DONE}) AS done
 				FROM projects ${whereAll(where)}
 				ORDER BY projects.created_at DESC, projects.id DESC LIMIT ?`,
 				...binds,

@@ -22,7 +22,7 @@ const UNSEEN = /[\p{Cc}\u200B\u2060\uFEFF\u202A-\u202E\u2066-\u2069]/gu
  */
 export const onOneLineText = (text: string): string =>
 	text
-		.replaceAll(/\s*[\t\n\r\v\f\u2028\u2029]\s*/gu, " ")
+		.replaceAll(/(?<!\s)\s*[\t\n\r\v\f\u2028\u2029]\s*/gu, " ")
 		.replaceAll(UNSEEN, "")
 		.trim()
 

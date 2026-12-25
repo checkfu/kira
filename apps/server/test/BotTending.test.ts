@@ -110,6 +110,8 @@ const setUp = (
 		readonly kept?: (run: string) => ReadonlyArray<KeptOnHost>
 		/** How the host answers being asked for a folder of kept files: by default, it makes one. */
 		readonly folder?: (attempt: string) => Effect.Effect<string, CheckfuError>
+		/** Folders the host no longer knows: by default, it knows each. */
+		readonly forgot?: ReadonlySet<string>
 		/** How the host answers being asked to archive an agent: by default, it does. */
 		readonly archiving?: () => Effect.Effect<void, CheckfuError>
 		/** How the host answers being asked to remove a key: by default, it does. */
@@ -208,6 +210,16 @@ const setUp = (
 				),
 			makeFolder: (attempt: string) =>
 				options.folder?.(attempt) ?? Effect.succeed(`store_${attempt}`),
+			keptFiles: (folder: string) =>
+				options.forgot?.has(folder) === true
+					? Effect.fail(
+							new CheckfuError({
+								status: 404,
+								message: `Memory store ${folder} not found.`,
+								note: { type: "not_found_error" },
+							}),
+						)
+					: Effect.succeed([]),
 			keptOutputs: (run: string) => Effect.succeed(options.kept?.(run) ?? []),
 			revokeChannel: (channel: string) =>
 				Effect.andThen(
@@ -1171,6 +1183,25 @@ describe("tending a bot its person shares", () => {
 			)
 			assert.strictEqual(board.hosted.chat("chat_adaadaadaada")?.run, "sesn_1")
 		}),
+	)
+
+	it.effect(
+		"makes a folder again where the host forgot it and would start a chat on it all the same",
+		() =>
+			Effect.gen(function* () {
+				const { board, started, tend, land } = yield* setUp({ forgot: new Set(["memstore_old"]) })
+				board.hosted.folderMade(MAX, ADA, "memstore_old", 5)
+				board.hosted.startChat({ id: "chat_adaadaadaada", bot: MAX, text: "One" }, person(ADA, 6))
+				for (let turn = 0; turn < 3; turn++) {
+					yield* tend
+					yield* land
+				}
+				assert.deepStrictEqual(
+					started.map((chat) => chat.folder),
+					["store_kira-folder-chat_adaadaadaada"],
+				)
+				assert.strictEqual(board.hosted.folderOf(MAX, ADA), "store_kira-folder-chat_adaadaadaada")
+			}),
 	)
 
 	it.effect("archives a deleted bot's agent on the host, asked again until it answers", () =>

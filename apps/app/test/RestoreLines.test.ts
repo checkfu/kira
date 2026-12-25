@@ -153,3 +153,14 @@ describe("an archive and a restore, in words, for every kind", () => {
 		}
 	})
 })
+
+it("says what a doc and a design were renamed to", () => {
+	const { board } = world((board) => {
+		board.docs.create({ id: "d1", title: "Plan" }, person(BEA, 2), "c-doc")
+		board.docs.create({ id: "g1", kind: "design", title: "Home" }, person(BEA, 2), "c-design")
+	})
+	board.docs.edit("d1", "title", "Plan", "The plan", by(10), "name")
+	board.docs.edit("g1", "title", "Home", "Front page", by(11), "name-design")
+	const said = board.undoGroups.changes({ by: BEA, from: 10, until: 30 }, by(40)).map(otherSaid)
+	assert.sameMembers(said, ["renamed a doc to “The plan”", "renamed a design to “Front page”"])
+})

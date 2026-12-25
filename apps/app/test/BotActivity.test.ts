@@ -122,7 +122,7 @@ describe("a bot's activity", () => {
 		const CY = "cy@example.com"
 		const theirs = (shared: boolean) =>
 			world((made) => {
-				made.people.join(CY, "Cy", person(BEA, 2))
+				made.people.join(CY, "Cy", person(CY, 2), true)
 				made.hosted.make(
 					{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
 					person(CY, 3),
@@ -195,7 +195,7 @@ describe("a bot's activity", () => {
 		board.hosted.setSelf(MAX, { name: "Maxine" }, max(TUESDAY + 1), "m2")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePage, {})
-			yield* page.expect(Locator.text("Edited a bot", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Renamed a bot to “Maxine”", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

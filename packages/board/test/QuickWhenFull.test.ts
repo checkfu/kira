@@ -161,4 +161,41 @@ describe("a workspace that holds a lot", () => {
 			)
 		}
 	})
+
+	it("reads a list from the index that holds its order or its count, and what was spent by when", () => {
+		for (const [ask, index] of [
+			[
+				() => board.automations.runsListed({}, { take: 50 }, person(ADA, NOW)),
+				"automation_runs_listed",
+			],
+			[
+				() => board.projects.list({}, { take: 50 }),
+				"issues_project (project=? AND archived=? AND status_rank",
+			],
+			[() => board.messages.find("plan", 20, ADA), "messages_newest"],
+			[
+				() => board.usage({ period: "month", by: "bot" }, person(ADA, NOW)),
+				"automation_runs_spent",
+			],
+		] as const) {
+			const steps = stepsOf(ask)
+			assert.isTrue(
+				steps.some((step) => step.includes(index)),
+				`${index}: ${steps.join("; ")}`,
+			)
+		}
+		assert.notInclude(
+			stepsOf(() => board.automations.runsListed({}, { take: 50 }, person(ADA, NOW))).join("; "),
+			"FOR ORDER BY",
+		)
+	})
+
+	it("finds the next run of an automation among those that wait, not all it ever ran", () => {
+		assert.deepStrictEqual(
+			stepsOf(() => board.automations.work()).filter((step) =>
+				step.includes("automation_runs_by_automation"),
+			),
+			[],
+		)
+	})
 })

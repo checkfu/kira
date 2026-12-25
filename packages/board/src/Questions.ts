@@ -302,6 +302,13 @@ export interface Compiled {
  * A question as one SELECT and its bound values: every name checked, every value bound. It takes
  * whatever it is sent and checks it is a question first: a saved chart may be from an older build.
  */
+/** Days and weeks are the asker's own: their minutes from UTC, a whole number within a day. */
+const shiftOf = (offset: number): string =>
+	`'${Math.max(-MOST_OFFSET, Math.min(MOST_OFFSET, Math.trunc(offset)))} minutes'`
+/** The asker's day a time falls on, in SQL. */
+export const dayOf = (time: string, offset: number): string =>
+	`date(${time} / 1000, 'unixepoch', ${shiftOf(offset)})`
+
 /** The most minutes any place is from UTC. */
 const MOST_OFFSET = 14 * 60
 
@@ -332,8 +339,6 @@ export const compile = (question: unknown, now: number, offset = 0): Compiled =>
 				? "COUNT(*)"
 				: `ROUND(${"sum" in measure ? "SUM" : "AVG"}(${over}), 6)`
 	const priced = columnsIn(view).some(([column, kind]) => column === measured && kind === "money")
-	// days and weeks are the asker's own: their minutes from UTC, a whole number within a day
-	const shift = `'${Math.max(-MOST_OFFSET, Math.min(MOST_OFFSET, Math.trunc(offset)))} minutes'`
 	// a number is one figure for the whole question: what it would split by is not asked
 	const whole = question.shape === "number"
 	const time =
@@ -341,7 +346,7 @@ export const compile = (question: unknown, now: number, offset = 0): Compiled =>
 			? null
 			: columnOf(view, question.when ?? timesIn(view)[0] ?? "", ["time", "day"])
 	const dated = columnsIn(view).some(([column, kind]) => `"${column}"` === time && kind === "day")
-	const moment = `${time} / 1000, 'unixepoch'${dated ? "" : `, ${shift}`}`
+	const moment = `${time} / 1000, 'unixepoch'${dated ? "" : `, ${shiftOf(offset)}`}`
 	const bucket =
 		time === null
 			? null
