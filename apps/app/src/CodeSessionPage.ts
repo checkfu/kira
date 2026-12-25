@@ -55,7 +55,7 @@ import { workRoot } from "@kira/board/Projects"
 import { doubtOf, PullNow, STANDARD_MERGE } from "@kira/board/PullMerge"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -137,6 +137,9 @@ import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
+import type { MenuEntry } from "./ui/uicontext/components/Menu.ts"
+import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { QUOTABLE, QuoteSelection } from "./QuoteSelection.ts"
@@ -250,10 +253,10 @@ const TurnAt = Html.ref("CodeSession.turn", "article")
 const NARROW_SHELL = "@container shell (max-width: 639px)"
 
 /**
- * Too narrow for the header's title and all a session in a project has to say in one row. SEEN at
- * 1440: "Build …" and "acme/ma…". The facts take a line of their own.
+ * No room in the title's line for all that may be done with a session: it is in one menu. SEEN at 760:
+ * no title at all, and End session cut off.
  */
-const STACKED_HEADER = "@container shell (max-width: 1599px)"
+const TIGHT_QUERY = "(max-width: 1099px)"
 
 /** In the place of how its agent works, where its machine's connector is from before it could say. */
 export const OLDER_CONNECTOR = (machine: string) =>
@@ -321,12 +324,11 @@ const styles = stylex.create({
 		gridColumn: "1 / -1",
 		display: "flex",
 		alignItems: "center",
-		// short of room, two lines: the title with End session at its end, then the facts under it
-		flexWrap: { default: "nowrap", [STACKED_HEADER]: "wrap" },
+		// two lines: the title with what may be done at its end, then the facts and the panels' buttons
+		flexWrap: "wrap",
 		columnGap: space.md,
-		height: { default: 44, [STACKED_HEADER]: "auto" },
 		minHeight: 44,
-		paddingBlockEnd: { default: 0, [STACKED_HEADER]: space.sm },
+		paddingBlockEnd: space.sm,
 		rowGap: 0,
 		paddingInline: { default: space.xl, [NARROW_SHELL]: space.lg },
 		borderBlockEndWidth: 1,
@@ -343,40 +345,46 @@ const styles = stylex.create({
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 		minWidth: 0,
-		// on a phone it takes its line's room, up to End session
-		flexGrow: { default: 0, [STACKED_HEADER]: 1 },
+		// it takes its line's room, up to what may be done
+		flexGrow: 1,
 		// its width comes from what is left, never from its words: a long title leaves the next step its own line
 		flexBasis: { default: "auto", [NARROW_SHELL]: 0 },
 		// its line is as tall as the header's one line, its words in the middle of it, whatever stands under it
 		lineHeight: { default: null, [NARROW_SHELL]: "43px" },
 	},
-	// the title's line and the facts' line: one row with the header on a wide screen, their own
-	// lines on a phone, where the facts wrap from the left edge in the order they are written
 	titleLine: {
-		display: { default: "contents", [STACKED_HEADER]: "flex" },
+		display: "flex",
 		// the next step, when it is there, goes to a line under the title
 		flexWrap: { default: "nowrap", [NARROW_SHELL]: "wrap" },
 		// in line with the sidebar's heading, as every page's title is
-		minHeight: { default: null, [STACKED_HEADER]: 43 },
+		minHeight: 43,
 		alignItems: "center",
 		columnGap: space.md,
 		flexBasis: "100%",
 		minWidth: 0,
 	},
 	factsLine: {
-		display: { default: "contents", [STACKED_HEADER]: "flex" },
+		display: { default: "flex", [NARROW_SHELL]: "grid" },
 		flexWrap: "wrap",
 		alignItems: "center",
 		columnGap: space.sm,
 		// where a finger is the pointer, wrapped rows are 22px apart: the 11px of tap each link's
 		// touch area reaches above and below it, so no row's links take another's taps
 		rowGap: { default: space.xs, "@media (pointer: coarse)": 22 },
-		flexBasis: "100%",
+		maxWidth: { default: "100%", [NARROW_SHELL]: "none" },
 		minWidth: 0,
+		// on a phone one row that scrolls sideways, to both edges of the screen: wrapped, the facts
+		// took half of what the conversation has. It is as tall as the links' touch areas, which it clips
+		gridAutoFlow: "column",
+		gridAutoColumns: "max-content",
+		overflowX: { default: null, [NARROW_SHELL]: "auto" },
+		scrollbarWidth: "none",
+		flexBasis: { default: "auto", [NARROW_SHELL]: "100%" },
+		flexGrow: { default: 0, [NARROW_SHELL]: 1 },
+		marginInline: { default: 0, [NARROW_SHELL]: `calc(${space.lg} * -1)` },
+		paddingInline: { default: 0, [NARROW_SHELL]: space.lg },
+		paddingBlock: { default: 0, [NARROW_SHELL]: 11 },
 	},
-	// on a wide screen what stands after the facts pushes them to the end; on a phone they start
-	// at the left edge
-	push: { flexGrow: 1, display: { default: "block", [STACKED_HEADER]: "none" } },
 	// on a phone the panels' buttons start a line of their own under the facts
 	// (their text, not their edge, lines up with the facts above: the button's own padding is let out)
 	panels: {
@@ -394,7 +402,7 @@ const styles = stylex.create({
 		alignItems: "center",
 		flexBasis: "100%",
 		minWidth: 0,
-		// after End session, which stays at the title's end
+		// after the menu, which stays at the title's end
 		order: { default: 0, [NARROW_SHELL]: 1 },
 		paddingBlockEnd: { default: 0, [NARROW_SHELL]: space.xs },
 	},
@@ -415,15 +423,14 @@ const styles = stylex.create({
 			insetBlock: touchArea.reach,
 		},
 	},
-	// End session: last on a wide screen, as ever; on a phone, at the end of the title's line
-	end: { flexShrink: 0, order: { default: 1, [STACKED_HEADER]: 0 } },
+	end: { flexShrink: 0 },
 	// the one chip that may be long (a repository and a branch): it gives way before the title does
-	where: { flexShrink: 1, minWidth: 0, maxWidth: { default: 240, [NARROW_SHELL]: "100%" } },
+	where: { flexShrink: 1, minWidth: 0, maxWidth: 240 },
 	// another session's title, on a chip: it is cut well before this one's own is
 	otherSession: {
 		flexShrink: 4,
 		minWidth: 0,
-		maxWidth: { default: 240, [NARROW_SHELL]: "100%" },
+		maxWidth: 240,
 	},
 	whereWords: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	// the middle and the dock keep their rows by name: left to find a free cell, they would be
@@ -635,6 +642,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	 * after it, with the message to change */
 	OpenedFork: { at: Schema.Int, edits: Schema.NullOr(Schema.String) },
 	ClosedFork: {},
+	/** a row of a phone's menu that goes to another page */
+	Followed: { href: Schema.String },
 	/** Put back was pressed under a turn: by where it ended, and what it was asked */
 	OpenedFilesBack: { turn: Schema.Int, asked: Schema.String },
 	ClosedFilesBack: {},
@@ -648,6 +657,7 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ShowedTurn: { turn: Schema.String },
 	/** the window turned as narrow as the phone layout, or wide again */
 	ChangedWidth: { narrow: Schema.Boolean },
+	ChangedRoom: { tight: Schema.Boolean },
 	/** Its person says they have looked it over, or takes that back. */
 	ClickedReviewed: { to: Schema.Boolean },
 	CodeReviewed: { error: Schema.NullOr(Schema.String) },
@@ -768,6 +778,8 @@ export const CodeSessionPage = Html.component({
 		holding: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the panels cover the conversation: a command's jump closes the panel first */
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** too narrow for a button for each thing that may be done with it (TIGHT_QUERY) */
+		tight: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** what Enter does while its agent works: kept by this browser; steering until chosen otherwise */
 		enter: WhileRunning.pipe(Schema.withDecodingDefaultKey(Effect.succeed("steer" as const))),
 		/** what the server said of the last message it took, besides taking it, until the next goes */
@@ -987,6 +999,7 @@ export const CodeSessionPage = Html.component({
 			merging: null,
 			holding: null,
 			narrow: false,
+			tight: false,
 			enter: "steer",
 			note: null,
 			compacting: false,
@@ -1000,7 +1013,12 @@ export const CodeSessionPage = Html.component({
 		}).run(
 			ReadEnter.make({}).pipe(Command.map((enter) => CodeSessionMessage.ReadEnter({ enter }))),
 		),
-	subscriptions: () => [onNarrow((narrow) => CodeSessionMessage.ChangedWidth({ narrow }))],
+	subscriptions: () => [
+		onNarrow((narrow) => CodeSessionMessage.ChangedWidth({ narrow })),
+		HtmlSubscription.onMediaQuery(TIGHT_QUERY, (tight) =>
+			CodeSessionMessage.ChangedRoom({ tight }),
+		),
+	],
 	update: ($, message) =>
 		CodeSessionMessage.match(message, {
 			NamedFile: ({ query }) => $.evolve({ naming: query }),
@@ -1275,6 +1293,7 @@ export const CodeSessionPage = Html.component({
 			StartedFromAnswer: ({ id }) =>
 				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
 			OpenedFork: ({ at, edits }) => $.evolve({ dialog: { _tag: "Fork", at, edits } }),
+			Followed: ({ href }) => $.run(FollowLink.make({ href }).pipe(Command.asNoop)),
 			ClosedFork: () => $.evolve({ dialog: (now) => (now?._tag === "Fork" ? null : now) }),
 			OpenedFilesBack: ({ turn, asked }) => $.evolve({ dialog: { _tag: "PutBack", turn, asked } }),
 			ClosedFilesBack: () => $.evolve({ dialog: (now) => (now?._tag === "PutBack" ? null : now) }),
@@ -1286,6 +1305,7 @@ export const CodeSessionPage = Html.component({
 			TookBrowser: ({ ask }) => $.evolve({ panel: "browser", holding: ask }),
 			GaveBrowserBack: () => $.evolve({ holding: null }),
 			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
+			ChangedRoom: ({ tight }) => $.evolve({ tight }),
 			// over the conversation on a phone, the panel goes so the turn can be read
 			ShowedTurn: ({ turn }) =>
 				($.model.narrow ? $.evolve({ panel: "none" }) : $.set($.model)).run(
@@ -1732,6 +1752,29 @@ export const CodeSessionPage = Html.component({
 			},
 			worksOn === null ? null : issueKey(prefix, worksOn),
 		)
+		// once it is over, its owner can put it away from here at any time, not only as the last of the
+		// next steps: archiving is undone with Restore, so it asks nothing
+		const archives =
+			card !== undefined &&
+			card.owner === me?.email &&
+			!card.archived &&
+			!isLive(card.life) &&
+			step._tag !== "Archive"
+		// another agent, or another place, takes it from here: at any moment its agent rests
+		const continues = carryOn._tag === "Offered" && !ended ? carryOn.href : null
+		// its owner ends it for good: its run on the host, or its terminal on their machine
+		const ends =
+			card !== undefined &&
+			((card.owner === me?.email && !card.archived && isLive(card.life)) || steers)
+		const acts: ReadonlyArray<MenuEntry> = [
+			...(archives ? [{ _tag: "Item" as const, value: "archive", label: "Archive session" }] : []),
+			...(continues === null
+				? []
+				: [{ _tag: "Item" as const, value: continues, label: "Continue with…" }]),
+			...(ends && step._tag !== "End"
+				? [{ _tag: "Item" as const, value: "end", label: "End session", tone: "danger" as const }]
+				: []),
+		]
 		// that there is no branch for its work is so for the whole session: said once, under the
 		// turn that first changed a file, not again under each answer after it
 		const noBranchAfter =
@@ -1830,28 +1873,22 @@ export const CodeSessionPage = Html.component({
 										.on("click", CodeSessionMessage.ClickedArchive())
 										.children("Archive session"),
 							),
-						// once it is over, its owner can put it away from here at any time, not only as the
-						// last of the next steps: archiving is undone with Restore, so it asks nothing
-						card !== undefined &&
-							card.owner === me?.email &&
-							!card.archived &&
-							!isLive(card.life) &&
-							step._tag !== "Archive" &&
+						// short of room they are in one menu: side by side, they left no title
+						!model.tight &&
+							archives &&
 							Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
 								.on("click", CodeSessionMessage.ClickedArchive())
 								.children("Archive session"),
-						// another agent, or another place, takes it from here: at any moment its agent rests
-						carryOn._tag === "Offered" &&
-							!ended &&
-							ButtonLink(h, carryOn.href, {
+						!model.tight &&
+							continues !== null &&
+							ButtonLink(h, continues, {
 								size: "sm",
 								emphasis: "ghost",
 								style: styles.end,
 							}).children("Continue with…"),
-						// its owner ends it for good: its run on the host, or its terminal on their machine
-						card !== undefined &&
-							((card.owner === me?.email && !card.archived && isLive(card.life)) || steers) &&
+						ends &&
 							// once its work is merged, ending it is the next step
+							(!model.tight || step._tag === "End") &&
 							Button(h, {
 								size: "sm",
 								emphasis: step._tag === "End" ? "solid" : "ghost",
@@ -1861,6 +1898,27 @@ export const CodeSessionPage = Html.component({
 							})
 								.on("click", CodeSessionMessage.ClickedEnd())
 								.children("End session"),
+						model.tight &&
+							acts.length > 0 &&
+							Menu(h, {
+								key: "session-more",
+								props: {
+									label: "More about this session",
+									iconOnly: true,
+									emphasis: "ghost",
+									size: "sm",
+									align: "end",
+									entries: acts,
+								},
+								onEmit: only({
+									RequestedPick: ({ value }) =>
+										value === "archive"
+											? CodeSessionMessage.ClickedArchive()
+											: value === "end"
+												? CodeSessionMessage.ClickedEnd()
+												: CodeSessionMessage.Followed({ href: value }),
+								}),
+							}),
 					),
 					h.div.attrs(sx(styles.factsLine)).children(
 						project !== undefined &&
@@ -1986,7 +2044,6 @@ export const CodeSessionPage = Html.component({
 						detail !== undefined &&
 							detail.outside.length > 0 &&
 							OutsideMark(h, SESSION_OUTSIDE_TITLE),
-						h.span.attrs(sx(styles.push)),
 						card !== undefined &&
 							// whose it is and how it stands: on kira's host, the model beside it says what runs
 							h.span
@@ -2117,76 +2174,76 @@ export const CodeSessionPage = Html.component({
 										? `Only ${card.place.folders[0]} is checked out`
 										: `Only ${card.place.folders.length} folders are checked out`,
 								),
-						// what it opens beside it; on a phone, their own line, their words in line with the facts'
-						card !== undefined &&
-							h.div.attrs({ role: "group", "aria-label": "Panels", ...sx(styles.panels) }).children(
-								browserInUse &&
-									(mineToAnswer
-										? Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({ "aria-pressed": browserOpen ? "true" : "false" })
-												.on("click", CodeSessionMessage.ToggledBrowser())
-												.children("Browser")
-										: h.span
-												.attrs({
-													title: "Only its person can watch or take over the browser",
-													...sx(...factLook()),
-												})
-												.children("Its browser is in use")),
-								agentPlan !== null &&
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
-										.on("click", CodeSessionMessage.ToggledProgress())
-										.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
-								looksHere &&
-									RunButtons(h, {
-										key: `run:${h.props.id}`,
-										props: {
-											id: h.props.id,
-											up: machineUp,
-											over: ended,
-											open: runOpen ? "log" : previewOpen ? "preview" : null,
-										},
-										onEmit: (event) =>
-											RunEvents.match(event, {
-												Started: () => CodeSessionMessage.StartedRun(),
-												Toggled: () => CodeSessionMessage.ToggledRun(),
-												ToggledPreview: () => CodeSessionMessage.ToggledPreview(),
-												Refused: ({ why }) => CodeSessionMessage.RunRefused({ why }),
-											}),
-									}),
-								steers &&
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ "aria-pressed": terminalOpen ? "true" : "false" })
-										.on("click", CodeSessionMessage.ToggledTerminal())
-										.children("Terminal"),
-								card !== undefined &&
-									!onMachine &&
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ "aria-pressed": shellOpen ? "true" : "false" })
-										.on("click", CodeSessionMessage.ToggledShell())
-										.children("Commands"),
-								card !== undefined &&
-									(onMachine
-										? Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({ "aria-pressed": filesOpen ? "true" : "false" })
-												.on("click", CodeSessionMessage.ToggledFiles())
-												.children("Files")
-										: FilesButton(h, {
-												key: "files-button",
-												props: { open: filesOpen },
-												onEmit: () => CodeSessionMessage.ToggledFiles(),
-											})),
-								changesOffered &&
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
-										.on("click", CodeSessionMessage.ToggledChanges())
-										.children(
-											changed === 0
-												? "Changes"
-												: [`Changes, ${plural(changed, "file")}`, WorkLines(h, total)],
-										),
-							),
 					),
+					// what it opens beside it; on a phone, their own line, their words in line with the facts'
+					card !== undefined &&
+						h.div.attrs({ role: "group", "aria-label": "Panels", ...sx(styles.panels) }).children(
+							browserInUse &&
+								(mineToAnswer
+									? Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ "aria-pressed": browserOpen ? "true" : "false" })
+											.on("click", CodeSessionMessage.ToggledBrowser())
+											.children("Browser")
+									: h.span
+											.attrs({
+												title: "Only its person can watch or take over the browser",
+												...sx(...factLook()),
+											})
+											.children("Its browser is in use")),
+							agentPlan !== null &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
+									.on("click", CodeSessionMessage.ToggledProgress())
+									.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
+							looksHere &&
+								RunButtons(h, {
+									key: `run:${h.props.id}`,
+									props: {
+										id: h.props.id,
+										up: machineUp,
+										over: ended,
+										open: runOpen ? "log" : previewOpen ? "preview" : null,
+									},
+									onEmit: (event) =>
+										RunEvents.match(event, {
+											Started: () => CodeSessionMessage.StartedRun(),
+											Toggled: () => CodeSessionMessage.ToggledRun(),
+											ToggledPreview: () => CodeSessionMessage.ToggledPreview(),
+											Refused: ({ why }) => CodeSessionMessage.RunRefused({ why }),
+										}),
+								}),
+							steers &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-pressed": terminalOpen ? "true" : "false" })
+									.on("click", CodeSessionMessage.ToggledTerminal())
+									.children("Terminal"),
+							card !== undefined &&
+								!onMachine &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-pressed": shellOpen ? "true" : "false" })
+									.on("click", CodeSessionMessage.ToggledShell())
+									.children("Commands"),
+							card !== undefined &&
+								(onMachine
+									? Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ "aria-pressed": filesOpen ? "true" : "false" })
+											.on("click", CodeSessionMessage.ToggledFiles())
+											.children("Files")
+									: FilesButton(h, {
+											key: "files-button",
+											props: { open: filesOpen },
+											onEmit: () => CodeSessionMessage.ToggledFiles(),
+										})),
+							changesOffered &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
+									.on("click", CodeSessionMessage.ToggledChanges())
+									.children(
+										changed === 0
+											? "Changes"
+											: [`Changes, ${plural(changed, "file")}`, WorkLines(h, total)],
+									),
+						),
 				),
 				ConfirmDialog(h, {
 					key: "end-session",

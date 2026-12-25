@@ -115,6 +115,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		readonly machine?: string | undefined
 		readonly model?: string | undefined
 		readonly leeway?: string | undefined
+		readonly withoutRepos?: ReadonlyArray<string> | undefined
 	}): string | null => {
 		const harness = given.harness
 		if (harness === "acp") {
@@ -134,6 +135,12 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 				throw refusal(
 					"BadInput",
 					`How much a session may do by itself is for one on kira's host (leave harness out). On a machine its coding tool has its own settings: leave leeway out.`,
+				)
+			}
+			if (given.withoutRepos !== undefined) {
+				throw refusal(
+					"BadInput",
+					"A session on a machine works on the project's first repository alone: leave withoutRepos out.",
 				)
 			}
 			return given.agent

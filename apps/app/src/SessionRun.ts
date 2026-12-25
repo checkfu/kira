@@ -239,12 +239,24 @@ export class ShareRun extends AppCommand.Service<ShareRun>()("kira/ShareRun", {
 export const previewHref = (
 	id: string,
 	run: string,
-	{ port, picked, to }: { readonly port: number; readonly picked: boolean; readonly to: string },
+	{
+		port,
+		picked,
+		to,
+		pick,
+	}: {
+		readonly port: number
+		readonly picked: boolean
+		readonly to: string
+		/** where its machine shows it with the picker in it */
+		readonly pick?: number
+	},
 ): string =>
 	`${runPath(id)}/${run}/preview?${new URLSearchParams({
 		port: String(port),
 		to,
 		...(picked ? { picked: "yes" } : {}),
+		...(pick === undefined ? {} : { pick: String(pick) }),
 	}).toString()}`
 
 export const RunLayers = Layer.mergeAll(

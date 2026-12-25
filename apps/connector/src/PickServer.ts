@@ -177,6 +177,8 @@ const joining = (
 export const makePickServer = (listens: Listens) =>
 	Effect.gen(function* () {
 		const open = yield* FiberMap.make<string>()
+		/** the port each session's app is shown at to pick from, while it is */
+		const shownAt = new Map<string, number>()
 
 		const serving = (session: string, { port, to }: PickWant, told: Deferred.Deferred<PickTold>) =>
 			Effect.gen(function* () {
@@ -244,12 +246,22 @@ export const makePickServer = (listens: Listens) =>
 					names.add(`${name}:${at}`)
 					own.add(`http://${name}:${at}`)
 				}
-				yield* Deferred.succeed(told, { _tag: "Picking", port: at, token })
+				yield* Effect.acquireRelease(
+					Effect.sync(() => void shownAt.set(session, at)),
+					() =>
+						Effect.sync(() => {
+							// the one that took this one's place may have said its own already
+							if (shownAt.get(session) === at) {
+								shownAt.delete(session)
+							}
+						}),
+				)
+				yield* Deferred.succeed(told, { _tag: "Picking", port: at, token, relayed: true })
 				yield* Effect.sleep(OPEN_FOR)
 			}).pipe(Effect.scoped, Effect.ensuring(Deferred.succeed(told, { _tag: "Gone" })))
 
 		/** Shows a session's app with the picker in it. The one it was shown at before is closed. */
-		return (session: string, want: PickWant): Effect.Effect<PickTold> =>
+		const pick = (session: string, want: PickWant): Effect.Effect<PickTold> =>
 			Effect.gen(function* () {
 				if ((yield* listens(session, want.port, true)) === undefined) {
 					return { _tag: "Gone" } as const
@@ -258,4 +270,15 @@ export const makePickServer = (listens: Listens) =>
 				yield* FiberMap.run(open, session, serving(session, want, told))
 				return yield* Deferred.await(told)
 			})
+		return {
+			pick,
+			/**
+			 * Where kira may reach for a session: what its run listens on, and where its app is shown
+			 * to pick from.
+			 */
+			listens: ((session, port, picked) =>
+				picked && shownAt.get(session) === port
+					? Effect.succeed("127.0.0.1")
+					: listens(session, port, picked)) satisfies Listens,
+		}
 	})

@@ -297,17 +297,20 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 			const dialing = new Set<(up: boolean) => void>()
 			/** When it was last asked to dial, while that may still bring the line up. */
 			let dialAsked: number | null = null
-			/** Whether the machine's data line is up: it is asked to dial where it is not. */
+			/**
+			 * Whether the machine's data line is up, or came up now: it is asked to dial where it is not.
+			 * Whoever waited for it may have lost their leave meanwhile, so the board is asked again.
+			 */
 			const dataUp = Effect.gen(function* () {
 				const now = yield* Clock.currentTimeMillis
 				const socket = live("data").at(-1)
 				if (socket !== undefined) {
 					if (!isSilent(lastPing(state.raw, socket), now)) {
-						return true
+						return "up" as const
 					}
 					letGoOfData("Nothing was heard from this machine")
 				}
-				return yield* Effect.callback<boolean>((resume) => {
+				const came = yield* Effect.callback<boolean>((resume) => {
 					const up = (is: boolean) => resume(Effect.succeed(is))
 					// one asked just now is not asked again: a second line would take the first one's place. One
 					// that did not come of it is, however many still wait
@@ -321,12 +324,14 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					dialing.add(up)
 					return Effect.sync(() => void dialing.delete(up))
 				}).pipe(Effect.timeoutOrElse({ duration: DIAL_WAIT, orElse: () => Effect.succeed(false) }))
+				return came ? ("came" as const) : ("away" as const)
 			})
 			/** Opens on the machine what the server's gate let through, for the page or program that asked. */
 			const opening = (open: Open, request: HttpServerRequest) =>
 				Effect.gen(function* () {
 					yield* listen
-					if (!(yield* dataUp)) {
+					// never waited for here: a line that went since the board was asked may have been dropped
+					if (live("data").length === 0) {
 						return HttpServerResponse.text("This machine can't be reached", { status: 503 })
 					}
 					if (open._tag === "Request") {
@@ -409,6 +414,8 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 			}
 
 			return {
+				/** Has the machine's data line up for what is opened next, and says whether that took a wait. */
+				reach: () => Effect.andThen(listen, dataUp),
 				fetch: Effect.gen(function* () {
 					const request = yield* HttpServerRequest
 					const line = Option.getOrUndefined(Headers.get(request.headers, LINE_HEADER))

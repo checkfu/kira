@@ -1502,7 +1502,10 @@ describe("a session on a machine, stopped and ended from kira", () => {
 					Effect.sync((): LandAnswer<PickTold> => {
 						heard.push(`pick ${machine} ${session} ${run} ${port} ${to}`)
 						return port === 20_000
-							? { _tag: "Answered", outcome: { _tag: "Picking", port: 50_001, token: "t" } }
+							? {
+									_tag: "Answered",
+									outcome: { _tag: "Picking", port: 50_001, token: "t", relayed: true },
+								}
 							: { _tag: "Answered", outcome: { _tag: "Gone" } }
 					}),
 				takesFiles: () => Effect.sync(() => line.up && !line.outdated),
@@ -2097,6 +2100,9 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				assert.strictEqual(yield* asks("POST", ADA, { port: 20_000 }, "/r1/pick", KIRAS), 200)
 				assert.strictEqual(heard.at(-1), `pick ${MINI} s1 r1 20000 https://kira.example`)
 				assert.strictEqual(yield* asks("POST", ADA, { port: 1 }, "/r1/pick", KIRAS), 409)
+				// nor from another device, where kira has no domain to show it at
+				const away = { port: 20_000, away: true }
+				assert.strictEqual(yield* asks("POST", ADA, away, "/r1/pick", KIRAS), 409)
 				assert.strictEqual(yield* asks("DELETE", BEN, undefined, "/r1"), 403)
 				assert.isFalse(board.codeScriptRuns.wanted("s1")?.stopping)
 				assert.strictEqual(yield* asks("DELETE", ADA, undefined, "/r1"), 204)
