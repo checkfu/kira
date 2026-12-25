@@ -61,10 +61,17 @@ export interface RecordType {
 		) => { readonly to: Value; readonly left: number } | undefined
 	}
 	/**
-	 * The fields the board itself puts back part by part once they have moved on (a doc's text,
-	 * block by block; a whiteboard, shape by shape), so a line of one is offered an undo even then.
+	 * Whether what an undo of a field needs is still kept, for a field whose words or shapes are kept
+	 * beside the row (a doc's text, a canvas). `held` is what the column holds now. Undefined for
+	 * every other field: that one can go back while it holds what the line set.
 	 */
-	readonly undoneInPart?: ReadonlyArray<string>
+	readonly stillKept?: (
+		id: string,
+		field: string,
+		from: Value,
+		to: Value,
+		held: Value,
+	) => boolean | undefined
 	/**
 	 * Why no undo may move a field this way, where a person must see what they allow as they allow
 	 * it; undefined where one may. It is asked before an undo is offered, and again as it is done.
@@ -205,7 +212,7 @@ const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
 	"checkChange",
 	"follow",
 	"undoOver",
-	"undoneInPart",
+	"stillKept",
 	"notByUndo",
 	"facts",
 	"notes",
@@ -631,7 +638,6 @@ export const makeRecords = (
 			}
 			const { type } = first
 			const { field } = first.way
-			const inPart = type.undoOver?.field === field || type.undoneInPart?.includes(field) === true
 			const whilePutAway =
 				type.neverPutAway === true ||
 				field === "archived" ||
@@ -649,10 +655,11 @@ export const makeRecords = (
 				const held = now.get(line.record)
 				const stillThere =
 					held !== undefined &&
-					(inPart ||
-						(type.parts?.field === field
-							? type.parts.revert({ [field]: held }, way.to, way.from) !== undefined
-							: held === stored(way.from)))
+					(type.stillKept?.(line.record, field, way.from, way.to, held) ??
+						(type.undoOver?.field === field ||
+							(type.parts?.field === field
+								? type.parts.revert({ [field]: held }, way.to, way.from) !== undefined
+								: held === stored(way.from))))
 				if (stillThere && type.notByUndo?.(field, way.from, way.to) === undefined) {
 					offered.add(line.seq)
 				}

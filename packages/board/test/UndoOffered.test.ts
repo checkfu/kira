@@ -645,6 +645,94 @@ describe("what has happened since", () => {
 		)
 	})
 
+	it("a design goes back whole, from the newest back, while the version before is kept", () => {
+		const made = oneOfEach()
+		const { sql, board } = made
+		const draw = (layer: string, at: number) =>
+			board.designs.edit(
+				"design",
+				board.designs.edit("design", 0, [], ada(at)).seq,
+				[
+					{
+						id: `add-${layer}`,
+						_tag: "AddLayer",
+						layer,
+						kind: "frame",
+						home: { page: FIRST_PAGE },
+						place: layer,
+					},
+				],
+				ada(at),
+				`draw-${layer}`,
+			)
+		board.docs.create({ id: "design", kind: "design", title: "Look" }, ada(20), "design")
+		draw("h", 21)
+		const first = newest(made, "doc", "canvas")?.seq ?? 0
+		draw("i", 22)
+		const second = newest(made, "doc", "canvas")?.seq ?? 0
+		assert.deepStrictEqual(
+			[read(made, first)?.undo, tagOf(() => board.undo(first, ada(23), "early"))],
+			[false, "Changed"],
+		)
+		assert.isTrue(read(made, second)?.undo)
+		sql.run(
+			"DELETE FROM design_versions WHERE file = 'design' AND mark = ?",
+			Number(read(made, second)?.was),
+		)
+		assert.deepStrictEqual(
+			[read(made, second)?.undo, tagOf(() => board.undo(second, ada(24), "late"))],
+			[false, "CannotUndo"],
+		)
+	})
+
+	it("a whiteboard's step is undone whatever was drawn since, while the step is kept", () => {
+		const made = oneOfEach()
+		const { sql, board } = made
+		board.docs.create({ id: "drawn", kind: "whiteboard", title: "Plan" }, ada(20), "drawn")
+		const draw = (id: string, at: number) => {
+			board.whiteboards.change(
+				"drawn",
+				[{ _tag: "Create", shapes: [{ id, kind: "note", parent: null }] }],
+				ada(at),
+				`draw-${id}`,
+			)
+			return newest(made, "doc", "canvas")?.seq ?? 0
+		}
+		const first = draw("h", 21)
+		const second = draw("i", 22)
+		assert.isTrue(read(made, first)?.undo)
+		board.undo(first, ada(23), "undo")
+		assert.isFalse(read(made, first)?.undo)
+		sql.run("DELETE FROM whiteboard_steps WHERE doc = 'drawn'")
+		assert.deepStrictEqual(
+			[read(made, second)?.undo, tagOf(() => board.undo(second, ada(24), "late"))],
+			[false, "CannotUndo"],
+		)
+	})
+
+	it("a doc's words go back block by block, while the words before are kept", () => {
+		const made = oneOfEach()
+		const { sql, board } = made
+		const write = (words: string, at: number) => {
+			board.docs.save("doc", board.docs.get("doc")?.body ?? "", words, ada(at), `words-${at}`)
+			return newest(made, "doc", "body")?.seq ?? 0
+		}
+		write("One.\n\nTwo.\n", 9_000_000)
+		const first = write("One more.\n\nTwo.\n", 18_000_000)
+		write("One more.\n\nTwo more.\n", 27_000_000)
+		assert.isTrue(read(made, first)?.undo)
+		board.undo(first, ada(27_000_001), "undo")
+		assert.strictEqual(board.docs.get("doc")?.text.trim(), "One.\n\nTwo more.")
+		const last = newest(made, "doc", "body")
+		assert.isTrue(last?.undo)
+		sql.run("DELETE FROM doc_versions WHERE doc = 'doc' AND digest = ?", String(last?.was))
+		assert.isFalse(read(made, last?.seq ?? 0)?.undo)
+		assert.notStrictEqual(
+			tagOf(() => board.undo(last?.seq ?? 0, ada(27_000_002), "late")),
+			"ran",
+		)
+	})
+
 	// SEEN: undoing that it was granted said it was undone, and the bot went on using it
 	it("a yes a person gave ahead is taken back by revoking it, not by an undo that leaves it", () => {
 		const made = oneOfEach()
