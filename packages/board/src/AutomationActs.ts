@@ -80,7 +80,8 @@ const isCodec = (shape: unknown): shape is Schema.Codec<unknown, unknown> => Sch
 /** Where a message may go: a step that posts one names one of these. */
 const MESSAGE_HOMES = ["channel", "issue", "project", "doc"]
 
-const TEMPLATE = /\{\{[^}]*\}\}/u
+// looked for from its end: from each "{{" of a text of them, it would take time by the square of it
+const TEMPLATE = /(?<=\{\{[^}]*)\}\}/u
 
 /** Whether a value is, or holds, a string with a template in it. */
 const hasTemplate = (value: unknown): boolean =>
