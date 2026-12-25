@@ -84,6 +84,18 @@ export const serversFor = (options: {
 		}),
 	)
 
+/** An agent's servers and one of this machine's, under a name none of them has: an agent keeps one of a name. */
+export const withOneMore = (
+	given: ReadonlyArray<AgentServer>,
+	more: AgentServer,
+): ReadonlyArray<AgentServer> => {
+	let { name } = more
+	for (let next = 2; given.some((each) => each.name === name); next += 1) {
+		name = `${more.name}_${next}`
+	}
+	return [...given, { ...more, name }]
+}
+
 const TAKES = "30 seconds"
 /** Newest first: a server answers one revision, and which is not known before it is asked. */
 const REVISIONS = [McpProtocol.v2025_11_25, McpProtocol.v2025_06_18, McpProtocol.v2025_03_26]

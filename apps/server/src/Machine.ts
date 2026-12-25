@@ -23,6 +23,7 @@ import type {
 	PushOutcome,
 } from "@kira/wire/Machine"
 import type { MachineConversations } from "@kira/board/MachineConversations"
+import type { PickTold, PickWant } from "@kira/board/PickWords"
 import type { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import type {
 	FilesTold,
@@ -136,7 +137,7 @@ export type ModeAsked = ModeAnswer | { readonly _tag: "Unanswered" }
 export type SayAsked = SayAnswer | { readonly _tag: "Unanswered" }
 
 /** How long a machine is given to dial its data line, and what is asked over it to begin to answer. */
-const DIAL_WAIT = "10 seconds"
+const DIAL_WAIT = 10_000
 const CHANNEL_WAIT = "60 seconds"
 
 const OpenText = Schema.fromJsonString(Open)
@@ -294,6 +295,8 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 			}
 			/** Who waits for the machine's data line to come up. */
 			const dialing = new Set<(up: boolean) => void>()
+			/** When it was last asked to dial, while that may still bring the line up. */
+			let dialAsked: number | null = null
 			/** Whether the machine's data line is up: it is asked to dial where it is not. */
 			const dataUp = Effect.gen(function* () {
 				const now = yield* Clock.currentTimeMillis
@@ -306,10 +309,14 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				}
 				return yield* Effect.callback<boolean>((resume) => {
 					const up = (is: boolean) => resume(Effect.succeed(is))
-					// one asked to already is not asked again: a second line would take the first one's place
-					if (dialing.size === 0 && !relay.dial()) {
-						up(false)
-						return Effect.void
+					// one asked just now is not asked again: a second line would take the first one's place. One
+					// that did not come of it is, however many still wait
+					if (dialAsked === null || now - dialAsked >= DIAL_WAIT) {
+						if (!relay.dial()) {
+							up(false)
+							return Effect.void
+						}
+						dialAsked = now
 					}
 					dialing.add(up)
 					return Effect.sync(() => void dialing.delete(up))
@@ -423,6 +430,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						}
 						// its data line goes with the line that was asked to dial it
 						letGoOfData("Replaced by a newer line")
+						dialAsked = null
 						const [response, socket] = yield* Cloudflare.upgrade({ tags: ["machine"] })
 						socket.serializeAttachment({ role: "machine", can: [] } satisfies Line)
 						return response
@@ -435,6 +443,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 							up(true)
 						}
 						dialing.clear()
+						dialAsked = null
 						return response
 					}
 					if (line === PAGE_LINE) {
@@ -651,6 +660,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<RunLogTold> => ({ _tag: "Unanswered" }))),
+					),
+				/** Shows a session's app on that computer, with the picker in it. */
+				pick: (session: string, want: PickWant): Effect.Effect<LandAnswer<PickTold>> =>
+					asking<LandAnswer<PickTold>>((resume) => {
+						const giveUp = relay.askPick(session, want, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(ARRANGE_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<PickTold> => ({ _tag: "Unanswered" }))),
 					),
 				/** The branches a session of a project can start from there. Nothing of it is kept here. */
 				branches: (of: BranchesOf): Effect.Effect<LandAnswer<StartBranches>> =>

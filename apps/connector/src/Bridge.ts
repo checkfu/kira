@@ -55,6 +55,7 @@ import {
 	KEEPS_TURNS,
 	SEVERAL_REPOS,
 	READS_FILES,
+	PICKS_ELEMENTS,
 	RUN_LOGS,
 	WRITES_FILES,
 	SETS_MODE,
@@ -82,19 +83,22 @@ import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
 import * as Ref from "effect/Ref"
+import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
-import type { Scope } from "effect/Scope"
+import { Scope } from "effect/Scope"
 import type { WebSocketConstructor } from "effect/socket/Socket"
 import { dirname, join } from "node:path"
 import { keptPath } from "./SignIn.ts"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
+import { BrowserError } from "./BrowserPipe.ts"
+import type { Browsers } from "./Browsers.ts"
 import type { Arranging } from "./Arranging.ts"
 import { makeAcp } from "./Acp.ts"
 import type { AcpError, KiraTools } from "./Acp.ts"
-import { serversFor } from "./ToolServers.ts"
+import { serversFor, withOneMore } from "./ToolServers.ts"
 import type { Variables } from "./ToolServers.ts"
 import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
 import type { AcpRunner } from "./AcpSessions.ts"
@@ -103,6 +107,7 @@ import { serveChannels } from "./DataLine.ts"
 import type { Landing } from "./Landing.ts"
 import { deliverToAgent } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
+import { makePickServer } from "./PickServer.ts"
 import { reaching } from "./Reach.ts"
 import { makeRunScripts } from "./RunScripts.ts"
 import { makeSetupScripts, setupFailedWords } from "./SetupScripts.ts"
@@ -217,6 +222,8 @@ export interface BridgeOptions {
 	readonly agreed?: Agreements
 	/** This machine's environment, for the tool servers whose secrets it holds. Left out, none is set. */
 	readonly variables?: Variables
+	/** The browser a session's agent may be given. Left out, none is. */
+	readonly browsers?: Pick<Browsers, "server">
 	/** Tries a tool server its owner allowed. Left out, none can be tried here. */
 	readonly tryServer?: (server: MachineServer) => Effect.Effect<ServerTried>
 	/** Runs projects' archive scripts, the ones this machine's owner allowed. Left out, none is run. */
@@ -537,6 +544,9 @@ export const makeBridge = (
 		const makeAcps = yield* makeAcp
 
 		const variables = options.variables ?? (() => undefined)
+		const ownBrowser =
+			options.browsers?.server ??
+			Effect.fail(new BrowserError({ message: "this machine's connector gives none." }))
 		/** Whether this machine's owner said yes to this very server for a project. */
 		const allowsServer = (project: string | null, server: MachineServer) =>
 			project === null
@@ -587,6 +597,7 @@ export const makeBridge = (
 							Effect.gen(function* () {
 								// kira takes how a session stands only once it has its place
 								const placed = yield* Deferred.make<void>()
+								const life = yield* Effect.scope
 								// the agent the session names, of this machine's
 								const runs = agents.find((each) => each.id === (session.agent ?? ""))
 								const runner = yield* runAcpSession({
@@ -620,11 +631,23 @@ export const makeBridge = (
 												)
 											: undefined,
 									servers: (http) =>
-										serversFor({
-											servers: session.servers ?? [],
-											allowed: (server) => allowsServer(session.project?.id ?? null, server),
-											variables,
-											http,
+										Effect.gen(function* () {
+											const { given, left } = yield* serversFor({
+												servers: session.servers ?? [],
+												allowed: (server) => allowsServer(session.project?.id ?? null, server),
+												variables,
+												http,
+											})
+											if (session.browser !== true) {
+												return { given, left }
+											}
+											// open for as long as its agent runs here
+											const browser = yield* Effect.result(
+												Effect.provideService(ownBrowser, Scope, life),
+											)
+											return Result.isSuccess(browser)
+												? { given: withOneMore(given, browser.success), left }
+												: { given, left: [...left, `browser: ${browser.failure.message}`] }
 										}),
 									said: (events) =>
 										(kira.said?.(session.id, events) ?? Effect.void).pipe(
@@ -788,6 +811,7 @@ export const makeBridge = (
 		const runScripts = yield* makeRunScripts((session, run, state) =>
 			toldRun(kira, session, run, state),
 		)
+		const pick = yield* makePickServer(runScripts.listens)
 
 		const runStart = (session: MachineSession, run: RunWanted, cwd: string) =>
 			Effect.gen(function* () {
@@ -1349,6 +1373,7 @@ export const makeBridge = (
 						GOES_ON,
 						RUNS_BOTS,
 						RUN_LOGS,
+						PICKS_ELEMENTS,
 						...(options.data === undefined ? [] : [DATA_LINE]),
 						...(places === undefined
 							? []
@@ -1676,6 +1701,24 @@ export const makeBridge = (
 							return Effect.forkScoped(
 								Effect.flatMap(runScripts.log(words.session, words.want), (told) =>
 									say({ _tag: "runLogged", ask: words.ask, told }),
+								),
+							)
+						}
+						case "pick": {
+							const { run, port } = words.want
+							const goes = runScripts.of(words.session)?.id === run
+							return Effect.forkScoped(
+								Effect.flatMap(
+									goes
+										? pick(words.session, words.want)
+										: Effect.succeed({ _tag: "Gone" } as const),
+									(told) =>
+										Effect.andThen(
+											told._tag === "Gone"
+												? Effect.void
+												: log(`The app on port ${port} is shown for picking on port ${told.port}`),
+											say({ _tag: "picking", ask: words.ask, told }),
+										),
 								),
 							)
 						}

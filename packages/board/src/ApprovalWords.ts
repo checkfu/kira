@@ -44,12 +44,16 @@ export const HELD_WORDS: Readonly<
 		does: "change what it should do",
 		many: () => "change what it should do",
 	},
+	PictureMake: { does: "make a picture", many: (n) => `make ${n} pictures` },
 	WatchAdd: { does: "watch a page", many: (n) => `watch ${n} pages` },
 	DesignShare: {
 		does: "make a public link to a design",
 		many: (n) => `make ${n} public links to designs`,
 	},
 	SelfSet: { does: "change its own settings", many: () => "change its own settings" },
+	BotMake: { does: "make a new bot", many: (n) => `make ${n} new bots` },
+	BotChange: { does: "change another of your bots", many: (n) => `change ${n} of your bots` },
+	BotRetire: { does: "retire another of your bots", many: (n) => `retire ${n} of your bots` },
 	TableRemoveColumn: {
 		does: "take a column off a table",
 		many: (n) => `take ${n} columns off tables`,
@@ -211,6 +215,12 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 			return sentence(
 				onlyField("Run", head) === "stop" ? "stop a project's script in a coding session" : does,
 			)
+		case "BotMake":
+		case "BotChange":
+		case "BotRetire": {
+			const name = onlyField(command === "BotMake" ? "Name" : "Bot", head)
+			return sentence(name === undefined ? does : `${does}: ${name}`)
+		}
 		case "Handoff": {
 			const to = onlyField("To", head)
 			return sentence(`${to === undefined ? does : `hand work to ${to}`}${askedQuote(said)}`)
@@ -221,6 +231,8 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 				many === undefined ? does : `split work among ${many} helpers that run at once`,
 			)
 		}
+		case "PictureMake":
+			return sentence(`${does}${askedQuote(said)}`)
 		case "InstructionsSet":
 		case "SelfSet":
 		case "WatchAdd":

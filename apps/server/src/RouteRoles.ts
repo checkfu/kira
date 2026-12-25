@@ -221,6 +221,7 @@ export const ROUTE_ROLES = {
 	"POST /api/code/sessions/:id/terminals": "member",
 	"POST /api/code/sessions/:id/setup": "member",
 	"POST /api/code/sessions/:id/run": "member",
+	"POST /api/code/sessions/:id/run/:run/pick": "member",
 	"POST /api/code/sessions/:id/carry": "member",
 	"POST /api/code/sessions/:id/commit": "member",
 	"POST /api/code/sessions/:id/push": "member",
