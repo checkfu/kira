@@ -8,6 +8,7 @@ import { Schema } from "effect"
 //   "Change note.txt to blue"                  asks, and on a yes writes the file; two such are asked at once
 //   "Change list.txt: tea to milk, then a to b"    one call that says a second edit after the first
 //   "Change list.txt: tea to milk, rather tea to b"  one call that says another edit in place of the first
+//   "Change many.txt in 60 places"             one call with an edit of each of its first 60 lines
 //   "Open http://localhost:3000 in the browser"      with the browser it was given: says what came of it
 //   "Read the page in the browser"
 // To anything else it answers with what note.txt says where it works.
@@ -129,12 +130,14 @@ const ask = (file: string, tellings: ReadonlyArray<ReadonlyArray<Edit>>) => {
 			toolCall: about,
 			options: [
 				{ optionId: "yes", name: "Allow once", kind: "allow_once" },
+				{ optionId: "always", name: "Allow always", kind: "allow_always" },
 				{ optionId: "no", name: "Deny", kind: "reject_once" },
 			],
 		},
 	})
 }
 
+const IN_PLACES = /(\w+\.txt) in (\d+) places/u
 const TWO_EDITS = /(\w+\.txt): (\w+) to (\w+), (then|rather) (\w+) to (\w+)/u
 
 /** Asks for every change these words name. */
@@ -145,6 +148,11 @@ const askFor = (words: string) => {
 		const first = { before, after }
 		const second = { before: before2, after: after2 }
 		ask(file, [[first], how === "then" ? [first, second] : [second]])
+	}
+	const [, many, places = "0"] = IN_PLACES.exec(words) ?? []
+	if (many !== undefined) {
+		const lines = readFileSync(many, "utf8").split("\n").slice(0, Number(places))
+		ask(many, [lines.map((line) => ({ before: line, after: `new ${line}` }))])
 	}
 	for (const [, whole = "", word = ""] of words.matchAll(/(\w+\.txt) to (\w+)/gu)) {
 		ask(whole, [[{ before: readFileSync(whole, "utf8"), after: `${word}\n` }]])
@@ -157,7 +165,7 @@ const answered = (id: typeof Id.Type, option: string | undefined) => {
 		return
 	}
 	wanted.delete(id)
-	const isAllowed = option === "yes"
+	const isAllowed = option === "yes" || option === "always"
 	if (isAllowed) {
 		writeFileSync(one.file, one.after)
 	}
