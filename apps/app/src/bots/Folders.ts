@@ -39,6 +39,7 @@ const WRITES: Readonly<Record<FolderWrites, string>> = {
 const MEANS: ReadonlyArray<string> = [
 	"It works there only while you are in a conversation with it: never in a task, a watch, an automation or a group, and not on a day kira handed it words from outside.",
 	"It reads files there without asking, unless it is set to ask before everything. What it reads goes to its model, and a web page it reads could try to get it to send that on.",
+	"Even where it changes files without asking, it asks first about one that something runs or follows by itself later: a hidden file, package.json, a script, a build file. In a project, code it writes runs too when you run the project.",
 	"Where it may change files, it may also ask to run a command. You see each one and say yes or no. A command runs as you and can reach all you can on that computer, so commands also have to be turned on there: bun connector setup.",
 	"Its Activity lists all it did there. A file it changed can be put back from there for 30 days.",
 ]
