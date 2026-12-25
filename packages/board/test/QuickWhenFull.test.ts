@@ -28,7 +28,12 @@ const GROWS = [
 	"code_changes",
 ]
 /** An index of only the few rows a question is about: read whole, it is still short. */
-const SHORT = ["code_sessions_going", "bot_group_turns_waiting", "code_changes_open"]
+const SHORT = [
+	"code_sessions_going",
+	"code_sessions_shown",
+	"bot_group_turns_waiting",
+	"code_changes_open",
+]
 
 /** A board that keeps each statement asked of it with what it was asked with. */
 const watched = () => {
@@ -87,6 +92,8 @@ describe("a workspace that holds a lot", () => {
 		["the next deadline", () => board.code.nextDeadline(), []],
 		["starts that were never answered", () => board.code.unreached(NOW), []],
 		["files no session takes", () => board.code.nextHeldDue(), []],
+		["bytes nothing points at", () => board.files.sweep(NOW), []],
+		["what archived sessions showed", () => board.code.shownGone(), []],
 		["sessions on machines", () => board.code.liveOnMachines(), ["s"]],
 		["limits not told", () => board.spendLimits.untold(10), []],
 		["chats at work", () => board.hosted.atWork(NOW), ["s"]],

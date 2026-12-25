@@ -4267,6 +4267,9 @@ CREATE INDEX code_sessions_standing ON code_sessions (standing) WHERE bot IS NOT
 CREATE INDEX code_sessions_machine ON code_sessions (machine, archived) WHERE machine IS NOT NULL;
 CREATE INDEX code_sessions_continues ON code_sessions (continues) WHERE continues IS NOT NULL;
 CREATE INDEX code_sessions_task ON code_sessions (task, created_at) WHERE task IS NOT NULL;
+CREATE INDEX code_sessions_shown ON code_sessions (id)
+	WHERE archived = 1 AND shown IS NOT NULL AND bot IS NULL;
+CREATE INDEX files_unattached ON files (uploaded_at) WHERE home IS NULL;
 CREATE INDEX said_session ON said (session);
 CREATE INDEX issues_delegated ON issues (delegate)
 	WHERE archived = 0 AND status NOT IN ('done', 'canceled', 'duplicate');
