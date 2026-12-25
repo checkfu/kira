@@ -412,7 +412,7 @@ export const CONVERSATION_NOTE =
 	"This is your conversation with it. It goes on from message to message, and the files it saves are kept."
 
 /** And in a conversation with a teammate's bot: who sees what of it. */
-export const SHARED_CONVERSATION_NOTE =
+const SHARED_CONVERSATION_NOTE =
 	"Only you read it. The bot's person sees what it costs, and like everyone here what the bot changes in kira."
 
 /** Said once its browser has opened: what becomes of it. */
