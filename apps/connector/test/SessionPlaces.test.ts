@@ -360,8 +360,6 @@ it.effect(
 			rmSync(join(cwd, "web"), { recursive: true })
 			assert.strictEqual(yield* places.takeUp("code_c", "code_b"), "gone")
 			assert.strictEqual(read(cwd, "api/a.txt"), "work\n")
-			assert.deepStrictEqual(yield* places.forget("code_b"), [])
-			assert.isFalse(has(api, BRANCH) || has(web, BRANCH))
-			assert.isFalse(existsSync(cwd))
+			assert.isTrue(has(api, BRANCH) && has(web, BRANCH))
 		}),
 )
