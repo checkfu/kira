@@ -851,18 +851,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		const markOf = (id: string) =>
 			board.outside("message", id).some((field) => field !== "archived") ? { outside: true } : {}
 		/** What a reply answers: a yes in a thread says little without it. */
-		const before = (message: {
-			readonly id: string
-			readonly homeType: HomeType
-			readonly home: string
-			readonly parent: string | null
-		}) => {
+		const before = (message: { readonly id: string; readonly parent: string | null }) => {
 			if (message.parent === null) {
 				return {}
 			}
-			const all = board.messages
-				.thread(message.homeType, message.home)
-				.filter(({ id, parent }) => id === message.parent || parent === message.parent)
+			const all = board.messages.withReplies(message.parent)
 			const at = all.findIndex(({ id }) => id === message.id)
 			const earlier = all.slice(0, Math.max(at, 0)).filter(({ archived }) => !archived)
 			const shown =

@@ -1282,9 +1282,9 @@ export const ProjectInFull = Schema.Struct({
 	...threadFields,
 })
 
-/** A message that names the agent reading: where it is, who wrote it, and what it says. */
 /** How many messages of its thread come with a mention that is a reply: the first, and the newest before it. */
 export const MENTION_THREAD = 10
+/** A message that names the agent reading: where it is, who wrote it, and what it says. */
 export const MentionLine = Schema.Struct({
 	id: Schema.String.annotate({ description: "The message's id: MessagePost takes it as replyTo" }),
 	in: Schema.String.annotate({
