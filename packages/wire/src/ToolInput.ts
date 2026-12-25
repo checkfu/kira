@@ -33,7 +33,8 @@ const wordOf = (value: unknown): string =>
  * All a tool call was given, as short as it can be said: the command or the path alone where that is
  * the whole of it, and whatever else it was given after it. A person allows a call by this line, so
  * nothing that changes what the call does is left out: a command in a folder that isn't `own`, the
- * session's, says which. Where the session's isn't known, any it names is said.
+ * session's, says which. Where the session's isn't known, any it names is said. After a script the rest
+ * has a line of its own, or it would read as the end of the script's last command.
  */
 export const inputSaid = (input: unknown, own?: string): string => {
 	if (typeof input === "string") {
@@ -50,8 +51,9 @@ export const inputSaid = (input: unknown, own?: string): string => {
 			name !== named &&
 			!(isCommand && (BESIDE_COMMAND.has(name) || (name === "cwd" && isOwnFolder(value, own)))),
 	)
+	const said = named === undefined ? "" : wordOf(fields[named])
 	return [
-		...(named === undefined ? [] : [wordOf(fields[named])]),
+		...(named === undefined ? [] : [said]),
 		...(rest.length === 0 ? [] : [JSON.stringify(Object.fromEntries(rest))]),
-	].join(" ")
+	].join(said.includes("\n") ? "\n" : " ")
 }

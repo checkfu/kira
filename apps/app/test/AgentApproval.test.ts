@@ -130,6 +130,12 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 		scene({ title: "sh [hidden]", input: "sh [hidden]" }, (s) => {
 			assert.deepStrictEqual(warnedOf(s), [[hidden]])
 		})
+		// someone who can't answer is not told when to allow it
+		scene({ title: "sh [hidden]", input: "sh [hidden]", owner: "Ada" }, (s) => {
+			assert.deepStrictEqual(warnedOf(s), [
+				["Part of this looks like a secret, so it is not shown."],
+			])
+		})
 		scene({}, (s) => {
 			assert.deepStrictEqual(warnedOf(s), [[]])
 		})
