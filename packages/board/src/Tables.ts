@@ -4412,4 +4412,19 @@ UPDATE standing_approvals SET state = 'revoked',
 	updated_at = (SELECT at FROM changes WHERE key = 'standing:' || standing_approvals.id || ':undone')
 WHERE archived = 1 AND state = 'active';
 `,
+	// what an ask says to its person alone, beside what everybody may read (SessionEvents.ts). It goes when
+	// the ask is over: with the session, or with the machine its agent ran on
+	`
+ALTER TABLE session_events ADD COLUMN whole TEXT;
+CREATE INDEX session_events_whole ON session_events (session) WHERE whole IS NOT NULL;
+CREATE TRIGGER asks_over_with_session AFTER UPDATE OF state, archived, machine ON code_sessions
+WHEN new.state = 'ended' OR new.archived = 1 OR new.machine IS NOT old.machine BEGIN
+	UPDATE session_events SET whole = NULL WHERE session = new.id AND whole IS NOT NULL;
+END;
+CREATE TRIGGER asks_over_with_machine AFTER UPDATE OF revoked_at ON machines
+WHEN new.revoked_at IS NOT NULL BEGIN
+	UPDATE session_events SET whole = NULL
+	WHERE whole IS NOT NULL AND session IN (SELECT id FROM code_sessions WHERE machine = new.id);
+END;
+`,
 ]

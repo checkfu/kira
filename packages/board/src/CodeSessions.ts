@@ -32,7 +32,7 @@ import { isBefore } from "./Versions.ts"
 import type { StartFrom } from "./StartFrom.ts"
 import { keepWith, withAttached } from "./SentWith.ts"
 import type { AttachedItem } from "./Attached.ts"
-import { keepEvents, lastSeqOf } from "./SessionEvents.ts"
+import { eventsAfter, keepEvents, lastSeqOf } from "./SessionEvents.ts"
 import { allOf, any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { personFor } from "./Values.ts"
@@ -1952,19 +1952,10 @@ export const makeCodeSessions = (
 		/**
 		 * What an agent that is not in a terminal said, after a place: the feed reads it. Each event is
 		 * named by its place here: its machine names them from the first again whenever it starts again.
+		 * `own`: for the session's person, with the whole of what its agent asks them.
 		 */
-		eventsOf: (id: string, after: number): ReadonlyArray<CodeEvent> =>
-			rows(
-				sql,
-				Schema.Struct({ seq: Schema.Finite, payload: Schema.String }),
-				"SELECT seq, payload FROM session_events WHERE session = ? AND seq > ? ORDER BY seq LIMIT ?",
-				id,
-				after,
-				EVENTS_PAGE,
-			).flatMap((each) => {
-				const parsed: unknown = JSON.parse(each.payload)
-				return Schema.is(CodeEvent)(parsed) ? [{ ...parsed, id: `${id}-${each.seq}` }] : []
-			}),
+		eventsOf: (id: string, after: number, own = false): ReadonlyArray<CodeEvent> =>
+			eventsAfter(sql, id, after, EVENTS_PAGE, own),
 
 		/** What the agent of a session on a machine last said, whole; null before it has. */
 		lastReply: (id: string): string | null =>

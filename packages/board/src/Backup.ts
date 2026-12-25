@@ -352,6 +352,8 @@ export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyA
 		"key_digest",
 		"agent_options",
 	],
+	// what an ask says to its person alone, until it is over
+	session_events: ["whole"],
 	// a script's key opens the door for whoever holds it: its app comes back, and a new key is made for it
 	script_keys: ["digest"],
 	// the text of files on a person's own computer, which kira holds a day at most
