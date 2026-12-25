@@ -10,6 +10,7 @@ import { HelperSet } from "./BotHelpers.ts"
 import { NoteProposal } from "./BotNoteProposals.ts"
 import { Note, NoteChange, NoteLine, NotePath, NoteMatches, NoteQuery } from "./BotNotes.ts"
 import { BotLearning as Learning } from "./BotLearning.ts"
+import { BotProgram } from "./BotPrograms.ts"
 import { BotSuggestion, BotCheckIn as CheckIn, SuggestionAnswer } from "./BotSuggestions.ts"
 import { Timeline, TimelineAsked } from "./BotTimeline.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
@@ -49,6 +50,7 @@ import {
 import { NewSkill, Skill, SkillChange, SkillIds, SkillLine } from "./Skills.ts"
 import { Value } from "./Sql.ts"
 import { NewStanding, Standing } from "./Standing.ts"
+import { NewBotProgram, ProgramId, ServerTools } from "./ToolServers.ts"
 import { Change, Id } from "./Values.ts"
 import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
@@ -200,6 +202,12 @@ export class BotSuggestions extends Rpc.make("BotSuggestions", {
 /** The caller adds what a bot suggests (the task is made, or the issue is the bot's), dismisses it, or undoes either. */
 export class BotSuggestionAnswer extends Rpc.make("BotSuggestionAnswer", {
 	payload: { id: Schema.String, answer: SuggestionAnswer },
+	error: Refused,
+}) {}
+
+/** Has a file one of the caller's bots wrote on their computer put back as it was before. */
+export class MachineActPutBack extends Rpc.make("MachineActPutBack", {
+	payload: { act: Schema.String },
 	error: Refused,
 }) {}
 
@@ -357,6 +365,48 @@ export class BotChatHelpers extends Rpc.make("BotChatHelpers", {
 /** Stops every helper of a set that is still at work; its bot is then told what there is. Only its person. */
 export class BotHelpersStop extends Rpc.make("BotHelpersStop", {
 	payload: { set: Id },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Has the key of the caller's bot on their own machine forgotten: its conversations there are over at once. Only its person. */
+export class BotKeysForget extends Rpc.make("BotKeysForget", {
+	payload: { bot: BotId },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** The programs of their own machine the caller gave their bot that runs there. Only its person. */
+export class BotPrograms extends Rpc.make("BotPrograms", {
+	payload: { bot: BotId },
+	success: Schema.Array(BotProgram),
+	error: Refused,
+}) {}
+
+/** Gives the caller's bot a program of the machine it runs on. It runs once they allow it there, and has no tool yet. */
+export class BotProgramAdd extends Rpc.make("BotProgramAdd", {
+	payload: { program: NewBotProgram },
+	success: BotProgram,
+	error: Refused,
+}) {}
+
+/** Has its machine start one that was allowed there and list its tools, for the caller to read. */
+export class BotProgramCheck extends Rpc.make("BotProgramCheck", {
+	payload: { id: ProgramId },
+	success: BotProgram,
+	error: Refused,
+}) {}
+
+/** Confirms the tools the bot may have of it, in the words the caller read. */
+export class BotProgramConfirm extends Rpc.make("BotProgramConfirm", {
+	payload: { id: ProgramId, tools: ServerTools },
+	success: BotProgram,
+	error: Refused,
+}) {}
+
+/** Takes one away from the caller's bot. */
+export class BotProgramRemove extends Rpc.make("BotProgramRemove", {
+	payload: { bot: BotId, id: ProgramId },
 	success: Schema.Void,
 	error: Refused,
 }) {}
@@ -1062,6 +1112,12 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatHandoffs,
 	BotChatHelpers,
 	BotHelpersStop,
+	BotKeysForget,
+	BotPrograms,
+	BotProgramAdd,
+	BotProgramCheck,
+	BotProgramConfirm,
+	BotProgramRemove,
 	BotChatStart,
 	BotChatEdit,
 	BotChatSeen,
@@ -1086,6 +1142,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotNoteProposalAnswer,
 	BotSuggestions,
 	BotSuggestionAnswer,
+	MachineActPutBack,
 	BotCheckIn,
 	BotCheckInSet,
 	BotLearning,

@@ -37,9 +37,11 @@ import { plainly } from "./KeyCalls.ts"
 import { makeLanding, runningHere } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { passing } from "./Mcp.ts"
+import { makeFolderActs } from "./FolderActs.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
 import { tryServer } from "./ToolServers.ts"
+import { makePrograms, programTools } from "./Programs.ts"
 import { openPty } from "./Pty.ts"
 import { makeSessionPlaces } from "./SessionPlaces.ts"
 import { keepScriptKey, scriptKey, scriptKeyOf, scriptKeyPath } from "./ScriptKey.ts"
@@ -55,7 +57,7 @@ import {
 import type { Standing } from "./Sessions.ts"
 import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
-import { switching, terminalsAllowed } from "./TerminalsSwitch.ts"
+import { botCommands, terminals } from "./Switches.ts"
 import { randomUUID } from "node:crypto"
 
 const { resolve } = paths
@@ -84,11 +86,12 @@ const { resolve } = paths
  * starts, what it runs when you press Run, what it would run when one is archived, and the tool
  * servers its agents would use, and asks whether it may. So does a browser for agents. Nothing of it
  * runs until it was allowed this way.
- * Then it asks whether you may open terminals on this machine from kira: not until you say so there.
+ * Then it asks whether you may open terminals on this machine from kira, and whether your bots may ask
+ * to run commands on it: not until you say so there.
  * `agent add` sets up another agent, such as one already here on a second account: what is set for it
  * is given to it as it starts, and kira is told the names alone.
  * `browser` is not for a person: the connector has an agent start it, for the tools of the browser it
- * was given (BrowserTools.ts).
+ * was given (BrowserTools.ts). Nor is `program`, for the tools of a program its person gave a bot (Programs.ts).
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
  * door and back (Mcp.ts), on a sign-in of its own.
  * `key` keeps a key for scripts (ScriptKey.ts), and `bot` talks to kira's bots on it (Bots.ts),
@@ -193,7 +196,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 			find: findBrowser,
 			listen: BunHttpServer.make({ hostname: "127.0.0.1", port: 0 }),
 			itself: itself(),
-			mayType: Effect.provideContext(terminalsAllowed, files),
+			mayType: Effect.provideContext(terminals.allowed, files),
 		})
 		// one bridge over every line this program holds: the agents it runs go on while a line is
 		// away, and what they say waits for the next
@@ -201,8 +204,10 @@ const hold = (signed: Kept, { dir }: Going) =>
 			// a message cut off with a line is not typed again over the next
 			deliveries: yield* makeDeliveries,
 			cwd,
+			door: signedIn.door,
 			arranging: yield* makeArranging({ start: cwd, browser: browsers.offered }),
 			browsers,
+			programs: yield* makePrograms({ variables, itself: itself() }),
 			places,
 			landing: makeLanding(places, yield* runningHere),
 			agreed: {
@@ -215,7 +220,8 @@ const hold = (signed: Kept, { dir }: Going) =>
 				Effect.provideContext(isArchiveAgreed(project, script), files),
 			),
 			pictures: yield* makePictures(picturesPath(signedIn.door)),
-			shells: { allowed: Effect.provideContext(terminalsAllowed, files), open: openPty },
+			folderActs: yield* makeFolderActs(),
+			shells: { allowed: Effect.provideContext(terminals.allowed, files), open: openPty },
 			data: {
 				dial: Effect.flatMap(signedIn.current, (current) =>
 					Effect.provideService(dial(current, DATA_PATH), WebSocketConstructor, connect),
@@ -316,11 +322,13 @@ const cli = runCli<CliError.UserError, Needs>({
 			keep: keepAgreed,
 			archiving: yield* kira.archiving ?? Effect.succeed([]),
 			servers: yield* kira.servers ?? Effect.succeed([]),
+			programs: yield* kira.programs ?? Effect.succeed([]),
 			browser: yield* findBrowser,
 			say,
 			ask,
 		})
-		return yield* switching({ say, ask })
+		yield* terminals.asking({ say, ask })
+		return yield* botCommands.asking({ say, ask })
 	}).pipe(saying),
 	agents: Effect.gen(function* () {
 		const agents = yield* readAgents
@@ -382,6 +390,7 @@ const cli = runCli<CliError.UserError, Needs>({
 			return yield* passing(yield* signedInAs(kept, now, AGENT), again)
 		}).pipe(saying),
 	browser: browserTools(variables).pipe(saying),
+	program: programTools(variables).pipe(saying),
 	key: (address) =>
 		Effect.gen(function* () {
 			const stdio = yield* Stdio.Stdio

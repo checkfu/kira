@@ -11,6 +11,7 @@ import { ANSWER_ON_SCREEN, MANY_HELD, cardOf, mayBeSpoken, personsOwn } from "./
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import type { CodeSession } from "./CodeSessionTypes.ts"
+import { titleOfPrompt } from "./CodeSessionTypes.ts"
 import { digestOf } from "./Docs.ts"
 import type { Note } from "./BotNotes.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -61,6 +62,7 @@ import { makeDoorFinders } from "./DoorFinders.ts"
 import { WHY_IT_ASKS } from "./ApprovalWords.ts"
 import { asksMore, asksMoreWords } from "./AsksMore.ts"
 import { botAsked, instructionsCard, isBotCommand } from "./DoorBots.ts"
+import { isMachineCommand, machineHeld } from "./DoorMachine.ts"
 import { isStandingCommand, standingAsked } from "./DoorStanding.ts"
 import { priceAsked } from "./DoorModels.ts"
 import { makeDoorRun } from "./DoorRun.ts"
@@ -146,17 +148,19 @@ const notYoursWords = (command: string, whose: string): string =>
 		? `Only ${whose} can answer this: it ${command === "CodeSay" ? "speaks" : "runs their project's script"} in their coding session.`
 		: command === "InstructionsSet" || command === "SelfSet" || isStandingCommand(command)
 			? `Only ${whose} can answer this: it changes what their bot does.`
-			: command === "BotMake" || command === "BotChange" || command === "BotRetire"
-				? `Only ${whose} can answer this: it sets up their bots.`
-				: command === "CodeStart"
-					? `Only ${whose} can answer this: it starts a coding session for them.`
-					: command === "Handoff" || command === "HelpersStart"
-						? `Only ${whose} can answer this: it puts their bots to work.`
-						: command === "Propose"
-							? `Only ${whose} can answer this: it passes on what they told a bot.`
-							: command === "PictureMake"
-								? `Only ${whose} can answer this: it spends the workspace's money in their conversation.`
-								: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
+			: command === "MachineRead" || command === "MachineWrite" || command === "MachineRun"
+				? `Only ${whose} can answer this: it is done on their own computer.`
+				: command === "BotMake" || command === "BotChange" || command === "BotRetire"
+					? `Only ${whose} can answer this: it sets up their bots.`
+					: command === "CodeStart"
+						? `Only ${whose} can answer this: it starts a coding session for them.`
+						: command === "Handoff" || command === "HelpersStart"
+							? `Only ${whose} can answer this: it puts their bots to work.`
+							: command === "Propose"
+								? `Only ${whose} can answer this: it passes on what they told a bot.`
+								: command === "PictureMake"
+									? `Only ${whose} can answer this: it spends the workspace's money in their conversation.`
+									: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
 
 type SelfGiven = typeof Acts.SelfSet.input.Type
 
@@ -411,6 +415,27 @@ export const makeDoor = (board: Board, hosted = false) => {
 		actor.outside !== true &&
 		board.outside("code_session", code).length === 0 &&
 		board.sessions.codeStarted(actor.by, day) < CODE_STARTS
+	/** The session a start asked again without a key already made, told as such; none for any other start. */
+	const startedAlready = (code: string, input: unknown, call: DoorCall): Done | undefined => {
+		const given = decode(Acts.CodeStart.input, input)
+		const project = board.code.get(code)?.project ?? null
+		const helper = board.code.helpers.alike(
+			code,
+			{
+				title: given.title ?? titleOfPrompt(given.prompt),
+				prompt: given.prompt,
+				base: board.code.startsFrom(project, given.base) ?? null,
+				issue: given.issue === undefined ? null : findIssue(given.issue).id,
+			},
+			call.actor,
+		)
+		return helper === undefined
+			? undefined
+			: {
+					done: `You started this a moment ago, so nothing new was started: "${helper.title}" ${call.link(`/code/${helper.id}`)}. For another like it, give act a key.`,
+					code: helper.id,
+				}
+	}
 	/**
 	 * A session asks to start another (CodeHelpers.ts): its person said it may, so it goes at once,
 	 * unless its words may be from outside, it or the new one works on someone else's code, or many
@@ -1105,8 +1130,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 				`This waits for ${whose}'s yes in kira: ${outside ? "you have read words from outside, and a page's address is sent out each time it is read" : "you are to ask before you read this website"} ${whereYes(call, approval.id, "they")}`,
 			)
 		}
-		if (isBotCommand(command)) {
-			const asked = botAsked(board, command, input, call, key)
+		if (isBotCommand(command) || isMachineCommand(command)) {
+			const asked = isBotCommand(command)
+				? botAsked(board, command, input, call, key)
+				: machineHeld(board, command, input, call, key)
 			if (asked === undefined) {
 				return
 			}
@@ -1442,6 +1469,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			// a shared bot's notes are its person's: in a teammate's chat it brings none of them
 			const kept = board.hosted.teammate(call.actor.by, person) ? null : keptFor(call)
 			const siblings = board.siblings.glance(call.actor)
+			const machineFolders = board.machineActs.folders(call.actor.by, person)
 			return {
 				agent: call.actor.by,
 				for: {
@@ -1505,6 +1533,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 							instructions: board.hosted.get(call.actor.by)?.instructions ?? "",
 							// its person's other bots, where they let it set them up
 							...(siblings === undefined ? {} : { siblings }),
+							// its folders on their own computer, where they gave it any
+							...(machineFolders.length === 0 ? {} : { machineFolders }),
 							// what it costs, to its person alone: the limit is theirs to set
 							...(kept === null ? {} : { spend: spendOf(call.actor.by, call.actor.at) }),
 							// where its person's clock is, once kira knows: the zone to set tasks in
@@ -2001,6 +2031,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 									"Only a bot that lives in kira does this, for the person it acts for. An app connected from outside kira can't.",
 								)
 							}
+							if (isMachineCommand(given.command) && given.key === undefined) {
+								throw refusal(
+									"BadInput",
+									"Give act a key for this one, any words of your own: the same key sent again answers with what came of it, and never does it twice.",
+								)
+							}
 							if (given.command === "PictureMake" && given.key === undefined) {
 								throw refusal(
 									"BadInput",
@@ -2009,6 +2045,16 @@ export const makeDoor = (board: Board, hosted = false) => {
 							}
 							// the gate (Gate.ts): checks 2, 3 and 6, then what waits for a person's yes
 							admitCommand(given.command, call.actor, given.input, board, call.code)
+							if (
+								given.command === "CodeStart" &&
+								given.key === undefined &&
+								call.code !== undefined
+							) {
+								const already = startedAlready(call.code, given.input, call)
+								if (already !== undefined) {
+									return already
+								}
+							}
 							hold(given.command, given.input, call, key)
 							return given.key === undefined && given.command !== "DesignChange"
 								? execute(given.command, given.input, call, key)
@@ -2064,6 +2110,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				...(result.message === undefined ? {} : { message: result.message }),
 				...(result.chat === undefined ? {} : { chat: result.chat }),
 				...(result.picture === undefined ? {} : { picture: result.picture }),
+				...(result.machineAct === undefined ? {} : { machineAct: result.machineAct }),
 				...(result.code === undefined ? {} : { code: result.code }),
 			}
 		},

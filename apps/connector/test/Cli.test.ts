@@ -23,6 +23,7 @@ const typed = (...words: ReadonlyArray<string>) =>
 				agentAdd: (agent) => did("agent add", agent),
 				mcp: (address, name) => did("mcp", address, name),
 				browser: did("browser"),
+				program: did("program"),
 				key: (address) => did("key", address),
 				bots: (json) => did("bots", json),
 				say: (said) => did("say", said),

@@ -116,6 +116,8 @@ export const BotSharing = Html.component({
 		bot: Schema.String,
 		name: Schema.String,
 		shared: Schema.Boolean,
+		/** it runs on its person's own computer, where the board lets it be shared with nobody */
+		onComputer: Schema.optional(Schema.Boolean),
 		people: Schema.Array(Schema.String),
 		/** the members it may be shared with, and any it is shared with already */
 		members: Schema.Array(Member),
@@ -160,7 +162,7 @@ export const BotSharing = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const { name, members, unread } = h.props
+		const { name, members, unread, onComputer } = h.props
 		const saved = sharingOf(h.props)
 		const draft = model.draft ?? draftOf(saved)
 		const busy = isBusy(model.asked)
@@ -171,12 +173,18 @@ export const BotSharing = Html.component({
 			SegmentedControl(h, {
 				label: `Who can chat with ${name}`,
 				size: "sm",
-				disabled: busy,
+				disabled: busy || onComputer === true,
 				value: draft.to,
 				options: Choice.literals.map((value) => ({ value, label: CHOICES[value] })),
 				onChange: (value) =>
 					SharingMessage.Picked({ to: Schema.is(Choice)(value) ? value : draft.to }),
 			}),
+			onComputer === true &&
+				h.p
+					.attrs(sx(part.hint))
+					.children(
+						"It runs on your own computer, where no teammate's words go. Run it on the agent service to share it.",
+					),
 			draft.to === "People" &&
 				h.div
 					.attrs({

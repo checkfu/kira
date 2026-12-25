@@ -1,5 +1,6 @@
 import { plainBlocks } from "./Body.ts"
 import { handoffChatId } from "./BotHandoffs.ts"
+import { machineAsked } from "./DoorMachine.ts"
 import { pictureAskOf, pictureSaid } from "./BotPictures.ts"
 import { shortOf } from "./BotTasks.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
@@ -29,6 +30,9 @@ type TalkCommand = Extract<
 	| "BotAsk"
 	| "BotSay"
 	| "PictureMake"
+	| "MachineRead"
+	| "MachineWrite"
+	| "MachineRun"
 	| "SecretAsk"
 	| "ConnectionOffer"
 >
@@ -438,6 +442,12 @@ export const makeTalkActs = (core: DoorCore) => {
 				const asked = pictureAskOf(decode(Acts.PictureMake.input, input))
 				const picture = board.pictures.ask(key, asked, call.actor)
 				return { done: pictureSaid(picture), picture: picture.id }
+			}
+			case "MachineRead":
+			case "MachineWrite":
+			case "MachineRun": {
+				const act = board.machineActs.ask(key, machineAsked(command, input), call.actor)
+				return { done: board.machineActs.said(act) ?? "Asked for.", machineAct: act }
 			}
 			case "ConnectionOffer": {
 				const given = decode(Acts.ConnectionOffer.input, input)

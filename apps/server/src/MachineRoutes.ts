@@ -14,6 +14,7 @@ import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
 import { PickAsked, PickWant } from "@kira/board/PickWords"
 import type { PickOpened, PickTold } from "@kira/board/PickWords"
 import { ownOrigin } from "./RouteCalls.ts"
+import { botSystem } from "./CheckfuTools.ts"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import type { CodeSession, ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
@@ -22,6 +23,7 @@ import { repoName } from "@kira/board/Projects"
 import { Repo } from "@kira/board/RepoAddress"
 import { ArrangeChange } from "@kira/board/MachineArranging"
 import { machineServers, toolServersIn } from "@kira/board/ToolServers"
+import type { ServerTried } from "@kira/board/ToolServers"
 import type { Arranged, StartBranches } from "@kira/board/MachineArranging"
 import type { MachineConversations } from "@kira/board/MachineConversations"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
@@ -29,6 +31,7 @@ import { fileQuery, trackedName, holdsSecret, SECRET_HIDDEN } from "@kira/board/
 import type { FilePatch } from "@kira/board/MachineWords"
 import type { SentWith } from "@kira/board/SentWith"
 import { isRefused, refusal } from "@kira/board/Refused"
+import type { Refused } from "@kira/board/Refused"
 import { trustOf } from "@kira/board/SessionBase"
 import type { SessionBase } from "@kira/board/SessionBase"
 import { foldersOf, SetupAnswer } from "@kira/board/SetupWords"
@@ -49,6 +52,7 @@ import {
 	LocalCommit,
 	PullWords,
 	ACP_SESSIONS,
+	RUNS_BOTS,
 	MACHINE_CAN_HEADER,
 	MACHINE_HEADER,
 	MACHINE_NAME_HEADER,
@@ -72,7 +76,10 @@ import type {
 	MachineArchiving,
 	MachineSession,
 	ShellsTold,
+	FolderActAsked,
+	FolderActTold,
 	ShellsWant,
+	SessionState,
 	TurnTold,
 	TurnWant,
 } from "@kira/wire/MachineApi"
@@ -384,6 +391,11 @@ export interface MachineHand {
 		session: string,
 		want: FilesWant,
 	) => Effect.Effect<LandAnswer<FilesTold>>
+	/** Does one thing for a bot in a folder of its person's on that computer. */
+	readonly folderAct: (
+		machine: string,
+		asked: FolderActAsked,
+	) => Effect.Effect<LandAnswer<FolderActTold>>
 	/** Lists the shells in a session's folder, opens one or closes one. */
 	readonly shells: (
 		machine: string,
@@ -464,14 +476,6 @@ const waitingChange = (
 	}
 	return method === "DELETE" ? { _tag: "TakeBack", message } : undefined
 }
-/** A picture's kind as the end of its file's name on the machine. */
-const FILE_KINDS = {
-	"image/png": "png",
-	"image/jpeg": "jpg",
-	"image/gif": "gif",
-	"image/webp": "webp",
-} as const
-
 /** What is said when a machine's connector doesn't check which program it types to. */
 const UPDATE_TO_SEND = "Update the connector on this machine to send messages from here."
 
@@ -693,6 +697,37 @@ const arrangedOf = (asked: ArrangeAnswer): Effect.Effect<Arranged, Answered> => 
 	}
 }
 
+/** What checking a bot's program on a machine came to, or why it was not checked. */
+export const programTriedOf = (asked: ArrangeAnswer): Effect.Effect<ServerTried, Refused> => {
+	switch (asked._tag) {
+		case "Offline":
+			return Effect.fail(
+				refusal(
+					"Unavailable",
+					"That machine is away. Start the kira connector there, then check again.",
+				),
+			)
+		case "Outdated":
+			return Effect.fail(
+				refusal(
+					// another check says the same until its person updates it
+					"NotAllowedHere",
+					"The connector on that machine can't run a program for a bot yet. Update it there, then check again.",
+				),
+			)
+		case "Answered":
+			if (asked.arranged._tag === "Tried") {
+				return Effect.succeed(asked.arranged.result)
+			}
+			break
+		case "Unanswered":
+			break
+	}
+	return Effect.fail(
+		refusal("Unavailable", "That machine did not answer in time. Check the program again."),
+	)
+}
+
 /** What a page is answered for a file: what the machine said, or why it said nothing. */
 const patchAnswered = (asked: PatchAsked): FilePatch =>
 	asked._tag === "Answered"
@@ -748,6 +783,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		turns: () => Effect.succeed({ _tag: "Offline" }),
 		files: () => Effect.succeed({ _tag: "Offline" }),
 		shells: () => Effect.succeed({ _tag: "Offline" }),
+		folderAct: () => Effect.succeed({ _tag: "Offline" }),
 		runLog: () => Effect.succeed({ _tag: "Offline" }),
 		pick: () => Effect.succeed({ _tag: "Offline" }),
 		branches: () => Effect.succeed({ _tag: "Offline" }),
@@ -765,6 +801,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	oldest: string = CONNECTOR_OLDEST,
 	/** the domain running apps are shown at from other devices, and what signs who may look; unset, none is */
 	shows?: { readonly domain: string; readonly keys: PreviewKeys },
+	/** a bot's conversation on a machine came to rest: what waited for it goes, behind the answer */
+	botRested: (chat: string) => Effect.Effect<void> = () => Effect.void,
 ) => {
 	const merging = makePullMerging(board, readPull)
 	const waiting = makeMachineWaiting(board, hand, behind)
@@ -869,6 +907,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			}
 			yield* asked(() => {
 				board.machines.saidConnector(id, connector)
+				// said on this very call, or not: one that went back to an older connector is given no bot
+				board.machines.saidRunsBots(id, said.includes(RUNS_BOTS))
 			})
 			if (isBefore(connector, oldest)) {
 				return yield* new MachineTooOld({
@@ -1000,6 +1040,50 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						soFar: board.code.soFar(forked.session, forked.at),
 					},
 				}
+
+	/** The bots' conversations a machine is to run, each as the machine is told of it. */
+	const botsOn = (machine: string): ReadonlyArray<MachineSession> =>
+		board.botMachines.onMachine(machine).flatMap((chat) => {
+			const bot = board.hosted.get(chat.bot)
+			const programs = board.botPrograms.givenTo(chat.bot)
+			return bot === undefined
+				? []
+				: [
+						{
+							id: chat.id,
+							title: chat.title,
+							harness: "acp" as const,
+							agent: chat.agent,
+							lastSeq: chat.lastSeq,
+							terminal: chat.terminal,
+							state: chat.state,
+							// what to ask first, only until its agent has begun
+							prompt: chat.terminal === null ? chat.prompt : null,
+							project: null,
+							tools: true as const,
+							bot: {
+								id: chat.bot,
+								about: botSystem(
+									{
+										name: bot.name,
+										person: board.people.get(chat.person)?.name ?? chat.person,
+										instructions: bot.instructions,
+										toolsOff: bot.toolsOff,
+										sites: bot.sites,
+										mayManage: bot.mayManage,
+										hasFolders: bot.machineFolders.length > 0,
+									},
+									false,
+									[],
+									true,
+								),
+								held: { toolsOff: bot.toolsOff, sites: bot.sites },
+								...(programs.length === 0 ? {} : { programs }),
+							},
+						},
+					]
+		})
+
 	/** What a session that goes on from another begins with, told until its agent has started. */
 	const goesOnOf = ({
 		id,
@@ -1024,52 +1108,99 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		}
 	}
 
+	/** The same, for what is said of a bot's conversation too, while the bot runs on that machine. */
+	const ownOrBot = (session: string, machine: string) => {
+		if (board.botMachines.open(session, machine) === undefined) {
+			own(session, machine)
+		}
+	}
+	/**
+	 * How a bot's agent stands, as its machine says. One over before it began could not start: its
+	 * conversation says why, and its person can try again. A word of one that is over here is nothing.
+	 */
+	const botTold = (
+		{
+			session,
+			state,
+			restarted,
+		}: {
+			readonly session: string
+			readonly state: SessionState
+			readonly restarted?: boolean | undefined
+		},
+		machine: string,
+		at: number,
+	) =>
+		asked(() => {
+			// what waited while its machine was off is its person's to send, as in a coding session
+			if (restarted === true) {
+				board.codeWaiting.holdAll(session, "offline")
+			}
+			if (state === "ended") {
+				previews.forget(session)
+			}
+			const found = board.botMachines.open(session, machine)
+			if (found === undefined) {
+				return { state: "ended" as const }
+			}
+			if (found.terminal !== null) {
+				board.botMachines.stood(session, state, at)
+				board.hosted.stood(session, state === "ended" ? "idle" : state, at)
+			} else if (state === "ended") {
+				board.hosted.failChat(session, board.botMachines.whyNotStarted(session), at)
+			}
+			return { state }
+		}).pipe(Effect.tap(() => (state === "idle" ? behind(botRested(session)) : Effect.void)))
+
 	const answers = HttpApiBuilder.group(MachineApi, "machine", (handlers) =>
 		handlers.handleAll({
 			sessions: () =>
 				Effect.map(CallingMachine, ({ machine }) => ({
 					machine,
-					sessions: board.code.onMachine(machine).flatMap((session) =>
-						// a session on a machine runs one of the machine's tools, never the host's agent
-						session.harness === HOSTED_HARNESS
-							? []
-							: [
-									{
-										id: session.id,
-										title: session.title,
-										harness: session.harness,
-										...agentOf(session.id),
-										...(session.harness === "acp"
-											? { lastSeq: board.code.lastSeq(session.id) }
-											: {}),
-										terminal: terminalIn(session.life),
-										state: stateIn(session.life),
-										// what to ask first, only until its terminal has started
-										prompt: terminalIn(session.life) === null ? session.prompt : null,
-										project: projectOf(session.project),
-										ending: session.endAskedAt !== null,
-										terminals: [],
-										run: board.codeScriptRuns.wanted(session.id),
-										...toolsOf(session),
-										...openedOf(session.id),
-										...(board.codeKeys.given(session.id) ? { tools: true as const } : {}),
-										...(board.code.givenBrowser(session.id) ? { browser: true as const } : {}),
-										...(terminalIn(session.life) === null
-											? { setup: board.codeSetup.wanted(session.id) }
-											: {}),
-										...(terminalIn(session.life) === null ? startOf(session) : {}),
-										...reposIn(session),
-										...(terminalIn(session.life) === null ? forkOf(session) : {}),
-										...(terminalIn(session.life) === null ? goesOnOf(session) : {}),
-										...(terminalIn(session.life) === null ? beginsOf(session.id) : {}),
-										...(terminalIn(session.life) === null ? filesOf(session) : {}),
-										...(terminalIn(session.life) === null &&
-										session.sentWith?.attached !== undefined
-											? { attached: session.sentWith.attached }
-											: {}),
-									},
-								],
-					),
+					sessions: board.code
+						.onMachine(machine)
+						.flatMap((session): ReadonlyArray<MachineSession> =>
+							// a session on a machine runs one of the machine's tools, never the host's agent
+							session.harness === HOSTED_HARNESS
+								? []
+								: [
+										{
+											id: session.id,
+											title: session.title,
+											harness: session.harness,
+											...agentOf(session.id),
+											...(session.harness === "acp"
+												? { lastSeq: board.code.lastSeq(session.id) }
+												: {}),
+											terminal: terminalIn(session.life),
+											state: stateIn(session.life),
+											// what to ask first, only until its terminal has started
+											prompt: terminalIn(session.life) === null ? session.prompt : null,
+											project: projectOf(session.project),
+											ending: session.endAskedAt !== null,
+											terminals: [],
+											run: board.codeScriptRuns.wanted(session.id),
+											...toolsOf(session),
+											...openedOf(session.id),
+											...(board.codeKeys.given(session.id) ? { tools: true as const } : {}),
+											...(board.code.givenBrowser(session.id) ? { browser: true as const } : {}),
+											...(terminalIn(session.life) === null
+												? { setup: board.codeSetup.wanted(session.id) }
+												: {}),
+											...(terminalIn(session.life) === null ? startOf(session) : {}),
+											...reposIn(session),
+											...(terminalIn(session.life) === null ? forkOf(session) : {}),
+											...(terminalIn(session.life) === null ? goesOnOf(session) : {}),
+											...(terminalIn(session.life) === null ? beginsOf(session.id) : {}),
+											...(terminalIn(session.life) === null ? filesOf(session) : {}),
+											...(terminalIn(session.life) === null &&
+											session.sentWith?.attached !== undefined
+												? { attached: session.sentWith.attached }
+												: {}),
+										},
+									],
+						)
+						.concat(botsOn(machine)),
 					archived: board.code.archivedOn(machine),
 					archiving: archivingOf([
 						...board.code.onMachine(machine).map(({ id }) => id),
@@ -1081,11 +1212,16 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							? []
 							: [{ project: { id: project.id, title: project.title }, servers }]
 					}),
+					programs: board.botPrograms.onMachine(machine),
 				})).pipe(
 					// it reads its sessions every so often: one whose agent rests with something still to
 					// read is sent it, however the word that it rests was lost
 					Effect.tap(({ sessions }) =>
-						Effect.forEach(sessions, ({ id }) => waiting.deliver(id), { discard: true }),
+						Effect.forEach(
+							sessions,
+							({ id, bot }) => (bot === undefined ? waiting.deliver(id) : Effect.void),
+							{ discard: true },
+						),
 					),
 					// the machine is in touch: every deleted session it is still to forget is told it now,
 					// behind the answer, which waits for none of it
@@ -1102,6 +1238,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					// the machine's bot, made with its first key: 16 random bytes of another secret
 					const bot = `agent_${(yield* newHookSecret).secret.slice(0, 32)}`
 					return yield* asked(() => {
+						if (board.botMachines.is(session, machine)) {
+							// a bot's own key, as it has one on the agent service: it acts as itself, for its person
+							board.botMachines.keyed(session, machine, digest)
+							return { key }
+						}
 						own(session, machine)
 						board.codeKeys.keyed(session, machine, { digest, bot }, at)
 						return { key }
@@ -1132,6 +1273,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			placed: ({ payload: { session, terminal } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
 					asked(() => {
+						if (board.botMachines.is(session, machine)) {
+							board.botMachines.placed(session, machine, at)
+							return { terminal: session }
+						}
 						own(session, machine)
 						return {
 							terminal: terminalIn(
@@ -1142,32 +1287,34 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				),
 			told: ({ payload: { session, state, why, detail, restarted } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
-					asked(() => {
-						own(session, machine)
-						if (restarted === true) {
-							board.codeWaiting.holdAll(session, "offline")
-						}
-						if (state === "ended") {
-							previews.forget(session)
-						}
-						const { life } = board.code.told(
-							session,
-							state,
-							person(owner, at),
-							at,
-							why,
-							"host",
-							detail,
-						)
-						return { state: stateIn(life) }
-					}).pipe(
-						Effect.tap(() => waiting.deliver(session)),
-						// one that another session started: that one, at rest, goes on from how this one stands
-						Effect.tap(() => {
-							const lead = board.code.get(session)?.startedBy ?? null
-							return lead === null ? Effect.void : waiting.deliver(lead)
-						}),
-					),
+					board.botMachines.is(session, machine)
+						? botTold({ session, state, restarted }, machine, at)
+						: asked(() => {
+								own(session, machine)
+								if (restarted === true) {
+									board.codeWaiting.holdAll(session, "offline")
+								}
+								if (state === "ended") {
+									previews.forget(session)
+								}
+								const { life } = board.code.told(
+									session,
+									state,
+									person(owner, at),
+									at,
+									why,
+									"host",
+									detail,
+								)
+								return { state: stateIn(life) }
+							}).pipe(
+								Effect.tap(() => waiting.deliver(session)),
+								// one that another session started: that one, at rest, goes on from how this one stands
+								Effect.tap(() => {
+									const lead = board.code.get(session)?.startedBy ?? null
+									return lead === null ? Effect.void : waiting.deliver(lead)
+								}),
+							),
 				),
 			run: ({ payload: { session, id, state } }) =>
 				Effect.flatMap(CallingMachine, ({ machine }) =>
@@ -1212,6 +1359,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			offers: ({ payload: { session, options } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
 					asked(() => {
+						if (board.botMachines.is(session, machine)) {
+							// a bot runs as its agent does by itself: there is nothing here to set of it
+							return { session }
+						}
 						own(session, machine)
 						board.code.offers(session, options, person(owner, at))
 						return { session }
@@ -1227,8 +1378,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			said: ({ payload: { session, events } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
 					asked(() => {
-						own(session, machine)
-						board.code.said(session, events, person(owner, at))
+						if (board.botMachines.is(session, machine)) {
+							board.botMachines.said(session, machine, events)
+						} else {
+							own(session, machine)
+							board.code.said(session, events, person(owner, at))
+						}
 						for (const { seq, at: ended, spent, context } of events) {
 							if (spent) {
 								board.costs.ownPlan(session, seq, Date.parse(ended) || at, spent)
@@ -1247,7 +1402,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			preview: ({ payload: { session, id, text } }) =>
 				Effect.flatMap(CallingMachine, ({ machine }) =>
 					asked(() => {
-						own(session, machine)
+						ownOrBot(session, machine)
 						previews.set(session, id, text)
 						return {}
 					}),
@@ -1255,7 +1410,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			previewClear: ({ payload: { session, id } }) =>
 				Effect.flatMap(CallingMachine, ({ machine }) =>
 					asked(() => {
-						own(session, machine)
+						ownOrBot(session, machine)
 						previews.clear(session, id)
 						return {}
 					}),
@@ -1980,7 +2135,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					? {}
 					: {
 							pictures: pictures.map(({ mediaType, data }) => ({
-								kind: FILE_KINDS[mediaType],
+								kind: PICTURE_KINDS[mediaType],
 								data,
 							})),
 						}),

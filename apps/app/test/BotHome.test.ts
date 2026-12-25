@@ -525,6 +525,43 @@ describe("a bot with no conversation yet, but something set", () => {
 	)
 })
 
+describe("a bot that runs on its person's computer", () => {
+	it("says so at its top, not the service's model, and beside its apps what it goes without there", async () => {
+		const machine = `machine_${"1".repeat(32)}`
+		const { layer } = world(
+			(made) => {
+				made.hosted.make(
+					{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+					person(BEA, 3),
+					null,
+				)
+				made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+				made.machines.connect({ id: machine, name: "Studio" }, person(BEA, 4))
+				made.machines.saidRunsBots(machine, true)
+				made.hosted.edit(
+					MAX,
+					{ engine: { machine, tool: "claude", name: "Claude" } },
+					person(BEA, 5),
+				)
+			},
+			["anthropic/model-1"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.expect(Locator.text("Runs on your computer, with Claude")).toExist()
+			yield* page.expect(Locator.text("Model: Model 1")).toBeAbsent()
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("region", { name: "What it may use" }),
+						Locator.text("it has none of these apps or secrets", { exact: false }),
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("what is looked at now and then", () => {
 	it("is folded under one line until asked for, so a new bot's page is short", () => {
 		scene((s) => {

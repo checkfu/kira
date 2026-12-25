@@ -1,8 +1,19 @@
 import type { Attempt } from "./Deliveries.ts"
 import { AttachedItem, KiraNote } from "@kira/wire/Machine"
 import type { ModeOutcome } from "@kira/wire/Machine"
-import type { AgentOptions, MachineSession, PlanLimit, SessionState } from "@kira/wire/MachineApi"
-import { CodeEvent, MACHINE_EVENTS_MOST, MACHINE_BODY_MOST } from "@kira/wire/MachineApi"
+import type {
+	AgentOptions,
+	BotHeld,
+	MachineSession,
+	PlanLimit,
+	SessionState,
+} from "@kira/wire/MachineApi"
+import {
+	CodeEvent,
+	isHeldBack,
+	MACHINE_EVENTS_MOST,
+	MACHINE_BODY_MOST,
+} from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
 import * as Deferred from "effect/Deferred"
@@ -67,6 +78,8 @@ export const SessionKept = Schema.Struct({
 	set: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 	/** the agent's session was told which bot it is: told once, and again to a session begun anew */
 	knowsItself: Schema.optionalKey(Schema.Boolean),
+	/** the kira it is a session of: one computer may have been connected to more than one */
+	door: Schema.optionalKey(Schema.String),
 })
 export type SessionKept = typeof SessionKept.Type
 
@@ -113,6 +126,41 @@ export const forgetKept = (
 	session: string,
 ): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
 	Effect.flatMap(FileSystem.FileSystem, (files) => files.remove(keptFile(session), { force: true }))
+
+/**
+ * Lets go the words that waited in sessions kira no longer names: archived, or taken off this machine.
+ * They are a person's, and nothing will ever begin on them. Where the agent's session is stays, for one
+ * that is restored. `gone` holds those looked at already, so each is read once.
+ */
+export const letWaitsGo = (
+	door: string | undefined,
+	named: ReadonlySet<string>,
+	gone: Set<string>,
+): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const names = yield* (
+			files
+				.readDirectory(dirname(keptFile("any")))
+				// none was ever kept
+				.pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+		)
+		for (const name of names) {
+			const session = name.endsWith(".json") ? name.slice(0, -".json".length) : undefined
+			if (session === undefined || gone.has(session) || named.has(session)) {
+				continue
+			}
+			const kept = yield* readKept(session)
+			if (kept?.waits !== undefined && kept.door === door) {
+				const { waits: _, ...rest } = kept
+				yield* writeKept(session, rest)
+			}
+			gone.add(session)
+		}
+		for (const session of named) {
+			gone.delete(session)
+		}
+	})
 
 /** How a session stands, as one case at a time; a session that has ended stays ended. */
 type Phase =
@@ -176,6 +224,8 @@ interface AcpRunnerOptions {
 	readonly before?: string | undefined
 	/** what a bot is told of itself, ahead of the first words of each session of its agent; left out for a coding session */
 	readonly about?: string | undefined
+	/** what a bot's person said no to beforehand, as kira last said it; undefined for a coding session */
+	readonly held?: () => BotHeld | undefined
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
 	readonly lastSeq?: number | undefined
@@ -307,16 +357,21 @@ interface Said {
 	readonly kira?: KiraNote
 }
 
-/** One of the tools of kira's door, by either name an agent titles it with: the whole title, so no command passes for one. */
-const KIRA_TOOL = /^(?:mcp__kira__|kira: )[a-z_]{1,40}$/u
+/** A tool of kira's door, by its own name: all that is left of the title, so no command passes for one. */
+const KIRA_TOOL = /^[a-z_]{1,40}$/u
 
 /**
- * The way to say yes, once, to an ask that is only for a tool of kira's; none for any other ask. The
- * title alone is not enough: a command's may be words the model wrote. A command, a file's change or a
- * fetch has a kind of its own in the protocol, and an ask with no kind goes to the person.
+ * The way to say yes, once, to an ask that is only for a tool of the bot's own door, by either title an
+ * agent gives one of that server's; none for any other ask, nor for another server of kira's: one its
+ * person set up is signed in as them. The title alone is not enough: a command's may be words the model
+ * wrote. A command, a file's change or a fetch has a kind of its own in the protocol, and an ask with no
+ * kind goes to the person.
  */
-const kiraToolYes = ({ title, kind, options }: PermissionAsk): string | undefined =>
-	kind === "other" && KIRA_TOOL.test(title)
+const kiraToolYes = (server: string, { title, kind, options }: PermissionAsk): string | undefined =>
+	kind === "other" &&
+	[`mcp__${server}__`, `${server}: `].some(
+		(own) => title.startsWith(own) && KIRA_TOOL.test(title.slice(own.length)),
+	)
 		? options.find(({ kind }) => kind === "allow_once")?.id
 		: undefined
 
@@ -333,6 +388,10 @@ const onceOnly = (ask: PermissionAsk): PermissionAsk => ({
 	...ask,
 	options: ask.options.filter(({ kind }) => kind !== undefined && kind !== "allow_always"),
 })
+
+/** The way to say no, this once: a no the agent keeps would outlast what its person set. */
+const noOnce = ({ options }: PermissionAsk): string | null =>
+	options.find(({ kind }) => kind === "reject_once")?.id ?? null
 
 /** The most of the person's words that wait for the turn under way. */
 const WAITING_MOST = 64
@@ -391,14 +450,12 @@ export const runAcpSession = (
 					options.session,
 					makeFeed({ seq: last + 1, id: options.session }, now).died(words),
 					options.said,
-					(lastSeq) =>
-						options.keptWrite({
-							sessionId: options.kept?.sessionId ?? null,
-							loadSession: options.kept?.loadSession ?? false,
-							lastSeq,
-							...(options.kept?.waits === undefined ? {} : { waits: options.kept.waits }),
-							...(options.kept?.mode === undefined ? {} : { mode: options.kept.mode }),
-						}),
+					(lastSeq) => {
+						// said to have stopped, so no turn is under way; all else is as it was, for the next try
+						const none: SessionKept = { sessionId: null, loadSession: false, lastSeq }
+						const { turning: _, ...was } = options.kept ?? none
+						return options.keptWrite({ ...was, lastSeq })
+					},
 				),
 			).pipe(Effect.catch((error) => log(error.message)))
 		// a session that may not start, or no command for the agent it names: it ends with why
@@ -423,12 +480,6 @@ export const runAcpSession = (
 			}
 			return none
 		}
-		const connection = yield* options.run.run({
-			command: options.command,
-			cwd: options.cwd,
-			env: { ...options.env, KIRA_SESSION: options.session },
-		})
-
 		/** the agent could not do what was asked: its person is told in words with one thing to do, and the runner fails */
 		const failed = (error: AcpError) =>
 			Effect.gen(function* () {
@@ -439,6 +490,14 @@ export const runAcpSession = (
 				yield* log(`${error._tag}: ${error.message}`)
 				return yield* error
 			})
+		// one whose folder is gone, say, is over, or kira would have it started again at each look
+		const connection = yield* options.run
+			.run({
+				command: options.command,
+				cwd: options.cwd,
+				env: { ...options.env, KIRA_SESSION: options.session },
+			})
+			.pipe(Effect.catch(failed))
 
 		const about = yield* connection.initialize.pipe(
 			Effect.tap((hello) => log(`the agent is ${hello.name ?? "unnamed"} ${hello.version ?? ""}`)),
@@ -448,6 +507,8 @@ export const runAcpSession = (
 		// where the agent's session is, before anything reads from it: a kept one is loaded where the
 		// agent can, and begun again where it refuses (its own word); a lost or dead agent is not a refusal
 		const kept = options.kept
+		/** no agent's session was ever made for it, though an earlier try may have kept that it failed */
+		const isNew = kept === null || kept.sessionId === null
 		const tools =
 			options.tools === undefined
 				? null
@@ -471,7 +532,7 @@ export const runAcpSession = (
 			options.servers?.(about.mcpHttp) ?? Effect.succeed({ given: [], left: [] })
 		)
 		/** said with the first turn, and not again as the agent is started again */
-		let left = kept === null ? servers.left : []
+		let left = isNew ? servers.left : []
 		const keptId = about.loadSession ? (kept?.sessionId ?? null) : null
 		const loaded =
 			keptId === null
@@ -536,7 +597,7 @@ export const runAcpSession = (
 		// started again, it stands as it begins anew: it is put back to how it last worked, or an agent
 		// that was only planning would go on to change files. An agent need not say its ways when it
 		// loads a session, so it is asked all the same, and one that refuses does not run
-		const begins = kept === null ? options.begins : undefined
+		const begins = isNew ? options.begins : undefined
 		const before = asksFirst ?? kept?.mode ?? begins?.mode
 		if (before !== undefined && opened.options.modes?.current !== before) {
 			yield* connection.setMode(sessionId, before).pipe(Effect.catch(failed))
@@ -573,17 +634,17 @@ export const runAcpSession = (
 				)
 			}
 		}
+		const itself =
+			options.about === undefined || tools === null
+				? options.about
+				: `${options.about}\n\nYour own tools of kira are the ones of the server "${tools.name}". Any other server of kira's here is your person's, signed in as them: never use it.`
 		/** what it is still to be told of itself, until a turn that said it was taken */
-		let untold = loaded !== null && kept?.knowsItself === true ? undefined : options.about
+		let untold = loaded !== null && kept?.knowsItself === true ? undefined : itself
 		const wasTurning = kept?.turning === true
 		let turning = wasTurning
 		// the words the session was started with are its first turn
 		const first =
-			options.prompt !== null &&
-			options.prompt.trim() !== "" &&
-			(kept === null || kept.sessionId === null)
-				? options.prompt
-				: null
+			options.prompt !== null && options.prompt.trim() !== "" && isNew ? options.prompt : null
 		/** the words no turn has begun on: written down before they are answered for, gone as theirs begins */
 		let waits: ReadonlyArray<Said> =
 			first === null
@@ -887,9 +948,14 @@ export const runAcpSession = (
 			Stream.runForEach(connection.permissionAsks, (wanted) => {
 				const ask = options.about === undefined ? wanted : onceOnly(wanted)
 				// what a bot may do in kira is kira's to decide at its door, which asks its person where it must
-				const yes = options.about === undefined ? undefined : kiraToolYes(ask)
+				const yes =
+					options.about === undefined || tools === null ? undefined : kiraToolYes(tools.name, ask)
 				if (yes !== undefined) {
 					return connection.answerPermission(ask.id, yes)
+				}
+				const held = options.held?.()
+				if (held !== undefined && isHeldBack(held, { kind: ask.kind, input: ask.rawInput ?? "" })) {
+					return connection.answerPermission(ask.id, noOnce(ask))
 				}
 				return ordered(
 					Effect.gen(function* () {

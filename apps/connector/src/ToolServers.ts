@@ -101,6 +101,9 @@ const TAKES = "30 seconds"
 const REVISIONS = [McpProtocol.v2025_11_25, McpProtocol.v2025_06_18, McpProtocol.v2025_03_26]
 const DETAIL_MOST = 300
 
+/** A tool's words as its person reads them: on one line, and no longer than this. */
+export const asListed = (words: string): string => oneLine(words).slice(0, 500)
+
 /** Tries a server as an agent would use it, and lists its tools. Only one its owner allowed is tried. */
 export const tryServer = (
 	server: MachineServer,
@@ -137,7 +140,7 @@ export const tryServer = (
 			_tag: "Lists",
 			tools: tools.slice(0, 200).map(({ name, description }) => ({
 				name: oneLine(name).slice(0, 200),
-				description: oneLine(description ?? "").slice(0, 500),
+				description: asListed(description ?? ""),
 			})),
 		} as const
 	}).pipe(

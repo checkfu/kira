@@ -551,6 +551,32 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a bot's page says it can run on a machine of its person's, and leads to connecting one",
+		walk: async ({ page, open }) => {
+			const connect = page
+				.getByRole("region", { name: "Where it runs" })
+				.getByRole("link", { name: "connect a machine" })
+			const more = page.getByText(/^More about Ivy/u)
+			await open(`/bots/yours/${BOT}`, more)
+			await more.click()
+			await connect.click()
+			await page.waitForURL(/\/code\/machines/u)
+		},
+	},
+	{
+		name: "a bot's page says it has no folder on its person's computer until they give it one, and leads to connecting it",
+		walk: async ({ page, open, seen }) => {
+			const folders = page.getByRole("region", { name: "Folders on your computer" })
+			const connect = folders.getByRole("link", { name: "connect your computer" })
+			const more = page.getByText(/^More about Ivy/u)
+			await open(`/bots/yours/${BOT}`, more)
+			await more.click()
+			await seen(folders.getByText("It has none until you give it one."))
+			await connect.click()
+			await page.waitForURL(/\/code\/machines/u)
+		},
+	},
+	{
 		name: "a shared note is written for every bot, and still there when its page is opened again",
 		walk: async ({ page, open, checked }) => {
 			const add = page.getByRole("button", { name: "New note" })

@@ -49,6 +49,10 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	BotSay: "POST /api/bots/chats/:id/messages",
 	// a bot makes a picture in its conversation; its person asks it for one there
 	PictureMake: "POST /api/bots/chats/:id/messages",
+	// a bot works in its person's folders on their own computer; they do it there, or ask it to
+	MachineRead: "POST /api/bots/chats/:id/messages",
+	MachineWrite: "POST /api/bots/chats/:id/messages",
+	MachineRun: "POST /api/bots/chats/:id/messages",
 	// a bot writes its own instructions at the door; its person changes the same on its page (HostedBotEdit)
 	InstructionsSet: "HostedBotEdit",
 	// a bot changes its own name, look, model and effort; its person does on its page
@@ -335,6 +339,13 @@ export const REACH = {
 	BotChatHandoffs: "read",
 	BotChatHelpers: "read",
 	BotHelpersStop: { person: "ChatWithBot" },
+	BotKeysForget: { person: "ChangeBot" },
+	// what a bot runs on its person's machine is theirs to read and to change: never a bot's to ask for
+	BotPrograms: { person: "ChangeBot" },
+	BotProgramAdd: { person: "ChangeBot" },
+	BotProgramCheck: { person: "ChangeBot" },
+	BotProgramConfirm: { person: "ChangeBot" },
+	BotProgramRemove: { person: "ChangeBot" },
 	BotChatCosts: "read",
 	BotSpend: "read",
 	BotChatStart: { person: "ChatWithBot" },
@@ -362,6 +373,8 @@ export const REACH = {
 	// what a bot suggests: made at the door, and added, dismissed or undone by its person's press alone
 	BotSuggestions: "read",
 	BotSuggestionAnswer: { person: "ChatWithBot" },
+	// a file a bot wrote on their computer: its person has it put back
+	MachineActPutBack: { person: "ChangeBot" },
 	BotCheckIn: "read",
 	BotCheckInSet: { person: "ChatWithBot" },
 	BotLearning: "read",

@@ -219,6 +219,7 @@ const tending = (
 		sites: work.bot.sites,
 		secrets,
 		mayManage: work.bot.mayManage,
+		hasFolders: work.bot.machineFolders.length > 0,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
