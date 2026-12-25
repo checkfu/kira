@@ -535,6 +535,59 @@ describe("Code's routes", () => {
 		}),
 	)
 
+	it.effect("send what was written on its pull request at its owner's press, queued and once", () =>
+		Effect.gen(function* () {
+			const { ask, board, messageFails, modes, sent } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			board.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p1")
+			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 3), "p1r")
+			board.pullRequests.seen(
+				{
+					repo: "acme/web",
+					number: 7,
+					title: "Go",
+					url: "https://github.com/acme/web/pull/7",
+					state: "open",
+					body: "",
+					branch: `kira/${SESSION}`,
+				},
+				4,
+			)
+			board.pullComments.heard(
+				{
+					repo: "acme/web",
+					number: 7,
+					id: "comment:1",
+					author: "mallory",
+					writer: "other",
+					verdict: null,
+					body: "Rename this",
+					path: null,
+					line: null,
+					url: null,
+					did: "written",
+				},
+				5,
+			)
+			const path = `/api/code/sessions/${SESSION}/pull-comments`
+			const ids = ["acme/web#7/comment:1"]
+			const state = () => board.pullComments.of(SESSION).comments[0]?.state._tag
+			assert.strictEqual(yield* ask(BEN, "POST", path, { ids }), 404)
+			assert.strictEqual(yield* ask(ADA, "POST", path, { ids: [] }), 400)
+			messageFails.push({ landed: false, status: 400 })
+			assert.strictEqual(yield* ask(ADA, "POST", path, { ids }), 502)
+			assert.strictEqual(state(), "Waiting")
+			messageFails.push({ landed: true, status: 504 })
+			assert.strictEqual(yield* ask(ADA, "POST", path, { ids }), 502)
+			assert.strictEqual(state(), "Sending")
+			assert.strictEqual(yield* ask(ADA, "POST", path, { ids }), 204)
+			assert.strictEqual(state(), "Sent")
+			assert.strictEqual(sent.length, 1)
+			assert.include(sent[0] ?? "", "mallory wrote:\n> Rename this")
+			assert.strictEqual(modes.at(-1), "queue")
+		}),
+	)
+
 	/** A session with its pull request, and a code host that says it stands as `host` does. */
 	const toMerge = () => {
 		const made = setUp()
