@@ -1,5 +1,6 @@
 import { Result, Schema } from "effect"
 import { assert, describe, it } from "vitest"
+import { backup } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
@@ -44,6 +45,12 @@ const sharing = (keyed = true, sql: Sql = memory()) => {
 		board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben", keyDigest: "digest_ben" })
 	}
 	return board
+}
+
+/** A third member, who has never chatted with it. */
+const addCy = (board: Board) => {
+	board.people.invite(CY, ada(1))
+	board.people.join(CY, "Cy", person(CY, 1))
 }
 
 /** The keys the server is asked to make: whose, for which bot. */
@@ -189,7 +196,12 @@ describe("a shared bot's keys", () => {
 		assert.strictEqual(instructions(), "Close duplicates.")
 		assert.isNull(board.hosted.get(MAX)?.draft)
 		// what only its person decides stays so
-		for (const edit of [{ shared: false }, { offered: true }, { limit: 5_000_000 }]) {
+		for (const edit of [
+			{ shared: false },
+			{ sharing: { _tag: "Everyone" as const } },
+			{ offered: true },
+			{ limit: 5_000_000 },
+		]) {
 			assert.strictEqual(
 				refusedAs(() => board.hosted.edit(MAX, edit, ben(11))),
 				"NotYours",
@@ -318,6 +330,21 @@ describe("a shared bot's keys", () => {
 	// host's vault is queued for the server to drop
 	const deaths: ReadonlyArray<readonly [string, (board: Board) => void]> = [
 		["unshared", (board) => board.hosted.edit(MAX, { shared: false }, ada(10))],
+		[
+			"shared with others instead",
+			(board) => {
+				addCy(board)
+				board.hosted.edit(MAX, { sharing: { _tag: "People", people: [CY] } }, ada(10))
+			},
+		],
+		[
+			"taken from them on a list",
+			(board) => {
+				addCy(board)
+				board.hosted.edit(MAX, { sharing: { _tag: "People", people: [BEN, CY] } }, ada(9))
+				board.hosted.edit(MAX, { sharing: { _tag: "People", people: [CY] } }, ada(10))
+			},
+		],
 		["removed by its person", (board) => board.bots.disconnect(MAX, ada(10))],
 		["the teammate removed", (board) => board.removePerson(BEN, ada(10), "gone")],
 		["the teammate made a viewer", (board) => void board.setRole(BEN, "viewer", ada(10))],
@@ -340,6 +367,113 @@ describe("a shared bot's keys", () => {
 			assert.deepStrictEqual(board.hosted.vaultsGone(10), [])
 		})
 	}
+})
+
+describe("a bot shared with chosen people", () => {
+	const only = (board: Board, people: ReadonlyArray<string>, at: number) =>
+		board.hosted.edit(MAX, { sharing: { _tag: "People", people } }, ada(at))
+	const toCy = (board: Board, at: number) =>
+		board.hosted.startChat({ id: "chat_0123456789b0", bot: MAX, text: "Hi" }, person(CY, at))
+
+	it("is theirs as everyone's was, and nobody else's: whoever stays keeps their key", () => {
+		const board = sharing()
+		addCy(board)
+		only(board, [BEN], 7)
+		assert.deepStrictEqual(board.hosted.byKey("digest_ben"), { bot: MAX, person: BEN })
+		assert.strictEqual(board.hosted.ownChat(CHAT, ben(8)).id, CHAT)
+		// its instructions wait as a draft, as they do on a bot everyone has
+		board.hosted.edit(MAX, { instructions: "Close duplicates." }, ben(9))
+		assert.strictEqual(board.hosted.get(MAX)?.draft, "Close duplicates.")
+		assert.deepStrictEqual(board.hosted.sharedWith(CY), [])
+		assert.isFalse(board.hosted.reaches(MAX, CY))
+		assert.strictEqual(
+			refusedAs(() => toCy(board, 10)),
+			"NotYours",
+		)
+		// everyone's again, and Ben's key stands through that too
+		board.hosted.edit(MAX, { sharing: { _tag: "Everyone" } }, ada(11))
+		assert.deepStrictEqual(board.hosted.byKey("digest_ben"), { bot: MAX, person: BEN })
+		assert.strictEqual(toCy(board, 12).bot, MAX)
+		// a page from before the list says it with one switch
+		board.hosted.edit(MAX, { shared: false }, ada(13))
+		assert.isUndefined(board.hosted.byKey("digest_ben"))
+		assert.isFalse(board.hosted.reaches(MAX, BEN))
+	})
+
+	it("is gone at once for someone taken off, and comes back with their chats when they are put back", () => {
+		const board = sharing()
+		addCy(board)
+		only(board, [BEN, CY], 7)
+		const link = { type: "chatapp", space: "D0", path: "/p", application: "A0", team: "T0" }
+		board.chatChannels.made({ ...link, id: "inc_ben", bot: MAX, person: BEN }, 8)
+		board.chatChannels.made({ ...link, id: "inc_ada", bot: MAX, person: ADA }, 8)
+		assert.deepStrictEqual(board.chatChannels.over(9), [])
+		only(board, [CY], 10)
+		assert.isUndefined(board.hosted.byKey("digest_ben"))
+		assert.deepStrictEqual(board.hosted.sharedWith(BEN), [])
+		assert.deepStrictEqual(board.hosted.chatsOf(BEN), [])
+		for (const work of [
+			() => board.hosted.ownChat(CHAT, ben(11)),
+			() => board.hosted.readChat(CHAT, ben(11)),
+		]) {
+			assert.strictEqual(refusedAs(work), "NotFound")
+		}
+		// what they say in their team's chat app reaches it no more: the server takes the link away
+		assert.deepStrictEqual(board.chatChannels.over(9), ["inc_ben"])
+		only(board, [BEN, CY], 12)
+		assert.deepStrictEqual(
+			board.hosted.chatsOf(BEN).map((each) => each.id),
+			[CHAT],
+		)
+	})
+
+	it("tells its person who has it, and nobody else", () => {
+		const sql = memory()
+		const board = sharing(true, sql)
+		addCy(board)
+		assert.deepStrictEqual(only(board, [CY, BEN, BEN], 7).people, [BEN, CY])
+		assert.deepStrictEqual(board.hosted.of(ADA)[0]?.people, [BEN, CY])
+		assert.deepStrictEqual(
+			board.hosted.sharedWith(BEN).map(({ shared, people }) => ({ shared, people })),
+			[{ shared: true, people: [] }],
+		)
+		assert.deepStrictEqual(board.hosted.edit(MAX, { name: "Rex" }, ben(8)).people, [])
+		// nor does the copy of the workspace either of them may take
+		assert.deepStrictEqual(backup(sql, BEN).tables["hosted_bot_people"] ?? [], [])
+		assert.strictEqual(backup(sql, ADA).tables["hosted_bot_people"]?.length, 2)
+	})
+
+	it("is only for members, and never an empty list", () => {
+		const board = sharing()
+		for (const people of [[], [CY], [ADA]]) {
+			assert.strictEqual(
+				refusedAs(() => only(board, people, 7)),
+				"BadInput",
+			)
+		}
+		// nothing of a refused list was kept
+		assert.isTrue(board.hosted.reaches(MAX, BEN))
+	})
+
+	it("takes someone who leaves off the list, so coming back gives them nothing", () => {
+		const board = sharing()
+		addCy(board)
+		only(board, [BEN, CY], 7)
+		board.removePerson(BEN, ada(8), "gone")
+		assert.deepStrictEqual(board.hosted.of(ADA)[0]?.people, [CY])
+		board.people.invite(BEN, ada(9))
+		board.people.join(BEN, "Ben", ben(10))
+		assert.isFalse(board.hosted.reaches(MAX, BEN))
+	})
+
+	it("is on nobody's list once it is deleted for good", () => {
+		const sql = memory()
+		const board = sharing(true, sql)
+		only(board, [BEN], 7)
+		board.disconnectBot(MAX, ada(8))
+		board.deleteBot(MAX, ada(9))
+		assert.deepStrictEqual(sql.all("SELECT * FROM hosted_bot_people"), [])
+	})
 })
 
 /** What one door command is sent with in Ben's chat, and what comes of it. */

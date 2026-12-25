@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { reachedBy } from "./BotReach.ts"
 import { DOES_WORK, emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
@@ -28,16 +29,21 @@ export type ChatLink = typeof ChatLink.Type
 
 const COLUMNS = "id, bot, person, type, space, path, created_at AS createdAt"
 
-/** The standing links in a table whose person does no work here now, by their channels. */
+/** That a link's bot is here and no longer its person's to use: unshared, or shared with others now. */
+const BOT_LOST = `EXISTS (SELECT 1 FROM hosted_bots AS h JOIN bots AS b ON b.id = h.bot
+	WHERE h.bot = bot_chat_channels.bot AND NOT ${reachedBy("bot_chat_channels.person")})`
+
+/** The standing links in a table whose person does no work here now, or that `over` says, by their channels. */
 export const linksOver = (
 	sql: Sql,
 	table: "bot_chat_channels" | "project_chat_channels",
 	take: number,
+	over = "0",
 ): ReadonlyArray<string> =>
 	rows(
 		sql,
 		Schema.Struct({ id: Schema.String }),
-		`SELECT id FROM ${table} WHERE revoked_at IS NULL AND NOT ${DOES_WORK(`${table}.person`)} ORDER BY id LIMIT ?`,
+		`SELECT id FROM ${table} WHERE revoked_at IS NULL AND (NOT ${DOES_WORK(`${table}.person`)} OR ${over}) ORDER BY id LIMIT ?`,
 		take,
 	).map(({ id }) => id)
 
@@ -102,8 +108,9 @@ export const makeBotChatChannels = (sql: Sql) => ({
 		)
 	},
 
-	/** Links still standing whose person was removed or only looks now: the server revokes each. */
-	over: (take: number): ReadonlyArray<string> => linksOver(sql, "bot_chat_channels", take),
+	/** Links still standing whose person was removed, only looks now or may not use the bot now: the server revokes each. */
+	over: (take: number): ReadonlyArray<string> =>
+		linksOver(sql, "bot_chat_channels", take, BOT_LOST),
 
 	/** A link was taken away. */
 	revoked: (id: string, at: number): void => {

@@ -1,5 +1,5 @@
 import { BackupsText, backupsOf } from "./BotBackups.ts"
-import { reachedBy } from "./BotReach.ts"
+import { reachedBy, USED_BY_OTHERS } from "./BotReach.ts"
 import { BotId, ClientName, MAY_ACT_NOW, trustOf } from "./Bots.ts"
 import { ToolsOffText, toolsOffOf } from "./BotTools.ts"
 import type { HostedBot, HostedState } from "./HostedBotTypes.ts"
@@ -63,7 +63,7 @@ export const BotRow = Schema.Struct({
 export const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS NOT NULL THEN 'retired' ELSE 'gone' END`
 
 export const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
-	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
+	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, ${USED_BY_OTHERS} AS shared,
 	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups, h.secrets
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
@@ -153,6 +153,8 @@ export const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	paused: row.paused === 1,
 	offered: row.offered === 1,
 	shared: row.shared === 1,
+	// whom its person chose is theirs to read: `of` and `edit` say it to them
+	people: [],
 	purpose: row.purpose,
 	draft: row.draft,
 	remadeAt: lifeOfRow(row).again,

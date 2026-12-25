@@ -66,6 +66,15 @@ export const NewHostedBot = Schema.Struct({
 
 export type NewHostedBot = typeof NewHostedBot.Type
 
+/** Who may use a bot beside its person: every member, the ones its person chose, or nobody. */
+export const Sharing = Schema.Union([
+	Schema.TaggedStruct("Everyone", {}),
+	Schema.TaggedStruct("People", { people: Schema.Array(Email).check(Schema.isMinLength(1)) }),
+	Schema.TaggedStruct("Mine", {}),
+])
+
+export type Sharing = typeof Sharing.Type
+
 /** What a member may change about their bot. Each field left out stays as it is. */
 export const HostedBotChanges = Schema.Struct({
 	name: Schema.optional(ClientName),
@@ -74,7 +83,9 @@ export const HostedBotChanges = Schema.Struct({
 	model: Schema.optional(Schema.NullOr(Model)),
 	/** Whether teammates may copy it as a template. */
 	offered: Schema.optional(Schema.Boolean),
-	/** Whether every member may chat with it, each in chats of their own, it acting for them. */
+	/** Who may chat with it, each in chats of their own, it acting for them. */
+	sharing: Schema.optional(Sharing),
+	/** The same from a page before `sharing`: true for everyone, false for nobody else. */
 	shared: Schema.optional(Schema.Boolean),
 	/** What it is for, in a line, as the list of shared bots says it. */
 	purpose: Schema.optional(Schema.String.check(Schema.isMaxLength(PURPOSE_MOST))),
@@ -132,8 +143,10 @@ export const HostedBot = Schema.Struct({
 	paused: Schema.Boolean,
 	/** Whether its person offers it to teammates as a template to copy. */
 	offered: Schema.Boolean,
-	/** Whether its person shares it: every member chats with it in chats of their own. */
+	/** Whether its person shares it, with everyone or with some: each chats with it in chats of their own. */
 	shared: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** To its person alone, whom they chose to share it with: none where it is everyone's or only theirs. */
+	people: Schema.Array(Email).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** What it is for, in a line: what a list of shared bots says of it. */
 	purpose: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 	/**
@@ -156,6 +169,14 @@ export const HostedBot = Schema.Struct({
 })
 
 export type HostedBot = typeof HostedBot.Type
+
+/** Who may use a bot, as its person's own copy of it says. */
+export const sharingOf = (bot: Pick<HostedBot, "shared" | "people">): Sharing => {
+	if (!bot.shared) {
+		return { _tag: "Mine" }
+	}
+	return bot.people.length === 0 ? { _tag: "Everyone" } : { _tag: "People", people: bot.people }
+}
 
 /** A bot that is not live, to whoever can still read what was said with it. */
 export const RetiredBot = Schema.Struct({
