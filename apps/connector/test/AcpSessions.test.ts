@@ -1098,6 +1098,40 @@ describe("a session's runner", () => {
 		assert.strictEqual(readFileSync(told, "utf8").trim().split("\n").length, 3)
 	}, 60_000)
 
+	it("a bot whose agent begins in another way than asking first is told nothing before it is put back", async () => {
+		const said = join(mkdtempSync(join(tmpdir(), "kira-bot-asks-first-")), "said")
+		// the ways it is asked for and the words it is given, in one file, in the order they came
+		const command = `FAKE_ACP_MODES=asks FAKE_ACP_HTTP=1 FAKE_ACP_MODE_FILE=${said} FAKE_ACP_PROMPTS=${said} bun ${FAKE}`
+		const seen = world("ok", null, 500, command)
+		const turns = () => seen.events.filter(({ type }) => type === "session.status_idle").length
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession({
+					...(yield* seen.make),
+					about: "You are Scout.",
+					prompt: "Begin",
+					tools: Effect.succeed({
+						name: "kira_bot",
+						url: "https://door.example/bot/mcp",
+						key: "kbt_1",
+					}),
+				})
+				yield* until(() => turns() === 1, "its first turn was over")
+				yield* runner.say("Go on")
+				yield* until(() => turns() === 2, "its second turn was over")
+				yield* runner.end
+			}),
+		)
+		// once as it opens, and once ahead of each turn
+		assert.deepStrictEqual(
+			readFileSync(said, "utf8")
+				.trim()
+				.split("\n")
+				.map((line) => (line.startsWith("[") ? "words" : line)),
+			["default", "default", "words", "default", "words"],
+		)
+	}, 60_000)
+
 	it("a conversation the agent will not open ends the session, and no other is begun in its place", async () => {
 		const seen = world("load-refuse")
 		await run(
