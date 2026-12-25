@@ -392,7 +392,7 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("shows nothing for coding sessions on a project that is no Code workspace", async () => {
+	it("shows nothing for coding sessions on a project that is not one of Code's", async () => {
 		const { layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
 		})
@@ -406,7 +406,7 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("sets the repository whose pull requests move its issues on a project that is no Code workspace", async () => {
+	it("sets the repository whose pull requests move its issues on a project that is not one of Code's", async () => {
 		const { board, layer } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
 		})

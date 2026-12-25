@@ -22,7 +22,7 @@ import {
 	codeMachinesHref,
 	codeNewHref,
 	codePullsHref,
-	codeWorkspaceHref,
+	codeProjectHref,
 } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
@@ -167,15 +167,15 @@ export const CodeSidebar = Html.component({
 						],
 			)
 		}
-		// one collapsible group per workspace, every one of them, a new one included; then Other
-		// for the sessions of no workspace here, if there are any
+		// one collapsible group per project, every one of them, a new one included; then Other
+		// for the sessions of no project here, if there are any
 		const groups: Array<WorkspaceGroup> = projects.map((project) => ({
 			id: project.id,
 			name: project.title,
 			workspaces: rowsOf(everyones.filter((s) => s.project === project.id)),
 			collapsed: model.collapsed.includes(project.id),
-			// the group's name is the workspace's page; the row under it starts a session there
-			href: codeWorkspaceHref(project.id),
+			// the group's name is the project's page; the row under it starts a session there
+			href: codeProjectHref(project.id),
 		}))
 		const other = rowsOf(
 			everyones.filter((s) => s.project === null || !projects.some((p) => p.id === s.project)),
@@ -196,7 +196,7 @@ export const CodeSidebar = Html.component({
 					href: codeNewHref(),
 					current: false,
 					icon: "plus",
-					label: "New workspace",
+					label: "New project",
 				}),
 			sidebarLink(h, {
 				href: codePullsHref(),
@@ -208,7 +208,7 @@ export const CodeSidebar = Html.component({
 			WorkspaceList(h, {
 				key: "sessions",
 				props: {
-					label: "Workspaces",
+					label: "Projects",
 					groups: lookingOf(h) ? groups.map((group) => ({ ...group, readOnly: true })) : groups,
 					...(lookingOf(h) ? { can: [] } : { can: ["archive"], newRowLabel: "New session" }),
 					agentId: "code-sessions",

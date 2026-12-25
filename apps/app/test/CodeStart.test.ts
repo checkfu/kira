@@ -48,7 +48,7 @@ const setUp = (agents: ReadonlyArray<{ id: string; name: string; command: string
 	},
 })
 const SET_UP = setUp(AGENTS)
-/** What opens the ticks of what a session is given besides its workspace. */
+/** What opens the ticks of what a session is given besides its project. */
 const gives = HtmlLocator.role("button", { name: "Change what it is given" })
 /** What a person sends to start: the words alone. */
 const sent = { _tag: "Sent" as const, text: "Tidy up", mode: null, queued: false }
@@ -1105,9 +1105,9 @@ describe("starting a session from a branch or a pull request", () => {
 	})
 })
 
-// KIR-749: a Local session of a workspace made from a repository asks, the first time on a machine,
+// KIR-749: a Local session of a project made from a repository asks, the first time on a machine,
 // where that repository is on it: cloned for the person, or one they already have
-describe("a Local session of a workspace asks where its repository is on that machine", () => {
+describe("a Local session of a project asks where its repository is on that machine", () => {
 	const REPO = "https://github.com/acme/web"
 	const web = (repo: string | null = REPO) => {
 		const board = makeBoard(memory())
@@ -1314,7 +1314,7 @@ describe("a Local session of a workspace asks where its repository is on that ma
 		)
 	})
 
-	it("does not ask for a workspace with no repository", () => {
+	it("does not ask for a project with no repository", () => {
 		on(
 			(s) => {
 				s.expect(Locator.text("Where is", { exact: false })).toBeAbsent()

@@ -23,7 +23,7 @@ import { ProjectRepos } from "./ProjectRepos.ts"
 import { ProjectTools } from "./ProjectTools.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectSpend } from "./ProjectSpend.ts"
-import { WorkspaceFolders } from "./WorkspaceFolders.ts"
+import { CodeProjectFolders } from "./CodeProjectFolders.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { StartSession } from "./CodeStart.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -42,9 +42,9 @@ import { nowOf, nowSource } from "./Now.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { refusedAs, stillOpen } from "./StillOpen.ts"
 
-// The workspace page: one Code workspace, its sessions. Active sessions first
+// The project page: one Code project, its sessions. Active sessions first
 // (the reader's own first of those), then a folded list of the archived ones.
-// An empty workspace says so, and points at starting one.
+// An empty project says so, and points at starting one.
 
 const Message = UiSchema.TaggedEnum({
 	ToggledArchived: { open: Schema.Boolean },
@@ -65,9 +65,9 @@ const Message = UiSchema.TaggedEnum({
 	/** the board has it: the field shows what the board holds again, unless more was typed since */
 	Kept: { field: Schema.Literals(["title", "repo"]), text: Schema.String },
 	AskedArchive: {},
-	KeptWorkspace: {},
+	KeptProject: {},
 	ConfirmedArchive: {},
-	ClickedRestoreWorkspace: {},
+	ClickedRestoreProject: {},
 	Archived: { said: Schema.NullOr(Schema.String) },
 	Said: { said: Schema.NullOr(Schema.String) },
 })
@@ -80,7 +80,7 @@ const Deleting = Schema.Union([
 ])
 const IDLE = { _tag: "Idle" } as const
 
-/** Archiving the workspace: nothing asked, or asked to be sure of what it does. */
+/** Archiving the project: nothing asked, or asked to be sure of what it does. */
 const Ending = Schema.Union([Schema.TaggedStruct("Idle", {}), Schema.TaggedStruct("Asking", {})])
 
 const styles = stylex.create({
@@ -171,8 +171,8 @@ const styles = stylex.create({
 const recency = (one: CodeSessionListed, other: CodeSessionListed): number =>
 	other.updatedAt - one.updatedAt
 
-/** The workspace's settings, the few a workspace has: its name and repository, where its
- * sessions start, what they spend, the scripts its machines run, and the workspace's end. */
+/** The project's settings, the few a project has: its name and repository, where its
+ * sessions start, what they spend, the scripts its machines run, and the project's end. */
 const settings = (
 	h: Html.H<typeof Message.Type>,
 	model: {
@@ -234,44 +234,44 @@ const settings = (
 			props: { project: project.id, archived: project.archived },
 		}),
 		// where a Local session of it runs, on each of their machines
-		WorkspaceFolders(h, {
+		CodeProjectFolders(h, {
 			key: `folders:${project.id}`,
 			props: { project: project.id, repos: reposOf(project).map(({ repo }) => repo) },
 		}),
 		h.div
 			.attrs(sx(styles.note))
 			.children("On your machines: sessions use the agents and folders each machine already has."),
-		// the workspace's end: reversible, and its sessions stay readable
+		// the project's end: reversible, and its sessions stay readable
 		project.archived
 			? h.div.children(
 					Button(h, { size: "sm", emphasis: "ghost" })
-						.on("click", Message.ClickedRestoreWorkspace())
-						.children("Restore workspace"),
+						.on("click", Message.ClickedRestoreProject())
+						.children("Restore project"),
 				)
 			: model.ending._tag === "Asking"
 				? h.div
-						.attrs({ role: "group", "aria-label": "Archive workspace" })
+						.attrs({ role: "group", "aria-label": "Archive project" })
 						.children(
 							h.p.children(
 								"It leaves the sidebar and Code's list. Its sessions stay readable, and Restore brings it back.",
 							),
 							Button(h, { size: "sm", tone: "danger", emphasis: "outline" })
-								.attrs({ "aria-label": "Confirm archive workspace" })
+								.attrs({ "aria-label": "Confirm archive project" })
 								.on("click", Message.ConfirmedArchive())
 								.children("Archive"),
 							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", Message.KeptWorkspace())
+								.on("click", Message.KeptProject())
 								.children("Keep"),
 						)
 				: h.div.children(
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", Message.AskedArchive())
-							.children("Archive workspace"),
+							.children("Archive project"),
 					),
 	)
 
-export const CodeWorkspacePage = Html.component({
-	name: "CodeWorkspacePage",
+export const CodeProjectPage = Html.component({
+	name: "CodeProjectPage",
 	reads: { locale: localeSource, looking: lookingSource, now: nowSource },
 	props: Schema.Struct({ project: Schema.String }),
 	model: Schema.Struct({
@@ -286,7 +286,7 @@ export const CodeWorkspacePage = Html.component({
 		said: Schema.NullOr(Schema.String),
 		/** the delete being asked or run: a session's removal can't be undone */
 		deleting: Deleting.pipe(Schema.withDecodingDefaultKey(Effect.succeed(IDLE))),
-		/** the workspace's own archive, asked before it is done */
+		/** the project's own archive, asked before it is done */
 		ending: Ending.pipe(Schema.withDecodingDefaultKey(Effect.succeed(IDLE))),
 	}),
 	message: Message,
@@ -385,7 +385,7 @@ export const CodeWorkspacePage = Html.component({
 			},
 			Kept: ({ field, text }) => kept(field, text),
 			AskedArchive: () => $.evolve({ ending: { _tag: "Asking" }, said: null }),
-			KeptWorkspace: () => $.evolve({ ending: IDLE }),
+			KeptProject: () => $.evolve({ ending: IDLE }),
 			ConfirmedArchive: () =>
 				$.evolve({ ending: IDLE, said: null }).run(
 					EditProject.make({ id: $.props.project, field: "archived", was: false, to: true }).pipe(
@@ -400,7 +400,7 @@ export const CodeWorkspacePage = Html.component({
 				said === null
 					? $.run(Router.push(AppRoute, AppRoute.Code()).pipe(Command.asNoop))
 					: $.evolve({ said }),
-			ClickedRestoreWorkspace: () =>
+			ClickedRestoreProject: () =>
 				$.evolve({ said: null }).run(
 					EditProject.make({ id: $.props.project, field: "archived", was: true, to: false }).pipe(
 						Command.match({
@@ -415,12 +415,12 @@ export const CodeWorkspacePage = Html.component({
 				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
 		})
 	},
-	head: () => [Head.title("Workspace")],
+	head: () => [Head.title("Project")],
 	view: (h, model) => {
 		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const project = Option.getOrUndefined(stillOpen(h.queries.project))?.project
 		if (project === undefined && refusedAs(h.queries.project, "NotFound")) {
-			return NoSuchPage(h, { key: "no-such-workspace", props: { what: "workspace" } })
+			return NoSuchPage(h, { key: "no-such-project", props: { what: "project" } })
 		}
 		const sessions =
 			Option.getOrElse(stillOpen(h.queries.sessions), () => ({
@@ -511,7 +511,7 @@ export const CodeWorkspacePage = Html.component({
 		return Page(
 			h,
 			{
-				trail: [{ label: "Code", href: codeHref() }, { label: project?.title ?? "Workspace" }],
+				trail: [{ label: "Code", href: codeHref() }, { label: project?.title ?? "Project" }],
 				actions:
 					!looking &&
 					Button(h, { size: "sm", tone: "accent" })
@@ -534,13 +534,13 @@ export const CodeWorkspacePage = Html.component({
 				h.div
 					.attrs(sx(styles.head))
 					.children(
-						h.h1.attrs(sx(styles.title)).children(project?.title ?? "Workspace"),
+						h.h1.attrs(sx(styles.title)).children(project?.title ?? "Project"),
 						project?.repo !== null &&
 							project?.repo !== undefined &&
 							h.a.attrs({ href: project.repo, ...sx(styles.repo) }).children(project.repo),
 					),
 				project?.archived === true &&
-					h.p.attrs({ role: "status", ...sx(styles.note) }).children("This workspace is archived."),
+					h.p.attrs({ role: "status", ...sx(styles.note) }).children("This project is archived."),
 				active.length === 0
 					? h.div
 							.attrs(sx(styles.note))

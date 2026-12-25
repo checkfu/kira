@@ -179,7 +179,7 @@ export const LeftBehind = Schema.Union([
 ])
 export type LeftBehind = typeof LeftBehind.Type
 
-/** A deleted session whose machine said something of it stayed, as its workspace's page says so. */
+/** A deleted session whose machine said something of it stayed, as its project's page says so. */
 export const SessionLeft = Schema.Struct({
 	machine: MachineId,
 	session: Schema.String.check(Schema.isMaxLength(200)),
@@ -555,7 +555,7 @@ export const makeCodeSessions = (
 			)
 		}
 		if ((session.project ?? null) !== first.project) {
-			throw refusal("BadInput", "It goes on in the workspace that session is in.")
+			throw refusal("BadInput", "It goes on in the project that session is in.")
 		}
 		const here = machine !== null && first.machine === machine
 		const said = hostWords ?? saidUntil(first.id, lastSeq(first.id))
@@ -620,7 +620,7 @@ export const makeCodeSessions = (
 		) {
 			throw refusal(
 				"BadInput",
-				"A conversation goes on with the agent it was had with, in its workspace's folder as that is.",
+				"A conversation goes on with the agent it was had with, in its project's folder as that is.",
 			)
 		}
 		const [held] = rows(
@@ -2241,7 +2241,7 @@ export const makeCodeSessions = (
 			).map(({ session }) => session),
 
 		/**
-		 * What machines said stayed of a workspace's deleted sessions, for its page. Nothing of a
+		 * What machines said stayed of a project's deleted sessions, for its page. Nothing of a
 		 * machine disconnected since: it can never be asked again.
 		 */
 		leftOn: (project: string): ReadonlyArray<SessionLeft> =>

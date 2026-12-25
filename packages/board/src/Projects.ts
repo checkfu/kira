@@ -260,7 +260,7 @@ export const Project = Schema.Struct({
 	tool_servers: Schema.optional(Schema.NullOr(Schema.String)),
 	/** the yeses to its connections' use by its hosted sessions (ProjectTools.ts), which no edit sets */
 	tools_allowed: Schema.optional(Schema.NullOr(Schema.String)),
-	/** whether this project is a Code workspace: absent from a server from before they were, none */
+	/** whether this project is one of Code's: absent from a server from before they were, none */
 	code: Schema.optional(Schema.Boolean).pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
@@ -302,7 +302,7 @@ export type ProjectListed = typeof ProjectListed.Type
 export const ProjectFilter = Schema.Struct({
 	/** Archived projects too. */
 	archived: Schema.optional(Schema.Boolean),
-	/** Only Code workspaces (true), or only the projects Issues shows (false). Absent: both. */
+	/** Only Code's projects (true), or only the projects Issues shows (false). Absent: both. */
 	code: Schema.optional(Schema.Boolean),
 	/** The whole name, whatever its case, or the id. */
 	name: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
@@ -321,9 +321,9 @@ export const NewProject = Schema.Struct({
 	lead: Schema.optional(Schema.NullOr(Email)),
 	start: Schema.optional(Schema.NullOr(Day)),
 	target: Schema.optional(Schema.NullOr(Day)),
-	/** a Code workspace made from this repository, whole */
+	/** the repository a project of Code is made from, whole */
 	repo: Schema.optional(Repo),
-	/** whether it is a Code workspace: absent, it is an Issues project */
+	/** whether it is one of Code's: absent, it is an Issues project */
 	code: Schema.optional(Schema.Boolean),
 })
 export type NewProject = typeof NewProject.Type

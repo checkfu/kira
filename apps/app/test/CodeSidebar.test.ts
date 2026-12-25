@@ -12,8 +12,8 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, inTerminal, StageMessage, world } from "./world.ts"
 
-// Code's sidebar on a real board in memory: one group per workspace, the
-// sessions of no workspace under Other, Machines at the bottom. A row is a
+// Code's sidebar on a real board in memory: one group per project, the
+// sessions of no project under Other, Machines at the bottom. A row is a
 // status dot and a title. Archived sessions are not here.
 
 /** The sidebar as the shell draws it: under the words and the clock, beside what listens for the pulse. */
@@ -107,7 +107,7 @@ describe("Code's sidebar", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("groups its sessions by workspace, whoever started them", async () => {
+	it("groups its sessions by project, whoever started them", async () => {
 		const { layer } = world((board) => {
 			const bea = person(BEA, 2)
 			board.projects.create({ id: "p1", title: "Web", code: true }, bea, "kp1")
@@ -134,7 +134,7 @@ describe("Code's sidebar", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("puts the sessions of no workspace under Other, only when there are any", async () => {
+	it("puts the sessions of no project under Other, only when there are any", async () => {
 		const { board, layer, pulse } = world((board) => {
 			const bea = person(BEA, 2)
 			board.projects.create({ id: "p1", title: "Web", code: true }, bea, "kp1")

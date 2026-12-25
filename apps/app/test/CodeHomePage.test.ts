@@ -10,7 +10,7 @@ import { assert, describe, it } from "vitest"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { CodeAfter, CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
 import { READ_BY_ALL } from "../src/CodeStart.ts"
-import { AppRoute, codeNewHref, codeSessionHref, codeWorkspaceHref } from "../src/routes.ts"
+import { AppRoute, codeNewHref, codeSessionHref, codeProjectHref } from "../src/routes.ts"
 import { CodeModels } from "../src/CodeRun.ts"
 import { MachineSetupOf } from "../src/MachineSetup.ts"
 import { ModelKeysOf } from "../src/ModelKeys.ts"
@@ -206,7 +206,7 @@ describe("Code's home", () => {
 	})
 
 	// KIR-842
-	it("with no active workspace, says so in one line and offers to make one: there is no picker to choose from", async () => {
+	it("with no active project, says so in one line and offers to make one: there is no picker to choose from", async () => {
 		const { layer } = world((board) => {
 			board.people.join(BEA, "Bea", person(BEA, 1))
 			board.projects.create({ id: "p1", title: "Old site", code: true }, person(BEA, 2), "k1")
@@ -218,19 +218,19 @@ describe("Code's home", () => {
 			const page = yield* HtmlPlay.make(Home, {})
 			yield* page
 				.expect(
-					Locator.text("No workspace is active, so a session starts with no repository.", {
+					Locator.text("No project is active, so a session starts with no repository.", {
 						exact: false,
 					}),
 				)
 				.toExist()
 			yield* page
-				.expect(HtmlLocator.role("link", { name: "New workspace" }))
+				.expect(HtmlLocator.role("link", { name: "New project" }))
 				.toHaveAttribute("href", codeNewHref())
-			yield* page.expect(HtmlLocator.role("combobox", { name: "Workspace" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Project" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
-	it("with some, picks the workspace the person last started a session in", async () => {
+	it("with some, picks the project the person last started a session in", async () => {
 		const { layer } = world((board) => {
 			board.people.join(BEA, "Bea", person(BEA, 1))
 			board.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
@@ -240,25 +240,25 @@ describe("Code's home", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.expect(HtmlLocator.role("combobox", { name: "Workspace" })).toHaveValue("p2")
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Project" })).toHaveValue("p2")
 			// and it is theirs to change, back to none
-			yield* page.change(HtmlLocator.role("combobox", { name: "Workspace" }), "")
-			yield* page.expect(HtmlLocator.role("combobox", { name: "Workspace" })).toHaveValue("")
+			yield* page.change(HtmlLocator.role("combobox", { name: "Project" }), "")
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Project" })).toHaveValue("")
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
-	it("with some and no session yet, starts on no workspace", async () => {
+	it("with some and no session yet, starts on no project", async () => {
 		const { layer } = world((board) => {
 			board.people.join(BEA, "Bea", person(BEA, 1))
 			board.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.expect(HtmlLocator.role("combobox", { name: "Workspace" })).toHaveValue("")
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Project" })).toHaveValue("")
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
-	it("lists archived workspaces folded, each leading to its page where Restore is", async () => {
+	it("lists archived projects folded, each leading to its page where Restore is", async () => {
 		const { layer } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
 			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
@@ -269,24 +269,24 @@ describe("Code's home", () => {
 			const page = yield* HtmlPlay.make(Home, {})
 			// folded: the archived one is not in the list until it is opened
 			yield* page.expect(Locator.text("Old site")).toBeAbsent()
-			yield* page.click(HtmlLocator.role("button", { name: "Archived workspaces (1)" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Archived projects (1)" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Old site" }))
 			const router = yield* Router.Router
 			return router.location().url
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
-		assert.strictEqual(at, codeWorkspaceHref("p2"))
+		assert.strictEqual(at, codeProjectHref("p2"))
 	})
 
-	it("offers no Archived workspaces while none is archived", async () => {
+	it("offers no Archived projects while none is archived", async () => {
 		const { layer } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
 			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			// the page has read its workspaces: the list of them is there
-			yield* page.expect(HtmlLocator.role("combobox", { name: "Workspace" })).toExist()
-			yield* page.expect(Locator.text("Archived workspaces")).toBeAbsent()
+			// the page has read its projects: the list of them is there
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Project" })).toExist()
+			yield* page.expect(Locator.text("Archived projects")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
@@ -319,7 +319,7 @@ describe("Code's home", () => {
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
 	})
 
-	it("on Code's own page asks which workspace a session is for, and starts it there", async () => {
+	it("on Code's own page asks which project a session is for, and starts it there", async () => {
 		const { board, layer } = world(
 			(board) => {
 				board.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
@@ -328,7 +328,7 @@ describe("Code's home", () => {
 		)
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.change(HtmlLocator.role("combobox", { name: "Workspace" }), "p1")
+			yield* page.change(HtmlLocator.role("combobox", { name: "Project" }), "p1")
 			const prompt = HtmlLocator.role("combobox", { name: "Start a session" })
 			yield* page.type(prompt, "Fix the login bug")
 			yield* page.keydown(prompt, "Enter")
@@ -595,10 +595,10 @@ describe("Code's home", () => {
 			yield* page.expect(HtmlLocator.role("link", { name: "Connect a machine" })).toBeAbsent()
 			yield* page.expect(Locator.text("Nothing here can run a session yet")).toBeAbsent()
 			yield* page.expect(Locator.text("ask whoever runs kira here", { exact: false })).toBeAbsent()
-			// SEEN 2026-12-19 (KIR-1330): "workspace" meant both a repository's workspace (step 2) and
-			// kira's deployment ("whoever runs this workspace"); on Code it is the repository's alone
+			// SEEN 2026-12-19 (KIR-1330): "workspace" meant both a repository's own place (step 2) and
+			// all of kira ("whoever runs this workspace"); the first is a project now
 			yield* page.expect(Locator.text("runs this workspace", { exact: false })).toBeAbsent()
-			yield* page.expect(steps("Add a workspace for your repository: to do")).toExist()
+			yield* page.expect(steps("Add a project for your repository: to do")).toExist()
 			yield* page
 				.expect(steps("Let GitHub tell kira about pull requests (optional): to do"))
 				.toHaveText(/shows its pull request and how its checks stand/u)
@@ -638,9 +638,7 @@ describe("Code's home", () => {
 			yield* page
 				.expect(steps("The agent service is connected: done"))
 				.toHaveText(/^The agent service is connected$/u)
-			yield* page
-				.expect(steps("Add a workspace for your repository: Launch has one: done"))
-				.toExist()
+			yield* page.expect(steps("Add a project for your repository: Launch is one: done")).toExist()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([seeded("https://github.com/acme/api").layer, door]),

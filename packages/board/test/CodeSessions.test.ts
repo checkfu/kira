@@ -121,7 +121,7 @@ describe("code sessions", () => {
 		])
 	})
 
-	/** Ada's archived session on her machine, in workspace p1, purged: what the board keeps for its machine. */
+	/** Ada's archived session on her machine, in project p1, purged: what the board keeps for its machine. */
 	const purgedOnMachine = () => {
 		const sql = memory()
 		const made = makeBoard(sql)
@@ -153,7 +153,7 @@ describe("code sessions", () => {
 		const { sql, code } = purgedOnMachine()
 		const left = [{ _tag: "Branch", name: "kira/s1", at: "/Users/ada/code/web" }] as const
 		code.couldNotForget(MINI.id, "s1", left, 1000)
-		// said on its workspace's page, with what its machine said stayed
+		// said on its project's page, with what its machine said stayed
 		assert.deepStrictEqual(code.leftOn("p1"), [
 			{ machine: MINI.id, session: "s1", title: "Fix login", left },
 		])

@@ -17,6 +17,11 @@ describe("the old addresses of pages Code no longer has", () => {
 		assert.strictEqual(landsOn("/code"), "/code")
 	})
 
+	it("a project's address from when Code called it a workspace opens the project", () => {
+		assert.strictEqual(landsOn("/code/w/p1"), "/code/p/p1 (redirected)")
+		assert.strictEqual(landsOn("/code/p/p1"), "/code/p/p1")
+	})
+
 	it("the errors' and the deploys' addresses open Code", () => {
 		assert.strictEqual(landsOn("/errors"), "/code (redirected)")
 		assert.strictEqual(landsOn("/deploys"), "/code (redirected)")
