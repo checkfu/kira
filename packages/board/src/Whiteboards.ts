@@ -147,6 +147,9 @@ const StepRow = Schema.Struct({
 	was: Schema.NullOr(Schema.String),
 })
 
+/** What a shape a change names, and that is not here, does to it: refuses it, or is passed over. */
+type Missing = "refuses" | "passes"
+
 /** The board itself, as the key of what sits straight on it. */
 const TOP = ""
 
@@ -204,6 +207,43 @@ const fits = (id: string, shape: Shape): string => {
 		)
 	}
 	return written
+}
+
+/**
+ * What of a change still stands, where someone else took off a shape it names before it came: the
+ * shapes that are gone are left out, and one that goes inside something gone goes on the board.
+ */
+const standing = (held: Held, change: WhiteboardChange): WhiteboardChange => {
+	const isHere = (id: string) => held.parents.has(id)
+	switch (change._tag) {
+		case "Create": {
+			const made = new Set(change.shapes.map((shape) => shape["id"]))
+			return {
+				...change,
+				shapes: change.shapes.map((shape) => {
+					const { parent } = shape
+					return typeof parent === "string" && !isHere(parent) && !made.has(parent)
+						? { ...shape, parent: null }
+						: shape
+				}),
+			}
+		}
+		case "Patch":
+			return { ...change, patches: change.patches.filter(({ id }) => isHere(id)) }
+		case "Reparent": {
+			const parent = change.parent !== null && isHere(change.parent) ? change.parent : null
+			const isUnder = change.before !== null && within(held, parent).includes(change.before)
+			return {
+				...change,
+				ids: change.ids.filter(isHere),
+				parent,
+				before: isUnder ? change.before : null,
+			}
+		}
+		case "Remove":
+		case "Background":
+			return change
+	}
 }
 
 const apply = (held: Held, change: WhiteboardChange): void => {
@@ -409,12 +449,17 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 		/**
 		 * Changes a whiteboard's shapes: every change of the call, in order, or none of them.
 		 * Sent again with the same key it does nothing. Answers the count of its steps after.
+		 *
+		 * A shape it names that is not here refuses it, unless `missing` passes over it: a page sends all
+		 * its person drew while it could not reach the board, and that must not be lost for one shape
+		 * someone else took off meanwhile.
 		 */
 		change: (
 			id: string,
 			changes: ReadonlyArray<WhiteboardChange>,
 			actor: Actor,
 			key: string,
+			missing: Missing = "refuses",
 		): { readonly mark: number } =>
 			sql.atomically(() => {
 				const found = file(id)
@@ -430,7 +475,7 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 						: [],
 				)
 				const by = pasting(sql, { designs: from, web: false }, actor)
-				const mark = step(id, found, changes, by)
+				const mark = step(id, found, changes, by, missing)
 				records.edit("doc", id, "canvas", found.canvas, mark, by, key)
 				return { mark }
 			}),
@@ -601,6 +646,7 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 					found,
 					takeOff.length > 0 ? [...changes, { _tag: "Remove", ids: takeOff }] : changes,
 					actor,
+					"refuses",
 				)
 				records.undoneTo(seq, found.canvas, next, actor, key)
 				return { putBack: back.size, left: left.size }
@@ -616,6 +662,7 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 		found: ReturnType<typeof file>,
 		changes: ReadonlyArray<WhiteboardChange>,
 		actor: Actor,
+		missing: Missing,
 	): number => {
 		if (found.archived || found.hidden) {
 			throw refusal("Archived")
@@ -649,7 +696,7 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 			...order.filter((row) => row.parent === shape).flatMap((row) => wasInside(row.id)),
 		]
 		for (const change of changes) {
-			apply(held, change)
+			apply(held, missing === "passes" ? standing(held, change) : change)
 		}
 		// what the step did, shape by shape, read before anything is written over
 		const dids: Array<Did> = []

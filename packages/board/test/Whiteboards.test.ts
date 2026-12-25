@@ -264,6 +264,47 @@ describe("a whiteboard", () => {
 		)
 	})
 
+	// SEEN: three boxes drawn offline were lost, as a note moved with them had been taken off meanwhile
+	it("keeps all of a page's save that still stands where someone else took a shape off, and refuses the door's", () => {
+		const made = board()
+		const { change } = made.whiteboards
+		change("w", [create(shape("note"), shape("frame"), shape("old"))], ada(20), "drawn")
+		change("w", [{ _tag: "Remove", ids: ["note", "frame"] }], ada(21), "taken")
+		const late: ReadonlyArray<WhiteboardChange> = [
+			{
+				_tag: "Patch",
+				patches: [
+					{ id: "note", patch: { x: 1 } },
+					{ id: "old", patch: { x: 2 } },
+				],
+			},
+			create(shape("box"), shape("words", "box"), shape("inFrame", "frame")),
+			{ _tag: "Reparent", ids: ["old", "note"], parent: "frame", before: null },
+			{ _tag: "Reparent", ids: ["box"], parent: null, before: "note" },
+		]
+		assert.strictEqual(
+			refusedAs(() => change("w", late, ada(22), "strict")),
+			"NotFound: There is no shape note on this whiteboard.",
+		)
+		assert.deepStrictEqual(ids(made), ["old"])
+		const { mark } = change("w", late, ada(22), "late", "passes")
+		assert.strictEqual(mark, 3)
+		assert.deepStrictEqual(
+			made.whiteboards.read("w").shapes.map(({ id, parent, x }) => [id, parent, x]),
+			[
+				["inFrame", null, undefined],
+				["old", null, 2],
+				["box", null, undefined],
+				["words", "box", undefined],
+			],
+		)
+		// nothing of it stands: the count moves all the same, which is what has the page read the board
+		const none: ReadonlyArray<WhiteboardChange> = [
+			{ _tag: "Patch", patches: [{ id: "note", patch: { x: 9 } }] },
+		]
+		assert.strictEqual(change("w", none, ada(23), "none", "passes").mark, 4)
+	})
+
 	it("refuses a shape with no id or kind, one inside nothing, one too large, and one too many", () => {
 		const made = board()
 		const sent = (key: string, ...shapes: ReadonlyArray<Shape>) =>

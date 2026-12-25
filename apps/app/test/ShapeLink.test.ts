@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { LINK_MOST, linkAddress } from "../src/ui/uicontext/components/canvas/ShapeLink.ts"
+import { typedAddress } from "../src/whiteboard/LinkDialog.ts"
 
 // KIR-365: a link on a shape is a web address, and nothing else.
 describe("a shape's link", () => {
@@ -24,6 +25,22 @@ describe("a shape's link", () => {
 			`https://example.com/${"a".repeat(LINK_MOST)}`,
 		]) {
 			assert.isNull(linkAddress(text), text)
+		}
+	})
+
+	it("is typed as people name a site, and is still nothing that runs a script", () => {
+		assert.strictEqual(typedAddress(" example.com/a?b=1 "), "https://example.com/a?b=1")
+		assert.strictEqual(typedAddress("example.com:8080"), "https://example.com:8080/")
+		assert.strictEqual(typedAddress("http://example.com"), "http://example.com/")
+		for (const text of [
+			"notes",
+			"a@example.com",
+			"javascript:alert(1)",
+			"java.script:alert(1)",
+			"data:text/html,<b>x</b>",
+			"/doc/doc_1",
+		]) {
+			assert.isNull(typedAddress(text), text)
 		}
 	})
 })
