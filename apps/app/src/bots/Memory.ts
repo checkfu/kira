@@ -4,7 +4,6 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AsyncResult } from "effect/reactivity"
 import {
 	Asked,
 	askedAtRest,
@@ -35,6 +34,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { dayLabel, isOver } from "../Dates.ts"
 import { notRead, part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a bot keeps from one conversation to the next, for its person alone: its notes by path. The
 // bot saves them as it works; its person reads each, corrects it, drops it, and undoes the newest
@@ -276,16 +276,16 @@ export const Memory = Html.component({
 	view: (h, model) => {
 		// a viewer reads the notes: what would change one is left out
 		const looking = lookingOf(h)
-		const listed = Option.getOrNull(AsyncResult.value(h.queries.notes))
+		const listed = Option.getOrNull(stillOpen(h.queries.notes))
 		const searching = model.query !== ""
-		const result = Option.getOrNull(AsyncResult.value(h.queries.matches))
+		const result = Option.getOrNull(stillOpen(h.queries.matches))
 		const notes = searching ? (result?.hits ?? []) : (listed?.notes ?? [])
 		const changes: ReadonlyArray<NoteChange> = Option.getOrElse(
-			AsyncResult.value(h.queries.changes),
+			stillOpen(h.queries.changes),
 			() => [],
 		)
-		const read = Option.getOrNull(AsyncResult.value(h.queries.note))
-		const proposals = Option.getOrElse(AsyncResult.value(h.queries.proposals), () => [])
+		const read = Option.getOrNull(stillOpen(h.queries.note))
+		const proposals = Option.getOrElse(stillOpen(h.queries.proposals), () => [])
 		const failed = failureOf(model.asked)
 		const unread = notRead(h, searching ? h.queries.matches : h.queries.notes)
 		const text = model.draft?.text ?? read?.text ?? ""

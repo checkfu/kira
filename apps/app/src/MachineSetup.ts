@@ -1,5 +1,6 @@
 import { ArrangeChange, Arranged, CommandLine, ProbeResult } from "@kira/board/MachineArranging"
 import type { ArrangedFolder, PlanLimit } from "@kira/board/MachineArranging"
+import { CONNECTOR } from "@kira/wire/ConnectorInstall"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -7,7 +8,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema, Validation } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
-import { call } from "./CodeRun.ts"
+import { call, readFrom, Unread, unreadWords } from "./CodeRun.ts"
 import { fullMoment } from "./Dates.ts"
 import { CodeProjects, liveProjectsOf, ProjectGet, Projects } from "./Kira.ts"
 import { FAULTS, isPath, PATH_WORDS } from "./MachineFolder.ts"
@@ -16,6 +17,7 @@ import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // How one of the reader's own machines is set up, on the Machines page: the folder each project's
 // sessions start in, and the agents it runs. Read from the machine as the page opens and
@@ -26,7 +28,7 @@ export class MachineSetupOf extends Query.Service<MachineSetupOf>()("kira/Machin
 	args: { id: Schema.String },
 	success: Arranged,
 	/** the server's words for why not */
-	error: Schema.String,
+	error: Unread,
 	staleTime: 0,
 }) {
 	static readonly layer = this.toLayer(
@@ -34,7 +36,7 @@ export class MachineSetupOf extends Query.Service<MachineSetupOf>()("kira/Machin
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id }) =>
-					call(http, HttpClientRequest.get(`/api/code/machines/${id}/setup`), Arranged),
+					readFrom(http, HttpClientRequest.get(`/api/code/machines/${id}/setup`), Arranged),
 		),
 	)
 }
@@ -250,7 +252,7 @@ export const MachineSetup = Html.component({
 			liveProjectsOf($.queries.workspaces),
 		)
 		const arrangement = Option.getOrUndefined(
-			Option.flatMap(AsyncResult.value($.queries.setup), (read) =>
+			Option.flatMap(stillOpen($.queries.setup), (read) =>
 				read._tag === "Stands" ? Option.some(read.arrangement) : Option.none(),
 			),
 		)
@@ -393,8 +395,8 @@ export const MachineSetup = Html.component({
 	},
 	view: (h, model) => {
 		const { setup } = h.queries
-		const why = Option.getOrUndefined(AsyncResult.error(setup))
-		const read = Option.getOrUndefined(AsyncResult.value(setup))
+		const why = Option.getOrUndefined(Option.map(AsyncResult.error(setup), unreadWords))
+		const read = Option.getOrUndefined(stillOpen(setup))
 		if (read === undefined || read._tag !== "Stands" || why !== undefined) {
 			return h.p
 				.attrs(sx(styles.note))
@@ -492,6 +494,8 @@ export const MachineSetup = Html.component({
 								})
 								.value(editing.path)
 								.on("input", ({ value }) => SetupMessage.TypedPath({ path: value })),
+							projects.some(({ id, repo }) => id === editing.project && repo !== null) &&
+								"Left empty, its repository is cloned here.",
 						),
 					ends,
 					refusedHere,
@@ -574,9 +578,6 @@ export const MachineSetup = Html.component({
 					h.h3.attrs(sx(styles.head)).children("Folders"),
 					h.p
 						.attrs(sx(styles.note))
-						.children("Leave the folder empty on a project with a repository to clone it here."),
-					h.p
-						.attrs(sx(styles.note))
 						.children(
 							`A project's sessions start in its folder. Every other session starts in ${arrangement.start}.`,
 						),
@@ -599,7 +600,7 @@ export const MachineSetup = Html.component({
 					h.p
 						.attrs(sx(styles.note))
 						.children(
-							"An agent starts coding sessions on this machine, by its command. Test runs the command and says what it found. For a second account of an agent, run bun connector agent add --help on the machine.",
+							`Each session here runs on one of these. Test starts it and says what it found, such as that it needs you to sign in there. What a project may run here, and whether kira may open a terminal or a browser, you say on the machine itself: run ${CONNECTOR} setup.`,
 						),
 					arrangement.agents.length > 0 &&
 						h.ul.attrs(sx(styles.list)).children(
@@ -611,13 +612,12 @@ export const MachineSetup = Html.component({
 											.children(
 												agent.name,
 												h.span.attrs(sx(styles.path)).children(agent.command),
-												h.span
-													.attrs(sx(styles.note))
-													.children(
-														(arrangement.plans[agent.id] ?? []).length === 0
-															? "Plan use: not reported"
-															: (arrangement.plans[agent.id] ?? []).map(planWords).join(" · "),
-													),
+												(arrangement.plans[agent.id] ?? []).length > 0 &&
+													h.span
+														.attrs(sx(styles.note))
+														.children(
+															(arrangement.plans[agent.id] ?? []).map(planWords).join(" · "),
+														),
 												(agent.variables ?? []).length > 0 &&
 													h.span
 														.attrs(sx(styles.note))
@@ -656,6 +656,12 @@ export const MachineSetup = Html.component({
 									agentField("command", "Command", "omp acp"),
 									ends,
 									refusedHere,
+									h.p
+										.key("account")
+										.attrs(sx(styles.note))
+										.children(
+											`For a second account of an agent, run ${CONNECTOR} agent add --help on the machine.`,
+										),
 								),
 				),
 			editing._tag === "Nothing" && refusal,

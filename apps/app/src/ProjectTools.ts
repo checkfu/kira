@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { appNameOf, WORKSPACE } from "@kira/board/Connections"
@@ -39,6 +38,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The tool servers a project gives its coding sessions, on the project's page: the workspace's own
 // connections, and programs that run on a person's machine. What is shown names the variables that
@@ -258,8 +258,7 @@ export const ProjectTools = Html.component({
 }).make({
 	init: () => ({ draft: null, saving: false, error: null, trial: NONE }),
 	update: ($, message) => {
-		const stored =
-			Option.getOrNull(AsyncResult.value($.queries.detail))?.project.tool_servers ?? null
+		const stored = Option.getOrNull(stillOpen($.queries.detail))?.project.tool_servers ?? null
 		const servers = toolServersIn(stored)
 		const save = (next: ReadonlyArray<ProjectServer>) =>
 			isList(next)
@@ -312,7 +311,7 @@ export const ProjectTools = Html.component({
 					: $.evolve({ saving: false, error: reason }),
 			ClickedTry: ({ at, machine, name }) => {
 				const connections = Option.getOrElse(
-					AsyncResult.value($.queries.connections),
+					stillOpen($.queries.connections),
 					(): ReadonlyArray<Connection> => [],
 				)
 				// each as the whole list names it, which is what its owner allowed
@@ -348,7 +347,7 @@ export const ProjectTools = Html.component({
 		})
 	},
 	view: (h, { draft, saving, error, trial }) => {
-		const detail = Option.getOrNull(AsyncResult.value(h.queries.detail))
+		const detail = Option.getOrNull(stillOpen(h.queries.detail))
 		const { archived } = h.props
 		if (detail === null) {
 			return h.div
@@ -358,10 +357,10 @@ export const ProjectTools = Html.component({
 			return h.div
 		}
 		const connections = Option.getOrElse(
-			AsyncResult.value(h.queries.connections),
+			stillOpen(h.queries.connections),
 			(): ReadonlyArray<Connection> => [],
 		)
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
 		const everyone = peopleOf(h.queries.directory)
 		const role = everyone.find(({ email }) => email === me)?.role ?? "member"
 		const online = mineOf(h.queries).filter((machine) => machine.online)

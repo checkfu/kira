@@ -18,6 +18,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { KeptFilesOf } from "./LibraryReads.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The text files a bot keeps for its person between their conversations. The bot writes them as it
 // works; here its person reads what there is, downloads one, or deletes it. None kept, none shown.
@@ -118,7 +119,7 @@ export const KeptFiles = Html.component({
 	view: (h, model) => {
 		const { bot } = h.props
 		const { kept } = h.queries
-		const files = Option.getOrUndefined(AsyncResult.value(kept))?.files ?? []
+		const files = Option.getOrUndefined(stillOpen(kept))?.files ?? []
 		const unread = AsyncResult.isFailure(kept)
 			? Option.getOrUndefined(Option.map(AsyncResult.error(kept), refusalWords))
 			: undefined

@@ -9,7 +9,15 @@ import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ASKED_QUOTE, HELD_WORDS } from "@kira/board/ApprovalWords"
-import { ApprovalCards, detailsOf, moreOf, saidOf } from "../src/ApprovalCards.ts"
+import {
+	ApprovalCards,
+	askerOf,
+	detailsOf,
+	expiresWords,
+	leftToDetails,
+	moreOf,
+	saidOf,
+} from "../src/ApprovalCards.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -136,7 +144,7 @@ describe("a card waiting for a yes", () => {
 			const page = yield* HtmlPlay.make(TheCards, {})
 			yield* page.expect(Locator.text("File an issue: Fix the login page")).toExist()
 			// who asks is under it, not in it
-			yield* page.expect(onFace("via Claude")).toHaveCount(2)
+			yield* page.expect(onFace("Asked by Claude")).toHaveCount(2)
 			yield* page.expect(Locator.text("Launch")).toExist()
 			yield* page.expect(Locator.text("High")).toExist()
 			// the command's own name is not on the face
@@ -162,7 +170,15 @@ describe("a card waiting for a yes", () => {
 			yield* page.expect(onFace("CodeStart")).toBeAbsent()
 			yield* page.expect(fact("Starts")).toBeAbsent()
 			yield* page.expect(fact("Repository")).toExist()
-			yield* page.expect(onFace("Runs on")).toBeAbsent()
+			yield* page.expect(fact("Runs on")).toExist()
+			// what the yes is also for is named beside Details, never left out unsaid
+			yield* page
+				.expect(
+					Locator.text(
+						"Also says: Model, what is sent to the agent service, what it may push, the words in full",
+					),
+				)
+				.toExist()
 			yield* page.expect(onFace("model keys")).toBeAbsent()
 			// what was held, word for word, is still there for whoever opens it
 			yield* page.expect(Locator.text("Details")).toHaveCount(2)
@@ -194,12 +210,90 @@ describe("a card waiting for a yes", () => {
 		assert.include(detailsOf(one), words)
 	})
 
+	it("names what its face leaves to Details, and nothing where it says it all", () => {
+		assert.isUndefined(
+			leftToDetails(asking("IssueFile", "IssueFile\ntitle: Zoom\nproject: Launch")),
+		)
+		assert.strictEqual(
+			leftToDetails(asking("IssueFile", "IssueFile\ntitle: Zoom\nassignee: bea@example.com")),
+			"Assignee",
+		)
+		const picture = "Costs: $0.20 is set aside\nSent to: The service\nShape: wide\n\nA fox"
+		assert.strictEqual(leftToDetails(asking("PictureMake", picture)), "Shape")
+		assert.strictEqual(
+			leftToDetails(asking(MANY_HELD, "IssueFile\ntitle: One\n\nIssueFile\ntitle: Two")),
+			"each of its 2 changes",
+		)
+		// a short value found in some other words is still not said
+		const sly = "IssueFile\ntitle: Mark done things\nstatus: done\npriority: high\npriority: low"
+		assert.strictEqual(leftToDetails(asking("IssueFile", sly)), "Status, Priority")
+		assert.strictEqual(
+			leftToDetails(asking("BotRetire", "Bot: Owl\nIt has no name")),
+			"other lines",
+		)
+		// what a session starts from may be someone else's code, so it is on the face
+		const start = asking(
+			"CodeStart",
+			"Machine: Studio\nStarts from: pull request #4 (fix, from a fork)\n\nFix it",
+		)
+		assert.deepInclude(saidOf(start).facts, {
+			label: "Starts from",
+			value: "pull request #4 (fix, from a fork)",
+		})
+		assert.isUndefined(leftToDetails(start))
+	})
+
+	it("says who asks: the reader's own bot by its name, another's by whose it is", () => {
+		const one = asking("IssueFile", "IssueFile\ntitle: Zoom")
+		const bea = { id: BEA, name: "Bea" }
+		assert.strictEqual(askerOf(one, [bea], BEA), "Claude")
+		assert.strictEqual(askerOf(one, [bea], "ada@example.com"), "Bea via Claude")
+	})
+
+	it("says it runs out only once that is near", () => {
+		const hour = 3_600_000
+		assert.isUndefined(expiresWords(0, null))
+		assert.isUndefined(expiresWords(0, 10 * hour))
+		assert.strictEqual(expiresWords(0, 21 * hour), "Expires in 3 hours")
+		assert.strictEqual(expiresWords(0, 23.5 * hour), "Expires within the hour")
+	})
+
+	it("says last why it asks, where the bot would have gone ahead on another day", () => {
+		const why =
+			"It read words from outside today, in KIR-12. It asks before this until midnight UTC."
+		const one = asking("Handoff", `To: Owl\nWhy it asks: ${why}\n\nRead the notes.`)
+		assert.deepStrictEqual(saidOf(one).facts, [{ label: "Why it asks", value: why }])
+	})
+
 	it("says what a bot asks to change of itself, and that the model costs more", () => {
 		const one = asking("SelfSet", "Model: house/large\nPrice: Costs more than the model it has")
 		assert.strictEqual(saidOf(one).title, "Change its own settings")
 		assert.deepStrictEqual(saidOf(one).facts, [
 			{ label: "Model", value: "house/large" },
 			{ label: "Price", value: "Costs more than the model it has" },
+		])
+	})
+
+	it("says what a bot asks to do later by itself, and when", () => {
+		const daily = asking(
+			"TaskAdd",
+			"Automation: Say what is due\nRuns: on 0 9 * * * in UTC\n\nSay what is due.",
+		)
+		assert.strictEqual(
+			saidOf(daily).title,
+			"Do something on a schedule: \u201cSay what is due.\u201d",
+		)
+		assert.include(saidOf(daily).facts, { label: "Runs", value: "on 0 9 * * * in UTC" })
+		const page = asking("WatchAdd", "Page: https://example.com/\nRead: Every 30 minutes\n\nSay so.")
+		assert.strictEqual(saidOf(page).title, "Watch a page")
+		const event = asking(
+			"WatchAdd",
+			"Starts when: Issue\u2019s status changes\nOnly when: status = done\n\nSay so.",
+		)
+		assert.strictEqual(saidOf(event).title, "Set itself a watch")
+		assert.deepStrictEqual(saidOf(event).facts, [
+			{ label: "Starts when", value: "Issue\u2019s status changes" },
+			{ label: "Only when", value: "status = done" },
 		])
 	})
 

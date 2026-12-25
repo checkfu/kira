@@ -1,7 +1,6 @@
 import { isRefName } from "@kira/board/SessionBase"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { EditProject, ProjectGet, settledAs } from "./Kira.ts"
@@ -10,6 +9,7 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The branch a project's new sessions start from, on the project's page. None is the repository's
 // default branch. A session started from another branch or a pull request says so itself. It is a
@@ -56,7 +56,7 @@ export const ProjectBase = Html.component({
 }).make({
 	init: () => ({ writing: NOTHING, error: null }),
 	update: ($, message) => {
-		const project = Option.getOrNull(AsyncResult.value($.queries.detail))?.project
+		const project = Option.getOrNull(stillOpen($.queries.detail))?.project
 		const { writing } = $.model
 		const set = (to: string | null) =>
 			EditProject.make({
@@ -98,7 +98,7 @@ export const ProjectBase = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const detail = Option.getOrNull(AsyncResult.value(h.queries.detail))
+		const detail = Option.getOrNull(stillOpen(h.queries.detail))
 		if (detail === null) {
 			return h.div
 		}

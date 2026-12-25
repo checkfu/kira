@@ -10,14 +10,13 @@ export const CONVERSATIONS_MOST = 50
 /** A conversation's name with its agent: opaque, and never part of a path or a command. */
 export const ConversationId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
-export const MachineConversation = Schema.Struct({
+const MachineConversation = Schema.Struct({
 	id: ConversationId,
 	/** the agent's name for it; null for one it gave none */
 	title: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
 	/** when it was last spoken in, in milliseconds; null where the agent does not say */
 	at: Schema.NullOr(Schema.Int),
 })
-export type MachineConversation = typeof MachineConversation.Type
 
 /** What came of asking a machine for them, in the folder it keeps for a project. */
 export const MachineConversations = Schema.Union([

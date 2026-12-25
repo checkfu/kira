@@ -39,7 +39,7 @@ describe("settings: keys for scripts", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ScriptKeys, {})
 			yield* page.type(HtmlLocator.label("New key's name"), "Nightly build")
-			yield* page.click(HtmlLocator.role("button", { name: "Make key" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make key", hidden: true }))
 			yield* page.expect(HtmlLocator.label("The key for Nightly build")).toExist()
 			assert.deepStrictEqual(
 				board.bots.of(BEA).map((bot) => [bot.client, bot.script, bot.trusted]),

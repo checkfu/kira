@@ -1,7 +1,6 @@
 import { ownKeysOf, ownKeysQuery } from "../OwnKeysHere.ts"
 import type { HostedBot } from "@kira/board/HostedBots"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "../AppCommand.ts"
@@ -15,6 +14,7 @@ import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { SendToBot } from "./Chat.ts"
 import { botsListed, sessionStanding } from "./Sidebar.ts"
 import type { BotListed } from "./Sidebar.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // Bots' keys, on every page of Bots: a bot by its place in the list, the next that needs you, its
 // box, and Escape twice to stop it. The rows are PageActs.ts's. It draws nothing.
@@ -66,8 +66,8 @@ export const BotKeys = Html.component({
 	init: () => ({}),
 	subscriptions: ($) => {
 		const count =
-			Option.getOrElse(AsyncResult.value($.queries.bots), () => []).length +
-			Option.getOrElse(AsyncResult.value($.queries.shared), () => []).length
+			Option.getOrElse(stillOpen($.queries.bots), () => []).length +
+			Option.getOrElse(stillOpen($.queries.shared), () => []).length
 		return [
 			pageKeys(
 				ownPresses(ownKeysOf($), [
@@ -91,13 +91,13 @@ export const BotKeys = Html.component({
 		]
 	},
 	update: ($, message) => {
-		const chats = Option.getOrElse(AsyncResult.value($.queries.chats), () => [])
+		const chats = Option.getOrElse(stillOpen($.queries.chats), () => [])
 		// the sidebar's order, group by group: a number opens the bot a person sees at that place
 		const named = (bots: ReadonlyArray<HostedBot>) =>
 			botsListed(bots, chats).map((listed) => ({ listed, title: listed.bot.name }))
 		const listed = [
-			...named(Option.getOrElse(AsyncResult.value($.queries.bots), () => [])),
-			...named(Option.getOrElse(AsyncResult.value($.queries.shared), () => [])),
+			...named(Option.getOrElse(stillOpen($.queries.bots), () => [])),
+			...named(Option.getOrElse(stillOpen($.queries.shared), () => [])),
 		].map((each) => ({ ...each.listed, id: each.listed.bot.id }))
 		const open = $.props.bot ?? chats.find((chat) => chat.id === $.props.chat)?.bot ?? null
 		const says = (title: string, variant: "neutral" | "danger" = "neutral") =>

@@ -21,6 +21,7 @@ import {
 	COMMITS,
 	COMMITS_AT_REST,
 	TAKES_SERVERS,
+	LANDS_EACH,
 	PULL_WORDS,
 	PICKS_ELEMENTS,
 	RUN_LOGS,
@@ -109,6 +110,9 @@ const listsConversations = ({ can }: MachineLine) => can.includes(LISTS_CONVERSA
 const readsFiles = ({ can }: MachineLine) => can.includes(READS_FILES)
 const writesFiles = ({ can }: MachineLine) => can.includes(WRITES_FILES)
 const keepsTurns = ({ can }: MachineLine) => can.includes(KEEPS_TURNS)
+/** Whether it knows which repository is meant, where one of several is named. */
+const knows = (repo: string | undefined, { can }: MachineLine) =>
+	repo === undefined || can.includes(LANDS_EACH)
 const landsPull = ({ can }: MachineLine) => can.includes(LANDS_PULL)
 
 const keepsShells = ({ can }: MachineLine) => can.includes(SHELLS)
@@ -431,14 +435,18 @@ export const makeRelay = (lines: Lines, first: number) => {
 		opensConversations: (): boolean => lines.machine()?.can.includes(LISTS_CONVERSATIONS) === true,
 		/** Whether its line is up and its connector fetches the files given to a session. */
 		takesFiles: (): boolean => lines.machine()?.can.includes(TAKES_FILES) === true,
-		/** Has the machine dial its data line. False for one that is offline, or doesn't know of it. */
-		dial: (): boolean => {
+		/** Has the machine dial its data line, where it is connected and its connector knows of one. */
+		dial: (): "asked" | "away" | "old" => {
 			const machine = lines.machine()
-			if (machine?.can.includes(DATA_LINE) !== true) {
-				return false
+			// one that has said nothing yet is still to say hello
+			if (machine === undefined || machine.can.length === 0) {
+				return "away"
+			}
+			if (!machine.can.includes(DATA_LINE)) {
+				return "old"
 			}
 			toMachine(machine, { _tag: "dial" })
-			return true
+			return "asked"
 		},
 		/** The board has something new for the machine. */
 		poke: () => {
@@ -573,14 +581,23 @@ export const makeRelay = (lines: Lines, first: number) => {
 			/** its agent is still there, at rest */
 			atRest: boolean,
 			answer: (answer: LandAnswer<CommitOutcome>) => void,
+			repo?: string,
 		) => {
-			const not = cannot(({ can }) => can.includes(atRest ? COMMITS_AT_REST : COMMITS))
+			const not = cannot(
+				(line) => line.can.includes(atRest ? COMMITS_AT_REST : COMMITS) && knows(repo, line),
+			)
 			if (not !== undefined) {
 				answer(not)
 				return () => {}
 			}
 			return put(
-				(ask) => ({ _tag: "commit", ask, session, request }),
+				(ask) => ({
+					_tag: "commit",
+					ask,
+					session,
+					request,
+					...(repo === undefined ? {} : { repo }),
+				}),
 				(reply) =>
 					answer(
 						reply?._tag === "committed"
@@ -589,14 +606,18 @@ export const makeRelay = (lines: Lines, first: number) => {
 					),
 			)
 		},
-		askReview: (session: string, answer: (answer: LandAnswer<ReviewOutcome>) => void) => {
-			const not = cannot(({ can }) => can.includes(REVIEWS))
+		askReview: (
+			session: string,
+			answer: (answer: LandAnswer<ReviewOutcome>) => void,
+			repo?: string,
+		) => {
+			const not = cannot((line) => line.can.includes(REVIEWS) && knows(repo, line))
 			if (not !== undefined) {
 				answer(not)
 				return () => {}
 			}
 			return put(
-				(ask) => ({ _tag: "review", session, ask }),
+				(ask) => ({ _tag: "review", session, ask, ...(repo === undefined ? {} : { repo }) }),
 				(reply) =>
 					answer(
 						reply?._tag === "reviewed"
@@ -611,12 +632,14 @@ export const makeRelay = (lines: Lines, first: number) => {
 			answer: (answer: LandAnswer<PushOutcome>) => void,
 			snapshot?: string,
 			as?: PullWords,
+			repo?: string,
 		) => {
 			const not = cannot(
 				(line) =>
 					lands(line) &&
 					(snapshot === undefined || line.can.includes(REVIEWS)) &&
-					(as === undefined || line.can.includes(PULL_WORDS)),
+					(as === undefined || line.can.includes(PULL_WORDS)) &&
+					knows(repo, line),
 			)
 			if (not !== undefined) {
 				answer(not)
@@ -630,6 +653,7 @@ export const makeRelay = (lines: Lines, first: number) => {
 					fixes,
 					...(snapshot === undefined ? {} : { snapshot }),
 					...(as === undefined ? {} : { as }),
+					...(repo === undefined ? {} : { repo }),
 				}),
 				(reply) => {
 					if (reply === null) {

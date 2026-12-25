@@ -1,9 +1,11 @@
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
-import { HttpServerRequest, HttpServerResponse } from "effect/http"
+import { Headers, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { holderHeaders, holderIn } from "../src/LineHolder.ts"
+import type { Holder } from "../src/LineHolder.ts"
 import { LINE_HEADER, openHeaders, SESSION_HEADER, SHELL_HEADER } from "../src/Machine.ts"
-import type { Leave } from "../src/OnItsLine.ts"
+import type { Leave, LineReached } from "../src/OnItsLine.ts"
 import { makePageLines, pageLineOf } from "../src/PageLines.ts"
 
 // The lines a page may have to a session's machine, by their paths. Who may have one is the board's to
@@ -40,8 +42,9 @@ const BROWSER = "/api/code/sessions/code_one/browser/line"
 const TERMINAL = `/api/code/sessions/code_one/shells/${SHELL}/line`
 
 /** The gate before a machine, whose data line stands as `line` says once it was asked for. */
-const gate = (line: "up" | "came" | "away", ...leaves: ReadonlyArray<Leave>) => {
+const gate = (line: LineReached, ...leaves: ReadonlyArray<Leave>) => {
 	const did: Array<string> = []
+	const holders: Array<Holder | null> = []
 	let asks = 0
 	const lines = makePageLines(
 		(session, caller) =>
@@ -55,8 +58,9 @@ const gate = (line: "up" | "came" | "away", ...leaves: ReadonlyArray<Leave>) => 
 				did.push(`reach ${machine}`)
 				return line
 			}),
-		(machine) =>
+		(machine, headers) =>
 			Effect.sync(() => {
+				holders.push(holderIn(Headers.fromInput(headers)))
 				did.push(`open ${machine}`)
 				return HttpServerResponse.text("open")
 			}),
@@ -72,7 +76,7 @@ const gate = (line: "up" | "came" | "away", ...leaves: ReadonlyArray<Leave>) => 
 			)
 			return (yield* lines(asked, request)).status
 		})
-	return { ask, did }
+	return { ask, did, holders }
 }
 
 const MAY = `may ${ADA} code_one`
@@ -89,10 +93,34 @@ describe("who has a page's line opened", () => {
 			const away = gate("away")
 			assert.strictEqual(yield* away.ask(BROWSER), 503)
 			assert.deepStrictEqual(away.did, [MAY, "reach m1"])
+			// connected, and from before data lines: another try does nothing, and updating it does
+			const old = gate("old")
+			assert.strictEqual(yield* old.ask(BROWSER), 409)
+			assert.deepStrictEqual(old.did, [MAY, "reach m1"])
 			// a terminal's goes over the machine's first line
 			const terminal = gate("away")
 			assert.strictEqual(yield* terminal.ask(TERMINAL), 200)
 			assert.deepStrictEqual(terminal.did, [MAY, "open m1"])
+		}),
+	)
+
+	it.effect("is kept with the line, whoever the caller says it is", () =>
+		Effect.gen(function* () {
+			const { ask, holders } = gate("up")
+			const forged = holderHeaders({
+				_tag: "Owner",
+				session: "code_two",
+				person: "ben@example.com",
+			})
+			for (const path of [BROWSER, TERMINAL]) {
+				yield* ask(path, { ...forged, [ACTOR_HEADER]: ADA })
+			}
+			const ada: Holder = { _tag: "Owner", session: "code_one", person: ADA }
+			assert.deepStrictEqual(holders, [ada, ada])
+			// what can't be read names nobody: such a line is ended as it is next looked at
+			for (const sent of [{}, { "x-kira-holder": "%" }, { "x-kira-holder": "Ada" }]) {
+				assert.isNull(holderIn(Headers.fromInput(sent)))
+			}
 		}),
 	)
 

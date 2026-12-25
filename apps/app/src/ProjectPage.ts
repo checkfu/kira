@@ -47,7 +47,7 @@ import { NOT_A_REPO } from "./RepoCheck.ts"
 import { statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { OPEN } from "@kira/board/Issues"
-import { repoFrom } from "@kira/board/Projects"
+import { repoFrom, repoName } from "@kira/board/Projects"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { CodeHostSettings } from "./CodeRun.ts"
 import type { HostThing } from "./CodeRun.ts"
@@ -62,6 +62,7 @@ import { ProjectTools } from "./ProjectTools.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute, projectIssuesHref, issueHref, automationHref, channelHref } from "./routes.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 /** What still needs doing: the statuses Overview lists. */
 const OPEN_SHOWN = 8
@@ -309,11 +310,25 @@ const fillWidth = stylex.create({
 	at: (percent: number) => ({ width: `${percent}%` }),
 })
 
-/** What its repository's webhook doesn't send kira, in words. */
-const hookOf = (detail: Detail): string | null =>
-	Option.getOrNull(
-		Option.flatMapNullishOr(AsyncResult.value(detail), ({ hook }) => hookWords(hook)),
-	)
+/** What a repository's webhook doesn't send kira, in words. */
+interface HookSaid {
+	readonly repo: string
+	readonly words: string
+}
+
+/** What the webhook of each of its repositories doesn't send kira, in words: only those with something to say. */
+const hooksOf = (detail: Detail): ReadonlyArray<HookSaid> =>
+	Option.match(stillOpen(detail), {
+		onNone: () => [],
+		onSome: ({ project, hook, moreHooks = [] }) =>
+			[
+				...(project.repo === null || hook === undefined ? [] : [{ repo: project.repo, hook }]),
+				...moreHooks,
+			].flatMap(({ repo, hook: heard }) => {
+				const words = hookWords(heard, moreHooks.length === 0 ? "this repository" : repoName(repo))
+				return words === null ? [] : [{ repo, words }]
+			}),
+	})
 
 type Detail = AsyncResult.AsyncResult<
 	{
@@ -322,6 +337,7 @@ type Detail = AsyncResult.AsyncResult<
 		readonly earlier: number | null
 		readonly links: ReadonlyArray<LinkShown>
 		readonly hook?: HookHeard
+		readonly moreHooks?: ReadonlyArray<{ readonly repo: string; readonly hook: HookHeard }>
 	},
 	unknown
 >
@@ -330,25 +346,25 @@ type Detail = AsyncResult.AsyncResult<
 const codes = (project: DetailedProject): boolean => project.code || project.repo !== null
 
 const projectOf = (detail: Detail): Option.Option<DetailedProject> =>
-	Option.map(AsyncResult.value(detail), ({ project }) => project)
+	Option.map(stillOpen(detail), ({ project }) => project)
 
 const linksOf = (detail: Detail): ReadonlyArray<LinkShown> =>
-	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.links })
+	Option.match(stillOpen(detail), { onNone: () => [], onSome: (d) => d.links })
 
 /** A project's fields, as its activity words them. */
 /** Under the rows with the time limit: it counts as it stands when a session is looked at, not when it began. */
 export const TIME_LIMIT_NOTE =
 	"A session is ended at the time limit, as it stands when it is looked at: a shorter one can end a long run at once."
 
-/** What its repository's webhook doesn't send kira, and what to do about it; null when it sends it all. */
-const hookWords = (heard: HookHeard | undefined): string | null => {
-	if (heard === undefined || heard._tag === "All") {
+/** What a repository's webhook doesn't send kira, and what to do about it; null when it sends it all. */
+const hookWords = (heard: HookHeard, from: string): string | null => {
+	if (heard._tag === "All") {
 		return null
 	}
 	const names = heard.events.map((event) => HOOK_EVENTS[event]).join(", ")
 	return heard._tag === "Missing"
-		? `GitHub doesn't send kira these events from this repository: ${names}. Until they are ticked in its webhook, nothing of them reaches a session.`
-		: `kira hasn't heard these events from this repository yet: ${names}. If one has happened there, check that the repository has a webhook to kira with all of them ticked.`
+		? `GitHub doesn't send kira these events from ${from}: ${names}. Until they are ticked in its webhook, nothing of them reaches a session.`
+		: `kira hasn't heard these events from ${from} yet: ${names}. If one has happened there, check that the repository has a webhook to kira with all of them ticked.`
 }
 
 export const ProjectPage = Html.component({
@@ -712,18 +728,15 @@ export const ProjectPage = Html.component({
 						model,
 						peopleOf(h.queries.people),
 						actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
-						historyRead(
-							Option.getOrUndefined(AsyncResult.value(h.queries.detail)),
-							h.queries.earlier,
-						),
+						historyRead(Option.getOrUndefined(stillOpen(h.queries.detail)), h.queries.earlier),
 						linksOf(h.queries.detail),
-						hookOf(h.queries.detail),
+						hooksOf(h.queries.detail),
 						prefixShown(h.queries.me),
 						byStatus,
 						loadedIssues(h.queries.open),
-						Option.getOrUndefined(AsyncResult.value(h.queries.host)),
-						Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
-						Option.getOrElse(AsyncResult.value(h.queries.automations), () => []).filter(
+						Option.getOrUndefined(stillOpen(h.queries.host)),
+						Option.getOrElse(stillOpen(h.queries.channels), () => []),
+						Option.getOrElse(stillOpen(h.queries.automations), () => []).filter(
 							(automation) => automation.project === h.props.id,
 						),
 						AsyncResult.isInitial(h.queries.open),
@@ -927,8 +940,8 @@ const projectView = (
 	actors: ReadonlyArray<Actor>,
 	past: HistoryRead,
 	links: ReadonlyArray<LinkShown>,
-	/** what its repository's webhook doesn't send, in words; null for nothing to say */
-	hook: string | null,
+	/** what its repositories' webhooks don't send */
+	hooks: ReadonlyArray<HookSaid>,
 	prefix: string,
 	byStatus: Readonly<Record<string, number>>,
 	open: ReadonlyArray<IssueListed>,
@@ -1135,23 +1148,25 @@ const projectView = (
 		...(coding
 			? {
 					setup: [
-						// what never comes from the repository is neither sent to a session nor shown
-						host !== undefined &&
-							project.repo !== null &&
-							hook !== null &&
-							h.p.attrs(sx(styles.limitNote)).children(
-								hook,
-								" ",
-								h.a
-									.attrs({
-										href: `${project.repo}/settings/hooks`,
-										target: "_blank",
-										rel: "noopener noreferrer",
-										"data-outside": "",
-										...sx(touch.target),
-									})
-									.children("Open its webhooks"),
-							),
+						// what never comes from a repository is neither sent to a session nor shown
+						...(host === undefined ? [] : hooks).map(({ repo, words }) =>
+							h.p
+								.key(`hook:${repo}`)
+								.attrs(sx(styles.limitNote))
+								.children(
+									words,
+									" ",
+									h.a
+										.attrs({
+											href: `${repo}/settings/hooks`,
+											target: "_blank",
+											rel: "noopener noreferrer",
+											"data-outside": "",
+											...sx(touch.target),
+										})
+										.children("Open its webhooks"),
+								),
+						),
 						host !== undefined &&
 							project.repo !== null &&
 							ProjectPickers(h, {

@@ -756,6 +756,11 @@ describe("the clocks of bots that live in kira", () => {
 					assert.include(told[0]?.text ?? "", `coding session "Fix the login bug" (${session})`)
 					assert.include(told[0]?.text ?? "", "Opened a pull request.")
 					assert.include(told[0]?.text ?? "", "Tell Ada")
+					// its last words count as outside ones, as they do when the bot reads the session itself
+					assert.strictEqual(
+						board.bots.marked(MAX, NINE + 3 * CODE_EVERY),
+						`coding session ${session}`,
+					)
 					assert.strictEqual(yield* code.nextDue(NINE), null)
 					assert.deepStrictEqual(toldOf(board), [])
 					yield* heard.tend(NINE + 4 * CODE_EVERY)
@@ -1526,49 +1531,67 @@ describe("a task or a watch that runs in its person's conversation", () => {
 
 describe("a bot that handed work to another of its person's", () => {
 	const OWL = `agent_${"b".repeat(32)}`
-	it.effect("is told in its chat what came of it, when the other bot's chat stops", () =>
-		Effect.gen(function* () {
-			const { board, code, told, notes } = setUp((run) =>
-				Effect.succeed(
-					run === "sesn_owl"
-						? { turn: "ready", said: "Release notes drafted.", at: NINE + 60_000 }
-						: { turn: "ready", said: "Waiting.", at: NINE },
-				),
-			)
-			board.hosted.make(
-				{ id: OWL, name: "Owl", emoji: "🦉", instructions: "" },
-				person(ADA, 2),
-				null,
-			)
-			board.hosted.made(OWL, { agent: "agent_host_2", vault: "vlt_2", keyDigest: "d2" }, 3)
-			// Max is working in a chat of its own with Ada
-			board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, 4))
-			board.hosted.attach("chat_00000009", "sesn_max", 5)
-			const door = makeDoor(board, true)
-			door.act(
-				{ command: "Handoff", input: { bot: "Owl", what: "Draft the release notes." }, key: "h" },
-				{
-					actor: actorOf(ADA, MAX, "mcp", NINE),
-					link: (path) => path,
-					newId: (type) => `${type}_x`,
-				},
-			)
-			const [made] = board.hosted.unstarted(5)
-			board.hosted.attach(made?.chat.id ?? "", "sesn_owl", NINE + 1)
-			yield* code.tend(NINE + 3 * CODE_EVERY)
-			// Max, in the chat it was working in, is told what Owl said, to tell Ada
-			assert.deepStrictEqual(
-				told.map((each) => each.run),
-				["sesn_max"],
-			)
-			assert.include(told[0]?.text ?? "", "Owl, the bot of theirs you handed work to, has stopped")
-			assert.include(told[0]?.text ?? "", "Release notes drafted.")
-			assert.deepStrictEqual(notes, [
-				{ kind: "handed-back", line: "Owl finished: Release notes drafted." },
-			])
-			assert.include(told[0]?.text ?? "", "Tell Ada")
-			// Owl's own chat is no one's to hear in an inbox: Ada hears it from Max
-			assert.deepStrictEqual(toldOf(board), [])
-		}),
-	)
+	for (const read of [true, false]) {
+		it.effect(
+			`is told in its chat what came of it, ${read ? "marked first as the other read words from outside" : "unmarked as the other read none"}`,
+			() =>
+				Effect.gen(function* () {
+					const { board, code, told, notes } = setUp((run) =>
+						Effect.succeed(
+							run === "sesn_owl"
+								? { turn: "ready", said: "Release notes drafted.", at: NINE + 60_000 }
+								: { turn: "ready", said: "Waiting.", at: NINE },
+						),
+					)
+					board.hosted.make(
+						{ id: OWL, name: "Owl", emoji: "🦉", instructions: "" },
+						person(ADA, 2),
+						null,
+					)
+					board.hosted.made(OWL, { agent: "agent_host_2", vault: "vlt_2", keyDigest: "d2" }, 3)
+					// Max is working in a chat of its own with Ada
+					board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, 4))
+					board.hosted.attach("chat_00000009", "sesn_max", 5)
+					const door = makeDoor(board, true)
+					door.act(
+						{
+							command: "Handoff",
+							input: { bot: "Owl", what: "Draft the release notes." },
+							key: "h",
+						},
+						{
+							actor: actorOf(ADA, MAX, "mcp", NINE),
+							link: (path) => path,
+							newId: (type) => `${type}_x`,
+						},
+					)
+					const [made] = board.hosted.unstarted(5)
+					board.hosted.attach(made?.chat.id ?? "", "sesn_owl", NINE + 1)
+					if (read) {
+						board.bots.mark(OWL, NINE + 1, "a web page")
+					}
+					yield* code.tend(NINE + 3 * CODE_EVERY)
+					assert.strictEqual(
+						board.bots.marked(MAX, NINE + 3 * CODE_EVERY),
+						read ? "words from outside, in what Owl said of the work handed to it" : undefined,
+					)
+					// Max, in the chat it was working in, is told what Owl said, to tell Ada
+					assert.deepStrictEqual(
+						told.map((each) => each.run),
+						["sesn_max"],
+					)
+					assert.include(
+						told[0]?.text ?? "",
+						"Owl, the bot of theirs you handed work to, has stopped",
+					)
+					assert.include(told[0]?.text ?? "", "Release notes drafted.")
+					assert.deepStrictEqual(notes, [
+						{ kind: "handed-back", line: "Owl finished: Release notes drafted." },
+					])
+					assert.include(told[0]?.text ?? "", "Tell Ada")
+					// Owl's own chat is no one's to hear in an inbox: Ada hears it from Max
+					assert.deepStrictEqual(toldOf(board), [])
+				}),
+		)
+	}
 })

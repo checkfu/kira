@@ -26,6 +26,7 @@ import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a bot's run waits on a yes for, on the agents' host: each tool call it stopped to ask about,
 // in the bot's conversation, for its person to allow once, or deny with a reason the bot is told.
@@ -305,8 +306,8 @@ export const BotAsks = Html.component({
 			Dropped: ({ error }) => $.evolve({ dropping: false, dropFailed: error }),
 		}),
 	view: (h, model) => {
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.asks))
-		const connections = Option.getOrElse(AsyncResult.value(h.queries.connections), () => [])
+		const read = Option.getOrUndefined(stillOpen(h.queries.asks))
+		const connections = Option.getOrElse(stillOpen(h.queries.connections), () => [])
 		// the take-over of its browser has a card of its own, beside the browser
 		const asks = (read?.asks ?? []).filter(
 			(ask) =>
@@ -419,7 +420,7 @@ export const BotAsks = Html.component({
 										},
 									],
 									digest: ask.id,
-									actor: { id: h.props.bot, name: "The bot", kind: "agent" },
+									actor: { id: h.props.bot, name: h.props.name, kind: "agent" },
 									choices: CHOICES,
 									can: ["answer"],
 									whoMayAnswer: "Only you: it is your conversation",

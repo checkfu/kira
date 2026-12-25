@@ -46,6 +46,10 @@ describe("what a bot may use", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.expect(Locator.text("No app is taken yet", { exact: false })).toExist()
+			// not working yet: its row says so, and leads to where it is set up
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Checking, in Connectors" }))
+				.toHaveAttribute("href", "/bots/connectors")
 			yield* page.click(HtmlLocator.role("switch", { name: "Take https://tools.example.com/mcp" }))
 			// taken: the board has it, and the row moved under what it takes
 			assert.deepStrictEqual(board.connections.get("c1")?.attached, [BOT])

@@ -20,6 +20,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
+	askAnAdmin,
 	AutomationsOf,
 	BotChats,
 	BotSpend,
@@ -36,6 +37,7 @@ import {
 	SkillsOf,
 	StartBotChat,
 } from "../Kira.ts"
+import { noModels } from "../NoModels.ts"
 import type { Failure } from "../kira/Client.ts"
 import { keptAs } from "../Drafts.ts"
 import {
@@ -92,6 +94,7 @@ import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
 import { plural } from "../Plural.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // One of a person's bots: start a chat with it, go back to an earlier one, change what it was
 // told, share it with teammates, or retire it. A bot a teammate shares opens here too: to chat
@@ -410,8 +413,8 @@ const BotHomeShown = Html.component({
 			query: SkillsOf,
 			args: ({ props, queries }) =>
 				[
-					...Option.getOrElse(AsyncResult.value(queries.bots), () => []),
-					...Option.getOrElse(AsyncResult.value(queries.shared), () => []),
+					...Option.getOrElse(stillOpen(queries.bots), () => []),
+					...Option.getOrElse(stillOpen(queries.shared), () => []),
 				].some((each) => each.id === props.id && each.skills.length > 0)
 					? { archived: false }
 					: undefined,
@@ -421,8 +424,8 @@ const BotHomeShown = Html.component({
 			query: BotSpend,
 			args: ({ props, queries }) =>
 				[
-					...Option.getOrElse(AsyncResult.value(queries.bots), () => []),
-					...Option.getOrElse(AsyncResult.value(queries.shared), () => []),
+					...Option.getOrElse(stillOpen(queries.bots), () => []),
+					...Option.getOrElse(stillOpen(queries.shared), () => []),
 				].some((each) => each.id === props.id)
 					? { bot: props.id }
 					: undefined,
@@ -433,15 +436,13 @@ const BotHomeShown = Html.component({
 	// the sections a first page folds away and a set-up page shows at once: kept whichever place
 	// draws them, so a watch just set, the first thing that unfolds the page, finishes its work
 	children: ({ props, queries }) => {
-		const own = Option.getOrElse(AsyncResult.value(queries.bots), () => []).find(
+		const own = Option.getOrElse(stillOpen(queries.bots), () => []).find(
 			(each) => each.id === props.id,
 		)
 		const bot =
 			own ??
-			Option.getOrElse(AsyncResult.value(queries.shared), () => []).find(
-				(each) => each.id === props.id,
-			)
-		const spend = Option.getOrUndefined(AsyncResult.value(queries.spend))
+			Option.getOrElse(stillOpen(queries.shared), () => []).find((each) => each.id === props.id)
+		const spend = Option.getOrUndefined(stillOpen(queries.spend))
 		const mine = own === undefined ? undefined : { bot: own.id, name: own.name }
 		return {
 			spend:
@@ -455,7 +456,7 @@ const BotHomeShown = Html.component({
 						standing: spend.standing,
 						mine: own !== undefined,
 						person: personOf(
-							Option.getOrElse(AsyncResult.value(queries.people), () => []),
+							Option.getOrElse(stillOpen(queries.people), () => []),
 							bot.owner,
 						),
 					},
@@ -521,7 +522,7 @@ const BotHomeShown = Html.component({
 	}),
 	// a Save closes the edit as it is sent: from then on its words are not being changed
 	subscriptions: ($) => {
-		const own = Option.getOrElse(AsyncResult.value($.queries.bots), () => []).find(
+		const own = Option.getOrElse(stillOpen($.queries.bots), () => []).find(
 			(each) => each.id === $.props.id,
 		)
 		return own === undefined
@@ -535,8 +536,8 @@ const BotHomeShown = Html.component({
 	},
 	head: ({ props, queries }) => {
 		const bot = [
-			...Option.getOrElse(AsyncResult.value(queries.bots), () => []),
-			...Option.getOrElse(AsyncResult.value(queries.shared), () => []),
+			...Option.getOrElse(stillOpen(queries.bots), () => []),
+			...Option.getOrElse(stillOpen(queries.shared), () => []),
 		].find((each) => each.id === props.id)
 		return [Head.title(bot === undefined ? "Bot" : bot.name)]
 	},
@@ -618,7 +619,7 @@ const BotHomeShown = Html.component({
 			// changed and not saved, Discard lets the words go, and Undo brings them back
 			CanceledEdit: () => {
 				const draft = draftOf(mode)
-				const saved = Option.getOrElse(AsyncResult.value($.queries.bots), () => []).find(
+				const saved = Option.getOrElse(stillOpen($.queries.bots), () => []).find(
 					(each) => each.id === $.props.id,
 				)?.instructions
 				return $.evolve({
@@ -712,14 +713,14 @@ const BotHomeShown = Html.component({
 		})
 	},
 	view: keptDrawn((h, model) => {
-		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const bots = Option.getOrElse(stillOpen(h.queries.bots), () => [])
 		const own = bots.find((each) => each.id === h.props.id)
 		// not the reader's own: a teammate's, shared with them, to chat with and not to change
-		const theirs = Option.getOrElse(AsyncResult.value(h.queries.shared), () => []).find(
+		const theirs = Option.getOrElse(stillOpen(h.queries.shared), () => []).find(
 			(each) => each.id === h.props.id,
 		)
 		const bot = own ?? theirs
-		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
+		const chats = Option.getOrElse(stillOpen(h.queries.chats), () => [])
 		// the person's one conversation with the bot, once they have said something to it; every
 		// other chat, and what tasks and watches started, is an earlier conversation, as it was
 		const conversation = chats.find((chat) => chat.main === true)
@@ -749,11 +750,11 @@ const BotHomeShown = Html.component({
 		// a viewer reads the page: what would change the bot is left out, their own bot's too
 		const looking = lookingOf(h)
 		const mine = !teammate && !looking
-		const members = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
+		const members = Option.getOrElse(stillOpen(h.queries.people), () => [])
 		const person = personOf(members, bot.owner)
 		const draft = draftOf(model.mode)
 		const unsaved = unsavedOf(bot.instructions, typedWords(draft))
-		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
+		const models = Option.getOrElse(stillOpen(h.queries.models), () => [])
 		const picker = ModelPicker(h, {
 			id: "bot-model",
 			picked: model.picking ?? bot.model ?? "",
@@ -768,21 +769,12 @@ const BotHomeShown = Html.component({
 		const running = settled === "" ? choices[0]?.id : settled
 		const provider = running === undefined ? null : modelProvider(running)
 		// nothing can be said to it until there is one: said above the box, not in the section below
-		const noModels =
+		const nothingToRunOn =
 			mine &&
 			AsyncResult.isSuccess(h.queries.models) &&
 			running === undefined &&
 			models.length === 0 &&
-			h.p.attrs(sx(part.hint)).children(
-				"No models yet. Add a key in ",
-				h.a
-					.attrs({
-						href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
-						...sx(settings.inlineLink),
-					})
-					.children("Settings → AI models"),
-				".",
-			)
+			h.p.attrs(sx(part.hint)).children(noModels(h, askAnAdmin(h.queries.me, h.queries.people)))
 		const runsOn =
 			mine &&
 			h.section.attrs({ "aria-label": "What it runs on", ...sx(styles.section) }).children(
@@ -815,7 +807,7 @@ const BotHomeShown = Html.component({
 				h.children.effort(),
 				h.children.backups(),
 			)
-		const spend = Option.getOrUndefined(AsyncResult.value(h.queries.spend))
+		const spend = Option.getOrUndefined(stillOpen(h.queries.spend))
 		const stopped = spend?.standing._tag === "Reached"
 		const spending =
 			spend !== undefined &&
@@ -830,9 +822,9 @@ const BotHomeShown = Html.component({
 				(spend.month === null || (spend.month._tag === "Known" && spend.month.micros === 0)))
 		// (and nothing set: a watch, a connection, a pause, an automation it made, or a switch off the
 		// usual is seen at once, and one not yet read is not taken for none)
-		const watches = Option.getOrUndefined(AsyncResult.value(h.queries.watches))
-		const connections = Option.getOrUndefined(AsyncResult.value(h.queries.connections))
-		const made = Option.getOrUndefined(AsyncResult.value(h.queries.automations))?.filter(
+		const watches = Option.getOrUndefined(stillOpen(h.queries.watches))
+		const connections = Option.getOrUndefined(stillOpen(h.queries.connections))
+		const made = Option.getOrUndefined(stillOpen(h.queries.automations))?.filter(
 			(one) => one.madeByBot === bot.id,
 		)
 		const nothingSet =
@@ -977,7 +969,7 @@ const BotHomeShown = Html.component({
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				AsyncResult.isFailure(h.queries.models) &&
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
-				noModels,
+				nothingToRunOn,
 				// stopped at its monthly limit, that is first: nothing else here goes until it is raised
 				stopped && spending,
 				// the person's conversation with this bot goes on where it is; a first message makes it
@@ -1035,7 +1027,9 @@ const BotHomeShown = Html.component({
 										(bot.state === "failed"
 											? "This bot couldn't be made yet."
 											: bot.paused
-												? "This bot is paused. Resume it below, under What it may do."
+												? teammate
+													? `This bot is paused. ${person} can resume it.`
+													: "This bot is paused. Resume it below, under What it may do."
 												: null),
 									// arriving (the sidebar's "+" too), the caret is in the box: what is typed is asked
 									autoFocus: bot.state === "failed" || bot.paused ? false : "fine",

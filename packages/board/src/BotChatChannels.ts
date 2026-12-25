@@ -29,21 +29,28 @@ export type ChatLink = typeof ChatLink.Type
 
 const COLUMNS = "id, bot, person, type, sender, path, created_at AS createdAt"
 
-/** That a link's bot is here and no longer its person's to use: unshared, or shared with others now. */
-const BOT_LOST = `EXISTS (SELECT 1 FROM hosted_bots AS h JOIN bots AS b ON b.id = h.bot
-	WHERE h.bot = bot_chat_channels.bot AND NOT ${reachedBy("bot_chat_channels.person")})`
+/** What a link in each table is to, there for its person still: a live bot they reach, a project not archived. */
+export const LINKED_TO = {
+	bot_chat_channels: `EXISTS (SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
+		WHERE h.bot = bot_chat_channels.bot AND b.connected = 1 AND ${reachedBy("bot_chat_channels.person")})`,
+	project_chat_channels:
+		"EXISTS (SELECT 1 FROM projects p WHERE p.id = project_chat_channels.project AND p.archived = 0)",
+} as const
 
-/** The standing links in a table whose person does no work here now, or that `over` says, by their channels. */
+/**
+ * The standing links in a table that are over, by their channels: their person does no work here now,
+ * or what they are to is gone from them.
+ */
 export const linksOver = (
 	sql: Sql,
-	table: "bot_chat_channels" | "project_chat_channels",
+	table: keyof typeof LINKED_TO,
 	take: number,
-	over = "0",
 ): ReadonlyArray<string> =>
 	rows(
 		sql,
 		Schema.Struct({ id: Schema.String }),
-		`SELECT id FROM ${table} WHERE revoked_at IS NULL AND (NOT ${DOES_WORK(`${table}.person`)} OR ${over}) ORDER BY id LIMIT ?`,
+		`SELECT id FROM ${table} WHERE revoked_at IS NULL
+			AND NOT (${DOES_WORK(`${table}.person`)} AND ${LINKED_TO[table]}) ORDER BY id LIMIT ?`,
 		take,
 	).map(({ id }) => id)
 
@@ -108,9 +115,8 @@ export const makeBotChatChannels = (sql: Sql) => ({
 		)
 	},
 
-	/** Links still standing whose person was removed, only looks now or may not use the bot now: the server revokes each. */
-	over: (take: number): ReadonlyArray<string> =>
-		linksOver(sql, "bot_chat_channels", take, BOT_LOST),
+	/** Links still standing that are over, as `linksOver` has it: the server revokes each. */
+	over: (take: number): ReadonlyArray<string> => linksOver(sql, "bot_chat_channels", take),
 
 	/** A link was taken away. */
 	revoked: (id: string, at: number): void => {

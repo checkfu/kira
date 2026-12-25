@@ -51,6 +51,7 @@ import {
 	COMMITS_AT_REST,
 	TAKES_SERVERS,
 	RUNS_BOTS,
+	LANDS_EACH,
 	PULL_WORDS,
 	KEEPS_TURNS,
 	READS_FILES,
@@ -95,8 +96,8 @@ import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import { BrowserError } from "./BrowserPipe.ts"
 import type { Browsers } from "./Browsers.ts"
 import type { Arranging } from "./Arranging.ts"
-import { makeAcp } from "./Acp.ts"
-import type { AcpError, KiraTools } from "./Acp.ts"
+import { makeAcp, SESSION_SERVER } from "./Acp.ts"
+import type { AcpError, KiraKey } from "./Acp.ts"
 import { serversFor, withOneMore } from "./ToolServers.ts"
 import type { Variables } from "./ToolServers.ts"
 import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
@@ -203,7 +204,7 @@ export interface Kira {
 	/** How far making a session's worktree ready is. Left out, no setup is run here. */
 	readonly setup?: (session: string, state: SetupState) => Effect.Effect<void, KiraError>
 	/** kira's door for a session its person gave kira's tools, with a key made now. Left out, none is given them. */
-	readonly tools?: (session: string) => Effect.Effect<KiraTools, KiraError>
+	readonly tools?: (session: string) => Effect.Effect<KiraKey, KiraError>
 }
 
 export interface BridgeOptions {
@@ -623,6 +624,10 @@ export const makeBridge = (
 									tools:
 										session.tools === true && kira.tools !== undefined
 											? kira.tools(session.id).pipe(
+													Effect.map((given) => ({
+														...given,
+														name: session.bot === undefined ? SESSION_SERVER : "kira",
+													})),
 													// a key kira would not make leaves the session without its tools, said here
 													Effect.catch((error) =>
 														Console.log(
@@ -1383,7 +1388,7 @@ export const makeBridge = (
 							: [ARRANGES, LISTS_BRANCHES, LISTS_CONVERSATIONS, NAMES_FOLDER, TAKES_SERVERS]),
 						...(options.landing === undefined
 							? []
-							: [LANDS, LANDS_PULL, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS]),
+							: [LANDS, LANDS_PULL, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS, LANDS_EACH]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
 						...(shells === undefined ? [] : [SHELLS]),
 					],
@@ -1516,7 +1521,8 @@ export const makeBridge = (
 						case "review": {
 							return Effect.forkScoped(
 								Effect.flatMap(
-									options.landing?.review(words.session) ?? Effect.succeed(NO_WORKTREES),
+									options.landing?.review(words.session, words.repo) ??
+										Effect.succeed(NO_WORKTREES),
 									(outcome) => say({ _tag: "reviewed", ask: words.ask, outcome }),
 								),
 							)
@@ -1535,7 +1541,7 @@ export const makeBridge = (
 										known && !setups.has(id) && !options.scripts?.has(id) && landing !== undefined
 											? yield* betweenTurns(
 													id,
-													one.withPermits(1)(landing.commit(id, words.request)),
+													one.withPermits(1)(landing.commit(id, words.request, words.repo)),
 												).pipe(Effect.orElseSucceed(() => Option.none()))
 											: Option.none()
 									yield* say({
@@ -1566,8 +1572,13 @@ export const makeBridge = (
 							if (words._tag === "push") {
 								return publish(
 									Effect.flatMap(
-										options.landing?.push(words.session, words.fixes, words.snapshot, words.as) ??
-											Effect.succeed(NO_WORKTREES),
+										options.landing?.push(
+											words.session,
+											words.fixes,
+											words.snapshot,
+											words.as,
+											words.repo,
+										) ?? Effect.succeed(NO_WORKTREES),
 										(outcome) => say({ _tag: "pushed", ask: words.ask, outcome }),
 									),
 								)

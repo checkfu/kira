@@ -197,6 +197,22 @@ export const makeMachines = (sql: Sql) => {
 			return machine
 		},
 
+		/** Whether it was revoked, whoever asks: it never comes back under this id. */
+		revoked: (id: string): boolean => {
+			const machine = read(id)
+			return machine !== undefined && machine.revokedAt !== null
+		},
+
+		/** Every machine that still stands, whoever's it is, and those revoked since a moment. */
+		standingSince: (since: number) =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String, revoked: Schema.Int }),
+				`SELECT id, revoked_at IS NOT NULL AS revoked FROM machines
+				WHERE revoked_at IS NULL OR revoked_at >= ? ORDER BY id`,
+				since,
+			),
+
 		/** Its line came up or went down. Not a change: no history, and no page reads again for it. */
 		seen: (id: string, at: number): void =>
 			sql.run("UPDATE machines SET last_seen_at = ? WHERE id = ?", at, id),

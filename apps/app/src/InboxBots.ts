@@ -2,7 +2,7 @@ import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import type { Connection } from "@kira/board/Connections"
 import type { HeldCall } from "@kira/wire/BotApi"
 import { Option } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import type { GroupListed } from "@kira/board/BotGroups"
 import { askWords } from "./bots/Asks.ts"
 import { GroupsOf } from "./bots/GroupCalls.ts"
@@ -11,6 +11,7 @@ import { BotChatsMine, HostedBots, HostedBotsShared } from "./kira/HostedBots.ts
 import { waitingChats } from "./bots/NeedYou.ts"
 import { botChatHref, botGroupHref } from "./routes.ts"
 import type { InboxItem } from "./ui/uicontext/components/Inbox.core.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A bot's conversation held on a call for its person's yes, as one row of the inbox: what it wants
 // first, and a link to the conversation, where it is answered. Worked out from how the conversations
@@ -37,7 +38,7 @@ export const BOT_WAITS = {
 			}
 		}) =>
 			[queries.hosted, queries.hostedShared].some(
-				(read) => Option.getOrElse(AsyncResult.value(read), () => []).length > 0,
+				(read) => Option.getOrElse(stillOpen(read), () => []).length > 0,
 			)
 				? {}
 				: undefined,

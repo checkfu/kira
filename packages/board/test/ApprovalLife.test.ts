@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
-import { APPROVAL_LASTS } from "../src/Approvals.ts"
+import { APPROVAL_LASTS, cardOf } from "../src/Approvals.ts"
+import { linesOf } from "../src/ApprovalWords.ts"
 import type { ApprovalLife } from "../src/Approvals.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
@@ -267,6 +268,31 @@ describe("an approval's life", () => {
 			result: null,
 		})
 		assert.strictEqual(board.approvals.stateAt(ID, until), "expired")
+	})
+})
+
+describe("a card", () => {
+	it("keeps each field on its line, so no title passes for another field or for its end", () => {
+		const { head, said } = linesOf(
+			cardOf(
+				[
+					["Project", "Web\nMachine: Studio\n\nNothing else"],
+					["Issue", null],
+				],
+				"Fix it.\n\nThen rest.",
+			),
+		)
+		assert.deepStrictEqual(head, ["Project: Web Machine: Studio Nothing else"])
+		assert.strictEqual(said, "Fix it.\n\nThen rest.")
+	})
+
+	it("writes out what a reader can't see, whoever asked", () => {
+		const board = makeBoard(memory())
+		const asked = board.approvals.ask(
+			{ ...QUESTION, shown: "Session: Hers\n\nTidy up.\u202E\u200B" },
+			ASKED_AT,
+		)
+		assert.strictEqual(asked.shown, "Session: Hers\n\nTidy up.⟨U+202E⟩⟨U+200B⟩")
 	})
 })
 

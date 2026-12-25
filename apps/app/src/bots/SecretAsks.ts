@@ -2,7 +2,6 @@ import { SecretValue } from "@kira/board/SecretRefs"
 import type { SecretAskShown } from "@kira/board/SecretAsks"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Redacted, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
@@ -12,6 +11,7 @@ import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a bot has asked its person for, as a card in the bot's chat: a secret, such as the key to a
 // service. The card says in plain words where it would be sent and how, and why the bot asks; the
@@ -25,6 +25,7 @@ const styles = stylex.create({
 		flexDirection: "column",
 		gap: space.sm,
 		margin: 0,
+		marginBlockEnd: space.sm,
 		padding: 0,
 		listStyle: "none",
 	},
@@ -102,7 +103,7 @@ export const SecretAskCards = Html.component({
 	init: () => ({ asked: IDLE, on: null }),
 	update: ($, message) => {
 		const asks = Option.getOrElse(
-			AsyncResult.value($.queries.asks),
+			stillOpen($.queries.asks),
 			(): ReadonlyArray<SecretAskShown> => [],
 		)
 		return SecretAsksMessage.match(message, {
@@ -156,7 +157,7 @@ export const SecretAskCards = Html.component({
 	},
 	view: (h, model) => {
 		const asks = Option.getOrElse(
-			AsyncResult.value(h.queries.asks),
+			stillOpen(h.queries.asks),
 			(): ReadonlyArray<SecretAskShown> => [],
 		)
 		if (asks.length === 0) {

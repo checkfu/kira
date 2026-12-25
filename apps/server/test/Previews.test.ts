@@ -10,7 +10,7 @@ import { Duration, Effect, Option, Redacted } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
-import type { Leave } from "../src/OnItsLine.ts"
+import type { Leave, LineReached } from "../src/OnItsLine.ts"
 import { makePreviewKeys } from "../src/PreviewKeys.ts"
 import type { Grant } from "../src/PreviewKeys.ts"
 import { entering, makePreviews } from "../src/Previews.ts"
@@ -48,16 +48,16 @@ const setUp = (
 	may?: (grant: Grant) => Effect.Effect<Leave>,
 ) => {
 	const keys = keysOf(key)
-	const passed: Array<{ readonly machine: string; readonly open: Open }> = []
+	const passed: Array<{ readonly machine: string; readonly open: Open; readonly grant: Grant }> = []
 	let looks: Leave = { ok: true, machine: "m1" }
-	let reach: Effect.Effect<"up" | "came" | "away"> = Effect.succeed("up")
+	let reach: Effect.Effect<LineReached> = Effect.succeed("up")
 	const previews = makePreviews(
 		keys,
 		may ?? (() => Effect.sync(() => looks)),
 		() => Effect.suspend(() => reach),
-		(machine, open) =>
+		(machine, open, _request, grant) =>
 			Effect.sync(() => {
-				passed.push({ machine, open })
+				passed.push({ machine, open, grant })
 				return HttpServerResponse.text("app")
 			}),
 	)
@@ -191,6 +191,8 @@ describe("a running app shown on another device", () => {
 			assert.lengthOf(passed, 0)
 			yield* ask(`${at}/live`, { ...socket, origin: at })
 			assert.deepInclude(passed[0]?.open, { _tag: "Socket", protocols: ["a", "b"] })
+			// the line is kept with what let it through, for the board to be asked again while it is open
+			assert.deepInclude(passed[0]?.grant, LOOKS)
 			// nor is anything sent to it from another page, which the app would take for its own
 			for (const from of [
 				{ origin: "https://evil.example", "sec-fetch-site": "cross-site" },
@@ -237,6 +239,10 @@ describe("a machine whose line has to be waited for", () => {
 			now({ ok: true, machine: "m1" })
 			reaching(Effect.succeed("away"))
 			assert.strictEqual((yield* ask(`${at}/`, { cookie })).status, 503)
+			reaching(Effect.succeed("old"))
+			const old = yield* ask(`${at}/`, { cookie })
+			assert.strictEqual(old.status, 409)
+			assert.include(yield* Effect.promise(() => old.text()), "Update it there.")
 			assert.lengthOf(passed, 1)
 		}),
 	)

@@ -9,7 +9,9 @@ import { color, font, motion, space, corner } from "./tokens.stylex.ts"
 
 // Prose: Markdown from people and agents, rendered as elements (never as HTML). Text the parser
 // doesn't accept (raw HTML, unknown syntax) stays in its place as the words it is, so nothing an
-// agent writes can inject markup, and none of it goes missing.
+// agent writes can inject markup, and none of it goes missing. A picture loads only from the app's own
+// address: one anywhere else would tell that site it was read, with whatever its address was made to
+// carry, and nobody pressed anything. It is a link to the picture, in its words.
 
 const styles = stylex.create({
 	// isolated: what a link in it lifts over its neighbours for a finger stays inside the text
@@ -172,6 +174,10 @@ export const codeBlockView = <M>(h: Html.H<M>, block: Markdown.CodeBlock) =>
 				.children(...FencedText(h, block.value, Option.getOrUndefined(block.language))),
 		)
 
+/** Whether a picture's address is a path of the app's own, whatever a browser makes of its slashes. */
+const isOwn = (url: string) => /^\/(?![/\\])\S*$/u.test(url)
+const pictureWords = (image: Markdown.Image) => image.alt || image.url
+
 /** Prose's own views, which `options.views` are merged over. */
 // Text from people and agents can be in any language: each block takes the direction of its own first
 // letters (`dir="auto"`), so a Hebrew reply reads right to left inside an English page and back.
@@ -195,7 +201,12 @@ export const proseViews = <M, R = never>(): Partial<Markdown.Views<M, R>> => ({
 	Link: (h, link, content) =>
 		h.a
 			.attrs({ href: link.url, target: "_blank", rel: "noopener noreferrer", ...sx(styles.link) })
-			.children(...content),
+			// a picture from elsewhere is a link by itself: in another's it is its words, not a link in a link
+			.children(
+				...link.content.map((each, at) =>
+					each._tag === "Image" && !isOwn(each.url) ? pictureWords(each) : (content[at] ?? ""),
+				),
+			),
 	// an ordered list keeps the number it starts from: "3. Deploy" stays 3
 	List: (h, list, items) =>
 		list.isOrdered
@@ -212,14 +223,24 @@ export const proseViews = <M, R = never>(): Partial<Markdown.Views<M, R>> => ({
 		h.blockquote.attrs({ dir: "auto", ...sx(styles.quote) }).children(...content),
 	ThematicBreak: (h) => h.hr.attrs(sx(styles.rule)),
 	Image: (h, image) =>
-		h.img.attrs({
-			src: image.url,
-			alt: image.alt,
-			title: Option.getOrUndefined(image.title),
-			loading: "lazy",
-			decoding: "async",
-			...sx(styles.image),
-		}),
+		isOwn(image.url)
+			? h.img.attrs({
+					src: image.url,
+					alt: image.alt,
+					title: Option.getOrUndefined(image.title),
+					loading: "lazy",
+					decoding: "async",
+					...sx(styles.image),
+				})
+			: h.a
+					.attrs({
+						href: image.url,
+						target: "_blank",
+						rel: "noopener noreferrer",
+						title: Option.getOrUndefined(image.title),
+						...sx(styles.link),
+					})
+					.children(pictureWords(image)),
 	Table: (h, _table, head, rows) =>
 		h.div
 			.attrs({ role: "region", "aria-label": "Table", tabindex: "0", ...sx(styles.tableFrame) })

@@ -2,7 +2,6 @@ import { WORKSPACE } from "@kira/board/Connections"
 import type { Connection as BotConnection } from "@kira/board/Connections"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
@@ -12,7 +11,9 @@ import type { Failure } from "../kira/Client.ts"
 import { AppWall, hostOf, logo } from "./AppWall.ts"
 import { ConnectForm } from "./ConnectApp.ts"
 import { withAccount } from "./AccountNames.ts"
-import { CustomServerForm } from "./ConnectionsParts.ts"
+import { CustomServerForm, pillOf } from "./ConnectionsParts.ts"
+import { AppRoute } from "../routes.ts"
+import { part as settings } from "../settings/parts.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Sheet } from "../ui/uicontext/components/Sheet.ts"
@@ -20,6 +21,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The outside apps a bot takes its tools from. What is connected on the Connectors page is the
 // workspace's: here its person says which of it this bot takes, and connects an app the workspace
@@ -126,11 +128,11 @@ export const BotConnections = Html.component({
 	view: (h, model) => {
 		const failed = failureOf(model.asked)
 		// a disconnected one is gone, and its key with it: the list is what can still be used
-		const connections = Option.getOrUndefined(AsyncResult.value(h.queries.connections))?.filter(
+		const connections = Option.getOrUndefined(stillOpen(h.queries.connections))?.filter(
 			(each) => each.state !== "disconnected",
 		)
 		// its own from before, and the workspace's: taken ones first, then the rest to take
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const people = peopleOf(h.queries.people)
 		const personName = (email: string) =>
 			people.find((one) => one.email === email)?.name ?? "A teammate"
@@ -154,6 +156,14 @@ export const BotConnections = Html.component({
 				h.span.attrs(sx(styles.server)).children(withAccount(connection.server, connection.label)),
 				h.span.attrs(sx(styles.ownMark)).children(accountWords(connection.ownAccount)),
 				mark !== undefined && h.span.attrs(sx(styles.ownMark)).children(mark),
+				// its key, its sign-in and its tools are given on its card there
+				connection.state !== "working" &&
+					h.a
+						.attrs({
+							href: AppRoute.BotsConnectors.href(),
+							...sx(styles.ownMark, settings.inlineLink),
+						})
+						.children(`${pillOf(connection).words}, in Connectors`),
 				h.span.attrs(sx(styles.spread)).children(
 					// the workspace's are the ones to take and let go: one already this bot's
 					// own is only named here
@@ -185,9 +195,7 @@ export const BotConnections = Html.component({
 						.attrs({})
 						.children(
 							own.length === 0 && taken.length === 0
-								? h.p
-										.attrs(sx(styles.note))
-										.children("No app is taken yet. Connect one, or take one the workspace has.")
+								? h.p.attrs(sx(styles.note)).children("No app is taken yet.")
 								: h.ul
 										.attrs({ "aria-label": "Its apps", ...sx(styles.rows) })
 										.children([
@@ -220,8 +228,7 @@ export const BotConnections = Html.component({
 				side: "end",
 				size: "sm",
 				title: `Connect an app for ${h.props.name}`,
-				description:
-					"It is the workspace's: this bot takes it here, its person takes it for others where theirs are.",
+				description: "It is connected for the workspace. Then turn it on here for this bot.",
 				onOpenChange: (open) =>
 					open ? BotConnectionsMessage.ClickedConnect() : BotConnectionsMessage.ClosedSheet(),
 				children: [

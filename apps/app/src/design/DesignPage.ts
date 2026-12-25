@@ -52,7 +52,6 @@ import { CopyHtml } from "./CopyHtml.ts"
 import { HtmlSubscription } from "effect/ui/html"
 import type { Html } from "effect/ui/html"
 import { Effect, Option, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { meOf, peopleOf, prefixShown, projectsOf } from "../Kira.ts"
 import { NO_STEPS } from "./Steps.ts"
 import { AgentEdits } from "./AgentEdits.ts"
@@ -208,6 +207,7 @@ import { penUpdates } from "./DesignPagePen.ts"
 import { textUpdates } from "./DesignPageText.ts"
 import { presentUpdates } from "./DesignPagePresent.ts"
 import { threadOf } from "../thread/ChannelRead.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 /** One control of the instance's props, as the inspector draws it. */
 type PropRow =
@@ -493,7 +493,7 @@ const DesignPageMade = DesignPageSpec.make({
 	},
 	head: ({ queries }) => [
 		Head.title(
-			Option.match(AsyncResult.value(queries.file), {
+			Option.match(stillOpen(queries.file), {
 				onNone: () => "Design",
 				onSome: ({ doc }) => doc.title.trim() || "Untitled",
 			}),
@@ -763,7 +763,7 @@ const DesignPageMade = DesignPageSpec.make({
 		const nameOf = (email: string) =>
 			peopleOf(h.queries.people).find((person) => person.email === email)?.name ?? email
 		// who made a version: a person by name, a bot by its app's name
-		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const bots = Option.getOrElse(stillOpen(h.queries.bots), () => [])
 		const byOf = (by: string) => bots.find((bot) => bot.id === by)?.client ?? nameOf(by)
 		const working = model.atWork ?? []
 		const others = model.here
@@ -778,7 +778,7 @@ const DesignPageMade = DesignPageSpec.make({
 		const leadingBot =
 			leader?._tag === "Bot" ? working.find((each) => each.bot === leader.bot) : undefined
 		const versions = Option.getOrElse(
-			AsyncResult.value(h.queries.versions),
+			stillOpen(h.queries.versions),
 			(): ReadonlyArray<CanvasVersion> => [],
 		)
 
@@ -987,7 +987,7 @@ const DesignPageMade = DesignPageSpec.make({
 			trail: designTrail({
 				title: file?.title ?? "Design",
 				project: projectsOf(h.queries.projects).find((each) => each.id === file?.project),
-				under: Option.getOrUndefined(AsyncResult.value(h.queries.file))?.under ?? null,
+				under: Option.getOrUndefined(stillOpen(h.queries.file))?.under ?? null,
 				prefix: prefixShown(h.queries.me),
 				phone: onAPhone(model.view),
 			}),

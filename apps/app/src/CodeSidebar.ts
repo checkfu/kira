@@ -3,7 +3,6 @@ import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { codeSessionsOf } from "./Code.ts"
 import { pullsBySession, standingOf, sidebarRowOf } from "./CodeRows.ts"
@@ -34,6 +33,7 @@ import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
 import type { WorkspaceGroup, WorkspaceRow } from "./ui/uicontext/components/WorkspaceList.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Code's sidebar: a New session link, then your sessions: the ones in no project first, then by project.
 // Each row says how its session stands, by its own mark and words (CodeRows.ts).
@@ -138,15 +138,15 @@ export const CodeSidebar = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const everyones = codeSessionsOf(h.queries.sessions).filter((s) => !s.archived)
-		const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
+		const machines = Option.getOrElse(stillOpen(h.queries.machines), () => [])
 		const mine = (s: CodeSessionListed) => s.owner === me?.email
 		const projects = liveProjectsOf(h.queries.projects)
 		const now = nowOf(h)
 		const pulls = pullsBySession(
 			Option.getOrElse(
-				Option.map(AsyncResult.value(h.queries.pulls), (answer) => answer.pulls),
+				Option.map(stillOpen(h.queries.pulls), (answer) => answer.pulls),
 				() => [],
 			),
 		)

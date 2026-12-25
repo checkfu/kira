@@ -1,6 +1,7 @@
+import type { PullRequest } from "@kira/board/PullRequests"
+import { pullsShown, repoOfPull } from "./CodeLanding.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { standingIn } from "@kira/board/CodeSessions"
@@ -11,12 +12,14 @@ import { codeSessionHref, machineHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { color, font, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A Code session's or a machine's address written in a message draws as a chip: its name, and how
 // it stands right now. So a thread can point at a session and everyone sees whether it is working,
 // waiting on its person, or over, without opening it.
 
 const styles = stylex.create({
+	chips: { display: "inline-flex", flexWrap: "wrap", gap: 6, maxInlineSize: "100%" },
 	chip: {
 		display: "inline-flex",
 		alignItems: "center",
@@ -89,7 +92,7 @@ export const CodeChip = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
+		const machines = Option.getOrElse(stillOpen(h.queries.machines), () => [])
 		if (h.props.kind === "Machine") {
 			const machine = machines.find((each) => each.id === h.props.id)
 			const up = machine?.online === true
@@ -104,7 +107,7 @@ export const CodeChip = Html.component({
 					.children(machine === undefined ? "not connected" : up ? "online" : "offline"),
 			)
 		}
-		const session = Option.getOrElse(AsyncResult.value(h.queries.sessions), () => []).find(
+		const session = Option.getOrElse(stillOpen(h.queries.sessions), () => []).find(
 			(each) => each.id === h.props.id,
 		)
 		const life = session?.life
@@ -142,8 +145,8 @@ export const CodeChip = Html.component({
 
 /**
  * A session's newest pull request, as a chip that links out to the code host: its number and
- * how it and its checks stand. Nothing before its branch has one. Its title is outside words,
- * so it is left to the code host's page.
+ * how it and its checks stand; one for each of its repositories where it has several. Nothing before
+ * its branch has one. Its title is outside words, so it is left to the code host's page.
  */
 export const SessionPullChip = Html.component({
 	name: "SessionPullChip",
@@ -155,23 +158,31 @@ export const SessionPullChip = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const pull = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.pullRequests[0]
-		return pull === undefined
+		const detail = Option.getOrUndefined(stillOpen(h.queries.detail))
+		const pulls = pullsShown(detail?.session, detail?.pullRequests ?? [])
+		const chip = (pull: PullRequest) => {
+			const name = pulls.length > 1 ? repoOfPull(detail?.session, pull) : null
+			return h.a
+				.key(pull.id)
+				.attrs({
+					href: pull.url,
+					target: "_blank",
+					rel: "noopener noreferrer",
+					title: `${pull.repo}#${pull.number}, on GitHub`,
+					"aria-label": `Pull request #${pull.number}${name === null ? "" : ` in ${name}`}, ${pullStanding(pull)}`,
+					...sx(styles.chip),
+				})
+				.children(
+					FrameIcon(h, "branch", 12),
+					h.span
+						.attrs(sx(styles.name))
+						.children(`${name === null ? "" : `${name} `}#${pull.number}`),
+					h.span.attrs(sx(styles.state)).children(pullStanding(pull)),
+				)
+		}
+		return pulls.length === 0
 			? h.span.attrs({ hidden: "" })
-			: h.a
-					.attrs({
-						href: pull.url,
-						target: "_blank",
-						rel: "noopener noreferrer",
-						title: `${pull.repo}#${pull.number}, on GitHub`,
-						"aria-label": `Pull request #${pull.number}, ${pullStanding(pull)}`,
-						...sx(styles.chip),
-					})
-					.children(
-						FrameIcon(h, "branch", 12),
-						h.span.attrs(sx(styles.name)).children(`#${pull.number}`),
-						h.span.attrs(sx(styles.state)).children(pullStanding(pull)),
-					)
+			: h.span.attrs(sx(styles.chips)).children(pulls.map(chip))
 	},
 })
 

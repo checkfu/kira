@@ -16,6 +16,7 @@ const person = {
 	mayJoin: true,
 	claiming: false,
 	agentService: false,
+	tracker: false,
 	formerPrefixes: [],
 }
 

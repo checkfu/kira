@@ -1,13 +1,13 @@
 import type { CodeSession } from "@kira/board/CodeSessions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { factLink, factWords } from "./HeaderFacts.ts"
 import { Machines } from "./Kira.ts"
 import { machineHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Where a session on a machine runs, as its page says it: the machine's name and whether it is up
 // (in the header), and what is said under a session on one that is over.
@@ -38,7 +38,7 @@ export const RunsOnMachine = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const machine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
+		const machine = Option.getOrElse(stillOpen(h.queries.machines), () => []).find(
 			(each) => each.id === h.props.machine,
 		)
 		// a machine since disconnected is not listed: its sessions still say they ran on one

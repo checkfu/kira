@@ -10,6 +10,10 @@ import {
 	READS_FILES,
 	LANDS,
 	LANDS_PULL,
+	LANDS_EACH,
+	COMMITS,
+	COMMITS_AT_REST,
+	PULL_WORDS,
 	LISTS_BRANCHES,
 	LISTS_CONVERSATIONS,
 	NAMES_FOLDER,
@@ -32,6 +36,7 @@ import type {
 	StartBranches,
 	TurnTold,
 } from "@kira/wire/MachineApi"
+import { DATA_LINE } from "@kira/wire/DataLine"
 import { assert, describe, it } from "@effect/vitest"
 import { SILENT_AFTER } from "../src/MachinePing.ts"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
@@ -270,6 +275,18 @@ describe("the relay between a machine and its pages", () => {
 		assert.deepStrictEqual(said(owner).at(-1), { _tag: "state", online: true })
 	})
 
+	it("asks for a data line only of a connector that knows of one, and says which it was", () => {
+		const knows = setUp({ online: true, can: [ACP_SESSIONS, DATA_LINE] })
+		assert.strictEqual(knows.relay.dial(), "asked")
+		assert.deepStrictEqual(knows.sent, [JSON.stringify({ _tag: "dial" })])
+		const old = setUp({ online: true, can: [ACP_SESSIONS] })
+		assert.strictEqual(old.relay.dial(), "old")
+		assert.deepStrictEqual(old.sent, [])
+		assert.strictEqual(setUp({ online: false }).relay.dial(), "away")
+		// one that has not said yet what it can do is not called old
+		assert.strictEqual(setUp({ online: true, can: [] }).relay.dial(), "away")
+	})
+
 	it("never takes a connector from before pings for a silent one", () => {
 		const { relay, dropped } = setUp()
 		relay.dropSilent(Number.MAX_SAFE_INTEGER)
@@ -443,6 +460,29 @@ describe("a changed file asked of a machine", () => {
 			}),
 		)
 		assert.deepStrictEqual(heard, ["Outdated", "Outdated", "Answered"])
+	})
+
+	it("names one of several repositories only to a connector that knows which is meant", () => {
+		const heard: Array<string> = []
+		const as = { title: "Go" }
+		const can = [LANDS, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS]
+		const request = { snapshot: "a".repeat(64), message: "Go", paths: ["a.txt"] }
+		const ask = ({ relay }: ReturnType<typeof setUp>, repo?: string) => {
+			relay.askReview("s1", (answer) => void heard.push(answer._tag), repo)
+			relay.askCommit("s1", request, true, (answer) => void heard.push(answer._tag), repo)
+			relay.askPush("s1", null, (answer) => void heard.push(answer._tag), undefined, as, repo)
+		}
+		const old = setUp({ online: true, can })
+		ask(old, "api")
+		assert.deepStrictEqual(heard, ["Outdated", "Outdated", "Outdated"])
+		assert.deepStrictEqual(old.words(), [])
+		const now = setUp({ online: true, can: [...can, LANDS_EACH] })
+		ask(now, "api")
+		assert.deepStrictEqual(now.words(), [
+			{ _tag: "review", ask: 1, session: "s1", repo: "api" },
+			{ _tag: "commit", ask: 2, session: "s1", request, repo: "api" },
+			{ _tag: "push", ask: 3, session: "s1", fixes: null, as, repo: "api" },
+		])
 	})
 
 	it("has it push only when its connector can, and knows a push it never heard the end of", () => {

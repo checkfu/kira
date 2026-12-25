@@ -1,5 +1,4 @@
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Menu } from "effect/ui/kit"
@@ -14,6 +13,7 @@ import { menuPopupStyle } from "../ui/uicontext/components/Menu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { choiceOf, fontChoices, fontName } from "./FontChoices.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A text's font: what it is drawn in, on a button that opens every font it could be, with a search
 // over them. One the design has is used at once; Google's and this computer's are brought to the
@@ -129,7 +129,7 @@ export const FontField = Html.component({
 						query,
 						now: value,
 						carried,
-						google: Option.getOrElse(AsyncResult.value(h.queries.google), () => []),
+						google: Option.getOrElse(stillOpen(h.queries.google), () => []),
 						computer,
 						asks: !refused && showsComputerFonts(),
 					})
