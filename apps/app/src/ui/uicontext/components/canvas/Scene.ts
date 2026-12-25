@@ -519,12 +519,16 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 			const moving = new Set(ids)
 			// each is seen where it was, whatever turns the one it leaves or the one it goes into
 			const over = turnIn(index, change.parent)
+			const deep = (s: Shape) => ancestorsOf(index, s.id).length
 			const kept = new Map(
-				shapesOf(index, ids).flatMap((s) =>
-					keptInPlace(s, descendantsOf(index, s.id), turnOver(index, s), over).map(
-						(each) => [each.id, each.patch] as const,
+				// the outer ones first: one inside another of them leaves it, and its own place stands
+				[...shapesOf(index, ids)]
+					.sort((a, b) => deep(a) - deep(b))
+					.flatMap((s) =>
+						keptInPlace(s, descendantsOf(index, s.id), turnOver(index, s), over).map(
+							(each) => [each.id, each.patch] as const,
+						),
 					),
-				),
 			)
 			const placed = (s: Shape) => ({ ...s, ...kept.get(s.id) })
 			const moved = shapesOf(index, ids).map((s) => ({ ...placed(s), parent: change.parent }))
