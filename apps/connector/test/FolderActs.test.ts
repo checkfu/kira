@@ -15,6 +15,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { makeFolderActs } from "../src/FolderActs.ts"
 import { dropFolder, keepFolder } from "../src/Folders.ts"
+import { botCommands } from "../src/Switches.ts"
 
 // What a bot may do in a folder its person kept for a project here, over real files and a real shell
 // in a folder of the test's own.
@@ -154,17 +155,25 @@ describe("a bot in a folder of its person's", () => {
 		}),
 	)
 
-	it.live("runs a command there, and stops one that takes too long", () =>
-		Effect.gen(function* () {
-			const { act, at } = yield* setUp
-			const ran = yield* act({ _tag: "Run", command: "pwd; echo TOKEN=abc; exit 3" })
-			assert.deepStrictEqual(ran, {
-				_tag: "Done",
-				said: `[exit code 3]\n${at(".")}\nTOKEN=[hidden]\n`,
-			})
-			const long = yield* act({ _tag: "Run", command: "echo begun; sleep 5; touch ended" })
-			assert.isTrue(long._tag === "Done" && long.said.startsWith("[stopped"))
-			assert.isFalse(existsSync(at("ended")))
-		}),
+	it.live(
+		"runs a command there once its person said so here, and stops one that takes too long",
+		() =>
+			Effect.gen(function* () {
+				const { act, at } = yield* setUp
+				assert.strictEqual((yield* act({ _tag: "Run", command: "touch early" }))._tag, "Refused")
+				assert.isFalse(existsSync(at("early")))
+				yield* Effect.provide(
+					botCommands.asking({ say: () => Effect.void, ask: () => Effect.succeed("on") }),
+					NodeServices.layer,
+				)
+				const ran = yield* act({ _tag: "Run", command: "pwd; echo TOKEN=abc; exit 3" })
+				assert.deepStrictEqual(ran, {
+					_tag: "Done",
+					said: `[exit code 3]\n${at(".")}\nTOKEN=[hidden]\n`,
+				})
+				const long = yield* act({ _tag: "Run", command: "echo begun; sleep 5; touch ended" })
+				assert.isTrue(long._tag === "Done" && long.said.startsWith("[stopped"))
+				assert.isFalse(existsSync(at("ended")))
+			}),
 	)
 })

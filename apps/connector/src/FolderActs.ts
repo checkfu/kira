@@ -14,12 +14,14 @@ import { paths } from "./Paths.ts"
 import { makeFolderReads, partsOf, versionOf } from "./SessionFiles.ts"
 import { runScript } from "./SetupScripts.ts"
 import { keepOwn, keptPath } from "./SignIn.ts"
+import { botCommands } from "./Switches.ts"
 
 // What a bot of this machine's owner does in a folder they gave it here: kira asks for each act by the
 // project the folder is kept for, once it may. Where that folder is, and what is inside it, is decided
 // here: a path is followed to where it really is first, so neither ".." nor a link leads out, and
 // git's own folder, files that hold secrets and what the connector keeps are never read or written.
-// A command runs as its owner, and can reach all they can: kira asks them before each one.
+// A command runs as its owner, and can reach all they can: none does until they said so on this
+// computer (`bun connector setup`), and kira asks them before each one.
 //
 // The file a write replaces is kept here, not in kira, for its owner to have back.
 
@@ -256,11 +258,17 @@ export const makeFolderActs = (
 		}).pipe(Effect.ignore)
 
 		const run = (root: string, command: string) =>
-			Effect.map(runScript({ script: command, cwd: root, env: {} }, takes), ({ code, output }) =>
-				done(
-					`${code === null ? "[stopped: it took too long, or could not be started]" : `[exit code ${code}]`}\n${output}`,
-				),
-			)
+			Effect.gen(function* () {
+				if (!(yield* botCommands.allowed)) {
+					return refused(
+						"Commands from bots are off on this machine. Its person turns them on there with: bun connector setup",
+					)
+				}
+				const { code, output } = yield* runScript({ script: command, cwd: root, env: {} }, takes)
+				const how =
+					code === null ? "stopped: it took too long, or could not be started" : `exit code ${code}`
+				return done(`[${how}]\n${output}`)
+			})
 
 		const act = (root: string, id: string, asked: FolderAct) => {
 			switch (asked._tag) {

@@ -54,7 +54,7 @@ import {
 import type { Standing } from "./Sessions.ts"
 import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
-import { switching, terminalsAllowed } from "./TerminalsSwitch.ts"
+import { botCommands, terminals } from "./Switches.ts"
 import { randomUUID } from "node:crypto"
 
 const { resolve } = paths
@@ -82,7 +82,8 @@ const { resolve } = paths
  * `setup` shows what a project would run and copy here before a session's agent
  * starts, what it runs when you press Run, what it would run when one is archived, and the tool
  * servers its agents would use, and asks whether it may. Nothing of it runs until it was allowed this way.
- * Then it asks whether you may open terminals on this machine from kira: not until you say so there.
+ * Then it asks whether you may open terminals on this machine from kira, and whether your bots may ask
+ * to run commands on it: not until you say so there.
  * `agent add` sets up another agent, such as one already here on a second account: what is set for it
  * is given to it as it starts, and kira is told the names alone.
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
@@ -205,7 +206,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 			),
 			pictures: yield* makePictures(picturesPath(signedIn.door)),
 			folderActs: yield* makeFolderActs(),
-			shells: { allowed: Effect.provideContext(terminalsAllowed, files), open: openPty },
+			shells: { allowed: Effect.provideContext(terminals.allowed, files), open: openPty },
 			data: {
 				dial: Effect.flatMap(signedIn.current, (current) =>
 					Effect.provideService(dial(current, DATA_PATH), WebSocketConstructor, connect),
@@ -309,7 +310,8 @@ const cli = runCli<CliError.UserError, Needs>({
 			say,
 			ask,
 		})
-		return yield* switching({ say, ask })
+		yield* terminals.asking({ say, ask })
+		return yield* botCommands.asking({ say, ask })
 	}).pipe(saying),
 	agents: Effect.gen(function* () {
 		const agents = yield* readAgents
