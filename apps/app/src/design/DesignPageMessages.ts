@@ -480,8 +480,8 @@ export const pageMessages = {
 		/** layers someone deleted before it reached the board, which keep it out of sight */
 		gone: Schema.optional(Schema.Array(Gone)),
 	},
-	/** a layer deleted under this person's work is brought back, from the toast that says so */
-	BroughtBack: { layer: Schema.String },
+	/** layers deleted under this person's work are brought back, from the toast that says so */
+	BroughtBack: { layers: Schema.Array(Schema.String) },
 	/** typing in a text paused on these words: they are kept, and it stays open */
 	TypingPaused: {
 		layer: Schema.String,
