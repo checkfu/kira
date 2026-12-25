@@ -298,6 +298,10 @@ describe("How a session's work lands", () => {
 			mergeWords({ ...now, checks: "none" }, "rebase", "machine"),
 			/It has no checks\. Its machine merges it by rebasing its commits with the gh signed in there, if/u,
 		)
+		assert.match(
+			mergeWords(now, "squash", "you"),
+			/Its checks pass\. GitHub merges it as you, as one commit, if GitHub's rules/u,
+		)
 	})
 
 	it("asks for the pull request in words its agent can act on, naming the issue it fixes", () => {

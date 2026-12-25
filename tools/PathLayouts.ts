@@ -338,6 +338,56 @@ export const LAYOUTS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		name: "a pull request is read, approved and merged on its own page",
+		walk: async ({ page, open, checked }) => {
+			// the stage has no code host: what kira's server would say of it, said here
+			const head = "a".repeat(40)
+			const now = {
+				repo: "acme/web",
+				number: 7,
+				stands: "open",
+				into: "main",
+				head,
+				checks: "passing",
+			}
+			const file = {
+				path: "src/login.ts",
+				kind: "changed",
+				lines: { added: 1, removed: 1 },
+				mark: "m",
+			}
+			await page.route("**/api/github", (route) =>
+				route.fulfill({ json: { app: null, cannot: null, you: "bea-dev", byHand: true } }),
+			)
+			const pull = "**/api/pulls/acme/web/7"
+			await page.route(pull, (route) =>
+				route.fulfill({ json: { now, body: "What it is for.", work: { files: [file], more: 0 } } }),
+			)
+			await page.route(`${pull}/now`, (route) => route.fulfill({ json: now }))
+			await page.route(`${pull}/file?*`, (route) =>
+				route.fulfill({ json: { _tag: "Shown", before: "one\n", after: "two\n" } }),
+			)
+			await page.route(`${pull}/{review,merge}`, (route) => route.fulfill({ status: 204 }))
+
+			await open("/code/pulls", page.getByText("for everyone"))
+			await page.getByRole("link", { name: /for everyone$/u }).click()
+			await page.waitForURL(/\/code\/pull\/acme\/web\/7$/u)
+			await seen(page.getByText("What it is for."))
+			await page.getByRole("button", { name: /src\/login\.ts/u }).click()
+			await seen(page.getByText("two", { exact: true }))
+			await checked("code: a pull request")
+			await page.getByRole("button", { name: "Approve", exact: true }).click()
+			await seen(page.getByText("You approved it on GitHub."))
+			await page.getByRole("button", { name: "Merge", exact: true }).click()
+			const merged = page.waitForRequest(/\/api\/pulls\/acme\/web\/7\/merge$/u)
+			await page
+				.getByRole("alertdialog")
+				.getByRole("button", { name: "Merge", exact: true })
+				.click()
+			must((await merged).postData()?.includes(head) === true, "It merged another commit")
+		},
+	},
+	{
 		name: "a pull request on the page of them all starts a session on it",
 		walk: async ({ page, open, checked }) => {
 			await open("/code/pulls", page.getByText("for everyone"))
