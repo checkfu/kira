@@ -220,8 +220,11 @@ const noticePath = (told: ToldRow): string => {
 	}
 }
 
+/** How the tag of a notice on a device begins: its id follows. */
+const NOTICE = "notice:"
+
 const noticeWaits = (told: ToldRow): Waits => ({
-	tag: `notice:${told.notice}`,
+	tag: `${NOTICE}${told.notice}`,
 	mark: told.mark,
 	at: told.at,
 	subject: told.subject,
@@ -260,9 +263,10 @@ export const makePush = (
 	/**
 	 * What stands unread for a person, for a reason worth their phone: the latest of each notice. What
 	 * the inbox holds is unread by its notice. The rest wakes no notice there, so it is unread by its
-	 * person's own mark on the session, the channel, or the thread it was said in.
+	 * person's own mark on the session, the channel, or the thread it was said in. Looked for `among`
+	 * these notices alone.
 	 */
-	const told = (person: string): ReadonlyArray<ToldRow> =>
+	const told = (person: string, among: ReadonlyArray<number>): ReadonlyArray<ToldRow> =>
 		rows(
 			sql,
 			ToldRow,
@@ -283,7 +287,7 @@ export const makePush = (
 			LEFT JOIN code_sessions AS sessions ON n.subject_type = 'code_session' AND sessions.id = n.subject
 			LEFT JOIN hosted_bots ON n.subject_type = 'bot' AND hosted_bots.bot = n.subject
 			LEFT JOIN automations ON n.subject_type = 'automation' AND automations.id = n.subject
-			WHERE n.person = ?2 AND CASE WHEN ${inboxKeepsSql("n", "c")} THEN n.state = 'unread'
+			WHERE n.id IN (SELECT value FROM json_each(?3)) AND +n.person = ?2 AND CASE WHEN ${inboxKeepsSql("n", "c")} THEN n.state = 'unread'
 				ELSE COALESCE(c.at, changes.at) > COALESCE((SELECT mark.at FROM read_marks AS mark
 					WHERE mark.person = n.person
 						AND mark.subject_type = CASE WHEN messages.parent IS NULL THEN n.subject_type ELSE 'message' END
@@ -292,6 +296,7 @@ export const makePush = (
 			ORDER BY at DESC LIMIT ${ITEMS}`,
 			JSON.stringify(PUSHED),
 			person,
+			JSON.stringify(among),
 		).filter((row) => {
 			const table = KEPT_IN[row.subjectType]
 			const kept =
@@ -301,11 +306,38 @@ export const makePush = (
 			return kept && mayReadHome(sql, row.subjectType, row.subject, person)
 		})
 
-	const waiting = (person: string, approvals: ReadonlyArray<Approval>) => [
+	/**
+	 * The notices something came to since a moment, by person. A cause carries the place in history
+	 * it was told at, so those at or past the last line from before then are all that can be newer.
+	 * (An import's lines are dated as they were written elsewhere, but are the cause of no notice.)
+	 */
+	const newsSince = (from: number): ReadonlyMap<string, ReadonlyArray<number>> => {
+		const found = rows(
+			sql,
+			Schema.Struct({ person: Schema.String, id: Schema.Int }),
+			`SELECT DISTINCT n.person, n.id FROM notice_causes AS c JOIN notices AS n ON n.id = c.notice
+			WHERE c.seq >= COALESCE((
+				SELECT past.seq FROM notice_causes AS past JOIN changes ON changes.seq = past.seq
+				WHERE past.at IS NULL AND changes.at < ? ORDER BY past.seq DESC LIMIT 1), 0)`,
+			from,
+		)
+		return new Map(
+			[...Map.groupBy(found, ({ person }) => person)].map(([person, theirs]) => [
+				person,
+				theirs.map(({ id }) => id),
+			]),
+		)
+	}
+
+	const waiting = (
+		person: string,
+		approvals: ReadonlyArray<Approval>,
+		among: ReadonlyArray<number>,
+	) => [
 		...approvals.flatMap((each) =>
 			each.for === person ? [approvalWaits(each, board.nameOf)] : [],
 		),
-		...told(person).map(noticeWaits),
+		...told(person, among).map(noticeWaits),
 	]
 
 	const forget = (id: string) => {
@@ -403,23 +435,38 @@ export const makePush = (
 			sql.run("UPDATE push_devices SET retry_at = NULL WHERE retry_at <= ?", now)
 			const all = devices().filter(({ retryAt }) => retryAt === null)
 			const approvals = all.length === 0 ? [] : board.openApprovals(now)
+			const shownOn = new Map(
+				all.map(({ id }) => [
+					id,
+					new Map(
+						rows(
+							sql,
+							ShownRow,
+							"SELECT tag, mark, showing FROM push_shown WHERE device = ?",
+							id,
+						).map((each) => [each.tag, each]),
+					),
+				]),
+			)
+			// only what is new enough to be told, or stands on one of their devices, is of use here
+			const news = newsSince(now - NEWS_FOR)
 			const byPerson = new Map(
-				[...new Set(all.map(({ person }) => person))].map((person) => [
+				[...Map.groupBy(all, ({ person }) => person)].map(([person, theirs]) => [
 					person,
-					waiting(person, approvals),
+					waiting(person, approvals, [
+						...(news.get(person) ?? []),
+						...theirs.flatMap(({ id }) =>
+							[...(shownOn.get(id)?.values() ?? [])].flatMap(({ tag, showing }) =>
+								showing === 1 && tag.startsWith(NOTICE) ? [Number(tag.slice(NOTICE.length))] : [],
+							),
+						),
+					]),
 				]),
 			)
 			return all.flatMap(({ label: _, retryAt: __, madeAt, ...row }) => {
 				const device: PushDevice = { ...row, details: row.details === 1 }
 				const items = byPerson.get(device.person) ?? []
-				const shown = new Map(
-					rows(
-						sql,
-						ShownRow,
-						"SELECT tag, mark, showing FROM push_shown WHERE device = ?",
-						device.id,
-					).map((each) => [each.tag, each]),
-				)
+				const shown = shownOn.get(device.id) ?? new Map<string, typeof ShownRow.Type>()
 				const front = inFront(device.person)
 				const fresh = items.filter(
 					(each) =>

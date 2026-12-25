@@ -1079,7 +1079,11 @@ export const BotChatPage = Html.component({
 				chat.place &&
 					!model.narrow &&
 					h.span
-						.attrs({ title: "Runs on your own machine", ...sx(...factLook()) })
+						.attrs({
+							title:
+								"Runs on your own computer. It takes no files there yet, and has none of its connected apps or skills.",
+							...sx(...factLook()),
+						})
 						.children(`${chat.place.tool} on ${chat.place.machine}`),
 				chat.main === true
 					? !model.narrow && h.span.attrs(sx(styles.title)).children("Your conversation")

@@ -241,7 +241,7 @@ export const makeCycles = (sql: Sql, records: Records) => {
 				sql,
 				CycleLater,
 				`SELECT issues.id AS issue, MAX(line.at) AS at, issues.estimate FROM issues
-				JOIN changes AS line ON line.type = 'issue' AND line.record = issues.id
+				CROSS JOIN changes AS line ON line.type = 'issue' AND line.record = issues.id
 					AND line.field = 'cycle' AND line.now = ?
 				WHERE issues.cycle = ? AND issues.archived = 0
 				GROUP BY issues.id HAVING MAX(line.at) >= ? ORDER BY 2 DESC, 1`,

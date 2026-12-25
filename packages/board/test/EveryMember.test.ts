@@ -793,7 +793,7 @@ const RESTRICTED = {
 	},
 	"packages/board/src/Board.ts": {
 		count: 7,
-		why: "a chat with a bot, disconnecting a connected bot, having one's keys on its machine forgotten, deleting at once what a removed person's bots sign in with (an admin's), 'undo my last' and downloading a backup are a person's",
+		why: "a chat with a bot, disconnecting a connected bot, having one's keys on its machine forgotten, 'undo my last' and downloading a backup are a person's; deleting what the bots of somebody who left can sign in to is a person's, and an admin's",
 	},
 	"packages/board/src/Bots.ts": {
 		count: 7,

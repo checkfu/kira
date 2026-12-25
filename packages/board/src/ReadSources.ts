@@ -258,7 +258,13 @@ export const makeReadSources = (given: Sql) => {
 		 * that is not known. A read that asks no table answers from something else, and is never here.
 		 */
 		kept: (): ReadonlyArray<string> => {
-			const types = rows(given, TypeRow, "SELECT DISTINCT type FROM changes WHERE seq > ?", last)
+			// by the lines' own places: left to choose, the database reads the whole history's index by type
+			const types = rows(
+				given,
+				TypeRow,
+				"SELECT DISTINCT type FROM changes NOT INDEXED WHERE seq > ?",
+				last,
+			)
 			last = lastLine()
 			const said = types.length > 0 || [...moved].some((table) => table !== BEATS)
 			const unknown = unsaid || !said
