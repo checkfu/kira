@@ -15,7 +15,7 @@ const CHANGED_TEXT_MOST = 2_000_000
 /** Between edits shown on their own, in a file's before and after alike. */
 export const UNPLACED = "⋯"
 
-export interface SessionChanges {
+interface SessionChanges {
 	readonly files: ReadonlyArray<ChangedFile>
 	/** some changes were left out: past CHANGED_FILES_MOST files, or CHANGED_TEXT_MOST characters */
 	readonly more: boolean

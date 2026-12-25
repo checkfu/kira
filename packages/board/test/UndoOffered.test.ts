@@ -158,11 +158,15 @@ const typesOf = (sql: Sql): ReadonlyArray<RecordType> => [
 	modelKeyType(),
 	workspaceType(sql),
 ]
+/** Something for each kind of line it names: "issue.title", or a record's type. */
+interface ByKind<Of> {
+	readonly [kind: string]: Of
+}
 const words = (list: string) => list.split(" ").filter((each) => each !== "")
 
 /** The id of the made-up workspace's record of a type. */
 const idOf = ({ sql, ids }: Workspace, type: string): string => {
-	const named: Readonly<Record<string, string>> = {
+	const named: ByKind<string> = {
 		hosted_bot: MAX,
 		tool: "connection/send",
 		pin: "pin_message",
@@ -178,7 +182,7 @@ const idOf = ({ sql, ids }: Workspace, type: string): string => {
 }
 
 /** Something else for each field to be, where the field is changed as any caller changes it. */
-const OTHERWISE: Record<string, Value> = {
+const OTHERWISE: ByKind<Value> = {
 	"issue.title": "Ship 2",
 	"issue.description": "Words",
 	"issue.status": "done",
@@ -304,7 +308,7 @@ const OTHERWISE: Record<string, Value> = {
 }
 
 /** The kinds made another way than by setting the workspace's record of the type. */
-const MADE: Record<string, (made: Workspace) => void> = {
+const MADE: ByKind<(made: Workspace) => void> = {
 	"code_session.reviewed": ({ board }) => {
 		board.code.attach("code", "run_1", ada(50), "attached")
 		board.code.finished("code", 51, "finished")
