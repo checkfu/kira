@@ -3,6 +3,7 @@ import type { AttachedItem } from "@kira/board/Attached"
 import { sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
 import { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
+import { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import { TrackedNames, fileQuery, FilePatch, FilesTold, FilesWant } from "@kira/board/MachineWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
 import { Repo } from "@kira/board/RepoAddress"
@@ -386,6 +387,15 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		want: FilesWant,
 	}),
+	/**
+	 * A session's owner reads what its run wrote, and where it answers. Sent only to a machine that has
+	 * said it has `run_logs`.
+	 */
+	Schema.TaggedStruct("runLog", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		want: RunLogWant,
+	}),
 ])
 export type ToMachine = typeof ToMachine.Type
 
@@ -485,8 +495,11 @@ export const READS_FILES = "reads_files"
 /** What a connector says it can do: write a file its owner changed in kira, between two turns. */
 export const WRITES_FILES = "writes_files"
 
-/** What a connector says it can do: run a project's run script in a session, and stop it. */
-export const RUNS = "runs"
+/**
+ * What a connector says it can do: run a project's run script in a session, stop it, and answer what
+ * it wrote. One from before said `runs`, kept nothing a run wrote, and is not asked for one.
+ */
+export const RUN_LOGS = "run_logs"
 
 /**
  * What a connector says it can do: fetch the files a person gave a session before it began, and say
@@ -588,6 +601,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("turned", { ask: Ask, told: TurnTold }),
 	/** What a `files` came to. */
 	Schema.TaggedStruct("filed", { ask: Ask, told: FilesTold }),
+	/** What a `runLog` came to. */
+	Schema.TaggedStruct("runLogged", { ask: Ask, told: RunLogTold }),
 	/** What a `forget` came to. */
 	Schema.TaggedStruct("forgotten", {
 		ask: Ask,
