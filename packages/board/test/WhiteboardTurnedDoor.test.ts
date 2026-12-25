@@ -119,7 +119,7 @@ const withOldGroup = () => {
 		},
 	])
 	const seen = () => new Map(["a", "b", "c"].map((shape) => [shape, place(made.read(shape))]))
-	const stands = (was: ReadonlyMap<string, Shape>, but: string) => {
+	const stands = (was: ReturnType<typeof seen>, but: string) => {
 		for (const [shape, at] of was) {
 			if (shape !== but) {
 				const now = place(made.read(shape))
@@ -138,11 +138,11 @@ describe("a turned group kept from before, at the door", () => {
 	it("has its turn taken off by an edit in it, and only what was edited moves", () => {
 		const { id, run, read, seen, stands } = withOldGroup()
 		const was = seen()
-		assert.strictEqual(was.get("a")?.["rotation"], 40)
+		assert.strictEqual(was.get("a")?.rotation, 40)
 		run("WhiteboardEdit", { whiteboard: id, shape: "a", set: { x: 77 } })
 		stands(was, "a")
 		assert.closeTo(Number(read("a")["x"]), 77, 1)
-		assert.closeTo(Number(read("a")["y"]), Number(was.get("a")?.["y"]), 1)
+		assert.closeTo(Number(read("a")["y"]), Number(was.get("a")?.y), 1)
 	})
 
 	it("has its turn taken off by what is moved out, drawn beside it or removed", () => {

@@ -25,7 +25,7 @@ import {
 	Shape,
 } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { rotateChanges } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
-import { alike, changesBetween } from "../src/whiteboard/Sync.ts"
+import { alike, carried, changesBetween } from "../src/whiteboard/Sync.ts"
 
 // A group keeps no turn of its own: turned, what it holds is turned; and one kept turned from before
 // has its turn taken off by the first change in it, with all of it left where it is seen.
@@ -118,7 +118,7 @@ const stands = (
 	}
 }
 const turns = (shapes: ReadonlyArray<Shape>) =>
-	shapes.filter((s) => s.kind === "group" && (s.rotation ?? 0) !== 0).map((s) => s.id)
+	shapes.flatMap((s) => (s.kind === "group" && (s.rotation ?? 0) !== 0 ? [s.id] : []))
 
 const drawable = Schema.decodeUnknownSync(Shape)
 
@@ -131,7 +131,7 @@ const kept = () => {
 	const send = (before: ReadonlyArray<Shape>, after: ReadonlyArray<Shape>) => {
 		keys += 1
 		// as it goes over the wire
-		const changes = JSON.parse(JSON.stringify(changesBetween(before, after)))
+		const changes = carried(changesBetween(before, after))
 		board.whiteboards.change("w", changes, person(ADA, 10 + keys), `k${keys}`, "passes")
 	}
 	const read = () => board.whiteboards.read("w").shapes.map((each) => drawable(each))
