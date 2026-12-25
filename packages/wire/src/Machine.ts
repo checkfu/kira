@@ -292,6 +292,11 @@ export const ToMachine = Schema.Union([
 		 * and says under the message that it did. Sent only to a machine that has said it `attaches`.
 		 */
 		attached: Schema.optionalKey(AttachedItems),
+		/**
+		 * What kira tells a bot ahead of its person's words, which are the message: said to its agent and
+		 * never shown as said. Sent only to a machine that `RUNS_BOTS`.
+		 */
+		before: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(SAID_MOST))),
 		/** kept as files of the session's own on the machine, whose paths go in after the words */
 		pictures: Schema.optionalKey(
 			Schema.Array(SaidPicture).check(Schema.isMaxLength(SAID_PICTURES_MOST)),
@@ -467,6 +472,8 @@ export const LANDS = "lands"
 
 /** What a connector says it can do: read and change the folders and agents it keeps, for its owner. */
 export const ARRANGES = "arranges"
+/** What a connector says it can do, on every call and at its hello: run its owner's bots on an agent of the machine. */
+export const RUNS_BOTS = "runs_bots"
 /** What a connector says it can do: give its agents a project's tool servers, and try one. */
 export const TAKES_SERVERS = "takes_servers"
 

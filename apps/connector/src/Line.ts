@@ -4,6 +4,7 @@ import {
 	MACHINE_PING,
 	MACHINE_PONG,
 	MACHINE_PROTOCOL,
+	RUNS_BOTS,
 	tokenProtocol,
 } from "@kira/wire/Machine"
 import { SAYS_VERSION } from "@kira/wire/ConnectorInstall"
@@ -109,7 +110,10 @@ export const kiraOf = (
 					baseUrl: signedIn.door,
 					transformClient: HttpClient.mapRequest((request) =>
 						HttpClientRequest.bearerToken(access)(request).pipe(
-							HttpClientRequest.setHeader(MACHINE_CAN_HEADER, `${ACP_SESSIONS},${SAYS_VERSION}`),
+							HttpClientRequest.setHeader(
+								MACHINE_CAN_HEADER,
+								[ACP_SESSIONS, RUNS_BOTS, SAYS_VERSION].join(","),
+							),
 						),
 					),
 				}),
