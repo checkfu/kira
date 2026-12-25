@@ -1925,17 +1925,7 @@ export const turnsOf = (
 			| { _tag: "Text"; id: string; body: string }
 			| { _tag: "Thinking"; id: string; body: string }
 			| { _tag: "Tools"; id: string; calls: Array<ToolCall> }
-			| {
-					_tag: "Approval"
-					id: string
-					call: string
-					title: string
-					input: string
-					said: string
-					ask: AgentAsk
-					changes: ReadonlyArray<CodeChange>
-					standing: ApprovalStanding
-			  }
+			| Extract<TurnItem, { readonly _tag: "Approval" }>
 		>
 		tokens: number
 		waited: number
