@@ -6,6 +6,7 @@ import { migrate, rows } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
+import { refusedAs } from "./refused.ts"
 import { memory } from "./sqlite.ts"
 
 // How much a bot does without asking: one choice, which its trust and its agent follow.
@@ -53,8 +54,14 @@ describe("how much a bot does without asking", () => {
 		const line = board.line(board.lastLine())
 		assert.deepInclude(line, { type: "hosted_bot", field: "mode", was: "free", now: "careful" })
 		const itself: Actor = { by: MAX, kind: "agent", for: ADA, door: "mcp", at: 6 }
-		assert.throws(() => board.undo(line?.seq ?? 0, itself, "u1"))
-		assert.throws(() => board.hosted.edit(MAX, { mode: "free" }, person(BOB, 7)))
+		assert.strictEqual(
+			refusedAs(() => board.undo(line?.seq ?? 0, itself, "u1")),
+			"PeopleOnly",
+		)
+		assert.strictEqual(
+			refusedAs(() => board.hosted.edit(MAX, { mode: "free" }, person(BOB, 7))),
+			"NotYours",
+		)
 		assert.deepStrictEqual(stands(board), ["careful", false, true])
 		board.undo(line?.seq ?? 0, person(ADA, 8), "u2")
 		assert.deepStrictEqual(stands(board), ["free", true, true])
@@ -80,11 +87,17 @@ describe("how much a bot does without asking", () => {
 		assert.deepStrictEqual(board.hosted.get(MAX)?.toolsOff, ["web", "computer"])
 		assert.isTrue(board.hosted.get(MAX)?.behind)
 		const line = board.line(board.lastLine())
-		assert.throws(() =>
-			board.hosted.edit(MAX, { tools: [{ tool: "web", on: true }] }, person(BOB, 6)),
+		assert.strictEqual(
+			refusedAs(() =>
+				board.hosted.edit(MAX, { tools: [{ tool: "web", on: true }] }, person(BOB, 6)),
+			),
+			"NotYours",
 		)
 		const itself: Actor = { by: MAX, kind: "agent", for: ADA, door: "mcp", at: 6 }
-		assert.throws(() => board.undo(line?.seq ?? 0, itself, "u1"))
+		assert.strictEqual(
+			refusedAs(() => board.undo(line?.seq ?? 0, itself, "u1")),
+			"PeopleOnly",
+		)
 		// one that is off already, turned off again, is no change
 		board.hosted.edit(MAX, { tools: [{ tool: "computer", on: false }] }, person(ADA, 7))
 		assert.strictEqual(board.line(board.lastLine())?.seq, line?.seq)

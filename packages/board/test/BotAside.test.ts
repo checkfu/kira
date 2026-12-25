@@ -40,7 +40,7 @@ const ask = (b: ReturnType<typeof board>, more: Partial<NewBotChat> = {}, who = 
 describe("a side question", () => {
 	it("is made from its conversation's session, stands apart from it, and is no bot's row in a list", () => {
 		const b = board()
-		assert.throws(() => ask(b))
+		assert.throws(() => ask(b), "still starting")
 		b.hosted.attach(MAIN, "sesn_1", 5)
 		assert.strictEqual(ask(b).asideOf, MAIN)
 		const [waiting] = b.hosted.unstarted(5)
@@ -60,13 +60,26 @@ describe("a side question", () => {
 	it("is asked only by the conversation's person, of its bot, and not of another side question", () => {
 		const b = board()
 		b.hosted.attach(MAIN, "sesn_1", 5)
-		for (const wrong of [{ bot: SAM }, { main: true }, { asideOf: "chat_00000009" }]) {
-			assert.throws(() => ask(b, wrong))
+		for (const wrong of [{ bot: SAM }, { asideOf: "chat_00000009" }]) {
+			assert.throws(() => ask(b, wrong), "beside your own conversation")
 		}
-		assert.throws(() => ask(b, {}, BOB))
+		// a teammate the bot is shared with chats with it, and not beside another's conversation
+		b.hosted.edit(MAX, { shared: true }, person(ADA, 6))
+		assert.throws(() => ask(b, {}, BOB), "beside your own conversation")
 		ask(b)
 		b.hosted.attach(ASIDE, "sesn_2", 11)
-		assert.throws(() => ask(b, { id: "chat_00000003", asideOf: ASIDE }))
+		assert.throws(
+			() => ask(b, { id: "chat_00000003", asideOf: ASIDE }),
+			"beside your own conversation",
+		)
+		// nor does one become the main conversation with a bot, where there is none yet
+		const other = "chat_00000004"
+		b.hosted.startChat({ id: other, bot: SAM, text: "Hello" }, person(ADA, 12))
+		b.hosted.attach(other, "sesn_3", 13)
+		assert.throws(
+			() => ask(b, { id: "chat_00000005", bot: SAM, asideOf: other, main: true }),
+			"beside your own conversation",
+		)
 	})
 
 	it("is put away a week after the last words in it, and its conversation never is", () => {

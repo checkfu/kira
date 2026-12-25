@@ -355,7 +355,10 @@ describe("a file of bots, brought in", () => {
 		const two = b.botFiles.bring(file, { ...first, time: 2 }, person(BOB, NOW + 6), null)
 		assert.notStrictEqual(two.bots[0], one.bots[0])
 		assert.lengthOf(b.hosted.of(BOB), 4)
-		assert.throws(() => b.botFiles.bring(file, { ...first, time: 9 }, person(BOB, NOW + 7), null))
+		assert.throws(
+			() => b.botFiles.bring(file, { ...first, time: 9 }, person(BOB, NOW + 7), null),
+			"Look at the file again",
+		)
 	})
 
 	it("leaves out what can't be set here and says it, and makes all of the rest or nothing", () => {
@@ -388,7 +391,7 @@ describe("a file of bots, brought in", () => {
 		const [max] = read.file.bots
 		assert.isDefined(max)
 		const never = { ...read.file, bots: [{ ...max, tasks: [{ prompt: "x", cron: "never" }] }] }
-		assert.throws(() => b.botFiles.bring(never, first, person(BOB, NOW), null))
+		assert.throws(() => b.botFiles.bring(never, first, person(BOB, NOW), null), "isn't a cron line")
 		assert.lengthOf(b.hosted.of(BOB), 1)
 	})
 
@@ -430,8 +433,11 @@ describe("a file of bots, brought in", () => {
 				(yield* Effect.flip(client.BotFileBring(asked, as(ADA)))).tag,
 				"NotAllowedHere",
 			)
-			yield* Effect.flip(client.BotFileBring(asked, as(BOB)))
-			yield* Effect.flip(client.BotFileLook({ file, zone: "UTC" }, as(BOB)))
+			assert.strictEqual((yield* Effect.flip(client.BotFileBring(asked, as(BOB)))).tag, "NotYours")
+			assert.strictEqual(
+				(yield* Effect.flip(client.BotFileLook({ file, zone: "UTC" }, as(BOB)))).tag,
+				"NotYours",
+			)
 			assert.lengthOf(b.hosted.of(BOB), 0)
 		}).pipe(
 			Effect.scoped,

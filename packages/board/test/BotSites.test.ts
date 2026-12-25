@@ -4,6 +4,7 @@ import { SITES_MOST, saysOf, siteNamed } from "../src/BotSites.ts"
 import type { Sites } from "../src/BotSites.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
+import { refusedAs } from "./refused.ts"
 import { memory } from "./sqlite.ts"
 
 // Which websites a bot may read, asks about or never reads: its person's list, and what it answers.
@@ -91,7 +92,10 @@ describe("a bot's list of websites", () => {
 		assert.deepStrictEqual(board.hosted.get(MAX)?.sites, both)
 		assert.isTrue(board.hosted.get(MAX)?.behind)
 		board.hosted.edit(MAX, { shared: true }, person(ADA, 7))
-		assert.throws(() => edit("example.com", null, BOB, 8))
+		assert.strictEqual(
+			refusedAs(() => edit("example.com", null, BOB, 8)),
+			"NotYours",
+		)
 		board.copyBot(MAX, COPY, "UTC", person(ADA, 9), null)
 		assert.deepStrictEqual(board.hosted.get(COPY)?.sites, both)
 
@@ -100,7 +104,10 @@ describe("a bot's list of websites", () => {
 		const last = board.line(board.lastLine())
 		assert.strictEqual(last?.field, "sites")
 		const itself: Actor = { by: MAX, kind: "agent", for: ADA, door: "mcp", at: 11 }
-		assert.throws(() => board.undo(last?.seq ?? 0, itself, "u1"))
+		assert.strictEqual(
+			refusedAs(() => board.undo(last?.seq ?? 0, itself, "u1")),
+			"PeopleOnly",
+		)
 		board.undo(last?.seq ?? 0, person(ADA, 12), "u2")
 		assert.deepStrictEqual(board.hosted.get(MAX)?.sites, both)
 	})
@@ -112,15 +119,19 @@ describe("a bot's list of websites", () => {
 			says: "block" as const,
 		}))
 		board.hosted.edit(MAX, { sites: many }, person(ADA, 5))
-		assert.throws(() =>
-			board.hosted.edit(MAX, { sites: [{ host: "more.test", says: "block" }] }, person(ADA, 6)),
+		assert.throws(
+			() =>
+				board.hosted.edit(MAX, { sites: [{ host: "more.test", says: "block" }] }, person(ADA, 6)),
+			"websites at most",
 		)
-		assert.throws(() =>
-			board.hosted.edit(
-				MAX,
-				{ sites: [{ host: "https://a.test/", says: "block" }] },
-				person(ADA, 7),
-			),
+		assert.throws(
+			() =>
+				board.hosted.edit(
+					MAX,
+					{ sites: [{ host: "https://a.test/", says: "block" }] },
+					person(ADA, 7),
+				),
+			"can't be used here",
 		)
 		assert.strictEqual(board.hosted.get(MAX)?.sites.length, SITES_MOST)
 	})
