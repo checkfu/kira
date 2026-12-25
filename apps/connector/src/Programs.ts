@@ -374,7 +374,7 @@ export const makePrograms = (options: {
 				Effect.forEach(programs, (one) =>
 					serversFor({
 						servers: [one.server],
-						allowed: () => isProgramAgreed(one),
+						allowed: () => Effect.provideContext(isProgramAgreed(one), context),
 						variables: options.variables,
 						http: false,
 					}).pipe(

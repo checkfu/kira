@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import type { Happening } from "./AutomationEvents.ts"
 import { optionsIn, writeBase } from "./CodeSessionRows.ts"
-import { isAtRest, isOver } from "./CodeSessionTypes.ts"
+import { isAtRest, isOver, stateIn } from "./CodeSessionTypes.ts"
 import type { CodeSession } from "./CodeSessionTypes.ts"
 import { HELPERS_MOST } from "./CodeStarts.ts"
 import type { Machines } from "./Machines.ts"
