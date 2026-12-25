@@ -26,35 +26,55 @@ const LONGEST_GAP = 10_000
  * further and further apart, so a long import costs the workspace a few reads and not one for each
  * of its changes. The first quiet spell brings the wait back down.
  *
- * Changes "keep coming" when one arrives while the page is still waiting to read the one before:
- * faster than the page reads, as an import's do. A person's own changes are not that, even a row
- * a second, so their page stays about a second behind what someone else does beside them. (Two
- * earlier rules went by the time since the last read, and a person's own pace met both: after a
- * few rows their page showed another person's change six to thirty seconds late.)
+ * Changes "keep coming" when more arrive before the page has read the first, up to the moment it
+ * reads: faster than a person makes them, as an import's do. A person's own changes are not that,
+ * even a row a second, so their page stays about a second behind what someone else does beside them.
+ * How long the page itself waits must not say it: any change falls in a long wait, so a page that
+ * had grown slow in a burst stayed ten seconds behind for as long as anyone worked. For the same
+ * reason a long wait ends as soon as no change came for a second.
  */
 export const paced = <A, E, R>(changes: Stream.Stream<A, E, R>) =>
 	Stream.unwrap(
-		Effect.map(Ref.make({ last: 0, gap: FIRST_GAP }), (state) =>
-			changes.pipe(
-				// when each arrived: that, against when the page last read, says whether it had to wait
-				Stream.mapEffect(() => Clock.currentTimeMillis),
-				// Changes that arrive during a wait are one change: the next read sees them all.
-				Stream.buffer({ capacity: 1, strategy: "dropping" }),
+		Effect.map(Ref.make({ last: 0, gap: FIRST_GAP, latest: 0 }), (state) => {
+			const burstOver: Effect.Effect<void> = Effect.gen(function* () {
+				const now = yield* Clock.currentTimeMillis
+				const { last, gap, latest } = yield* Ref.get(state)
+				const left = gap === FIRST_GAP ? 0 : Math.min(last + gap, latest + FIRST_GAP) - now
+				if (left > 0) {
+					yield* Effect.sleep(left)
+					yield* burstOver
+				}
+			})
+			return changes.pipe(
+				Stream.mapEffect(() =>
+					Effect.tap(Clock.currentTimeMillis, (latest) =>
+						Ref.update(state, (before) => ({ ...before, latest })),
+					),
+				),
+				// changes that arrive during a wait are one change, and the newest stands for them: it says
+				// whether any came after the read
+				Stream.buffer({ capacity: 1, strategy: "sliding" }),
+				// one from before the last read was in it
+				Stream.filterEffect((arrived) => Effect.map(Ref.get(state), ({ last }) => arrived >= last)),
 				Stream.mapEffect((arrived) =>
 					Effect.gen(function* () {
+						const began = yield* Clock.currentTimeMillis
+						const { last } = yield* Ref.get(state)
+						yield* Effect.sleep(Math.max(SETTLE, last + FIRST_GAP - began))
+						yield* burstOver
 						const now = yield* Clock.currentTimeMillis
-						const { last, gap } = yield* Ref.get(state)
-						const coming = arrived < last
-						const wait = Math.max(SETTLE, last + (coming ? gap : FIRST_GAP) - now)
-						yield* Effect.sleep(wait)
-						yield* Ref.set(state, {
-							last: now + wait,
-							gap: coming ? Math.min(gap * 2, LONGEST_GAP) : FIRST_GAP,
-						})
+						yield* Ref.update(state, ({ gap, latest }) => ({
+							last: now,
+							latest,
+							gap:
+								latest > arrived && now - latest < FIRST_GAP
+									? Math.min(gap * 2, LONGEST_GAP)
+									: FIRST_GAP,
+						}))
 					}),
 				),
-			),
-		),
+			)
+		}),
 	)
 
 /**

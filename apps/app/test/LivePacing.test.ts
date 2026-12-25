@@ -51,6 +51,23 @@ describe("when the screens read again", () => {
 		assert.isAbove(gaps[2] ?? 0, gaps[0] ?? 0)
 	})
 
+	it("is right a second or so after a burst, and stays so for whoever works on", async () => {
+		// SEEN: after a bot's burst, an issue filed every ten seconds showed four to eight seconds late,
+		// each of them: it fell in the wait the one before had begun
+		const burst = Array.from({ length: 200 }, (_, index) => index * 100)
+		const after = [23_000, 31_000, 40_000, 49_500, 58_000, 61_000]
+		const reads = await readsFor([...burst, ...after])
+		for (const change of [burst.at(-1) ?? 0, ...after]) {
+			const read = reads.find((at) => at >= change)
+			assert.isAtMost((read ?? Infinity) - change, 1500, `a change at ${change}`)
+		}
+		// one read for each, and none for a change that was read already
+		assert.lengthOf(
+			reads.filter((read) => read >= 23_000),
+			after.length,
+		)
+	})
+
 	it("comes back to a second once the changes stop for as long as the wait had grown", async () => {
 		const reads = await readsFor([
 			...Array.from({ length: 200 }, (_, index) => index * 100),
