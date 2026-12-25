@@ -1529,7 +1529,7 @@ describe("words still unsent when a save is answered", () => {
 		assert.strictEqual(slow.asked.saves, 2)
 	})
 
-	it("more than one call carries, the rest goes by itself", async () => {
+	it("more than one call carries, the rest goes by itself, with no pause between", async () => {
 		const { board, layer } = seeded()
 		const held = heldOf(board)
 		// 120 new blocks are 240 ops: one call carries 200
@@ -1542,16 +1542,13 @@ describe("words still unsent when a save is answered", () => {
 			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One.", { added }))
 			yield* TestClock.adjust("1 second")
 			yield* TestHost.settle
-			// the first call landed, the rest is still only here, and every line is still on the page
-			assert.include(board.docs.get("d")?.text ?? "", "Line 99.")
-			assert.notInclude(board.docs.get("d")?.text ?? "", "Line 100.")
+			// a pause of a second and a half after each call held a long paste, and the way out of
+			// the page, for most of a minute
+			assert.include(board.docs.get("d")?.text ?? "", "Line 119.")
 			assert.deepStrictEqual(
 				(page.root.model()?.blocks ?? []).slice(2).map((block) => block.id),
 				added.map((block) => block.id),
 			)
-			yield* page.expect(Locator.text("Not saved yet")).toExist()
-			yield* TestClock.adjust("2 seconds")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,

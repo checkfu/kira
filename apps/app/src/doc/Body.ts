@@ -731,7 +731,10 @@ export const DocBody = Html.component({
 		tick: Schema.Int,
 		/** counts links put in for a table or doc the reader picked from "/": each is a step of theirs to undo */
 		placed: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
-		/** how long the save waits, in milliseconds: longer after each try that did not get through */
+		/**
+		 * how long the save waits, in milliseconds: longer after each try that did not get through,
+		 * and none for the rest of what one call could not carry
+		 */
 		wait: Schema.Int,
 		/** the board will not take what is here: nothing is sent again until the reader types */
 		stopped: Schema.Boolean,
@@ -1514,7 +1517,7 @@ export const DocBody = Html.component({
 						tick: (tick) => (unsent(sync) ? tick + 1 : tick),
 						// each try that did not get through waits twice as long as the last, so a page
 						// left open does not ask the board every second and a half for as long as it is
-						wait: (wait) => Math.min(wait * 2, SAVE_AFTER_MOST),
+						wait: (wait) => Math.min(Math.max(wait, SAVE_AFTER) * 2, SAVE_AFTER_MOST),
 						// and one the board will never take is not sent again until the reader types
 						stopped: never && unsent(sync),
 						leaving: null,
@@ -1583,10 +1586,10 @@ export const DocBody = Html.component({
 					// (words that clash are asked about, by their own notice: this one would say less)
 					met: (before) => before || (met && !clashing),
 					clash,
-					wait: SAVE_AFTER,
+					wait: sent?.order === null && !met && !clashing ? 0 : SAVE_AFTER,
 					stopped: refused,
 					// words still unsent once it is answered (they met newer ones, were typed while it
-					// was on its way, or were more than one call carries) go by themselves: the wait
+					// was on its way, or are more than one call carries) go by themselves: the wait
 					// for a save starts over here, with no keystroke needed
 					tick: (tick) => (unsent(sync) ? tick + 1 : tick),
 					// (the first read is in: what was said while it could not be is over)
