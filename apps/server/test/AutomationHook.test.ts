@@ -3,7 +3,7 @@ import { makeBoard } from "@kira/board/Board"
 import type { Definition } from "@kira/board/Automations"
 import { HOOK_OVERLAP } from "@kira/board/Automations"
 import { actorOf } from "@kira/board/Bots"
-import { digestOf } from "@kira/board/HookSecret"
+import { digestOf, HOOK_SECRET_HEADER } from "@kira/board/HookSecret"
 import { asking } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
@@ -64,6 +64,19 @@ const setUp = () =>
 	})
 
 describe("an automation's webhook", () => {
+	it.effect("takes its secret from the door's header, where the path has none", () =>
+		Effect.gen(function* () {
+			const { board, send } = yield* setUp()
+			const to = (secret: string) =>
+				send(`${AUTOMATION_HOOK_PATH}a1`, "{}", { [HOOK_SECRET_HEADER]: secret })
+			assert.strictEqual((yield* send(`${AUTOMATION_HOOK_PATH}a1`, "{}")).status, 404)
+			assert.strictEqual((yield* to(NEW)).status, 404)
+			assert.strictEqual((yield* to(OLD)).status, 202)
+			assert.lengthOf(board.automations.runs("a1"), 1)
+			assert.notInclude(JSON.stringify(board.webhookSamples.of("a1")), OLD)
+		}),
+	)
+
 	it.effect("starts one run for a delivery, marked outside, with what was delivered", () =>
 		Effect.gen(function* () {
 			const { board, send } = yield* setUp()
