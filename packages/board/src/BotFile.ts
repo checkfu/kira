@@ -277,9 +277,9 @@ const keysWrong = (file: BotFile): string | undefined => {
 
 /**
  * Bots in files. A person takes only their own out: a teammate's shared bot is not theirs to take away.
- * Those they bring in are theirs, and start careful: until their person says otherwise they change
- * nothing in kira, are not trusted, and have no web, browser or computer. They hold no connection and
- * do nothing on their own.
+ * Those they bring in are theirs, and start careful: until their person says otherwise they only read
+ * and post messages, are not trusted, and have no web, browser or computer. They hold no connection
+ * and do nothing on their own.
  */
 export const makeBotFiles = ({
 	sql,
