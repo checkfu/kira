@@ -318,6 +318,7 @@ describe("a bot leaving itself words for later", () => {
 		for (const trusted of [true, false]) {
 			const { b, door, call } = setUp()
 			b.bots.set(MAX, "trusted", trusted, person(ADA, 4))
+			b.people.invite("ben@example.com", person(ADA, 5))
 			b.people.join("ben@example.com", "Ben", person("ben@example.com", 5))
 			b.issues.file({ id: "i1", title: "Sort it" }, person("ben@example.com", 6), "i1")
 			b.issues.edit("i1", "delegate", null, MAX, person("ben@example.com", T0), "d1")
