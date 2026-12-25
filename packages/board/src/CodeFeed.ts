@@ -388,10 +388,18 @@ const ProposedPlan = Schema.Struct({ plan: Schema.String })
 const readProposed = Schema.decodeUnknownOption(Schema.fromJsonString(ProposedPlan))
 
 /** A text cut to a length, which then says how much is left out: a person answers by what they can read. */
-export const cutSaying = (text: string, most: number): string =>
-	text.length > most
-		? `${text.slice(0, most - 1)}…\n(${(text.length - most + 1).toLocaleString("en")} more characters are not shown)`
-		: text
+export const cutSaying = (
+	text: string,
+	most: number,
+	/** how many characters after the text were left out before */
+	after = 0,
+): string => {
+	if (text.length <= most && after === 0) {
+		return text
+	}
+	const kept = text.slice(0, most - 1)
+	return `${kept}…\n(${(text.length - kept.length + after).toLocaleString("en")} more characters are not shown)`
+}
 
 /** The most characters of a proposed plan that are drawn. */
 const PLAN_WORDS_MOST = 12_000
