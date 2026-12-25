@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import { CodeComment, CommentSide, COMMENT_MOST, QUOTE_MOST } from "@kira/board/CodeComments"
 import type { ViewedFile } from "@kira/board/CodeComments"
+import type { PullComment } from "@kira/board/PullComments"
 import type { SessionWork } from "@kira/board/MachineWords"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -53,6 +54,13 @@ export const Place = Schema.Struct({
 })
 export type Place = typeof Place.Type
 
+/** A comment as its marker shows it: its last line, and whether the agent has it. */
+interface Marked {
+	readonly side: CodeComment["side"]
+	readonly to: number
+	readonly state: { readonly _tag: string }
+}
+
 /** A file's text as its diff shows it. */
 interface Texts {
 	readonly before: string
@@ -82,8 +90,20 @@ export const stillThere = (comment: CodeComment, texts: Texts): boolean => {
 export const unsent = (comments: ReadonlyArray<CodeComment>): ReadonlyArray<CodeComment> =>
 	comments.filter((comment) => comment.state._tag !== "Sent")
 
+/** The comments written on a file's lines at the code host, by the line of the changed file each is on. */
+export const onLines = (
+	comments: ReadonlyArray<PullComment>,
+	path: string,
+	texts: Texts,
+): ReadonlyArray<Marked> => {
+	const last = texts.after.split("\n").length
+	return comments.flatMap(({ line, path: on, state }) =>
+		on === path && line !== null && line <= last ? [{ side: "after", to: line, state }] : [],
+	)
+}
+
 /** A diff's markers: one for each last line with comments, quiet once the agent has them all. */
-export const markersOf = (comments: ReadonlyArray<CodeComment>): ReadonlyArray<DiffComment> =>
+export const markersOf = (comments: ReadonlyArray<Marked>): ReadonlyArray<DiffComment> =>
 	comments.flatMap(({ side, to }, at) => {
 		const here = comments.filter((each) => each.side === side && each.to === to)
 		// the first of each line stands for all of them there
@@ -94,7 +114,7 @@ export const markersOf = (comments: ReadonlyArray<CodeComment>): ReadonlyArray<D
 						side,
 						line: to,
 						count: here.length,
-						resolved: unsent(here).length === 0,
+						resolved: here.every(({ state }) => state._tag === "Sent"),
 					},
 				]
 			: []

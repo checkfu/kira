@@ -1336,6 +1336,22 @@ export const Acts = {
 			),
 		}),
 	},
+	BotAsk: {
+		does: "Only for an app connected from outside kira: start a conversation with a bot that lives in kira, one of your person's or one a teammate shares with them. It is kept in your person's list, marked as started by you, and they can read it and go on in it. The bot is told that the words are yours and not your person's, so they are never a yes to anything it asks: where it stops to ask, your person answers in kira. Answers the conversation's id: get with chat reads what the bot said, and waits for it with wait. The same key sent again starts nothing new. If your person hasn't marked you as trusted, what the bot does that day is marked as from outside.",
+		input: Schema.Struct({
+			bot: Schema.String.annotate({ description: "The bot's name, or its id" }),
+			message: Schema.String.annotate({
+				description: "What to say to it: it knows nothing of what you know, so say it whole",
+			}),
+		}),
+	},
+	BotSay: {
+		does: "Only for an app connected from outside kira: say more in a conversation you started with BotAsk. The bot reads it once it is done with what it is doing, and once your person has answered anything it waits for. It never answers what the bot asked your person.",
+		input: Schema.Struct({
+			chat: Schema.String.annotate({ description: "The conversation's id, as BotAsk answered it" }),
+			message: Schema.String.annotate({ description: "What to say to the bot" }),
+		}),
+	},
 	Remember: {
 		does: `Keep a note for the person you act for, to read at the start of your next conversation: what they like, what they told you, how a job is done. whoami lists your notes (notes) and gives memory.md whole (memory); Recall reads another. A note is private to you and them: nobody else reads it, not their other bots, and not a teammate you talk to for a shared bot, for whom you keep and read none. The same path again replaces the note's text; at most ${NOTES_MOST.toLocaleString("en")} notes, ${NOTE_TEXT_MOST.toLocaleString("en")} characters each. Refused, and nothing kept, on a day you read words from outside the team: say so, don't tell them it was kept. Your person can read, correct and undo each note.`,
 		input: Schema.Struct({

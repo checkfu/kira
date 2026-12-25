@@ -60,6 +60,42 @@ export const CopyFiles = Schema.String.check(
 	}),
 )
 
+/** The most folders a project's sessions check out, and how long one's path may be. */
+export const FOLDERS_MOST = 50
+export const FOLDER_MOST = 200
+
+/** The folders in the text a project holds: one on each line, without the slash one may end with. */
+export const foldersOf = (text: string): ReadonlyArray<string> => [
+	...new Set(copiesIn(text).map((name) => name.replace(/\/$/u, ""))),
+]
+
+/**
+ * Why a folder can't be one of those checked out; null when it can. It is a plain path from the top of
+ * the repository, never a pattern. The machine asks this again before it gives one to git.
+ */
+export const folderRefused = (folder: string): string | null => {
+	if (folder.length > FOLDER_MOST) {
+		return `A folder to check out has ${FOLDER_MOST} characters at most.`
+	}
+	return /^[~!#-]|^[a-z]:|[\\\p{Cc}*?[\]"]/iu.test(folder) ||
+		folder.split("/").some((part) => part === "" || part === "." || part === "..")
+		? `${folder} can't be checked out: name folders from the top of the repository, like packages/api.`
+		: null
+}
+
+/** The folders of its repository a project's sessions check out: one on each line. None is all of it. */
+export const CheckoutPaths = Schema.String.check(
+	Schema.isMaxLength(FOLDERS_MOST * (FOLDER_MOST + 2)),
+	Schema.makeFilter((text: string) => {
+		const folders = foldersOf(text)
+		return (
+			folders.length > 0 &&
+			folders.length <= FOLDERS_MOST &&
+			folders.every((folder) => folderRefused(folder) === null)
+		)
+	}),
+)
+
 /** What makes a worktree ready, as its project had it when it was read: what the yes is for, whole. */
 export const SetupPlan = Schema.Struct({
 	script: Schema.NullOr(Schema.String),

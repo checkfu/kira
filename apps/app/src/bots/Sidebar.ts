@@ -247,6 +247,10 @@ const TONES: Readonly<Record<BotDoing["_tag"], BotListed["tone"]>> = {
 	Failed: "bad",
 }
 
+/** A chat's title in one line of its own, with the connected app that started it, if one did. */
+const titleShown = (chat: BotChat | undefined): string =>
+	chat === undefined ? "" : chat.askedBy ? `${chat.askedBy} asked: ${chat.title}` : chat.title
+
 /**
  * Your bots as the list reads them, in the order given. A bot says first what needs its person
  * (it could not be made, a session waits on them), then what it is doing and for how long, then
@@ -264,7 +268,7 @@ export const botsListed = (
 		return {
 			bot,
 			sessions,
-			preview: doingWords(doing, now) ?? (sessions[0]?.title || "No chats yet"),
+			preview: doingWords(doing, now) ?? (titleShown(sessions[0]) || "No chats yet"),
 			tone: TONES[doing._tag],
 			doing,
 			at: sessions[0]?.updatedAt ?? null,
