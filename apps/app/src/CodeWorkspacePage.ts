@@ -37,6 +37,7 @@ import { PersonaAvatar } from "./ui/uicontext/components/Persona.ts"
 import { personaFor } from "./ui/uicontext/components/domain/Persona.ts"
 import { ageOf } from "./Code.ts"
 import { DISPLAY_STATE_OF, standingOf, wordsOf } from "./CodeRows.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { refusedAs, stillOpen } from "./StillOpen.ts"
@@ -271,7 +272,7 @@ const settings = (
 
 export const CodeWorkspacePage = Html.component({
 	name: "CodeWorkspacePage",
-	reads: { locale: localeSource, now: nowSource },
+	reads: { locale: localeSource, looking: lookingSource, now: nowSource },
 	props: Schema.Struct({ project: Schema.String }),
 	model: Schema.Struct({
 		archivedOpen: Schema.Boolean,
@@ -469,6 +470,8 @@ export const CodeWorkspacePage = Html.component({
 				.attrs({ "aria-label": `Restore ${session.title || session.id}` })
 				.on("click", Message.ClickedRestore({ id: session.id }))
 				.children("Restore")
+		// a viewer reads the sessions: what starts, restores, deletes or sets one is left out
+		const looking = lookingOf(h)
 		const machines = Option.getOrElse(stillOpen(h.queries.machines), () => [])
 		const deleteOf = (session: CodeSessionListed) => {
 			const label = session.title || session.id
@@ -509,9 +512,11 @@ export const CodeWorkspacePage = Html.component({
 			h,
 			{
 				trail: [{ label: "Code", href: codeHref() }, { label: project?.title ?? "Workspace" }],
-				actions: Button(h, { size: "sm", tone: "accent" })
-					.on("click", model.starting ? Message.CanceledNew() : Message.AskedNew())
-					.children(model.starting ? "Close" : "New session"),
+				actions:
+					!looking &&
+					Button(h, { size: "sm", tone: "accent" })
+						.on("click", model.starting ? Message.CanceledNew() : Message.AskedNew())
+						.children(model.starting ? "Close" : "New session"),
 			},
 			PageColumn(
 				h,
@@ -539,7 +544,9 @@ export const CodeWorkspacePage = Html.component({
 				active.length === 0
 					? h.div
 							.attrs(sx(styles.note))
-							.children("No sessions yet. Press New session to start one.")
+							.children(
+								looking ? "No sessions yet." : "No sessions yet. Press New session to start one.",
+							)
 					: h.div.attrs(sx(styles.sessions)).children([...mine, ...others].map(row)),
 				archived.length > 0 &&
 					h.div.attrs(sx(styles.archived)).children(
@@ -555,13 +562,14 @@ export const CodeWorkspacePage = Html.component({
 										.attrs(sx(styles.row))
 										.children(
 											row(session),
-											session.owner === me?.email && restoreOf(session),
-											session.owner === me?.email && deleteOf(session),
+											!looking && session.owner === me?.email && restoreOf(session),
+											!looking && session.owner === me?.email && deleteOf(session),
 										),
 								),
 							),
 					),
 				project !== undefined &&
+					!looking &&
 					h.div.attrs(sx(styles.archived)).children(
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-expanded": model.settings ? "true" : "false" })

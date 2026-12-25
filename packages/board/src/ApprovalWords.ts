@@ -93,6 +93,9 @@ export const linesOf = (shown: string) => {
 	return { head, fields, said: blank < 0 ? "" : lines.slice(blank + 1).join("\n") }
 }
 
+/** The card's line that says why it asks, where the bot would have gone ahead on another day. */
+export const WHY_IT_ASKS = "Why it asks"
+
 /** How long a prompt's first line is quoted in a title before it is cut. */
 export const ASKED_QUOTE = 140
 

@@ -5,6 +5,7 @@ import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 import { personFor } from "./Values.ts"
+import { workingIn } from "./WorkingIn.ts"
 
 /** How long a question waits for its answer. */
 export const APPROVAL_LASTS = 86_400_000
@@ -341,8 +342,8 @@ export const makeApprovals = (
 				return open
 			}
 			sql.run(
-				`INSERT INTO approvals (id, bot, "for", day, command, input, key, why, shown, asked_in, session, state, asked_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'asked', ?)`,
+				`INSERT INTO approvals (id, bot, "for", day, command, input, key, why, shown, asked_in, session, chat, state, asked_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'asked', ?)`,
 				asked.id,
 				asked.bot,
 				asked.for,
@@ -355,6 +356,7 @@ export const makeApprovals = (
 				unseenWritten(asked.shown),
 				asked.askedIn ?? null,
 				asked.session ?? null,
+				workingIn(sql, asked.bot, asked.for) ?? null,
 				at,
 			)
 			beat()

@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import { carryOn } from "./CarryOnLook.ts"
 import type { ChangesHost } from "./HostChanges.ts"
-import { AFTER_A_YES, CheckfuError } from "./Checkfu.ts"
+import { AFTER_A_YES, CheckfuError, tookItAlready } from "./Checkfu.ts"
 import type { HostTurn, makeCheckfu } from "./Checkfu.ts"
 import { hostedToolsOf } from "./HostedTools.ts"
 import { keptOpening } from "./HostMessages.ts"
@@ -254,7 +254,7 @@ export const PLAN_FIRST_BRIEF = `You were started to plan first. You can only re
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"start" | "fork" | "end" | "models" | "environments" | "vaults" | "credentials"
+	"start" | "startedFor" | "fork" | "end" | "models" | "environments" | "vaults" | "credentials"
 > &
 	ChangesHost
 
@@ -596,7 +596,20 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 					: { sent: keptOpening(session.sentWith).sent }),
 				...(about === "" ? {} : { about }),
 			})
-		}).pipe(Effect.timeout(START_TIMEOUT), Effect.result)
+		}).pipe(
+			// this start was taken before, and its answer lost: what is told of the project has changed
+			// since, so it reads as another start. Refused, it would be tried under a new key, and a
+			// second agent would work on the same branch. The run it made is this session's
+			Effect.catchTag("CheckfuError", (error) =>
+				tookItAlready(error)
+					? Effect.flatMap(checkfu.startedFor(session.id), (run) =>
+							run === null ? Effect.fail(error) : Effect.succeed(run),
+						)
+					: Effect.fail(error),
+			),
+			Effect.timeout(START_TIMEOUT),
+			Effect.result,
+		)
 		if (started._tag === "Success") {
 			const run = started.success
 			const kept = yield* Effect.sync(() => {

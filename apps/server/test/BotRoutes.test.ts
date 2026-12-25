@@ -683,6 +683,19 @@ describe("a chat's messages", () => {
 		}),
 	)
 
+	it.effect("go under the page's own name for each, so one sent again is the one it was", () =>
+		Effect.gen(function* () {
+			const { sent, ask } = setUp()
+			for (const said of ["a1b2.0", "a1b2.0", "a1b2.1"]) {
+				assert.strictEqual(yield* ask(ADA, { text: "Hi", said }), 204)
+			}
+			assert.deepStrictEqual(
+				sent.map(({ once }) => once),
+				["a1b2.0", "a1b2.0", "a1b2.1"].map((said) => `kira-said-${CHAT}-${said}`),
+			)
+		}),
+	)
+
 	it.effect("go to the bot's run with their pictures, its person's alone", () =>
 		Effect.gen(function* () {
 			const { sent, ask } = setUp()

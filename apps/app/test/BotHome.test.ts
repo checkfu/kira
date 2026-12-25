@@ -697,20 +697,17 @@ describe("a bot's model", () => {
 })
 
 describe("a bot shared with teammates", () => {
-	it("is shared by its person, saying what a teammate's conversation does whatever its owner set, and that they read what it was told", () => {
+	it("says who can chat with it before anything is opened, and under More what sharing gives them", () => {
 		scene((s) => {
-			s.click(more)
+			s.expect(Locator.text("Only you can chat with Max."))
+				.toExist()
+				.click(more)
 				.resolve(HtmlCommand.ScrollIntoView, { found: true })
 				.expect(
 					Locator.text(
-						"In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. They can read what it was told.",
+						"Each chats with Max in chats of their own. In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. They can read what it was told, and change that, its name, its look and its model. Its watches, automations and memory stay yours. Any member can still name Max in a message or give it an issue: it then works for you.",
 					),
 				)
-				.toExist()
-				.click(HtmlLocator.role("switch", { name: "Share with teammates" }))
-				.expectExact(EditHostedBot.make({ id: MAX, edit: { shared: true } }).pipe(asked))
-				.fail(EditHostedBot, new Refused({ tag: "Unavailable", message: "Not now." }))
-				.expect(Locator.text("Not now."))
 				.toExist()
 		})
 	})
@@ -744,7 +741,7 @@ describe("a bot shared with teammates", () => {
 						.expectMount(DialogFrame({}))
 						.expect(
 							Locator.text(
-								"Ada shares Max with you. In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. Any member may change what it is told and name it; its watches, automations and memory are Ada's.",
+								"Ada shares Max with you. In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. Whoever it is shared with may name it and change what it is told; its watches, automations and memory are Ada's.",
 							),
 						)
 						.toExist()
@@ -757,7 +754,8 @@ describe("a bot shared with teammates", () => {
 						.toBeAbsent()
 						.expect(button("Change"))
 						.toExist()
-						.expect(HtmlLocator.role("switch", { name: "Share with teammates" }))
+						// nor is it told who else has it
+						.expect(Locator.text("can chat with Max.", { exact: false }))
 						.toBeAbsent()
 						.expect(HtmlLocator.role("region", { name: "On its own" }))
 						.toBeAbsent()

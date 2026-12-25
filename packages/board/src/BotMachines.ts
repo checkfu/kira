@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { engineOf, machineRun } from "./BotEngine.ts"
 import type { BotEngine } from "./BotEngine.ts"
+import { USED_BY_OTHERS } from "./BotReach.ts"
 import { BotId } from "./Bots.ts"
 import { CodeEvent } from "./CodeFeed.ts"
 import { appliedOf } from "./HostedBotTypes.ts"
@@ -25,7 +26,7 @@ import { Email } from "./Values.ts"
  */
 const OPEN = `s.bot IS NOT NULL AND s.machine IS NOT NULL AND s.archived = 0 AND s.failure IS NULL
 	AND s.state IS NOT 'ended' AND m.revoked_at IS NULL AND m.owner = s.owner
-	AND b.connected = 1 AND b.paused = 0 AND b.owner = s.owner AND h.shared = 0
+	AND b.connected = 1 AND b.paused = 0 AND b.owner = s.owner AND NOT ${USED_BY_OTHERS}
 	AND json_extract(h.engine, '$.machine') = s.machine AND json_extract(h.engine, '$.tool') = s.agent
 	AND ${DOES_WORK("s.owner")}`
 const FROM = `code_sessions s JOIN machines m ON m.id = s.machine
@@ -37,6 +38,8 @@ export const MACHINE_AWAY_MOST = 60 * 60_000
 const CLOSED = "Its bot no longer runs there. Try again to start it where the bot runs now."
 /** Why such a time did not run, as its run says it. */
 export const MACHINE_AWAY = "its machine was away"
+/** What one says when its machine was asked to take it, and never said whether it did. */
+export const MACHINE_NOT_KNOWN = "its machine did not say whether it took it"
 
 const MachineChat = Schema.Struct({
 	id: Schema.String,
@@ -155,7 +158,7 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 				const [found] = rows(
 					sql,
 					Schema.Struct({ owner: Email, shared: Flag }),
-					"SELECT b.owner, h.shared FROM hosted_bots h JOIN bots b ON b.id = h.bot WHERE h.bot = ?",
+					`SELECT b.owner, ${USED_BY_OTHERS} AS shared FROM hosted_bots h JOIN bots b ON b.id = h.bot WHERE h.bot = ?`,
 					bot,
 				)
 				if (found === undefined) {

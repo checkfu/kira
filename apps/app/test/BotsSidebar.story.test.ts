@@ -36,6 +36,7 @@ const bot = (id: string, name: string, owner: string = BEA, shared = false): Hos
 	createdAt: 1,
 	paused: false,
 	shared,
+	people: [],
 	remadeAt: null,
 	purpose: "",
 	draft: null,

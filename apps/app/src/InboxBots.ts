@@ -6,14 +6,14 @@ import type { AsyncResult } from "effect/reactivity"
 import type { GroupListed } from "@kira/board/BotGroups"
 import { askWords } from "./bots/Asks.ts"
 import { GroupsOf } from "./bots/GroupCalls.ts"
-import { speakerOf } from "./bots/GroupRounds.ts"
 import { BotChatsMine, HostedBots, HostedBotsShared } from "./kira/HostedBots.ts"
 import { waitingChats } from "./bots/NeedYou.ts"
 import { botChatHref, botGroupHref } from "./routes.ts"
 import type { InboxItem } from "./ui/uicontext/components/Inbox.core.ts"
 import { stillOpen } from "./StillOpen.ts"
 
-// A bot's conversation held on a call for its person's yes, as one row of the inbox: what it wants
+// A bot's conversation that waits on its person (a call held for their yes, a question, a secret it
+// asked for, an app it offered), as one row of the inbox: what it wants
 // first, and a link to the conversation, where it is answered. Worked out from how the conversations
 // stand as they are read and kept nowhere, so it is gone the moment the bot goes on, or is stopped.
 // One row for each conversation, however many calls it holds: fourteen rows that said "wants to"
@@ -58,7 +58,7 @@ export interface Waiting {
 
 /**
  * The conversations of these bots that wait on their person, each with its bot's name: its own chats,
- * and the bot of a group that is answering and waits. A member's chat is the group's, never a row of
+ * and the bot of a group that waits. A member's chat is the group's, never a row of
  * its own, so one yes is one row.
  */
 export const waitingOn = (
@@ -86,14 +86,16 @@ export const waitingOn = (
 					]
 		}),
 		...groups.flatMap((group) => {
-			const speaking = speakerOf(group)
-			return speaking === undefined || speaking.standing !== "waiting" || speaking.chat === null
+			const waiting = group.members.find(
+				(member) => member.standing === "waiting" && member.needs !== "yes",
+			)
+			return waiting === undefined || waiting.chat === null
 				? []
 				: [
 						{
-							chat: speaking.chat,
-							bot: speaking.bot,
-							name: speaking.name,
+							chat: waiting.chat,
+							bot: waiting.bot,
+							name: waiting.name,
 							at: group.updatedAt,
 							href: botGroupHref(group.id),
 							group: group.title,

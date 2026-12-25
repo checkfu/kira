@@ -1,11 +1,14 @@
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { isGroup } from "@kira/board/ApprovalGroups"
 import { ApprovalGroup } from "./ApprovalGroup.ts"
-import { ApprovalCards } from "./ApprovalCards.ts"
-import { ApprovalsOf } from "./Kira.ts"
+import type { Approval } from "@kira/board/Approvals"
+import { ApprovalCards, settledText } from "./ApprovalCards.ts"
+import { ApprovalsOf, GetMe, nameOf, People, peopleOf } from "./Kira.ts"
+import { ApprovalsPastOf } from "./kira/Notices.ts"
 import { saidWithPath } from "./SaidWithPath.ts"
 import type { SaidWithPath } from "./SaidWithPath.ts"
 import { inboxHref } from "./routes.ts"
@@ -25,11 +28,22 @@ const styles = stylex.create({
 	link: { color: color.fg, textDecoration: "underline" },
 })
 
-/** What the page says once it is answered: the words, and the path of what came of it. */
-const settledSaid = (answer: typeof Answer.Type): SaidWithPath =>
+/**
+ * What the page says once it is settled: the words, and the path of what came of it. Answered
+ * elsewhere, or by nobody in time, it says that too, while the board still lists it.
+ */
+const settledSaid = (
+	answer: typeof Answer.Type,
+	past: Approval | undefined,
+	who: (email: string) => string,
+): SaidWithPath =>
 	answer._tag === "Here"
 		? saidWithPath(answer.said)
-		: { words: "This no longer waits for approval.", path: null }
+		: past === undefined || past.state === "asked"
+			? { words: "This no longer waits for approval.", path: null }
+			: saidWithPath(
+					`${past.answeredBy === null || past.state === "withdrawn" ? "" : `${who(past.answeredBy)} answered. `}${settledText(past)}`,
+				)
 
 const InboxApprovalMessage = UiSchema.TaggedEnum({
 	PressedClose: {},
@@ -56,7 +70,13 @@ export const InboxApproval = Html.component({
 	reads: { locale: localeSource },
 	model: Schema.Struct({ answer: Answer }),
 	message: InboxApprovalMessage,
-	queries: { approvals: { query: ApprovalsOf, args: () => ({}) } },
+	queries: {
+		approvals: { query: ApprovalsOf, args: () => ({}) },
+		// the latest, whatever became of them: one opened from an old notice may be over
+		past: { query: ApprovalsPastOf, args: () => ({ take: 50 }) },
+		people: { query: People, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
+	},
 }).make({
 	init: () => ({ answer: { _tag: "NotHere" as const } }),
 	update: ($, message) =>
@@ -70,6 +90,12 @@ export const InboxApproval = Html.component({
 	view: (h, model) => {
 		const approvals = Option.getOrUndefined(stillOpen(h.queries.approvals))
 		const approval = approvals?.find((each) => each.id === h.props.id)
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
+		const settled = settledSaid(
+			model.answer,
+			Option.getOrUndefined(stillOpen(h.queries.past))?.find((each) => each.id === h.props.id),
+			(email) => (email === me ? "You" : nameOf(peopleOf(h.queries.people), email)),
+		)
 		return BesideProvider(h, {
 			key: "beside",
 			props: {
@@ -94,13 +120,14 @@ export const InboxApproval = Html.component({
 										}),
 									})
 								: approvals !== undefined &&
+									(model.answer._tag === "Here" || !AsyncResult.isInitial(h.queries.past)) &&
 									h.p.attrs({ role: "status", ...sx(styles.settled) }).children(
-										settledSaid(model.answer).words,
+										settled.words,
 										// what it made is a page to open, not a path to read
-										settledSaid(model.answer).path !== null &&
+										settled.path !== null &&
 											h.a
 												.attrs({
-													href: settledSaid(model.answer).path ?? "",
+													href: settled.path,
 													...sx(styles.link),
 												})
 												.children(" Open it"),

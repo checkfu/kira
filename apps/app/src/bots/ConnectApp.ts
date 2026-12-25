@@ -25,7 +25,7 @@ import {
 	withoutFailure,
 } from "../Asked.ts"
 import { CatalogClient } from "../CatalogClient.ts"
-import { call } from "../CodeRun.ts"
+import { readFrom, Unread } from "../CodeRun.ts"
 import { ConnectionsOf, failureText, GetMe, StartConnection } from "../Kira.ts"
 import { nameFields, namesGiven, NO_NAMES, TypedNames } from "./AccountNames.ts"
 import { BeginSignIn } from "./ConnectionSignIn.ts"
@@ -74,7 +74,7 @@ export class CatalogOf extends UiHttpApi.QueryService<CatalogOf>()("kira/Catalog
 export class CatalogEntryOf extends Query.Service<CatalogEntryOf>()("kira/CatalogEntryOf", {
 	args: { id: Schema.String },
 	success: CatalogDetail,
-	error: Schema.String,
+	error: Unread,
 	staleTime: "1 minute",
 }) {
 	static readonly layer = this.toLayer(
@@ -82,7 +82,7 @@ export class CatalogEntryOf extends Query.Service<CatalogEntryOf>()("kira/Catalo
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id }) =>
-					call(
+					readFrom(
 						http,
 						HttpClientRequest.get(`/api/catalog/${encodeURIComponent(id)}`),
 						CatalogDetail,
@@ -114,6 +114,12 @@ const Message = UiSchema.TaggedEnum({
 	SucceededBeginSignIn: {},
 	FailedBeginSignIn: { error: Schema.String },
 })
+
+/** A bot of the person's that takes what is connected from its page. */
+export const TakenBy = Schema.Struct({ id: Schema.String, name: Schema.String })
+/** What connecting an app from a bot's page does, said before the press. */
+export const takenWords = (name: string): string =>
+	`${name} will be able to use it, once you have confirmed its tools.`
 
 /** Said to what shows the form, once a connection is made, so its sheet can close. */
 const ConnectFormEvents = UiSchema.TaggedEnum({ Connected: {} })
@@ -151,6 +157,8 @@ export const ConnectForm = Html.component({
 		open: Schema.Boolean,
 		/** the bot's offer it is connected for: that bot takes it */
 		offer: Schema.optional(Schema.String),
+		/** the person's bot whose page the form is on: that bot takes it */
+		bot: Schema.optional(TakenBy),
 	}),
 	model: Schema.Struct({
 		settings: Schema.Record(Schema.String, Schema.String),
@@ -229,6 +237,7 @@ export const ConnectForm = Html.component({
 						label: names.label,
 						other: names.other,
 						offer: $.props.offer,
+						bot: $.props.bot?.id,
 					}).pipe(
 						Command.match({
 							onSuccess: (id: string) =>
@@ -311,6 +320,8 @@ export const ConnectForm = Html.component({
 										: `The app says its key needs: ${detail.permissions}`,
 								),
 						h.p.attrs(sx(styles.note)).children(APP_WRITES_NOTE),
+						h.props.bot !== undefined &&
+							h.p.attrs(sx(styles.note)).children(takenWords(h.props.bot.name)),
 						failed === null
 							? h.div.attrs({ hidden: "" })
 							: InlineNotice(h, { tone: "danger", text: failed }),

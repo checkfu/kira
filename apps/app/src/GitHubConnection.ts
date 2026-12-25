@@ -3,19 +3,19 @@ import { Effect, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Query } from "effect/ui"
 import { AppCommand } from "./AppCommand.ts"
-import { call } from "./CodeRun.ts"
+import { call, readFrom, Unread } from "./CodeRun.ts"
 
 // The workspace's own app on GitHub, as Settings reads it, starts it and lets go of it.
 
 /** The app, and the repositories it is on: asked of GitHub each time. */
 export class GitHubConnectionOf extends Query.Service<GitHubConnectionOf>()(
 	"kira/GitHubConnectionOf",
-	{ success: GitHubConnection, error: Schema.String, staleTime: "5 seconds" },
+	{ success: GitHubConnection, error: Unread, staleTime: "5 seconds" },
 ) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
-			(http) => () => call(http, HttpClientRequest.get("/api/github"), GitHubConnection),
+			(http) => () => readFrom(http, HttpClientRequest.get("/api/github"), GitHubConnection),
 		),
 	)
 }

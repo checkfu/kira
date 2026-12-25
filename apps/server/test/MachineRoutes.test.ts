@@ -2327,11 +2327,34 @@ describe("a session on a machine, stopped and ended from kira", () => {
 		}),
 	)
 
+	it.effect(
+		"says an answer to an ask was taken only where it was, and what is not known as that",
+		() =>
+			Effect.gen(function* () {
+				const pick = { ask: "9001", option: "allow_once" }
+				for (const [answer, words] of [
+					[{ _tag: "Offline" }, "did not reach the machine"],
+					[{ _tag: "Unanswered" }, "did not say whether it took your answer"],
+					[{ _tag: "Answered", outcome: "failed" }, "no longer asks this"],
+					[{ _tag: "Answered", outcome: "no_terminal" }, "no longer running there"],
+				] as const) {
+					const { placed, route } = working(STOPPED, answer)
+					placed()
+					const { status, said } = yield* route("messages", ADA, "s1", { text: "", pick })
+					assert.strictEqual(status, 409)
+					assert.include(said, words)
+				}
+				const { placed, route } = working()
+				placed()
+				assert.strictEqual((yield* route("messages", ADA, "s1", { text: "", pick })).status, 204)
+			}),
+	)
+
 	it.effect("says why a message did not reach its agent", () =>
 		Effect.gen(function* () {
 			for (const [answer, words] of [
 				[{ _tag: "Offline" }, "not connected"],
-				[{ _tag: "Unanswered" }, "update the connector"],
+				[{ _tag: "Unanswered" }, "may have this all the same"],
 				[{ _tag: "Answered", outcome: "asks" }, "Answer in the terminal first"],
 				[{ _tag: "Answered", outcome: "busy" }, "once it rests"],
 				[{ _tag: "Answered", outcome: "full" }, "Too many"],
@@ -2448,10 +2471,10 @@ describe("landing a session's work from its machine", () => {
 						asked.push(`commit ${session}${atRest ? " at rest" : ""}`)
 						return { _tag: "Answered", outcome: { _tag: "Committed", head: HEAD } } as const
 					}),
-				push: (machine, session, fixes, _snapshot, as) =>
+				push: (machine, session, fixes, _snapshot, as, repo) =>
 					Effect.sync(() => {
 						asked.push(
-							`push ${machine} ${session} ${fixes}${as === undefined ? "" : ` ${JSON.stringify(as)}`}`,
+							`push ${machine} ${session} ${fixes}${as === undefined ? "" : ` ${JSON.stringify(as)}`}${repo === undefined ? "" : ` in ${repo}`}`,
 						)
 						return answers.push
 					}),
@@ -2600,6 +2623,32 @@ describe("landing a session's work from its machine", () => {
 				`push ${MINI} ${ID} ${key}`,
 			])
 			assert.strictEqual((yield* ask("POST", "push", ADA, { title: "two\nlines" })).status, 400)
+		}),
+	)
+
+	it.effect("lands the one of its several repositories that is named, and no other", () =>
+		Effect.gen(function* () {
+			const { ask, asked, board, key } = setUpLanding()
+			const branch = `kira/${ID}`
+			board.code.housed(
+				ID,
+				{
+					_tag: "Worktree",
+					path: "/work",
+					branch,
+					base: "a".repeat(40),
+					repos: [
+						{ name: "api", branch },
+						{ name: "web", branch },
+					],
+				},
+				person(ADA, 5),
+			)
+			assert.strictEqual((yield* ask("POST", "push?repo=web", ADA)).status, 200)
+			assert.deepStrictEqual(asked, [`push ${MINI} ${ID} ${key} in web`])
+			assert.strictEqual((yield* ask("POST", "push?repo=docs", ADA)).status, 404)
+			assert.strictEqual((yield* ask("GET", "review?repo=docs", ADA)).status, 404)
+			assert.strictEqual(asked.length, 1)
 		}),
 	)
 

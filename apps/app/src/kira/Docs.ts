@@ -10,7 +10,15 @@ import { bundled, insideOf } from "../DocDownload.ts"
 import { markdownDoc } from "../DocImport.ts"
 import { saveFile } from "../Download.ts"
 import { TypedAhead } from "../doc/TypedAhead.ts"
-import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
+import {
+	KiraClient,
+	withClient,
+	Failure,
+	together,
+	held,
+	refreshed,
+	untilAnswered,
+} from "./Client.ts"
 import { InOrder } from "./InOrder.ts"
 import { ReadWebPage } from "./PageTitles.ts"
 import { failureText } from "./Selectors.ts"
@@ -267,13 +275,20 @@ export class EditDocBody extends AppCommand.Service<EditDocBody>()("kira/EditDoc
 						ops.length === 0
 							? client.DocBodyGet({ id, since })
 							: keyed((key) =>
-									client.DocBodyEdit({
-										id,
-										since,
-										...(opened === undefined ? {} : { opened }),
-										ops,
-										key,
-									}),
+									// the same ops until the board answers for them: with its answer lost, words typed
+									// on would go as a second change to words this page had moved itself, and be
+									// taken for someone else's
+									untilAnswered(
+										UiRpc.wrap(
+											client.DocBodyEdit({
+												id,
+												since,
+												...(opened === undefined ? {} : { opened }),
+												ops,
+												key,
+											}),
+										),
+									),
 								),
 					),
 		),

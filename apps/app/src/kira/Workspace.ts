@@ -33,6 +33,8 @@ export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
 		prefix: Schema.String,
 		/** the prefixes it had before, which still name its issues; left out, none */
 		formerPrefixes: Schema.optionalKey(Schema.Array(Schema.String)),
+		/** whether a tracker can be imported from; left out, it can't */
+		tracker: Schema.optionalKey(Schema.Boolean),
 	}),
 	error: SignedOut,
 	staleTime: "1 hour",
@@ -42,10 +44,10 @@ export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
 			(client) => () =>
 				client.Me().pipe(
 					Effect.mapError(() => new SignedOut()),
-					Effect.flatMap(({ email, name, prefix, formerPrefixes }) =>
+					Effect.flatMap(({ email, name, prefix, formerPrefixes, tracker }) =>
 						name === null
 							? Effect.fail(new SignedOut())
-							: Effect.succeed({ email, name, prefix, formerPrefixes }),
+							: Effect.succeed({ email, name, prefix, formerPrefixes, tracker }),
 					),
 				),
 		),

@@ -16,6 +16,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, density, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { unreadWords } from "./CodeRun.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
@@ -77,7 +78,7 @@ const ConversationMessage = UiSchema.TaggedEnum({
 	NotMade: { reason: Schema.String },
 })
 
-export const ConversationEvents = UiSchema.TaggedEnum({
+const ConversationEvents = UiSchema.TaggedEnum({
 	/** the session that has it open: made now, or there already */
 	Started: { id: Schema.String },
 })
@@ -200,7 +201,10 @@ export const ConversationPicker = Html.component({
 					)
 				: []
 		const note = AsyncResult.isFailure(there)
-			? Option.getOrElse(AsyncResult.error(there), () => "Those conversations couldn't be read.")
+			? Option.getOrElse(
+					Option.map(AsyncResult.error(there), unreadWords),
+					() => "Those conversations couldn't be read.",
+				)
 			: told === undefined
 				? `Asking ${agent.name} on ${machine.name}…`
 				: told._tag === "Listed"
