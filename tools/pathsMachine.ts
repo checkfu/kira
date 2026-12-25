@@ -37,6 +37,9 @@ const AGENT_NAME = "Scripted agent"
 /** A terminal is a shell as whoever runs this, so it is opened on GitHub's runner and nowhere else. */
 const ON_RUNNER = process.env["GITHUB_ACTIONS"] === "true"
 
+/** The bun that `bun run` ran this with: what the connector is run by. */
+const BUN = process.env["npm_execpath"]
+
 /** Waits until something holds, and says what did not. */
 const until = async (holds: () => boolean, otherwise: () => string, within = 15_000) => {
 	const end = performance.now() + within
@@ -399,8 +402,7 @@ const STEPS: ReadonlyArray<Step> = [
 ]
 
 const main = Effect.gen(function* () {
-	const bun = process.env["npm_execpath"]
-	if (bun === undefined) {
+	if (BUN === undefined) {
 		return yield* new LookFailed({ message: "Run it as `bun run paths:machine`." })
 	}
 	rmSync(join(OUT, "agent.log"), { force: true })
@@ -408,13 +410,14 @@ const main = Effect.gen(function* () {
 	const at = yield* stagedWithDoor("paths_machine", [pages.issues])
 	const open = yield* browser
 	const machine = yield* Effect.acquireRelease(
-		Effect.sync(() => computer(bun)),
+		Effect.sync(() => computer(BUN)),
 		(made) => Effect.sync(() => rmSync(made.at, { recursive: true, force: true, maxRetries: 5 })),
 	)
 	yield* Effect.addFinalizer(() =>
-		Effect.asVoid(
-			Effect.promise(() => Promise.allSettled([...running].map((each) => each.stop()))),
-		),
+		Effect.forEach([...running], (each) => Effect.ignore(Effect.tryPromise(() => each.stop())), {
+			concurrency: 4,
+			discard: true,
+		}),
 	)
 	const page = yield* Effect.promise(async () => {
 		const context = await open.newContext({
@@ -443,7 +446,7 @@ const main = Effect.gen(function* () {
 		}
 		const began = performance.now()
 		const why = yield* Effect.promise(() =>
-			walk(here, bun)
+			walk(here, BUN)
 				.then(() => must(threw.length === 0, `The page threw:\n${threw.join("\n")}`))
 				.then(() => null, String),
 		)

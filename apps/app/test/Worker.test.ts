@@ -1,6 +1,8 @@
 import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
 import { automationHookPath, HOOK_SECRET_HEADER } from "@kira/board/HookSecret"
 import { LOGO_GATE_PATH } from "@kira/board/Logos"
+import { PAGE_HEADERS } from "@kira/board/ScreensDoor"
+import { CONSENT_PATH } from "@kira/door/Waiting"
 import { Schema } from "effect"
 import { afterEach, assert, describe, it, vi } from "vitest"
 import worker from "../worker.ts"
@@ -70,6 +72,25 @@ describe("where the door is, as the worker says it", () => {
 			url: "https://kira-door-test-abc.example.workers.dev",
 			local: false,
 		})
+	})
+})
+
+describe("the policy a page is under", () => {
+	it("is the page's own alone where it brings one, as the sign-in page does", async () => {
+		const { ask } = setUp()
+		const page = await ask(CONSENT_PATH, {}, signedIn("ada@example.com"))
+		// its form leads on to the app that asked, wherever that is
+		assert.include(page.headers.get("content-security-policy") ?? "", "http: https: kira:")
+		assert.isNull(page.headers.get("content-security-policy-report-only"))
+		assert.strictEqual(page.headers.get("x-content-type-options"), "nosniff")
+	})
+
+	it("is the app's for an answer that brings none", async () => {
+		const { ask } = setUp()
+		const answer = await ask("/api/rpc", { method: "POST", headers: OWN, body: "{}" }, {})
+		for (const [name, value] of Object.entries(PAGE_HEADERS)) {
+			assert.strictEqual(answer.headers.get(name), value)
+		}
 	})
 })
 
