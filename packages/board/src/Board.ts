@@ -420,6 +420,7 @@ export const makeBoard = (
 		sql,
 		hosted,
 		(chat, bot, person, at) => tasks.followCode(chat, bot, person, at),
+		botBudgets.stopped,
 		() => records.beat(),
 	)
 	/** Retires a bot that lives in kira: a line of history, which its person can undo. */
