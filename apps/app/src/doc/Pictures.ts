@@ -39,6 +39,18 @@ export const withoutLinks = (
 	})
 }
 
+/** The blocks with the files brought in for pictures of other sites in those pictures' places. */
+export const withBrought = (
+	blocks: ReadonlyArray<Block>,
+	files: ReadonlyMap<string, string>,
+): ReadonlyArray<Block> =>
+	blocks.map((block) => {
+		const file = block.image === undefined ? undefined : files.get(block.image.src)
+		return block.image === undefined || file === undefined
+			? block
+			: { ...block, image: { ...block.image, src: fileSrc(file) } }
+	})
+
 /** The card of a file that has been stored becomes a line that links to it: what a doc's text can say. */
 export const fileLine = (
 	blocks: ReadonlyArray<Block>,

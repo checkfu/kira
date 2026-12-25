@@ -319,6 +319,20 @@ export const untilAnswered = <A, R>(
 		}),
 	)
 
+/**
+ * Makes something under an id and a key of its own, which the board makes once: with no answer it is
+ * asked for again for some seconds, before its person is told. Pressed again it would be under
+ * another id: a second issue, or a second session at work.
+ */
+export const madeOnce = <A, R>(
+	call: Effect.Effect<A, typeof Failure.Type, R>,
+): Effect.Effect<A, typeof Failure.Type, R> =>
+	Effect.retry(call, {
+		while: unreached,
+		times: 4,
+		schedule: Schedule.exponential("500 millis"),
+	})
+
 export const Settled = Schema.Struct({ error: Schema.NullOr(Schema.String) })
 
 export const reload = Effect.sync(() => location.reload())

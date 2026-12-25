@@ -12,7 +12,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
-import { descriptionChange, withTicked } from "./DescriptionBlocks.ts"
+import { descriptionChange, withStored, withTicked } from "./DescriptionBlocks.ts"
 import { FilesOn } from "./FilesOn.ts"
 import { uploaded, withoutUploading, withUploading } from "./PastedPictures.ts"
 import {
@@ -29,7 +29,9 @@ import {
 	Projects,
 } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
+import { Brought } from "./kira/DesignPictures.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
+import { bringWebPictures, filesBrought, webPicturesTyped } from "./WebPictures.ts"
 import {
 	KeepDraft,
 	keptDraftLayer,
@@ -146,6 +148,8 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 		pictures: Schema.Array(Schema.Struct({ index: Schema.Int, name: Schema.String })),
 	},
 	Attached: { request: Schema.String, files: Schema.Array(Stored) },
+	/** the pictures of other sites the reader put in, each kept as a file of the record's or not */
+	BroughtPictures: { brought: Schema.Array(Brought) },
 	/** the pictures of a paste did not go up: their lines go */
 	Refused: { request: Schema.String },
 	/** Down or Up in what an "@" or "#" offers: the one lit moves by this much */
@@ -251,6 +255,7 @@ const EDITS: ReadonlySet<(typeof DescriptionMessage.Type)["_tag"]> = new Set([
 	"Typed",
 	"PressedMark",
 	"Attached",
+	"BroughtPictures",
 	"Ticked",
 ])
 
@@ -596,7 +601,17 @@ const DescriptionShown = Html.component({
 					}),
 				)
 			},
-			Typed: ({ text: typed, caret }) => typedTo(typed, caret).evolve({ menu: OFFERED_FIRST }),
+			Typed: ({ text: typed, caret }) => {
+				const next = typedTo(typed, caret).evolve({ menu: OFFERED_FIRST })
+				const put = webPicturesTyped(heldOf($.model.save) ?? $.props.text, typed)
+				return put.length === 0
+					? next
+					: next.run(
+							bringWebPictures(homeTypeOf($.props.home), $.props.home.id, put).pipe(
+								Command.map((brought) => DescriptionMessage.BroughtPictures({ brought })),
+							),
+						)
+			},
 			MovedMention: ({ by }) => $.evolve({ menu: (menu) => menuMoved(menu, by, offered().length) }),
 			PickedMention: ({ index }) => {
 				const taken = offered()[index]
@@ -758,6 +773,12 @@ const DescriptionShown = Html.component({
 					now,
 				)
 				return next === now ? $.evolve({}) : typedTo(next, null)
+			},
+			// each address becomes its file's, where it stands now; the field stays as it is, open or left
+			BroughtPictures: ({ brought }) => {
+				const now = heldOf($.model.save) ?? $.props.text
+				const next = withStored(now, filesBrought(brought))
+				return next === now ? $.evolve({}) : typedTo(next, null).evolve({ field: $.model.field })
 			},
 			Refused: ({ request }) => {
 				const now = heldOf($.model.save) ?? $.props.text

@@ -26,6 +26,7 @@ import {
 import { MachineSetupOf, planWords } from "../MachineSetup.ts"
 import { codeMachinesHref } from "../routes.ts"
 import { part as settings } from "../settings/parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -66,7 +67,7 @@ const meansOf = (machine: string, tool: string): ReadonlyArray<string> => [
 	"What anything else starts (a watch, a mention, another bot, a webhook) runs on the agent service, not there.",
 	`It asks you before each command and each change to a file, except what ${tool} is already set up there to do without asking. The tool servers you set up there are its to use too.`,
 	`Its key to kira is kept on ${machine} while a conversation is open there.`,
-	"It goes without what the agent service gives it: connected apps, skills, the browser, files you attach and side questions. Once it runs there, you can give it programs of that machine for their tools, beside its connected apps.",
+	"It goes without what the agent service gives it: connected apps, skills, the browser, files you attach and side questions. Once it runs there, you can give it programs of that machine to use.",
 	"A time that comes while the machine is away waits an hour, and is then skipped.",
 	"It follows the workspace's rules there too, which its admins write.",
 ]
@@ -253,8 +254,8 @@ export const BotRunsOn = Html.component({
 		}),
 	view: (h, model) => {
 		const { engine, name, shared } = h.props
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
-		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.machines))
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
+		const listed = Option.getOrUndefined(stillOpen(h.queries.machines))
 		if (listed === undefined || me === undefined) {
 			return h.div.attrs({ hidden: "" })
 		}
@@ -278,7 +279,7 @@ export const BotRunsOn = Html.component({
 		const picked = Option.getOrElse(model.machine, () => kept)
 		const machine = mine.find((each) => each.id === picked)
 		const changing = Option.isSome(model.machine) || model.tool !== null
-		const setup = Option.getOrUndefined(AsyncResult.value(h.queries.setup))
+		const setup = Option.getOrUndefined(stillOpen(h.queries.setup))
 		const stands = setup?._tag === "Stands" ? setup.arrangement : undefined
 		const agents = stands?.agents ?? []
 		// the one picked, else the one it runs with there, else the machine's first
@@ -290,7 +291,7 @@ export const BotRunsOn = Html.component({
 		const disabled = model.busy ? "" : undefined
 		// one that could not be read again is not shown as it was before: it may have changed since
 		const unread = AsyncResult.isFailure(h.queries.told)
-		const told = unread ? undefined : Option.getOrUndefined(AsyncResult.value(h.queries.told))
+		const told = unread ? undefined : Option.getOrUndefined(stillOpen(h.queries.told))
 		const text = told?.[0]?.text ?? ""
 		const people = peopleOf(h.queries.people)
 		const others = told === undefined ? null : othersOf(told, (by) => nameOf(people, by))
@@ -442,7 +443,7 @@ export const BotRunsOn = Html.component({
 											: machine.online
 												? "The machine is online."
 												: "The machine is offline: what you say waits for it."
-									} The model picked here is only for what runs on the agent service.`,
+									} The model, how hard it thinks and the backup models picked here are only for what runs on the agent service.`,
 						),
 					machine !== undefined &&
 						held.length > 0 &&

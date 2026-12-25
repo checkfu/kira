@@ -1065,6 +1065,52 @@ describe("a line that goes while a doc is typed in", () => {
 		assert.strictEqual(board.docs.get("d")?.text, "One, typed. And more.\n\nTwo, too.\n")
 	})
 
+	it("holds a move away until the words are saved, and lets go of it when the reader types on", async () => {
+		for (const typesOn of [false, true]) {
+			const { board, layer } = seeded()
+			const line: Line = { is: "cut" }
+			const at = await Effect.gen(function* () {
+				const page = yield* HtmlPlay.fromCase(typing(board, heldOf(board), 0, "One, typed."))
+				const router = yield* Router.Router
+				yield* router.navigate("/docs")
+				yield* TestHost.settle
+				yield* TestClock.adjust("20 seconds")
+				yield* TestHost.settle
+				assert.strictEqual(router.location().url, "/")
+				if (typesOn) {
+					const blocks = page.root.model()?.blocks ?? []
+					page.root.send(
+						DocBodyMessage.ChangedBlocks({
+							blocks: blocks.map((block, index) =>
+								index === 0 ? retyped(block, "One, typed. And more.") : block,
+							),
+						}),
+					)
+					yield* TestHost.settle
+				}
+				line.is = "up"
+				yield* TestClock.adjust("11 seconds")
+				yield* TestHost.settle
+				yield* TestClock.adjust("3 seconds")
+				yield* TestHost.settle
+				return router.location().url
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(
+					Layer.provideMerge(bodyOver(line, "DocBodyEdit"), withOutside(layer)).pipe(
+						Layer.provideMerge(TestClock.layer()),
+					),
+				),
+				Effect.runPromise,
+			)
+			assert.strictEqual(at, typesOn ? "/" : "/docs")
+			assert.strictEqual(
+				board.docs.get("d")?.text,
+				typesOn ? "One, typed. And more.\n\nTwo.\n" : "One, typed.\n\nTwo.\n",
+			)
+		}
+	})
+
 	it("reads what someone else wrote once it is back, and says nothing meanwhile", async () => {
 		const { board, layer } = seeded()
 		const held = heldOf(board)
