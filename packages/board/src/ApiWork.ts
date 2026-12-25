@@ -52,6 +52,7 @@ import { PrefixShown } from "./Prefixes.ts"
 import { Cycle, CycleField, CycleLater, CycleListed, CycleMove, NewCycle } from "./Cycles.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
+import { PullCommentsRead } from "./PullComments.ts"
 import { PullRequest, PullToStart, SessionPull } from "./PullRequests.ts"
 import { SaidFound } from "./Said.ts"
 import { Refused } from "./Refused.ts"
@@ -351,6 +352,13 @@ export class PullsToStart extends Rpc.make("PullsToStart", {
 export class CodeNotes extends Rpc.make("CodeNotes", {
 	payload: { session: Id },
 	success: NotesOnCode,
+	error: Refused,
+}) {}
+
+/** What people and bots wrote on a session's pull requests at the code host, oldest first. Every word is from outside. */
+export class CodePullComments extends Rpc.make("CodePullComments", {
+	payload: { session: Id },
+	success: PullCommentsRead,
 	error: Refused,
 }) {}
 
@@ -848,6 +856,7 @@ export const WorkCalls = RpcGroup.make(
 	CycleEdit,
 	CycleClose,
 	CodeNotes,
+	CodePullComments,
 	CodeCommentAdd,
 	CodeCommentEdit,
 	CodeViewed,

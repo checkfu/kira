@@ -140,6 +140,9 @@ const ROWS = {
 	},
 	SessionPulls: { none: "the pull requests of sessions' branches" },
 	PullsToStart: { none: "the pull requests of a project's repository" },
+	CodePullComments: {
+		none: "what was written on a session's pull request: never a conversation's",
+	},
 	CodeNotes: { none: "comments on a session's lines: never a conversation's" },
 	Search: { ask: (api, as) => api.Search({ text: SECRET, take: 50 }, as), bobSees: true },
 	Refusals: { none: "the door's refusals" },

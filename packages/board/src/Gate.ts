@@ -160,6 +160,7 @@ export const REACH = {
 	SessionPulls: "read",
 	PullsToStart: "read",
 	CodeNotes: "read",
+	CodePullComments: "read",
 	Search: "read",
 	Refusals: "read",
 	Sessions: "read",

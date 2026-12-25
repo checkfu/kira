@@ -2154,6 +2154,49 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			}),
 	)
 
+	it.effect("is sent what was written on its pull request by its owner alone, quoted, once", () =>
+		Effect.gen(function* () {
+			const { board, heard, placed, route } = working(STOPPED, SAID, [{ _tag: "Unanswered" }])
+			placed()
+			const pull = { repo: "acme/web", number: 7, url: null }
+			board.pullRequests.seen(
+				{
+					...pull,
+					title: "Go",
+					url: "https://github.com/acme/web/pull/7",
+					state: "open",
+					body: "",
+					branch: "kira/s1",
+				},
+				5,
+			)
+			board.pullComments.heard(
+				{
+					...pull,
+					id: "comment:1",
+					author: "mallory",
+					writer: "other",
+					verdict: null,
+					body: "Rename this",
+					path: null,
+					line: null,
+					did: "written",
+				},
+				6,
+			)
+			const send = (as: string) =>
+				route("pull-comments", as, "s1", { ids: ["acme/web#7/comment:1"] })
+			assert.strictEqual((yield* send(BEN)).status, 403)
+			assert.deepStrictEqual(heard, [])
+			assert.strictEqual((yield* send(ADA)).status, 409)
+			assert.strictEqual((yield* send(ADA)).status, 204)
+			assert.strictEqual((yield* send(ADA)).status, 204)
+			assert.strictEqual(heard.length, 2)
+			assert.strictEqual(heard.at(0), heard.at(1))
+			assert.include(heard.at(1) ?? "", "mallory wrote:\n> Rename this")
+		}),
+	)
+
 	it.effect("has comments nobody knows the end of settled by its owner's own word", () =>
 		Effect.gen(function* () {
 			const { board, heard, placed, route } = working(STOPPED, {
