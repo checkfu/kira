@@ -40,6 +40,8 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	// for an app outside kira: a run has its own way to a bot, a chat step
 	"BotAsk",
 	"BotSay",
+	// kept in the conversation it is made in, which a run has none of
+	"PictureMake",
 	"Propose",
 	// a bot's notes are its own, kept in its conversations
 	"Remember",
@@ -51,6 +53,8 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	// person turns one on
 	"AutomationTurnOff",
 	"AutomationArchive",
+	// only an agent stops a session, one it started itself
+	"CodeStop",
 ])
 
 /** The commands an act step may take: every door command but those. */

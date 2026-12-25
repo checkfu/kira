@@ -71,7 +71,7 @@ Members and bots see everything except direct messages, which stay private to pa
 
 ## Agents and coding sessions
 
-Add model keys in **Settings → AI models** to enable built-in bots and hosted coding sessions.
+Add model keys in **Settings → AI models** to enable built-in bots and hosted coding sessions. An OpenAI key under **Pictures** there lets bots make pictures. kira keeps that one key itself, sealed, and each picture counts against the bot's monthly limit.
 
 ### Connect an AI app
 
@@ -112,6 +112,7 @@ The same key starts and follows coding sessions:
 bun connector session start "Fix the login test" --dir <folder>   # prints the session's id
 bun connector session show <session> --follow                     # prints replies until its agent rests
 bun connector session say <session> "Now the docs"
+bun connector session stop <session>                              # one this key started; it can be told more
 bun connector session list
 ```
 

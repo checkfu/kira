@@ -52,9 +52,10 @@ import {
 	TableInFull,
 	TableSummary,
 } from "@kira/board/Door"
-import { runIn } from "@kira/board/CodeSessions"
+import { runIn, stateIn } from "@kira/board/CodeSessions"
 import { RUN_LINES_TOLD, runLinesOf } from "@kira/board/Door"
 import type { CodeRunRead, DoorCall } from "@kira/board/Door"
+import { stopRefused } from "./MachineRoutes.ts"
 import type { MachineHand } from "./MachineRoutes.ts"
 import { DESIGN_GUIDE } from "@kira/board/DesignGuide"
 import { asksForIcons, iconsIn, iconsRead, withIcons } from "@kira/board/Icons"
@@ -74,8 +75,10 @@ import type { CapturePage } from "./CapturePage.ts"
 import { makeFromWeb } from "./FromWeb.ts"
 import type { Keep } from "./FromWeb.ts"
 import type { Looks } from "./Looks.ts"
+import type { PictureMaking } from "./PictureMaking.ts"
 import { stand, standingOf } from "./CodeRuns.ts"
 import { asking, isRefused, refusal } from "@kira/board/Refused"
+import { person } from "@kira/board/Values"
 import type { Actor } from "@kira/board/Values"
 import type { LayerDrawnAsked } from "@kira/board/DoorSchemasActs"
 import { limitStopOf } from "@kira/board/SpendLimits"
@@ -723,6 +726,9 @@ const Act = Tool.make("act", {
 					"After BotAsk and BotSay: the conversation's id, which BotSay and get's chat take",
 			}),
 		),
+		picture: Schema.optional(
+			Schema.String.annotate({ description: "After PictureMake: the picture's id" }),
+		),
 		code: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -860,9 +866,12 @@ const namesModel = Schema.is(
 	]),
 )
 
-/** What the door reads of the agents' host: a hosted session's turn, and the steps of a run there. */
+/** What the door asks of a person's machine. */
+type OnMachines = Pick<MachineHand, "runs" | "runLog"> & Partial<Pick<MachineHand, "stop">>
+
+/** What the door asks of the agents' host: a hosted session's turn, the steps of a run there, and to stop one. */
 type DoorHost = Pick<Checkfu, "latest" | "calls"> &
-	Partial<Pick<Checkfu, "prices" | "askedSince">> & {
+	Partial<Pick<Checkfu, "prices" | "askedSince" | "interrupt">> & {
 		readonly stepsOf?: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused>
 		/** the apps a person could connect, which a bot reads before it offers one */
 		readonly catalog?: Catalog
@@ -884,8 +893,10 @@ export const doorHandlers = (
 	keep?: Keep,
 	/** lays a page of another site out; without it, DesignCapture is refused */
 	capture?: CapturePage,
-	/** asks a person's machine of the run of a project's script there; without it, no lines are read */
-	runs?: Pick<MachineHand, "runs" | "runLog">,
+	/** asks a person's machine of the run of a project's script there, and to stop an agent; without it, neither */
+	runs?: OnMachines,
+	/** makes the pictures bots ask for, and waits for one */
+	pictures?: Pick<PictureMaking, "said">,
 ) => {
 	const door = makeDoor(board, hosted)
 	const eyes = looks ?? { look: unseen, save: unseen, measure: unseen, selections: unseen }
@@ -966,6 +977,53 @@ export const doorHandlers = (
 					}
 					return machines
 				})
+	/**
+	 * Stops each session a CodeStop here is for, by its machine or its host, and says what came of it:
+	 * null where its agent rests now, or why not. One that rests already is not asked.
+	 */
+	const stoppedFor = (asked: ReadonlyArray<OneAct>, caller: DoorCall) =>
+		Effect.gen(function* () {
+			const stopped = new Map<string, string | null>()
+			for (const one of asked) {
+				const session = door.stops(one, caller)
+				if (session === undefined || stopped.has(session.id)) {
+					continue
+				}
+				const run = runIn(session.life)
+				if (stateIn(session.life) === "idle") {
+					stopped.set(session.id, null)
+				} else if (session.machine !== null && runs?.stop !== undefined) {
+					const answer = yield* runs.stop(session.machine, session.id)
+					const why = stopRefused(answer)
+					if (why === null && answer._tag === "Answered" && answer.outcome === "stopped") {
+						// by its person's own agent, so they are not told of it as of one that finished. One that
+						// ended meanwhile stays so
+						const at = yield* Clock.currentTimeMillis
+						answering(() =>
+							board.code.told(
+								session.id,
+								"idle",
+								person(session.owner, at),
+								at,
+								undefined,
+								"owner",
+							),
+						)
+					}
+					stopped.set(session.id, why)
+				} else if (session.machine === null && run !== null && host?.interrupt !== undefined) {
+					const why = yield* Effect.match(host.interrupt(run), {
+						onSuccess: () => null,
+						onFailure: ({ message }) => message,
+					})
+					if (why === null) {
+						stand(board, session.id, "idle", yield* Clock.currentTimeMillis, "owner")
+					}
+					stopped.set(session.id, why)
+				}
+			}
+			return stopped
+		})
 	/** A session's run with what its machine says of it now: the last lines it wrote, and where it answers. */
 	const runNow = (session: string, run: CodeRunRead): Effect.Effect<CodeRunRead> =>
 		Effect.gen(function* () {
@@ -1204,11 +1262,13 @@ export const doorHandlers = (
 		work: (ready: ReadonlyArray<OneAct>, caller: DoorCall) => A,
 	) =>
 		Effect.gen(function* () {
+			const by = yield* call
 			const caller = {
-				...(yield* call),
+				...by,
 				models: yield* modelsFor(asked),
 				apps: yield* appsFor(asked),
 				runsOn: yield* runsOnFor(asked),
+				stopped: yield* stoppedFor(asked, by),
 			}
 			const commands = yield* Effect.forEach(asked, withItsIcons)
 			if (web === undefined) {
@@ -1338,7 +1398,15 @@ export const doorHandlers = (
 					: describeOf(door.describe(), given.command, given.full),
 			),
 		act: (given) =>
-			withBrought([given], ([one], caller) => told(caller, door.act(one ?? given, caller))),
+			Effect.flatMap(
+				withBrought([given], ([one], caller) => told(caller, door.act(one ?? given, caller))),
+				(answer) =>
+					answer.picture === undefined || pictures === undefined
+						? Effect.succeed(answer)
+						: Effect.map(pictures.said(answer.picture), (done) =>
+								done === undefined ? answer : { ...answer, done },
+							),
+			),
 		act_many: ({ commands }) =>
 			withBrought(commands, (ready, caller) => ({
 				lines: door.actMany({ commands: ready }, caller),
@@ -1363,10 +1431,23 @@ export const doorMcp = (
 	keep?: Keep,
 	/** lays a page of another site out; without it, DesignCapture is refused */
 	capture?: CapturePage,
-	/** asks a person's machine of the run of a project's script there; without it, no lines are read */
-	runs?: Pick<MachineHand, "runs" | "runLog">,
+	/** asks a person's machine of the run of a project's script there, and to stop an agent; without it, neither */
+	runs?: OnMachines,
+	/** makes the pictures bots ask for, and waits for one */
+	pictures?: Pick<PictureMaking, "said">,
 ) => {
-	const handlers = doorHandlers(board, names, hosted, host, bytesOf, looks, keep, capture, runs)
+	const handlers = doorHandlers(
+		board,
+		names,
+		hosted,
+		host,
+		bytesOf,
+		looks,
+		keep,
+		capture,
+		runs,
+		pictures,
+	)
 	return McpServer.toolkit(DoorTools).pipe(
 		Layer.provide(handlers),
 		Layer.provideMerge(
