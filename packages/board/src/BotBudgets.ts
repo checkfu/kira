@@ -179,7 +179,7 @@ export const leftWords = (left: { readonly written: number; readonly named: numb
 /** Why a time of a task's did not run, and what a run asked for by hand is refused with. */
 export const AT_LIMIT = "it is stopped at its monthly limit"
 
-/** What a bot (?1 or its row) asked for in pictures since ?2, each at the most it can cost until that is known. */
+/** What a bot asked for in pictures since ?2, each at the most it can cost until that is known. */
 const picturesOf = (bot: string): string =>
 	`(SELECT COALESCE(SUM(p.micros), 0) FROM bot_pictures p
 	WHERE p.bot = ${bot} AND p.at >= ?2 AND p.state <> 'refused')`

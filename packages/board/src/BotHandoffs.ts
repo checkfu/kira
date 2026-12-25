@@ -181,7 +181,8 @@ export const makeBotHandoffs = (
 
 	/**
 	 * Who a hand-off is to, and whether it may be made: another of the same person's bots, not stopped at
-	 * its monthly limit, which is the one it draws on; at most three deep, and ten a day for the first. Answers the other bot, and how deep this makes it.
+	 * its monthly limit, which is the one it draws on; at most three deep, and ten a day for the first.
+	 * Answers the other bot, and how deep this makes it.
 	 */
 	const plan = (from: string, person: string, named: string, at: number): HandoffPlan => {
 		const to = taker(from, person, named)
