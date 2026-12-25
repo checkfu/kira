@@ -80,6 +80,27 @@ describe("what a bot changed since its conversation began", () => {
 		assert.isNull(board.hosted.instructionsToTell(SECOND))
 	})
 
+	it("keeps the apps a bot made with skills was told of before its skills", () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 2), null)
+		const skill = { id: "s1", name: "weekly-report", when: "A week is over", text: "Write it." }
+		board.skills.make(skill, person(ADA, 3), "skill")
+		board.skills.give(MAX, [], ["s1"], person(ADA, 4), "give")
+		board.hosted.made(MAX, { agent: "agent_host", vault: "vlt", keyDigest: "d" }, 5)
+		board.hosted.toolsHeld(MAX, ["mcp__app_a__search"])
+		assert.deepStrictEqual(board.hosted.appsHeld(MAX), ["app_a"])
+		board.hosted.heard(MAX, 6, appliedOf(["art_1@1"], "kimi", ""))
+		assert.deepStrictEqual(board.hosted.appsHeld(MAX), ["app_a"])
+	})
+
+	it("keeps no apps for a bot taken off the host while its agent was being told of them", () => {
+		const board = start()
+		board.hosted.signInsGone(ADA, 10)
+		board.hosted.toolsHeld(MAX, ["mcp__app_a__search"])
+		assert.deepStrictEqual(board.hosted.appsHeld(MAX), [])
+	})
+
 	it("tells a conversation the tools of its bot's connected apps when they change, once, and not one begun after", () => {
 		const board = start()
 		// nothing known of its tools: nothing to say

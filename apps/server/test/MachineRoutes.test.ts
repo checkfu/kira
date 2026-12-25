@@ -12,11 +12,13 @@ import {
 	MachineServer,
 	MachineSession,
 } from "@kira/wire/MachineApi"
+import { CONNECTOR_OLDEST } from "@kira/wire/ConnectorInstall"
 import type { PickTold, RunLog, RunLogTold, StartBranches } from "@kira/wire/MachineApi"
 import type { MergeOutcome, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
+import { flow } from "effect/Function"
 import type { Scope } from "effect/Scope"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
@@ -67,6 +69,61 @@ const reposOf = Schema.decodeSync(
 	),
 )
 const runIn = Schema.decodeSync(Schema.fromJsonString(RunShown))
+
+/**
+ * The runs of its sessions as a connector of v0.0.2 reads them, in that version's own words, which
+ * are frozen. It reads its sessions all together, so one run it can't read keeps every session from it.
+ */
+const runsReadBefore = flow(
+	Schema.decodeSync(
+		Schema.fromJsonString(
+			Schema.Struct({
+				sessions: Schema.Array(
+					Schema.Struct({
+						run: Schema.optionalKey(
+							Schema.NullOr(
+								Schema.Struct({
+									id: Schema.String,
+									script: Schema.NullOr(Schema.String),
+									alone: Schema.Boolean,
+									stopping: Schema.Boolean,
+									state: Schema.Union([
+										Schema.TaggedStruct("Sent", {}),
+										Schema.TaggedStruct("Asks", {}),
+										Schema.TaggedStruct("Going", {
+											terminal: Schema.String.check(Schema.isPattern(/^[a-z0-9._-]{1,64}$/u)),
+											port: Schema.Int,
+											address: Schema.NullOr(
+												Schema.String.check(
+													Schema.isPattern(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/u),
+												),
+											),
+										}),
+										Schema.TaggedStruct("Over", {
+											why: Schema.Literals([
+												"exited",
+												"stopped",
+												"replaced",
+												"no_script",
+												"no_ports",
+												"not_started",
+											]),
+											code: Schema.NullOr(Schema.Int),
+											output: Schema.String.check(Schema.isMaxLength(20_000)),
+										}),
+									]),
+								}),
+							),
+						),
+					}),
+				),
+			}),
+		),
+	),
+	({ sessions }) => sessions.flatMap(({ run }) => run ?? []),
+)
+const RUNS_READ_UNTIL =
+	"CONNECTOR_OLDEST has moved, so no connector of v0.0.2 is answered: take `terminal` and `address` out of runOf (MachineRoutes.ts) and RunWanted (RunWords.ts), and this reading of them."
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -2123,12 +2180,18 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				const said = { session: "s1", id: "r1", state: { _tag: "Going", port: 20_000 } }
 				assert.strictEqual(yield* told({ ...said, session: "none" }), 403)
 				assert.strictEqual(yield* told(said), 200)
-				// a connector of v0.0.2 reads none of its sessions where these two are missing
 				const send = yield* sending(gate)
 				const { text } = yield* send("GET", "/machine/sessions")
-				assert.include(text, '"port":20000')
-				assert.include(text, '"terminal":"none"')
-				assert.include(text, '"address":null')
+				const [run] = runsReadBefore(text)
+				assert.deepStrictEqual(run?.state, {
+					_tag: "Going",
+					terminal: "none",
+					port: 20_000,
+					address: null,
+				})
+				assert.throws(() => runsReadBefore(text.replace('"terminal":"none",', "")))
+				assert.throws(() => runsReadBefore(text.replace(/,"address":null|"address":null,/u, "")))
+				assert.strictEqual(CONNECTOR_OLDEST, "0.0.0", RUNS_READ_UNTIL)
 				assert.strictEqual(yield* asks("GET", BEN), 200)
 				// what it wrote is its owner's alone to read, from a line it names
 				assert.strictEqual(yield* asks("GET", BEN, undefined, "/r1/log"), 403)

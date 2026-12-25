@@ -43,7 +43,9 @@ export const standingWords = (standing: BudgetStanding): string | null => {
 			return `${limitWords(standing.spent)} of its monthly limit of ${limitWords(standing.limit)} is spent.`
 		}
 		case "Reached": {
-			return `It stopped: it reached its monthly limit of ${limitWords(standing.limit)}. Nothing it did is lost.`
+			return standing.why === "reached"
+				? `It stopped: it reached its monthly limit of ${limitWords(standing.limit)}. Nothing it did is lost.`
+				: `It stopped: a request had no price, so its monthly limit of ${limitWords(standing.limit)} can't be checked. Nothing it did is lost.`
 		}
 	}
 }
@@ -52,7 +54,7 @@ export const standingWords = (standing: BudgetStanding): string | null => {
 const NOT_KEPT = "This agent service can't hold a bot to a monthly limit, so none can be set here."
 
 const LIMIT_MEANS =
-	"It stops when it gets there, and goes on once you raise the limit or a new month begins (on the 1st, UTC). Its automations count too, and what it spent before the limit was set does not. With a model from a custom provider, which has no price, each conversation stops after its first request."
+	"It stops when it gets there, and goes on once you raise the limit or a new month begins (on the 1st, UTC). Its automations count too, and what it spent before the limit was set does not. A request with no price stops it too, since the limit can't be checked then: one to a model from a custom provider, or sometimes one that was stopped partway. It goes on once you raise the limit or remove it, but the conversation that request was in goes on only once it is removed."
 
 const SpendMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
@@ -72,10 +74,15 @@ const styles = stylex.create({
 const limitOf = (standing: BudgetStanding): number | null =>
 	standing._tag === "None" ? null : standing.limit
 
-/** What the field begins with: the limit, or twice the one it reached. */
+/** What the field begins with: the limit; twice the one it reached; or a dollar more, where a raise is all it takes. */
 const offered = (standing: BudgetStanding): string =>
 	standing._tag === "Reached"
-		? limitText(Math.min(standing.limit * 2, SPEND_LIMIT_MOST))
+		? limitText(
+				Math.min(
+					standing.why === "reached" ? standing.limit * 2 : standing.limit + 1_000_000,
+					SPEND_LIMIT_MOST,
+				),
+			)
 		: limitText(limitOf(standing))
 
 export const Spend = Html.component({
@@ -119,6 +126,18 @@ export const Spend = Html.component({
 						return set(null)
 					}
 					case "Limit": {
+						// the service goes on after a request with no price only for a higher limit
+						if (
+							standing._tag === "Reached" &&
+							standing.why === "unpriced" &&
+							read.micros <= standing.limit
+						) {
+							return $.evolve({
+								asked: ended(
+									`It goes on once the limit is more than ${limitWords(standing.limit)}, or removed.`,
+								),
+							})
+						}
 						// no more than it has spent, it would stop again before doing anything
 						return standing._tag === "Reached" && read.micros <= standing.spent
 							? $.evolve({

@@ -1,5 +1,5 @@
 import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
-import { isOver } from "@kira/board/CodeSessions"
+import { isAtRest, isLive, isOver } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -180,7 +180,14 @@ const CodeKeysShown = Html.component({
 					? says("This session is archived.")
 					: closesWhenArchived(session)
 						? $.evolve({ archiving: session.id })
-						: edit(session.id, "archived", true, "Session archived")
+						: edit(
+								session.id,
+								"archived",
+								true,
+								isLive(session.life) && !isAtRest(session.life)
+									? "Session archived, and its agent stopped"
+									: "Session archived",
+							)
 			}
 			return isOver(session.life)
 				? edit(

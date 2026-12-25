@@ -230,7 +230,8 @@ const setUp = (
 					Effect.sync(() => void archived.push(copy)),
 				),
 		}
-		const tend = yield* makeBotTending(
+		/** The server begun again over the same board: it remembers nothing it did not keep there. */
+		const restarted = makeBotTending(
 			checkfu,
 			(work) => Effect.sync(() => void held.push(work)),
 			options.lists,
@@ -240,6 +241,7 @@ const setUp = (
 				Layer.succeed(Pulse, { tell: Effect.void }),
 			]),
 		)
+		const tend = yield* restarted
 		/** Runs the work held so far, and whatever it held in turn. */
 		const land: Effect.Effect<void> = Effect.suspend(() =>
 			held.length === 0
@@ -260,6 +262,7 @@ const setUp = (
 			archived,
 			removed,
 			tend,
+			restarted,
 			land,
 			creds,
 			apps,
@@ -1804,6 +1807,50 @@ describe("a bot's agent and its connections", () => {
 			}),
 	)
 
+	for (const [what, take] of [
+		[
+			"the last connection was disconnected",
+			(board: Board) => board.connections.disconnect("c1", person(ADA, 20), "gone"),
+		],
+		[
+			"the last tools were turned off",
+			(board: Board) => {
+				for (const { name, policy } of board.connections.get("c1")?.tools ?? []) {
+					board.connections.setPolicy("c1", name, policy, "off", person(ADA, 20), `off-${name}`)
+				}
+			},
+		],
+	] as const) {
+		it.effect(`tells the agent it holds none when ${what} just before the server restarted`, () =>
+			Effect.gen(function* () {
+				const { board, tend, restarted, land, apps, creds } = yield* connected()
+				creds.push(KEY)
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(
+					apps.at(-1)?.connections.map((held) => held.url),
+					[SERVER],
+				)
+				const before = apps.length
+				take(board)
+				// the server went before it told the host
+				const tendAgain = yield* restarted
+				yield* tendAgain
+				yield* land
+				assert.deepStrictEqual(
+					apps.slice(before).map((told) => told?.connections),
+					[[]],
+				)
+				// told once: nothing is left to say, by this server or the next
+				yield* tendAgain
+				yield* land
+				yield* yield* restarted
+				yield* land
+				assert.strictEqual(apps.length, before + 1)
+			}),
+		)
+	}
+
 	it.effect("gives a person's own account to their bots alone, whoever took it before", () =>
 		Effect.gen(function* () {
 			const { board } = yield* setUp()
@@ -1882,6 +1929,30 @@ describe("a bot's agent and its connections", () => {
 			}),
 	)
 
+	it.effect("tells its apps to the agent made anew for a bot whose person left and came back", () =>
+		Effect.gen(function* () {
+			const { board, tend, land, apps, updated, creds } = yield* connectedWith({
+				make: madeAnew(),
+			})
+			creds.push(KEY)
+			yield* tend
+			yield* land
+			// they left: its agent and vault are let go, and it is made again once they are back
+			board.hosted.signInsGone(ADA, 20)
+			yield* tend
+			yield* land
+			yield* tend
+			yield* land
+			assert.strictEqual(board.hosted.onHost(MAX)?.agent, "agent_host_2")
+			assert.deepStrictEqual(
+				updated.flatMap(([agent], at) =>
+					agent === "agent_host_2" ? [apps[at]?.connections.map((one) => one.url) ?? []] : [],
+				),
+				[[SERVER]],
+			)
+		}),
+	)
+
 	describe("a server that needs no key", () => {
 		const named = (...names: ReadonlyArray<string>): ReadonlyArray<Listed> =>
 			names.map((name) => ({
@@ -1956,6 +2027,32 @@ describe("a bot's agent and its connections", () => {
 						{ name: "send", ask: false },
 					])
 					assert.strictEqual(asked.length, 1)
+				}),
+		)
+
+		it.effect(
+			"stays held when it is down as kira's server restarts, and goes once disconnected",
+			() =>
+				Effect.gen(function* () {
+					let up = true
+					const { board, tend, restarted, land, apps } = yield* connectedWith({
+						lists: () => Effect.sync(() => (up ? both : undefined)),
+					})
+					yield* tend
+					yield* land
+					assert.strictEqual(apps.length, 1)
+					up = false
+					const tendAgain = yield* restarted
+					yield* tendAgain
+					yield* land
+					assert.deepStrictEqual(
+						apps.map((told) => told?.connections.map((held) => held.url)),
+						[[SERVER], [SERVER]],
+					)
+					board.connections.disconnect("c1", person(ADA, 20), "gone")
+					yield* yield* restarted
+					yield* land
+					assert.deepStrictEqual(apps.at(-1)?.connections, [])
 				}),
 		)
 

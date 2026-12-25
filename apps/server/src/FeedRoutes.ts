@@ -44,8 +44,11 @@ export interface FeedGate {
 		id: string,
 		caller: string,
 	) => Effect.Effect<
-		/** `after`: the run's events up to it are another's; absent, all are its own */
-		Decided<{ readonly run: string | null; readonly after?: number }>,
+		/**
+		 * `after`: the run's events up to it are another's; absent, all are its own.
+		 * `own`: the caller is whose it is, and is sent the whole of what its agent asks; absent, they are not.
+		 */
+		Decided<{ readonly run: string | null; readonly after?: number; readonly own?: boolean }>,
 		GateUnanswered
 	>
 	/** An item that says something the board keeps. */
@@ -71,6 +74,8 @@ interface FeedHost<E> {
 		after: number,
 		/** with what the agent thinks as it comes, for a page that asked */
 		thoughts: boolean,
+		/** for whose run it is: with the whole of what its agent asks them */
+		own: boolean,
 	) => Stream.Stream<CodeFeedItem, E & { readonly _tag: string }>
 }
 
@@ -109,7 +114,7 @@ export const makeFeedRoutes = <E>(kinds: ReadonlyArray<FeedKind>, host: FeedHost
 			if (!opened.ok) {
 				return yield* new Answered({ status: opened.status, message: opened.message })
 			}
-			const { run, after: begins = 0 } = opened.value
+			const { run, after: begins = 0, own = false } = opened.value
 			// Nothing to follow: it has no run yet, or its run went away on the host
 			if (run === null) {
 				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
@@ -137,6 +142,7 @@ export const makeFeedRoutes = <E>(kinds: ReadonlyArray<FeedKind>, host: FeedHost
 							run,
 							Math.max(begins, Number.isSafeInteger(after) ? after : 0),
 							asked.has("thoughts"),
+							own,
 						)
 						.pipe(
 							Stream.tap((item) =>

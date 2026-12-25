@@ -36,6 +36,10 @@ export const Told = Schema.Union([
 	Schema.TaggedStruct("Reacted", {
 		marks: Schema.Array(Schema.Struct({ emoji: Schema.String, said: Schema.String })),
 	}),
+	/** notes of its own that its person changed or dropped since this conversation last heard: what each says now, null for none */
+	Schema.TaggedStruct("NotesChanged", {
+		notes: Schema.Array(Schema.Struct({ path: Schema.String, text: Schema.NullOr(Schema.String) })),
+	}),
 	/** notes of its own, and shared ones, that hold words of this message (BotRecall.ts): the best first */
 	Schema.TaggedStruct("Recalled", {
 		notes: Schema.Array(
@@ -187,6 +191,26 @@ const recalled = (
 	return parts.length === 0 ? "" : [head, ...parts].join("\n\n")
 }
 
+/** The notes changed, each with what it says now; those there is no room for are named alone. */
+const notesChanged = (
+	{ notes }: Extract<Told, { readonly _tag: "NotesChanged" }>,
+	room: number,
+): string => {
+	const head =
+		"Your person changed notes of yours since this conversation last heard of them. This stands over what you read or said of them before. Don't write back what they took out:"
+	let left = room - head.length
+	const parts = notes.flatMap(({ path, text }) => {
+		const whole =
+			text === null
+				? `${path}: dropped. Go by it no more, and keep it again only if they ask.`
+				: `${path} says now:\n> ${text.trim().replaceAll("\n", "\n> ")}`
+		const part = whole.length + 2 > left ? `${path}: changed. Recall reads it.` : whole
+		left -= part.length + 2
+		return left < 0 ? [] : [part]
+	})
+	return parts.length === 0 ? "" : [head, ...parts].join("\n\n")
+}
+
 /** What a note says, in at most `room` characters; empty when it has nothing to say. */
 const wordsOf = (note: Told, room: number): string => {
 	switch (note._tag) {
@@ -213,6 +237,9 @@ const wordsOf = (note: Told, room: number): string => {
 		}
 		case "Reacted": {
 			return reacted(note, room)
+		}
+		case "NotesChanged": {
+			return notesChanged(note, room)
 		}
 		case "Recalled": {
 			return recalled(note, room)

@@ -1,5 +1,6 @@
 import { holdRestoredLinks } from "./PublicLinks.ts"
 import { Schema } from "effect"
+import { readBy } from "./BotReach.ts"
 import { readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
 import { SKILL_SEEN_BY } from "./Skills.ts"
@@ -136,6 +137,7 @@ export const TABLES = [
 	"main_bots",
 	"bot_learning",
 	"bot_learned",
+	"bot_note_tells",
 	"bot_model_moves",
 	"bot_reviews",
 	"skills",
@@ -160,6 +162,7 @@ export const TABLES = [
 	"public_links",
 	"changes",
 ] as const
+type Table = (typeof TABLES)[number]
 
 /** The indexes a search reads: each a table of its own and the five the database keeps under it. */
 const WORD_INDEXES = ["doc_words", "issue_words", "message_words", "project_words"].flatMap(
@@ -350,6 +353,8 @@ export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyA
 		"key_digest",
 		"agent_options",
 	],
+	// what an ask says to its person alone, until it is over
+	session_events: ["whole"],
 	// a script's key opens the door for whoever holds it: its app comes back, and a new key is made for it
 	script_keys: ["digest"],
 	// the text of files on a person's own computer, which kira holds a day at most
@@ -366,25 +371,95 @@ export const columnsKept = (sql: Sql, table: (typeof TABLES)[number]): ReadonlyA
 
 /** The channels ?1 may not read: direct conversations they are not in (the rule). */
 const HIDDEN_CHANNELS = `(SELECT id FROM channels WHERE NOT ${readable.channel("channels", "?1")})`
-/** What was said in them. */
-const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE home_type = 'channel' AND home IN ${HIDDEN_CHANNELS})`
+/** The messages ?1 may not read: said in one of those, or on a bot's old memory doc. */
+const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE NOT ${readable.message("messages", "?1")})`
 
 /** The notices of ?1, but for those of a direct conversation they are no longer in. */
 const OWN_NOTICES = `person = ?1 AND NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS})`
+
+/** The bots in kira that ?1 may open: theirs, and those shared with them. */
+const OPEN_BOTS = `(SELECT h.bot FROM hosted_bots AS h JOIN bots AS b ON b.id = h.bot WHERE ${readBy("?1")})`
 
 /** The conversations ?1 may read: a coding session's is everyone's, a chat with a bot its person's alone. */
 const READ_CONVERSATIONS = `(SELECT s.id FROM code_sessions AS s WHERE ${mayReadConversation("s", "?1")})`
 
 /**
- * What a person's own backup leaves out: the direct conversations they are not in, and every
- * row that is of one (what was said there, its files, emoji, follows, marks, notices and lines of
- * history); what others said of the files on their own machines, and which files they looked at.
- * The whole workspace is the deployer's dump, and the database's.
+ * The tables every member reads every row of, as kira shows each of them to all: what the work is,
+ * how the workspace is set up, and which bots, apps, automations and runs it has.
  */
-export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
+export const EVERYONES = [
+	"settings",
+	"workspace",
+	"prefixes",
+	"counters",
+	"people",
+	"bots",
+	"projects",
+	"milestones",
+	"cycles",
+	"labels",
+	"issues",
+	"machines",
+	// sums by person and by bot, of what is gone: no conversation is named in one
+	"deleted_costs",
+	"updates",
+	"issue_templates",
+	"contacts",
+	"attachments",
+	"session_reviews",
+	"session_marks",
+	"design_pages",
+	"design_layers",
+	"design_tokens",
+	"design_fonts",
+	"design_text_styles",
+	"design_motions",
+	"design_heads",
+	"design_versions",
+	"whiteboard_shapes",
+	"whiteboard_steps",
+	"whiteboard_items",
+	"data_tables",
+	"data_rows",
+	"dashboards",
+	// an automation, whoever it runs as, and each run with what its steps took in and gave back
+	"automations",
+	"automation_versions",
+	"automation_triggers",
+	"automation_runs",
+	"automation_run_spends",
+	"automation_step_outputs",
+	"automation_totals",
+	"automation_hooks",
+	"imports",
+	// a bot named in a channel or on a record, never in a direct conversation
+	"bot_mentions",
+	"model_keys",
+	"shared_notes",
+	"connections",
+	"connection_tools",
+	"standing_approvals",
+	"standing_uses",
+	"code_changes",
+	"code_change_checks",
+	"code_change_fixes",
+	"code_change_comments",
+	"code_change_tells",
+	"public_links",
+] as const satisfies ReadonlyArray<Table>
+
+/**
+ * What a person's own backup holds of every other table: the rows this is true of, for the reader
+ * ?1. The whole workspace is the deployer's dump, and the database's.
+ *
+ * A new table does not typecheck until it is in one of the two. Which one is what kira's pages say:
+ * a row that a teammate is shown nowhere is its person's. WhoseRows.test.ts puts a row that is one
+ * person's own in each table here, and asks as somebody else.
+ */
+const OWN = {
 	channels: `id NOT IN ${HIDDEN_CHANNELS}`,
 	channel_members: `channel NOT IN ${HIDDEN_CHANNELS}`,
-	channel_mutes: `channel NOT IN ${HIDDEN_CHANNELS}`,
+	channel_mutes: `person = ?1 AND channel NOT IN ${HIDDEN_CHANNELS}`,
 	messages: `id NOT IN ${HIDDEN_MESSAGES}`,
 	channel_pins: `channel NOT IN ${HIDDEN_CHANNELS}`,
 	files: `NOT (home_type = 'message' AND home IN ${HIDDEN_MESSAGES})`,
@@ -396,25 +471,44 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	session_events: `session IN ${READ_CONVERSATIONS}`,
 	code_waiting: `session IN ${READ_CONVERSATIONS}`,
 	said: `session IN ${READ_CONVERSATIONS}`,
+	// what each turn of one cost: a teammate is told of sums alone
+	code_turn_costs: `session IN ${READ_CONVERSATIONS}`,
+	side_costs: `session IN ${READ_CONVERSATIONS}`,
+	// a coding session a bot was asked for in one
+	bot_code: `chat IN ${READ_CONVERSATIONS}`,
 	// and so is what they told a bot to do or to look for, and what it asked them for
 	bot_tasks: "person = ?1",
 	bot_watches: "person = ?1",
 	secret_asks: "person = ?1",
+	// the names and sites of a person's secrets, and the key a bot opens the door with for each person
+	automation_secrets: "owner = ?1",
+	hosted_bot_keys: "person = ?1",
 	bot_reply_reactions: "person = ?1",
 	bot_sections: "person = ?1",
 	bot_voices: "person = ?1",
 	bot_places: "person = ?1",
-	stars: `NOT (record_type = 'channel' AND record IN ${HIDDEN_CHANNELS})`,
-	follows: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
-	read_marks: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
+	// what someone starred, follows and has read is their own, but in a conversation they have left
+	stars: `person = ?1 AND NOT (record_type = 'channel' AND record IN ${HIDDEN_CHANNELS})`,
+	follows: `person = ?1 AND NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
+	read_marks: `person = ?1 AND NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
+	// and so is how they set kira up for themselves
+	person_settings: "person = ?1",
+	bot_mutes: "person = ?1",
+	hosted_bot_defaults: "person = ?1",
+	// a view is everyone's once its person shares it
+	views: "owner = ?1 OR shared = 1",
 	// what waits in an inbox is its person's alone: a line of it may hold what their bot answered
 	notices: OWN_NOTICES,
+	automation_notices: "person = ?1",
 	notice_causes: `notice IN (SELECT id FROM notices WHERE ${OWN_NOTICES}) AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
 	// a skill is the workspace's once a person saved it; a draft is its person's alone
 	skills: SKILL_SEEN_BY("?1"),
 	skill_files: `digest IN (SELECT json_extract(file.value, '$.digest') FROM skills, json_each(skills.files) AS file WHERE ${SKILL_SEEN_BY("?1")})`,
 	// a bot's notes are its person's alone, and so is the old memory doc they came from
 	bot_notes: "person = ?1",
+	// what a bot is told, and its limit: only for who may open it. Everyone reads its name in `bots`
+	hosted_bots: `bot IN ${OPEN_BOTS}`,
+	bot_budgets: `bot IN ${OPEN_BOTS}`,
 	// whom a person shares a bot of theirs with: theirs alone, and not told to the people chosen
 	hosted_bot_people: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// which bots that are gone they still read their chats with: theirs alone
@@ -427,6 +521,7 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	// a member's link of a chat app to a bot: theirs alone
 	bot_chat_channels: "person = ?1",
 	project_chat_channels: "person = ?1",
+	chat_app_sessions: "channel IN (SELECT id FROM project_chat_channels WHERE person = ?1)",
 	// an attempt to sign in is its person's alone
 	connection_signins: "person = ?1",
 	// which of a person's bots handed work to which: theirs alone
@@ -458,6 +553,7 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	main_bots: "person = ?1",
 	bot_learning: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	bot_learned: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
+	bot_note_tells: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
 	bot_model_moves: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
 	// what a second model said of a bot's calls: its person's alone, as the conversation is
 	bot_reviews: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
@@ -472,12 +568,17 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_group_turns: "grp IN (SELECT id FROM bot_groups WHERE person = ?1)",
 	docs: readable.memoryDoc("docs.id", "?1"),
 	doc_versions: readable.memoryDoc("doc_versions.doc", "?1"),
+	suggestions: readable.memoryDoc("suggestions.doc", "?1"),
+	suggestion_hunks: `suggestion IN (SELECT id FROM suggestions WHERE ${readable.memoryDoc("suggestions.doc", "?1")})`,
 	changes: readable.change("changes", "?1"),
 	// comments on what is on a person's machine are theirs
 	code_comments: readable.comment("code_comments", "?1"),
 	// which files someone looked at is their own
 	code_viewed: "person = ?1",
-}
+} satisfies Readonly<Record<Exclude<Table, (typeof EVERYONES)[number]>, string>>
+
+/** The rule of each table that has one; a table without one is everyone's. */
+export const HELD_BACK: Partial<Record<Table, string>> = OWN
 
 /**
  * Everything the workspace holds; for a person, what they may read of it (see HELD_BACK). It is held

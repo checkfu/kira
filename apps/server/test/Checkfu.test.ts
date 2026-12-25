@@ -1080,13 +1080,17 @@ describe("what a session may spend and how hard it thinks", () => {
 		Effect.gen(function* () {
 			const sent: Array<readonly [string, string, unknown]> = []
 			const listed: Array<unknown> = []
+			let blocked = false
 			const checkfu = yield* client(
 				slow((path, request) =>
 					Effect.sync(() => {
 						const body =
 							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
 						sent.push([request.method, path, body === "" ? null : JSON.parse(body)])
-						const budget = budgetOf("bdg_1", "agent_1")
+						const budget = {
+							...budgetOf("bdg_1", "agent_1"),
+							...(blocked ? { blocked_by_unpriced_request: true } : {}),
+						}
 						return Response.json(
 							request.method === "GET" && path === "/v1/budgets"
 								? { data: listed, next_page: null }
@@ -1096,7 +1100,7 @@ describe("what a session may spend and how hard it thinks", () => {
 				),
 			)
 			const asks = { agent: "agent_1", name: "Max", limit: 5_000_000, budget: null }
-			const read = { budget: "bdg_1", limit: 5_000_000, spent: 12, over: false }
+			const read = { budget: "bdg_1", limit: 5_000_000, spent: 12, unpriced: false, over: false }
 			assert.deepStrictEqual(yield* checkfu.setBudget(asks), read)
 			const amounts = { hard_limit: 5_000_000, soft_limit: 4_000_000, action: "block" }
 			assert.deepStrictEqual(sent, [
@@ -1121,6 +1125,8 @@ describe("what a session may spend and how hard it thinks", () => {
 			yield* checkfu.setBudget({ ...asks, budget: "bdg_1" })
 			assert.deepStrictEqual(sent.at(-1), ["POST", "/v1/budgets/bdg_1", amounts])
 			assert.deepStrictEqual(yield* checkfu.readBudget("bdg_1"), read)
+			blocked = true
+			assert.deepStrictEqual(yield* checkfu.readBudget("bdg_1"), { ...read, unpriced: true })
 			yield* checkfu.dropBudget("bdg_1")
 			assert.deepStrictEqual(sent.at(-1), ["POST", "/v1/budgets/bdg_1/archive", null])
 		}),
@@ -2752,6 +2758,43 @@ describe("a host that does not answer", () => {
 				assert.strictEqual(turn.replySeq, reply === 8 ? 9 : undefined)
 			}
 		}),
+	)
+
+	it.effect(
+		"says a turn was stopped only when the stop came while it ran or waited for a yes",
+		() =>
+			Effect.gen(function* () {
+				const end = {
+					id: "end",
+					seq: 9,
+					type: "session.status_idle",
+					stop_reason: { type: "end_turn" },
+				}
+				const start = { id: "start", seq: 6, type: "session.status_running" }
+				const asks = {
+					id: "asks",
+					seq: 6,
+					type: "session.status_idle",
+					stop_reason: { type: "requires_action" },
+				}
+				const stop = (seq: number) => ({ id: "stop", seq, type: "user.interrupt" })
+				for (const [data, interrupted] of [
+					[[end, stop(8), start], true],
+					[[end, stop(8), asks], true],
+					[[end, start], undefined],
+					// before it began, and after it was over
+					[[end, start, stop(5)], undefined],
+					[[stop(10), end, start], undefined],
+					// told to stop, and not stopped yet
+					[[stop(8), start], undefined],
+				] as const) {
+					const checkfu = yield* client(
+						slow(() => Effect.succeed(Response.json({ data, next_page: null }))),
+					)
+					const turn = yield* checkfu.latest("sesn_1")
+					assert.strictEqual(turn.interrupted, interrupted)
+				}
+			}),
 	)
 
 	it.effect("reads a conversation as at rest only once what was last said to it is answered", () =>

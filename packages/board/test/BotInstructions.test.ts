@@ -56,7 +56,7 @@ describe("a bot writing its own instructions", () => {
 			},
 			call(),
 		)
-		assert.include(done.done, "Updated what you should do")
+		assert.include(done.done, "Updated what Max should do")
 		assert.strictEqual(instructions(), "Keep the board tidy. Answer in one line.")
 		assert.isTrue(b.hosted.get(MAX)?.behind)
 		assert.strictEqual(door.whoami(call()).instructions, "Keep the board tidy. Answer in one line.")
@@ -130,9 +130,10 @@ describe("a bot writing its own instructions", () => {
 		assert.strictEqual(instructions(), "By hand.")
 		const line = b.line(b.lastLine())
 		assert.strictEqual(line?.type, "hosted_bot")
+		// nobody else is told there is such a line
 		assert.strictEqual(
 			tagOf(() => b.undo(line?.seq ?? 0, person("bob@example.com", T0 + 1), "u3")),
-			"NotYours",
+			"NotFound",
 		)
 		b.undo(line?.seq ?? 0, person(ADA, T0 + 2), "u4")
 		assert.strictEqual(instructions(), "Keep the board tidy.")

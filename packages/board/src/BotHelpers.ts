@@ -1,7 +1,9 @@
 import { Schema } from "effect"
 import type { BotHandoffs } from "./BotHandoffs.ts"
 import { shortOf } from "./BotTasks.ts"
+import { MAY_ACT_NOW } from "./Bots.ts"
 import type { HostedBot, HostedBots } from "./HostedBots.ts"
+import { botCalled } from "./HostedBotTypes.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -92,7 +94,7 @@ export interface OpenSet {
 	readonly person: string
 	readonly askedAt: number
 	readonly stopAt: number | null
-	/** the run of the chat the bot is told in; null where nobody is there to tell */
+	/** the run of the chat the bot is told in; null where nobody is there to tell, or it is paused */
 	readonly run: string | null
 	readonly helpers: ReadonlyArray<OpenHelper>
 }
@@ -203,14 +205,17 @@ export const makeBotHelpers = (
 		) {
 			throw refusal(
 				"TooMany",
-				"Helpers are at work already, and a helper starts none of its own: do this part yourself, or wait until you are told what they said.",
+				`Helpers are at work already, and a helper starts none of its own. ${botCalled(hosted, from)} does this part itself, or waits until it is told what they said.`,
 			)
 		}
 		const spent = [hosted.get(from), ...to].find(
 			(each) => each !== undefined && stopped(each.id, at),
 		)
 		if (spent !== undefined) {
-			throw refusal("TooMany", `${spent.name} reached its monthly limit, so no helpers start now.`)
+			throw refusal(
+				"TooMany",
+				`${spent.name} is stopped at its monthly limit, so no helpers start now.`,
+			)
 		}
 		const depth = handoffs.depthFrom(from, person)
 		handoffs.roomToday(from, pieces.length, at)
@@ -218,7 +223,7 @@ export const makeBotHelpers = (
 		if (chat === undefined) {
 			throw refusal(
 				"NotAllowedHere",
-				"Helpers are started from a conversation with your person, where you are told what they said.",
+				`${botCalled(hosted, from)} starts helpers only from a conversation with a person, where it is told what they said.`,
 			)
 		}
 		return { to, depth, chat }
@@ -363,7 +368,7 @@ export const makeBotHelpers = (
 					run: Schema.NullOr(Schema.String),
 				}),
 				`SELECT s.id, s.bot, s.person AS owner, COALESCE(NULLIF(p.name, ''), s.person) AS person, s.asked_at AS askedAt, s.stop_at AS stopAt,
-					CASE WHEN b.connected = 1 AND c.archived = 0 THEN c.checkfu END AS run
+					CASE WHEN ${MAY_ACT_NOW("b")} AND c.archived = 0 THEN c.checkfu END AS run
 				FROM bot_helper_sets s LEFT JOIN code_sessions c ON c.id = s.chat
 				LEFT JOIN bots b ON b.id = s.bot LEFT JOIN people p ON p.email = s.person
 				WHERE s.told_at IS NULL ORDER BY s.asked_at, s.id LIMIT ?`,

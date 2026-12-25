@@ -9,6 +9,8 @@ import { refusal } from "@kira/board/Refused"
 import type { Role } from "@kira/board/People"
 import { person as by } from "@kira/board/Values"
 import { assert, describe, it } from "vitest"
+import type { LinksListed } from "@kira/wire/LinksApi"
+import { PublicLinksOf } from "../src/PublicLinks.ts"
 import { EndSignIns, InvitePerson, SetPersonRole, WithdrawInvite } from "../src/Kira.ts"
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
 import { Members } from "../src/settings/Members.ts"
@@ -319,6 +321,67 @@ it("says what stops before making someone a viewer, and does it only once told t
 		yield* TestHost.settle
 	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	assert.strictEqual(board.people.get(BEN)?.role, "viewer")
+})
+
+describe("settings: the public links of a member who goes", () => {
+	const link = (id: string, madeBy: string) => ({
+		id,
+		item: { kind: "design" as const, id },
+		title: "Landing",
+		version: null,
+		madeBy,
+		madeAt: 1,
+		expiresAt: null,
+		openedAt: null,
+		keptAt: null,
+	})
+	const mine = link("d9", BEA)
+	const cases: ReadonlyArray<
+		readonly [what: string, listed: LinksListed | null, said: string | null]
+	> = [
+		[
+			"counts them",
+			{ on: true, offers: ["design"], links: [link("d1", BEN), link("d2", BEN), mine] },
+			"2 public links they made stay open",
+		],
+		[
+			"counts one",
+			{ on: true, offers: ["design"], links: [link("d1", BEN), mine] },
+			"1 public link they made stays open",
+		],
+		["says nothing with none of theirs", { on: true, offers: ["design"], links: [mine] }, null],
+		[
+			"says nothing while the workspace has them turned off",
+			{ on: false, offers: ["design"], links: [link("d1", BEN)] },
+			null,
+		],
+		["says what stays open when they can't be read", null, "Any public link they made stays open"],
+	]
+	for (const [what, listed, said] of cases) {
+		it(what, async () => {
+			const { layer } = world((made) => made.people.join(BEN, "Ben", by(BEN, 2), true))
+			const links = PublicLinksOf.toLayer(
+				Effect.succeed(() => (listed === null ? Effect.fail("Not now.") : Effect.succeed(listed))),
+			)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(InSettings, {})
+				const where = HtmlLocator.role("link", { name: WORDS["settings.members.linksWhere"] })
+				const says = Effect.gen(function* () {
+					if (said === null) {
+						yield* page.expect(where).toBeAbsent()
+					} else {
+						yield* page.expect(Locator.text(said, { exact: false })).toExist()
+						yield* page.expect(where).toHaveAttribute("href", "/settings/workspace")
+					}
+				})
+				yield* page.click(HtmlLocator.role("button", { name: "Remove Ben" }))
+				yield* says
+				yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+				yield* page.change(HtmlLocator.label("Role of Ben"), "viewer")
+				yield* says
+			}).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(links, layer)), Effect.runPromise)
+		})
+	}
 })
 
 describe("settings: removing a member automations run as", () => {

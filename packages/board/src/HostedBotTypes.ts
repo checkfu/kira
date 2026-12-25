@@ -226,6 +226,12 @@ export const RetiredBot = Schema.Struct({
 
 export type RetiredBot = typeof RetiredBot.Type
 
+/** What a refusal calls a bot: the bot reads it, and so does the person who said yes too late. */
+export const botCalled = (
+	hosted: { readonly get: (id: string) => Pick<HostedBot, "name"> | undefined },
+	id: string,
+): string => hosted.get(id)?.name ?? "This bot"
+
 /**
  * Whether an automation can run as this bot now, as its person picks one under Runs as: what a
  * save checks (`cannotRun`), and a bot made here only once the host has made it.
@@ -547,7 +553,7 @@ export interface ChatAtWork {
 	readonly person: string
 	/** its bot is paused, or no longer here: nothing is carried on for it */
 	readonly paused: boolean
-	/** its person does no work here now, or may no longer use the bot: its turn is stopped */
+	/** its person does no work here now, or can no longer use the bot, or it is not here: its turn is stopped */
 	readonly over: boolean
 }
 
