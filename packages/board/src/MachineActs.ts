@@ -128,7 +128,8 @@ export const makeMachineActs = (
 		) &&
 		!any(
 			sql,
-			`SELECT 1 FROM code_sessions WHERE bot = ? AND (person_spoke_at IS NULL OR grp IS NOT NULL) AND standing = 'working'`,
+			`SELECT 1 FROM code_sessions WHERE bot = ? AND (person_spoke_at IS NULL OR grp IS NOT NULL)
+				AND (standing = 'working' OR (woken_at IS NOT NULL AND failure IS NULL))`,
 			bot,
 		) &&
 		!any(

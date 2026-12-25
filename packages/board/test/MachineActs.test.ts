@@ -31,7 +31,8 @@ const refusedAs = (work: () => unknown): string => {
 
 /** Max, who may work in Ada's App folder, in a conversation she just wrote in. */
 const setUp = (writes: FolderWrites = "each") => {
-	const b = makeBoard(memory())
+	const sql = memory()
+	const b = makeBoard(sql)
 	b.people.join(ADA, "Ada", ada(1))
 	b.people.invite(BOB, ada(1))
 	b.people.join(BOB, "Bob", person(BOB, 1))
@@ -60,7 +61,7 @@ const setUp = (writes: FolderWrites = "each") => {
 	const run = (key = "x") => act("MachineRun", { folder: "App", command: "ls -a" }, key)
 	const waiting = () => b.approvals.open(T0 + 1)
 	const yes = () => door.answer(waiting()[0]?.id ?? "", true, ada(T0 + 1))
-	return { b, door, give, call, act, read, write, run, waiting, yes }
+	return { sql, b, door, give, call, act, read, write, run, waiting, yes }
 }
 
 describe("a bot in a folder on its person's computer", () => {
@@ -171,6 +172,21 @@ describe("a bot in a folder on its person's computer", () => {
 			refusedAs(() => read("two")),
 			"none",
 		)
+		b.hosted.startChat({ id: "chat_2", bot: MAX, text: "A task" }, ada(T0))
+		b.hosted.attach("chat_2", "run_2", T0)
+		b.hosted.wordGoes("run_2")
+		assert.strictEqual(
+			refusedAs(() => read("beside")),
+			"NotAllowedHere",
+		)
+		// kira woke it there, and it is yet to be heard at work
+		b.hosted.stood("chat_2", "idle", T0)
+		sql.run("UPDATE code_sessions SET woken_at = ? WHERE id = 'chat_2'", T0)
+		assert.strictEqual(
+			refusedAs(() => read("woken")),
+			"NotAllowedHere",
+		)
+		sql.run("UPDATE code_sessions SET woken_at = NULL WHERE id = 'chat_2'")
 		b.hosted.stood(CHAT, "idle", T0)
 		assert.strictEqual(
 			refusedAs(() => read("three", T0 + 3 * 60_000)),
