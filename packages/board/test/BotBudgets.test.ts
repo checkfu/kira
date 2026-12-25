@@ -280,6 +280,7 @@ describe("who writes to a bot at its monthly limit", () => {
 
 	it("is told once in a channel it listens to, not in every thread there", () => {
 		const { b, limited, say, bodies } = withChannel()
+		b.hosted.edit(MAX, { shared: true }, ada(6))
 		b.channels.edit(CHANNEL, "listener", null, MAX, ada(6), "listen")
 		limited(FIVE, FIVE, NINE)
 		say("m1", "The build is red", NINE + 1)

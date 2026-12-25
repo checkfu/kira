@@ -68,6 +68,8 @@ export const BotName = Schema.Struct({
 	connectedAt: Schema.Int,
 	/** its one name (`connectionName`); empty from a workspace from before */
 	name: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+	/** it lives in kira, so its person says who may use it; false of a connected app */
+	inKira: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type BotName = typeof BotName.Type
 
@@ -100,6 +102,7 @@ const NameRow = Schema.Struct({
 	owner: Email,
 	connectedAt: Schema.Int,
 	connected: Flag,
+	inKira: Flag,
 })
 
 /** What a person chooses about their bot, on the consent page and after. */
@@ -442,10 +445,10 @@ export const makeBots = (
 			const all = rows(
 				sql,
 				NameRow,
-				"SELECT id, client, owner, connected_at AS connectedAt, connected FROM bots ORDER BY connected_at, id",
+				"SELECT id, client, owner, connected_at AS connectedAt, connected, EXISTS (SELECT 1 FROM hosted_bots h WHERE h.bot = bots.id) AS inKira FROM bots ORDER BY connected_at, id",
 			)
-			return all.flatMap(({ connected, ...bot }) =>
-				connected ? [{ ...bot, name: connectionName(all, bot) }] : [],
+			return all.flatMap(({ connected, inKira, ...bot }) =>
+				connected ? [{ ...bot, name: connectionName(all, bot), inKira: inKira === 1 }] : [],
 			)
 		},
 		/** A person's bots, newest first. */

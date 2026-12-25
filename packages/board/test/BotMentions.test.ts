@@ -192,6 +192,33 @@ describe("a channel's listener", () => {
 		refused("NotYours", () => set(MAX, null, bob(17), "after"))
 	})
 
+	it("that lives in kira hears only who may use it, from the moment it is shared no more", () => {
+		const made = board()
+		const max = (at: number) => actorOf(ADA, MAX, "mcp", at)
+		made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(4), null)
+		made.hosted.made(MAX, { agent: "h", vault: "v", keyDigest: "k" }, 5)
+		made.hosted.edit(MAX, { shared: true }, ada(6))
+		listen(made, MAX)
+		say(made, "m1", "Anyone?", bob(11))
+		assert.deepStrictEqual(read(made, max(12)), ["m1"])
+		// what waits for it as it stops being shared is not read either, but for its person's own words
+		// and a message that names it
+		say(made, "m2", "And this?", bob(13))
+		say(made, "m3", `@${MAX} this one?`, bob(14))
+		say(made, "m4", "Mine too", ada(15))
+		made.hosted.edit(MAX, { sharing: { _tag: "Mine" } }, ada(16))
+		assert.deepStrictEqual(read(made, max(17)), ["m3", "m4"])
+		say(made, "m5", "Still there?", bob(18))
+		say(made, "m6", "Are you?", ada(19))
+		assert.deepStrictEqual(read(made, max(20)), ["m6"])
+		assert.strictEqual(made.channels.get("c1")?.listener, MAX)
+		// shared again, with him by name, it hears him from then on
+		made.hosted.edit(MAX, { sharing: { _tag: "People", people: [BOB] } }, ada(21))
+		assert.strictEqual(made.botMentions.count(max(22)), 0)
+		say(made, "m7", "Back?", bob(23))
+		assert.deepStrictEqual(read(made, max(24)), ["m7"])
+	})
+
 	it("hears a person's top-level message that names nobody, and nothing else", () => {
 		const made = board()
 		listen(made, CLAUDE)

@@ -5,6 +5,7 @@ import { engineOf, engineText } from "./BotEngine.ts"
 import type { Backups } from "./BotBackups.ts"
 import { confirmAgain, hasUnconfirmed } from "./BotPrograms.ts"
 import { isOver, reachedBy, readBy } from "./BotReach.ts"
+import { dropUnheard } from "./BotMentions.ts"
 import { BotId, trustOf } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
@@ -743,6 +744,7 @@ export const makeHostedBots = (
 					(edit.shared === undefined ? undefined : { _tag: edit.shared ? "Everyone" : "Mine" })
 				if (sharing !== undefined) {
 					share(before, sharing, actor.at)
+					dropUnheard(sql, id)
 					if (sharing._tag !== "Mine") {
 						askAgain(id, actor)
 					}

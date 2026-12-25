@@ -1,7 +1,9 @@
 import { Schema } from "effect"
+import { reachedBy } from "./BotReach.ts"
 import { BotId, MAY_ACT_NOW } from "./Bots.ts"
 import { readable } from "./Channels.ts"
 import { HomeType } from "./Messages.ts"
+import { emailOf } from "./People.ts"
 import { namesAPerson } from "./Notices.ts"
 import type { Line } from "./Notices.ts"
 import { refusal } from "./Refused.ts"
@@ -50,6 +52,28 @@ const Posted = Schema.Struct({
 	parent: Schema.NullOr(Schema.String),
 	listener: Schema.NullOr(Schema.String),
 })
+
+/**
+ * Whether a channel's listener is woken by what a person posts, in a query that has `bots` as `b`
+ * and may have `hosted_bots` as `h`: one that lives in kira answers with what it knows of its
+ * person, so it hears only who may use it. A connected app, which nobody can share, hears everyone.
+ */
+const HEARS = (person: string): string => `(h.bot IS NULL OR ${reachedBy(person)})`
+
+/**
+ * What a bot heard as a listener and has not read, from whoever may use it no more, is dropped: a
+ * message that names it stays. Asked in the write that changes who may use the bot.
+ */
+export const dropUnheard = (sql: Sql, bot: string): void => {
+	sql.run(
+		`DELETE FROM bot_mentions WHERE bot = ?1 AND seen_at IS NULL AND message IN (
+			SELECT m.id FROM messages m WHERE instr(m.body, '@' || ?1) = 0
+			AND m.id IN (SELECT n.message FROM bot_mentions n WHERE n.bot = ?1 AND n.seen_at IS NULL)
+			AND NOT EXISTS (SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
+				WHERE h.bot = ?1 AND ${reachedBy("m.author")}))`,
+		bot,
+	)
+}
 
 /** The bot an actor is. Mentions are a bot's own: a person has notices. */
 const botOf = (actor: Actor): string => {
@@ -105,11 +129,18 @@ export const makeBotMentions = (
 		}
 	}
 	/**
-	 * Whether a channel's listener is woken now: not while it is paused (nothing piles up for
-	 * it), and at most WAKES_AN_HOUR times an hour in one channel, so a busy channel can't flood it.
+	 * Whether a channel's listener is woken now by a person's message: not one who may not use it,
+	 * not while it is paused (nothing piles up for it), and at most WAKES_AN_HOUR times an hour in
+	 * one channel, so a busy channel can't flood it.
 	 */
-	const mayWake = (bot: string, channel: string, at: number): boolean =>
-		any(sql, `SELECT 1 FROM bots WHERE id = ? AND ${MAY_ACT_NOW()}`, bot) &&
+	const mayWake = (bot: string, channel: string, person: string, at: number): boolean =>
+		any(
+			sql,
+			`SELECT 1 FROM bots b LEFT JOIN hosted_bots h ON h.bot = b.id
+			WHERE b.id = ?1 AND ${MAY_ACT_NOW("b")} AND ${HEARS("?2")}`,
+			bot,
+			person,
+		) &&
 		(rows(
 			sql,
 			Schema.Struct({ count: Schema.Int }),
@@ -143,14 +174,15 @@ export const makeBotMentions = (
 					return
 				}
 				const named = botsIn(message.body)
-				// a person's top-level message in a channel, naming nobody, is for its listener
+				// a person's top-level message in a channel, naming nobody, is for its listener, if they
+				// may use it
 				const heard =
 					named.length === 0 &&
 					message.listener !== null &&
 					message.parent === null &&
 					line.actor.kind === "person" &&
 					!namesAPerson(message.body) &&
-					mayWake(message.listener, message.home, line.actor.at)
+					mayWake(message.listener, message.home, emailOf(line.actor.by), line.actor.at)
 				name(
 					line.record,
 					heard ? [message.listener] : named,

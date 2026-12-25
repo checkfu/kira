@@ -27,6 +27,7 @@ import {
 	Channels,
 	failureText,
 	GetMe,
+	HostedBots,
 	HostedBotsShared,
 	liveProjectsOf,
 	nameOf,
@@ -57,6 +58,7 @@ import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { channelMark, markedName } from "./ChannelMark.ts"
 import type { ChannelListed as Channel } from "@kira/board/Channels"
+import { sharingOf } from "@kira/board/HostedBots"
 import type { Person } from "./Issue.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -234,10 +236,16 @@ export const DIRECT_ARCHIVED = archivedWords("conversation")
 
 /**
  * A channel's listener, as its Details name it: words a stranger reads, not the code's name. Its
- * one hint, under the choice, says what one does whether one is set or not.
+ * one hint, under the choice, says what one does whether one is set or not, and whom the one set
+ * answers where that is not everyone.
  */
 const ANSWERS_HERE = "Bot that answers here"
 const ANSWERS_HINT = "A bot set here reads each message and may answer."
+/** The same of a bot that lives in kira and hears only some of the channel, as the board has it. */
+const ANSWERS_YOU = "This bot isn't shared, so it answers only what you post here."
+const ANSWERS_CHOSEN = "This bot answers what you, and the people you share it with, post here."
+const answersOthers = (person: string) =>
+	`This bot isn't shared with you, so it doesn't answer what you post here. ${person} can share it.`
 
 /** The channel's name field, in its details: Rename in More opens them with the caret here. */
 const NameField = Html.ref("ChatPage.channelTitle", "input")
@@ -516,9 +524,10 @@ export const ChatPage = Html.component({
 						},
 		},
 		// the bots connected now, by name, and in its details which of teammates' bots the reader may
-		// have listen here
+		// have listen here, and whom their own are shared with
 		bots: { query: BotNames, args: () => ({}) },
 		shared: { query: HostedBotsShared, args: ({ model }) => (model.details ? {} : undefined) },
+		hosted: { query: HostedBots, args: ({ model }) => (model.details ? {} : undefined) },
 		people: { query: People, args: () => ({}) },
 		// a direct conversation is named by who else is in it
 		me: { query: GetMe, args: () => ({}) },
@@ -826,6 +835,27 @@ export const ChatPage = Html.component({
 			const listeners = bots.filter(
 				(bot) => bot.owner === me || shared.has(bot.id) || bot.id === channel?.listener,
 			)
+			/** What the bot set here does, and whom it answers where that is not everyone. */
+			const answersHint = () => {
+				const set = bots.find((bot) => bot.id === channel?.listener)
+				if (set === undefined || !set.inKira || me === null) {
+					return ANSWERS_HINT
+				}
+				if (set.owner !== me) {
+					return AsyncResult.isSuccess(h.queries.shared) && !shared.has(set.id)
+						? answersOthers(nameOf(people, set.owner))
+						: ANSWERS_HINT
+				}
+				const own = Option.getOrElse(stillOpen(h.queries.hosted), () => []).find(
+					(bot) => bot.id === set.id,
+				)
+				const sharing = own === undefined ? "Everyone" : sharingOf(own)._tag
+				return sharing === "Mine"
+					? ANSWERS_YOU
+					: sharing === "People"
+						? ANSWERS_CHOSEN
+						: ANSWERS_HINT
+			}
 			/** A row of Chat's own list: a channel by its "#" and name, a direct one by who else is in it. */
 			const row = (each: (typeof live)[number]) =>
 				h.a
@@ -1122,7 +1152,7 @@ export const ChatPage = Html.component({
 																	),
 																h.p
 																	.attrs({ id: "channel-listener-hint", ...sx(styles.note) })
-																	.children(ANSWERS_HINT),
+																	.children(answersHint()),
 															),
 													),
 											],

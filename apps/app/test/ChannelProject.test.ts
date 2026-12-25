@@ -549,6 +549,29 @@ describe("a channel's listener, among teammates' bots", () => {
 			yield* page.expect(HtmlLocator.role("option", { name: "Codex (Ada)" })).toBeAbsent()
 			yield* page.change(ANSWERS, bot("e"))
 			assert.strictEqual(board.channels.get("c1")?.listener, bot("e"))
+			yield* page
+				.expect(Locator.text("A bot set here reads each message and may answer."))
+				.toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says one's own that isn't shared answers only oneself", async () => {
+		const { layer } = world((made) => {
+			made.hosted.make(
+				{ id: bot("a"), name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(bot("a"), { agent: "h", vault: "v", keyDigest: "k" }, 4)
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 5), "c1")
+			made.channels.edit("c1", "listener", null, bot("a"), person(BEA, 6), "listen")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			yield* page
+				.expect(Locator.text("This bot isn't shared, so it answers only what you post here."))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -560,6 +583,14 @@ describe("a channel's listener, among teammates' bots", () => {
 			yield* page
 				.expect(HtmlLocator.role("option", { name: "Max (Ada)" }))
 				.toHaveAttribute("selected", "")
+			// it isn't shared with her, so what she posts is not answered: the channel says so
+			yield* page
+				.expect(
+					Locator.text(
+						"This bot isn't shared with you, so it doesn't answer what you post here. Ada can share it.",
+					),
+				)
+				.toExist()
 			yield* page.change(ANSWERS, "")
 			assert.isNull(board.channels.get("c1")?.listener)
 			yield* page.expect(HtmlLocator.role("option", { name: "Max (Ada)" })).toBeAbsent()

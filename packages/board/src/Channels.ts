@@ -33,6 +33,7 @@ import type { Actor } from "./Values.ts"
  * person posts there naming nobody, as if it had been named. It answers with what it already
  * may do, under the same approvals: hearing gives it nothing new. They choose among the bots they
  * may use: their own, and those shared with them. Whichever listens, anyone may take it out.
+ * One that lives in kira hears only who may use it now: shared no more, it hears its person alone.
  */
 
 /** A channel's name, shown as "# name". */
