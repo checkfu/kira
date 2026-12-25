@@ -3,7 +3,7 @@ import { emptySize, inFlex, keptSize, looseSize, mainAxisOf, noEmptySize } from 
 import { isAbsolute } from "./Flow.ts"
 import { sameRuns } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
-import { placeBetween } from "@kira/board/Body"
+import { placeBetween, placesBetween } from "@kira/board/Body"
 import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
 import { engineLayer } from "@kira/board/Designs"
 import { aloneHtml as writeAlone, layerHtml as writeLayer } from "@kira/board/CanvasHtml"
@@ -451,15 +451,12 @@ export const grouped = (
 	}
 	const at = beside.findIndex((each) => each.id === lead.id)
 	const parent = first.parent === null ? undefined : layers.find((each) => each.id === first.parent)
-	let place = ""
+	const places = placesBetween("", null, members.length)
 	return {
 		home: first.parent === null ? { page: first.page ?? "" } : { parent: first.parent },
 		place: placeBetween(beside[at - 1]?.place ?? "", lead.place),
 		direction: parent === undefined ? "row" : (parent.styles["flex-direction"] ?? "column"),
-		members: members.map((each) => {
-			place = placeBetween(place, null)
-			return { layer: each.id, place }
-		}),
+		members: members.map((each, index) => ({ layer: each.id, place: places[index] ?? "" })),
 	}
 }
 
@@ -486,12 +483,14 @@ export const ungrouped = (
 	const beside = layer.parent === null ? tops : inside(layer.parent)
 	const next = beside[beside.findIndex((each) => each.id === layer.id) + 1]
 	const home: Home = layer.parent === null ? { page: layer.page ?? "" } : { parent: layer.parent }
-	let place = layer.place
+	const places = placesBetween(layer.place, next?.place ?? null, held.length)
 	return [
-		...held.map((each) => {
-			place = placeBetween(place, next?.place ?? null)
-			return { _tag: "MoveLayer" as const, layer: each.id, home, place }
-		}),
+		...held.map((each, index) => ({
+			_tag: "MoveLayer" as const,
+			layer: each.id,
+			home,
+			place: places[index] ?? "",
+		})),
 		{ _tag: "SetLayer" as const, layer: layer.id, slot: "deleted" as const, value: "1" },
 	]
 }

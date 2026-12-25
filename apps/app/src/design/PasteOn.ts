@@ -1,5 +1,5 @@
 import { copiedFromIn } from "@kira/board/CopiedWords"
-import { placeBetween } from "@kira/board/Body"
+import { placesBetween } from "@kira/board/Body"
 import type { CanvasChange } from "@kira/board/Designs"
 import { Schema } from "effect"
 import { after, copiesOf, heldIn } from "./Copies.ts"
@@ -106,12 +106,7 @@ export const instead = (
 				.toSorted()
 				.at(0) ?? null
 		// several in one's place stand one after another there, in their order
-		const places = copied
-			.slice(1)
-			.reduce<ReadonlyArray<string>>(
-				(made) => [...made, placeBetween(made.at(-1) ?? spot.place, next)],
-				[spot.place],
-			)
+		const places = [spot.place, ...placesBetween(spot.place, next, copied.length - 1)]
 		return [{ target, spots: places.map((place) => ({ home: spot.home, place })) }]
 	})
 	const made = copiesOf(

@@ -2,6 +2,7 @@
 import "@kira/board/IconSet"
 import { iconOf } from "@kira/board/Icons"
 import { iconHtml } from "../src/design/IconPicker.ts"
+import { layersIn } from "@kira/board/Canvas"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
 import { Effect, Layer } from "effect"
@@ -840,6 +841,30 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(read(board).find((each) => each.content === "Pasted words")?.parent, "card")
 	})
+
+	// SEEN: each line's place was longer than the last, too long for any past the 385th, and none of
+	// it was kept. A few hundred go in one call, more in parts (InParts.ts)
+	for (const lines of [450, 1200]) {
+		it(`pastes ${lines} lines into one frame, in their order`, async () => {
+			const { board, layer } = seeded()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.expect(Locator.text("Hello there")).toExist()
+				yield* page.mounted(Track, {
+					_tag: "Pasted",
+					html: Array.from({ length: lines }, (_, at) => `<p>Line ${at}</p>`).join(""),
+					near: "card",
+				})
+				yield* TestHost.settle
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.deepStrictEqual(
+				layersIn(board.designs.canvas("f"), { parent: "card" })
+					.map((each) => each.content)
+					.filter((words) => words.startsWith("Line ")),
+				Array.from({ length: lines }, (_, at) => `Line ${at}`),
+			)
+		})
+	}
 
 	// The board's own refusal there is written for a bot ("wrap it in a div"). A person is told what
 	// to do, and nothing is sent to be refused.
