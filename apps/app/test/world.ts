@@ -18,7 +18,7 @@ import { KiraClient } from "../src/kira/Client.ts"
 import { PointAt, Presence, Pulses, heard } from "../src/PulseLine.ts"
 import type { Moved, Pointed } from "../src/PulseLine.ts"
 import { CodeHostFailed } from "@kira/wire/CodeApi"
-import { CodeAsks, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
+import { BackupModels, CodeAsks, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import { ConnectionKeyOf } from "../src/bots/ConnectionKey.ts"
 import { SecretsOf } from "../src/ProjectSecrets.ts"
 import { KeptFilesOf } from "../src/bots/LibraryReads.ts"
@@ -267,6 +267,13 @@ export const world = (
 				models === UNREACHED
 					? Effect.fail(new CodeHostFailed({ error: "The agent service did not answer." }))
 					: Effect.succeed(models),
+			),
+		),
+		BackupModels.toLayer(
+			Effect.succeed(({ model }) =>
+				models === UNREACHED
+					? Effect.fail(new CodeHostFailed({ error: "The agent service did not answer." }))
+					: Effect.succeed(models.filter((each) => each !== (model ?? models[0]))),
 			),
 		),
 		CodeHostSettings.toLayer(
