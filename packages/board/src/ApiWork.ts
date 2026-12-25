@@ -52,7 +52,7 @@ import { PrefixShown } from "./Prefixes.ts"
 import { Cycle, CycleField, CycleLater, CycleListed, CycleMove, NewCycle } from "./Cycles.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
-import { PullRequest, PullToStart, SessionPull } from "./PullRequests.ts"
+import { PullListed, PullRequest, PullToStart, SessionPull } from "./PullRequests.ts"
 import { SaidFound } from "./Said.ts"
 import { Refused } from "./Refused.ts"
 import { Repeating } from "./Repeats.ts"
@@ -336,6 +336,21 @@ export class SessionPulls extends Rpc.make("SessionPulls", {
 	success: Schema.Struct({
 		pulls: Schema.Array(SessionPull),
 		seen: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+	}),
+	error: Refused,
+}) {}
+
+/**
+ * The open pull requests on every project's repository, the last changed first, with their checks,
+ * the session each is from and the issues it fixes. Everyone in the workspace may read them. `seen`
+ * is how many the code host has told of, as SessionPulls says it.
+ */
+export class PullsOpen extends Rpc.make("PullsOpen", {
+	success: Schema.Struct({
+		open: Schema.Array(PullListed),
+		/** more are open than these */
+		more: Schema.Boolean,
+		seen: Schema.Int,
 	}),
 	error: Refused,
 }) {}
@@ -856,6 +871,7 @@ export const WorkCalls = RpcGroup.make(
 	CodePurge,
 	CodeGet,
 	SessionPulls,
+	PullsOpen,
 	PullsToStart,
 	CodeStart,
 	CodeHost,

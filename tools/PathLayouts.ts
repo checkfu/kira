@@ -53,6 +53,29 @@ export const layouts: Scene = {
 				`layout-row-${n}`,
 			)
 		}
+		board.projects.create({ id: "layout_code", title: "Web", code: true }, bea(5), "layout-code")
+		board.projects.edit(
+			"layout_code",
+			"repo",
+			null,
+			"https://github.com/acme/web",
+			bea(5),
+			"layout-repo",
+		)
+		board.pullRequests.seen(
+			{
+				repo: "acme/web",
+				number: 7,
+				title: `${LONG}, for everyone`,
+				url: "https://github.com/acme/web/pull/7",
+				state: "open",
+				body: "",
+				branch: "feature",
+				head: "a".repeat(40),
+				author: "sam-dev",
+			},
+			bea(5).at,
+		)
 		// given to Bea by someone else, which her inbox says
 		board.issues.edit("layout_issue", "assignee", null, BEA, ada(6), "layout-given")
 	},
@@ -125,6 +148,7 @@ export const LAYOUTS: ReadonlyArray<Path> = [
 				["/doc/layout_doc", "Words."],
 				["/chat/layout_channel", "And the candles?"],
 				["/table/look_table", "Ada"],
+				["/code/pulls", "for everyone"],
 				[basic.path, "Home screen"],
 			] as const) {
 				await open(address, page.getByText(ready).filter({ visible: true }))
@@ -311,6 +335,19 @@ export const LAYOUTS: ReadonlyArray<Path> = [
 			// it fades in
 			await page.waitForTimeout(500)
 			must(!(await ringless(search)), "It has no ring with the caret in it")
+		},
+	},
+	{
+		name: "a pull request on the page of them all starts a session on it",
+		walk: async ({ page, open, checked }) => {
+			await open("/code/pulls", page.getByText("for everyone"))
+			await checked("code: pull requests")
+			await page.getByRole("radio", { name: "Failing checks" }).click()
+			await gone(page.getByText("for everyone"))
+			await page.getByRole("radio", { name: "All open" }).click()
+			await page.getByRole("link", { name: "Work on #7" }).click()
+			await page.waitForURL(/\/code\/project\/layout_code\?pull=7$/u)
+			await seen(page.getByRole("main").getByText("#7", { exact: true }))
 		},
 	},
 ]

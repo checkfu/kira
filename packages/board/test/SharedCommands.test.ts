@@ -44,6 +44,7 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	CodeList: { none: "sessions aren't listed for an agent yet" },
 	CodeGet: { by: "get code" },
 	SessionPulls: { by: "get code" },
+	PullsOpen: { by: "get pulls" },
 	PullsToStart: {
 		none: "what a person picks from; an agent gives CodeStart the number it was told",
 	},

@@ -57,6 +57,10 @@ export type MineTab = (typeof MINE_TABS)[number]
 /** An issue list's layout as its address holds it: the list has none, the board says so. */
 const LayoutInAddress = Schema.optional(Schema.Literals(LAYOUTS_IN_ADDRESS))
 
+/** Which open pull requests the page of them shows. */
+export const PullsShown = Schema.Literals(["open", "mine", "failing"])
+export type PullsShown = typeof PullsShown.Type
+
 export const AppRoute = Route.union(
 	{
 		// `?view=board` is the board, and the filter rides along (`?status=todo`): a link and a
@@ -175,7 +179,11 @@ export const AppRoute = Route.union(
 		CodeNew: Route.make("/code/new"),
 		/** A Code workspace: its sessions and its settings. */
 		CodeWorkspace: Route.make("/code/w/:project", { params: { project: Schema.String } }),
-		CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
+		/** Code's start in a workspace. pull: the number of the pull request it starts from */
+		CodeInProject: Route.make("/code/project/:project", {
+			params: { project: Schema.String },
+			search: { pull: Schema.optional(Schema.String) },
+		}),
 		/** Code's start, with a message's words to begin from. */
 		CodeFromMessage: Route.make("/code/from/:message", { params: { message: Schema.String } }),
 		/** Code's start, for an issue: the session works on it. Named by the issue's key. */
@@ -191,6 +199,8 @@ export const AppRoute = Route.union(
 			search: { thread: Schema.optional(Schema.String) },
 		}),
 		CodeMachines: Route.make("/code/machines"),
+		/** Every open pull request; show: only some of them. */
+		CodePulls: Route.make("/code/pulls", { search: { show: Schema.optional(PullsShown) } }),
 		// show: the dashboards tab, so a reload, the breadcrumb or a link lands on it; the views are the rest
 		Dashboards: Route.make("/dashboards", {
 			search: { show: Schema.optional(Schema.Literals(["dashboards"])) },
@@ -242,8 +252,8 @@ export const AppRoute = Route.union(
 	},
 	// tables are listed with the docs: the address a person would guess goes there
 	Route.redirect("/tables", () => ({ _tag: "Docs" })),
-	// the reviews page is gone: its address opens Code
-	Route.redirect("/code/reviews", () => ({ _tag: "Code" })),
+	// from when the open pull requests were a page of reviews
+	Route.redirect("/code/reviews", () => ({ _tag: "CodePulls", search: {} })),
 	// the errors and the deploys are no pages of Code's: their addresses open Code
 	Route.redirect("/errors", () => ({ _tag: "Code" })),
 	Route.redirect("/deploys", () => ({ _tag: "Code" })),
@@ -435,6 +445,10 @@ export const channelAtHref = (id: string, message: string) =>
 	`${channelHref(id, message)}#${messageAnchor(message)}`
 
 export const codeMachinesHref = () => AppRoute.CodeMachines.href()
+export const codePullsHref = () => AppRoute.CodePulls.href({ search: {} })
+/** Code's start in a workspace, on a pull request of its repository. */
+export const codePullHref = (project: string, pull: number) =>
+	AppRoute.CodeInProject.href({ params: { project }, search: { pull: String(pull) } })
 export const codeNewHref = () => AppRoute.CodeNew.href()
 export const codeWorkspaceHref = (project: string) =>
 	AppRoute.CodeWorkspace.href({ params: { project } })

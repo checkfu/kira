@@ -70,6 +70,14 @@ export class SessionPulls extends UiRpc.QueryService<SessionPulls>()("kira/Sessi
 	staleTime: "1 minute",
 }) {}
 
+/** Every open pull request on the projects' repositories, the last changed first. */
+export class PullsOpen extends UiRpc.QueryService<PullsOpen>()("kira/PullsOpen", {
+	group: Api,
+	client: KiraClient,
+	tag: "PullsOpen",
+	staleTime: "30 seconds",
+}) {}
+
 /** The open pull requests a project's session can start from, newest first. */
 export class PullsToStart extends UiRpc.QueryService<PullsToStart>()("kira/PullsToStart", {
 	group: Api,
@@ -183,6 +191,7 @@ export const CodeData = together(
 	refreshed(CodeListed, "CodeList"),
 	held(CodePromptSearch),
 	refreshed(SessionPulls, "SessionPulls"),
+	refreshed(PullsOpen, "PullsOpen"),
 	refreshed(PullsToStart, "PullsToStart"),
 	refreshed(CodeProjects, "ProjectList"),
 	// the rest: commands
