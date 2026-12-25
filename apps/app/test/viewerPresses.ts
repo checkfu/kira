@@ -114,6 +114,14 @@ const UNSEEN: Partial<Record<Tag, string>> = {
 	InboxApproval: "an approval's card, whose answers are for a member alone (ApprovalCards.ts)",
 }
 
+/** Addresses that show another's page, at the same record: that one is pressed. */
+const SAME_PAGE: ReadonlySet<Tag> = new Set([
+	"IssueByKey",
+	"OldIssue",
+	"OldIssueByKey",
+	"OldProjectUpdates",
+])
+
 /** A board that holds a scene, whose person was a member and may now only look. */
 export const watched = (scene?: string): Board => {
 	const board = seeded()
@@ -244,13 +252,9 @@ const pressOn = (page: Page, node: Element | undefined, name: string) => {
 	}
 	const it = theOne(node, name)
 	return isField(node)
-		? Effect.all(
-				[
-					page.type(it, "zz"),
-					page.change(it, "zz"),
-					page.keydown(it, "Enter"),
-					page.submit(it),
-				].map(done),
+		? Effect.forEach(
+				[page.type(it, "zz"), page.change(it, "zz"), page.keydown(it, "Enter"), page.submit(it)],
+				done,
 				{ discard: true },
 			)
 		: done(page.click(it))
@@ -361,7 +365,7 @@ export const viewersPresses = (group: Group) => {
 	const pages: ReadonlyArray<Pressed> = [
 		...ROUTES.flatMap(([tag, at]): ReadonlyArray<Pressed> => {
 			const opened = OPENED[tag]
-			return groupOf(tag) !== group
+			return groupOf(tag) !== group || SAME_PAGE.has(tag)
 				? []
 				: [
 						{
