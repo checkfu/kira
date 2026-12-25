@@ -15,7 +15,7 @@ export interface Placed extends Body {
 }
 
 /** The shapes of a board by id. */
-export interface Placing {
+interface Placing {
 	readonly byId: ReadonlyMap<string, Placed>
 }
 

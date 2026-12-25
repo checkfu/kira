@@ -24,6 +24,7 @@ import { personColor } from "../PersonColor.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { Box } from "@kira/board/SketchGeometry"
+import { seen } from "@kira/board/SketchTurn"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { WHITEBOARD_PAGE } from "@kira/board/Messages"
@@ -31,7 +32,7 @@ import { CopyText, linkCopied } from "../Clipboard.ts"
 import { whiteboardHref, whiteboardsHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
-import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
+import { indexScene, Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import {
 	UNTIL_CLOSED,
@@ -448,6 +449,7 @@ const WhiteboardPageShown = Html.component({
 		// what the page could not send, or what the board refused of what was sent
 		const error = model.error ?? refusalOf(h.reads.saves, h.props.id)
 		const shapes = (board?.shapes ?? []).flatMap((shape) => Option.toArray(drawable(shape)))
+		const index = indexScene(shapes)
 		// the part of the board in view after this person moved it, if they have
 		const moved = model.moved ?? null
 		// said, so that nobody takes a board with shapes missing for the whole of it
@@ -470,7 +472,8 @@ const WhiteboardPageShown = Html.component({
 			) {
 				return []
 			}
-			const shape = shapes.find((each) => each.id === message.spot?.item)
+			const found = shapes.find((each) => each.id === message.spot?.item)
+			const shape = found === undefined ? undefined : seen(index, found)
 			// at its shape's top right corner; where it was put, once the shape is gone
 			const at =
 				shape === undefined
@@ -487,7 +490,9 @@ const WhiteboardPageShown = Html.component({
 			]
 		})
 		const picked =
-			model.selected.length === 1 ? shapes.find((each) => each.id === model.selected[0]) : undefined
+			model.selected.length === 1
+				? shapes.flatMap((each) => (each.id === model.selected[0] ? [seen(index, each)] : []))[0]
+				: undefined
 		return Page(
 			h,
 			{
@@ -641,7 +646,10 @@ const WhiteboardPageShown = Html.component({
 								moved === null &&
 								(h.props.shape ?? null) === null &&
 								model.mine?.view !== undefined
-									? restoredView(model.kept, shapes)
+									? restoredView(
+											model.kept,
+											shapes.map((each) => seen(index, each)),
+										)
 									: null),
 							// a viewer looks at it and changes nothing, as on an archived one
 							locked: file?.archived === true || lookingOf(h),
