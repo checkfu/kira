@@ -6,19 +6,29 @@ type Receipt =
 	| { readonly _tag: "Uncertain" }
 	| { readonly _tag: "Confirmed" }
 
+/** Nothing of it was given to the agent, and why, in words for its person. */
+export interface NotGiven {
+	readonly _tag: "NotGiven"
+	readonly why: string
+}
+/** What a message came to. */
+export type Came = SayOutcome | NotGiven
+
 export interface Attempt {
 	/** The name kira gave the message, by which it is taken once. */
 	readonly id: string
 	readonly dispatch: Effect.Effect<boolean>
+	/** Turns it away before it was dispatched: kira may send it again under its name. */
+	readonly refuse: (not: NotGiven) => Effect.Effect<void>
 	readonly confirm: Effect.Effect<void>
 	readonly ended: Effect.Effect<void>
-	readonly answer: Effect.Effect<SayOutcome>
+	readonly answer: Effect.Effect<Came>
 }
 
 /** One sign-in, including replacement bridges. No prompt, file or waiting fiber lives in this map. */
 export const makeDeliveries = Effect.gen(function* () {
 	const receipts = yield* Ref.make(HashMap.empty<string, Receipt>())
-	return (session: string, id: string, submit: (attempt: Attempt) => Effect.Effect<SayOutcome>) =>
+	return (session: string, id: string, submit: (attempt: Attempt) => Effect.Effect<Came>) =>
 		Effect.uninterruptibleMask((restore) =>
 			Effect.gen(function* () {
 				const key = JSON.stringify([session, id])
@@ -32,7 +42,7 @@ export const makeDeliveries = Effect.gen(function* () {
 				if (previous !== undefined) {
 					return previous._tag === "Confirmed" ? ("sent" as const) : ("failed" as const)
 				}
-				const reply = yield* Deferred.make<SayOutcome>()
+				const reply = yield* Deferred.make<Came>()
 				const replace = (before: Receipt, after: Receipt | null) =>
 					Ref.modify(receipts, (all) => {
 						if (Option.getOrUndefined(HashMap.get(all, key)) !== before) {
@@ -47,6 +57,10 @@ export const makeDeliveries = Effect.gen(function* () {
 				const attempt: Attempt = {
 					id,
 					dispatch: replace(pending, uncertain),
+					refuse: (not) =>
+						Effect.flatMap(release, (clean) =>
+							clean ? Effect.asVoid(Deferred.succeed(reply, not)) : Effect.void,
+						),
 					confirm: Effect.uninterruptible(
 						Effect.flatMap(replace(uncertain, { _tag: "Confirmed" }), (confirmed) =>
 							confirmed ? Effect.asVoid(Deferred.succeed(reply, "sent")) : Effect.void,

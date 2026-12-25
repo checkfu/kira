@@ -117,6 +117,7 @@ import type {
 	LandAnswer,
 	Said,
 } from "./Relay.ts"
+import { PICTURE_KINDS } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 import { makeSessionFiles } from "./SessionFileRoutes.ts"
 import { makeSessionShells } from "./SessionShellRoutes.ts"
@@ -518,7 +519,7 @@ const sayRefused = (asked: SayAsked): string | null => {
 					return "Too many messages wait for it already. Send this once it has read some."
 				}
 				case "no_terminal": {
-					return "Its agent is no longer running there."
+					return asked.why ?? "Its agent is no longer running there."
 				}
 				case "failed": {
 					return "This could not be typed into its terminal. Look there before you send it again."

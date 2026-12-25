@@ -48,7 +48,16 @@ Deploying requires a Cloudflare account with Workers Paid, R2, and free Zero Tru
 
 `bun run deploy` signs you in to Cloudflare on the first run and deploys both kira and its agent service, [Checkfu](https://github.com/checkfu/checkfu) `0.0.9`. It deploys the latest release of kira (fetched into a temporary folder, never over your checkout) and prints which version; pass `--version <tag>` for a named release or `main` for its tip, or `--from-checkout` to deploy your working copy. Run it again to update, or pass `--stage <name>` for a separate workspace. To use an existing Checkfu instance, set `CHECKFU_URL` and `CHECKFU_API_KEY`; kira is tested against `0.0.9`, and a deploy onto another release says so.
 
-The settings on this page are environment variables that a deploy reads. Give them to every deploy: what depends on one is off again after a deploy without it.
+A deploy reads its settings from environment variables. Give them to every deploy: what depends on one is off again after a deploy without it.
+
+| Setting | What it does |
+| --- | --- |
+| `CHECKFU_URL`, `CHECKFU_API_KEY` | Uses an agent service you already run. |
+| `GITHUB_WEBHOOK_SECRET` | Takes a [GitHub webhook](#webhooks-from-outside) you set up by hand. At least 24 characters. |
+| `KIRA_PREVIEW_DOMAIN` | Shows a session's [running app](#see-a-running-app-from-another-device) on other devices. |
+| `KIRA_EMAIL_ADDRESS` | Takes [email that starts an automation](#email-to-an-automation). |
+| `KIRA_DESIGN_BROWSER` | `on` draws designs for agents while nobody has them open. Cloudflare's Browser Run does it, which your account pays for past its free allowance. |
+| `TRACKER_API_URL` | [Imports issues](#import-issues-from-a-tracker) from a tracker. |
 
 To deploy from GitHub Actions instead:
 
@@ -57,9 +66,7 @@ gh workflow run deploy                # main
 gh workflow run deploy -f ref=<sha>   # specific commit
 ```
 
-In the repository, set the variable `KIRA_STAGE` and the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The other settings go there too: `CHECKFU_URL`, `CHECKFU_API_KEY` and `GITHUB_WEBHOOK_SECRET` as secrets, and `KIRA_DESIGN_BROWSER`, `KIRA_PREVIEW_DOMAIN`, `KIRA_EMAIL_ADDRESS` and `TRACKER_API_URL` as variables. `CLOUDFLARE_API_TOKEN` needs Edit on Workers Scripts, Workers KV Storage, Workers R2 Storage, Secrets Store, and Access: Apps and Policies, plus Read on Access: Organizations and Account Settings.
-
-Agents see a design as an open page draws it. To let them see one with nobody there, set `KIRA_DESIGN_BROWSER` to `on` and deploy: designs are then drawn by Cloudflare's Browser Run, which your account pays for past its free allowance. It is off by default.
+In the repository, set the variable `KIRA_STAGE` (the stage to deploy) and the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The settings above go there too: `CHECKFU_URL`, `CHECKFU_API_KEY` and `GITHUB_WEBHOOK_SECRET` as secrets, the rest as variables. This way deploys no agent service: without `CHECKFU_URL` and `CHECKFU_API_KEY`, kira has no built-in bots or cloud sessions. `CLOUDFLARE_API_TOKEN` needs Edit on Workers Scripts, Workers KV Storage, Workers R2 Storage, Secrets Store, and Access: Apps and Policies, plus Read on Access: Organizations and Account Settings.
 
 Only your account's own Zero Trust team can sign people in. After changing the team's domain, deploy again, or nobody can sign in.
 
@@ -67,7 +74,7 @@ Only your account's own Zero Trust team can sign people in. After changing the t
 
 Anyone on your Cloudflare account can start and join the workspace. That list is read when you deploy: after taking someone off the account, deploy again, or they can still join. Someone who has joined stays until they are removed in kira. Invite everyone else in **Settings → Members** (invites expire in 7 days). To keep out someone on your account who has not joined yet, invite them there and withdraw the invitation.
 
-Everyone has a role. A viewer reads what a member can and changes nothing. A member does all the work there is. An admin also runs the workspace: people, connected services, keys, backups and imports. An owner also decides who is an owner. Whoever starts the workspace owns it, and it always has at least one owner. Making someone a viewer, or removing them, disconnects their agents and machines and stops what they had running.
+Everyone has a role. A viewer reads what a member can and changes nothing. A member does all the work there is. An admin also runs the workspace: people, model keys, GitHub, the workspace's own connections, public links, imports, and deleting for good. An owner also decides who is an owner. Whoever starts the workspace owns it, and it always has at least one owner. Making someone a viewer, or removing them, disconnects their agents and machines and stops what they had running.
 
 Everyone in the workspace sees everything in it, except direct conversations and chats with bots. A direct conversation is for the people in it and their connected apps, and a chat with a bot is for its person. The Cloudflare account owner has full access.
 
@@ -75,7 +82,7 @@ A member can make a public link to a design or a doc, which opens that one thing
 
 ## Agents and coding sessions
 
-Add model keys in **Settings → AI models** to enable built-in bots and hosted coding sessions. With an OpenAI key under **Pictures** there, a bot can make pictures once its person turns that on, on its page. kira keeps that one key itself, sealed, and each picture counts against the bot's monthly limit.
+Add model keys in **Settings → AI models** to enable built-in bots and cloud coding sessions. With an OpenAI key under **Pictures** there, a bot can make pictures once its person turns that on, on its page. kira keeps that one key itself, sealed, and each picture counts against the bot's monthly limit.
 
 ### Connect an AI app
 
@@ -89,7 +96,7 @@ Your browser opens to sign in and choose permissions. Actions appear under **Bot
 
 ### Local machines
 
-Run Claude Code, Codex and other coding agents on your own machine with your local logins. No API keys go in kira. Copy the setup commands from **Code → Machines**, or run these in a clone of this repository:
+Run Claude Code, Codex and other coding agents on your own machine with your local logins. No API keys go to kira. Copy the setup commands from **Code → Machines**, or run these in a clone of this repository:
 
 ```sh
 bun install
@@ -101,13 +108,27 @@ bun connector agent add "Claude Code (work)" --like claude --set CLAUDE_CONFIG_D
 bun connector mcp <door URL>               # give kira's tools to an agent that only starts local programs
 ```
 
-A project's scripts and tool servers run on your machine only after you allow them there. `bun connector setup` shows each in full and asks: the setup script and the files it copies, the run and archive scripts, the tool servers, and then a browser for agents. If one changes, it has to be allowed again. It also turns terminals from kira on or off; they are off at first.
+A project's scripts and tool servers run on your machine only after you allow them there. `bun connector setup` shows each in full and asks: the setup script and the files it copies, the run and archive scripts, the tool servers, and then a browser for agents. If one changes, it has to be allowed again. It also turns two things on or off, both off at first: terminals from kira, with taking over a browser an agent has there, and commands from your bots.
 
 To update the connector, run `git pull` and `bun install` in the clone, then start it again. **Code → Machines** shows each machine's version and says when one is older than kira.
 
 In a Git repository each session works in a worktree of its own, on the branch `kira/<session id>`. Its changes stay on your machine until you, the session's owner, publish them from its page. That uses your own Git, with push access to `origin`, and a signed-in GitHub CLI (`gh`). Pushing to a pull request the session started from needs Git alone.
 
 A project's scripts are told where they run: `KIRA_WORKTREE` is the session's folder, `KIRA_ROOT` your own checkout, `KIRA_BRANCH` and `KIRA_BASE` its branch and the commit it began at, and `KIRA_SESSION` its id. A run script also gets `KIRA_PORT`, the first of ten free ports. With several repositories these are the first one's, and `KIRA_REPO_<NAME>` is the folder of each.
+
+#### Bots on your own computer
+
+A bot runs on the agent service. One that you share with nobody can use your computer too, once it is connected as above. All of this is set on the bot's page.
+
+**Folders.** Give the bot a folder that is mapped to a project, and choose whether it only reads there, asks before each change, or changes files without asking. It works there only while you are in a conversation with it, and not on a day it was handed words from outside kira. What it reads goes to its model.
+
+- It asks you before every command, whatever you chose. Commands also have to be turned on at the computer, with `bun connector setup`: each runs as you and can reach all that you can, not the folder alone.
+- Files that may hold secrets, and Git's own folder, are never read or written.
+- The bot's Activity lists what it did. A file it changed can be put back for 30 days.
+
+**Running there.** Under **What it runs on**, pick your machine to run the bot's conversations with you, its check-ins and its schedules on Claude Code and the plan you are signed in to there. Other coding tools can't run a bot yet. It asks before each command and each change to a file, except what Claude Code is already set up there to do without asking. Whatever else starts it, such as a watch, a mention or a webhook, still runs on the agent service.
+
+**Programs.** A bot that runs there can use tool servers on that computer. Add one, allow it at the computer with `bun connector setup`, then press **Check** and tick the tools the bot may have. You are asked before each use, unless Claude Code is set up there to allow it.
 
 #### Scripts
 
@@ -130,9 +151,9 @@ bun connector session stop <session>                              # one this key
 bun connector session list
 ```
 
-In a folder mapped to a project, a session starts in that project on this machine. Elsewhere, add `--tool claude` for your machine or `--host` for a hosted session. Starting and speaking wait for your yes in kira unless you trust the key and let it start sessions, in **Settings → Connect an AI app**; the command then fails and says where to answer.
+In a folder mapped to a project, a session starts in that project on this machine. Elsewhere, add `--tool claude` for your machine or `--host` for a cloud session. Starting and speaking wait for your yes in kira unless you trust the key and let it start sessions, in **Settings → Connect an AI app**; the command then fails and says where to answer.
 
-Each `bot` and `session` command takes `--json`. Set `KIRA_DOOR` and `KIRA_KEY` to use a key without keeping it.
+Each `bot` and `session` command takes `--json`. Set both `KIRA_DOOR` (`<door URL>`) and `KIRA_KEY` to use a key without keeping it.
 
 Without the connector, a script can talk to bots over HTTP, with the key as a bearer token:
 
@@ -162,20 +183,21 @@ A session’s **Preview** shows its app on the computer that runs it. To open it
 1. Add an unused domain to the Cloudflare account kira is deployed to. Use a whole domain, not a subdomain, and never the one kira itself is on: an app under preview is code kira hasn’t checked.
 2. Set `KIRA_PREVIEW_DOMAIN` to it (e.g. `example-previews.com`) and deploy. With an API token, give it Edit on DNS and Workers Routes, and Read on Zone, for that domain too.
 
-Only the owner of the session can open it, unless they share that run with members. Viewers never can.
+Only the owner of the session can open it, until they press **Share with members**. Members then use it as its owner can, and it acts on the owner's computer. Viewers never can.
 
 #### Import session scripts
 
-A repository can carry its own setup and archive scripts, in a file named `.kira/worktree.json` at its root:
+A repository can carry its own setup, run and archive scripts, in a file named `.kira/worktree.json` at its root:
 
 ```json
 {
-  "setup_script": "echo ready",
-  "archive_script": "echo finished"
+  "setup_script": "bun install",
+  "run_script": "bun run dev --port $KIRA_PORT",
+  "archive_script": "docker compose down"
 }
 ```
 
-Either may be left out, and each is at most 8,000 characters. Commit the file, then choose **Review repository scripts** on the project's page and apply them. kira keeps a copy, so do that again after a change to the file.
+Each may be left out, and is at most 8,000 characters. Commit the file in a clone that is mapped to the project. While that machine is connected, choose **Review repository scripts on** that machine on the project's page, then **Apply scripts**. kira keeps a copy, so do that again after a change to the file.
 
 ## Integrations
 
@@ -185,10 +207,6 @@ External services call `<door URL>`, not `app`.
 
 - **GitHub:** Open **Settings → GitHub** and press **Connect GitHub**. It makes an app of your workspace’s own on GitHub, and asks which repositories it is for. To set up a webhook by hand instead, set `GITHUB_WEBHOOK_SECRET`, redeploy, and add a JSON webhook at `<door URL>/api/code/github` for Pull requests, Pull request reviews, Pull request review comments, Issue comments, and Check runs. PRs mentioning `Fixes KIR-12` move issues automatically.
 - **Automations:** Copy the webhook URL shown when you create an automation.
-
-### Notices while kira is closed
-
-Each person turns them on for a device in **Settings → Notifications**. On an iPhone or iPad, add kira to the Home Screen first and open it from there. They need no setup: the first deploy makes the key that signs them. kira sends them, sealed for the device, through its browser’s own push service.
 
 ### Email to an automation
 
@@ -200,19 +218,19 @@ Use a domain or unused subdomain on your Cloudflare account without existing mai
 
 ### Import issues from a tracker
 
-Set `TRACKER_API_URL` to the tracker's HTTPS GraphQL endpoint and deploy. The import is then in **Settings → Import**.
+Set `TRACKER_API_URL` to the tracker's HTTPS GraphQL endpoint and deploy. **Settings → Import** then offers it, beside GitHub issues and the docs and chat exports, which need no setting.
 
 ## Backup and upgrades
 
-kira backs the whole workspace up every day, as `dump/backup-<time>.ndjson` in its files bucket in R2. Every backup and every uploaded file is copied to a second bucket too, and a deleted file stays there for as long as a kept backup may name it. Only whoever deployed kira can reach them.
+kira backs the whole workspace up every day, as `dump/backup-<time>.ndjson` in its files bucket in R2. Every backup and every uploaded file is copied to a second bucket too, and a deleted file stays there for as long as a kept backup may name it. kira keeps the ten newest backups, the first of each hour for 48 hours, and the first of each day for 30 days. Only whoever deployed kira can reach them.
 
 Each person can download a backup of what they may read in **Settings → Backup**, without the uploaded files. To start an empty workspace from one, upload it to the files bucket as `seed/backup.ndjson` (one from an older kira, as `seed/backup.json`) and call `POST <door URL>/seed`.
 
-**Export workspace**, there too, is one zip for other tools, of what you can read: docs in folders as they are here and channels, as Markdown; tables and issues, as CSV; and the files they name. **Download all docs** is the docs alone. An issue’s description and comments, designs, whiteboards, chats with bots, coding sessions and anything archived are left out of both.
+**Export workspace**, there too, is one zip for other tools. It leaves out issues’ descriptions and comments, designs, whiteboards, chats with bots, coding sessions and anything archived.
 
 ### Restore a workspace
 
-A workspace is restored only into an empty deployment. You need Cloudflare's `cf` command, signed in to the account that holds it.
+A workspace is restored only into an empty deployment, of the release that took the backup or a newer one. You need Cloudflare's `cf` command, signed in to the account that holds it.
 
 1. Deploy kira under a stage that has no workspace yet. Don't open it: whoever opens it first starts a new workspace.
 2. Put the workspace back. The buckets are the ones named `files` and `copies` for each stage (`cf r2 buckets list`). `--from` is the old deployment's `copies` bucket, or its `files` bucket.
@@ -221,9 +239,9 @@ A workspace is restored only into an empty deployment. You need Cloudflare's `cf
    bun run restore --files <new files bucket> --copies <new copies bucket> --door <new door URL> --from <old copies bucket>
    ```
 
-It checks the newest backup, copies the files, restores and names every file it could not find. Nobody can use the workspace until it finishes. If it fails, run it again. A backup over 300 MB is too large for `cf`: copy it to `seed/backup.ndjson` in the new files bucket another way and call `POST <door URL>/seed`.
+It checks the newest backup, copies the files, restores and names every file it could not find. Nobody can use the workspace until it finishes. If it fails, run it again. To use an older backup than the newest, add `--backup dump/backup-<time>.ndjson`. A backup over 300 MB is too large for `cf`: copy it to `seed/backup.ndjson` in the new files bucket another way and call `POST <door URL>/seed`.
 
-A restore doesn't bring back secrets, the agent service's keys, the GitHub app or which devices get notices: set those up again. Public links stay off until an admin allows them again.
+A restore doesn't bring back secrets, the agent service's keys, webhooks' signing secrets, the GitHub app or which devices get notices: set those up again. Public links stay off until an admin allows them again.
 
 ### Roll back an upgrade
 

@@ -1,4 +1,5 @@
 import { Schema, SchemaTransformation } from "effect"
+import { putAway } from "./Docs.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -88,15 +89,10 @@ export const makeStars = (sql: Sql) => {
 			rows(
 				sql,
 				StarredRow,
-				// a doc is put away when it or a doc above it is archived
-				`WITH RECURSIVE gone(id) AS (
-					SELECT id FROM docs WHERE archived = 1
-					UNION SELECT d.id FROM docs AS d JOIN gone ON d.home = 'doc:' || gone.id
-				)
-				SELECT stars.record_type AS type, stars.record AS id,
+				`SELECT stars.record_type AS type, stars.record AS id,
 					COALESCE(issues.title, projects.title, docs.title) AS title, issues.number AS number,
 					COALESCE(issues.status, projects.status, '') AS status,
-					COALESCE(issues.archived, projects.archived, docs.id IN (SELECT id FROM gone)) AS archived
+					COALESCE(issues.archived, projects.archived, ${putAway("docs")}) AS archived
 				FROM stars
 				LEFT JOIN issues ON stars.record_type = 'issue' AND issues.id = stars.record
 				LEFT JOIN projects ON stars.record_type = 'project' AND projects.id = stars.record

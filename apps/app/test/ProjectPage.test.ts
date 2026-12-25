@@ -128,6 +128,7 @@ describe("a project's page", () => {
 		const text = HtmlLocator.label("Prompt's text")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(button("Coding sessions"))
 			yield* page.expect(heading("Saved prompts")).toBeAbsent()
 			yield* page.click(button("New saved prompt"))
 			yield* page.type(name, "Tidy up")
@@ -169,6 +170,7 @@ describe("a project's page", () => {
 		const held = () => [board.projects.get("p1")?.spend_limit, board.projects.get("p1")?.effort]
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(button("Coding sessions"))
 			yield* page.click(button("Limit what each session may spend"))
 			yield* page.type(limit, "lots")
 			yield* page.click(button("Save"))
@@ -221,6 +223,7 @@ describe("a project's page", () => {
 		const button = (name: string) => HtmlLocator.role("button", { name })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(button("Coding sessions"))
 			assert.strictEqual(reads, 0)
 			yield* page.click(button("Review repository scripts on Studio"))
 			yield* page.expect(Locator.text("echo hello")).toExist()
@@ -245,6 +248,7 @@ describe("a project's page", () => {
 		const copies = HtmlLocator.role("textbox", { name: "Files to copy" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(button("Coding sessions"))
 			yield* page.expect(heading("Session folders")).toBeAbsent()
 			yield* page.click(button("Set up session folders"))
 			yield* page.type(script, "bun install")
@@ -289,6 +293,7 @@ describe("a project's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(button("Coding sessions"))
 			yield* page.click(button("Edit archive script"))
 			yield* page.type(script, "docker compose down")
 			yield* page.click(button("Save"))
@@ -311,6 +316,7 @@ describe("a project's page", () => {
 		const branch = HtmlLocator.role("textbox", { name: "Base branch" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(button("Coding sessions"))
 			yield* page.expect(Locator.text("Base branch: the repository's default")).toExist()
 			yield* page.click(button("Set base branch"))
 			// what is no branch's name is not kept, and what was written stays to be mended
@@ -342,6 +348,7 @@ describe("a project's page", () => {
 		const others = HtmlLocator.role("textbox", { name: "Other repositories" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(button("Coding sessions"))
 			yield* page.expect(Locator.text("Other repositories: none")).toExist()
 			yield* page.click(button("Add other repositories"))
 			yield* page.type(others, "acme/api")
@@ -365,6 +372,7 @@ describe("a project's page", () => {
 		const button = (name: string) => HtmlLocator.role("button", { name })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(button("Coding sessions"))
 			yield* page.expect(button("Set up session folders")).toExist()
 			yield* page.expect(heading("Run the app")).toBeAbsent()
 			yield* page.click(button("Add a run script"))
@@ -378,6 +386,62 @@ describe("a project's page", () => {
 			yield* page.click(button("Remove run script"))
 			yield* page.expect(heading("Run the app")).toBeAbsent()
 			assert.isNull(board.projects.get("p1")?.run_script ?? null)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("puts what its sessions start with away behind a line that says what is set", async () => {
+		const { board, layer } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
+			made.connections.start(
+				{ id: "c1", owner: "workspace", server: "https://mcp.errors.example/v1" },
+				person(BEA, 3),
+				"k2",
+			)
+		})
+		board.connections.checked(
+			"c1",
+			{ attempt: 1, ok: true, tools: [{ name: "find", description: "", readOnly: true }] },
+			5,
+		)
+		board.connections.confirm(
+			"c1",
+			board.connections.get("c1")?.foundDigest ?? "",
+			["find"],
+			person(BEA, 6),
+			"ok",
+		)
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page
+				.expect(Locator.text("None is set, and none has to be.", { exact: false }))
+				.toExist()
+			yield* page.expect(button("Set base branch")).toBeAbsent()
+			yield* page.click(button("Coding sessions"))
+			yield* page.click(button("Set base branch"))
+			yield* page.type(HtmlLocator.role("textbox", { name: "Base branch" }), "develop")
+			// put away in the middle of it, what was written is still there
+			yield* page.click(button("Coding sessions"))
+			yield* page.expect(button("Save")).toBeAbsent()
+			yield* page.click(button("Coding sessions"))
+			yield* page.click(button("Save"))
+			yield* page.expect(Locator.text("Base branch: develop")).toExist()
+			yield* page.click(button("Coding sessions"))
+			yield* page.expect(Locator.text("Set for each one: starts from develop.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		board.projects.edit(
+			"p1",
+			"tool_servers",
+			null,
+			JSON.stringify([{ _tag: "Connection", connection: "c1", values: [], on: true }]),
+			person(BEA, 7),
+			"k3",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page
+				.expect(Locator.text("mcp.errors.example waits to be allowed in cloud sessions."))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
@@ -538,6 +602,39 @@ describe("a project's page", () => {
 			yield* page.expect(repo).toBeAbsent()
 			assert.strictEqual(board.projects.get("p1")?.repo, null)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("reads where its sessions run to someone who may not say it, and names who does", async () => {
+		const hosted = seeded(["sonnet"])
+		const ada = "ada@example.com"
+		hosted.board.people.invite(ada, person(BEA, 3))
+		hosted.board.people.join(ada, "Ada", person(ada, 3))
+		hosted.board.projects.edit(
+			"p1",
+			"repo",
+			null,
+			"https://github.com/acme/launch",
+			person(BEA, 4),
+			"r1",
+		)
+		hosted.board.projects.edit("p1", "lead", null, ada, person(BEA, 5), "l1")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page
+				.expect(
+					Locator.text("Only Ada, who leads this project, sets where its code runs", {
+						exact: false,
+					}),
+				)
+				.toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Code runs on: the standard set-up" }))
+				.toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Cloud environment: Not set" }))
+			yield* page.expect(HtmlLocator.label("Apt packages")).toBeDisabled()
+			// anyone's to say
+			yield* page.expect(HtmlLocator.role("button", { name: "Time limit: 1 hour" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(hosted.layer)), Effect.runPromise)
 	})
 
 	// SEEN in a bug bash: a plain project, no code to it, said "Runs on: kira's default" and

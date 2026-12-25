@@ -133,6 +133,8 @@ export const ProjectCloud = Html.component({
 		stored: Schema.NullOr(Schema.String),
 		/** an environment picked from the agent service is in use: it is the one sessions start in */
 		picked: Schema.optional(Schema.Boolean),
+		/** who sets it, in words, where that is not the reader: they read it and change nothing */
+		closed: Schema.optional(Schema.String),
 	}),
 	model: Schema.Struct({
 		open: Schema.Boolean,
@@ -181,13 +183,14 @@ export const ProjectCloud = Html.component({
 			PickedNetwork: ({ network }) => draft({ network }),
 			ToggledBrowser: ({ on }) => draft({ browser: on }),
 			ClickedSave: () => {
-				if (isSaving($.model.save)) {
+				if (isSaving($.model.save) || $.props.closed !== undefined) {
 					return $.model
 				}
 				const made = cloudFrom($.model.draft)
 				return made._tag === "Invalid" ? $.evolve({ save: failed(made.why) }) : save(made.cloud)
 			},
-			ClickedRemove: () => (isSaving($.model.save) ? $.model : save(null)),
+			ClickedRemove: () =>
+				isSaving($.model.save) || $.props.closed !== undefined ? $.model : save(null),
 			Settled: ({ error }) =>
 				error === null ? $.evolve({ save: IDLE, open: false }) : $.evolve({ save: failed(error) }),
 		})
@@ -198,7 +201,11 @@ export const ProjectCloud = Html.component({
 		const sized = Option.getOrUndefined(stillOpen(h.queries.host))?.machines !== false
 		// an agent service that did not answer is there: only one that is not set up is none
 		const noHost = AsyncResult.isSuccess(h.queries.models) && h.queries.models.value.length === 0
-		const locked = h.props.archived || isSaving(model.save)
+		const locked = h.props.archived || h.props.closed !== undefined || isSaving(model.save)
+		// one picked from the agent service is the one its sessions start in
+		const said =
+			cloudSummary(read, sized) +
+			(h.props.picked === true && read._tag !== "None" ? ", not used" : "")
 		const why = whyOf(model.save)
 		const area = (
 			label: string,
@@ -222,8 +229,11 @@ export const ProjectCloud = Html.component({
 			h.button
 				.attrs({
 					type: "button",
-					"aria-label": `Cloud environment: ${cloudSummary(read, sized)}`,
-					title: "What each session's machine has installed, and how it reaches out",
+					"aria-label": `Cloud environment: ${said}`,
+					title:
+						h.props.picked === true && read._tag !== "None"
+							? "Not used while an environment is picked under Code runs on"
+							: "What each session's machine has installed, and how it reaches out",
 					...(h.props.archived ? { disabled: "" } : {}),
 					...pickerTrigger("rows"),
 				})
@@ -235,7 +245,7 @@ export const ProjectCloud = Html.component({
 						.children(
 							read._tag === "None"
 								? h.span.attrs(pickerEmpty(true)).children("Cloud environment")
-								: cloudSummary(read, sized),
+								: said,
 						),
 				),
 			Sheet(h, {
@@ -248,6 +258,8 @@ export const ProjectCloud = Html.component({
 				onOpenChange: (open) => CloudMessage.ChangedOpen({ open }),
 				children: [
 					h.div.attrs(sx(styles.form)).children(
+						h.props.closed !== undefined &&
+							h.p.attrs({ role: "status", ...sx(styles.note) }).children(h.props.closed),
 						noHost && h.p.attrs({ role: "status", ...sx(styles.warn) }).children(NO_HOST),
 						h.props.picked === true &&
 							h.p.attrs({ role: "status", ...sx(styles.warn) }).children(PICKED_NOTE),

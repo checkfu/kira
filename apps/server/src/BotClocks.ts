@@ -314,8 +314,8 @@ const botClocksOf = (
 		tend: (now) =>
 			Effect.andThen(
 				Effect.sync(() => {
-					for (const chat of board.botMachines.overdue(now)) {
-						board.tasks.away(chat, now)
+					for (const { chat, why } of board.botMachines.overdue(now)) {
+						board.tasks.away(chat, why, now)
 					}
 				}),
 				started,
@@ -467,7 +467,11 @@ const botClocksOf = (
 												const stop = limitStopOf(turn.stopped)
 												board.tasks.told(
 													chat.chat,
-													stop === null ? heardOf(answer) : { _tag: "Limited", stop },
+													stop !== null
+														? { _tag: "Limited", stop }
+														: turn.cut === undefined
+															? heardOf(answer)
+															: { _tag: "Cut", why: turn.cut },
 													now,
 													turn.replySeq,
 												)
