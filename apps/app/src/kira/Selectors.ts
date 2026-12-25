@@ -125,6 +125,13 @@ export const askAnAdmin = (me: MeResult, people: PeopleResult): string | null =>
 	return role === undefined || hasRole(role, "admin") ? null : askWords("admin", everyone)
 }
 
+/** Whether who is looking is an admin; false until it is known. */
+export const isAdmin = (me: MeResult, people: PeopleResult): boolean => {
+	const email = valueOr(me, null, (each) => each.email)
+	const role = peopleOf(people).find((each) => each.email === email)?.role
+	return role !== undefined && hasRole(role, "admin")
+}
+
 /** A bot as screens offer it: its app's name, and whether it can still be given work. */
 export interface BotChoice {
 	readonly id: string

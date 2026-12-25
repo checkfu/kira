@@ -547,7 +547,9 @@ describe("connections", () => {
 			refusedOf(() => end("while", 4)),
 			"NotYours",
 		)
+		assert.isUndefined(board.connections.get("c1")?.personGone)
 		board.removePerson(BEA, person(ADA, 5), "gone")
+		assert.isTrue(board.connections.get("c1")?.personGone)
 		assert.strictEqual(end("after", 6).state, "disconnected")
 	})
 

@@ -306,6 +306,8 @@ export const foundTools = <M>(
 /** What the page's view gives the parts: who is here, and the choices already made. */
 export type View = {
 	readonly me: { readonly email: string } | undefined
+	/** whether they are an admin: a bot's own connection is theirs to end once its person has gone */
+	readonly admin: boolean
 	readonly bots: ReadonlyArray<{
 		readonly id: string
 		readonly client: string
@@ -389,6 +391,8 @@ export const connectionDetail = (
 	const theirs =
 		theirAccount ||
 		(connection.owner !== WORKSPACE && !view.bots.some((each) => each.id === connection.owner))
+	/** Its bot's person has gone, and an admin is looking: theirs to end, and nothing else of it. */
+	const left = theirs && !theirAccount && connection.personGone === true && view.admin
 	return h.div.attrs(sx(styles.body)).children(
 		connection.why === null
 			? h.div.attrs({ hidden: "" })
@@ -577,10 +581,17 @@ export const connectionDetail = (
 						.on("click", ConnectionsMessage.ClickedForWorkspace({ connection: connection.id }))
 						.children("Connect for the workspace"),
 				),
-		connection.state === "disconnected" || theirs
+		left && connection.state !== "disconnected"
+			? h.p
+					.attrs(sx(styles.hint))
+					.children(
+						"The person this bot worked for is no longer here. As an admin, you can disconnect it.",
+					)
+			: h.div.attrs({ hidden: "" }),
+		connection.state === "disconnected" || (theirs && !left)
 			? h.div.attrs({ hidden: "" })
 			: h.div.attrs(sx(styles.actions)).children(
-					connection.state === "broken"
+					connection.state === "broken" && !theirs
 						? Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ disabled: view.busy ? "" : undefined })
 								.on("click", ConnectionsMessage.ClickedReconnect({ connection: connection.id }))

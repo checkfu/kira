@@ -41,7 +41,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Sheet } from "../ui/uicontext/components/Sheet.ts"
 import { AppWall } from "./AppWall.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { peopleOf } from "../kira/Selectors.ts"
+import { isAdmin, peopleOf } from "../kira/Selectors.ts"
 import { plural } from "../Plural.ts"
 import { loading, part } from "./parts.ts"
 import { ConnectForm } from "./ConnectApp.ts"
@@ -331,6 +331,7 @@ export const Connections = Html.component({
 		// what the parts need: who is here, and the choices already made
 		const view: View = {
 			me,
+			admin: isAdmin(h.queries.me, h.queries.people),
 			bots,
 			mine,
 			busy,
