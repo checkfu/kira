@@ -241,14 +241,16 @@ describe("a session's changes on a page of their own", () => {
 		const pushes: Array<unknown> = []
 		const push = PushWork.toLayer(
 			Effect.succeed((asked) =>
-				Effect.sync(() => {
+				Effect.suspend(() => {
 					pushes.push(asked)
-					return {
-						pushed: [
-							{ repo: null, onto: false, url: "https://github.com/acme/web/pull/7", left: 1 },
-						],
-						failed: null,
-					}
+					return pushes.length === 1
+						? Effect.fail("Its machine is not connected right now.")
+						: Effect.succeed({
+								pushed: [
+									{ repo: null, onto: false, url: "https://github.com/acme/web/pull/7", left: 1 },
+								],
+								failed: null,
+							})
 				}),
 			),
 		)
@@ -274,16 +276,20 @@ describe("a session's changes on a page of their own", () => {
 			yield* play.type(textbox("Title"), "Stop the login loop")
 			yield* play.click(HtmlLocator.role("checkbox", { name: "Open it as a draft" }))
 			yield* play.click(button("Push reviewed commits"))
+			// it did not go: what was typed is still there to push again
+			yield* play.expect(Locator.text("Its machine is not connected right now.")).toExist()
+			yield* play.click(button("Open a pull request"))
+			yield* play.expect(textbox("Title")).toHaveValue("Stop the login loop")
+			yield* play.click(button("Push reviewed commits"))
 			yield* play.expect(HtmlLocator.role("link", { name: "Open it on GitHub" })).toExist()
 			yield* play.expect(button("Push to its pull request")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(all), Effect.runPromise)
-		assert.deepStrictEqual(pushes, [
-			{
-				id: "code_one",
-				pushes: [{ repo: null, snapshot, onto: false }],
-				as: { title: "Stop the login loop", draft: true },
-			},
-		])
+		const asked = {
+			id: "code_one",
+			pushes: [{ repo: null, snapshot, onto: false }],
+			as: { title: "Stop the login loop", draft: true },
+		}
+		assert.deepStrictEqual(pushes, [asked, asked])
 	}, 30_000)
 
 	it("opens a pull request in each repository with commits, and says which one failed", async () => {
