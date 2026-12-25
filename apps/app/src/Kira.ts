@@ -59,6 +59,7 @@ export {
 	Contacts,
 	RefusalsOf,
 	DisconnectBot,
+	MakeScriptKey,
 	RenameMe,
 	WorkspacePrefixOf,
 	SetPrefix,

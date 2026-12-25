@@ -123,6 +123,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	UndoSession: ["Undoing today's changes", "Undid today's changes"],
 	CodeStart: ["Starting a coding session", "Started a coding session"],
 	CodeSay: ["Messaging a coding session", "Messaged a coding session"],
+	CodeRun: ["Running a project's script", "Ran a project's script"],
 	AutomationCreate: ["Making an automation", "Made an automation"],
 	AutomationSaveDraft: ["Saving an automation's draft", "Saved an automation's draft"],
 	AutomationTurnOff: ["Turning off an automation", "Turned off an automation"],
@@ -237,6 +238,7 @@ const readInput = Schema.decodeUnknownOption(Schema.fromJsonString(Input))
  */
 const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["BotDisconnect", "Disconnecting an app"],
+	["ScriptKeyMake", "Making a key for a script"],
 	["HostedBotMake", "Making a bot"],
 	["HostedBotEdit", "Changing a bot"],
 	["HostedBotRemove", "Retiring a bot"],

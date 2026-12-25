@@ -36,6 +36,7 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	// an agent asks for a public link and a person's yes makes it; a person makes one themselves
 	DesignShare: "POST /api/links",
 	CodeSay: "POST /api/code/sessions/:id/messages",
+	CodeRun: "POST /api/code/sessions/:id/run",
 	// a bot reads one of its notes whole; its person reads the same note on the Memory tab (a read, BotNoteGet)
 	Recall: "BotNoteGet",
 	// a bot hands work to another of its person's; the person writes to that bot in a chat of their own
@@ -294,6 +295,7 @@ export const REACH = {
 	Join: { person: "Join" },
 	BotDisconnect: { person: "DisconnectBot" },
 	BotSet: { person: "ChangeBot" },
+	ScriptKeyMake: { person: "ConnectBot" },
 	// a bot that lives in kira is its person's to make, change and talk to: never another bot's
 	HostedBots: "read",
 	HostedBotsShared: "read",

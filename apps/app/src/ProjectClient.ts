@@ -1,3 +1,4 @@
+import { BotSecretApi } from "@kira/wire/BotSecretApi"
 import { ProjectApi } from "@kira/wire/ProjectApi"
 import { Context, Layer } from "effect"
 import { HttpApiClient } from "effect/http-api"
@@ -11,4 +12,12 @@ export class ProjectClient extends Context.Service<
 	HttpApiClient.ForApi<typeof ProjectApi>
 >()("kira/ProjectClient") {
 	static readonly layer = Layer.effect(ProjectClient, HttpApiClient.make(ProjectApi))
+}
+
+/** The same, for a bot's own secrets (`BotSecretApi`). */
+export class BotSecretClient extends Context.Service<
+	BotSecretClient,
+	HttpApiClient.ForApi<typeof BotSecretApi>
+>()("kira/BotSecretClient") {
+	static readonly layer = Layer.effect(BotSecretClient, HttpApiClient.make(BotSecretApi))
 }

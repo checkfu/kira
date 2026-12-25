@@ -20,6 +20,7 @@ import { makeBotChatChannels } from "./BotChatChannels.ts"
 import { makeConnectionSignIns } from "./ConnectionSignIns.ts"
 import { makeProjectChatApp } from "./ProjectChatApp.ts"
 import { makeBotAsks } from "./BotAsks.ts"
+import { makeScriptKeys } from "./ScriptKeys.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makeBotPlaces } from "./BotPlaces.ts"
@@ -562,6 +563,7 @@ export const makeBoard = (
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
 	const codeKeys = makeCodeSessionKeys(sql)
+	const scriptKeys = makeScriptKeys(sql, bots)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
 	const codeScriptRuns = makeCodeScriptRuns(sql, records, code, projects, machines.steers)
 	const codeSetup = makeCodeSetup(sql, records, code, projects, machines.steers, {
@@ -2143,6 +2145,7 @@ export const makeBoard = (
 		sharedNotes,
 		handoffs,
 		botAsks,
+		scriptKeys,
 		botGroups,
 		botFiles,
 		timeline,

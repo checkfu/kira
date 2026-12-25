@@ -78,6 +78,7 @@ import { BotBackups } from "./Backups.ts"
 import { BotEffort } from "./Effort.ts"
 import { Spend } from "./Spend.ts"
 import { BotConnections } from "./BotConnections.ts"
+import { Secrets } from "../ProjectSecrets.ts"
 import { ChatApp } from "./ChatApp.ts"
 import { Learning } from "./Learning.ts"
 import { Memory } from "./Memory.ts"
@@ -478,6 +479,12 @@ const BotHomeShown = Html.component({
 			connections:
 				mine !== undefined &&
 				Component.child(BotConnections, { key: `connections:${mine.bot}`, props: mine }),
+			secrets:
+				mine !== undefined &&
+				Component.child(Secrets, {
+					key: `secrets:${mine.bot}`,
+					props: { of: "bots", id: mine.bot, archived: false },
+				}),
 			checkIn:
 				mine !== undefined &&
 				Component.child(CheckIn, { key: `check-in:${mine.bot}`, props: mine }),
@@ -842,6 +849,7 @@ const BotHomeShown = Html.component({
 				.children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it may use"),
 					h.children.connections(),
+					h.children.secrets(),
 				)
 		const knows =
 			!teammate &&

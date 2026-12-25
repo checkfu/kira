@@ -3860,6 +3860,19 @@ WHEN old.copy IS NOT NULL BEGIN
 	INSERT OR IGNORE INTO bot_watch_copies_gone (copy) VALUES (old.copy);
 END;
 `,
+	// whether a bot's vault holds a secret of its own: neither its name nor anything of its value, which
+	// the agent service keeps. What it asks before may follow from it (HostedBots.ts, holdsSecrets)
+	`
+ALTER TABLE hosted_bots ADD COLUMN secrets INTEGER NOT NULL DEFAULT 0;
+`,
+	// the keys people made for their own scripts, each a connected app (ScriptKeys.ts): the key's digest,
+	// which no backup holds, so a workspace brought back from one has the app and a key that opens nothing
+	`
+CREATE TABLE script_keys (
+	bot TEXT PRIMARY KEY,
+	digest TEXT UNIQUE
+) STRICT;
+`,
 	// keys the agent service holds that kira let go of, until the service has removed them, and the
 	// connections whose own have still to be found there (HostKeys.ts). Those disconnected before this
 	// left theirs behind, so they are looked for too
