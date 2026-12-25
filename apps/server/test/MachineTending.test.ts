@@ -66,6 +66,28 @@ describe("keeping the machines in step with the board", () => {
 		}),
 	)
 
+	it.effect("tells a machine of a run an agent starts and stops, each once", () =>
+		Effect.gen(function* () {
+			const { board, told, tend } = standing()
+			const agent = { by: "claude", kind: "agent", for: ADA, door: "mcp", at: 7 } as const
+			board.projects.create({ id: "p1", title: "Web", code: true }, person(ADA, 5), "p")
+			board.projects.edit("p1", "run_script", null, "bun dev", person(ADA, 5), "p-run")
+			board.code.edit("m1", "project", null, "p1", person(ADA, 6), "m-p")
+			yield* tend
+			assert.deepStrictEqual(told, [])
+			board.codeScriptRuns.asked("m1", { do: "start", id: "r1", can: true }, agent, "go")
+			yield* tend
+			yield* tend
+			assert.deepStrictEqual(told, [`poke ${MINI.id}`])
+			board.codeScriptRuns.told("m1", "r1", { _tag: "Going", port: 39_400 })
+			yield* tend
+			board.codeScriptRuns.asked("m1", { do: "stop" }, agent, "halt")
+			yield* tend
+			yield* tend
+			assert.deepStrictEqual(told, [`poke ${MINI.id}`, `poke ${MINI.id}`])
+		}),
+	)
+
 	it.effect("asks again after the next change when a drop was not heard, and says it failed", () =>
 		Effect.gen(function* () {
 			const { board, told, answers, tend } = standing()

@@ -1,10 +1,12 @@
 import { Schema } from "effect"
-import { SecretValue, SentSecret } from "./SecretRefs.ts"
+import { checkedSecret, SecretHeader, SecretValue, SentSecret } from "./SecretRefs.ts"
+import type { NewSecret } from "./SecretRefs.ts"
 
 // A project's secrets, and its repository's access, as a person gives them: the one time kira sees a
-// value. Each goes straight to the agent service's vault; kira keeps none of it, only what the
-// service's credential says of it (a name, who set it, when). These are the limits the service
-// itself holds, so what the form accepts the service takes.
+// value. A bot's own secrets are the same thing in the bot's vault. Each goes straight to the agent
+// service's vault; kira keeps none of it, only what the service's credential says of it (a name, who
+// set it, when). These are the limits the service itself holds, so what the form accepts the service
+// takes.
 
 export { SecretValue }
 
@@ -48,6 +50,25 @@ export const SecretHost = Schema.String.check(
 	Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/u),
 )
 
+/**
+ * A secret a bot asks for as its own, with its address as it is kept: the whole host, since a
+ * machine's secret is bound to hosts and no path. Else why it can't be one, in words.
+ */
+export const checkedOwnSecret = (given: NewSecret): ReturnType<typeof checkedSecret> => {
+	const made = checkedSecret(given)
+	if ("why" in made) {
+		return made
+	}
+	const { host } = new URL(made.secret.site)
+	if (!Schema.is(SecretHost)(host)) {
+		return { why: "Say the address by its host's name, with no port." }
+	}
+	if (!Schema.is(ProjectSecretName)(given.name)) {
+		return { why: `${given.name} is a variable your computer sets itself: pick another name.` }
+	}
+	return { secret: { ...made.secret, site: `https://${host}` } }
+}
+
 /** The most hosts one secret may be sent to: the agent service's own (eight), which refuses a credential with more when it is kept. */
 export const SECRET_HOSTS_MOST = 8
 
@@ -66,6 +87,8 @@ export const SecretHosts = Schema.Array(SecretHost).check(
 export const GivenSecret = Schema.Struct({
 	value: SentSecret,
 	hosts: SecretHosts,
+	/** the header it travels in, the value alone; left out, Authorization as a bearer */
+	header: Schema.optional(SecretHeader),
 })
 export type GivenSecret = typeof GivenSecret.Type
 
@@ -79,6 +102,8 @@ export const GivenRepoAccess = Schema.Union([
 export const ProjectSecretShown = Schema.Struct({
 	name: Schema.String,
 	hosts: Schema.Array(Schema.String),
+	/** the header it travels in, where that is not Authorization */
+	header: Schema.optional(Schema.String),
 	by: Schema.NullOr(Schema.String),
 	at: Schema.NullOr(Schema.String),
 })

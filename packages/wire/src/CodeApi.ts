@@ -188,6 +188,12 @@ const CodeModelsGroup = HttpApiGroup.make("models").add(
 		success: ModelsListed,
 		error: CodeRefused,
 	}),
+	/** The models that can take over from one, on the same key; from the default where none is named. */
+	HttpApiEndpoint.get("backups", "/api/code/models/backups", {
+		query: { model: Schema.optional(Schema.String) },
+		success: ModelsListed,
+		error: CodeRefused,
+	}),
 )
 
 const CodeHostGroup = HttpApiGroup.make("host").add(

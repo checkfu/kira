@@ -13,6 +13,7 @@ import {
 	ShellsTold,
 	ShellsWant,
 } from "@kira/board/MachineWords"
+import { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
 import { Repo } from "@kira/board/RepoAddress"
 import { RefName } from "@kira/board/SessionBase"
@@ -314,6 +315,11 @@ export const ToMachine = Schema.Union([
 		 * and says under the message that it did. Sent only to a machine that has said it `attaches`.
 		 */
 		attached: Schema.optionalKey(AttachedItems),
+		/**
+		 * What kira tells a bot ahead of its person's words, which are the message: said to its agent and
+		 * never shown as said. Sent only to a machine that `RUNS_BOTS`.
+		 */
+		before: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(SAID_MOST))),
 		/** kept as files of the session's own on the machine, whose paths go in after the words */
 		pictures: Schema.optionalKey(
 			Schema.Array(SaidPicture).check(Schema.isMaxLength(SAID_PICTURES_MOST)),
@@ -409,6 +415,15 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		want: FilesWant,
 	}),
+	/**
+	 * A session's owner reads what its run wrote, and where it answers. Sent only to a machine that has
+	 * said it has `run_logs`.
+	 */
+	Schema.TaggedStruct("runLog", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		want: RunLogWant,
+	}),
 ])
 export type ToMachine = typeof ToMachine.Type
 
@@ -480,6 +495,8 @@ export const LANDS = "lands"
 
 /** What a connector says it can do: read and change the folders and agents it keeps, for its owner. */
 export const ARRANGES = "arranges"
+/** What a connector says it can do, on every call and at its hello: run its owner's bots on an agent of the machine. */
+export const RUNS_BOTS = "runs_bots"
 /** What a connector says it can do: give its agents a project's tool servers, and try one. */
 export const TAKES_SERVERS = "takes_servers"
 
@@ -508,8 +525,11 @@ export const READS_FILES = "reads_files"
 /** What a connector says it can do: write a file its owner changed in kira, between two turns. */
 export const WRITES_FILES = "writes_files"
 
-/** What a connector says it can do: run a project's run script in a session, and stop it. */
-export const RUNS = "runs"
+/**
+ * What a connector says it can do: run a project's run script in a session, stop it, and answer what
+ * it wrote. One from before said `runs`, kept nothing a run wrote, and is not asked for one.
+ */
+export const RUN_LOGS = "run_logs"
 
 /**
  * What a connector says it can do: fetch the files a person gave a session before it began, and say
@@ -616,6 +636,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("filed", { ask: Ask, told: FilesTold }),
 	/** What a `shells` came to. */
 	Schema.TaggedStruct("shelled", { ask: Ask, told: ShellsTold }),
+	/** What a `runLog` came to. */
+	Schema.TaggedStruct("runLogged", { ask: Ask, told: RunLogTold }),
 	/** What a `forget` came to. */
 	Schema.TaggedStruct("forgotten", {
 		ask: Ask,

@@ -19,6 +19,7 @@ import type {
 	PullPushOutcome,
 	PushOutcome,
 } from "@kira/wire/Machine"
+import type { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import type {
 	FilesTold,
 	FilesWant,
@@ -447,6 +448,17 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<ShellsTold> => ({ _tag: "Unanswered" }))),
+					),
+				/** What a session's run wrote, and where it answers. Nothing of it is kept here. */
+				runLog: (session: string, want: RunLogWant): Effect.Effect<LandAnswer<RunLogTold>> =>
+					asking<LandAnswer<RunLogTold>>((resume) => {
+						const giveUp = relay.askRunLog(session, want, (answer) =>
+							resume(Effect.succeed(answer)),
+						)
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(ARRANGE_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<RunLogTold> => ({ _tag: "Unanswered" }))),
 					),
 				/** The branches a session of a project can start from there. Nothing of it is kept here. */
 				branches: (of: BranchesOf): Effect.Effect<LandAnswer<StartBranches>> =>

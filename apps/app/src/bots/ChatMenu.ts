@@ -17,6 +17,8 @@ export interface ChatMenuState {
 	readonly thinking?: boolean | null
 	/** a bot may be added to this conversation, and on a phone the header has no room for the button */
 	readonly addBot?: boolean
+	/** the words of the call button, where the bot can be called */
+	readonly call?: string | null
 }
 
 const item = (value: string, label: string): MenuEntry => ({ _tag: "Item", value, label })
@@ -29,6 +31,7 @@ export const chatMenu = (state: ChatMenuState): ReadonlyArray<MenuEntry> => {
 	const groups: ReadonlyArray<ReadonlyArray<MenuEntry>> = [
 		state.narrow
 			? [
+					...(state.call === undefined || state.call === null ? [] : [item("call", state.call)]),
 					...(state.browser === null ? [] : [item("browser", state.browser)]),
 					item("library", "Library"),
 					item("commands", "Commands"),

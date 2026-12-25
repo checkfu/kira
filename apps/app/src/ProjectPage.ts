@@ -103,7 +103,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { pickerEmpty, pickerIcon, PickerSearch, pickerTrigger } from "./PropertyPickers.ts"
 import { ProjectCloud } from "./ProjectCloud.ts"
 import { ProjectChatApp } from "./ProjectChatApp.ts"
-import { ProjectRepoAccess, ProjectSecrets } from "./ProjectSecrets.ts"
+import { ProjectRepoAccess, Secrets } from "./ProjectSecrets.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 
@@ -1186,9 +1186,9 @@ const projectView = (
 							}),
 						host !== undefined &&
 							project.repo !== null &&
-							ProjectSecrets(h, {
+							Secrets(h, {
 								key: `secrets:${project.id}`,
-								props: { id: project.id, archived: project.archived },
+								props: { of: "projects", id: project.id, archived: project.archived },
 							}),
 						// each member's own private conversation in the team's chat app, which starts a session of the project
 						host !== undefined &&

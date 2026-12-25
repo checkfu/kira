@@ -145,7 +145,7 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "SelfSet":
 			return told(
 				facts(
-					...["Name", "Look", "Model", "Price", "Thinking"].map(
+					...["Name", "Look", "Model", "Backup models", "Price", "Thinking"].map(
 						(label) => [label, fields.get(label)] as const,
 					),
 				),
@@ -193,6 +193,14 @@ export const saidOf = (approval: HeldCommand): Said => {
 		}
 		case "CodeSay":
 			return told(facts(["Session", fields.get("Session")], ["Machine", fields.get("Machine")]))
+		case "CodeRun":
+			return told(
+				facts(
+					["Session", fields.get("Session")],
+					["Machine", fields.get("Machine")],
+					["Project", fields.get("Project")],
+				),
+			)
 		case "automation_step":
 			return told(
 				facts(["Automation", head[0]], ["Step", inWords(fields.get("step"))]),

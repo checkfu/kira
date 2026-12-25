@@ -155,6 +155,7 @@ const STEP_FIELDS = [
 	"mapping",
 	"bot",
 	"runsIn",
+	"model",
 	"template",
 ] as const
 

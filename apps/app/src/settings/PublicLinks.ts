@@ -1,3 +1,4 @@
+import type { LinkItem } from "@kira/board/PublicLinks"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
@@ -5,16 +6,21 @@ import { Html } from "effect/ui/html"
 import { People, peopleOf } from "../Kira.ts"
 import { lookingOf, lookingSource } from "../Looking.ts"
 import { nowOf, nowSource } from "../Now.ts"
-import {
-	AllowPublicLinks,
-	KIND_WORDS,
-	linkRow,
-	PublicLinksOf,
-	TurnOffPublicLink,
-} from "../PublicLinks.ts"
+import { AllowPublicLinks, linkRow, PublicLinksOf, TurnOffPublicLink } from "../PublicLinks.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { publicLinksLabels } from "./locale/en/publicLinks.ts"
 import { failed, part, row } from "./parts.ts"
+
+const { t: say } = wordsOf(publicLinksLabels)
+
+/** A link whose design or doc was deleted, which has no title to show. */
+const GONE = {
+	design: "settings.publicLinks.goneDesign",
+	doc: "settings.publicLinks.goneDoc",
+} as const satisfies Readonly<Record<LinkItem["kind"], keyof typeof publicLinksLabels>>
 
 const Message = UiSchema.TaggedEnum({
 	Allowed: { on: Schema.Boolean },
@@ -28,7 +34,7 @@ const Message = UiSchema.TaggedEnum({
  */
 export const PublicLinks = Html.component({
 	name: "SettingsPublicLinks",
-	reads: { looking: lookingSource, now: nowSource },
+	reads: { locale: localeSource, looking: lookingSource, now: nowSource },
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: Message,
 	queries: {
@@ -56,26 +62,24 @@ export const PublicLinks = Html.component({
 		}
 		const people = peopleOf(h.queries.people)
 		return h.div.attrs(sx(part.section)).children(
-			h.h3.attrs(sx(part.heading)).children("Public links"),
+			h.h3.attrs(sx(part.heading)).children(say(h, "settings.publicLinks.title")),
 			h.div.attrs(sx(part.card, part.afterHeading)).children(
 				row(
 					h,
-					"Allow public links",
+					say(h, "settings.publicLinks.allow"),
 					h.span
 						.attrs(sx(part.hint, part.hintWrap))
-						.children(
-							"A member can make a link that shows one thing to anyone who has it. Turned off, every link stops working until this is on again.",
-						),
+						.children(say(h, "settings.publicLinks.allowHint")),
 					Switch(h, {
 						key: "allow-links",
 						checked: listed.on,
-						ariaLabel: "Allow public links",
+						ariaLabel: say(h, "settings.publicLinks.allow"),
 						onToggle: (on) => Message.Allowed({ on }),
 					}),
 				),
 				...listed.links.map((link) =>
 					linkRow(h, link, {
-						label: link.title ?? `A ${KIND_WORDS[link.item.kind]} that is gone`,
+						label: link.title ?? say(h, GONE[link.item.kind]),
 						people,
 						now: nowOf(h),
 						turnOff: lookingOf(h) ? null : Message.PressedTurnOff({ id: link.id }),

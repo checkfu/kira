@@ -52,7 +52,7 @@ export const sendToBot =
 		readonly text: string | null
 		readonly files?: ReadonlyArray<globalThis.File> | undefined
 		readonly interrupt?: boolean | undefined
-		readonly how?: "steer" | "queue" | undefined
+		readonly how?: "steer" | "queue" | "spoken" | undefined
 	}) =>
 		text === null
 			? call(http, HttpClientRequest.post(`/api/bots/chats/${id}/interrupt`), Schema.Unknown).pipe(

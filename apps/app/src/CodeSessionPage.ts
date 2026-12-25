@@ -164,6 +164,8 @@ import { filesNamed, folderNamed, wordsNamed, localNames } from "./CodeNames.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { agentCommands, promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
+import { PreviewPanel } from "./SessionPreview.ts"
+import { RunButtons, RunEvents, RunPanel } from "./SessionRun.ts"
 import { PlanList } from "./CodePlan.ts"
 import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
 import { onNarrow } from "./Narrow.ts"
@@ -622,6 +624,14 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ToggledShell: {},
 	ToggledProgress: {},
 	ToggledBrowser: {},
+	/** the panel of its project's run script was opened or closed; started, it opens */
+	ToggledRun: {},
+	ToggledPreview: {},
+	StartedRun: {},
+	/** a press of Run or Stop did nothing, and why; null as the next is made */
+	RunRefused: { why: Schema.NullOr(Schema.String) },
+	/** lines the run wrote, for the box, after what is written */
+	AddedLines: { text: Schema.String },
 	/** an Ask session's answer is to start a session from: the box opens with it, for its person to change */
 	OpenedFromAnswer: { text: Schema.String },
 	ClosedFromAnswer: {},
@@ -667,6 +677,13 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 
 /** A start that failed on the host names no tool and no machine. */
 const ON_THE_HOST = { tool: "Its agent", machine: "its machine" }
+
+/** Words for the box, after what is written: a new name each time, so the same words are put in again. */
+const givenAfter = (last: Given | null, text: string): Given => ({
+	id: last?.id === "quote:one" ? "quote:other" : "quote:one",
+	text,
+	after: true,
+})
 
 /** How a message or a stop ended, as the session page hears it. */
 const sent = Command.match({
@@ -798,11 +815,18 @@ export const CodeSessionPage = Html.component({
 		action: Action,
 		/**
 		 * The panel open beside the conversation, one at a time: what its agent changed, the files the
-		 * agent service saved, every command it ran, or its plan. None: the conversation alone.
+		 * agent service saved, every command it ran, its plan, or its project's run and the app that started. None: the conversation alone.
 		 */
-		panel: Schema.Literals(["none", "changes", "files", "shell", "progress", "browser"]).pipe(
-			Schema.withDecodingDefaultKey(Effect.succeed("none" as const)),
-		),
+		panel: Schema.Literals([
+			"none",
+			"changes",
+			"files",
+			"shell",
+			"progress",
+			"browser",
+			"run",
+			"preview",
+		]).pipe(Schema.withDecodingDefaultKey(Effect.succeed("none" as const))),
 		/**
 		 * The ask of the agent's request to take its browser over that its person took, until they
 		 * answered it: with what the feed says the agent asked, it is who has the browser.
@@ -1085,15 +1109,7 @@ export const CodeSessionPage = Html.component({
 			},
 			// what waits is read again: it may wait now
 			TookBack: ({ given }) => $.evolve({ given }),
-			Quoted: ({ text }) =>
-				$.evolve({
-					// a new name each time, so the same words quoted again are put in again
-					given: {
-						id: $.model.given?.id === "quote:one" ? "quote:other" : "quote:one",
-						text,
-						after: true,
-					},
-				}),
+			Quoted: ({ text }) => $.evolve({ given: givenAfter($.model.given, text) }),
 			ToggledLimit: ({ open }) => $.evolve({ limiting: open }),
 			SaidOnMachine: () => $.evolve({ latest: (sends) => String(Number(sends || "0") + 1) }),
 			SentMessage: ({ text, files, request, how }) => {
@@ -1296,6 +1312,17 @@ export const CodeSessionPage = Html.component({
 			ToggledProgress: () =>
 				$.evolve({ panel: (now) => (now === "progress" ? "none" : "progress") }),
 			ToggledBrowser: () => $.evolve({ panel: (now) => (now === "browser" ? "none" : "browser") }),
+			ToggledRun: () => $.evolve({ panel: (now) => (now === "run" ? "none" : "run") }),
+			ToggledPreview: () => $.evolve({ panel: (now) => (now === "preview" ? "none" : "preview") }),
+			// one who watches the app sees it come back; the log says why where it does not
+			StartedRun: () => $.evolve({ panel: (now) => (now === "preview" ? now : "run") }),
+			RunRefused: ({ why }) => $.evolve({ error: why }),
+			// over the conversation on a phone, the panel goes so the message can be written
+			AddedLines: ({ text }) =>
+				$.evolve({
+					given: givenAfter($.model.given, text),
+					...($.model.narrow ? { panel: "none" as const } : {}),
+				}),
 			OpenedFromAnswer: ({ text }) => $.evolve({ fromAnswer: text }),
 			ClosedFromAnswer: () => $.evolve({ fromAnswer: null }),
 			StartedFromAnswer: ({ id }) =>
@@ -1596,6 +1623,14 @@ export const CodeSessionPage = Html.component({
 		const mineToAnswer = card !== undefined && card.owner === me?.email
 		const browserInUse = !onMachine && browserUsed(events)
 		const browserOpen = model.panel === "browser" && browserInUse && mineToAnswer
+		// its project's run script runs on its person's machine, for them alone, once its agent has started
+		const runsHere =
+			mineToAnswer &&
+			onAgent &&
+			!card.archived &&
+			(card.life._tag === "Terminal" || card.life._tag === "Closed")
+		const runOpen = model.panel === "run" && runsHere
+		const previewOpen = model.panel === "preview" && runsHere
 		const hand = handOf(mineToAnswer && !onMachine ? handoffOf(events) : null, model.holding)
 		// how its work lands, and its owner's one next step on the way to merged
 		// a session that only answers has no branch to land: it never shows a landing line
@@ -2071,6 +2106,23 @@ export const CodeSessionPage = Html.component({
 										.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
 										.on("click", CodeSessionMessage.ToggledProgress())
 										.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
+								runsHere &&
+									RunButtons(h, {
+										key: `run:${h.props.id}`,
+										props: {
+											id: h.props.id,
+											up: machineUp,
+											over: ended,
+											open: runOpen ? "log" : previewOpen ? "preview" : null,
+										},
+										onEmit: (event) =>
+											RunEvents.match(event, {
+												Started: () => CodeSessionMessage.StartedRun(),
+												Toggled: () => CodeSessionMessage.ToggledRun(),
+												ToggledPreview: () => CodeSessionMessage.ToggledPreview(),
+												Refused: ({ why }) => CodeSessionMessage.RunRefused({ why }),
+											}),
+									}),
 								card !== undefined &&
 									!onMachine &&
 									Button(h, { size: "sm", emphasis: "ghost" })
@@ -2352,6 +2404,23 @@ export const CodeSessionPage = Html.component({
 						LiveFrame(h, {
 							key: `browser:${h.props.id}`,
 							props: { kind: "code", id: h.props.id, title: "The browser its agent drives" },
+						}),
+					),
+				previewOpen &&
+					h.aside.attrs({ "aria-label": "Preview", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledPreview(), "Preview", "Close preview"),
+						PreviewPanel(h, {
+							key: `preview:${h.props.id}`,
+							props: { id: h.props.id, machine: machineName, up: machineUp },
+						}),
+					),
+				runOpen &&
+					h.aside.attrs({ "aria-label": "Run", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledRun(), "Run", "Close run"),
+						RunPanel(h, {
+							key: `run-log:${h.props.id}`,
+							props: { id: h.props.id, machine: machineName, up: machineUp, writes: !ended },
+							onEmit: ({ text }) => CodeSessionMessage.AddedLines({ text }),
 						}),
 					),
 				progressOpen &&

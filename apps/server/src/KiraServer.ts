@@ -30,6 +30,7 @@ import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeGuestRoutes } from "./LinkRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
 import { PERSONS_SHELL } from "./SessionShellRoutes.ts"
+import { SCRIPT_BOTS_PATH } from "@kira/board/Connect"
 import { KiraServer, SealingKeyText, StartingBackupText, VouchingText } from "./Server.ts"
 import { SEALING_KEY } from "./Sealing.ts"
 import { STARTING_BACKUP_KEY } from "./StartingBackup.ts"
@@ -260,7 +261,9 @@ export default KiraServer.make(
 					path.startsWith("/api/") ||
 					path.startsWith("/machine/") ||
 					path === MCP_PATH ||
-					path === CONNECT_PATH
+					path === CONNECT_PATH ||
+					path === SCRIPT_BOTS_PATH ||
+					path.startsWith(`${SCRIPT_BOTS_PATH}/`)
 				) {
 					return yield* board().fetch(request).pipe(Effect.orDie)
 				}

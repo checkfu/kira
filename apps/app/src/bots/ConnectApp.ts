@@ -100,7 +100,7 @@ export const SIGN_IN_WORDS =
 
 /** What a key app asks of the person after it is connected. */
 export const keyWords = (header: string | null): string =>
-	`It signs in with a key. Once it is connected and its tools are checked, give its key on its card: it goes straight to the agent service's vault for the workspace, for this app's address alone, and kira keeps none of it. The key goes in ${header === null ? "the Authorization header, as a bearer" : `the ${header} header`}.`
+	`It signs in with a key. Once it is connected, give its key on its card, and its tools are listed: it goes straight to the agent service's vault for the workspace, for this app's address alone, and kira keeps none of it. The key goes in ${header === null ? "the Authorization header, as a bearer" : `the ${header} header`}.`
 
 const Message = UiSchema.TaggedEnum({
 	TypedSetting: { id: Schema.String, value: Schema.String },
@@ -148,6 +148,8 @@ export const ConnectForm = Html.component({
 		id: Schema.String,
 		/** whether the sheet holding the form is open: its reads are asked only then */
 		open: Schema.Boolean,
+		/** the bot's offer it is connected for: that bot takes it */
+		offer: Schema.optional(Schema.String),
 	}),
 	model: Schema.Struct({
 		settings: Schema.Record(Schema.String, Schema.String),
@@ -225,6 +227,7 @@ export const ConnectForm = Html.component({
 						catalogId: found.id,
 						label: names.label,
 						other: names.other,
+						offer: $.props.offer,
 					}).pipe(
 						Command.match({
 							onSuccess: (id: string) =>

@@ -1,3 +1,4 @@
+import type { CatalogDetail } from "@kira/board/Catalog"
 import { ApprovalState } from "@kira/board/Approvals"
 import { makeBoard } from "@kira/board/Board"
 import { PLAIN_HEADERS } from "@kira/board/Handlers"
@@ -6,11 +7,14 @@ import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Logger from "effect/Logger"
 import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
 import type { CodeEvent } from "@kira/board/CodeFeed"
+import type { AskedReading } from "@kira/board/DoorAsked"
+import { Answered } from "../src/Answered.ts"
 import { designGuideOf, DoorTools, doorHandlers } from "../src/DoorTools.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 
@@ -319,6 +323,85 @@ describe("the door's tools", () => {
 	)
 
 	it.effect(
+		"get reads the last a run wrote from its person's machine, and says when it can't",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				const machine = `machine_${"a".repeat(32)}`
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.bots.connect(AGENT, "Claude", person(ADA, 2))
+				board.machines.connect({ id: machine, name: "Studio" }, person(ADA, 2))
+				board.machines.saidAcp(machine, true)
+				board.projects.create({ id: "p1", title: "Web", code: true }, person(ADA, 2), "p")
+				board.projects.edit("p1", "run_script", null, "bun dev", person(ADA, 2), "p-run")
+				board.code.start(
+					{ id: "code_s", title: "Fix it", machine, harness: "acp", project: "p1" },
+					person(ADA, 3),
+					"s",
+				)
+				board.code.placed("code_s", "agent", person(ADA, 4), "a")
+				board.codeScriptRuns.start("code_s", "run_1", person(ADA, 5), 5, true)
+				board.codeScriptRuns.told("code_s", "run_1", { _tag: "Going", port: 39_400 })
+				let up = true
+				const runs = {
+					runs: () => Effect.succeed(up),
+					runLog: (_machine: string, _session: string, want: { readonly run: string }) =>
+						Effect.succeed(
+							up
+								? ({
+										_tag: "Answered",
+										outcome: {
+											_tag: "Log",
+											log: {
+												from: 0,
+												lines: [`${want.run} is ready`],
+												more: false,
+												going: true,
+												ports: [{ port: 39_400, kept: true }],
+											},
+										},
+									} as const)
+								: ({ _tag: "Unanswered" } as const),
+						),
+				}
+				const tools = yield* DoorTools.pipe(
+					Effect.provide(
+						doorHandlers(
+							board,
+							PLAIN_HEADERS,
+							false,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							runs,
+						),
+					),
+				)
+				const read = tools.handle("get", { code: "code_s" }).pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.map((results) => JSON.stringify([...results].at(-1)?.result)),
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request("http://kira/mcp", {
+								headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+							}),
+						),
+					),
+				)
+				const first = yield* read
+				assert.include(first, '"state":"running"')
+				assert.include(first, '"ports":[39400]')
+				assert.include(first, '"lines":"run_1 is ready"')
+				assert.include(first, '"outside":true')
+				up = false
+				assert.include(yield* read, '"unread":"Its machine didn\'t answer just now."')
+			}),
+	)
+
+	it.effect(
 		"get reads a hosted session's turn and latest reply from the host, at most once in ten seconds",
 		() =>
 			Effect.gen(function* () {
@@ -552,5 +635,173 @@ describe("the door's tools", () => {
 				assert.notInclude(said, "AQID")
 				assert.strictEqual(words?.type === "text" ? words.text : null, said)
 			}),
+	)
+})
+
+describe("a bot looking for an app to offer", () => {
+	const MAX = `agent_${"d".repeat(32)}`
+	const NOTES: CatalogDetail = {
+		id: "notes",
+		name: "Notes App",
+		domain: "notes.example",
+		categories: [],
+		how: "key",
+		url: "https://notes.example/mcp",
+		settings: [],
+		header: null,
+		permissions: null,
+	}
+
+	it.effect("reads the service's list by a word, and offers one by the id it gave", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			board.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(ADA, 2),
+				null,
+			)
+			board.hosted.made(MAX, { agent: "agent_h", vault: "vlt", keyDigest: "d" }, 3)
+			const gone = new Answered({ status: 404, message: "none" })
+			const tools = yield* DoorTools.pipe(
+				Effect.provide(
+					doorHandlers(board, PLAIN_HEADERS, true, {
+						latest: () => Effect.succeed({ turn: "ready", said: null, asks: false }),
+						calls: () => Effect.succeed({ events: [], more: false }),
+						catalog: {
+							list: ({ query }) =>
+								query === "notes"
+									? Effect.succeed({ _tag: "Listed", rows: [NOTES], next: null, popular: [] })
+									: Effect.fail(gone),
+							one: (id) => (id === "notes" ? Effect.succeed(NOTES) : Effect.fail(gone)),
+						},
+					}),
+				),
+			)
+			const last = <E, R>(
+				handled: Effect.Effect<Stream.Stream<{ readonly result: unknown }, E>, E, R>,
+			) =>
+				handled.pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.map((results) => JSON.stringify([...results].at(-1)?.result)),
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request("http://kira/mcp", {
+								headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: MAX },
+							}),
+						),
+					),
+				)
+			const offer = (app: string) =>
+				last(
+					tools.handle("act", {
+						command: "ConnectionOffer",
+						input: { app, why: "To read your notes" },
+						key: `offer-${app}`,
+					}),
+				)
+			const found = yield* last(tools.handle("get", { catalog: "notes" }))
+			assert.include(found, '"id":"notes"')
+			assert.include(found, '"signsIn":"Key"')
+			// a list that can't be read is said to be that, not empty
+			assert.include(yield* last(tools.handle("get", { catalog: "mail" })), "Unavailable")
+			assert.include(yield* offer("mail"), "NotFound")
+			assert.include(yield* offer("notes"), "Notes App")
+			assert.deepStrictEqual(
+				board.connectionOffers.of(MAX, person(ADA, 9)).map((each) => each.address),
+				["notes.example"],
+			)
+		}),
+	)
+})
+
+describe("an app waiting for a bot's answer", () => {
+	const MAX = `agent_${"d".repeat(32)}`
+	/** Ada's bot Max, her connected app, and a bot that answers as a test says. */
+	const setUp = Effect.gen(function* () {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 2), null)
+		board.hosted.made(MAX, { agent: "agent_h", vault: "vlt", keyDigest: "d" }, 3)
+		board.bots.connect(AGENT, "Claude", person(ADA, 2))
+		const now: { reading: AskedReading; asked: number } = {
+			reading: { turn: "working", asks: false, said: [] },
+			asked: 0,
+		}
+		const tools = yield* DoorTools.pipe(
+			Effect.provide(
+				doorHandlers(board, PLAIN_HEADERS, true, {
+					latest: () => Effect.succeed({ turn: "ready", said: null, asks: false }),
+					calls: () => Effect.succeed({ events: [], more: false }),
+					askedSince: () =>
+						Effect.sync(() => {
+							now.asked += 1
+							return now.reading
+						}),
+				}),
+			),
+		)
+		const last = <E, R>(
+			handled: Effect.Effect<Stream.Stream<{ readonly result: unknown }, E>, E, R>,
+		) =>
+			handled.pipe(
+				Effect.flatMap(Stream.runCollect),
+				Effect.map((results) => [...results].at(-1)?.result),
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					HttpServerRequest.fromWeb(
+						new Request("http://kira/mcp", {
+							headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+						}),
+					),
+				),
+			)
+		yield* last(
+			tools.handle("act", {
+				command: "BotAsk",
+				input: { bot: "Max", message: "Is it ready?" },
+				key: "k1",
+			}),
+		)
+		const chat = board.hosted.unstarted(1)[0]?.chat.id ?? ""
+		board.hosted.attach(chat, "run_1", 5)
+		const read = (wait: number) => last(tools.handle("get", { chat, wait }))
+		return { board, now, read }
+	})
+
+	it.effect("hears it as soon as the bot is done, and no later than it said it would wait", () =>
+		Effect.gen(function* () {
+			const { now, read } = yield* setUp
+			const early = yield* Effect.forkChild(read(50))
+			yield* TestClock.adjust("9 seconds")
+			assert.isUndefined(early.pollUnsafe())
+			now.reading = {
+				turn: "ready",
+				asks: false,
+				said: [{ seq: 7, text: "It is ready.", at: null }],
+			}
+			yield* TestClock.adjust("2 seconds")
+			assert.include(JSON.stringify(yield* Fiber.join(early)), "It is ready.")
+			// one that never is done answers that it is at work, once the time is over
+			now.reading = { turn: "working", asks: false, said: [] }
+			const late = yield* Effect.forkChild(read(10))
+			yield* TestClock.adjust("10 seconds")
+			assert.include(JSON.stringify(yield* Fiber.join(late)), '"state":"working"')
+		}),
+	)
+
+	it.effect("is answered no more once its person pauses it, in the middle of a wait", () =>
+		Effect.gen(function* () {
+			const { board, now, read } = yield* setUp
+			const waits = yield* Effect.forkChild(read(50))
+			yield* TestClock.adjust("3 seconds")
+			board.bots.set(AGENT, "paused", true, person(ADA, 9))
+			now.reading = { turn: "ready", asks: false, said: [{ seq: 7, text: "Secret", at: null }] }
+			yield* TestClock.adjust("2 seconds")
+			const answer = JSON.stringify(yield* Fiber.join(waits))
+			assert.include(answer, "Paused")
+			assert.notInclude(answer, "Secret")
+		}),
 	)
 })

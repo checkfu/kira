@@ -1,4 +1,5 @@
 import { keepWith, noteOf } from "./SentWith.ts"
+import { shortModel } from "./CarryOn.ts"
 import { SEND_GIVE_UP, runIdOf, runMessage } from "./ConversationRuns.ts"
 import { shortOf, timeOf } from "./BotTasks.ts"
 import { any } from "./Sql.ts"
@@ -141,6 +142,8 @@ export const makeAutomations = (
 				readonly prompt: string
 				readonly bot: string
 				readonly runsIn: "chat" | "local"
+				/** what a chat of its own runs on; null for its bot's model */
+				readonly model: string | null
 			},
 			/** the time zone the message's moment is named in */
 			zone: string,
@@ -161,18 +164,24 @@ export const makeAutomations = (
 				const chat = `chat_${shortOf(`kira-chat-${run.id}-${step.name}-${step.visit}`)}a`
 				if (!any(sql, "SELECT 1 FROM code_sessions WHERE id = ?", chat)) {
 					sql.run(
-						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, woken_at, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, model, woken_at, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
 						chat,
 						step.bot,
 						run.forPerson,
 						title,
 						step.prompt,
+						step.model,
 						at,
 						at,
 						at,
 					)
-					keepWith(sql, chat, { kira: noteOf("automation", `Automation: ${title}`) })
+					keepWith(sql, chat, {
+						kira: noteOf(
+							"automation",
+							`Automation: ${title}${step.model === null ? "" : `, on ${shortModel(step.model)}`}`,
+						),
+					})
 					conversations.tried(
 						{
 							id,

@@ -2,17 +2,19 @@
 import { makeDeliveries } from "./Deliveries.ts"
 import { BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
 import * as Clock from "effect/Clock"
-import { CliError } from "effect/cli"
+import { CliError, Prompt } from "effect/cli"
 import * as Console from "effect/Console"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import type { HttpClient } from "effect/http/HttpClient"
 import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
 import * as Result from "effect/Result"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { WebSocketConstructor } from "effect/socket/Socket"
 import * as Stdio from "effect/Stdio"
+import * as Stream from "effect/Stream"
 import * as Terminal from "effect/Terminal"
 import { paths } from "./Paths.ts"
 import { isAgreed, isArchiveAgreed, keepAgreed } from "./Agreed.ts"
@@ -20,6 +22,7 @@ import type { ProjectText } from "./Agreed.ts"
 import { allowing } from "./Allowing.ts"
 import { makeArchiveScripts } from "./ArchiveScripts.ts"
 import { makeArranging } from "./Arranging.ts"
+import { listBots, plainly, sayTo, waitFor } from "./Bots.ts"
 import { makeBridge } from "./Bridge.ts"
 import { runCli } from "./Cli.ts"
 import type { Going } from "./Cli.ts"
@@ -33,9 +36,11 @@ import { thisMachine } from "./Machine.ts"
 import { tryServer } from "./ToolServers.ts"
 import { makePlaces } from "./Places.ts"
 import { openPty } from "./Pty.ts"
+import { keepScriptKey, scriptKey, scriptKeyOf, scriptKeyPath } from "./ScriptKey.ts"
 import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
 import { switching, terminalsAllowed } from "./TerminalsSwitch.ts"
+import { randomUUID } from "node:crypto"
 
 const { resolve } = paths
 
@@ -48,6 +53,8 @@ const { resolve } = paths
  *   bun connector folder "<project name>" <folder>
  *   bun connector setup
  *   bun connector mcp <kira's door address>
+ *   bun connector key <kira's door address>
+ *   bun connector bot list | say <bot> "<words>" | wait <conversation> [--json]
  *
  * Each takes `--help`; what may be typed is declared in Cli.ts.
  *
@@ -61,6 +68,8 @@ const { resolve } = paths
  * Then it asks whether you may open terminals on this machine from kira: not until you say so there.
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
  * door and back (Mcp.ts), on a sign-in of its own.
+ * `key` keeps a key for scripts (ScriptKey.ts), and `bot` talks to kira's bots on it (Bots.ts). What
+ * a script reads goes to standard output alone, and what is said beside it to standard error.
  * Where that folder is a git repository, each session works in a worktree and
  * on a branch of its own (see Places.ts); otherwise in the folder itself.
  *
@@ -260,6 +269,65 @@ const cli = runCli<CliError.UserError, Needs>({
 				return yield* notDone(`Nobody signed in to kira for this agent. ${again}`)
 			}
 			return yield* passing(yield* signedInAs(kept, now, AGENT), again)
+		}).pipe(saying),
+	key: (address) =>
+		Effect.gen(function* () {
+			const stdio = yield* Stdio.Stdio
+			const typed = (yield* stdio.stdinIsTerminal)
+				? Redacted.value(
+						yield* Effect.mapError(
+							Prompt.run(Prompt.Password({ message: "The key" })),
+							() => new CliError.UserError({ cause: "Nothing was kept." }),
+						),
+					)
+				: yield* Stream.mkString(Stream.decodeText(stdio.stdin))
+			const held = yield* scriptKeyOf(address, typed)
+			// one that opens nothing is said now, not when a script first needs it
+			yield* listBots(held)
+			yield* keepScriptKey(held)
+			return yield* Console.log(`Kept in ${scriptKeyPath()}.`)
+		}).pipe(saying),
+	bots: (json) =>
+		Effect.gen(function* () {
+			const bots = yield* listBots(yield* scriptKey)
+			if (json) {
+				return yield* Console.log(JSON.stringify(bots))
+			}
+			return yield* Console.log(
+				bots.length === 0
+					? "You have no bot in kira to talk to."
+					: bots
+							.map(({ id, name, purpose }) =>
+								plainly([name, id, ...(purpose === "" ? [] : [purpose])].join("  ")),
+							)
+							.join("\n"),
+			)
+		}).pipe(saying),
+	say: ({ to, message, once, json }) =>
+		Effect.gen(function* () {
+			const sent = yield* sayTo(yield* scriptKey, to, message, once ?? randomUUID())
+			if (json) {
+				return yield* Console.log(JSON.stringify(sent))
+			}
+			yield* Console.error(`Sent. You can read it at ${plainly(sent.url)}`)
+			return yield* Console.log(plainly(sent.chat))
+		}).pipe(saying),
+	wait: (chat, after, json) =>
+		Effect.gen(function* () {
+			const { more: _, ...read } = yield* waitFor(yield* scriptKey, chat, after)
+			const answer = read.said.at(-1)
+			if (json) {
+				yield* Console.log(JSON.stringify(read))
+			} else if (answer !== undefined) {
+				yield* Console.log(plainly(answer.text))
+			}
+			return yield* read.state === "ready"
+				? Effect.void
+				: notDone(
+						plainly(
+							`${read.bot} is not done (${read.state}). ${read.why ?? "It goes no further."} ${read.url}`,
+						),
+					)
 		}).pipe(saying),
 })
 
