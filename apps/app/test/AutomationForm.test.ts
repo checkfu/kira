@@ -208,6 +208,25 @@ const HELD: ReadonlyArray<readonly [string, Definition]> = [
 			budget: 0,
 		},
 	],
+	[
+		"a word to a bot on a model of its own",
+		{
+			trigger: { kind: "manual" },
+			start: "say",
+			steps: {
+				say: {
+					kind: "chat",
+					prompt: "Is the site up?",
+					bot: BOT,
+					runsIn: "chat",
+					model: "house/fast",
+					next: null,
+				},
+			},
+			bot: "",
+			budget: 0,
+		},
+	],
 ]
 
 /** One of HELD's definitions. */

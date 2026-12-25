@@ -28,6 +28,7 @@ export type DoorRefused = typeof DoorRefused.Type
  */
 export const PERSONS_ONLY: ReadonlySet<Command> = new Set<Command>([
 	"SecretAsk",
+	"ConnectionOffer",
 	"Handoff",
 	"Remember",
 	"Forget",
@@ -55,6 +56,7 @@ export const PERSONS_ONLY: ReadonlySet<Command> = new Set<Command>([
  */
 export const BOTS_IN_KIRA_ONLY: ReadonlySet<Command> = new Set<Command>([
 	"SecretAsk",
+	"ConnectionOffer",
 	"Handoff",
 	"TaskSuggest",
 	"WorkOffer",

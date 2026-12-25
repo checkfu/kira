@@ -129,6 +129,7 @@ import type { Automations, Happened } from "./Automations.ts"
 import { makeWebhookSamples } from "./WebhookSamples.ts"
 import { makeWebhookVerifySecrets } from "./WebhookVerifySecrets.ts"
 import { makeAutomationSecrets } from "./AutomationSecrets.ts"
+import { makeConnectionOffers } from "./ConnectionOffers.ts"
 import { makeSecretAsks } from "./SecretAsks.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
 import { ask, MOST_ROWS } from "./Questions.ts"
@@ -812,6 +813,7 @@ export const makeBoard = (
 	const contacts = makeContacts(sql, records)
 	const bridge = makeBridge(sql, records)
 	const connections = makeConnections(sql, records)
+	const connectionOffers = makeConnectionOffers(sql, hosted, connections)
 	const projectTools = makeProjectTools(sql, records, projects, connections)
 	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
@@ -2056,6 +2058,7 @@ export const makeBoard = (
 		modelKeys,
 		prefixes,
 		secretAsks,
+		connectionOffers,
 		deliveries,
 		/** What the automations' webhooks have delivered: see WebhookSamples.ts. */
 		webhookSamples,
@@ -2678,6 +2681,7 @@ export const makeBoard = (
 					"bot_suggestions",
 					"main_bots",
 					"bot_learning",
+					"connection_offers",
 				]) {
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)
 				}
