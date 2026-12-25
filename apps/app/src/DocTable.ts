@@ -1,3 +1,5 @@
+import { lookingOf, lookingSource } from "./Looking.ts"
+import { lockedWords } from "./ArchivedBanner.ts"
 import { GridAttempt, GridReply } from "./kira/Tables.ts"
 import { passesFilters, rowOrder } from "@kira/board/RowsAsked"
 import type { TableView } from "@kira/board/TableViews"
@@ -44,7 +46,6 @@ import {
 	ROWS_TOO_LONG,
 	rowCellsOf,
 	settled,
-	TABLE_READ_ONLY,
 	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
@@ -240,6 +241,7 @@ const answersForAll = (view: TableView) =>
 
 export const DocTable = Html.component({
 	name: "DocTable",
+	reads: { looking: lookingSource },
 	props: Schema.Struct({
 		/** the block it is drawn over */
 		block: Schema.String,
@@ -653,8 +655,9 @@ export const DocTable = Html.component({
 			h.props.view !== null && view !== undefined && view.name !== ""
 				? `${label}: ${view.name}`
 				: label
-		const chooses = !h.props.readOnly && (table?.views.length ?? 0) > 1
-		const writable = table !== undefined && !table.archived && !h.props.readOnly
+		const looking = lookingOf(h)
+		const chooses = !h.props.readOnly && !looking && (table?.views.length ?? 0) > 1
+		const writable = table !== undefined && !table.archived && !h.props.readOnly && !looking
 		/** `first`: the row Enter in the name goes on to */
 		const head = (first: string | null) =>
 			h.div.attrs(sx(styles.head)).children(
@@ -751,6 +754,8 @@ export const DocTable = Html.component({
 		if (table === undefined || view === undefined || loaded === undefined) {
 			return block.children(head(null))
 		}
+		const closed =
+			lockedWords(h, "table", table.archived) ?? (h.props.readOnly ? DOC_READ_ONLY : undefined)
 		const title = titleFieldOf(table.fields)
 		const columns = table.fields.filter((field) => !field.retired && field !== title)
 		const people = peopleOf(h.queries.people)
@@ -823,11 +828,7 @@ export const DocTable = Html.component({
 							? { title: "No rows match this view" }
 							: { title: "No rows yet" },
 					outcomes: model.outcomes,
-					...(table.archived
-						? { readOnly: TABLE_READ_ONLY }
-						: h.props.readOnly
-							? { readOnly: DOC_READ_ONLY }
-							: {}),
+					...(closed === undefined ? {} : { readOnly: closed }),
 					droppedNotice: DROPPED_TYPING,
 				},
 				onEmit: only({

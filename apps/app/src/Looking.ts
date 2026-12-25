@@ -32,10 +32,13 @@ const LookingKey = Component.sharedKey({ name: "Looking", schema: Schema.Boolean
 /** The `reads` entry for whether the reader may only look: `reads: { looking: lookingSource }`. */
 export const lookingSource = { provider: LookingKey, optional: true } as const
 
-/** Whether the reader may only look; no before their role is read, or outside a provider. */
-export const lookingOf = (from: {
+/** What `lookingOf` asks: a page or a part of one with `reads: { looking: lookingSource }`. */
+export interface Looks {
 	readonly reads: { readonly looking?: boolean | undefined }
-}): boolean => from.reads.looking === true
+}
+
+/** Whether the reader may only look; no before their role is read, or outside a provider. */
+export const lookingOf = (from: Looks): boolean => from.reads.looking === true
 
 /** Why a composer takes nothing from a viewer, in its one line: the shell's says the rest. Null for anyone else. */
 export const lookingWords = (looking: boolean): string | null =>

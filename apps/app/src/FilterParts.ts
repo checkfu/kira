@@ -145,7 +145,7 @@ const styles = stylex.create({
 })
 
 /** One field the list is narrowed by, as its chip says it. */
-interface FilterChip<K extends string, M = never, R = never> {
+export interface FilterChip<K extends string, M = never, R = never> {
 	readonly key: K
 	readonly label: string
 	/** the field's mark: an icon, or the short mark its kind has in a table's header */
@@ -194,6 +194,8 @@ export const FilterChipRow = <M, K extends string, R = never>(
 		readonly end?: View.Content<M, R> | null
 		/** drawn with no chip too: a saved view's filters taken off, so its Save stays on screen */
 		readonly kept?: boolean
+		/** the reader may not change them: each is said, with nothing to press */
+		readonly fixed?: boolean
 	},
 ) =>
 	(options.chips.length > 0 || options.kept === true) &&
@@ -232,32 +234,35 @@ export const FilterChipRow = <M, K extends string, R = never>(
 								})
 								.on("click", options.reopened(key))
 								.children(drawn ?? h.span.attrs(sx(styles.words)).children(words)),
-						h.button
-							.attrs({
-								type: "button",
-								"aria-label": `Remove the ${label.toLowerCase()} filter`,
-								title: `Remove the ${label.toLowerCase()} filter`,
-								...sx(styles.remove, styles.apart),
-							})
-							.on("click", options.removed(key))
-							.children(FrameIcon(h, "close", 12)),
+						options.fixed !== true &&
+							h.button
+								.attrs({
+									type: "button",
+									"aria-label": `Remove the ${label.toLowerCase()} filter`,
+									title: `Remove the ${label.toLowerCase()} filter`,
+									...sx(styles.remove, styles.apart),
+								})
+								.on("click", options.removed(key))
+								.children(FrameIcon(h, "close", 12)),
 					),
 			),
 			options.more,
-			h.button
-				.attrs({
-					type: "button",
-					"aria-label": "Add a filter",
-					title: "Add a filter",
-					...sx(styles.add),
-				})
-				.on("click", options.added)
-				.children(FrameIcon(h, "plus", 14)),
+			options.fixed !== true &&
+				h.button
+					.attrs({
+						type: "button",
+						"aria-label": "Add a filter",
+						title: "Add a filter",
+						...sx(styles.add),
+					})
+					.on("click", options.added)
+					.children(FrameIcon(h, "plus", 14)),
 		),
 		h.div
 			.attrs(sx(styles.ends))
 			.children(
 				options.chips.length > 0 &&
+					options.fixed !== true &&
 					Button(h, { size: "sm", emphasis: "outline" })
 						.on("click", options.cleared)
 						.children("Clear"),

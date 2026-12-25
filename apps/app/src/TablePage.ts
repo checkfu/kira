@@ -2,7 +2,9 @@ import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { FILTER_KEY, filterKey } from "./issue/Keys.ts"
 import { GridAttempt, GridReply } from "./kira/Tables.ts"
 import { keptDrawn } from "./Drawn.ts"
-import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
+import type { Looks } from "./Looking.ts"
+import { ArchivedBanner, archivedWords, lockedWords } from "./ArchivedBanner.ts"
 import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
@@ -123,12 +125,10 @@ import {
 	itemOf,
 	overtaken,
 	propertyOf,
-	ROW_ARCHIVED,
 	ROWS_TOO_LONG,
 	rowCellsOf,
 	settled,
 	shown,
-	TABLE_READ_ONLY,
 	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
@@ -666,6 +666,9 @@ const styles = stylex.create({
  */
 const Leave = Schema.Literals(["alone", "shared", "discarding"])
 
+/** Whether the table is looked at and not changed: it is archived, or its reader only looks. */
+const isLocked = (table: DataTable, from: Looks): boolean => table.archived || lookingOf(from)
+
 /**
  * A table as it was made: still "Untitled table" with nothing typed for a name, at the top, no
  * rows, only the field it was made with, and nobody else on it meanwhile. Leaving it removes it.
@@ -742,7 +745,7 @@ const readsWhole = (
 /** A table's page: its rows in a grid. */
 export const TablePage = Html.component({
 	name: "TablePage",
-	reads: { locale: localeSource },
+	reads: { looking: lookingSource, locale: localeSource },
 	props: Schema.Struct({
 		id: Schema.String,
 		/** the view in the address (`?view=`); the table's first when absent */
@@ -1269,10 +1272,13 @@ export const TablePage = Html.component({
 			TypedFind: ({ words }) =>
 				$.evolve({ filter: { _tag: "Filtered", words }, filtering: { ...filtering, kept: [] } }),
 			ClearedFind: () => $.evolve({ filter: UNFILTERED, filtering: { ...filtering, kept: [] } }),
+			// F is heard whoever reads it
 			OpenedFilter: () =>
-				$.evolve({
-					filtering: { ...filtering, menu: TableFilterMenu.Fields({ query: "" }) },
-				}),
+				lookingOf($)
+					? $.model
+					: $.evolve({
+							filtering: { ...filtering, menu: TableFilterMenu.Fields({ query: "" }) },
+						}),
 			ClosedFilter: () => $.evolve({ filtering: { ...filtering, menu: TableFilterMenu.Closed() } }),
 			TypedFilter: ({ query }) => {
 				const { menu } = filtering
@@ -1578,6 +1584,10 @@ export const TablePage = Html.component({
 					),
 			)
 		}
+		const looking = lookingOf(h)
+		const locked = isLocked(table, h)
+		const readOnly = lockedWords(h, "table", table.archived)
+		const rowLocked = lockedWords(h, "row", true)
 		const live = table.fields.filter((field) => !field.retired)
 		const title = titleFieldOf(table.fields)
 		const columns = live.filter((field) => field !== title)
@@ -1691,7 +1701,9 @@ export const TablePage = Html.component({
 				// as a doc's bar: its link, and the rest behind one quiet More
 				// the record's link and "…" stand beside the breadcrumb; the layout is the end of the bar
 				actions: recordActions(h, "Table view", [
+					// the layout is the view's, for everyone
 					status !== undefined &&
+						!locked &&
 						SegmentedControl(h, {
 							key: "layout",
 							label: "Layout",
@@ -1727,7 +1739,7 @@ export const TablePage = Html.component({
 											does: TablePageMessage.ToggledArchivedRows(),
 										},
 									],
-							table.archived
+							locked
 								? []
 								: [{ runsOn: { on: "table", record: table.id } }, { automates: rowIn(table.id) }],
 							[
@@ -1738,7 +1750,7 @@ export const TablePage = Html.component({
 								},
 							],
 							// put away with its doc, it comes back with that doc alone
-							table.archivedWith !== null
+							table.archivedWith !== null || looking
 								? []
 								: [
 										table.archived
@@ -1767,9 +1779,7 @@ export const TablePage = Html.component({
 							})
 						: ArchivedBanner(h, {
 								what: "table",
-								more: h.span.children(
-									`It came with the archived doc ${table.archivedWith}: restore that one to bring it back.`,
-								),
+								cameWith: `the archived doc ${table.archivedWith}`,
 							})),
 				visitNoted(h, table.id),
 				// its name, written in place: a table just made waits for one
@@ -1778,14 +1788,15 @@ export const TablePage = Html.component({
 					.attrs({
 						"aria-label": "Title",
 						rows: "1",
-						// an archived table is read, not written: Restore first
-						readonly: table.archived ? "" : undefined,
+						readonly: locked ? "" : undefined,
 						...sx(record.field, record.title),
 					})
 					// only a table still as it was made, its rows read and none there: no rows read yet is
 					// not no rows, and a table with a name keeps the keyboard where it was
 					.onMount(
-						NameFirst({ unnamed: loaded !== undefined && asMade(table, rows.length, model) }),
+						NameFirst({
+							unnamed: loaded !== undefined && !looking && asMade(table, rows.length, model),
+						}),
 					)
 					.value(model.title?.words ?? table.title)
 					.on("input", ({ value }) => TablePageMessage.TypedTitle({ title: value }))
@@ -1829,11 +1840,11 @@ export const TablePage = Html.component({
 							views: table.views,
 							current: view.id,
 							boards: status !== undefined,
-							archived: table.archived,
+							locked,
 						},
 					}),
 					h.div.attrs(sx(styles.filters)).children(
-						!table.archived &&
+						!locked &&
 							filterButton(h, {
 								shortcut: filterKey(ownKeysOf(h)),
 								of: filtered,
@@ -1856,7 +1867,7 @@ export const TablePage = Html.component({
 									{ order: view.order },
 								),
 								view,
-								disabled: table.archived,
+								disabled: locked,
 								onChange: (changes) => TablePageMessage.Arranged({ changes }),
 							}),
 					),
@@ -1865,6 +1876,7 @@ export const TablePage = Html.component({
 					of: filtered,
 					filtering,
 					people,
+					fixed: locked,
 					asked: (filter, op) => TablePageMessage.AskedFilter({ filter, op }),
 					typed: (filter, text) => TablePageMessage.TypedFilterValue({ filter, text }),
 					valued: (filter) => TablePageMessage.ValuedFilter({ filter }),
@@ -1878,6 +1890,7 @@ export const TablePage = Html.component({
 							props: {
 								ownKeys: ownKeysOf(h),
 								label: table.title,
+								fixed: locked,
 								columns: boardColumns(status, liveLeft, title, person, people),
 							},
 							onEmit: only({
@@ -1892,17 +1905,17 @@ export const TablePage = Html.component({
 									label: table.title,
 									records: inOrder.map((row) => ({
 										...itemOf(row, columns, title),
-										...(row.archived ? { locked: ROW_ARCHIVED } : {}),
+										...(row.archived && rowLocked !== undefined ? { locked: rowLocked } : {}),
 									})),
 									sorted: true,
 									fields: properties,
 									view: { ...model.view, ...arranged(view, title) },
 									title: { label: title?.name ?? "Row", editable: title !== undefined },
 									// rows are picked by their numbers, for the bar's Archive (or Delete)
-									selectable: !table.archived,
+									selectable: !locked,
 									// showing or hiding the archived rows starts with nothing picked
 									selectionScope: model.rowsShown,
-									...(table.archived
+									...(locked
 										? {}
 										: {
 												actions:
@@ -1914,13 +1927,21 @@ export const TablePage = Html.component({
 															],
 											}),
 									create: "New row",
-									addColumn: "Add a column",
-									columnActions: columnActionsFor(
-										arranged(view, title),
-										[TITLE, ...columns.map((field) => field.id)],
-										columns.filter((field) => GROUPABLE.has(field.kind)).map((field) => field.id),
-										columns.filter((field) => field.choices.length > 0).map((field) => field.id),
-									),
+									...(locked
+										? {}
+										: {
+												addColumn: "Add a column",
+												columnActions: columnActionsFor(
+													arranged(view, title),
+													[TITLE, ...columns.map((field) => field.id)],
+													columns
+														.filter((field) => GROUPABLE.has(field.kind))
+														.map((field) => field.id),
+													columns
+														.filter((field) => field.choices.length > 0)
+														.map((field) => field.id),
+												),
+											}),
 									...(model.focus === null ? {} : { focusRecord: model.focus }),
 									focusAsks: model.focusAsks,
 									focusEdit: model.focusEdit,
@@ -1928,9 +1949,9 @@ export const TablePage = Html.component({
 									peek: "sheet",
 									openable: true,
 									...(ofAll === null ? {} : { total: ofAll }),
-									resizable: !table.archived,
-									movable: !table.archived,
-									hideable: !table.archived,
+									resizable: !locked,
+									movable: !locked,
+									hideable: !locked,
 									loading:
 										(loaded === undefined && !readFailed(h.queries.rows)) ||
 										(view.sort.length > 0 && reading?._tag === "Going"),
@@ -1953,10 +1974,13 @@ export const TablePage = Html.component({
 																title: "No rows match",
 																hint: "Change the filters or the words, or clear them.",
 															}
-												: { title: "No rows yet", hint: "Add one with New row." },
+												: {
+														title: "No rows yet",
+														...(looking ? {} : { hint: "Add one with New row." }),
+													},
 									),
 									outcomes: model.outcomes,
-									...(table.archived ? { readOnly: TABLE_READ_ONLY } : {}),
+									...(readOnly === undefined ? {} : { readOnly }),
 									droppedNotice: DROPPED_TYPING,
 								},
 								onEmit: only({
@@ -1998,21 +2022,22 @@ export const TablePage = Html.component({
 										.children("Undo paste"),
 								}),
 					}),
-				(asBoard || offersMore || retired.length > 0) &&
+				((asBoard && !locked) || offersMore || (retired.length > 0 && !locked)) &&
 					h.div.attrs(sx(styles.foot)).children(
-						asBoard && paste,
+						asBoard && !locked && paste,
 						offersMore &&
 							Button(h, { size: "sm" })
 								.on("click", TablePageMessage.AskedMore({ of: "rows" }))
 								.children("Show more rows"),
-						retired.length > 0 && h.span.attrs(sx(styles.retired)).children("Retired:"),
-						retired.map((field) =>
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.key(field.id)
-								.attrs({ "aria-label": `Restore ${field.name}` })
-								.on("click", TablePageMessage.Restored({ field: field.id }))
-								.children(`${field.name}, restore`),
-						),
+						!locked && retired.length > 0 && h.span.attrs(sx(styles.retired)).children("Retired:"),
+						!locked &&
+							retired.map((field) =>
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.key(field.id)
+									.attrs({ "aria-label": `Restore ${field.name}` })
+									.on("click", TablePageMessage.Restored({ field: field.id }))
+									.children(`${field.name}, restore`),
+							),
 					),
 			),
 			Dialog(h, {

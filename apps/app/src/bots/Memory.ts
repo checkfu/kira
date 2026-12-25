@@ -435,8 +435,8 @@ export const Memory = Html.component({
 								.attrs(sx(part.hint))
 								.children(
 									isOver(read.until)
-										? `${untilWords(read.until)}: ${h.props.name} no longer reads it. Save or restore it and ${h.props.name} does again.`
-										: `${untilWords(read.until)}: after that ${h.props.name} no longer reads it. Save it or keep it for good and it stays.`,
+										? `${untilWords(read.until)}: ${h.props.name} no longer reads it.${looking ? "" : ` Save or restore it and ${h.props.name} does again.`}`
+										: `${untilWords(read.until)}: after that ${h.props.name} no longer reads it.${looking ? "" : " Save it or keep it for good and it stays."}`,
 								),
 						latest !== null &&
 							h.div.attrs(sx(styles.form)).children(

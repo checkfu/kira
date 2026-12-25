@@ -109,7 +109,7 @@ import { Kbd } from "../ui/uicontext/components/Kbd.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { ZoomControl } from "../ui/uicontext/components/canvas/Zoom.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
-import { lookingOf } from "../Looking.ts"
+import { lockedWords } from "../ArchivedBanner.ts"
 import { NoSuchPage } from "../NoSuchPage.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { designPlayHref } from "../routes.ts"
@@ -1667,7 +1667,9 @@ const DesignPageMade = DesignPageSpec.make({
 						h.p
 							.attrs({ role: "status", ...sx(styles.hint) })
 							.children(
-								"An earlier version is shown. What was made after it is kept: bring it back from Versions.",
+								locked
+									? "An earlier version is shown. What was made after it is kept."
+									: "An earlier version is shown. What was made after it is kept: bring it back from Versions.",
 							),
 					played !== undefined &&
 						PlayBar(h, {
@@ -1928,8 +1930,7 @@ const DesignPageMade = DesignPageSpec.make({
 								buttonOf(selected, (id) => drawnAll.find((each) => each.id === id)) !== undefined,
 							mixed: inspected?.mixed ?? new Set(),
 							locked,
-							archived,
-							restores: !lookingOf(h),
+							closed: archived ? lockedWords(h, "design", archived) : undefined,
 							picking: model.picking,
 							typing: model.typing ?? null,
 							page,

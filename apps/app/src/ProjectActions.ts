@@ -3,6 +3,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { inProject } from "./AutomateLink.ts"
 import { CopyLink } from "./CopyLink.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { EditProject, settledAs } from "./Kira.ts"
 import { recordActions } from "./RecordPage.ts"
 import { recordMore } from "./RecordMore.ts"
@@ -22,6 +23,7 @@ const ProjectActionsMessage = UiSchema.TaggedEnum({
 
 export const ProjectActions = Html.component({
 	name: "ProjectActions",
+	reads: { looking: lookingSource },
 	props: Schema.Struct({
 		id: Schema.String,
 		title: Schema.String,
@@ -51,6 +53,7 @@ export const ProjectActions = Html.component({
 		}),
 	view: (h) => {
 		const { id, archived, part } = h.props
+		const looking = lookingOf(h)
 		if (part === "end") {
 			return recordActions(h, "Project link", [
 				CopyLink(h, {
@@ -65,14 +68,18 @@ export const ProjectActions = Html.component({
 				key: `more:${id}`,
 				follow: { type: "project", id },
 				groups: [
-					archived ? [] : [{ runsOn: { on: "project", record: id } }, { automates: inProject(id) }],
-					[
-						{
-							value: "archive",
-							label: archived ? "Restore project" : "Archive project",
-							does: ProjectActionsMessage.ClickedArchive(),
-						},
-					],
+					archived || looking
+						? []
+						: [{ runsOn: { on: "project", record: id } }, { automates: inProject(id) }],
+					looking
+						? []
+						: [
+								{
+									value: "archive",
+									label: archived ? "Restore project" : "Archive project",
+									does: ProjectActionsMessage.ClickedArchive(),
+								},
+							],
 				],
 			}),
 		])

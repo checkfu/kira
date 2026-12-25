@@ -64,6 +64,12 @@ describe("a design's page, by who reads it", () => {
 				yield* page.expect(Locator.text("This design is archived.", { exact: false })).toBeAbsent()
 				yield* page.click(layerRow("Card"))
 				yield* page.expect(region("Export")).toExist()
+				if (role === "viewer") {
+					// SEEN: it was sent, and came back as "Couldn't undo"
+					yield* page.press("z", { code: "KeyZ", meta: true })
+					yield* TestHost.settle
+					yield* page.expect(Locator.text("Couldn't undo")).toBeAbsent()
+				}
 				yield* page.click(HtmlLocator.role("button", { name: "File" }))
 				const brings = page.expect(item(/^Import HTML/u))
 				yield* role === "member" ? brings.toExist() : brings.toBeAbsent()

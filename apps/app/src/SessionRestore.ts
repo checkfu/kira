@@ -5,6 +5,7 @@ import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
+import { lookingSource } from "./Looking.ts"
 import { CodeGet, EditCode, failureText, GetMe } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -42,6 +43,7 @@ const SessionRestoreMessage = UiSchema.TaggedEnum({
 export const SessionRestore = Html.component({
 	name: "SessionRestore",
 	props: Schema.Struct({ id: Schema.String }),
+	reads: { looking: lookingSource },
 	model: Schema.Struct({ busy: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
 	message: SessionRestoreMessage,
 	// a request that was out is not asked again by Back or a reload: nothing is on its way
