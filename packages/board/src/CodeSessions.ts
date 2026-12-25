@@ -577,18 +577,25 @@ export const makeCodeSessions = (
 		}
 		const [held] = rows(
 			sql,
-			Schema.Struct({ id: Schema.String, archived: Flag, ending: Flag }),
-			`SELECT id, archived, end_asked_at IS NOT NULL AS ending FROM code_sessions
+			Schema.Struct({ id: Schema.String, title: Schema.String, archived: Flag, ending: Flag }),
+			`SELECT id, title, archived, end_asked_at IS NOT NULL AS ending FROM code_sessions
 			WHERE machine = ? AND conversation = ? AND agent = ? AND state IS NOT 'ended'
 			ORDER BY created_at DESC, id DESC LIMIT 1`,
 			session.machine,
 			session.conversation,
 			session.agent,
 		)
-		if (held !== undefined && (held.archived === 1 || held.ending === 1)) {
+		if (held?.ending === 1) {
 			throw refusal(
 				"BadInput",
 				"The session that has this conversation open is still ending. Try again once its machine has ended it.",
+			)
+		}
+		// archived before its machine began it: there is nothing for the machine to end, so it stays as it is
+		if (held?.archived === 1) {
+			throw refusal(
+				"BadInput",
+				`This conversation is open in "${held.title}", which is archived. Restore that session to go on with it.`,
 			)
 		}
 		return held?.id ?? null

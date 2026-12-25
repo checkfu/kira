@@ -4055,6 +4055,10 @@ CREATE VIEW lake_spend AS
 		WHERE picture.state <> 'refused'
 	);
 `,
+	// whether a bot may make pictures, which cost the workspace money: off until its person turns it on
+	`
+ALTER TABLE hosted_bots ADD COLUMN pictures INTEGER NOT NULL DEFAULT 0;
+`,
 	// the terminals beside an agent's (C16): a session's page has its own shells now, which are written
 	// nowhere, and a row left here held back the clearing of an archived session's worktree
 	`

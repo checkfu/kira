@@ -11,7 +11,7 @@ import {
 	MachineServer,
 	MachineSession,
 } from "@kira/wire/MachineApi"
-import type { RunLogTold, StartBranches } from "@kira/wire/MachineApi"
+import type { PickTold, RunLogTold, StartBranches } from "@kira/wire/MachineApi"
 import type { MergeOutcome, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
@@ -1443,6 +1443,13 @@ describe("a session on a machine, stopped and ended from kira", () => {
 						const log = { from: after, lines: ["ready"], more: false, going: true, ports: [] }
 						return { _tag: "Answered", outcome: { _tag: "Log", log } }
 					}),
+				pick: (machine, session, { run, port, to }) =>
+					Effect.sync((): LandAnswer<PickTold> => {
+						heard.push(`pick ${machine} ${session} ${run} ${port} ${to}`)
+						return port === 20_000
+							? { _tag: "Answered", outcome: { _tag: "Picking", port: 50_001, token: "t" } }
+							: { _tag: "Answered", outcome: { _tag: "Gone" } }
+					}),
 				takesFiles: () => Effect.sync(() => line.up && !line.outdated),
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 			},
@@ -1953,7 +1960,14 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				board.projects.create({ id: "p1", title: "Kiosk" }, person(ADA, 6), "r0")
 				board.projects.edit("p1", "run_script", null, "bun dev", person(ADA, 6), "r1")
 				board.code.edit("s1", "project", null, "p1", person(ADA, 6), "r2")
-				const request = (path: string, method: string, as: string, body?: Said) =>
+				const KIRAS = { origin: "https://kira.example" }
+				const request = (
+					path: string,
+					method: string,
+					as: string,
+					body?: Said,
+					more: Record<string, string> = {},
+				) =>
 					HttpServerRequest.fromWeb(
 						new Request(`http://kira${path}`, {
 							method,
@@ -1961,16 +1975,23 @@ describe("a session on a machine, stopped and ended from kira", () => {
 								[ACTOR_HEADER]: as,
 								[MACHINE_HEADER]: MINI,
 								"content-type": "application/json",
+								...more,
 							},
 							...(body === undefined ? {} : { body: JSON.stringify(body) }),
 						}),
 					)
-				const asks = (method: string, as: string, body?: Said, run = "") => {
+				const asks = (
+					method: string,
+					as: string,
+					body?: Said,
+					run = "",
+					more: Record<string, string> = {},
+				) => {
 					const path = `/api/code/sessions/s1/run${run}`
 					return Option.getOrThrow(gate.act(path.replace(/\?.*$/u, ""), method)).pipe(
 						Effect.provideService(
 							HttpServerRequest.HttpServerRequest,
-							request(path, method, as, body),
+							request(path, method, as, body, more),
 						),
 						Effect.map(({ status }) => status),
 					)
@@ -2009,6 +2030,12 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				line.up = false
 				assert.strictEqual(yield* asks("GET", ADA, undefined, "/r1/log"), 409)
 				line.up = true
+				// its owner alone points at what it runs, from kira's own page
+				assert.strictEqual(yield* asks("POST", BEN, { port: 20_000 }, "/r1/pick"), 403)
+				assert.strictEqual(yield* asks("POST", ADA, { port: 20_000 }, "/r1/pick"), 400)
+				assert.strictEqual(yield* asks("POST", ADA, { port: 20_000 }, "/r1/pick", KIRAS), 200)
+				assert.strictEqual(heard.at(-1), `pick ${MINI} s1 r1 20000 https://kira.example`)
+				assert.strictEqual(yield* asks("POST", ADA, { port: 1 }, "/r1/pick", KIRAS), 409)
 				assert.strictEqual(yield* asks("DELETE", BEN, undefined, "/r1"), 403)
 				assert.isFalse(board.codeScriptRuns.wanted("s1")?.stopping)
 				assert.strictEqual(yield* asks("DELETE", ADA, undefined, "/r1"), 204)

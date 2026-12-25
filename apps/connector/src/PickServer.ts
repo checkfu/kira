@@ -1,0 +1,261 @@
+import { PICKED_HTML_MOST } from "@kira/wire/MachineApi"
+import type { PickTold, PickWant } from "@kira/wire/MachineApi"
+import * as Deferred from "effect/Deferred"
+import * as Effect from "effect/Effect"
+import * as FiberMap from "effect/FiberMap"
+import * as FiberSet from "effect/FiberSet"
+import { randomUUID } from "node:crypto"
+import { createServer, request as httpRequest } from "node:http"
+import type { IncomingMessage, ServerResponse } from "node:http"
+import { connect } from "node:net"
+import { pipeline, Transform } from "node:stream"
+import type { Duplex } from "node:stream"
+import { pickScript } from "./PickScript.ts"
+import { answeredWith, askedWith, unpacking } from "./Reach.ts"
+import type { Listens } from "./Reach.ts"
+
+// While its person points at an element of the app a session runs, that app is shown once more, at an
+// address of its own on this computer, with the picker added to its pages. Nothing of the project is
+// changed. It listens on 127.0.0.1 alone, passes on to one port of one session, and ends by itself.
+
+/** How long one stays, whether or not anything was picked. */
+const OPEN_FOR = "10 minutes"
+const SCRIPT_PATH = "/.kira/pick.js"
+const TAG = `<script src="${SCRIPT_PATH}"></script>`
+/** How far into a page its head is looked for. */
+const HEAD_WITHIN = 64 * 1024
+
+/** Where the picker goes in a page: first in its head, before any script of the app's. */
+export const placeIn = (page: string): number => {
+	const opened = /<head(?:\s[^>]*)?>/iu.exec(page) ?? /<html(?:\s[^>]*)?>/iu.exec(page)
+	const after = opened ?? /^\s*<!doctype[^>]*>/iu.exec(page)
+	return after === null ? 0 : after.index + after[0].length
+}
+
+/** Adds the picker to a page as it passes: only its start is held back. */
+const adding = () => {
+	let start: Buffer | undefined = Buffer.alloc(0)
+	const whole = (page: Buffer) => {
+		// one byte a letter, so a place in the text is that place in the bytes
+		const at = placeIn(page.toString("latin1"))
+		return Buffer.concat([page.subarray(0, at), Buffer.from(TAG), page.subarray(at)])
+	}
+	return new Transform({
+		transform(more: Buffer, _, done) {
+			if (start === undefined) {
+				done(null, more)
+				return
+			}
+			start = Buffer.concat([start, more])
+			if (start.length >= HEAD_WITHIN || /<head(?:\s[^>]*)?>/iu.test(start.toString("latin1"))) {
+				const page = whole(start)
+				start = undefined
+				done(null, page)
+				return
+			}
+			done()
+		},
+		flush(done) {
+			done(null, start === undefined ? undefined : whole(start))
+		},
+	})
+}
+
+const listOf = (raw: ReadonlyArray<string>) =>
+	Array.from(
+		{ length: raw.length / 2 },
+		(_, at) => [raw[at * 2] ?? "", raw[at * 2 + 1] ?? ""] as const,
+	)
+
+/** What the app is asked with: as from its own page where it comes from this one, and as it came if not. */
+const passedOn = (request: IncomingMessage, port: number, own: ReadonlySet<string>) => {
+	const asked = askedWith(port, listOf(request.rawHeaders))
+	const { origin } = request.headers
+	// another site's page asks as itself, so the app refuses it as it would without this
+	return origin === undefined || own.has(origin) ? asked : { ...asked, origin }
+}
+
+const say = (response: ServerResponse, status: number, words: string) => {
+	response.writeHead(status, { "content-type": "text/plain", "cache-control": "no-store" })
+	response.end(words)
+}
+
+const passing = (
+	request: IncomingMessage,
+	response: ServerResponse,
+	{ host, port, own }: { host: string; port: number; own: ReadonlySet<string> },
+) => {
+	const headers = passedOn(request, port, own)
+	// the picker is for the page itself, not for what its scripts read
+	const isPage =
+		request.method === "GET" &&
+		["document", "iframe", "frame"].includes(String(request.headers["sec-fetch-dest"]))
+	if (isPage) {
+		// a page answered as unchanged would be the one without the picker
+		delete headers["if-none-match"]
+		delete headers["if-modified-since"]
+		delete headers["range"]
+	}
+	const asked = httpRequest(
+		{ host, port, method: request.method, path: request.url, headers, agent: false },
+		(answer) => {
+			const packed = answer.headers["content-encoding"]
+			const unpack = unpacking(packed)
+			const adds =
+				isPage &&
+				/^text\/html\b/iu.test(answer.headers["content-type"] ?? "") &&
+				(packed === undefined || packed === "identity" || unpack !== undefined)
+			const kept = new Map<string, Array<string>>()
+			for (const [name, value] of answeredWith(
+				port,
+				answer.rawHeaders,
+				adds && unpack !== undefined,
+			)) {
+				if (
+					!(adds && ["content-length", "etag", "last-modified", "cache-control"].includes(name))
+				) {
+					kept.set(name, [...(kept.get(name) ?? []), value])
+				}
+			}
+			if (adds) {
+				kept.set("cache-control", ["no-store"])
+			}
+			for (const [name, values] of kept) {
+				response.setHeader(name, values.length === 1 ? (values[0] ?? "") : values)
+			}
+			response.writeHead(answer.statusCode ?? 502)
+			// one that breaks ends the other: what was sent already can't be taken back
+			const over = () => {}
+			if (!adds) {
+				pipeline(answer, response, over)
+			} else if (unpack === undefined) {
+				pipeline(answer, adding(), response, over)
+			} else {
+				pipeline(answer, unpack(), adding(), response, over)
+			}
+		},
+	)
+	asked.on("error", () => {
+		if (response.headersSent) {
+			response.destroy()
+		} else {
+			say(response, 502, "The app did not answer.")
+		}
+	})
+	response.on("close", () => asked.destroy())
+	request.pipe(asked)
+}
+
+/** A socket of the app's: both ends are joined as they are, once the app is asked for it. */
+const joining = (
+	request: IncomingMessage,
+	socket: Duplex,
+	first: Buffer,
+	{ host, port, own }: { host: string; port: number; own: ReadonlySet<string> },
+) => {
+	const app = connect(port, host, () => {
+		const headers = {
+			...passedOn(request, port, own),
+			connection: "Upgrade",
+			upgrade: "websocket",
+		}
+		const lines = Object.entries(headers).map(([name, value]) => `${name}: ${value}`)
+		app.write(`GET ${request.url ?? "/"} HTTP/1.1\r\n${lines.join("\r\n")}\r\n\r\n`)
+		app.write(first)
+		app.pipe(socket)
+		socket.pipe(app)
+	})
+	for (const [one, other] of [
+		[app, socket],
+		[socket, app],
+	] as const) {
+		one.on("error", () => other.destroy())
+		one.on("close", () => other.destroy())
+	}
+}
+
+export const makePickServer = (listens: Listens) =>
+	Effect.gen(function* () {
+		const open = yield* FiberMap.make<string>()
+
+		const serving = (session: string, { port, to }: PickWant, told: Deferred.Deferred<PickTold>) =>
+			Effect.gen(function* () {
+				const run = yield* FiberSet.makeRuntime()
+				const token = randomUUID()
+				const script = pickScript({ token, to, most: PICKED_HTML_MOST })
+				const sockets = new Set<Duplex>()
+				/** the names this is asked by; another name leading here is another site's doing */
+				const names = new Set<string>()
+				const own = new Set<string>()
+				const found = (then: (host: string | undefined) => void) =>
+					void run(Effect.map(listens(session, port, true), then))
+				const server = createServer((request, response) => {
+					if (!names.has(request.headers.host ?? "")) {
+						say(response, 403, "This address is for kira's own page.")
+					} else if (request.url === SCRIPT_PATH) {
+						response.writeHead(200, {
+							"content-type": "text/javascript; charset=utf-8",
+							"cache-control": "no-store",
+							"cross-origin-resource-policy": "same-origin",
+						})
+						response.end(script)
+					} else {
+						found((host) =>
+							host === undefined
+								? say(response, 502, "The app is not running on that port.")
+								: passing(request, response, { host, port, own }),
+						)
+					}
+				})
+				server.on("upgrade", (request, socket, first) => {
+					sockets.add(socket)
+					socket.on("close", () => sockets.delete(socket))
+					socket.on("error", () => socket.destroy())
+					found((host) =>
+						host === undefined || !names.has(request.headers.host ?? "")
+							? socket.destroy()
+							: joining(request, socket, first, { host, port, own }),
+					)
+				})
+				yield* Effect.addFinalizer(() =>
+					Effect.sync(() => {
+						for (const socket of sockets) {
+							socket.destroy()
+						}
+						server.closeAllConnections()
+						server.close()
+					}),
+				)
+				const at = yield* Effect.callback<number | undefined>((resume) => {
+					server.once("error", () => resume(Effect.succeed(undefined)))
+					server.listen(0, "127.0.0.1", () => {
+						const address = server.address()
+						resume(
+							Effect.succeed(
+								address === null || typeof address === "string" ? undefined : address.port,
+							),
+						)
+					})
+				})
+				if (at === undefined) {
+					return
+				}
+				for (const name of ["localhost", "127.0.0.1"]) {
+					names.add(`${name}:${at}`)
+					own.add(`http://${name}:${at}`)
+				}
+				yield* Deferred.succeed(told, { _tag: "Picking", port: at, token })
+				yield* Effect.sleep(OPEN_FOR)
+			}).pipe(Effect.scoped, Effect.ensuring(Deferred.succeed(told, { _tag: "Gone" })))
+
+		/** Shows a session's app with the picker in it. The one it was shown at before is closed. */
+		return (session: string, want: PickWant): Effect.Effect<PickTold> =>
+			Effect.gen(function* () {
+				if ((yield* listens(session, want.port, true)) === undefined) {
+					return { _tag: "Gone" } as const
+				}
+				const told = yield* Deferred.make<PickTold>()
+				yield* FiberMap.run(open, session, serving(session, want, told))
+				return yield* Deferred.await(told)
+			})
+	})
