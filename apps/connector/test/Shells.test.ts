@@ -294,6 +294,10 @@ describe("a shell on this machine, opened from kira", () => {
 				yield* views.left(1)
 				yield* TestClock.adjust("29 minutes")
 				assert.isFalse(opened[2]?.ended)
+				// behind another tab, its page still lists it
+				yield* ask({ _tag: "List" })
+				yield* TestClock.adjust("29 minutes")
+				assert.isFalse(opened[2]?.ended)
 				yield* TestClock.adjust("2 minutes")
 				assert.isTrue(opened[2]?.ended)
 

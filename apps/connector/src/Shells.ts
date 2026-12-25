@@ -37,7 +37,7 @@ const ENDED = "The shell ended."
 const CLOSED = "This terminal was closed."
 const SWITCHED_OFF = "Terminals were turned off on this machine."
 const SESSION_OVER = "The session ended, and its terminals with it."
-const UNSEEN = "No page showed this terminal for 30 minutes, so it was closed."
+const UNSEEN = "The terminal panel was closed for 30 minutes, so this terminal was closed too."
 const NOT_RUNNING =
 	"This session's agent is not running on its machine, so there is no terminal in its folder."
 
@@ -85,7 +85,7 @@ interface Shell {
 	readonly number: number
 	readonly pty: Pty
 	readonly tail: ReturnType<typeof makeTail>
-	/** when a page last showed it */
+	/** when its page last showed it, or listed it among its session's */
 	seenAt: number
 	over: boolean
 }
@@ -237,6 +237,10 @@ export const makeShells = (
 					yield* endAll([...shells.values()], SWITCHED_OFF)
 					return { _tag: "Off" } satisfies ShellsTold
 				}
+				const now = yield* Clock.currentTimeMillis
+				for (const shell of of(session)) {
+					shell.seenAt = now
+				}
 				const known = want._tag === "List" ? undefined : shells.get(want.shell)
 				if (known !== undefined && known.session !== session) {
 					return yield* new NotOpened({ why: "That terminal is not this session's." })
@@ -292,7 +296,7 @@ export const makeShells = (
 						yield* end(shell, SESSION_OVER)
 					} else if (now - shell.seenAt >= UNSEEN_FOR) {
 						yield* end(shell, UNSEEN)
-						yield* log(`Closed a terminal no page had shown for 30 minutes (${shell.session})`)
+						yield* log(`Closed a terminal whose page was closed for 30 minutes (${shell.session})`)
 					}
 				}
 			}),

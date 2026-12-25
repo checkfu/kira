@@ -51,7 +51,7 @@ export const switching = ({
 				"When on, you can open a terminal from the page of a session on this machine. It is a shell on",
 				"this computer, as you, in the session's folder, and can do all that you can here. Only you can",
 				"open one, signed in to kira on its page. What is typed and shown passes through kira's server,",
-				"which keeps none of it. One ends with its session, or when no page has shown it for 30 minutes.",
+				"which keeps none of it. One ends with its session, or when its page was closed for 30 minutes.",
 			].join("\n"),
 		)
 		const typed = (yield* ask(
