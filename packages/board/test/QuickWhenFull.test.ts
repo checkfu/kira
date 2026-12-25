@@ -168,7 +168,10 @@ describe("a workspace that holds a lot", () => {
 				() => board.automations.runsListed({}, { take: 50 }, person(ADA, NOW)),
 				"automation_runs_listed",
 			],
-			[() => board.projects.list({}, { take: 50 }), "COVERING INDEX issues_project"],
+			[
+				() => board.projects.list({}, { take: 50 }),
+				"issues_project (project=? AND archived=? AND status_rank",
+			],
 			[() => board.messages.find("plan", 20, ADA), "messages_newest"],
 			[
 				() => board.usage({ period: "month", by: "bot" }, person(ADA, NOW)),

@@ -57,7 +57,7 @@ describe("a workspace where much was said", () => {
 		assert.strictEqual(unread.all, 203)
 		assert.strictEqual(entries.length, 200)
 		assert.deepStrictEqual([entries[0]?.title, entries.at(-1)?.title], ["Task 4", "Task 203"])
-		board.issues.archive("t203", person(BEN, 400), "gone")
+		board.issues.edit("t203", "archived", false, true, person(BEN, 400), "gone")
 		const after = board.notices.inbox(ADA)
 		assert.strictEqual(after.unread.all, 202)
 		assert.deepStrictEqual(
