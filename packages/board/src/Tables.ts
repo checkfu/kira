@@ -4458,4 +4458,8 @@ END;
 ALTER TABLE code_sessions ADD COLUMN costs_due INTEGER;
 CREATE INDEX code_sessions_costs_due ON code_sessions (costs_due) WHERE costs_due IS NOT NULL;
 `,
+	// how much less than its limit the agent service was told for a bot: what its pictures cost this month
+	`
+ALTER TABLE bot_budgets ADD COLUMN less INTEGER NOT NULL DEFAULT 0;
+`,
 ]

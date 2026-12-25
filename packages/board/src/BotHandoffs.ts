@@ -98,6 +98,8 @@ export const makeBotHandoffs = (
 	hosted: Pick<HostedBots, "get" | "of" | "nameOf">,
 	/** tells the first bot, when the chat stops (Board.ts: the same follow a coding session has) */
 	follow: (chat: string, bot: string, person: string, at: number) => void,
+	/** whether a bot is stopped at its monthly limit */
+	stopped: (bot: string, now: number) => boolean,
 	beat: () => void = () => undefined,
 ) => {
 	const one = (chat: string) =>
@@ -178,11 +180,18 @@ export const makeBotHandoffs = (
 	}
 
 	/**
-	 * Who a hand-off is to, and whether it may be made: another of the same person's bots; at most
-	 * three deep, and ten a day for the first. Answers the other bot, and how deep this makes it.
+	 * Who a hand-off is to, and whether it may be made: another of the same person's bots, not stopped at
+	 * its monthly limit, which is the one it draws on; at most three deep, and ten a day for the first.
+	 * Answers the other bot, and how deep this makes it.
 	 */
 	const plan = (from: string, person: string, named: string, at: number): HandoffPlan => {
 		const to = taker(from, person, named)
+		if (stopped(to.id, at)) {
+			throw refusal(
+				"TooMany",
+				`${to.name} is stopped at its monthly limit, so it can't take work now. Its person can raise it on ${to.name}'s page.`,
+			)
+		}
 		const depth = depthFrom(from, person)
 		roomToday(from, 1, at)
 		return { to, depth }

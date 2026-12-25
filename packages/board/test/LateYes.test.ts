@@ -568,17 +568,18 @@ const kept = ({ sql }: World): string =>
 	)
 
 describe("a yes that comes late", () => {
-	it("does nothing, and says so, once whoever asked or answers may not any more: every kind", () => {
-		for (const kind of HOLDABLE) {
+	// a test for each: every change is made in a workspace of its own, too many for one test's time
+	for (const kind of HOLDABLE) {
+		it(`does nothing, and says so, once whoever asked or answers may not any more: ${kind}`, () => {
 			for (const change of Object.keys(CHANGES).filter(isChange)) {
 				const made = people(BEN)
 				const { id } = hold(made.board, kind, {}, BEN)
 				CHANGES[change](made.board)
 				const { state, refused } = answered(made, id, BEN)
-				assert.strictEqual(`${state}, ${refused}`, AFTER[change], `${kind}, ${change}`)
+				assert.strictEqual(`${state}, ${refused}`, AFTER[change], change)
 			}
-		}
-	})
+		})
+	}
 
 	it("does it after all once the bot that was paused is resumed", () => {
 		const made = people(ADA)

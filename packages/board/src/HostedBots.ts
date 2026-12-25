@@ -1640,7 +1640,7 @@ export const makeHostedBots = (
 					from: Schema.NullOr(Schema.String),
 				}),
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
-					NULL AS madeWith, NULL AS applied, NULL AS askedBy, NULL AS machine, NULL AS tool, c.created_at AS createdAt,
+					NULL AS madeWith, NULL AS applied, NULL AS askedBy, NULL AS machine, NULL AS tool, 0 AS over, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, c.starting, h.agent,
 					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, c.model AS ownModel, h.mode, h.tools_off AS toolsOff, h.sites,
 					c.owner <> b.owner AS teammate, h.door AS door, c.aside_of AS asideOf,
