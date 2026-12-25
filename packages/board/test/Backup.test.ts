@@ -181,6 +181,19 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			at: 5,
 		},
 	],
+	// an app outside kira asked one of its person's bots something (BotAsks.ts)
+	[
+		"bot_asks",
+		{
+			id: "chat_1q",
+			chat: "chat_1q",
+			app: "agent_3",
+			person: "ada@example.com",
+			digest: "d",
+			outside: 0,
+			at: 1,
+		},
+	],
 	// what a bot suggested to its person, and the bot that checks in with them (BotSuggestions.ts)
 	[
 		"bot_suggestions",

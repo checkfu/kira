@@ -92,6 +92,8 @@ export interface ActAnswer {
 	readonly change?: number
 	/** after MessagePost: the message's id, which MessageEdit and a reply's replyTo take */
 	readonly message?: string
+	/** after BotAsk and BotSay: the conversation's id, which BotSay and get's chat take */
+	readonly chat?: string
 }
 
 /** What act and act_many both say of the rows a command wrote, and of undoing it. */
@@ -153,6 +155,8 @@ export const ActLine = Schema.Union([
 		table: Schema.optional(Schema.String),
 		/** after MessagePost: the message's id */
 		message: Schema.optional(Schema.String),
+		/** after BotAsk and BotSay: the conversation's id */
+		chat: Schema.optional(Schema.String),
 		...RowsMade,
 		...LayersMade,
 	}),
@@ -496,6 +500,8 @@ export type Done = {
 	readonly copies?: Readonly<Record<string, string>>
 	/** after MessagePost: the message's id */
 	readonly message?: string
+	/** after BotAsk and BotSay: the conversation's id */
+	readonly chat?: string
 }
 
 /** Whether an answer carries anything flagged as from outside: `outside: true`, or the fields that are. */
