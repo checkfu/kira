@@ -122,6 +122,25 @@ describe("a bot's instructions, typed and not saved", () => {
 		)
 	})
 
+	it("go on from a shared bot's draft, so a teammate's is not written over unseen", async () => {
+		const { layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "Be brief." },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			made.hosted.edit(MAX, { shared: true }, person(BEA, 5))
+			made.hosted.edit(MAX, { instructions: "Be brief, and kind." }, person(BEA, 6))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Change" }))
+			yield* page.expect(field).toHaveValue("Be brief, and kind.")
+			yield* page.expect(notSaved).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	it("go when discarded", async () => {
 		const { layer } = world((made) => {
 			made.hosted.make(

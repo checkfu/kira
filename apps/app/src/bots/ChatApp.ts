@@ -199,6 +199,8 @@ const ChatAppMessage = UiSchema.TaggedEnum({
 	Typed: {},
 	Submitted: { fields: Schema.Redacted(Schema.Record(Schema.String, Schema.String)) },
 	ClickedRemove: {},
+	KeptLink: {},
+	ConfirmedRemove: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
 
@@ -210,7 +212,13 @@ export const ChatApp = Html.component({
 		name: Schema.String,
 		kind: Schema.Literals(["bot", "project"]),
 	}),
-	model: Schema.Struct({ open: Schema.Boolean, app: Schema.String, asked: Asked }),
+	model: Schema.Struct({
+		open: Schema.Boolean,
+		app: Schema.String,
+		asked: Asked,
+		/** asking whether to take the link away */
+		removing: Schema.Boolean,
+	}),
 	message: ChatAppMessage,
 	// what is being typed is the form's alone, and a form that was open starts again closed
 	restore: false,
@@ -221,7 +229,7 @@ export const ChatApp = Html.component({
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ open: false, app: "", asked: IDLE }),
+	init: () => ({ open: false, app: "", asked: IDLE, removing: false }),
 	update: ($, message) =>
 		ChatAppMessage.match(message, {
 			ClickedOpen: () => $.evolve({ open: true, asked: IDLE }),
@@ -264,9 +272,12 @@ export const ChatApp = Html.component({
 				)
 			},
 			ClickedRemove: () =>
+				isBusy($.model.asked) ? $.model : $.evolve({ removing: true, asked: IDLE }),
+			KeptLink: () => $.evolve({ removing: false }),
+			ConfirmedRemove: () =>
 				isBusy($.model.asked)
 					? $.model
-					: $.evolve({ asked: BUSY }).run(
+					: $.evolve({ asked: BUSY, removing: false }).run(
 							UnlinkChatApp.make({ where: $.props.where }).pipe(
 								Command.map(({ error }) => ChatAppMessage.Settled({ error })),
 							),
@@ -385,10 +396,24 @@ export const ChatApp = Html.component({
 											.attrs({ disabled: busy ? "" : undefined })
 											.on("click", ChatAppMessage.ClickedOpen())
 											.children("Link my chat")
-									: Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({ disabled: busy ? "" : undefined })
-											.on("click", ChatAppMessage.ClickedRemove())
-											.children("Take my link away"),
+									: model.removing
+										? [
+												h.p
+													.attrs({ role: "status", ...sx(part.hint) })
+													.children(
+														`What you write in the chat app no longer reaches ${h.props.name}, and the token goes: to link again, you give it anew.`,
+													),
+												Button(h, { size: "sm", emphasis: "ghost", tone: "danger" })
+													.on("click", ChatAppMessage.ConfirmedRemove())
+													.children("Take it away"),
+												Button(h, { size: "sm", emphasis: "ghost" })
+													.on("click", ChatAppMessage.KeptLink())
+													.children("Keep it"),
+											]
+										: Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({ disabled: busy ? "" : undefined })
+												.on("click", ChatAppMessage.ClickedRemove())
+												.children("Take my link away"),
 							failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 						),
 		)

@@ -47,7 +47,13 @@ export const sentFile = (checkfu: Host, run: string) =>
 			// the host lets a file go ninety days after it was sent
 			Effect.catchIf(
 				(error) => error.status === 404,
-				() => Effect.fail(new Answered({ status: 404, message: "The file is no longer kept." })),
+				() =>
+					Effect.fail(
+						new Answered({
+							status: 404,
+							message: "The file is no longer kept: one sent in a chat goes after 90 days.",
+						}),
+					),
 			),
 		)
 		const name = path.slice(path.lastIndexOf("/") + 1)

@@ -3,8 +3,8 @@ import { fileSrc, withLinks, withoutLinks, withoutUploads } from "../src/doc/Pic
 import { fromMarkdown, storedImage, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
 
-// A doc draws a picture only when it is one of the doc's own stored files. Any other is a link,
-// and reading it that way never rewrites the text.
+// A doc draws the pictures that are its own stored files, and another site's on a press. Another
+// record's is a link, and reading it that way never rewrites the text.
 
 const MINE = `file_${"a".repeat(32)}`
 const OTHER = `file_${"b".repeat(32)}`
@@ -23,15 +23,15 @@ describe("pictures in a doc", () => {
 		assert.deepStrictEqual(drawn[1]?.content, [{ text: "other", href: fileSrc(other) }])
 	})
 
-	it("draws its own stored picture, and a link for any other", () => {
+	it("draws its own stored picture and a web one, and a link for another record's", () => {
 		const blocks = fromMarkdown(TEXT)
 		const drawn = withLinks(blocks, new Set([MINE]))
 		assert.deepStrictEqual(
 			drawn.map((block) => block.type),
-			["paragraph", "image", "paragraph", "paragraph"],
+			["paragraph", "image", "paragraph", "image"],
 		)
 		assert.deepStrictEqual(drawn[2]?.content, [{ text: "theirs", href: fileSrc(OTHER) }])
-		assert.deepStrictEqual(drawn[3]?.content, [{ text: "web", href: "https://example.com/x.png" }])
+		assert.strictEqual(drawn[3]?.image?.src, "https://example.com/x.png")
 		// what the editor hands back unchanged is the text as it was: nothing rewritten
 		assert.strictEqual(toMarkdown(withoutLinks(drawn, blocks)), toMarkdown(blocks))
 	})
@@ -40,14 +40,14 @@ describe("pictures in a doc", () => {
 		const blocks = fromMarkdown(TEXT)
 		const drawn = withLinks(blocks, new Set([MINE]))
 		const typed = drawn.map((block, at): Block =>
-			at === 3 ? { ...block, content: [{ text: "see the web" }] } : block,
+			at === 2 ? { ...block, content: [{ text: "see theirs" }] } : block,
 		)
 		const kept = withoutLinks(typed, blocks)
 		assert.deepStrictEqual(
 			kept.map((block) => block.type),
-			["paragraph", "image", "image", "paragraph"],
+			["paragraph", "image", "paragraph", "image"],
 		)
-		assert.deepStrictEqual(kept[3]?.content, [{ text: "see the web" }])
+		assert.deepStrictEqual(kept[2]?.content, [{ text: "see theirs" }])
 	})
 
 	it("a picture on its way up is drawn from the browser, and is not in what a save sends", () => {

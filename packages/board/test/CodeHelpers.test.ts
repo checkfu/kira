@@ -2,6 +2,7 @@ import { Result } from "effect"
 import { assert, describe, it } from "vitest"
 import { backup } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
+import { SAME_START } from "../src/CodeHelpers.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import type { AgentOptions } from "../src/MachineWords.ts"
@@ -129,6 +130,36 @@ describe("a session that starts another", () => {
 		assert.isFalse(board.codeKeys.given(id))
 		assert.strictEqual(board.code.agentOf(id), "claude")
 		assert.deepStrictEqual(board.code.beginsAs(id), { mode: "plan", set: { model: "big" } })
+	})
+
+	it("starts no second when it asks again without a key, having heard no answer", () => {
+		const { board, door, callOf, helpers } = led()
+		const ask = (more: Readonly<Record<string, string>> = {}, key?: string, at = AT) =>
+			door.act(
+				{
+					command: "CodeStart",
+					input: { prompt: "Do it", ...more },
+					...(key === undefined ? {} : { key }),
+				},
+				callOf("lead", at),
+			)
+		const first = ask()
+		const again = ask()
+		assert.strictEqual(again.code, first.code)
+		assert.include(again.done, "nothing new was started")
+		assert.strictEqual(helpers().length, 1)
+		// another like it is asked for by a key, and other words or another start are another's
+		ask({}, "second")
+		ask({ title: "Else" })
+		assert.strictEqual(helpers().length, 3)
+		// long after, it is meant
+		ask({}, undefined, AT + SAME_START)
+		assert.strictEqual(helpers().length, 4)
+		// one that never started is started again
+		for (const { id } of helpers()) {
+			board.code.told(id, "ended", ada(AT + SAME_START), AT + SAME_START, "other")
+		}
+		assert.notInclude(ask({}, undefined, AT + SAME_START + 1).done, "nothing new")
 	})
 
 	it("is told the new one's id, which CodeSay and get take", () => {

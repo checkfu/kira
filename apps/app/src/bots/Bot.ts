@@ -277,6 +277,10 @@ const IDLE: Mode = { _tag: "Idle" }
 /** What Discard let go of, the instructions being typed: until they are changed again, or brought back with Undo. */
 const LetGo = Schema.Union([Kept, Schema.TaggedStruct("Discarded", { text: Schema.String })])
 
+/** What a change to its instructions starts from: a shared bot's draft, which a teammate may have begun, else what it has. */
+const latest = (bot: { readonly draft: string | null; readonly instructions: string }): string =>
+	bot.draft ?? bot.instructions
+
 /** What its instructions are being changed to, while they are. */
 const draftOf = (mode: Mode): string | null => {
 	switch (mode._tag) {
@@ -531,7 +535,7 @@ const BotHomeShown = Html.component({
 			? []
 			: unsavedGuard(
 					`bot-instructions:${own.id}`,
-					unsavedOf(own.instructions, typedWords(draftOf($.model.mode))),
+					unsavedOf(latest(own), typedWords(draftOf($.model.mode))),
 					$.model.leaving,
 					(attempt) => BotMessage.Leaving({ attempt }),
 				)
@@ -621,9 +625,10 @@ const BotHomeShown = Html.component({
 			// changed and not saved, Discard lets the words go, and Undo brings them back
 			CanceledEdit: () => {
 				const draft = draftOf(mode)
-				const saved = Option.getOrElse(stillOpen($.queries.bots), () => []).find(
+				const own = Option.getOrElse(stillOpen($.queries.bots), () => []).find(
 					(each) => each.id === $.props.id,
-				)?.instructions
+				)
+				const saved = own === undefined ? undefined : latest(own)
 				return $.evolve({
 					mode: withDraft(mode, null),
 					letGo:
@@ -752,10 +757,16 @@ const BotHomeShown = Html.component({
 		// a viewer reads the page: what would change the bot is left out, their own bot's too
 		const looking = lookingOf(h)
 		const mine = !teammate && !looking
-		const members = Option.getOrElse(stillOpen(h.queries.people), () => [])
+		const peopleRead = stillOpen(h.queries.people)
+		const members = Option.getOrElse(peopleRead, () => [])
+		const teammates = members.map(({ email, name, role }) => ({
+			email,
+			name,
+			...(role === "viewer" ? { viewer: true } : {}),
+		}))
 		const person = personOf(members, bot.owner)
 		const draft = draftOf(model.mode)
-		const unsaved = unsavedOf(bot.instructions, typedWords(draft))
+		const unsaved = unsavedOf(latest(bot), typedWords(draft))
 		const models = Option.getOrElse(stillOpen(h.queries.models), () => [])
 		const picker = ModelPicker(h, {
 			id: "bot-model",
@@ -932,7 +943,12 @@ const BotHomeShown = Html.component({
 							.children("Retire"),
 				),
 				// who can chat with it, said before the fold it is changed under
-				mine && h.p.attrs(sx(part.hint)).children(usedByWords(bot.name, sharingOf(bot), members)),
+				mine &&
+					h.p
+						.attrs(sx(part.hint))
+						.children(
+							usedByWords(bot.name, sharingOf(bot), Option.isNone(peopleRead) ? null : teammates),
+						),
 				// what the bot is for, as its person wrote it
 				(teammate || looking) &&
 					bot.purpose !== "" &&
@@ -1074,7 +1090,7 @@ const BotHomeShown = Html.component({
 						key: `unsaved:instructions:${bot.id}`,
 						props: {
 							draftKey: unsavedKey(h.queries.me, `bot-instructions:${bot.id}`),
-							saved: bot.instructions,
+							saved: latest(bot),
 							typed: draft,
 							leaving: model.leaving,
 						},
@@ -1097,7 +1113,7 @@ const BotHomeShown = Html.component({
 								!looking &&
 									submitRow(h, {
 										submit: Button(h, { size: "sm", emphasis: "ghost" })
-											.on("click", BotMessage.ClickedEdit({ instructions: bot.instructions }))
+											.on("click", BotMessage.ClickedEdit({ instructions: latest(bot) }))
 											.children("Change"),
 										unsaved: CLEAN,
 										letGo: model.letGo,
@@ -1273,18 +1289,25 @@ const BotHomeShown = Html.component({
 											name: bot.name,
 											shared: bot.shared,
 											people: bot.people,
-											members: members.flatMap(({ email, name, state, role }) =>
-												email !== bot.owner &&
-												((state === "active" && role !== "viewer") || bot.people.includes(email))
-													? [{ email, name }]
-													: [],
+											members: teammates.filter(
+												({ email, viewer }, at) =>
+													email !== bot.owner &&
+													((members[at]?.state === "active" && viewer !== true) ||
+														bot.people.includes(email)),
 											),
+											...(Option.isSome(peopleRead)
+												? {}
+												: {
+														unread: AsyncResult.isFailure(h.queries.people)
+															? ("Failed" as const)
+															: ("Loading" as const),
+													}),
 										},
 									}),
 									h.p
 										.attrs(sx(part.hint))
 										.children(
-											`Each chats with ${bot.name} in chats of their own. ${TEAMMATE_TRUST} They can read what it was told, and change that, its name, its look and its model. Its watches, automations and memory stay yours. Any member can still name ${bot.name} in a message or give it an issue: it then works for you.`,
+											`Each chats with ${bot.name} in chats of their own. ${TEAMMATE_TRUST} They can read what it was told, and change that, its name and its look. Its watches, automations and memory stay yours. Any member can still name ${bot.name} in a message or give it an issue: it then works for you.`,
 										),
 								),
 							mine &&
