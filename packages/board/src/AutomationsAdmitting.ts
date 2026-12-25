@@ -44,6 +44,7 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 		matchLine,
 		matchHappened,
 		admitHappened,
+		offOnceSpent,
 		sql,
 		records,
 		whose,
@@ -431,10 +432,10 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 
 		/**
 		 * Each schedule whose slot has come gets a trigger for its latest slot by now. A once
-		 * automation's slot is its moment, however late it is come round to, and once it is spent
-		 * the automation turns itself off. A repeating one's slot missed while nothing was awake is
-		 * never caught up: it is marked taken and dropped, unless the version says a missed slot
-		 * runs late (`catchUp`), and then it runs once, however late.
+		 * automation's slot is its moment, however late it is come round to, and once the run it
+		 * brought is over the automation turns itself off. A repeating one's slot missed while nothing
+		 * was awake is never caught up: it is marked taken and dropped, unless the version says a
+		 * missed slot runs late (`catchUp`), and then it runs once, however late.
 		 */
 		tendSchedules: (now: number): ReadonlyArray<Admitted> =>
 			scheduled().flatMap((each) => {
@@ -477,9 +478,10 @@ export const automationsAdmitting = (core: AutomationsCore) => {
 					},
 					now,
 				)
-				// its one moment spent, a once automation is off, whatever came of the run
+				// its one moment is spent whatever came of it: with no run of it to wait for, it is off now
 				if (typeof schedule.once === "number" && admitted.outcome !== "off") {
-					sql.run("UPDATE automations SET turned_on = 0 WHERE id = ?", each.id)
+					sql.run("UPDATE automations SET last_slot = ? WHERE id = ?", slot, each.id)
+					offOnceSpent(each.id)
 				}
 				return [admitted]
 			}),

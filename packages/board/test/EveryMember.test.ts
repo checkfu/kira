@@ -950,8 +950,8 @@ const RESTRICTED = {
 		why: "time limits act on everyone's issues: a person sets them (PERSON_ONLY SetBuiltInRule)",
 	},
 	"packages/board/src/Standing.ts": {
-		count: 5,
-		why: "what an agent may go on doing without asking is a person's yes; Standing.test.ts",
+		count: 6,
+		why: "what an agent may go on doing without asking is a person's yes, and theirs to take back, by an undo of it too; Standing.test.ts, UndoOffered.test.ts",
 	},
 	"packages/board/src/StaleRules.ts": {
 		count: 1,

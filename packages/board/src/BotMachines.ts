@@ -65,7 +65,7 @@ const MachineChat = Schema.Struct({
 	/** the place of the last event kept of it */
 	lastSeq: Schema.Int,
 })
-export type MachineChat = typeof MachineChat.Type
+type MachineChat = typeof MachineChat.Type
 const COLUMNS = `s.id, s.bot, s.owner AS person, s.title, s.agent, s.agent_name AS agentName, s.terminal, s.state, s.prompt,
 	(SELECT COALESCE(MAX(seq), 0) FROM session_events WHERE session = s.id) AS lastSeq`
 
