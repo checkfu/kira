@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
+import { MadeBy } from "./Pictures.ts"
 
 // Every file a bot saved for its person as an output, over their conversations with it: what the
 // server answers, and what the page's Library lists.
@@ -21,8 +22,10 @@ export const BotLibrary = Schema.Struct({
 			id: Schema.String,
 			name: Schema.String,
 			size: Schema.Int,
-			/** which of the conversation's runs it was saved by: 1 is the first */
+			/** which of the conversation's runs it was saved by: 1 is the first, 0 a picture kira had made */
 			turn: Schema.Int,
+			/** on a picture a model made */
+			made: Schema.optional(MadeBy),
 			at: Schema.Finite,
 		}),
 	),

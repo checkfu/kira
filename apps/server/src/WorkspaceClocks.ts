@@ -48,6 +48,8 @@ interface WorkspaceClocksGiven {
 	readonly pushes: Timed
 	/** what the workspace's app on GitHub does on time */
 	readonly gitHub: ReadonlyArray<Timed>
+	/** has the pictures made that bots asked for */
+	readonly pictures: Timed
 	/** has the small pictures of designs drawn */
 	readonly thumbs: Timed
 	/** tells the pages, and tends what a change may have left to do */
@@ -95,6 +97,7 @@ const clocksOf = ({
 	files,
 	pushes,
 	gitHub,
+	pictures,
 	thumbs,
 	made,
 }: Omit<WorkspaceClocksGiven, "later"> & {
@@ -233,6 +236,7 @@ const clocksOf = ({
 		files,
 		pushes,
 		...gitHub,
+		pictures,
 		thumbs,
 		...made,
 	])

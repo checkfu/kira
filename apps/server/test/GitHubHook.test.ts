@@ -617,7 +617,7 @@ describe("the code host's webhook", () => {
 	it.effect("tells no agent, starts nothing and says nothing in the session's activity", () =>
 		Effect.gen(function* () {
 			const { board, says, comments } = yield* withSession
-			const before = board.activity("code_session", CODE)
+			const before = board.history("code_session", CODE)
 			yield* says({ event: "pull_request_review", action: "submitted" })
 			yield* says({ event: "pull_request_review_comment", action: "created", side: "LEFT" })
 			assert.deepStrictEqual(
@@ -635,7 +635,7 @@ describe("the code host's webhook", () => {
 				[null],
 			)
 			assert.isUndefined(board.codeWaiting.next(CODE))
-			assert.deepStrictEqual(board.activity("code_session", CODE), before)
+			assert.deepStrictEqual(board.history("code_session", CODE), before)
 			assert.isFalse(board.pullComments.reached(CODE))
 		}),
 	)
