@@ -17,7 +17,7 @@ const CHAT = `chat_${"1".repeat(32)}`
 const ME = { email: BEA, name: "Bea", prefix: "KIR" }
 const REACHED = {
 	month: null,
-	standing: { _tag: "Reached", limit: 1_000_000, spent: 1_000_000 },
+	standing: { _tag: "Reached", limit: 1_000_000, spent: 1_000_000, why: "reached" },
 	tasks: [],
 } as const
 

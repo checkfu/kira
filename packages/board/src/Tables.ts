@@ -4412,4 +4412,8 @@ UPDATE standing_approvals SET state = 'revoked',
 	updated_at = (SELECT at FROM changes WHERE key = 'standing:' || standing_approvals.id || ':undone')
 WHERE archived = 1 AND state = 'active';
 `,
+	// a request with no price stops a bot that has a monthly limit, as the agent service says (BotBudgets.ts)
+	`
+ALTER TABLE bot_budgets ADD COLUMN unpriced INTEGER NOT NULL DEFAULT 0;
+`,
 ]
