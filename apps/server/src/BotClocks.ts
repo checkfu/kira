@@ -1,6 +1,7 @@
 import type { Board as TheBoard } from "@kira/board/Board"
 import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAIT, cappedWords } from "@kira/board/BotTasks"
+import { MACHINE_AWAY, MACHINE_AWAY_MOST, MACHINE_NOT_KNOWN } from "@kira/board/BotMachines"
 import {
 	NAME_KNOWN,
 	runNote,
@@ -213,6 +214,8 @@ const botClocksOf = (
 			board.conversationRuns.due(),
 			({ run, where }) => {
 				const { sentAt } = run
+				const notKnown =
+					run.chat !== null && board.hosted.onMachine(run.chat) ? MACHINE_NOT_KNOWN : SEND_NOT_KNOWN
 				if (where._tag !== "Rests" || (sentAt !== null && run.chat !== where.chat)) {
 					if (now - run.slot <= run.patience) {
 						return Effect.void
@@ -230,12 +233,10 @@ const botClocksOf = (
 					// what the conversation is at may be this very run
 					return where._tag === "Busy" && now - sentAt < NAME_KNOWN
 						? Effect.void
-						: Effect.sync(() => board.conversationRuns.ended(run.id, "failed", SEND_NOT_KNOWN, now))
+						: Effect.sync(() => board.conversationRuns.ended(run.id, "failed", notKnown, now))
 				}
 				if (sentAt !== null && now - sentAt >= NAME_KNOWN) {
-					return Effect.sync(() =>
-						board.conversationRuns.ended(run.id, "failed", SEND_NOT_KNOWN, now),
-					)
+					return Effect.sync(() => board.conversationRuns.ended(run.id, "failed", notKnown, now))
 				}
 				board.conversationRuns.going(run.id, where.chat, now)
 				// a no to a later try says nothing of an earlier one that was never answered for
@@ -264,20 +265,32 @@ const botClocksOf = (
 									}),
 								),
 								Effect.andThen(
-									now - run.slot > SEND_GIVE_UP
-										? Effect.sync(() => {
-												board.conversationRuns.ended(
-													run.id,
-													"failed",
-													never(error) ? "the agent service did not take it" : SEND_NOT_KNOWN,
-													now,
-												)
-												// a task that could not be put to its bot three times in a row is paused
-												if (run.source === "task") {
-													board.tasks.ranBadly(run.sourceId, now)
-												}
-											})
-										: Effect.void,
+									// a machine is waited for longer, as it may be asleep: then that time is
+									// skipped, which is no failure of the task's
+									board.hosted.onMachine(where.chat)
+										? now - run.slot > Math.min(run.patience, MACHINE_AWAY_MOST)
+											? Effect.sync(() => {
+													if (never(error)) {
+														board.conversationRuns.ended(run.id, "skipped", MACHINE_AWAY, now)
+													} else {
+														board.conversationRuns.ended(run.id, "failed", MACHINE_NOT_KNOWN, now)
+													}
+												})
+											: Effect.void
+										: now - run.slot > SEND_GIVE_UP
+											? Effect.sync(() => {
+													board.conversationRuns.ended(
+														run.id,
+														"failed",
+														never(error) ? "the agent service did not take it" : SEND_NOT_KNOWN,
+														now,
+													)
+													// a task that could not be put to its bot three times in a row is paused
+													if (run.source === "task") {
+														board.tasks.ranBadly(run.sourceId, now)
+													}
+												})
+											: Effect.void,
 								),
 							),
 						),
@@ -292,6 +305,20 @@ const botClocksOf = (
 			Effect.andThen(
 				Effect.sync(() => board.tasks.due(now)),
 				(chats) => Effect.andThen(deliver(now), chats.length === 0 ? Effect.void : started),
+			),
+	}
+	/** A task's chat whose machine did not come for it within the hour: that time is skipped. */
+	const away: Clock = {
+		name: "bot tasks whose machine is away",
+		nextDue: () => Effect.sync(() => board.botMachines.overdueAt()),
+		tend: (now) =>
+			Effect.andThen(
+				Effect.sync(() => {
+					for (const chat of board.botMachines.overdue(now)) {
+						board.tasks.away(chat, now)
+					}
+				}),
+				started,
 			),
 	}
 	// a run that waits for its conversation to rest is looked at again, until it is sent or skipped
@@ -792,6 +819,7 @@ const botClocksOf = (
 		pages,
 		watchedApps(board, checkfu),
 		asides,
+		away,
 		backClock(board, checkfu),
 		helperClock(board, checkfu, moved),
 	]

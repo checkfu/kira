@@ -12,7 +12,7 @@ import { Email } from "./Values.ts"
 // their bots, and disconnecting it there closes the door to all of them.
 
 /** What the door opens for: a session given kira's tools that has not ended, on a standing machine. */
-const OPEN = `s.tools = 1 AND s.archived = 0 AND (s.state IS NULL OR s.state <> 'ended')
+const OPEN = `s.bot IS NULL AND s.tools = 1 AND s.archived = 0 AND (s.state IS NULL OR s.state <> 'ended')
 	AND m.revoked_at IS NULL`
 
 export const makeCodeSessionKeys = (sql: Sql) => ({

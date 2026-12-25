@@ -42,6 +42,7 @@ describe("machines", () => {
 			lastSeenAt: null,
 			revokedAt: null,
 			canAcp: 0,
+			runsBots: 0,
 			connector: null,
 		})
 		assert.deepStrictEqual(machines.connect({ ...MINI, name: "Other" }, ada(50)), connected)

@@ -37,7 +37,7 @@ const LINE_MOST = 300
 const OPENED_MOST = 500
 
 /** The names a path is made of, from the worktree's top; nothing for one that could lead out of it. */
-const partsOf = (path: string): ReadonlyArray<string> | undefined => {
+export const partsOf = (path: string): ReadonlyArray<string> | undefined => {
 	const parts = path.split("/").filter((part) => part !== "")
 	return path.includes("\0") || parts.some((part) => part === "." || part === ".." || isGits(part))
 		? undefined
@@ -57,9 +57,10 @@ const textOf = (bytes: Uint8Array): string | undefined => {
 	}
 }
 
-const versionOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
+export const versionOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
-export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
+/** Reads what is in a folder, and nothing past it. */
+export const makeFolderReads = (files: FileSystem.FileSystem) => {
 	/** Where a path really is: outside the worktree, not there, or in it, by the name it has there. */
 	const placed = (root: string, parts: ReadonlyArray<string>) =>
 		Effect.gen(function* () {
@@ -178,6 +179,12 @@ export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
 						version: versionOf(bytes),
 					} as const)
 		}).pipe(Effect.orElseSucceed(() => ({ _tag: "Gone", path }) as const))
+
+	return { placed, folder, held }
+}
+
+export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
+	const { placed, folder, held } = makeFolderReads(files)
 
 	/**
 	 * Writes a file as its person changed it, where it still holds what they began from. `writing` is

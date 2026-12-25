@@ -2,6 +2,7 @@ import type { Board } from "@kira/board/Board"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
+import { chatOfMachineRun } from "@kira/board/BotEngine"
 import { askBoard } from "./Answered.ts"
 import { keepingChat } from "./BotFeedKeeping.ts"
 import type { Checkfu } from "./BotRoutes.ts"
@@ -31,7 +32,8 @@ export const makeBotFeedGate = (board: Board, checkfu: Checkfu, told: Effect.Eff
 		saw: (id: string, item: CodeFeedItem) =>
 			Effect.suspend(() => {
 				const run = board.hosted.chat(id)?.run ?? null
-				return run === null ? Effect.void : keeping(id, run, item)
+				// how one on its person's machine stands, the machine says itself (MachineRoutes.ts)
+				return run === null || chatOfMachineRun(run) !== null ? Effect.void : keeping(id, run, item)
 			}),
 		/** A chat's feed has no word to keep of a run the host lost. */
 		gone: (_id: string) => Effect.void,

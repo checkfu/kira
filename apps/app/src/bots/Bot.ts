@@ -4,6 +4,7 @@ import { keptDrawn } from "../Drawn.ts"
 import { formatTokenCount } from "../ui/uicontext/components/domain/Format.ts"
 import { NOT_SENT, notSentWords, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { BotChoices } from "./Choices.ts"
+import { BotFolders } from "./Folders.ts"
 import { BotSites } from "./Sites.ts"
 import { skillCommands } from "./SkillCommands.ts"
 import { modelChoices, modelLabel, modelProvider } from "../Code.ts"
@@ -79,12 +80,14 @@ import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { CheckIn } from "./Suggestions.ts"
 import { BotBackups } from "./Backups.ts"
 import { BotEffort } from "./Effort.ts"
+import { BotRunsOn } from "./Engine.ts"
 import { Spend } from "./Spend.ts"
 import { BotConnections } from "./BotConnections.ts"
 import { Secrets } from "../ProjectSecrets.ts"
 import { ChatApp } from "./ChatApp.ts"
 import { Learning } from "./Learning.ts"
 import { Memory } from "./Memory.ts"
+import { BotPrograms } from "./Programs.ts"
 import { Publish } from "./Publish.ts"
 import { BotSharing, usedByWords } from "./Sharing.ts"
 import { BotSkills } from "./Skills.ts"
@@ -467,6 +470,19 @@ const BotHomeShown = Html.component({
 						),
 					},
 				}),
+			runsOn:
+				own !== undefined &&
+				Component.child(BotRunsOn, {
+					key: `runs-on:${own.id}`,
+					props: {
+						bot: own.id,
+						name: own.name,
+						shared: own.shared,
+						engine: own.engine,
+						toolsOff: own.toolsOff,
+						sites: own.sites,
+					},
+				}),
 			effort:
 				own !== undefined &&
 				Component.child(BotEffort, {
@@ -488,6 +504,12 @@ const BotHomeShown = Html.component({
 					key: `sites:${own.id}`,
 					props: { bot: own.id, sites: own.sites },
 				}),
+			folders:
+				own !== undefined &&
+				Component.child(BotFolders, {
+					key: `folders:${own.id}`,
+					props: { bot: own.id, shared: own.shared, folders: own.machineFolders },
+				}),
 			skills:
 				own !== undefined &&
 				Component.child(BotSkills, {
@@ -497,6 +519,13 @@ const BotHomeShown = Html.component({
 			connections:
 				mine !== undefined &&
 				Component.child(BotConnections, { key: `connections:${mine.bot}`, props: mine }),
+			programs:
+				own !== undefined &&
+				own.engine !== null &&
+				Component.child(BotPrograms, {
+					key: `programs:${own.id}`,
+					props: { bot: own.id, machine: own.engine.machine },
+				}),
 			secrets:
 				mine !== undefined &&
 				Component.child(Secrets, {
@@ -792,6 +821,7 @@ const BotHomeShown = Html.component({
 			mine &&
 			h.section.attrs({ "aria-label": "What it runs on", ...sx(styles.section) }).children(
 				h.h2.attrs(sx(styles.sectionTitle)).children("What it runs on"),
+				h.children.runsOn(),
 				running !== undefined &&
 					AsyncResult.isSuccess(h.queries.models) &&
 					h.div.attrs(sx(styles.modelRow)).children(
@@ -862,16 +892,17 @@ const BotHomeShown = Html.component({
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
 					h.children.choices(),
 					h.children.sites(),
+					h.children.folders(),
 				)
 		const mayUse =
 			mine &&
-			h.section
-				.attrs({ "aria-label": "What it may use", ...sx(styles.section) })
-				.children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("What it may use"),
-					h.children.connections(),
-					h.children.secrets(),
-				)
+			h.section.attrs({ "aria-label": "What it may use", ...sx(styles.section) }).children(
+				h.h2.attrs(sx(styles.sectionTitle)).children("What it may use"),
+				h.children.connections(),
+				// beside its apps, so there is one place to look: these are of its person's own machine
+				h.children.programs(),
+				h.children.secrets(),
+			)
 		const knows =
 			mine &&
 			h.section

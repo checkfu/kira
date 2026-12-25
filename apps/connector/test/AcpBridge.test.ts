@@ -45,6 +45,7 @@ import { makePictures } from "../src/Pictures.ts"
 import { makeBridge } from "../src/Bridge.ts"
 import { BrowserError } from "../src/BrowserPipe.ts"
 import { repoOfAddress } from "../src/Origin.ts"
+import type { Programs } from "../src/Programs.ts"
 import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
 import { fakePictures } from "./fakeBridge.ts"
 import { readKept, SessionKept, writeKept } from "../src/AcpSessions.ts"
@@ -677,6 +678,106 @@ describe("the bridge over agent sessions", () => {
 				heard.sessions.splice(0)
 				yield* heard.bridge.reconcile
 				yield* until(() => heard.told.at(-1)?.[1] === "ended", "the end")
+			}),
+		)
+	}, 60_000)
+
+	it("refuses a bot's command once its person turned its computer off, also while its agent runs, and asks them nothing", async () => {
+		await run(
+			Effect.gen(function* () {
+				const replies = join(scratch(), "replies")
+				const heard = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{
+								...FAKE_AGENT,
+								command: `FAKE_ACP_MODE=kira-named FAKE_ACP_MODES=asks FAKE_ACP_HTTP=1 FAKE_ACP_REPLIES=${replies} bun ${FAKE}`,
+							},
+						]),
+					},
+					() => ({
+						tools: () => Effect.succeed({ url: "https://door.example/bot/mcp", key: "kbt_1" }),
+					}),
+				)
+				const bot = { id: `agent_${"b".repeat(32)}`, about: "You are Scout." }
+				const held = (...toolsOff: ReadonlyArray<"computer">) => ({
+					tools: true as const,
+					bot: { ...bot, held: { toolsOff, sites: [] } },
+				})
+				heard.change("s1", held("computer"))
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.at(-1)?.[1] === "idle", "the first turn's end")
+				assert.include(readFileSync(replies, "utf8"), "reject_once")
+				assert.isFalse(heard.told.some(([, state]) => state === "waiting"))
+				// turned on again, the next one is its person's to answer, by the agent that runs already
+				heard.change("s1", held())
+				yield* heard.bridge.reconcile
+				const line = yield* overLine(heard.bridge)
+				yield* line.send(follow(2, "wait_2"))
+				yield* until(() => heard.told.at(-1)?.[1] === "waiting", "the ask")
+			}),
+		)
+	}, 60_000)
+
+	it("starts a bot with its person's programs, and a coding session with none", async () => {
+		await run(
+			Effect.gen(function* () {
+				const opened = join(scratch(), "servers")
+				const kept: Array<ReadonlyArray<string>> = []
+				const asked: Array<ReadonlyArray<string>> = []
+				const agent = {
+					...FAKE_AGENT,
+					command: `FAKE_ACP_MODE=ok FAKE_ACP_MODES=asks FAKE_ACP_SERVERS=${opened} FAKE_ACP_HTTP=1 bun ${FAKE}`,
+				}
+				const programs: Programs = {
+					keep: (all) => Effect.sync(() => void kept.push(all.map(({ id }) => id))),
+					given: (all) =>
+						Effect.sync(() => {
+							asked.push(all.map(({ id }) => id))
+							return {
+								given: all.map(({ server }) => ({
+									name: server.name,
+									command: "kira-connector",
+									args: ["program"],
+									env: [],
+								})),
+								left: [],
+							}
+						}),
+					attempt: () => Effect.succeed({ _tag: "NotAllowed" }),
+				}
+				const id = `program_${"1".repeat(32)}`
+				const heard = yield* setUpWith({ arranging: agentsOf(() => [agent]), programs }, () => ({
+					tools: () => Effect.succeed({ url: "https://door.example/bot/mcp", key: "kbt_1" }),
+				}))
+				heard.change("s1", {
+					tools: true,
+					bot: {
+						id: `agent_${"b".repeat(32)}`,
+						about: "You are Scout.",
+						programs: [
+							{
+								id,
+								server: { _tag: "Program", name: "notes", command: "npx", args: [], values: [] },
+								tools: [{ name: "read_notes", description: "Reads notes" }],
+							},
+						],
+					},
+				})
+				yield* heard.bridge.reconcile
+				yield* until(() => existsSync(opened), "the bot's conversation was opened")
+				assert.include(readFileSync(opened, "utf8"), '"notes"')
+				// what is confirmed is written before the agent that may ask for it is started
+				assert.deepStrictEqual(kept[0], [id])
+				assert.deepStrictEqual(asked, [[id]])
+
+				const coding = yield* setUpWith({ arranging: agentsOf(() => [agent]), programs })
+				yield* coding.bridge.reconcile
+				yield* until(
+					() => readFileSync(opened, "utf8").trim().split("\n").length === 2,
+					"the coding session was opened",
+				)
+				assert.deepStrictEqual(asked, [[id]])
 			}),
 		)
 	}, 60_000)

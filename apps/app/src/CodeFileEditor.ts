@@ -55,7 +55,7 @@ const EditorMessage = UiSchema.TaggedEnum({
 	PressedEscape: {},
 	ClickedSave: {},
 	Answered: { sent: FieldText, saved: FileSaved },
-	NotSaved: { reason: Schema.String },
+	NotSaved: { sent: Schema.String, reason: Schema.String },
 	ClickedMine: {},
 	ClickedTheirs: {},
 	ClickedClose: {},
@@ -138,6 +138,8 @@ const FileEditorShown = Html.component({
 		text: Schema.String,
 		/** the file as it is now, where a save found it changed: its person says which stays */
 		theirs: Schema.NullOr(FileText),
+		/** the last words sent that were not said to be saved: the file may hold them all the same */
+		tried: Schema.NullOr(Schema.String),
 		/** Escape was pressed: Tab leaves the field */
 		tabLeaves: Schema.Boolean,
 		asked: Asked,
@@ -155,6 +157,7 @@ const FileEditorShown = Html.component({
 			from: $.props.opened.version,
 			text: $.props.opened.text,
 			theirs: null,
+			tried: null,
 			tabLeaves: false,
 			asked: IDLE,
 			leaving: STAYING,
@@ -187,7 +190,7 @@ const FileEditorShown = Html.component({
 			}).pipe(
 				Command.match({
 					onSuccess: (saved) => EditorMessage.Answered({ sent, saved }),
-					onFailure: (reason) => EditorMessage.NotSaved({ reason }),
+					onFailure: (reason) => EditorMessage.NotSaved({ sent: sent.text, reason }),
 				}),
 			)
 		}
@@ -210,13 +213,24 @@ const FileEditorShown = Html.component({
 					return $.evolve({
 						file: { ...sent, version: saved.version },
 						from: saved.version,
+						tried: null,
 						asked: IDLE,
 					})
 				}
 				const theirs = changeable(saved.read)
+				// what is there is what was sent, this time or the last: its answer was lost, and nobody
+				// else changed it
+				if (theirs !== null && theirs.text === sent.text) {
+					return $.evolve({ file: theirs, from: theirs.version, tried: null, asked: IDLE })
+				}
+				if (theirs !== null && theirs.text === model.tried) {
+					return $.evolve({ file: theirs, from: theirs.version, tried: null }).run(
+						save(theirs.version, theirs.ends),
+					)
+				}
 				return $.evolve({ theirs, asked: theirs === null ? ended(GONE_WORDS) : IDLE })
 			},
-			NotSaved: ({ reason }) => $.evolve({ asked: ended(reason) }),
+			NotSaved: ({ sent, reason }) => $.evolve({ tried: sent, asked: ended(reason) }),
 			ClickedMine: () =>
 				model.theirs === null
 					? model
