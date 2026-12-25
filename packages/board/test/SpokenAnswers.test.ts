@@ -62,6 +62,8 @@ describe("an approval answered by voice", () => {
 			"CodeRun",
 			"InstructionsSet",
 			"SelfSet",
+			"TaskAdd",
+			"TaskChange",
 			"WatchAdd",
 			"MachineRun",
 			"automation_step",

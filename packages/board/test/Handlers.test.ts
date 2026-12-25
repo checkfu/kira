@@ -848,7 +848,8 @@ describe("the server's answers", () => {
 				ADA,
 			)
 			yield* api.MilestoneEdit({ id: "m", field: "archived", was: false, to: true, key: "m2" }, ADA)
-			const { history } = yield* api.ProjectGet({ id: "p" }, ADA)
+			const { history, moreHooks } = yield* api.ProjectGet({ id: "p" }, ADA)
+			assert.deepStrictEqual(moreHooks, [])
 			assert.deepStrictEqual(
 				history.map((line) => [line.type, line.field, line.now === true]),
 				[

@@ -57,7 +57,12 @@ export const HELD_WORDS: Readonly<
 		does: "run a command on your computer",
 		many: (n) => `run ${n} commands on your computer`,
 	},
-	WatchAdd: { does: "watch a page", many: (n) => `watch ${n} pages` },
+	TaskAdd: { does: "do something on a schedule", many: (n) => `do ${n} things on a schedule` },
+	TaskChange: {
+		does: "change what it does on a schedule",
+		many: (n) => `change ${n} things it does on a schedule`,
+	},
+	WatchAdd: { does: "set itself a watch", many: (n) => `set itself ${n} watches` },
 	DesignShare: {
 		does: "make a public link to a design",
 		many: (n) => `make ${n} public links to designs`,
@@ -251,9 +256,13 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 		case "MachineRun":
 		case "PictureMake":
 			return sentence(`${does}${askedQuote(said)}`)
+		case "WatchAdd":
+			return sentence(onlyField("Page", head) === undefined ? does : "watch a page")
+		case "TaskAdd":
+		case "TaskChange":
+			return sentence(`${does}${askedQuote(said)}`)
 		case "InstructionsSet":
 		case "SelfSet":
-		case "WatchAdd":
 		case "Propose":
 			return sentence(does)
 		case "act_many":

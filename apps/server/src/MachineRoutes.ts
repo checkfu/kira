@@ -558,7 +558,7 @@ const modeRefused = (asked: ModeAsked): string | null => {
 		case "Offline":
 			return "Its machine is not connected right now, so nothing was changed."
 		case "Outdated":
-			return "The connector on its machine can't change this yet. Run the connect command there again to update it."
+			return `The connector on its machine is too old to change this. ${UPDATE_CONNECTOR}`
 		case "Unanswered":
 			return "Its machine did not answer. Look again in a moment to see how it works now."
 		case "Answered":
@@ -664,7 +664,9 @@ const arrangedOf = (asked: ArrangeAnswer): Effect.Effect<Arranged, Answered> => 
 			return not("Update the connector on this machine to set it up from here.")
 		}
 		case "Unanswered": {
-			return not("This machine did not answer in time. Load this page again to see how it stands.")
+			return not(
+				"This machine did not answer in time. Load this page again to see how it stands. If it still doesn't answer, update its connector.",
+			)
 		}
 		case "Answered": {
 			return Effect.succeed(asked.arranged)
