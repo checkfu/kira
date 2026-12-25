@@ -1,4 +1,4 @@
-import { HELPERS_LEAST, HELPERS_MOST } from "./BotHelpers.ts"
+import { HELPERS_LEAST, HELPERS_MOST as BOT_HELPERS_MOST } from "./BotHelpers.ts"
 import { SKILL_TEXT_MOST, SKILL_WHEN_MOST } from "./Skills.ts"
 import { RULES_NOTE, SHARED_TEXT_MOST } from "./SharedNotes.ts"
 import { Definition } from "./Automations.ts"
@@ -1417,7 +1417,7 @@ export const Acts = {
 						}),
 					),
 				}),
-			).check(Schema.isMinLength(HELPERS_LEAST), Schema.isMaxLength(HELPERS_MOST)),
+			).check(Schema.isMinLength(HELPERS_LEAST), Schema.isMaxLength(BOT_HELPERS_MOST)),
 		}),
 	},
 	BotAsk: {

@@ -52,7 +52,12 @@ export const deviceVoices: Stream.Stream<ReadonlyArray<DeviceVoice>> =
 /** What a person is told of it: that the voice they chose is not here, once, and how it ended. */
 export type Said =
 	| { readonly _tag: "OtherVoice" }
-	| { readonly _tag: "Ended"; readonly why: string | null }
+	| {
+			readonly _tag: "Ended"
+			readonly why: string | null
+			/** it was stopped before all of it was said, as when something else is said in its place */
+			readonly cut: boolean
+	  }
 
 /** The longest piece said in one go: some browsers fall silent partway through a longer one. */
 const PIECE_MOST = 220
@@ -95,10 +100,10 @@ const voicesLoaded = deviceVoices.pipe(
 )
 
 const begin = (words: string, manner: Manner, queue: Queue.Queue<Said, Cause.Done>) => {
-	const ended = (why: string | null) => {
-		Queue.offerUnsafe(queue, { _tag: "Ended", why })
+	const ended = (why: string | null, cut = false) => {
+		Queue.offerUnsafe(queue, { _tag: "Ended", why, cut })
 	}
-	const mine = { over: () => ended(null) }
+	const mine = { over: () => ended(null, true) }
 	const synth = synthesis()
 	const pieces = piecesOf(words)
 	if (synth === undefined || pieces.length === 0) {
@@ -123,7 +128,8 @@ const begin = (words: string, manner: Manner, queue: Queue.Queue<Said, Cause.Don
 			utterance.lang = voice.lang
 		}
 		utterance.addEventListener("error", ({ error }) => {
-			ended(error === "canceled" || error === "interrupted" ? null : COULD_NOT_SPEAK)
+			const cut = error === "canceled" || error === "interrupted"
+			ended(cut ? null : COULD_NOT_SPEAK, cut)
 		})
 		if (index === pieces.length - 1) {
 			utterance.addEventListener("end", () => ended(null))

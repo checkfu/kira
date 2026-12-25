@@ -29,6 +29,7 @@ import type { SessionBase } from "@kira/board/SessionBase"
 import { foldersOf, SetupAnswer } from "@kira/board/SetupWords"
 import { onGitHub } from "@kira/board/PullRequests"
 import { person } from "@kira/board/Values"
+import type { Actor } from "@kira/board/Values"
 import type {
 	ReviewOutcome,
 	CommitOutcome,
@@ -65,6 +66,8 @@ import type {
 	FilesWant,
 	MachineArchiving,
 	MachineSession,
+	ShellsTold,
+	ShellsWant,
 	TurnTold,
 	TurnWant,
 } from "@kira/wire/MachineApi"
@@ -104,6 +107,7 @@ import type {
 } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 import { makeSessionFiles } from "./SessionFileRoutes.ts"
+import { makeSessionShells } from "./SessionShellRoutes.ts"
 import { makeSessionTurns } from "./SessionTurnRoutes.ts"
 import { givenFile } from "./UploadedFiles.ts"
 import { onScreen, signedInAs } from "./Callers.ts"
@@ -114,7 +118,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  * The gates, asked by the server before it hands a line to a machine's
  * object:
  *
- *   reach    may this person see this session's terminal, and may they type
+ *   shellReach  may this person have a line to a shell of this session: its owner alone
  *   admit    is this still the machine its sign-in was for
  *
  * The machine's own calls, declared in the wire package's `MachineApi` and
@@ -174,6 +178,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   POST /api/code/sessions/:id/terminals       { id, tool } opens another terminal where it works:
  *                                           the owner's shell (tool null), or another agent
  *   DELETE /api/code/sessions/:id/terminals/:terminal   closes that one
+ *   GET, POST, DELETE /api/code/sessions/:id/shells…   the shells in its folder (SessionShellRoutes.ts)
  *   GET /api/code/sessions/:id/run          { script, run, yours }: its project's run script, and how
  *                                           the session's run of it stands
  *   POST /api/code/sessions/:id/run         { id } runs it where the session works, its owner's alone
@@ -361,6 +366,12 @@ export interface MachineHand {
 		session: string,
 		want: FilesWant,
 	) => Effect.Effect<LandAnswer<FilesTold>>
+	/** Lists the shells in a session's folder, opens one or closes one. */
+	readonly shells: (
+		machine: string,
+		session: string,
+		want: ShellsWant,
+	) => Effect.Effect<LandAnswer<ShellsTold>>
 	/** The branches a session of a project can start from on a machine. */
 	readonly branches: (machine: string, of: BranchesOf) => Effect.Effect<LandAnswer<StartBranches>>
 	/** The conversations a machine's owner had with an agent there. */
@@ -703,6 +714,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		merge: () => Effect.succeed({ _tag: "Offline" }),
 		turns: () => Effect.succeed({ _tag: "Offline" }),
 		files: () => Effect.succeed({ _tag: "Offline" }),
+		shells: () => Effect.succeed({ _tag: "Offline" }),
 		runLog: () => Effect.succeed({ _tag: "Offline" }),
 		branches: () => Effect.succeed({ _tag: "Offline" }),
 		conversations: () => Effect.succeed({ _tag: "Offline" }),
@@ -2115,6 +2127,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		poke: hand.poke,
 	})
 
+	/** The machine of a session whose shells this person may use: their own, on their own computer. */
+	const shellMachine = (id: string, actor: Actor) => {
+		board.people.needs("member", actor)
+		return board.code.steered(id, actor, "Its agent has not started yet, so there is no terminal.")
+	}
+
 	const sessionFiles = makeSessionFiles({
 		machineOf: (id) =>
 			Effect.gen(function* () {
@@ -2129,6 +2147,15 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			}),
 		ask: hand.files,
 		poke: hand.poke,
+	})
+
+	const sessionShells = makeSessionShells({
+		machineOf: (id) =>
+			Effect.gen(function* () {
+				const { actor } = yield* asking
+				return yield* askBoard(() => shellMachine(id, actor()))
+			}),
+		ask: hand.shells,
 	})
 
 	const isOnMachine = (session: string) => (board.code.get(session)?.machine ?? null) !== null
@@ -2230,6 +2257,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (files !== undefined && isOnMachine(files.session)) {
 				return Option.some(answering({ method, path }, files.answers, "kira couldn't do that."))
 			}
+			const shells = sessionShells(path, method)
+			if (shells !== undefined && isOnMachine(shells.session)) {
+				return Option.some(answering({ method, path }, shells.answers, "kira couldn't do that."))
+			}
 			const [, landOf, land] = LAND_ROUTE.exec(path) ?? []
 			if (landOf !== undefined) {
 				return Option.map(
@@ -2329,18 +2360,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				"Warn",
 			),
 		),
-		/**
-		 * Where a session's terminal is, for a member, and whether they may type there: its agent's,
-		 * or the one named.
-		 */
-		reach: (session: string, email: string, at: number, terminal: string | null = null) =>
+		/** Which machine a page's line to a shell of this session goes to, for its owner alone. */
+		shellReach: (session: string, email: string, at: number) =>
 			gated(() => {
-				const actor = onScreen(board, email, at)
-				// a shell: never opened by someone who may only look
-				board.people.needs("member", actor)
-				return terminal === null
-					? board.code.terminalOf(session, actor)
-					: board.codeTerminals.reach(terminal, session, actor)
+				const { machine, over } = shellMachine(session, onScreen(board, email, at))
+				if (over) {
+					throw refusal("Unavailable", "This session has ended, and its terminals with it.")
+				}
+				return { machine }
 			}),
 		/** Whether the holder of a grant may still look at that port of that run, and on which machine. */
 		looks: ({ session, run, port, picked, person }: Grant, at: number) =>

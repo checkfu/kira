@@ -12,20 +12,20 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"ApprovalAnswer": {
-		"payload": "79812eb1c97d5c73",
-		"success": "8b3704a1220dc1f9",
+		"payload": "95a82211a8710a0b",
+		"success": "3b8ff1ac94ebb699",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"Approvals": {
 		"payload": "3eacb7e067800267",
-		"success": "c8ef709c5d6eabfb",
+		"success": "483b6e15e51ce971",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"ApprovalsPast": {
 		"payload": "2f65e70264ee6676",
-		"success": "c8ef709c5d6eabfb",
+		"success": "483b6e15e51ce971",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -239,6 +239,12 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"BotChatHelpers": {
+		"payload": "6fb9f2248248c0d4",
+		"success": "cfd86df82755299d",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"BotChatMade": {
 		"payload": "8a73c3013c025f2b",
 		"success": "be39b7d67b35693c",
@@ -308,6 +314,12 @@
 	"BotFileLook": {
 		"payload": "a44ed35cb1865776",
 		"success": "f56d349bbb55a4d1",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"BotHelpersStop": {
+		"payload": "5a48ade9580139e8",
+		"success": "3eacb7e067800267",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1111,7 +1123,7 @@
 	},
 	"HostedBotCopy": {
 		"payload": "d172ebc13960ac55",
-		"success": "73a558f1245ce939",
+		"success": "2f23e6cace55c42f",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1122,14 +1134,14 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"HostedBotEdit": {
-		"payload": "7a94185e64ac5344",
-		"success": "0bbaae9daab7ec44",
+		"payload": "e953ba39dafc99e0",
+		"success": "34f67dbecc6ca1b3",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"HostedBotMake": {
 		"payload": "f4bb0849c1617387",
-		"success": "0bbaae9daab7ec44",
+		"success": "34f67dbecc6ca1b3",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1141,7 +1153,7 @@
 	},
 	"HostedBotRestore": {
 		"payload": "fdcc00d2e025450e",
-		"success": "0bbaae9daab7ec44",
+		"success": "34f67dbecc6ca1b3",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1153,7 +1165,7 @@
 	},
 	"HostedBotSkills": {
 		"payload": "c4f56e6095e6a32c",
-		"success": "0bbaae9daab7ec44",
+		"success": "34f67dbecc6ca1b3",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1165,7 +1177,7 @@
 	},
 	"HostedBots": {
 		"payload": "3eacb7e067800267",
-		"success": "1ff1031dcdf6d165",
+		"success": "5a2ebf723eab38c8",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1177,7 +1189,7 @@
 	},
 	"HostedBotsShared": {
 		"payload": "3eacb7e067800267",
-		"success": "1ff1031dcdf6d165",
+		"success": "5a2ebf723eab38c8",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

@@ -159,6 +159,7 @@ import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { agentCommands, promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
 import { PreviewPanel } from "./SessionPreview.ts"
+import { TerminalPanel } from "./TerminalPanel.ts"
 import { RunButtons, RunEvents, RunPanel } from "./SessionRun.ts"
 import { PlanList } from "./CodePlan.ts"
 import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
@@ -615,10 +616,11 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	/** the panel of its project's run script was opened or closed; started, it opens */
 	ToggledRun: {},
 	ToggledPreview: {},
+	ToggledTerminal: {},
 	StartedRun: {},
 	/** a press of Run or Stop did nothing, and why; null as the next is made */
 	RunRefused: { why: Schema.NullOr(Schema.String) },
-	/** lines the run wrote, for the box, after what is written */
+	/** lines the run wrote, or picked in a terminal, for the box, after what is written */
 	AddedLines: { text: Schema.String },
 	/** an Ask session's answer is to start a session from: the box opens with it, for its person to change */
 	OpenedFromAnswer: { text: Schema.String },
@@ -740,7 +742,8 @@ export const CodeSessionPage = Html.component({
 		action: Action,
 		/**
 		 * The panel open beside the conversation, one at a time: what its agent changed, the files the
-		 * agent service saved, every command it ran, its plan, or its project's run and the app that started. None: the conversation alone.
+		 * agent service saved, every command it ran, its plan, its project's run and the app that
+		 * started, or its person's own terminals. None: the conversation alone.
 		 */
 		panel: Schema.Literals([
 			"none",
@@ -751,6 +754,7 @@ export const CodeSessionPage = Html.component({
 			"browser",
 			"run",
 			"preview",
+			"terminal",
 		]).pipe(Schema.withDecodingDefaultKey(Effect.succeed("none" as const))),
 		/**
 		 * The ask of the agent's request to take its browser over that its person took, until they
@@ -1241,6 +1245,8 @@ export const CodeSessionPage = Html.component({
 			ToggledBrowser: () => $.evolve({ panel: (now) => (now === "browser" ? "none" : "browser") }),
 			ToggledRun: () => $.evolve({ panel: (now) => (now === "run" ? "none" : "run") }),
 			ToggledPreview: () => $.evolve({ panel: (now) => (now === "preview" ? "none" : "preview") }),
+			ToggledTerminal: () =>
+				$.evolve({ panel: (now) => (now === "terminal" ? "none" : "terminal") }),
 			// one who watches the app sees it come back; the log says why where it does not
 			StartedRun: () => $.evolve({ panel: (now) => (now === "preview" ? now : "run") }),
 			RunRefused: ({ why }) => $.evolve({ error: why }),
@@ -1567,6 +1573,8 @@ export const CodeSessionPage = Html.component({
 		// anyone may look at the app it started, where its person shares it: RunButtons says whether
 		const looksHere = runsHere || (card !== undefined && onAgent && !mineToAnswer && !card.archived)
 		const previewOpen = model.panel === "preview" && looksHere
+		// its person's own shells in its folder, while its agent runs there
+		const terminalOpen = model.panel === "terminal" && steers
 		const hand = handOf(mineToAnswer && !onMachine ? handoffOf(events) : null, model.holding)
 		// how its work lands, and its owner's one next step on the way to merged
 		// a session that only answers has no branch to land: it never shows a landing line
@@ -1704,7 +1712,14 @@ export const CodeSessionPage = Html.component({
 			.attrs(
 				sx(
 					styles.session,
-					(changesOpen || filesOpen || shellOpen || progressOpen || browserOpen) &&
+					(changesOpen ||
+						filesOpen ||
+						shellOpen ||
+						progressOpen ||
+						browserOpen ||
+						runOpen ||
+						previewOpen ||
+						terminalOpen) &&
 						styles.withChanges,
 				),
 			)
@@ -2099,6 +2114,11 @@ export const CodeSessionPage = Html.component({
 												Refused: ({ why }) => CodeSessionMessage.RunRefused({ why }),
 											}),
 									}),
+								steers &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ "aria-pressed": terminalOpen ? "true" : "false" })
+										.on("click", CodeSessionMessage.ToggledTerminal())
+										.children("Terminal"),
 								card !== undefined &&
 									!onMachine &&
 									Button(h, { size: "sm", emphasis: "ghost" })
@@ -2389,6 +2409,15 @@ export const CodeSessionPage = Html.component({
 						PreviewPanel(h, {
 							key: `preview:${h.props.id}`,
 							props: { id: h.props.id, machine: machineName, up: machineUp },
+						}),
+					),
+				terminalOpen &&
+					h.aside.attrs({ "aria-label": "Terminal", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledTerminal(), "Terminal", "Close terminal"),
+						TerminalPanel(h, {
+							key: `terminal:${h.props.id}`,
+							props: { id: h.props.id, machine: machineName, up: machineUp },
+							onEmit: ({ text }) => CodeSessionMessage.AddedLines({ text }),
 						}),
 					),
 				runOpen &&
