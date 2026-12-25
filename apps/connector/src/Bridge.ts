@@ -96,7 +96,7 @@ import type { Browsers } from "./Browsers.ts"
 import type { Arranging } from "./Arranging.ts"
 import { makeAcp } from "./Acp.ts"
 import type { AcpError, KiraTools } from "./Acp.ts"
-import { serversFor } from "./ToolServers.ts"
+import { serversFor, withOneMore } from "./ToolServers.ts"
 import type { Variables } from "./ToolServers.ts"
 import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
 import type { AcpRunner } from "./AcpSessions.ts"
@@ -632,7 +632,7 @@ export const makeBridge = (
 												Effect.provideService(ownBrowser, Scope, life),
 											)
 											return Result.isSuccess(browser)
-												? { given: [...given, browser.success], left }
+												? { given: withOneMore(given, browser.success), left }
 												: { given, left: [...left, `browser: ${browser.failure.message}`] }
 										}),
 									said: (events) =>
