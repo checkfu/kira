@@ -13,6 +13,7 @@ import {
 	LISTS_BRANCHES,
 	LISTS_CONVERSATIONS,
 	NAMES_FOLDER,
+	PICKS_ELEMENTS,
 	REVIEWS,
 	SHELLS,
 	packView,
@@ -24,7 +25,13 @@ import {
 	unpackView,
 } from "@kira/wire/Machine"
 import type { PullPushOutcome, PushOutcome, Size } from "@kira/wire/Machine"
-import type { FilesTold, ShellsTold, StartBranches, TurnTold } from "@kira/wire/MachineApi"
+import type {
+	FilesTold,
+	PickTold,
+	ShellsTold,
+	StartBranches,
+	TurnTold,
+} from "@kira/wire/MachineApi"
 import { assert, describe, it } from "@effect/vitest"
 import { SILENT_AFTER } from "../src/MachinePing.ts"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
@@ -472,6 +479,20 @@ describe("a changed file asked of a machine", () => {
 		const arranged = { _tag: "Refused", why: "missing" } as const
 		relay.machineSaid(JSON.stringify({ _tag: "arranged", ask: 1, arranged }))
 		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", arranged }])
+	})
+
+	it("shows an app to pick from only on a connector that says it can", () => {
+		const heard: Array<LandAnswer<PickTold>> = []
+		const want = { run: "r1", port: 39_400, to: "https://kira.example" }
+		const old = setUp()
+		old.relay.askPick("s1", want, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(old.words(), [])
+		const { relay, words } = setUp({ online: true, can: [PICKS_ELEMENTS] })
+		relay.askPick("s1", want, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "pick", ask: 1, session: "s1", want }])
+		const told = { _tag: "Picking", port: 50_001, token: "t1" } as const
+		relay.machineSaid(JSON.stringify({ _tag: "picking", ask: 1, told }))
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", outcome: told }])
 	})
 
 	it("has a tool server tried only by a connector that says it can", () => {

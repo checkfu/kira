@@ -14,6 +14,7 @@ import {
 	ShellsWant,
 } from "@kira/board/MachineWords"
 import { MachineConversations } from "@kira/board/MachineConversations"
+import { PickTold, PickWant } from "@kira/board/PickWords"
 import { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
 import { Repo } from "@kira/board/RepoAddress"
@@ -437,6 +438,15 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		want: RunLogWant,
 	}),
+	/**
+	 * A session's owner points at something in the app it runs: it is shown at an address of its own
+	 * there, with the picker in it. Sent only to a machine that has said it has `picks_elements`.
+	 */
+	Schema.TaggedStruct("pick", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		want: PickWant,
+	}),
 ])
 export type ToMachine = typeof ToMachine.Type
 
@@ -553,6 +563,9 @@ export const WRITES_FILES = "writes_files"
  */
 export const RUN_LOGS = "run_logs"
 
+/** What a connector says it can do: show a session's app with the picker in it, on its own computer. */
+export const PICKS_ELEMENTS = "picks_elements"
+
 /**
  * What a connector says it can do: fetch the files a person gave a session before it began, and say
  * where each is in its first words. Files are taken only for a machine that says so.
@@ -662,6 +675,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("shelled", { ask: Ask, told: ShellsTold }),
 	/** What a `runLog` came to. */
 	Schema.TaggedStruct("runLogged", { ask: Ask, told: RunLogTold }),
+	/** What a `pick` came to. */
+	Schema.TaggedStruct("picking", { ask: Ask, told: PickTold }),
 	/** What a `forget` came to. */
 	Schema.TaggedStruct("forgotten", {
 		ask: Ask,

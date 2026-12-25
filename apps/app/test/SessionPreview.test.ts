@@ -1,10 +1,12 @@
 import type { RunShown } from "@kira/board/RunWords"
-import { Effect, Layer, Schema, Stream } from "effect"
+import { Effect, Layer, Option, Queue, Schema, Stream } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { PreviewPanel, previewPath, wentTo } from "../src/SessionPreview.ts"
+import { pickedWords, pickIn, Picking } from "../src/SessionPick.ts"
+import type { PickHeard } from "../src/SessionPick.ts"
+import { PreviewEvents, PreviewPanel, previewPath, wentTo } from "../src/SessionPreview.ts"
 import { CodeRunOf, RunLogOf } from "../src/SessionRun.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -12,6 +14,9 @@ import { StageMessage, world } from "./world.ts"
 
 // The app a session runs, framed beside its conversation. Nothing answers here: what is checked is
 // where the frame is pointed.
+
+/** What the message box was given. */
+const given: Array<string> = []
 
 const Stage = Html.component({
 	name: "Stage",
@@ -24,7 +29,17 @@ const Stage = Html.component({
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
-				PreviewPanel(h, { key: "p", props: { id: "code_one", machine: "Studio", up: true } }),
+				PreviewPanel(h, {
+					key: "p",
+					props: { id: "code_one", machine: "Studio", up: true, writes: true },
+					onEmit: (event) =>
+						PreviewEvents.match(event, {
+							Picked: ({ text }) => {
+								given.push(text)
+								return undefined
+							},
+						}),
+				}),
 		}),
 })
 
@@ -140,6 +155,69 @@ describe("the app a session runs, beside its conversation", () => {
 			Effect.provide(layerOf([39_400], { ...GOING, run: null })),
 			Effect.runPromise,
 		)
+	})
+})
+
+const SAVE = {
+	selector: "main > button#save",
+	tag: "button",
+	html: '<button id="save">Save</button>',
+	text: "Save",
+	styles: [["color", "rgb(0, 0, 0)"]],
+	source: "src/Save.tsx:12",
+	path: "/settings",
+} as const
+
+describe("pointing at an element of the app", () => {
+	it("frames the app where it is shown to pick from, and gives the box one pick a press", async () => {
+		given.length = 0
+		let heard: Queue.Queue<PickHeard> | undefined
+		const asked: Array<number> = []
+		const picks = Layer.succeed(Picking, {
+			pick: ({ port }) =>
+				Stream.unwrap(
+					Effect.map(Queue.unbounded<PickHeard>(), (queue) => {
+						asked.push(port)
+						heard = queue
+						return Stream.fromQueue(queue)
+					}),
+				),
+		})
+		const says = (said: PickHeard) =>
+			Effect.sync(() => void (heard !== undefined && Queue.offerUnsafe(heard, said)))
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.click(button("Pick"))
+			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:39400/")
+			yield* says({ _tag: "Shown", port: 50_001 })
+			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:50001/")
+			yield* says({ _tag: "Picked", picked: SAVE })
+			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:39400/")
+			yield* play.expect(Locator.text(/In the message box: button “Save”/u)).toExist()
+			assert.deepStrictEqual(asked, [39_400])
+			assert.deepStrictEqual(given, [pickedWords(SAVE, 39_400)])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.mergeAll(layerOf([39_400]), picks)),
+			Effect.runPromise,
+		)
+	})
+
+	it("hears it only from where the app is shown, with the token of that press, and whole", () => {
+		const from = { port: 50_001, token: "t1" }
+		const data = { kira: "picked", token: "t1", picked: SAVE }
+		const origin = "http://localhost:50001"
+		assert.isTrue(Option.isSome(pickIn({ origin, data }, from)))
+		assert.isTrue(Option.isSome(pickIn({ origin, data: { ...data, picked: null } }, from)))
+		for (const [why, other] of [
+			["another address", { origin: "http://localhost:39400", data }],
+			["another token", { origin, data: { ...data, token: "t0" } }],
+			["another shape", { origin, data: { ...data, picked: { tag: "button" } } }],
+			["too much", { origin, data: { ...data, picked: { ...SAVE, html: "x".repeat(5000) } } }],
+			["a word of the app's own", { origin, data: "hello" }],
+		] as const) {
+			assert.isTrue(Option.isNone(pickIn(other, from)), why)
+		}
 	})
 })
 
