@@ -4179,6 +4179,20 @@ describe("pictures with a message to its running agent", () => {
 		new File([Uint8Array.from(atob(DOT), (char) => char.charCodeAt(0))], "shot.png", {
 			type: "image/png",
 		})
+	/** What a message is sent as, and nothing else. */
+	const SentBody = Schema.Struct({
+		text: Schema.String,
+		pictures: Schema.optional(
+			Schema.Array(Schema.Struct({ mediaType: Schema.String, data: Schema.String })),
+		),
+		attached: Schema.optional(
+			Schema.Array(Schema.Struct({ name: Schema.String, size: Schema.Int, path: Schema.String })),
+		),
+		said: Schema.String,
+	})
+	const readSent = Schema.decodeUnknownSync(Schema.fromJsonString(SentBody), {
+		onExcessProperty: "error",
+	})
 
 	it("sends the next picture after a delayed send with or without its own picture", async () => {
 		for (const first of [[], [shot()]]) {
@@ -4292,7 +4306,7 @@ describe("pictures with a message to its running agent", () => {
 		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
 		const { client } = rested()
 		const field = HtmlLocator.role("combobox", { name: "Message the agent" })
-		const bodies: Array<unknown> = []
+		const bodies: Array<typeof SentBody.Type> = []
 		// the server as the page's sends meet it: each message's body kept, each taken
 		const server = HttpClient.make((request) =>
 			Effect.sync(() => {
@@ -4304,7 +4318,7 @@ describe("pictures with a message to its running agent", () => {
 					)
 				}
 				if (request.body._tag === "Uint8Array") {
-					bodies.push(JSON.parse(new TextDecoder().decode(request.body.body)))
+					bodies.push(readSent(new TextDecoder().decode(request.body.body)))
 				}
 				return HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }))
 			}),
@@ -4326,14 +4340,18 @@ describe("pictures with a message to its running agent", () => {
 			Effect.provide([layer, sends, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
+		const [look, and] = bodies
 		assert.deepStrictEqual(bodies, [
 			{
 				text: "Look",
 				pictures: [{ mediaType: "image/png", data: DOT }],
 				attached: [{ name: "shot.png", size: 4, path: "/mnt/session/uploads/a/shot.png" }],
+				said: look?.said ?? "",
 			},
-			{ text: "and this" },
+			{ text: "and this", said: and?.said ?? "" },
 		])
+		// each has a name of its own, by which one that arrives twice is taken once
+		assert.notStrictEqual(look?.said, and?.said)
 	})
 })
 
