@@ -97,7 +97,10 @@ const PAGES: Readonly<
 	designs: { reads: "Poster", offers: ["New design", "Actions for Poster"] },
 	design: { reads: "Pages", offers: ["Add a page", "Add rectangle"] },
 	whiteboard: { reads: "Launch sketch", offers: ["File", /^Rectangle/u] },
-	table: { reads: "All rows", offers: ["New row", "Add a column", "New view", "Paste rows"] },
+	table: {
+		reads: "All rows",
+		offers: ["New row", "Add a column", "Name column menu", "New view", "Paste rows"],
+	},
 	row: { reads: "Activity", offers: [/^Undo:/u] },
 	archivedTable: { reads: "This table is archived.", offers: ["Restore"], says: WAY_BACK },
 	archivedRow: { reads: "This row is archived.", offers: ["Restore"] },

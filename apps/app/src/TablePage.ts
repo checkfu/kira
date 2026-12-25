@@ -1927,13 +1927,21 @@ export const TablePage = Html.component({
 															],
 											}),
 									create: "New row",
-									addColumn: "Add a column",
-									columnActions: columnActionsFor(
-										arranged(view, title),
-										[TITLE, ...columns.map((field) => field.id)],
-										columns.filter((field) => GROUPABLE.has(field.kind)).map((field) => field.id),
-										columns.filter((field) => field.choices.length > 0).map((field) => field.id),
-									),
+									...(locked
+										? {}
+										: {
+												addColumn: "Add a column",
+												columnActions: columnActionsFor(
+													arranged(view, title),
+													[TITLE, ...columns.map((field) => field.id)],
+													columns
+														.filter((field) => GROUPABLE.has(field.kind))
+														.map((field) => field.id),
+													columns
+														.filter((field) => field.choices.length > 0)
+														.map((field) => field.id),
+												),
+											}),
 									...(model.focus === null ? {} : { focusRecord: model.focus }),
 									focusAsks: model.focusAsks,
 									focusEdit: model.focusEdit,
