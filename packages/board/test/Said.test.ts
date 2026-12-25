@@ -238,7 +238,7 @@ describe("what was said in conversations", () => {
 		assert.strictEqual(board.search("surprise party", 6, ADA).said.length, 1)
 	})
 
-	it("keeps in a person's backup nothing of another's chat with a bot: not how it began, nor what is kept of it", () => {
+	it("keeps in a person's backup nothing of another's chat with a bot: how it began, what is kept of it, or what they were told of it", () => {
 		const { sql, board } = setUp()
 		board.hosted.startChat(
 			{ id: "chat_00000002", bot: MAX, text: "Plan the surprise party" },
@@ -250,9 +250,17 @@ describe("what was said in conversations", () => {
 			})
 		keep(CHAT, [asked(1, "Who comes to the surprise party?")])
 		keep("s", [asked(1, "Ship the cart")])
+		board.notices.fromBot(
+			{ person: ADA, bot: MAX, chat: CHAT, said: "Eleven are coming.", key: "told" },
+			8,
+		)
 		const own = JSON.stringify(backup(sql, ADA))
 		const others = JSON.stringify(backup(sql, BOB))
-		for (const words of ["Plan the surprise party", "Who comes to the surprise party?"]) {
+		for (const words of [
+			"Plan the surprise party",
+			"Who comes to the surprise party?",
+			"Eleven are coming.",
+		]) {
 			assert.include(own, words)
 			assert.notInclude(others, words)
 		}
