@@ -14,6 +14,7 @@ import { CodeEffort, LimitStop, SpendLimit } from "./SpendLimits.ts"
 import { StartFrom } from "./StartFrom.ts"
 import { LeftOut } from "./ToolServers.ts"
 import { Email, Id } from "./Values.ts"
+import { ConversationId } from "./MachineConversations.ts"
 import { Effect, Schema, SchemaTransformation } from "effect"
 
 /** What a session is called: its first words, until someone renames it. */
@@ -808,6 +809,11 @@ export const NewCodeSession = Schema.Struct({
 	without: Schema.optionalKey(LeftOut),
 	/** The session of the caller's own it goes on from. */
 	after: Schema.optionalKey(Id),
+	/**
+	 * The conversation the caller had with that agent on that machine before, in its project's folder:
+	 * the session opens it there, and everyone in the workspace can read it from then on.
+	 */
+	conversation: Schema.optionalKey(ConversationId),
 })
 
 export type NewCodeSession = typeof NewCodeSession.Type
