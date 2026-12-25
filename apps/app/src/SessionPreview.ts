@@ -67,7 +67,7 @@ const PreviewMessage = UiSchema.TaggedEnum({
 	Shared: { run: Schema.String, shared: Schema.Boolean },
 	ShareSettled: { why: Schema.NullOr(Schema.String) },
 	/** Pick is turned on for this run's app, or off before anything was picked */
-	PressedPick: { run: Schema.String, port: Schema.Int },
+	PressedPick: { run: Schema.String, port: Schema.Int, away: Schema.Boolean },
 	HeardPick: { port: Schema.Int, heard: PickHeard },
 	PickFailed: { why: Schema.String },
 })
@@ -159,7 +159,13 @@ export const PreviewPanel = Html.component({
 		sharing: Schema.Boolean,
 		/** Pick is on, for this run and port; `at` is where the app is shown to pick from, once it is */
 		picking: Schema.NullOr(
-			Schema.Struct({ run: Schema.String, port: Schema.Int, at: Schema.NullOr(Schema.Int) }),
+			Schema.Struct({
+				run: Schema.String,
+				port: Schema.Int,
+				/** through kira, or from this computer */
+				away: Schema.Boolean,
+				at: Schema.NullOr(Schema.Int),
+			}),
 		),
 		/** what was picked last, as the message box was given it */
 		picked: Schema.NullOr(Schema.Struct({ name: Schema.String, text: Schema.String })),
@@ -205,10 +211,10 @@ export const PreviewPanel = Html.component({
 		$.model.picking !== null &&
 			Subscription.make(
 				"preview-pick",
-				[$.props.id, $.model.picking.run, $.model.picking.port],
-				([id, run, port]) =>
+				[$.props.id, $.model.picking.run, $.model.picking.port, $.model.picking.away],
+				([id, run, port, away]) =>
 					Stream.unwrap(
-						Effect.map(Effect.service(Picking), (picking) => picking.pick({ id, run, port })),
+						Effect.map(Effect.service(Picking), (picking) => picking.pick({ id, run, port, away })),
 					).pipe(
 						Stream.map((heard) => PreviewMessage.HeardPick({ port, heard })),
 						Stream.catch((why) => Stream.succeed(PreviewMessage.PickFailed({ why }))),
@@ -245,9 +251,9 @@ export const PreviewPanel = Html.component({
 					KeepPreview.make({ id: $.props.id, looked: onPort(port) }).pipe(Command.asNoop),
 				),
 			PickedWidth: ({ width }) => show({ ...looked, width }),
-			PressedPick: ({ run, port }) =>
+			PressedPick: ({ run, port, away }) =>
 				$.evolve({
-					picking: (now) => (now === null ? { run, port, at: null } : null),
+					picking: (now) => (now === null ? { run, port, away, at: null } : null),
 					picked: null,
 					refused: null,
 				}),
@@ -342,15 +348,15 @@ export const PreviewPanel = Html.component({
 		const address = away
 			? previewHref(id, run.id, { port, picked: unkept, to: path })
 			: `http://localhost:${port}${path}`
-		// while Pick is on the same app is framed at the address its machine opened for that
+		// while Pick is on the same app is framed from the address its machine opened for that
+		const pick =
+			picking?.run === run.id && picking.port === port && picking.away === away ? picking.at : null
 		const framed =
-			!away &&
-			picking !== null &&
-			picking.at !== null &&
-			picking.run === run.id &&
-			picking.port === port
-				? `http://localhost:${picking.at}${path}`
-				: address
+			pick === null
+				? address
+				: away
+					? previewHref(id, run.id, { port, picked: unkept, to: path, pick })
+					: `http://localhost:${pick}${path}`
 		return h.section.attrs({ "aria-label": "Preview", ...sx(styles.panel) }).children(
 			h.form
 				.attrs(sx(styles.bar))
@@ -371,13 +377,12 @@ export const PreviewPanel = Html.component({
 						.attrs({ "aria-label": "Path", autocomplete: "off", spellcheck: "false" })
 						.value(typed ?? path)
 						.on("input", ({ value }) => PreviewMessage.Typed({ text: value })),
-					// the picker is on the computer the app runs on, and speaks to a page open there
 					yours &&
-						!away &&
+						!asks &&
 						writes &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-pressed": picking === null ? "false" : "true" })
-							.on("click", PreviewMessage.PressedPick({ run: run.id, port }))
+							.on("click", PreviewMessage.PressedPick({ run: run.id, port, away }))
 							.children("Pick"),
 					!asks &&
 						ButtonLink(h, address, { size: "sm", emphasis: "outline" })
