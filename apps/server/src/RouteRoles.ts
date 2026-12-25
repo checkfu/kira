@@ -70,6 +70,14 @@ export const ROUTE_ROLES = {
 	"DELETE /api/github/me": "viewer",
 	"GET /api/github/signed-in": "member",
 
+	// a pull request's own page: what is written goes by the caller's own sign-in to GitHub
+	"GET /api/pulls/:owner/:name/:number": "viewer",
+	"GET /api/pulls/:owner/:name/:number/now": "viewer",
+	"GET /api/pulls/:owner/:name/:number/file": "viewer",
+	"POST /api/pulls/:owner/:name/:number/review": "member",
+	"POST /api/pulls/:owner/:name/:number/reply": "member",
+	"POST /api/pulls/:owner/:name/:number/merge": "member",
+
 	"GET /api/models/keys": "viewer",
 	"PUT /api/models/keys/:provider": "admin",
 	"DELETE /api/models/keys/:provider/:id": "admin",

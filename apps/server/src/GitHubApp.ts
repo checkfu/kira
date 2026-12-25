@@ -310,13 +310,19 @@ export const makeGitHubApp = (
 		opens: Effect.map(secrets, (kept) => kept !== undefined),
 		tokenFor,
 		/** to read a repository with, wherever kira would go with no token */
-		readToken: (rights: "issues" | "pull_requests") => (repo: string) =>
+		readToken: (rights: "issues" | "pull_requests" | "changes") => (repo: string) =>
 			Effect.map(
 				tokenFor(
 					repo,
 					rights === "issues"
 						? { issues: "read" }
-						: { pull_requests: "read", checks: "read", statuses: "read" },
+						: {
+								pull_requests: "read",
+								checks: "read",
+								statuses: "read",
+								// the files a pull request changes are the repository's
+								...(rights === "changes" ? { contents: "read" } : {}),
+							},
 				),
 				(given) => given?.token,
 			),

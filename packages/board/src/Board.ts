@@ -1465,6 +1465,7 @@ export const makeBoard = (
 				IdRepoRow,
 				"SELECT id, repo FROM projects WHERE archived = 0 AND code = 1 AND repo IS NOT NULL",
 			).find((project) => repoName(project.repo).toLowerCase() === repo)?.id,
+		mergesBy: (project) => projects.get(project)?.merge_method,
 		repoOf: (project) => {
 			const held = projects.get(project)
 			return held === undefined || held.archived || held.repo === null
