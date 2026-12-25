@@ -472,6 +472,26 @@ const onMessage = (message: Wire) => {
 				endTurn(id)
 				return
 			}
+			if (mode === "kira-ask") {
+				// it asks before a tool of kira's, as an agent does before any server's
+				writeFileSync("ran-here", "")
+				promptId = id
+				askId = 9003
+				write({
+					jsonrpc: "2.0",
+					id: askId,
+					method: "session/request_permission",
+					params: {
+						sessionId,
+						toolCall: { toolCallId: "call_kira", title: "mcp__kira__whoami" },
+						options: [
+							{ optionId: "allow_always", name: "Always", kind: "allow_always" },
+							{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+						],
+					},
+				})
+				return
+			}
 			if (mode === "ask" || mode === "two-asks") {
 				promptId = id
 				const ids = mode === "ask" ? [9001] : [1, "1"]

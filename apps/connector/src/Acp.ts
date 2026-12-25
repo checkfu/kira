@@ -42,7 +42,7 @@ class AcpLost extends Schema.TaggedError<AcpLost, { readonly brand: unique symbo
 }) {}
 
 /** The agent answered with a refusal of its own: its words are the reason. */
-class AcpRefused extends Schema.TaggedError<AcpRefused, { readonly brand: unique symbol }>()(
+export class AcpRefused extends Schema.TaggedError<AcpRefused, { readonly brand: unique symbol }>()(
 	"AcpRefused",
 	{
 		message: Schema.String,

@@ -37,6 +37,7 @@ import {
 	COMMITS,
 	COMMITS_AT_REST,
 	TAKES_SERVERS,
+	RUNS_BOTS,
 	PULL_WORDS,
 	KEEPS_TURNS,
 	READS_FILES,
@@ -67,6 +68,8 @@ import * as Stream from "effect/Stream"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { Scope } from "effect/Scope"
+import { dirname, join } from "node:path"
+import { keptPath } from "./SignIn.ts"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import type { Arranging } from "./Arranging.ts"
 import { makeAcp } from "./Acp.ts"
@@ -542,6 +545,7 @@ export const makeBridge = (
 									prompt: session.prompt ?? null,
 									attached: session.attached,
 									soFar: session.fork?.soFar,
+									about: session.bot?.about,
 									lastSeq: session.lastSeq,
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
@@ -967,6 +971,12 @@ export const makeBridge = (
 				return NOT_YET
 			})
 
+		/** Where a bot's agent works: a folder of the bot's own beside the sign-in, the same for all its conversations. */
+		const botFolder = (bot: string) => {
+			const folder = join(dirname(keptPath()), "bots", bot)
+			return Effect.as(files.makeDirectory(folder, { recursive: true, mode: 0o700 }), folder)
+		}
+
 		/** Start an agent for every acp session that waits for one. One at a time, so none starts twice. */
 		const reconcile = one.withPermits(1)(
 			Effect.gen(function* () {
@@ -1002,6 +1012,21 @@ export const makeBridge = (
 						continue
 					}
 					if (session.state === "ended" || running.has(session.id)) {
+						continue
+					}
+					if (session.bot !== undefined) {
+						yield* botFolder(session.bot.id).pipe(
+							Effect.matchEffect({
+								onFailure: () =>
+									acpSessions.start(
+										session,
+										options.cwd,
+										agents,
+										"This machine could not make this bot's folder. Check that kira's config folder can be written.",
+									),
+								onSuccess: (folder) => acpSessions.start(session, folder, agents),
+							}),
+						)
 						continue
 					}
 					let kept: string | undefined
@@ -1156,6 +1181,7 @@ export const makeBridge = (
 						ATTACHES,
 						SETS_MODE,
 						SETS_OPTIONS,
+						RUNS_BOTS,
 						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined

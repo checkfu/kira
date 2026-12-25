@@ -510,6 +510,72 @@ describe("the bridge over agent sessions", () => {
 		)
 	}, 60_000)
 
+	it("runs a bot as itself: in a folder of its own, told once who it is and never as said, with a key to kira made for it, and asks nothing about kira's own tools", async () => {
+		await run(
+			Effect.gen(function* () {
+				const root = scratch()
+				const [prompts, servers] = [join(root, "prompts"), join(root, "servers")]
+				const bot = { id: `agent_${"b".repeat(32)}`, about: "You are Scout, a bot for Ada." }
+				const heard = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{
+								...FAKE_AGENT,
+								command: `FAKE_ACP_MODE=kira-ask FAKE_ACP_HTTP=1 FAKE_ACP_PROMPTS=${prompts} FAKE_ACP_SERVERS=${servers} bun ${FAKE}`,
+							},
+						]),
+					},
+					() => ({
+						tools: (session) =>
+							Effect.succeed({ url: "https://door.example/bot/mcp", key: `kbt_${session}` }),
+					}),
+				)
+				heard.change("s1", { tools: true, bot })
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.at(-1)?.[1] === "idle", "the first turn's end")
+				const line = yield* overLine(heard.bridge)
+				yield* line.send({ ...follow(2, "wait_2"), before: "[From kira] A note." })
+				assert.strictEqual(yield* answered(line, 2), "sent")
+				yield* until(() => heard.told.filter(([, state]) => state === "idle").length > 1, "rest")
+
+				const [first = "", second = ""] = promptsAt(prompts)
+				assert.include(first, bot.about)
+				assert.isTrue(first.endsWith("hello"))
+				assert.strictEqual(second, "[From kira] A note.\n\nagain")
+				const people = heard.said.filter(({ type }) => type === "user.message")
+				assert.deepStrictEqual(
+					people.map(({ text }) => text),
+					["hello", "again"],
+				)
+				assert.include(readFileSync(servers, "utf8"), "Bearer kbt_s1")
+				// it asked before a tool of kira's, whose door decides, and its person heard nothing of it
+				assert.isFalse(heard.told.some(([, state]) => state === "waiting"))
+				// no worktree and no folder of its person's: its own, beside the sign-in
+				assert.deepStrictEqual(heard.housed, [])
+				assert.isTrue(
+					existsSync(join(process.env["KIRA_CONFIG_DIR"] ?? "", "bots", bot.id, "ran-here")),
+				)
+			}),
+		)
+	}, 60_000)
+
+	it("does not start a bot that can't be given kira's tools, and says why", async () => {
+		await run(
+			Effect.gen(function* () {
+				const heard = yield* setUpWith({ arranging: agentsOf(() => [FAKE_AGENT]) }, () => ({
+					tools: () => Effect.die("no key is asked for"),
+				}))
+				heard.change("s1", {
+					tools: true,
+					bot: { id: `agent_${"b".repeat(32)}`, about: "You are Scout." },
+				})
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.some(([, state]) => state === "ended"), "the end")
+				assert.include(words(heard.said).join("\n"), "can't be given kira's tools")
+			}),
+		)
+	}, 60_000)
+
 	it("gives an agent its project's tool servers, each only as its owner allowed it here, as it opens a session and as it loads one", async () => {
 		await run(
 			Effect.gen(function* () {
