@@ -518,7 +518,10 @@ describe("a cell of a table in a doc the board refuses", () => {
 			yield* page.submit(note)
 			yield* TestHost.settle
 			assert.isUndefined(board.tables.row("r1")?.cells["f_note"])
-			yield* page.expect(Locator.text("Couldn't change Note", { exact: false })).toExist()
+			yield* page
+				.expect(Locator.text("Couldn't save Note of “Row 1”. That row was archived."))
+				.toExist()
+			yield* page.expect(Locator.text("You wrote: “Soon”")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
