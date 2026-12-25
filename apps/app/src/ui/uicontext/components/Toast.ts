@@ -65,6 +65,7 @@ export { ToastProvider, type ToastItem }
 export {
 	ACTION_TOAST_TIMEOUT,
 	UNTIL_CLOSED,
+	COPY_WORDS,
 	closeToast,
 	offerOf,
 	showToast,

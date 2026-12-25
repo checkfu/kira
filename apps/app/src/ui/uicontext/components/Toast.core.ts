@@ -35,6 +35,12 @@ export const ACTION_TOAST_TIMEOUT = 15_000
 /** The `timeout` of a toast with someone's words in it, or an offer of lost work: it stays until closed. */
 export const UNTIL_CLOSED = 0
 
+/**
+ * The event of Copy on a toast with someone's words in it, its `detail` those words. The toast may
+ * outlive the page that posted it, so the app hears this one place for all of them.
+ */
+export const COPY_WORDS = "words:copy"
+
 export interface ToastInput {
 	/** names the toast, so a later toast with the same id replaces it: build it from domain data */
 	readonly id: string

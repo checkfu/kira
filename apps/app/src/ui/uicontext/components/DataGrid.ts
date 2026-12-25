@@ -29,7 +29,14 @@ import { EmptyState } from "./EmptyState.ts"
 import { sx, liveRegion, visuallyHidden } from "./Sx.ts"
 import "./Truncated.ts"
 import { motionStyles } from "./Motion.ts"
-import { UNTIL_CLOSED, closeToast, onToastAction, showToast, ToastProvider } from "./Toast.ts"
+import {
+	UNTIL_CLOSED,
+	COPY_WORDS,
+	closeToast,
+	onToastAction,
+	showToast,
+	ToastProvider,
+} from "./Toast.ts"
 import { tint } from "./tints.stylex.ts"
 import {
 	color,
@@ -300,9 +307,6 @@ const Dropped = /* @__PURE__ */ Schema.Union([
 type Dropped = typeof Dropped.Type
 const NOTHING_DROPPED: Dropped = { _tag: "NothingDropped" }
 
-/** The event of Copy on the toast that says a cell was left out, its row archived. */
-const copyWordsEvent = (nonce: string) => `datagrid-copy-words:${nonce}`
-
 /** The toast that says a grid dropped words, one per grid, and the event its Undo sends. */
 const droppedToastId = (nonce: string) => `dropped:${nonce}`
 const droppedUndoEvent = (nonce: string) => `datagrid-dropped:${nonce}`
@@ -381,8 +385,6 @@ export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	coarse: Schema.Boolean,
 	/** words Escape threw away, while Mod+Z on their cell can bring them back (`droppedNotice`) */
 	dropped: Dropped.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NOTHING_DROPPED))),
-	/** the words of a cell left out because its row was archived, which its toast's Copy puts on the clipboard */
-	copyable: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 })
 export type DataGridModel = typeof DataGridModel.Type
 
@@ -442,8 +444,6 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	DroppedColumn: { key: Schema.String, on: Schema.String, after: Schema.Boolean },
 	ClickedUndo: {},
 	PressedEditorUndo: {},
-	/** Copy on the toast that said a cell was left out because its row was archived */
-	PressedCopyWords: {},
 	/** Undo on the toast that said words were dropped */
 	PressedDroppedUndo: {},
 	ClickedRowNumber: { item: Schema.String },
@@ -2269,7 +2269,6 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			said: "",
 			coarse: false,
 			dropped: NOTHING_DROPPED,
-			copyable: "",
 		}),
 		onPropsChange: (props, previous) =>
 			props.madeRows !== undefined && props.madeRows.asks !== (previous.madeRows?.asks ?? 0)
@@ -2291,8 +2290,6 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			// the dropped words' toast offers Undo while they can still come back
 			$.model.dropped._tag === "Dropped" &&
 				onToastAction(droppedUndoEvent($.model.nonce), () => DataGridMessage.PressedDroppedUndo()),
-			$.model.copyable !== "" &&
-				onToastAction(copyWordsEvent($.model.nonce), () => DataGridMessage.PressedCopyWords()),
 		],
 		// the grid's own update, then one rule after every message: dropped words are forgotten once
 		// anything is edited or the focus leaves their cell
@@ -2326,7 +2323,6 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						const words = inputText(value)
 						return $.evolve({
 							said: staysSaid(left),
-							copyable: words,
 						}).send(
 							ToastProvider,
 							showToast({
@@ -2335,7 +2331,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								description: `1 cell left out: 1 ${left.where}. Yours was: ${words}`,
 								variant: "danger",
 								timeout: UNTIL_CLOSED,
-								action: { label: "Copy", event: copyWordsEvent(model.nonce) },
+								action: { label: "Copy", event: COPY_WORDS, detail: [words] },
 							}),
 						)
 					}
@@ -3094,7 +3090,6 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						CompletedMeasurePointer: ({ coarse }) =>
 							coarse === model.coarse ? $.model : $.evolve({ coarse }),
 						ClickedDismissNotice: () => $.evolve({ said: "" }),
-						PressedCopyWords: () => $.run(CopyText.make({ text: model.copyable })),
 						PressedDroppedUndo: () =>
 							model.dropped._tag === "Dropped" && stillDropped(model)
 								? edit(model.dropped.item, model.dropped.key, model.dropped.text)

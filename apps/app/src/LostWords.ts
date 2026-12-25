@@ -3,6 +3,7 @@ import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { CopyText } from "./Clipboard.ts"
 import {
+	COPY_WORDS,
 	UNTIL_CLOSED,
 	onToastAction,
 	showToast,
@@ -11,8 +12,6 @@ import {
 
 // Words a person typed that the board would not keep, and that no field holds any more: said once,
 // with the words themselves and a way to copy them.
-
-const COPY_WORDS = "words:copy"
 
 /** Says these words were not kept, and why. `what` is what they were typed as: "the title". */
 export const lostWordsToast = (lost: {
