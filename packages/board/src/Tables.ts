@@ -3799,6 +3799,14 @@ ALTER TABLE person_settings ADD COLUMN theme TEXT;
 	`
 ALTER TABLE connections ADD COLUMN label TEXT;
 `,
+	// when the copy a public link's guests see was made; null for a link that shows its item as it is
+	`
+ALTER TABLE public_links ADD COLUMN kept_at INTEGER;
+`,
+	// the folders of its repository a project's sessions check out (SetupWords.ts); null is all of it
+	`
+ALTER TABLE projects ADD COLUMN checkout_paths TEXT;
+`,
 	// a watch on a connected app: what it asks, the agent service's copy of that, and the run asked for and
 	// not answered yet. What a watch looks at goes with it, whoever deletes it, and its copy is then
 	// archived there

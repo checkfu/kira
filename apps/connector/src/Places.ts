@@ -1,7 +1,13 @@
 import { commitFiles, committedSince } from "./CommitFiles.ts"
 import { fileQuery } from "@kira/wire/Machine"
 import type { LeftBehind } from "@kira/wire/Machine"
-import { holdsSecret, isRefName, PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
+import {
+	folderRefused,
+	holdsSecret,
+	isRefName,
+	PATCH_MOST,
+	SECRET_HIDDEN,
+} from "@kira/wire/MachineApi"
 import type {
 	FilePatch,
 	MachineFork,
@@ -39,10 +45,12 @@ import {
 import type { Stays } from "./Archiving.ts"
 import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
 import { makeCheckpoints } from "./Checkpoints.ts"
-import { committedNote, FILES_PUT_BACK } from "./TurnNotes.ts"
+import { committedNote, editedNote, FILES_PUT_BACK } from "./TurnNotes.ts"
+import { makeEditedFiles } from "./EditedFiles.ts"
 import { makeSessionFiles } from "./SessionFiles.ts"
 import { makeTurnReading } from "./TurnReading.ts"
 import { copyIgnored } from "./Copying.ts"
+import { fill, fillWhole, foldersIn, goTo } from "./Partial.ts"
 import { keptPath } from "./SignIn.ts"
 import { namesIn } from "./TrackedNames.ts"
 
@@ -125,6 +133,8 @@ const Kept = Schema.Struct({
 	size: Schema.optional(Schema.NullOr(Schema.Int)),
 	/** its folder has been removed since: one there now is being brought back */
 	gone: Schema.optional(Schema.Literal(true)),
+	/** the folders of its repository it was given, when it was not given all of it */
+	folders: Schema.optional(Schema.Array(Schema.String)),
 	/** the pull request it began from, when it did: only then may its work be pushed onto that one's branch */
 	pull: Schema.optional(
 		Schema.Struct({ number: Schema.Int, branch: Schema.String, fork: Schema.Boolean }),
@@ -168,6 +178,7 @@ const placeOf = (record: Kept): SessionPlace => {
 					branch: record.branch,
 					base: record.base,
 					...(typeof record.size === "number" ? { size: record.size } : {}),
+					...(record.folders === undefined ? {} : { folders: record.folders }),
 					...(record.fellBack === undefined
 						? {}
 						: {
@@ -432,6 +443,9 @@ export const makePlaces = (machine: Machine) => {
 	const run = machine.git
 	const checkpoints = makeCheckpoints(run, machine.files)
 	const readFiles = makeSessionFiles(run, machine.files)
+	const edited = makeEditedFiles(machine.files, (session) =>
+		join(worktreesPath(), `${session}.edited`),
+	)
 	const readTurns = makeTurnReading(run, checkpoints)
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
@@ -660,6 +674,40 @@ export const makePlaces = (machine: Machine) => {
 	}
 
 	/**
+	 * Makes a worktree on a new branch, with these folders of its repository in it or, for null, all
+	 * of it. Answers the folders it has, or nothing when git would not make it: then none is left.
+	 */
+	const makeWorktree = (
+		{ top, path, branch }: Pick<Kept, "top" | "path" | "branch">,
+		from: string,
+		folders: ReadonlyArray<string> | null,
+	) =>
+		Effect.gen(function* () {
+			const added = yield* run(top, [
+				"worktree",
+				"add",
+				...(folders === null ? [] : ["--no-checkout"]),
+				"-b",
+				branch,
+				path,
+				from,
+			])
+			if (added.code !== 0) {
+				return undefined
+			}
+			if (folders === null || (yield* fill(run, path, folders))) {
+				return { folders }
+			}
+			if (yield* fillWhole(run, path)) {
+				return { folders: null }
+			}
+			// made just now, and nobody's yet
+			yield* run(top, ["worktree", "remove", "--force", path])
+			yield* run(top, ["branch", "-D", branch])
+			return undefined
+		})
+
+	/**
 	 * Deletes a put-away session's own branch when every commit on it is on the remote, which is asked
 	 * now: what this machine last heard of it may be old. When the remote can't be asked, or has
 	 * commits this machine doesn't know, the branch stays.
@@ -848,6 +896,8 @@ export const makePlaces = (machine: Machine) => {
 				...rest,
 				state: "kept",
 				branch: back.branch,
+				// its agent may have asked git for more of them since, or for all
+				folders: saved.folders,
 			}
 			yield* write(session, open)
 			if (!(yield* release(session, open, saved))) {
@@ -944,10 +994,21 @@ export const makePlaces = (machine: Machine) => {
 				const path = join(worktreesPath(), `${basename(line(top))}-${session}`)
 				const branch = branchOf(session)
 				yield* makeWorktreesFolder
-				const added = yield* run(line(top), ["worktree", "add", "-b", branch, path, beginning.from])
-				if (added.code !== 0) {
+				// checked here again, whatever the board checked: each goes to git as an argument
+				const asked = (start?.folders ?? []).filter((folder) => folderRefused(folder) === null)
+				// the one its agent starts in is among them
+				const within = line(prefix).replace(/\/$/u, "")
+				const made = yield* makeWorktree(
+					{ top: line(top), path, branch },
+					beginning.from,
+					asked.length === 0 ? null : within === "" ? asked : [...new Set([...asked, within])],
+				)
+				if (made === undefined) {
 					return inFolder
 				}
+				const fellBack =
+					beginning.fellBack ??
+					(asked.length > 0 && made.folders === null ? { why: "folders_unset" } : undefined)
 				const record: Kept = {
 					state: "open",
 					top: line(top),
@@ -956,7 +1017,8 @@ export const makePlaces = (machine: Machine) => {
 					branch,
 					base: beginning.from,
 					said: null,
-					...(beginning.fellBack === undefined ? {} : { fellBack: beginning.fellBack }),
+					...(fellBack === undefined ? {} : { fellBack }),
+					...(made.folders === null ? {} : { folders: made.folders }),
 					...(beginning.pull === undefined ? {} : { pull: beginning.pull }),
 				}
 				yield* write(session, record)
@@ -996,8 +1058,13 @@ export const makePlaces = (machine: Machine) => {
 				const path = join(worktreesPath(), `${basename(first.top)}-${session}`)
 				const branch = branchOf(session)
 				yield* makeWorktreesFolder
-				const added = yield* run(first.top, ["worktree", "add", "-b", branch, path, stood.head])
-				if (added.code !== 0) {
+				// the ones the first has now; all of them where it has a part no one can ask for again
+				const made = yield* makeWorktree(
+					{ top: first.top, path, branch },
+					stood.head,
+					(yield* foldersIn(run, first.path)) ?? null,
+				)
+				if (made === undefined) {
 					return undefined
 				}
 				const record: Kept = {
@@ -1009,11 +1076,12 @@ export const makePlaces = (machine: Machine) => {
 					// what it changed is told from where the first began: the first one's work is in it
 					base: first.base,
 					said: null,
+					...(made.folders === null ? {} : { folders: made.folders }),
 					...(first.pull === undefined ? {} : { pull: first.pull }),
 				}
-				const filled = yield* run(path, ["read-tree", "-m", "-u", "HEAD", stood.tree])
+				const filled = yield* goTo(run, path, "HEAD", stood.tree)
 				const unstaged = yield* run(path, ["reset", "-q"])
-				if (filled.code !== 0 || unstaged.code !== 0) {
+				if (!filled || unstaged.code !== 0) {
 					// made just now, and nobody's yet
 					yield* remove(run, machine.files, record)
 					yield* run(first.top, ["branch", "-D", branch])
@@ -1021,27 +1089,6 @@ export const makePlaces = (machine: Machine) => {
 				}
 				yield* write(session, record)
 				return { place: placeOf(record), cwd: record.cwd }
-			}),
-
-		/**
-		 * The folder a session is carried on in, where its worktree is still there: it may be worked in
-		 * again. Nothing otherwise, and none is made.
-		 */
-		reopen: (session: string): Effect.Effect<string | undefined> =>
-			Effect.gen(function* () {
-				const record = isNameable(session) ? yield* read(session) : undefined
-				if (
-					record === undefined ||
-					(record.state !== "open" && record.state !== "kept") ||
-					record.saved !== undefined ||
-					!(yield* isThere(record.cwd))
-				) {
-					return undefined
-				}
-				// what was read of it once it was over is read again when it next is
-				const { settled: _, size: __, ...rest } = record
-				yield* write(session, { ...rest, state: "open" })
-				return record.cwd
 			}),
 
 		/**
@@ -1249,6 +1296,7 @@ export const makePlaces = (machine: Machine) => {
 					machine.files.remove(join(worktreesPath(), `${session}.archive.log`), { force: true }),
 				)
 				yield* checkpoints.drop(record, session)
+				yield* edited.drop(session)
 				if (left.length === 0) {
 					yield* forget(session)
 				}
@@ -1265,13 +1313,16 @@ export const makePlaces = (machine: Machine) => {
 					: { _tag: "Not", why: "no_worktree" }
 			}),
 
-		/** Reads the files in a session's worktree for its owner, as they are now. */
+		/**
+		 * Reads the files in a session's worktree for its owner, as they are now, or writes one. Whether
+		 * its agent is at work is not looked at.
+		 */
 		files: (session: string, want: FilesWant): Effect.Effect<FilesTold> =>
 			Effect.gen(function* () {
 				const record = isNameable(session) ? yield* read(session) : undefined
 				return (record?.state === "open" || record?.state === "kept") &&
 					(yield* isThere(record.path))
-					? yield* readFiles(record.path, want)
+					? yield* readFiles(record.path, want, (name) => edited.note(session, name))
 					: {
 							_tag: "Not",
 							why: "This session has no folder of its own on its machine now, so there are no files to read.",
@@ -1290,8 +1341,10 @@ export const makePlaces = (machine: Machine) => {
 				}
 				const { putBack, since } = yield* checkpoints.begins(record, session, said)
 				const commits = since === null ? [] : yield* committedSince(machine, record.path, since)
+				const names = yield* edited.take(session)
 				return [
 					...(putBack ? [FILES_PUT_BACK] : []),
+					...(names.length === 0 ? [] : [editedNote(names)]),
 					...(commits.length === 0 ? [] : [committedNote(commits)]),
 				]
 			}),

@@ -3,6 +3,7 @@ import type * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import type { PlatformError } from "effect/PlatformError"
 import * as Schema from "effect/Schema"
+import { fill, foldersIn, goTo, stage, takeAll } from "./Partial.ts"
 import { paths } from "./Paths.ts"
 import type { Stay } from "@kira/wire/MachineApi"
 import type { Git, GitAnswer } from "./Places.ts"
@@ -44,6 +45,8 @@ export const Saved = Schema.Struct({
 	commit: Schema.String,
 	/** the ignored files and folders that were moved out */
 	ignored: Schema.Array(Schema.String),
+	/** the folders of its repository it had, when it did not have all of it */
+	folders: Schema.optional(Schema.Array(Schema.String)),
 })
 export type Saved = typeof Saved.Type
 
@@ -110,10 +113,9 @@ export const withIndex = <A, E, R>(
 const treeNow = (run: Git, path: string, from: string, env: Record<string, string>) =>
 	Effect.gen(function* () {
 		const begun = yield* run(path, ["read-tree", from], env)
-		// fails where a file's line endings would not come back as they are
-		const added = yield* run(path, ["-c", "core.safecrlf=true", "add", "-A", "."], env)
+		const added = yield* takeAll(run, path, env)
 		const tree = yield* run(path, ["write-tree"], env)
-		return begun.code === 0 && added.code === 0 && tree.code === 0 ? line(tree) : undefined
+		return begun.code === 0 && added && tree.code === 0 ? line(tree) : undefined
 	})
 
 /** How much is under a path, counted no further than `most`. Links are not followed. */
@@ -219,8 +221,8 @@ export const save = (
 				return stays(name === "locked" ? "locked" : "half_done")
 			}
 		}
-		const sparse = yield* run(path, ["config", "--bool", "core.sparseCheckout"])
-		if (line(sparse) === "true") {
+		const folders = yield* foldersIn(run, path)
+		if (folders === undefined) {
 			return stays("partial")
 		}
 		const trees = yield* run(path, ["worktree", "list", "--porcelain"])
@@ -307,6 +309,7 @@ export const save = (
 						head: line(head),
 						commit: line(commit),
 						ignored: moving,
+						...(folders === null ? {} : { folders }),
 					},
 				}
 			: stays("files_unsaved")
@@ -493,6 +496,13 @@ export const remove = (run: Git, files: FileSystem.FileSystem, { top, path }: Tr
 		return true
 	})
 
+/** Whether a worktree has nothing in it yet but git's note of where it belongs. */
+const isBare = (files: FileSystem.FileSystem, path: string) =>
+	files.readDirectory(path).pipe(
+		Effect.map((names) => names.length === 1 && names[0] === ".git"),
+		Effect.orElseSucceed(() => false),
+	)
+
 /**
  * Makes a worktree again as it was saved: its branch, its files, what was staged, and the ignored
  * files. A branch that has moved on since, or is checked out elsewhere, is left alone, and the
@@ -512,8 +522,12 @@ export const bringBack = (
 		const { top, path } = tree
 		const has = (branch: string) =>
 			run(top, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`])
+		const { folders } = saved
 		const add = (...args: ReadonlyArray<string>) =>
-			Effect.map(run(top, ["worktree", "add", ...args]), ({ code }) => code === 0)
+			Effect.map(
+				run(top, ["worktree", "add", ...(folders ? ["--no-checkout"] : []), ...args]),
+				({ code }) => code === 0,
+			)
 		/** The branch it is made on; undefined when git would not make it. */
 		const made = Effect.gen(function* () {
 			if (saved.on === null) {
@@ -542,6 +556,10 @@ export const bringBack = (
 		if (branch === undefined) {
 			return stays("unmade")
 		}
+		// made with nothing in it, just now or before this program was cut off
+		if (folders && (yield* isBare(files, path)) && !(yield* fill(run, path, folders))) {
+			return stays("unmade")
+		}
 		const check = snapshot(run, files, session, tree, saved, saved.on === null ? null : branch)
 		const now = yield* check
 		if (now === undefined) {
@@ -556,8 +574,7 @@ export const bringBack = (
 			if (others.code !== 0 || others.out !== "") {
 				return stays("changed")
 			}
-			const restored = yield* run(path, ["read-tree", "-m", "-u", base, contents])
-			if (restored.code !== 0) {
+			if (!(yield* goTo(run, path, base, contents))) {
 				return stays("not_all_back")
 			}
 			current = contents
@@ -569,7 +586,7 @@ export const bringBack = (
 			if ((yield* check)?.index !== contents) {
 				return stays("changed")
 			}
-			if ((yield* run(path, ["read-tree", staged])).code !== 0) {
+			if (!(yield* stage(run, path, staged))) {
 				return stays("not_all_back")
 			}
 			yield* run(path, ["update-index", "-q", "--refresh"])

@@ -17,11 +17,17 @@ export const LinksListed = Schema.Struct({
 })
 export type LinksListed = typeof LinksListed.Type
 
+/** The digest of the text a member looked at and lets guests see whole; null, or left out, for none. */
+const LinkConfirmed = Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))).pipe(
+	Schema.withDecodingDefaultKey(Effect.succeed(null)),
+)
+
 /** A link to make. */
 export const LinkGiven = Schema.Struct({
 	item: LinkItem,
 	version: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
 	expiresAt: Schema.NullOr(Schema.Int),
+	confirmed: LinkConfirmed,
 })
 export type LinkGiven = typeof LinkGiven.Type
 
@@ -38,6 +44,15 @@ const LinksGroup = HttpApiGroup.make("links")
 	.add(
 		HttpApiEndpoint.delete("revoke", "/api/links/:id", {
 			params: { id: Schema.String },
+			success: Schema.Void,
+			error: CodeRefused,
+		}),
+	)
+	.add(
+		/** Makes the copy a link's guests see again, from what the item says now. */
+		HttpApiEndpoint.post("refresh", "/api/links/:id/refresh", {
+			params: { id: Schema.String },
+			payload: Schema.Struct({ confirmed: LinkConfirmed }),
 			success: Schema.Void,
 			error: CodeRefused,
 		}),

@@ -129,6 +129,8 @@ export const SessionPlace = Schema.Union([
 		base: Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,64}$/u)),
 		/** how much its folder takes there, in bytes, once its session ended; left out until it was read */
 		size: Schema.optionalKey(Schema.Int),
+		/** the folders of its repository checked out in it; left out when all of it is */
+		folders: Schema.optionalKey(Schema.Array(PlacePath)),
 		/** why it stayed when its session was archived, or is not whole after it was restored */
 		stays: Schema.optionalKey(Came),
 		/** how its project's archive script went, where it has one */
@@ -289,12 +291,21 @@ export type FolderRead = typeof FolderRead.Type
 /** The most of a file the host reads, in bytes: a larger one is said to be too large. */
 export const FILE_READ_MOST = 1_048_576
 
+/** Which text of a file it is: another each time what it holds changed. */
+export const FileVersion = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40,64}$/u))
+
 /**
  * One file of a hosted session's workspace as last saved, to read: its text, or why there is none
  * (a secret by its name, binary, past the size the host reads, or gone).
  */
 export const FileRead = Schema.Union([
-	Schema.TaggedStruct("Text", { path: Schema.String, size: Schema.Int, text: Schema.String }),
+	Schema.TaggedStruct("Text", {
+		path: Schema.String,
+		size: Schema.Int,
+		text: Schema.String,
+		/** said only where its person can change it from here: a save names the text it began from */
+		version: Schema.optionalKey(FileVersion),
+	}),
 	Schema.TaggedStruct("Binary", { path: Schema.String, size: Schema.Int }),
 	/** `most`: the bytes that are read where it is; FILE_READ_MOST where nothing is said */
 	Schema.TaggedStruct("TooLarge", { path: Schema.String, most: Schema.optionalKey(Schema.Int) }),
@@ -302,6 +313,16 @@ export const FileRead = Schema.Union([
 	Schema.TaggedStruct("Gone", { path: Schema.String }),
 ])
 export type FileRead = typeof FileRead.Type
+
+/**
+ * What saving a file came to: it is written, and this is its version now; or it is not what its
+ * person began from any more, so nothing was written, and this is what is there.
+ */
+export const FileSaved = Schema.Union([
+	Schema.TaggedStruct("Saved", { version: FileVersion }),
+	Schema.TaggedStruct("Changed", { read: FileRead }),
+])
+export type FileSaved = typeof FileSaved.Type
 
 /** Lines of a hosted session's saved files that hold some text, in files whose names are not secrets. */
 export const FilesFound = Schema.Struct({
@@ -328,14 +349,24 @@ const FilesQuery = Schema.String.check(
 	Schema.makeFilter((query) => !/[\n\r\0]/u.test(query)),
 )
 
+/** A file its person changed: its text, and the version of the one they began from. */
+export const FileSave = Schema.Struct({
+	path: AskedPath,
+	was: FileVersion,
+	text: Schema.String.check(Schema.isMaxLength(MACHINE_FILE_MOST)),
+})
+export type FileSave = typeof FileSave.Type
+
 /**
- * What its owner asks of the files in a session's worktree on their machine, read there and then.
- * Paths are from the worktree's top: `/src/app.ts`.
+ * What its owner asks of the files in a session's worktree on their machine, read or written there
+ * and then. Paths are from the worktree's top: `/src/app.ts`.
  */
 export const FilesWant = Schema.Union([
 	Schema.TaggedStruct("Folder", { path: AskedPath, page: Schema.NullOr(Schema.String) }),
 	Schema.TaggedStruct("File", { path: AskedPath }),
 	Schema.TaggedStruct("Find", { query: FilesQuery }),
+	/** sent only to a machine that has said it `writes_files` */
+	Schema.TaggedStruct("Write", FileSave.fields),
 ])
 export type FilesWant = typeof FilesWant.Type
 
@@ -344,6 +375,7 @@ export const FilesTold = Schema.Union([
 	Schema.TaggedStruct("Folder", { read: FolderRead }),
 	Schema.TaggedStruct("File", { read: FileRead }),
 	Schema.TaggedStruct("Find", { found: FilesFound }),
+	Schema.TaggedStruct("Write", { saved: FileSaved }),
 	Schema.TaggedStruct("Not", { why: Schema.String.check(Schema.isMaxLength(300)) }),
 ])
 export type FilesTold = typeof FilesTold.Type

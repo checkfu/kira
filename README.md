@@ -95,6 +95,16 @@ bun connector folder "<project>" <folder>  # map a project
 bun connector mcp <door URL>               # give kira's tools to an agent that only starts local programs
 ```
 
+#### The Mac app
+
+The Mac app holds kira in a window and the connector in the menu bar, so running a session here needs no terminal. Build it on a Mac with Xcode:
+
+```sh
+bun tools/desktop-build.ts   # dist/desktop/Kira.dmg
+```
+
+This copy is signed for the Mac that built it. Open the app, paste your workspace's address and sign in with your browser. Then choose **Start Connector** in the menu bar. Allowing a project's own scripts still takes `bun connector setup`.
+
 Repository sessions use isolated Git worktrees (`kira/<session id>`). Changes stay local by default. As the session owner, you can publish in two ways.
 
 - While the agent is listening and idle, ask it to open a pull request. The request tells it to commit and push any remaining edits first.

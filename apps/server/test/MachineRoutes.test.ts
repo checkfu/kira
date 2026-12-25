@@ -502,6 +502,7 @@ describe("a connector built before the calls were declared", () => {
 					"p1r",
 				)
 				board.projects.edit("p1", "base_branch", null, "develop", person(ADA, 2), "p1b")
+				board.projects.edit("p1", "checkout_paths", null, "web/\ndocs", person(ADA, 2), "p1c")
 				board.pullRequests.seen(
 					{
 						repo: "acme/web",
@@ -541,6 +542,7 @@ describe("a connector built before the calls were declared", () => {
 					{
 						base: { kind: "pull", number: 7, branch: "fix/login", fork: true },
 						baseBranch: "develop",
+						folders: ["web", "docs"],
 					},
 					undefined,
 				])
@@ -1401,7 +1403,6 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				online: () => Effect.sync(() => line.up),
 				outdated: () => Effect.sync(() => line.outdated),
 				runs: () => Effect.sync(() => line.up && !line.outdated),
-				carries: () => Effect.sync(() => line.up && !line.outdated),
 				takesFiles: () => Effect.sync(() => line.up && !line.outdated),
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 			},
@@ -1966,70 +1967,6 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			yield* told({ ...said, state: "ended" })
 			assert.deepStrictEqual(board.codeTerminals.of("s1"), [])
 		}),
-	)
-
-	it.effect("carries a session on at its owner's press alone, on the row it has", () =>
-		Effect.gen(function* () {
-			const { board, gate, heard, line, placed } = working()
-			placed()
-			const worktree = { _tag: "Worktree", path: "/w/s1", branch: "kira/s1", base: "a".repeat(40) }
-			const asked = (path: string, method: string, as: string, body?: Said) =>
-				HttpServerRequest.fromWeb(
-					new Request(`http://kira${path}`, {
-						method,
-						headers: {
-							[ACTOR_HEADER]: as,
-							[MACHINE_HEADER]: MINI,
-							"content-type": "application/json",
-						},
-						...(body === undefined ? {} : { body: JSON.stringify(body) }),
-					}),
-				)
-			const path = "/api/code/sessions/s1/carry"
-			const asks = (method: string, as: string, body?: Said) =>
-				Option.getOrThrow(gate.act(path, method)).pipe(
-					Effect.provideService(HttpServerRequest.HttpServerRequest, asked(path, method, as, body)),
-					Effect.map(({ status }) => status),
-				)
-			const says = (call: string, body: Said) =>
-				gate.calls.pipe(
-					Effect.flatMap((calls) =>
-						calls.pipe(
-							Effect.provideService(
-								HttpServerRequest.HttpServerRequest,
-								asked(`/machine/${call}`, "POST", ADA, body),
-							),
-						),
-					),
-					Effect.map(({ status }) => status),
-					Effect.scoped,
-				)
-			assert.strictEqual(yield* says("housed", { session: "s1", place: worktree }), 200)
-			const again = { id: "c1", how: { _tag: "Continue" } }
-			// its agent is there
-			assert.strictEqual(yield* asks("POST", ADA, again), 409)
-			assert.strictEqual(yield* says("told", { session: "s1", state: "ended" }), 200)
-			assert.strictEqual(yield* asks("POST", BEN, again), 403)
-			assert.strictEqual(yield* asks("POST", ADA, { id: "c1", how: { _tag: "Other" } }), 400)
-			line.outdated = true
-			assert.strictEqual(yield* asks("POST", ADA, again), 409)
-			line.outdated = false
-			assert.deepStrictEqual(heard, [])
-			assert.strictEqual(yield* asks("POST", ADA, again), 204)
-			assert.deepStrictEqual(heard, [`poke ${MINI}`])
-			const outcome = { _tag: "Started", terminal: "t2" }
-			assert.strictEqual(yield* says("carried", { session: "none", id: "c1", outcome }), 403)
-			assert.strictEqual(board.code.get("s1")?.life._tag, "Closed")
-			assert.strictEqual(yield* says("carried", { session: "s1", id: "c1", outcome }), 200)
-			assert.deepInclude(board.code.get("s1")?.life, { _tag: "Terminal", terminal: "t2" })
-			// a shell in its agent's place is heard of as the machine says it
-			const silent = { kind: "unknown", since: null, message: null }
-			const told = { session: "s1", state: "idle", detail: silent }
-			assert.strictEqual(yield* says("told", told), 200)
-			assert.isNull(board.codeCarry.shown("s1", person(ADA, 9)).offered)
-			assert.strictEqual(yield* says("told", { ...told, restarted: true }), 200)
-			assert.strictEqual(board.codeCarry.shown("s1", person(ADA, 9)).offered, "agent_lost")
-		}).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
 	)
 
 	it.effect(

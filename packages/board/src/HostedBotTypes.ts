@@ -47,7 +47,7 @@ export const Model = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLeng
 
 /** What a member says when they make a bot. */
 /** The longest a bot's line of what it is for. */
-const PURPOSE_MOST = 140
+export const PURPOSE_MOST = 140
 
 export const NewHostedBot = Schema.Struct({
 	id: BotId,
@@ -484,6 +484,10 @@ export const ChatStart = Schema.Struct({
 			mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
 		}),
 	),
+	/** which credential on the service signs in each of its bot's apps */
+	signIns: Schema.Array(
+		Schema.Struct({ mcp_server_name: Schema.String, credential_id: Schema.String }),
+	).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type ChatStart = typeof ChatStart.Type
 

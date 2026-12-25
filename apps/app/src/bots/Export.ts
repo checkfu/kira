@@ -11,8 +11,8 @@ import { plural } from "../Plural.ts"
 // out, counted and not quoted: a file is passed on, and output can hold what was not meant to be.
 
 /** The file's name: no separator in it, which a title may have. */
-export const exportName = (title: string): string =>
-	`${title.replaceAll(/[/\\:]+/gu, "-").trim() || "Conversation"}.md`
+export const exportName = (title: string, ending = "md"): string =>
+	`${title.replaceAll(/[/\\:]+/gu, "-").trim() || "Conversation"}.${ending}`
 
 /** A time as the file says it: to the minute, the same for whoever reads it. */
 const at = (iso: string): string => {

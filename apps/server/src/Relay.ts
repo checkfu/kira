@@ -3,12 +3,12 @@ import {
 	ACP_SESSIONS,
 	ATTACHES,
 	CHECKS_PROGRAM,
-	CARRIES,
 	SETS_MODE,
 	SETS_OPTIONS,
 	TAKES_FILES,
 	KEEPS_TURNS,
 	READS_FILES,
+	WRITES_FILES,
 	LISTS_BRANCHES,
 	LANDS,
 	LANDS_PULL,
@@ -92,6 +92,7 @@ const lands = ({ can }: MachineLine) => can.includes(LANDS)
 const arranges = ({ can }: MachineLine) => can.includes(ARRANGES)
 const listsBranches = ({ can }: MachineLine) => can.includes(LISTS_BRANCHES)
 const readsFiles = ({ can }: MachineLine) => can.includes(READS_FILES)
+const writesFiles = ({ can }: MachineLine) => can.includes(WRITES_FILES)
 const keepsTurns = ({ can }: MachineLine) => can.includes(KEEPS_TURNS)
 const landsPull = ({ can }: MachineLine) => can.includes(LANDS_PULL)
 
@@ -382,8 +383,6 @@ export const makeRelay = (lines: Lines, first: number) => {
 		},
 		/** Whether its line is up and its connector knows of runs. */
 		runs: (): boolean => lines.machine()?.can.includes(RUNS) === true,
-		/** Whether its line is up and its connector can carry a session on. */
-		carries: (): boolean => lines.machine()?.can.includes(CARRIES) === true,
 		/** Whether its line is up and its connector fetches the files given to a session. */
 		takesFiles: (): boolean => lines.machine()?.can.includes(TAKES_FILES) === true,
 		/** The board has something new for the machine. */
@@ -666,13 +665,13 @@ export const makeRelay = (lines: Lines, first: number) => {
 				},
 			)
 		},
-		/** Asks the machine for the files in a session's worktree (see `put`). */
+		/** Asks the machine for the files in a session's worktree, or to write one (see `put`). */
 		askFiles: (
 			session: string,
 			want: FilesWant,
 			answer: (answer: LandAnswer<FilesTold>) => void,
 		) => {
-			const not = cannot(readsFiles)
+			const not = cannot(want._tag === "Write" ? writesFiles : readsFiles)
 			if (not !== undefined) {
 				answer(not)
 				return () => {}

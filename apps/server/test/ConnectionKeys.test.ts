@@ -175,6 +175,37 @@ describe("a connection's key", () => {
 			}),
 	)
 
+	it.effect("is each account's own, where two are connected at one address", () =>
+		Effect.gen(function* () {
+			const { board, held, call } = yield* setUp()
+			board.settings.sayWorkspaceVaultId("vlt_max")
+			const [work, home] = ["c_work", "c_home"].map((id, index) => {
+				board.connections.start(
+					{ id, owner: "workspace", server: SERVER },
+					person(ADA, 5 + index),
+					id,
+				)
+				return `/api/connections/${id}/key`
+			})
+			const set = (path: string | undefined) =>
+				Effect.map(call(ADA, "GET", undefined, path), ({ said }) => said.includes('"set":true'))
+			yield* call(ADA, "POST", { value: TOKEN }, work)
+			assert.deepStrictEqual([yield* set(work), yield* set(home)], [true, false])
+			yield* call(ADA, "POST", { value: NEXT }, home)
+			assert.deepStrictEqual(
+				held.map(({ metadata }) => metadata),
+				["c_work", "c_home"].map((id) => ({
+					kira_key: "connection",
+					kira_connection: id,
+					kira_set_by: "Ada",
+				})),
+			)
+			// one taken away leaves the other's
+			yield* call(ADA, "DELETE", undefined, work)
+			assert.deepStrictEqual([yield* set(work), yield* set(home)], [false, true])
+		}),
+	)
+
 	it.effect(
 		"of a person's own account, connected for the workspace, is theirs to give and remove, whatever their role",
 		() =>

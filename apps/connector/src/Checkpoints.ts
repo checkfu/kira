@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect"
 import type * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import { paths } from "./Paths.ts"
+import { goTo, takeAll } from "./Partial.ts"
 import { BY_KIRA, isFiltered, withIndex } from "./Archiving.ts"
 import type { Git, GitAnswer } from "./Places.ts"
 
@@ -85,10 +86,9 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 			if (gitDir.code !== 0 || Option.isNone(copied)) {
 				return undefined
 			}
-			// fails where a file's line endings would not come back as they are
-			const added = yield* run(path, ["-c", "core.safecrlf=true", "add", "-A", "."], env)
+			const added = yield* takeAll(run, path, env)
 			const tree = yield* run(path, ["write-tree"], env)
-			return added.code === 0 && tree.code === 0 ? line(tree) : undefined
+			return added && tree.code === 0 ? line(tree) : undefined
 		})
 	const treeNow = ({ path }: Tree) => withIndex(files, (env) => treeIn(path, env))
 	/**
@@ -298,8 +298,7 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 					if (kept === undefined) {
 						return not("failed")
 					}
-					const put = yield* run(at.path, ["read-tree", "-m", "-u", now, target], env)
-					if (put.code !== 0) {
+					if (!(yield* goTo(run, at.path, now, target, env))) {
 						return not("failed")
 					}
 					// read again: another .gitignore came back with them, it may leave out other files

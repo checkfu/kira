@@ -116,6 +116,7 @@ import { DocChart } from "../DocChart.ts"
 import { DocTable } from "../DocTable.ts"
 import { chartsIn, listOf, viewsIn, withCharts, withViews } from "../DocViews.ts"
 import { Status, statusLabel, issueKey } from "../Issue.ts"
+import { ShareMenu } from "../ShareMenu.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { Suggestions } from "./Suggestions.ts"
 import { Details } from "./Details.ts"
@@ -1929,6 +1930,28 @@ export const DocBody = Html.component({
 				key: `copy:${props.id}`,
 				props: { href: docHref(props.id), label: "Copy doc link", of: props.title },
 			}),
+			!props.archived &&
+				ShareMenu(h, {
+					key: `share:${props.id}`,
+					props: {
+						rows: [],
+						outside: { kind: "doc", id: props.id },
+						...(charts.length === 0
+							? {}
+							: {
+									warning:
+										"Its charts are shown with the workspace’s numbers of this moment. People in them are numbered, not named.",
+								}),
+						doubt:
+							charts.length > 0 && props.outside === true
+								? {
+										confirms: props.body,
+										words:
+											"Show its charts too. A bot that had read words from outside the team chose them, so look at them first.",
+									}
+								: null,
+					},
+				}),
 			// an archived doc keeps it, so the bar does not shift: its comments are read there, and the
 			// thread says why it takes no new one
 			Button(h, { size: "sm", emphasis: "ghost" })
