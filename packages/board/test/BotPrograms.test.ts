@@ -202,8 +202,8 @@ describe("a program for a bot", () => {
 	it("makes its bot one that reads words from outside, from its first confirmed tool", () => {
 		const board = setUp()
 		board.hosted.edit(MAX, { engine: ENGINE }, ada())
-		assert.isFalse(board.bots.readsOutside(MAX))
-		assert.isTrue(given().bots.readsOutside(MAX))
+		assert.isFalse(board.bots.heardOutside(MAX, T0))
+		assert.isTrue(given().bots.heardOutside(MAX, T0))
 	})
 
 	it("leaves its bot marked for the day when its confirmed tools are taken away", () => {
@@ -214,8 +214,9 @@ describe("a program for a bot", () => {
 			const board = given()
 			assert.isUndefined(board.bots.marked(MAX, T0))
 			take(board)
-			assert.isFalse(board.bots.readsOutside(MAX))
 			assert.isDefined(board.bots.marked(MAX, T0))
+			// and no longer: it holds none that could bring more
+			assert.isFalse(board.bots.heardOutside(MAX, T0 + 24 * 60 * 60_000))
 		}
 		// one whose tools were never confirmed said nothing to the bot
 		const board = setUp()
@@ -234,7 +235,7 @@ describe("a program for a bot", () => {
 		assert.deepStrictEqual(taken.botPrograms.onMachine(MINI), [])
 
 		const moved = given()
-		moved.hosted.edit(MAX, { engine: { ...ENGINE, machine: OTHER } }, ada())
+		moved.hosted.edit(MAX, { engine: { ...ENGINE, machine: OTHER } }, ada(T0 + 1))
 		assert.deepStrictEqual(moved.botPrograms.givenTo(MAX), [])
 		assert.deepStrictEqual(moved.botPrograms.onMachine(OTHER), [])
 
