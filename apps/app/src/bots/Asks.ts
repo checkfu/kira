@@ -338,7 +338,7 @@ export const BotAsks = Html.component({
 						.children("Retry"),
 				)
 		}
-		if (waiting && read?.asks.length === 0) {
+		if (waiting && read?.asks.length === 0 && read.answering !== true) {
 			return h.section
 				.attrs({ "aria-label": "A question that can't be shown", ...sx(styles.list) })
 				.children(
