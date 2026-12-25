@@ -766,7 +766,8 @@ describe("Carrying a session on from Code's home", () => {
 			["p1", "opus", null, "Fix the login bug"],
 		)
 		const next = board.code.get(started.id)
-		assert.strictEqual(next?.prompt, "Fix the login bug\nand the logout one")
+		assert.isDefined(next)
+		assert.strictEqual(next.prompt, "Fix the login bug\nand the logout one")
 		// which session it goes on from is kept, and its agent is told what was said there
 		assert.deepStrictEqual(next.goesOn, { session: "code_one", here: false })
 		assert.include(board.code.toldOf(started.id) ?? "", "Agent: Half of it is done.")

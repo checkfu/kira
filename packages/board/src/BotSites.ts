@@ -28,6 +28,10 @@ export const hostOf = (address: string): string | undefined => {
 /** The site a person means by what they typed, an address or a host; undefined where it names none. */
 export const siteNamed = (typed: string): string | undefined => {
 	const text = typed.trim()
+	// a mail address, or one with a name before its host, which a reader takes for the site
+	if (/^[^/?#]*(?:\/\/[^/?#]*)?@/u.test(text)) {
+		return undefined
+	}
 	const host = hostOf(/^[a-z][a-z0-9+.-]*:\/\//iu.test(text) ? text : `https://${text}`)
 	return host !== undefined && HOST_NAME.test(host) && host.length <= HOST_MOST ? host : undefined
 }

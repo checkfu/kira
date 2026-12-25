@@ -1293,6 +1293,8 @@ describe("A hosted session's page", () => {
 								context: null,
 								cost: { _tag: "NotKnown" },
 								outside,
+								wentOnFrom: null,
+								wentOnIn: null,
 							})
 							.loaded("projects", [])
 							.loaded("bots", [])
@@ -1342,6 +1344,8 @@ describe("A hosted session's page", () => {
 							context: null,
 							cost: { _tag: "NotKnown" },
 							outside: [],
+							wentOnFrom: null,
+							wentOnIn: null,
 						})
 						.loaded("projects", [])
 						.loaded("bots", [])
@@ -1423,6 +1427,8 @@ describe("A hosted session's page", () => {
 							context: null,
 							cost: { _tag: "NotKnown" },
 							outside: [],
+							wentOnFrom: null,
+							wentOnIn: null,
 						})
 						.loaded("projects", [])
 						.loaded("bots", [])
@@ -1487,6 +1493,8 @@ describe("A hosted session's page", () => {
 							context: null,
 							cost: { _tag: "NotKnown" },
 							outside: [],
+							wentOnFrom: null,
+							wentOnIn: null,
 						})
 						.loaded("projects", [])
 						.loaded("bots", [])
@@ -2911,6 +2919,8 @@ const detailAt = (seed: (board: Board) => void) => {
 		context: null,
 		cost: { _tag: "NotKnown" as const },
 		outside: [],
+		wentOnFrom: null,
+		wentOnIn: null,
 	}
 }
 
@@ -3112,6 +3122,8 @@ describe("what its person is doing with a session", () => {
 				context: null,
 				cost: board.costs.of("code_one"),
 				outside: [],
+				wentOnFrom: null,
+				wentOnIn: null,
 			}
 		}
 		driven(failed, (s) => {
@@ -3169,6 +3181,8 @@ describe("what its person is doing with a session", () => {
 					context: null,
 					cost: { _tag: "NotKnown" },
 					outside: [],
+					wentOnFrom: null,
+					wentOnIn: null,
 				})
 				.expect(startingNote)
 				.toExist()
@@ -3588,6 +3602,8 @@ describe("a session the host cannot say more of", () => {
 					context: null,
 					cost: { _tag: "NotKnown" },
 					outside: [],
+					wentOnFrom: null,
+					wentOnIn: null,
 				})
 				.expect(HtmlLocator.role("status", { name: "Trying again" }))
 				.toBeAbsent()
