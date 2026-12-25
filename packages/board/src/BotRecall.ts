@@ -2,12 +2,13 @@ import { Schema } from "effect"
 import { LIVE } from "./BotNotes.ts"
 import type { Recalled } from "./HostedBotTypes.ts"
 import { emailOf } from "./People.ts"
-import { rows } from "./Sql.ts"
+import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
 // The notes that bear on what a person just said to a bot, found by its words and told with the
 // message (ToldWith.ts), so a bot that does not look still knows them. Its own notes only in its
-// person's conversations, never a teammate's; the shared ones, which every bot reads, in any.
+// person's own conversations, never a teammate's nor one that somebody else woke; the shared ones,
+// which every bot reads, in any.
 //
 // A note told once in a conversation is not told there again until it changes or a day has passed:
 // each one stays in what the agent reads for as long as the conversation lasts. For the same reason
@@ -54,11 +55,13 @@ const Talk = Schema.Struct({
 	person: Schema.String,
 	owner: Schema.String,
 	run: Schema.String,
+	personal: Flag,
 })
 const Heard = Schema.Struct({
 	bot: Schema.String,
 	person: Schema.String,
 	owner: Schema.String,
+	personal: Flag,
 	createdAt: Schema.Int,
 	/** the newest change of the bot's notes it has heard of (bot_note_history.seq) */
 	seq: Schema.NullOr(Schema.Int),
@@ -120,15 +123,18 @@ export const makeBotRecall = (sql: Sql) => {
 			const [talk] = rows(
 				sql,
 				Talk,
-				`SELECT s.bot, s.owner AS person, b.owner, COALESCE(s.checkfu, '') AS run
+				`SELECT s.bot, s.owner AS person, b.owner, COALESCE(s.checkfu, '') AS run, s.personal
 				FROM code_sessions AS s JOIN bots AS b ON b.id = s.bot WHERE s.id = ?`,
 				chat,
 			)
 			if (talk === undefined || words.length === 0) {
 				return []
 			}
-			const { bot, person, owner, run } = talk
-			const own = emailOf(person) === emailOf(owner) ? { bot, person: emailOf(owner) } : undefined
+			const { bot, person, owner, run, personal } = talk
+			const own =
+				personal === 1 && emailOf(person) === emailOf(owner)
+					? { bot, person: emailOf(owner) }
+					: undefined
 			let room = RECALLED_MOST
 			return [
 				...(own === undefined ? [] : found("bot_note_words", words, chat, run, now, own)),
@@ -142,18 +148,22 @@ export const makeBotRecall = (sql: Sql) => {
 		/**
 		 * The notes its person changed or dropped since this conversation last heard, the oldest first;
 		 * null when there is nothing to keep of it. Not one they only added, which is told when a
-		 * message is about it, and never in a teammate's conversation.
+		 * message is about it, and never in a teammate's conversation nor one that somebody else woke.
 		 */
 		changedFor: (chat: string): NotesChanged | null => {
 			const [heard] = rows(
 				sql,
 				Heard,
-				`SELECT s.bot, s.owner AS person, b.owner, s.created_at AS createdAt, t.seq
+				`SELECT s.bot, s.owner AS person, b.owner, s.personal, s.created_at AS createdAt, t.seq
 				FROM code_sessions AS s JOIN bots AS b ON b.id = s.bot
 				LEFT JOIN bot_note_tells AS t ON t.session = s.id WHERE s.id = ?`,
 				chat,
 			)
-			if (heard === undefined || emailOf(heard.person) !== emailOf(heard.owner)) {
+			if (
+				heard === undefined ||
+				heard.personal === 0 ||
+				emailOf(heard.person) !== emailOf(heard.owner)
+			) {
 				return null
 			}
 			const { bot, createdAt, seq } = heard

@@ -301,7 +301,10 @@ describe("who writes to a bot at its monthly limit", () => {
 		assert.strictEqual(b.tasks.wakeNamed(NINE + DAY).length, 1)
 		assert.deepStrictEqual(b.tasks.wakeNamed(NINE + 2 * DAY), [])
 		assert.deepStrictEqual(
-			b.botMentions.read(actorOf(ADA, MAX, "mcp", NINE + DAY)).mentions.map((each) => each.message),
+			// Bob's words, so it is woken without what is Ada's alone
+			b.botMentions
+				.read({ ...actorOf(ADA, MAX, "mcp", NINE + DAY), bare: true })
+				.mentions.map((each) => each.message),
 			["m1", "m2", "m3"],
 		)
 	})
@@ -406,7 +409,7 @@ describe("who writes to a bot at its monthly limit", () => {
 		b.botBudgets.tellLeftOver(after)
 		b.codeWaiting.remove("w3", ada(after))
 		assert.deepStrictEqual(left(), [])
-		b.botMentions.read(actorOf(ADA, MAX, "mcp", after + 1))
+		b.botMentions.read({ ...actorOf(ADA, MAX, "mcp", after + 1), bare: true })
 		assert.deepStrictEqual(left(), [])
 	})
 

@@ -2660,6 +2660,21 @@ describe("a turn's calls", () => {
 			waiting?.items.filter((item) => item._tag === "Text").map((item) => item.body),
 			["**It stopped to ask for approval** (to use send_channel_message)."],
 		)
+		// SEEN: a call named by its whole script made a heading of the script's comment
+		const [script] = turnsOf(
+			[
+				event(1, "user.message", "Tidy", null, null),
+				event(2, "agent.tool_use", "set -e", "set -e\n# tidy the site", null),
+				event(3, "session.status_idle", "requires_action", null, null),
+			],
+			null,
+			undefined,
+			"a bot's chat",
+		)
+		assert.deepStrictEqual(
+			script?.items.filter((item) => item._tag === "Text").map((item) => item.body),
+			["**It stopped to ask for approval**."],
+		)
 		// with no tool the host names, it still says it asked
 		const [bare] = turnsOf(
 			[

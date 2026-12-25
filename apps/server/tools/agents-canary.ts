@@ -79,7 +79,8 @@ const owner = Effect.gen(function* () {
 		started: (bot, at) =>
 			run(
 				Effect.map(client.BotChats({ bot }), (rows) =>
-					rows.some((row) => row.id === namedChatId(bot, at) && row.run !== null),
+					// an app wrote it, so the bot is woken as by anyone but its person
+					rows.some((row) => row.id === namedChatId(bot, at, false) && row.run !== null),
 				),
 			),
 		approved: (title, prompt) =>
