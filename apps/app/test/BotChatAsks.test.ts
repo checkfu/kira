@@ -123,6 +123,11 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 			answerWords(approval ?? board.approvals.list(0, 1)[0]!, true, "Took it off."),
 			"I approved your request (Take the column Size in Leads). Took it off. Carry on from there.",
 		)
+		// SEEN: "when https://example.com changes Carry on from there."
+		assert.include(
+			answerWords(approval ?? board.approvals.list(0, 1)[0]!, true, "Set the watch"),
+			"Set the watch. Carry on from there.",
+		)
 	})
 
 	// The same held command is a card in the Inbox too: answered there first, the chat's card
