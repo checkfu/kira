@@ -3,6 +3,7 @@ import {
 	appendFileSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	readlinkSync,
 	realpathSync,
@@ -10,6 +11,7 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs"
+import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setTimeout } from "node:timers/promises"
@@ -26,8 +28,8 @@ import { LookFailed, stagedWithDoor } from "./Stage.ts"
 
 // The path of a person's own computer, walked whole: this checkout's connector is paired with a stage
 // of its own, a coding agent with no model works in a repository made for it, and the page starts it,
-// answers it and opens a terminal beside it. What a yes or a no did is read from the files. Each step
-// goes on from the one before, so the first that fails ends the walk.
+// answers it, opens a terminal beside it and takes its browser over. What a yes or a no did is read from
+// the files. Each step goes on from the one before, so the first that fails ends the walk.
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url))
 const OUT = join(ROOT, ".look/paths-machine")
@@ -36,16 +38,20 @@ const AGENT = join(ROOT, "tools/scriptedAgent.ts")
 const MACHINE = "Walk laptop"
 const AGENT_NAME = "Scripted agent"
 
-/** A terminal is a shell as whoever runs this, so it is opened on GitHub's runner and nowhere else. */
+/** A terminal and an agent's browser run as whoever runs this, so they are on GitHub's runner and nowhere else. */
 const ON_RUNNER = process.env["GITHUB_ACTIONS"] === "true"
 
 /** The bun that `bun run` ran this with: what the connector is run by. */
 const BUN = process.env["npm_execpath"]
 
 /** Waits until something holds, and says what did not. */
-const until = async (holds: () => boolean, otherwise: () => string, within = 15_000) => {
+const until = async (
+	holds: () => boolean | Promise<boolean>,
+	otherwise: () => string,
+	within = 15_000,
+) => {
 	const end = performance.now() + within
-	while (!holds()) {
+	while (!(await holds())) {
 		if (performance.now() > end) {
 			throw new Error(otherwise())
 		}
@@ -260,8 +266,8 @@ const press = async ({ page, computer }: Here, file: File, label: "Allow once" |
 /** One word for a shell. */
 const quoted = (word: string) => `'${word.replaceAll("'", String.raw`'\''`)}'`
 
-/** What `connector setup` asks, answered as a person does at a terminal: terminals on, all else left. */
-const turnTerminalsOn = async ({ computer: { env, repository } }: Here, bun: string) => {
+/** What `connector setup` asks, answered as a person does at a terminal: a browser and terminals, no more. */
+const allowAtTheComputer = async ({ computer: { env, repository } }: Here, bun: string) => {
 	const setup = started(
 		"setup",
 		"script",
@@ -275,11 +281,9 @@ const turnTerminalsOn = async ({ computer: { env, repository } }: Here, bun: str
 		],
 		{ cwd: repository, env },
 	)
-	// a browser found on the runner is asked about first
-	const first = await setup.says(/Type yes to allow it: |Terminals from kira: \w+/u)
-	if (first.startsWith("Type yes")) {
-		setup.type("\r")
-	}
+	await setup.says(/Browser that agents here may be given:[^]*Type yes to allow it: /u)
+	setup.type("yes\r")
+	await setup.says(/Allowed\. A new session on this machine can be given one/u)
 	await setup.says(/Terminals from kira: off[^]*?Type on to turn them on[^:]*: /u)
 	setup.type("on\r")
 	await setup.says(/Turned on\./u)
@@ -290,10 +294,48 @@ const turnTerminalsOn = async ({ computer: { env, repository } }: Here, bun: str
 	must(status === 0, `connector setup ended with ${status}`)
 }
 
+/** A page of this computer with one field that fills most of it, and the words its form was sent. */
+const formPage = async () => {
+	const words: Array<string> = []
+	const server = createServer((request, response) => {
+		let body = ""
+		request.setEncoding("utf8").on("data", (piece: string) => {
+			body += piece
+		})
+		request.on("end", () => {
+			const word = /^word=(\w+)$/u.exec(body)?.[1]
+			if (word !== undefined) {
+				words.push(word)
+			}
+			response.setHeader("content-type", "text/html; charset=utf-8")
+			response.end(
+				word === undefined
+					? `<!doctype html><title>One word</title><style>html { background: rgb(0, 160, 0) }
+input { position: fixed; inset: 20% 10%; width: 80%; height: 60%; font-size: 4rem }</style>
+<form method="post"><input name="word" aria-label="Word" autocomplete="off"></form>`
+					: `<!doctype html><title>Thanks</title><p>The word was ${word}.</p>`,
+			)
+		})
+	})
+	await new Promise<void>((resolve) => {
+		server.listen(0, "127.0.0.1", resolve)
+	})
+	const address = server.address()
+	const port = typeof address === "object" ? address?.port : undefined
+	return {
+		at: `http://127.0.0.1:${port}/`,
+		words,
+		close: () => {
+			server.closeAllConnections()
+			server.close()
+		},
+	}
+}
+
 interface Step {
 	readonly name: string
-	/** it opens a shell: only where that is nobody's own computer */
-	readonly opensShell?: true
+	/** it opens a shell or a browser: only where that is nobody's own computer */
+	readonly onRunnerOnly?: true
 	readonly walk: (here: Here, bun: string) => Promise<void>
 }
 
@@ -420,13 +462,13 @@ const STEPS: ReadonlyArray<Step> = [
 	},
 	{
 		name: "a terminal opens once its owner said on at the computer, and closing it ends its shell",
-		opensShell: true,
+		onRunnerOnly: true,
 		walk: async (here, bun) => {
 			const { page, computer } = here
 			const panels = page.getByRole("group", { name: "Panels" })
 			await panels.getByRole("button", { name: "Terminal", exact: true }).click()
 			await seen(page.getByText(`Terminals from kira are off on ${MACHINE}.`))
-			await turnTerminalsOn(here, bun)
+			await allowAtTheComputer(here, bun)
 			await seen(page.getByText("No terminal open"))
 			await page.getByRole("button", { name: "New terminal", exact: true }).click()
 			const screen = page
@@ -479,6 +521,75 @@ const STEPS: ReadonlyArray<Step> = [
 			)
 		},
 	},
+	{
+		name: "an agent's browser is watched, taken over, typed in and given back, and its profile ends with it",
+		onRunnerOnly: true,
+		walk: async ({ page, app, computer }) => {
+			const form = await formPage()
+			try {
+				const profiles = join(computer.config, "browsers")
+				await page.goto(`${app}/code`)
+				const box = field(page, "Start a session")
+				await seen(box)
+				await page.getByRole("button", { name: "Change what it is given" }).click()
+				await page
+					.getByRole("checkbox", { name: `Give it a browser on ${MACHINE}, with nobody signed in` })
+					.check()
+				await box.fill(`Open ${form.at} in the browser.`)
+				await page.getByRole("button", { name: "Send", exact: true }).click()
+				await page
+					.getByText(/Opened\..*One word/u)
+					.first()
+					.waitFor({ state: "visible", timeout: 60_000 })
+				must(readdirSync(profiles).length === 1, "It has no profile of its own")
+
+				await page
+					.getByRole("group", { name: "Panels" })
+					.getByRole("button", { name: "Browser", exact: true })
+					.click()
+				const watching = page.getByText("Its agent has the browser. You are watching.")
+				await seen(watching)
+				const shown = page.getByLabel("What the browser shows: One word")
+				await seen(shown)
+				await until(
+					() =>
+						shown.evaluate((canvas: HTMLCanvasElement) => {
+							const [red = 255, green = 0] =
+								canvas.getContext("2d")?.getImageData(20, 20, 1, 1).data ?? []
+							return red < 60 && green > 120
+						}),
+					() => "The page's own colour never came on the picture",
+				)
+
+				await page.getByRole("button", { name: "Take over", exact: true }).click()
+				await seen(page.getByText("You have the browser."))
+				await tell(page, "Read the page in the browser.")
+				await seen(page.getByText("Your person has taken this browser over"))
+				await shown.click()
+				await page.keyboard.type("river")
+				await page.keyboard.press("Enter")
+				await until(
+					() => form.words.length > 0,
+					() => "What was typed never reached the page",
+				)
+				must(form.words.join() === "river", `The page was sent ${form.words.join()}`)
+
+				await page.getByRole("button", { name: "Give back", exact: true }).click()
+				await seen(watching)
+				await tell(page, "Read the page in the browser again.")
+				await seen(page.getByText("The word was river."))
+
+				await page.getByRole("button", { name: "End session", exact: true }).click()
+				await page.getByRole("button", { name: "End for good", exact: true }).click()
+				await until(
+					() => readdirSync(profiles).length === 0,
+					() => "Its profile is still on the computer after its session ended",
+				)
+			} finally {
+				form.close()
+			}
+		},
+	},
 ]
 
 const main = Effect.gen(function* () {
@@ -527,10 +638,10 @@ const main = Effect.gen(function* () {
 		}
 	})
 	const here: Here = { page, ...at, computer: machine }
-	for (const { name, opensShell, walk } of STEPS) {
-		if (opensShell === true && !ON_RUNNER) {
+	for (const { name, onRunnerOnly, walk } of STEPS) {
+		if (onRunnerOnly === true && !ON_RUNNER) {
 			yield* Console.log(
-				` LEFT OUT ${name}\n   It opens a real shell as whoever runs it, so it runs on GitHub's runner only.`,
+				` LEFT OUT ${name}\n   It opens a real shell or browser as whoever runs it, so it runs on GitHub's runner only.`,
 			)
 			continue
 		}

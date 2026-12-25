@@ -15,6 +15,7 @@ on:
       - "tools/paths.ts"
       - "tools/paths-accessibility.json"
       - "tools/Stage*.ts"
+      - "tools/stages*.ts"
       - "tools/As.worker.ts"
       - "tools/Camera*.ts"
       - "alchemy.run.ts"
@@ -51,6 +52,8 @@ jobs:
             exit 1
           fi
         shell: bash
+      # `bun run stage`, two at once: about 40 seconds
+      - run: node --test tools/stagesTogether.ts
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
