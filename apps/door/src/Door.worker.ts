@@ -12,7 +12,7 @@ import {
 	BOT_KEY_HEADER,
 	SIGNED_OUT_HEADER,
 } from "@kira/board/Handlers"
-import { CONNECT_PATH, connectBody, SCRIPT_KEY_STARTS } from "@kira/board/Connect"
+import { CONNECT_PATH, connectBody, SCRIPT_BOTS_PATH, SCRIPT_KEY_STARTS } from "@kira/board/Connect"
 import { hookAtDoor } from "@kira/board/HookSecret"
 import { dropClaims } from "@kira/board/ScreensDoor"
 import {
@@ -426,15 +426,17 @@ const BOT_MCP_PATH = "/bot/mcp"
 /** A bot's key: "kbt_" and 64 hex characters, as the server makes them. A script's is written the same way. */
 const KEY = new RegExp(`^Bearer ((?:kbt_|${SCRIPT_KEY_STARTS})[0-9a-f]{64})$`, "u")
 
+/** Where a person's script talks to bots, on its key (the workspace's ScriptRoutes.ts). */
+const SCRIPT_PATH = "/api/bots"
+
 /**
- * A call that carries a key: passed on for the server to check, and the workspace's MCP door
- * answering as the bot or the script it belongs to. Anything else is refused here. A script is
- * counted, by its key; a bot is not (Limits.ts).
+ * A call that carries a key: passed on to `path` for the server to check whose it is. Anything else
+ * is refused here. A script is counted, by its key; a bot is not (Limits.ts).
  */
-const botCall = async (request: Request, env: Env) => {
+const keyCall = async (request: Request, path: string, env: Env) => {
 	const key = KEY.exec(request.headers.get("authorization") ?? "")?.[1]
 	if (key === undefined) {
-		return new Response("A bot's key is needed here.", {
+		return new Response("A key is needed here.", {
 			status: 401,
 			headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' },
 		})
@@ -442,7 +444,7 @@ const botCall = async (request: Request, env: Env) => {
 	if (key.startsWith(SCRIPT_KEY_STARTS) && (await keyTooOften(request, key, env))) {
 		return waits()
 	}
-	const forwarded = new Request(new URL("/mcp", "https://kira.internal"), request)
+	const forwarded = new Request(new URL(path, "https://kira.internal"), request)
 	forwarded.headers.delete("authorization")
 	forwarded.headers.delete(ACTOR_HEADER)
 	forwarded.headers.delete(AGENT_HEADER)
@@ -534,7 +536,11 @@ export default {
 			// A bot that lives in kira calls with its key, not a sign-in: the key goes to the server
 			// unread, and the server says which bot it opens the door for, if any.
 			if (url.pathname === BOT_MCP_PATH) {
-				return await botCall(clean, env)
+				return await keyCall(clean, "/mcp", env)
+			}
+			if (url.pathname === SCRIPT_PATH || url.pathname.startsWith(`${SCRIPT_PATH}/`)) {
+				const rest = url.pathname.slice(SCRIPT_PATH.length)
+				return await keyCall(clean, `${SCRIPT_BOTS_PATH}${rest}${url.search}`, env)
 			}
 			if (
 				url.pathname === "/mcp" ||

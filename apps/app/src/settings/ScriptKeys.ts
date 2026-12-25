@@ -104,22 +104,23 @@ export const ScriptKeys = Html.component({
 						.children(say(h, "settings.scriptKeys.make")),
 				),
 			made !== null &&
-				h.div
-					.attrs({ role: "status", ...sx(styles.made) })
-					.children(
-						HookAddress(
-							h,
-							say(h, "settings.scriptKeys.made", { name: made.name }),
-							Redacted.value(made.key),
-						),
-						h.p
-							.attrs(sx(part.noteText, styles.words))
-							.children(say(h, "settings.scriptKeys.once", { name: made.name })),
-						door !== null &&
-							h.p
-								.attrs(sx(part.noteText, styles.words))
-								.children(say(h, "settings.scriptKeys.where", { address: `${door}/bot/mcp` })),
+				h.div.attrs({ role: "status", ...sx(styles.made) }).children(
+					HookAddress(
+						h,
+						say(h, "settings.scriptKeys.made", { name: made.name }),
+						Redacted.value(made.key),
 					),
+					h.p
+						.attrs(sx(part.noteText, styles.words))
+						.children(say(h, "settings.scriptKeys.once", { name: made.name })),
+					door !== null &&
+						h.p.attrs(sx(part.noteText, styles.words)).children(
+							say(h, "settings.scriptKeys.where", {
+								address: `${door}/bot/mcp`,
+								bots: `${door}/api/bots`,
+							}),
+						),
+				),
 			failed(h, error),
 		)
 	},
