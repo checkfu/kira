@@ -5,6 +5,7 @@ import * as Schedule from "effect/Schedule"
 import type { Board } from "@kira/board/Board"
 import { CheckfuError, forgets } from "./Checkfu.ts"
 import type { Checkfu } from "./Checkfu.ts"
+import type { SignIn } from "./ToolCredentials.ts"
 
 // A bot's conversations on the agent service are pinned to the version of its agent they began on,
 // so a tool turned off, made stricter or newly connected reaches one that is going only by being told
@@ -15,8 +16,8 @@ import type { Checkfu } from "./Checkfu.ts"
 //
 // A teammate's session is given the bot's own tools, and none of its person's connections: it holds the
 // door alone, whatever the agent holds of them. A side question's is left alone: it keeps the tools it was
-// asked with, which only read. What passes through here is names, addresses and
-// policies, never a credential.
+// asked with, which only read. What passes through here is names, addresses, policies and which
+// credential signs in each server, never a secret.
 
 /** How far back an agent's change is pushed to sessions on its own: a session older than this is given the tools at its next message. */
 const PUSHED_BACK = 30 * 24 * 3_600_000
@@ -43,6 +44,9 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 	const changed = new Map<string, number>()
 	/** The count each session was last made level at. */
 	const level = new Map<string, number>()
+
+	/** Which credential signs in each server of an agent, as it was last told: an agent keeps none itself. */
+	const signIns = new Map<string, ReadonlyArray<SignIn>>()
 
 	const countOf = (agent: string) => changed.get(agent) ?? 0
 
@@ -75,13 +79,15 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 				return false
 			}
 			const asOf = countOf(agent)
-			const gave = yield* host.syncSession(session, agent, teammate).pipe(
-				Effect.retry({
-					times: 1,
-					schedule: Schedule.spaced("500 millis"),
-					while: (error) => error.status >= 500,
-				}),
-			)
+			const gave = yield* host
+				.syncSession(session, agent, teammate ? "teammate" : signIns.get(agent))
+				.pipe(
+					Effect.retry({
+						times: 1,
+						schedule: Schedule.spaced("500 millis"),
+						while: (error) => error.status >= 500,
+					}),
+				)
 			if (gave === "synced") {
 				level.set(session, asOf)
 				return true
@@ -94,6 +100,9 @@ export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 			// a message in the moments the host takes the change is already behind: counted before, and after
 			changed.set(agent, countOf(agent) + 1)
 			yield* host.updateBot(agent, bot, told)
+			if (told !== undefined) {
+				signIns.set(agent, told.signIns)
+			}
 			changed.set(agent, countOf(agent) + 1)
 			const now = yield* Clock.currentTimeMillis
 			// the ones between turns are given it now; one mid-turn is given it before its next message

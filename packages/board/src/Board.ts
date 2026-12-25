@@ -4,7 +4,6 @@ import { makeReadSources } from "./ReadSources.ts"
 import { makeActivity } from "./Activity.ts"
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
-import { makeCodeCarry } from "./CodeCarry.ts"
 import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
 import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
@@ -45,6 +44,7 @@ import { budgetNotice, HELD_REPLY, leftWords, makeBotBudgets, monthOf } from "./
 import type { AtLimit } from "./BotBudgets.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
+import { makeBotFiles } from "./BotFile.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
@@ -55,6 +55,8 @@ import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
 import { guestFiles, guestPage } from "./DesignGuest.ts"
+import { wordsFromOutside } from "./CopiedWords.ts"
+import { copyFiles, guestCopy, guestDoc } from "./DocGuest.ts"
 import { makePublicLinks } from "./PublicLinks.ts"
 import { makePush } from "./Push.ts"
 import { makeGitHubApps } from "./GitHubApps.ts"
@@ -554,7 +556,6 @@ export const makeBoard = (
 	const code = makeCodeSessions(sql, records, machines, said)
 	const codeKeys = makeCodeSessionKeys(sql)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
-	const codeCarry = makeCodeCarry(sql, records, code, machines.steers)
 	const codeScriptRuns = makeCodeScriptRuns(sql, records, code, projects, machines.steers)
 	const codeSetup = makeCodeSetup(sql, records, code, projects, machines.steers, {
 		nameOf: (owner, machine) =>
@@ -655,6 +656,18 @@ export const makeBoard = (
 	}
 	const guestCanvas = (id: string, version: string | null) =>
 		openDesign(id) === undefined ? undefined : designs.shared(id, version)
+	const openDoc = (id: string) => {
+		const doc = docs.get(id)
+		return doc?.kind === "doc" && !doc.archived && !doc.hidden ? doc : undefined
+	}
+	/** What a record a chart's label names is called. */
+	const guestTitleOf = (id: string): string | undefined =>
+		projects.get(id)?.title ??
+		milestones.get(id)?.name ??
+		cycles.get(id)?.name ??
+		automations.get(id)?.title ??
+		hosted.get(id)?.name ??
+		bots.get(id)?.client
 	const publicLinks = makePublicLinks(sql, {
 		design: {
 			title: (id) => openDesign(id)?.title,
@@ -675,6 +688,31 @@ export const makeBoard = (
 				const canvas = guestCanvas(id, version)
 				return canvas === undefined ? [] : guestFiles(canvas)
 			},
+		},
+		// a copy, made when it is shared: a guest's look never asks the workspace a chart's question
+		doc: {
+			title: (id) => openDoc(id)?.title,
+			keep: (id, { at, site, confirmed }) => {
+				const doc = openDoc(id)
+				if (doc === undefined) {
+					throw refusal("NotFound")
+				}
+				if (confirmed !== null && confirmed !== doc.body) {
+					throw refusal("Changed", "This doc changed since you looked at its charts. Look again.")
+				}
+				return guestCopy(doc, {
+					at,
+					site,
+					ask: (question) => ask(sql, question, at),
+					titleOf: guestTitleOf,
+					cycles: cycles.list().map((cycle) => cycle.id),
+					charts: confirmed !== null || wordsFromOutside(sql, "doc", id, ["body"]).length === 0,
+				})
+			},
+			view: ({ id, kept }, at) => (openDoc(id) === undefined ? undefined : guestDoc(kept, at)),
+			// a guest sees the copy and nothing newer: it alone says whether what they see has moved
+			mark: ({ id, kept }) => (openDoc(id) === undefined || kept === null ? undefined : kept),
+			files: ({ id, kept }) => (openDoc(id) === undefined ? [] : copyFiles(kept)),
 		},
 	})
 	const modelKeys = makeModelKeys(sql, records)
@@ -751,6 +789,14 @@ export const makeBoard = (
 	const contacts = makeContacts(sql, records)
 	const bridge = makeBridge(sql, records)
 	const connections = makeConnections(sql, records)
+	const botFiles = makeBotFiles({
+		hosted,
+		automations,
+		watches,
+		skills,
+		connections,
+		groups: botGroups,
+	})
 	const projectTools = makeProjectTools(sql, records, projects, connections)
 	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
@@ -1307,6 +1353,12 @@ export const makeBoard = (
 			rows(sql, IdRepoRow, "SELECT id, repo FROM projects WHERE archived = 0 AND repo IS NOT NULL")
 				.filter((project) => repoName(project.repo).toLowerCase() === repo)
 				.map((project) => project.id),
+		codeOn: (repo) =>
+			rows(
+				sql,
+				IdRepoRow,
+				"SELECT id, repo FROM projects WHERE archived = 0 AND code = 1 AND repo IS NOT NULL",
+			).find((project) => repoName(project.repo).toLowerCase() === repo)?.id,
 		repoOf: (project) => {
 			const held = projects.get(project)
 			return held === undefined || held.archived || held.repo === null
@@ -1915,7 +1967,6 @@ export const makeBoard = (
 		},
 		codeTerminals,
 		codeScriptRuns,
-		codeCarry,
 		codeSetup,
 		codeKeys,
 		pins,
@@ -2050,6 +2101,7 @@ export const makeBoard = (
 		sharedNotes,
 		handoffs,
 		botGroups,
+		botFiles,
 		timeline,
 		conversationRuns,
 

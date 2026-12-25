@@ -11,6 +11,7 @@ import {
 	AllowPublicLinks,
 	MakePublicLink,
 	PublicLinksOf,
+	RefreshPublicLink,
 	TurnOffPublicLink,
 } from "../src/PublicLinks.ts"
 import { ShareMenu } from "../src/ShareMenu.ts"
@@ -28,6 +29,7 @@ const link = (id: string, item = "d1", title: string | null = "Landing") => ({
 	madeAt: 1,
 	expiresAt: null,
 	openedAt: null,
+	keptAt: null,
 })
 const kira = (listed: LinksListed, seed: Parameters<typeof world>[0] = () => undefined) => {
 	const asked: Array<string> = []
@@ -35,11 +37,20 @@ const kira = (listed: LinksListed, seed: Parameters<typeof world>[0] = () => und
 	const layer = Layer.mergeAll(
 		PublicLinksOf.toLayer(Effect.succeed(() => Effect.sync(() => there))),
 		MakePublicLink.toLayer(
-			Effect.succeed(({ item, days, version }) =>
+			Effect.succeed(({ item, days, version, confirmed }) =>
 				Effect.sync(() => {
-					asked.push(`make ${item.id} ${days}${version === null ? "" : ` at ${version}`}`)
+					asked.push(
+						`make ${item.id} ${days}${version === null ? "" : ` at ${version}`}${confirmed === null ? "" : ` with ${confirmed}`}`,
+					)
 					there = { ...there, links: [{ ...link("new", item.id), version }, ...there.links] }
 					return ADDRESS
+				}),
+			),
+		),
+		RefreshPublicLink.toLayer(
+			Effect.succeed(({ id, confirmed }) =>
+				Effect.sync(() => {
+					asked.push(`refresh ${id}${confirmed === null ? "" : ` with ${confirmed}`}`)
 				}),
 			),
 		),
@@ -120,6 +131,40 @@ describe("sharing with people who aren't members", () => {
 			yield* page.click(button("Turn off Public link, Shown on Tuesday"))
 			yield* page.expect(button("Public")).toBeAbsent()
 			expect(asked).toEqual(["make d1 null at 7", "off new"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is a button by itself where there is nothing else to copy, once the kinds are known", async () => {
+		const { layer } = kira({ on: true, offers: ["doc"], links: [] })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ShareMenu, {
+				rows: [],
+				outside: { kind: "doc" as const, id: "doc_a" },
+			})
+			yield* page.click(button("Share"))
+			yield* page.expect(button("Make a link")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("shows a doc as it was until it is updated, and its doubtful charts only when told to", async () => {
+		const copied = {
+			...link("copy", "doc_a", "Status"),
+			item: { kind: "doc" as const, id: "doc_a" },
+			keptAt: 1,
+		}
+		const { asked, layer } = kira({ on: true, offers: ["design", "doc"], links: [copied] })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ShareMenu, {
+				rows: [],
+				outside: copied.item,
+				doubt: { confirms: "d9", words: "Show its charts too." },
+			})
+			yield* page.click(button("Public"))
+			yield* page.click(button("Update Public link"))
+			yield* page.click(HtmlLocator.role("checkbox", { name: "Show its charts too." }))
+			yield* page.click(button("Update Public link"))
+			yield* page.click(button("Make another link"))
+			expect(asked).toEqual(["refresh copy", "refresh copy with d9", "make doc_a null with d9"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

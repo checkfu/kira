@@ -1,4 +1,6 @@
 import type { Board } from "@kira/board/Board"
+import { WORKSPACE } from "@kira/board/Connections"
+import type { Connection } from "@kira/board/Connections"
 import { emailOf } from "@kira/board/People"
 import { NewSecret, SentSecret } from "@kira/board/SecretRefs"
 import type { Actor } from "@kira/board/Values"
@@ -18,7 +20,7 @@ import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringWith, ofConnectionWith, shown } from "./RouteAnswers.ts"
 import type { Answer } from "./RouteAnswers.ts"
 import { orNotOurs } from "./RouteCalls.ts"
-import { credentialCovers } from "./ToolCredentials.ts"
+import { credentialsOf } from "./ToolCredentials.ts"
 import { memberCalling } from "./Callers.ts"
 
 /**
@@ -68,6 +70,17 @@ export const unkept = (failed: CheckfuError): Answered =>
 
 const answering = answeringWith("connections: keeping a key failed", "kira couldn't keep that key.")
 const ofConnection = ofConnectionWith(answering)
+
+/** A connection's sign-in changed: each bot that holds it is looked at again. */
+export const tellBots = (
+	board: Pick<Board, "hosted">,
+	{ owner, attached }: Pick<Connection, "owner" | "attached">,
+	at: number,
+): void => {
+	for (const bot of owner === WORKSPACE ? attached : [owner]) {
+		board.hosted.nudge(bot, at)
+	}
+}
 
 /** `checkfu`: undefined where this workspace has no agent service, which is where a key would go. */
 export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefined) => {
@@ -134,17 +147,19 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 		})
 
 	/** The keys the bot's vault holds for the connection's address, and what the page says of them. */
-	const state = (vault: string, server: string) =>
+	const state = (vault: string, connection: Connection) =>
 		Effect.gen(function* () {
 			const service = yield* host
-			const held = (yield* Effect.mapError(service.credentials(vault), unkept)).filter((each) =>
-				credentialCovers(each.auth, server),
+			const held = credentialsOf(
+				yield* Effect.mapError(service.credentials(vault), unkept),
+				connection,
+				board.connections.list(connection.owner),
 			)
 			const [first] = held
 			return {
 				held,
 				shown: {
-					address: server,
+					address: connection.server,
 					set: first !== undefined,
 					by: first?.metadata?.["kira_set_by"] ?? null,
 					at: first?.created_at ?? null,
@@ -155,7 +170,7 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 	const readState = (id: string) =>
 		Effect.gen(function* () {
 			const found = yield* mine(id)
-			return (yield* state(found.vault, found.connection.server)).shown
+			return (yield* state(found.vault, found.connection)).shown
 		})
 
 	const keyGroup = HttpApiBuilder.group(ConnectionApi, "key", (handlers) =>
@@ -179,7 +194,7 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 	) =>
 		Effect.gen(function* () {
 			const service = yield* host
-			const { held } = yield* state(found.vault, found.connection.server)
+			const { held } = yield* state(found.vault, found.connection)
 			const [only] = held
 			if (held.length > 1 || (only !== undefined && only.auth.type !== "static_secret")) {
 				return yield* new Answered({
@@ -192,7 +207,7 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 				yield* Effect.mapError(
 					service.addKey(
 						found.vault,
-						{ server: found.connection.server, header, before, by: found.by },
+						{ connection: found.connection, header, before, by: found.by },
 						value,
 					),
 					unkept,
@@ -207,19 +222,16 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 					yield* Effect.mapError(
 						service.addKey(
 							found.vault,
-							{ server: found.connection.server, header, before, by: found.by },
+							{ connection: found.connection, header, before, by: found.by },
 							value,
 						),
 						unkept,
 					)
 				}
 			}
-			// the bot's agent is told at the next look: its connection may now be used, or no longer
-			// (a workspace's connection has no bot; the next send reads it as it stands)
-			if (found.bot !== null) {
-				board.hosted.nudge(found.bot, yield* Clock.currentTimeMillis)
-			}
-			return (yield* state(found.vault, found.connection.server)).shown
+			// the agents that hold it are told at the next look: it may now be used, or no longer
+			tellBots(board, found.connection, yield* Clock.currentTimeMillis)
+			return (yield* state(found.vault, found.connection)).shown
 		})
 
 	const give = (id: string): Answer =>
@@ -240,17 +252,14 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 		Effect.gen(function* () {
 			const found = yield* Effect.flatMap(actorOf, (actor) => toChange(actor, id))
 			const service = yield* host
-			const { held } = yield* state(found.vault, found.connection.server)
+			const { held } = yield* state(found.vault, found.connection)
 			yield* Effect.forEach(
 				held.filter((each) => each.auth.type === "static_secret"),
 				(each) => Effect.mapError(service.removeKey(found.vault, each.id), unkept),
 				{ discard: true },
 			)
-			// the bot's agent is told at the next look: its connection may now be used, or no longer
-			if (found.bot !== null) {
-				board.hosted.nudge(found.bot, yield* Clock.currentTimeMillis)
-			}
-			return shown((yield* state(found.vault, found.connection.server)).shown)
+			tellBots(board, found.connection, yield* Clock.currentTimeMillis)
+			return shown((yield* state(found.vault, found.connection)).shown)
 		})
 
 	const routes = Layer.mergeAll(
