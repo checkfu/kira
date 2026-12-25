@@ -173,16 +173,16 @@ describe("a Code workspace's page", () => {
 				yield* page.expect(Locator.text(said)).toExist()
 			}).pipe(Effect.scoped, Effect.provide(seeded(up).layer), Effect.runPromise)
 
-		it("says its machine forgets the branch and the folder, once it is back when it is away", () =>
+		it("says its machine deletes the folder, the branch and what was not pushed, once it is back when it is away", () =>
 			asked(
 				[],
-				"Its chat and saved work are removed for good, and its machine forgets the branch and the folder, once it is back.",
+				"Its chat and saved work are removed for good, and its machine deletes the folder and the branch made for it, with any work there that was not pushed, once it is back.",
 			))
 
-		it("says its machine forgets them, when it is up", () =>
+		it("says its machine deletes them, when it is up", () =>
 			asked(
 				[machine],
-				"Its chat and saved work are removed for good, and its machine forgets the branch and the folder.",
+				"Its chat and saved work are removed for good, and its machine deletes the folder and the branch made for it, with any work there that was not pushed.",
 			))
 	})
 

@@ -534,6 +534,20 @@ describe("docs", () => {
 		)
 		docs.save("d", start.body, "The second secret.", ada(20 * MINUTE), key())
 		docs.create({ id: "under", title: "Under", home: "doc:d" }, ada(), key())
+		// a public link keeps a copy of its words for its guests
+		made.publicLinks.make(
+			{
+				id: "link",
+				digest: "a".repeat(64),
+				item: { kind: "doc", id: "d" },
+				version: null,
+				expiresAt: null,
+				site: null,
+				confirmed: null,
+			},
+			ada(21 * MINUTE),
+		)
+		assert.include(JSON.stringify(sql.all("SELECT kept FROM public_links")), "secret")
 		docs.edit("d", "archived", false, true, ada(30 * MINUTE), key())
 		// not while a doc is still under it
 		assert.strictEqual(
@@ -547,6 +561,7 @@ describe("docs", () => {
 			sql.all("SELECT * FROM doc_versions"),
 			sql.all("SELECT * FROM changes"),
 			sql.all("SELECT * FROM docs"),
+			sql.all("SELECT * FROM public_links"),
 		])
 		assert.notInclude(left, "secret")
 		assert.notInclude(left, "Secret")

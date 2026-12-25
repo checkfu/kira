@@ -4133,4 +4133,75 @@ ALTER TABLE approvals ADD COLUMN chat TEXT;
 DELETE FROM code_script_runs
 WHERE CASE WHEN json_valid(state) THEN json_extract(state, '$.terminal') END IS NOT NULL;
 `,
+	// what deleted sessions cost, with none of their words, so a month's spend does not fall when one is
+	// deleted: `host` is the agent service's id of one a run worked in, whose spend is then not counted
+	// twice. And a doc erased for good leaves no copy of its words with its public links
+	`
+CREATE TABLE deleted_costs (
+	kind TEXT NOT NULL,
+	purpose TEXT,
+	project TEXT,
+	automation TEXT,
+	person TEXT,
+	model TEXT,
+	billed TEXT NOT NULL,
+	micros INTEGER,
+	unpriced INTEGER NOT NULL,
+	input INTEGER,
+	output INTEGER,
+	cached INTEGER,
+	at INTEGER NOT NULL,
+	host TEXT
+) STRICT;
+CREATE INDEX deleted_costs_host ON deleted_costs (host) WHERE host IS NOT NULL;
+DROP VIEW lake_spend;
+CREATE VIEW lake_spend AS
+	SELECT kind, purpose, project, automation, bot, person, model, billed, micros / 1000000.0 AS amount, unpriced,
+		input AS input_tokens, output AS output_tokens, cached AS cached_tokens, at
+	FROM (
+		SELECT CASE WHEN run.automation IS NOT NULL THEN 'automation' WHEN session.bot IS NOT NULL THEN 'bot'
+				ELSE 'session' END AS kind,
+			NULL AS purpose, session.project, run.automation, session.bot,
+			COALESCE(run.for_person, CASE WHEN session.bot IS NULL THEN session.owner ELSE bots.owner END) AS person,
+			turn.model, turn.billed, turn.micros,
+			turn.unpriced, turn.input, turn.output, turn.cached, turn.at
+		FROM code_turn_costs AS turn
+			LEFT JOIN code_sessions AS session ON session.id = turn.session
+			LEFT JOIN bots ON bots.id = session.bot
+			LEFT JOIN automation_runs AS run ON run.id = (
+				SELECT spend.run FROM automation_run_spends AS spend WHERE spend.session = session.checkfu
+				ORDER BY spend.run LIMIT 1
+			)
+		UNION ALL
+		SELECT 'kira', side.purpose, session.project, NULL, session.bot,
+			CASE WHEN session.bot IS NULL THEN session.owner ELSE bots.owner END,
+			NULL, 'workspace', side.micros, side.unpriced, NULL, NULL, NULL, side.at
+		FROM side_costs AS side LEFT JOIN code_sessions AS session ON session.id = side.session
+			LEFT JOIN bots ON bots.id = session.bot
+		UNION ALL
+		SELECT 'automation', NULL, automations.project, run.automation, NULL, run.for_person, NULL, 'workspace',
+			NULLIF(most.micros, 0), most.micros = 0, NULL, NULL, NULL,
+			COALESCE(run.ended_at, run.started_at, run.created_at)
+		FROM (SELECT session, run, MAX(micros) AS micros FROM automation_run_spends GROUP BY session) AS most
+			JOIN automation_runs AS run ON run.id = most.run
+			LEFT JOIN automations ON automations.id = run.automation
+		WHERE NOT EXISTS (
+			SELECT 1 FROM code_sessions AS session JOIN code_turn_costs AS turn ON turn.session = session.id
+			WHERE session.checkfu = most.session
+		) AND NOT EXISTS (SELECT 1 FROM deleted_costs AS gone WHERE gone.host = most.session AND gone.purpose IS NULL)
+		UNION ALL
+		SELECT 'bot', 'picture', session.project, NULL, picture.bot, bots.owner, picture.model, 'workspace',
+			picture.micros, 0, NULL, NULL, NULL, picture.at
+		FROM bot_pictures AS picture LEFT JOIN code_sessions AS session ON session.id = picture.session
+			LEFT JOIN bots ON bots.id = picture.bot
+		WHERE picture.state <> 'refused'
+		UNION ALL
+		SELECT kind, purpose, project, automation, NULL, person, model, billed, micros, unpriced, input, output, cached, at
+		FROM deleted_costs
+	);
+CREATE TRIGGER docs_removed_links AFTER DELETE ON docs BEGIN
+	UPDATE public_links SET kept = NULL WHERE item = old.id AND kept IS NOT NULL;
+END;
+UPDATE public_links SET kept = NULL WHERE kept IS NOT NULL AND item NOT IN (SELECT id FROM docs);
+`,
 ]
