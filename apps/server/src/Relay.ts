@@ -22,6 +22,7 @@ import {
 	COMMITS_AT_REST,
 	TAKES_SERVERS,
 	PULL_WORDS,
+	PICKS_ELEMENTS,
 	RUN_LOGS,
 	SHELLS,
 	MAX_KEYS,
@@ -52,6 +53,7 @@ import type {
 import type { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
 import type { MachineConversations } from "@kira/board/MachineConversations"
 import type { LeftBehind } from "@kira/board/CodeSessions"
+import type { PickTold, PickWant } from "@kira/board/PickWords"
 import type { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import type {
 	FilePatch,
@@ -779,6 +781,24 @@ export const makeRelay = (lines: Lines, first: number) => {
 					if (reply === null) {
 						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "runLogged") {
+						answer({ _tag: "Answered", outcome: reply.told })
+					}
+				},
+			)
+		},
+		/** Asks the machine to show a session's app with the picker in it (see `put`). */
+		askPick: (session: string, want: PickWant, answer: (answer: LandAnswer<PickTold>) => void) => {
+			const not = cannot(({ can }) => can.includes(PICKS_ELEMENTS))
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "pick", ask, session, want }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "picking") {
 						answer({ _tag: "Answered", outcome: reply.told })
 					}
 				},

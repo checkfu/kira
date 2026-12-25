@@ -10,7 +10,10 @@ import { NewRun } from "@kira/board/CodeScriptRuns"
 import { RunLogWant, RunShared } from "@kira/board/RunWords"
 import { entering } from "./Previews.ts"
 import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
+import { PickWant } from "@kira/board/PickWords"
+import type { PickTold } from "@kira/board/PickWords"
 import type { RunLogTold } from "@kira/board/RunWords"
+import { ownOrigin } from "./RouteCalls.ts"
 import { NewSessionTerminal } from "@kira/board/CodeTerminals"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import type { ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
@@ -188,6 +191,8 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   POST /api/code/sessions/:id/run/:run/shared  { shared } lets members open its app, or no more
  *   GET /api/code/sessions/:id/run/:run/preview?port=&to=&picked=  sends a browser on to that app, at
  *                                           an address of its own on another domain (Previews.ts)
+ *   POST /api/code/sessions/:id/run/:run/pick  { port } → { port, token }: that app once more, at an
+ *                                           address of its machine's own computer, with the picker in it
  *   POST /api/code/sessions/:id/push        its machine pushes its branch and opens its pull request →
  *                                           { url, left }: where it is, and how many changed files
  *                                           were not committed, so are only on that machine
@@ -360,6 +365,12 @@ export interface MachineHand {
 		session: string,
 		want: RunLogWant,
 	) => Effect.Effect<LandAnswer<RunLogTold>>
+	/** Shows a session's app on its machine's own computer, with the picker in it. */
+	readonly pick: (
+		machine: string,
+		session: string,
+		want: PickWant,
+	) => Effect.Effect<LandAnswer<PickTold>>
 	/** Reads the files in a session's worktree. */
 	readonly files: (
 		machine: string,
@@ -403,7 +414,8 @@ const SETUP_UNREAD =
 	"Setup is allowed on the machine itself. Load this page again to see how, or to start without it."
 const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
 const RUN_ROUTE =
-	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64})(?:\/(log|shared|preview))?)?$/u
+	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64})(?:\/(log|shared|preview|pick))?)?$/u
+const PickAsked = Schema.Struct({ port: Schema.Int })
 const LAND_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(commit|review|push|push-to-pull|merge)$/u
 const AgentWord = Schema.String.check(Schema.isMaxLength(200))
@@ -716,6 +728,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		files: () => Effect.succeed({ _tag: "Offline" }),
 		shells: () => Effect.succeed({ _tag: "Offline" }),
 		runLog: () => Effect.succeed({ _tag: "Offline" }),
+		pick: () => Effect.succeed({ _tag: "Offline" }),
 		branches: () => Effect.succeed({ _tag: "Offline" }),
 		conversations: () => Effect.succeed({ _tag: "Offline" }),
 		arrange: () => Effect.succeed({ _tag: "Offline" }),
@@ -1705,6 +1718,39 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			})
 		})
 
+	/**
+	 * Its owner points at something in the app it started: where that is shown on its machine's own
+	 * computer with the picker in it, which speaks to the page that asked and to no other.
+	 */
+	const runPicked = (id: string, run: string) =>
+		Effect.gen(function* () {
+			const { request, actor } = yield* asking
+			const { machine } = yield* askBoard(() => board.code.steered(id, actor()))
+			const asked = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(PickAsked)),
+				() => new Answered({ status: 400, message: "Say which port to pick on." }),
+			)
+			const want = yield* Effect.mapError(
+				Schema.decodeUnknownEffect(PickWant)({ run, port: asked.port, to: ownOrigin(request) }),
+				() => new Answered({ status: 400, message: "Pick from kira's own page." }),
+			)
+			const told = yield* hand.pick(machine, id, want)
+			switch (told._tag) {
+				case "Offline":
+					return yield* not("Its machine is not connected right now.")
+				case "Outdated":
+					return yield* not("Update the connector on that machine to pick from its app.")
+				case "Unanswered":
+					return yield* not("Its machine did not answer in time.")
+				case "Answered":
+					return told.outcome._tag === "Gone"
+						? yield* not("The app is not running on that port any more.")
+						: HttpServerResponse.jsonUnsafe(told.outcome, {
+								headers: { "cache-control": "private, no-store" },
+							})
+			}
+		})
+
 	const runAsked = (
 		id: string,
 		run: string | undefined,
@@ -1719,7 +1765,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					? runPreviewed(id, run)
 					: asked === "POST shared"
 						? runShared(id, run)
-						: undefined
+						: asked === "POST pick"
+							? runPicked(id, run)
+							: undefined
 		}
 		if (run !== undefined) {
 			return method === "DELETE" ? runStopped(id, run) : undefined
