@@ -29,18 +29,26 @@ const WHOSE = new Set([
 	"asker",
 ])
 
+/** Some of a row's cells, by their columns. */
+interface Cells {
+	readonly [column: string]: Bind
+}
+interface SaidOfTables {
+	readonly [table: string]: Cells
+}
+
 /**
  * What a row needs said to be one person's own, past whose it is and its id: that it is of a direct
  * conversation, a chat with their bot, a memory or a draft. All of them name each other by `OWN`.
  */
-const SAID: Readonly<Record<string, Readonly<Record<string, Bind>>>> = {
+const SAID: SaidOfTables = {
 	channels: { direct: OWN },
 	messages: { home_type: "channel", home: OWN },
 	files: { home_type: "message", home: OWN },
 	links: { source_type: "message", source: OWN, target_type: "doc" },
 	skills: { files: JSON.stringify([{ path: "a.md", size: 1, digest: OWN }]) },
 	// the line that says whose the draft is
-	changes: { type: "skill", record: OWN, field: "created" },
+	changes: { type: "skill", record: OWN, field: "created", kind: "person" },
 }
 
 /**
@@ -54,7 +62,7 @@ export const putOwnRows = (
 	leftOut: ReadonlyArray<string> = [],
 ): ReadonlyArray<string> => {
 	const tables = Object.keys(HELD_BACK).filter((table) => !leftOut.includes(table))
-	const known: Readonly<Record<string, Readonly<Record<string, Bind>>>> = {
+	const known: SaidOfTables = {
 		...SAID,
 		// on their own machine, so what is said of its lines is theirs too
 		code_sessions: { bot, machine: OWN },
