@@ -4,7 +4,12 @@ import { watched } from "../src/Chat.ts"
 // A channel is marked seen while its page is open and something in it is new. A reader who marks it
 // unread from a message is not undone by that: the mark stays where they put it until they leave.
 
-const channel = (seenAt: number | null, unread: number) => ({ id: "c1", seenAt, unread })
+const channel = (seenAt: number | null, unread: number, mentions = 0) => ({
+	id: "c1",
+	seenAt,
+	unread,
+	mentions,
+})
 
 describe("a visit to a channel", () => {
 	it("marks the channel seen while something is new, and keeps where it had last been", () => {
@@ -16,6 +21,12 @@ describe("a visit to a channel", () => {
 		assert.isFalse(second.mark)
 		assert.strictEqual(second.visit.at, 100)
 		assert.strictEqual(second.visit.peak, 500)
+	})
+
+	it("marks it seen where only the reader's own bot calls them, which is not counted as new", () => {
+		const first = watched(null, channel(100, 0, 1))
+		assert.isTrue(first.mark)
+		assert.isFalse(watched(first.visit, channel(500, 0)).mark)
 	})
 
 	it("is not undone when the reader marks it unread: the page stands open and does not mark", () => {
@@ -37,7 +48,7 @@ describe("a visit to a channel", () => {
 			channel(250, 3),
 		)
 		assert.isTrue(held.visit.held)
-		const other = watched(held.visit, { id: "c2", seenAt: 50, unread: 1 })
+		const other = watched(held.visit, { ...channel(50, 1), id: "c2" })
 		assert.isTrue(other.mark)
 		assert.isFalse(other.visit.held)
 		// a fresh visit (the page was left, and opened again) has no visit behind it

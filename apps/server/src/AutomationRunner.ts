@@ -327,7 +327,7 @@ const runnerOf = (
 	const stopAskedAt = new Map<string, number>()
 	// When each copy nothing needs was last asked to be archived, and the host would not: in memory too
 	const archiveTried = new Map<string, number>()
-	// When each automation or run that could not be sent or started, and is not refused, is due again: in
+	// When each automation or run that could not be sent, started or stopped, and is not refused, is due again: in
 	// memory too. Without it the next pass is due at once, and passes follow each other without end
 	const heldUntil = new Map<string, number>()
 	/** It could not go now: the pass it is due at is a while from now, not the next moment. */
@@ -354,15 +354,14 @@ const runnerOf = (
 			...work.send.map(({ id }) => id),
 			...work.drySend.map(({ run }) => run),
 			...work.start.map(({ run }) => run.id),
+			// everything is paused: what still goes is stopped at once
+			...(work.paused ? work.follow.map(({ run }) => run) : []),
 		]
-		// what is no longer to be sent or started is forgotten
+		// what is no longer to be sent, started or stopped is forgotten
 		for (const id of heldUntil.keys()) {
 			if (!wanted.includes(id)) {
 				heldUntil.delete(id)
 			}
-		}
-		if (work.paused && work.follow.length > 0) {
-			return at
 		}
 		const dues = [
 			...wanted.map((id) => Math.max(at, heldUntil.get(id) ?? at)),
@@ -835,6 +834,8 @@ const runnerOf = (
 						yield* Clock.currentTimeMillis,
 						stoppedFor(going.life),
 					)
+				} else {
+					yield* hold(going.run, FOLLOW_EVERY)
 				}
 				continue
 			}
