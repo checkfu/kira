@@ -308,6 +308,21 @@ describe("a conversation on a machine", () => {
 		assert.isFalse(place(unbegun)?.over ?? false)
 	})
 
+	it("is sent nothing that waited once its bot is moved: it stays, unsent", () => {
+		const board = running()
+		board.hosted.stood(CHAT, "idle", T0)
+		board.codeWaiting.add({ id: "w1", session: CHAT, text: "and then" }, ada())
+		assert.lengthOf(board.codeWaiting.chatsToSend(5), 1)
+		assert.strictEqual(board.codeWaiting.next(CHAT)?.id, "w1")
+		board.hosted.edit(MAX, { engine: null }, ada(T0 + 1))
+		assert.deepStrictEqual(board.codeWaiting.chatsToSend(5), [])
+		assert.isUndefined(board.codeWaiting.next(CHAT))
+		assert.deepStrictEqual(
+			board.codeWaiting.list(CHAT, ada()).map(({ text }) => text),
+			["and then"],
+		)
+	})
+
 	it("has its keys forgotten by its person alone", () => {
 		const board = running()
 		for (const [by, why] of [

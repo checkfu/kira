@@ -949,7 +949,14 @@ export const BotChatPage = Html.component({
 				),
 		)
 		const turns = withAnswers(
-			turnsOf(events, preview, undefined, "a bot's chat", closed),
+			// a machine is not heard while its bot is paused: its feed never tells that the turn was stopped
+			turnsOf(
+				events,
+				preview,
+				undefined,
+				"a bot's chat",
+				closed || (Boolean(chat.place) && bot?.paused === true),
+			),
 			events,
 			Option.getOrElse(stillOpen(h.queries.approvals), () => []),
 		)
