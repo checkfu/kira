@@ -662,7 +662,9 @@ const arrangedOf = (asked: ArrangeAnswer): Effect.Effect<Arranged, Answered> => 
 			return not("Update the connector on this machine to set it up from here.")
 		}
 		case "Unanswered": {
-			return not("This machine did not answer in time. Load this page again to see how it stands.")
+			return not(
+				"This machine did not answer in time. Load this page again to see how it stands. If it still doesn't answer, update its connector.",
+			)
 		}
 		case "Answered": {
 			return Effect.succeed(asked.arranged)

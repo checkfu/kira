@@ -22,6 +22,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { plural } from "./Plural.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The files of a session: a folder at a time, one file to read, and a search. On the agents' host they
 // are as it last saved them, after each command, so a sleeping session reads without waking; on a
@@ -216,7 +217,7 @@ const FolderPage = Html.component({
 			Pressed: ({ event }) => $.set($.model).emit(event),
 		}),
 	view: (h) => {
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.folder))
+		const read = Option.getOrUndefined(stillOpen(h.queries.folder))
 		if (read === undefined) {
 			return AsyncResult.isFailure(h.queries.folder)
 				? InlineNotice(h, { tone: "danger", text: unread("this folder", h.queries.folder) })
@@ -319,7 +320,7 @@ const FileView = Html.component({
 			ClickedEdit: ({ file }) => $.emit(FileViewEvents.Edited({ file })),
 		}),
 	view: (h) => {
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.file))
+		const read = Option.getOrUndefined(stillOpen(h.queries.file))
 		if (read === undefined) {
 			return AsyncResult.isFailure(h.queries.file)
 				? InlineNotice(h, { tone: "danger", text: unread("this file", h.queries.file) })
@@ -378,7 +379,7 @@ const SearchResults = Html.component({
 			Pressed: ({ path }) => $.set($.model).emit(SearchEvents.Opened({ path })),
 		}),
 	view: (h) => {
-		const found = Option.getOrUndefined(AsyncResult.value(h.queries.found))
+		const found = Option.getOrUndefined(stillOpen(h.queries.found))
 		if (found === undefined) {
 			return AsyncResult.isFailure(h.queries.found)
 				? InlineNotice(h, {
@@ -590,7 +591,7 @@ export const FilesButton = Html.component({
 	update: ($, message) => $.emit(message),
 	view: (h) =>
 		h.span.attrs(sx(styles.offered)).children(
-			Option.getOrUndefined(AsyncResult.value(h.queries.offers))?.savedFiles === true &&
+			Option.getOrUndefined(stillOpen(h.queries.offers))?.savedFiles === true &&
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.attrs({ "aria-pressed": h.props.open ? "true" : "false" })
 					.on("click", ButtonMessage.Pressed())

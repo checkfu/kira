@@ -13,6 +13,7 @@ import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { localeSource } from "./ui/uicontext/components/locale/key.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // How to connect a machine: said on the Machines page, and on Code home while you have none.
 
@@ -99,8 +100,8 @@ const standingOf = (
 	if (AsyncResult.isFailure(machines) || AsyncResult.isFailure(me)) {
 		return { _tag: "Unread" }
 	}
-	const list = Option.getOrUndefined(AsyncResult.value(machines))
-	const email = Option.getOrUndefined(AsyncResult.value(me))?.email
+	const list = Option.getOrUndefined(stillOpen(machines))
+	const email = Option.getOrUndefined(stillOpen(me))?.email
 	if (list === undefined || email === undefined) {
 		return { _tag: "Reading" }
 	}
@@ -144,7 +145,7 @@ export const ConnectMachine = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))
+		const door = Option.getOrUndefined(stillOpen(h.queries.door))
 		const standing = standingOf(h.queries.machines, h.queries.me)
 		const step = (key: string | null, says: string, command: string) => [
 			h.p.attrs(sx(styles.note)).children(says),

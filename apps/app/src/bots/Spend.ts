@@ -3,7 +3,6 @@ import { BudgetStanding } from "@kira/board/BotBudgets"
 import { Cost } from "@kira/board/Costs"
 import { SPEND_LIMIT_MOST } from "@kira/board/SpendLimits"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
@@ -17,6 +16,7 @@ import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a bot costs, and the most it may spend in a month. Everyone who can open the bot reads both:
 // the money is the workspace's. Its person sets the limit, and raises it once the bot has stopped.
@@ -140,7 +140,7 @@ export const Spend = Html.component({
 	view: (h, model) => {
 		const { bot, month, standing, mine, person } = h.props
 		const failed = failureOf(model.asked)
-		const kept = Option.getOrUndefined(AsyncResult.value(h.queries.host))?.budgets !== false
+		const kept = Option.getOrUndefined(stillOpen(h.queries.host))?.budgets !== false
 		const says = standingWords(standing)
 		const why = month === null ? null : costWhy(month)
 		const busy = isBusy(model.asked)

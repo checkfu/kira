@@ -1,13 +1,13 @@
 import { DelegationState } from "@kira/board/BotDelegations"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { BotChatsMine, HostedBots, HostedBotsShared } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { botDoing } from "./Doing.ts"
 import type { BotDoing } from "./Doing.ts"
 import { BotFace } from "./Face.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The face of a bot named away from its own pages: in a message, beside what it wrote, under an
 // issue given to it. It reads what the Bots sidebar reads, so a page that names ten asks once.
@@ -59,13 +59,13 @@ export const NamedBotFace = Html.component({
 	view: (h) => {
 		const { bot: id, work } = h.props
 		const bot = [
-			...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
-			...Option.getOrElse(AsyncResult.value(h.queries.shared), () => []),
+			...Option.getOrElse(stillOpen(h.queries.bots), () => []),
+			...Option.getOrElse(stillOpen(h.queries.shared), () => []),
 		].find((each) => each.id === id)
 		if (bot === undefined) {
 			return h.span
 		}
-		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
+		const chats = Option.getOrElse(stillOpen(h.queries.chats), () => [])
 		return BotFace(h, {
 			bot,
 			size: "xs",

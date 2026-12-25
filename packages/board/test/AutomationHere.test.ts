@@ -127,6 +127,26 @@ describe("an automation run by hand on a record", () => {
 	})
 })
 
+describe("a record a teammate runs one on", () => {
+	it("counts as words from outside for the run, which acts as somebody else", () => {
+		const made = board()
+		turnedOn(made, "split", { kind: "manual", on: "issue" })
+		turnedOn(made, "plain", { kind: "manual" })
+		const outside = (id: string, how: { readonly record?: string }, who: string, at: number) => {
+			const ran = made.automations.runNow(id, person(who, at), `r${at}`, how)
+			assert.strictEqual(ran.outcome, "admitted")
+			const run = ran.outcome === "admitted" ? ran.run : ""
+			made.automations.ended(run, "done", 0, at)
+			assert.strictEqual(made.automations.run(run)?.forPerson, ADA)
+			return made.automations.run(run)?.outside
+		}
+		assert.isTrue(outside("split", { record: "i1" }, BOB, 20))
+		assert.isFalse(outside("split", { record: "i1" }, ADA, 21))
+		// he gives this one no words
+		assert.isFalse(outside("plain", {}, BOB, 22))
+	})
+})
+
 describe("the automations for a record", () => {
 	it("are those run on its type, and those that watch it, in its project or in it", () => {
 		const made = board()

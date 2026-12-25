@@ -1,7 +1,6 @@
 import { waitingIn } from "@kira/board/ApprovalGroups"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { keptDrawn } from "./Drawn.ts"
@@ -17,6 +16,7 @@ import { ShowSidebarButton } from "./ui/uicontext/components/AppShell.ts"
 import { EmptyArt } from "./ui/uicontext/components/EmptyState.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
 	page: { display: "flex", flexDirection: "column", height: "100%", minHeight: 0 },
@@ -84,11 +84,11 @@ export const InboxPage = Html.component({
 	head: () => [Head.title("Inbox")],
 	view: keptDrawn((h, model) => {
 		const { open, site } = h.props
-		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
-		const approvals = Option.getOrUndefined(AsyncResult.value(h.queries.approvals))
+		const inbox = Option.getOrUndefined(stillOpen(h.queries.inbox))
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email ?? null
+		const approvals = Option.getOrUndefined(stillOpen(h.queries.approvals))
 		const bots = [h.queries.hosted, h.queries.hostedShared].flatMap((read) =>
-			Option.getOrElse(AsyncResult.value(read), () => []),
+			Option.getOrElse(stillOpen(read), () => []),
 		)
 		// how many rows the list holds: what the board lists, the commands that wait on this
 		// person's yes, and the conversations of their bots that wait
@@ -99,8 +99,8 @@ export const InboxPage = Html.component({
 			).length +
 			askingCount(
 				bots,
-				Option.getOrUndefined(AsyncResult.value(h.queries.chats)),
-				Option.getOrUndefined(AsyncResult.value(h.queries.groups))?.groups,
+				Option.getOrUndefined(stillOpen(h.queries.chats)),
+				Option.getOrUndefined(stillOpen(h.queries.groups))?.groups,
 			)
 		const record = () => {
 			switch (open._tag) {

@@ -17,6 +17,7 @@ import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // How one of the reader's own machines is set up, on the Machines page: the folder each project's
 // sessions start in, and the agents it runs. Read from the machine as the page opens and
@@ -251,7 +252,7 @@ export const MachineSetup = Html.component({
 			liveProjectsOf($.queries.workspaces),
 		)
 		const arrangement = Option.getOrUndefined(
-			Option.flatMap(AsyncResult.value($.queries.setup), (read) =>
+			Option.flatMap(stillOpen($.queries.setup), (read) =>
 				read._tag === "Stands" ? Option.some(read.arrangement) : Option.none(),
 			),
 		)
@@ -395,7 +396,7 @@ export const MachineSetup = Html.component({
 	view: (h, model) => {
 		const { setup } = h.queries
 		const why = Option.getOrUndefined(AsyncResult.error(setup))
-		const read = Option.getOrUndefined(AsyncResult.value(setup))
+		const read = Option.getOrUndefined(stillOpen(setup))
 		if (read === undefined || read._tag !== "Stands" || why !== undefined) {
 			return h.p
 				.attrs(sx(styles.note))

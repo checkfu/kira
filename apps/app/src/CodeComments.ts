@@ -6,7 +6,6 @@ import type { SessionWork } from "@kira/board/MachineWords"
 import type { SessionRepo } from "@kira/board/ProjectRepos"
 import { repoName } from "@kira/board/Projects"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import {
@@ -30,6 +29,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // What people say of the lines a session changed, as its changes page shows it: the comments on
 // some lines with a box to write another (`CodeThread`), and which files are still to be looked at.
@@ -353,7 +353,7 @@ export const CodeThread = Html.component({
 			Deleted: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
 	view: (h, model) => {
-		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
+		const people = Option.getOrElse(stillOpen(h.queries.people), () => [])
 		const { comments, me, place } = h.props
 		const now = nowOf(h)
 		const busy = isBusy(model.asked)

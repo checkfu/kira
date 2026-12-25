@@ -227,6 +227,8 @@ describe("starting a session", () => {
 				.childEmit(KitCheckbox, "kira-tools", { _tag: "Toggled", checked: true })
 				.expect(TOOLS)
 				.toBeChecked()
+				.expect(Locator.text("This key only reads kira and comments.", { exact: false }))
+				.toExist()
 				.click(gives)
 				.expect(Locator.text("It is also given kira's tools."))
 				.toExist()

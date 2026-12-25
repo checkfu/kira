@@ -7,7 +7,7 @@ import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import {
 	ApprovalsOf,
 	actorsOf,
@@ -39,6 +39,7 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { InboxItem } from "./ui/uicontext/components/Inbox.core.ts"
 import type { Actor } from "./Issue.ts"
 import type { MeResult } from "./kira/Selectors.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // One mark, two places: the rail button's corner (absolute) and the drawer link's side (inline).
 // The number reads on the accent in both themes; past nine, "9+" — the round has room for no more.
@@ -131,7 +132,7 @@ export const InboxCount = Html.component({
 			args: ({ queries }) => {
 				const ids = [
 					...new Set(
-						Option.getOrUndefined(AsyncResult.value(queries.inbox))
+						Option.getOrUndefined(stillOpen(queries.inbox))
 							?.entries.filter((entry) => entry.subjectType === "row")
 							.map((entry) => entry.subject),
 					),
@@ -149,7 +150,7 @@ export const InboxCount = Html.component({
 			readOf(
 				h.queries,
 				{},
-				Option.getOrElse(AsyncResult.value(h.queries.rows), () => []),
+				Option.getOrElse(stillOpen(h.queries.rows), () => []),
 			),
 		)
 		return rows.length === 0
@@ -205,7 +206,7 @@ export const InboxDot = Html.component({
 			args: ({ queries }) => {
 				const ids = [
 					...new Set(
-						Option.getOrUndefined(AsyncResult.value(queries.inbox))
+						Option.getOrUndefined(stillOpen(queries.inbox))
 							?.entries.filter((entry) => entry.subjectType === "row")
 							.map((entry) => entry.subject),
 					),
@@ -222,7 +223,7 @@ export const InboxDot = Html.component({
 			readOf(
 				$.queries,
 				$.model.wants,
-				Option.getOrElse(AsyncResult.value($.queries.rows), () => []),
+				Option.getOrElse(stillOpen($.queries.rows), () => []),
 			),
 		)
 		return InboxDotMessage.match(message, {
@@ -246,7 +247,7 @@ export const InboxDot = Html.component({
 				const { heard, visible } = $.model
 				const first = heard === null
 				const fresh = ids.filter((id) => !heard?.includes(id))
-				const settings = Option.getOrUndefined(AsyncResult.value($.queries.notify))
+				const settings = Option.getOrUndefined(stillOpen($.queries.notify))
 				const browser = settings?.browser === true
 				const sound = settings?.sound === true
 				// what was already here when the tab opened, or what comes while it's in front, the badge says enough
@@ -281,16 +282,16 @@ export const InboxDot = Html.component({
 		})
 	},
 	subscriptions: ($) => {
-		const chats = Option.getOrUndefined(AsyncResult.value($.queries.chats))
-		const groups = Option.getOrUndefined(AsyncResult.value($.queries.groups))?.groups ?? []
+		const chats = Option.getOrUndefined(stillOpen($.queries.chats))
+		const groups = Option.getOrUndefined(stillOpen($.queries.groups))?.groups ?? []
 		const bots = [$.queries.hosted, $.queries.hostedShared].flatMap((read) =>
-			Option.getOrElse(AsyncResult.value(read), () => []),
+			Option.getOrElse(stillOpen(read), () => []),
 		)
 		const rows = rowsOf(
 			readOf(
 				$.queries,
 				$.model.wants,
-				Option.getOrElse(AsyncResult.value($.queries.rows), () => []),
+				Option.getOrElse(stillOpen($.queries.rows), () => []),
 			),
 		)
 		return [
@@ -324,7 +325,7 @@ export const InboxDot = Html.component({
 			readOf(
 				h.queries,
 				model.wants,
-				Option.getOrElse(AsyncResult.value(h.queries.rows), () => []),
+				Option.getOrElse(stillOpen(h.queries.rows), () => []),
 			),
 		)
 		return rows.length === 0
@@ -351,11 +352,11 @@ const settled = ($: {
 		chats: AsyncResult.AsyncResult<unknown, unknown>
 	}
 }) => {
-	const inbox = Option.getOrUndefined(AsyncResult.value($.queries.inbox)) !== undefined
-	const approvals = Option.getOrUndefined(AsyncResult.value($.queries.approvals)) !== undefined
+	const inbox = Option.getOrUndefined(stillOpen($.queries.inbox)) !== undefined
+	const approvals = Option.getOrUndefined(stillOpen($.queries.approvals)) !== undefined
 	const hosted = [
-		Option.getOrUndefined(AsyncResult.value($.queries.hosted)),
-		Option.getOrUndefined(AsyncResult.value($.queries.hostedShared)),
+		Option.getOrUndefined(stillOpen($.queries.hosted)),
+		Option.getOrUndefined(stillOpen($.queries.hostedShared)),
 	]
 	const bots =
 		hosted[0] === undefined || hosted[1] === undefined
@@ -363,7 +364,7 @@ const settled = ($: {
 			: (hosted[0]?.length ?? 0) + (hosted[1]?.length ?? 0)
 	const chats =
 		bots === undefined || bots > 0
-			? Option.getOrUndefined(AsyncResult.value($.queries.chats)) !== undefined
+			? Option.getOrUndefined(stillOpen($.queries.chats)) !== undefined
 			: true
 	return inbox && approvals && chats
 }
@@ -390,19 +391,19 @@ const readOf = (
 	wants: Readonly<Record<string, HeldCall | null>>,
 	rows: ReadonlyArray<RowCard>,
 ) => {
-	const inbox = Option.getOrUndefined(AsyncResult.value(queries.inbox))
-	const me = Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null
-	const chats = Option.getOrUndefined(AsyncResult.value(queries.chats))
+	const inbox = Option.getOrUndefined(stillOpen(queries.inbox))
+	const me = Option.getOrUndefined(stillOpen(queries.me))?.email ?? null
+	const chats = Option.getOrUndefined(stillOpen(queries.chats))
 	return {
 		inbox,
-		approvals: Option.getOrUndefined(AsyncResult.value(queries.approvals)),
+		approvals: Option.getOrUndefined(stillOpen(queries.approvals)),
 		chats,
-		groups: Option.getOrUndefined(AsyncResult.value(queries.groups))?.groups,
+		groups: Option.getOrUndefined(stillOpen(queries.groups))?.groups,
 		bots: [queries.hosted, queries.hostedShared].flatMap((read) =>
-			Option.getOrElse(AsyncResult.value(read), () => []),
+			Option.getOrElse(stillOpen(read), () => []),
 		),
 		wants,
-		connections: Option.getOrElse(AsyncResult.value(queries.connections), () => []),
+		connections: Option.getOrElse(stillOpen(queries.connections), () => []),
 		me,
 		actors: actorsOf(queries.people, queries.bots, queries.named, queries.contacts),
 		prefix: prefixShown(queries.me),

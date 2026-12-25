@@ -29,6 +29,7 @@ import {
 	space,
 	weight,
 } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The machines people connected to run Code sessions on: a person's computer, or any machine or
 // container that runs the connector, all the same thing here. Everyone sees every machine,
@@ -193,7 +194,7 @@ export const CodeMachinesPage = Html.component({
 			return MachinesMessage.match(message, {
 				ClickedArchive: ({ id }) => {
 					const asked = Option.getOrElse(
-						AsyncResult.value($.queries.sessions),
+						stillOpen($.queries.sessions),
 						(): ReadonlyArray<CodeSessionListed> => [],
 					).find((each) => each.id === id)
 					return asked !== undefined && closesWhenArchived(asked)
@@ -247,13 +248,13 @@ export const CodeMachinesPage = Html.component({
 		},
 		head: () => [Head.title("Machines")],
 		view: keptDrawn((h, model) => {
-			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+			const me = Option.getOrUndefined(stillOpen(h.queries.me))
 			const isMine = (machine: { readonly owner: string }) => machine.owner === me?.email
-			const read = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
+			const read = Option.getOrElse(stillOpen(h.queries.machines), () => [])
 			// the reader's own first: those are the ones they start on and set up
 			const machines = [...read.filter(isMine), ...read.filter((each) => !isMine(each))]
-			const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
-			const sessions = Option.getOrElse(AsyncResult.value(h.queries.sessions), () => [])
+			const people = Option.getOrElse(stillOpen(h.queries.people), () => [])
+			const sessions = Option.getOrElse(stillOpen(h.queries.sessions), () => [])
 			const now = nowOf(h)
 			// one who may only look connects none
 			const connect = !lookingOf(h) && ConnectMachine(h, { key: "connect", props: {} })

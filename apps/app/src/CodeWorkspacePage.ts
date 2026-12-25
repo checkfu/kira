@@ -3,7 +3,6 @@ import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { repoFrom } from "@kira/board/Projects"
 import { reposOf } from "@kira/board/ProjectRepos"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { AppRoute, codeHref } from "./routes.ts"
 import { Html } from "effect/ui/html"
@@ -41,7 +40,7 @@ import { DISPLAY_STATE_OF, standingOf, wordsOf } from "./CodeRows.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
-import { refusedAs } from "./kira/Selectors.ts"
+import { refusedAs, stillOpen } from "./StillOpen.ts"
 
 // The workspace page: one Code workspace, its sessions. Active sessions first
 // (the reader's own first of those), then a folded list of the archived ones.
@@ -418,13 +417,13 @@ export const CodeWorkspacePage = Html.component({
 	},
 	head: () => [Head.title("Workspace")],
 	view: (h, model) => {
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-		const project = Option.getOrUndefined(AsyncResult.value(h.queries.project))?.project
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))
+		const project = Option.getOrUndefined(stillOpen(h.queries.project))?.project
 		if (project === undefined && refusedAs(h.queries.project, "NotFound")) {
 			return NoSuchPage(h, { key: "no-such-workspace", props: { what: "workspace" } })
 		}
 		const sessions =
-			Option.getOrElse(AsyncResult.value(h.queries.sessions), () => ({
+			Option.getOrElse(stillOpen(h.queries.sessions), () => ({
 				entries: [] as Array<CodeSessionListed>,
 			})).entries ?? []
 		const active = sessions.filter((each) => !each.archived).sort(recency)
@@ -473,7 +472,7 @@ export const CodeWorkspacePage = Html.component({
 				.children("Restore")
 		// a viewer reads the sessions: what starts, restores, deletes or sets one is left out
 		const looking = lookingOf(h)
-		const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
+		const machines = Option.getOrElse(stillOpen(h.queries.machines), () => [])
 		const deleteOf = (session: CodeSessionListed) => {
 			const label = session.title || session.id
 			const { deleting } = model

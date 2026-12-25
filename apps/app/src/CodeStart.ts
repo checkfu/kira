@@ -70,6 +70,7 @@ import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 /** What a session on the agent service costs, said beside what it shares: no price, only whose key. */
 const SPENDS = "Each session spends model time on this workspace's key."
@@ -149,7 +150,7 @@ type Offered =
 	| { readonly _tag: "NoAgent" }
 
 export const offeredOn = (setup: AsyncResult.AsyncResult<Arranged, string>): Offered => {
-	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	const arranged = Option.getOrUndefined(stillOpen(setup))
 	if (arranged === undefined) {
 		return AsyncResult.isFailure(setup)
 			? {
@@ -168,7 +169,7 @@ export const offeredOn = (setup: AsyncResult.AsyncResult<Arranged, string>): Off
 
 /** Whether a session on the machine can be given a browser there. */
 const givesBrowser = (setup: AsyncResult.AsyncResult<Arranged, unknown>): boolean => {
-	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	const arranged = Option.getOrUndefined(stillOpen(setup))
 	return arranged?._tag === "Stands" && arranged.arrangement.browser === true
 }
 
@@ -285,7 +286,7 @@ const askedFolder = (
 	setup: AsyncResult.AsyncResult<Arranged, unknown>,
 ): { readonly id: string; readonly title: string; readonly repo: string } | undefined => {
 	const workspace = liveProjectsOf(projects).find((each) => each.id === project)
-	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	const arranged = Option.getOrUndefined(stillOpen(setup))
 	return workspace === undefined ||
 		workspace.repo === null ||
 		arranged?._tag !== "Stands" ||
@@ -301,7 +302,7 @@ const reposNotOn = (
 	repos: ReadonlyArray<string>,
 	setup: AsyncResult.AsyncResult<Arranged, unknown>,
 ): ReadonlyArray<string> => {
-	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	const arranged = Option.getOrUndefined(stillOpen(setup))
 	return arranged?._tag === "Stands"
 		? repos.filter(
 				(repo) =>
@@ -314,7 +315,7 @@ const reposNotOn = (
 
 /** Whether a machine has said it keeps a folder for the workspace, and one that will do. */
 const keepsFolder = (project: string, setup: AsyncResult.AsyncResult<Arranged, unknown>) => {
-	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	const arranged = Option.getOrUndefined(stillOpen(setup))
 	return (
 		arranged?._tag === "Stands" &&
 		arranged.arrangement.folders.some((each) => each.project.id === project && each.fault === null)
@@ -579,7 +580,7 @@ const forkOf = (
 	>,
 ): boolean | null =>
 	fork ??
-	Option.getOrElse(AsyncResult.value(pulls), () => []).find(
+	Option.getOrElse(stillOpen(pulls), () => []).find(
 		({ number }) => `#${number}` === startFrom.trim(),
 	)?.fork ??
 	null
@@ -719,15 +720,15 @@ export const mineOf = (queries: {
 		unknown
 	>
 }): ReadonlyArray<Mine> => {
-	const me = Option.getOrUndefined(AsyncResult.value(queries.me))
-	return Option.getOrElse(AsyncResult.value(queries.machines), () => [])
+	const me = Option.getOrUndefined(stillOpen(queries.me))
+	return Option.getOrElse(stillOpen(queries.machines), () => [])
 		.filter((machine) => machine.owner === me?.email)
 		.map(({ id, name, online }) => ({ id, name, online }))
 }
 
 /** The models the host can run; none while unread, or when no host is set up. */
 const modelsOf = (models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>) =>
-	Option.getOrElse(AsyncResult.value(models), (): ReadonlyArray<string> => [])
+	Option.getOrElse(stillOpen(models), (): ReadonlyArray<string> => [])
 
 /** Whether a session runs on the host: it was picked, or nothing was and there is one. */
 const hosted = (where: Where, models: ReadonlyArray<string>) =>
@@ -781,7 +782,7 @@ const savedBefore = (
 	},
 ) => {
 	const repo = repoOf(project, queries.projects)
-	const last = Option.getOrElse(AsyncResult.value(queries.sessions), () => []).find(
+	const last = Option.getOrElse(stillOpen(queries.sessions), () => []).find(
 		(each) => each.project === project && each.machine === null && runIn(each.life) !== null,
 	)
 	return repo === null || last === undefined
@@ -790,7 +791,7 @@ const savedBefore = (
 }
 
 const projectIn = (detail: AsyncResult.AsyncResult<typeof ProjectGet.success.Type, unknown>) =>
-	Option.getOrUndefined(AsyncResult.value(detail))?.project
+	Option.getOrUndefined(stillOpen(detail))?.project
 
 /** The project's repositories a session may leave out: all but its first. */
 const otherRepos = (detail: AsyncResult.AsyncResult<typeof ProjectGet.success.Type, unknown>) => {
@@ -811,7 +812,7 @@ const offeredTools = (
 ) => {
 	const project = projectIn(queries.detail)
 	const connections = Option.getOrElse(
-		AsyncResult.value(queries.connections),
+		stillOpen(queries.connections),
 		(): ReadonlyArray<Connection> => [],
 	)
 	return toolServersIn(project?.tool_servers).flatMap((server) => {
@@ -1660,6 +1661,14 @@ export const StartSession = Html.component({
 											label: "Let it read kira and comment, on a key that ends with the session",
 											onToggle: (on) => StartSessionMessage.ToggledTools({ on }),
 										}),
+									machine !== null &&
+										model.tools &&
+										h.p
+											.key("kira-tools-means")
+											.attrs(sx(styles.note))
+											.children(
+												`This key only reads kira${model.mayStart ? ", comments and starts sessions" : " and comments"}. If you added a kira server to your coding tool yourself, the agent has that too, signed in as you.`,
+											),
 									machine !== null &&
 										model.tools &&
 										Checkbox(h, {

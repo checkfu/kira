@@ -12,6 +12,7 @@ import { KeptWith, SentFiles } from "./SentWith.ts"
 import { ReposLeftOut, SessionRepo } from "./ProjectRepos.ts"
 import { SessionBase } from "./SessionBase.ts"
 import { CodeEffort, LimitStop, SpendLimit } from "./SpendLimits.ts"
+import { UPDATE_CONNECTOR } from "./Versions.ts"
 import { StartFrom } from "./StartFrom.ts"
 import { LeftOut } from "./ToolServers.ts"
 import { Email, Id } from "./Values.ts"
@@ -252,7 +253,7 @@ export const startFailedWords = (
 			return `The folder this session was to start in is not there on ${on.machine}. ${there}`
 		}
 		case "machine_too_old": {
-			return `The connector on ${on.machine} is too old to run this. The Machines page says how to update it.`
+			return `The connector on ${on.machine} is too old to run this. ${UPDATE_CONNECTOR}`
 		}
 		case "other": {
 			return `${on.tool} could not start on ${on.machine}. ${there}`

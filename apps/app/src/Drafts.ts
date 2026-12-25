@@ -1,5 +1,6 @@
 import { Option } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
+import { stillOpen } from "./StillOpen.ts"
 
 /**
  * A composer's `draftKey` prop: where it keeps a half-written message: the signed-in person and the
@@ -13,7 +14,7 @@ export const keptAs = (
 	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
 	place: string,
 ): { readonly draftKey?: string } =>
-	Option.match(AsyncResult.value(me), {
+	Option.match(stillOpen(me), {
 		onNone: () => ({}),
 		onSome: ({ email }) => ({ draftKey: `${email}:${place}` }),
 	})
