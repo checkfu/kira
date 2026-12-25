@@ -341,6 +341,7 @@ describe("a conversation on a machine", () => {
 		const board = running()
 		const ask = {
 			id: "ask_1",
+			folder: "/srv/site",
 			choices: [
 				{ id: "always", name: "Always", kind: "allow_always" as const },
 				{ id: "once", name: "Once", kind: "allow_once" as const },
@@ -349,11 +350,26 @@ describe("a conversation on a machine", () => {
 		}
 		board.botMachines.said(CHAT, MINI, [
 			event(1, "user.message", { text: "Hi" }),
-			event(2, "agent.tool_use", { tool: "bash", toolId: "c1", text: "ls", gate: "asked", ask }),
+			event(2, "agent.tool_use", {
+				tool: "bash",
+				toolId: "c1",
+				text: "ls",
+				gate: "asked",
+				kind: "execute",
+				ask,
+			}),
 		])
 		board.botMachines.stood(CHAT, "waiting", T0)
 		assert.deepStrictEqual(board.botMachines.asks(CHAT), [
-			{ call: "c1", ask: "ask_1", tool: "bash", input: "ls", yes: "once", no: "no" },
+			{
+				call: "c1",
+				ask: "ask_1",
+				tool: "bash",
+				input: "ls",
+				on: { machine: "Studio", kind: "execute", folder: "/srv/site" },
+				yes: "once",
+				no: "no",
+			},
 		])
 		board.botMachines.said(CHAT, MINI, [event(3, "user.tool_confirmation", { toolId: "c1" })])
 		assert.deepStrictEqual(board.botMachines.asks(CHAT), [])
