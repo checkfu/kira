@@ -343,7 +343,11 @@ export const WaitingMessages = Html.component({
 		const isUnsure = ({ state, sendingAt }: WaitingOne) =>
 			state === "Sending" && sendingAt !== null && now !== null && now - sendingAt >= UNSURE_AFTER
 		const canEdit = (one: WaitingOne) =>
-			h.props.kind !== "bot" && !h.props.ended && one.note === undefined && editableWaiting(one)
+			h.props.kind !== "bot" &&
+			!h.props.ended &&
+			one.note === undefined &&
+			one.from === undefined &&
+			editableWaiting(one)
 		const current = waiting.find((one) => one.id === edit?.id)
 		const changed = current === undefined || !canEdit(current) || current.text !== edit?.was
 		const blocked =
@@ -391,6 +395,8 @@ export const WaitingMessages = Html.component({
 						.on("click", WaitingMessage.ClickedCancel())
 						.children("Cancel"),
 				)
+		/** words that are not to go back to the box: they may have been sent, or are another agent's */
+		const onlyDeleted = (one: WaitingOne) => isUnsure(one) || one.from !== undefined
 		return h.section
 			.attrs({ "aria-label": "Waiting for the agent", ...sx(waitingLook.list) })
 			.children(
@@ -427,6 +433,8 @@ export const WaitingMessages = Html.component({
 								.attrs(sx(waitingLook.body))
 								.children(
 									h.p.attrs(sx(waitingLook.words)).children(one.text),
+									one.from !== undefined &&
+										h.p.attrs(sx(waitingLook.said)).children(`From ${one.from}`),
 									one.files !== undefined &&
 										h.p
 											.attrs(sx(waitingLook.said))
@@ -489,11 +497,11 @@ export const WaitingMessages = Html.component({
 												.key(`back:${one.id}`)
 												.attr(
 													"aria-label",
-													`${unsure ? "Delete" : "Take back"}: ${waitingName(one.text)}`,
+													`${onlyDeleted(one) ? "Delete" : "Take back"}: ${waitingName(one.text)}`,
 												)
 												.on(
 													"click",
-													unsure
+													onlyDeleted(one)
 														? WaitingMessage.ClickedDelete({ waiting: one.id })
 														: WaitingMessage.ClickedTakeBack({
 																was: one.text,
@@ -507,7 +515,7 @@ export const WaitingMessages = Html.component({
 																},
 															}),
 												)
-												.children(unsure ? "Delete" : "Take back"),
+												.children(onlyDeleted(one) ? "Delete" : "Take back"),
 									],
 						)
 				}),
