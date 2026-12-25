@@ -254,6 +254,17 @@ describe("a bot that sets up its person's other bots", () => {
 		assert.isUndefined(not.door.whoami(not.call()).siblings)
 	})
 
+	it("tells nothing of them where somebody else than its person woke it", () => {
+		const { door, call } = setUp()
+		const woken = () => call(T0, { bare: true })
+		assert.lengthOf(door.whoami(call()).siblings ?? [], 1)
+		assert.isUndefined(door.whoami(woken()).siblings)
+		assert.strictEqual(
+			refusedAs(() => door.get({ bot: "Owl" }, woken())),
+			"NotAllowedHere",
+		)
+	})
+
 	it("reaches neither itself nor a teammate's bot", () => {
 		const { door, call } = setUp()
 		for (const bot of ["Max", MAX, "Rex", BOBS]) {

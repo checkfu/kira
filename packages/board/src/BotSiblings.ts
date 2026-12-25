@@ -68,8 +68,12 @@ export const makeBotSiblings = (
 ) => {
 	/** The bot that acts, if its person lets it set up their others. */
 	const manager = (actor: Actor): HostedBot | undefined => {
-		// an automation's run is no conversation with its person: nobody there asked for it
-		const me = actor.kind === "agent" && actor.run === undefined ? hosted.get(actor.by) : undefined
+		// an automation's run is no conversation with its person, nor is a chat somebody else woke:
+		// they did not ask for it there
+		const me =
+			actor.kind === "agent" && actor.run === undefined && actor.bare !== true
+				? hosted.get(actor.by)
+				: undefined
 		return me !== undefined && me.mayManage && actor.for !== null && me.owner === emailOf(actor.for)
 			? me
 			: undefined
@@ -82,6 +86,12 @@ export const makeBotSiblings = (
 			throw refusal(
 				"NotAllowedHere",
 				`${name} sets up other bots only in a conversation with its person, not in an automation's run.`,
+			)
+		}
+		if (actor.bare === true) {
+			throw refusal(
+				"NotAllowedHere",
+				`Somebody else than its person woke ${name} here, so it neither reads nor sets up their other bots.`,
 			)
 		}
 		if (me === undefined) {
