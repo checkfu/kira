@@ -18,6 +18,7 @@ import { DATA_LINE_UP, LINE_HEADER, Machine, MACHINE_LINE, openHeaders } from ".
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import type { Mail } from "./AutomationMail.ts"
 import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
+import { WORKER_LOGS } from "./WorkerLogs.ts"
 import { saysTooMuch } from "./BodyCap.ts"
 import { jsonLogs } from "./Logs.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
@@ -66,6 +67,7 @@ export default KiraServer.make(
 			main: import.meta.url,
 			workersDev: false,
 			compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
+			observability: WORKER_LOGS,
 			// whom the deployment lets into the workspace without an invitation; the workspace reads
 			// it as a setting (see Workspace.ts), and with none it lets in no one new
 			env: {

@@ -94,6 +94,10 @@ export const PlanLimit = Schema.Struct({
 })
 export type PlanLimit = typeof PlanLimit.Type
 
+/** Why a coding tool runs no bot: a bot reads words others wrote, so nothing it does there goes unasked. */
+export const noBotOn = (tool: string): string =>
+	`${tool} can't run a bot: the coding tool has to ask you before each command, and only Claude Code is known to.`
+
 export const Arrangement = Schema.Struct({
 	/** where the sessions of every other project start */
 	start: Schema.String,

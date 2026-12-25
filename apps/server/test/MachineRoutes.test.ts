@@ -2853,6 +2853,18 @@ describe("setting a machine up", () => {
 		revision: "c".repeat(40),
 		scripts: { setup_script: "echo hello" },
 	}
+	const arrangement = {
+		start: "/work",
+		folders: [],
+		offered: [],
+		tools: [],
+		agents: [
+			{ id: "claude", name: "Claude", command: "claude-agent-acp" },
+			{ id: "codex", name: "Codex", command: "codex-acp" },
+		],
+		forBots: ["claude"],
+		plans: {},
+	}
 	const setUpArranging = () => {
 		const { board } = setUp()
 		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
@@ -2868,7 +2880,9 @@ describe("setting a machine up", () => {
 					if (asking.change?._tag === "Defaults") {
 						return { _tag: "Answered", arranged: { _tag: "Defaults", source: defaults } } as const
 					}
-					return { _tag: "Answered", arranged: { _tag: "Refused", why: "missing" } } as const
+					return asking.change === null
+						? ({ _tag: "Answered", arranged: { _tag: "Stands", arrangement } } as const)
+						: ({ _tag: "Answered", arranged: { _tag: "Refused", why: "missing" } } as const)
 				}),
 		})
 		const ask = (as: string, change?: Said, headers: Record<string, string> = {}) => {
@@ -2911,6 +2925,25 @@ describe("setting a machine up", () => {
 			assert.strictEqual(yield* ask(ADA, apply), 200)
 			assert.strictEqual(board.projects.get("p1")?.setup_script, "echo hello")
 			assert.strictEqual(yield* ask(ADA, apply), 409)
+		}),
+	)
+	it.effect("keeps which of its tools can run a bot, and refuses one on any other", () =>
+		Effect.gen(function* () {
+			const { ask, board } = setUpArranging()
+			const bot = `agent_${"a".repeat(32)}`
+			board.machines.saidRunsBots(MINI, true)
+			board.hosted.make(
+				{ id: bot, name: "Max", emoji: "M", instructions: "" },
+				person(ADA, 4),
+				null,
+			)
+			board.hosted.made(bot, { agent: "agent_1", vault: "vlt_1", keyDigest: "d1" }, 4)
+			const on = (tool: string, name: string) =>
+				board.hosted.edit(bot, { engine: { machine: MINI, tool, name } }, person(ADA, 5))
+			assert.strictEqual(yield* ask(ADA), 200)
+			assert.throws(() => on("codex", "Codex"))
+			on("claude", "Claude")
+			assert.strictEqual(board.hosted.get(bot)?.engine?.tool, "claude")
 		}),
 	)
 	it.effect("is its owner's alone, to read and to change, until it is revoked", () =>
