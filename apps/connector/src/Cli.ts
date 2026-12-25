@@ -55,6 +55,7 @@ export interface Doing<E, R> {
 		readonly once: string | null
 		readonly json: boolean
 	}) => Effect.Effect<void, E, R>
+	readonly sessionStop: (session: string, json: boolean) => Effect.Effect<void, E, R>
 	readonly sessions: (json: boolean) => Effect.Effect<void, E, R>
 	readonly sessionShow: (
 		session: string,
@@ -112,7 +113,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 	).pipe(Command.withDescription("Keep a folder on this machine for one project."))
 	const setup = Command.make("setup", {}, () => doing.setup).pipe(
 		Command.withDescription(
-			"Read what your projects would run and copy on this machine, and say whether they may.",
+			"Read what your projects would run and copy on this machine, and say whether they may. Turn terminals from kira on or off.",
 		),
 	)
 	const mcp = Command.make(
@@ -226,6 +227,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 			),
 			host: Flag.Boolean("host").pipe(
 				Flag.withDescription("Run it on kira's host, on the workspace's model keys."),
+				Flag.withDefault(false),
 			),
 			model: words("model", "With --host: the model it runs on. Left out, the host's first."),
 			branch: words("branch", "The branch it starts from. Left out, the project's own."),
@@ -295,6 +297,13 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 			"Say more to a session. Its agent reads it once it rests. Waits for your yes in kira as a start does.",
 		),
 	)
+	const stop = Command.make("stop", { session, json }, (typed) =>
+		doing.sessionStop(typed.session, typed.json),
+	).pipe(
+		Command.withDescription(
+			"Stop what a session's agent is doing. It keeps its work and can be told more. Only for a session this key started.",
+		),
+	)
 	const sessions = Command.make("list", { json }, (typed) => doing.sessions(typed.json)).pipe(
 		Command.withDescription("Your newest coding sessions, and how each stands."),
 	)
@@ -306,6 +315,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 				Flag.withDescription(
 					"Print each reply as it comes, until its agent rests. Fails when it stopped for you to answer it in kira.",
 				),
+				Flag.withDefault(false),
 			),
 			json,
 		},
@@ -313,7 +323,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 	).pipe(Command.withDescription("How a session stands, and its agent's latest reply."))
 	const coding = Command.make("session").pipe(
 		Command.withDescription("Start and follow your coding sessions in kira, on a key for scripts."),
-		Command.withSubcommands([start, tell, sessions, show]),
+		Command.withSubcommands([start, tell, stop, sessions, show]),
 	)
 	const all = Command.make("connector").pipe(
 		Command.withDescription("Lets kira show and steer the coding sessions on this computer."),

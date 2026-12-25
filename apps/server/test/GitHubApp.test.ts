@@ -50,6 +50,19 @@ afterEach(() => {
 
 const Traded = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String))
 
+const writtenBy = (id: number, login: string, body: string) => ({
+	id,
+	user: { login, type: "User" },
+	body,
+	author_association: "MEMBER",
+	html_url: `https://github.com/acme/web/pull/7#r${id}`,
+})
+const review = (id: number, login: string, state: string, body: string, at: string | null) => ({
+	...writtenBy(id, login, body),
+	state,
+	submitted_at: at,
+})
+
 /** GitHub, holding one app: what it was asked, and what its owner does there. */
 const gitHub = () => {
 	const there = {
@@ -64,6 +77,35 @@ const gitHub = () => {
 		appRefused: false,
 		trades: [] as Array<typeof Traded.Type>,
 		scopes: [] as Array<typeof Asked.Type>,
+		/** what whoever installed the app allowed it */
+		granted: {
+			contents: "write",
+			pull_requests: "write",
+			checks: "read",
+			statuses: "read",
+			issues: "read",
+			metadata: "read",
+		} as Readonly<Record<string, string>>,
+		/** what was written on pull request 7, by where GitHub lists it */
+		talk: {
+			"/repos/acme/web/pulls/7/reviews": [
+				review(1, "grace", "CHANGES_REQUESTED", "Not yet", "2026-01-01T00:00:00Z"),
+				review(2, "grace", "APPROVED", "", "2026-01-03T00:00:00Z"),
+				review(3, "hedy", "DISMISSED", "Never mind", "2026-01-03T00:00:00Z"),
+				review(4, "ada-codes", "PENDING", "Not sent", null),
+			],
+			"/repos/acme/web/pulls/7/comments": [
+				{
+					...writtenBy(5, "grace", "Rename this"),
+					created_at: "2026-01-02T00:00:00Z",
+					path: "src/app.ts",
+					line: 12,
+				},
+			],
+			"/repos/acme/web/issues/7/comments": [
+				{ ...writtenBy(6, "octocat", "Thanks"), created_at: "2026-01-04T00:00:00Z" },
+			],
+		} as Readonly<Record<string, Schema.Json>>,
 	}
 	const signedByApp = (bearer: string) => {
 		const [head = "", body = "", signature = ""] = bearer.replace("Bearer ", "").split(".")
@@ -132,7 +174,14 @@ const gitHub = () => {
 			if (pathname === "/app/installations") {
 				return Response.json([{ id: 70, suspended_at: null }])
 			}
-			there.scopes.push(Schema.decodeSync(Asked)(await request.text()))
+			if (pathname === "/app/installations/70") {
+				return Response.json({ id: 70, permissions: there.granted })
+			}
+			const scope = Schema.decodeSync(Asked)(await request.text())
+			there.scopes.push(scope)
+			if (Object.keys(scope.permissions).some((right) => there.granted[right] === undefined)) {
+				return Response.json({ message: "Validation failed" }, { status: 422 })
+			}
 			return Response.json(
 				{ token: "ghs_made", expires_at: new Date(3_600_000).toISOString() },
 				{ status: 201 },
@@ -157,6 +206,10 @@ const gitHub = () => {
 					head: { ref: "feature", sha: HEAD, repo: { full_name: "acme/web" } },
 				},
 			])
+		}
+		const talk = there.talk[pathname]
+		if (talk !== undefined) {
+			return Response.json(talk)
 		}
 		return Response.json({
 			check_runs: [{ name: "test", status: "completed", conclusion: "success", html_url: null }],
@@ -317,6 +370,53 @@ describe("connecting GitHub from Settings", () => {
 		}),
 	)
 
+	it.effect("reads once what was written before it was connected, as it was written", () =>
+		Effect.gen(function* () {
+			yield* TestClock.adjust("1 minute")
+			const kira = setUp()
+			yield* kira.connected
+			yield* kira.shown
+			yield* kira.calls.clock.tend(60_000)
+			const said = () =>
+				kira.board.pullComments
+					.on("acme/web#7")
+					.map(({ id, author, verdict, line }) => ({ id, author, verdict, line }))
+			const before = [
+				{ id: "review:1", author: "grace", verdict: "changes_requested", line: null },
+				{ id: "line:5", author: "grace", verdict: null, line: 12 },
+				{ id: "review:2", author: "grace", verdict: "approved", line: null },
+				{ id: "comment:6", author: "octocat", verdict: null, line: null },
+			].map((each) => ({ ...each, id: `acme/web#7/${each.id}` }))
+			assert.deepStrictEqual(said(), before)
+			// her last word on it, which the list goes by
+			assert.strictEqual(kira.board.pullRequests.one("acme/web#7")?.review, "approved")
+			const asked = kira.there.asked.length
+			yield* kira.calls.clock.tend(60_000)
+			assert.lengthOf(kira.there.asked, asked)
+		}),
+	)
+
+	it.effect("tries again later when what was written can't be read", () =>
+		Effect.gen(function* () {
+			yield* TestClock.adjust("1 minute")
+			const kira = setUp()
+			yield* kira.connected
+			yield* kira.shown
+			const { talk } = kira.there
+			kira.there.talk = {}
+			yield* kira.calls.clock.tend(60_000)
+			assert.lengthOf(kira.board.pullRequests.listed().open, 1)
+			assert.isEmpty(kira.board.pullComments.on("acme/web#7"))
+			const next = yield* kira.calls.clock.nextDue(60_000)
+			assert.strictEqual(next, 660_000)
+			kira.there.talk = talk
+			yield* TestClock.adjust("10 minutes")
+			yield* kira.calls.clock.tend(660_000)
+			assert.lengthOf(kira.board.pullComments.on("acme/web#7"), 4)
+			assert.isNull(yield* kira.calls.clock.nextDue(660_000))
+		}),
+	)
+
 	it.effect("refuses what the app's secret did not sign, and takes one set up by hand", () =>
 		Effect.gen(function* () {
 			const kira = setUp()
@@ -396,6 +496,23 @@ describe("connecting GitHub from Settings", () => {
 			yield* kira.calls.tokenFor("acme/web", { contents: "read" })
 			assert.lengthOf(kira.there.asked, asked)
 			assert.isUndefined(yield* kira.calls.tokenFor("other/repo", { contents: "read" }))
+		}),
+	)
+
+	it.effect("says what to grant when the app was not given a right, and works once it is", () =>
+		Effect.gen(function* () {
+			const kira = setUp()
+			yield* kira.connected
+			yield* kira.shown
+			const { contents: _, ...rest } = kira.there.granted
+			kira.there.granted = rest
+			// a right it does have still opens the pull requests
+			assert.isDefined(yield* kira.calls.readToken("pull_requests")("acme/web"))
+			const { why } = yield* Effect.flip(kira.calls.readToken("contents")("acme/web"))
+			assert.include(why, 'The app "kira acme" on GitHub')
+			assert.include(why, "sets Contents to Read-only under Permissions & events")
+			kira.there.granted = { ...rest, contents: "read" }
+			assert.isDefined(yield* kira.calls.readToken("contents")("acme/web"))
 		}),
 	)
 

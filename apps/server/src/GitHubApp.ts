@@ -7,9 +7,10 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
+import * as Struct from "effect/Struct"
 import { appNote } from "./GitHubAppAuth.ts"
 import { getWith, postWith } from "./GitHubApi.ts"
-import { PullSeen, seenOf } from "./GitHubHook.ts"
+import { listedAs, PullSeen, seenOf } from "./GitHubHook.ts"
 import { SourceError } from "./ImportJob.ts"
 import type { Clock as Timed } from "./Scheduler.ts"
 import type { Sealing } from "./Sealing.ts"
@@ -61,11 +62,43 @@ type GitHubRights = Readonly<
 	Partial<Record<"contents" | "pull_requests" | "checks" | "statuses" | "issues", "read" | "write">>
 >
 
+/** What each is called where an app's owner gives it on GitHub. */
+const RIGHTS = {
+	contents: "Contents",
+	pull_requests: "Pull requests",
+	checks: "Checks",
+	statuses: "Commit statuses",
+	issues: "Issues",
+} as const satisfies Record<keyof GitHubRights, string>
+/** What an installation may do, as whoever installed the app allowed it. */
+const Granted = Schema.Struct({ permissions: Schema.Record(Schema.String, Schema.String) })
+
+/** The rights asked for that were never given, each as its owner sets it; none when all were. */
+const notGiven = (
+	asked: GitHubRights,
+	given: (typeof Granted.Type)["permissions"],
+): ReadonlyArray<string> =>
+	Struct.keys(asked).flatMap((right) => {
+		const has = given[right]
+		return has === undefined || (asked[right] === "write" && has === "read")
+			? [`${RIGHTS[right]} to ${asked[right] === "write" ? "Read and write" : "Read-only"}`]
+			: []
+	})
+
 /** GitHub's most for a page, and the most pages of repositories kira reads. */
 const PAGE = 100
 const PAGES_MOST = 10
 /** The most open pull requests read of a repository as it is connected, with their checks: the newest. */
 const PULLS_MOST = 30
+/** Where what was written on a pull request is listed, by its kind. */
+const TALK = [
+	["review", (repo: string, number: number) => `/repos/${repo}/pulls/${number}/reviews`],
+	["line", (repo: string, number: number) => `/repos/${repo}/pulls/${number}/comments`],
+	["comment", (repo: string, number: number) => `/repos/${repo}/issues/${number}/comments`],
+] as const
+/** The most pages read of each kind, and the most pull requests read so at a time: the rest come next. */
+const TALK_PAGES_MOST = 5
+const TALKS_MOST = 5
 /** A token is not used in its last minutes. */
 const TOKEN_LEEWAY = 5 * 60 * 1000
 
@@ -76,7 +109,7 @@ const read = <A, I>(schema: Schema.Codec<A, I>, body: unknown) =>
 	)
 
 export const makeGitHubApp = (
-	board: Pick<Board, "github" | "sealed" | "hookEvents" | "pullRequests">,
+	board: Pick<Board, "github" | "sealed" | "hookEvents" | "pullComments" | "pullRequests">,
 	sealing: Sealing | undefined,
 ) => {
 	/** What the app proves itself with, or undefined where it has none this deployment can open. */
@@ -132,6 +165,23 @@ export const makeGitHubApp = (
 		})
 
 	/**
+	 * Why GitHub gives no token with these rights, where it is that the app was not given them all:
+	 * what to set, and where. Null when it was, or GitHub does not say.
+	 */
+	const lacking = (installation: number, asked: GitHubRights) =>
+		Effect.gen(function* () {
+			const { permissions } = yield* read(
+				Granted,
+				yield* getWith(yield* asApp)(`/app/installations/${installation}`),
+			)
+			const app = board.github.app()
+			const missing = notGiven(asked, permissions)
+			return app === undefined || missing.length === 0
+				? null
+				: `The app "${app.name}" on GitHub was not given all it needs for this. Its owner opens the app's settings on GitHub, sets ${missing.join(" and ")} under Permissions & events, and saves. Then whoever installed the app accepts the new permissions there.`
+		}).pipe(Effect.orElseSucceed(() => null))
+
+	/**
 	 * A token for this repository (owner/name) alone, with these rights, good for `lasting` longer at
 	 * least; undefined where the app is not on it.
 	 */
@@ -141,7 +191,14 @@ export const makeGitHubApp = (
 			const [, name] = repo.split("/")
 			return installation === undefined || name === undefined
 				? Effect.undefined
-				: tokenOf(installation, { repositories: [name], permissions }, lasting)
+				: tokenOf(installation, { repositories: [name], permissions }, lasting).pipe(
+						Effect.catchTag("SourceError", (error) =>
+							Effect.flatMap(
+								error.declined === true ? lacking(installation, permissions) : Effect.succeed(null),
+								(why) => Effect.fail(why === null ? error : new SourceError({ why })),
+							),
+						),
+					)
 		})
 
 	const reposOf = (installation: number) =>
@@ -241,6 +298,34 @@ export const makeGitHubApp = (
 			}
 		})
 
+	/** Reads the reviews and comments on an open pull request: one kira has already adds nothing. */
+	const readTalk = (pull: ReturnType<typeof board.github.talkToRead>[number]) =>
+		Effect.gen(function* () {
+			const { repo, number } = pull
+			const given = yield* tokenFor(repo, { pull_requests: "read" })
+			if (given === undefined) {
+				return
+			}
+			const get = getWith(given.token)
+			for (const [kind, at] of TALK) {
+				for (let page = 1; page <= TALK_PAGES_MOST; page += 1) {
+					const listed = yield* read(
+						Schema.Array(Schema.Json),
+						yield* get(`${at(repo, number)}?per_page=${PAGE}&page=${page}`),
+					)
+					for (const each of listed) {
+						const found = listedAs(kind, each, pull)
+						if (found !== undefined) {
+							board.pullComments.heard(found.seen, found.at)
+						}
+					}
+					if (listed.length < PAGE) {
+						break
+					}
+				}
+			}
+		})
+
 	/** Webhooks tell only of what changes later: what was open before is read, once a project is on it. */
 	const clock: Timed = {
 		name: "pull requests of connected repositories",
@@ -260,6 +345,25 @@ export const makeGitHubApp = (
 								})
 							}
 							board.github.read(repo, done._tag === "Success", now)
+						}),
+					{ discard: true },
+				)
+				// and then what was written on each of them
+				yield* Effect.forEach(
+					board.github.talkToRead(now, TALKS_MOST),
+					(pull) =>
+						Effect.gen(function* () {
+							const done = yield* Effect.result(readTalk(pull))
+							if (done._tag === "Failure") {
+								yield* Effect.logWarning(
+									"github: what was written on a pull request was not read",
+									{
+										pull: pull.id,
+										why: done.failure.why,
+									},
+								)
+							}
+							board.github.talkRead(pull.id, done._tag === "Success", now)
 						}),
 					{ discard: true },
 				)
@@ -310,19 +414,15 @@ export const makeGitHubApp = (
 		opens: Effect.map(secrets, (kept) => kept !== undefined),
 		tokenFor,
 		/** to read a repository with, wherever kira would go with no token */
-		readToken: (rights: "issues" | "pull_requests" | "changes") => (repo: string) =>
+		readToken: (rights: "issues" | "pull_requests" | "contents") => (repo: string) =>
 			Effect.map(
 				tokenFor(
 					repo,
 					rights === "issues"
 						? { issues: "read" }
-						: {
-								pull_requests: "read",
-								checks: "read",
-								statuses: "read",
-								// the files a pull request changes are the repository's
-								...(rights === "changes" ? { contents: "read" } : {}),
-							},
+						: rights === "pull_requests"
+							? { pull_requests: "read", checks: "read", statuses: "read" }
+							: { contents: "read" },
 				),
 				(given) => given?.token,
 			),
