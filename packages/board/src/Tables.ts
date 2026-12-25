@@ -4127,4 +4127,10 @@ END;
 ALTER TABLE secret_asks ADD COLUMN chat TEXT;
 ALTER TABLE approvals ADD COLUMN chat TEXT;
 `,
+	// a run from when a script went in a terminal: no connector shows those now, so it would stand as
+	// going for good. Told without its terminal, it also kept a connector of v0.0.2 from reading any session
+	`
+DELETE FROM code_script_runs
+WHERE CASE WHEN json_valid(state) THEN json_extract(state, '$.terminal') END IS NOT NULL;
+`,
 ]

@@ -7,6 +7,7 @@ import {
 	PAGE_HEADERS,
 	fromAnotherSite,
 	GITHUB_HOOK_PATH,
+	SIGN_OUT_PATH,
 } from "@kira/board/ScreensDoor"
 import { CONSENT_PATH } from "@kira/door/Waiting"
 import type { WaitingStore } from "@kira/door/Waiting"
@@ -144,6 +145,27 @@ const logo = async (request: Request, env: Env, ctx: { readonly access?: Access 
 	)
 }
 
+/**
+ * Signs whoever asks out, and brings them back to sign in again. Access keeps a sign-in in two
+ * places: a cookie at this address, and one at its team's own, which would sign the same person
+ * straight back in. Its two ways out are taken one after the other, so both are gone. A run with no
+ * sign-in in front of it has nobody to sign out.
+ */
+const signOut = (request: Request, env: Env): Response => {
+	const { origin } = new URL(request.url)
+	const wayOut = (at: string, returnTo: string) =>
+		`${at}/cdn-cgi/access/logout?${new URLSearchParams({ returnTo }).toString()}`
+	const home = `${origin}/`
+	const team = env.ACCESS_TEAM ?? ""
+	return new Response(null, {
+		status: 302,
+		headers: {
+			Location: team === "" ? home : wayOut(origin, wayOut(team, home)),
+			"Cache-Control": "no-store",
+		},
+	})
+}
+
 const answer = async (request: Request, env: Env, ctx: { readonly access?: Access }) => {
 	const path = new URL(request.url).pathname
 	if (path === CONSENT_PATH) {
@@ -180,6 +202,9 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 		})
 	) {
 		return Response.json({ error: "That didn't come from kira's own page." }, { status: 403 })
+	}
+	if (path === SIGN_OUT_PATH) {
+		return signOut(request, env)
 	}
 	if (path.startsWith(LOGO_PATH)) {
 		return logo(request, env, ctx)
