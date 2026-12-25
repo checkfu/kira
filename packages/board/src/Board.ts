@@ -512,7 +512,7 @@ export const makeBoard = (
 			pinType(sql),
 			connectionType(sql),
 			toolType(sql),
-			standingType(),
+			standingType(sql),
 			docType(sql),
 			viewType(sql),
 			templateType(sql),
