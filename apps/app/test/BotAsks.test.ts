@@ -87,6 +87,11 @@ describe("what a bot's run waits on a yes for", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("does not call an act harmless on its agent's word", () => {
+		const on = { machine: "Mini", kind: "read", folder: null }
+		assert.strictEqual(askWords({ tool: "Read notes", on }, []).title, "Use a tool on Mini")
+	})
+
 	it("is denied with the reason its person wrote, and never offers Always allow here", async () => {
 		const { layer, given } = server([{ id: "ask_1", tool: "write", input: '{"path":"notes.md"}' }])
 		await Effect.gen(function* () {

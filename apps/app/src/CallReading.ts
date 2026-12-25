@@ -48,8 +48,9 @@ export const doingOf = (tool: string): Doing => {
 }
 
 /**
- * What a call to a tool on a person's own computer does, by the sort of act its agent said it is:
- * the card's title names the computer, so a yes is read as one for that computer.
+ * What a call to a tool on a person's own computer does: the card's title names the computer, so a
+ * yes is read as one for that computer. The sort of act is its agent's word, so one said to be
+ * harmless (a read, a search) is not called so here: it is a tool, and the card shows what it was given.
  */
 export const doingOn = ({ kind, machine }: AskOnMachine): Doing & { readonly title: string } => {
 	switch (kind) {
@@ -66,24 +67,6 @@ export const doingOn = ({ kind, machine }: AskOnMachine): Doing & { readonly tit
 		}
 		case "delete": {
 			return { title: `Delete on ${machine}`, wants: `delete on ${machine}`, label: "Deletes" }
-		}
-		case "move": {
-			return {
-				title: `Move files on ${machine}`,
-				wants: `move files on ${machine}`,
-				label: "Moves",
-			}
-		}
-		case "read":
-		case "search": {
-			return { title: `Read on ${machine}`, wants: `read files on ${machine}`, label: "Reads" }
-		}
-		case "fetch": {
-			return {
-				title: `Open an address from ${machine}`,
-				wants: `open an address from ${machine}`,
-				label: "Opens",
-			}
 		}
 		default: {
 			return { title: `Use a tool on ${machine}`, wants: `use a tool on ${machine}`, label: "With" }
