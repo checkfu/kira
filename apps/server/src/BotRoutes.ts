@@ -212,12 +212,22 @@ const ofAgent = (answer: (agent: string) => Answer) =>
 /** How long the host may take to stop a turn of a bot being retired. */
 const STOP_FOR = Duration.seconds(10)
 
+const goOnWords = (main: boolean) =>
+	`To go on, ${main ? "choose Reset conversation in the ⋯ menu above" : "start a new conversation"}.`
+
 /**
  * The agent service was replaced or emptied, so no try again reaches this conversation. One begun
  * after it makes the bot there again.
  */
 const goneWords = (main: boolean) =>
-	`The agent service no longer has this conversation, so the message was not sent. To go on, ${main ? "choose Reset conversation in the ⋯ menu above" : "start a new conversation"}.`
+	`The agent service no longer has this conversation, so the message was not sent. ${goOnWords(main)}`
+
+/** The chat began on a key that went for good, as when its bot was retired and brought back: it can do nothing in kira. */
+const keyGoneWords = (main: boolean) =>
+	`This conversation is from before your access to the bot ended, so the message was not sent. ${goOnWords(main)}`
+
+const KEY_COMING =
+	"The bot is getting its access for you again, so the message was not sent. Send it again in a moment."
 
 const WAITS_ON_SCREEN = "The bot is waiting for your answer, on the screen. Answer that first."
 
@@ -276,10 +286,30 @@ export const makeBotRoutes = (
 			return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
 		})
 
+	/** A teammate's chat is told nothing while it has no key: its bot could do nothing for them. */
+	const keyed = (chat: BotChat) =>
+		Effect.gen(function* () {
+			const key = yield* askBoard(() => board.hosted.chatKey(chat.id))
+			switch (key) {
+				case "Ready":
+					return
+				case "Gone":
+					return yield* new Answered({ status: 410, message: keyGoneWords(chat.main === true) })
+				case "Making": {
+					// one the host would not make is asked for again
+					const actor = yield* actorOf
+					yield* askBoard(() => board.hosted.retryChat(chat.id, actor))
+					yield* told
+					return yield* new Answered({ status: 409, message: KEY_COMING })
+				}
+			}
+		})
+
 	const message = (id: string): Answer =>
 		Effect.gen(function* () {
 			const chat = yield* chatOf(id)
 			const run = yield* runOf(chat)
+			yield* keyed(chat)
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(MessageRequest)),

@@ -361,7 +361,13 @@ const tending = (
 			const key = `kbt_${(yield* newHookSecret).secret}`
 			const keyDigest = yield* digestOf(key)
 			const vault = yield* checkfu
-				.makeTeammateKey({ kiraId: wanted.bot, name: wanted.name }, wanted.life, wanted.door, key)
+				.makeTeammateKey(
+					{ kiraId: wanted.bot, name: wanted.name },
+					wanted.life,
+					wanted.door,
+					key,
+					wanted.vault,
+				)
 				.pipe(Effect.timeout(ASK_FOR))
 			board.hosted.keyMade(wanted.bot, wanted.person, { vault, keyDigest })
 		}).pipe(

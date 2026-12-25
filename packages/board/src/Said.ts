@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { reachedBy } from "./BotReach.ts"
+import { readBy } from "./BotReach.ts"
 import { CodeEvent, isAbout, withOneOpening } from "./CodeFeed.ts"
 import { lineHolding } from "./DocLine.ts"
 import { STAY } from "./HostedBotRows.ts"
@@ -30,7 +30,7 @@ export const SAID_TYPES = ["user.message", "agent.message"] as const
  * as they may follow it; a chat with a bot only its person, as `HostedBots.readChat` answers it.
  */
 export const mayReadConversation = (alias: string, reader = "?") =>
-	`(${alias}.bot IS NULL OR (${alias}.owner = ${reader} AND EXISTS (SELECT 1 FROM hosted_bots AS h JOIN bots AS b ON b.id = h.bot WHERE h.bot = ${alias}.bot AND (${STAY} <> 'live' OR ${reachedBy(`${alias}.owner`)}))))`
+	`(${alias}.bot IS NULL OR (${alias}.owner = ${reader} AND EXISTS (SELECT 1 FROM hosted_bots AS h JOIN bots AS b ON b.id = h.bot WHERE h.bot = ${alias}.bot AND ${readBy(`${alias}.owner`)})))`
 
 /**
  * A conversation under `s` that is kept: not a chat whose bot was deleted for good, or whose

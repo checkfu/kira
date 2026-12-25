@@ -350,11 +350,16 @@ export const KeyWanted = Schema.Struct({
 	 * after the last one went (its row and its time), and nothing of the person's address.
 	 */
 	life: Schema.String,
+	/** the vault their last key was in, kept while they were off the bot; null for a first key */
+	vault: Schema.NullOr(Schema.String),
 	name: Schema.String,
 	door: Schema.NullOr(Schema.String),
 })
 
 export type KeyWanted = typeof KeyWanted.Type
+
+/** Whether a begun chat's key is there, is still to be made, or went for good with its vault. */
+export type ChatKey = "Ready" | "Making" | "Gone"
 
 export const BotChat = Schema.Struct({
 	id: ChatId,

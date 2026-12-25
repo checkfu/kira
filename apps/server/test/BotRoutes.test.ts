@@ -674,6 +674,42 @@ describe("a chat's messages", () => {
 		}),
 	)
 
+	it.effect(
+		"wait for a teammate's new key once they are put back, and say when it went for good",
+		() =>
+			Effect.gen(function* () {
+				const { answer, board, sent } = setUp()
+				const THEIRS = "chat_0000000b"
+				const path = `/api/bots/chats/${THEIRS}/messages`
+				const say = () => answer(BEN, path, { text: "Are you there?" })
+				board.hosted.edit(MAX, { shared: true }, person(ADA, 6))
+				board.hosted.startChat({ id: THEIRS, bot: MAX, text: "Hi" }, person(BEN, 7))
+				board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben", keyDigest: "d2" })
+				board.hosted.attach(THEIRS, "sesn_ben", 8)
+				board.hosted.edit(MAX, { shared: false }, person(ADA, 9))
+				board.hosted.edit(MAX, { shared: true }, person(ADA, 10))
+				board.hosted.keyFailed(MAX, BEN, "The agent service answered: no room", 11)
+				const early = yield* say()
+				assert.strictEqual(early.status, 409)
+				assert.include(early.body, "Send it again in a moment")
+				// the one the host would not make is asked for again
+				assert.lengthOf(board.hosted.keysWanted(5), 1)
+				assert.deepStrictEqual(sent, [])
+				board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben", keyDigest: "d3" })
+				assert.strictEqual((yield* say()).status, 204)
+				assert.deepStrictEqual(
+					sent.map(({ run }) => run),
+					["sesn_ben"],
+				)
+				board.disconnectBot(MAX, person(ADA, 12))
+				board.restoreBot(MAX, person(ADA, 13))
+				const late = yield* say()
+				assert.strictEqual(late.status, 410)
+				assert.include(late.body, "start a new conversation")
+				assert.lengthOf(sent, 1)
+			}),
+	)
+
 	it.effect("have no files where the agent service forgot the conversation, and no failure", () =>
 		Effect.gen(function* () {
 			const { forgotten, read } = setUp()

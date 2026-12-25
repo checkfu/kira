@@ -151,6 +151,7 @@ const NOT_MOVES = {
 	keysWanted: "a read: teammates' keys the server has to make",
 	keyMade: "a teammate's door key was made: their key's own life, not the bot's or a chat's",
 	keyFailed: "a teammate's key wasn't made: their key's own life, not the bot's or a chat's",
+	chatKey: "a read: whether a teammate's chat has its key",
 	vaultsGone: "a read: host vaults of keys that went",
 	vaultDropped: "a chore done on the host",
 	folderOf: "a read: where the host keeps its files for a person",

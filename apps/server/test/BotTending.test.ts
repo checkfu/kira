@@ -133,7 +133,7 @@ const setUp = (
 		const started: Array<Parameters<Checkfu["startChat"]>[0]> = []
 		const asides: Array<Parameters<Checkfu["askAside"]>[0]> = []
 		const held: Array<Effect.Effect<void>> = []
-		const teammates: Array<{ bot: string; life: string; key: string }> = []
+		const teammates: Array<{ bot: string; life: string; key: string; kept: string | null }> = []
 		const dropped: Array<string> = []
 		const archived: Array<string> = []
 		const removed: Array<readonly [vault: string, id: string]> = []
@@ -178,10 +178,16 @@ const setUp = (
 					return options.aside?.(aside.from) ?? Effect.succeed({ run: "sesn_aside", after: 12 })
 				}),
 			forks: Effect.succeed(options.forks ?? true),
-			makeTeammateKey: (bot: { kiraId: string }, life: string, _door: string, key: string) => {
-				teammates.push({ bot: bot.kiraId, life, key })
+			makeTeammateKey: (
+				bot: { kiraId: string },
+				life: string,
+				_door: string,
+				key: string,
+				kept: string | null,
+			) => {
+				teammates.push({ bot: bot.kiraId, life, key, kept })
 				// as the host does: the same life, the same vault; a new life, a new vault
-				return options.teammateKey?.() ?? Effect.succeed(`vlt_${life}`)
+				return options.teammateKey?.() ?? Effect.succeed(kept ?? `vlt_${life}`)
 			},
 			workspaceVault: () => Effect.succeed("vlt_workspace"),
 			dropVault: (vault: string) => Effect.sync(() => void dropped.push(vault)),
@@ -748,11 +754,34 @@ describe("tending a bot its person shares", () => {
 			const { board, dropped, teammates, tend, land } = yield* sharedWithBen()
 			yield* tend
 			yield* land
-			board.hosted.edit(MAX, { shared: false }, person(ADA, 10))
+			board.disconnectBot(MAX, person(ADA, 10))
 			yield* tend
 			yield* land
 			assert.deepStrictEqual(dropped, [`vlt_${teammates[0]?.life}`])
 			assert.deepStrictEqual(board.hosted.vaultsGone(10), [])
+		}),
+	)
+
+	it.effect("gives a teammate put back a new key in the vault their chats began with", () =>
+		Effect.gen(function* () {
+			const { board, dropped, teammates, tend, land } = yield* sharedWithBen()
+			yield* tend
+			yield* land
+			board.hosted.edit(MAX, { shared: false }, person(ADA, 10))
+			yield* tend
+			yield* land
+			assert.deepStrictEqual([dropped, teammates.length], [[], 1])
+			board.hosted.edit(MAX, { shared: true }, person(ADA, 11))
+			yield* tend
+			yield* land
+			const [first, again] = teammates
+			assert.strictEqual(again?.kept, `vlt_${first?.life}`)
+			assert.isUndefined(board.hosted.byKey(yield* digestOf(first?.key ?? "")))
+			assert.deepStrictEqual(board.hosted.byKey(yield* digestOf(again?.key ?? "")), {
+				bot: MAX,
+				person: BEN,
+			})
+			assert.strictEqual(board.hosted.chatKey("chat_0123456789ab"), "Ready")
 		}),
 	)
 

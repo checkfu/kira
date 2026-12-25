@@ -105,6 +105,7 @@ export const TABLES = [
 	"hosted_bots",
 	"hosted_bot_keys",
 	"hosted_bot_people",
+	"hosted_bot_readers",
 	"bot_folders",
 	"bot_kept_files",
 	"model_keys",
@@ -397,6 +398,8 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_notes: "person = ?1",
 	// whom a person shares a bot of theirs with: theirs alone, and not told to the people chosen
 	hosted_bot_people: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
+	// which bots that are gone they still read their chats with: theirs alone
+	hosted_bot_readers: "person = ?1",
 	// which files a bot keeps for whom: theirs alone
 	bot_folders: "person = ?1",
 	bot_kept_files: "person = ?1",
