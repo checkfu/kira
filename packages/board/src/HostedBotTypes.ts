@@ -391,11 +391,8 @@ export type ChatKey = "Ready" | "Making" | "Gone"
 const BotPlace = Schema.Struct({
 	machine: Schema.String,
 	tool: Schema.String,
-	/**
-	 * It ended there and takes nothing more: its bot was moved, its machine disconnected, its keys
-	 * forgotten, or its agent stopped by itself. Absent from a server from before this was said.
-	 */
-	over: Schema.optional(Schema.Boolean),
+	/** it began there and is over: it is read, and not written to. Absent from a server from before this was told */
+	over: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 
 export const BotChat = Schema.Struct({

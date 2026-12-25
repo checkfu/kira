@@ -344,6 +344,10 @@ export const makeCodeWaiting = (
 			) {
 				return undefined
 			}
+			// one that is archived is told once it is restored
+			if (any(sql, "SELECT 1 FROM code_sessions WHERE id = ? AND archived = 1", session)) {
+				return undefined
+			}
 			const [oldest] = queued(session)
 			return oldest !== undefined && oldest.state === "Waiting" ? oldest : undefined
 		},

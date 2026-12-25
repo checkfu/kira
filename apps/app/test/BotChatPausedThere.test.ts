@@ -3,15 +3,14 @@ import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 import { hearing } from "./Hearing.ts"
 
-// A conversation on a person's own machine is over once its bot is moved: the machine is not heard
-// any more, so its feed never tells that the turn it was on ended.
+// A machine is not heard while its bot is paused, so the feed of a conversation there never tells
+// that the turn it was on was stopped.
 
 const MAX = `agent_${"d".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
@@ -35,8 +34,8 @@ const said = (seq: number, type: string, text: string) => {
 	return { _tag: "Event", event } as const
 }
 
-/** A bot at work in its conversation on Bea's machine, moved to the agent service in the middle or not. */
-const chatOf = (moved: boolean) => {
+/** A bot at work in its conversation on Bea's machine, paused in the middle or not. */
+const chatOf = (paused: boolean) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	board.machines.connect({ id: MINI, name: "Studio" }, person(BEA, 2))
@@ -52,14 +51,14 @@ const chatOf = (moved: boolean) => {
 	board.botMachines.keyed(CHAT, MINI, "k1")
 	board.botMachines.placed(CHAT, MINI, 7)
 	board.hosted.stood(CHAT, "working", 8)
-	if (moved) {
-		board.hosted.edit(MAX, { engine: null }, person(BEA, 9))
+	if (paused) {
+		void board.bots.set(MAX, "paused", true, person(BEA, 9))
 	}
 	return { chat: board.hosted.ownChat(CHAT, person(BEA, 10)), bots: board.hosted.of(BEA) }
 }
 
-const page = (moved: boolean) => {
-	const { chat, bots } = chatOf(moved)
+const page = (paused: boolean) => {
+	const { chat, bots } = chatOf(paused)
 	const hears = hearing()
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		s
@@ -75,41 +74,11 @@ const page = (moved: boolean) => {
 	)
 }
 
-const ENDED = "This conversation ended on Studio, and takes nothing more."
-const box = HtmlLocator.role("textbox", { name: "Message Max" })
+const stop = HtmlLocator.role("button", { name: "Stop now" })
 
 describe("a conversation on a person's machine", () => {
-	it("is at work, with a box to write in, while its bot runs there", () => {
-		Effect.runSync(
-			Effect.scoped(
-				Effect.map(page(false), (s) => {
-					s.expect(box)
-						.toExist()
-						.expect(Locator.text("working"))
-						.toExist()
-						.expect(Locator.text(ENDED, { exact: false }))
-						.toBeAbsent()
-				}),
-			),
-		)
-	})
-
-	it("says that it ended once its bot is moved, and is not drawn as at work for ever", () => {
-		Effect.runSync(
-			Effect.scoped(
-				Effect.map(page(true), (s) => {
-					s.expect(Locator.text(ENDED, { exact: false }))
-						.toExist()
-						.expect(HtmlLocator.role("link", { name: "Open Max" }))
-						.toExist()
-						.expect(Locator.text("ended", { exact: true }))
-						.toExist()
-						.expect(Locator.text("working"))
-						.toBeAbsent()
-						.expect(box)
-						.toBeAbsent()
-				}),
-			),
-		)
+	it("is at work while its turn goes on, and not once its bot is paused", () => {
+		Effect.runSync(Effect.scoped(Effect.map(page(false), (s) => void s.expect(stop).toExist())))
+		Effect.runSync(Effect.scoped(Effect.map(page(true), (s) => void s.expect(stop).toBeAbsent())))
 	})
 })

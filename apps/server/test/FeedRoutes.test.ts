@@ -20,6 +20,7 @@ import type { FeedGate } from "../src/FeedRoutes.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 
 const ADA = "ada@example.com"
+const BOB = "bob@example.com"
 const SESSION = "code_a"
 
 const event = (seq: number, type: string, tool: string | null = null): CodeFeedItem => ({
@@ -40,7 +41,7 @@ const event = (seq: number, type: string, tool: string | null = null): CodeFeedI
 const preview = (id: string): CodeFeedItem => ({ _tag: "Preview", id, text: "Wor" })
 
 /** A gate that says what it was asked, and answers as a test sets it. */
-const gateOf = (opened: Decided<{ readonly run: string | null }>) => {
+const gateOf = (opened: Decided<{ readonly run: string | null; readonly own?: boolean }>) => {
 	const asked: Array<string> = []
 	const gate: FeedGate = {
 		opening: (id, caller) =>
@@ -305,6 +306,30 @@ describe("a session's feed, followed by the server's Worker", () => {
 	})
 })
 
+describe("what an agent asks its person alone", () => {
+	it.effect(
+		"is asked for as the workspace says whose it is, and for nobody where it does not say",
+		() =>
+			Effect.gen(function* () {
+				const followed: Array<boolean> = []
+				for (const own of [true, false, undefined]) {
+					const { gate } = gateOf({
+						ok: true,
+						value: { run: "machine:a", ...(own === undefined ? {} : { own }) },
+					})
+					const routes = sessionsOf(gate, {
+						follow: (_run, _after, _thoughts, asked) => {
+							followed.push(asked)
+							return Stream.empty
+						},
+					})
+					yield* get(routes, `/api/code/sessions/${SESSION}/feed`, ADA)
+				}
+				assert.deepStrictEqual(followed, [true, false, false])
+			}),
+	)
+})
+
 describe("what the workspace decides of a feed", () => {
 	const setUp = () => {
 		const board = makeBoard(memory())
@@ -320,9 +345,21 @@ describe("what the workspace decides of a feed", () => {
 	it.effect("names the run to a member, and nothing before it has one", () =>
 		Effect.gen(function* () {
 			const { board, opening } = setUp()
-			assert.deepStrictEqual(yield* opening(SESSION, ADA), { ok: true, value: { run: null } })
+			assert.deepStrictEqual(yield* opening(SESSION, ADA), {
+				ok: true,
+				value: { run: null, own: true },
+			})
 			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
-			assert.deepStrictEqual(yield* opening(SESSION, ADA), { ok: true, value: { run: "cf_1" } })
+			assert.deepStrictEqual(yield* opening(SESSION, ADA), {
+				ok: true,
+				value: { run: "cf_1", own: true },
+			})
+			board.people.invite(BOB, person(ADA, 4))
+			board.people.join(BOB, "Bob", person(BOB, 5))
+			assert.deepStrictEqual(yield* opening(SESSION, BOB), {
+				ok: true,
+				value: { run: "cf_1", own: false },
+			})
 		}),
 	)
 
@@ -333,7 +370,10 @@ describe("what the workspace decides of a feed", () => {
 				const { board, opening } = setUp()
 				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
 				board.code.finished(SESSION, 4, "failed")
-				assert.deepStrictEqual(yield* opening(SESSION, ADA), { ok: true, value: { run: null } })
+				assert.deepStrictEqual(yield* opening(SESSION, ADA), {
+					ok: true,
+					value: { run: null, own: true },
+				})
 				const stranger = yield* opening(SESSION, "eve@example.com")
 				assert.isFalse(stranger.ok)
 				const missing = yield* opening("code_none", ADA)

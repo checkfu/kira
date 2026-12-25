@@ -214,6 +214,46 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 			session,
 		)[0]?.turn ?? null,
 
+	/** What a session's turns cost is to be read at this time: the service prices a turn's last request a moment late. */
+	readAt: (session: string, at: number): void => {
+		sql.run(
+			"UPDATE code_sessions SET costs_due = ? WHERE id = ? AND checkfu IS NOT NULL",
+			at,
+			session,
+		)
+	},
+
+	/** What was due at this time was read, or can't be. A turn that ended meanwhile is due later, and stays. */
+	readDone: (session: string, now: number): void => {
+		sql.run(
+			"UPDATE code_sessions SET costs_due = NULL WHERE id = ? AND costs_due <= ?",
+			session,
+			now,
+		)
+	},
+
+	/** When the soonest is to be read; null when none is. */
+	nextRead: (): number | null =>
+		rows(
+			sql,
+			Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+			"SELECT MIN(costs_due) AS at FROM code_sessions WHERE costs_due IS NOT NULL",
+		)[0]?.at ?? null,
+
+	/** The sessions to read now, each with its run on the service, the longest due first. */
+	toRead: (
+		now: number,
+		take: number,
+	): ReadonlyArray<{ readonly session: string; readonly run: string }> =>
+		rows(
+			sql,
+			Schema.Struct({ session: Schema.String, run: Schema.String }),
+			`SELECT id AS session, checkfu AS run FROM code_sessions
+			WHERE costs_due <= ? AND checkfu IS NOT NULL ORDER BY costs_due, id LIMIT ?`,
+			now,
+			take,
+		),
+
 	/** What a session cost so far: its turns, what kira asked a model for it, and the pictures made in it. */
 	of: (session: string): Cost =>
 		costOf(

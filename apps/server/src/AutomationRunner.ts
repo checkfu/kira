@@ -120,10 +120,13 @@ export const filteredStep = (run: CheckfuRun): string | undefined => {
  * where its own words say only that the agent did not finish.
  */
 const LIMIT_WORDS = new Map([
-	["budget_reached", "The agent service stopped it at a spending limit of its own."],
+	[
+		"budget_reached",
+		"It was stopped at a spending limit that isn't this run's: its bot's monthly limit, which the bot's page shows, or one set on the agent service.",
+	],
 	[
 		"budget_unavailable",
-		"The agent service stopped it: a request had no price, so its spending limit can't be checked.",
+		"The agent service stopped it: a request had no price, so its spending limit can't be checked. If it ran as a bot, raise or remove the monthly limit on the bot's page.",
 	],
 ])
 
