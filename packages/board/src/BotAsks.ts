@@ -223,6 +223,10 @@ export const makeBotAsks = (
 	}
 
 	return {
+		/** The bots this app may talk to. */
+		bots: (actor: Actor) =>
+			reached(caller(actor).person).map(({ id, name, purpose }) => ({ id, name, purpose })),
+
 		/** Starts a conversation with a bot: the same key again is the one there is. */
 		ask: (
 			key: string,

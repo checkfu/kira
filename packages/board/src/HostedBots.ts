@@ -565,7 +565,7 @@ export const makeHostedBots = (
 			sql.run("DELETE FROM bot_kept_files WHERE bot = ?", id)
 			sql.run(
 				`UPDATE hosted_bots SET retired_at = NULL, agent = NULL, vault = NULL, key_digest = NULL, applied = NULL,
-					failure = NULL, behind = 0, shared = 0, offered = 0, updated_at = ? WHERE bot = ?`,
+					failure = NULL, behind = 0, shared = 0, offered = 0, secrets = 0, updated_at = ? WHERE bot = ?`,
 				actor.at,
 				id,
 			)
@@ -679,12 +679,28 @@ export const makeHostedBots = (
 				door: found.door,
 				agent: found.agent,
 				vault: found.vault,
+				secrets: found.secrets === 1,
 				asOf: found.updatedAt,
 			})),
 
 		/** Something outside the board moved what an agent should hold (a key set): looked at again. */
 		nudge: (id: string, at: number): void => {
 			sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ? AND updated_at < ?", at, id, at)
+			beat()
+		},
+
+		/**
+		 * Whether a bot's vault holds a secret of its own: no name of one, and nothing of its value. Said
+		 * before the first is kept there, since what the bot asks before may follow from it: no conversation
+		 * starts until the host was told (`behind`).
+		 */
+		holdsSecrets: (id: string, holds: boolean, at: number): void => {
+			sql.run(
+				"UPDATE hosted_bots SET secrets = ?1, behind = 1, updated_at = MAX(updated_at + 1, ?2) WHERE bot = ?3 AND secrets <> ?1",
+				holds ? 1 : 0,
+				at,
+				id,
+			)
 			beat()
 		},
 
@@ -699,6 +715,7 @@ export const makeHostedBots = (
 				door: found.door,
 				agent: found.agent,
 				vault: found.vault,
+				secrets: found.secrets === 1,
 				asOf: found.updatedAt,
 			})),
 
@@ -783,7 +800,7 @@ export const makeHostedBots = (
 				const { again } = lifeOfRow(found)
 				const tooSoon = again !== null && at - again < REMADE_AGAIN_AFTER
 				sql.run(
-					`UPDATE hosted_bots SET agent = NULL, vault = NULL, key_digest = NULL, applied = NULL, behind = 0,
+					`UPDATE hosted_bots SET agent = NULL, vault = NULL, key_digest = NULL, applied = NULL, behind = 0, secrets = 0,
 						failure = ?, remade_at = ?, updated_at = ? WHERE bot = ?`,
 					tooSoon ? HOST_FORGOT_AGAIN : null,
 					tooSoon ? again : at,

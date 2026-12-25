@@ -465,6 +465,14 @@ const VaultCredential = Schema.Struct({
 		scope: Schema.optional(
 			Schema.Struct({ match: Schema.String, targets: Schema.Array(Schema.String) }),
 		),
+		/** how it is attached to a request; a header's name and what it holds, {token} among it */
+		send: Schema.optional(
+			Schema.Struct({
+				type: Schema.String,
+				name: Schema.optional(Schema.String),
+				value: Schema.optional(Schema.String),
+			}),
+		),
 	}),
 	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
 	created_at: Schema.optional(Schema.String),
@@ -2178,16 +2186,20 @@ export const makeCheckfu = (
 			)
 
 		/**
-		 * Puts a secret for a project's sessions in its vault: a variable on the machine that holds a
-		 * placeholder, whose token the host adds, outside the machine, to https requests to the hosts
-		 * named and no others. The value is in this one request and nowhere else.
+		 * Puts a secret for the sessions given a vault, a project's or a bot's own, in it: a variable on
+		 * the machine that holds a placeholder, whose token the host adds, outside the machine, to https
+		 * requests to the hosts named and no others. The value is in this one request and nowhere else.
 		 */
-		const addProjectSecret = (
+		const addSecret = (
 			vault: string,
 			secret: {
 				readonly name: string
 				readonly hosts: ReadonlyArray<string>
-				readonly project: string
+				/** the header it travels in, and what comes before it there */
+				readonly header: string
+				readonly before: string
+				/** what kira says of it: which kind it is, and whose */
+				readonly kept: Readonly<Record<string, string>>
 				readonly by: string
 			},
 			value: Redacted.Redacted,
@@ -2197,15 +2209,12 @@ export const makeCheckfu = (
 				HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
 					HttpClientRequest.bodyJsonUnsafe({
 						display_name: secret.name,
-						metadata: {
-							kira_key: "project_secret",
-							kira_project: secret.project,
-							kira_set_by: secret.by.slice(0, 100),
-						},
+						metadata: { ...secret.kept, kira_set_by: secret.by.slice(0, 100) },
 						auth: {
 							type: "environment_variable",
 							name: secret.name,
 							allowed_hosts: secret.hosts,
+							send: { type: "header", name: secret.header, value: `${secret.before}{token}` },
 							token: Redacted.value(value),
 						},
 					}),
@@ -3425,10 +3434,14 @@ export const makeCheckfu = (
 			})
 
 		/** All a bot's tools, or the door's alone where the release has no browser or web tools. */
-		const botToolsHere = (mode: BotMode = "free", off: ToolsOff = []) =>
+		const botToolsHere = ({
+			mode = "free",
+			toolsOff = [],
+			secrets = false,
+		}: Partial<BotOnHost> = {}) =>
 			Effect.map(hostCan, ({ botTools: web }) =>
 				web
-					? { tools: botToolsFor(mode, off), doorOnly: false }
+					? { tools: botToolsFor(mode, toolsOff, secrets), doorOnly: false }
 					: { tools: doorTools, doorOnly: true },
 			)
 		const makeBot = (bot: BotOnHost, door: string, key: string) =>
@@ -3445,7 +3458,7 @@ export const makeCheckfu = (
 					url,
 					key,
 				})
-				const { tools, doorOnly } = yield* botToolsHere(bot.mode, bot.toolsOff)
+				const { tools, doorOnly } = yield* botToolsHere(bot)
 				const effort = (yield* hostCan).botEffort ? (bot.effort ?? null) : null
 				const agent = yield* json(
 					Created,
@@ -3947,7 +3960,7 @@ export const makeCheckfu = (
 			},
 		) =>
 			Effect.gen(function* () {
-				const { tools, doorOnly } = yield* botToolsHere(bot.mode, bot.toolsOff)
+				const { tools, doorOnly } = yield* botToolsHere(bot)
 				const change = (version: number, body: AgentChange) =>
 					send(
 						HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
@@ -4668,7 +4681,7 @@ export const makeCheckfu = (
 			findProjectVault,
 			projectVault,
 			addRepoAccess,
-			addProjectSecret,
+			addSecret,
 			capRead,
 			carryOn,
 			goOnWith,

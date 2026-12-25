@@ -34,6 +34,8 @@ import { makeWrites } from "./AfterWrites.ts"
 import { sqlOf } from "./BoardSql.ts"
 import { mayOpen } from "./MayOpen.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
+import { SCRIPT_BOTS_PATH } from "@kira/board/Connect"
+import { makeScriptRoutes } from "./ScriptRoutes.ts"
 import { makeMachineTending } from "./MachineTending.ts"
 import { keepBookmark, warnOfSize } from "./Recovery.ts"
 import { roleLacking } from "./RouteRoles.ts"
@@ -96,6 +98,7 @@ import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
 import { makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
+import { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
 import { makeGuestGate, makeLinkRoutes } from "./LinkRoutes.ts"
 import { makePushRoutes } from "./PushRoutes.ts"
@@ -493,22 +496,24 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								checkfu,
 								Effect.suspend(() => tell),
 							)
-				// where a person gives an automation's secret, which goes on to the agent service
-				const secretRoutes = yield* makeAutomationSecretRoutes(board, checkfu)
-				// where a person gives a connection its key, which goes on to the bot's own vault
-				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu).calls
-				// where a member links their private conversation in the team's chat app to a bot
-				const chatAppRoutes = yield* makeChatAppRoutes(board, checkfu)
-				// where a person signs in to an app with an account, at the app's own page, for a connection
 				// the servers an app's own address names are asked from here, and a redirect is not followed
 				const web = yield* Effect.service(HttpClient.HttpClient).pipe(
 					Effect.provide(FetchHttpClient.layer),
 					Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 				)
+				// where a person gives an automation's secret, which goes on to the agent service
+				const secretRoutes = yield* makeAutomationSecretRoutes(board, checkfu, web)
+				// where a person gives a connection its key, which goes on to the bot's own vault
+				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu, web).calls
+				// where a member links their private conversation in the team's chat app to a bot
+				const chatAppRoutes = yield* makeChatAppRoutes(board, checkfu)
+				// where a person signs in to an app with an account, at the app's own page, for a connection
 				const signInRoutes = yield* makeConnectionSignInRoutes(board, checkfu, web)
 				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu, lends)
+				// and where a person gives a bot of theirs its own secrets, which go on to the bot's vault
+				const botSecretRoutes = yield* makeBotSecretRoutes(board, checkfu)
 				// where a member keeps the model keys that pay for hosted sessions and bots
 				const modelKeyRoutes = yield* makeModelKeyRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
@@ -906,6 +911,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
 				const connect = makeConnectRoute(board)
+				const scripts = yield* makeScriptRoutes(board, checkfu)
 				const seed = makeSeedRoute(
 					board,
 					{
@@ -983,12 +989,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							// digest names the bot and the person it acts for. A key that names none is refused
 							// plainly; there is no grant for the door to end.
 							const key = Option.getOrUndefined(Headers.get(request.headers, BOT_KEY_HEADER))
-							// a session its person gave kira's tools on their machine comes the same way, with its own
+							// a session its person gave kira's tools on their machine comes the same way, with its own,
+							// and so does a script on a key its person made
 							const digest = key === undefined ? undefined : yield* digestOf(key)
 							const keyed =
 								digest === undefined
 									? undefined
-									: (board.hosted.byKey(digest) ?? board.codeKeys.byKey(digest))
+									: (board.hosted.byKey(digest) ??
+										board.codeKeys.byKey(digest) ??
+										board.scriptKeys.byKey(digest))
 							if (key !== undefined && keyed === undefined) {
 								return HttpServerResponse.text("That key opens nothing here.", { status: 401 })
 							}
@@ -1012,6 +1021,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									HttpServerRequest,
 									request.modify({ headers: trusted(headers) }),
 								),
+							)
+						}
+						if (path === SCRIPT_BOTS_PATH || path.startsWith(`${SCRIPT_BOTS_PATH}/`)) {
+							return Option.getOrElse(yield* Effect.ensuring(scripts, settled), () =>
+								HttpServerResponse.jsonUnsafe({ error: "Not found" }, { status: 404 }),
 							)
 						}
 						if (path === CONNECT_PATH && request.method === "POST") {
@@ -1070,10 +1084,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						const keyed = yield* keyRoutes
 						if (Option.isSome(keyed)) {
+							yield* settledIfWritten
 							return keyed.value
 						}
 						const signedIn = yield* signInRoutes
 						if (Option.isSome(signedIn)) {
+							yield* settledIfWritten
 							return signedIn.value
 						}
 						const chatApp = yield* chatAppRoutes
@@ -1099,6 +1115,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const projectKept = yield* projectSecretRoutes
 						if (Option.isSome(projectKept)) {
 							return projectKept.value
+						}
+						// a bot given its first secret, or relieved of its last, is told what to ask before
+						const botKept = yield* Effect.tap(botSecretRoutes, (kept) =>
+							Option.isSome(kept) && request.method !== "GET" ? settled : Effect.void,
+						)
+						if (Option.isSome(botKept)) {
+							return botKept.value
 						}
 						const pushed = yield* pushRoutes
 						if (Option.isSome(pushed)) {

@@ -564,7 +564,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 				if (project.archived) {
 					throw refusal("Archived")
 				}
-				const fields = ["setup_script", "archive_script"] as const
+				const fields = ["setup_script", "archive_script", "run_script"] as const
 				if (fields.some((field) => (project[field] ?? null) !== before[field])) {
 					throw refusal("Changed", "The project scripts changed. Review them again.")
 				}

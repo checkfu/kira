@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { digestOf } from "./Docs.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { personOnly, roleOnly } from "./People.ts"
@@ -218,6 +218,9 @@ const ToolRow = Schema.Struct({
 	inputSchema: Schema.NullOr(Schema.String),
 })
 
+/** A tool's schema as it is kept: JSON, or nothing where the server said none. */
+const readSchema = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+
 /** A tool's id: its connection's, then its name. */
 export const toolId = (connection: string, name: string) => `${connection}/${name}`
 
@@ -382,11 +385,15 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			foundDigest: stored.checked === null ? null : digestOfFound(found),
 			tools: toolsOf(stored.id)
 				.filter((tool) => tool.archived === 0)
-				.map(({ name, description, readOnly, policy }) => ({
+				.map(({ name, description, readOnly, policy, inputSchema }) => ({
 					name,
 					description,
 					readOnly: readOnly === 1,
 					policy,
+					...Option.match(readSchema(inputSchema), {
+						onNone: () => ({}),
+						onSome: (schema) => ({ inputSchema: schema }),
+					}),
 				})),
 			attached: stored.attached ?? [],
 			createdBy: stored.createdBy,
@@ -472,6 +479,18 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			).map(shaped),
 
 		listForBot,
+
+		/** The workspace's ones being checked that no bot takes yet and whose tools nobody has listed. */
+		unlisted: (): ReadonlyArray<Connection> =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS} FROM connections
+				WHERE owner = ? AND state = 'checking' AND checked IS NULL
+					AND NOT EXISTS (SELECT 1 FROM connection_bots WHERE connection = connections.id)
+				ORDER BY created_at, id LIMIT 20`,
+				WORKSPACE,
+			).map(shaped),
 
 		/** A person gives an agent a server: it is checked before anything is listed. */
 		start: (connection: NewConnection, actor: Actor, key: string): Connection =>

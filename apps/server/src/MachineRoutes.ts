@@ -1248,6 +1248,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				}
 				yield* askBoard(() => board.projects.mayEdit(project, "setup_script", actor()))
 				yield* askBoard(() => board.projects.mayEdit(project, "archive_script", actor()))
+				yield* askBoard(() => board.projects.mayEdit(project, "run_script", actor()))
 				const reply = yield* arrangedOf(
 					yield* hand.arrange(id, {
 						change: { _tag: "Defaults", project, ...(target.repo ? { repo: target.repo } : {}) },
@@ -1265,7 +1266,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						source.folder !== reply.source.folder ||
 						source.revision !== reply.source.revision ||
 						source.scripts.setup_script !== reply.source.scripts.setup_script ||
-						source.scripts.archive_script !== reply.source.scripts.archive_script
+						source.scripts.archive_script !== reply.source.scripts.archive_script ||
+						source.scripts.run_script !== reply.source.scripts.run_script
 					) {
 						return yield* not("The repository changed. Review its scripts again.")
 					}

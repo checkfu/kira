@@ -197,6 +197,11 @@ const setUp = (
 					options.archiving?.() ?? Effect.void,
 					Effect.sync(() => void archived.push(agent)),
 				),
+			archiveAutomation: (copy: string) =>
+				Effect.andThen(
+					options.archiving?.() ?? Effect.void,
+					Effect.sync(() => void archived.push(copy)),
+				),
 		}
 		const tend = yield* makeBotTending(
 			checkfu,
@@ -959,6 +964,29 @@ describe("tending a bot its person shares", () => {
 			assert.deepStrictEqual(archived, [agent])
 			assert.deepStrictEqual(board.hosted.agentsGone(5), [])
 		}),
+	)
+
+	it.effect(
+		"archives what the host kept for a watch that is gone, asked again until it answers",
+		() =>
+			Effect.gen(function* () {
+				let down = true
+				const { board, archived, tend, land } = yield* setUp({
+					archiving: () =>
+						down
+							? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+							: Effect.void,
+				})
+				// a copy made for a watch that went while it was being made
+				board.watches.appCopied("watch_gone", "auto_1", "digest")
+				yield* tend
+				yield* land
+				assert.deepStrictEqual([archived, board.watches.copiesGone(5)], [[], ["auto_1"]])
+				down = false
+				yield* tend
+				yield* land
+				assert.deepStrictEqual([archived, board.watches.copiesGone(5)], [["auto_1"], []])
+			}),
 	)
 
 	for (const order of ["the old vault dropped first", "the old vault dropped with the new key"]) {
@@ -1748,6 +1776,32 @@ describe("a bot's agent and its connections", () => {
 				)
 				assert.deepStrictEqual(held?.tools, [])
 				assert.isDefined(board)
+			}),
+		)
+
+		it.effect("lists those of a server no bot takes yet, and asks none whose key is kept", () =>
+			Effect.gen(function* () {
+				const asked: Array<string> = []
+				const { board, tend, land, creds } = yield* setUp({
+					lists: (server) =>
+						Effect.sync(() => {
+							asked.push(server)
+							return both
+						}),
+				})
+				board.settings.sayWorkspaceVaultId("vlt_workspace")
+				creds.push({ ...KEY, vault: "vlt_workspace", metadata: { kira_connection: "c_keyed" } })
+				for (const [id, server] of [
+					["c_open", "https://open.example.com/mcp"],
+					["c_keyed", SERVER],
+				] as const) {
+					board.connections.start({ id, owner: "workspace", server }, person(ADA, 10), id)
+				}
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(asked, ["https://open.example.com/mcp"])
+				assert.strictEqual(board.connections.get("c_open")?.found.length, 2)
+				assert.isNull(board.connections.get("c_keyed")?.foundDigest)
 			}),
 		)
 

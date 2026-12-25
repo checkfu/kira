@@ -47,7 +47,7 @@ import { ChatAppClient, ProjectChatAppClient } from "./ChatAppClient.ts"
 import { ConnectionClient } from "./ConnectionClient.ts"
 import { ConnectionSignInClient } from "./ConnectionSignInClient.ts"
 import { GroupClient } from "./GroupClient.ts"
-import { ProjectClient } from "./ProjectClient.ts"
+import { BotSecretClient, ProjectClient } from "./ProjectClient.ts"
 import {
 	AllowPublicLinks,
 	MakePublicLink,
@@ -67,6 +67,7 @@ import { ModelKeysClient } from "./ModelKeysClient.ts"
 import { ModelKeysOf, RemoveModelKey, SetModelKey } from "./ModelKeys.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { SendCode } from "./CodeSend.ts"
+import { RunLayers } from "./SessionRun.ts"
 import {
 	BackupModels,
 	CodeAsks,
@@ -153,6 +154,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// the turns of a session on a person's machine, and putting its files back to before one
 		TurnLayers,
 		// running a project's run script in a session on a person's machine
+		RunLayers,
 		// whether a repository can be seen, asked as a workspace is made
 		CheckRepo.layer,
 		// sending to a session, ending it, starting it again: from its page or a thread
@@ -192,7 +194,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		HostHookOf.layer,
 		RegisterHostHook.layer,
 		ForgetHostHook.layer,
-		SecretsOf.layer.pipe(Layer.provide(ProjectClient.layer)),
+		SecretsOf.layer.pipe(Layer.provide(ProjectClient.layer), Layer.provide(BotSecretClient.layer)),
 		SetRepoAccess.layer,
 		UseGitHubApp.layer,
 		RemoveRepoAccess.layer,

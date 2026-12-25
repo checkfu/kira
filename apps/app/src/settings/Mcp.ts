@@ -9,6 +9,7 @@ import { mcpLabels } from "./locale/en/mcp.ts"
 import { skillLabels } from "./locale/en/skill.ts"
 import { ConnectClients } from "./McpClients.ts"
 import { header, part } from "./parts.ts"
+import { ScriptKeys } from "./ScriptKeys.ts"
 
 const { t: say } = wordsOf({ ...mcpLabels, ...skillLabels })
 
@@ -30,6 +31,7 @@ export const Mcp = Html.component({
 				h.h3.attrs(sx(part.heading)).children(say(h, "settings.skill.title")),
 				h.p.attrs(sx(part.lede, part.afterHeading)).children(say(h, "settings.skill.lede")),
 				DesignSkill(h, { key: "design-skill" }),
+				ScriptKeys(h, { key: "script-keys" }),
 				h.h3.attrs(sx(part.heading)).children(say(h, "settings.mcp.connected")),
 				h.p.attrs(sx(part.lede, part.afterHeading)).children(say(h, "settings.mcp.connectedLede")),
 				h.div.attrs(sx(part.sections)).children(ConnectedBots(h, { key: "connected" })),
