@@ -162,6 +162,7 @@ import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { agentCommands, promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
 import { PreviewEvents, PreviewPanel } from "./SessionPreview.ts"
+import { BrowserPanel } from "./BrowserPanel.ts"
 import { TerminalPanel } from "./TerminalPanel.ts"
 import { RunButtons, RunEvents, RunPanel } from "./SessionRun.ts"
 import { PlanList } from "./CodePlan.ts"
@@ -1599,6 +1600,9 @@ export const CodeSessionPage = Html.component({
 		const mineToAnswer = card !== undefined && card.owner === me?.email
 		const browserInUse = !onMachine && browserUsed(events)
 		const browserOpen = model.panel === "browser" && browserInUse && mineToAnswer
+		// on a machine: the one its person gave it, theirs alone to see, while its agent runs there
+		const browserThere = steers && detail?.browser === true
+		const browserThereOpen = model.panel === "browser" && browserThere
 		// its project's run script runs on its person's machine, for them alone, once its agent has started
 		const runsHere =
 			mineToAnswer &&
@@ -1776,6 +1780,7 @@ export const CodeSessionPage = Html.component({
 						shellOpen ||
 						progressOpen ||
 						browserOpen ||
+						browserThereOpen ||
 						runOpen ||
 						previewOpen ||
 						terminalOpen) &&
@@ -2166,6 +2171,11 @@ export const CodeSessionPage = Html.component({
 												...sx(...factLook()),
 											})
 											.children("Its browser is in use")),
+							browserThere &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-pressed": browserThereOpen ? "true" : "false" })
+									.on("click", CodeSessionMessage.ToggledBrowser())
+									.children("Browser"),
 							agentPlan !== null &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
@@ -2474,6 +2484,14 @@ export const CodeSessionPage = Html.component({
 						LiveFrame(h, {
 							key: `browser:${h.props.id}`,
 							props: { kind: "code", id: h.props.id, title: "The browser its agent drives" },
+						}),
+					),
+				browserThereOpen &&
+					h.aside.attrs({ "aria-label": "Browser", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledBrowser(), "Browser", "Close browser"),
+						BrowserPanel(h, {
+							key: `browser-there:${h.props.id}`,
+							props: { id: h.props.id, machine: machineName, up: machineUp },
 						}),
 					),
 				previewOpen &&

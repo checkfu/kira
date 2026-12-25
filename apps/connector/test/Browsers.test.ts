@@ -1,9 +1,14 @@
 import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
+import type { BrowserStands, FromViewer } from "@kira/wire/BrowserView"
+import { readStands, writeFromViewer } from "@kira/wire/BrowserView"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
+import * as Option from "effect/Option"
+import * as Queue from "effect/Queue"
 import type * as Schema from "effect/Schema"
 import * as Scope from "effect/Scope"
+import * as Stream from "effect/Stream"
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { join } from "node:path"
@@ -11,6 +16,7 @@ import { vi } from "vitest"
 import { keepAgreed } from "../src/Agreed.ts"
 import { webAddress } from "../src/Browser.ts"
 import { makeBrowsers } from "../src/Browsers.ts"
+import type { Browsers } from "../src/Browsers.ts"
 import type { AgentServer } from "../src/ToolServers.ts"
 import { root, run } from "./program.ts"
 
@@ -36,12 +42,14 @@ const browsersHere = Effect.gen(function* () {
 	const program = join(root, "browser.sh")
 	writeFileSync(program, `#!/bin/sh\nexec bun ${FAKE} "$@"\n`)
 	chmodSync(program, 0o700)
+	const owner = { mayType: true }
 	const browsers = yield* makeBrowsers({
 		find: Effect.succeed(program),
 		listen: NodeHttpServer.make(createServer, { host: "127.0.0.1", port: 0 }),
 		itself: ["bun", "connector"],
+		mayType: Effect.sync(() => owner.mayType),
 	})
-	return { browsers, allow: keepAgreed("", { _tag: "Browser", program }) }
+	return { browsers, owner, allow: keepAgreed("", { _tag: "Browser", program }) }
 })
 
 const envOf = (server: AgentServer) =>
@@ -67,7 +75,7 @@ describe("a browser of a session's own", () => {
 		Effect.gen(function* () {
 			const { browsers, allow } = yield* browsersHere
 			assert.isFalse(yield* browsers.offered)
-			const refused = yield* Effect.flip(Effect.scoped(browsers.server))
+			const refused = yield* Effect.flip(Effect.scoped(browsers.server("s1")))
 			assert.include(refused.message, "bun connector setup")
 			assert.isFalse(existsSync(profiles()))
 			yield* allow
@@ -81,7 +89,7 @@ describe("a browser of a session's own", () => {
 			Effect.gen(function* () {
 				const { browsers, allow } = yield* browsersHere
 				yield* allow
-				const server = yield* browsers.server
+				const server = yield* browsers.server("s1")
 				const said = (act: Schema.JsonObject) =>
 					Effect.map(asking(server, act), (answer) => answer.said)
 				assert.include(yield* said({ _tag: "Open", address: "file:///etc/passwd" }), "Refused")
@@ -119,8 +127,8 @@ describe("a browser of a session's own", () => {
 				const { browsers, allow } = yield* browsersHere
 				yield* allow
 				const life = yield* Scope.make()
-				const server = yield* Effect.provideService(browsers.server, Scope.Scope, life)
-				const other = yield* browsers.server
+				const server = yield* Effect.provideService(browsers.server("s1"), Scope.Scope, life)
+				const other = yield* browsers.server("s2")
 				const open = { _tag: "Open", address: "localhost:3000" }
 				for (const key of ["", "undefined", "x".repeat(43)]) {
 					assert.deepStrictEqual(yield* asking(server, open, key), { status: 403, said: "" })
@@ -165,7 +173,7 @@ describe("a browser of a session's own", () => {
 			Effect.gen(function* () {
 				const { browsers, allow } = yield* browsersHere
 				yield* allow
-				const server = yield* browsers.server
+				const server = yield* browsers.server("s1")
 				assert.deepStrictEqual("args" in server ? server.args : [], ["connector", "browser"])
 				const call = (id: number, method: string, params: Schema.JsonObject) =>
 					JSON.stringify({ jsonrpc: "2.0", id, method, params })
@@ -194,6 +202,133 @@ describe("a browser of a session's own", () => {
 				assert.include(answers, "image/jpeg")
 				assert.include(answers, "Only a web address can be opened")
 				assert.include(answers, `"isError":true`)
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		60_000,
+	)
+})
+
+type Up = Extract<BrowserStands, { _tag: "Up" }>
+
+/** A page that shows a session's browser, as kira passes it on. */
+const watching = (browsers: Browsers, session: string) =>
+	Effect.gen(function* () {
+		const shown = yield* Queue.unbounded<string | Uint8Array>()
+		const said = yield* Queue.unbounded<string>()
+		const say = (words: FromViewer) => Queue.offer(said, writeFromViewer(words))
+		yield* Effect.forkScoped(
+			browsers.show(session, {
+				incoming: Stream.fromQueue(said),
+				opened: () => Effect.void,
+				send: (message) => Effect.asVoid(Queue.offer(shown, message)),
+			}),
+		)
+		/** How it stands, once that is so; every picture before it is drawn. */
+		const until = (is: (stands: BrowserStands) => boolean) =>
+			Effect.gen(function* () {
+				for (;;) {
+					const message = yield* Queue.take(shown)
+					if (typeof message !== "string") {
+						assert.strictEqual(Buffer.from(message).toString(), "a picture")
+						yield* say({ _tag: "Drew" })
+						continue
+					}
+					const stands = Option.getOrThrow(readStands(message))
+					if (is(stands)) {
+						return stands
+					}
+				}
+			}).pipe(Effect.timeout("20 seconds"))
+		const up = (is: (stands: Up) => boolean) =>
+			until((stands) => stands._tag === "Up" && is(stands))
+		return { say, until, up }
+	})
+
+const CLICK = { x: 20, y: 15, clicks: 1, modifiers: 0 } as const
+const key = (letter: string, modifiers = 0) =>
+	({ _tag: "Key", down: true, key: letter, code: "", modifiers, repeat: false }) as const
+
+describe("a session's browser, as its person watches it", () => {
+	it.live(
+		"is theirs once they take it over, and its agent's again once they give it back",
+		() =>
+			Effect.gen(function* () {
+				const { browsers, allow } = yield* browsersHere
+				yield* allow
+				const server = yield* browsers.server("s1")
+				const asked = (act: Schema.JsonObject) =>
+					Effect.map(asking(server, act), ({ said }) => said)
+				const page = yield* watching(browsers, "s1")
+				// looking starts none
+				yield* page.until(({ _tag }) => _tag === "Shut")
+				assert.isFalse(existsSync(join(profiles(), readdirSync(profiles())[0] ?? "", "pid")))
+				yield* asked({ _tag: "Open", address: "localhost:3000" })
+				yield* page.up(({ address, held }) => address === "http://localhost:3000/" && !held)
+				// nothing they do is done in it while it is its agent's
+				yield* page.say({ _tag: "Text", text: "too soon" })
+				yield* page.say({ _tag: "Take" })
+				yield* page.up(({ held }) => held)
+				for (const act of [
+					{ _tag: "Read" },
+					{ _tag: "Picture" },
+					{ _tag: "Click", element: 12 },
+					{ _tag: "Open", address: "localhost:3000/other" },
+				]) {
+					assert.include(yield* asked(act), "taken this browser over")
+				}
+				yield* page.say(key("h"))
+				yield* page.say(key("i"))
+				// a paste there would be this computer's own clipboard
+				yield* page.say(key("v", 2))
+				for (const kind of ["Pressed", "Released"] as const) {
+					yield* page.say({ _tag: "Mouse", kind, ...CLICK, button: "left", buttons: 0 })
+				}
+				yield* page.up(({ title }) => title === "Clicked 1")
+				yield* page.say({ _tag: "GiveBack" })
+				yield* page.up(({ held }) => !held)
+				const read = yield* asked({ _tag: "Read" })
+				assert.include(read, String.raw`holding \"hi\"`)
+				assert.notInclude(read, "too soon")
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		60_000,
+	)
+
+	it.live(
+		"is only watched where its machine's owner does not let kira type",
+		() =>
+			Effect.gen(function* () {
+				const { browsers, owner, allow } = yield* browsersHere
+				owner.mayType = false
+				yield* allow
+				const server = yield* browsers.server("s1")
+				const page = yield* watching(browsers, "s1")
+				yield* asking(server, { _tag: "Open", address: "localhost:3000" })
+				yield* page.say({ _tag: "Take" })
+				yield* page.say({ _tag: "Text", text: "no" })
+				yield* Effect.sleep("1 second")
+				const { said } = yield* asking(server, { _tag: "Read" })
+				assert.include(said, "Save")
+				assert.notInclude(said, "holding")
+				yield* page.up(({ held, typing }) => !held && !typing)
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		60_000,
+	)
+
+	it.live(
+		"is none of another session's, and goes with its agent",
+		() =>
+			Effect.gen(function* () {
+				const { browsers, allow } = yield* browsersHere
+				yield* allow
+				const life = yield* Scope.make()
+				const server = yield* Effect.provideService(browsers.server("s1"), Scope.Scope, life)
+				yield* asking(server, { _tag: "Open", address: "localhost:3000" })
+				const other = yield* watching(browsers, "s2")
+				yield* other.until(({ _tag }) => _tag === "Shut")
+				const page = yield* watching(browsers, "s1")
+				yield* page.say({ _tag: "Take" })
+				yield* page.up(({ held }) => held)
+				yield* Scope.close(life, Exit.void)
+				yield* page.until(({ _tag }) => _tag === "Shut")
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 		60_000,
 	)
