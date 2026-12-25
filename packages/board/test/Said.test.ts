@@ -6,6 +6,7 @@ import { makeBoard } from "../src/Board.ts"
 import { CodeEvent } from "../src/CodeFeed.ts"
 import { makeDoor } from "../src/Door.ts"
 import { SAID_IN_ONE_MOST, SAID_MESSAGE_MOST } from "../src/Said.ts"
+import { keepEvents } from "../src/SessionEvents.ts"
 import { rows } from "../src/Sql.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -235,6 +236,27 @@ describe("what was said in conversations", () => {
 		const board = makeBoard(other)
 		restore(other, backup(sql))
 		assert.strictEqual(board.search("surprise party", 6, ADA).said.length, 1)
+	})
+
+	it("keeps in a person's backup nothing of another's chat with a bot: not how it began, nor what is kept of it", () => {
+		const { sql, board } = setUp()
+		board.hosted.startChat(
+			{ id: "chat_00000002", bot: MAX, text: "Plan the surprise party" },
+			person(ADA, 7),
+		)
+		const keep = (session: string, events: ReadonlyArray<CodeEvent>) =>
+			sql.atomically(() => {
+				keepEvents(sql, session, events)
+			})
+		keep(CHAT, [asked(1, "Who comes to the surprise party?")])
+		keep("s", [asked(1, "Ship the cart")])
+		const own = JSON.stringify(backup(sql, ADA))
+		const others = JSON.stringify(backup(sql, BOB))
+		for (const words of ["Plan the surprise party", "Who comes to the surprise party?"]) {
+			assert.include(own, words)
+			assert.notInclude(others, words)
+		}
+		assert.include(others, "Ship the cart")
 	})
 
 	it("adds only what is new when a conversation goes on, and shows it once", () => {
