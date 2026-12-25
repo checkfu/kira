@@ -112,8 +112,13 @@ describe("the app a session runs, beside its conversation", () => {
 			yield* play.expect(frame).toBeAbsent()
 			yield* play.click(button("Show port 5173"))
 			yield* play.expect(frame).toHaveAttribute("src", `${through}5173&to=%2F&picked=yes`)
+			// the picker is on the computer the app runs on
+			yield* play.expect(button("Pick")).toBeAbsent()
 			yield* play.click(HtmlLocator.role("radio", { name: "This computer" }))
 			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:5173/")
+			yield* play.expect(button("Pick")).toExist()
+			yield* play.click(HtmlLocator.role("radio", { name: "39400" }))
+			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:39400/")
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(layerOf([5173, 39_400], { ...GOING, away: true })),

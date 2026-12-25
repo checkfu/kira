@@ -196,13 +196,13 @@ export const PreviewPanel = Html.component({
 	}),
 	message: PreviewMessage,
 	events: PreviewEvents,
-	// a pick, and a port let through, are for the press they were made with: none after Back or a reload
+	// a pick is for the press it was made with: none is on after Back or a reload
 	restore: (model) => ({
 		...model,
-		allowed: null,
-		sharing: false,
 		picking: null,
 		picked: null,
+		allowed: null,
+		sharing: false,
 		refused: null,
 	}),
 	queries: {
@@ -251,12 +251,7 @@ export const PreviewPanel = Html.component({
 				KeepLooked.make({ id: $.props.id, looked: next }).pipe(Command.asNoop),
 			)
 		/** Another port's app, from its first page. */
-		const onPort = (port: number): Looked => ({
-			...START,
-			width: looked.width,
-			here: looked.here,
-			port,
-		})
+		const onPort = (port: number): Looked => ({ ...looked, trail: ["/"], at: 0, port })
 		return PreviewMessage.match(message, {
 			Read: ({ looked: kept }) => (kept === null ? $.model : $.evolve({ looked: kept })),
 			Typed: ({ text }) => $.evolve({ typed: text, elsewhere: false }),
@@ -279,10 +274,6 @@ export const PreviewPanel = Html.component({
 					KeepLooked.make({ id: $.props.id, looked: onPort(port) }).pipe(Command.asNoop),
 				),
 			PickedWidth: ({ width }) => show({ ...looked, width }),
-			PickedWay: ({ here }) =>
-				$.evolve({ picking: null, looked: { ...looked, here } }).run(
-					KeepLooked.make({ id: $.props.id, looked: { ...looked, here } }).pipe(Command.asNoop),
-				),
 			PressedPick: ({ run, port }) =>
 				$.evolve({
 					picking: (now) => (now === null ? { run, port, at: null } : null),
@@ -302,6 +293,15 @@ export const PreviewPanel = Html.component({
 				)
 			},
 			PickFailed: ({ why }) => $.evolve({ picking: null, refused: why }),
+			PickedWay: ({ here }) =>
+				$.evolve({
+					looked: { ...looked, here },
+					typed: null,
+					elsewhere: false,
+					picking: null,
+				}).run(
+					KeepLooked.make({ id: $.props.id, looked: { ...looked, here } }).pipe(Command.asNoop),
+				),
 			Allowed: ({ port }) => $.evolve({ allowed: port }),
 			Shared: ({ run, shared }) =>
 				$.model.sharing
@@ -394,10 +394,10 @@ export const PreviewPanel = Html.component({
 						.attrs({ "aria-label": "Path", autocomplete: "off", spellcheck: "false" })
 						.value(typed ?? path)
 						.on("input", ({ value }) => PreviewMessage.Typed({ text: value })),
-					// the picker is at an address of the machine's own computer, so it is offered only there
+					// the picker is on the computer the app runs on, and speaks to a page open there
 					yours &&
-						writes &&
 						!away &&
+						writes &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-pressed": picking === null ? "false" : "true" })
 							.on("click", PreviewMessage.PressedPick({ run: run.id, port }))
@@ -496,9 +496,11 @@ export const PreviewPanel = Html.component({
 				.attrs(sx(styles.words))
 				.children(
 					away
-						? run.shared
-							? "Members can open this while it runs, and use it as you can. It acts on your computer. Viewers cannot open it."
-							: "Only you can look at this. If it stays closed here, open it in a new tab: some browsers keep no cookies inside another page."
+						? !yours
+							? "This runs on the computer of whoever started it, and what you press in it acts there."
+							: run.shared
+								? "Members can open this while it runs, and use it as you can. It acts on your computer. Viewers cannot open it."
+								: "Only you can look at this. If it stays closed here, open it in a new tab: some browsers keep no cookies inside another page."
 						: `This is localhost:${port} on the computer you are using now, so it is this app only on ${machine}. Your browser may ask before it opens a local address, and some never do inside another page: open it in a new tab there.${shown?.away === true ? "" : " To see it from other devices, give kira a domain for previews: kira's README says how."}`,
 				),
 		)
