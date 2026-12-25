@@ -2,7 +2,7 @@ import { makeBoard } from "@kira/board/Board"
 import { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
-import { Command, Router } from "effect/ui"
+import { Command, Component, Router } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
@@ -142,7 +142,7 @@ describe("a chat archived from its page", () => {
 				)
 				.resolve(EditBotChat, { ...chat, archived: true })
 				.expectExact(moved)
-				.resolve(MoveDraft, undefined)
+				.resolve(MoveDraft, Component.noop)
 				.expectExact(
 					Router.push(AppRoute, AppRoute.HostedBot({ params: { id: MAX } })).pipe(
 						Command.as("there"),
@@ -227,7 +227,7 @@ describe("a bot's one conversation, from its page", () => {
 					)
 					.resolve(EditBotChat, { ...chat, main: false })
 					.expectExact(moved)
-					.resolve(MoveDraft, undefined)
+					.resolve(MoveDraft, Component.noop)
 					.expectExact(
 						Router.push(AppRoute, AppRoute.HostedBot({ params: { id: MAX } })).pipe(
 							Command.as("there"),
