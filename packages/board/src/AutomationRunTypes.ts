@@ -568,13 +568,16 @@ export const RETRIES = `CASE WHEN json_extract(run.had_from, '$._tag') = 'Retry'
  * run it retries had done kept (AutomationResume.ts), for that one run. `run` is the run.
  */
 export const RESUMES = `COALESCE('|${RETRY}' || ${RETRIES}, '')`
-/** Something of the run an automation starts next on its live copy; null when none waits to. */
+/**
+ * Something of the run an automation starts next on its live copy; null when none waits to. Its runs
+ * are found by their state, not walked in order: asked after every write, of all it ever ran (the "+").
+ */
 export const ofNext = (what: string) =>
 	`(SELECT ${what} FROM automation_runs AS run
 		LEFT JOIN automation_runs AS was ON was.id = ${RETRIES}
 		WHERE run.automation = automations.id AND run.state = 'queued' AND run.dry = 0
 			AND run.version = automations.live AND ${ROOM}
-		ORDER BY run.created_at, run.id LIMIT 1)`
+		ORDER BY +run.created_at, run.id LIMIT 1)`
 export const SENT_NEXT = `(${SENT} || COALESCE(${ofNext(RESUMES)}, ''))`
 /** How the key of a run again begins: the run it was, then the caller's key, so it can be done twice. */
 export const AGAIN = "again:"

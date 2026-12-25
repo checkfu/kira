@@ -141,7 +141,7 @@ import { makeConnectionOffers } from "./ConnectionOffers.ts"
 import { makeSecretAsks } from "./SecretAsks.ts"
 import { makeHostKeys } from "./HostKeys.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
-import { ask, MOST_ROWS } from "./Questions.ts"
+import { ask } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
 import { makeIssueTemplates, templateType } from "./IssueTemplates.ts"
 import { makeViews, viewType } from "./Views.ts"
@@ -2196,7 +2196,7 @@ export const makeBoard = (
 			actor: Actor,
 		): UsageRead => {
 			const during = periodOf(period, actor.at)
-			const { whole, lines } = usageIn(sql, during, by)
+			const { whole, lines, days } = usageIn(sql, during, by, offset)
 			const reader = emailOf(actor.by)
 			const pageOf = (id: string | null): Pick<UsageLine, "limit" | "opens"> => {
 				if (id !== null && by === "bot") {
@@ -2214,30 +2214,11 @@ export const makeBoard = (
 						(id !== null && by === "automation" && automations.get(id) !== undefined),
 				}
 			}
-			const days = ask(
-				sql,
-				{
-					view: "lake_spend",
-					filters: [
-						{ column: "at", op: "gt", value: during.from - 1 },
-						{ column: "at", op: "lt", value: during.to },
-					],
-					bucket: "day",
-					measure: { sum: "amount" },
-					order: "label",
-					limit: MOST_ROWS,
-					shape: "line",
-				},
-				actor.at,
-				offset,
-			)
 			return {
 				...during,
 				whole,
 				lines: lines.map((line) => ({ ...line, ...pageOf(line.id) })),
-				days: days.flatMap(({ label, value }) =>
-					label === null ? [] : [{ day: label, amount: value }],
-				),
+				days,
 			}
 		},
 		/** Asks a question of the lake; see Questions.ts. */

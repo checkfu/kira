@@ -4484,4 +4484,60 @@ WHEN new.shared = 0 BEGIN
 		AND person <> (SELECT owner FROM bots WHERE id = old.bot);
 END;
 `,
+	// what a workspace reads often and has a year of: automations' runs in the order they are listed
+	// (RunList.ts) and by when they spent, messages by when they were said; and what was spent reads the
+	// runs of the period it is asked of, not all there ever were
+	`
+CREATE INDEX automation_runs_listed ON automation_runs (
+	(state = 'ended'), (CASE state WHEN 'ended' THEN -COALESCE(ended_at, created_at) ELSE created_at END), id);
+CREATE INDEX automation_runs_spent ON automation_runs (COALESCE(ended_at, started_at, created_at));
+CREATE INDEX messages_newest ON messages (created_at, id);
+DROP VIEW lake_spend;
+CREATE VIEW lake_spend AS
+	SELECT kind, purpose, project, automation, bot, person, model, billed, micros / 1000000.0 AS amount, unpriced,
+		input AS input_tokens, output AS output_tokens, cached AS cached_tokens, at
+	FROM (
+		SELECT CASE WHEN run.automation IS NOT NULL THEN 'automation' WHEN session.bot IS NOT NULL THEN 'bot'
+				ELSE 'session' END AS kind,
+			NULL AS purpose, session.project, run.automation, session.bot,
+			COALESCE(run.for_person, CASE WHEN session.bot IS NULL THEN session.owner ELSE bots.owner END) AS person,
+			turn.model, turn.billed, turn.micros,
+			turn.unpriced, turn.input, turn.output, turn.cached, turn.at
+		FROM code_turn_costs AS turn
+			LEFT JOIN code_sessions AS session ON session.id = turn.session
+			LEFT JOIN bots ON bots.id = session.bot
+			LEFT JOIN automation_runs AS run ON run.id = (
+				SELECT spend.run FROM automation_run_spends AS spend WHERE spend.session = session.checkfu
+				ORDER BY spend.run LIMIT 1
+			)
+		UNION ALL
+		SELECT 'kira', side.purpose, session.project, NULL, session.bot,
+			CASE WHEN session.bot IS NULL THEN session.owner ELSE bots.owner END,
+			NULL, 'workspace', side.micros, side.unpriced, NULL, NULL, NULL, side.at
+		FROM side_costs AS side LEFT JOIN code_sessions AS session ON session.id = side.session
+			LEFT JOIN bots ON bots.id = session.bot
+		UNION ALL
+		SELECT 'automation', NULL, automations.project, run.automation, NULL, run.for_person, NULL, 'workspace',
+			NULLIF(most.micros, 0), most.micros = 0, NULL, NULL, NULL,
+			COALESCE(run.ended_at, run.started_at, run.created_at)
+		FROM automation_runs AS run CROSS JOIN automation_run_spends AS most ON most.run = run.id
+			LEFT JOIN automations ON automations.id = run.automation
+		WHERE NOT EXISTS (
+			SELECT 1 FROM automation_run_spends AS other WHERE other.session = most.session
+				AND (other.micros > most.micros OR (other.micros = most.micros AND other.rowid < most.rowid))
+		) AND NOT EXISTS (
+			SELECT 1 FROM code_sessions AS session JOIN code_turn_costs AS turn ON turn.session = session.id
+			WHERE session.checkfu = most.session
+		) AND NOT EXISTS (SELECT 1 FROM deleted_costs AS gone WHERE gone.host = most.session AND gone.purpose IS NULL)
+		UNION ALL
+		SELECT 'bot', 'picture', session.project, NULL, picture.bot, bots.owner, picture.model, 'workspace',
+			picture.micros, 0, NULL, NULL, NULL, picture.at
+		FROM bot_pictures AS picture LEFT JOIN code_sessions AS session ON session.id = picture.session
+			LEFT JOIN bots ON bots.id = picture.bot
+		WHERE picture.state <> 'refused'
+		UNION ALL
+		SELECT kind, purpose, project, automation, NULL, person, model, billed, micros, unpriced, input, output, cached, at
+		FROM deleted_costs
+	);
+`,
 ]
