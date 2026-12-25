@@ -88,6 +88,7 @@ describe("the folders a bot has on its person's computer", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(BotFolders, { bot: MAX, shared: true, folders: [] })
 			yield* page.expect(words("works in none, for you either")).toExist()
+			yield* page.expect(pick("Computer")).toBeDisabled()
 		}).pipe(Effect.scoped, Effect.provide([max().layer, setup]), Effect.runPromise)
 	})
 })
