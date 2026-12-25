@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite"
-import { MAX_COMPOUND_TERMS } from "../src/Sql.ts"
+import { MAX_COMPOUND_TERMS, migrate } from "../src/Sql.ts"
 import type { Sql } from "../src/Sql.ts"
+import { MIGRATIONS } from "../src/Tables.ts"
 
 // A Durable Object's SQLite is stricter than SQLite's defaults, and a statement past its limits
 // passes here and fails only once deployed. Those that have bitten:
@@ -52,12 +53,18 @@ const running = <A>(query: string, work: () => A): A => {
 	}
 }
 
-/** A database in memory, as a Durable Object's would be, with its limits. */
-export const memory = (): Sql => opened().sql
+/**
+ * A new workspace's database in memory, with a Durable Object's limits: every migration has run and
+ * nobody has joined. A copy, as running them takes half a second and a test file makes many.
+ */
+export const memory = (): Sql => migrated().sql
+
+/** One no migration has run on, for a test that runs them itself. */
+export const unmigrated = (): Sql => opened().sql
 
 /** The same, with the transaction the object's storage has for work that waits for things. */
 export const memoryStorage = () => {
-	const { database, sql, within } = opened()
+	const { database, sql, within } = migrated()
 	const transaction = async <A>(work: () => Promise<A>): Promise<A> => {
 		database.exec("BEGIN")
 		within(1)
@@ -75,19 +82,28 @@ export const memoryStorage = () => {
 	return { sql, transaction }
 }
 
-/**
- * Makes databases that each begin as `fill` left the first one. Running the migrations takes far
- * longer than copying what they made, so a test that needs hundreds of boards copies one.
- */
-export const copiesOf = (fill: (sql: Sql) => void): (() => Sql) => {
-	const first = opened()
-	fill(first.sql)
-	const image = first.database.serialize()
-	return () => {
-		const { database, sql } = opened()
-		database.deserialize(image)
-		return sql
+/** Makes databases that each begin as `fill` left the first one, which is filled once one is asked for. */
+const copying = (fill: (sql: Sql) => void) => {
+	let image: ReturnType<DatabaseSync["serialize"]> | undefined
+	const filled = () => {
+		const first = opened()
+		fill(first.sql)
+		return first.database.serialize()
 	}
+	return () => {
+		image ??= filled()
+		const made = opened()
+		made.database.deserialize(image)
+		return made
+	}
+}
+
+const migrated = copying((sql) => migrate(sql, MIGRATIONS))
+
+/** Makes databases that each begin as `fill` left the first one, for a test that needs many filled alike. */
+export const copiesOf = (fill: (sql: Sql) => void): (() => Sql) => {
+	const copy = copying(fill)
+	return () => copy().sql
 }
 
 const opened = () => {

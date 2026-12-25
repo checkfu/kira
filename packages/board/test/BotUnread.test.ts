@@ -4,7 +4,7 @@ import { migrate } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
-import { memory } from "./sqlite.ts"
+import { memory, unmigrated } from "./sqlite.ts"
 
 // What a person has not read of their bots, and the bots they muted (KIR-466).
 
@@ -79,7 +79,7 @@ describe("what a bot said that its person has not read", () => {
 	})
 
 	it("leaves every chat from before as read, whatever it stood at", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE bot_mutes"))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))

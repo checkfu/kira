@@ -756,6 +756,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						digest: guest.digest,
 						site: null,
 						confirmed: null,
+						keys: null,
 					},
 					{ ...call.actor, by: guest.by },
 				)

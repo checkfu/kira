@@ -745,12 +745,10 @@ const botClocksOf = (
 							Effect.map((found) => {
 								const still = board.hosted.chat(chat)
 								// answered or sent on while the host was asked: it stands as that left it
-								if (still?.standing !== "waiting" || still.updatedAt !== movedAt) {
-									return
-								}
-								if (found === "over") {
+								const waits = still?.standing === "waiting" && still.updatedAt === movedAt
+								if (waits && found === "over") {
 									board.hosted.stood(chat, "idle", movedAt)
-								} else if (found === "gone") {
+								} else if (waits && found === "gone") {
 									// with its run gone there is no new answer in it to read
 									board.hosted.waitsForNothing(chat)
 								}

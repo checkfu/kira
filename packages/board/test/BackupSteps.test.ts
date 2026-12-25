@@ -7,7 +7,7 @@ import { migrate, rows } from "../src/Sql.ts"
 import type { Sql } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { person } from "../src/Values.ts"
-import { memory } from "./sqlite.ts"
+import { memory, unmigrated } from "./sqlite.ts"
 
 // KIR-585. A backup says how far its workspace had come, and an older one is brought on as a
 // workspace of that age is. What a version can't take, it refuses rather than loses.
@@ -33,7 +33,7 @@ const held = (sql: Sql, names: ReadonlyArray<string>) =>
 const older = (): Backup => {
 	const step = MIGRATIONS.findIndex((entry) => entry.includes("DROP TABLE IF EXISTS bot_chats"))
 	assert.isAbove(step, 0)
-	const sql = memory()
+	const sql = unmigrated()
 	migrate(sql, MIGRATIONS.slice(0, step))
 	sql.run("INSERT INTO people (email, name, joined_at) VALUES (?, 'Ada', 1)", ADA)
 	sql.run(

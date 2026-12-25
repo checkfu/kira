@@ -21,7 +21,7 @@ import { migrate } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
-import { memory } from "./sqlite.ts"
+import { memory, unmigrated } from "./sqlite.ts"
 
 // Automations, part one: the record, its versions, and turning one on and off. Every save is a
 // new draft; nothing live changes until a person turns on the version they were shown.
@@ -2571,7 +2571,7 @@ describe("an automation at a glance", () => {
 
 describe("what automations told people before their notices were notices", () => {
 	it("moves over: one notice for each person's automation, the newest cause last, done only if all were", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const fold = MIGRATIONS.findIndex((entry) => entry.includes("notice_causes ADD COLUMN why"))
 		assert.isAbove(fold, 0)
 		migrate(sql, MIGRATIONS.slice(0, fold))
