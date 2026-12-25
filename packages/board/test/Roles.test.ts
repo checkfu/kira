@@ -11,7 +11,7 @@ import { migrate, rows } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
-import { memory } from "./sqlite.ts"
+import { memory, unmigrated } from "./sqlite.ts"
 
 // What each role may do (People.ts, Gate.ts), held by the lists of calls themselves: every call and
 // every command, for each role, for a person and for the agent that acts for them.
@@ -367,7 +367,7 @@ describe("roles", () => {
 describe("the roles of a workspace from before them", () => {
 	const before = MIGRATIONS.findIndex((entry) => entry.includes("people DROP COLUMN owner"))
 	const upgraded = (people: ReadonlyArray<readonly [string, string, number, number]>) => {
-		const sql = memory()
+		const sql = unmigrated()
 		migrate(sql, MIGRATIONS.slice(0, before))
 		for (const [email, state, joined, owner] of people) {
 			sql.run(

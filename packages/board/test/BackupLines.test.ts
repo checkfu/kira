@@ -10,7 +10,7 @@ import { migrate, rows } from "../src/Sql.ts"
 import type { Sql } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { person } from "../src/Values.ts"
-import { memory } from "./sqlite.ts"
+import { memory, unmigrated } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -212,7 +212,7 @@ describe("a backup in lines", () => {
 	})
 
 	it("of an older workspace is brought on to today's tables", () => {
-		const old = memory()
+		const old = unmigrated()
 		migrate(old, MIGRATIONS.slice(0, -1))
 		old.run("INSERT INTO people (email, name, joined_at) VALUES (?, 'Ada', 1)", ADA)
 		const people = `{"table":"people","columns":["email","name","joined_at"],"rows":[["${ADA}","Ada",1]]}`

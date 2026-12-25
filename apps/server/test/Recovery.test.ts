@@ -5,7 +5,7 @@ import { DATABASE_MOST, DATABASE_WARNS } from "@kira/board/WorkspaceSize"
 import { Effect, Fiber, Logger } from "effect"
 import { TestClock } from "effect/testing"
 import { assert, describe, it } from "@effect/vitest"
-import { memory } from "../../../packages/board/test/sqlite.ts"
+import { memory, unmigrated } from "../../../packages/board/test/sqlite.ts"
 import { keepBookmark, warnOfSize } from "../src/Recovery.ts"
 
 // KIR-539. Where a workspace's database stood before an upgrade, noted in its bucket.
@@ -60,12 +60,12 @@ describe("the steps a workspace has still to run, as the workspace reads them be
 				yield* TestClock.setTime(2000)
 				const kept = store(() => Promise.resolve("mark-9"))
 				// new: nothing to go back to
-				const fresh = memory()
+				const fresh = unmigrated()
 				assert.strictEqual(stepsDone(fresh), 0)
 				yield* keepBookmark({ from: stepsDone(fresh), to: MIGRATIONS.length }, kept)
 				assert.deepStrictEqual([...kept.kept], [])
 				// one that stopped at an earlier step: the bookmark names the step it had reached
-				const older = memory()
+				const older = unmigrated()
 				migrate(older, MIGRATIONS.slice(0, MIGRATIONS.length - 2))
 				assert.strictEqual(stepsDone(older), MIGRATIONS.length - 2)
 				yield* keepBookmark({ from: stepsDone(older), to: MIGRATIONS.length }, kept)
