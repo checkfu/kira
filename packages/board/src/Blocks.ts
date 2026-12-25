@@ -1,5 +1,7 @@
 import { Schema } from "effect"
+import { codeRuns } from "./CodeRuns.ts"
 import { ADDRESS, bareAddress } from "./LinkAddress.ts"
+import { nextAt } from "./NextAt.ts"
 
 // The blocks a doc's markdown says, and the one reader of it (`fromMarkdown`): the editor reads a doc
 // with it, and so does the page a guest is given (DocGuest.ts). It never fails, and passes no markup
@@ -360,40 +362,58 @@ const isColor = Schema.is(OptionTone)
 
 const TAG = /^<(u|span|mark)(?: data-color="([a-z]+)")?>/u
 
-/** Where the tag opened before `from` closes: past escapes and code, in which the same letters are text. */
-const closingAt = (source: string, from: number, close: string): number => {
-	let i = from
-	while (i < source.length) {
-		if (source.startsWith(close, i)) {
-			return i
+/**
+ * Where a tag opened before a place closes: past escapes and code, in which the same letters are text.
+ * A place already looked from without finding the end is not looked from again.
+ */
+const closings = (source: string, codeEnd: ReturnType<typeof codeRuns>) => {
+	const endless = new Map<string, Uint8Array>()
+	return (from: number, close: string): number => {
+		const passed = endless.get(close) ?? new Uint8Array(source.length + 2)
+		endless.set(close, passed)
+		let i = from
+		while (i < source.length && passed[i] === 0) {
+			if (source.startsWith(close, i)) {
+				passed.fill(0, from, i)
+				return i
+			}
+			passed[i] = 1
+			if (source[i] === "`") {
+				const length = ticksAt(source, i)
+				i = (codeEnd(length, i + length) ?? i) + length
+			} else {
+				i += source[i] === "\\" ? 2 : 1
+			}
 		}
-		if (source[i] === "`") {
-			const ticks = /^`+/u.exec(source.slice(i))?.[0] ?? "`"
-			const end = Array.from(source.slice(i + ticks.length).matchAll(/`+/gu)).find(
-				(run) => run[0].length === ticks.length,
-			)
-			i += ticks.length + (end === undefined ? 0 : end.index + ticks.length)
-		} else {
-			i += source[i] === "\\" ? 2 : 1
-		}
+		return -1
 	}
-	return -1
 }
 
-/** What a tag at the start of `source` says of the runs inside it, and how much of `source` it takes. */
+/** How many backticks there are together from here. */
+const ticksAt = (source: string, from: number): number => {
+	let end = from
+	while (source[end] === "`") {
+		end += 1
+	}
+	return end - from
+}
+
+/** What a tag at a place says of the runs inside it, and where what follows it begins. */
 const readTag = (
 	source: string,
-): { readonly content: ReadonlyArray<Inline>; readonly length: number } | null => {
-	const [opening, name, tone] = TAG.exec(source) ?? []
+	at: number,
+	closingAt: ReturnType<typeof closings>,
+): { readonly content: ReadonlyArray<Inline>; readonly end: number } | null => {
+	const [opening, name, tone] = TAG.exec(source.slice(at)) ?? []
 	if (opening === undefined || name === undefined || (name === "u") !== (tone === undefined)) {
 		return null
 	}
 	const close = `</${name}>`
-	const end = closingAt(source, opening.length, close)
+	const end = closingAt(at + opening.length, close)
 	if (end < 0) {
 		return null
 	}
-	const inside = parseInline(source.slice(opening.length, end))
+	const inside = parseInline(source.slice(at + opening.length, end))
 	const content = inside.map((inline): Inline =>
 		name === "u"
 			? { ...inline, marks: [...(inline.marks ?? []), "underline"] }
@@ -403,13 +423,13 @@ const readTag = (
 					? { ...inline, color: tone }
 					: { ...inline, highlight: tone },
 	)
-	return { content, length: end + close.length }
+	return { content, end: end + close.length }
 }
 
 // What a block is that Markdown has no way to say (that it folds, how deep it sits, its column, its
 // color) is written after its words as a comment, `<!-- block: toggle column=1 -->`, which a Markdown
 // reader shows as nothing. Words never read as one: a `<` typed in them is written escaped.
-export const NOTE = /[ \t]*(?<!\\)<!-- block: ([^<>|\n]+) -->/u
+export const NOTE = /(?<![ \t])[ \t]*(?<!\\)<!-- block: ([^<>|\n]+) -->/u
 
 const NOTE_IN_TABLE = new RegExp(`^\\|${NOTE.source}`, "u")
 
@@ -458,15 +478,14 @@ const noted = (block: Block, note: string | undefined): Block => {
 
 /** A part of a line being read: words already read, or a run of `*`, `_` or `~` that may mark them. */
 type Reading =
-	| { readonly _tag: "Read"; readonly content: ReadonlyArray<Inline>; readonly added: Array<Mark> }
+	| { readonly _tag: "Read"; readonly content: ReadonlyArray<Inline> }
 	| {
 			readonly _tag: "Delimiters"
 			readonly char: string
 			readonly length: number
 			left: number
-			canOpen: boolean
-			canClose: boolean
-			readonly added: Array<Mark>
+			readonly canOpen: boolean
+			readonly canClose: boolean
 	  }
 
 /** A run of delimiters, and whether it can open or close a mark by the characters on either side. */
@@ -488,7 +507,6 @@ export const delimiters = (
 		left: length,
 		canOpen: leftFlanking && (!underscore || !rightFlanking || isPunctuation(before)),
 		canClose: rightFlanking && (!underscore || !leftFlanking || isPunctuation(after)),
-		added: [],
 	}
 }
 
@@ -496,7 +514,7 @@ type Run = Extract<Reading, { readonly _tag: "Delimiters" }>
 
 /** Whether an opener and a closer may pair: their char, and the rule of three for runs that can do both. */
 const pairs = (opener: Run, closer: Run) => {
-	if (opener.char !== closer.char || !opener.canOpen || opener.left === 0) {
+	if (opener.char !== closer.char) {
 		return false
 	}
 	if (opener.char === "~") {
@@ -510,8 +528,64 @@ const pairs = (opener: Run, closer: Run) => {
 	)
 }
 
-/** `[words](address)` in markdown, at the start of what is left to read. */
-const INLINE_LINK = new RegExp(String.raw`^\[((?:\\[\s\S]|[^\]\\])*)\]\((${ADDRESS})\)`, "u")
+/** What closes the words of a link: a "]" that is not escaped. */
+const WORDS_END = /(?<=(?<!\\)(?:\\\\)*)\]/gu
+
+/** A link's address, from the "]" that ends its words. */
+const LINK_TARGET = new RegExp(String.raw`\]\((${ADDRESS})\)`, "uy")
+
+/**
+ * The marks between pairs of delimiters, for each part of a line: each closer pairs with the nearest
+ * opener that may, and nothing between the two pairs across them after. An opener is looked at once
+ * by each kind of closer, so a line of thousands that never pair is read as fast as any other.
+ */
+const paired = (parts: ReadonlyArray<Reading>): ReadonlyArray<ReadonlyArray<Mark>> => {
+	/** the marks that begin at each part, and those that end before it */
+	const begins = parts.map((): Array<Mark> => [])
+	const ends = parts.map((): Array<Mark> => [])
+	const openers: Array<{ readonly run: Run; readonly at: number }> = []
+	/** by kind of closer, the part before which it has no opener */
+	const none = new Map<string, number>()
+	parts.forEach((closer, at) => {
+		if (closer._tag !== "Delimiters") {
+			return
+		}
+		const kind = `${closer.char}${closer.canOpen}${closer.length % 3}`
+		while (closer.canClose && closer.left > 0) {
+			const from = openers.findLastIndex(
+				(each) => each.at < (none.get(kind) ?? 0) || pairs(each.run, closer),
+			)
+			const opener = openers[from]
+			if (opener === undefined || opener.at < (none.get(kind) ?? 0)) {
+				none.set(kind, at)
+				break
+			}
+			const used = opener.run.char === "~" ? 2 : opener.run.left >= 2 && closer.left >= 2 ? 2 : 1
+			const mark: Mark = opener.run.char === "~" ? "strike" : used === 2 ? "bold" : "italic"
+			begins[opener.at + 1]?.push(mark)
+			ends[at]?.push(mark)
+			opener.run.left -= used
+			closer.left -= used
+			openers.length = opener.run.left === 0 ? from : from + 1
+		}
+		if (closer.canOpen && closer.left > 0) {
+			openers.push({ run: closer, at })
+		}
+	})
+	const open = { bold: 0, italic: 0, underline: 0, strike: 0, code: 0 } satisfies Record<
+		Mark,
+		number
+	>
+	return parts.map((_, at) => {
+		for (const mark of ends[at] ?? []) {
+			open[mark] -= 1
+		}
+		for (const mark of begins[at] ?? []) {
+			open[mark] += 1
+		}
+		return Mark.literals.filter((mark) => open[mark] > 0)
+	})
+}
 
 /** A line that is a picture alone: `![words](address)`. */
 const PICTURE = new RegExp(String.raw`^!\[([^\]]*)\]\((${ADDRESS})\)$`, "u")
@@ -538,9 +612,24 @@ export const parseInline = (
 	let text = ""
 	const flush = () => {
 		if (text !== "") {
-			parts.push({ _tag: "Read", content: [{ text }], added: [] })
+			parts.push({ _tag: "Read", content: [{ text }] })
 		}
 		text = ""
+	}
+	const codeEnd = codeRuns(source)
+	const closingAt = closings(source, codeEnd)
+	const wordsEnd = nextAt(source, WORDS_END)
+	/** the address after the last "]" asked for, null where there is none: many "[" may come before one "]" */
+	let target: { readonly at: number; readonly address: string | null } = { at: -1, address: null }
+	const addressAt = (at: number) => {
+		if (target.at !== at) {
+			LINK_TARGET.lastIndex = at
+			target = {
+				at,
+				address: at === Number.POSITIVE_INFINITY ? null : (LINK_TARGET.exec(source)?.[1] ?? null),
+			}
+		}
+		return target.address
 	}
 	let i = 0
 	while (i < source.length) {
@@ -552,25 +641,21 @@ export const parseInline = (
 			continue
 		}
 		if (ch === "`") {
-			const opening = /^`+/u.exec(rest)?.[0] ?? "`"
-			const body = rest.slice(opening.length)
-			const closing = Array.from(body.matchAll(/`+/gu)).find(
-				(run) => run[0].length === opening.length,
-			)
+			const ticks = ticksAt(source, i)
+			const closing = codeEnd(ticks, i + ticks)
 			if (closing === undefined) {
-				text += opening
-				i += opening.length
+				text += "`".repeat(ticks)
+				i += ticks
 				continue
 			}
 			flush()
-			const value = body.slice(0, closing.index).replaceAll(/\r\n|[\r\n]/gu, " ")
+			const value = source.slice(i + ticks, closing).replaceAll(/\r\n|[\r\n]/gu, " ")
 			const trim = value.startsWith(" ") && value.endsWith(" ") && /[^ ]/u.test(value)
 			parts.push({
 				_tag: "Read",
 				content: [{ text: trim ? value.slice(1, -1) : value, marks: ["code"] }],
-				added: [],
 			})
-			i += opening.length + closing.index + closing[0].length
+			i = closing + ticks
 			continue
 		}
 		const autolink = ch === "<" ? AUTOLINK.exec(rest) : null
@@ -580,29 +665,28 @@ export const parseInline = (
 			parts.push({
 				_tag: "Read",
 				content: [{ text: autolink[1] ?? "", href: autohref }],
-				added: [],
 			})
 			i += autolink[0].length
 			continue
 		}
-		const tag = ch === "<" ? readTag(rest) : null
+		const tag = ch === "<" ? readTag(source, i, closingAt) : null
 		if (tag !== null) {
 			flush()
-			parts.push({ _tag: "Read", content: tag.content, added: [] })
-			i += tag.length
+			parts.push({ _tag: "Read", content: tag.content })
+			i = tag.end
 			continue
 		}
-		const link = INLINE_LINK.exec(rest)
-		if (link !== null) {
+		const linkWords = ch === "[" ? wordsEnd(i + 1) : undefined
+		const linked = linkWords === undefined ? null : addressAt(linkWords)
+		if (linkWords !== undefined && linked !== null) {
 			flush()
-			const href = safeHref(link[2] ?? "")
-			const inner = parseInline(link[1] ?? "")
+			const href = safeHref(linked)
+			const inner = parseInline(source.slice(i + 1, linkWords))
 			parts.push({
 				_tag: "Read",
 				content: href === undefined ? inner : inner.map((x) => ({ ...x, href })),
-				added: [],
 			})
-			i += link[0].length
+			i = linkWords + linked.length + 3
 			continue
 		}
 		// an address standing alone in the words is a link, as it is in a message; not one inside a word
@@ -612,7 +696,7 @@ export const parseInline = (
 			const href = safeHref(webAddress(address))
 			if (href !== undefined && address.length > 4) {
 				flush()
-				parts.push({ _tag: "Read", content: [{ text: address, href }], added: [] })
+				parts.push({ _tag: "Read", content: [{ text: address, href }] })
 				i += address.length
 				continue
 			}
@@ -638,43 +722,14 @@ export const parseInline = (
 		i += 1
 	}
 	flush()
-	parts.forEach((closer, at) => {
-		if (closer._tag !== "Delimiters" || !closer.canClose) {
-			return
-		}
-		while (closer.left > 0) {
-			const from = parts.findLastIndex(
-				(part, j) => j < at && part._tag === "Delimiters" && pairs(part, closer),
-			)
-			const opener = parts[from]
-			if (opener?._tag !== "Delimiters") {
-				return
-			}
-			const used = opener.char === "~" ? 2 : opener.left >= 2 && closer.left >= 2 ? 2 : 1
-			const mark: Mark = opener.char === "~" ? "strike" : used === 2 ? "bold" : "italic"
-			for (const part of parts.slice(from + 1, at)) {
-				part.added.push(mark)
-				// a run inside the pair can no longer pair across it
-				if (part._tag === "Delimiters") {
-					part.canOpen = false
-					part.canClose = false
-				}
-			}
-			opener.left -= used
-			closer.left -= used
-		}
-	})
+	const added = paired(parts)
 	return normalize(
-		parts.flatMap((part) => {
+		parts.flatMap((part, at) => {
+			const between = [...marks, ...(added[at] ?? [])]
 			if (part._tag === "Read") {
-				return part.content.map((x) => ({
-					...x,
-					marks: [...marks, ...(x.marks ?? []), ...part.added],
-				}))
+				return part.content.map((x) => ({ ...x, marks: [...between, ...(x.marks ?? [])] }))
 			}
-			return part.left === 0
-				? []
-				: [{ text: part.char.repeat(part.left), marks: [...marks, ...part.added] }]
+			return part.left === 0 ? [] : [{ text: part.char.repeat(part.left), marks: between }]
 		}),
 	)
 }
@@ -684,6 +739,9 @@ const HEADINGS = ["heading1", "heading2", "heading3"] as const
 /** The heading block for a level, the third for any deeper. */
 export const headingOf = (level: number): BlockType =>
 	HEADINGS[Math.min(3, level) - 1] ?? "heading3"
+
+/** The most empty cells a table's short rows are filled up with. */
+const FILLED_MOST = 100_000
 
 /** Reads Markdown into blocks, line by line. It never fails: what it doesn't know stays text. */
 export const fromMarkdown = (source: string, makeId: MakeId): ReadonlyArray<Block> => {
@@ -713,18 +771,19 @@ export const fromMarkdown = (source: string, makeId: MakeId): ReadonlyArray<Bloc
 
 	/** The words of a list item or a heading: its line, and the next for as long as one ends in a line break (`\`). */
 	const wordsFrom = (first: string): NotedWords => {
-		let words = first
-		while (/(?<!\\)(?:\\\\)*\\$/u.test(words) && (lines[i + 1] ?? "").trim() !== "") {
+		const said = [first]
+		while (/(?<!\\)(?:\\\\)*\\$/u.test(said.at(-1) ?? "") && (lines[i + 1] ?? "").trim() !== "") {
 			i += 1
-			words += `\n${(lines[i] ?? "").trim()}`
+			said.push((lines[i] ?? "").trim())
 		}
+		const words = said.join("\n")
 		return { words: words.replace(NOTE_AT_END, ""), note: NOTE_AT_END.exec(words)?.[1] }
 	}
 	while (i < lines.length) {
 		const whole = lines[i] ?? ""
 		const note = NOTE_AT_END.exec(whole)?.[1]
 		const line = note === undefined ? whole : whole.replace(NOTE_AT_END, "")
-		const fence = /^\s*(`{3,}|~{3,})\s*([\w+-]*)\s*$/u.exec(line)
+		const fence = /^\s*(`{3,}|~{3,})\s*(?:([\w+-]+)\s*)?$/u.exec(line)
 		if (fence !== null) {
 			flush()
 			const body: Array<string> = []
@@ -743,7 +802,7 @@ export const fromMarkdown = (source: string, makeId: MakeId): ReadonlyArray<Bloc
 				i += 1
 			}
 			i += 1
-			const language = fence[2] === "" ? {} : { language: fence[2] ?? "" }
+			const language = fence[2] === undefined ? {} : { language: fence[2] }
 			out.push(
 				noted(
 					{
@@ -772,11 +831,11 @@ export const fromMarkdown = (source: string, makeId: MakeId): ReadonlyArray<Bloc
 		const column = (/^\s*/u.exec(line)?.[0] ?? "").replaceAll("\t", "    ").length
 		const trimmed = line.trim()
 		// one with no words yet is its sign alone: the space after it doesn't outlast a save
-		const heading = /^(#{1,6})(?:\s+(.*))?$/u.exec(trimmed)
+		const heading = /^(#{1,6})(?:\s+(?!\s)(.*))?$/u.exec(trimmed)
 		const picture = PICTURE.exec(trimmed)
-		const task = /^[-*+]\s+\[([ xX])\](?:\s+(.*))?$/u.exec(trimmed)
-		const bullet = /^(?:[-*+]\s+(.*)|-)$/u.exec(trimmed)
-		const numbered = /^(\d+)(?:[.)]\s+(.*)|\.)$/u.exec(trimmed)
+		const task = /^[-*+]\s+\[([ xX])\](?:\s+(?!\s)(.*))?$/u.exec(trimmed)
+		const bullet = /^(?:[-*+]\s+(?!\s)(.*)|-)$/u.exec(trimmed)
+		const numbered = /^(\d+)(?:[.)]\s+(?!\s)(.*)|\.)$/u.exec(trimmed)
 		const listed = task !== null || bullet !== null || numbered !== null
 		if (listed) {
 			const under = trail.findIndex((above) => above.column >= column)
@@ -827,10 +886,16 @@ export const fromMarkdown = (source: string, makeId: MakeId): ReadonlyArray<Bloc
 				i += 1
 			}
 			const width = head.length
-			const fit = (r: ReadonlyArray<ReadonlyArray<Inline>>) => [
-				...r.slice(0, width),
-				...Array.from({ length: Math.max(0, width - r.length) }, () => []),
-			]
+			// a short row is filled up, but for one of a table so wide and long that its empty cells
+			// alone would be more than a page can hold
+			let filled = 0
+			const fit = (r: ReadonlyArray<ReadonlyArray<Inline>>) => {
+				const lacks = Math.max(0, width - r.length)
+				filled += lacks
+				return filled > FILLED_MOST
+					? r.slice(0, width)
+					: [...r.slice(0, width), ...Array.from({ length: lacks }, () => [])]
+			}
 			// an empty header row is how Markdown writes a table without one
 			const named = blankHead || head.some((c) => c.length > 0)
 			out.push(
