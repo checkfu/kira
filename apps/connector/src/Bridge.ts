@@ -54,7 +54,6 @@ import {
 	ACTS_IN_FOLDERS,
 	PULL_WORDS,
 	KEEPS_TURNS,
-	SEVERAL_REPOS,
 	READS_FILES,
 	PICKS_ELEMENTS,
 	RUN_LOGS,
@@ -1382,9 +1381,7 @@ export const makeBridge = (
 						...(options.folderActs === undefined ? [] : [ACTS_IN_FOLDERS]),
 						PICKS_ELEMENTS,
 						...(options.data === undefined ? [] : [DATA_LINE]),
-						...(places === undefined
-							? []
-							: [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES, SEVERAL_REPOS]),
+						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined
 							? []
