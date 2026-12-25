@@ -412,7 +412,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 					call.actor,
 				)
 				return {
-					done: `Made ${made.name} (${made.id}), another of your person's bots. It has no apps, changes nothing in kira and asks before each step until they raise that on its page. Once it is ready, Handoff gives it work.`,
+					done: `Made ${made.name} (${made.id}), a new bot. It has no apps, changes nothing in kira and asks before each step, until its person raises that on its page. Once it is ready it can be handed work.`,
 				}
 			}
 			case "BotChange": {
@@ -424,7 +424,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 					key,
 				)
 				return {
-					done: `Changed ${name}. Conversations begun from now on have it.${shared && given.instructions !== undefined ? " It is shared, so what it should do waits as a draft until your person publishes it." : ""}`,
+					done: `Changed ${name}. Conversations begun from now on have it.${shared && given.instructions !== undefined ? " It is shared, so what it should do waits as a draft until its person publishes it." : ""}`,
 				}
 			}
 			case "BotRetire": {
@@ -433,7 +433,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 					call.actor,
 					key,
 				)
-				return { done: `Retired ${name}. Your person can bring it back from their bots.` }
+				return { done: `Retired ${name}. Its person can bring it back from Your bots.` }
 			}
 			case "WatchRemove": {
 				const given = decode(Acts.WatchRemove.input, input)
