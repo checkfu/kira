@@ -689,7 +689,12 @@ export const FromMachine = Schema.Union([
 	/** What a `mode` or an `option` came to. */
 	Schema.TaggedStruct("moded", { ask: Ask, outcome: ModeOutcome }),
 	/** What a `say` came to. */
-	Schema.TaggedStruct("said", { ask: Ask, outcome: SayOutcome }),
+	Schema.TaggedStruct("said", {
+		ask: Ask,
+		outcome: SayOutcome,
+		/** Why nothing of it was given to the agent, in words for its person, where the connector knows. */
+		why: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+	}),
 	Schema.TaggedStruct("committed", { ask: Ask, outcome: CommitOutcome }),
 	Schema.TaggedStruct("reviewed", { ask: Ask, outcome: ReviewOutcome }),
 	Schema.TaggedStruct("pushed", { ask: Ask, outcome: PushOutcome }),
