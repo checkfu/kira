@@ -15,9 +15,10 @@ import * as Schema from "effect/Schema"
 import { ProjectApi } from "@kira/wire/ProjectApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
-import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
+import type { makeCheckfu } from "./Checkfu.ts"
 import { covers } from "./Checkfu.ts"
 import type { GitHubLends } from "./GitHubLends.ts"
+import { keepSecret, secretsAmong, takeSecret, travels, unkept, UNREAD } from "./MachineSecrets.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
@@ -31,7 +32,7 @@ import { memberCalling } from "./Callers.ts"
  *                                                   the workspace's app on GitHub give it
  *   DELETE /api/projects/:id/repo-access            takes it away
  *   GET    /api/projects/:id/secrets                the names, the hosts each may be sent to, by whom, when
- *   PUT    /api/projects/:id/secrets/:name { value, hosts }   sets a secret, or replaces it
+ *   PUT    /api/projects/:id/secrets/:name { value, hosts, header? }   sets a secret, or replaces it
  *   DELETE /api/projects/:id/secrets/:name          takes it away
  *
  * Who may change them is the board's rule for a project's vaults (HOST_FIELDS), asked before
@@ -46,7 +47,7 @@ type Checkfu = Pick<
 	| "findProjectVault"
 	| "projectVault"
 	| "addRepoAccess"
-	| "addProjectSecret"
+	| "addSecret"
 	| "removeKey"
 	| "replaceSecret"
 >
@@ -56,18 +57,6 @@ const ProjectName = Schema.String.check(Schema.isPattern(/^[0-9A-Za-z_-]{1,100}$
 const SecretPart = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_]{1,64}$/u))
 const OfProject = Schema.Struct({ project: ProjectName })
 const OfSecret = Schema.Struct({ project: ProjectName, name: SecretPart })
-
-const UNREAD =
-	"That can't be saved. A value is 8 characters or more with no spaces; a secret is named as a variable is (capitals, digits and underscores) and has at least one exact host to be sent to."
-
-const unkept = (failed: CheckfuError): Answered =>
-	new Answered({
-		status: 502,
-		message:
-			failed.status >= 400 && failed.status < 500
-				? `The agent service wouldn't keep it (${failed.status}).`
-				: `The agent service couldn't be reached (${failed.status}), so nothing was saved: try again.`,
-	})
 
 type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
 
@@ -183,15 +172,7 @@ export const makeProjectSecretRoutes = (
 		project: string,
 	): Effect.Effect<ReadonlyArray<ProjectSecretShown>, Answered> =>
 		Effect.map(held(project), ({ credentials }) =>
-			credentials
-				.filter((each) => each.metadata?.["kira_key"] === "project_secret")
-				.map((each) => ({
-					name: each.auth.name ?? each.display_name ?? "",
-					hosts: each.auth.allowed_hosts ?? [],
-					by: each.metadata?.["kira_set_by"] ?? null,
-					at: each.created_at ?? null,
-				}))
-				.toSorted((a, b) => a.name.localeCompare(b.name)),
+			secretsAmong(credentials, { kira_key: "project_secret" }),
 		)
 
 	/** The project's vault, made when it has none, and listed among the project's own vaults. */
@@ -342,41 +323,13 @@ export const makeProjectSecretRoutes = (
 			yield* projectOf(project)
 			yield* askBoard(() => board.projects.mayEdit(project, "vaults", actor))
 			const service = yield* host
-			const { value } = body
 			const vault = yield* vaultFor(project, actor)
-			const { credentials } = yield* held(project)
-			const same = credentials.filter(
-				(each) => each.metadata?.["kira_key"] === "project_secret" && each.auth.name === name,
-			)
-			const [only] = same
-			const sameHosts =
-				only !== undefined &&
-				JSON.stringify([...(only.auth.allowed_hosts ?? [])].toSorted()) ===
-					JSON.stringify([...body.hosts].toSorted())
-			if (only !== undefined && sameHosts) {
-				const replaced = yield* Effect.mapError(
-					service.replaceSecret({ vault, credential: only.id }, value),
-					unkept,
-				)
-				if (replaced) {
-					return shown({ secrets: yield* secretsState(project) })
-				}
-			}
-			// new hosts, or one the service no longer knows: made anew first, the old one taken away after
-			yield* Effect.mapError(
-				service.addProjectSecret(
-					vault,
-					{ name, hosts: body.hosts, project, by: nameOf(actor) },
-					value,
-				),
-				unkept,
-			)
-			yield* Effect.forEach(
-				same,
-				(each) => Effect.mapError(service.removeKey(vault, each.id), unkept),
-				{
-					discard: true,
-				},
+			yield* keepSecret(
+				service,
+				vault,
+				{ kira_key: "project_secret", kira_project: project },
+				{ name, hosts: body.hosts, ...travels(body.header), by: nameOf(actor) },
+				body.value,
 			)
 			return shown({ secrets: yield* secretsState(project) })
 		})
@@ -387,15 +340,9 @@ export const makeProjectSecretRoutes = (
 			yield* projectOf(project)
 			yield* askBoard(() => board.projects.mayEdit(project, "vaults", actor))
 			const service = yield* host
-			const { vault, credentials } = yield* held(project)
+			const { vault } = yield* held(project)
 			if (vault !== undefined) {
-				yield* Effect.forEach(
-					credentials.filter(
-						(each) => each.metadata?.["kira_key"] === "project_secret" && each.auth.name === name,
-					),
-					(each) => Effect.mapError(service.removeKey(vault, each.id), unkept),
-					{ discard: true },
-				)
+				yield* takeSecret(service, vault, { kira_key: "project_secret" }, name)
 			}
 			return shown({ secrets: yield* secretsState(project) })
 		})

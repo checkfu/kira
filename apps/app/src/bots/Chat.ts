@@ -122,8 +122,11 @@ export class SendToBot extends AppCommand.Service<SendToBot>()("kira/SendToBot",
 		files: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
 		/** stop the run in progress first, then send: the message goes once the stop was taken */
 		interrupt: Schema.optional(Schema.Boolean),
-		/** while the bot works: steer its turn, or wait for it to end */
-		how: Schema.optional(Schema.Literals(["steer", "queue"])),
+		/**
+		 * while the bot works: steer its turn, or wait for it to end. `spoken`, in a call: steers it,
+		 * and never answers what the bot waits on, as a typed "yes" may
+		 */
+		how: Schema.optional(Schema.Literals(["steer", "queue", "spoken"])),
 	},
 	success: Schema.Void,
 	/** the server's words for why not */
