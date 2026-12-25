@@ -127,7 +127,7 @@ describe("a form a connected server asks to have filled in", () => {
 	})
 
 	it("is refused whole when it asks for a password or a key, whatever it calls it", () => {
-		const secrets: ReadonlyArray<readonly [string, object]> = [
+		const secrets: ReadonlyArray<readonly [string, Schema.JsonObject]> = [
 			["password", { type: "string" }],
 			["apiKey", { type: "string" }],
 			["value", { type: "string", title: "Access token" }],

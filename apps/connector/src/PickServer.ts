@@ -72,7 +72,10 @@ const passedOn = (request: IncomingMessage, port: number, own: ReadonlySet<strin
 	const asked = askedWith(port, listOf(request.rawHeaders))
 	const { origin } = request.headers
 	// another site's page asks as itself, so the app refuses it as it would without this
-	return origin === undefined || own.has(origin) ? asked : { ...asked, origin }
+	if (origin !== undefined && !own.has(origin)) {
+		asked["origin"] = origin
+	}
+	return asked
 }
 
 const say = (response: ServerResponse, status: number, words: string) => {

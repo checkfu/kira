@@ -1612,8 +1612,9 @@ describe("a session that goes on from another here", () => {
 				yield* turned(2)
 				assert.isTrue(seen.told.some(([id, state]) => id === "s1" && state === "ended"))
 				const landing = yield* places.landing("s2")
-				assert.strictEqual(landing?.path, cwd)
-				assert.strictEqual(landing?.branch, "kira/s1")
+				assert.isDefined(landing)
+				assert.strictEqual(landing.path, cwd)
+				assert.strictEqual(landing.branch, "kira/s1")
 				assert.include(made(), "made-1.txt")
 				const [told = ""] = readFileSync(prompts, "utf8").trim().split("\n").slice(-1)
 				assert.match(
