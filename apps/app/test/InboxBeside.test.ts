@@ -146,21 +146,21 @@ describe("the inbox beside the record", () => {
 				bot: MAX,
 				for: BEA,
 				day: new Date().toISOString().slice(0, 10),
-				why: "It archives an issue.",
-				held: { command: "IssueArchive", input: JSON.stringify({ issue: "KIR-1" }), key: "k1" },
-				shown: "IssueArchive\nissue: KIR-1",
+				why: "It takes a column off.",
+				held: { command: "TableRemoveColumn", input: "{}", key: "k1" },
+				shown: "Table: Leads\nTakes: the column Size",
 			},
 			Date.now(),
 		)
 		await Effect.gen(function* () {
 			const app = yield* wholeApp
 			yield* TestHost.settle
-			const held = rowOf(/^Archive an issue: KIR-1/u)
+			const held = rowOf(/^Take the column Size in Leads/u)
 			yield* app.expect(held).toHaveAttribute("href", "/inbox/approval/appr_1")
 			yield* app.expect(held).toHaveAttribute("aria-current", "page")
 			// open beside the list, it reads as its row does
 			yield* app
-				.expect(HtmlLocator.role("region", { name: "Approval: Archive an issue: KIR-1" }))
+				.expect(HtmlLocator.role("region", { name: "Approval: Take the column Size in Leads" }))
 				.toExist()
 			// nothing but its answer takes it away
 			yield* app
@@ -168,7 +168,7 @@ describe("the inbox beside the record", () => {
 				.toBeAbsent()
 			// what is asked stands in full, with nothing to unfold
 			yield* app
-				.expect(Locator.inside(page$, Locator.text("It archives an issue.", { exact: false })))
+				.expect(Locator.inside(page$, Locator.text("It takes a column off.", { exact: false })))
 				.toExist()
 			yield* app.expect(HtmlLocator.role("button", { name: "Details" })).toBeAbsent()
 			yield* app.click(Locator.inside(page$, HtmlLocator.role("button", { name: "Deny" })))

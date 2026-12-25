@@ -213,8 +213,6 @@ export {
 	PlaySessionSound,
 	ApprovalsOf,
 	AnswerApproval,
-	AnswerApprovals,
-	ApprovalAnswered,
 	RefreshInbox,
 	NoticesData,
 } from "./kira/Notices.ts"
