@@ -3,6 +3,7 @@ import { Api } from "@kira/board/Api"
 import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
 import { makeBoard } from "@kira/board/Board"
 import type { Board } from "@kira/board/Board"
+import type { CodeEvent } from "@kira/board/CodeFeed"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import type { HandlerOptions } from "@kira/board/Handlers"
 import type { Refused } from "@kira/board/Refused"
@@ -53,6 +54,20 @@ export const beaIsMember = (board: Board) => {
 /** Has a session on a machine be one from when they ran in a terminal: none starts so now. */
 export const inTerminal = (sql: Sql, id: string) =>
 	sql.run("UPDATE code_sessions SET harness = 'codex' WHERE id = ?", id)
+
+/** One message of a session's run, as its feed has it. */
+const spoken = (seq: number, type: string, text: string): CodeEvent => ({
+	seq,
+	id: `event_${seq}`,
+	type,
+	at: "2026-12-01T09:00:00.000Z",
+	text,
+	tool: null,
+	toolId: null,
+	kind: null,
+	isError: false,
+	tokens: 0,
+})
 
 /**
  * A whole kira in memory for a screen under test: a real board on a real
@@ -197,13 +212,8 @@ export const world = (
 							opens: () => Effect.succeed(true),
 							saidIn: () =>
 								Effect.succeed([
-									{
-										id: "said",
-										seq: 1,
-										type: "agent.message",
-										createdAt: 1,
-										payload: { content: [{ type: "text", text: "Half of it is done." }] },
-									},
+									spoken(1, "user.message", "Fix the login bug"),
+									spoken(2, "agent.message", "Half of it is done."),
 								]),
 						},
 						...(steps === null
@@ -305,7 +315,9 @@ export const world = (
 		CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed([]))),
 		TakeBackWaiting.toLayer(Effect.succeed(() => Effect.void)),
 		CodeRunOf.toLayer(
-			Effect.succeed(() => Effect.succeed({ script: null, run: null, instead: null, yours: true })),
+			Effect.succeed(() =>
+				Effect.succeed({ script: null, run: null, instead: null, yours: true, away: false }),
+			),
 		),
 		SendWaitingNow.toLayer(Effect.succeed(() => Effect.void)),
 		BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),

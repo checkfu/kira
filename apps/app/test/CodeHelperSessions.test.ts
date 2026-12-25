@@ -47,7 +47,7 @@ const started = () =>
 				bea,
 				`start ${id}`,
 			)
-			board.code.placed(id, `agent ${id}`, bea, `placed ${id}`)
+			board.code.placed(id, `agent-${id}`, bea, `placed ${id}`)
 			board.code.told(id, "working", bea, 4)
 		}
 		board.code.told("two", "idle", bea, 5)

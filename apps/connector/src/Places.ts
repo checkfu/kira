@@ -45,7 +45,7 @@ import {
 import type { Stays } from "./Archiving.ts"
 import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
 import { makeCheckpoints } from "./Checkpoints.ts"
-import { committedNote, editedNote, FILES_PUT_BACK } from "./TurnNotes.ts"
+import type { SinceTurn } from "./TurnNotes.ts"
 import { makeEditedFiles } from "./EditedFiles.ts"
 import { makeSessionFiles } from "./SessionFiles.ts"
 import { makeTurnReading } from "./TurnReading.ts"
@@ -147,12 +147,17 @@ const Kept = Schema.Struct({
 type Kept = typeof Kept.Type
 const readRecord = Schema.decodeUnknownOption(Schema.fromJsonString(Kept))
 
-/** The branch a session works on: its own, named for it. */
-export const branchOf = (session: string) => `kira/${session}`
+/** Whose place it is: one of a session's several is kept under its id and a number (SessionPlaces.ts). */
+export const sessionOf = (key: string) => key.split("@")[0] ?? key
+
+/** The branch a session works on: its own, named for it, and of one name in each of its repositories. */
+export const branchOf = (key: string) => `kira/${sessionOf(key)}`
 
 /** Only an id that is plainly a name becomes a folder's and a branch's. */
 const NAMEABLE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$/u
 export const isNameable = (session: string) => NAMEABLE.test(session)
+/** What a place is kept under: a session's id, with a number for one of several. */
+const isKey = (key: string) => isNameable(key.replace(/@[1-9]$/u, ""))
 
 /** Where this machine keeps the worktrees it makes: `worktrees`, beside the sign-in. */
 export const worktreesPath = () => join(dirname(keptPath()), "worktrees")
@@ -274,6 +279,18 @@ const linesOf = (bytes: Uint8Array): number | null => {
 
 const attempt = <A, E>(work: Effect.Effect<A, E>) => Effect.option(work)
 
+/** Writes a record beside the worktrees, whole or not at all: what is saved of one is found through it. */
+export const writeWhole = (files: FileSystem.FileSystem, path: string, text: string) =>
+	Effect.asVoid(
+		attempt(
+			Effect.gen(function* () {
+				yield* files.makeDirectory(worktreesPath(), { recursive: true, mode: 0o700 })
+				yield* files.writeFileString(`${path}.next`, text, { mode: 0o600 })
+				yield* files.rename(`${path}.next`, path)
+			}),
+		),
+	)
+
 /**
  * What is read and written of the worktrees' records and files, on one machine's FileSystem: the
  * records beside the sign-in, what a file in a worktree holds now, and which version of it that is.
@@ -294,19 +311,7 @@ const recordsOn = (files: FileSystem.FileSystem) => {
 			Option.getOrUndefined(Option.flatMap(stored, readRecord)),
 		)
 	const write = (session: string, record: Kept) =>
-		Effect.asVoid(
-			attempt(
-				Effect.gen(function* () {
-					yield* files.makeDirectory(worktreesPath(), { recursive: true, mode: 0o700 })
-					// whole or not at all: what is saved of a worktree is found through it
-					const next = `${recordPath(session)}.next`
-					yield* files.writeFileString(next, `${JSON.stringify(record, null, "\t")}\n`, {
-						mode: 0o600,
-					})
-					yield* files.rename(next, recordPath(session))
-				}),
-			),
-		)
+		writeWhole(files, recordPath(session), `${JSON.stringify(record, null, "\t")}\n`)
 	const forget = (session: string) =>
 		Effect.asVoid(attempt(files.remove(recordPath(session), { force: true })))
 	const isThere = (path: string) => Effect.map(attempt(files.stat(path)), Option.isSome)
@@ -403,6 +408,10 @@ const recordsOn = (files: FileSystem.FileSystem) => {
 		having,
 	}
 }
+
+/** What is said where a session's files are asked for and it has none here. */
+export const NO_FILES =
+	"This session has no folder of its own on its machine now, so there are no files to read."
 
 /** A file that could not be read, and why, in words. */
 const failed = (why: string): FilePatch => ({ _tag: "Failed", why })
@@ -517,7 +526,7 @@ export const makePlaces = (machine: Machine) => {
 	 */
 	const patch = (session: string, path: string): Effect.Effect<FilePatch> =>
 		Effect.gen(function* () {
-			if (!isNameable(session)) {
+			if (!isKey(session)) {
 				return failed("This machine has no such session.")
 			}
 			const record = yield* read(session)
@@ -580,6 +589,16 @@ export const makePlaces = (machine: Machine) => {
 				return said.startsWith("origin/") ? said.slice("origin/".length) : null
 			},
 		)
+
+	/** Whether a worktree is there for another session to go on in: `none` for one never made, or that held nothing. */
+	const standing = (record: Kept | undefined) =>
+		record === undefined || record.state === "cleared"
+			? Effect.succeed("none" as const)
+			: record.state === "saved" || record.saved !== undefined
+				? Effect.succeed("gone" as const)
+				: Effect.map(isThere(record.cwd), (there) =>
+						there ? ("there" as const) : ("gone" as const),
+					)
 
 	/**
 	 * The worktree made for a session before, where it still is. One that was kept was archived and is
@@ -906,7 +925,48 @@ export const makePlaces = (machine: Machine) => {
 			return { _tag: "Back", place: placeOf(open), whole: back.whole } as const
 		})
 
+	/** Whether another session took a worktree over, and this one's record of it was left by a move that was cut off. */
+	const isHandedOn = (session: string, { path }: Kept) =>
+		Effect.map(
+			having((other) => other.path === path && other.state !== "cleared"),
+			(holding) => holding.some((other) => other !== session),
+		)
+
+	/** Whether a worktree is as it was made: nothing changed, nothing untracked, no commit. */
+	const isAsMade = (record: Kept) =>
+		Effect.gen(function* () {
+			const status = yield* run(record.path, ["status", "--porcelain"])
+			const head = yield* run(record.path, ["rev-parse", "HEAD"])
+			const on = yield* run(record.path, ["symbolic-ref", "--short", "-q", "HEAD"])
+			const tip = yield* run(record.top, ["rev-parse", "--verify", `refs/heads/${record.branch}`])
+			return (
+				status.code === 0 &&
+				line(status) === "" &&
+				head.code === 0 &&
+				line(head) === record.base &&
+				on.code === 0 &&
+				line(on) === record.branch &&
+				tip.code === 0 &&
+				line(tip) === record.base
+			)
+		})
+
 	return {
+		/** Where a session's worktree was last known to be; nothing for one with none. */
+		place: (session: string): Effect.Effect<SessionPlace | undefined> =>
+			Effect.map(read(session), (record) => (record === undefined ? undefined : placeOf(record))),
+
+		/** Whether a worktree holds nothing its session did: it is gone, or as it was made. */
+		isUntouched: (session: string) =>
+			Effect.gen(function* () {
+				const record = yield* read(session)
+				return (
+					record === undefined ||
+					record.state === "cleared" ||
+					(record.state === "open" && (!(yield* isThere(record.path)) || (yield* isAsMade(record))))
+				)
+			}),
+
 		putAway: (session: string, deleteBranch = false) =>
 			noting(session, putting(session, deleteBranch)),
 		/**
@@ -968,6 +1028,8 @@ export const makePlaces = (machine: Machine) => {
 			session: string,
 			folder: string,
 			start?: MachineStart,
+			/** where its worktree goes; left out for a folder of its own beside the others */
+			at?: string,
 		): Effect.Effect<{
 			readonly place: SessionPlace
 			readonly cwd: string
@@ -976,7 +1038,7 @@ export const makePlaces = (machine: Machine) => {
 		}> =>
 			Effect.gen(function* () {
 				const inFolder = { place: { _tag: "Folder", path: folder } as const, cwd: folder }
-				if (!isNameable(session)) {
+				if (!isKey(session)) {
 					return inFolder
 				}
 				const before = yield* housedBefore(session)
@@ -991,7 +1053,7 @@ export const makePlaces = (machine: Machine) => {
 					return inFolder
 				}
 				const beginning = yield* beginAt(line(top), line(base), start)
-				const path = join(worktreesPath(), `${basename(line(top))}-${session}`)
+				const path = at ?? join(worktreesPath(), `${basename(line(top))}-${session}`)
 				const branch = branchOf(session)
 				yield* makeWorktreesFolder
 				// checked here again, whatever the board checked: each goes to git as an argument
@@ -1034,9 +1096,13 @@ export const makePlaces = (machine: Machine) => {
 		 * at the commit that one's branch was at then, with the files as they were and what was not
 		 * committed still not. That one's are left alone. Nothing where its files of then are not kept.
 		 */
-		fork: (session: string, { session: from, next }: Pick<MachineFork, "session" | "next">) =>
+		fork: (
+			session: string,
+			{ session: from, next }: Pick<MachineFork, "session" | "next">,
+			at?: string,
+		) =>
 			Effect.gen(function* () {
-				if (!isNameable(session) || !isNameable(from)) {
+				if (!isKey(session) || !isKey(from)) {
 					return undefined
 				}
 				const before = yield* housedBefore(session)
@@ -1055,7 +1121,7 @@ export const makePlaces = (machine: Machine) => {
 				if (stood === undefined) {
 					return undefined
 				}
-				const path = join(worktreesPath(), `${basename(first.top)}-${session}`)
+				const path = at ?? join(worktreesPath(), `${basename(first.top)}-${session}`)
 				const branch = branchOf(session)
 				yield* makeWorktreesFolder
 				// the ones the first has now; all of them where it has a part no one can ask for again
@@ -1091,6 +1157,18 @@ export const makePlaces = (machine: Machine) => {
 				return { place: placeOf(record), cwd: record.cwd }
 			}),
 
+		/** Forgets what is left written down of a worktree that another session took over; one still its own is left. */
+		dropHandedOn: (session: string) =>
+			Effect.gen(function* () {
+				const record = yield* read(session)
+				yield* record !== undefined && (yield* isHandedOn(session, record))
+					? forget(session)
+					: Effect.void
+			}),
+
+		/** Whether another session can go on in this one's worktree (see `takeUp`). */
+		standing: (session: string) => Effect.flatMap(read(session), standing),
+
 		/**
 		 * The place for a session that goes on from another on this machine: that one's own worktree and
 		 * branch, as they are. Its agent is over. `none` where it had none, or left nothing in it; `gone`
@@ -1098,7 +1176,7 @@ export const makePlaces = (machine: Machine) => {
 		 */
 		takeUp: (session: string, from: string) =>
 			Effect.gen(function* () {
-				if (!isNameable(session) || !isNameable(from)) {
+				if (!isKey(session) || !isKey(from)) {
 					return "none" as const
 				}
 				const first = yield* read(from)
@@ -1110,11 +1188,9 @@ export const makePlaces = (machine: Machine) => {
 					}
 					return before
 				}
-				if (first === undefined || first.state === "cleared") {
-					return "none" as const
-				}
-				if (first.state === "saved" || first.saved !== undefined || !(yield* isThere(first.cwd))) {
-					return "gone" as const
+				const stands = yield* standing(first)
+				if (first === undefined || stands !== "there") {
+					return stands === "gone" ? stands : ("none" as const)
 				}
 				const record: Kept = {
 					state: "open",
@@ -1164,7 +1240,7 @@ export const makePlaces = (machine: Machine) => {
 		 */
 		landing: (session: string, review = false) =>
 			Effect.gen(function* () {
-				const record = isNameable(session) ? yield* read(session) : undefined
+				const record = isKey(session) ? yield* read(session) : undefined
 				if (record === undefined || record.state === "cleared" || record.state === "saved") {
 					return undefined
 				}
@@ -1227,9 +1303,10 @@ export const makePlaces = (machine: Machine) => {
 
 		/**
 		 * A session's terminal is over: its worktree is removed with its branch if it was left
-		 * as it was found, and kept otherwise. Answers nothing for a session with no worktree.
+		 * as it was found, and kept otherwise, or where `keep` says so: another of its session's holds
+		 * work. Answers nothing for a session with no worktree.
 		 */
-		settle: (session: string): Effect.Effect<SessionPlace | undefined> =>
+		settle: (session: string, keep = false): Effect.Effect<SessionPlace | undefined> =>
 			Effect.gen(function* () {
 				const record = yield* read(session)
 				if (record === undefined) {
@@ -1245,20 +1322,7 @@ export const makePlaces = (machine: Machine) => {
 					yield* checkpoints.drop(record, session)
 					return yield* settled("cleared")
 				}
-				const status = yield* run(record.path, ["status", "--porcelain"])
-				const head = yield* run(record.path, ["rev-parse", "HEAD"])
-				const on = yield* run(record.path, ["symbolic-ref", "--short", "-q", "HEAD"])
-				const tip = yield* run(record.top, ["rev-parse", "--verify", `refs/heads/${record.branch}`])
-				const untouched =
-					status.code === 0 &&
-					line(status) === "" &&
-					head.code === 0 &&
-					line(head) === record.base &&
-					on.code === 0 &&
-					line(on) === record.branch &&
-					tip.code === 0 &&
-					line(tip) === record.base
-				if (!untouched) {
+				if (keep || !(yield* isAsMade(record))) {
 					return yield* settled("kept")
 				}
 				// without --force git itself refuses a worktree that holds anything changed or untracked
@@ -1275,7 +1339,7 @@ export const makePlaces = (machine: Machine) => {
 		work,
 		names: (session: string, query: string) =>
 			Effect.gen(function* () {
-				if (!fileQuery(query) || !isNameable(session)) {
+				if (!fileQuery(query) || !isKey(session)) {
 					return []
 				}
 				const record = yield* read(session)
@@ -1298,7 +1362,7 @@ export const makePlaces = (machine: Machine) => {
 		 */
 		forget: (session: string): Effect.Effect<ReadonlyArray<LeftBehind>> =>
 			Effect.gen(function* () {
-				if (!isNameable(session)) {
+				if (!isKey(session)) {
 					return []
 				}
 				const record = yield* read(session)
@@ -1306,12 +1370,18 @@ export const makePlaces = (machine: Machine) => {
 					return []
 				}
 				const left: Array<LeftBehind> = []
+				// that session's work is in there, on this branch: neither goes
+				const isAnothers = yield* isHandedOn(session, record)
 				// its worktree, with everything in it: its person asked for the session to be deleted
-				if ((yield* isThere(record.path)) && !(yield* remove(run, machine.files, record))) {
+				if (
+					!isAnothers &&
+					(yield* isThere(record.path)) &&
+					!(yield* remove(run, machine.files, record))
+				) {
 					left.push({ _tag: "Folder", path: record.path })
 				}
 				// its branch cannot go while its worktree holds it: both go together at the next ask
-				if (left.length === 0) {
+				if (!isAnothers && left.length === 0) {
 					const own = yield* ownBranches(run, record.top, session)
 					// one it took over with the folder of the session it went on from is named for that one
 					const taken =
@@ -1363,7 +1433,7 @@ export const makePlaces = (machine: Machine) => {
 		/** Answers what its owner asks of a session's turns. Whether its agent is at work is not looked at. */
 		turns: (session: string, want: TurnWant): Effect.Effect<TurnTold> =>
 			Effect.gen(function* () {
-				const record = isNameable(session) ? yield* read(session) : undefined
+				const record = isKey(session) ? yield* read(session) : undefined
 				return (record?.state === "open" || record?.state === "kept") &&
 					(yield* isThere(record.path))
 					? yield* readTurns(record, session, want)
@@ -1376,34 +1446,41 @@ export const makePlaces = (machine: Machine) => {
 		 */
 		files: (session: string, want: FilesWant): Effect.Effect<FilesTold> =>
 			Effect.gen(function* () {
-				const record = isNameable(session) ? yield* read(session) : undefined
+				const record = isKey(session) ? yield* read(session) : undefined
 				return (record?.state === "open" || record?.state === "kept") &&
 					(yield* isThere(record.path))
 					? yield* readFiles(record.path, want, (name) => edited.note(session, name))
 					: {
 							_tag: "Not",
-							why: "This session has no folder of its own on its machine now, so there are no files to read.",
+							why: NO_FILES,
 						}
+			}),
+
+		/** A file of its worktree is about to be written for its person: its agent is told at its next turn. */
+		edited: (session: string, name: string) => edited.note(session, name),
+
+		/** The number of the last checkpoint kept of its files; 0 for none. */
+		lastTurn: (session: string) =>
+			Effect.gen(function* () {
+				const record = yield* read(session)
+				return record === undefined
+					? 0
+					: ((yield* checkpoints.list(record, session))[0]?.number ?? 0)
 			}),
 
 		/**
 		 * A turn of a session's agent begins with the message at `said`: its files are kept as they are
-		 * before it. Answers what its agent is to be told ahead of the message.
+		 * before it, under `number`, or the next. Answers what its agent is to be told ahead of the message.
 		 */
-		turnBegins: (session: string, said: number): Effect.Effect<ReadonlyArray<string>> =>
+		turnBegins: (session: string, said: number, number?: number): Effect.Effect<SinceTurn> =>
 			Effect.gen(function* () {
 				const record = yield* read(session)
 				if (record?.state !== "open") {
-					return []
+					return { putBack: false, edited: [], commits: [] }
 				}
-				const { putBack, since } = yield* checkpoints.begins(record, session, said)
+				const { putBack, since } = yield* checkpoints.begins(record, session, said, number)
 				const commits = since === null ? [] : yield* committedSince(machine, record.path, since)
-				const names = yield* edited.take(session)
-				return [
-					...(putBack ? [FILES_PUT_BACK] : []),
-					...(names.length === 0 ? [] : [editedNote(names)]),
-					...(commits.length === 0 ? [] : [committedNote(commits)]),
-				]
+				return { putBack, edited: yield* edited.take(session), commits }
 			}),
 
 		/**

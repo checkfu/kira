@@ -152,13 +152,17 @@ describe("a browser of a session's own", () => {
 	it.live("deletes what a connector that was cut off left, and nothing of one that runs", () =>
 		Effect.gen(function* () {
 			// no program has this number: it is past the most there can be
-			const [gone, here] = [join(profiles(), "999999999-a"), join(profiles(), `${process.pid}-b`)]
-			for (const profile of [gone, here]) {
+			const gone = join(profiles(), "999999999-a")
+			// one before this program had its number, as in a container started again
+			const earlier = join(profiles(), `${process.pid}-b`)
+			const here = join(profiles(), `${process.ppid}-c`)
+			for (const profile of [gone, earlier, here]) {
 				mkdirSync(profile, { recursive: true })
 				writeFileSync(join(profile, "cookies"), "signed in")
 			}
 			yield* browsersHere
 			assert.isFalse(existsSync(gone))
+			assert.isFalse(existsSync(earlier))
 			assert.isTrue(existsSync(here))
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)

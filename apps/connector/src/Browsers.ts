@@ -97,7 +97,11 @@ const newProfile = Effect.gen(function* () {
 	Effect.mapError(() => new BrowserError({ message: "No profile could be made for the browser." })),
 )
 
-/** Deletes the profiles of connectors that are gone: what was signed in to there goes with them. */
+/**
+ * Deletes the profiles of connectors that are gone: what was signed in to there goes with them. It runs
+ * before this program makes any, so one under its own number is an earlier program's: in a container
+ * each has the same.
+ */
 const sweep = Effect.gen(function* () {
 	const files = yield* FileSystem.FileSystem
 	const found = yield* Effect.orElseSucceed(
@@ -108,7 +112,7 @@ const sweep = Effect.gen(function* () {
 		found,
 		(name) => {
 			const pid = Number(name.split("-")[0])
-			return Number.isSafeInteger(pid) && pid > 0 && !isRunning(pid)
+			return Number.isSafeInteger(pid) && pid > 0 && (pid === process.pid || !isRunning(pid))
 				? deleteProfile(files, join(profilesPath(), name))
 				: Effect.void
 		},

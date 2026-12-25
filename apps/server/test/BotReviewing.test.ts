@@ -194,6 +194,45 @@ describe("a held call a second model looks at first", () => {
 		}),
 	)
 
+	it.effect("is answered by the bot's list of websites where it reads a page, in any mode", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(T0 + 2)
+			const page = (id: string, url: string): HostAsk => ({
+				id,
+				tool: "web_fetch",
+				input: JSON.stringify({ url }),
+			})
+			const { board, asked, held, confirmed, clock } = setUp(YES)
+			board.hosted.edit(
+				MAX,
+				{
+					mode: "free",
+					sites: [
+						{ host: "example.com", says: "block" },
+						{ host: "bank.test", says: "ask" },
+					],
+				},
+				person(ADA, T0),
+			)
+			held.splice(0, 1, page("p1", "https://example.com/a"), page("p2", "https://news.test"))
+			yield* clock.tend(T0 + 2)
+			assert.deepStrictEqual(confirmed, [
+				["p1", false],
+				["p2", true],
+			])
+			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "working")
+
+			// one to ask about is the person's, and the conversation waits for them
+			board.hosted.stood(CHAT, "waiting", T0 + 3)
+			held.push(page("p3", "https://bank.test"))
+			yield* clock.tend(T0 + 3)
+			assert.strictEqual(confirmed.length, 2)
+			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "waiting")
+			assert.isNull(yield* clock.nextDue(T0 + 3))
+			assert.deepStrictEqual(asked, [])
+		}),
+	)
+
 	it("reads only the answer it asked for", () => {
 		assert.isTrue(verdictIn(YES).run)
 		assert.isTrue(verdictIn(`\`\`\`json\n${YES}\n\`\`\``).run)

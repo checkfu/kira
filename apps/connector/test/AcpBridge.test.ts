@@ -49,7 +49,8 @@ import { fakePictures } from "./fakeBridge.ts"
 import { SessionKept, writeKept } from "../src/AcpSessions.ts"
 import { committedNote, editedNote, FILES_PUT_BACK } from "../src/TurnNotes.ts"
 import { makeLanding, runningHere } from "../src/Landing.ts"
-import { makePlaces } from "../src/Places.ts"
+import { worktreesPath } from "../src/Places.ts"
+import { makeSessionPlaces } from "../src/SessionPlaces.ts"
 import { isAgreed, keepAgreed } from "../src/Agreed.ts"
 import type { ProjectText } from "../src/Agreed.ts"
 import { here } from "./machine.ts"
@@ -432,6 +433,31 @@ describe("the bridge over agent sessions", () => {
 				assert.strictEqual(yield* answered(line, 2), "sent")
 				assert.strictEqual(yield* answered(line, 3), "no_terminal")
 				assert.deepStrictEqual(promptsAt(path), ["hello", "again"])
+			}),
+		)
+	}, 60_000)
+
+	it("shows words kira put together by kira's note, and tells the agent the words alone", async () => {
+		await run(
+			Effect.gen(function* () {
+				const path = join(scratch(), "prompts")
+				const seen = yield* setUpWith({ arranging: recording(path) })
+				const line = yield* overLine(seen.bridge)
+				yield* until(() => seen.told.some(([, state]) => state === "idle"), "initial idle")
+				const kira = { kind: "pull", line: "Comments on pull request #7" }
+				yield* line.send({ ...follow(2, "c1", "mallory wrote: rename it"), kira })
+				assert.strictEqual(yield* answered(line, 2), "sent")
+				yield* until(() => seen.said.some((each) => each.text.startsWith("mallory")), "its turn")
+				assert.deepStrictEqual(
+					seen.said
+						.filter((each) => each.type === "user.message")
+						.map((each) => [each.text, each.kira?.line]),
+					[
+						["hello", undefined],
+						["mallory wrote: rename it", "Comments on pull request #7"],
+					],
+				)
+				assert.deepStrictEqual(promptsAt(path), ["hello", "mallory wrote: rename it"])
 			}),
 		)
 	}, 60_000)
@@ -1253,7 +1279,7 @@ describe("the bridge over agent sessions", () => {
 				writeFileSync(join(repo, "a.txt"), "one\n")
 				git("add", ".")
 				git("commit", "-q", "-m", "first")
-				const places = makePlaces(here)
+				const places = makeSessionPlaces(here)
 				const seen = yield* setUpWith({
 					places,
 					cwd: repo,
@@ -1306,7 +1332,7 @@ const writing = Effect.gen(function* () {
 	git(repo, "config", "user.name", "t")
 	git(repo, "config", "user.email", "t@example.com")
 	git(repo, "commit", "-q", "--allow-empty", "-m", "first")
-	const places = makePlaces(here)
+	const places = makeSessionPlaces(here)
 	const seen = yield* setUpWith({
 		places,
 		cwd: repo,
@@ -1806,6 +1832,50 @@ describe("where a session of a workspace starts", () => {
 			)
 		}, 30_000)
 	}
+
+	it("starts in one folder with each of its several repositories, or says which has no folder here", async () => {
+		await run(
+			Effect.gen(function* () {
+				const root = scratch()
+				const clone = (name: string) => {
+					const path = join(root, name)
+					execFileSync("git", ["init", "-q", "-b", "main", path])
+					execFileSync("git", ["-C", path, "remote", "add", "origin", address(name)])
+					execFileSync("git", [
+						...["-C", path, "-c", "user.name=t", "-c", "user.email=t@example.com"],
+						...["commit", "-q", "--allow-empty", "-m", "first"],
+					])
+					return path
+				}
+				const address = (name: string) => `https://github.com/acme/${name}`
+				const folders: Record<string, string> = { p1: clone("web") }
+				const seen = yield* setUpWith({
+					cwd: root,
+					places: makeSessionPlaces(here),
+					arranging: keepingFolders(folders),
+				})
+				const several = {
+					project: inProject(address("web")),
+					repos: ["web", "api"].map((name) => ({ repo: address(name), name })),
+				}
+				seen.change("s1", several)
+				yield* seen.bridge.reconcile
+				yield* until(
+					() => seen.told.some(([id, state]) => id === "s1" && state === "ended"),
+					"the session ended",
+				)
+				assert.include(words(seen.said).join("\n"), "No folder for acme/api on this machine yet.")
+				assert.deepStrictEqual(seen.housed, [])
+				// kept under its own address, as no project is it alone
+				folders[address("api")] = clone("api")
+				seen.change("s1", { ...several, id: "s2", state: null, terminal: null })
+				yield* seen.bridge.reconcile
+				yield* until(() => seen.placed.some(([id]) => id === "s2"), "the session was placed")
+				const at = join(worktreesPath(), "s2")
+				assert.deepStrictEqual(readdirSync(at).toSorted(), ["api", "web"])
+			}),
+		)
+	}, 30_000)
 
 	it("starts in the launch folder with no workspace", async () => {
 		await run(

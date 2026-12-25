@@ -1,4 +1,4 @@
-import { RESPONSE_MOST } from "@kira/wire/DataLine"
+import { PREVIEW_COOKIE, RESPONSE_MOST } from "@kira/wire/DataLine"
 import type { HeaderList, Open } from "@kira/wire/DataLine"
 import * as Effect from "effect/Effect"
 import * as Socket from "effect/socket/Socket"
@@ -15,7 +15,10 @@ import type { Browsers } from "./Browsers.ts"
 // this computer that the session's own run listens on (RunScripts.ts says which). It asks as a browser
 // on this computer would, and never goes where an answer sends it: that is for the reader's browser.
 
-/** Where a session's run listens on a port, for kira to reach: nothing where it may not. */
+/**
+ * Where a session's run listens on a port, for kira to reach: nothing where it may not, or where what
+ * answers could be another program's.
+ */
 export type Listens = (
 	session: string,
 	port: number,
@@ -38,7 +41,6 @@ const HOP = new Set([
 ])
 /** What is said of the way here, or is between kira and its reader: the app is told none of it. */
 const OURS = /^(?:x-kira-|cf-|x-forwarded-|x-real-ip$|cdn-loop$|true-client-ip$|forwarded$)/u
-const OUR_COOKIE = /^__Host-kira-preview/u
 
 const homeOf = (port: number) => `localhost:${port}`
 
@@ -54,7 +56,7 @@ export const askedWith = (port: number, headers: HeaderList): Record<string, str
 			const theirs = value
 				.split(";")
 				.map((each) => each.trim())
-				.filter((each) => each !== "" && !OUR_COOKIE.test(each))
+				.filter((each) => each !== "" && !each.startsWith(`${PREVIEW_COOKIE}=`))
 				.join("; ")
 			if (theirs !== "") {
 				asked[lower] = theirs
@@ -80,7 +82,12 @@ const sentTo = (port: number, to: string): string => {
 	const url = new URL(to)
 	const own =
 		url.port === String(port) && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-	return own ? `${url.pathname}${url.search}${url.hash}` : to
+	if (!own) {
+		return to
+	}
+	// a path that begins with two slashes would be read as another address
+	const path = url.pathname.startsWith("//") ? `/.${url.pathname}` : url.pathname
+	return `${path}${url.search}${url.hash}`
 }
 
 /** How a body the app packed all the same is unpacked: kira passes on what it holds. */
@@ -110,6 +117,7 @@ export const answeredWith = (
 
 const broken = (message: string) => new Broken({ message })
 const UNREACHED = "The app did not answer"
+const NOT_ITS = "The app is not running on that port, or another program there has the same one"
 const CUT = "The app stopped before it had answered in full"
 
 /** Gives a request its body, as fast as the app takes it. */
@@ -252,7 +260,7 @@ export const reaching =
 			}
 			const host = yield* listens(open.session, open.port, open.picked)
 			if (host === undefined) {
-				return yield* broken("The app is not running on that port")
+				return yield* broken(NOT_ITS)
 			}
 			return yield* open._tag === "Request"
 				? asking(host, open, channel)
