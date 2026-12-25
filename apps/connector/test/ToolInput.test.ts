@@ -7,6 +7,9 @@ describe("a tool call's input, said whole", () => {
 	it("is the command or the path alone where that is all there is to it", () => {
 		assert.strictEqual(inputSaid({ command: "ls -la", cwd: "/w", timeout: 5 }, "/w"), "ls -la")
 		assert.strictEqual(inputSaid({ file_path: "/a/b.ts" }), "/a/b.ts")
+		assert.strictEqual(inputSaid({ file_path: "/w/src/b.ts" }, "/w/"), "src/b.ts")
+		assert.strictEqual(inputSaid({ file_path: "/w/../b.ts" }, "/w"), "../b.ts")
+		assert.strictEqual(inputSaid({ file_path: "/web/b.ts" }, "/w"), "/web/b.ts")
 		assert.strictEqual(inputSaid("npm test"), "npm test")
 		assert.strictEqual(inputSaid({}), "")
 		assert.strictEqual(inputSaid(undefined), "")

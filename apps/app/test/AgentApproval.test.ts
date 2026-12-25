@@ -1,12 +1,14 @@
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
 import { cutSaying } from "@kira/board/CodeFeed"
+import type { CodeChange } from "@kira/board/CodeFeed"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator, Scene } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AgentApproval, choicesOf, inFullOf } from "../src/AgentApproval.ts"
 import { leftOutOf } from "../src/CallReading.ts"
 import { PickCodeAsk } from "../src/CodeRun.ts"
+import { Diff } from "../src/ui/uicontext/components/Diff.ts"
 import { Approval } from "../src/ui/uicontext/components/Approval.ts"
 
 const SESSION = `code_${"a".repeat(32)}`
@@ -23,6 +25,8 @@ interface Asked {
 	readonly ask: typeof ask
 	readonly title: string
 	readonly input: string
+	readonly said: string
+	readonly changes: ReadonlyArray<CodeChange>
 	readonly owner: string | null
 }
 const props: Asked = {
@@ -30,6 +34,8 @@ const props: Asked = {
 	ask,
 	title: "Run rm -rf build",
 	input: "Run rm -rf build",
+	said: "Run rm -rf build",
+	changes: [],
 	owner: null,
 }
 const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed" })
@@ -62,6 +68,22 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 				["once", "Allow once", true],
 			],
 		)
+	})
+
+	// SEEN: an edit was allowed by its path alone, with nothing on the card of what it would change
+	it("shows the change a yes is for, and says where it is cut", () => {
+		const change = { path: "a.ts", edits: [{ before: "1", after: "2" }], whole: false, cut: true }
+		scene({ title: "Edit a.ts", input: "a.ts", changes: [change] }, (s) => {
+			assert.deepStrictEqual(
+				Scene.children(s.view, Diff).map(({ props: { before, after, title } }) => ({
+					before,
+					after,
+					title,
+				})),
+				[{ before: "1", after: "2", title: "a.ts" }],
+			)
+			assert.deepStrictEqual(warnedOf(s), [["The change is too long to show whole here."]])
+		})
 	})
 
 	it("offers only the kinds the agent offered", () => {

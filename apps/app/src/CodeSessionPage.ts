@@ -3279,6 +3279,8 @@ const turnView = <M, R = never>(
 								ask: item.ask,
 								title: item.title,
 								input: item.input,
+								said: item.said,
+								changes: item.changes,
 								standing: item.standing,
 								owner: theirs,
 							},

@@ -26,7 +26,7 @@ import { withOneMore } from "./ToolServers.ts"
 import type { AgentServer } from "./ToolServers.ts"
 import { attachedBlock } from "@kira/wire/Machine"
 import type { ProbeResult } from "@kira/wire/MachineApi"
-import { folderIn, inputSaid } from "@kira/wire/ToolInput"
+import { folderIn, fromOwn, inputSaid } from "@kira/wire/ToolInput"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 
@@ -432,7 +432,7 @@ const updateOf = (wire: WireUpdate, folder: string): Update | null => {
 			const parts = wire.content ?? []
 			const diffs = parts.flatMap((part) =>
 				Option.toArray(readDiffPart(part)).map((diff) => ({
-					path: diff.path,
+					path: fromOwn(diff.path, folder),
 					oldText: diff.oldText ?? null,
 					newText: diff.newText,
 				})),

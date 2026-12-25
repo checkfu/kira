@@ -242,9 +242,14 @@ const isAnswer = (event: CodeEvent) => event.type === "user.tool_confirmation"
 export const callStates = (events: ReadonlyArray<CodeEvent>) => {
 	const results = new Map<string, CodeEvent>()
 	const answers = new Map<string, CodeEvent>()
+	/** the calls asked about: an agent on a machine says a call and its change first, then asks */
+	const asked = new Set<string>()
 	for (const event of events) {
 		if (event.toolId === null) {
 			continue
+		}
+		if (event.gate === "asked") {
+			asked.add(event.toolId)
 		}
 		if (isResult(event)) {
 			results.set(event.toolId, event)
@@ -265,7 +270,8 @@ export const callStates = (events: ReadonlyArray<CodeEvent>) => {
 		if (result !== undefined) {
 			return result.isError ? { _tag: "Failed", result } : { _tag: "Succeeded", result }
 		}
-		return call.gate === "asked" && answer === undefined ? { _tag: "Waiting" } : { _tag: "Running" }
+		const waits = call.gate === "asked" || (call.toolId !== null && asked.has(call.toolId))
+		return waits && answer === undefined ? { _tag: "Waiting" } : { _tag: "Running" }
 	}
 }
 

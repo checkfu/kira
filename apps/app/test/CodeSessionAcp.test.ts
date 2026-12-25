@@ -1,4 +1,5 @@
 import type { CodeEvent } from "@kira/board/CodeFeed"
+import { changesOf } from "../src/CodeChanges.ts"
 import { AGENT_STARTED_OVER, SAID_BEFORE, turnsOf } from "../src/CodeRun.ts"
 import { describe, expect, it } from "vitest"
 
@@ -235,6 +236,36 @@ describe("the chat view on an ACP session's events", () => {
 				ev(7, "agent.tool_result", { toolId: "t9", text: "not run", isError: true }),
 			]),
 		).toEqual([["refused"], "Denied"])
+	})
+
+	// SEEN: four calls asked about at once read "Created" and "Ran", with "It stopped to ask" between the cards
+	it("shows several calls asked about at once as waiting, each with its own change", () => {
+		const change = { path: "a.ts", edits: [{ before: "1", after: "2" }], whole: false, cut: false }
+		const edit = { tool: "Edit src/terminal.ts", toolId: "t1", kind: "write" } as const
+		const gone = { tool: "Delete b.ts", toolId: "t2", kind: "write" } as const
+		const events = [
+			ev(1, "user.message", { text: "go" }),
+			ev(2, "agent.tool_use", { ...edit, text: edit.tool, change }),
+			ev(3, "agent.tool_use", { ...gone, text: "b.ts" }),
+			ev(4, "agent.tool_use", { ...edit, text: "a.ts", gate: "asked", ask: asked }),
+			ev(5, "session.status_idle", { text: "requires_action" }),
+			ev(6, "agent.tool_use", { ...gone, text: "b.ts", gate: "asked", ask: { ...asked, id: "8" } }),
+			ev(7, "session.status_idle", { text: "requires_action" }),
+		]
+		const drawn = turnsOf(events, null, undefined, "a coding session", false)[0]?.items.map(
+			(each) =>
+				each._tag === "Tools"
+					? each.calls.map(({ kind, status }) => `${kind} ${status}`)
+					: each._tag === "Approval"
+						? each.changes.length
+						: each._tag,
+		)
+		expect(drawn).toEqual([["edit waiting", "delete waiting"], 1, 0, "Text"])
+		expect(changesOf(events).files).toEqual([])
+		expect(
+			changesOf([...events, ev(8, "user.tool_confirmation", { toolId: "t1", gate: "allowed" })])
+				.files.length,
+		).toBe(1)
 	})
 
 	it("shows the ask's own input where the call was said otherwise, and hides neither where only a name came", () => {

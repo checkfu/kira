@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import { runWritten } from "@kira/board/Approvals"
+import { CodeChange } from "@kira/board/CodeFeed"
 import type { AgentAsk } from "@kira/board/CodeFeed"
 import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
@@ -9,6 +10,8 @@ import { PickCodeAsk } from "./CodeRun.ts"
 import type { ApprovalStanding } from "./CodeRun.ts"
 import { Approval } from "./ui/uicontext/components/Approval.ts"
 import type { ApprovalChoice } from "./ui/uicontext/components/Approval.ts"
+import { Diff } from "./ui/uicontext/components/Diff.ts"
+import { languageOfPath } from "./ui/uicontext/components/domain/Syntax.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -26,7 +29,16 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		color: color.muted,
 	},
+	// one of several answered says which, on a line
+	about: {
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		color: color.faint,
+	},
 	needs: { color: color.warning, fontWeight: 500 },
+	changes: { display: "flex", flexDirection: "column", gap: space.sm },
 })
 
 type Kind = AgentAsk["choices"][number]["kind"]
@@ -95,6 +107,10 @@ export const AgentApproval = Html.component({
 		title: Schema.String,
 		/** all that a yes would run: said under the title where the title is not already all of it */
 		input: Schema.String,
+		/** the call as everybody reads it, for the line that stands once it is answered */
+		said: Schema.String,
+		/** what a yes would change in files, as far as its agent says it */
+		changes: Schema.Array(CodeChange),
 		standing: Schema.Literals(["Waiting", "Allowed", "Denied", "Unanswered"]),
 		/** whose yes it is, when the reader's own is not */
 		owner: Schema.NullOr(Schema.String),
@@ -137,6 +153,7 @@ export const AgentApproval = Html.component({
 						: standing === "Denied"
 							? "Denied"
 							: "Not answered: its turn ended first",
+					h.props.said !== "" && h.span.attrs(sx(styles.about)).children(`· ${h.props.said}`),
 				)
 		}
 		const mine = h.props.owner === null
@@ -160,7 +177,12 @@ export const AgentApproval = Html.component({
 								]),
 						...inFullOf(h.props),
 					],
-					warnings: leftOutOf(`${h.props.title}\n${h.props.input}`, mine),
+					warnings: [
+						...leftOutOf(`${h.props.title}\n${h.props.input}`, mine),
+						...(h.props.changes.some(({ cut }) => cut)
+							? ["The change is too long to show whole here."]
+							: []),
+					],
 					digest: h.props.ask.id,
 					actor: { id: h.props.session, name: "The agent", kind: "agent" },
 					choices: choicesOf(h.props.ask),
@@ -170,6 +192,29 @@ export const AgentApproval = Html.component({
 					listed: true,
 					askedAbove: true,
 					outcome: model.outcome,
+				},
+				slots: {
+					// the change itself, right over the answers: a path alone doesn't say what a yes is for
+					beforeAnswer:
+						h.props.changes.length > 0 &&
+						h.div.attrs(sx(styles.changes)).children(
+							...h.props.changes.flatMap((change, file) =>
+								change.edits.map((edit, at) =>
+									Diff(h, {
+										key: `change:${file}:${at}`,
+										props: {
+											id: `${h.props.ask.id}:${file}:${at}`,
+											agentId: `ask-change:${h.props.ask.id}:${file}:${at}`,
+											before: edit.before,
+											after: edit.after,
+											title: change.path,
+											language: languageOfPath(change.path),
+											layout: "unified",
+										},
+									}),
+								),
+							),
+						),
 				},
 				onEmit: only({
 					RequestedPick: ({ choice }) => Message.Picked({ option: choice }),

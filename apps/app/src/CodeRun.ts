@@ -25,7 +25,7 @@ import {
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import type { AgentAsk, CallState, CodeFeedItem } from "@kira/board/CodeFeed"
+import type { AgentAsk, CallState, CodeChange, CodeFeedItem } from "@kira/board/CodeFeed"
 import {
 	ASK_TOOL,
 	callStates,
@@ -1459,7 +1459,11 @@ type TurnItem =
 			readonly title: string
 			/** all that a yes would run, as the ask says it */
 			readonly input: string
+			/** the call as everybody reads it: what looks like a secret is hidden */
+			readonly said: string
 			readonly ask: AgentAsk
+			/** what a yes would change in files, where its agent says it */
+			readonly changes: ReadonlyArray<CodeChange>
 			readonly standing: ApprovalStanding
 	  }
 
@@ -1522,7 +1526,7 @@ export const footerState = (state: Turn["state"]): "running" | "done" | "stopped
 
 /** The words a tool call reads with: what it is, by its name first and Checkfu's category second. */
 /** The kinds of call whose target is one file's path. */
-const FILE_KINDS: ReadonlySet<ToolCallKind> = new Set(["read", "edit", "create"])
+const FILE_KINDS: ReadonlySet<ToolCallKind> = new Set(["read", "edit", "create", "delete"])
 
 /** The agent service's tool that runs a script of the agent's, in which its other tools are called. */
 const CODE_TOOL = /^codemode$/iu
@@ -1537,8 +1541,33 @@ const codeOf = (text: string): string | null => {
 	return read._tag === "Some" && read.value.code.trim() !== "" ? read.value.code : null
 }
 
+/** What a call titled in words did ("Edit src/terminal.ts"), by the kind its agent says: the words may name any file. */
+const kindOfTitled = (title: string, kind: string | null): ToolCallKind | undefined => {
+	switch (kind) {
+		case "read":
+		case "search":
+			return kind
+		case "write":
+			return /^(?:delete|remove)\s/u.test(title)
+				? "delete"
+				: /^(?:write|create)\s/u.test(title)
+					? "create"
+					: "edit"
+		case "execute":
+			return "run"
+		case "web":
+			return "fetch"
+		default:
+			return undefined
+	}
+}
+
 const kindOf = (name: string | null, kind: string | null): ToolCallKind => {
-	const n = (name ?? "").toLowerCase()
+	const n = (name ?? "").trim().toLowerCase()
+	const titled = /\s/u.test(n) ? kindOfTitled(n, kind) : undefined
+	if (titled !== undefined) {
+		return titled
+	}
 	if (/bash|shell|exec|run|terminal|command/u.test(n)) {
 		return "run"
 	}
@@ -1827,12 +1856,13 @@ const asHelper = (
 ): ToolCall => ({ ...call, kind: "helper", target: title || call.target, steps })
 
 /**
- * A call of a turn that is over. One that never answered stopped with the last turn; one that still
- * waits on a yes was asked about and never ran, unless its turn rests on it.
+ * A call of a turn that is not at work. One that never answered stopped with the last turn; one that
+ * still waits on a yes was asked about and never ran. While its turn rests on a yes, both go on: one
+ * allowed runs beside those that still wait.
  */
 const restedCall = (call: ToolCall, turn: Pick<Turn, "state">, last: boolean): ToolCall => ({
 	...call,
-	...(call.status === "running" && last
+	...(call.status === "running" && last && turn.state !== "asked"
 		? { status: "stopped" as const }
 		: call.status === "waiting" && turn.state !== "asked"
 			? { status: "skipped" as const }
@@ -1891,7 +1921,9 @@ export const turnsOf = (
 					call: string
 					title: string
 					input: string
+					said: string
 					ask: AgentAsk
+					changes: ReadonlyArray<CodeChange>
 					standing: ApprovalStanding
 			  }
 		>
@@ -1913,6 +1945,8 @@ export const turnsOf = (
 	const saidAsked = new Set<string>()
 	/** the event that first said each call, by the call's id */
 	const firstSaid = new Map<string | null, CodeEvent>()
+	/** what each call would change, by the call's id */
+	const changesAsked = new Map<string | null, ReadonlyArray<CodeChange>>()
 	/** what each call's helper did, by the call's id: nothing for a call that started none */
 	const rows = new Map<
 		string,
@@ -1977,14 +2011,16 @@ export const turnsOf = (
 				// conversation. The turn is not at work: it asked, and says what for.
 				if (event.text === "requires_action") {
 					asked.add(turn.id)
-					saidAsked.add(event.id)
 					turn.state = "asked"
 					turn.endedAt = event.at
 					const tool = called.get(turn.id)
 					if (tool !== undefined) {
 						turn.restsOn = tool
 					}
-					// last in its turn while it rests: CodeSessionPage says it in its own words then
+					// last in its turn while it rests: CodeSessionPage says it in its own words then. Said once,
+					// however many it asks for
+					turn.items = turn.items.filter((item) => !saidAsked.has(item.id))
+					saidAsked.add(event.id)
 					turn.items.push({ _tag: "Text", id: event.id, body: askedWords(tool) })
 					break
 				}
@@ -2085,6 +2121,9 @@ export const turnsOf = (
 				}
 				const went = stateOf(event)
 				const isAsk = event.ask !== undefined && event.ask !== null
+				if (event.toolId !== null && event.change !== undefined && event.change !== null) {
+					changesAsked.set(event.toolId, [...(changesAsked.get(event.toolId) ?? []), event.change])
+				}
 				if (event.toolId !== null && !firstSaid.has(event.toolId)) {
 					firstSaid.set(event.toolId, event)
 				}
@@ -2117,12 +2156,20 @@ export const turnsOf = (
 				// a helper's call goes under the call that started the helper, not among the agent's own
 				const helped = event.parent === undefined ? undefined : rows.get(event.parent)
 				const last = turn.items.at(-1)
-				const calls = helped?.steps ?? (last?._tag === "Tools" ? last.calls : [])
 				// an agent on a machine says a call, then asks about it: one call, that now waits, shown as
 				// the ask says it, for that is what a yes allows. An ask that holds only the call's name
 				// (a connector of before) stands beside what was said first, which it does not repeat
 				const first = isAsk ? firstSaid.get(event.toolId) : undefined
 				const same = event.text === first?.text || event.text !== event.tool
+				// several asked about at once were all said before the first ask, in the group above it
+				const said = same
+					? turn.items.flatMap((item) =>
+							item._tag === "Tools" && item.calls.some(({ id }) => id === first?.id)
+								? [item.calls]
+								: [],
+						)[0]
+					: undefined
+				const calls = helped?.steps ?? said ?? (last?._tag === "Tools" ? last.calls : [])
 				const at = same ? calls.findIndex(({ id }) => id === first?.id) : -1
 				const asksAbout = calls[at]
 				if (asksAbout !== undefined) {
@@ -2145,7 +2192,9 @@ export const turnsOf = (
 						call: asksAbout?.id ?? call.id,
 						title: event.ask?.whole?.title ?? event.tool ?? "",
 						input: event.ask?.whole?.input ?? event.text,
+						said: event.tool ?? "",
 						ask: event.ask,
+						changes: changesAsked.get(event.toolId) ?? [],
 						standing:
 							went._tag === "Waiting" ? "Waiting" : went._tag === "Denied" ? "Denied" : "Allowed",
 					})
