@@ -6,6 +6,7 @@ import type { Board } from "@kira/board/Board"
 import { BOT_MESSAGE_MOST } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
 import { SentFiles } from "@kira/board/SentWith"
+import { FormAnswer } from "@kira/board/ServerForms"
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -28,6 +29,7 @@ import { libraryFrom, outputsKept } from "./BotLibrary.ts"
 import { forgets, hostSaid, passedOn } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { skipQuestions } from "./SkippedQuestions.ts"
+import { answerForm, shownAsk } from "./FormAsks.ts"
 import { sentFile } from "./SentFiles.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
 import { PICTURES_CANT_WAIT, WAITED_ITS_TURN, WAITS_ON_A_YES } from "./CodeRoutes.ts"
@@ -120,6 +122,8 @@ const AnswerRequest = Schema.Union([
 	}),
 	/** to the bot's own question: the words it is told */
 	Schema.Struct({ answer: Words }),
+	/** to a connected server's form: filled in, declined, or closed */
+	Schema.Struct({ form: FormAnswer }),
 ])
 
 /** What the parts of a route's path must look like: one that does not is not this file's. */
@@ -283,7 +287,7 @@ export const makeBotRoutes = (
 				pictures.length === 0 && files.length === 0 ? text.toLowerCase().replace(/[.!]+$/u, "") : ""
 			if (word === "yes" || word === "no") {
 				const waiting = (yield* Effect.orElseSucceed(checkfu.asks(run), () => [])).filter(
-					(each) => each.tool !== HANDOFF_TOOL && each.tool !== ASK_TOOL,
+					(each) => each.form === undefined && each.tool !== HANDOFF_TOOL && each.tool !== ASK_TOOL,
 				)
 				const [only] = waiting
 				if (only !== undefined && waiting.length === 1) {
@@ -404,7 +408,7 @@ export const makeBotRoutes = (
 	const asksRead = (id: string) =>
 		Effect.gen(function* () {
 			const run = yield* Effect.flatMap(chatOf(id), runOf)
-			const asks = yield* heldOn(run)
+			const asks = (yield* heldOn(run)).map((ask) => shownAsk(board, ask))
 			return asks.length === 0 ? { asks, run } : { asks }
 		})
 
@@ -428,7 +432,10 @@ export const makeBotRoutes = (
 					message: "It is no longer waiting on this: it was answered, or its turn moved on.",
 				})
 			}
-			if (asked.tool === ASK_TOOL) {
+			const { form } = shownAsk(board, asked)
+			if (form !== undefined) {
+				yield* answerForm(checkfu, run, ask, form, "form" in body ? body.form : undefined)
+			} else if (asked.tool === ASK_TOOL) {
 				const given = "answer" in body ? body.answer.trim() : ""
 				if (given === "") {
 					return yield* new Answered({ status: 400, message: "Say what you answer." })

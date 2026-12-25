@@ -11,6 +11,7 @@ import { ChatAppOf, ChatAppsOf, LinkChatApp, UnlinkChatApp } from "./bots/ChatAp
 import { BeginSignIn, SignInOf } from "./bots/ConnectionSignIn.ts"
 import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/ConnectionKey.ts"
 import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
+import { AnswerServerForm } from "./FormCard.ts"
 import { SaveCloud } from "./ProjectCloud.ts"
 import { CatalogEntryOf, CatalogOf } from "./bots/ConnectApp.ts"
 import {
@@ -217,6 +218,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		AnswerBotAsk.layer,
 		DropBotAsk.layer,
 		AnswerBotQuestion.layer,
+		AnswerServerForm.layer,
 		// what a person says to their bot in a chat, passed on to its run
 		SendToBot.layer.pipe(Layer.provide(kira)),
 		// what a bot's run waits on a yes for, read while its card is up

@@ -28,6 +28,7 @@ import {
 	settingWords,
 } from "./SessionModel.ts"
 import { settingsIn } from "@kira/board/SettingChanged"
+import { FORM_TOOL } from "@kira/board/ServerForms"
 import { enterWords, KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
 import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
@@ -1534,7 +1535,10 @@ export const CodeSessionPage = Html.component({
 		)
 		const questionsOnly =
 			waiting.length > 0 &&
-			waiting.every((each) => each.tool === ASK_TOOL || each.tool === PROPOSE_PLAN_TOOL)
+			waiting.every(
+				(each) =>
+					each.form !== undefined || each.tool === ASK_TOOL || each.tool === PROPOSE_PLAN_TOOL,
+			)
 		const state =
 			card === undefined
 				? ""
@@ -2820,6 +2824,10 @@ const restingWords = (tool: string | undefined, theirs: string | null): string =
 			return theirs === null ? "It has a question for you" : `It has a question for ${theirs}`
 		case PROPOSE_PLAN_TOOL:
 			return theirs === null ? "It proposes a plan" : `It proposes a plan to ${theirs}`
+		case FORM_TOOL:
+			return theirs === null
+				? "A connected server asks you for a few details"
+				: `A connected server asks ${theirs} for a few details`
 		default:
 			return theirs === null ? "Waiting for your approval" : `Waiting for ${theirs}'s approval`
 	}
