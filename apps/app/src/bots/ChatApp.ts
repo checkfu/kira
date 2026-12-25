@@ -144,6 +144,14 @@ const styles = stylex.create({
 	steps: { margin: 0, paddingInlineStart: "1.25rem", overflowWrap: "anywhere" },
 })
 
+/** What is said of a link while its bot rests: the service drops what is written, so none of it comes later. */
+const RESTS = {
+	paused: (name: string) =>
+		`${name} is paused, so what you write there isn't read, now or later. It reads you there again once it is resumed.`,
+	limit: (name: string) =>
+		`${name} is at its monthly limit, so what you write there isn't read, now or later. It reads you there again once the limit is raised, or next month.`,
+}
+
 /**
  * What the line says of a member's link: who it hears, when it last did, or what linking does.
  * A bot's chat reaches the bot; a project's starts a coding session in it.
@@ -172,6 +180,7 @@ export const linkWords = (
 		.at(0)
 	return [
 		`Your private conversation with the app is linked, as ${state.link.sender}: ${reaches}. The app's token and signing secret are never shown again.`,
+		state.rests === undefined ? null : RESTS[state.rests](name),
 		last === undefined ? null : `Last message from the app: ${fullMoment(last.getTime())}.`,
 	]
 		.filter((part) => part !== null)

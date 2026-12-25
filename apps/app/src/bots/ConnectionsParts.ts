@@ -32,6 +32,7 @@ import type { Failure } from "../kira/Client.ts"
 import { StandingList } from "./StandingList.ts"
 import { ConnectionKey } from "./ConnectionKey.ts"
 import { ConnectionSignIn } from "./ConnectionSignIn.ts"
+import { TakenBy, takenWords } from "./ConnectApp.ts"
 import { hostOf, logo } from "./AppWall.ts"
 import { stillOpen } from "../StillOpen.ts"
 
@@ -657,6 +658,8 @@ export const CustomServerForm = Html.component({
 		/** the address it starts with, and the bot's offer it is connected for */
 		server: Schema.optional(Schema.String),
 		offer: Schema.optional(Schema.String),
+		/** the person's bot whose page the form is on: that bot takes it */
+		bot: Schema.optional(TakenBy),
 	}),
 	model: Schema.Struct({
 		server: Schema.String,
@@ -714,6 +717,7 @@ export const CustomServerForm = Html.component({
 						label: names.label,
 						other: names.other,
 						offer: $.props.offer,
+						bot: $.props.bot?.id,
 					}).pipe(
 						Command.match({
 							onSuccess: () => FormMessage.SucceededStartConnection(),
@@ -780,6 +784,8 @@ export const CustomServerForm = Html.component({
 							: "Anyone in the workspace can use this account through the bots you connect. ",
 						"Every workspace member can read results saved in bot sessions.",
 					),
+				h.props.bot !== undefined &&
+					h.p.attrs(sx(styles.warn)).children(takenWords(h.props.bot.name)),
 				failed === null
 					? h.div.attrs({ hidden: "" })
 					: InlineNotice(h, { tone: "danger", text: failed }),

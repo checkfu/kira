@@ -4087,6 +4087,10 @@ ALTER TABLE hosted_bots ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE projects ADD COLUMN more_repos TEXT;
 ALTER TABLE code_sessions ADD COLUMN repos TEXT;
 `,
+	// whether the agent service was last told that a chat app's link rests, its bot paused or at its limit
+	`
+ALTER TABLE bot_chat_channels ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
+`,
 	// whom a bot's person chose to share it with, where it is not everyone's (hosted_bots.shared). Off
 	// the list, in the same write, goes the key the bot acted for them by, as when it is unshared; and
 	// someone who leaves is on no list, nor is anyone on a list of theirs

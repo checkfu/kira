@@ -36,7 +36,7 @@ export const BotConnectionsMessage = UiSchema.TaggedEnum({
 	ClickedCustomWall: {},
 	/** the sheet was shut: it keeps nothing */
 	ClosedSheet: {},
-	/** a form connected one: the sheet closes, and the connection is the workspace's to take */
+	/** a form connected one: it is the workspace's, and this bot has it */
 	ConnectedCustomServerForm: {},
 	ConnectedConnectForm: {},
 	SucceededConnectionAttach: {},
@@ -127,6 +127,7 @@ export const BotConnections = Html.component({
 		}),
 	view: (h, model) => {
 		const failed = failureOf(model.asked)
+		const bot = { id: h.props.bot, name: h.props.name }
 		// a disconnected one is gone, and its key with it: the list is what can still be used
 		const connections = Option.getOrUndefined(stillOpen(h.queries.connections))?.filter(
 			(each) => each.state !== "disconnected",
@@ -228,20 +229,20 @@ export const BotConnections = Html.component({
 				side: "end",
 				size: "sm",
 				title: `Connect an app for ${h.props.name}`,
-				description: "It is connected for the workspace. Then turn it on here for this bot.",
+				description: "It is connected for the whole workspace.",
 				onOpenChange: (open) =>
 					open ? BotConnectionsMessage.ClickedConnect() : BotConnectionsMessage.ClosedSheet(),
 				children: [
 					model.shown?._tag === "App"
 						? ConnectForm(h, {
 								key: model.shown.id,
-								props: { id: model.shown.id, open: true },
+								props: { id: model.shown.id, open: true, bot },
 								onEmit: only({ Connected: () => BotConnectionsMessage.ConnectedConnectForm() }),
 							})
 						: model.shown?._tag === "Custom"
 							? CustomServerForm(h, {
 									key: "custom-server",
-									props: { me: me?.email ?? null },
+									props: { me: me?.email ?? null, bot },
 									onEmit: only({
 										Connected: () => BotConnectionsMessage.ConnectedCustomServerForm(),
 									}),
