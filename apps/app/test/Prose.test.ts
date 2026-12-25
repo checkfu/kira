@@ -72,7 +72,7 @@ describe("what was written, drawn", () => {
 		)
 	})
 
-	it("loads a picture kept here, and never one from elsewhere: that is a link to it", async () => {
+	it("loads a picture kept here, and one from elsewhere only on a press: it is a link and a button", async () => {
 		const far = "https://elsewhere.example/p.png?words=private"
 		await drawn(`![shot](/api/files/file_1) then ![chart](${far})`, (page) =>
 			Effect.gen(function* () {
@@ -81,6 +81,10 @@ describe("what was written, drawn", () => {
 				yield* page
 					.expect(Locator.inside(all, HtmlLocator.role("link", { name: "chart" })))
 					.toHaveAttribute("href", far)
+				yield* page.expect(all).toHaveText(/elsewhere\.example/u)
+				yield* page
+					.expect(HtmlLocator.role("button", { name: "Show picture from elsewhere.example" }))
+					.toHaveText("Show picture")
 			}),
 		)
 		// nor a path that a browser reads as another host, or one of ours that asks a site it names
@@ -91,11 +95,17 @@ describe("what was written, drawn", () => {
 			"/api/files/../logo/private-words.elsewhere.example",
 			"/api/files/%2e%2e/logo/private-words.elsewhere.example",
 		]) {
-			await drawn(`Look ![chart](${url})`, (page) => page.expect(within("img")).toBeAbsent())
+			await drawn(`Look ![chart](${url})`, (page) =>
+				Effect.gen(function* () {
+					yield* page.expect(within("img")).toBeAbsent()
+					yield* page.expect(within("button")).toBeAbsent()
+				}),
+			)
 		}
 		await drawn(`[![badge](${far})](https://example.com/build)`, (page) =>
 			Effect.gen(function* () {
 				yield* page.expect(within("img")).toBeAbsent()
+				yield* page.expect(within("button")).toBeAbsent()
 				yield* page.expect(within("a")).toHaveCount(1)
 				yield* page.expect(within("a")).toHaveText("badge")
 				yield* page.expect(within("a")).toHaveAttribute("href", "https://example.com/build")

@@ -182,6 +182,25 @@ const chartOf = (block: Block, copying: Copying): GuestBlock => {
 	}
 }
 
+/**
+ * A picture another site holds: a link that names the site, which a guest may press. It never loads
+ * by itself, as it doesn't for a member. Nothing for an address of this workspace, or no address.
+ */
+const elsewhere = (
+	src: string,
+	alt: string,
+	caption: ReadonlyArray<Words>,
+	site: string | null,
+	indent: number,
+): ReadonlyArray<GuestBlock> => {
+	const found = URL.canParse(src) ? new URL(src).host : ""
+	const said = caption.map(({ text }) => text).join("") || alt
+	const words = wordsOf([{ text: `${said === "" ? "Picture" : said} (${found})`, href: src }], site)
+	return found === "" || words.every(({ href }) => href === null)
+		? []
+		: [{ _tag: "Text", as: "p", words, indent, color: null }]
+}
+
 const HEADS = { heading1: "h2", heading2: "h3", heading3: "h4" } as const
 
 const blocksOf = (text: string, copying: Copying): ReadonlyArray<GuestBlock> => {
@@ -238,8 +257,11 @@ const blocksOf = (text: string, copying: Copying): ReadonlyArray<GuestBlock> => 
 			case "divider":
 				return [{ _tag: "Rule" }]
 			case "image": {
-				const file = STORED.exec(block.image?.src ?? "")?.[1]
-				return file === undefined ? [] : [{ _tag: "Picture", file, words }]
+				const src = block.image?.src ?? ""
+				const file = STORED.exec(src)?.[1]
+				return file === undefined
+					? elsewhere(src, block.image?.alt ?? "", words, copying.site, indent)
+					: [{ _tag: "Picture", file, words }]
 			}
 			case "table":
 				return [

@@ -1,4 +1,4 @@
-import { asLink, storedFileOf } from "../DescriptionBlocks.ts"
+import { asLink, isDrawn } from "../DescriptionBlocks.ts"
 import { uploadingFile } from "../ui/uicontext/components/Blocks.ts"
 import type { Block } from "../ui/uicontext/components/Blocks.ts"
 
@@ -8,19 +8,13 @@ export const fileSrc = (id: string) => `/api/files/${id}`
 /** A picture still on its way up: its address is the browser's own, and nothing to keep. */
 const uploading = (block: Block) => block.type === "image" && block.image?.uploading === true
 
-/** A picture the page must not fetch: not one of this doc's stored files, and not on its way up. */
-const foreign = (block: Block, pictures: ReadonlySet<string>) => {
-	if (block.type !== "image" || uploading(block)) {
-		return false
-	}
-	const stored = storedFileOf(block.image?.src ?? "")
-	return stored === undefined || !pictures.has(stored)
-}
+/** A picture that is no picture here: not this doc's, not another site's, and not on its way up. */
+const foreign = (block: Block, pictures: ReadonlySet<string>) =>
+	block.type === "image" && !uploading(block) && !isDrawn(block.image?.src ?? "", pictures)
 
 /**
- * The blocks to draw. A picture is drawn only when it is one of `pictures`, the files attached
- * to this doc; any other (a web address, another record's file) is a link with its words, so
- * reading a doc fetches nothing from elsewhere.
+ * The blocks to draw. A picture is one of `pictures`, the files attached to this doc, or another
+ * site's, shown on a press; any other (another record's file) is a link with its words.
  */
 export const withLinks = (
 	blocks: ReadonlyArray<Block>,
