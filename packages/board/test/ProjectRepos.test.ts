@@ -71,6 +71,8 @@ describe("a project's repositories", () => {
 			eight,
 		]) {
 			assert.isNotNull(moreReposRefused(text), text)
+			// SEEN: a project's own repository was saved as another one, and then shown as none
+			assert.isNotNull(moreReposRefused(at("Shop"), at("shop")))
 			assert.isTrue(
 				isRefusedOf(() => board.projects.edit("p1", "more_repos", null, text, ada(3), text)),
 				text,
