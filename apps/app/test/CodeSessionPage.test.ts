@@ -3280,7 +3280,25 @@ const sessionAt = (life: "NotStarted" | "Starting", updatedAt: number) => ({
 describe("a session the host cannot say more of", () => {
 	const reading = HtmlLocator.role("status", { name: "Reading the session" })
 	const again = HtmlLocator.role("button", { name: "Try again" })
-	it("reads a feed by where its session is: one row for each", () => {
+	it("reads a feed by how its run on the host stands: one row for each", () => {
+		assert.deepStrictEqual(
+			[
+				feedPlan(undefined),
+				// no run yet, and none coming: nothing to ask for
+				planOf(() => undefined),
+				planOf(unreachable),
+				// its run goes: followed as it goes
+				planOf((board) => void board.code.attach("code_one", "cf_1", person(BEA, 3), "a1")),
+				// over and still on the host: read once
+				planOf(finished),
+				// went away on the host: not asked for
+				planOf(gone),
+			],
+			["none", "none", "none", "live", "whole", "gone"],
+		)
+	})
+
+	it("reads a feed of a session on a machine by what runs there: one row for each", () => {
 		// on a machine, one board and four sessions: a terminal's line is its terminal; an agent's
 		// session says a feed kira keeps, followed while it goes and read once its machine says so
 		const sql = memory()
@@ -3308,16 +3326,6 @@ describe("a session the host cannot say more of", () => {
 		}
 		assert.deepStrictEqual(
 			[
-				feedPlan(undefined),
-				// no run yet, and none coming: nothing to ask for
-				planOf(() => undefined),
-				planOf(unreachable),
-				// its run goes: followed as it goes
-				planOf((board) => void board.code.attach("code_one", "cf_1", person(BEA, 3), "a1")),
-				// over and still on the host: read once
-				planOf(finished),
-				// went away on the host: not asked for
-				planOf(gone),
 				// a terminal on a machine: no feed, before and once it is placed
 				onMachine("code_unplaced", "codex"),
 				onMachine("code_placed", "codex", true),
@@ -3325,7 +3333,7 @@ describe("a session the host cannot say more of", () => {
 				onMachine("code_agent", "acp", true),
 				onMachine("code_over", "acp", true, true),
 			],
-			["none", "none", "none", "live", "whole", "gone", "none", "none", "live", "whole"],
+			["none", "none", "live", "whole"],
 		)
 	})
 
