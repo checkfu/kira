@@ -1033,7 +1033,9 @@ const BotHomeShown = Html.component({
 										(bot.state === "failed"
 											? "This bot couldn't be made yet."
 											: bot.paused
-												? "This bot is paused. Resume it below, under What it may do."
+												? teammate
+													? `This bot is paused. ${person} can resume it.`
+													: "This bot is paused. Resume it below, under What it may do."
 												: null),
 									// arriving (the sidebar's "+" too), the caret is in the box: what is typed is asked
 									autoFocus: bot.state === "failed" || bot.paused ? false : "fine",
@@ -1276,7 +1278,7 @@ const BotHomeShown = Html.component({
 											h.span
 												.attrs(sx(settings.hint, settings.hintWrap))
 												.children(
-													`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read what it was told. Its watches, automations and memory stay yours, and only you change it.`,
+													`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read and change what it is told, and name it. Its watches, automations and memory stay yours.`,
 												),
 											Switch(h, {
 												key: "shared",
