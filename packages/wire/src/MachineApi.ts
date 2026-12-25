@@ -48,6 +48,7 @@ import { CodeEvent } from "@kira/board/CodeFeed"
 import { SessionBase } from "@kira/board/SessionBase"
 import { RunState, RunWanted } from "@kira/board/RunWords"
 import { SetupState, SetupWanted } from "@kira/board/SetupWords"
+import { BotHeld } from "@kira/board/BotHeld"
 import { MachineServer } from "@kira/board/ToolServers"
 
 /**
@@ -60,6 +61,7 @@ import { MachineServer } from "@kira/board/ToolServers"
  */
 
 export * from "@kira/board/SetupWords"
+export { BotHeld, isHeldBack } from "@kira/board/BotHeld"
 export { MachineServer, ServerTried } from "@kira/board/ToolServers"
 export * from "@kira/board/MachineArranging"
 export * from "@kira/board/MachineConversations"
@@ -200,6 +202,8 @@ const MachineBot = Schema.Struct({
 	id: Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/u)),
 	/** what it is told of itself before its person's first words, and never shown as said */
 	about: Schema.String,
+	/** what its person turned off for it and the websites they named, as they stand now; a kira built before it says nothing */
+	held: Schema.optionalKey(BotHeld),
 })
 
 /** A session as its machine is told of it. */

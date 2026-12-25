@@ -374,6 +374,8 @@ export const makeBridge = (
 		const runners = yield* Ref.make<ReadonlyMap<string, Deferred.Deferred<AcpRunner, AcpError>>>(
 			new Map(),
 		)
+		/** The sessions here that are a bot's, each with the bot as kira last said it. */
+		const bots = new Map<string, NonNullable<MachineSession["bot"]>>()
 		/** The sessions whose agent runs here now, as of this reading. */
 		const runningNow = () => Ref.get(runners).pipe(Effect.map((all) => new Set(all.keys())))
 		/** The runner of a session, once its agent has started; none for a session that is not running here. */
@@ -619,6 +621,7 @@ export const makeBridge = (
 									attached: session.attached,
 									before,
 									about: session.bot?.about,
+									held: () => bots.get(session.id)?.held,
 									lastSeq: session.lastSeq,
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
@@ -1202,8 +1205,6 @@ export const makeBridge = (
 			return Effect.as(files.makeDirectory(folder, { recursive: true, mode: 0o700 }), folder)
 		}
 
-		/** The sessions running here that are a bot's. */
-		const bots = new Set<string>()
 		/**
 		 * Ends each bot's agent that kira no longer names: its person took the bot off this machine, or
 		 * put it away. What is not said is read as over here, unlike a coding session, whose work is kept.
@@ -1215,7 +1216,7 @@ export const makeBridge = (
 				),
 			)
 			return Effect.forEach(
-				[...bots].filter((session) => !wanted.has(session)),
+				[...bots.keys()].filter((session) => !wanted.has(session)),
 				(session) => {
 					bots.delete(session)
 					return acpSessions.end(session)
@@ -1258,11 +1259,16 @@ export const makeBridge = (
 						}
 						continue
 					}
-					if (session.state === "ended" || running.has(session.id)) {
+					if (session.state === "ended") {
 						continue
 					}
 					if (session.bot !== undefined) {
-						bots.add(session.id)
+						bots.set(session.id, session.bot)
+					}
+					if (running.has(session.id)) {
+						continue
+					}
+					if (session.bot !== undefined) {
 						yield* botFolder(session.bot.id).pipe(
 							Effect.matchEffect({
 								onFailure: () =>

@@ -1,8 +1,19 @@
 import type { Attempt } from "./Deliveries.ts"
 import { AttachedItem, KiraNote } from "@kira/wire/Machine"
 import type { ModeOutcome } from "@kira/wire/Machine"
-import type { AgentOptions, MachineSession, PlanLimit, SessionState } from "@kira/wire/MachineApi"
-import { CodeEvent, MACHINE_EVENTS_MOST, MACHINE_BODY_MOST } from "@kira/wire/MachineApi"
+import type {
+	AgentOptions,
+	BotHeld,
+	MachineSession,
+	PlanLimit,
+	SessionState,
+} from "@kira/wire/MachineApi"
+import {
+	CodeEvent,
+	isHeldBack,
+	MACHINE_EVENTS_MOST,
+	MACHINE_BODY_MOST,
+} from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
 import * as Deferred from "effect/Deferred"
@@ -176,6 +187,8 @@ interface AcpRunnerOptions {
 	readonly before?: string | undefined
 	/** what a bot is told of itself, ahead of the first words of each session of its agent; left out for a coding session */
 	readonly about?: string | undefined
+	/** what a bot's person said no to beforehand, as kira last said it; undefined for a coding session */
+	readonly held?: () => BotHeld | undefined
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
 	readonly lastSeq?: number | undefined
@@ -333,6 +346,10 @@ const onceOnly = (ask: PermissionAsk): PermissionAsk => ({
 	...ask,
 	options: ask.options.filter(({ kind }) => kind !== undefined && kind !== "allow_always"),
 })
+
+/** The way to say no, this once: a no the agent keeps would outlast what its person set. */
+const noOnce = ({ options }: PermissionAsk): string | null =>
+	options.find(({ kind }) => kind === "reject_once")?.id ?? null
 
 /** The most of the person's words that wait for the turn under way. */
 const WAITING_MOST = 64
@@ -890,6 +907,10 @@ export const runAcpSession = (
 				const yes = options.about === undefined ? undefined : kiraToolYes(ask)
 				if (yes !== undefined) {
 					return connection.answerPermission(ask.id, yes)
+				}
+				const held = options.held?.()
+				if (held !== undefined && isHeldBack(held, { kind: ask.kind, input: ask.rawInput ?? "" })) {
+					return connection.answerPermission(ask.id, noOnce(ask))
 				}
 				return ordered(
 					Effect.gen(function* () {

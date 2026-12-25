@@ -40,6 +40,11 @@ export const BotVersion = Schema.Struct({
 	text: Schema.String,
 	by: Schema.String,
 	at: Schema.Int,
+	/**
+	 * There when somebody other than its person wrote it, since that person last put the bot on a machine
+	 * of theirs and read what it is told: what they are to read before they put it on one again.
+	 */
+	byAnother: Schema.optionalKey(Schema.Literal(true)),
 })
 export type BotVersion = typeof BotVersion.Type
 

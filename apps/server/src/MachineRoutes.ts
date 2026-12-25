@@ -1026,6 +1026,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										name: bot.name,
 										person: board.people.get(chat.person)?.name ?? chat.person,
 										instructions: bot.instructions,
+										toolsOff: bot.toolsOff,
 										sites: bot.sites,
 										mayManage: bot.mayManage,
 									},
@@ -1033,6 +1034,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									[],
 									true,
 								),
+								held: { toolsOff: bot.toolsOff, sites: bot.sites },
 							},
 						},
 					]

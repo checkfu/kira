@@ -374,7 +374,7 @@ export const botSystem = (
 	onMachine = false,
 ) => {
 	const has = (tool: BotTool) => !doorOnly && !onMachine && bot.toolsOff?.includes(tool) !== true
-	const lacks = doorOnly || onMachine ? [] : (bot.toolsOff ?? []).map((tool) => WITHOUT[tool])
+	const lacks = doorOnly ? [] : (bot.toolsOff ?? []).map((tool) => WITHOUT[tool])
 	return [
 		`You are ${bot.name}, a personal bot for ${bot.person}. You live in kira, the team's issue tracker.`,
 		`You act for ${bot.person}: what you change in kira is recorded as you, on their behalf, and can be undone.`,
@@ -425,7 +425,7 @@ export const botSystem = (
 		...(lacks.length === 0
 			? []
 			: [
-					`Your person turned off what you would need to ${lacks.join(", or to ")}. When a job needs it, say so: they can turn it on in your settings.`,
+					`Your person turned off what you would need to ${lacks.join(", or to ")}. When a job needs it, say so: they can turn it on in your settings.${onMachine ? " It holds on this computer too, whatever a tool here would let you do." : ""}`,
 				]),
 		...appsWords(apps),
 		...(onMachine
