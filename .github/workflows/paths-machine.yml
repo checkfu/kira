@@ -1,0 +1,62 @@
+name: paths-machine
+
+# A person's own computer walked whole (tools/pathsMachine.ts): this checkout's connector paired with a
+# stage on the runner, a coding agent with no model, its asks answered on the page and read from the
+# files, and a terminal. The terminal is a real shell, so this is the one place that step runs.
+on:
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - "apps/connector/src/**"
+      - "apps/app/src/**"
+      - "apps/app/*.ts"
+      - "apps/server/src/**"
+      - "apps/door/src/**"
+      - "packages/board/src/**"
+      - "packages/wire/src/**"
+      - "tools/pathsMachine.ts"
+      - "tools/scriptedAgent.ts"
+      - "tools/PathWalk.ts"
+      - "tools/Stage.ts"
+      - "tools/Camera.ts"
+      - "alchemy.run.ts"
+      - "bun.lock"
+      - ".github/workflows/paths-machine.yml"
+
+concurrency:
+  group: paths-machine-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  machine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # the stage's own words go to a file of the artifact; what the walk found is the step's output
+      - run: |
+          mkdir -p .look/paths-machine
+          if ! bun run paths:machine 2> .look/paths-machine/stage.log | tee walk.log; then
+            echo "::error::$(tail -n 30 walk.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
+        shell: bash
+        env:
+          LOOK_DEBUG: "1"
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: paths-machine
+          path: .look/paths-machine
+          include-hidden-files: true
+          if-no-files-found: ignore

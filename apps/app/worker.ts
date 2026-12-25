@@ -94,8 +94,14 @@ const unframed = (response: Response) => {
 		return response
 	}
 	const answer = new Response(response.body, response)
+	// a page with a policy of its own is under that one alone: the app's laid over it, told of or
+	// enforced, would refuse what the page is for, as the sign-in's form that leads back to its app
+	const hasOwnPolicy = answer.headers.has("Content-Security-Policy")
 	for (const [name, value] of Object.entries(PAGE_HEADERS)) {
-		if (!answer.headers.has(name)) {
+		if (
+			!answer.headers.has(name) &&
+			!(hasOwnPolicy && name.startsWith("Content-Security-Policy"))
+		) {
 			answer.headers.set(name, value)
 		}
 	}

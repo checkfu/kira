@@ -1,0 +1,533 @@
+import { execFileSync, spawn } from "node:child_process"
+import {
+	appendFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	readlinkSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { setTimeout } from "node:timers/promises"
+import { fileURLToPath } from "node:url"
+import { stripVTControlCharacters } from "node:util"
+import { NodeRuntime, NodeServices } from "@effect/platform-node"
+import { Console, Effect, Schema } from "effect"
+import type { Page } from "playwright-core"
+import * as pages from "../apps/app/scenes/pages.ts"
+import { browser, isRefused, SIZES } from "./Camera.ts"
+import { gone, must, seen } from "./PathWalk.ts"
+import { LookFailed, stagedWithDoor } from "./Stage.ts"
+
+// The path of a person's own computer, walked whole: this checkout's connector is paired with a stage
+// of its own, a coding agent with no model works in a repository made for it, and the page starts it,
+// answers it and opens a terminal beside it. What a yes or a no did is read from the files. Each step
+// goes on from the one before, so the first that fails ends the walk.
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url))
+const OUT = join(ROOT, ".look/paths-machine")
+const CONNECTOR = join(ROOT, "apps/connector/src/main.ts")
+const AGENT = join(ROOT, "tools/scriptedAgent.ts")
+const MACHINE = "Walk laptop"
+const AGENT_NAME = "Scripted agent"
+
+/** A terminal is a shell as whoever runs this, so it is opened on GitHub's runner and nowhere else. */
+const ON_RUNNER = process.env["GITHUB_ACTIONS"] === "true"
+
+/** The bun that `bun run` ran this with: what the connector is run by. */
+const BUN = process.env["npm_execpath"]
+
+/** Waits until something holds, and says what did not. */
+const until = async (holds: () => boolean, otherwise: () => string, within = 15_000) => {
+	const end = performance.now() + within
+	while (!holds()) {
+		if (performance.now() > end) {
+			throw new Error(otherwise())
+		}
+		await setTimeout(100)
+	}
+}
+
+const isAlive = (pid: number) => {
+	try {
+		process.kill(pid, 0)
+		return true
+	} catch {
+		return false
+	}
+}
+
+/** A program this started, and all it has said. */
+interface Program {
+	readonly says: (words: RegExp, within?: number) => Promise<string>
+	readonly type: (keys: string) => void
+	/** waits until it has gone by itself: its exit status */
+	readonly ended: () => Promise<number | null>
+	readonly stop: () => Promise<void>
+}
+
+/** What still runs, to be stopped however the walk ends. */
+const running = new Set<Program>()
+
+const started = (
+	name: string,
+	command: string,
+	args: ReadonlyArray<string>,
+	{ cwd, env }: { readonly cwd: string; readonly env: NodeJS.ProcessEnv },
+): Program => {
+	const child = spawn(command, args, { cwd, env, stdio: "pipe" })
+	const state = { said: "", isOver: false }
+	const hears = (bytes: Buffer) => {
+		const text = stripVTControlCharacters(bytes.toString("utf8"))
+		state.said += text
+		appendFileSync(join(OUT, `${name}.log`), text)
+	}
+	child.stdout.on("data", hears)
+	child.stderr.on("data", hears)
+	child.on("error", (error) => {
+		state.said += `${error.message}\n`
+		state.isOver = true
+	})
+	const tail = () => state.said.slice(-2000)
+	const program: Program = {
+		says: async (words, within = 30_000) => {
+			await until(
+				() => words.test(state.said) || state.isOver,
+				() => `${name} did not say ${words.source}. It said:\n${tail()}`,
+				within,
+			)
+			const found = words.exec(state.said)
+			if (found === null) {
+				throw new Error(`${name} ended before it said ${words.source}. It said:\n${tail()}`)
+			}
+			return found[1] ?? found[0]
+		},
+		type: (keys) => void child.stdin.write(keys),
+		ended: async () => {
+			await until(
+				() => state.isOver,
+				() => `${name} did not end. It said:\n${tail()}`,
+			)
+			return child.exitCode
+		},
+		stop: async () => {
+			child.kill("SIGTERM")
+			try {
+				await program.ended()
+			} catch (error) {
+				child.kill("SIGKILL")
+				throw error
+			}
+		},
+	}
+	running.add(program)
+	// not its exit: what it said last may still be on its way then
+	child.on("close", () => {
+		state.isOver = true
+		running.delete(program)
+	})
+	return program
+}
+
+/** What the agent says of itself, a line each (scriptedAgent.ts). */
+const Noted = Schema.fromJsonString(
+	Schema.Struct({
+		pid: Schema.Int,
+		cwd: Schema.String,
+		began: Schema.optionalKey(Schema.String),
+	}),
+)
+const readNoted = Schema.decodeUnknownSync(Noted)
+
+const BEFORE = {
+	"note.txt": "red",
+	"left.txt": "west",
+	"right.txt": "east",
+	"list.txt": "bread\ntea\nmilk",
+} as const
+type File = keyof typeof BEFORE
+
+/** A home, a repository and a sign-in of nobody's, and how the connector is run among them. */
+const computer = (bun: string) => {
+	const at = realpathSync(mkdtempSync(join(tmpdir(), "kira-walk-")))
+	const home = join(at, "home")
+	const repository = join(at, "shop")
+	const config = join(at, "kira")
+	const bin = join(at, "bin")
+	for (const folder of [home, repository, bin]) {
+		mkdirSync(folder)
+	}
+	symlinkSync(process.execPath, join(bin, "node"))
+	symlinkSync(bun, join(bin, "bun"))
+	writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = Bea\n\temail = bea@example.com\n")
+	const env = {
+		...process.env,
+		HOME: home,
+		KIRA_CONFIG_DIR: config,
+		SCRIPTED_AGENT_LOG: join(OUT, "agent.log"),
+		// the tools a session needs and no other. With npx beside node, a real coding agent was offered
+		// first, and a session started without a pick would have fetched it
+		PATH: [bin, "/usr/bin", "/bin"].join(":"),
+	}
+	const git = (...args: ReadonlyArray<string>) =>
+		execFileSync("git", args, { cwd: repository, env, encoding: "utf8" })
+	for (const [file, word] of Object.entries(BEFORE)) {
+		writeFileSync(join(repository, file), `${word}\n`)
+	}
+	git("init", "--quiet", "--initial-branch", "main")
+	git("add", ".")
+	git("commit", "--quiet", "--message", "Begin")
+	return {
+		at,
+		repository,
+		config,
+		env,
+		connector: (name: string, ...args: ReadonlyArray<string>) =>
+			started(name, bun, [CONNECTOR, ...args], { cwd: repository, env }),
+	}
+}
+type Computer = ReturnType<typeof computer>
+
+interface Here {
+	readonly page: Page
+	readonly app: string
+	readonly door: string
+	readonly computer: Computer
+}
+
+/** The runs of the agent so far, in order: who each is, where it works and how it began. */
+const runsOf = ({ env }: Computer) =>
+	readFileSync(env.SCRIPTED_AGENT_LOG, "utf8")
+		.trim()
+		.split("\n")
+		.map((line) => readNoted(line))
+		.filter(({ began }) => began !== undefined)
+
+const lastRun = (computer: Computer) => {
+	const run = runsOf(computer).at(-1)
+	if (run === undefined) {
+		throw new Error("The agent was never started")
+	}
+	return run
+}
+
+const onDisk = ({ computer }: Here, file: File) =>
+	readFileSync(join(lastRun(computer).cwd, file), "utf8").trim()
+
+const holds = (here: Here, file: File, words: string, when: string) => {
+	const now = onDisk(here, file)
+	must(now === words, `${when}, ${file} says "${now}" on disk and not "${words}"`)
+}
+
+/** The field of this name: a plain one, or one that offers files as they are named in it. */
+const field = (page: Page, label: string) => page.getByLabel(label).and(page.locator("textarea"))
+
+const tell = async (page: Page, words: string) => {
+	await field(page, "Message the agent").fill(words)
+	await page.getByRole("button", { name: "Send", exact: true }).click()
+}
+
+/** The card that asks about this file. */
+const card = (page: Page, file: File) =>
+	page.getByRole("group", { name: `Approval for Edit ${file}`, exact: true })
+
+const answer = (page: Page, file: File, label: "Allow once" | "Deny") =>
+	card(page, file).getByRole("button", { name: label, exact: true })
+
+/** One word for a shell. */
+const quoted = (word: string) => `'${word.replaceAll("'", String.raw`'\''`)}'`
+
+/** What `connector setup` asks, answered as a person does at a terminal: terminals on, all else left. */
+const turnTerminalsOn = async ({ computer: { env, repository } }: Here, bun: string) => {
+	const setup = started(
+		"setup",
+		"script",
+		[
+			"--quiet",
+			"--return",
+			"--flush",
+			"--command",
+			`stty cols 120 rows 40 && exec ${[bun, CONNECTOR, "setup"].map(quoted).join(" ")}`,
+			"/dev/null",
+		],
+		{ cwd: repository, env },
+	)
+	// a browser found on the runner is asked about first
+	const first = await setup.says(/Type yes to allow it: |Terminals from kira: \w+/u)
+	if (first.startsWith("Type yes")) {
+		setup.type("\r")
+	}
+	await setup.says(/Terminals from kira: off[^]*?Type on to turn them on[^:]*: /u)
+	setup.type("on\r")
+	await setup.says(/Turned on\./u)
+	await setup.says(/Commands from your bots: off[^]*?Type on to turn them on[^:]*: /u)
+	setup.type("\r")
+	await setup.says(/Left off\./u)
+	const status = await setup.ended()
+	must(status === 0, `connector setup ended with ${status}`)
+}
+
+interface Step {
+	readonly name: string
+	/** it opens a shell: only where that is nobody's own computer */
+	readonly opensShell?: true
+	readonly walk: (here: Here, bun: string) => Promise<void>
+}
+
+const STEPS: ReadonlyArray<Step> = [
+	{
+		name: "a computer is paired from its own page",
+		walk: async ({ page, door, computer }) => {
+			const added = computer.connector(
+				"agent-add",
+				"agent",
+				"add",
+				AGENT_NAME,
+				"--command",
+				`node ${quoted(AGENT)}`,
+			)
+			must((await added.ended()) === 0, "The agent was not added")
+			const connector = computer.connector("connector", "connect", door, "--name", MACHINE)
+			await page.goto(await connector.says(/(http:\/\/\S+\/authorize\?\S+)/u))
+			await seen(page.getByRole("heading", { name: `Connect ${MACHINE} to kira as you?` }))
+			await page.getByRole("button", { name: "Connect", exact: true }).click()
+			await seen(page.getByText("This machine is connected to kira."))
+			await connector.says(/Connected to http/u)
+		},
+	},
+	{
+		name: "a session started on the page is answered from the computer",
+		walk: async ({ page, app, computer }) => {
+			await page.goto(`${app}/code`, { timeout: 120_000 })
+			const box = field(page, "Start a session")
+			await box.waitFor({ state: "visible", timeout: 60_000 })
+			await seen(page.getByText(AGENT_NAME, { exact: true }))
+			await box.fill("What does the note say?")
+			await page.getByRole("button", { name: "Send", exact: true }).click()
+			await page
+				.getByText("Hello: note.txt says red.")
+				.first()
+				.waitFor({ state: "visible", timeout: 60_000 })
+			const { cwd } = lastRun(computer)
+			must(cwd.startsWith(join(computer.config, "worktrees")), `It works in ${cwd}`)
+		},
+	},
+	{
+		name: "a change waits for its person, and Deny leaves the file",
+		walk: async (here) => {
+			const { page } = here
+			await tell(page, "Change note.txt to green.")
+			await seen(answer(page, "note.txt", "Deny"))
+			await seen(answer(page, "note.txt", "Allow once"))
+			holds(here, "note.txt", "red", "Before the answer")
+			await answer(page, "note.txt", "Deny").click()
+			await seen(page.getByText("I left note.txt as it was."))
+			holds(here, "note.txt", "red", "After Deny")
+		},
+	},
+	{
+		name: "Allow once changes the file, and only in the session's own copy",
+		walk: async (here) => {
+			const { page, computer } = here
+			await tell(page, "Change note.txt to blue.")
+			await answer(page, "note.txt", "Allow once").click()
+			await seen(page.getByText("I changed note.txt."))
+			holds(here, "note.txt", "blue", "After Allow once")
+			const own = readFileSync(join(computer.repository, "note.txt"), "utf8").trim()
+			must(own === "red", `Its person's own note.txt says "${own}"`)
+		},
+	},
+	{
+		name: "two asked at once are answered in the other order, each for its own file",
+		walk: async (here) => {
+			const { page } = here
+			await tell(page, "Change left.txt to north and right.txt to south.")
+			await seen(answer(page, "left.txt", "Deny"))
+			await answer(page, "right.txt", "Allow once").click()
+			await seen(page.getByText("I changed right.txt."))
+			holds(here, "right.txt", "south", "After its own yes")
+			holds(here, "left.txt", "west", "While it still waits")
+			await answer(page, "left.txt", "Deny").click()
+			await seen(page.getByText("I left left.txt as it was."))
+			holds(here, "left.txt", "west", "After its own no")
+			holds(here, "right.txt", "south", "After the other's no")
+		},
+	},
+	{
+		name: "one call's two edits are both on the card before the yes, and both on disk after it",
+		walk: async (here) => {
+			const { page } = here
+			await tell(page, "Change list.txt: bread to cake, then tea to coffee.")
+			await seen(answer(page, "list.txt", "Allow once"))
+			for (const word of ["bread", "cake", "tea", "coffee"]) {
+				await seen(card(page, "list.txt").filter({ hasText: word }))
+			}
+			holds(here, "list.txt", "bread\ntea\nmilk", "Before the answer")
+			await answer(page, "list.txt", "Allow once").click()
+			await seen(page.getByText("I changed list.txt."))
+			holds(here, "list.txt", "cake\ncoffee\nmilk", "After Allow once")
+		},
+	},
+	{
+		name: "an edit said again otherwise is asked about, and written, as it was last said",
+		walk: async (here) => {
+			const { page } = here
+			await tell(page, "Change list.txt: milk to cream, rather milk to juice.")
+			await seen(answer(page, "list.txt", "Allow once"))
+			await seen(card(page, "list.txt").filter({ hasText: "juice" }))
+			const says = await card(page, "list.txt").innerText()
+			must(!says.includes("cream"), `The card still says the edit it gave up:\n${says}`)
+			await answer(page, "list.txt", "Allow once").click()
+			// the agent says the same words as after the change before, so its file is waited for
+			await until(
+				() => onDisk(here, "list.txt") !== "cake\ncoffee\nmilk",
+				() => "list.txt was not changed after Allow once",
+			)
+			holds(here, "list.txt", "cake\ncoffee\njuice", "After Allow once")
+		},
+	},
+	{
+		name: "a terminal opens once its owner said on at the computer, and closing it ends its shell",
+		opensShell: true,
+		walk: async (here, bun) => {
+			const { page, computer } = here
+			const panels = page.getByRole("group", { name: "Panels" })
+			await panels.getByRole("button", { name: "Terminal", exact: true }).click()
+			await seen(page.getByText(`Terminals from kira are off on ${MACHINE}.`))
+			await turnTerminalsOn(here, bun)
+			await seen(page.getByText("No terminal open"))
+			await page.getByRole("button", { name: "New terminal", exact: true }).click()
+			const screen = page
+				.getByRole("group", { name: "Terminal 1", exact: true })
+				.locator(".xterm-rows")
+			await seen(screen.filter({ hasText: /[$#]/u }))
+			// what is typed holds neither number: only a shell that ran it says them
+			await page.keyboard.type('echo "kira $((40 + 2)) at [$$]"')
+			await page.keyboard.press("Enter")
+			const ran = /kira\s42\sat\s\[(\d+)\]/u
+			await seen(screen.filter({ hasText: ran }))
+			const shell = Number(ran.exec((await screen.textContent()) ?? "")?.[1])
+			must(isAlive(shell), `No process ${shell} runs`)
+			const at = readlinkSync(`/proc/${shell}/cwd`)
+			must(at === lastRun(computer).cwd, `The shell is in ${at}`)
+			await page
+				.getByRole("group", { name: "Buttons for Terminal 1" })
+				.getByRole("button", { name: "Close", exact: true })
+				.click()
+			await seen(page.getByText("No terminal open"))
+			await until(
+				() => !isAlive(shell),
+				() => `The shell ${shell} still runs after its terminal was closed`,
+			)
+			await panels.getByRole("button", { name: "Terminal", exact: true }).click()
+			await gone(page.getByText("No terminal open"))
+		},
+	},
+	{
+		name: "a connector stopped and started again goes on with the session",
+		walk: async (here) => {
+			const { page, computer } = here
+			const before = lastRun(computer)
+			const away = page.getByText(`${MACHINE} is offline.`)
+			await Promise.all([...running].map((each) => each.stop()))
+			await seen(away)
+			await until(
+				() => !isAlive(before.pid),
+				() => "The agent still runs without its connector",
+			)
+			const connector = computer.connector("connector-again", "run")
+			await connector.says(/Connected to http/u)
+			await gone(away)
+			await tell(page, "And what does it say now?")
+			await seen(page.getByText("Here again: note.txt says blue."))
+			const after = lastRun(computer)
+			must(
+				after.began === "session/load" && after.cwd === before.cwd,
+				`It began by ${after.began} in ${after.cwd}`,
+			)
+		},
+	},
+]
+
+const main = Effect.gen(function* () {
+	if (BUN === undefined) {
+		return yield* new LookFailed({ message: "Run it as `bun run paths:machine`." })
+	}
+	rmSync(join(OUT, "agent.log"), { force: true })
+	mkdirSync(OUT, { recursive: true })
+	const at = yield* stagedWithDoor("paths_machine", [pages.issues])
+	const open = yield* browser
+	const machine = yield* Effect.acquireRelease(
+		Effect.sync(() => computer(BUN)),
+		(made) => Effect.sync(() => rmSync(made.at, { recursive: true, force: true, maxRetries: 5 })),
+	)
+	yield* Effect.addFinalizer(() =>
+		Effect.forEach(
+			[...running],
+			(each) =>
+				Effect.ignore(
+					Effect.tryPromise({
+						try: () => each.stop(),
+						catch: (cause) => new LookFailed({ message: String(cause) }),
+					}),
+				),
+			{
+				concurrency: 4,
+				discard: true,
+			},
+		),
+	)
+	const page = yield* Effect.promise(async () => {
+		const context = await open.newContext({
+			viewport: SIZES.wide,
+			reducedMotion: "reduce",
+			locale: "en-US",
+			timezoneId: "UTC",
+		})
+		context.setDefaultTimeout(15_000)
+		return context.newPage()
+	})
+	const threw: Array<string> = []
+	page.on("pageerror", (error) => threw.push(error.stack ?? error.message))
+	page.on("console", (line) => {
+		if (isRefused(line.text())) {
+			threw.push(line.text())
+		}
+	})
+	const here: Here = { page, ...at, computer: machine }
+	for (const { name, opensShell, walk } of STEPS) {
+		if (opensShell === true && !ON_RUNNER) {
+			yield* Console.log(
+				` LEFT OUT ${name}\n   It opens a real shell as whoever runs it, so it runs on GitHub's runner only.`,
+			)
+			continue
+		}
+		const began = performance.now()
+		const why = yield* Effect.promise(() =>
+			walk(here, BUN)
+				.then(() => must(threw.length === 0, `The page threw:\n${threw.join("\n")}`))
+				.then(() => null, String),
+		)
+		const took = `${((performance.now() - began) / 1000).toFixed(1)} s`
+		yield* Console.log(`${why === null ? "  ok  " : " FAIL "} ${name} (${took})`)
+		if (why !== null) {
+			yield* Console.log(why)
+			yield* Effect.promise(async () => {
+				await page.screenshot({ path: join(OUT, "failed.png") })
+				writeFileSync(join(OUT, "failed.txt"), await page.locator("body").ariaSnapshot())
+			})
+			return yield* new LookFailed({ message: `It failed at: ${name}` })
+		}
+	}
+}).pipe(Effect.scoped)
+
+NodeRuntime.runMain(
+	main.pipe(
+		Effect.tapError((error) => Console.log(`failed: ${error.message}`)),
+		Effect.provide(NodeServices.layer),
+	),
+)

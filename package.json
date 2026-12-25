@@ -30,6 +30,7 @@
 		"look": "node tools/look.ts",
 		"gestures": "node tools/gestures.ts",
 		"paths": "node tools/paths.ts",
+		"paths:machine": "node tools/pathsMachine.ts",
 		"goldens": "node tools/goldens.ts",
 		"lives": "node tools/lives.ts",
 		"lint": "bun tools/parts.ts lint",
