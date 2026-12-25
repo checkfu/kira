@@ -55,6 +55,7 @@ import { followed, heard, Mine, NOWHERE, Other, peerOf, sayingOf, Spot } from ".
 import { threadOf } from "../thread/ChannelRead.ts"
 import { refusalOf, refusedOf, SaverKey, SaverMessage, saverSource, savingOf } from "./Saver.ts"
 import { stillOpen } from "../StillOpen.ts"
+import { lookingOf, lookingSource } from "../Looking.ts"
 
 // A whiteboard: its canvas, and the board's shapes behind it. The canvas says each step as
 // changes; they are sent one call at a time, in the order they were made, and the board's
@@ -223,7 +224,7 @@ const WhiteboardPageShown = Html.component({
 	}),
 	// its labels and formats are the workspace's: the board's tools and panels read them; its
 	// steps on their way are the layout's saver's
-	reads: { locale: localeSource, saves: saverSource },
+	reads: { locale: localeSource, looking: lookingSource, saves: saverSource },
 	queries: {
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		board: { query: Whiteboard, args: ({ props }) => ({ id: props.id }) },
@@ -506,7 +507,7 @@ const WhiteboardPageShown = Html.component({
 						? undefined
 						: FileTitle(h, {
 								title: file.title,
-								archived: file.archived === true,
+								archived: file.archived === true || lookingOf(h),
 								naming: model.naming ?? NAME_SHOWN,
 								wrap: (step) => WhiteboardPageMessage.Naming({ step }),
 							}),
@@ -648,7 +649,8 @@ const WhiteboardPageShown = Html.component({
 								model.mine?.view !== undefined
 									? restoredView(model.kept, shapes)
 									: null),
-							locked: file?.archived === true,
+							// a viewer looks at it and changes nothing, as on an archived one
+							locked: file?.archived === true || lookingOf(h),
 							shown: model.shown === null ? null : `${model.shown.shape}:${model.shown.asked}`,
 							prefix: model.prefix,
 						},
