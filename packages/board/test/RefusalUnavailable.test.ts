@@ -13,6 +13,8 @@ const SITES = {
 	"packages/board/src/BotGroups.ts": 2,
 	"packages/board/src/BotHandoffs.ts": 1,
 	"packages/board/src/BotAsks.ts": 1,
+	// a bot to be retired that is in the middle of something
+	"packages/board/src/BotSiblings.ts": 1,
 	// a bot whose monthly limit is being set
 	"packages/board/src/BotPictures.ts": 1,
 	// a side question of a conversation still starting
@@ -21,8 +23,7 @@ const SITES = {
 	"packages/board/src/BackupLines.ts": 2,
 	// a machine not connected just now, a session still starting
 	"packages/board/src/CodeScriptRuns.ts": 1,
-	"packages/board/src/CodeSessions.ts": 2,
-	"packages/board/src/CodeTerminals.ts": 1,
+	"packages/board/src/CodeSessions.ts": 1,
 	// the board could not be read just now
 	"packages/board/src/DataTables.ts": 1,
 	"packages/board/src/Handlers.ts": 4,

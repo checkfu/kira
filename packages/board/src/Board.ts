@@ -8,7 +8,6 @@ import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
 import { helperWords, makeCodeHelpers } from "./CodeHelpers.ts"
 import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
-import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
 import { makeCosts } from "./Costs.ts"
@@ -23,6 +22,7 @@ import { makeProjectChatApp } from "./ProjectChatApp.ts"
 import { makeBotAsks } from "./BotAsks.ts"
 import { makeBotPictures } from "./BotPictures.ts"
 import { makeScriptKeys } from "./ScriptKeys.ts"
+import { makeBotSiblings } from "./BotSiblings.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotHelpers } from "./BotHelpers.ts"
 import { makeBotNotes } from "./BotNotes.ts"
@@ -58,6 +58,7 @@ import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { BOT_VERSIONS_SHOWN, titleOf } from "./HostedBotTypes.ts"
 import type { BotVersion } from "./HostedBotTypes.ts"
 import { makeBotReviews } from "./BotReviews.ts"
+import { makeBotSites } from "./BotSiteAnswers.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -415,7 +416,12 @@ export const makeBoard = (
 		(chat, bot, person, at) => tasks.followCode(chat, bot, person, at),
 		() => records.beat(),
 	)
-	const helpers = makeBotHelpers(sql, hosted, handoffs, botBudgets.stopped, () => records.beat())
+	/** Retires a bot that lives in kira: a line of history, which its person can undo. */
+	const retireBot = (id: string, actor: Actor, key: string): void => {
+		records.edit("hosted_bot", id, "retired_at", null, actor.at, actor, key)
+	}
+	const siblings = makeBotSiblings(sql, hosted, retireBot)
+	const botHelpers = makeBotHelpers(sql, hosted, handoffs, botBudgets.stopped, () => records.beat())
 	// what a bot keeps between conversations: its person's alone
 	const botReactions = makeBotReactions(sql, hosted)
 	const botRecall = makeBotRecall(sql)
@@ -573,8 +579,14 @@ export const makeBoard = (
 	const helpers = makeCodeHelpers(sql, code, machines)
 	const codeKeys = makeCodeSessionKeys(sql)
 	const scriptKeys = makeScriptKeys(sql, bots)
-	const codeTerminals = makeCodeTerminals(sql, records, code)
-	const codeScriptRuns = makeCodeScriptRuns(sql, records, code, projects, machines.steers)
+	const codeScriptRuns = makeCodeScriptRuns(
+		sql,
+		records,
+		code,
+		projects,
+		machines.steers,
+		people.works,
+	)
 	const codeSetup = makeCodeSetup(sql, records, code, projects, machines.steers, {
 		nameOf: (owner, machine) =>
 			machines.of(owner, { revoked: true }).find((each) => each.id === machine)?.name ??
@@ -830,6 +842,7 @@ export const makeBoard = (
 	const connections = makeConnections(sql, records)
 	const hostKeys = makeHostKeys(sql)
 	const connectionOffers = makeConnectionOffers(sql, hosted, connections)
+	const botSites = makeBotSites(sql)
 	const botReviews = makeBotReviews(sql, {
 		bots,
 		connections,
@@ -2113,7 +2126,6 @@ export const makeBoard = (
 					}
 				}),
 		},
-		codeTerminals,
 		codeScriptRuns,
 		codeSetup,
 		codeKeys,
@@ -2251,7 +2263,8 @@ export const makeBoard = (
 		skills,
 		sharedNotes,
 		handoffs,
-		helpers,
+		siblings,
+		helpers: botHelpers,
 		botAsks,
 		/** The pictures bots make, each a file of the conversation it was asked for in. */
 		pictures,
@@ -2260,6 +2273,7 @@ export const makeBoard = (
 		botFiles,
 		timeline,
 		botReviews,
+		botSites,
 		conversationRuns,
 
 		/**
@@ -2611,6 +2625,7 @@ export const makeBoard = (
 						{
 							mode: mine.mode,
 							tools: mine.toolsOff.map((tool) => ({ tool, on: false })),
+							sites: mine.sites,
 							backups: mine.backups,
 						},
 						actor,
@@ -2691,15 +2706,7 @@ export const makeBoard = (
 					hosted.dropChoicesOf({ bot: id })
 				} else if (bots.get(id)?.connected === true) {
 					personOnly("DisconnectBot", actor)
-					records.edit(
-						"hosted_bot",
-						id,
-						"retired_at",
-						null,
-						actor.at,
-						actor,
-						`${id}:retire:${actor.at}`,
-					)
+					retireBot(id, actor, `${id}:retire:${actor.at}`)
 				}
 				const ended = bots.get(id)
 				if (ended === undefined) {

@@ -632,7 +632,7 @@ export const makePullRequests = (
 			).map(shown),
 
 		/** The open pull requests on every project's repository, the last changed first, and whether there are more. */
-		listed: (): { readonly open: ReadonlyArray<PullListed>; readonly more: boolean } => {
+		listed: () => {
 			const found = listing("c.state = 'open'", [], PULLS_SHOWN + 1)
 			return { open: found.slice(0, PULLS_SHOWN), more: found.length > PULLS_SHOWN }
 		},

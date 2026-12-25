@@ -592,11 +592,24 @@ export const makeSessionPlaces = (machine: Machine) => {
 				if (group === undefined) {
 					return isNameable(session) ? yield* places.forget(session) : []
 				}
+				const folder = folderOf(session, group)
+				// a session that goes on from it has its folder, or was cut off taking it over: what is in
+				// there is that one's work now, so no more than what is written down of this one goes
+				if (
+					(yield* groups).some(
+						(other) => other.session !== session && folderOf(other.session, other.group) === folder,
+					)
+				) {
+					yield* Effect.forEach(group.repos, ({ key }) => places.dropHandedOn(key), {
+						discard: true,
+					})
+					yield* drop(session)
+					return []
+				}
 				const left = (yield* Effect.forEach(group.repos, ({ key }) => places.forget(key))).flat()
 				if (left.length > 0) {
 					return left.slice(0, LEFT_BEHIND_MOST)
 				}
-				const folder = folderOf(session, group)
 				yield* Effect.ignore(files.remove(folder, { recursive: true, force: true }))
 				if (yield* Effect.orElseSucceed(files.exists(folder), () => true)) {
 					return [{ _tag: "Folder", path: folder }]
@@ -640,7 +653,7 @@ export const makeSessionPlaces = (machine: Machine) => {
 					return yield* readFiles(folderOf(session, group), want, (name) => {
 						const at = within(group, name)
 						return at === undefined
-							? Effect.fail("in none of its repositories")
+							? Effect.fail("in_none" as const)
 							: places.edited(at.key, at.path)
 					})
 				}

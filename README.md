@@ -71,7 +71,7 @@ Members and bots see everything except direct messages, which stay private to pa
 
 ## Agents and coding sessions
 
-Add model keys in **Settings → AI models** to enable built-in bots and hosted coding sessions. An OpenAI key under **Pictures** there lets bots make pictures. kira keeps that one key itself, sealed, and each picture counts against the bot's monthly limit.
+Add model keys in **Settings → AI models** to enable built-in bots and hosted coding sessions. With an OpenAI key under **Pictures** there, a bot can make pictures once its person turns that on, on its page. kira keeps that one key itself, sealed, and each picture counts against the bot's monthly limit.
 
 ### Connect an AI app
 
@@ -92,6 +92,7 @@ bun install
 bun connector connect <door URL>
 bun connector run                          # reconnect
 bun connector folder "<project>" <folder>  # map a project
+bun connector agent add "Claude Code (work)" --like claude --set CLAUDE_CONFIG_DIR=~/.claude-work  # a second account
 bun connector mcp <door URL>               # give kira's tools to an agent that only starts local programs
 ```
 
@@ -136,6 +137,15 @@ Repository sessions use isolated Git worktrees (`kira/<session id>`). Changes st
 - After the session ends, ask the connector to push existing commits. Uncommitted edits stay in the worktree.
 
 Opening a pull request requires local Git with push access to `origin` and a signed-in GitHub CLI (`gh`). The connector can update an existing pull request in the same repository with Git alone. Run `bun connector --help` for options.
+
+#### See a running app from another device
+
+A session’s **Preview** shows its app on the computer that runs it. To open it from a phone or another computer too, give kira a domain that serves nothing else:
+
+1. Add an unused domain to the Cloudflare account kira is deployed to. Use a whole domain, not a subdomain, and never the one kira itself is on: an app under preview is code kira hasn’t checked.
+2. Set `KIRA_PREVIEW_DOMAIN` to it (e.g. `example-previews.com`) and deploy. With an API token, give it Edit on DNS and Workers Routes, and Read on Zone, for that domain too.
+
+Only the owner of the session can open it, unless they share that run with members. Viewers never can.
 
 #### Import session scripts
 

@@ -650,7 +650,7 @@ describe("what is said of a session's changes", () => {
 		assert.isFalse(stillThere(comment, { ...THREE, after: "new\none\n2\n3\n" }))
 		assert.isTrue(stillThere({ ...comment, quoted: "2", cut: true }, THREE))
 		assert.deepStrictEqual(
-			markersOf([comment, { ...comment, id: "d", from: 3, state: { _tag: "Sent", at: 2 } }]),
+			markersOf([comment, { ...comment, id: "d", from: 3, state: { _tag: "Sent" } }]),
 			[{ id: "after:3", side: "after", line: 3, count: 2, resolved: false }],
 		)
 	})

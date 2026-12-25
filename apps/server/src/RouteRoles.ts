@@ -174,8 +174,9 @@ export const ROUTE_ROLES = {
 	"POST /api/code/machines/:machine/setup": "member",
 	"POST /api/code/machines/:machine/uploads/:session": "member",
 
-	// a terminal is a shell on someone's computer, though it opens with a GET
-	"GET /api/code/sessions/:id/terminal": "member",
+	// a terminal is a shell on someone's computer, though it is listed and opened with a GET
+	"GET /api/code/sessions/:id/shells": "member",
+	"GET /api/code/sessions/:id/shells/:shell/line": "member",
 	"GET /api/code/sessions/:id/work": "viewer",
 	"GET /api/code/sessions/:id/work/file": "viewer",
 	"GET /api/code/sessions/:id/waiting": "viewer",
@@ -195,6 +196,7 @@ export const ROUTE_ROLES = {
 	"GET /api/code/sessions/:id/turns/:turn/file": "viewer",
 	"GET /api/code/sessions/:id/run": "viewer",
 	"GET /api/code/sessions/:id/run/:run/log": "viewer",
+	"GET /api/code/sessions/:id/run/:run/preview": "member",
 	"GET /api/code/sessions/:id/setup": "viewer",
 	"GET /api/code/sessions/:id/merge": "viewer",
 	"GET /api/code/sessions/:id/review": "viewer",
@@ -216,9 +218,11 @@ export const ROUTE_ROLES = {
 	"POST /api/code/sessions/:id/files-back/undo": "member",
 	"POST /api/code/sessions/:id/files/content": "member",
 	"POST /api/code/sessions/:id/asks/:ask": "member",
-	"POST /api/code/sessions/:id/terminals": "member",
+	"POST /api/code/sessions/:id/shells": "member",
 	"POST /api/code/sessions/:id/setup": "member",
 	"POST /api/code/sessions/:id/run": "member",
+	"POST /api/code/sessions/:id/run/:run/shared": "member",
+	"POST /api/code/sessions/:id/run/:run/pick": "member",
 	"POST /api/code/sessions/:id/carry": "member",
 	"POST /api/code/sessions/:id/commit": "member",
 	"POST /api/code/sessions/:id/push": "member",
@@ -227,7 +231,7 @@ export const ROUTE_ROLES = {
 	"POST /api/code/sessions/:id/option": "member",
 	"PATCH /api/code/sessions/:id/waiting/:waited": "member",
 	"DELETE /api/code/sessions/:id/waiting/:waited": "member",
-	"DELETE /api/code/sessions/:id/terminals/:terminal": "member",
+	"DELETE /api/code/sessions/:id/shells/:shell": "member",
 	"DELETE /api/code/sessions/:id/run/:run": "member",
 
 	// an app at the door: its person's role is read by the door's own gate, on each call

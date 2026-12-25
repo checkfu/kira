@@ -155,6 +155,8 @@ export const FormCard = Html.component({
 		const from = form.from === "" ? "A connected server" : form.from
 		const control = (field: AskedField) => {
 			const hint = hintOf(field)
+			/** what the server gave it to begin with: the form holds what is typed over it */
+			const starts = field.given
 			return FormField(
 				h,
 				{
@@ -170,7 +172,7 @@ export const FormCard = Html.component({
 								...attrs,
 								name: field.id,
 								autocomplete: "off",
-								value: field.given,
+								value: starts,
 								...(field.kind === "text"
 									? { type: field.of === undefined ? "text" : TYPES[field.of] }
 									: {
@@ -185,12 +187,12 @@ export const FormCard = Html.component({
 								.children(
 									h.option
 										.key("none")
-										.attrs({ value: "", selected: field.given === undefined ? "" : undefined })
+										.attrs({ value: "", selected: starts === undefined ? "" : undefined })
 										.children("Choose…"),
 									field.choices.map(({ value, label }) =>
 										h.option
 											.key(`choice:${value}`)
-											.attrs({ value, selected: value === field.given ? "" : undefined })
+											.attrs({ value, selected: value === starts ? "" : undefined })
 											.children(label),
 									),
 								),

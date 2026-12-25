@@ -556,4 +556,25 @@ describe("The Machines screen", () => {
 			)
 		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
 	})
+
+	it("tells two accounts of one agent apart: what is set for each by name, and its own test", async () => {
+		const machine = arranged()
+		const command = "omp acp"
+		machine.agents.kept = [
+			{ id: "omp", name: "omp", command },
+			{ id: "omp-work", name: "omp (work)", command, variables: ["OMP_CONFIG_DIR"] },
+		]
+		const { layer } = twoUp()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(Locator.text("Started with its own OMP_CONFIG_DIR", { exact: false }))
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Test the agent omp (work)" }))
+			// said once, beside the one that was tested, though the other has the same command
+			yield* page
+				.expect(Locator.text("oh-my-pi 1.2 speaks the agent protocol", { exact: false }))
+				.toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
+	})
 })
