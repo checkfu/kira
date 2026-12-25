@@ -251,7 +251,7 @@ export const askerOf = (approval: HeldCommand, actors: ReadonlyArray<Actor>) =>
 	`${nameOf(actors, approval.for)} via ${approval.client ?? "a bot"}`
 
 /** What a settled approval tells the person who answered. */
-const settledText = (approval: HeldCommand) =>
+export const settledText = (approval: HeldCommand) =>
 	approval.state === "used"
 		? (approval.result ?? "Done.")
 		: approval.state === "failed"
@@ -266,7 +266,11 @@ const settledText = (approval: HeldCommand) =>
  * What a bot is told in its chat once its person answered there: what they said, and what came
  * of it, so it goes on from there or goes another way.
  */
-export const answerWords = (approval: HeldCommand, yes: boolean, settled: string) => {
+export const answerWords = (
+	approval: Pick<HeldCommand, "command" | "shown">,
+	yes: boolean,
+	settled: string,
+) => {
 	const what = `your request (${askedFor(approval)})`
 	return yes
 		? `I approved ${what}. ${settled} Carry on from there.`
