@@ -346,6 +346,10 @@ const NO_READ = new Map<string, string>([
 	["Drawn.ts", "a page whose drawing threw: it says so, with Try again and Reload"],
 	["LazyPage.ts", "a page whose file could not be fetched: it says so, with Reload"],
 	[
+		"SessionRun.ts",
+		"a log that can't be read says why in its machine's words (`trouble`), and nothing of being empty",
+	],
+	[
 		"CodeShell.ts",
 		"its commands come from the feed the session page reads; a feed that broke is handed on as `unread` and said in its own words",
 	],
