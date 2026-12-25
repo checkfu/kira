@@ -368,7 +368,8 @@ export const makeAgentsActs = (core: DoorCore) => {
 				const given = decode(Acts.WatchAdd.input, input)
 				const watch = board.watches.add(
 					{
-						id: call.newId("watch"),
+						// one set in a batch or at a yes is named with more than a watch's id may hold
+						id: `watch_${shortOf(call.newId("watch"))}`,
 						bot: call.actor.by,
 						prompt: given.prompt,
 						kind: given.when === undefined ? "phrase" : WATCH_KINDS[given.when],
