@@ -50,7 +50,7 @@ import { NewSkill, Skill, SkillChange, SkillIds, SkillLine } from "./Skills.ts"
 import { Value } from "./Sql.ts"
 import { NewStanding, Standing } from "./Standing.ts"
 import { NewBotProgram, ProgramId, ServerTools } from "./ToolServers.ts"
-import { Change, Id } from "./Values.ts"
+import { ChangeOffered, Id } from "./Values.ts"
 import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Gated, Key, Take } from "./ApiShared.ts"
@@ -247,7 +247,7 @@ export class SkillGet extends Rpc.make("SkillGet", {
 	payload: { id: Id },
 	success: Schema.Struct({
 		skill: Skill,
-		history: Schema.Array(Change),
+		history: Schema.Array(ChangeOffered),
 		/** for a draft that proposes a change: the saved skill of its name */
 		over: Schema.NullOr(Skill).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** for one brought in: what in each of its files to look at first, by path */
@@ -295,7 +295,7 @@ export class SharedNotesGet extends Rpc.make("SharedNotesGet", {
 /** One shared note whole, with its history. */
 export class SharedNoteGet extends Rpc.make("SharedNoteGet", {
 	payload: { id: Id },
-	success: Schema.Struct({ note: SharedNote, history: Schema.Array(Change) }),
+	success: Schema.Struct({ note: SharedNote, history: Schema.Array(ChangeOffered) }),
 	error: Refused,
 }) {}
 

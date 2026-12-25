@@ -402,6 +402,26 @@ export const docType = (sql: Sql): RecordType => ({
 	name: "doc",
 	table: "docs",
 	fields: DocFields,
+	// a text goes back block by block and a whiteboard shape by shape, whatever has come since; a
+	// design goes back whole, so only while it is as the line left it
+	stillKept: (id, field, from, to, held) => {
+		const hasText = (digest: Value) =>
+			any(sql, "SELECT 1 FROM doc_versions WHERE doc = ? AND digest = ?", id, String(digest))
+		if (field === "body") {
+			return hasText(to) && (held === from || hasText(from))
+		}
+		if (field !== "canvas") {
+			return undefined
+		}
+		return isWhiteboard(sql, id)
+			? any(
+					sql,
+					"SELECT 1 FROM whiteboard_steps WHERE doc = ? AND mark = ? AND was IS NOT NULL",
+					id,
+					Number(from),
+				)
+			: held === from && hasVersion(sql, id, Number(to))
+	},
 	check: (field, value, back = false) => {
 		if (field === "project" && typeof value === "string") {
 			openProject(sql, value, "There's no such project.", back)

@@ -588,6 +588,7 @@ export const Changes = Html.component({
 					),
 					ending !== undefined && endingMark(h, ending, model.undo._tag === "Planned"),
 					line.standing &&
+						line.undo &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-label": `Undo: ${said}`, title: "Undo this change" })
 							.on("click", ChangesMessage.ClickedUndo({ seq: line.seq }))

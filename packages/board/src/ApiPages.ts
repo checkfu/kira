@@ -52,7 +52,7 @@ import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
 import { HUNKS_LIMIT, ProposedEdit, Suggestion } from "./Suggestions.ts"
 import { ViewChange } from "./TableViews.ts"
-import { Change, Id } from "./Values.ts"
+import { Change, ChangeOffered, Id } from "./Values.ts"
 import { ItemName, NewWhiteboardItem, WhiteboardItem } from "./WhiteboardItems.ts"
 import { WhiteboardChange, WhiteboardRead } from "./Whiteboards.ts"
 import { Effect, Schema } from "effect"
@@ -526,7 +526,11 @@ export class RowCards extends Rpc.make("RowCards", {
 /** One row, with its table and its history: what a row's own page shows beside its thread. */
 export class RowGet extends Rpc.make("RowGet", {
 	payload: { id: Id },
-	success: Schema.Struct({ row: DataRow, table: DataTable, history: Schema.Array(Change) }),
+	success: Schema.Struct({
+		row: DataRow,
+		table: DataTable,
+		history: Schema.Array(ChangeOffered),
+	}),
 	error: Refused,
 }) {}
 
