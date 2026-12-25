@@ -2395,10 +2395,10 @@ describe("landing a session's work from its machine", () => {
 						asked.push(`commit ${session}${atRest ? " at rest" : ""}`)
 						return { _tag: "Answered", outcome: { _tag: "Committed", head: HEAD } } as const
 					}),
-				push: (machine, session, fixes, _snapshot, as) =>
+				push: (machine, session, fixes, _snapshot, as, repo) =>
 					Effect.sync(() => {
 						asked.push(
-							`push ${machine} ${session} ${fixes}${as === undefined ? "" : ` ${JSON.stringify(as)}`}`,
+							`push ${machine} ${session} ${fixes}${as === undefined ? "" : ` ${JSON.stringify(as)}`}${repo === undefined ? "" : ` in ${repo}`}`,
 						)
 						return answers.push
 					}),
@@ -2547,6 +2547,32 @@ describe("landing a session's work from its machine", () => {
 				`push ${MINI} ${ID} ${key}`,
 			])
 			assert.strictEqual((yield* ask("POST", "push", ADA, { title: "two\nlines" })).status, 400)
+		}),
+	)
+
+	it.effect("lands the one of its several repositories that is named, and no other", () =>
+		Effect.gen(function* () {
+			const { ask, asked, board, key } = setUpLanding()
+			const branch = `kira/${ID}`
+			board.code.housed(
+				ID,
+				{
+					_tag: "Worktree",
+					path: "/work",
+					branch,
+					base: "a".repeat(40),
+					repos: [
+						{ name: "api", branch },
+						{ name: "web", branch },
+					],
+				},
+				person(ADA, 5),
+			)
+			assert.strictEqual((yield* ask("POST", "push?repo=web", ADA)).status, 200)
+			assert.deepStrictEqual(asked, [`push ${MINI} ${ID} ${key} in web`])
+			assert.strictEqual((yield* ask("POST", "push?repo=docs", ADA)).status, 404)
+			assert.strictEqual((yield* ask("GET", "review?repo=docs", ADA)).status, 404)
+			assert.strictEqual(asked.length, 1)
 		}),
 	)
 

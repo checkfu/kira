@@ -274,6 +274,23 @@ describe("pull requests from the code host", () => {
 		assert.strictEqual(statusOf(made, "i1"), "todo")
 	})
 
+	it("moves an issue once the last of the pull requests one session opened for it merges", () => {
+		const made = board()
+		made.rules.set("pr_merged", null, { _tag: "Move", to: "done" }, ada(5), "r0m")
+		const session = made.code.host({ id: "s1", title: "Fix", prompt: "Fix it" }, ada(6), "s1")
+		const ours = { branch: `kira/${session.id}` }
+		made.pullRequests.seen(pull(ours), 100)
+		made.pullRequests.seen(pull({ ...ours, number: 8 }), 100)
+		// somebody else's, still open, holds nothing back
+		made.pullRequests.seen(pull({ number: 9 }), 100)
+		assert.deepStrictEqual(made.pullRequests.seen(pull({ ...ours, state: "merged" }), 200), [])
+		assert.strictEqual(statusOf(made, "i1"), "todo")
+		assert.deepStrictEqual(
+			made.pullRequests.seen(pull({ ...ours, number: 8, state: "merged" }), 300),
+			[{ issue: "i1", to: "done" }],
+		)
+	})
+
 	it("ties a pull request from a session's own branch to that session, and no other", () => {
 		const made = board()
 		const session = made.code.host(

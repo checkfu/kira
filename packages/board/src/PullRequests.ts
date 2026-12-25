@@ -311,14 +311,18 @@ export const makePullRequests = (
 		checks: checksOf(row.id),
 		outside: true,
 	})
-	/** Whether another open pull request says it fixes an issue: one closed beside it stops nothing. */
-	const fixedElsewhere = (issue: string, change: string): boolean =>
+	/**
+	 * Whether another open pull request says it fixes an issue, from this session's branches where one
+	 * is named: one closed beside it stops nothing.
+	 */
+	const fixedElsewhere = (issue: string, change: string, session: string | null = null): boolean =>
 		any(
 			sql,
 			`SELECT 1 FROM code_change_fixes AS f JOIN code_changes AS c ON c.id = f.change
-			WHERE f.issue = ? AND c.id != ? AND c.state = 'open'`,
+			WHERE f.issue = ? AND c.id != ? AND c.state = 'open' AND c.session IS coalesce(?, c.session)`,
 			issue,
 			change,
+			session,
 		)
 	/**
 	 * The rule news of a pull request is for, for one issue's project, and the news' own name in the
@@ -500,6 +504,14 @@ export const makePullRequests = (
 						return []
 					}
 					if (found.rule === "pr_closed" && fixedElsewhere(issue.id, id)) {
+						return []
+					}
+					// one of several a session opened, one in each repository: the last to merge moves it
+					if (
+						found.rule === "pr_merged" &&
+						session !== null &&
+						fixedElsewhere(issue.id, id, session)
+					) {
 						return []
 					}
 					// a person who moved it since the pull request opened has the last word

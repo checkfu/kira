@@ -538,18 +538,25 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					session: string,
 					request: LocalCommit,
 					atRest: boolean,
+					repo?: string,
 				): Effect.Effect<LandAnswer<CommitOutcome>> =>
 					asking<LandAnswer<CommitOutcome>>((resume) =>
 						Effect.sync(
-							relay.askCommit(session, request, atRest, (answer) => resume(Effect.succeed(answer))),
+							relay.askCommit(
+								session,
+								request,
+								atRest,
+								(answer) => resume(Effect.succeed(answer)),
+								repo,
+							),
 						),
 					).pipe(
 						Effect.timeoutOption(LAND_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<CommitOutcome> => ({ _tag: "Unanswered" }))),
 					),
-				review: (session: string): Effect.Effect<LandAnswer<ReviewOutcome>> =>
+				review: (session: string, repo?: string): Effect.Effect<LandAnswer<ReviewOutcome>> =>
 					asking<LandAnswer<ReviewOutcome>>((resume) =>
-						Effect.sync(relay.askReview(session, (answer) => resume(Effect.succeed(answer)))),
+						Effect.sync(relay.askReview(session, (answer) => resume(Effect.succeed(answer)), repo)),
 					).pipe(
 						Effect.timeoutOption(LAND_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<ReviewOutcome> => ({ _tag: "Unanswered" }))),
@@ -559,6 +566,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					fixes: string | null,
 					snapshot?: string,
 					as?: PullWords,
+					repo?: string,
 				): Effect.Effect<LandAnswer<PushOutcome>> =>
 					asking<LandAnswer<PushOutcome>>((resume) => {
 						const giveUp = relay.askPush(
@@ -567,6 +575,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 							(answer) => resume(Effect.succeed(answer)),
 							snapshot,
 							as,
+							repo,
 						)
 						return Effect.sync(giveUp)
 					}).pipe(
