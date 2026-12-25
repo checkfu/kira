@@ -910,7 +910,7 @@ export const BotChatPage = Html.component({
 					standing?._tag === "Reached" && standing.why === "reached"
 						? `${limitWords(standing.spent)} of its monthly limit of ${limitWords(standing.limit)} is spent, counted since the limit was set. `
 						: standing?._tag === "Reached"
-							? `Raising its monthly limit of ${limitWords(standing.limit)} lets it go on too. `
+							? `With a monthly limit higher than ${limitWords(standing.limit)}, only its other conversations go on. `
 							: ""
 				}${mine ? "" : "Only its person can raise the limit."}`
 		const limitTo = mine ? botSettingsHref(chat.bot, "costs") : null
