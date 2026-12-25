@@ -495,7 +495,7 @@ const turnedAway = (asked: SayAsked): boolean =>
 	(asked._tag === "Answered" && asked.outcome !== "failed")
 
 /** Why a stop did not stop it, in words; null when it did. */
-const stopRefused = (asked: StopAsked): string | null => {
+export const stopRefused = (asked: StopAsked): string | null => {
 	switch (asked._tag) {
 		case "Offline": {
 			return "Its machine is not connected right now, so nothing was stopped."
@@ -915,6 +915,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		readonly goesOn: GoesOn | null
 	}): Pick<MachineSession, "goesOn"> =>
 		goesOn === null ? {} : { goesOn: { ...goesOn, told: board.code.toldOf(id) ?? "" } }
+	/** The conversation from before kira it opened, and whether it works in its project's own folder. */
+	const openedOf = (session: string): Pick<MachineSession, "conversation" | "inPlace"> => {
+		const { conversation, inPlace } = board.code.openedIn(session)
+		return {
+			...(conversation === null ? {} : { conversation }),
+			...(inPlace ? { inPlace } : {}),
+		}
+	}
 	/** Its own machine's word only: a session on another machine is not this one's to speak of. */
 	const own = (session: string, machine: string) => {
 		if (board.code.get(session)?.machine !== machine) {
@@ -951,6 +959,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											.map(({ title: _, ...terminal }) => terminal),
 										run: board.codeScriptRuns.wanted(session.id),
 										...toolsOf(session),
+										...openedOf(session.id),
 										...(board.codeKeys.given(session.id) ? { tools: true as const } : {}),
 										...(board.code.givenBrowser(session.id) ? { browser: true as const } : {}),
 										...(terminalIn(session.life) === null

@@ -25,6 +25,7 @@ import { fileQuery } from "@kira/board/MachineWords"
 import { HELPERS_MOST } from "@kira/board/CodeStarts"
 import { CodeEffort } from "@kira/board/SpendLimits"
 import { modelLabel, StartCode } from "./Code.ts"
+import { ConversationPicker } from "./ConversationPicker.ts"
 import { StartFromPicker } from "./StartFromPicker.ts"
 import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
@@ -287,6 +288,15 @@ const askedFolder = (
 		)
 		? undefined
 		: { id: workspace.id, title: workspace.title, repo: workspace.repo }
+}
+
+/** Whether a machine has said it keeps a folder for the workspace, and one that will do. */
+const keepsFolder = (project: string, setup: AsyncResult.AsyncResult<Arranged, unknown>) => {
+	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	return (
+		arranged?._tag === "Stands" &&
+		arranged.arrangement.folders.some((each) => each.project.id === project && each.fault === null)
+	)
 }
 
 /** The Where choice a start makes: the agents' host in the cloud, or one of the person's machines. */
@@ -1462,6 +1472,45 @@ export const StartSession = Html.component({
 													),
 									),
 							]
+				})(),
+				// a conversation had there before kira, instead of first words
+				...(() => {
+					const { project } = h.props
+					const offered = offeredOn(h.queries.setup)
+					if (
+						machine === null ||
+						project === null ||
+						after !== null ||
+						from !== null ||
+						offered._tag !== "Agents" ||
+						lookingOf(h) ||
+						repoOf(project, h.queries.projects) === null ||
+						!keepsFolder(project, h.queries.setup)
+					) {
+						return []
+					}
+					const { agent, agentName } = agentOf(runsOf(model.runs, offered), offered)
+					const without = offeredTools(h.queries, "machine").flatMap(({ key }) =>
+						model.without.includes(key) ? [key] : [],
+					)
+					return [
+						ConversationPicker(h, {
+							key: `conversations:${machine.id}:${project}:${agent}`,
+							props: {
+								project,
+								machine: { id: machine.id, name: machine.name },
+								agent: { id: agent, name: agentName },
+								gives: {
+									...(issue === null ? {} : { issue: issue.id }),
+									...(model.tools ? { tools: true } : {}),
+									...(model.tools && model.mayStart ? { mayStart: true } : {}),
+									...(model.browser && givesBrowser(h.queries.setup) ? { browser: true } : {}),
+									...(without.length === 0 ? {} : { without }),
+								},
+							},
+							onEmit: ({ id }) => StartSessionMessage.Answered({ id, error: null }),
+						}),
+					]
 				})(),
 				// off until its person turns it on: a key to the workspace is theirs to hand out
 				machine !== null &&

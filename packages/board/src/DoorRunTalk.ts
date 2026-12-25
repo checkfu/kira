@@ -1,5 +1,6 @@
 import { plainBlocks } from "./Body.ts"
 import { handoffChatId } from "./BotHandoffs.ts"
+import { pictureSaid } from "./BotPictures.ts"
 import { shortOf } from "./BotTasks.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import { mentionsByEmail } from "./Notices.ts"
@@ -18,6 +19,7 @@ type TalkCommand = Extract<
 	| "MessagePost"
 	| "CodeSay"
 	| "CodeRun"
+	| "CodeStop"
 	| "CodeStart"
 	| "MessageEdit"
 	| "MessagePin"
@@ -26,6 +28,7 @@ type TalkCommand = Extract<
 	| "HelpersStart"
 	| "BotAsk"
 	| "BotSay"
+	| "PictureMake"
 	| "SecretAsk"
 	| "ConnectionOffer"
 >
@@ -230,6 +233,23 @@ export const makeTalkActs = (core: DoorCore) => {
 							: `Asked its machine to stop the run in "${title}": ${at}`,
 				}
 			}
+			case "CodeStop": {
+				const given = decode(Acts.CodeStop.input, input)
+				const { title } = board.code.stoppable(given.code, call.actor)
+				// whoever holds the board asked its machine or its host first, and this is what came of it
+				const why = call.stopped?.get(given.code)
+				if (why === undefined) {
+					throw refusal("NotAllowedHere", "A session can't be stopped from here.")
+				}
+				if (why !== null) {
+					throw refusal("Unavailable", why)
+				}
+				board.code.stopped(given.code, call.actor, key)
+				return {
+					done: `Stopped the agent in "${title}". It rests: ${call.link(`/code/${given.code}`)}`,
+					code: given.code,
+				}
+			}
 			case "CodeStart": {
 				// from the agent, or from what a person said yes to (there the machine is named by its id)
 				const given = decode(Acts.CodeStart.input, input)
@@ -411,6 +431,20 @@ export const makeTalkActs = (core: DoorCore) => {
 					done: `Said it to ${name}: it is read once ${name} is done with what it is doing. Read the answer with get: chat "${chat}", wait 50.`,
 					chat,
 				}
+			}
+			case "PictureMake": {
+				const given = decode(Acts.PictureMake.input, input)
+				const picture = board.pictures.ask(
+					key,
+					{
+						name: given.name.trim(),
+						prompt: given.prompt.trim(),
+						shape: given.shape ?? "square",
+						quality: given.quality ?? "medium",
+					},
+					call.actor,
+				)
+				return { done: pictureSaid(picture), picture: picture.id }
 			}
 			case "ConnectionOffer": {
 				const given = decode(Acts.ConnectionOffer.input, input)

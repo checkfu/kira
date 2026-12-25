@@ -295,6 +295,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	CodeStart: NEEDS_A_HOST,
 	CodeSay: "A session is its person's: ownedBy (CodeSessions.ts), CodeSessions.test.ts",
 	CodeRun: "Same, and on its person's machine alone: CodeRunDoor.test.ts",
+	CodeStop: "Only one the agent started itself: CodesDoor.test.ts",
 	AutomationCreate: "An automation runs as a person: Automations.ts, Automations.test.ts",
 	AutomationSaveDraft: "Same: Automations.test.ts",
 	AutomationTurnOff: "Same: Automations.test.ts",
@@ -315,6 +316,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	HelpersStart: OF_THE_AGENT,
 	BotAsk: NEEDS_A_HOST_APP,
 	BotSay: NEEDS_A_HOST_APP,
+	PictureMake: OF_THE_AGENT,
 	Remember: OF_THE_AGENT,
 	Forget: OF_THE_AGENT,
 	Recall: OF_THE_AGENT,
@@ -801,8 +803,8 @@ const RESTRICTED = {
 		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend and putting files back are theirs; CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSessions.ts": {
-		count: 29,
-		why: "only a person can search their own original prompts. The session owner controls machine reads, pins, reviews, forks, going on from one elsewhere, compacting, spending, tool access and permanent deletion. See CodeSessions.test.ts",
+		count: 30,
+		why: "only a person can search their own original prompts, or bring a conversation of theirs from their machine into kira. The session owner controls machine reads, pins, reviews, forks, going on from one elsewhere, compacting, spending, tool access and permanent deletion. See CodeSessions.test.ts",
 	},
 	"packages/board/src/CodeSetup.ts": {
 		count: 2,

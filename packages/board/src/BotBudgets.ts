@@ -10,6 +10,9 @@ import type { Sql } from "./Sql.ts"
 // what it was last told, and last said was spent, is kept here, and a clock (BotBudgetClock.ts)
 // keeps the two the same. It counts from when the limit was first set. Amounts are in millionths of
 // a dollar.
+//
+// The pictures a bot makes are paid for by kira, so the service's budget knows nothing of them. They are
+// added to what it says is spent, here alone, and a bot at its limit by both is started no more by kira.
 
 /** When a limit is nearly used up: the service's own mark, and when the bot's person is told. */
 export const nearAt = (limit: number): number => Math.floor((limit * 8) / 10)
@@ -73,7 +76,7 @@ export const budgetStandingOf = (
 	}
 }
 
-const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`
+export const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`
 
 /** What its person reads once it nears its limit, or reached it. */
 export const budgetNotice = (
@@ -173,57 +176,80 @@ const StandingRow = Schema.Struct({
 	limit: Schema.NullOr(Schema.Int),
 	spent: Schema.NullOr(Schema.Int),
 	readAt: Schema.NullOr(Schema.Int),
+	pictures: Schema.Int,
 })
+const WhoseRow = Schema.Struct({ owner: Schema.String, limit: Schema.NullOr(Schema.Int) })
 
 export const makeBotBudgets = (sql: Sql, beat: () => void) => {
-	const one = (bot: string) => {
+	/**
+	 * A bot's limit, and what is spent of it this month: what the service last said, and the pictures it
+	 * asked for this month, which kira pays for itself and the service knows nothing of (BotPictures.ts).
+	 */
+	const one = (bot: string, now: number) => {
+		const { from } = monthOf(now)
 		const [row] = rows(
 			sql,
 			StandingRow,
-			`SELECT b.owner, h.spend_limit AS wanted, g.hard_limit AS "limit", g.spent, g.read_at AS readAt
+			`SELECT b.owner, h.spend_limit AS wanted, g.hard_limit AS "limit", g.spent, g.read_at AS readAt,
+				(SELECT COALESCE(SUM(p.micros), 0) FROM bot_pictures p
+				WHERE p.bot = h.bot AND p.at >= ?2 AND p.state <> 'refused') AS pictures
 			FROM hosted_bots h JOIN bots b ON b.id = h.bot LEFT JOIN bot_budgets g ON g.agent = h.agent
-			WHERE h.bot = ?`,
+			WHERE h.bot = ?1`,
 			bot,
+			from,
 		)
 		if (row === undefined) {
 			return undefined
 		}
-		const { owner, wanted, limit, spent, readAt } = row
+		const { owner, wanted, limit, spent, readAt, pictures } = row
 		return {
 			owner,
 			wanted,
 			told:
-				limit === null || spent === null || readAt === null ? undefined : { limit, spent, readAt },
+				limit === null || spent === null || readAt === null
+					? undefined
+					: {
+							limit,
+							spent: spentNow({ limit, spent, readAt }, now) + pictures,
+							readAt: Math.max(readAt, from),
+						},
 		}
 	}
+	const whose = (bot: string) =>
+		rows(
+			sql,
+			WhoseRow,
+			`SELECT b.owner, h.spend_limit AS "limit" FROM hosted_bots h JOIN bots b ON b.id = h.bot WHERE h.bot = ?`,
+			bot,
+		)[0]
 	return {
 		/** How a bot stands to its monthly limit now. */
 		standing: (bot: string, now: number): BudgetStanding => {
-			const found = one(bot)
+			const found = one(bot, now)
 			return found === undefined
 				? { _tag: "None" }
 				: budgetStandingOf(found.wanted, found.told, now)
 		},
 
 		/** The most its person lets it spend in a month, in millionths of a dollar; null for no limit. */
-		limitOf: (bot: string): number | null => one(bot)?.wanted ?? null,
+		limitOf: (bot: string): number | null => whose(bot)?.limit ?? null,
 
 		/** Whose the bot is: who is told of its limit. */
-		ownerOf: (bot: string): string | undefined => one(bot)?.owner,
+		ownerOf: (bot: string): string | undefined => whose(bot)?.owner,
 
 		/** The limit the service holds it stopped at now, with whose it is; null when it is not stopped. */
 		stoppedAt: (
 			bot: string,
 			now: number,
 		): { readonly limit: number; readonly owner: string } | null => {
-			const found = one(bot)
+			const found = one(bot, now)
 			return found?.told !== undefined && holds(found.told, now)
 				? { limit: found.told.limit, owner: found.owner }
 				: null
 		},
 
 		/** Whether the service starts no turn of the bot's now: what would wake it waits, or is skipped. */
-		stopped: (bot: string, now: number): boolean => holds(one(bot)?.told, now),
+		stopped: (bot: string, now: number): boolean => holds(one(bot, now)?.told, now),
 
 		/** The bots whose limit is not what the service was last told. */
 		untold: (take: number): ReadonlyArray<UntoldBudget> =>
@@ -310,10 +336,9 @@ export const makeBotBudgets = (sql: Sql, beat: () => void) => {
 
 		/** Whether a bot is stopped at its limit: when the month turns, what waited for it goes. */
 		anyStopped: (now: number): boolean =>
-			rows(
-				sql,
-				Schema.Struct({ limit: Schema.Int, spent: Schema.Int, readAt: Schema.Int }),
-				`SELECT hard_limit AS "limit", spent, read_at AS readAt FROM bot_budgets WHERE spent >= hard_limit`,
-			).some((told) => holds(told, now)),
+			rows(sql, Schema.Struct({ bot: Schema.String }), "SELECT DISTINCT bot FROM bot_budgets").some(
+				({ bot }) => holds(one(bot, now)?.told, now),
+			),
 	}
 }
+export type BotBudgets = ReturnType<typeof makeBotBudgets>

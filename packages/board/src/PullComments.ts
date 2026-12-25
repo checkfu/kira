@@ -72,7 +72,7 @@ export type PullComment = typeof PullComment.Type
 export const PullCommentsRead = Schema.Struct({ comments: Schema.Array(PullComment) })
 type PullCommentsRead = typeof PullCommentsRead.Type
 
-/** One pull request as its own page opens it, with what was written on it since kira was told of such things. */
+/** One pull request as its own page opens it, with what was written on it. */
 export const PullOpened = Schema.Struct({
 	pull: PullListed,
 	/** how it is merged from its page */
