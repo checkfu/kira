@@ -16,6 +16,7 @@ import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { part } from "./settings/parts.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -26,6 +27,9 @@ const Backup = lazyPage("Backup", () =>
 const GitHub = lazyPage("GitHub", () => import("./settings/GitHub.ts").then((m) => m.GitHub))
 const Mcp = lazyPage("Mcp", () => import("./settings/Mcp.ts").then((module) => module.Mcp))
 const Models = lazyPage("Models", () => import("./settings/Models.ts").then((m) => m.Models))
+const PictureKey = lazyPage("PictureKey", () =>
+	import("./settings/PictureKey.ts").then((module) => module.PictureKey),
+)
 const Labels = lazyPage("Labels", () =>
 	import("./settings/Labels.ts").then((module) => module.Labels),
 )
@@ -265,7 +269,12 @@ const sectionOf = (h: Html.H<SettingsMessage>, section: Section) => {
 		case "mcp":
 			return Mcp(h, { key: "mcp", fallback })
 		case "models":
-			return Models(h, { key: "models", fallback })
+			return h.div
+				.attrs(sx(part.section))
+				.children(
+					Models(h, { key: "models", fallback }),
+					PictureKey(h, { key: "picture-key", fallback: h.span.attrs({ hidden: "" }) }),
+				)
 	}
 }
 

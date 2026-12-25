@@ -65,6 +65,7 @@ import {
 import { AgreeOnDevice, PushOf, ReadDevice, TurnOffDevice, TurnOnDevice } from "./DeviceNotices.ts"
 import { ModelKeysClient } from "./ModelKeysClient.ts"
 import { ModelKeysOf, RemoveModelKey, SetModelKey } from "./ModelKeys.ts"
+import { PictureKeyClient, PictureKeyOf, RemovePictureKey, SetPictureKey } from "./PictureKey.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { SendCode } from "./CodeSend.ts"
 import { RunLayers } from "./SessionRun.ts"
@@ -224,6 +225,10 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		ModelKeysOf.layer.pipe(Layer.provide(ModelKeysClient.layer)),
 		SetModelKey.layer,
 		RemoveModelKey.layer,
+		// the key for the pictures bots make, which kira's server keeps sealed
+		PictureKeyOf.layer.pipe(Layer.provide(PictureKeyClient.layer)),
+		SetPictureKey.layer,
+		RemovePictureKey.layer,
 		AnswerBotAsk.layer,
 		DropBotAsk.layer,
 		AnswerBotQuestion.layer,
