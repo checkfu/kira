@@ -8,6 +8,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
+import { TestClock } from "effect/testing"
 import { CheckfuError } from "../src/Checkfu.ts"
 import { makeFeedOpening } from "../src/CodeFeedGate.ts"
 import { feedMatters } from "../src/CodeFeedKeeping.ts"
@@ -86,10 +87,13 @@ const get = (
 			),
 		),
 		Effect.flatMap((response) =>
-			Effect.promise(async () => ({
-				status: response.status,
-				text: await HttpServerResponse.toWeb(response).text(),
-			})),
+			// on the test's own clock, as its body is read
+			Effect.flatMap(Effect.context<never>(), (context) =>
+				Effect.promise(async () => ({
+					status: response.status,
+					text: await HttpServerResponse.toWeb(response, { context }).text(),
+				})),
+			),
 		),
 	)
 
@@ -153,6 +157,68 @@ describe("a session's feed, followed by the server's Worker", () => {
 			})
 			yield* get(routes, `/api/code/sessions/${SESSION}/feed`, ADA)
 			assert.deepStrictEqual(asked, [`opening ${SESSION} ${ADA}`])
+		}),
+	)
+
+	/** A run that says a word, and another six seconds after each. */
+	const slowly = (words: number) =>
+		Stream.fromIterable(Array.from({ length: words }, (_, at) => at + 1)).pipe(
+			Stream.mapEffect((seq) =>
+				Effect.as(
+					seq === 1 ? Effect.void : TestClock.adjust("6 seconds"),
+					event(seq, "agent.message"),
+				),
+			),
+		)
+
+	it.effect("ends while it is open, once the one who follows it may not any more", () =>
+		Effect.gen(function* () {
+			const { gate } = gateOf({ ok: true, value: { run: "cf_1" } })
+			let left = 2
+			const routes = sessionsOf(
+				{
+					...gate,
+					opening: (id, caller) => {
+						left -= 1
+						return left < 0
+							? Effect.succeed({ ok: false, status: 403, message: "Join the workspace first" })
+							: gate.opening(id, caller)
+					},
+				},
+				{ follow: () => slowly(5) },
+			)
+			const answer = yield* get(routes, `/api/code/sessions/${SESSION}/feed`, ADA)
+			assert.strictEqual(answer.status, 200)
+			// asked as it opened, and again before the second word: the no came before the third
+			assert.include(answer.text, `"e2"`)
+			assert.notInclude(answer.text, `"e3"`)
+			assert.notInclude(answer.text, "Broke")
+		}),
+	)
+
+	it.effect("goes on for whoever still may, and breaks where the workspace can't be asked", () =>
+		Effect.gen(function* () {
+			const { gate, asked } = gateOf({ ok: true, value: { run: "cf_1" } })
+			const path = `/api/code/sessions/${SESSION}/feed`
+			const whole = yield* get(sessionsOf(gate, { follow: () => slowly(3) }), path, ADA)
+			assert.include(whole.text, `"e3"`)
+			assert.lengthOf(asked, 3)
+			let isFirst = true
+			const deaf: FeedGate = {
+				...gate,
+				opening: (id, caller) => {
+					const answers = isFirst
+						? gate.opening(id, caller)
+						: Effect.fail(new GateUnanswered({ cause: "asleep" }))
+					isFirst = false
+					return answers
+				},
+			}
+			const broken = yield* get(sessionsOf(deaf, { follow: () => slowly(3) }), path, ADA)
+			assert.include(broken.text, `"e1"`)
+			assert.notInclude(broken.text, `"e2"`)
+			// its page asks again after a break: ended alone, one read to its end would be taken as whole
+			assert.include(broken.text, "Broke")
 		}),
 	)
 
