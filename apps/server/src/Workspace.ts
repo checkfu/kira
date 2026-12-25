@@ -735,7 +735,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.suspend(() => ringing.ring ?? Effect.void),
 				)
 				const clocksAlarm = yield* makeClocksAlarm(clocksRing, runtime)
-				const tendMachines = yield* makeMachineTending(machines).pipe(
+				const machineTending = yield* makeMachineTending(machines, gate).pipe(
 					Effect.provideService(Services.Board, board),
 				)
 				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
@@ -788,7 +788,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const settle = Effect.andThen(
 					Effect.andThen(tell, pushes.tend),
 					Effect.andThen(
-						tendMachines,
+						machineTending.tend,
 						Effect.andThen(
 							tendRuns,
 							Effect.andThen(tendBots, Effect.andThen(pictures.tend, tendNames)),
@@ -866,6 +866,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					pushes: pushes.clock,
 					gitHub: [gitHubApp.clock, lends.clock],
 					pictures: pictures.clock,
+					machines: machineTending.clock,
 					backups: backupClock(board, backupRecord, keepBackup, tell),
 					files: fileCopies.clock,
 					settle,
@@ -1356,8 +1357,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									? ("unclaimed" as const)
 									: ("ended" as const),
 						),
-					/** A machine's line came up: a reading, so a beat, and open pages are told. */
-					lineOpened: () => Effect.andThen(Effect.sync(board.beat), tell),
+					/**
+					 * A machine's line came up: a reading, so a beat, and open pages are told. A workspace that
+					 * has only now started has its machines still to look at.
+					 */
+					lineOpened: () =>
+						Effect.andThen(Effect.andThen(Effect.sync(board.beat), tell), scheduler.wake),
 					// A page says only where it is; anything else is dropped unread.
 					webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
 						Effect.suspend(() => {
