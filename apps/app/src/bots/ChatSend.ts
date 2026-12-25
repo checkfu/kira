@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { HttpClientRequest } from "effect/http"
 import type { HttpClient } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
@@ -37,6 +38,12 @@ export const tooBig = (files: ReadonlyArray<globalThis.File>) => {
 	const big = files.find((file) => file.size > FILE_BYTES_MOST)
 	return big === undefined ? undefined : `${big.name} is too big: a chat takes files up to 20 MB.`
 }
+
+/** A name for a message no composer named: words said in a call, or an answer put again. */
+const newName = Effect.provide(
+	Effect.flatMap(SecureRandom.SecureRandom, (random) => random.uuidV4()),
+	SecureRandom.layerWebCrypto,
+)
 
 /** What a message to a bot is sent as: its words, each file given to the chat first, pictures too. */
 export const sendToBot =
@@ -79,7 +86,9 @@ export const sendToBot =
 					const given = yield* Effect.forEach(files, (file) => give(http, id, file))
 					const { text: words, attached } = sentAs(wordsFor(text, others.length), given)
 					// a yes or a no may have answered an ask: again, with nothing asked, it is a message
-					const isOnce = said !== undefined && !/^(yes|no)[.!]*$/iu.test(words.trim())
+					const isAnswer = /^(yes|no)[.!]*$/iu.test(words.trim())
+					// one that stopped the run first has no name: sent again, it would be no new message
+					const name = said ?? (interrupt ? undefined : yield* newName)
 					yield* callAgain(
 						http,
 						HttpClientRequest.post(`/api/bots/chats/${id}/messages`).pipe(
@@ -88,10 +97,10 @@ export const sendToBot =
 								pictures,
 								...(attached.length === 0 ? {} : { attached }),
 								...(how === undefined ? {} : { mode: how }),
-								...(said === undefined ? {} : { said }),
+								...(name === undefined ? {} : { said: name }),
 							}),
 						),
 						Schema.Unknown,
-						isOnce,
+						name !== undefined && !isAnswer,
 					)
 				})
