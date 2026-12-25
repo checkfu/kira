@@ -259,6 +259,11 @@ export const readsOf = (
 			(bot) => `hosted_bots ${bot}`,
 			(bot) => api.SecretAsks({ bot }, who),
 		),
+		ConnectionOffers: each(
+			held.hosted,
+			(bot) => `hosted_bots ${bot}`,
+			(bot) => api.ConnectionOffers({ bot }, who),
+		),
 		BotTemplates: [one("", api.BotTemplates(undefined, who))],
 		BotWatches: each(
 			held.hosted,
@@ -583,6 +588,11 @@ export const readsOf = (
 			held.sessions,
 			(id) => `code_sessions ${id}`,
 			(session) => api.CodeNotes({ session }, who),
+		),
+		CodePullComments: each(
+			held.sessions,
+			(id) => `code_sessions ${id}`,
+			(session) => api.CodePullComments({ session }, who),
 		),
 		Search: [one("for a common letter", api.Search({ text: "a", take: 50 }, who))],
 		Approvals: [one("", api.Approvals(undefined, who))],

@@ -19,10 +19,11 @@ import type { PlatformError } from "effect/PlatformError"
 import { dirname, join } from "node:path"
 import type { AgentServer } from "./ToolServers.ts"
 import type { AcpError, AcpFactory, KiraTools, PermissionAsk, Update } from "./Acp.ts"
-import { PLAN_USED_UP, wantsSignIn } from "./Acp.ts"
+import { AcpRefused, PLAN_USED_UP, wantsSignIn } from "./Acp.ts"
 import { make as makeFeed } from "./AcpFeed.ts"
 import { withoutSecrets } from "./Secrets.ts"
 import { keptPath } from "./SignIn.ts"
+import { botNote } from "./TurnNotes.ts"
 
 // An agent session that is not in a terminal: the agent speaks the protocol
 // over its stdio, and this carries its words to kira as feed events, and the
@@ -47,6 +48,8 @@ export const SessionKept = Schema.Struct({
 	mode: Schema.optionalKey(Schema.String),
 	/** what its person set, by the agent's own ids: it is set so again, as `mode` is */
 	set: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+	/** the agent's session was told which bot it is: told once, and again to a session begun anew */
+	knowsItself: Schema.optionalKey(Schema.Boolean),
 })
 export type SessionKept = typeof SessionKept.Type
 
@@ -110,6 +113,8 @@ export interface AcpRunner {
 		attached?: ReadonlyArray<AttachedItem>,
 		paths?: ReadonlyArray<string>,
 		attempt?: Attempt,
+		/** told to the agent ahead of the words, and not shown as said */
+		before?: string,
 	) => Effect.Effect<boolean | "asks" | "busy">
 	/** The person answered an ask of the agent: the gate goes on the call it belongs to. */
 	readonly pick: (askId: string, option: string | null) => Effect.Effect<void>
@@ -146,6 +151,8 @@ interface AcpRunnerOptions {
 	readonly attached?: ReadonlyArray<AttachedItem> | undefined
 	/** said to the agent ahead of the first words, and never shown: what it is told of an earlier session */
 	readonly before?: string | undefined
+	/** what a bot is told of itself, ahead of the first words of each session of its agent; left out for a coding session */
+	readonly about?: string | undefined
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
 	readonly lastSeq?: number | undefined
@@ -273,6 +280,33 @@ interface Said {
 	readonly before?: string
 }
 
+/** One of the tools of kira's door, by either name an agent titles it with: the whole title, so no command passes for one. */
+const KIRA_TOOL = /^(?:mcp__kira__|kira: )[a-z_]{1,40}$/u
+
+/**
+ * The way to say yes, once, to an ask that is only for a tool of kira's; none for any other ask. The
+ * title alone is not enough: a command's may be words the model wrote. A command, a file's change or a
+ * fetch has a kind of its own in the protocol, and an ask with no kind goes to the person.
+ */
+const kiraToolYes = ({ title, kind, options }: PermissionAsk): string | undefined =>
+	kind === "other" && KIRA_TOOL.test(title)
+		? options.find(({ kind }) => kind === "allow_once")?.id
+		: undefined
+
+/**
+ * The way of working in which an agent asks before it runs or changes anything, by the id it has
+ * there. A bot reads words others wrote, so it works in no other, and an agent without it can't run
+ * one: left to itself an agent may begin in a way that asks nothing. A way that is only read-only is
+ * not it: it runs the commands that read, anywhere on the machine, with no ask.
+ */
+const ASKS_FIRST = "default"
+
+/** A bot's person says yes to one call at a time: a yes kept for later would answer for words not read yet. */
+const onceOnly = (ask: PermissionAsk): PermissionAsk => ({
+	...ask,
+	options: ask.options.filter(({ kind }) => kind !== undefined && kind !== "allow_always"),
+})
+
 /** The most of the person's words that wait for the turn under way. */
 const WAITING_MOST = 64
 
@@ -387,6 +421,17 @@ export const runAcpSession = (
 					: yield* log(
 							`${agent} takes no MCP server over HTTP, so it was not given kira's tools.`,
 						).pipe(Effect.as(null))
+		// without them it would not be the bot, only an agent told that it is
+		if (options.about !== undefined && tools === null) {
+			return yield* failed(
+				new AcpRefused({
+					message: about.mcpHttp
+						? "This machine got no key to kira for this bot, so it was not started."
+						: `${agent} can't be given kira's tools, so it can't run a bot.`,
+					tail: "",
+				}),
+			)
+		}
 		const servers = yield* (
 			options.servers?.(about.mcpHttp) ?? Effect.succeed({ given: [], left: [] })
 		)
@@ -414,10 +459,25 @@ export const runAcpSession = (
 					? [false, from]
 					: [true, { ...from, modes: { ...from.modes, current: mode } }],
 			)
+		const asksFirst = options.about === undefined ? undefined : ASKS_FIRST
+		// an agent need not say its ways when it loads a session: the one it was kept in stands
+		if (
+			asksFirst !== undefined &&
+			(opened.options.modes === null
+				? kept?.mode !== asksFirst
+				: !opened.options.modes.offered.some(({ id }) => id === asksFirst))
+		) {
+			return yield* failed(
+				new AcpRefused({
+					message: `${agent} can't be told to ask you before it runs something, so it can't run a bot.`,
+					tail: "",
+				}),
+			)
+		}
 		// started again, it stands as it begins anew: it is put back to how it last worked, or an agent
 		// that was only planning would go on to change files. An agent need not say its ways when it
 		// loads a session, so it is asked all the same, and one that refuses does not run
-		const before = kept?.mode
+		const before = asksFirst ?? kept?.mode
 		if (before !== undefined && opened.options.modes?.current !== before) {
 			yield* connection.setMode(sessionId, before).pipe(Effect.catch(failed))
 			yield* modeIs(before)
@@ -450,6 +510,8 @@ export const runAcpSession = (
 				)
 			}
 		}
+		/** what it is still to be told of itself, until a turn that said it was taken */
+		let untold = loaded !== null && kept?.knowsItself === true ? undefined : options.about
 		const wasTurning = kept?.turning === true
 		let turning = wasTurning
 		const checkpoint = (seq: number) =>
@@ -462,6 +524,7 @@ export const runAcpSession = (
 					turning,
 					...(works === undefined ? {} : { mode: works }),
 					...(set.size === 0 ? {} : { set: Object.fromEntries(set) }),
+					...(options.about === undefined ? {} : { knowsItself: untold === undefined }),
 				})
 			})
 		yield* checkpoint(seed)
@@ -626,6 +689,20 @@ export const runAcpSession = (
 					yield* rest
 					return
 				}
+				// said ahead of every turn of a bot, as an agent may have moved and not told
+				if (asksFirst !== undefined) {
+					const asks = yield* connection.setMode(sessionId, asksFirst).pipe(Effect.result)
+					if (asks._tag === "Failure") {
+						if (
+							(yield* markEnded(wordsOf(asks.failure, agent))) &&
+							asks.failure._tag !== "AcpGone"
+						) {
+							yield* connection.kill
+						}
+						return
+					}
+					yield* ordered(worksAs(asksFirst))
+				}
 				const notes = yield* options.turnBegins(opened)
 				// stopped while its files were kept: the agent was never asked, so it has nothing to cancel
 				if ((yield* Ref.get(phase))._tag === "Stopping") {
@@ -640,7 +717,12 @@ export const runAcpSession = (
 				const how = yield* connection
 					.prompt(
 						sessionId,
-						[...(before === undefined ? [] : [before]), ...notes, prompt].join("\n\n"),
+						[
+							...(untold === undefined ? [] : [botNote(untold)]),
+							...(before === undefined ? [] : [before]),
+							...notes,
+							prompt,
+						].join("\n\n"),
 						attached,
 					)
 					.pipe(Effect.result)
@@ -671,6 +753,7 @@ export const runAcpSession = (
 				if (attempt !== undefined) {
 					yield* attempt.confirm
 				}
+				untold = undefined
 				// everything the agent said in the turn is said before the end, never after
 				yield* said(() => feed.ended(how.success.why, how.success.spent))
 				yield* clearWriting
@@ -713,8 +796,14 @@ export const runAcpSession = (
 
 		// the agent's asks: said at once, with nothing gathered thrown away
 		yield* Effect.forkScoped(
-			Stream.runForEach(connection.permissionAsks, (ask) =>
-				ordered(
+			Stream.runForEach(connection.permissionAsks, (wanted) => {
+				const ask = options.about === undefined ? wanted : onceOnly(wanted)
+				// what a bot may do in kira is kira's to decide at its door, which asks its person where it must
+				const yes = options.about === undefined ? undefined : kiraToolYes(ask)
+				if (yes !== undefined) {
+					return connection.answerPermission(ask.id, yes)
+				}
+				return ordered(
 					Effect.gen(function* () {
 						const current = yield* Ref.get(phase)
 						if (current._tag === "Ended" || current._tag === "Stopping") {
@@ -739,8 +828,8 @@ export const runAcpSession = (
 							yield* options.told("waiting")
 						}
 					}),
-				),
-			),
+				)
+			}),
 		)
 		// the agent's own end settles the runner's end, in the words the board reads
 		const exited = yield* Deferred.make<"ended" | "died">()
@@ -875,7 +964,7 @@ export const runAcpSession = (
 
 		const runner: AcpRunner = {
 			session: options.session,
-			say: (text, attached = [], paths = [], attempt) =>
+			say: (text, attached = [], paths = [], attempt, before) =>
 				Effect.gen(function* () {
 					if (
 						attempt === undefined &&
@@ -887,7 +976,13 @@ export const runAcpSession = (
 							return answered
 						}
 					}
-					const message = { text, attached, paths, attempt }
+					const message = {
+						text,
+						attached,
+						paths,
+						attempt,
+						...(before === undefined ? {} : { before }),
+					}
 					const admission = yield* Ref.modify(
 						phase,
 						(from): readonly [boolean | "asks" | "busy" | "queue", Phase] => {
@@ -915,27 +1010,34 @@ export const runAcpSession = (
 			stop: cancel(false),
 			atRest: (work) => resting.withPermitsIfAvailable(1)(work),
 			setMode: (mode) =>
-				connection.setMode(sessionId, mode).pipe(
-					Effect.andThen(ordered(worksAs(mode))),
-					Effect.as("set" as const),
-					Effect.catch((error) =>
-						Effect.as(
-							log(`The agent was not put in another mode. ${error.message}`),
-							error._tag === "AcpGone" ? ("not_running" as const) : ("refused" as const),
+				asksFirst !== undefined && mode !== asksFirst
+					? Effect.succeed("refused" as const)
+					: connection.setMode(sessionId, mode).pipe(
+							Effect.andThen(ordered(worksAs(mode))),
+							Effect.as("set" as const),
+							Effect.catch((error) =>
+								Effect.as(
+									log(`The agent was not put in another mode. ${error.message}`),
+									error._tag === "AcpGone" ? ("not_running" as const) : ("refused" as const),
+								),
+							),
 						),
-					),
-				),
 			setOption: (option, value) =>
-				connection.setOption(sessionId, option, value).pipe(
-					Effect.flatMap((after) =>
-						ordered(
-							Effect.suspend(() => {
-								set.set(option, value)
-								return standsAt(after)
-							}),
-						),
-					),
-					Effect.as("set" as const),
+				Effect.gen(function* () {
+					// how it works is an option too to some agents, which `options` leaves out
+					const { options: settings } = yield* Ref.get(offered)
+					if (asksFirst !== undefined && !settings.some(({ id }) => id === option)) {
+						return "refused" as const
+					}
+					const after = yield* connection.setOption(sessionId, option, value)
+					yield* ordered(
+						Effect.suspend(() => {
+							set.set(option, value)
+							return standsAt(after)
+						}),
+					)
+					return "set" as const
+				}).pipe(
 					Effect.catch((error) =>
 						Effect.as(
 							log(`The agent was not set otherwise. ${error.message}`),

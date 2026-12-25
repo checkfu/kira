@@ -4,9 +4,12 @@ import { shortOf } from "./BotTasks.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import { mentionsByEmail } from "./Notices.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
+import type { Board } from "./Board.ts"
+import type { RunAsked } from "./CodeScriptRuns.ts"
 import { refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
 import { startsWith, titleOfPrompt } from "./CodeSessionTypes.ts"
+import { offeredOf } from "./ConnectionOffers.ts"
 import { shapeSaid } from "./DoorRunCore.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 
@@ -14,13 +17,34 @@ type TalkCommand = Extract<
 	Command,
 	| "MessagePost"
 	| "CodeSay"
+	| "CodeRun"
 	| "CodeStart"
 	| "MessageEdit"
 	| "MessagePin"
 	| "Propose"
 	| "Handoff"
+	| "BotAsk"
+	| "BotSay"
 	| "SecretAsk"
+	| "ConnectionOffer"
 >
+
+/** What a CodeRun asks of its session's run. A machine nobody looked at is taken to be able. */
+export const runAskedOf = (
+	given: typeof Acts.CodeRun.input.Type,
+	call: Pick<DoorCall, "newId" | "runsOn">,
+	board: Pick<Board, "code">,
+): RunAsked => {
+	if (given.do === "stop") {
+		return { do: "stop" }
+	}
+	const machine = board.code.get(given.code)?.machine ?? null
+	return {
+		do: "start",
+		id: call.newId("run"),
+		can: call.runsOn === undefined || (machine !== null && call.runsOn.has(machine)),
+	}
+}
 
 /** The door's talk commands. */
 export const makeTalkActs = (core: DoorCore) => {
@@ -188,6 +212,19 @@ export const makeTalkActs = (core: DoorCore) => {
 							: `Kept for "${session.title}", which reads it once its agent rests: ${call.link(`/code/${session.id}`)}`,
 				}
 			}
+			case "CodeRun": {
+				// checked again, as CodeSay is: a yes may come long after it was asked
+				const given = decode(Acts.CodeRun.input, input)
+				board.codeScriptRuns.asked(given.code, runAskedOf(given, call, board), call.actor, key)
+				const title = board.code.get(given.code)?.title ?? "that session"
+				const at = call.link(`/code/${given.code}`)
+				return {
+					done:
+						given.do === "start"
+							? `Asked its machine to run the project's script in "${title}": ${at}. Read it with get and code in a few seconds.`
+							: `Asked its machine to stop the run in "${title}": ${at}`,
+				}
+			}
 			case "CodeStart": {
 				// from the agent, or from what a person said yes to (there the machine is named by its id)
 				const given = decode(Acts.CodeStart.input, input)
@@ -321,6 +358,36 @@ export const makeTalkActs = (core: DoorCore) => {
 				)
 				return {
 					done: `Handed the work to ${handed.name}. It does it in a chat of its own, and you are told here when it stops: tell your person what came of it.`,
+				}
+			}
+			case "BotAsk": {
+				const given = decode(Acts.BotAsk.input, input)
+				const { chat, name } = board.botAsks.ask(key, given.bot, given.message, call.actor)
+				return {
+					done: `Asked ${name}. Read its answer with get: chat "${chat}", wait 50. Your person sees the conversation: ${call.link(`/bots/chats/${chat}`)}`,
+					chat,
+				}
+			}
+			case "BotSay": {
+				const given = decode(Acts.BotSay.input, input)
+				const { chat, name } = board.botAsks.say(key, given.chat, given.message, call.actor)
+				return {
+					done: `Said it to ${name}: it is read once ${name} is done with what it is doing. Read the answer with get: chat "${chat}", wait 50.`,
+					chat,
+				}
+			}
+			case "ConnectionOffer": {
+				const given = decode(Acts.ConnectionOffer.input, input)
+				const offered = offeredOf(given, call.apps)
+				const card = board.connectionOffers.offer(
+					{ id: call.newId("offer"), why: given.why, ...offered },
+					call.actor,
+				)
+				return {
+					done:
+						card === "held"
+							? `You have ${offered.name} already. If you see none of its tools, your person has yet to finish connecting it: tell them so.`
+							: `Offered ${offered.name}: a card in this chat. Nothing is connected until they say yes. You are told here when they answer, and its tools are yours from your next turn.`,
 				}
 			}
 			case "SecretAsk": {

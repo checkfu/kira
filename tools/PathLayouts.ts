@@ -345,7 +345,7 @@ export const LAYOUTS: ReadonlyArray<Path> = [
 			await page.getByRole("radio", { name: "Failing checks" }).click()
 			await gone(page.getByText("for everyone"))
 			await page.getByRole("radio", { name: "All open" }).click()
-			await page.getByRole("link", { name: "Work on #7" }).click()
+			await page.getByRole("link", { name: "Work on this, #7" }).click()
 			await page.waitForURL(/\/code\/project\/layout_code\?pull=7$/u)
 			await seen(page.getByRole("main").getByText("#7", { exact: true }))
 		},

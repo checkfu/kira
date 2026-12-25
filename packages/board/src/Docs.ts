@@ -1070,7 +1070,9 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 				if (doc.kind !== "doc") {
 					throw refusal("NotAllowedHere", NO_TEXT[doc.kind])
 				}
-				return { doc, outcomes: [], ...body.since(id, doc.text, since) }
+				// a body read for the first time is made now, which its edit count tells
+				const lacks = body.since(id, doc.text, since)
+				return { doc: existing(id), outcomes: [], ...lacks }
 			}),
 
 		/** The doc's blocks in order, each by its id with the markdown it writes. */

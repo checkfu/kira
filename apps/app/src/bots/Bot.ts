@@ -74,9 +74,11 @@ import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { CheckIn } from "./Suggestions.ts"
+import { BotBackups } from "./Backups.ts"
 import { BotEffort } from "./Effort.ts"
 import { Spend } from "./Spend.ts"
 import { BotConnections } from "./BotConnections.ts"
+import { Secrets } from "../ProjectSecrets.ts"
 import { ChatApp } from "./ChatApp.ts"
 import { Learning } from "./Learning.ts"
 import { Memory } from "./Memory.ts"
@@ -459,6 +461,12 @@ const BotHomeShown = Html.component({
 					key: `effort:${own.id}`,
 					props: { bot: own.id, effort: own.effort },
 				}),
+			backups:
+				own !== undefined &&
+				Component.child(BotBackups, {
+					key: `backups:${own.id}`,
+					props: { bot: own.id, model: own.model, backups: own.backups },
+				}),
 			choices:
 				mine !== undefined &&
 				Component.child(BotChoices, { key: `choices:${mine.bot}`, props: mine }),
@@ -471,6 +479,12 @@ const BotHomeShown = Html.component({
 			connections:
 				mine !== undefined &&
 				Component.child(BotConnections, { key: `connections:${mine.bot}`, props: mine }),
+			secrets:
+				mine !== undefined &&
+				Component.child(Secrets, {
+					key: `secrets:${mine.bot}`,
+					props: { of: "bots", id: mine.bot, archived: false },
+				}),
 			checkIn:
 				mine !== undefined &&
 				Component.child(CheckIn, { key: `check-in:${mine.bot}`, props: mine }),
@@ -835,6 +849,7 @@ const BotHomeShown = Html.component({
 				.children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it may use"),
 					h.children.connections(),
+					h.children.secrets(),
 				)
 		const knows =
 			!teammate &&
@@ -939,6 +954,7 @@ const BotHomeShown = Html.component({
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
 				// the model it runs on, where its person can see it and change it
 				modelRow,
+				!teammate && h.children.backups(),
 				!teammate && h.children.effort(),
 				// stopped at its monthly limit, that is first: nothing else here goes until it is raised
 				stopped && spending,
@@ -1178,13 +1194,16 @@ const BotHomeShown = Html.component({
 															.children(
 																h.span.attrs(sx(part.label, chatRow.title)).children(chat.title),
 																// how it stands and when it last moved: the newest is first
-																h.span
-																	.attrs(sx(part.hint, chatRow.end))
-																	.children(
-																		[chatState(chat), ago(chat.updatedAt, nowOf(h))]
-																			.filter((each) => each !== null && each !== "")
-																			.join(" · "),
-																	),
+																h.span.attrs(sx(part.hint, chatRow.end)).children(
+																	[
+																		// a connected app's conversation, which its person never began
+																		chat.askedBy ? `from ${chat.askedBy}` : null,
+																		chatState(chat),
+																		ago(chat.updatedAt, nowOf(h)),
+																	]
+																		.filter((each) => each !== null && each !== "")
+																		.join(" · "),
+																),
 															),
 													),
 												),

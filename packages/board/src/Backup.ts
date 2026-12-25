@@ -121,11 +121,14 @@ export const TABLES = [
 	"connection_signins",
 	"chat_app_sessions",
 	"bot_handoffs",
+	"bot_asks",
+	"script_keys",
 	"bot_note_proposals",
 	"bot_suggestions",
 	"main_bots",
 	"bot_learning",
 	"bot_learned",
+	"bot_model_moves",
 	"skills",
 	"skill_files",
 	"shared_notes",
@@ -137,6 +140,7 @@ export const TABLES = [
 	"connections",
 	"connection_tools",
 	"connection_bots",
+	"connection_offers",
 	"standing_approvals",
 	"standing_uses",
 	"code_changes",
@@ -219,6 +223,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{
 		table: "hosted_agents_gone",
 		why: "agents of deleted bots the server has still to archive on the host: a chore, not content",
+	},
+	{
+		table: "bot_watch_copies_gone",
+		why: "copies of watches that are gone the server has still to archive on the host: a chore, not content",
 	},
 	{
 		table: "host_runs_to_stop",
@@ -329,8 +337,12 @@ export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyA
 		"key_digest",
 		"agent_options",
 	],
+	// a script's key opens the door for whoever holds it: its app comes back, and a new key is made for it
+	script_keys: ["digest"],
 	// the proof of a sign-in that is not finished: nothing to take back out of a backup
 	connection_signins: ["verifier", "redirect"],
+	// what the agent service holds of a watched app is this workspace's: one restored has its own made
+	bot_watch_pages: ["copy", "sent", "run", "run_at"],
 }
 
 /** The columns of a table that a backup holds. */
@@ -386,8 +398,14 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	connection_signins: "person = ?1",
 	// which of a person's bots handed work to which: theirs alone
 	bot_handoffs: "person = ?1",
+	// what a person's connected apps asked bots: theirs alone
+	bot_asks: "person = ?1",
+	// which of a person's connected apps are keys for their scripts: theirs alone
+	script_keys: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// which of a person's bots take a workspace connection's tools: theirs alone
 	connection_bots: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
+	// which apps a bot offered its person to use: theirs alone
+	connection_offers: "person = ?1",
 	// a note proposed from a teammate's conversation: its text is theirs and the bot's person's alone
 	bot_note_proposals: "from_person = ?1 OR bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// a shared note proposed and not sent on yet is its person's alone, as is what they say of themselves
@@ -398,6 +416,7 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	main_bots: "person = ?1",
 	bot_learning: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	bot_learned: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
+	bot_model_moves: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
 	// what a watch is waiting to start on, which may hold what was delivered to it: its person's alone
 	bot_watch_hits: "watch IN (SELECT id FROM bot_watches WHERE person = ?1)",
 	// what a page said when a watch last read it: its person's alone, as the watch is

@@ -148,6 +148,7 @@ const NOT_MOVES = {
 	agentOf: "a read: which of its machine's agents runs it, said when it began",
 	lastSeq: "reads the highest stored feed sequence without changing session state",
 	eventsOf: "a read: the events its agent said, after a place",
+	lastReply: "a read: what its agent last said, whole",
 	turnAfter: "a read: the message that began the turn after a place",
 	soFar: "a read: what was said until a place, told in words",
 	toldOf: "a read: what it was told, as it began, of the session it goes on from",

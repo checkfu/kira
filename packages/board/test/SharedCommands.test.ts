@@ -48,6 +48,9 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	PullsToStart: {
 		none: "what a person picks from; an agent gives CodeStart the number it was told",
 	},
+	CodePullComments: {
+		none: "words from outside: they reach an agent only as its owner sends them",
+	},
 	CodeNotes: { none: "a person's review notes, sent to the session as its message" },
 	Search: { by: "search" },
 	Refusals: { none: "what agents were refused, for the people who look after them" },
@@ -139,6 +142,7 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	AutomationSecretList: { none: "names of secrets a person saved" },
 	AutomationSamples: { none: "example deliveries for the editor" },
 	SecretAsks: { none: "waits for its person" },
+	ConnectionOffers: { none: "waits for its person" },
 	AutomationRunGet: { by: "get run" },
 	AutomationRunTrace: { by: "get run" },
 	AutomationStepTest: { none: "tries an unsaved draft from the editor" },

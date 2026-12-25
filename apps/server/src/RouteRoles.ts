@@ -94,6 +94,10 @@ export const ROUTE_ROLES = {
 	"POST /api/bots/:bot/chat-app": "admin",
 	// one's own link, which nobody else can end
 	"DELETE /api/bots/:bot/chat-app": "member",
+	// only its person's: said where the bot is read
+	"GET /api/bots/:bot/secrets": "viewer",
+	"PUT /api/bots/:bot/secrets/:name": "member",
+	"DELETE /api/bots/:bot/secrets/:name": "member",
 	"GET /api/projects/:id/chat-app": "viewer",
 	"POST /api/projects/:id/chat-app": "admin",
 	"DELETE /api/projects/:id/chat-app": "member",
@@ -141,6 +145,7 @@ export const ROUTE_ROLES = {
 	"POST /api/bots/chats/:id/interrupt": "member",
 
 	"GET /api/code/models": "viewer",
+	"GET /api/code/models/backups": "viewer",
 	"GET /api/code/environments": "viewer",
 	"GET /api/code/vaults": "viewer",
 	"GET /api/code/offers": "viewer",
@@ -177,6 +182,7 @@ export const ROUTE_ROLES = {
 	"GET /api/code/sessions/:id/turns/:turn": "viewer",
 	"GET /api/code/sessions/:id/turns/:turn/file": "viewer",
 	"GET /api/code/sessions/:id/run": "viewer",
+	"GET /api/code/sessions/:id/run/:run/log": "viewer",
 	"GET /api/code/sessions/:id/setup": "viewer",
 	"GET /api/code/sessions/:id/merge": "viewer",
 	"GET /api/code/sessions/:id/review": "viewer",
@@ -185,6 +191,7 @@ export const ROUTE_ROLES = {
 	"POST /api/code/sessions/:id/browser": "member",
 	"POST /api/code/sessions/:id/messages": "member",
 	"POST /api/code/sessions/:id/comments": "member",
+	"POST /api/code/sessions/:id/pull-comments": "member",
 	"POST /api/code/sessions/:id/merge": "member",
 	"POST /api/code/sessions/:id/leeway": "member",
 	"POST /api/code/sessions/:id/model": "member",
@@ -216,6 +223,11 @@ export const ROUTE_ROLES = {
 	"POST /mcp": "viewer",
 	"DELETE /mcp": "viewer",
 	"POST /door/connect": "member",
+	// the same, for a person's script on its key: read by the door's own gate on each call
+	"GET /door/bots": "viewer",
+	"POST /door/bots/:bot/messages": "member",
+	"POST /door/bots/chats/:id/messages": "member",
+	"GET /door/bots/chats/:id": "viewer",
 	"GET /machine/*": "open",
 	"POST /machine/*": "open",
 	"POST /api/code/github": "open",

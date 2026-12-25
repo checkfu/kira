@@ -7,31 +7,11 @@ import { assert, describe, it } from "vitest"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { endedWhy, saidAfter, withSaid } from "../src/ui/uicontext/components/Dictation.ts"
 import { only } from "../src/ui/uicontext/components/Emit.ts"
+import { Hearing } from "./BrowserSpeech.ts"
 import { world } from "./world.ts"
 
 // Dictation in the composer: a mic that writes what is said into the field. The browser does the
 // hearing; here a stand-in for its speech recognition says what the test tells it to.
-
-/** The browser's speech recognition, as far as dictation uses it, said to by the test. */
-class Hearing {
-	static now: Hearing | null = null
-	onresult: ((event: unknown) => void) | null = null
-	onerror: ((event: { readonly error: string }) => void) | null = null
-	onend: (() => void) | null = null
-	start() {
-		Hearing.now = this
-	}
-	abort() {
-		Hearing.now = null
-	}
-	/** One result, settled or still being heard. */
-	say(text: string, isFinal: boolean) {
-		this.onresult?.({
-			resultIndex: 0,
-			results: [Object.assign([{ transcript: text }], { isFinal })],
-		})
-	}
-}
 
 /** Runs with a browser that can hear, or one that cannot. */
 const withBrowser = async (hears: boolean, body: () => Promise<void>) => {

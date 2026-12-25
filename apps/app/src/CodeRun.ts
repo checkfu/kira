@@ -55,7 +55,7 @@ import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
 import { Failure, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
 import { Commit, Doubt, PullNow } from "@kira/board/PullMerge"
-import { CodeNotesOf } from "./kira/CodeNotes.ts"
+import { CodeNotesOf, PullCommentsOf } from "./kira/CodeNotes.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 
 // A session that runs on the agents' host: start it, talk to it, and follow what its agent does.
@@ -73,6 +73,17 @@ export class CodeModels extends UiHttpApi.QueryService<CodeModels>()("kira/CodeM
 	client: CodeClient,
 	group: "models",
 	endpoint: "list",
+	staleTime: "5 minutes",
+}) {}
+
+/** The models that can take over from one when it gives out; from the host's first where none is named. */
+export class BackupModels extends UiHttpApi.QueryService<BackupModels>()("kira/BackupModels", {
+	api: CodeApi,
+	client: CodeClient,
+	group: "models",
+	endpoint: "backups",
+	args: { model: Schema.NullOr(Schema.String) },
+	request: ({ model }) => ({ query: model === null ? {} : { model } }),
 	staleTime: "5 minutes",
 }) {}
 
@@ -248,6 +259,45 @@ export class SendComments extends AppCommand.Service<SendComments>()("kira/SendC
 						)
 						.pipe(
 							Effect.mapError(() => "Couldn't reach the server. Send them again to be sure."),
+							Effect.flatMap((response) =>
+								response.status < 300
+									? Effect.void
+									: Effect.flatMap(problemOf(response), (said) =>
+											Effect.fail(said ?? `The server answered ${response.status}.`),
+										),
+							),
+						),
+		),
+	)
+}
+
+/**
+ * Send what was written on a session's pull request to its agent. One whose arrival is not known is
+ * sent again under its own name, so pressing twice says nothing twice.
+ */
+export class SendPullComments extends AppCommand.Service<SendPullComments>()(
+	"kira/SendPullComments",
+	{
+		args: { id: Schema.String, comments: Schema.Array(Schema.String) },
+		success: Schema.Void,
+		/** the server's words for why not */
+		error: Schema.String,
+		invalidates: () => [PullCommentsOf],
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, comments }) =>
+					http
+						.execute(
+							HttpClientRequest.post(`/api/code/sessions/${id}/pull-comments`).pipe(
+								HttpClientRequest.bodyJsonUnsafe({ ids: comments }),
+							),
+						)
+						.pipe(
+							Effect.mapError(() => "Couldn't reach the server. Sending it again is safe."),
 							Effect.flatMap((response) =>
 								response.status < 300
 									? Effect.void
@@ -896,6 +946,7 @@ export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPat
  */
 export const CodeCommands = Layer.mergeAll(
 	SendComments.layer,
+	SendPullComments.layer,
 	LookAtPull.layer,
 	MergePull.layer,
 	ReadBranch.layer,
@@ -1951,6 +2002,10 @@ export const turnsOf = (
 		carried = isCarriedOn(turn) ? carried + 1 : 0
 		const next = turns[index + 1]
 		const wentOn = next !== undefined && isCarriedOn(next)
+		// a backup did this turn again: there is nothing left to try
+		if (turn.failure !== undefined && next?.kira?.kind === "backup") {
+			turn.failure = { ...turn.failure, said: "The model service didn't answer." }
+		}
 		const cap = caps.get(turn.id)
 		// carried on as often as it is, it needs its person: then it did fail, and says so
 		if (cap !== undefined && turn.state === "failed" && (wentOn || carried < most)) {

@@ -141,9 +141,11 @@ const setUp = () => {
 		outputHistory: (run, page) =>
 			Effect.suspend(() => {
 				const saves = history.get(`${run}${page === null ? "" : `@${page}`}`)
-				return saves === undefined
-					? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
-					: Effect.succeed(saves)
+				return forgotten.has(run)
+					? Effect.fail(new CheckfuError({ status: 404, message: `Session ${run} not found.` }))
+					: saves === undefined
+						? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+						: Effect.succeed(saves)
 			}),
 		keptOutputs: (run) => Effect.succeed(savedToKeep.get(run) ?? []),
 		dropFile: (file) => Effect.sync(() => void deleted.push(file)),
@@ -598,10 +600,29 @@ describe("a bot's library", () => {
 					every.files.map((one) => [one.id, one.bot]),
 					got.files.map((one) => [one.id, MAX]),
 				)
-				const none = { files: [], skipped: [], unread: [], next: null }
+				const none = { files: [], skipped: [], unread: [], gone: 0, next: null }
 				assert.deepStrictEqual((yield* read(ADA, "/api/bots/library?bot=agent_none")).body, none)
 				assert.deepStrictEqual((yield* read(BEN, "/api/bots/library")).body, none)
 				assert.strictEqual((yield* read(ADA, "/api/bots/library?from=-1")).status, 400)
+			}),
+	)
+
+	it.effect(
+		"counts the conversations the agent service no longer has, with no word of its own",
+		() =>
+			Effect.gen(function* () {
+				const { board, read, history, forgotten } = setUp()
+				board.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Hi" }, person(ADA, 10))
+				board.hosted.attach("chat_00000002", "sesn_2", 11)
+				history.set("sesn_2", {
+					data: [save(1, 250, [file("file_d", "plan.md")])],
+					next_page: null,
+				})
+				forgotten.add("sesn_1")
+				const got = yield* Schema.decodeUnknownEffect(BotLibrary)(
+					(yield* read(ADA, "/api/bots/library")).body,
+				)
+				assert.deepStrictEqual([got.gone, got.unread, got.files.length], [1, [], 1])
 			}),
 	)
 
@@ -1126,6 +1147,26 @@ describe("a plain yes or no in a chat", () => {
 				sent.slice(-2).map((each) => each.text),
 				["yes", "yes, but only the first"],
 			)
+		}),
+	)
+
+	it.effect("is never a spoken one's to give, nor to skip a question with", () =>
+		Effect.gen(function* () {
+			const { ask, confirmed, held, sent } = setUp()
+			// the host waits on a yes and the board has yet to hear of it: words go on as words
+			held.push({ id: "ask_1", tool: "bash" })
+			assert.strictEqual(yield* ask(ADA, { text: "yes", mode: "spoken" }), 204)
+			assert.deepStrictEqual(
+				[sent.map(({ text, mode }) => [text, mode]), confirmed],
+				[[["yes", "steer"]], []],
+			)
+			// once the board has heard, nothing spoken goes at all
+			const asking = setUp()
+			asking.held.splice(0, asking.held.length, { id: "ask_q", tool: "ask" })
+			asking.board.hosted.stood(CHAT, "waiting", 6)
+			assert.strictEqual(yield* asking.ask(ADA, { text: "yes", mode: "spoken" }), 409)
+			assert.strictEqual(yield* asking.ask(ADA, { text: "never mind", mode: "spoken" }), 409)
+			assert.deepStrictEqual([asking.sent, asking.confirmed, asking.questions], [[], [], []])
 		}),
 	)
 

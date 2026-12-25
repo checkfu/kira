@@ -15,6 +15,8 @@ import type { Note } from "./BotNotes.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { baseWords, trustOf } from "./SessionBase.ts"
 import { WAITING_TEXT_MOST } from "./CodeWaiting.ts"
+import { runAskedOf } from "./DoorRunTalk.ts"
+import { plainly } from "./SetupWords.ts"
 import { LEEWAY_WORDS, NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
@@ -56,11 +58,13 @@ import {
 import { csvPage, issuesSheet, ROWS_IN_A_SHEET } from "./Csv.ts"
 import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
+import { priceAsked } from "./DoorModels.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import { linkAsked } from "./DoorRunCanvases.ts"
+import type { AskedReading } from "./DoorAsked.ts"
 import type { StepsRead } from "./DoorRuns.ts"
 import type { QuestionAsked } from "./Questions.ts"
-import type { IconsRead } from "./DoorSchemasReads.ts"
+import type { CatalogRead, IconsRead } from "./DoorSchemasReads.ts"
 import { makeDoorTables } from "./DoorTables.ts"
 import { makeDoorRead, projectSummaryOf } from "./DoorRead.ts"
 import { dayOf as utcDayOf, personFor } from "./Values.ts"
@@ -121,8 +125,8 @@ const triggerAsJson = Schema.encodeUnknownSync(Schema.Json)
 
 /** Why someone else is refused answering a question only its person may answer, by its command. */
 const notYoursWords = (command: string, whose: string): string =>
-	command === "CodeSay"
-		? `Only ${whose} can answer this: it speaks in their coding session.`
+	command === "CodeSay" || command === "CodeRun"
+		? `Only ${whose} can answer this: it ${command === "CodeSay" ? "speaks" : "runs their project's script"} in their coding session.`
 		: command === "InstructionsSet" || command === "SelfSet" || command === "WatchAdd"
 			? `Only ${whose} can answer this: it changes what their bot does.`
 			: command === "CodeStart"
@@ -132,11 +136,17 @@ const notYoursWords = (command: string, whose: string): string =>
 type SelfGiven = typeof Acts.SelfSet.input.Type
 
 /** What a bot asks to change of itself, a line each, as its person's card shows it. */
-const selfShown = ({ name, look, model, effort }: SelfGiven, price: string | null): string =>
+const selfShown = (
+	{ name, look, model, backups, effort }: SelfGiven,
+	price: string | null,
+): string =>
 	[
 		name === undefined ? "" : `Name: ${name.replaceAll(/\s+/gu, " ")}`,
 		look === undefined ? "" : `Look: ${look}`,
 		model === undefined ? "" : `Model: ${model}`,
+		backups === undefined
+			? ""
+			: `Backup models: ${backups.length === 0 ? "none" : backups.join(", ")}`,
 		price === null ? "" : `Price: ${price}`,
 		effort === undefined ? "" : `Thinking: ${effort}`,
 	]
@@ -144,39 +154,23 @@ const selfShown = ({ name, look, model, effort }: SelfGiven, price: string | nul
 		.join("\n")
 
 /**
- * What a bot asks to change of itself, and what its person is to be asked about the price: null for a
- * model known to cost no more. One whose price is not known asks too, or it would be a step on the way
- * to a dearer one that nobody was asked about.
+ * What a bot asks to change of itself, and what its person is to be asked about the price of the
+ * models it names (DoorModels.ts); null when there is nothing to ask.
  */
-const selfAsked = (input: unknown, now: string | null, { models }: DoorCall) => {
+const selfAsked = (
+	input: unknown,
+	now: { readonly model: string | null; readonly backups: ReadonlyArray<string> },
+	{ models }: DoorCall,
+) => {
 	const given = decode(Acts.SelfSet.input, input)
 	if (Object.values(given).every((value) => value === undefined)) {
-		throw refusal("BadInput", "Say what to change: name, look, model or effort.")
+		throw refusal("BadInput", "Say what to change: name, look, model, backups or effort.")
 	}
-	if (given.model === undefined || given.model === now) {
-		return { given, price: null }
-	}
-	if (models === undefined) {
-		throw refusal("Unavailable", "The agent service couldn't say which models it has just now.")
-	}
-	const cost = models.get(given.model)
-	if (cost === undefined) {
-		throw refusal(
-			"BadInput",
-			`The agent service has no model ${given.model}. It has: ${[...models.keys()].slice(0, 50).join(", ")}.`,
-		)
-	}
-	const [usual] = models.values()
-	const costNow = now === null ? usual : models.get(now)
-	return {
-		given,
-		price:
-			cost === null || costNow === undefined || costNow === null
-				? "Not known, so it may cost more than the model it has"
-				: cost > costNow
-					? "Costs more than the model it has"
-					: null,
-	}
+	const named = [
+		...(given.model === undefined || given.model === now.model ? [] : [given.model]),
+		...(given.backups ?? []).filter((model) => !now.backups.includes(model)),
+	]
+	return { given, price: priceAsked(named, now.model, models) }
 }
 
 export const makeDoor = (board: Board, hosted = false) => {
@@ -629,6 +623,18 @@ export const makeDoor = (board: Board, hosted = false) => {
 					: `This waits for ${whose}'s yes in kira: it starts a coding tool on their machine ${whereYes(call, approval.id, "they")}`,
 			)
 		}
+		/** Whether the agent acts in a session with no yes: its person lets it start them, and today's are not used up. */
+		const speaksFreely = (session: string, onMachine: boolean): boolean =>
+			// one its person started on their machine may do more there than any the agent could start
+			(!onMachine ||
+				board
+					.history("code_session", session)
+					.some((line) => line.field === "created" && line.by === actor.by)) &&
+			board.bots.get(actor.by)?.mayStartCode === true &&
+			board.bots.get(actor.by)?.trusted === true &&
+			actor.untrusted !== true &&
+			actor.outside !== true &&
+			board.sessions.codeStarted(actor.by, day) < CODE_STARTS
 		if (command === "CodeSay") {
 			// it speaks for the person in their session: it waits for them, as a start does
 			const given = decode(Acts.CodeSay.input, input)
@@ -650,18 +656,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					`To a session on a machine, say at most ${WAITING_TEXT_MOST} characters at once.`,
 				)
 			}
-			if (
-				// one its person started on their machine may do more there than any the agent could start
-				(machine === undefined ||
-					board
-						.history("code_session", session.id)
-						.some((line) => line.field === "created" && line.by === actor.by)) &&
-				board.bots.get(actor.by)?.mayStartCode === true &&
-				board.bots.get(actor.by)?.trusted === true &&
-				actor.untrusted !== true &&
-				actor.outside !== true &&
-				board.sessions.codeStarted(actor.by, day) < CODE_STARTS
-			) {
+			if (speaksFreely(session.id, machine !== undefined)) {
 				return
 			}
 			const name = board.botName(actor.by) ?? "This agent"
@@ -687,6 +682,43 @@ export const makeDoor = (board: Board, hosted = false) => {
 			throw refusal(
 				"NeedsApproval",
 				`This waits for ${whose}'s yes in kira: it speaks in their coding session ${whereYes(call, approval.id, "they")}`,
+			)
+		}
+		if (command === "CodeRun") {
+			const given = decode(Acts.CodeRun.input, input)
+			const session = board.code.get(given.code)
+			if (session === undefined) {
+				throw refusal("NotFound", "There is no coding session with that id.")
+			}
+			board.codeScriptRuns.askable(session.id, runAskedOf(given, call, board), actor)
+			if (speaksFreely(session.id, true)) {
+				return
+			}
+			const name = board.botName(actor.by) ?? "This agent"
+			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			const on = board.machines.of(session.owner).find((each) => each.id === session.machine)?.name
+			const project = session.project === null ? undefined : board.projects.get(session.project)
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					bot: actor.by,
+					for: actor.for,
+					day,
+					why: `${name} asks to ${given.do} the project's run script in ${whose}'s coding session on their machine ${on ?? ""}. Only ${whose} can answer.`,
+					held: { command, input: JSON.stringify(given), key },
+					shown: [
+						`Run: ${given.do}`,
+						`Session: ${session.title}`,
+						...(on === undefined ? [] : [`Machine: ${on}`]),
+						...(project === undefined ? [] : [`Project: ${project.title}`]),
+						...(given.do === "stop" ? [] : ["", plainly(project?.run_script ?? "")]),
+					].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for ${whose}'s yes in kira: it ${given.do}s a script on their machine ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (command === "WatchAdd" && (actor.untrusted === true || actor.outside === true)) {
@@ -726,7 +758,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const held =
 				command === "InstructionsSet"
 					? { given: decode(Acts.InstructionsSet.input, input), price: null }
-					: selfAsked(input, board.hosted.get(actor.by)?.model ?? null, call)
+					: selfAsked(input, board.hosted.get(actor.by) ?? { model: null, backups: [] }, call)
 			if (
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
@@ -1018,6 +1050,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 								id: made.id,
 								title: made.title,
 								prompt: made.prompt,
+								...(made.model === undefined ? {} : { model: made.model }),
 								on: made.on,
 								runsAs: made.runsAs,
 								// the schedule whole, since TaskChange rewrites it
@@ -1274,6 +1307,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly pulls?: boolean | undefined
 				readonly library?: boolean | undefined
 				readonly icons?: string | undefined
+				/** Words of an app's name, to find it in the agent service's list. */
+				readonly catalog?: string | undefined
 				/** An issue's key; `issue` is the same word the commands use for it. */
 				readonly issue?: string | undefined
 				readonly key?: string | undefined
@@ -1283,6 +1318,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly table?: string | undefined
 				readonly code?: string | undefined
 				readonly conversation?: string | undefined
+				/** A conversation the caller started with a bot; `wait` is the server's, which reads the agent service. */
+				readonly chat?: string | undefined
+				readonly wait?: number | undefined
 				readonly automation?: string | undefined
 				readonly run?: string | undefined
 				readonly runs?: boolean | undefined
@@ -1302,12 +1340,16 @@ export const makeDoor = (board: Board, hosted = false) => {
 			steps?: StepsRead,
 			/** The icons its words find, from the set whoever holds the board has loaded. */
 			icons?: IconsRead,
+			/** For a conversation an app started: what the agent service says of it. */
+			asked?: AskedReading,
+			/** The apps its words find, as the agent service lists them. */
+			catalog?: CatalogRead,
 		) => {
 			// the commands name an issue `issue`, and act's own `key` is the retry key: get takes the
 			// commands' word, and still `key`, for the clients that send it
 			const { issue: named, ...rest } = given
 			const given_ = { ...rest, key: named ?? rest.key }
-			const found = read(given_, call, steps, icons)
+			const found = read(given_, call, steps, icons, asked, catalog)
 			return handing(
 				call,
 				(given_.mentions === true ? "messages that name it" : undefined) ??
@@ -1315,12 +1357,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 					(given_.pulls === true ? "the open pull requests" : undefined) ??
 					(given_.library === true ? "the whiteboard library" : undefined) ??
 					(given_.icons === undefined ? undefined : "icons") ??
+					(given_.catalog === undefined ? undefined : "the list of apps") ??
 					given_.key?.toUpperCase() ??
 					given_.project ??
 					given_.doc ??
 					found.table?.title ??
 					(given_.code === undefined ? undefined : `coding session ${given_.code}`) ??
 					(given_.conversation === undefined ? undefined : "an earlier conversation") ??
+					(found.chat === undefined ? undefined : `what ${found.chat.bot} said`) ??
 					(given_.automation === undefined ? undefined : `automation ${given_.automation}`) ??
 					(given_.run === undefined ? undefined : `automation run ${given_.run}`) ??
 					(given_.error === undefined ? undefined : `error ${given_.error}`) ??
@@ -1548,7 +1592,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 						: { issue: summaryOf(findIssue(String(result.issue)), call) }),
 				}
 			})()
-			return result.message === undefined ? answer : { ...answer, message: result.message }
+			return {
+				...answer,
+				...(result.message === undefined ? {} : { message: result.message }),
+				...(result.chat === undefined ? {} : { chat: result.chat }),
+			}
 		},
 	}
 	/**
@@ -1657,6 +1705,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					...(result.success.doc === undefined ? {} : { doc: result.success.doc.id }),
 					...(result.success.table === undefined ? {} : { table: result.success.table.id }),
 					...(result.success.message === undefined ? {} : { message: result.success.message }),
+					...(result.success.chat === undefined ? {} : { chat: result.success.chat }),
 					...(result.success.rows === undefined ? {} : { rows: result.success.rows }),
 					...(result.success.change === undefined ? {} : { change: result.success.change }),
 					...(result.success.drawn === undefined ? {} : { drawn: result.success.drawn }),
