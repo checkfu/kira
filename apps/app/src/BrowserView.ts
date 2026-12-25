@@ -4,6 +4,7 @@ import { Effect, Option, Queue, Schema, Stream } from "effect"
 import { Mount, Renderer, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
+import { waitToRetry } from "./RetryWait.ts"
 import { waitBefore } from "./TerminalLine.ts"
 
 // The browser an agent drives on its person's machine, drawn on a canvas: its line to kira for as long
@@ -331,7 +332,7 @@ const keepLine = (at: string, node: HTMLCanvasElement, said: (words: BrowserSaid
 				tries = (yield* dial) ? 0 : tries + 1
 				has = false
 				said(BrowserSaid.Lost())
-				yield* Effect.sleep(waitBefore(tries))
+				yield* waitToRetry(waitBefore(tries))
 			}),
 		)
 	})

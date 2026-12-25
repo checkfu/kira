@@ -487,7 +487,7 @@ export const CodeWorkspacePage = Html.component({
 						.children(
 							session.machine === null
 								? "Its chat and saved work are removed for good."
-								: `Its chat and saved work are removed for good, and its machine forgets the branch and the folder${machines.some((each) => each.id === session.machine && !each.online) ? ", once it is back" : ""}.`,
+								: `Its chat and saved work are removed for good, and its machine deletes the folder and the branch made for it, with any work there that was not pushed${machines.some((each) => each.id === session.machine && !each.online) ? ", once it is back" : ""}.`,
 						),
 					Button(h, { size: "sm", tone: "danger", emphasis: "ghost" })
 						.attrs({

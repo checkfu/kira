@@ -11,6 +11,7 @@ import { ANSWER_ON_SCREEN, MANY_HELD, cardOf, mayBeSpoken, personsOwn } from "./
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import type { CodeSession } from "./CodeSessionTypes.ts"
+import { titleOfPrompt } from "./CodeSessionTypes.ts"
 import { digestOf } from "./Docs.ts"
 import type { Note } from "./BotNotes.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -414,6 +415,27 @@ export const makeDoor = (board: Board, hosted = false) => {
 		actor.outside !== true &&
 		board.outside("code_session", code).length === 0 &&
 		board.sessions.codeStarted(actor.by, day) < CODE_STARTS
+	/** The session a start asked again without a key already made, told as such; none for any other start. */
+	const startedAlready = (code: string, input: unknown, call: DoorCall): Done | undefined => {
+		const given = decode(Acts.CodeStart.input, input)
+		const project = board.code.get(code)?.project ?? null
+		const helper = board.code.helpers.alike(
+			code,
+			{
+				title: given.title ?? titleOfPrompt(given.prompt),
+				prompt: given.prompt,
+				base: board.code.startsFrom(project, given.base) ?? null,
+				issue: given.issue === undefined ? null : findIssue(given.issue).id,
+			},
+			call.actor,
+		)
+		return helper === undefined
+			? undefined
+			: {
+					done: `You started this a moment ago, so nothing new was started: "${helper.title}" ${call.link(`/code/${helper.id}`)}. For another like it, give act a key.`,
+					code: helper.id,
+				}
+	}
 	/**
 	 * A session asks to start another (CodeHelpers.ts): its person said it may, so it goes at once,
 	 * unless its words may be from outside, it or the new one works on someone else's code, or many
@@ -2023,6 +2045,16 @@ export const makeDoor = (board: Board, hosted = false) => {
 							}
 							// the gate (Gate.ts): checks 2, 3 and 6, then what waits for a person's yes
 							admitCommand(given.command, call.actor, given.input, board, call.code)
+							if (
+								given.command === "CodeStart" &&
+								given.key === undefined &&
+								call.code !== undefined
+							) {
+								const already = startedAlready(call.code, given.input, call)
+								if (already !== undefined) {
+									return already
+								}
+							}
 							hold(given.command, given.input, call, key)
 							return given.key === undefined && given.command !== "DesignChange"
 								? execute(given.command, given.input, call, key)

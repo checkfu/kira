@@ -119,6 +119,7 @@ export const SentFilesView = <M>(
 								target: "_blank",
 								rel: "noopener",
 								"aria-label": `Open ${file.name}`,
+								title: "Kept for 90 days after it was sent",
 								...sx(styles.file),
 							})
 							.children(card),

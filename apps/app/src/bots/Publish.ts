@@ -19,6 +19,8 @@ const PublishMessage = UiSchema.TaggedEnum({
 	ClickedSavePurpose: {},
 	ClickedPublish: {},
 	ClickedDiscard: {},
+	UndidDiscard: {},
+	PutBack: { reason: Schema.NullOr(Schema.String) },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -52,11 +54,16 @@ export const Publish = Html.component({
 		/** a draft of its instructions that is not published, or none */
 		draft: Schema.NullOr(Schema.String),
 	}),
-	model: Schema.Struct({ purpose: Schema.NullOr(Schema.String), asked: Asked }),
+	model: Schema.Struct({
+		purpose: Schema.NullOr(Schema.String),
+		asked: Asked,
+		/** the draft last discarded here, to put back */
+		discarded: Schema.NullOr(Schema.String),
+	}),
 	message: PublishMessage,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 }).make({
-	init: () => ({ purpose: null, asked: IDLE }),
+	init: () => ({ purpose: null, asked: IDLE, discarded: null }),
 	update: ($, message) => {
 		const settled = settledAs((reason) => PublishMessage.Settled({ reason }))
 		return PublishMessage.match(message, {
@@ -73,15 +80,28 @@ export const Publish = Html.component({
 			ClickedPublish: () =>
 				isBusy($.model.asked)
 					? $.model
-					: $.evolve({ asked: BUSY }).run(
+					: $.evolve({ asked: BUSY, discarded: null }).run(
 							EditHostedBot.make({ id: $.props.bot, edit: { publish: true } }).pipe(settled),
 						),
 			ClickedDiscard: () =>
 				isBusy($.model.asked)
 					? $.model
-					: $.evolve({ asked: BUSY }).run(
+					: $.evolve({ asked: BUSY, discarded: $.props.draft }).run(
 							EditHostedBot.make({ id: $.props.bot, edit: { discard: true } }).pipe(settled),
 						),
+			UndidDiscard: () =>
+				isBusy($.model.asked) || $.model.discarded === null
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							EditHostedBot.make({
+								id: $.props.bot,
+								edit: { instructions: $.model.discarded },
+							}).pipe(settledAs((reason) => PublishMessage.PutBack({ reason }))),
+						),
+			PutBack: ({ reason }) =>
+				reason === null
+					? $.evolve({ asked: IDLE, discarded: null })
+					: $.evolve({ asked: ended(reason) }),
 			Settled: ({ reason }) =>
 				reason === null
 					? $.evolve({ asked: IDLE, purpose: null })
@@ -119,7 +139,7 @@ export const Publish = Html.component({
 						h.p
 							.attrs(sx(part.hint))
 							.children(
-								`A draft of what ${h.props.name} should do. Teammates still get the published words until you publish it.`,
+								`A draft of what ${h.props.name} should do. A teammate may have written it: read it before you publish it. Until then teammates get the published words.`,
 							),
 						h.p.attrs(sx(styles.draft)).children(h.props.draft),
 						h.div
@@ -133,6 +153,15 @@ export const Publish = Html.component({
 									.children("Discard draft"),
 							),
 					),
+			h.props.draft === null &&
+				model.discarded !== null &&
+				h.div.attrs(sx(styles.buttons)).children(
+					h.span.attrs({ role: "status", ...sx(part.hint) }).children("Draft discarded."),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ disabled: isBusy(model.asked) ? "" : undefined })
+						.on("click", PublishMessage.UndidDiscard())
+						.children("Undo"),
+				),
 			// before any edit there is no draft to show: said where it will be, so sharing shows what it does
 			h.props.draft === null &&
 				h.p

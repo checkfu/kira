@@ -142,6 +142,8 @@ const ApprovalDefinition = /* @__PURE__ */ Component.define({
 	message: ApprovalMessage,
 	events: ApprovalEvents,
 	reads: { locale: localeSource, theme: themeSource },
+	/** `beforeAnswer`: what goes with an answer, such as a field for why not, right over the answers */
+	slots: ["beforeAnswer"],
 })
 
 /**

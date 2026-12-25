@@ -140,6 +140,23 @@ const PURGED_WITH = [
 	"chat_app_sessions",
 ] as const
 
+/** Puts what a session (?1) cost in `deleted_costs`: each turn, as its run's where a run worked in it, and what kira asked a model for it. */
+const KEEP_COSTS = `INSERT INTO deleted_costs (kind, purpose, project, automation, person, model, billed, micros, unpriced, input, output, cached, at, host)
+	SELECT CASE WHEN run.automation IS NULL THEN 'session' ELSE 'automation' END, NULL, session.project, run.automation,
+		COALESCE(run.for_person, session.owner), turn.model, turn.billed, turn.micros, turn.unpriced,
+		turn.input, turn.output, turn.cached, turn.at, session.checkfu
+	FROM code_turn_costs AS turn JOIN code_sessions AS session ON session.id = turn.session
+		LEFT JOIN automation_runs AS run ON run.id = (
+			SELECT spend.run FROM automation_run_spends AS spend WHERE spend.session = session.checkfu
+			ORDER BY spend.run LIMIT 1
+		)
+	WHERE turn.session = ?1
+	UNION ALL
+	SELECT 'kira', side.purpose, session.project, NULL, session.owner, NULL, 'workspace', side.micros, side.unpriced,
+		NULL, NULL, NULL, side.at, session.checkfu
+	FROM side_costs AS side JOIN code_sessions AS session ON session.id = side.session
+	WHERE side.session = ?1`
+
 /** Who chose the title a session starts with: nobody yet, where it is its prompt's first line. */
 const titledBy = (title: string, prompt: string | null): "prompt" | "person" =>
 	prompt !== null && title === titleOfPrompt(prompt) ? "prompt" : "person"
@@ -2149,6 +2166,8 @@ export const makeCodeSessions = (
 				)
 			}
 			records.once(key, () => {
+				// what it cost stays counted, as `lake_spend` counted it, with none of its words
+				sql.run(KEEP_COSTS, id)
 				for (const table of PURGED_WITH) {
 					sql.run(`DELETE FROM ${table} WHERE session = ?`, id)
 				}
