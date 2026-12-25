@@ -7,6 +7,7 @@ import { chatOfMachineRun } from "@kira/board/BotEngine"
 import { askBoard } from "./Answered.ts"
 import { keepingChat } from "./BotFeedKeeping.ts"
 import type { Checkfu } from "./BotRoutes.ts"
+import { forgets } from "./Checkfu.ts"
 import { decided } from "./FileGate.ts"
 import { onScreen } from "./Callers.ts"
 
@@ -40,7 +41,29 @@ export const makeBotFeedGate = (board: Board, checkfu: Checkfu, told: Effect.Eff
 				// how one on its person's machine stands, the machine says itself (MachineRoutes.ts)
 				return run === null || chatOfMachineRun(run) !== null ? Effect.void : keeping(id, run, item)
 			}),
-		/** A chat's feed has no word to keep of a run the host lost. */
-		gone: (_id: string) => Effect.void,
+		/**
+		 * The host no longer has a chat's run. One that waited for its person has nothing left to answer,
+		 * so it rests, with no new answer in it. Asked once more, as any "not found" ends a feed, and only
+		 * the host's own word for this run says that it is gone.
+		 */
+		gone: (id: string) =>
+			Effect.suspend(() => {
+				const chat = board.hosted.chat(id)
+				const run = chat?.run ?? null
+				if (chat?.standing !== "waiting" || run === null || chatOfMachineRun(run) !== null) {
+					return Effect.void
+				}
+				return checkfu.asks(run).pipe(
+					Effect.asVoid,
+					Effect.catch((error) => {
+						const now = board.hosted.chat(id)
+						if (!forgets(error, [run]) || now?.run !== run || now.standing !== "waiting") {
+							return Effect.void
+						}
+						board.hosted.waitsForNothing(id)
+						return told
+					}),
+				)
+			}),
 	}
 }

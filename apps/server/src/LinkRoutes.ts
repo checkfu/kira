@@ -3,7 +3,7 @@ import { DOOR_URL_HEADER } from "@kira/board/Handlers"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import { GUEST_MARK_HEADER, GUEST_PATH } from "@kira/board/PublicLinks"
 import { GUEST_HEADER, GUEST_ROUTE, LinksApi } from "@kira/wire/LinksApi"
-import type { LinkGiven } from "@kira/wire/LinksApi"
+import type { LinkGiven, LinkRefreshed } from "@kira/wire/LinksApi"
 import * as Clock from "effect/Clock"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
@@ -60,12 +60,12 @@ export const makeLinkRoutes = (board: Linked) => {
 			})
 			return { id, address: `${door}${GUEST_PATH}${secret}` }
 		}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
-	const refresh = (id: string, confirmed: string | null) =>
+	const refresh = (id: string, lets: LinkRefreshed) =>
 		Effect.gen(function* () {
 			const actor = yield* memberCalling(board)
 			const { headers } = yield* HttpServerRequest
 			yield* askBoard(() => {
-				board.publicLinks.refresh(id, { confirmed, site: siteOf(headers) }, actor)
+				board.publicLinks.refresh(id, { ...lets, site: siteOf(headers) }, actor)
 			})
 		})
 	const revoke = (id: string) =>
@@ -94,7 +94,7 @@ export const makeLinkRoutes = (board: Linked) => {
 				declared(revoke(params.id), "links: turning a link off failed"),
 			)
 			.handle("refresh", ({ params, payload }) =>
-				declared(refresh(params.id, payload.confirmed), "links: bringing a link up to date failed"),
+				declared(refresh(params.id, payload), "links: bringing a link up to date failed"),
 			)
 			.handle("turn", ({ payload }) =>
 				declared(turn(payload.on), "links: turning public links on or off failed"),

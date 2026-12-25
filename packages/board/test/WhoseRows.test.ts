@@ -1,6 +1,8 @@
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { backup, EVERYONES, HELD_BACK, TABLES } from "../src/Backup.ts"
+import { backup, EVERYONES, HELD_BACK, restore, TABLES } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
+import { rows } from "../src/Sql.ts"
 import { person } from "../src/Values.ts"
 import { OWN, putOwnRows } from "./ownRows.ts"
 import { memory } from "./sqlite.ts"
@@ -63,5 +65,19 @@ describe("whose the rows of a table are", () => {
 		}
 		assert.isNotEmpty(said)
 		assert.notInclude(said.join(""), OWN)
+	})
+
+	it("leaves a backup that can be restored: no row in it needs one that was held back", () => {
+		const { sql } = workspace()
+		putOwnRows(sql, { person: ADA, bot: MAX }, ["hosted_bots"])
+		const taken = backup(sql, BEN)
+		const fresh = memory()
+		const board = makeBoard(fresh)
+		restore(fresh, taken)
+		const Broken = Schema.Struct({ table: Schema.String })
+		assert.deepStrictEqual(rows(fresh, Broken, "PRAGMA foreign_key_check"), [])
+		// Ada's bot is a name there, and her list of bots reads without it
+		assert.isUndefined(board.hosted.get(MAX))
+		assert.deepStrictEqual(board.hosted.of(ADA), [])
 	})
 })

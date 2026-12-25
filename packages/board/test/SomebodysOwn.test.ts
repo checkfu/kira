@@ -288,6 +288,7 @@ describe("what is one person's own", () => {
 					expiresAt: null,
 					site: null,
 					confirmed: null,
+					keys: null,
 				},
 				person(BEN, 50),
 			),
