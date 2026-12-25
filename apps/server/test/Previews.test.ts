@@ -283,12 +283,15 @@ describe("who may look at the app a run started", () => {
 		const { made, may } = board()
 		made.codeScriptRuns.told("s1", "r1", { _tag: "Going", port: 39_400 })
 		made.codeScriptRuns.share("s1", "r1", true, person(ADA, 6))
-		const told = () => made.codeScriptRuns.shown("s1", person(BEN, 9), true).run?.shared
+		const shown = (who = BEN) => made.codeScriptRuns.shown("s1", person(who, 9), true)
 		assert.strictEqual(may(BEN, 39_400), "m1")
-		assert.isTrue(told())
+		assert.isTrue(shown().run?.shared)
+		assert.isTrue(shown().away)
 		made.people.setRole(BEN, "viewer", person(ADA, 7))
 		assert.strictEqual(may(BEN, 39_400), "NotYours")
-		assert.isFalse(told())
+		assert.isFalse(shown().run?.shared)
+		assert.isFalse(shown().away)
+		assert.isTrue(shown(ADA).away)
 	})
 
 	it.effect("ends for a member made a viewer at the next request of the app they have open", () =>
