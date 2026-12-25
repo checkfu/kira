@@ -46,8 +46,7 @@ const styles = stylex.create({
 		borderRadius: corner.control,
 	},
 	away: { display: "none" },
-	// a finger drags the page there, and not this one, only while its person has it
-	held: { touchAction: "none", cursor: "default" },
+	held: { cursor: "default" },
 })
 
 export const BrowserPanel = Html.component({
@@ -145,7 +144,8 @@ export const BrowserPanel = Html.component({
 						),
 					),
 			h.canvas
-				.key("screen")
+				// another once its machine is back: its line is dialed at once
+				.key(up ? "screen" : "screen:away")
 				.ref(BrowserCanvas)
 				.attrs({
 					width: String(PAGE.width),
