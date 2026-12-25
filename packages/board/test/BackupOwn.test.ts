@@ -38,13 +38,14 @@ const workspace = () => {
 		[SHARED, "Pal", "Help all"],
 		[OFFERED, "Tem", "Copy me"],
 	] as const) {
-		board.hosted.make({ id, name, emoji: "🦊", instructions }, person(ADA, 3))
+		board.hosted.make({ id, name, emoji: "🦊", instructions }, person(ADA, 3), null)
 		board.hosted.made(id, { agent: `h_${name}`, vault: `v_${name}`, keyDigest: name }, 4)
 	}
 	board.hosted.edit(SHARED, { shared: true }, person(ADA, 5))
 	board.hosted.edit(OFFERED, { offered: true }, person(ADA, 5))
 	board.hosted.edit(MINE, { instructions: `Mind the ${OWN} now` }, person(ADA, 6))
 	board.hosted.edit(SHARED, { instructions: "Help everyone" }, person(ADA, 6))
+	board.hosted.edit(SHARED, { publish: true }, person(ADA, 7))
 	board.hosted.startChat({ id: CHAT, bot: MINE, text: `${OWN} plan` }, person(ADA, 7))
 	board.editChat(CHAT, "title", `${OWN} plan`, `${OWN} week`, person(ADA, 8), "title")
 	board.hosted.startChat({ id: "chat_00000002", bot: SHARED, text: "Hello" }, person(BEN, 8))
@@ -63,6 +64,16 @@ const workspace = () => {
 		before: "",
 		why: OWN,
 		asked_at: 9,
+	})
+	put(sql, "automation_secrets", {
+		owner: ADA,
+		name: OWN,
+		site: "example.com",
+		header: "authorization",
+		before: "",
+		vault: "v",
+		credential: "c",
+		made_at: 9,
 	})
 	for (const [id, who, why] of [
 		[901, ADA, OWN],
@@ -99,6 +110,7 @@ describe("a member's own backup", () => {
 			"bot_tasks",
 			"bot_watches",
 			"secret_asks",
+			"automation_secrets",
 			"hosted_bots",
 			"notice_causes",
 			"changes",

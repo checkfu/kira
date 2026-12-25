@@ -325,6 +325,8 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	// what a bot suggested to its person, and which bot is their main one: theirs alone
 	bot_suggestions: "person = ?1",
 	main_bots: "person = ?1",
+	// the names and sites of the secrets a person keeps: theirs alone
+	automation_secrets: "owner = ?1",
 	// what a watch is waiting to start on, which may hold what was delivered to it: its person's alone
 	bot_watch_hits: "watch IN (SELECT id FROM bot_watches WHERE person = ?1)",
 	bot_note_history: "person = ?1",
