@@ -120,7 +120,7 @@ describe("the chat view on an ACP session's events", () => {
 		expect(tools?.calls[0]?.id).toBe("e-4")
 		// the view reads the kind from the tool it names, as it does for a hosted session
 		expect(tools?.calls[0]?.kind).toBe("edit")
-		expect(tools?.calls[0]?.target).toBe("Edit client.ts")
+		expect(tools?.calls[0]?.target).toBe("src/client.ts")
 		// the turn is over, and why
 		expect(turn?.state).toBe("done")
 	})
@@ -307,6 +307,34 @@ describe("the chat view on an ACP session's events", () => {
 		])
 		const items = turnsOf(events, null, undefined, "a coding session", false)[0]?.items
 		expect(items?.map((each) => each._tag === "Tools" && each.calls.length)).toEqual([2])
+	})
+
+	it("shows a file one call changes twice in one row, by its path", () => {
+		const edit = (seq: number, path: string, before: string) =>
+			ev(seq, "agent.tool_use", {
+				text: `Edit ${path}`,
+				tool: `Edit ${path}`,
+				toolId: "t1",
+				kind: "write",
+				change: { path, edits: [{ before, after: "new" }], whole: false, cut: false },
+			})
+		const items = turnsOf(
+			[
+				ev(1, "user.message", { text: "go" }),
+				edit(2, "a.ts", "1"),
+				edit(3, "a.ts", "2"),
+				edit(4, "b.ts", "3"),
+			],
+			null,
+			undefined,
+			"a coding session",
+			false,
+		)[0]?.items
+		expect(
+			items?.flatMap((each) =>
+				each._tag === "Tools" ? each.calls.map(({ target }) => target) : [],
+			),
+		).toEqual(["a.ts", "b.ts"])
 	})
 
 	it("shows the ask's own input where the call was said otherwise, and hides neither where only a name came", () => {

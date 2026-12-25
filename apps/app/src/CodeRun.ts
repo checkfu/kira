@@ -1945,7 +1945,7 @@ export const turnsOf = (
 	const saidAsked = new Set<string>()
 	/** the event that first said each call, by the call's id */
 	const firstSaid = new Map<string | null, CodeEvent>()
-	/** the files each call is shown to change: one its agent told again has its row already */
+	/** the files each call is shown to change: one it changes twice, or tells again, has its row already */
 	const changedBy = new Set<string>()
 	/** what each call's helper did, by the call's id: nothing for a call that started none */
 	const rows = new Map<
@@ -2122,7 +2122,7 @@ export const turnsOf = (
 				const isAsk = event.ask !== undefined && event.ask !== null
 				if (event.toolId !== null && event.change !== undefined && event.change !== null) {
 					const file = `${event.toolId}\n${event.change.path}`
-					if (event.change.telling !== undefined && changedBy.has(file)) {
+					if (changedBy.has(file)) {
 						break
 					}
 					changedBy.add(file)
@@ -2134,7 +2134,8 @@ export const turnsOf = (
 				const code = event.tool !== null && CODE_TOOL.test(event.tool) ? codeOf(event.text) : null
 				const kind = code === null ? kindOf(event.tool, event.kind) : "run"
 				// a file it read or wrote, from the repository's top; a command stays as it ran
-				const target = code ?? (FILE_KINDS.has(kind) ? pathIn(event.text, root) : event.text)
+				const acted = event.change?.path ?? event.text
+				const target = code ?? (FILE_KINDS.has(kind) ? pathIn(acted, root) : acted)
 				const most = code === null ? 400 : CODE_SHOWN
 				const call: ToolCall = {
 					id: event.id,
