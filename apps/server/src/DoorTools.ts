@@ -757,6 +757,11 @@ const Act = Tool.make("act", {
 					"After MessagePost: the message's id, which MessageEdit and a reply's replyTo take",
 			}),
 		),
+		base: Schema.optional(
+			Schema.String.annotate({
+				description: "After Recall of a note of yours: the base Remember takes to write over it",
+			}),
+		),
 		chat: Schema.optional(
 			Schema.String.annotate({
 				description:
