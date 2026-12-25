@@ -1,5 +1,7 @@
 import type { AttachedItem, KiraNote } from "@kira/wire/Machine"
 import {
+	ASK_CHANGES_MOST,
+	ASK_CHANGES_TEXT_MOST,
 	CHANGE_TEXT_MOST,
 	CodeChange,
 	CodeEvent,
@@ -52,8 +54,10 @@ interface ToolSaid {
 	readonly input: string
 	/** the same as it was given, for an ask about it */
 	readonly asked: string
-	/** the diffs already said, by their file */
-	readonly saidPaths: Set<string>
+	/** all that it would change, as the agent last said it: a later word replaces an earlier one whole */
+	readonly changes: ReadonlyArray<CodeChange>
+	/** the changes the feed has said of it, and which telling of them that was */
+	readonly told: { readonly changes: ReadonlyArray<CodeChange>; readonly telling: number }
 	/** the result is said: nothing says it twice */
 	readonly resultSaid: boolean
 	readonly output: string | null
@@ -170,6 +174,39 @@ const changeOf = (diff: {
 	})
 }
 
+const isSame = Schema.toEquivalence(CodeChange)
+const sizeOf = ({ path, edits }: CodeChange): number =>
+	edits.reduce((sum, { before, after }) => sum + before.length + after.length, path.length)
+
+/** What an ask says to its person of the changes a yes is for: as whole as they fit, and how many did not. */
+const changesAsked = (changes: ReadonlyArray<CodeChange>) => {
+	const shown = changes.map((change) => ({
+		...change,
+		path: withoutKeys(change.path),
+		edits: change.edits.map(({ before, after }) => ({
+			before: withoutKeys(before),
+			after: withoutKeys(after),
+		})),
+	}))
+	const past = shown.findIndex(
+		(_, at) =>
+			at >= ASK_CHANGES_MOST ||
+			shown.slice(0, at + 1).reduce((sum, change) => sum + sizeOf(change), 0) >
+				ASK_CHANGES_TEXT_MOST,
+	)
+	const fitting = past === -1 ? shown : shown.slice(0, past)
+	return {
+		changes: fitting,
+		more: shown.length - fitting.length,
+		isWhole:
+			fitting.length === changes.length &&
+			changes.every((change, at) => {
+				const as = fitting[at]
+				return !change.cut && as !== undefined && isSame(change, as)
+			}),
+	}
+}
+
 /** The feed of one ACP session, holding what it needs to say each thing once. */
 export const make = (
 	place: FeedPlace,
@@ -223,6 +260,41 @@ export const make = (
 			tokens: 0,
 		})
 	}
+	/**
+	 * What the feed has not said yet of a call's changes. More of them are said beside those before.
+	 * Others than before are told again, all of them, as the call's next telling: at once where a file
+	 * is new, else once the call is `settled`, as an agent may say one change over and over while it writes it.
+	 */
+	const changesOf = (id: string, settled: boolean): ReadonlyArray<FeedEvent> => {
+		const held = tools.get(id)
+		if (held === undefined || held.changes === held.told.changes) {
+			return []
+		}
+		const { changes, told } = held
+		const isMore = told.changes.every((change, at) => {
+			const now = changes[at]
+			return now !== undefined && isSame(change, now)
+		})
+		const isNewFile = changes.some(({ path }) => !told.changes.some((each) => each.path === path))
+		if (!isMore && !settled && !isNewFile) {
+			return []
+		}
+		const telling = isMore ? told.telling : told.telling + 1
+		tools.set(id, { ...held, told: { changes, telling } })
+		return (isMore ? changes.slice(told.changes.length) : changes).map((change) =>
+			event({
+				type: FEED_TYPES.toolUse,
+				text: held.title,
+				tool: held.title === "" ? "tool" : held.title,
+				toolId: id,
+				kind: "write",
+				isError: false,
+				tokens: 0,
+				change: telling === 0 ? change : { ...change, telling },
+				...(held.parent === undefined ? {} : { parent: held.parent }),
+			}),
+		)
+	}
 	/** the turn under way */
 	const running = (): FeedEvent =>
 		event({
@@ -237,8 +309,11 @@ export const make = (
 
 	const ended: AcpFeed["ended"] = (why, spent) => {
 		const last = flush()
+		// a call its agent never said the end of is as settled as it gets
+		const unsaid = [...tools.keys()].flatMap((id) => changesOf(id, true))
 		return [
 			...(last === null ? [] : [last]),
+			...unsaid,
 			event({
 				type: FEED_TYPES.idle,
 				text: why,
@@ -303,7 +378,11 @@ export const make = (
 						kind: known?.kind ?? kind,
 						input,
 						asked,
-						saidPaths: known?.saidPaths ?? new Set(),
+						changes:
+							update.diffs === undefined || update.diffs.length === 0
+								? (known?.changes ?? [])
+								: update.diffs.map(changeOf),
+						told: known?.told ?? { changes: [], telling: 0 },
 						resultSaid,
 						output: resultSaid ? null : output,
 						parent: update.parent ?? known?.parent,
@@ -327,26 +406,7 @@ export const make = (
 							}),
 						)
 					}
-					// each diff is said once, by its file
-					for (const diff of update.diffs ?? []) {
-						if (held.saidPaths.has(diff.path)) {
-							continue
-						}
-						held.saidPaths.add(diff.path)
-						events.push(
-							event({
-								type: FEED_TYPES.toolUse,
-								text: title,
-								tool: title === "" ? "tool" : title,
-								toolId: update.id,
-								kind: "write",
-								isError: false,
-								tokens: 0,
-								change: changeOf(diff),
-								...helped,
-							}),
-						)
-					}
+					events.push(...changesOf(update.id, finished))
 					if (finished && !known?.resultSaid) {
 						events.push(
 							event({
@@ -395,6 +455,14 @@ export const make = (
 			// the gathered words are said before the ask: the reply comes before what it waits on
 			const spoken = flush()
 			const call = ask.toolCallId === null ? undefined : tools.get(ask.toolCallId)
+			// what a yes would change: what the ask says, else what its call last said
+			const own = (ask.diffs ?? []).map(changeOf)
+			const changes = own.length > 0 ? own : (call?.changes ?? [])
+			if (ask.toolCallId !== null && call !== undefined) {
+				tools.set(ask.toolCallId, { ...call, changes })
+			}
+			const before = ask.toolCallId === null ? [] : changesOf(ask.toolCallId, true)
+			const asked = changesAsked(changes)
 			// all that a yes would run: what the ask says, else what its call last said
 			const whole = (ask.rawInput ?? "").trim() || call?.asked || ask.title
 			const read = whole.slice(0, INPUT_READ_MOST)
@@ -408,6 +476,8 @@ export const make = (
 			const theirs = {
 				title: titled(withoutKeys(readTitle)),
 				input: cutSaying(shown, ASK_SHOWN_MOST, unread),
+				...(changes.length === 0 ? {} : { changes: asked.changes }),
+				...(asked.more === 0 ? {} : { moreChanges: asked.more }),
 			}
 			const hide = hidingOf(ask.toolCallId, [readTitle, read])
 			const text = cutSaying(hide(read).trim(), INPUT_MOST, unread)
@@ -418,7 +488,7 @@ export const make = (
 			}
 			const isCut = unread > 0 || shown.length > ASK_SHOWN_MOST
 			// a yes to what is not all shown is for that once; to a command cut short there is none here
-			const isWhole = !isCut && shown === whole && theirs.title === ask.title
+			const isWhole = !isCut && shown === whole && theirs.title === ask.title && asked.isWhole
 			const choices = ask.options
 				.map(wayOf)
 				.filter(
@@ -446,7 +516,9 @@ export const make = (
 					id: String(ask.id),
 					choices,
 					...(folder === "" ? {} : { folder: cutSaying(folder, FOLDER_SHOWN_MOST) }),
-					...(theirs.title === meta.title && theirs.input === text ? {} : { whole: theirs }),
+					...(theirs.title === meta.title && theirs.input === text && changes.length === 0
+						? {}
+						: { whole: theirs }),
 				},
 			})
 			// the turn rests on the ask until it is answered: the page says it needs its person
@@ -459,7 +531,7 @@ export const make = (
 				isError: false,
 				tokens: 0,
 			})
-			return spoken === null ? [card, rests] : [spoken, card, rests]
+			return [...(spoken === null ? [] : [spoken]), ...before, card, rests]
 		},
 		answered: (askId, optionId, optionKind) => {
 			const ask = asks.get(askId)

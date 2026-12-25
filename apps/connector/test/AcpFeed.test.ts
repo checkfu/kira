@@ -1,5 +1,5 @@
-import { PLAN_TOOL } from "@kira/board/CodeFeed"
-import type { CodeEvent } from "@kira/board/CodeFeed"
+import { changedFiles, PLAN_TOOL } from "@kira/board/CodeFeed"
+import type { CodeChange, CodeEvent } from "@kira/board/CodeFeed"
 import { describe, expect, it } from "vitest"
 import type { PermissionAsk } from "../src/Acp.ts"
 import { decodesAsCodeEvent, FEED_TYPES, make } from "../src/AcpFeed.ts"
@@ -452,6 +452,88 @@ describe("the ACP feed mapping", () => {
 		expect(ways(`deploy --token ${KEY}`)).toEqual(["once", "no"])
 		expect(ways(`echo ${"y".repeat(20_000)}; rm -rf ~/work`)).toEqual(["no"])
 		expect(ways("y".repeat(30_000), "edit")).toEqual(["once", "no"])
+	})
+
+	/** One edit of a file, as an agent says it. */
+	const edit = (path: string, oldText: string, newText: string) => ({ path, oldText, newText })
+	const editing = { _tag: "tool_call", id: "c1", title: "Edit", kind: "edit" } as const
+	const askOf = (more: Partial<PermissionAsk> = {}): PermissionAsk => ({
+		id: 1,
+		sessionId: "s",
+		toolCallId: "c1",
+		title: "Edit",
+		options: [
+			{ id: "once", name: "Allow", kind: "allow_once" },
+			{ id: "always", name: "Always allow", kind: "allow_always" },
+			{ id: "no", name: "Deny", kind: "reject_once" },
+		],
+		...more,
+	})
+	const askIn = (events: ReadonlyArray<CodeEvent>) =>
+		events.find(({ gate }) => gate === "asked")?.ask
+	const editsIn = (changes: ReadonlyArray<CodeChange> | undefined) =>
+		changes?.map(({ path, edits }) => [path, ...edits.map(({ after }) => after)])
+
+	it("asks with every edit of its call, two of one file too, and counts both", () => {
+		const feed = make(at)
+		const events = [
+			...feed.update({ ...editing, diffs: [edit("a.ts", "1", "2")] }),
+			...feed.update({ ...editing, diffs: [edit("a.ts", "1", "2"), edit("a.ts", "8", "9")] }),
+			...feed.ask(askOf()),
+		]
+		expect(editsIn(askIn(events)?.whole?.changes)).toEqual([
+			["a.ts", "2"],
+			["a.ts", "9"],
+		])
+		expect(askIn(events)?.choices.map(({ id }) => id)).toEqual(["once", "always", "no"])
+		const done = [
+			...events,
+			...feed.answered(1, "once", "allow_once"),
+			...feed.update({ ...editing, status: "completed" }),
+		]
+		expect(changedFiles(done).files).toEqual([{ path: "a.ts", edits: 2 }])
+	})
+
+	it("asks with an edit as it was last said, not with what it was before, and counts it once", () => {
+		const feed = make(at)
+		const events = [
+			...feed.update({ ...editing, diffs: [edit("a.ts", "1", "2")] }),
+			...feed.update({ ...editing, diffs: [edit("a.ts", "1", "rm")] }),
+			...feed.ask(askOf()),
+		]
+		expect(editsIn(askIn(events)?.whole?.changes)).toEqual([["a.ts", "rm"]])
+		const done = [
+			...events,
+			...feed.answered(1, "once", "allow_once"),
+			...feed.update({ ...editing, status: "completed" }),
+		]
+		expect(changedFiles(done).files).toEqual([{ path: "a.ts", edits: 1 }])
+		expect(done.flatMap(({ change }) => (change ? [change.telling] : []))).toEqual([undefined, 1])
+	})
+
+	it("asks with the change the ask says itself, over what its call said", () => {
+		const feed = make(at)
+		feed.update({ ...editing, diffs: [edit("a.ts", "1", "2")] })
+		const events = feed.ask(askOf({ diffs: [edit("b.ts", "3", "4")] }))
+		expect(editsIn(askIn(events)?.whole?.changes)).toEqual([["b.ts", "4"]])
+		// and with no call said before it
+		const alone = make(at).ask(askOf({ toolCallId: null, diffs: [edit("b.ts", "3", "4")] }))
+		expect(editsIn(askIn(alone)?.whole?.changes)).toEqual([["b.ts", "4"]])
+	})
+
+	it("offers a yes for once where some of the change is not shown", () => {
+		const ways = (diffs: PermissionAsk["diffs"]) => {
+			const asked = askIn(make(at).ask(askOf({ toolCallId: null, diffs: diffs ?? [] })))
+			return [asked?.choices.map(({ id }) => id), asked?.whole?.moreChanges]
+		}
+		const long = "y".repeat(19_000)
+		expect(ways([edit("a.ts", "", long)])).toEqual([["once", "always", "no"], undefined])
+		expect(ways([edit("a.ts", "", `${long}${long}`)])).toEqual([["once", "no"], undefined])
+		expect(ways([edit("a.ts", "", `key = ${KEY}`)])).toEqual([["once", "no"], undefined])
+		expect(ways(Array.from({ length: 8 }, (_, n) => edit(`${n}.ts`, "", long)))).toEqual([
+			["once", "no"],
+			3,
+		])
 	})
 
 	it("says how much of a very long ask is not shown, and offers no yes to it", () => {
