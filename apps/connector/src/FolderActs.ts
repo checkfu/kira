@@ -80,12 +80,22 @@ export const makeFolderActs = (
 		const writing = yield* Semaphore.make(1)
 		const { placed, folder, held } = makeFolderReads(files)
 
-		/** Whether a place is among what the connector keeps: its sign-in, say, under a folder that holds it. */
+		/**
+		 * Whether a place is among what the connector keeps: its sign-in, say, under a folder that holds
+		 * it. In lower case, as on many a computer "KIRA" and "kira" are one folder.
+		 */
 		const isOwn = (at: string) =>
 			Effect.map(Effect.option(files.realPath(dirname(keptPath()))), (own) => {
-				const name = Option.isNone(own) ? ".." : relative(own.value, at)
+				const name = Option.isNone(own) ? ".." : relative(own.value.toLowerCase(), at.toLowerCase())
 				return !(name === ".." || name.startsWith(`..${sep}`) || isAbsolute(name))
 			})
+
+		/** What was there before a write, if it is kept. */
+		const keptOf = (id: string) =>
+			Effect.map(
+				Effect.option(files.readFileString(join(keptIn(), `${id}.json`))),
+				Option.flatMap(Schema.decodeOption(BeforeFile)),
+			)
 
 		const read = (root: string, { path, from }: Extract<FolderAct, { _tag: "Read" }>) =>
 			Effect.gen(function* () {
@@ -202,13 +212,33 @@ export const makeFolderActs = (
 					}
 				}
 				const bytes = new TextEncoder().encode(text)
-				const was = place.exists ? Base64.encode(yield* files.readFile(place.at)) : null
-				yield* keepOwn(join(keptIn(), `${id}.json`), {
-					root: place.top,
-					name: place.name,
-					was,
-					wrote: versionOf(bytes),
-				})
+				const now = place.exists ? yield* files.readFile(place.at) : null
+				const was = now === null ? null : Base64.encode(now)
+				const kept = yield* keptOf(id)
+				if (Option.isNone(kept)) {
+					yield* keepOwn(join(keptIn(), `${id}.json`), {
+						root: place.top,
+						name: place.name,
+						was,
+						wrote: versionOf(bytes),
+					})
+				} else {
+					// asked again: what was there before it stays kept as it is
+					const before = kept.value
+					if (
+						before.root !== place.top ||
+						before.name !== place.name ||
+						before.wrote !== versionOf(bytes)
+					) {
+						return refused("Another write was asked for under this name, so nothing was written.")
+					}
+					if (now !== null && versionOf(now) === before.wrote) {
+						return done("")
+					}
+					if (was !== before.was) {
+						return refused("The file was changed since, so it was left as it is.")
+					}
+				}
 				yield* files.makeDirectory(dirname(place.at), { recursive: true })
 				yield* files.writeFile(place.at, bytes)
 				return done("")
@@ -216,8 +246,7 @@ export const makeFolderActs = (
 
 		const putBack = (root: string, of: string) =>
 			Effect.gen(function* () {
-				const kept = yield* Effect.option(files.readFileString(join(keptIn(), `${of}.json`)))
-				const before = Option.flatMap(kept, Schema.decodeOption(BeforeFile))
+				const before = yield* keptOf(of)
 				if (Option.isNone(before)) {
 					return refused("The file as it was is not kept there any more.")
 				}
