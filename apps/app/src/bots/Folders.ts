@@ -20,13 +20,16 @@ import { part } from "./parts.ts"
 // The folders on its person's own computers a bot may work in, for them to give and take away: a row
 // for each, and a form that gives one of those a computer keeps for the workspace's projects.
 
+const NARROW = "@media (max-width: 639px)"
 const styles = stylex.create({
 	title: { margin: 0, fontSize: font.base, fontWeight: 500 },
 	box: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 8 },
 	means: { margin: 0, paddingInlineStart: 18, display: "flex", flexDirection: "column", gap: 4 },
 	add: { display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 8 },
 	name: { overflowWrap: "anywhere" },
-	writes: { inlineSize: "min(220px, 45vw)", flexShrink: 0 },
+	// on a phone it is on a line of its own, and takes it: "without asking" is not for an ellipsis
+	writes: { inlineSize: { default: 250, [NARROW]: "100%" }, flexShrink: 0 },
+	path: { margin: 0, flexBasis: "100%", overflowWrap: "anywhere" },
 })
 
 const WRITES: Readonly<Record<FolderWrites, string>> = {
@@ -283,6 +286,12 @@ export const BotFolders = Html.component({
 														),
 													),
 										),
+									// a pick shows as much of a path as it has room for: whole, before it is given
+									picked !== undefined &&
+										chosen !== undefined &&
+										h.p
+											.attrs(sx(part.hint, styles.path))
+											.children(`${chosen.path} on ${picked.name}`),
 									picked !== undefined &&
 										chosen !== undefined &&
 										Button(h, { size: "sm" })
