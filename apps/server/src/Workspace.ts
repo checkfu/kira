@@ -102,6 +102,7 @@ import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
 import { makePictureKeyRoutes } from "./PictureKeyRoutes.ts"
+import { makePictureMaking } from "./PictureMaking.ts"
 import { makeGuestGate, makeLinkRoutes } from "./LinkRoutes.ts"
 import { makePushRoutes } from "./PushRoutes.ts"
 import { makePushTending } from "./PushTending.ts"
@@ -501,6 +502,29 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								// a chat that came to wait may hold a call to review: its clock is due at once
 								Effect.suspend(() => Effect.andThen(tell, scheduler.wake)),
 							)
+				/** The bytes kept in the bucket under a key; null where there are none, or it can't be read. */
+				const bytesKept = (blob: string) =>
+					Effect.flatMap(bucket.get(blob), (found) =>
+						found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),
+					).pipe(
+						Effect.orElseSucceed(() => null),
+						Effect.provideContext(runtime),
+					)
+				/** Keeps bytes in the bucket under a key: whether they are there. */
+				const keepBytes = (key: string, bytes: Uint8Array, kind: string) =>
+					bucket.put(key, bytes, { httpMetadata: { contentType: kind } }).pipe(
+						Effect.as(true),
+						Effect.orElseSucceed(() => false),
+						Effect.provideContext(runtime),
+					)
+				// the pictures bots ask for, which kira has made itself with the workspace's own key
+				const pictures = makePictureMaking(
+					board,
+					sealing,
+					keepBytes,
+					behind("workspace: making a bot's picture behind an answer died"),
+					Effect.suspend(() => tell),
+				)
 				// chats with bots that live in kira: their runs are on the same host
 				const botChats =
 					checkfu === undefined
@@ -509,6 +533,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								board,
 								checkfu,
 								Effect.suspend(() => tell),
+								bytesKept,
 							)
 				// the servers an app's own address names are asked from here, and a redirect is not followed
 				const web = yield* Effect.service(HttpClient.HttpClient).pipe(
@@ -741,7 +766,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.andThen(tell, pushes.tend),
 					Effect.andThen(
 						tendMachines,
-						Effect.andThen(tendRuns, Effect.andThen(tendBots, tendNames)),
+						Effect.andThen(
+							tendRuns,
+							Effect.andThen(tendBots, Effect.andThen(pictures.tend, tendNames)),
+						),
 					),
 				)
 				const keepBackup = makeBackupKeeping(
@@ -814,6 +842,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						),
 					pushes: pushes.clock,
 					gitHub: [gitHubApp.clock, lends.clock],
+					pictures: pictures.clock,
 					backups: backupClock(board, backupRecord, keepBackup, tell),
 					files: fileCopies.clock,
 					settle,
@@ -936,23 +965,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						names,
 						checkfu !== undefined,
 						checkfu === undefined ? undefined : { ...checkfu, stepsOf: stepsOn(checkfu), catalog },
-						(blob) =>
-							Effect.flatMap(bucket.get(blob), (found) =>
-								found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),
-							).pipe(
-								// a picture that can't be read is left out: the issue's words still answer
-								Effect.orElseSucceed(() => null),
-								Effect.provideContext(runtime),
-							),
+						// a picture that can't be read is left out: the issue's words still answer
+						bytesKept,
 						looks,
-						(key, bytes, kind) =>
-							bucket.put(key, bytes, { httpMetadata: { contentType: kind } }).pipe(
-								Effect.as(true),
-								Effect.orElseSucceed(() => false),
-								Effect.provideContext(runtime),
-							),
+						keepBytes,
 						still === undefined ? undefined : makeCapturePage(webReads, still),
 						onMachines,
+						pictures,
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)

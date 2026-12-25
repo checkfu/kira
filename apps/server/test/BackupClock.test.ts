@@ -86,6 +86,7 @@ const makeWorkspace = Effect.fnUntraced(function* () {
 			pushes: NO_PUSHES,
 			files: NO_PUSHES,
 			gitHub: [],
+			pictures: NO_PUSHES,
 			thumbs: NO_THUMBS,
 		})
 		yield* scheduler.wake

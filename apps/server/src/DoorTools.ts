@@ -75,6 +75,7 @@ import type { CapturePage } from "./CapturePage.ts"
 import { makeFromWeb } from "./FromWeb.ts"
 import type { Keep } from "./FromWeb.ts"
 import type { Looks } from "./Looks.ts"
+import type { PictureMaking } from "./PictureMaking.ts"
 import { stand, standingOf } from "./CodeRuns.ts"
 import { asking, isRefused, refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
@@ -725,6 +726,9 @@ const Act = Tool.make("act", {
 					"After BotAsk and BotSay: the conversation's id, which BotSay and get's chat take",
 			}),
 		),
+		picture: Schema.optional(
+			Schema.String.annotate({ description: "After PictureMake: the picture's id" }),
+		),
 		code: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -891,6 +895,8 @@ export const doorHandlers = (
 	capture?: CapturePage,
 	/** asks a person's machine of the run of a project's script there, and to stop an agent; without it, neither */
 	runs?: OnMachines,
+	/** makes the pictures bots ask for, and waits for one */
+	pictures?: Pick<PictureMaking, "said">,
 ) => {
 	const door = makeDoor(board, hosted)
 	const eyes = looks ?? { look: unseen, save: unseen, measure: unseen, selections: unseen }
@@ -1392,7 +1398,15 @@ export const doorHandlers = (
 					: describeOf(door.describe(), given.command, given.full),
 			),
 		act: (given) =>
-			withBrought([given], ([one], caller) => told(caller, door.act(one ?? given, caller))),
+			Effect.flatMap(
+				withBrought([given], ([one], caller) => told(caller, door.act(one ?? given, caller))),
+				(answer) =>
+					answer.picture === undefined || pictures === undefined
+						? Effect.succeed(answer)
+						: Effect.map(pictures.said(answer.picture), (done) =>
+								done === undefined ? answer : { ...answer, done },
+							),
+			),
 		act_many: ({ commands }) =>
 			withBrought(commands, (ready, caller) => ({
 				lines: door.actMany({ commands: ready }, caller),
@@ -1419,8 +1433,21 @@ export const doorMcp = (
 	capture?: CapturePage,
 	/** asks a person's machine of the run of a project's script there, and to stop an agent; without it, neither */
 	runs?: OnMachines,
+	/** makes the pictures bots ask for, and waits for one */
+	pictures?: Pick<PictureMaking, "said">,
 ) => {
-	const handlers = doorHandlers(board, names, hosted, host, bytesOf, looks, keep, capture, runs)
+	const handlers = doorHandlers(
+		board,
+		names,
+		hosted,
+		host,
+		bytesOf,
+		looks,
+		keep,
+		capture,
+		runs,
+		pictures,
+	)
 	return McpServer.toolkit(DoorTools).pipe(
 		Layer.provide(handlers),
 		Layer.provideMerge(

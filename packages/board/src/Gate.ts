@@ -47,6 +47,8 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	// a connected app writes to a bot for its person; a person writes to it themselves
 	BotAsk: "BotChatStart",
 	BotSay: "POST /api/bots/chats/:id/messages",
+	// a bot makes a picture in its conversation; its person asks it for one there
+	PictureMake: "POST /api/bots/chats/:id/messages",
 	// a bot writes its own instructions at the door; its person changes the same on its page (HostedBotEdit)
 	InstructionsSet: "HostedBotEdit",
 	// a bot changes its own name, look, model and effort; its person does on its page
