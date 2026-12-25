@@ -305,7 +305,7 @@ describe("a pull request's own page", { timeout: 60_000 }, () => {
 		const made = server()
 		await opened(made, (page) =>
 			Effect.gen(function* () {
-				const dialog = HtmlLocator.role("alertdialog")
+				const dialog = HtmlLocator.role("dialog")
 				yield* page.click(button("Merge"))
 				yield* page.expect(Locator.text("GitHub merges it as you, as one commit")).toExist()
 				assert.deepStrictEqual(made.wrote, [])
@@ -322,7 +322,7 @@ describe("a pull request's own page", { timeout: 60_000 }, () => {
 		const made = server({ checks: "failing" })
 		await opened(made, (page) =>
 			Effect.gen(function* () {
-				const inside = Locator.inside(HtmlLocator.role("alertdialog"))
+				const inside = Locator.inside(HtmlLocator.role("dialog"))
 				yield* page.click(button("Merge"))
 				yield* page.click(button("Merge").pipe(inside))
 				assert.deepStrictEqual(made.wrote, [])

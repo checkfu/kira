@@ -5,6 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Kept } from "./Kept.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { KeepPreview, keptFor, Looked, Width } from "./PreviewKept.ts"
 import { PickHeard, pickedName, pickedWords, Picking } from "./SessionPick.ts"
 import { CodeRunOf, previewHref, RunLogOf, runLogWanted, ShareRun } from "./SessionRun.ts"
@@ -67,7 +68,7 @@ const PreviewMessage = UiSchema.TaggedEnum({
 	Shared: { run: Schema.String, shared: Schema.Boolean },
 	ShareSettled: { why: Schema.NullOr(Schema.String) },
 	/** Pick is turned on for this run's app, or off before anything was picked */
-	PressedPick: { run: Schema.String, port: Schema.Int },
+	PressedPick: { run: Schema.String, port: Schema.Int, away: Schema.Boolean },
 	HeardPick: { port: Schema.Int, heard: PickHeard },
 	PickFailed: { why: Schema.String },
 })
@@ -159,7 +160,13 @@ export const PreviewPanel = Html.component({
 		sharing: Schema.Boolean,
 		/** Pick is on, for this run and port; `at` is where the app is shown to pick from, once it is */
 		picking: Schema.NullOr(
-			Schema.Struct({ run: Schema.String, port: Schema.Int, at: Schema.NullOr(Schema.Int) }),
+			Schema.Struct({
+				run: Schema.String,
+				port: Schema.Int,
+				/** through kira, or from this computer */
+				away: Schema.Boolean,
+				at: Schema.NullOr(Schema.Int),
+			}),
 		),
 		/** what was picked last, as the message box was given it */
 		picked: Schema.NullOr(Schema.Struct({ name: Schema.String, text: Schema.String })),
@@ -167,6 +174,7 @@ export const PreviewPanel = Html.component({
 	}),
 	message: PreviewMessage,
 	events: PreviewEvents,
+	reads: { looking: lookingSource },
 	// a pick is for the press it was made with: none is on after Back or a reload
 	restore: (model) => ({
 		...model,
@@ -205,10 +213,10 @@ export const PreviewPanel = Html.component({
 		$.model.picking !== null &&
 			Subscription.make(
 				"preview-pick",
-				[$.props.id, $.model.picking.run, $.model.picking.port],
-				([id, run, port]) =>
+				[$.props.id, $.model.picking.run, $.model.picking.port, $.model.picking.away],
+				([id, run, port, away]) =>
 					Stream.unwrap(
-						Effect.map(Effect.service(Picking), (picking) => picking.pick({ id, run, port })),
+						Effect.map(Effect.service(Picking), (picking) => picking.pick({ id, run, port, away })),
 					).pipe(
 						Stream.map((heard) => PreviewMessage.HeardPick({ port, heard })),
 						Stream.catch((why) => Stream.succeed(PreviewMessage.PickFailed({ why }))),
@@ -245,11 +253,14 @@ export const PreviewPanel = Html.component({
 					KeepPreview.make({ id: $.props.id, looked: onPort(port) }).pipe(Command.asNoop),
 				),
 			PickedWidth: ({ width }) => show({ ...looked, width }),
-			PressedPick: ({ run, port }) =>
+			PressedPick: ({ run, port, away }) =>
 				$.evolve({
-					// one left on for a run or a port that is not shown any more is no press to undo
+					// one left on for a run or a port that is not shown any more, or for another way of showing
+					// it, is no press to undo
 					picking: (now) =>
-						now?.run === run && now.port === port ? null : { run, port, at: null },
+						now?.run === run && now.port === port && now.away === away
+							? null
+							: { run, port, away, at: null },
 					picked: null,
 					refused: null,
 				}),
@@ -291,16 +302,18 @@ export const PreviewPanel = Html.component({
 		})
 	},
 	view: (h, { looked, typed, elsewhere, loads, allowed, sharing, picking, picked, refused }) => {
-		const { id, machine, writes } = h.props
+		const { id, machine, up, writes } = h.props
 		const shown = Option.getOrUndefined(AsyncResult.value(h.queries.run))
 		const run = shown?.run ?? null
 		const yours = shown?.yours === true
-		// whether a machine is connected is its owner's to see
-		const up = h.props.up || shown?.yours === false
+		const log = Option.getOrUndefined(AsyncResult.value(h.queries.log))
+		// its log is read more often, so it says first that the script is over
+		const goes = appRuns(shown) && !(yours && log?.going === false)
 		const ports = yours
-			? (Option.getOrUndefined(AsyncResult.value(h.queries.log))?.ports ?? [])
+			? (log?.ports ?? [])
 			: run?.state._tag === "Going"
-				? [{ port: run.state.port, kept: true }]
+				? // the first is where an app told of its port answers, where the machine didn't say
+					(run.answers ?? [run.state.port]).map((each) => ({ port: each, kept: true }))
 				: []
 		// one that answers no more is not shown: the first the app keeps answering on is
 		const shownPort =
@@ -312,26 +325,27 @@ export const PreviewPanel = Html.component({
 				.attrs({ role: "status", ...sx(styles.words) })
 				.children(Option.getOrElse(AsyncResult.error(read), () => "Its run couldn't be read."))
 		}
-		if (shown !== undefined && !yours && run?.shared !== true) {
+		// only ever through kira: this reader's own localhost is not the app
+		if (shown !== undefined && !yours && !(run?.shared === true && shown.away)) {
 			return EmptyState(h, {
 				title: "This isn't shared with you",
-				hint: "Whoever runs it can share it with members from their preview.",
+				hint: "Whoever runs it can share it with members from their preview. Viewers cannot open it.",
 				density: "compact",
 			})
 		}
-		if (!up || !appRuns(shown) || run === null || port === undefined) {
+		if (!up || !goes || run === null || port === undefined) {
 			return EmptyState(h, {
 				title: !up
 					? `${machine} is offline`
-					: appRuns(shown)
+					: goes
 						? "It answers on no port yet"
 						: "The app isn't running",
 				hint: !up
 					? "What runs there can be seen when it is back."
-					: appRuns(shown)
-						? "It is shown here as soon as it does. Run log has what it wrote."
+					: goes
+						? `It is shown here as soon as it does.${yours ? " Run log has what it wrote." : ""}`
 						: shown?.yours === false
-							? "It is shown here once whoever runs it starts it again."
+							? "It is shown here once whoever runs it starts it again and shares it."
 							: "Run starts it, and it is shown here once it answers.",
 				density: "compact",
 			})
@@ -344,13 +358,22 @@ export const PreviewPanel = Html.component({
 		const address = away
 			? previewHref(id, run.id, { port, picked: unkept, to: path })
 			: `http://localhost:${port}${path}`
-		// the picker is on the computer the app runs on, speaks to a page open there, and fills a message box
-		const canPick = yours && !away && writes
-		// Pick is on only for the app shown here
-		const pick = canPick && picking?.run === run.id && picking.port === port ? picking : null
-		// while it is, the same app is framed at the address its machine opened for that
+		// what is picked fills a message box, for whoever runs the app: never for a viewer
+		const looks = lookingOf(h)
+		const canPick = yours && !looks && !asks && writes
+		// Pick is on only for the app shown here, as it is shown
+		const pick =
+			canPick && picking?.run === run.id && picking.port === port && picking.away === away
+				? picking
+				: null
+		const pickAt = pick?.at ?? null
+		// while it is, the same app is framed from the address its machine opened for that
 		const framed =
-			pick !== null && pick.at !== null ? `http://localhost:${pick.at}${path}` : address
+			pickAt === null
+				? address
+				: away
+					? previewHref(id, run.id, { port, picked: unkept, to: path, pick: pickAt })
+					: `http://localhost:${pickAt}${path}`
 		return h.section.attrs({ "aria-label": "Preview", ...sx(styles.panel) }).children(
 			h.form
 				.attrs(sx(styles.bar))
@@ -374,7 +397,7 @@ export const PreviewPanel = Html.component({
 					canPick &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-pressed": pick === null ? "false" : "true" })
-							.on("click", PreviewMessage.PressedPick({ run: run.id, port }))
+							.on("click", PreviewMessage.PressedPick({ run: run.id, port, away }))
 							.children("Pick"),
 					!asks &&
 						ButtonLink(h, address, { size: "sm", emphasis: "outline" })
@@ -472,10 +495,12 @@ export const PreviewPanel = Html.component({
 					away
 						? !yours
 							? "This runs on the computer of whoever started it, and what you press in it acts there."
-							: run.shared
-								? "Members can open this while it runs, and use it as you can. It acts on your computer. Viewers cannot open it."
-								: "Only you can look at this. If it stays closed here, open it in a new tab: some browsers keep no cookies inside another page."
-						: `This is localhost:${port} on the computer you are using now, so it is this app only on ${machine}. Your browser may ask before it opens a local address, and some never do inside another page: open it in a new tab there.${shown?.away === true ? "" : " To see it from other devices, give kira a domain for previews: kira's README says how."}`,
+							: run.shared && unkept
+								? "Members are shown only the ports kept for this session, and not this one."
+								: run.shared
+									? "Members can open this while it runs, and use it as you can. It acts on your computer. Viewers cannot open it."
+									: "Only you can look at this. If it stays closed here, open it in a new tab: some browsers keep no cookies inside another page."
+						: `This is localhost:${port} on the computer you are using now, so it is this app only on ${machine}. Your browser may ask before it opens a local address, and some never do inside another page: open it in a new tab there.${shown?.away === true || looks ? "" : " To see it from other devices, give kira a domain for previews: kira's README says how."}`,
 				),
 		)
 	},

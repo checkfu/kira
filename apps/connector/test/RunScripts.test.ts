@@ -11,12 +11,14 @@ import {
 	realpathSync,
 	writeFileSync,
 } from "node:fs"
+import { createServer } from "node:net"
+import type { Server } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { isAgreed, keepAgreed } from "../src/Agreed.ts"
 import type { Arranging } from "../src/Arranging.ts"
-import { makeRunScripts } from "../src/RunScripts.ts"
+import { homesOf, listenersIn, makeRunScripts } from "../src/RunScripts.ts"
 import { saying, setUpWith } from "./fakeBridge.ts"
 
 // A project's run script on this machine: a real shell in a folder of the test's own, what it writes
@@ -71,6 +73,56 @@ const runner = Effect.gen(function* () {
 			told._tag === "Log" ? told.log.lines.length >= lines : true,
 		)
 	return { root, over, scripts, start, wrote }
+})
+
+describe("a port a run and another program may both hold", () => {
+	const RUN = "p1\ng1\nf1\n"
+	const OTHER = "p2\ng2\nf1\n"
+	const homes = (said: string) => homesOf(listenersIn(said), 1, 5173)
+
+	it("is the run's only where no other program could be the one that answers", () => {
+		for (const [said, own] of [
+			[`${RUN}tIPv4\nn127.0.0.1:5173`, ["127.0.0.1"]],
+			[`${RUN}tIPv6\nn*:5173`, ["127.0.0.1", "::1"]],
+			[`${RUN}tIPv4\nn*:5173`, ["127.0.0.1"]],
+			// each at an address of its own
+			[`${RUN}tIPv6\nn[::1]:5173\n${OTHER}tIPv4\nn127.0.0.1:5173`, ["::1"]],
+			// both could hear it at 127.0.0.1
+			[`${RUN}tIPv4\nn*:5173\n${OTHER}tIPv4\nn127.0.0.1:5173`, []],
+			[`${RUN}tIPv6\nn*:5173\n${OTHER}tIPv4\nn127.0.0.1:5173`, ["::1"]],
+			[`${RUN}tIPv4\nn127.0.0.1:5173\n${OTHER}tIPv6\nn*:5173`, []],
+			// on another address of this computer, or another port
+			[`${RUN}tIPv4\nn192.0.2.1:5173\n${OTHER}tIPv4\nn127.0.0.1:5173`, []],
+			[
+				`${RUN}tIPv4\nn127.0.0.1:5173\nf2\ntIPv4\nn*:80\n${OTHER}tIPv4\nn127.0.0.1:5174`,
+				["127.0.0.1"],
+			],
+			[`${OTHER}tIPv4\nn127.0.0.1:5173`, []],
+			["", []],
+		] as const) {
+			assert.deepStrictEqual(homes(said), [...own], said)
+		}
+	})
+
+	it.live("is reached at the run's own address, and never at the other program's", () =>
+		Effect.gen(function* () {
+			const { scripts, start } = yield* runner
+			const listen = `require("net").createServer().listen({host:"::1",port:+process.env.KIRA_PORT})`
+			const state = yield* start("s1", `exec "${process.execPath}" -e '${listen}'`)
+			const port = state._tag === "Going" ? state.port : 0
+			yield* until(scripts.listens("s1", port, false), (host) => host === "::1")
+			yield* Effect.acquireRelease(
+				Effect.callback<Server>((resume) => {
+					const other = createServer().listen({ host: "127.0.0.1", port }, () =>
+						resume(Effect.succeed(other)),
+					)
+				}),
+				(other) => Effect.sync(() => other.close()),
+			)
+			assert.strictEqual(yield* scripts.listens("s1", port, false), "::1")
+			yield* scripts.stop("s1")
+		}).pipe(tested),
+	)
 })
 
 describe("a run script", () => {

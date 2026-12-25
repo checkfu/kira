@@ -1,3 +1,4 @@
+import { PAGE } from "@kira/wire/BrowserView"
 import type * as Cause from "effect/Cause"
 import * as Data from "effect/Data"
 import * as Deferred from "effect/Deferred"
@@ -143,9 +144,6 @@ const makeBrowserLine = <E>(
 			events: Stream.fromQueue(events),
 		}
 	})
-
-/** The size of the window its pages are laid out in, in their own pixels. */
-export const PAGE = { width: 1280, height: 800 }
 
 /**
  * How it is started: with no window, on a profile of its own, and with nothing of the person's: not
