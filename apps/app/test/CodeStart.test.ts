@@ -660,45 +660,53 @@ describe("starting a session", () => {
 		})
 	})
 
-	it("one that carries a session on says before a word is typed that the host could not be reached, or that there is none", () => {
-		const after = {
-			id: "code_one",
-			title: "Fix the login bug",
-			path: "/code/code_one",
-			asked: "Fix the login bug",
-			model: null,
-			preface: "",
-		}
-		const carrying = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
-			Effect.runSync(Effect.scoped(Effect.map(opened({ project: null, from: null, after }), work)))
-		// a machine of its person's own is online: one that carries on does not run there
-		carrying((s) => {
+	/** The form going on from a session of Bea's that ran on her Studio. */
+	const goingOn = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(
+					opened({
+						project: null,
+						from: null,
+						after: {
+							id: "code_one",
+							title: "Fix the login bug",
+							path: "/code/code_one",
+							asked: "",
+							model: null,
+							machine: STUDIO,
+							pull: null,
+						},
+					}),
+					work,
+				),
+			),
+		)
+
+	it("going on from a session on a machine stands on that machine, and says its folder goes along", () => {
+		goingOn((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
-				.loadFailed("models", new CodeHostFailed({ error: "The agent service answered 404" }))
+				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.expect(HtmlLocator.role("status"))
-				.toHaveText(
-					"A session that carries one on runs on the agent service, and it could not be reached. Reload to try again.",
-				)
-				.expect(HtmlLocator.role("textbox"))
-				.toBeAbsent()
-				.expectNone()
+				.expect(Locator.text(/works in the same folder, on the same branch/u))
+				.toExist()
 		})
-		carrying((s) => {
+	})
+
+	it("going on from a session whose machine is offline offers the cloud, and says what stays behind", () => {
+		goingOn((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("machines", [machine(STUDIO, "Studio", BEA, false)])
 				.loaded("projects", [])
-				.loaded("models", [])
+				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
-				.expect(HtmlLocator.role("status"))
-				.toHaveText(
-					"A session that carries one on runs on the agent service, and none is set up here.",
-				)
 				.expect(HtmlLocator.role("textbox"))
 				.toBeAbsent()
-				.expectNone()
+				.click(HtmlLocator.role("button", { name: "Start in the cloud" }))
+				.expect(Locator.text(/anything not pushed stays in the earlier one/u))
+				.toExist()
 		})
 	})
 

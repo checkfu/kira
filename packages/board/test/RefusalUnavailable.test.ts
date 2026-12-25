@@ -25,7 +25,7 @@ const SITES = {
 	"packages/board/src/Handlers.ts": 4,
 	// the agent service could not be reached just now
 	"packages/board/src/Door.ts": 1,
-	"apps/server/src/Workspace.ts": 2,
+	"apps/server/src/Workspace.ts": 3,
 	"apps/server/src/AutomationRunner.ts": 1,
 	// no page or browser drew a design just now, or it drew all it may this minute
 	"apps/server/src/Looks.ts": 4,

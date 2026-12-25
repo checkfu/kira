@@ -613,12 +613,11 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	Carried: { id: Schema.String },
 })
 
+/** Where the form stands as it opens: where the session it goes on from ran, if that was a machine. */
 const ranOn = (after: StartAfter | null): Where =>
-	after === null
+	after === null || after.machine === null
 		? { _tag: "Unpicked" }
-		: after.machine === null
-			? { _tag: "Host" }
-			: { _tag: "Machine", id: after.machine }
+		: { _tag: "Machine", id: after.machine }
 
 /** Whether it would work in the folder of the session it goes on from: on the machine that one ran on. */
 const inItsFolder = (after: StartAfter | null, machine: Mine | null | undefined) =>
@@ -1205,6 +1204,16 @@ export const StartSession = Html.component({
 					mine.length > 0
 						? `${mine.length === 1 ? `${mine[0]?.name ?? "Your machine"} is` : "Your machines are"} offline. Run the kira connector there and a session can start on it.`
 						: null
+				// the machine picked is offline and so is any other, but the cloud can run it
+				if (models.length > 0) {
+					return h.div.attrs({ role: "status", ...sx(styles.nowhere) }).children(
+						h.p.attrs(sx(styles.note)).children(yours),
+						Button(h, { size: "sm" })
+							.on("click", () => StartSessionMessage.PickedMachine({ machine: HOST }))
+							.children("Start in the cloud"),
+						connect,
+					)
+				}
 				if (
 					h.props.toldWhere === true &&
 					mine.length === 0 &&
