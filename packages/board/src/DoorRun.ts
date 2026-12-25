@@ -2,6 +2,7 @@ import type { Board } from "./Board.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
+import { undoable } from "./DoorStill.ts"
 import type { DoorTables } from "./DoorTables.ts"
 import { ADDED_WITH } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -174,20 +175,10 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 				return agents(command, input, call, key)
 			case "UndoSession": {
 				decode(Acts.UndoSession.input, input)
-				const start = Date.parse(`${utcDayOf(call.actor.at)}T00:00:00.000Z`)
-				const ran = undoLines(
-					board.putsBack,
-					// what its own calls changed for the person it acts for now: a shared bot's other people's
-					// are theirs, and an automation's run as it is the run's
-					board
-						.standingCalledBy(call.actor.by, start, start + 86_400_000)
-						.filter((line) => line.for === call.actor.for),
-					call.actor,
-					key,
-				)
+				const ran = undoLines(board.putsBack, undoable(board, call), call.actor, key)
 				const why = [...new Set(ran.lines.flatMap((line) => (line.why === null ? [] : [line.why])))]
 				return {
-					done: `Put back ${ran.undone} of this agent's changes today${ran.left === 0 ? "" : `; ${ran.left} couldn't be: ${why.join(" ")}`}`,
+					done: `Put back ${ran.undone} of this agent's changes ${call.askedAt === undefined ? "today" : "from the day it asked"}${ran.left === 0 ? "" : `; ${ran.left} couldn't be: ${why.join(" ")}`}`,
 				}
 			}
 			case "Undo": {

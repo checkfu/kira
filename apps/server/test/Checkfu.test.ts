@@ -21,7 +21,7 @@ import * as UrlParams from "effect/http/UrlParams"
 import { TestClock } from "effect/testing"
 import { configOf, NO_CLOUD } from "@kira/board/CloudEnvironment"
 import type { CloudEnvironment } from "@kira/board/CloudEnvironment"
-import { CHANGE_TEXT_MOST } from "@kira/board/CodeFeed"
+import { CHANGE_TEXT_MOST, proposedPlanOf } from "@kira/board/CodeFeed"
 import {
 	askOnlyTools,
 	changeOf,
@@ -35,6 +35,7 @@ import {
 	makeCheckfu,
 	PAGES_MOST,
 	AFTER_A_YES,
+	ASK_INPUT_SHOWN,
 	readOnlyTools,
 } from "../src/Checkfu.ts"
 import { faultOf } from "../src/HostWhy.ts"
@@ -3412,10 +3413,38 @@ describe("the plan tool of a coding session's agent", () => {
 			assert.strictEqual(shown.get("a"), '{\n  "command": "ls"\n}')
 			assert.strictEqual(shown.get("b"), "ls -la")
 			assert.strictEqual(shown.get("c"), "")
-			// cut to 2000 characters, the last of them an ellipsis
+			// cut at 2000 characters, and it says how many its person does not see
 			const long = shown.get("d") ?? ""
-			assert.strictEqual(long.length, 2000)
-			assert.isTrue(long.endsWith("…"))
+			assert.isAtLeast(long.length, ASK_INPUT_SHOWN)
+			assert.match(long, /x…\n\(3,\d{3} more characters are not shown\)$/u)
+		}),
+	)
+
+	it.effect("gives a long plan whole, so its card reads it as a plan", () =>
+		Effect.gen(function* () {
+			const plan = "Step. ".repeat(1000).trim()
+			const waiting = yield* client(
+				events(
+					{
+						id: "s1",
+						seq: 9,
+						type: "session.status_idle",
+						stop_reason: { type: "requires_action", event_ids: ["p"] },
+					},
+					{
+						id: "p",
+						seq: 1,
+						type: "agent.custom_tool_use",
+						name: "propose_plan",
+						input: { plan },
+					},
+				),
+			)
+			const [asked] = yield* waiting.asks("sesn_1")
+			assert.strictEqual(proposedPlanOf(asked?.input ?? ""), plan)
+			// one longer than a card draws says how much is left out
+			const drawn = proposedPlanOf(JSON.stringify({ plan: "x".repeat(12_500) })) ?? ""
+			assert.isTrue(drawn.endsWith("x…\n(501 more characters are not shown)"))
 		}),
 	)
 
