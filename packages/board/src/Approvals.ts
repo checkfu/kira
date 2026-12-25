@@ -138,6 +138,7 @@ export const HOLDABLE = [
 	"InstructionsSet",
 	"SelfSet",
 	"WatchAdd",
+	"PictureMake",
 	"DesignShare",
 	"TableRemoveColumn",
 	"TableChangeColumn",
@@ -158,6 +159,7 @@ const PERSONS_OWN: ReadonlySet<string> = new Set([
 	"InstructionsSet",
 	"SelfSet",
 	"WatchAdd",
+	"PictureMake",
 ])
 
 /** Whether only the person an approval is for may answer it. */

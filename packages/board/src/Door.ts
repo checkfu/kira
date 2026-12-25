@@ -1,4 +1,4 @@
-import { monthOf, spendWords } from "./BotBudgets.ts"
+import { dollars, monthOf, spendWords } from "./BotBudgets.ts"
 import { pageOf, pageRefused } from "./WatchedPages.ts"
 import { CODE_STARTS } from "./CodeStarts.ts"
 import { admitCommand } from "./Gate.ts"
@@ -7,7 +7,7 @@ import { Trigger } from "./AutomationDefinition.ts"
 import { STEP_HELD } from "./Automations.ts"
 import { Result, Schema } from "effect"
 import { botsIn } from "./BotMentions.ts"
-import { MANY_HELD, personsOwn } from "./Approvals.ts"
+import { MANY_HELD, personsOwn, unseenWritten } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import type { CodeSession } from "./CodeSessionTypes.ts"
@@ -63,6 +63,8 @@ import { priceAsked } from "./DoorModels.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import { linkAsked } from "./DoorRunCanvases.ts"
 import type { AskedReading } from "./DoorAsked.ts"
+import { pictureAskOf } from "./BotPictures.ts"
+import { PICTURE_SERVICE } from "./Pictures.ts"
 import type { StepsRead } from "./DoorRuns.ts"
 import type { QuestionAsked } from "./Questions.ts"
 import type { CatalogRead, IconsRead } from "./DoorSchemasReads.ts"
@@ -143,7 +145,9 @@ const notYoursWords = (command: string, whose: string): string =>
 					? `Only ${whose} can answer this: it puts their bots to work.`
 					: command === "Propose"
 						? `Only ${whose} can answer this: it passes on what they told a bot.`
-						: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
+						: command === "PictureMake"
+							? `Only ${whose} can answer this: it spends the workspace's money in their conversation.`
+							: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
 
 type SelfGiven = typeof Acts.SelfSet.input.Type
 
@@ -920,6 +924,39 @@ export const makeDoor = (board: Board, hosted = false) => {
 			throw refusal(
 				"NeedsApproval",
 				`This waits for ${whose}'s yes in kira: it ${given.do}s a script on their machine ${whereYes(call, approval.id, "they")}`,
+			)
+		}
+		if (command === "PictureMake" && (actor.untrusted === true || actor.outside === true)) {
+			// its words leave kira, and may be ones it read outside; one that would be refused is refused
+			// now, and one asked for already is answered with: nobody is asked about either
+			const given = decode(Acts.PictureMake.input, input)
+			const asked = pictureAskOf(given)
+			if (board.pictures.found(key, asked, actor) !== undefined) {
+				return
+			}
+			const { most } = board.pictures.plan(asked, actor)
+			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					bot: actor.by,
+					for: actor.for,
+					day,
+					why: `${board.botName(actor.by) ?? "This bot"} asks to make a picture, and its words may be from outside. They are sent to ${PICTURE_SERVICE}. Only ${whose} can answer.`,
+					held: { command, input: JSON.stringify(given), key },
+					shown: [
+						`Costs: ${dollars(most)} at most, paid with the workspace's ${PICTURE_SERVICE} key`,
+						`Sent to: ${PICTURE_SERVICE}`,
+						"",
+						// a character that shows nothing would be sent out unseen
+						unseenWritten(asked.prompt),
+					].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for ${whose}'s yes in kira: your words may be from outside, and a picture's are sent out of kira ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (command === "WatchAdd" && (actor.untrusted === true || actor.outside === true)) {

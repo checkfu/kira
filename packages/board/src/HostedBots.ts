@@ -142,6 +142,7 @@ export const makeHostedBots = (
 		"backups",
 		"mode",
 		"tools",
+		"pictures",
 	]
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
 	const mayEdit = (id: string, actor: Actor, edit: HostedBotChanges) => {
@@ -407,6 +408,16 @@ export const makeHostedBots = (
 							`${actor.by}:bot-tools:${actor.at}:${id}:${off}`,
 						)
 					}
+				}
+				if (edit.pictures !== undefined && edit.pictures !== (before.pictures === 1)) {
+					changed(
+						id,
+						"pictures",
+						before.pictures,
+						edit.pictures ? 1 : 0,
+						actor,
+						`${actor.by}:bot-pictures:${actor.at}:${id}`,
+					)
 				}
 				set("backups", before.backups, backupsKept(edit.backups))
 				sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ?", actor.at, id)
