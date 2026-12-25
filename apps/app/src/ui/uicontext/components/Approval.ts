@@ -276,6 +276,20 @@ const styles = stylex.create({
 		gap: space.sm,
 		marginInlineStart: "auto",
 		width: { default: "auto", [narrow]: "100%" },
+		position: "relative",
+	},
+	// over the answers for the first moment they stand where they do: a press meant for what stood
+	// there before, or the second of two on the card above, never answers a card nobody has read. The
+	// keyboard has no such slip, and is let through
+	guard: {
+		position: "absolute",
+		inset: 0,
+		pointerEvents: "none",
+		animationName: stylex.keyframes({
+			from: { pointerEvents: "auto" },
+			to: { pointerEvents: "auto" },
+		}),
+		animationDuration: "500ms",
 	},
 	// each button its word's width, at every width: on a narrow card they take a line of their own, at
 	// its right, not a bar across it (SEEN: a full-width filled Approve read as a banner, not a button)
@@ -491,6 +505,10 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 									.children(Kbd(h, shortcut, { size: "sm", mac, tone: "inherit" })),
 						)
 				}),
+				// made again, and so in force again, whenever the cards around it change
+				h.span
+					.key(`guard:${h.props.among ?? ""}`)
+					.attrs({ "aria-hidden": "true", ...sx(styles.guard) }),
 			)
 		return h.section
 			.attrs({
