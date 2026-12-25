@@ -3,6 +3,7 @@ import type { Bots } from "./Bots.ts"
 import { FolderAct, runsLater } from "./FolderWords.ts"
 import type { FolderActAsked, FolderActTold } from "./FolderWords.ts"
 import type { HostedBots } from "./HostedBots.ts"
+import { botCalled } from "./HostedBotTypes.ts"
 import { isFolder } from "./MachineFolders.ts"
 import type { MachineFolder } from "./MachineFolders.ts"
 import { DOES_WORK, emailOf, personOnly } from "./People.ts"
@@ -147,10 +148,11 @@ export const makeMachineActs = (
 	const allowed = ({ folder: asked, machine, act }: MachineAsk, actor: Actor) => {
 		const person = actor.for === null ? "" : emailOf(actor.for)
 		const folders = foldersNow(actor.by, person)
+		const name = botCalled(hosted, actor.by)
 		if (folders.length === 0) {
 			throw refusal(
 				"NotAllowedHere",
-				"You have no folder on your person's computer. They give a bot of theirs one on its page, and a bot shared with teammates uses none.",
+				`${name} has no folder to use on a computer here. Its person gives it one on ${name}'s page, and a bot shared with teammates uses none.`,
 			)
 		}
 		const [folder, ...more] = folders.filter(
@@ -163,19 +165,19 @@ export const makeMachineActs = (
 		if (folder === undefined) {
 			throw refusal(
 				"NotFound",
-				`You have no such folder there. Yours: ${folders.map((each) => `${each.name} on ${machineName(each.machine)}`).join(", ")}.`,
+				`${name} has no such folder there. It has: ${folders.map((each) => `${each.name} on ${machineName(each.machine)}`).join(", ")}.`,
 			)
 		}
 		if (more.length > 0) {
 			throw refusal(
 				"BadInput",
-				"More than one of your folders is called that. Give its machine too, or as folder the project's id: whoami lists both.",
+				`More than one of ${name}'s folders is called that. Its machine says which, or the project's id as folder: whoami lists both.`,
 			)
 		}
 		if (act._tag !== "Read" && folder.writes === "no") {
 			throw refusal(
 				"NotAllowedHere",
-				`You may only read in ${folder.name}. Your person can change that on your page.`,
+				`${name} may only read in ${folder.name}. Its person can change that on ${name}'s page.`,
 			)
 		}
 		return { folder, person }
@@ -251,10 +253,11 @@ export const makeMachineActs = (
 		 */
 		plan: (ask: MachineAsk, actor: Actor) => {
 			const at = where(ask, actor)
+			const name = botCalled(hosted, actor.by)
 			if (bots.heardOutside(actor.by, actor.at)) {
 				throw refusal(
 					"NotAllowedHere",
-					"You read words from outside today, or have an app that brings them, so you can't use your person's computer. Tell them what you need there.",
+					`${name} read words from outside today, or has an app that brings them, so it can't use its person's computer. It can only say what it needs there.`,
 				)
 			}
 			if (
@@ -263,7 +266,7 @@ export const makeMachineActs = (
 			) {
 				throw refusal(
 					"NotAllowedHere",
-					"You use your person's computer only while they are in a conversation with you and nothing else of yours is at work. Say in your answer what you need there.",
+					`${name} uses its person's computer only while they are in a conversation with it and nothing else of its own is at work. Until then it can only say what it needs there.`,
 				)
 			}
 			return {

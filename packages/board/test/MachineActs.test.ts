@@ -267,7 +267,7 @@ describe("a bot in a folder on its person's computer", () => {
 				{ command: "MachineRead", input: { folder: "App", path: "a.md" }, key: who },
 				call(T0, who),
 			)
-		assert.throws(() => readFor(BOB), "You have no folder on your person's computer")
+		assert.throws(() => readFor(BOB), "Max has no folder to use on a computer here")
 		assert.isDefined(readFor(ADA).machineAct)
 	})
 
