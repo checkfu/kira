@@ -10,6 +10,7 @@ import { atOnceWords } from "./AutomationPaceFields.ts"
 import { turnedAway, TurnedAwayList } from "./AutomationTurnedAway.ts"
 import { VersionFlow } from "./AutomationVersionFlow.ts"
 import { BotFace } from "./bots/Face.ts"
+import { lookingSource } from "./Looking.ts"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
 import * as stylex from "@stylexjs/stylex"
 import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
@@ -792,6 +793,7 @@ export const AutomationPage = Html.component({
 		locale: localeSource,
 		now: nowSource,
 		made: madeAddressSource,
+		looking: lookingSource,
 	},
 	queries: {
 		preferences: ownKeysQuery,

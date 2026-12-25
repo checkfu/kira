@@ -13,6 +13,9 @@ import { Skills } from "../src/bots/Skills.ts"
 import { CyclePage } from "../src/CyclePage.ts"
 import { CyclesPage } from "../src/CyclesPage.ts"
 import { DesignPage } from "../src/design/DesignPage.ts"
+import { DocPage } from "../src/DocPage.ts"
+import { RowPage } from "../src/RowPage.ts"
+import { TablePage } from "../src/TablePage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { ProjectsPage } from "../src/ProjectsPage.ts"
@@ -73,8 +76,20 @@ describe("what someone who may only look is shown", () => {
 	}
 })
 
+const WAY_BACK = "Restore it to change it."
+
 /** Pages with controls that change something, and the names of some a member is offered there. */
-const PAGES = {
+const PAGES: Readonly<
+	Record<
+		typeof Which.Type,
+		{
+			readonly reads: string
+			readonly offers: ReadonlyArray<string | RegExp>
+			/** words for someone who may do what they say, and for nobody else */
+			readonly says?: string
+		}
+	>
+> = {
 	issue: { reads: "Activity", offers: [/^Undo:/u] },
 	cycles: { reads: "First cycle", offers: ["New cycle"] },
 	cycle: { reads: "0 of 0 issues done", offers: ["Delete First cycle"] },
@@ -82,11 +97,18 @@ const PAGES = {
 	designs: { reads: "Poster", offers: ["New design", "Actions for Poster"] },
 	design: { reads: "Pages", offers: ["Add a page", "Add rectangle"] },
 	whiteboard: { reads: "Launch sketch", offers: ["File", /^Rectangle/u] },
+	table: {
+		reads: "All rows",
+		offers: ["New row", "Add a column", "Name column menu", "New view", "Paste rows"],
+	},
+	row: { reads: "Activity", offers: [/^Undo:/u] },
+	archivedTable: { reads: "This table is archived.", offers: ["Restore"], says: WAY_BACK },
+	archivedRow: { reads: "This row is archived.", offers: ["Restore"] },
+	archivedDoc: { reads: "This doc is archived.", offers: ["Restore"] },
 	labels: { reads: "Bug", offers: ["Create", "Archive Bug"] },
 	skills: { reads: "Skills", offers: ["New skill", "Import"] },
-} satisfies Readonly<
-	Record<string, { readonly reads: string; readonly offers: ReadonlyArray<string | RegExp> }>
->
+}
+
 const Which = Schema.Literals([
 	"issue",
 	"cycles",
@@ -95,6 +117,11 @@ const Which = Schema.Literals([
 	"designs",
 	"design",
 	"whiteboard",
+	"table",
+	"row",
+	"archivedTable",
+	"archivedRow",
+	"archivedDoc",
 	"labels",
 	"skills",
 ])
@@ -128,6 +155,16 @@ const Shown = Html.component({
 						open: "w1",
 						children: WhiteboardPage(h, { key: "page", props: { id: "w1" } }),
 					})
+				case "table":
+					return TablePage(h, { key: "page", props: { id: "t1", layout: null } })
+				case "archivedTable":
+					return TablePage(h, { key: "page", props: { id: "t2", layout: null } })
+				case "row":
+					return RowPage(h, { key: "page", props: { id: "r1" } })
+				case "archivedRow":
+					return RowPage(h, { key: "page", props: { id: "r2" } })
+				case "archivedDoc":
+					return DocPage(h, { key: "page", props: { id: "d2", site: "https://kira.test" } })
 				case "labels":
 					return Labels(h, { key: "page" })
 				case "skills":
@@ -170,6 +207,33 @@ describe("a page's own controls", () => {
 						by(BEA, 7),
 						"w1",
 					)
+					for (const id of ["t1", "t2"]) {
+						made.tables.create({ id, title: "Launch tasks" }, by(BEA, 3), id)
+						made.tables.addField(
+							id,
+							{ id: `${id}_name`, name: "Name", kind: "text" },
+							by(BEA, 4),
+							`${id}f`,
+						)
+					}
+					for (const id of ["r1", "r2"]) {
+						made.tables.addRow(
+							{ id, table: "t1", cells: { t1_name: "Write the post" } },
+							by(BEA, 5),
+							id,
+						)
+					}
+					made.tables.setCells(
+						"r1",
+						{ t1_name: "Write the post" },
+						{ t1_name: "Post it" },
+						by(BEA, 6),
+						"r1n",
+					)
+					made.tables.editRow("r2", "archived", false, true, by(BEA, 6), "r2a")
+					made.tables.edit("t2", "archived", false, true, by(BEA, 6), "t2a")
+					made.docs.create({ id: "d2", title: "Old plan", text: "Words.\n" }, by(BEA, 6), "d2")
+					made.docs.edit("d2", "archived", false, true, by(BEA, 7), "d2a")
 					made.labels.create({ id: "l1", name: "Bug", color: "red" }, by(BEA, 8), "l1")
 				})
 				board.people.setRole(CY, "owner", by(BEA, 9))
@@ -181,6 +245,11 @@ describe("a page's own controls", () => {
 					for (const name of PAGES[which].offers) {
 						const offered = page.expect(HtmlLocator.role("button", { name }))
 						yield* role === "member" ? offered.toExist() : offered.toBeAbsent()
+					}
+					const { says } = PAGES[which]
+					if (says !== undefined) {
+						const said = page.expect(Locator.text(says, { exact: false }))
+						yield* role === "member" ? said.toExist() : said.toBeAbsent()
 					}
 				}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 			})

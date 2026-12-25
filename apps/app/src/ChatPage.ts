@@ -1153,9 +1153,7 @@ export const ChatPage = Html.component({
 						h.div.attrs(sx(styles.archived)).children(
 							ArchivedBanner(h, {
 								what: channel.direct ? "conversation" : "channel",
-								...(lookingOf(h)
-									? {}
-									: { restore: { pressed: ChatPageMessage.ClickedArchive({ archived: false }) } }),
+								restore: { pressed: ChatPageMessage.ClickedArchive({ archived: false }) },
 							}),
 						),
 					model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),

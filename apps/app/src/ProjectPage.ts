@@ -1,5 +1,6 @@
 import { ownKeysOf, ownKeysQuery } from "./OwnKeysHere.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
+import type { Looks } from "./Looking.ts"
 import { keptAs } from "./Drafts.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
@@ -941,7 +942,7 @@ const pickersOf = (
 })
 
 const projectView = (
-	h: Html.H<ProjectPageMessage>,
+	h: Html.H<ProjectPageMessage> & Looks,
 	draft: { readonly draftKey?: string },
 	/** archived here too when the reader may only look */
 	project: DetailedProject,

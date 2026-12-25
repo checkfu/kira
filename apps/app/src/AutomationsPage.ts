@@ -632,7 +632,7 @@ export const AutomationsPage = Html.component({
 								: archived
 									? {
 											title: "Nothing is archived",
-											hint: "An archived automation is off, and its versions and runs are kept. Archive one from its page's More menu, and restore it from its page here.",
+											hint: `An archived automation is off, and its versions and runs are kept.${lookingOf(h) ? "" : " Archive one from its page's More menu, and restore it from its page here."}`,
 											art: "statuses",
 										}
 									: find !== "" && everything.length > 0

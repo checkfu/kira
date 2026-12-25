@@ -9,7 +9,8 @@ import { Effect, Option, Schema } from "effect"
 import { Cells, cellSaid } from "@kira/board/DataTables"
 import type { CellValue, DataTable, TableField } from "@kira/board/DataTables"
 import type { Change, ChangeOffered } from "@kira/board/Values"
-import { ArchivedBanner } from "./ArchivedBanner.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
+import { ArchivedBanner, lockedWords } from "./ArchivedBanner.ts"
 import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
 import {
 	ArchiveRow,
@@ -35,9 +36,7 @@ import {
 	itemOf,
 	overtaken,
 	propertyOf,
-	ROW_ARCHIVED,
 	settled,
-	TABLE_READ_ONLY,
 	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
@@ -179,6 +178,7 @@ const rowSaid = (
 const linesOf = (
 	history: ReadonlyArray<ChangeOffered>,
 	table: DataTable,
+	looking: boolean,
 	names: ReadonlyMap<string, string>,
 	links: LinkWords = linkWord,
 ) =>
@@ -192,7 +192,7 @@ const linesOf = (
 			said: [shown],
 			...(line.outside === undefined ? {} : { outside: line.outside }),
 			actions:
-				table.archived || !line.undo
+				table.archived || looking || !line.undo
 					? []
 					: [{ key: "undo", label: "Undo", name: `Undo: ${shown}`, title: "Undo this change" }],
 		}
@@ -201,7 +201,7 @@ const linesOf = (
 /** A row's own page. */
 export const RowPage = Html.component({
 	name: "RowPage",
-	reads: { locale: localeSource },
+	reads: { looking: lookingSource, locale: localeSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		/** the page's own archive or restore, while it is on its way */
@@ -344,7 +344,8 @@ export const RowPage = Html.component({
 		const columns = live.filter((field) => field !== titleField)
 		const title = rowName(row, table, names) || "Untitled row"
 		const members = peopleOf(h.queries.people).filter(isMember)
-		const locked = table.archived ? TABLE_READ_ONLY : row.archived ? ROW_ARCHIVED : undefined
+		const looking = lookingOf(h)
+		const locked = lockedWords(h, table.archived ? "table" : "row", table.archived || row.archived)
 		return Page(
 			h,
 			{
@@ -363,7 +364,7 @@ export const RowPage = Html.component({
 						follow: { type: "row", id: row.id },
 						groups: [
 							locked !== undefined ? [] : [{ runsOn: { on: "row", record: row.id } }],
-							table.archived
+							table.archived || looking
 								? []
 								: [
 										row.archived
@@ -391,7 +392,7 @@ export const RowPage = Html.component({
 							what: "table",
 							...(table.archivedWith === null
 								? {}
-								: { more: h.span.children(`Restore “${table.archivedWith}” to bring it back.`) }),
+								: { cameWith: `the archived doc ${table.archivedWith}` }),
 						})
 					: row.archived &&
 							ArchivedBanner(h, {
@@ -432,9 +433,9 @@ export const RowPage = Html.component({
 					props: {
 						homeType: "row",
 						home: row.id,
-						archived: locked !== undefined,
+						archived: table.archived || row.archived,
 						heading: "Activity",
-						lines: linesOf(history, table, names, links),
+						lines: linesOf(history, table, looking, names, links),
 					},
 					onEmit: only({
 						PressedLine: ({ line, action }) => RowPageMessage.PressedLine({ line, action }),

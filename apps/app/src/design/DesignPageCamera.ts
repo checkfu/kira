@@ -500,8 +500,12 @@ export const cameraUpdates = {
 			held: (held) => aheadAfter({ words: held, ended: false }, key)?.words ?? held,
 		})
 	}),
-	PressedUndo: DesignPageSpec.update("PressedUndo", ($) => step($, $.model.steps, "undo")),
-	PressedRedo: DesignPageSpec.update("PressedRedo", ($) => step($, $.model.steps, "redo")),
+	PressedUndo: DesignPageSpec.update("PressedUndo", ($) =>
+		isLocked($) ? $.model : step($, $.model.steps, "undo"),
+	),
+	PressedRedo: DesignPageSpec.update("PressedRedo", ($) =>
+		isLocked($) ? $.model : step($, $.model.steps, "redo"),
+	),
 	Stepped: DesignPageSpec.update("Stepped", ($, stepped) => {
 		const { by, from, reason, line } = stepped
 		const settled = afterStep($.model.steps, { by, from, done: reason === null, line })

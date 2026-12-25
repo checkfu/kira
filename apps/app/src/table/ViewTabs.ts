@@ -98,8 +98,8 @@ export const ViewTabs = Html.component({
 		current: Schema.String,
 		/** the layouts a new view may have: a board only where there is a status to draw it by */
 		boards: Schema.Boolean,
-		/** an archived table's views are read, not changed */
-		archived: Schema.Boolean,
+		/** the reader takes the views as they are: the table is archived, or they only look */
+		locked: Schema.Boolean,
 	}),
 	model: Schema.Struct({ naming: Naming, error: Schema.NullOr(Schema.String) }),
 	message: Message,
@@ -236,7 +236,7 @@ export const ViewTabs = Html.component({
 		})
 	},
 	view: (h, { naming, error }) => {
-		const { table, views, boards, archived } = h.props
+		const { table, views, boards, locked } = h.props
 		const current = views.find((view) => view.id === h.props.current)
 		return h.div.attrs(sx(styles.row)).children(
 			SortableList(h, {
@@ -244,7 +244,7 @@ export const ViewTabs = Html.component({
 				props: {
 					items: views.map((view) => view.id),
 					orientation: "horizontal",
-					disabled: archived || views.length === 1,
+					disabled: locked || views.length === 1,
 				},
 				onEmit: ({ from, to }) => Message.Dragged({ from, to }),
 				view: (sortable) =>
@@ -269,7 +269,7 @@ export const ViewTabs = Html.component({
 							),
 						),
 			}),
-			!archived &&
+			!locked &&
 				current !== undefined &&
 				Menu(h, {
 					key: "view",
@@ -313,7 +313,7 @@ export const ViewTabs = Html.component({
 					},
 					onEmit: only({ RequestedPick: ({ value }) => Message.PickedMenu({ value }) }),
 				}),
-			!archived &&
+			!locked &&
 				Menu(h, {
 					key: "new",
 					props: {

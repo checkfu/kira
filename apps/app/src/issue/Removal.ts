@@ -3,6 +3,7 @@ import { Option, Schema } from "effect"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Docs, PurgeIssue, settledAs } from "../Kira.ts"
+import { lookingSource } from "../Looking.ts"
 import { ArchivedBanner } from "../ArchivedBanner.ts"
 import { AppRoute } from "../routes.ts"
 import { stillOpen } from "../StillOpen.ts"
@@ -58,6 +59,7 @@ export const IssueRemoval = Html.component({
 	}),
 	message: RemovalMessage,
 	events: RemovalEvents,
+	reads: { looking: lookingSource },
 	// read once it is asked: a list is of one kind, and one put away goes too
 	queries: {
 		docs: {
