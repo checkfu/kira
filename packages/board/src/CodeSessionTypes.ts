@@ -777,8 +777,6 @@ export const CodeSessionListed = CodeSession.mapFields(
 		...fields,
 		/** Not started yet because its person already has all their runs going: queued for one to end. */
 		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-		/** How many terminals it has on its machine besides its agent's; left out where it has none. */
-		otherTerminals: Schema.optionalKey(Schema.Int),
 	}),
 )
 
@@ -877,15 +875,6 @@ export interface PatchOf {
 	readonly machine: string
 	readonly file: WorkFile
 }
-
-/** How to reach a session's terminal, and whether the caller may type into it. */
-export const CodeTerminal = Schema.Struct({
-	machine: MachineId,
-	terminal: TerminalAddress,
-	steer: Schema.Boolean,
-})
-
-export type CodeTerminal = typeof CodeTerminal.Type
 
 export const CodeSessionFilter = Schema.Struct({
 	/** Everyone's sessions, not only the caller's own. */

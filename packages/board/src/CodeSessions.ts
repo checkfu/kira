@@ -54,7 +54,6 @@ import {
 	startFailedWords,
 	runIn,
 	standingIn,
-	terminalIn,
 	titleOfPrompt,
 } from "./CodeSessionTypes.ts"
 import type {
@@ -66,7 +65,6 @@ import type {
 	CodeSessionListed,
 	CodeStanding,
 	CodeStartFailed,
-	CodeTerminal,
 	EndedWhy,
 	HostedStartFailed,
 	LeewayWhileGoing,
@@ -120,7 +118,6 @@ const PURGED_WITH = [
 	"code_comments",
 	"code_viewed",
 	"code_waiting",
-	"code_terminals",
 	"code_change_tells",
 	"code_turn_costs",
 	"side_costs",
@@ -2004,7 +2001,7 @@ export const makeCodeSessions = (
 		/**
 		 * Where to read what a session's terminal showed, for whoever may watch its terminal:
 		 * anyone in the workspace, never an agent, and nobody once the session is put away or
-		 * its machine was revoked. The same gate as `terminalOf`.
+		 * its machine was revoked.
 		 */
 		shownOf: (id: string, actor: Actor) => {
 			personOnly("Machine", actor)
@@ -2082,32 +2079,6 @@ export const makeCodeSessions = (
 				throw refusal("NotFound", "That file is not among what this session's work changed.")
 			}
 			return { machine, file }
-		},
-
-		/**
-		 * The one way to a terminal: through its session. Anyone in the
-		 * workspace may watch; only the person who owns both the session and
-		 * its machine may type. A terminal that is no session's has no way in,
-		 * and a session whose machine was revoked is closed to everyone.
-		 */
-		terminalOf: (id: string, actor: Actor): CodeTerminal => {
-			// a person's to ask, never an agent's: refused before anything is said of the session
-			personOnly("Machine", actor)
-			const session = read(id)
-			// an archived session is put away: nobody looks at its terminal
-			if (session === undefined || session.machine === null || session.archived) {
-				throw refusal("NotFound")
-			}
-			const { machine, steer } = machines.open(session.machine, actor)
-			const terminal = terminalIn(session.life)
-			if (terminal === null) {
-				throw refusal("Unavailable", "This session's terminal is still starting.")
-			}
-			return {
-				machine: machine.id,
-				terminal,
-				steer: steer && session.owner === actor.by,
-			}
 		},
 
 		/**
