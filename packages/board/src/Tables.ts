@@ -4059,4 +4059,8 @@ CREATE VIEW lake_spend AS
 	`
 ALTER TABLE hosted_bots ADD COLUMN pictures INTEGER NOT NULL DEFAULT 0;
 `,
+	// a session on a machine whose person gave its agent a browser there
+	`
+ALTER TABLE code_sessions ADD COLUMN browser INTEGER NOT NULL DEFAULT 0;
+`,
 ]

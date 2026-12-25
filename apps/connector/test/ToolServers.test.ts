@@ -112,3 +112,25 @@ describe("a tool server, before it is allowed", () => {
 		assert.lengthOf(kept, 2)
 	})
 })
+
+describe("a browser for agents here, before it is allowed", () => {
+	it("is asked about by its program, of no project, and not again once it was", async () => {
+		const said: Array<string> = []
+		const kept: Array<unknown> = []
+		const setup = (is: boolean) =>
+			allowing({
+				sessions: [],
+				is: () => Effect.succeed(is),
+				keep: (project, text) => Effect.sync(() => void kept.push([project, text])),
+				browser: "/opt/browser",
+				say: (line) => Effect.sync(() => void said.push(line)),
+				ask: () => Effect.succeed("yes"),
+			})
+		await Effect.runPromise(setup(false))
+		assert.include(said.join("\n"), "  | /opt/browser")
+		assert.notInclude(said.join("\n"), "Project:")
+		assert.deepStrictEqual(kept, [["", { _tag: "Browser", program: "/opt/browser" }]])
+		await Effect.runPromise(setup(true))
+		assert.lengthOf(kept, 1)
+	})
+})
