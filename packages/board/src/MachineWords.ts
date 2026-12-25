@@ -385,6 +385,10 @@ export const SHELLS_MOST = 8
 /** A shell's id, made by the page that opens it: asked for again, it is the same one. */
 export const ShellId = Schema.String.check(Schema.isPattern(/^shell_[0-9a-z]{16,40}$/u))
 
+/** One that is open. `number`: which one of its session it was, from 1, as its page calls it. */
+const OpenShell = Schema.Struct({ id: ShellId, number: Schema.Int })
+export type OpenShell = typeof OpenShell.Type
+
 /** What a session's person asks of the shells in its folder. */
 export const ShellsWant = Schema.Union([
 	Schema.TaggedStruct("List", {}),
@@ -400,7 +404,7 @@ export type ShellsWant = typeof ShellsWant.Type
 export const ShellsTold = Schema.Union([
 	Schema.TaggedStruct("Off", {}),
 	Schema.TaggedStruct("Shells", {
-		shells: Schema.Array(ShellId).check(Schema.isMaxLength(SHELLS_MOST)),
+		shells: Schema.Array(OpenShell).check(Schema.isMaxLength(SHELLS_MOST)),
 	}),
 	Schema.TaggedStruct("Not", { why: Schema.String.check(Schema.isMaxLength(300)) }),
 ])

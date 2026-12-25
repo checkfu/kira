@@ -51,6 +51,21 @@ describe("keeping the machines in step with the board", () => {
 		}),
 	)
 
+	it.effect("drops the lines of someone who may only look from now on", () =>
+		Effect.gen(function* () {
+			const { board, told, tend } = standing()
+			const BEN = "ben@example.com"
+			board.people.invite(BEN, person(ADA, 1))
+			board.people.join(BEN, "Ben", person(BEN, 1))
+			board.people.setRole(BEN, "owner", person(ADA, 5))
+			yield* tend
+			assert.deepStrictEqual(told, [])
+			board.people.setRole(ADA, "viewer", person(BEN, 6))
+			yield* tend
+			assert.deepStrictEqual(told, [`drop ${MINI.id}`])
+		}),
+	)
+
 	it.effect("asks again after the next change when a drop was not heard, and says it failed", () =>
 		Effect.gen(function* () {
 			const { board, told, answers, tend } = standing()

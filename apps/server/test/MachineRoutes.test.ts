@@ -175,7 +175,7 @@ describe("the gates in front of a machine", () => {
 		assert.isTrue(gate.admit(MINI, ADA, "Studio Mac mini", 7))
 	})
 
-	it("answers where a session's terminal is: its owner steers, another member watches", () => {
+	it("lets a session's owner alone to a shell of it, on their own machine, until it is over", () => {
 		const { board, gate } = setUp()
 		gate.admit(MINI, ADA, "Studio Mac mini", 5)
 		board.machines.saidAcp(MINI, true)
@@ -184,29 +184,19 @@ describe("the gates in front of a machine", () => {
 			person(ADA, 6),
 			"k1",
 		)
-		assert.deepStrictEqual(gate.reach("s1", ADA, 7), {
-			ok: false,
-			status: 409,
-			error: "This session's terminal is still starting.",
-		})
+		assert.include(gate.shellReach("s1", ADA, 7), { ok: false, status: 409 })
 		board.code.placed("s1", "t7", person(ADA, 8), "k2")
-		assert.deepStrictEqual(gate.reach("s1", ADA, 9), {
-			ok: true,
-			machine: MINI,
-			terminal: "s1",
-			steer: true,
-		})
-		assert.deepStrictEqual(gate.reach("s1", BEN, 9), {
-			ok: true,
-			machine: MINI,
-			terminal: "s1",
-			steer: false,
-		})
-		assert.strictEqual(gate.reach("s1", "eve@example.com", 9).ok, false)
-		// someone who may only look opens no shell, nor connects one of their own
+		assert.deepStrictEqual(gate.shellReach("s1", ADA, 9), { ok: true, machine: MINI })
+		// a teammate, someone nobody knows, someone who may only look, and a session there is none of
+		assert.include(gate.shellReach("s1", BEN, 9), { ok: false, status: 403 })
+		assert.isFalse(gate.shellReach("s1", "eve@example.com", 9).ok)
+		assert.isFalse(gate.shellReach("s2", ADA, 9).ok)
 		board.setRole(BEN, "viewer", person(ADA, 10))
-		assert.include(gate.reach("s1", BEN, 11), { ok: false, status: 403 })
+		assert.include(gate.shellReach("s1", BEN, 11), { ok: false, status: 403 })
 		assert.isFalse(gate.admit(OTHER, BEN, "Ben's", 12))
+		// it ended: its shells are gone with it
+		board.code.told("s1", "ended", person(ADA, 13), 13)
+		assert.include(gate.shellReach("s1", ADA, 14), { ok: false, status: 409 })
 	})
 
 	it.effect(
@@ -1953,13 +1943,6 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			assert.strictEqual(yield* told(said), 200)
 			assert.strictEqual(yield* told({ ...said, terminal: "../x" }), 400)
 			assert.strictEqual(yield* told({ ...said, session: "none" }), 403)
-			assert.deepStrictEqual(gate.reach("s1", ADA, 9, "x1"), {
-				ok: true,
-				machine: MINI,
-				terminal: "t2",
-				steer: true,
-			})
-			assert.strictEqual(gate.reach("s1", ADA, 9, "x9").ok, false)
 			assert.strictEqual(yield* close(BEN), 403)
 			assert.strictEqual(yield* close(ADA), 204)
 			assert.isTrue(Option.isNone(gate.act("/api/code/sessions/s1/terminals/x1", "POST")))
@@ -2029,12 +2012,6 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				}
 				assert.strictEqual(yield* told({ ...said, session: "none" }), 403)
 				assert.strictEqual(yield* told(said), 200)
-				assert.deepStrictEqual(gate.reach("s1", BEN, 9, "r1"), {
-					ok: true,
-					machine: MINI,
-					terminal: "t2",
-					steer: false,
-				})
 				assert.strictEqual(yield* asks("GET", BEN), 200)
 				assert.strictEqual(yield* asks("DELETE", BEN, undefined, "/r1"), 403)
 				assert.isFalse(board.codeScriptRuns.wanted("s1")?.stopping)
