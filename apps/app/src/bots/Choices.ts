@@ -207,7 +207,7 @@ export const BotChoices = Html.component({
 					choice(
 						"mayManage",
 						"Let it set up your other bots",
-						"In a conversation with you, it can ask to make a bot, change one or retire one. You see the whole of it, and nothing happens until you say yes. It can't ask while it isn't trusted, or on a day it read something from outside.",
+						"In a conversation with you, it can ask to make a bot, change one or retire one. You see the whole of it, and nothing happens until you say yes. It can't ask while it isn't trusted, or on a day kira handed it words from outside. kira can't tell what it read on the web by itself, so read what it asks for.",
 						hosted.mayManage,
 						(to) => ChoicesMessage.SwitchedManage({ to }),
 					),

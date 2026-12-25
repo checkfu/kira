@@ -69,6 +69,11 @@ export const RunShown = Schema.Struct({
 			state: RunStands,
 			/** its owner lets members open the app it started; never said to a viewer */
 			shared: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+			/**
+			 * for a member it is shared with: the ports kept for it that answer now. Left out where its
+			 * machine didn't say, and to its owner, who reads every port with its log
+			 */
+			answers: Schema.optionalKey(Schema.Array(Schema.Int)),
 		}),
 	),
 	/** the session whose run goes on that machine, where the project has one at a time: running here stops it */
@@ -85,6 +90,9 @@ export const RunShared = Schema.Struct({ shared: Schema.Boolean })
 
 /** How many ports are kept for a run, one after another. */
 export const RUN_PORTS = 10
+/** Whether a port is one of those kept for the run whose first is `first`: all that members may open. */
+export const isKeptPort = (first: number, port: number): boolean =>
+	port >= first && port < first + RUN_PORTS
 /** The most lines of a run's output its machine keeps; the first go as more come. */
 export const RUN_LINES_KEPT = 2000
 /** The most of one line that is kept. */

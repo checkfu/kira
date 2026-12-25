@@ -10,6 +10,7 @@ import { Command, Mount, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
 import { call } from "./CodeRun.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { codeSessionHref } from "./routes.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
@@ -239,12 +240,24 @@ export class ShareRun extends AppCommand.Service<ShareRun>()("kira/ShareRun", {
 export const previewHref = (
 	id: string,
 	run: string,
-	{ port, picked, to }: { readonly port: number; readonly picked: boolean; readonly to: string },
+	{
+		port,
+		picked,
+		to,
+		pick,
+	}: {
+		readonly port: number
+		readonly picked: boolean
+		readonly to: string
+		/** where its machine shows it with the picker in it */
+		readonly pick?: number
+	},
 ): string =>
 	`${runPath(id)}/${run}/preview?${new URLSearchParams({
 		port: String(port),
 		to,
 		...(picked ? { picked: "yes" } : {}),
+		...(pick === undefined ? {} : { pick: String(pick) }),
 	}).toString()}`
 
 export const RunLayers = Layer.mergeAll(
@@ -417,6 +430,7 @@ export const RunButtons = Html.component({
 	}),
 	message: ButtonsMessage,
 	events: RunEvents,
+	reads: { looking: lookingSource },
 	restore: () => ({ sending: false }),
 	queries: { run: { query: CodeRunOf, args: ({ props }) => ({ id: props.id }) } },
 }).make({
@@ -463,7 +477,9 @@ export const RunButtons = Html.component({
 		if (shown === undefined || !(shown.yours || isShared(shown) || open === "preview")) {
 			return h.span.attrs({ hidden: "" })
 		}
-		const { run, script, yours } = shown
+		const { run, script } = shown
+		// one who became a viewer starts and stops nothing here, their own included
+		const yours = shown.yours && !lookingOf(h)
 		const goes = run !== null && run.state._tag !== "Over"
 		return h.span.attrs(sx(styles.buttons)).children(
 			yours &&

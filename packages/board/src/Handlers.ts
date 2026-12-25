@@ -1041,6 +1041,7 @@ export const handlers = (
 					cost: board.costs.of(id),
 					context: board.costs.context(id),
 					agentOptions: board.code.agentOptions(id, personFor(actor)),
+					...(board.code.givenBrowser(id) ? { browser: true as const } : {}),
 					wentOnFrom: from === undefined ? null : { id: from.id, title: from.title },
 					wentOnIn: board.code.wentOnIn(id),
 					asked: door.asked(session.askedIn),

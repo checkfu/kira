@@ -266,6 +266,7 @@ export const makeAutomations = (
 							person: run.forPerson,
 							title,
 							chat,
+							outside: run.outside,
 						},
 						at,
 					)
