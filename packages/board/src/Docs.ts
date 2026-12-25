@@ -402,8 +402,8 @@ export const docType = (sql: Sql): RecordType => ({
 	name: "doc",
 	table: "docs",
 	fields: DocFields,
-	// a text goes back block by block and a whiteboard shape by shape, whatever has come since; a
-	// design goes back whole, so only while it is as the line left it
+	// a text goes back block by block, a design edit by edit and a whiteboard shape by shape, whatever
+	// has come since: a text or a design then needs what the line left as well as what was before it
 	stillKept: (id, field, from, to, held) => {
 		const hasText = (digest: Value) =>
 			any(sql, "SELECT 1 FROM doc_versions WHERE doc = ? AND digest = ?", id, String(digest))
@@ -420,7 +420,7 @@ export const docType = (sql: Sql): RecordType => ({
 					id,
 					Number(from),
 				)
-			: held === from && hasVersion(sql, id, Number(to))
+			: hasVersion(sql, id, Number(to)) && (held === from || hasVersion(sql, id, Number(from)))
 	},
 	check: (field, value, back = false) => {
 		if (field === "project" && typeof value === "string") {
