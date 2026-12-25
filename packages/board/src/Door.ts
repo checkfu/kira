@@ -115,6 +115,9 @@ const CALLED =
 export const HELD_UNREADABLE =
 	"This can't be run any more: kira has changed since it was asked. Ask for it again."
 const readHeldMany = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(HeldOne)))
+const readStepHeld = Schema.decodeUnknownOption(
+	Schema.fromJsonString(Schema.Struct({ run: Schema.String })),
+)
 const readDesignOf = Schema.decodeUnknownOption(Schema.Struct({ design: Schema.String }))
 const readCommand = Schema.decodeUnknownOption(Schema.Literals(COMMANDS))
 const readHeldInput = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
@@ -1119,11 +1122,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const page = pageOf(given)
 			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
 			const says = board.botSites.says(actor.by, page.url)
+			// refused as it runs, as after a yes (DoorRunAgents.ts)
 			if (says === "block") {
-				throw refusal(
-					"NotAllowedHere",
-					`${whose} blocked this website for you: it can't be watched.`,
-				)
+				return
 			}
 			// a page's address, asked for over and over, can carry out what the bot was told
 			const outside = !board.bots.mayActUnasked(actor)
@@ -1256,7 +1257,21 @@ export const makeDoor = (board: Board, hosted = false) => {
 				refused.push(error.message)
 			}
 		})
+		if (ran === 0 && refused.length > 0) {
+			throw refusal("Changed", [...new Set(refused)].join(" "))
+		}
 		return batchRan(ran, refused)
+	}
+	/** Whether the run that a step's question is for is being stopped: a yes lets nothing on. */
+	const isRunStopping = (input: string): boolean => {
+		const held = readStepHeld(input)
+		const run = held._tag === "Some" ? board.automations.run(held.value.run) : undefined
+		return (
+			run !== undefined &&
+			(run.life?._tag === "Stopping" ||
+				board.automations.paused() ||
+				(!run.dry && board.automations.get(run.automation)?.on !== true))
+		)
 	}
 	/** Runs a command; a refusal leaves its line in the gate log, then goes on to the caller. */
 	const noting = <A>(command: Command, call: DoorCall, work: () => A): A => {
@@ -1937,6 +1952,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 				throw refusal("NotYours", notYoursWords(approval.command, whose))
 			}
 			if (held.command === STEP_HELD) {
+				if (yes && isRunStopping(held.input)) {
+					throw refusal(
+						"NotAllowedHere",
+						"Its run is being stopped, so a yes would let nothing on.",
+					)
+				}
 				// the answer goes to the waiting run; nothing runs here
 				board.approvals.settle(
 					id,
@@ -1966,6 +1987,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 					actor.by,
 					actor.at,
 					"The bot is no longer shared with the person it asked for.",
+				)
+			} else if (!board.bots.mayActNow(approval.bot)) {
+				// the question stays: its person may resume the bot, and it is answered then
+				throw refusal(
+					"Paused",
+					`${board.botName(approval.bot) ?? "This bot"} is paused, so nothing ran. Say yes once its person resumes it, or say no now.`,
 				)
 			} else {
 				const call: DoorCall = {

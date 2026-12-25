@@ -180,6 +180,15 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 				decode(Acts.UndoSession.input, input)
 				const ran = undoLines(board.putsBack, undoable(board, call), call.actor, key)
 				const why = [...new Set(ran.lines.flatMap((line) => (line.why === null ? [] : [line.why])))]
+				// after a yes, which was to put many back
+				if (call.askedAt !== undefined && ran.undone === 0) {
+					throw refusal(
+						"Changed",
+						ran.left === 0
+							? "Nothing was put back: none of those changes stands any more."
+							: `Nothing was put back: ${why.join(" ")}`,
+					)
+				}
 				return {
 					done: `Put back ${ran.undone} of this agent's changes ${call.askedAt === undefined ? "today" : "from the day it asked"}${ran.left === 0 ? "" : `; ${ran.left} couldn't be: ${why.join(" ")}`}`,
 				}
