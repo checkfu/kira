@@ -24,14 +24,28 @@ export const CODE_CARRY_ON_MOST = 20
 /** The same for a bot's conversation. */
 export const BOT_CARRY_ON_MOST = 10
 
+/** What kira says to a bot whose model gave out, once it runs on a backup: with `backupNote`. */
+export const WENT_OVER =
+	"The model you ran on didn't answer, so your last turn was not finished. You run on another one now. Do what you were last asked, from the first step that is not done."
+
+/** What a conversation shows in its place: which model gave out, and which answers now. */
+export const backupNote = ({ was, model }: { readonly was: string; readonly model: string }) =>
+	noteOf("backup", `${shortModel(was)} didn't answer. On ${shortModel(model)} for an hour`)
+
+/** A model's own name, without the provider or route it is reached by. */
+export const shortModel = (id: string): string => id.split("/").at(-1) ?? id
+
 /**
- * Whether a message was kira's carrying on, not a person's: by its note, or, for one sent before
- * messages carried one, by being exactly that text.
+ * Whether a message was kira's carrying on, on the same model or a backup, not a person's: by its
+ * note, or, for one sent before messages carried one, by being exactly that text.
  */
 export const isCarryOn = (message: {
 	readonly text: string
 	readonly kira?: KiraNote | null | undefined
-}): boolean => message.kira?.kind === "carried-on" || message.text === CARRY_ON
+}): boolean =>
+	message.kira?.kind === "carried-on" ||
+	message.kira?.kind === "backup" ||
+	message.text === CARRY_ON
 
 /**
  * The errors the service gives when a turn ends at its cap: its limit of tool calls, or of time. A
@@ -46,6 +60,36 @@ export const CAP_ERRORS: ReadonlySet<string> = new Set(["tool_limit", "model_req
  */
 export const isModelError = (kind: string | null | undefined): boolean =>
 	kind !== null && kind !== undefined && kind.startsWith("model_") && !CAP_ERRORS.has(kind)
+
+/** What the service says of a provider's answer: "OpenAI returned 503: …", or "OpenAI request failed". */
+const PROVIDER_STATUS = / returned (\d{3})\b/u
+const UNREACHED = / request failed\b/u
+/** Said of a request that is itself at fault, by a provider that gave no status. */
+const OF_THE_REQUEST = /context|token|too (?:long|large)|invalid|unsupported/iu
+
+/**
+ * Whether a turn's error says its model gave out: down, silent, over its rate or its quota, or
+ * retired. Another model may answer then. Anything else would fail there too, or is a person's to
+ * put right: a refusal, a request the provider would not take, a key it did not accept.
+ */
+export const modelGaveOut = (kind: string, said: string): boolean => {
+	switch (kind) {
+		case "model_overloaded_error":
+		case "model_rate_limited_error":
+		case "model_stream_idle":
+		case "billing_error":
+		case "model_retired":
+			return true
+		case "model_request_failed_error": {
+			const status = PROVIDER_STATUS.exec(said)?.[1]
+			return status === undefined
+				? UNREACHED.test(said) && !OF_THE_REQUEST.test(said)
+				: status === "404" || status === "408" || status.startsWith("5")
+		}
+		default:
+			return false
+	}
+}
 
 /** What a person is told of a reply the model did not give. */
 export const MODEL_DID_NOT_ANSWER = "The model service didn't answer. Try again."

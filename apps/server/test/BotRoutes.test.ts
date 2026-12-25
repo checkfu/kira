@@ -3,6 +3,8 @@ import { makeBoard } from "@kira/board/Board"
 import { BotLibrary } from "@kira/board/BotLibrary"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { LEFT_OVER, monthOf } from "@kira/board/BotBudgets"
+import { serverNameOf } from "@kira/board/Connections"
+import { FORM_TOOL, serverFormOf } from "@kira/board/ServerForms"
 import { person } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import { assert, describe, it } from "@effect/vitest"
@@ -25,7 +27,7 @@ import type { SentWith } from "@kira/board/SentWith"
 import type { TurnCost } from "@kira/board/Costs"
 import { SETTLED_AFTER } from "../src/BotUse.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
-import type { Picture, SavedOutputs } from "../src/Checkfu.ts"
+import type { HostAsk, Picture, SavedOutputs } from "../src/Checkfu.ts"
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -62,7 +64,7 @@ const setUp = () => {
 	/** What the host says the chat's bot left for its person, and those files' bytes. */
 	const left = [{ id: "file_out1", name: "sorted report.csv", size: 12 }]
 	/** the calls the host holds the run on, by id; and the answers it was given */
-	const held: Array<{ id: string; tool: string }> = [
+	const held: Array<Omit<HostAsk, "input">> = [
 		{ id: "evt_handoff", tool: "request_browser_handoff" },
 	]
 	/** what a chat's feed tells, and what the host says its turns cost */
@@ -221,7 +223,7 @@ const setUp = () => {
 			}
 			return forgotten.has(run)
 				? Effect.fail(unknownRun(run))
-				: Effect.succeed(held.map(({ id, tool }) => ({ id, tool, input: "{}" })))
+				: Effect.succeed(held.map((each) => ({ ...each, input: "{}" })))
 		},
 		answerQuestion: (run, ask, answer) =>
 			Effect.sync(() => {
@@ -1120,6 +1122,101 @@ describe("the bot's question", () => {
 	)
 })
 
+describe("a connected server's form", () => {
+	const AIR = { id: "c1", owner: MAX, server: "https://air.example.com/mcp" }
+	const setUpForm = (
+		properties: Readonly<Record<string, object>> = { seat: { type: "string" } },
+	) => {
+		const all = setUp()
+		all.board.connections.start(AIR, person(ADA, 5), "k-air")
+		const form = serverFormOf("book", {
+			input_requests: {
+				a: {
+					method: "elicitation/create",
+					params: {
+						message: "Which seat?",
+						requestedSchema: { type: "object", properties, required: Object.keys(properties) },
+					},
+				},
+			},
+		})
+		assert.isDefined(form)
+		const server = serverNameOf({ ...AIR, label: null })
+		all.held.splice(0, all.held.length, { id: "ask_f", tool: FORM_TOOL, server, form })
+		all.board.hosted.stood(CHAT, "waiting", 6)
+		const asks = `/api/bots/chats/${CHAT}/asks`
+		return { ...all, asks, path: `${asks}/ask_f` }
+	}
+	const seat = (value: string) => ({ form: { action: "accept", values: { "0-0": value } } })
+
+	it.effect("names the server from kira's own connection, and takes one answer, its person's", () =>
+		Effect.gen(function* () {
+			const { answer, asks, board, confirmed, path, questions, read } = setUpForm()
+			const shown = JSON.stringify((yield* read(ADA, asks)).body)
+			assert.include(shown, '"from":"air.example.com"')
+			assert.include(shown, '"goesTo":"https://air.example.com/mcp"')
+			assert.strictEqual((yield* read(BEN, asks)).status, 404)
+			assert.strictEqual((yield* answer(BEN, path, seat("12A"))).status, 404)
+			// a yes, or words, is no answer to a form; nor is one with a field left empty
+			assert.strictEqual((yield* answer(ADA, path, { allow: true })).status, 400)
+			assert.strictEqual((yield* answer(ADA, path, { answer: "12A" })).status, 400)
+			assert.include((yield* answer(ADA, path, seat(" "))).body, "needs an answer")
+			assert.deepStrictEqual([questions, confirmed], [[], []])
+			assert.strictEqual((yield* answer(ADA, path, seat("12A"))).status, 204)
+			assert.deepStrictEqual(questions, [
+				{
+					run: "sesn_1",
+					ask: "ask_f",
+					answer: '{"action":"accept","content":{"seat":"12A"}}',
+				},
+			])
+			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "working")
+			assert.strictEqual((yield* answer(ADA, path, seat("14C"))).status, 409)
+		}),
+	)
+	it.effect("is declined, or closed, with nothing sent", () =>
+		Effect.gen(function* () {
+			for (const action of ["decline", "cancel"]) {
+				const { answer, path, questions } = setUpForm()
+				assert.strictEqual((yield* answer(ADA, path, { form: { action } })).status, 204)
+				assert.deepStrictEqual(
+					questions.map((each) => each.answer),
+					[JSON.stringify({ action })],
+				)
+			}
+		}),
+	)
+	it.effect("that asks for a key takes no answer but a no, whatever a page sends", () =>
+		Effect.gen(function* () {
+			const { answer, path, questions } = setUpForm({ api_key: { type: "string" } })
+			const refused = yield* answer(ADA, path, seat("made-up-key-1"))
+			assert.deepStrictEqual([refused.status, questions], [400, []])
+			assert.notInclude(refused.body, "made-up-key-1")
+			assert.strictEqual((yield* answer(ADA, path, { form: { action: "decline" } })).status, 204)
+		}),
+	)
+	it.effect("of a connection kira no longer holds takes no answer but a no", () =>
+		Effect.gen(function* () {
+			const { answer, asks, board, path, questions, read } = setUpForm()
+			board.connections.disconnect("c1", person(ADA, 7), "k-gone")
+			assert.include(JSON.stringify((yield* read(ADA, asks)).body), '"goesTo":null')
+			assert.strictEqual((yield* answer(ADA, path, seat("12A"))).status, 400)
+			assert.deepStrictEqual(questions, [])
+		}),
+	)
+	it.effect("is closed by a message sent instead, a plain yes too, which allows nothing", () =>
+		Effect.gen(function* () {
+			const { ask, confirmed, questions, sent } = setUpForm()
+			assert.strictEqual(yield* ask(ADA, { text: "yes" }), 204)
+			assert.deepStrictEqual(
+				questions.map((each) => each.answer),
+				['{"action":"cancel"}'],
+			)
+			assert.deepStrictEqual([sent.map(({ text }) => text), confirmed], [["yes"], []])
+		}),
+	)
+})
+
 describe("a plain yes or no in a chat", () => {
 	it.effect("answers the one call that waits, and is an ordinary message otherwise", () =>
 		Effect.gen(function* () {
@@ -1147,6 +1244,26 @@ describe("a plain yes or no in a chat", () => {
 				sent.slice(-2).map((each) => each.text),
 				["yes", "yes, but only the first"],
 			)
+		}),
+	)
+
+	it.effect("is never a spoken one's to give, nor to skip a question with", () =>
+		Effect.gen(function* () {
+			const { ask, confirmed, held, sent } = setUp()
+			// the host waits on a yes and the board has yet to hear of it: words go on as words
+			held.push({ id: "ask_1", tool: "bash" })
+			assert.strictEqual(yield* ask(ADA, { text: "yes", mode: "spoken" }), 204)
+			assert.deepStrictEqual(
+				[sent.map(({ text, mode }) => [text, mode]), confirmed],
+				[[["yes", "steer"]], []],
+			)
+			// once the board has heard, nothing spoken goes at all
+			const asking = setUp()
+			asking.held.splice(0, asking.held.length, { id: "ask_q", tool: "ask" })
+			asking.board.hosted.stood(CHAT, "waiting", 6)
+			assert.strictEqual(yield* asking.ask(ADA, { text: "yes", mode: "spoken" }), 409)
+			assert.strictEqual(yield* asking.ask(ADA, { text: "never mind", mode: "spoken" }), 409)
+			assert.deepStrictEqual([asking.sent, asking.confirmed, asking.questions], [[], [], []])
 		}),
 	)
 

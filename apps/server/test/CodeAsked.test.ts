@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { callStates, changedFiles } from "@kira/board/CodeFeed"
+import { FORM_TOOL } from "@kira/board/ServerForms"
 import { codeEventOf, makeCheckfu, StoredEvent } from "../src/Checkfu.ts"
 
 // A tool call that has to ask, as the agents' host says it: the call, the turn resting on a yes,
@@ -169,35 +170,31 @@ const INTERRUPT = { type: "user.interrupt", id: "sevt_x" }
 /** Its person says more to it. */
 const SAID = { type: "user.message", id: "sevt_m", content: [{ type: "text", text: "Go on" }] }
 
-/**
- * How the host says a run stands after these events, as the server asks it at a deadline: only
- * the kinds of event asked for, the newest first.
- */
-const latestAfter = (events: ReadonlyArray<object>) =>
-	Effect.runPromise(
-		Effect.flatMap(
-			makeCheckfu(
-				{ url: "http://host.test", key: Redacted.make("k") },
-				Layer.succeed(
-					HttpClient.HttpClient,
-					HttpClient.make((request) => {
-						const kinds = UrlParams.getAll(request.urlParams, "types[]")
-						const data = events
-							.flatMap((event, index) =>
-								"type" in event && kinds.includes(String(event.type))
-									? [{ seq: index + 1, ...event }]
-									: [],
-							)
-							.toReversed()
-						return Effect.succeed(
-							HttpClientResponse.fromWeb(request, Response.json({ data, next_page: null })),
-						)
-					}),
-				),
-			),
-			(checkfu) => checkfu.latest("sesn_1"),
+/** The host after these events: it answers with only the kinds of event asked for, the newest first. */
+const hostAfter = (events: ReadonlyArray<object>) =>
+	makeCheckfu(
+		{ url: "http://host.test", key: Redacted.make("k") },
+		Layer.succeed(
+			HttpClient.HttpClient,
+			HttpClient.make((request) => {
+				const kinds = UrlParams.getAll(request.urlParams, "types[]")
+				const data = events
+					.flatMap((event, index) =>
+						"type" in event && kinds.includes(String(event.type))
+							? [{ seq: index + 1, ...event }]
+							: [],
+					)
+					.toReversed()
+				return Effect.succeed(
+					HttpClientResponse.fromWeb(request, Response.json({ data, next_page: null })),
+				)
+			}),
 		),
 	)
+
+/** How the host says a run stands after these events, as the server asks it at a deadline. */
+const latestAfter = (events: ReadonlyArray<object>) =>
+	Effect.runPromise(Effect.flatMap(hostAfter(events), (checkfu) => checkfu.latest("sesn_1")))
 
 // The server keeps a session that ended idle after its yes went unanswered as `unanswered`, from
 // the order of the host's own events: the turn rested on a yes, the host stopped it, and it is
@@ -240,5 +237,71 @@ describe("a turn stopped while it rested on a yes, as the host's latest says it"
 				name,
 			)
 		}
+	})
+})
+
+// A connected server's form comes as a call of a custom tool that names its server, as kira's own
+// tools' calls do not: these are the service's own shapes, with the values changed.
+describe("a connected server's form, as the host sends it", () => {
+	const REQUESTS = {
+		a: {
+			method: "elicitation/create",
+			params: {
+				mode: "form",
+				message: "Which seat?",
+				requestedSchema: { type: "object", properties: { seat: { type: "string" } } },
+			},
+		},
+	}
+	/** a server may call its tool what kira calls its own: it is a form all the same */
+	const form = (name: string) => ({
+		type: "agent.custom_tool_use",
+		id: "sevt_f",
+		tool_use_id: "sevt_f",
+		mcp_server_name: "app_000000000001",
+		name,
+		input: { input_requests: REQUESTS },
+	})
+	const WAITS = {
+		type: "session.status_idle",
+		id: "sevt_i1",
+		stop_reason: { type: "requires_action", event_ids: ["sevt_f"] },
+	}
+	const REPLY = {
+		type: "user.custom_tool_result",
+		id: "sevt_a",
+		custom_tool_use_id: "sevt_f",
+		content: [{ type: "text", text: '{"action":"accept","content":{"seat":"12A"}}' }],
+	}
+	const heldAfter = (events: ReadonlyArray<object>) =>
+		Effect.runPromise(Effect.flatMap(hostAfter(events), (checkfu) => checkfu.asks("sesn_1")))
+
+	it("is listed with its server and its fields until it is answered", async () => {
+		for (const name of ["book", "ask", "propose_plan", "set_plan"]) {
+			const [held, ...rest] = await heldAfter([form(name), WAITS])
+			assert.deepStrictEqual(rest, [])
+			assert.deepStrictEqual(
+				[held?.id, held?.tool, held?.server, held?.form?.tool],
+				["sevt_f", FORM_TOOL, "app_000000000001", name],
+			)
+			assert.strictEqual(held?.form?.parts[0]?.fields[0]?.name, "seat")
+			assert.deepStrictEqual(await heldAfter([form(name), WAITS, REPLY]), [])
+		}
+	})
+
+	it("is never answered as one of kira's own plan calls", async () => {
+		const waiting = await Effect.runPromise(
+			Effect.flatMap(hostAfter([form("set_plan"), WAITS]), (checkfu) =>
+				checkfu.unanswered("sesn_1", "set_plan"),
+			),
+		)
+		assert.deepStrictEqual(waiting, [])
+	})
+
+	it("is said in the feed by what it asks, and its answer by nothing that was filled in", () => {
+		const [asked, , replied] = read([form("propose_plan"), WAITS, REPLY])
+		assert.deepStrictEqual([asked?.tool, asked?.text], [FORM_TOOL, "Which seat?"])
+		assert.strictEqual(replied?.text, "Sent to the server.")
+		assert.notInclude(JSON.stringify(replied), "12A")
 	})
 })

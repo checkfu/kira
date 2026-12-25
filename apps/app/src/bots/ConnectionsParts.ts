@@ -238,6 +238,65 @@ const toolWords = <M>(h: Html.H<M>, tool: FoundTool | Tool) =>
 			h.span.attrs(sx(styles.described)).children(unseenWritten(tool.description)),
 		)
 
+/** The tools a passing check found, for a person to read and confirm: one press, or fewer picked first. */
+export const foundTools = <M>(
+	h: Html.H<M>,
+	given: {
+		readonly connection: Connection
+		/** the ones switched off, by name */
+		readonly out: ReadonlySet<string>
+		readonly filter: string
+		readonly busy: boolean
+		readonly confirm: M
+		readonly typed: (value: string) => M
+		readonly toggled: (tool: string, on: boolean) => M
+	},
+) => {
+	const { connection, out } = given
+	const narrow = given.filter.trim().toLowerCase()
+	const used = connection.found.length - out.size
+	return h.div.attrs(sx(styles.stack)).children(
+		h.p
+			.attrs(sx(styles.warn))
+			.children(
+				"This server lists these tools. The ones switched on are used: read each, and switch off any you do not want.",
+			),
+		h.p.attrs(sx(styles.warn)).children(writeWords(connection.found)),
+		// the one press first: what is switched on is used, and the switches are for picking fewer
+		h.div.attrs(sx(styles.actions)).children(
+			Button(h, { size: "sm" })
+				.attrs({ disabled: given.busy || used === 0 ? "" : undefined })
+				.on("click", given.confirm)
+				.children(used === 1 ? "Use this tool" : `Use these ${used} tools`),
+		),
+		connection.found.length > 8 &&
+			Input(h, { size: "sm" })
+				.attrs({ "aria-label": "Filter tools", placeholder: "Filter tools" })
+				.value(given.filter)
+				.on("input", ({ value }) => given.typed(value)),
+		h.ul.attrs({ "aria-label": "Found tools", ...sx(styles.tools, styles.scrolled) }).children(
+			connection.found
+				.filter(
+					(tool) =>
+						narrow === "" || `${tool.name} ${tool.description}`.toLowerCase().includes(narrow),
+				)
+				.map((tool) =>
+					h.li
+						.key(tool.name)
+						.attrs(sx(styles.tool))
+						.children(
+							toolWords(h, tool),
+							Switch(h, {
+								ariaLabel: `List ${tool.name}`,
+								checked: !out.has(tool.name),
+								onToggle: (on) => given.toggled(tool.name, on),
+							}),
+						),
+				),
+		),
+	)
+}
+
 /** What the page's view gives the parts: who is here, and the choices already made. */
 export type View = {
 	readonly me: { readonly email: string } | undefined
@@ -364,12 +423,12 @@ export const connectionDetail = (
 							}),
 						),
 				),
-		// a bot's key for its server: given here, kept on the agent service, never shown again
-		connection.owner === "workspace"
+		// its server's key: given here, kept on the agent service, never shown again
+		theirs || connection.state === "disconnected"
 			? h.div.attrs({ hidden: "" })
 			: ConnectionKey(h, { key: `key:${connection.id}`, props: { id: connection.id } }),
 		// or an account: signed in at the app's own page, and back here with the app connected
-		connection.owner === "workspace"
+		theirs || connection.state === "disconnected"
 			? h.div.attrs({ hidden: "" })
 			: ConnectionSignIn(h, {
 					key: `signin:${connection.id}`,
@@ -378,70 +437,19 @@ export const connectionDetail = (
 		// a passing check waits for a person to read what it found and confirm it
 		connection.foundDigest === null || theirs
 			? h.div.attrs({ hidden: "" })
-			: h.div.attrs(sx(styles.stack)).children(
-					h.p
-						.attrs(sx(styles.warn))
-						.children(
-							"This server lists these tools. The ones switched on are used: read each, and switch off any you do not want.",
-						),
-					h.p.attrs(sx(styles.warn)).children(writeWords(connection.found)),
-					// the one press first: what is switched on is used, and the switches are for picking fewer
-					h.div.attrs(sx(styles.actions)).children(
-						Button(h, { size: "sm" })
-							.attrs({
-								disabled: view.busy || connection.found.length === out.size ? "" : undefined,
-							})
-							.on(
-								"click",
-								ConnectionsMessage.ClickedConfirm({
-									connection: connection.id,
-									was: connection.foundDigest,
-								}),
-							)
-							.children(
-								connection.found.length - out.size === 1
-									? "Use this tool"
-									: `Use these ${connection.found.length - out.size} tools`,
-							),
-					),
-					connection.found.length > 8 &&
-						Input(h, { size: "sm" })
-							.attrs({ "aria-label": "Filter tools", placeholder: "Filter tools" })
-							.value(view.model.filter[connection.id] ?? "")
-							.on("input", ({ value }) =>
-								ConnectionsMessage.TypedFilter({ connection: connection.id, value }),
-							),
-					h.ul
-						.attrs({ "aria-label": "Found tools", ...sx(styles.tools, styles.scrolled) })
-						.children(
-							connection.found
-								.filter((tool) => {
-									const narrow = (view.model.filter[connection.id] ?? "").trim().toLowerCase()
-									return (
-										narrow === "" ||
-										`${tool.name} ${tool.description}`.toLowerCase().includes(narrow)
-									)
-								})
-								.map((tool) =>
-									h.li
-										.key(tool.name)
-										.attrs(sx(styles.tool))
-										.children(
-											toolWords(h, tool),
-											Switch(h, {
-												ariaLabel: `List ${tool.name}`,
-												checked: !out.has(tool.name),
-												onToggle: (on) =>
-													ConnectionsMessage.ToggledTool({
-														connection: connection.id,
-														tool: tool.name,
-														on,
-													}),
-											}),
-										),
-								),
-						),
-				),
+			: foundTools(h, {
+					connection,
+					out,
+					filter: view.model.filter[connection.id] ?? "",
+					busy: view.busy,
+					confirm: ConnectionsMessage.ClickedConfirm({
+						connection: connection.id,
+						was: connection.foundDigest,
+					}),
+					typed: (value) => ConnectionsMessage.TypedFilter({ connection: connection.id, value }),
+					toggled: (tool, on) =>
+						ConnectionsMessage.ToggledTool({ connection: connection.id, tool, on }),
+				}),
 		connection.tools.length === 0
 			? h.div.attrs({ hidden: "" })
 			: h.p.attrs(sx(styles.warn)).children(writeWords(connection.tools)),
@@ -604,6 +612,9 @@ export const CustomServerForm = Html.component({
 	props: Schema.Struct({
 		/** the person's own account is one's to give: who is here, for whose it then is */
 		me: Schema.NullOr(Schema.String),
+		/** the address it starts with, and the bot's offer it is connected for */
+		server: Schema.optional(Schema.String),
+		offer: Schema.optional(Schema.String),
 	}),
 	model: Schema.Struct({
 		server: Schema.String,
@@ -619,7 +630,13 @@ export const CustomServerForm = Html.component({
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: { connections: { query: ConnectionsOf, args: () => ({}) } },
 }).make({
-	init: () => ({ server: "", names: NO_NAMES, bringsOutside: true, own: false, asked: IDLE }),
+	init: ({ props }) => ({
+		server: props.server ?? "",
+		names: NO_NAMES,
+		bringsOutside: true,
+		own: false,
+		asked: IDLE,
+	}),
 	update: ($, message) =>
 		FormMessage.match(message, {
 			TypedServer: ({ value }) => $.evolve({ server: value, asked: withoutFailure($.model.asked) }),
@@ -654,6 +671,7 @@ export const CustomServerForm = Html.component({
 						ownAccount: $.model.own ? ($.props.me ?? null) : null,
 						label: names.label,
 						other: names.other,
+						offer: $.props.offer,
 					}).pipe(
 						Command.match({
 							onSuccess: () => FormMessage.SucceededStartConnection(),

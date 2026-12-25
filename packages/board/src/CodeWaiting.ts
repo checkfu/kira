@@ -2,7 +2,14 @@ import { Schema } from "effect"
 import { AttachedItems } from "./Attached.ts"
 import type { CodeSession } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
-import { keptJson, KeptWith, KeptWithColumn, SentFiles, withAttached } from "./SentWith.ts"
+import {
+	keptJson,
+	KeptWith,
+	KeptWithColumn,
+	KnownNote,
+	SentFiles,
+	withAttached,
+} from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Id, personFor } from "./Values.ts"
@@ -65,6 +72,8 @@ const NewWaiting = Schema.Struct({
 	attached: Schema.optional(SentFiles),
 	/** what kira read of what its words name, to go with it (Attached.ts) */
 	read: Schema.optional(AttachedItems),
+	/** set when its words are not its person's: a connected app's to a bot (BotAsks.ts) */
+	kira: Schema.optional(KnownNote),
 })
 type NewWaiting = typeof NewWaiting.Type
 
@@ -98,6 +107,9 @@ const checkedText = (text: string) => {
 		throw refusal("BadInput", `A message is one to ${WAITING_TEXT_MOST} characters long.`)
 	}
 }
+
+/** What tells a session how one it started stands: the newest word on each of those waits, and no other. */
+const FROM_HELPER = "helper_"
 
 /** An agent's words as the agent that reads them is given them: they are never taken for its person's. */
 export const saidByAgent = (name: string, text: string): string =>
@@ -179,6 +191,7 @@ export const makeCodeWaiting = (
 					session.life._tag === "Ended" ||
 					session.life._tag === "Closed" ||
 					!editableWaiting(found) ||
+					found.sentWith?.kira !== undefined ||
 					found.text !== edit.was
 				) {
 					throw refusal(
@@ -211,7 +224,9 @@ export const makeCodeWaiting = (
 				if (one(message.id) !== undefined) {
 					throw refusal("IdTaken")
 				}
-				if (queued(message.session).length >= WAITING_MOST) {
+				// how its helpers stand is kira's to say, and takes no room from what is written to it
+				const written = queued(message.session).filter(({ id }) => !id.startsWith(FROM_HELPER))
+				if (written.length >= WAITING_MOST) {
 					throw refusal(
 						"TooMany",
 						`${WAITING_MOST} messages wait at most. Take one back, or wait for one to go.`,
@@ -225,9 +240,12 @@ export const makeCodeWaiting = (
 					actor.by,
 					actor.at,
 					message.held ?? null,
-					(message.attached ?? []).length === 0 && (message.read ?? []).length === 0
+					(message.attached ?? []).length === 0 &&
+						(message.read ?? []).length === 0 &&
+						message.kira === undefined
 						? null
 						: keptJson({
+								...(message.kira === undefined ? {} : { kira: message.kira }),
 								...(message.attached === undefined || message.attached.length === 0
 									? {}
 									: { files: message.attached }),
@@ -257,6 +275,32 @@ export const makeCodeWaiting = (
 				text,
 				personFor(actor),
 				actor.at,
+			)
+		},
+
+		/**
+		 * How a session another one started stands, for that one's next turn, in place of what was said
+		 * of it and not sent. Each has an id of its own, as what is sent under one id is taken once.
+		 */
+		fromHelper: (
+			lead: string,
+			helper: string,
+			said: { readonly text: string; readonly by: string; readonly at: number },
+		): void => {
+			const about = `${FROM_HELPER}${helper}_`
+			sql.run(
+				"DELETE FROM code_waiting WHERE session = ? AND sending_at IS NULL AND substr(id, 1, ?) = ?",
+				lead,
+				about.length,
+				about,
+			)
+			sql.run(
+				"INSERT INTO code_waiting (id, session, text, by, at, held) VALUES (?, ?, ?, ?, ?, NULL) ON CONFLICT (id) DO NOTHING",
+				`${about}${said.at}`,
+				lead,
+				said.text,
+				said.by,
+				said.at,
 			)
 		},
 
@@ -434,3 +478,4 @@ export const makeCodeWaiting = (
 			}),
 	}
 }
+export type CodeWaiting = ReturnType<typeof makeCodeWaiting>

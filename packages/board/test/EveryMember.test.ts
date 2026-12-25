@@ -250,6 +250,7 @@ const OF_THE_AGENT =
 	"Belongs to the agent itself (its notes, tasks, watches, instructions): nothing a maker made for another member to change"
 const NEEDS_A_HOST =
 	"Needs a bot that lives in kira, on an agents' host: its rules are in HostedBots.test.ts and SharedBots.test.ts"
+const NEEDS_A_HOST_APP = "Talks to a bot that lives in kira, on an agents' host: BotAsks.test.ts"
 const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	IssueDelegate: NEEDS_A_HOST,
 	AttachFile:
@@ -293,6 +294,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	UndoSession: "Puts back what an agent did on a day: its own, by its own key (Sessions.ts)",
 	CodeStart: NEEDS_A_HOST,
 	CodeSay: "A session is its person's: ownedBy (CodeSessions.ts), CodeSessions.test.ts",
+	CodeRun: "Same, and on its person's machine alone: CodeRunDoor.test.ts",
 	AutomationCreate: "An automation runs as a person: Automations.ts, Automations.test.ts",
 	AutomationSaveDraft: "Same: Automations.test.ts",
 	AutomationTurnOff: "Same: Automations.test.ts",
@@ -308,7 +310,10 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	InstructionsSet: OF_THE_AGENT,
 	SelfSet: OF_THE_AGENT,
 	SecretAsk: OF_THE_AGENT,
+	ConnectionOffer: OF_THE_AGENT,
 	Handoff: OF_THE_AGENT,
+	BotAsk: NEEDS_A_HOST_APP,
+	BotSay: NEEDS_A_HOST_APP,
 	Remember: OF_THE_AGENT,
 	Forget: OF_THE_AGENT,
 	Recall: OF_THE_AGENT,
@@ -805,6 +810,10 @@ const RESTRICTED = {
 	"packages/board/src/ProjectTools.ts": {
 		count: 3,
 		why: "a yes to a connection's use by a project's cloud sessions lends someone's sign-in: whoever signed in to it says it, or an admin; one on a person's own account is theirs alone (yoursAlone); ProjectTools.test.ts",
+	},
+	"packages/board/src/ConnectionOffers.ts": {
+		count: 2,
+		why: "a bot's offer to use an app is answered by its person; ConnectionOffers.test.ts",
 	},
 	"packages/board/src/Connections.ts": {
 		count: 15,

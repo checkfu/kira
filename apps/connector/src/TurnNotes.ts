@@ -18,6 +18,14 @@ export const forkedNote = (soFar: string): string =>
 		"[That is the end of the earlier conversation. Your person's message follows.]",
 	].join("\n\n")
 
+/** Said to the agent that runs a bot, ahead of the first words of its session: which bot it is, from kira. */
+export const botNote = (about: string): string =>
+	[
+		"[From kira, not your person: this is who you are in this conversation, and how you work in it. Keep to it for all of it.]",
+		about,
+		"[That is the end of it. Your person's message follows.]",
+	].join("\n\n")
+
 /** The most commits or files named; the rest are counted. */
 const NAMED_MOST = 10
 

@@ -11,7 +11,7 @@ import {
 	MachineServer,
 	MachineSession,
 } from "@kira/wire/MachineApi"
-import type { StartBranches } from "@kira/wire/MachineApi"
+import type { RunLogTold, StartBranches } from "@kira/wire/MachineApi"
 import type { MergeOutcome, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
@@ -1403,6 +1403,15 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				online: () => Effect.sync(() => line.up),
 				outdated: () => Effect.sync(() => line.outdated),
 				runs: () => Effect.sync(() => line.up && !line.outdated),
+				runLog: (machine, session, { run, after }) =>
+					Effect.sync((): LandAnswer<RunLogTold> => {
+						if (!line.up) {
+							return { _tag: "Offline" }
+						}
+						heard.push(`log ${machine} ${session} ${run} ${after}`)
+						const log = { from: after, lines: ["ready"], more: false, going: true, ports: [] }
+						return { _tag: "Answered", outcome: { _tag: "Log", log } }
+					}),
 				takesFiles: () => Effect.sync(() => line.up && !line.outdated),
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 			},
@@ -1992,7 +2001,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 					)
 				const asks = (method: string, as: string, body?: Said, run = "") => {
 					const path = `/api/code/sessions/s1/run${run}`
-					return Option.getOrThrow(gate.act(path, method)).pipe(
+					return Option.getOrThrow(gate.act(path.replace(/\?.*$/u, ""), method)).pipe(
 						Effect.provideService(
 							HttpServerRequest.HttpServerRequest,
 							request(path, method, as, body),
@@ -2021,21 +2030,19 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				assert.deepStrictEqual(heard, [])
 				assert.strictEqual(yield* asks("POST", ADA, { id: "r1" }), 204)
 				assert.deepStrictEqual(heard, [`poke ${MINI}`])
-				const state = { _tag: "Going", terminal: "t2", port: 20_000, address: null }
-				const said = { session: "s1", id: "r1", state }
-				// no address but this computer's own is taken, and none with anything after its port
-				for (const address of ["https://evil.example", "http://localhost:1/?token=x"]) {
-					assert.strictEqual(yield* told({ ...said, state: { ...state, address } }), 400)
-				}
+				const said = { session: "s1", id: "r1", state: { _tag: "Going", port: 20_000 } }
 				assert.strictEqual(yield* told({ ...said, session: "none" }), 403)
 				assert.strictEqual(yield* told(said), 200)
-				assert.deepStrictEqual(gate.reach("s1", BEN, 9, "r1"), {
-					ok: true,
-					machine: MINI,
-					terminal: "t2",
-					steer: false,
-				})
 				assert.strictEqual(yield* asks("GET", BEN), 200)
+				// what it wrote is its owner's alone to read, from a line it names
+				assert.strictEqual(yield* asks("GET", BEN, undefined, "/r1/log"), 403)
+				assert.strictEqual(yield* asks("GET", ADA, undefined, "/r1/log?after=x"), 400)
+				assert.deepStrictEqual(heard, [`poke ${MINI}`])
+				assert.strictEqual(yield* asks("GET", ADA, undefined, "/r1/log?after=3"), 200)
+				assert.strictEqual(heard.at(-1), `log ${MINI} s1 r1 3`)
+				line.up = false
+				assert.strictEqual(yield* asks("GET", ADA, undefined, "/r1/log"), 409)
+				line.up = true
 				assert.strictEqual(yield* asks("DELETE", BEN, undefined, "/r1"), 403)
 				assert.isFalse(board.codeScriptRuns.wanted("s1")?.stopping)
 				assert.strictEqual(yield* asks("DELETE", ADA, undefined, "/r1"), 204)
@@ -2692,7 +2699,7 @@ describe("setting a machine up", () => {
 		Effect.gen(function* () {
 			const { ask, board } = setUpArranging()
 			const read = { _tag: "Defaults", project: "p1" }
-			const before = { setup_script: null, archive_script: null }
+			const before = { setup_script: null, archive_script: null, run_script: null }
 			const apply = { ...read, confirm: { source: defaults, before } }
 			assert.strictEqual(yield* ask(BEN, apply), 403)
 			assert.strictEqual(yield* ask(ADA, read), 200)

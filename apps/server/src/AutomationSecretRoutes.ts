@@ -3,12 +3,14 @@ import { AskId } from "@kira/board/SecretAsks"
 import { NewSecret, SecretName, SentSecret } from "@kira/board/SecretRefs"
 import { Redacted } from "effect"
 import * as Effect from "effect/Effect"
+import type * as HttpClient from "effect/http/HttpClient"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
+import type { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
 import { answeringFault } from "./Recover.ts"
@@ -21,7 +23,8 @@ import { memberCalling } from "./Callers.ts"
  *   POST /api/automations/secrets          { name, site, header, before, value }: adds one
  *   POST /api/automations/secrets/:name    { value }: replaces its value
  *   POST /api/automations/secrets/asked/:id { value }: gives what a bot asked for, by its ask's id.
- *       What is kept is what the ask named (its name, site and header), never what is sent here
+ *       What is kept is what the ask named (its name, site and header), never what is sent here. A
+ *       bot's own goes in that bot's vault
  *   POST /api/automations/secrets/for/:automation    { name, value }: the signing secret an
  *       automation's webhook check verifies deliveries by, given in the trigger card
  *
@@ -92,8 +95,17 @@ const ofAutomation = (answer: (automation: string) => Answer) =>
 const shown = (secret: unknown) =>
 	HttpServerResponse.jsonUnsafe(secret, { headers: { "cache-control": "no-store" } })
 
-/** `checkfu`: undefined where this workspace has no agent service, which is where a value would go. */
-export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | undefined) => {
+/**
+ * `checkfu`: undefined where this workspace has no agent service, which is where a value would go. `web`: asks
+ * a connection's own server for its tools, once a bot's ask for its key is answered.
+ */
+export const makeAutomationSecretRoutes = (
+	board: Board,
+	checkfu: Checkfu | undefined,
+	web: HttpClient.HttpClient,
+	/** keeps what a bot asked for as its own */
+	keepOwn: ReturnType<typeof makeBotSecretRoutes>["keepFor"],
+) => {
 	const host =
 		checkfu === undefined
 			? Effect.fail(
@@ -133,14 +145,21 @@ export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | unde
 			const actor = yield* actorOf
 			const { value } = yield* bodyOf(Replaced)
 			const service = yield* host
-			const { secret: asked, connection } = yield* askBoard(() =>
-				board.secretAsks.toSave(id, actor),
-			)
+			const {
+				secret: asked,
+				connection,
+				ownOf,
+			} = yield* askBoard(() => board.secretAsks.toSave(id, actor))
 			// a key for one of the bot's own connections goes into the bot's vault as that connection's,
 			// the connection as it is now: nothing is sent if it is not the one the card showed
 			if (connection !== null) {
-				const keeper = makeConnectionKeyRoutes(board, checkfu)
+				const keeper = makeConnectionKeyRoutes(board, checkfu, web)
 				yield* keeper.keepFor(actor, connection, value, asked.header, asked.before)
+				yield* askBoard(() => board.secretAsks.saved(id, actor))
+				return shown({ saved: true })
+			}
+			if (ownOf !== null) {
+				yield* keepOwn(actor, ownOf, asked, value)
 				yield* askBoard(() => board.secretAsks.saved(id, actor))
 				return shown({ saved: true })
 			}

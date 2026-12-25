@@ -6,6 +6,7 @@ import type { Board } from "@kira/board/Board"
 import { BOT_MESSAGE_MOST } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
 import { SentFiles } from "@kira/board/SentWith"
+import { FormAnswer } from "@kira/board/ServerForms"
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -28,6 +29,7 @@ import { libraryFrom, outputsKept } from "./BotLibrary.ts"
 import { forgets, hostSaid, passedOn } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { skipQuestions } from "./SkippedQuestions.ts"
+import { answerForm, shownAsk } from "./FormAsks.ts"
 import { sentFile } from "./SentFiles.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
 import { PICTURES_CANT_WAIT, WAITED_ITS_TURN, WAITS_ON_A_YES } from "./CodeRoutes.ts"
@@ -48,7 +50,7 @@ const PICTURES_CANT_WAIT_FOR_LIMIT =
  * What a chat with a bot that lives in kira asks of its run on the host:
  *
  *   (the chat's feed, GET /api/bots/chats/:id/feed, is carried by the server's Worker: FeedRoutes.ts)
- *   POST /api/bots/chats/:id/messages    { text, pictures? }: pictures as { mediaType, data } in base64
+ *   POST /api/bots/chats/:id/messages    { text, pictures?, mode? }: pictures as { mediaType, data } in base64
  *   POST /api/bots/chats/:id/files       a file's bytes, its name in x-file-name: the bot may read it
  *   GET  /api/bots/chats/:id/files       the files the bot left for its person
  *   GET  /api/bots/chats/:id/files/:file one of them, to download
@@ -104,8 +106,12 @@ export type Checkfu = Pick<
 const MessageRequest = Schema.Struct({
 	text: Schema.String.check(Schema.isMaxLength(BOT_MESSAGE_MOST)),
 	pictures: Schema.optional(MessagePictures),
-	/** what the host does with it while the bot works: none, from a page that cannot say, as before */
-	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
+	/**
+	 * what the host does with it while the bot works: none, from a page that cannot say, as before.
+	 * `spoken` came from a call: it steers, and is no answer to anything the bot waits on. A server
+	 * from before it refuses the word, so a spoken "yes" is never taken there for a typed one
+	 */
+	mode: Schema.optional(Schema.Literals(["steer", "queue", "spoken"])),
 	/** the files sent ahead of it, which it goes with */
 	attached: Schema.optional(SentFiles),
 })
@@ -120,6 +126,8 @@ const AnswerRequest = Schema.Union([
 	}),
 	/** to the bot's own question: the words it is told */
 	Schema.Struct({ answer: Words }),
+	/** to a connected server's form: filled in, declined, or closed */
+	Schema.Struct({ form: FormAnswer }),
 ])
 
 /** What the parts of a route's path must look like: one that does not is not this file's. */
@@ -207,6 +215,8 @@ const STOP_FOR = Duration.seconds(10)
 const goneWords = (main: boolean) =>
 	`The agent service no longer has this conversation, so the message was not sent. To go on, ${main ? "choose Reset conversation in the ⋯ menu above" : "start a new conversation"}.`
 
+const ANSWER_ON_SCREEN = "The bot is waiting for your answer, on the screen. Answer that first."
+
 const runOf = (chat: BotChat) =>
 	chat.run === null
 		? Effect.fail(new Answered({ status: 409, message: "The chat is still starting" }))
@@ -277,13 +287,21 @@ export const makeBotRoutes = (
 			if (refused !== undefined) {
 				return yield* refused
 			}
-			// "yes" or "no", alone, from the chat's own person, while exactly one call waits for a yes
+			// a microphone hears whoever is near, and the bot's own voice: spoken words neither answer
+			// what the bot waits on nor skip it
+			const spoken = body.mode === "spoken"
+			if (spoken && chat.standing === "waiting") {
+				return yield* new Answered({ status: 409, message: ANSWER_ON_SCREEN })
+			}
+			// "yes" or "no", alone, typed by the chat's own person, while exactly one call waits for a yes
 			// (the browser's take-over has its card): it answers that call, and is no message
 			const word =
-				pictures.length === 0 && files.length === 0 ? text.toLowerCase().replace(/[.!]+$/u, "") : ""
+				!spoken && pictures.length === 0 && files.length === 0
+					? text.toLowerCase().replace(/[.!]+$/u, "")
+					: ""
 			if (word === "yes" || word === "no") {
 				const waiting = (yield* Effect.orElseSucceed(checkfu.asks(run), () => [])).filter(
-					(each) => each.tool !== HANDOFF_TOOL && each.tool !== ASK_TOOL,
+					(each) => each.form === undefined && each.tool !== HANDOFF_TOOL && each.tool !== ASK_TOOL,
 				)
 				const [only] = waiting
 				if (only !== undefined && waiting.length === 1) {
@@ -328,7 +346,7 @@ export const makeBotRoutes = (
 					text,
 					pictures,
 					undefined,
-					body.mode,
+					body.mode === "spoken" ? "steer" : body.mode,
 					files.length === 0 ? undefined : { files },
 					along.notes,
 				)
@@ -404,7 +422,7 @@ export const makeBotRoutes = (
 	const asksRead = (id: string) =>
 		Effect.gen(function* () {
 			const run = yield* Effect.flatMap(chatOf(id), runOf)
-			const asks = yield* heldOn(run)
+			const asks = (yield* heldOn(run)).map((ask) => shownAsk(board, ask))
 			return asks.length === 0 ? { asks, run } : { asks }
 		})
 
@@ -428,7 +446,10 @@ export const makeBotRoutes = (
 					message: "It is no longer waiting on this: it was answered, or its turn moved on.",
 				})
 			}
-			if (asked.tool === ASK_TOOL) {
+			const { form } = shownAsk(board, asked)
+			if (form !== undefined) {
+				yield* answerForm(checkfu, run, ask, form, "form" in body ? body.form : undefined)
+			} else if (asked.tool === ASK_TOOL) {
 				const given = "answer" in body ? body.answer.trim() : ""
 				if (given === "") {
 					return yield* new Answered({ status: 400, message: "Say what you answer." })

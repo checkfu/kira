@@ -276,6 +276,7 @@ const styles = stylex.create({
 		listStyle: "none",
 	},
 	item: { position: "relative", minWidth: 0 },
+	itemUnder: { marginInlineStart: space.lg },
 	row: {
 		display: "grid",
 		gridTemplateColumns: "16px minmax(0, 1fr) auto",
@@ -818,7 +819,7 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 								)
 								return h.li
 									.key(row.id)
-									.attrs(sx(styles.item, workspaceRow))
+									.attrs(sx(styles.item, row.under === true && styles.itemUnder, workspaceRow))
 									.children(
 										picking
 											? h.button

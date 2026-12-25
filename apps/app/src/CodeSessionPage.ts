@@ -28,7 +28,9 @@ import {
 	settingWords,
 } from "./SessionModel.ts"
 import { settingsIn } from "@kira/board/SettingChanged"
+import { FORM_TOOL } from "@kira/board/ServerForms"
 import { enterWords, KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
+import { CodeHelperSessions } from "./CodeHelperSessions.ts"
 import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
 import { SessionRestore } from "./SessionRestore.ts"
@@ -164,6 +166,8 @@ import { filesNamed, folderNamed, wordsNamed, localNames } from "./CodeNames.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { agentCommands, promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
+import { PreviewPanel } from "./SessionPreview.ts"
+import { RunButtons, RunEvents, RunPanel } from "./SessionRun.ts"
 import { PlanList } from "./CodePlan.ts"
 import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
 import { onNarrow } from "./Narrow.ts"
@@ -622,6 +626,14 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ToggledShell: {},
 	ToggledProgress: {},
 	ToggledBrowser: {},
+	/** the panel of its project's run script was opened or closed; started, it opens */
+	ToggledRun: {},
+	ToggledPreview: {},
+	StartedRun: {},
+	/** a press of Run or Stop did nothing, and why; null as the next is made */
+	RunRefused: { why: Schema.NullOr(Schema.String) },
+	/** lines the run wrote, for the box, after what is written */
+	AddedLines: { text: Schema.String },
 	/** an Ask session's answer is to start a session from: the box opens with it, for its person to change */
 	OpenedFromAnswer: { text: Schema.String },
 	ClosedFromAnswer: {},
@@ -667,6 +679,13 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 
 /** A start that failed on the host names no tool and no machine. */
 const ON_THE_HOST = { tool: "Its agent", machine: "its machine" }
+
+/** Words for the box, after what is written: a new name each time, so the same words are put in again. */
+const givenAfter = (last: Given | null, text: string): Given => ({
+	id: last?.id === "quote:one" ? "quote:other" : "quote:one",
+	text,
+	after: true,
+})
 
 /** How a message or a stop ended, as the session page hears it. */
 const sent = Command.match({
@@ -798,11 +817,18 @@ export const CodeSessionPage = Html.component({
 		action: Action,
 		/**
 		 * The panel open beside the conversation, one at a time: what its agent changed, the files the
-		 * agent service saved, every command it ran, or its plan. None: the conversation alone.
+		 * agent service saved, every command it ran, its plan, or its project's run and the app that started. None: the conversation alone.
 		 */
-		panel: Schema.Literals(["none", "changes", "files", "shell", "progress", "browser"]).pipe(
-			Schema.withDecodingDefaultKey(Effect.succeed("none" as const)),
-		),
+		panel: Schema.Literals([
+			"none",
+			"changes",
+			"files",
+			"shell",
+			"progress",
+			"browser",
+			"run",
+			"preview",
+		]).pipe(Schema.withDecodingDefaultKey(Effect.succeed("none" as const))),
 		/**
 		 * The ask of the agent's request to take its browser over that its person took, until they
 		 * answered it: with what the feed says the agent asked, it is who has the browser.
@@ -958,6 +984,14 @@ export const CodeSessionPage = Html.component({
 				return forked === null ? undefined : { id: forked.session }
 			},
 		},
+		// the session that started it, for its title; nothing for any other
+		starter: {
+			query: CodeGet,
+			args: ({ queries }) => {
+				const id = sessionOf(queries.detail)?.startedBy ?? null
+				return id === null ? undefined : { id }
+			},
+		},
 		// whether its owner may fork it where it runs: asked for theirs alone, once it has a run
 		forkable: {
 			query: ForkOffered,
@@ -1085,15 +1119,7 @@ export const CodeSessionPage = Html.component({
 			},
 			// what waits is read again: it may wait now
 			TookBack: ({ given }) => $.evolve({ given }),
-			Quoted: ({ text }) =>
-				$.evolve({
-					// a new name each time, so the same words quoted again are put in again
-					given: {
-						id: $.model.given?.id === "quote:one" ? "quote:other" : "quote:one",
-						text,
-						after: true,
-					},
-				}),
+			Quoted: ({ text }) => $.evolve({ given: givenAfter($.model.given, text) }),
 			ToggledLimit: ({ open }) => $.evolve({ limiting: open }),
 			SaidOnMachine: () => $.evolve({ latest: (sends) => String(Number(sends || "0") + 1) }),
 			SentMessage: ({ text, files, request, how }) => {
@@ -1296,6 +1322,17 @@ export const CodeSessionPage = Html.component({
 			ToggledProgress: () =>
 				$.evolve({ panel: (now) => (now === "progress" ? "none" : "progress") }),
 			ToggledBrowser: () => $.evolve({ panel: (now) => (now === "browser" ? "none" : "browser") }),
+			ToggledRun: () => $.evolve({ panel: (now) => (now === "run" ? "none" : "run") }),
+			ToggledPreview: () => $.evolve({ panel: (now) => (now === "preview" ? "none" : "preview") }),
+			// one who watches the app sees it come back; the log says why where it does not
+			StartedRun: () => $.evolve({ panel: (now) => (now === "preview" ? now : "run") }),
+			RunRefused: ({ why }) => $.evolve({ error: why }),
+			// over the conversation on a phone, the panel goes so the message can be written
+			AddedLines: ({ text }) =>
+				$.evolve({
+					given: givenAfter($.model.given, text),
+					...($.model.narrow ? { panel: "none" as const } : {}),
+				}),
 			OpenedFromAnswer: ({ text }) => $.evolve({ fromAnswer: text }),
 			ClosedFromAnswer: () => $.evolve({ fromAnswer: null }),
 			StartedFromAnswer: ({ id }) =>
@@ -1356,6 +1393,7 @@ export const CodeSessionPage = Html.component({
 		const carryOn =
 			card === undefined ? ({ _tag: "None" } as const) : carryOnOf({ session: card, me: me?.email })
 		const earlier = carriedFrom(card?.prompt ?? null)
+		const startedBy = `Started by ${sessionOf(h.queries.starter)?.title ?? "another session"}`
 		const forkedFrom = `Forked from ${sessionOf(h.queries.first)?.title ?? "another session"}`
 		// the newest pull request from its branch, as the code host told of it
 		const pull = detail?.pullRequests[0]
@@ -1534,7 +1572,10 @@ export const CodeSessionPage = Html.component({
 		)
 		const questionsOnly =
 			waiting.length > 0 &&
-			waiting.every((each) => each.tool === ASK_TOOL || each.tool === PROPOSE_PLAN_TOOL)
+			waiting.every(
+				(each) =>
+					each.form !== undefined || each.tool === ASK_TOOL || each.tool === PROPOSE_PLAN_TOOL,
+			)
 		const state =
 			card === undefined
 				? ""
@@ -1596,6 +1637,14 @@ export const CodeSessionPage = Html.component({
 		const mineToAnswer = card !== undefined && card.owner === me?.email
 		const browserInUse = !onMachine && browserUsed(events)
 		const browserOpen = model.panel === "browser" && browserInUse && mineToAnswer
+		// its project's run script runs on its person's machine, for them alone, once its agent has started
+		const runsHere =
+			mineToAnswer &&
+			onAgent &&
+			!card.archived &&
+			(card.life._tag === "Terminal" || card.life._tag === "Closed")
+		const runOpen = model.panel === "run" && runsHere
+		const previewOpen = model.panel === "preview" && runsHere
 		const hand = handOf(mineToAnswer && !onMachine ? handoffOf(events) : null, model.holding)
 		// how its work lands, and its owner's one next step on the way to merged
 		// a session that only answers has no branch to land: it never shows a landing line
@@ -1882,6 +1931,19 @@ export const CodeSessionPage = Html.component({
 									FrameIcon(h, "issues", 12),
 									h.span.attrs(sx(factWords)).children(issueKey(prefix, worksOn)),
 								),
+						// the session that started it, which is told how it stands
+						card !== undefined &&
+							(card.startedBy ?? null) !== null &&
+							h.a
+								.attrs({
+									href: codeSessionHref(card.startedBy ?? ""),
+									title: startedBy,
+									...sx(...factLink(styles.otherSession)),
+								})
+								.children(
+									FrameIcon(h, "code", 12),
+									h.span.attrs(sx(styles.whereWords)).children(startedBy),
+								),
 						// the session it was made from, and stays apart from
 						card !== undefined &&
 							card.forked !== null &&
@@ -2071,6 +2133,23 @@ export const CodeSessionPage = Html.component({
 										.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
 										.on("click", CodeSessionMessage.ToggledProgress())
 										.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
+								runsHere &&
+									RunButtons(h, {
+										key: `run:${h.props.id}`,
+										props: {
+											id: h.props.id,
+											up: machineUp,
+											over: ended,
+											open: runOpen ? "log" : previewOpen ? "preview" : null,
+										},
+										onEmit: (event) =>
+											RunEvents.match(event, {
+												Started: () => CodeSessionMessage.StartedRun(),
+												Toggled: () => CodeSessionMessage.ToggledRun(),
+												ToggledPreview: () => CodeSessionMessage.ToggledPreview(),
+												Refused: ({ why }) => CodeSessionMessage.RunRefused({ why }),
+											}),
+									}),
 								card !== undefined &&
 									!onMachine &&
 									Button(h, { size: "sm", emphasis: "ghost" })
@@ -2354,6 +2433,23 @@ export const CodeSessionPage = Html.component({
 							props: { kind: "code", id: h.props.id, title: "The browser its agent drives" },
 						}),
 					),
+				previewOpen &&
+					h.aside.attrs({ "aria-label": "Preview", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledPreview(), "Preview", "Close preview"),
+						PreviewPanel(h, {
+							key: `preview:${h.props.id}`,
+							props: { id: h.props.id, machine: machineName, up: machineUp },
+						}),
+					),
+				runOpen &&
+					h.aside.attrs({ "aria-label": "Run", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledRun(), "Run", "Close run"),
+						RunPanel(h, {
+							key: `run-log:${h.props.id}`,
+							props: { id: h.props.id, machine: machineName, up: machineUp, writes: !ended },
+							onEmit: ({ text }) => CodeSessionMessage.AddedLines({ text }),
+						}),
+					),
 				progressOpen &&
 					h.aside
 						.attrs({ "aria-label": "Progress", ...sx(styles.changes) })
@@ -2622,6 +2718,14 @@ export const CodeSessionPage = Html.component({
 									: CodeSessionMessage.SaidOnMachine(),
 						}),
 					helpers.length > 0 && h.p.attrs(sx(styles.waits)).children(helpersWords(helpers)),
+					// only one on a machine starts others, and one that was started starts none
+					card !== undefined &&
+						onMachine &&
+						(card.startedBy ?? null) === null &&
+						CodeHelperSessions(h, {
+							key: `started:${h.props.id}`,
+							props: { lead: h.props.id, mine: card.owner === me?.email },
+						}),
 					// what was written while it worked and has not been read yet: above the box, in order
 					card !== undefined &&
 						runs !== "terminal" &&
@@ -2820,6 +2924,10 @@ const restingWords = (tool: string | undefined, theirs: string | null): string =
 			return theirs === null ? "It has a question for you" : `It has a question for ${theirs}`
 		case PROPOSE_PLAN_TOOL:
 			return theirs === null ? "It proposes a plan" : `It proposes a plan to ${theirs}`
+		case FORM_TOOL:
+			return theirs === null
+				? "A connected server asks you for a few details"
+				: `A connected server asks ${theirs} for a few details`
 		default:
 			return theirs === null ? "Waiting for your approval" : `Waiting for ${theirs}'s approval`
 	}

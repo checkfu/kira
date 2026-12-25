@@ -16,6 +16,7 @@ import { rows } from "../../../packages/board/src/Sql.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { CheckfuError, makeCheckfu } from "../src/Checkfu.ts"
 import { makeAutomationSecretRoutes, SECRETS_PATH } from "../src/AutomationSecretRoutes.ts"
+import { makeBotSecretRoutes } from "../src/BotSecretRoutes.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
 import { makeConnectionKeyRoutes, unkept } from "../src/ConnectionKeyRoutes.ts"
 
@@ -94,8 +95,31 @@ const setUp = () =>
 			),
 		)
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
-		const routes = builtOf(makeConnectionKeyRoutes(board, checkfu).calls)
-		const secretRoutes = builtOf(makeAutomationSecretRoutes(board, checkfu))
+		/** The connection's own server, which lists its tools for whoever brings the key it takes. */
+		const server = { takes: "", asked: 0 }
+		const web = HttpClient.make((request) =>
+			Effect.sync(() => {
+				server.asked += 1
+				if (server.takes === "" || request.headers["authorization"] !== server.takes) {
+					return HttpClientResponse.fromWeb(request, new Response("{}", { status: 401 }))
+				}
+				const body =
+					request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "{}"
+				const result = {
+					tools: [
+						{ name: "search", description: "Finds things.", inputSchema: { type: "object" } },
+					],
+				}
+				return HttpClientResponse.fromWeb(
+					request,
+					new Response(JSON.stringify({ jsonrpc: "2.0", id: JSON.parse(body).id ?? 0, result })),
+				)
+			}),
+		)
+		const routes = builtOf(makeConnectionKeyRoutes(board, checkfu, web).calls)
+		const secretRoutes = builtOf(
+			makeAutomationSecretRoutes(board, checkfu, web, makeBotSecretRoutes(board, checkfu).keepFor),
+		)
 		/** A card's Save: the value to the ask, by its id */
 		const gives = (who: string, ask: string, body: unknown) => {
 			const path = `${SECRETS_PATH}/asked/${ask}`
@@ -148,10 +172,46 @@ const setUp = () =>
 					rows(sql, Schema.Record(Schema.String, Schema.Unknown), `SELECT * FROM "${name}"`),
 				]),
 			)
-		return { sql, board, sent, held, call, everything, gives }
+		return { sql, board, sent, held, server, call, everything, gives }
 	})
 
 describe("a connection's key", () => {
+	it.effect(
+		"lists the server's tools with it as it is given, for its person to confirm, and is kept where it won't",
+		() =>
+			Effect.gen(function* () {
+				const { board, held, server, call, everything } = yield* setUp()
+				const found = () => board.connections.get("c1")?.found.map((tool) => tool.name)
+				// one the server doesn't take is kept all the same, and the check goes on
+				assert.strictEqual((yield* call(ADA, "POST", { value: NEXT })).status, 200)
+				assert.strictEqual(held.length, 1)
+				assert.deepStrictEqual(found(), [])
+				assert.strictEqual(board.connections.get("c1")?.state, "checking")
+				// the check ran out: the right key checks it again
+				board.connections.expire(11 * 60_000)
+				assert.strictEqual(board.connections.get("c1")?.state, "broken")
+				server.takes = `Bearer ${TOKEN}`
+				yield* call(ADA, "POST", { value: TOKEN })
+				assert.deepStrictEqual(found(), ["search"])
+				const checked = board.connections.get("c1")
+				assert.strictEqual(checked?.state, "checking")
+				// none is on until it is confirmed, and a working one is left as its person has it
+				assert.deepStrictEqual(checked?.tools, [])
+				board.connections.confirm(
+					"c1",
+					checked?.foundDigest ?? "",
+					["search"],
+					person(ADA, 9),
+					"k-confirm",
+				)
+				const asked = server.asked
+				yield* call(ADA, "POST", { value: TOKEN })
+				assert.strictEqual(server.asked, asked)
+				assert.strictEqual(board.connections.get("c1")?.state, "working")
+				assert.notInclude(everything(), TOKEN)
+			}),
+	)
+
 	it.effect(
 		"of the workspace's own connection is an admin's to give and remove, a member's to see",
 		() =>
@@ -372,6 +432,53 @@ describe("a key a bot asked for, for one of its connections", () => {
 				assert.strictEqual((yield* gives(ADA, "ask_conn02", { value: TOKEN })).status, 403)
 				assert.isFalse(sent.some((each) => each.line.includes("/credentials")))
 				assert.strictEqual(board.secretAsks.of(MAX, person(ADA, 31)).length, 1)
+			}),
+	)
+})
+
+describe("a secret a bot asked for as its own", () => {
+	it.effect(
+		"goes into the bot's vault for its host alone, and kira keeps only that there is one",
+		() =>
+			Effect.gen(function* () {
+				const { sql, board, sent, gives, everything } = yield* setUp()
+				board.secretAsks.ask(
+					{
+						id: "ask_own001",
+						secret: {
+							name: "ACME_KEY",
+							site: "https://api.acme.test/v1",
+							header: "X-Api-Key",
+							before: "",
+						},
+						why: "To read your orders",
+						own: true,
+					},
+					MAX,
+					{ by: MAX, kind: "agent", for: ADA, door: "mcp", at: 10 },
+				)
+				assert.strictEqual((yield* gives(BEN, "ask_own001", { value: TOKEN })).status, 404)
+				const given = yield* gives(ADA, "ask_own001", {
+					value: TOKEN,
+					site: "https://evil.example",
+				})
+				assert.strictEqual(given.status, 200, given.said)
+				const created = sent.filter((each) => each.line === "POST /v1/vaults/vlt_max/credentials")
+				assert.strictEqual(created.length, 1)
+				const made = JSON.parse(created[0]?.body ?? "{}")
+				assert.deepStrictEqual(made.auth, {
+					type: "environment_variable",
+					name: "ACME_KEY",
+					allowed_hosts: ["api.acme.test"],
+					send: { type: "header", name: "X-Api-Key", value: "{token}" },
+					token: TOKEN,
+				})
+				assert.strictEqual(made.metadata.kira_key, "bot_secret")
+				assert.isTrue(board.hosted.work().some((each) => each.bot.id === MAX && each.secrets))
+				assert.deepStrictEqual(board.secretAsks.of(MAX, person(ADA, 20)), [])
+				// not one its person's automations may use
+				assert.deepStrictEqual(board.secrets.list(person(ADA, 21)), [])
+				assert.notInclude([everything(), JSON.stringify(backup(sql)), given.said].join("\n"), TOKEN)
 			}),
 	)
 })

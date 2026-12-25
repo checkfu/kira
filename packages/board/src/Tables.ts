@@ -3807,4 +3807,119 @@ ALTER TABLE public_links ADD COLUMN kept_at INTEGER;
 	`
 ALTER TABLE projects ADD COLUMN checkout_paths TEXT;
 `,
+	// what an app connected from outside kira sent a bot (BotAsks.ts), by the chat it started or the
+	// message that waited to go to one; a digest of its words, so a key sent again is known; and
+	// whether they count as words from outside
+	`
+CREATE TABLE bot_asks (
+	id TEXT PRIMARY KEY,
+	chat TEXT NOT NULL,
+	app TEXT NOT NULL,
+	person TEXT NOT NULL,
+	digest TEXT NOT NULL,
+	outside INTEGER NOT NULL,
+	at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX bot_asks_day ON bot_asks (app, at);
+`,
+	// which of the web, a browser and its computer a bot goes without, as JSON (BotTools.ts)
+	`
+ALTER TABLE hosted_bots ADD COLUMN tools_off TEXT NOT NULL DEFAULT '[]';
+`,
+	// the models a bot goes over to when its own gives out, as JSON; and each conversation on one: for
+	// which turn it went over (the place of its end), from which model to which, and when it goes back
+	`
+ALTER TABLE hosted_bots ADD COLUMN backups TEXT NOT NULL DEFAULT '[]';
+CREATE TABLE bot_model_moves (
+	session TEXT NOT NULL,
+	turn INTEGER NOT NULL,
+	was TEXT NOT NULL,
+	model TEXT NOT NULL,
+	back_at INTEGER NOT NULL,
+	PRIMARY KEY (session, turn)
+) STRICT, WITHOUT ROWID;
+`,
+	// a watch on a connected app: what it asks, the agent service's copy of that, and the run asked for and
+	// not answered yet. What a watch looks at goes with it, whoever deletes it, and its copy is then
+	// archived there
+	`
+ALTER TABLE bot_watch_pages ADD COLUMN connection TEXT;
+ALTER TABLE bot_watch_pages ADD COLUMN tool TEXT;
+ALTER TABLE bot_watch_pages ADD COLUMN input TEXT;
+ALTER TABLE bot_watch_pages ADD COLUMN copy TEXT;
+ALTER TABLE bot_watch_pages ADD COLUMN sent TEXT;
+ALTER TABLE bot_watch_pages ADD COLUMN run TEXT;
+ALTER TABLE bot_watch_pages ADD COLUMN run_at INTEGER;
+CREATE TABLE bot_watch_copies_gone (copy TEXT PRIMARY KEY) STRICT;
+DELETE FROM bot_watch_pages WHERE watch NOT IN (SELECT id FROM bot_watches);
+CREATE TRIGGER bot_watches_looked_at AFTER DELETE ON bot_watches BEGIN
+	DELETE FROM bot_watch_pages WHERE watch = old.id;
+END;
+CREATE TRIGGER bot_watch_pages_copy_gone AFTER DELETE ON bot_watch_pages
+WHEN old.copy IS NOT NULL BEGIN
+	INSERT OR IGNORE INTO bot_watch_copies_gone (copy) VALUES (old.copy);
+END;
+`,
+	// whether a bot's vault holds a secret of its own: neither its name nor anything of its value, which
+	// the agent service keeps. What it asks before may follow from it (HostedBots.ts, holdsSecrets)
+	`
+ALTER TABLE hosted_bots ADD COLUMN secrets INTEGER NOT NULL DEFAULT 0;
+`,
+	// the keys people made for their own scripts, each a connected app (ScriptKeys.ts): the key's digest,
+	// which no backup holds, so a workspace brought back from one has the app and a key that opens nothing
+	`
+CREATE TABLE script_keys (
+	bot TEXT PRIMARY KEY,
+	digest TEXT UNIQUE
+) STRICT;
+`,
+	// a bot offering to use an app, as a card in its person's chat (ConnectionOffers.ts): the chat it
+	// was in, and the connection its person began for it
+	`
+CREATE TABLE connection_offers (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	chat TEXT,
+	app TEXT,
+	name TEXT NOT NULL,
+	address TEXT NOT NULL,
+	why TEXT NOT NULL,
+	asked_at INTEGER NOT NULL,
+	outside INTEGER NOT NULL DEFAULT 0,
+	connection TEXT,
+	ended_at INTEGER,
+	ended TEXT
+) STRICT;
+CREATE INDEX connection_offers_bot ON connection_offers (bot, person, asked_at);
+`,
+	// whether a secret a bot asked for is to be its own, for its commands, not its person's automations
+	`
+ALTER TABLE secret_asks ADD COLUMN own INTEGER NOT NULL DEFAULT 0;
+`,
+	// keys the agent service holds that kira let go of, until the service has removed them, and the
+	// connections whose own have still to be found there (HostKeys.ts). Those disconnected before this
+	// left theirs behind, so they are looked for too
+	`
+CREATE TABLE host_keys_gone (
+	vault TEXT NOT NULL,
+	credential TEXT NOT NULL,
+	PRIMARY KEY (vault, credential)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE connections_gone (connection TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+CREATE TRIGGER connections_gone_disconnected AFTER UPDATE OF state ON connections
+WHEN new.state = 'disconnected' BEGIN
+	INSERT OR IGNORE INTO connections_gone (connection) VALUES (new.id);
+END;
+INSERT INTO connections_gone (connection) SELECT id FROM connections WHERE state = 'disconnected';
+`,
+	`
+-- a session its person let start others; the session that started one, and how that one worked, as JSON
+-- (AgentBegins in MachineWords.ts); and the session that asked for a yes
+ALTER TABLE code_sessions ADD COLUMN may_start INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE code_sessions ADD COLUMN started_by TEXT;
+ALTER TABLE code_sessions ADD COLUMN begins TEXT;
+CREATE INDEX code_sessions_started_by ON code_sessions (started_by) WHERE started_by IS NOT NULL;
+ALTER TABLE approvals ADD COLUMN session TEXT;
+`,
 ]

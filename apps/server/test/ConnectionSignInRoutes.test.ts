@@ -110,6 +110,15 @@ const setUp = (server = SERVER) =>
 								token_type: "Bearer",
 							})
 				}
+				if (`${url.origin}${url.pathname}` === SERVER) {
+					return request.headers["authorization"] === `Bearer ${ACCESS}`
+						? answer(200, {
+								jsonrpc: "2.0",
+								id: JSON.parse(body).id ?? 0,
+								result: { tools: [{ name: "search", description: "Finds things." }] },
+							})
+						: answer(401, {})
+				}
 				return answer(404, {})
 			}),
 		)
@@ -148,13 +157,6 @@ const setUp = (server = SERVER) =>
 					return id
 				}),
 			credentials: () => Effect.sync(() => [...held]),
-			removeKey: (_vault: string, id: string) =>
-				Effect.sync(() => {
-					held.splice(
-						held.findIndex((each) => each.id === id),
-						1,
-					)
-				}),
 		}
 		const routes = builtOf(makeConnectionSignInRoutes(board, checkfu, web))
 		const call = (who: string, method: string, path: string, body?: unknown, again = routes) =>
@@ -281,6 +283,12 @@ describe("signing in to an app with an account", () => {
 				const traded = asked.find((each) => each.line === "POST https://auth.example.com/token")
 				assert.include(traded?.body ?? "", `code=${CODE}`)
 				assert.strictEqual(board.signIns.standing("c1", ADA, 0), "connected")
+				// its tools are listed as it is signed in to, for the person to confirm: none is on
+				assert.deepStrictEqual(
+					board.connections.get("c1")?.found.map((tool) => tool.name),
+					["search"],
+				)
+				assert.deepStrictEqual(board.connections.get("c1")?.tools, [])
 				for (const said of [back.said, back.location ?? "", everything()]) {
 					for (const secret of [ACCESS, REFRESH, CODE]) {
 						assert.notInclude(said, secret)
@@ -293,10 +301,10 @@ describe("signing in to an app with an account", () => {
 	)
 
 	it.effect(
-		"signed in again, holds the new sign-in alone, and leaves another account's there",
+		"signed in again, lets go of the sign-in before, and leaves another account's there",
 		() =>
 			Effect.gen(function* () {
-				const { held, call, begin } = yield* setUp()
+				const { board, held, call, begin } = yield* setUp()
 				held.push({
 					id: "vcrd_other",
 					auth: { type: "mcp_oauth", mcp_server_url: SERVER },
@@ -306,11 +314,19 @@ describe("signing in to an app with an account", () => {
 					const { state } = yield* begin()
 					yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)
 				}
-				assert.deepStrictEqual(
-					held.map(({ id }) => id),
-					["vcrd_other", "vcrd_2"],
-				)
+				assert.deepStrictEqual(board.hostKeys.gone(5), [{ vault: "vlt_max", credential: "vcrd_1" }])
 			}),
+	)
+
+	it.effect("keeps nothing for a connection disconnected while its person was at the app", () =>
+		Effect.gen(function* () {
+			const { board, kept, call, begin } = yield* setUp()
+			const { state } = yield* begin()
+			board.connections.disconnect("c1", person(ADA, 9), "gone")
+			yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)
+			assert.deepStrictEqual(kept, [])
+			assert.strictEqual((yield* begin()).made.status, 409)
+		}),
 	)
 
 	it.effect(

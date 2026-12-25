@@ -39,6 +39,7 @@ import { changeIn, diffsOf } from "./HostChanges.ts"
 import { hostedToolsOf, NO_TOOLS } from "./HostedTools.ts"
 import { savedFiles } from "./SavedFiles.ts"
 import { skipQuestions } from "./SkippedQuestions.ts"
+import { answerForm, shownAsk } from "./FormAsks.ts"
 import {
 	backWords,
 	CANT_UNDO,
@@ -53,6 +54,7 @@ import {
 import { runGoing, TURN_GOING, workOf } from "./HostWork.ts"
 import { memberCalling } from "./Callers.ts"
 import { ASK_TOOL, PROPOSE_PLAN_TOOL } from "@kira/board/CodeFeed"
+import { FormAnswer } from "@kira/board/ServerForms"
 import { cloudOf, CloudEnvironment, CloudText, configOf } from "@kira/board/CloudEnvironment"
 import { HELD_AT_LIMIT, LIMIT_STOPPED } from "@kira/board/SpendLimits"
 import { filesBackIn } from "@kira/board/FilesBack"
@@ -63,6 +65,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  * What Code asks of a run on Checkfu, which is not the board's to answer:
  *
  *   GET  /api/code/models?harness=pi       the models that harness can run → { models }
+ *   GET  /api/code/models/backups?model=…  the models that can take over from that one → { models }
  *   GET  /api/code/offers                  what the host's release can answer that an older one can't → { savedFiles }
  *   GET  /api/code/environments            the host's environments → { environments: [{ id, name }] }
  *   GET  /api/code/vaults                  the host's vaults → { vaults: [{ id, name }] }
@@ -210,6 +213,8 @@ const AnswerRequest = Schema.Struct({
 	answer: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
 	/** for the agent's proposed plan: approve it, approve it with changes (the note), or turn it down */
 	decision: Schema.optional(Schema.Literals(["approve", "changes", "reject"])),
+	/** for a connected server's form: filled in, declined, or closed */
+	form: Schema.optional(FormAnswer),
 	note: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
 })
 
@@ -292,7 +297,18 @@ export const makeCodeRoutes = (
 
 	/** The calls `CodeApi` declares: each answers what the contract says, and refuses as it names. */
 	const modelsGroup = HttpApiBuilder.group(CodeApi, "models", (handlers) =>
-		handlers.handle("list", () => declared(Effect.flatMap(caller, () => checkfu.models))),
+		handlers
+			.handle("list", () => declared(Effect.flatMap(caller, () => checkfu.models)))
+			.handle("backups", ({ query: { model = null } }) =>
+				declared(
+					Effect.flatMap(caller, () =>
+						Effect.map(checkfu.modelsBeside(model), (models) => {
+							const runs = model ?? models[0]
+							return models.filter((each) => each !== runs)
+						}),
+					),
+				),
+			),
 	)
 	// what a project may pick, for members: ids and names, read from the host each time; what a
 	// page may offer: a screen the host's release can't fill is not shown, and is once it can
@@ -673,7 +689,8 @@ export const makeCodeRoutes = (
 			}
 			const run = runIn(session.life)
 			const waiting = run === null || session.life._tag === "Ended" ? [] : yield* checkfu.asks(run)
-			return { asks: waiting, owner: session.owner, answerable: session.owner === actor.for }
+			const asks = waiting.map((ask) => shownAsk(board, ask))
+			return { asks, owner: session.owner, answerable: session.owner === actor.for }
 		})
 	/**
 	 * A session on the host, and its run there: any member may read what it changed, as they read
@@ -828,7 +845,10 @@ export const makeCodeRoutes = (
 					message: "It is no longer waiting on this: it was answered, or its turn moved on.",
 				})
 			}
-			if (asked.tool === PROPOSE_PLAN_TOOL) {
+			const { form } = shownAsk(board, asked)
+			if (form !== undefined) {
+				yield* answerForm(checkfu, run, ask, form, body.form)
+			} else if (asked.tool === PROPOSE_PLAN_TOOL) {
 				// the agent's plan: approving gives the session its tools first (it is idle on the held call, which
 				// the host allows), then the board forgets it was planning, then the call is answered: a step that
 				// fails leaves the call open to approve again

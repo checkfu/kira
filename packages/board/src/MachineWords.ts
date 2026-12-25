@@ -239,6 +239,13 @@ export const AgentOptions = Schema.Struct({
 })
 export type AgentOptions = typeof AgentOptions.Type
 
+/** How an agent is to work before it is asked anything: its mode, and what else it is set to, by its id. */
+export const AgentBegins = Schema.Struct({
+	mode: Schema.optionalKey(AgentWord),
+	set: Schema.Record(Schema.String, AgentWord),
+})
+export type AgentBegins = typeof AgentBegins.Type
+
 /** The most files a machine says a session changed; past it, it says how many it left out. */
 export const WORK_FILES_MOST = 200
 

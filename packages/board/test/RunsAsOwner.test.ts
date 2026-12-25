@@ -523,12 +523,13 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 					)
 				ask("CodeStart", 1)
 				ask("CodeSay", 2)
+				ask("CodeRun", 4)
 				// any member may answer another held command: it stays in every inbox
 				ask("IssueDelete", 3)
 				const api = yield* clientOf(board)
 				const inbox = (as: As) =>
 					Effect.map(api.Approvals(undefined, as), (open) => open.map((each) => each.command))
-				const all = ["CodeStart", "CodeSay", "IssueDelete"]
+				const all = ["CodeStart", "CodeSay", "IssueDelete", "CodeRun"]
 				assert.deepStrictEqual(yield* inbox(AS(BEN)), all)
 				assert.deepStrictEqual(yield* inbox(AS(BEN, BENS_APP)), all)
 				assert.deepStrictEqual(yield* inbox(AS(CARA)), ["IssueDelete"])

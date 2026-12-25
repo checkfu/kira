@@ -252,6 +252,40 @@ describe("starting a session", () => {
 		})
 	})
 
+	it("lets a session on a machine start others only where its person ticks that too", () => {
+		const MAY_START = HtmlLocator.role("checkbox", { name: /^Let it start other sessions/u })
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", SET_UP)
+				// it does so with kira's tools: without those there is nothing to tick
+				.expect(MAY_START)
+				.toBeAbsent()
+				.childEmit(KitCheckbox, "kira-tools", { _tag: "Toggled", checked: true })
+				.expect(MAY_START)
+				.toBeChecked(false)
+				.childEmit(KitCheckbox, "may-start", { _tag: "Toggled", checked: true })
+				.childEmit(Composer, "start", sent)
+				.expectExact(
+					StartCode.make({
+						prompt: "Tidy up",
+						project: null,
+						machine: STUDIO,
+						agent: "omp",
+						agentName: "omp",
+						askedIn: null,
+						tools: true,
+						mayStart: true,
+					}).pipe(answered),
+				)
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
 	it("gives a session its project's tool servers, less those its person unticks", () => {
 		const board = makeBoard(memory())
 		const bea = person(BEA, 1)

@@ -67,6 +67,7 @@ import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { askedOf, doorAnswers, madeBy } from "./Made.ts"
 import { BotChatFiles, ChatFeedOf, SendToBot } from "./Chat.ts"
 import { MakeGroup } from "./GroupCalls.ts"
+import { Call, callTurn, canCall } from "./Call.ts"
 import { chatCards } from "./ChatCards.ts"
 import { skillCommands } from "./SkillCommands.ts"
 import { ShowThinking, ThinkingShown } from "./Thinking.ts"
@@ -355,6 +356,10 @@ const ChatMessage = UiSchema.TaggedEnum({
 	ToggledBeside: { panel: Beside },
 	/** Export pressed: the conversation as shown, as a file of this name */
 	ClickedExport: { title: Schema.String, bot: Schema.String },
+	/** Call or End call pressed, or the call ended itself */
+	ToggledCall: { on: Schema.Boolean },
+	/** the call sent what its person said: the page follows the answer as for a message typed */
+	Spoke: {},
 	/** a menu item that is a link: followed as a link to it would be */
 	Followed: { href: Schema.String },
 	/** a command's row asked for the turn it ran in */
@@ -411,6 +416,9 @@ export const lacksWords = ({ browser, pages }: HostLacks): string | null => {
 /** What archiving a chat does, asked before it is done. */
 const ARCHIVE_MEANS =
 	"It leaves your lists. A link to it still opens it, and it can be restored there. What the bot did in kira stays, and can still be put back from history."
+
+/** What the header's button for a call says. */
+const callButton = (calling: boolean): string => (calling ? "End call" : "Call")
 
 /** What the header's button for the browser says. */
 const browserButton = (watching: boolean): string =>
@@ -470,7 +478,11 @@ export const BotChatPage = Html.component({
 		/** the side question last asked here: its own conversation */
 		aside: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** its person is on a call with the bot */
+		calling: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
+	// a call that was left is over: Back and a reload open nobody's microphone
+	restore: (model) => ({ ...model, calling: false }),
 	message: ChatMessage,
 	queries: {
 		pins: { query: BotReplyPins, args: () => ({}) },
@@ -587,6 +599,7 @@ export const BotChatPage = Html.component({
 		beside: "none",
 		aside: null,
 		narrow: false,
+		calling: false,
 	}),
 	subscriptions: () => [onNarrow((narrow) => ChatMessage.ChangedWidth({ narrow }))],
 	update: ($, message) => {
@@ -709,6 +722,13 @@ export const BotChatPage = Html.component({
 					latest: (sends) => String(Number(sends || "0") + 1),
 					sentAfter: heardOf(heardIn($.queries.feed).events),
 				}).run(SendToBot.make({ id: $.props.id, text, files: [] }).pipe(sent)),
+			ToggledCall: ({ on }) => $.evolve({ calling: on }),
+			Spoke: () =>
+				$.evolve({
+					error: null,
+					latest: (sends) => String(Number(sends || "0") + 1),
+					sentAfter: heardOf(heardIn($.queries.feed).events),
+				}),
 			RequestedStop: () =>
 				$.evolve({ error: null }).run(SendToBot.make({ id: $.props.id, text: null }).pipe(sent)),
 			Sent: ({ error }) => $.evolve({ error }),
@@ -979,6 +999,15 @@ export const BotChatPage = Html.component({
 		].filter((note) => note !== null)
 		const browserShown = ended === undefined && (browsed || model.watching)
 		const exportable = turns.length > 0 && !lost
+		const callable =
+			canCall() &&
+			ended === undefined &&
+			chat.archived !== true &&
+			bot?.paused !== true &&
+			!starting &&
+			life._tag !== "NotStarted" &&
+			!gone
+		const calling = callable && model.calling
 		// what the header has no room for, or does not need to show: on a phone it holds the buttons too
 		const thinking = Option.getOrElse(AsyncResult.value(h.queries.thinking), () => false)
 		const entries = chatMenu({
@@ -989,12 +1018,15 @@ export const BotChatPage = Html.component({
 			exportable,
 			thinking: chat.run === null ? null : thinking,
 			browser: browserShown ? browserButton(model.watching) : null,
+			call: callable ? callButton(calling) : null,
 			addBot: chat.main === true && ownConversation && ended === undefined && !chat.archived,
 		})
 		const picked = (value: string): typeof ChatMessage.Type => {
 			switch (value) {
 				case "browser":
 					return model.watching ? ChatMessage.ClickedHideBrowser() : ChatMessage.ClickedWatch()
+				case "call":
+					return ChatMessage.ToggledCall({ on: !calling })
 				case "library":
 				case "commands":
 					return ChatMessage.ToggledBeside({ panel: value })
@@ -1069,6 +1101,12 @@ export const BotChatPage = Html.component({
 							model.finding === null ? ChatMessage.OpenedFind() : ChatMessage.ClosedFind(),
 						)
 						.children("Find"),
+					callable &&
+						!model.narrow &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ title: `Talk with ${name} aloud` })
+							.on("click", ChatMessage.ToggledCall({ on: !calling }))
+							.children(callButton(calling)),
 					chat.main === true && ownConversation && !model.narrow && addBot,
 					browserShown &&
 						!model.narrow &&
@@ -1284,6 +1322,7 @@ export const BotChatPage = Html.component({
 									limitTo,
 									found?.current?.turn === shown.id ? found.current : undefined,
 									pins?.has(shown.id),
+									calling,
 								),
 							),
 							lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),
@@ -1326,6 +1365,19 @@ export const BotChatPage = Html.component({
 							size: "sm",
 							emphasis: "ghost",
 						}).children(`About ${name}`),
+					}),
+				calling &&
+					Call(h, {
+						key: `call:${chat.id}`,
+						props: {
+							chat: chat.id,
+							bot: chat.bot,
+							name,
+							turn: callTurn(latest, preview),
+							heard: heardOf(events),
+						},
+						onEmit: (event) =>
+							event._tag === "Spoke" ? ChatMessage.Spoke() : ChatMessage.ToggledCall({ on: false }),
 					}),
 				ended === undefined &&
 					Composer(h, {
@@ -1371,8 +1423,9 @@ export const BotChatPage = Html.component({
 									: "fine",
 							// pictures picked, pasted or dropped anywhere on the page go with the next message
 							attachments: true,
-							// a mic, where the browser can hear: what is said is written into the box
-							dictation: true,
+							// a mic, where the browser can hear: what is said is written into the box. In a call
+							// the microphone is the call's
+							dictation: !calling,
 							// what was written stays until the send is answered: a send that failed can be sent again
 							outcome: sendOutcome(model.send),
 						},
