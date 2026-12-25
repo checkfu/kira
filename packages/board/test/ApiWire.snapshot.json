@@ -2016,7 +2016,7 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"WhiteboardChange": {
-		"payload": "6b1a2d41c730d51e",
+		"payload": "0cb766dfce2e0476",
 		"success": "c8c117a9b5e04d54",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]

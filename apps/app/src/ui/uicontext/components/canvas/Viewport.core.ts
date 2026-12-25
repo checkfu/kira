@@ -1726,14 +1726,14 @@ export const handlesShown = (
 	const selectionShape = selection.length === 1 ? index.byId.get(selection[0] ?? "") : undefined
 	const slanted = slantedAlone(index, selectionShape)
 	const cropping = gesture._tag === "Cropping" ? index.byId.get(gesture.id) : undefined
-	const turning = gesture._tag === "Rotating" && gesture.ids.length > 1 ? gesture : null
+	const turning = gesture._tag === "Rotating" && turnsTogether(index, gesture) ? gesture : null
 	const selBox =
 		turning !== null
 			? turning.bounds
 			: slanted !== undefined
 				? box(slanted.x, slanted.y, slanted.w, slanted.h)
 				: selectionBounds(index, selection)
-	const selRotation = turning !== null ? turning.angle - turning.from : (slanted?.rotation ?? 0)
+	const selRotation = turning?.angle ?? slanted?.rotation ?? 0
 	const singleConnector = selectionShape !== undefined && isConnector(selectionShape)
 	const open = gesture._tag === "LineEditing" ? gesture : null
 	const dragging = (open ?? (gesture._tag === "Bending" ? gesture : null))?.drag?.moved === true
@@ -5027,13 +5027,19 @@ export const rotateChanges = (
 	shapes: ReadonlyArray<Shape>,
 	g: Extract<Gesture, { _tag: "Rotating" }>,
 ): ReadonlyArray<CanvasChange> => {
-	const [only, ...more] = g.ids
+	const [only] = g.ids
 	return onTheBoard(shapes, g.ids, (scene) =>
-		only !== undefined && more.length === 0
+		only !== undefined && !turnsTogether(indexScene(shapes), g)
 			? [patch([{ id: only, patch: { rotation: g.angle } }])]
 			: turnedTogether(scene, g),
 	)
 }
+
+/** Whether a turn is of several shapes, or of a group: each goes round, and none of them is the box. */
+export const turnsTogether = (
+	index: SceneIndex,
+	g: Extract<Gesture, { _tag: "Rotating" }>,
+): boolean => g.ids.length > 1 || index.byId.get(g.ids[0] ?? "")?.kind === "group"
 
 const turnedTogether = (
 	shapes: ReadonlyArray<Shape>,

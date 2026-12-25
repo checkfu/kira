@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { applyChanges, Shape } from "./Scene.ts"
+import { edited, Shape, withoutTurns } from "./Scene.ts"
 import type { CanvasChange } from "./Scene.ts"
 
 // Undo and redo for a scene, as plain data an app keeps in its Model. Each entry is a whole scene
@@ -46,12 +46,15 @@ export const commit = (
 		return options.selection === undefined ? state : { ...state, selection: options.selection }
 	}
 	const merge = options.group !== undefined && options.group === state.history.group
+	const { was, now: shapes, level } = edited(state.shapes, changes)
+	// a turn once taken off a group is off in every step back too
+	const before =
+		level.size === 0
+			? state.history.past
+			: state.history.past.map((step) => ({ ...step, shapes: withoutTurns(step.shapes, level) }))
 	const past = merge
-		? state.history.past
-		: [...state.history.past, { shapes: state.shapes, selection: state.selection }].slice(
-				-HISTORY_LIMIT,
-			)
-	const shapes = applyChanges(state.shapes, changes)
+		? before
+		: [...before, { shapes: was, selection: state.selection }].slice(-HISTORY_LIMIT)
 	const ids = new Set(shapes.map((s) => s.id))
 	const selection = (options.selection ?? state.selection).filter((id) => ids.has(id))
 	return { shapes, selection, history: { past, future: [], group: options.group ?? null } }

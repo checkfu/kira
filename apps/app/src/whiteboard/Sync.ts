@@ -2,7 +2,9 @@
 // step (a drag, a command, an undo) with a whole new scene, so the page sends the board the
 // difference: shapes gone, shapes new, fields set or dropped, and each parent whose children are
 // in a new order. Applied to the first scene on the board, they give the second.
+import { turnedGroupOver } from "@kira/board/SketchPlace"
 import type { Schema } from "effect"
+import { indexScene, withoutTurns } from "../ui/uicontext/components/canvas/Scene.ts"
 import type { CanvasChange, Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 
 /** Anything a shape's field holds, as it goes to the board. */
@@ -30,6 +32,8 @@ type BoardChange =
 	| {
 			readonly _tag: "Patch"
 			readonly patches: ReadonlyArray<{ readonly id: string; readonly patch: Patched }>
+			/** the turned group these take the turn off: the board does it once, whoever asks */
+			readonly whileTurned?: string
 	  }
 
 /** The fields a patch never carries: what a shape is, and where it hangs (that is a Reparent). */
@@ -68,7 +72,14 @@ export const alike = (before: Shape, after: Shape): boolean =>
 const sameOrder = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
 	a.length === b.length && a.every((id, at) => id === b[at])
 
-/** The changes that turn `before` into `after`; none when they are the same scene. */
+const isTurnedGroup = (shape: Shape | undefined) =>
+	shape?.kind === "group" && (shape.rotation ?? 0) !== 0
+
+/**
+ * The changes that turn `before` into `after`; none when they are the same scene. A turn taken off
+ * a group goes first and by itself, so what someone else did in that group meanwhile stands: the
+ * rest says only what this person changed.
+ */
 export const changesBetween = (
 	before: ReadonlyArray<Shape>,
 	after: ReadonlyArray<Shape>,
@@ -76,6 +87,36 @@ export const changesBetween = (
 	if (before === after) {
 		return []
 	}
+	if (!before.some(isTurnedGroup)) {
+		return differences(before, after)
+	}
+	const { byId } = indexScene(before)
+	const left = new Map(after.map((shape) => [shape.id, shape]))
+	// what was in the group and is still here says it was taken off; a group gone with all of it was not
+	const level = new Set(
+		before.flatMap((shape) => {
+			const group = left.has(shape.id) ? turnedGroupOver(byId, shape.id) : undefined
+			return group === undefined || isTurnedGroup(left.get(group)) ? [] : [group]
+		}),
+	)
+	let scene = before
+	const first = [...level].flatMap((group): ReadonlyArray<BoardChange> => {
+		const next = withoutTurns(scene, [group])
+		const was = new Map(scene.map((shape) => [shape.id, shape]))
+		const patches = next.flatMap((shape) => {
+			const patch = patchOf(was.get(shape.id) ?? shape, shape)
+			return patch === undefined ? [] : [{ id: shape.id, patch }]
+		})
+		scene = next
+		return [{ _tag: "Patch", patches, whileTurned: group }]
+	})
+	return [...first, ...differences(scene, after)]
+}
+
+const differences = (
+	before: ReadonlyArray<Shape>,
+	after: ReadonlyArray<Shape>,
+): ReadonlyArray<BoardChange> => {
 	const was = new Map(before.map((shape) => [shape.id, shape]))
 	const now = new Map(after.map((shape) => [shape.id, shape]))
 	// a shape that changed what it is, is another shape: gone, and made again

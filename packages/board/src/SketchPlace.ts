@@ -154,3 +154,67 @@ export const keptOnMove = (
 	}
 	return patched
 }
+
+const isTurnedGroup = (shape: Shape) => shape.kind === "group" && (shape.rotation ?? 0) !== 0
+
+/** The outermost turned group a shape is in, or is. */
+export const turnedGroupOver = (
+	byId: ReadonlyMap<string, Shape>,
+	id: string | null | undefined,
+): string | undefined => {
+	let found: string | undefined
+	let at = id ?? null
+	for (let left = byId.size; at !== null && left > 0; left -= 1) {
+		const shape = byId.get(at)
+		if (shape === undefined) {
+			break
+		}
+		found = isTurnedGroup(shape) ? shape.id : found
+		at = shape.parent ?? null
+	}
+	return found
+}
+
+/**
+ * What takes the turn off groups and leaves all they hold seen where it is, by id: a group keeps no
+ * turn of its own, as its box is fitted to what it holds and a turn about that box's middle would
+ * move with it. The groups inside them are taken too, once each. The same shapes give the same
+ * places, whoever asks.
+ */
+export const turnsTakenOff = (
+	shapes: ReadonlyMap<string, Shape>,
+	groups: Iterable<string>,
+): ReadonlyMap<string, PlacePatch> => {
+	const byId = new Map(shapes)
+	const patched = new Map<string, PlacePatch>()
+	const put = (id: string, patch: PlacePatch) => {
+		const old = byId.get(id)
+		if (old !== undefined) {
+			byId.set(id, { ...old, ...patch })
+			patched.set(id, { ...patched.get(id), ...patch })
+		}
+	}
+	const inside = insideOf(shapes)
+	const now = (id: string) => inside(id).flatMap((each) => byId.get(each.id) ?? [])
+	const take = (id: string) => {
+		const group = byId.get(id)
+		if (group === undefined || !isTurnedGroup(group)) {
+			return
+		}
+		const was = turnIn({ byId }, id)
+		const over = turnOver({ byId }, group)
+		for (const kid of now(id).filter((each) => each.parent === id)) {
+			for (const each of keptInPlace(kid, now(kid.id), was, over)) {
+				put(each.id, each.patch)
+			}
+		}
+		put(id, { x: group.x, y: group.y, rotation: 0 })
+	}
+	for (const id of groups) {
+		// from the outside in: what an outer one lets go of turns the ones it holds
+		for (const each of [id, ...inside(id).map((shape) => shape.id)]) {
+			take(each)
+		}
+	}
+	return patched
+}
