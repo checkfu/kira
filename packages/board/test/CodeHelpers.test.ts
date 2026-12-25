@@ -150,6 +150,27 @@ describe("a session that starts another", () => {
 				),
 			),
 		)
+		// nor does the key of one that may start others run a project's script
+		const own = led()
+		const ran = answering(() =>
+			own.door.act(
+				{ command: "CodeRun", input: { code: "lead", do: "start" } },
+				own.callOf("lead"),
+			),
+		)
+		assert.strictEqual(
+			Result.isFailure(ran) ? ran.failure.refused : ran.success.done,
+			"ReadOnlyAgent",
+		)
+		// nor stops one, though it started it
+		const helper = own.rested("one")
+		const stop = { command: "CodeStop" as const, input: { code: helper } }
+		assert.isUndefined(own.door.stops(stop, own.callOf("lead")))
+		const stopped = answering(() => own.door.act(stop, own.callOf("lead")))
+		assert.strictEqual(
+			Result.isFailure(stopped) ? stopped.failure.refused : stopped.success.done,
+			"ReadOnlyAgent",
+		)
 		// and only its person lets one start others, with kira's tools
 		const more = { title: "M", machine: MINI, harness: "acp", mayStart: true } as const
 		assert.isTrue(

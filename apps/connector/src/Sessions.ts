@@ -180,6 +180,10 @@ export const sayToSession = (held: ScriptKey, code: string, text: string, once: 
 		didOf,
 	)
 
+/** Stops what a session's agent is doing. Asked again with the same `once`, it is not stopped twice. */
+export const stopSession = (held: ScriptKey, code: string, once: string) =>
+	Effect.flatMap(toolCall(held, "act", { command: "CodeStop", key: once, input: { code } }), didOf)
+
 /** `state` and `unread` are read as words: a kira newer than this program may have others. */
 const Listed = Schema.Struct({
 	codes: Schema.Struct({

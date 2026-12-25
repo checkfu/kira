@@ -47,6 +47,7 @@ import {
 	showSession,
 	sinceThen,
 	startSession,
+	stopSession,
 } from "./Sessions.ts"
 import type { Standing } from "./Sessions.ts"
 import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
@@ -395,6 +396,10 @@ const cli = runCli<CliError.UserError, Needs>({
 		Effect.gen(function* () {
 			const key = once ?? randomUUID()
 			return yield* toldOf(yield* sayToSession(yield* scriptKey, session, message, key), json)
+		}).pipe(saying),
+	sessionStop: (session, json) =>
+		Effect.gen(function* () {
+			return yield* toldOf(yield* stopSession(yield* scriptKey, session, randomUUID()), json)
 		}).pipe(saying),
 	sessions: (json) =>
 		Effect.gen(function* () {

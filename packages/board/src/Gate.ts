@@ -37,6 +37,7 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	DesignShare: "POST /api/links",
 	CodeSay: "POST /api/code/sessions/:id/messages",
 	CodeRun: "POST /api/code/sessions/:id/run",
+	CodeStop: "POST /api/code/sessions/:id/interrupt",
 	// a bot reads one of its notes whole; its person reads the same note on the Memory tab (a read, BotNoteGet)
 	Recall: "BotNoteGet",
 	// a bot hands work to another of its person's; the person writes to that bot in a chat of their own
@@ -46,6 +47,8 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	// a connected app writes to a bot for its person; a person writes to it themselves
 	BotAsk: "BotChatStart",
 	BotSay: "POST /api/bots/chats/:id/messages",
+	// a bot makes a picture in its conversation; its person asks it for one there
+	PictureMake: "POST /api/bots/chats/:id/messages",
 	// a bot writes its own instructions at the door; its person changes the same on its page (HostedBotEdit)
 	InstructionsSet: "HostedBotEdit",
 	// a bot changes its own name, look, model and effort; its person does on its page

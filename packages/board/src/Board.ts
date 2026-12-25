@@ -21,6 +21,7 @@ import { makeBotChatChannels } from "./BotChatChannels.ts"
 import { makeConnectionSignIns } from "./ConnectionSignIns.ts"
 import { makeProjectChatApp } from "./ProjectChatApp.ts"
 import { makeBotAsks } from "./BotAsks.ts"
+import { makeBotPictures } from "./BotPictures.ts"
 import { makeScriptKeys } from "./ScriptKeys.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotHelpers } from "./BotHelpers.ts"
@@ -413,7 +414,7 @@ export const makeBoard = (
 		(chat, bot, person, at) => tasks.followCode(chat, bot, person, at),
 		() => records.beat(),
 	)
-	const helpers = makeBotHelpers(sql, hosted, handoffs, botBudgets.stopped, () => records.beat())
+	const botHelpers = makeBotHelpers(sql, hosted, handoffs, botBudgets.stopped, () => records.beat())
 	// what a bot keeps between conversations: its person's alone
 	const botReactions = makeBotReactions(sql, hosted)
 	const botRecall = makeBotRecall(sql)
@@ -644,6 +645,13 @@ export const makeBoard = (
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const hostHook = makeHostHook(sql)
 	const sealed = makeSealedSecrets(sql)
+	const pictures = makeBotPictures(
+		sql,
+		hosted,
+		botBudgets,
+		() => sealed.read("picture_key") !== undefined,
+		() => records.beat(),
+	)
 	const github = makeGitHubApps(sql, (repo) => {
 		hookEvents.listed(repo, HookEvent.literals)
 	})
@@ -2236,8 +2244,10 @@ export const makeBoard = (
 		skills,
 		sharedNotes,
 		handoffs,
-		helpers,
+		helpers: botHelpers,
 		botAsks,
+		/** The pictures bots make, each a file of the conversation it was asked for in. */
+		pictures,
 		scriptKeys,
 		botGroups,
 		botFiles,

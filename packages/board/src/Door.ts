@@ -10,6 +10,7 @@ import { botsIn } from "./BotMentions.ts"
 import { MANY_HELD, personsOwn } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
+import type { CodeSession } from "./CodeSessionTypes.ts"
 import { digestOf } from "./Docs.ts"
 import type { Note } from "./BotNotes.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -1085,6 +1086,30 @@ export const makeDoor = (board: Board, hosted = false) => {
 			return Result.isSuccess(allowed) ? allowed.success : undefined
 		},
 		/**
+		 * The session a CodeStop is to stop, for the server to ask its machine or its host first: none when
+		 * the command would be refused here, or has run before under this key.
+		 */
+		stops: (
+			asked: {
+				readonly command: string
+				readonly input: unknown
+				readonly key?: string | undefined
+			},
+			call: DoorCall,
+		): CodeSession | undefined => {
+			if (
+				asked.command !== "CodeStop" ||
+				(asked.key !== undefined && board.ran(`${callerOf(call)}:${asked.key}`) !== undefined)
+			) {
+				return undefined
+			}
+			const allowed = answering(() => {
+				admitCommand("CodeStop", call.actor, asked.input, board, call.code)
+				return board.code.stoppable(decode(Acts.CodeStop.input, asked.input).code, call.actor)
+			})
+			return Result.isSuccess(allowed) ? allowed.success : undefined
+		},
+		/**
 		 * Whether this command is an AttachFile the server should read the bytes of: it would not be
 		 * refused at the gate, and has not run before under this key. Asked before anything is read.
 		 */
@@ -1799,6 +1824,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				...answer,
 				...(result.message === undefined ? {} : { message: result.message }),
 				...(result.chat === undefined ? {} : { chat: result.chat }),
+				...(result.picture === undefined ? {} : { picture: result.picture }),
 				...(result.code === undefined ? {} : { code: result.code }),
 			}
 		},
@@ -1910,6 +1936,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					...(result.success.table === undefined ? {} : { table: result.success.table.id }),
 					...(result.success.message === undefined ? {} : { message: result.success.message }),
 					...(result.success.chat === undefined ? {} : { chat: result.success.chat }),
+					...(result.success.picture === undefined ? {} : { picture: result.success.picture }),
 					...(result.success.code === undefined ? {} : { code: result.success.code }),
 					...(result.success.rows === undefined ? {} : { rows: result.success.rows }),
 					...(result.success.change === undefined ? {} : { change: result.success.change }),

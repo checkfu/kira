@@ -425,6 +425,8 @@ export const makeRelay = (lines: Lines, first: number) => {
 		runs: (): boolean => lines.machine()?.can.includes(RUN_LOGS) === true,
 		/** Whether its line is up and its connector can go on from a session. */
 		goesOn: (): boolean => lines.machine()?.can.includes(GOES_ON) === true,
+		/** Whether its line is up and its connector can open a conversation from before. */
+		opensConversations: (): boolean => lines.machine()?.can.includes(LISTS_CONVERSATIONS) === true,
 		/** Whether its line is up and its connector fetches the files given to a session. */
 		takesFiles: (): boolean => lines.machine()?.can.includes(TAKES_FILES) === true,
 		/** Has the machine dial its data line. False for one that is offline, or doesn't know of it. */

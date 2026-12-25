@@ -468,6 +468,8 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				runs: () => heard(() => relay.runs()),
 				/** Whether its line is up and its connector can go on from a session. */
 				goesOn: () => heard(() => relay.goesOn()),
+				/** Whether its line is up and its connector can open a conversation from before. */
+				opensConversations: () => heard(() => relay.opensConversations()),
 				/**
 				 * Has a deleted session's leftovers removed, and answers what came of it: what its machine
 				 * said went and what stayed, or that it could not be asked.

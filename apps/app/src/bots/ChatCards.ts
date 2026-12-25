@@ -9,7 +9,7 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { BotAsks, botWait } from "./Asks.ts"
-import { botFileHref, sizeWord } from "./Chat.ts"
+import { botFileHref, madeWords, sizeWord } from "./Chat.ts"
 import type { BotFile } from "./Chat.ts"
 import { ConnectionOfferCards } from "./ConnectionOffers.ts"
 import { HandoffCards } from "./Handoffs.ts"
@@ -46,6 +46,8 @@ const cardLook = stylex.create({
 		textDecoration: "none",
 	},
 	fileName: { fontWeight: 500 },
+	withPicture: { flexWrap: "wrap", maxWidth: 280 },
+	picture: { flexBasis: "100%", minWidth: 0, maxWidth: "100%", borderRadius: corner.control },
 })
 
 interface ChatCardsOptions<M, E> {
@@ -82,11 +84,20 @@ export const chatCards = <M, E>(h: Html.H<M>, options: ChatCardsOptions<M, E>) =
 								href: botFileHref(chat, file.id),
 								download: file.name,
 								"aria-label": `Download ${file.name}, ${sizeWord(file.size)}`,
-								...sx(cardLook.file),
+								...sx(cardLook.file, file.made !== undefined && cardLook.withPicture),
 							})
 							.children(
+								file.made !== undefined &&
+									h.img.attrs({
+										src: botFileHref(chat, file.id),
+										alt: "",
+										loading: "lazy",
+										...sx(cardLook.picture),
+									}),
 								h.span.attrs(sx(cardLook.fileName)).children(file.name),
 								h.span.attrs(sx(cardLook.note)).children(sizeWord(file.size)),
+								file.made !== undefined &&
+									h.span.attrs(sx(cardLook.note)).children(madeWords(file.made)),
 							),
 					),
 				),
