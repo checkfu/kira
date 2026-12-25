@@ -1,3 +1,4 @@
+import type { BotFolder } from "@kira/board/MachineArranging"
 import { settingsIn } from "@kira/board/SettingChanged"
 import { makeBoard } from "@kira/board/Board"
 import type { Sql } from "@kira/board/Sql"
@@ -2865,7 +2866,7 @@ describe("setting a machine up", () => {
 		forBots: ["claude"],
 		plans: {},
 	}
-	const setUpArranging = () => {
+	const setUpArranging = (botFolders?: ReadonlyArray<BotFolder>) => {
 		const { board } = setUp()
 		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
 		board.machines.saidAcp(MINI, true)
@@ -2880,8 +2881,17 @@ describe("setting a machine up", () => {
 					if (asking.change?._tag === "Defaults") {
 						return { _tag: "Answered", arranged: { _tag: "Defaults", source: defaults } } as const
 					}
-					return asking.change === null
-						? ({ _tag: "Answered", arranged: { _tag: "Stands", arrangement } } as const)
+					return asking.change === null || asking.change._tag === "DeleteBotFolder"
+						? ({
+								_tag: "Answered",
+								arranged: {
+									_tag: "Stands",
+									arrangement: {
+										...arrangement,
+										...(botFolders === undefined ? {} : { botFolders }),
+									},
+								},
+							} as const)
 						: ({ _tag: "Answered", arranged: { _tag: "Refused", why: "missing" } } as const)
 				}),
 		})
@@ -2945,6 +2955,50 @@ describe("setting a machine up", () => {
 			on("claude", "Claude")
 			assert.strictEqual(board.hosted.get(bot)?.engine?.tool, "claude")
 		}),
+	)
+	it.effect(
+		"deletes a bot's folder only once the bot is off that machine, and only for its owner",
+		() =>
+			Effect.gen(function* () {
+				const bot = `agent_${"a".repeat(32)}`
+				const change = { _tag: "DeleteBotFolder", bot }
+				const deleted = (asked: ReadonlyArray<Arranging>) =>
+					asked.filter((each) => each.change?._tag === "DeleteBotFolder").length
+				// a connector that lists none doesn't know the words, and is never sent them
+				const old = setUpArranging()
+				assert.strictEqual(yield* old.ask(ADA, change), 409)
+				assert.strictEqual(deleted(old.asked), 0)
+
+				const { ask, asked, board } = setUpArranging([{ bot, path: `/home/ada/bots/${bot}` }])
+				board.machines.saidRunsBots(MINI, true)
+				board.hosted.make(
+					{ id: bot, name: "Max", emoji: "M", instructions: "" },
+					person(ADA, 4),
+					null,
+				)
+				board.hosted.made(bot, { agent: "agent_1", vault: "vlt_1", keyDigest: "d1" }, 4)
+				const engine = { machine: MINI, tool: "claude", name: "Claude" }
+				board.hosted.edit(bot, { engine }, person(ADA, 5))
+				assert.deepStrictEqual(board.botMachines.folderOf(bot, MINI, ADA), {
+					name: "Max",
+					here: true,
+				})
+				assert.strictEqual(yield* ask(ADA, change), 409)
+				board.hosted.edit(bot, { engine: null }, person(ADA, 6))
+				assert.deepStrictEqual(board.botMachines.folderOf(bot, MINI, ADA), { name: "Max" })
+				// a bot of someone else's is not named to this one
+				assert.deepStrictEqual(board.botMachines.folderOf(bot, MINI, BEN), {})
+				assert.strictEqual(yield* ask(BEN, change), 403)
+				// nor for an app acting for its owner
+				assert.strictEqual(yield* ask(ADA, change, { [AGENT_HEADER]: "agent_1" }), 403)
+				assert.strictEqual(deleted(asked), 0)
+				assert.strictEqual(yield* ask(ADA, change), 200)
+				assert.strictEqual(deleted(asked), 1)
+				// one that isn't there is as good as deleted, and nothing is sent
+				const other = { ...change, bot: `agent_${"b".repeat(32)}` }
+				assert.strictEqual(yield* ask(ADA, other), 200)
+				assert.strictEqual(deleted(asked), 1)
+			}),
 	)
 	it.effect("is its owner's alone, to read and to change, until it is revoked", () =>
 		Effect.gen(function* () {
