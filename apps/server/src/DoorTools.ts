@@ -19,6 +19,7 @@ import {
 	ConversationHit,
 	ConversationInFull,
 	MentionsRead,
+	CatalogRead,
 	IconsRead,
 	CyclesRead,
 	PullsRead,
@@ -63,6 +64,8 @@ import { ASKED_WAIT_MOST, AskedInFull, askedAfter } from "@kira/board/DoorAsked"
 import type { AskedReading } from "@kira/board/DoorAsked"
 import type { StepsRead } from "@kira/board/DoorRuns"
 import type { TraceStep } from "@kira/board/Automations"
+import { HOW_WORDS } from "@kira/board/Catalog"
+import type { Catalog } from "./CatalogRoutes.ts"
 import { askedReading } from "./AskedReading.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { answerDesign } from "./DesignAnswers.ts"
@@ -398,6 +401,12 @@ const Get = Tool.make("get", {
 					'Words an icon is found by, such as arrow: answers names. DesignDraw draws one where an empty svg names it: <svg data-icon="arrow-right"></svg>',
 			}),
 		),
+		catalog: Schema.optional(
+			Schema.String.check(Schema.isMaxLength(100)).annotate({
+				description:
+					"Words of an app's name, such as notes: the apps a person could connect that match, each with the id ConnectionOffer takes. Their names are outside words",
+			}),
+		),
 		issue: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -544,6 +553,7 @@ const Get = Tool.make("get", {
 		pulls: Schema.optional(PullsRead),
 		library: Schema.optional(LibraryRead),
 		icons: Schema.optional(IconsRead),
+		catalog: Schema.optional(CatalogRead),
 		picture: Schema.optional(PictureShown),
 		board: Schema.optional(BoardShown),
 		design: Schema.optional(DesignRead),
@@ -814,10 +824,15 @@ const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
 		),
 	)
 
+const namesApp = Schema.is(Schema.Struct({ app: Schema.String }))
+/** The most apps one answer of get names: past it, more of the name is asked for. */
+const APPS_SHOWN = 20
 const readRunOf = Schema.decodeUnknownOption(
 	Schema.Struct({ code: Schema.String, do: Schema.Literal("start") }),
 )
 
+/** The commands by which a bot names a model, which the board holds to a price. */
+const MODEL_NAMED: ReadonlySet<string> = new Set(["SelfSet", "TaskAdd", "TaskChange"])
 const namesModel = Schema.is(
 	Schema.Union([
 		Schema.Struct({ model: Schema.String }),
@@ -829,6 +844,8 @@ const namesModel = Schema.is(
 type DoorHost = Pick<Checkfu, "latest" | "calls"> &
 	Partial<Pick<Checkfu, "prices" | "askedSince">> & {
 		readonly stepsOf?: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused>
+		/** the apps a person could connect, which a bot reads before it offers one */
+		readonly catalog?: Catalog
 	}
 
 /**
@@ -1109,9 +1126,52 @@ export const doorHandlers = (
 	/** The models a bot may change to, read only when one of these commands names one. */
 	const modelsFor = (asked: ReadonlyArray<OneAct>) =>
 		host?.prices !== undefined &&
-		asked.some(({ command, input }) => command === "SelfSet" && namesModel(input))
+		asked.some(({ command, input }) => MODEL_NAMED.has(command) && namesModel(input))
 			? Effect.orElseSucceed(host.prices, () => undefined)
 			: Effect.undefined
+
+	/** The apps these commands offer, each read from the agent service's list; one it can't give is left out. */
+	const appsFor = (asked: ReadonlyArray<OneAct>) => {
+		const catalog = host?.catalog
+		const ids = asked.flatMap(({ command, input }) =>
+			command === "ConnectionOffer" && namesApp(input) ? [input.app.trim()] : [],
+		)
+		return catalog === undefined || ids.length === 0
+			? Effect.undefined
+			: Effect.map(
+					Effect.forEach([...new Set(ids)], (id) => Effect.option(catalog.one(id)), {
+						concurrency: 4,
+					}),
+					(read) =>
+						new Map(
+							read.flatMap((found) =>
+								Option.isSome(found) ? [[found.value.id, found.value] as const] : [],
+							),
+						),
+				)
+	}
+	/** The apps that match words, for get; undefined where the list can't be read. */
+	const catalogRead = (words: string | undefined): Effect.Effect<CatalogRead | undefined> =>
+		words === undefined || host?.catalog === undefined
+			? Effect.undefined
+			: Effect.match(host.catalog.list({ query: words.trim() }), {
+					onFailure: () => undefined,
+					onSuccess: (listed) => {
+						if (listed._tag === "Unavailable") {
+							return undefined
+						}
+						const rows = [...listed.popular, ...listed.rows]
+						return {
+							apps: rows.slice(0, APPS_SHOWN).map(({ id, name, domain, how }) => ({
+								id,
+								name,
+								site: domain,
+								signsIn: how === null ? null : HOW_WORDS[how],
+							})),
+							more: rows.length > APPS_SHOWN || listed.next !== null,
+						}
+					},
+				})
 
 	/**
 	 * Runs commands once the pictures and fonts they name by web address are files of the design's.
@@ -1126,6 +1186,7 @@ export const doorHandlers = (
 			const caller = {
 				...(yield* call),
 				models: yield* modelsFor(asked),
+				apps: yield* appsFor(asked),
 				runsOn: yield* runsOnFor(asked),
 			}
 			const commands = yield* Effect.forEach(asked, withItsIcons)
@@ -1201,8 +1262,9 @@ export const doorHandlers = (
 				const words = given.icons
 				const icons =
 					words === undefined ? undefined : yield* Effect.map(ICONS, (set) => iconsRead(set, words))
+				const catalog = yield* catalogRead(given.catalog)
 				const { answer, caller } = yield* answerRead("get", (asking) => ({
-					answer: told(asking, door.get(given, asking, reading, steps, icons, asked)),
+					answer: told(asking, door.get(given, asking, reading, steps, icons, asked, catalog)),
 					caller: asking,
 				}))
 				if (answer.picture !== undefined) {

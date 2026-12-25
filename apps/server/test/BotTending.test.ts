@@ -198,6 +198,14 @@ const setUp = (
 					Effect.sync(() => void dropped.push(channel)),
 				),
 			dropFolder: (folder: string) => Effect.sync(() => void dropped.push(folder)),
+			modelsBeside: () => Effect.succeed(["house/usual", "house/fast", "house/unpriced"]),
+			prices: Effect.succeed(
+				new Map([
+					["house/usual", 10],
+					["house/fast", 2],
+					["house/unpriced", null],
+				]),
+			),
 			archiveAgent: (agent: string) =>
 				Effect.andThen(
 					options.archiving?.() ?? Effect.void,
@@ -328,6 +336,37 @@ describe("tending bots that live in kira", () => {
 				aside?.failure,
 				"The agent service no longer has this conversation, so there is nothing to ask on the side.",
 			)
+		}),
+	)
+
+	it.effect("starts an automation's own chat on the model its step names, or says why not", () =>
+		Effect.gen(function* () {
+			const { board, started, tend, land } = yield* setUp()
+			board.automations.create({ id: "a1", title: "Daily" }, person(ADA, 3), "a1")
+			const asks = (number: number, model: string | null) =>
+				Effect.gen(function* () {
+					const run = board.automations.chatOfStep(
+						{ id: `a1.${number}`, automation: "a1", number, forPerson: ADA, outside: false },
+						{ name: "chat", visit: 1, prompt: "Is it up?", bot: MAX, runsIn: "local", model },
+						"UTC",
+						3 + number,
+					)
+					yield* tend
+					yield* land
+					return board.hosted.chat(board.conversationRuns.get(run)?.chat ?? "")
+				})
+			assert.isNull((yield* asks(1, "house/fast"))?.failure)
+			assert.strictEqual(started.at(-1)?.model, "house/fast")
+			assert.strictEqual(started.at(-1)?.sent?.kira?.line, "Automation: Daily, on fast")
+			yield* asks(2, null)
+			assert.isUndefined(started.at(-1)?.model)
+			assert.lengthOf(started, 2)
+			// another provider's, or no longer listed
+			assert.include((yield* asks(3, "other/x"))?.failure ?? "", "can't run on other/x")
+			// a cost that can't be held to the bot's limit
+			board.hosted.edit(MAX, { limit: 5_000_000 }, person(ADA, 20))
+			assert.include((yield* asks(30, "house/unpriced"))?.failure ?? "", "no known price")
+			assert.lengthOf(started, 2)
 		}),
 	)
 
