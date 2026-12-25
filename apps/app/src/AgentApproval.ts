@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { unseenWritten } from "@kira/board/Approvals"
 import type { AgentAsk } from "@kira/board/CodeFeed"
 import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
@@ -63,6 +64,15 @@ const Message = UiSchema.TaggedEnum({
 	/** the machine took the answer, or the server said why not */
 	Answered: { failed: Schema.Boolean, text: Schema.String },
 })
+
+/**
+ * All that a yes would run, under the title: nothing where the title says it already. A title draws
+ * spaces and line breaks as one space, and two lines are two commands.
+ */
+export const inFullOf = ({ title, input }: { readonly title: string; readonly input: string }) =>
+	input === title && !/\s{2}|[^\S ]/u.test(input)
+		? []
+		: [{ label: "In full", value: unseenWritten(input), kind: "code" as const }]
 
 export const AgentApproval = Html.component({
 	name: "AgentApproval",
@@ -134,11 +144,8 @@ export const AgentApproval = Html.component({
 				key: `approval:${h.props.ask.id}`,
 				props: {
 					id: h.props.ask.id,
-					title: h.props.title,
-					fields:
-						h.props.input === h.props.title
-							? []
-							: [{ label: "In full", value: h.props.input, kind: "code" }],
+					title: unseenWritten(h.props.title),
+					fields: inFullOf(h.props),
 					digest: h.props.ask.id,
 					actor: { id: h.props.session, name: "The agent", kind: "agent" },
 					choices: choicesOf(h.props.ask),
