@@ -8,7 +8,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema, Validation } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
-import { call } from "./CodeRun.ts"
+import { call, readFrom, Unread, unreadWords } from "./CodeRun.ts"
 import { fullMoment } from "./Dates.ts"
 import { CodeProjects, liveProjectsOf, ProjectGet, Projects } from "./Kira.ts"
 import { FAULTS, isPath, PATH_WORDS } from "./MachineFolder.ts"
@@ -28,7 +28,7 @@ export class MachineSetupOf extends Query.Service<MachineSetupOf>()("kira/Machin
 	args: { id: Schema.String },
 	success: Arranged,
 	/** the server's words for why not */
-	error: Schema.String,
+	error: Unread,
 	staleTime: 0,
 }) {
 	static readonly layer = this.toLayer(
@@ -36,7 +36,7 @@ export class MachineSetupOf extends Query.Service<MachineSetupOf>()("kira/Machin
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id }) =>
-					call(http, HttpClientRequest.get(`/api/code/machines/${id}/setup`), Arranged),
+					readFrom(http, HttpClientRequest.get(`/api/code/machines/${id}/setup`), Arranged),
 		),
 	)
 }
@@ -395,7 +395,7 @@ export const MachineSetup = Html.component({
 	},
 	view: (h, model) => {
 		const { setup } = h.queries
-		const why = Option.getOrUndefined(AsyncResult.error(setup))
+		const why = Option.getOrUndefined(Option.map(AsyncResult.error(setup), unreadWords))
 		const read = Option.getOrUndefined(stillOpen(setup))
 		if (read === undefined || read._tag !== "Stands" || why !== undefined) {
 			return h.p

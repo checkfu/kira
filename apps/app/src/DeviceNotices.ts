@@ -5,7 +5,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, Query, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
-import { call } from "./CodeRun.ts"
+import { call, readFrom, Unread } from "./CodeRun.ts"
 import {
 	inTheWay,
 	nameOfDevice,
@@ -25,13 +25,13 @@ import { stillOpen } from "./StillOpen.ts"
 /** The signed-in person's devices that notices are on for, and the key one subscribes with. */
 export class PushOf extends Query.Service<PushOf>()("kira/PushOf", {
 	success: PushListed,
-	error: Schema.String,
+	error: Unread,
 	staleTime: "10 seconds",
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
-			(http) => () => call(http, HttpClientRequest.get("/api/push"), PushListed),
+			(http) => () => readFrom(http, HttpClientRequest.get("/api/push"), PushListed),
 		),
 	)
 }

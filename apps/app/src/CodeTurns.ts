@@ -7,7 +7,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { call } from "./CodeRun.ts"
+import { readFrom, Unread, unreadWords } from "./CodeRun.ts"
 import { readFailed } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
@@ -30,7 +30,7 @@ export class SessionTurns extends Query.Service<SessionTurns>()("kira/SessionTur
 	args: { id: Schema.String, changed: Schema.Int, working: Schema.Boolean },
 	success: Turns,
 	/** the server's words for why not */
-	error: Schema.String,
+	error: Unread,
 	staleTime: 0,
 }) {
 	static readonly layer = this.toLayer(
@@ -38,7 +38,7 @@ export class SessionTurns extends Query.Service<SessionTurns>()("kira/SessionTur
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id }) =>
-					call(http, HttpClientRequest.get(turnsPath(id)), Turns),
+					readFrom(http, HttpClientRequest.get(turnsPath(id)), Turns),
 		),
 	)
 }
@@ -50,7 +50,7 @@ export type TurnWorked = typeof TurnWorked.Type
 export class TurnWork extends Query.Service<TurnWork>()("kira/TurnWork", {
 	args: { id: Schema.String, turn: TurnNumber, changed: Schema.Int, working: Schema.Boolean },
 	success: TurnWorked,
-	error: Schema.String,
+	error: Unread,
 	staleTime: 0,
 }) {
 	static readonly layer = this.toLayer(
@@ -59,7 +59,7 @@ export class TurnWork extends Query.Service<TurnWork>()("kira/TurnWork", {
 			(http) =>
 				({ id, turn }) =>
 					Effect.map(
-						call(http, HttpClientRequest.get(`${turnsPath(id)}/${turn}`), SessionWork),
+						readFrom(http, HttpClientRequest.get(`${turnsPath(id)}/${turn}`), SessionWork),
 						(work) => ({ turn, work }),
 					),
 		),
@@ -148,7 +148,7 @@ export const CodeTurns = Html.component({
 			return h.p
 				.attrs(sx(styles.root, styles.said))
 				.children(
-					`Its turns can't be shown. ${Option.getOrElse(AsyncResult.error(h.queries.turns), () => "")}`,
+					`Its turns can't be shown. ${Option.getOrElse(Option.map(AsyncResult.error(h.queries.turns), unreadWords), () => "")}`,
 				)
 		}
 		const turns = turnNames(
