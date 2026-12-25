@@ -23,8 +23,17 @@ import type {
 	PushOutcome,
 } from "@kira/wire/Machine"
 import type { MachineConversations } from "@kira/board/MachineConversations"
+import type { PickTold, PickWant } from "@kira/board/PickWords"
 import type { RunLogTold, RunLogWant } from "@kira/board/RunWords"
-import type { FilesTold, FilesWant, StartBranches, TurnTold, TurnWant } from "@kira/wire/MachineApi"
+import type {
+	FilesTold,
+	FilesWant,
+	ShellsTold,
+	ShellsWant,
+	StartBranches,
+	TurnTold,
+	TurnWant,
+} from "@kira/wire/MachineApi"
 import type {
 	ArrangeAnswer,
 	Arranging,
@@ -42,9 +51,9 @@ import type {
 	StopAnswer,
 } from "./Relay.ts"
 
-/** The headers the server's gate sets on a page's line: which terminal, and whether it may type. */
-export const TERMINAL_HEADER = "x-kira-terminal"
-export const STEER_HEADER = "x-kira-steer"
+/** The headers the server's gate sets on a page's line: which shell, of which session. */
+export const SESSION_HEADER = "x-kira-session"
+export const SHELL_HEADER = "x-kira-shell"
 
 /** Which line this is, set by the server once its gate has let it through. */
 export const LINE_HEADER = "x-kira-line"
@@ -72,8 +81,8 @@ const Line = Schema.Union([
 	Schema.Struct({
 		role: Schema.Literal("page"),
 		view: Schema.Finite,
-		terminal: Schema.String,
-		steer: Schema.Boolean,
+		session: Schema.String,
+		shell: Schema.String,
 		size: Schema.NullOr(Size),
 	}),
 	/** the machine's data line, and a page's WebSocket passed on over it */
@@ -185,13 +194,13 @@ const shut = (
 /**
  * A machine: one Durable Object for each computer a person connected, named
  * by the machine's id. It holds the machine's line and the lines of the
- * pages showing its terminals, and passes bytes between them. It keeps
- * nothing: no board, no storage, no record of what a terminal showed or of a
- * file its person asked to read.
+ * pages showing its shells, and passes bytes between them. It keeps
+ * nothing: no board, no storage, no record of what a shell showed or was
+ * typed, or of a file its person asked to read.
  *
  * Only the server reaches it, after the board has said the caller may: a
- * machine's line once its sign-in was checked, a page's line with the
- * terminal it may see and whether it may type. The sockets sleep with the
+ * machine's line once its sign-in was checked, a page's line with the one
+ * shell it is let to. The sockets sleep with the
  * object, so an idle terminal costs nothing.
  */
 export class Machine extends Cloudflare.DurableObject<Machine>()(
@@ -236,8 +245,8 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					? undefined
 					: {
 							view: line.view,
-							terminal: line.terminal,
-							steer: line.steer,
+							session: line.session,
+							shell: line.shell,
 							size: line.size,
 							send: send(socket),
 							resized: (size) => socket.serializeAttachment({ ...line, size } satisfies Line),
@@ -417,7 +426,6 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						letGoOfData("Replaced by a newer line")
 						const [response, socket] = yield* Cloudflare.upgrade({ tags: ["machine"] })
 						socket.serializeAttachment({ role: "machine", can: [] } satisfies Line)
-						relay.machineJoined()
 						return response
 					}
 					if (line === DATA_LINE_UP) {
@@ -431,16 +439,17 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						return response
 					}
 					if (line === PAGE_LINE) {
-						const terminal = Headers.get(request.headers, TERMINAL_HEADER)
-						if (Option.isNone(terminal)) {
+						const session = Headers.get(request.headers, SESSION_HEADER)
+						const shell = Headers.get(request.headers, SHELL_HEADER)
+						if (Option.isNone(session) || Option.isNone(shell)) {
 							return HttpServerResponse.text("Not Found", { status: 404 })
 						}
 						const [response, socket] = yield* Cloudflare.upgrade({ tags: ["page"] })
 						socket.serializeAttachment({
 							role: "page",
 							view: freshView(),
-							terminal: terminal.value,
-							steer: Option.getOrUndefined(Headers.get(request.headers, STEER_HEADER)) === "yes",
+							session: session.value,
+							shell: shell.value,
 							size: null,
 						} satisfies Line)
 						yield* listen
@@ -622,6 +631,17 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.timeoutOption(ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<FilesTold> => ({ _tag: "Unanswered" }))),
 					),
+				/** Lists the shells in a session's folder, opens one or closes one. */
+				shells: (session: string, want: ShellsWant): Effect.Effect<LandAnswer<ShellsTold>> =>
+					asking<LandAnswer<ShellsTold>>((resume) => {
+						const giveUp = relay.askShells(session, want, (answer) =>
+							resume(Effect.succeed(answer)),
+						)
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(ARRANGE_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<ShellsTold> => ({ _tag: "Unanswered" }))),
+					),
 				/** What a session's run wrote, and where it answers. Nothing of it is kept here. */
 				runLog: (session: string, want: RunLogWant): Effect.Effect<LandAnswer<RunLogTold>> =>
 					asking<LandAnswer<RunLogTold>>((resume) => {
@@ -632,6 +652,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<RunLogTold> => ({ _tag: "Unanswered" }))),
+					),
+				/** Shows a session's app on that computer, with the picker in it. */
+				pick: (session: string, want: PickWant): Effect.Effect<LandAnswer<PickTold>> =>
+					asking<LandAnswer<PickTold>>((resume) => {
+						const giveUp = relay.askPick(session, want, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(ARRANGE_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<PickTold> => ({ _tag: "Unanswered" }))),
 					),
 				/** The branches a session of a project can start from there. Nothing of it is kept here. */
 				branches: (of: BranchesOf): Effect.Effect<LandAnswer<StartBranches>> =>

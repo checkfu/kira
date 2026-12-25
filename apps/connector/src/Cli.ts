@@ -2,6 +2,7 @@ import { CONNECTOR_VERSION } from "@kira/wire/ConnectorInstall"
 import * as Effect from "effect/Effect"
 import { Argument, CliError, Command, Flag } from "effect/cli"
 import * as Option from "effect/Option"
+import type { Adding } from "./Agents.ts"
 import type { Starting } from "./Sessions.ts"
 
 // What a person types after `bun connector`, and nothing of what each command does (main.ts): help,
@@ -23,6 +24,13 @@ export interface Doing<E, R> {
 	readonly run: (going: Going) => Effect.Effect<void, E, R>
 	readonly folder: (project: string, folder: string) => Effect.Effect<void, E, R>
 	readonly setup: Effect.Effect<void, E, R>
+	readonly agents: Effect.Effect<void, E, R>
+	readonly agentAdd: (
+		agent: Adding & {
+			/** the names whose values are asked for, and not typed among the words */
+			readonly asks: ReadonlyArray<string>
+		},
+	) => Effect.Effect<void, E, R>
 	readonly mcp: (address: string, name: string | null) => Effect.Effect<void, E, R>
 	readonly key: (address: string) => Effect.Effect<void, E, R>
 	readonly bots: (json: boolean) => Effect.Effect<void, E, R>
@@ -113,7 +121,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 	).pipe(Command.withDescription("Keep a folder on this machine for one project."))
 	const setup = Command.make("setup", {}, () => doing.setup).pipe(
 		Command.withDescription(
-			"Read what your projects would run and copy on this machine, and say whether they may.",
+			"Read what your projects would run and copy on this machine, and say whether they may. Turn terminals from kira on or off.",
 		),
 	)
 	const mcp = Command.make(
@@ -325,9 +333,61 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 		Command.withDescription("Start and follow your coding sessions in kira, on a key for scripts."),
 		Command.withSubcommands([start, tell, stop, sessions, show]),
 	)
+	const agentAdd = Command.make(
+		"add",
+		{
+			name: Argument.String("name").pipe(
+				Argument.withDescription('What it is called in kira, such as "Claude Code (work)".'),
+			),
+			like: words("like", "Start it as this agent is started, by its id, such as claude."),
+			command: words("command", "Or the command that starts it speaking the agent protocol."),
+			set: Flag.String("set").pipe(
+				Flag.withDescription(
+					"NAME=value, set for this agent as it starts. May be given more than once.",
+				),
+				Flag.atLeast(0),
+			),
+			ask: Flag.String("ask").pipe(
+				Flag.withDescription(
+					"NAME, for a value to keep out of what you type, such as a key: it is asked for. May be given more than once.",
+				),
+				Flag.atLeast(0),
+			),
+		},
+		({ name, like, command, set, ask }) => {
+			const env = set.map((pair) => {
+				const at = pair.indexOf("=")
+				return [pair.slice(0, Math.max(at, 0)), pair.slice(at + 1)] as const
+			})
+			const names = [...env.map(([variable]) => variable), ...ask]
+			const runs = Option.isSome(like)
+				? ({ _tag: "Like", id: like.value } as const)
+				: Option.isSome(command)
+					? ({ _tag: "Command", command: command.value } as const)
+					: undefined
+			return runs === undefined || (Option.isSome(like) && Option.isSome(command))
+				? Effect.fail(new CliError.UserError({ cause: "Give --like or --command, one of them." }))
+				: names.includes("")
+					? Effect.fail(new CliError.UserError({ cause: "--set takes NAME=value." }))
+					: new Set(names).size < names.length
+						? Effect.fail(new CliError.UserError({ cause: "Set each name once." }))
+						: doing.agentAdd({ name, runs, env, asks: ask })
+		},
+	).pipe(
+		Command.withDescription(
+			"Add an agent beside those here, as for a second account of one. What is set for it stays on this machine: kira is shown the names only.",
+		),
+	)
+	const agents = Command.make("list", {}, () => doing.agents).pipe(
+		Command.withDescription("The agents this machine runs, and the names of what is set for each."),
+	)
+	const agent = Command.make("agent").pipe(
+		Command.withDescription("The coding agents this machine runs."),
+		Command.withSubcommands([agents, agentAdd]),
+	)
 	const all = Command.make("connector").pipe(
 		Command.withDescription("Lets kira show and steer the coding sessions on this computer."),
-		Command.withSubcommands([connect, run, folder, setup, mcp, key, bot, coding]),
+		Command.withSubcommands([connect, run, folder, setup, agent, mcp, key, bot, coding]),
 	)
 	return Command.runWith(all, { version: CONNECTOR_VERSION })
 }

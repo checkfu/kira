@@ -3,10 +3,17 @@ import { assert, describe, it } from "@effect/vitest"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
 import { vi } from "vitest"
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	statSync,
+	writeFileSync,
+} from "node:fs"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { readAgents, writeAgents } from "../src/Agents.ts"
+import { addAgent, readAgents, shownAgent, withWhatIsSet, writeAgents } from "../src/Agents.ts"
 
 // The agents a machine runs, kept in its own file beside the sign-in: the usual ones until its
 // owner keeps a list, and exactly their list after, so one they take out stays out.
@@ -106,4 +113,65 @@ describe("the agents a machine runs", () => {
 			])
 		}).pipe(Effect.provide(NodeServices.layer)),
 	)
+
+	const WORK = {
+		id: "claude-code-work",
+		name: "Claude Code (work)",
+		command: "npx -y @agentclientprotocol/claude-agent-acp",
+		env: { CLAUDE_CONFIG_DIR: `${homedir()}/.claude-work`, MADE_UP_KEY: "made-up-value" },
+	}
+
+	it.effect("take a second account of one beside it, in a file only this account can read", () =>
+		Effect.gen(function* () {
+			const { file, bin } = setUp(["npx"])
+			const add = addAgent({
+				name: " Claude Code (work) ",
+				runs: { _tag: "Like", id: "claude" },
+				env: [
+					["CLAUDE_CONFIG_DIR", "~/.claude-work"],
+					["MADE_UP_KEY", "made-up-value"],
+				],
+			}).pipe(onPath(bin))
+			const shown = yield* add
+			assert.notInclude(JSON.stringify(shown), "made-up-value")
+			assert.deepStrictEqual(shown.variables, ["CLAUDE_CONFIG_DIR", "MADE_UP_KEY"])
+			// the usual ones that were offered are still there
+			assert.deepStrictEqual(yield* readAgents, [
+				...PRESETS.filter((each) => each.id === "claude" || each.id === "codex"),
+				WORK,
+			])
+			assert.strictEqual(statSync(file).mode & 0o777, 0o600)
+			// a name twice would be two in a list that nobody can tell apart
+			assert.strictEqual((yield* Effect.exit(add))._tag, "Failure")
+		}).pipe(Effect.provide(NodeServices.layer)),
+	)
+
+	it.effect("are not given a name that is kira's or no name at all, and nothing is kept", () =>
+		Effect.gen(function* () {
+			setUp()
+			yield* writeAgents([WORK])
+			for (const variable of ["KIRA_SESSION", "NOT A NAME", "1ST"]) {
+				const exit = yield* Effect.exit(
+					addAgent({ name: "Other", runs: { _tag: "Like", id: "codex" }, env: [[variable, "x"]] }),
+				)
+				assert.strictEqual(exit._tag, "Failure", variable)
+			}
+			assert.deepStrictEqual(yield* readAgents, [WORK])
+		}).pipe(Effect.provide(NodeServices.layer)),
+	)
+
+	it("keep what is set for each when its owner changes the list in kira, for its own command alone", () => {
+		const shown = shownAgent(WORK)
+		const plain = { id: "omp", name: "omp", command: "omp acp" }
+		assert.deepStrictEqual(withWhatIsSet([plain, shown], [WORK]), [plain, WORK])
+		// a page from before it was shown them says no names
+		const { variables: _, ...old } = shown
+		assert.deepStrictEqual(withWhatIsSet([old], [WORK]), [WORK])
+		// what is set goes to no command but the one it was given for, and not to a namesake
+		assert.deepStrictEqual(withWhatIsSet([{ ...old, command: "printenv" }], [WORK]), [
+			{ ...old, command: "printenv" },
+		])
+		// one whose values are gone would start on another account: it is left out
+		assert.deepStrictEqual(withWhatIsSet([plain, shown], []), [plain])
+	})
 })

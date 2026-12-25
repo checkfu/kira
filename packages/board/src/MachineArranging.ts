@@ -76,6 +76,11 @@ export const MachineAgent = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	command: Schema.String,
+	/**
+	 * The names of what its owner set for it at the machine, such as the folder its account is kept in.
+	 * What they are set to stays there: kira is never told, and can set none. Left out where it has none.
+	 */
+	variables: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 export type MachineAgent = typeof MachineAgent.Type
 
@@ -152,12 +157,16 @@ export const ArrangeChange = Schema.Union([
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 		repo: Repo,
 	}),
-	/** replace the agents list wholesale: add, remove and edit are all one write */
+	/** replace the agents list wholesale: add, remove and edit are all one write. Each keeps what is set for it there */
 	Schema.TaggedStruct("Agents", {
 		agents: Schema.Array(MachineAgent).check(Schema.isMaxLength(50)),
 	}),
 	/** try an agent's command here, and say what it is */
-	Schema.TaggedStruct("TestAgent", { command: Schema.String.check(Schema.isMaxLength(400)) }),
+	Schema.TaggedStruct("TestAgent", {
+		command: Schema.String.check(Schema.isMaxLength(400)),
+		/** which of its agents, to try it with what is set for that one; an older connector knows only the command */
+		agent: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+	}),
 	/** try a project's tool server here, once its owner allowed it, and list its tools; only for a machine that `takes_servers` */
 	Schema.TaggedStruct("TestServer", {
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),

@@ -143,6 +143,7 @@ export const makeHostedBots = (
 		"backups",
 		"mode",
 		"tools",
+		"pictures",
 		"engine",
 	]
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
@@ -409,6 +410,16 @@ export const makeHostedBots = (
 							`${actor.by}:bot-tools:${actor.at}:${id}:${off}`,
 						)
 					}
+				}
+				if (edit.pictures !== undefined && edit.pictures !== (before.pictures === 1)) {
+					changed(
+						id,
+						"pictures",
+						before.pictures,
+						edit.pictures ? 1 : 0,
+						actor,
+						`${actor.by}:bot-pictures:${actor.at}:${id}`,
+					)
 				}
 				set("backups", before.backups, backupsKept(edit.backups))
 				if (
@@ -728,9 +739,14 @@ export const makeHostedBots = (
 		 * starts until the host was told (`behind`).
 		 */
 		holdsSecrets: (id: string, holds: boolean, at: number): void => {
+			const to = holds ? 1 : 0
+			// said again as it stands, no page is told of a change: a page that reads them says it each time
+			if (!any(sql, "SELECT 1 FROM hosted_bots WHERE bot = ? AND secrets <> ?", id, to)) {
+				return
+			}
 			sql.run(
-				"UPDATE hosted_bots SET secrets = ?1, behind = 1, updated_at = MAX(updated_at + 1, ?2) WHERE bot = ?3 AND secrets <> ?1",
-				holds ? 1 : 0,
+				"UPDATE hosted_bots SET secrets = ?, behind = 1, updated_at = MAX(updated_at + 1, ?) WHERE bot = ?",
+				to,
 				at,
 				id,
 			)

@@ -371,6 +371,18 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							.getByName(machine)
 							.files(session, want)
 							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					// one that failed on the way may have been opened: the page asks for it again by its id
+					shells: (machine, session, want) =>
+						machines
+							.getByName(machine)
+							.shells(session, want)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					// one that could not be told looks by itself, or when it is back
+					pick: (machine, session, want) =>
+						machines
+							.getByName(machine)
+							.pick(session, want)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 					runLog: (machine, session, want) =>
 						machines
 							.getByName(machine)
@@ -601,7 +613,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const pullRoutes = yield* makePullRoutes(
 					board,
 					gitHubPeople,
-					gitHubApp.readToken("changes"),
+					gitHubApp.readToken("pull_requests"),
+					gitHubApp.readToken("contents"),
 				)
 				const gitHubRoutes = yield* makeGitHubAppRoutes(board, gitHubApp, gitHubPeople, {
 					sealing: sealing !== undefined,
@@ -1299,8 +1312,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					/** The object's alarm rang, after the scheduled callbacks ran: one set before the clocks rode on them seeds their ring. */
 					alarm: () => scheduler.seed,
 					/** The server's gates, asked before it hands a line to a machine's object. */
-					reach: (session: string, email: string, terminal: string | null) =>
-						Effect.map(Clock.currentTimeMillis, (at) => gate.reach(session, email, at, terminal)),
+					shellReach: (session: string, email: string) =>
+						Effect.map(Clock.currentTimeMillis, (at) => gate.shellReach(session, email, at)),
 					/** What the server's Worker asks of a file before it carries its bytes: see FileGate.ts. */
 					fileReading: fileGate.reading,
 					fileWriting: fileGate.writing,
