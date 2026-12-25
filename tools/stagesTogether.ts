@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
+import { randomUUID } from "node:crypto"
 import { readdirSync, readFileSync } from "node:fs"
-import { request } from "node:http"
 import { DatabaseSync } from "node:sqlite"
 import { test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
@@ -9,6 +9,7 @@ import { promisify } from "node:util"
 import { Schema } from "effect"
 import { PEOPLE } from "../apps/app/scenes/people.ts"
 import { ROOT } from "./Stage.ts"
+import { allowed, called, sent, signedIn, wordsOf } from "./StageCalls.ts"
 
 // `node --test tools/stagesTogether.ts`: `bun run stage` as an agent uses it, two at once in one
 // checkout. It starts two whole stages, so it is run beside the walks (paths.yml) and not in `check`.
@@ -37,33 +38,15 @@ const stages = async (...args: ReadonlyArray<string>) =>
 	(await run(process.execPath, [`${ROOT}tools/stages.ts`, ...args], { cwd: ROOT })).stdout
 const started = async (scene: string): Promise<Said> => saidOf(await stages(scene))
 
-/** What the API answers at an address. Asked of this machine by number: not all of it knows `x.localhost`. */
-const asked = (origin: string, tag: string, payload: unknown = null) => {
-	const { promise, resolve, reject } = Promise.withResolvers<string>()
-	const { port, host } = new URL(origin)
-	request(
-		{
-			host: "127.0.0.1",
-			port,
-			path: "/api/rpc",
-			method: "POST",
-			headers: { host, origin, "content-type": "application/ndjson" },
-		},
-		(answer) => {
-			answer.setEncoding("utf8")
-			let body = ""
-			answer.on("data", (part: string) => {
-				body += part
-			})
-			answer.on("end", () => {
-				resolve(body)
-			})
-		},
-	)
-		.on("error", reject)
-		.end(`${JSON.stringify({ _tag: "Request", id: "1", tag, payload, headers: [] })}\n`)
-	return promise
-}
+/** What the API answers at an address. */
+const asked = async (origin: string, tag: string, payload: Schema.Json = null) =>
+	(
+		await sent(
+			`${origin}/api/rpc`,
+			{ origin, "content-type": "application/ndjson" },
+			`${JSON.stringify({ _tag: "Request", id: "1", tag, payload, headers: [] })}\n`,
+		)
+	).body
 
 const namesEveryone = async (stage: Said) => {
 	for (const [who, { email }] of Object.entries(PEOPLE)) {
@@ -71,6 +54,37 @@ const namesEveryone = async (stage: Said) => {
 		assert.ok(at, `${stage.name} has no address for ${who}`)
 		assert.match(await asked(at.app, "Me"), new RegExp(`"email":"${email}"`, "u"))
 	}
+}
+
+/**
+ * An agent signs in at the door as the person whose address it is allowed at, and is them: what it
+ * does is in the issue's history by their name. A viewer has none: they may connect no agent, and
+ * those of a member who is made a viewer are signed out.
+ */
+const agentsAreTheirPeople = async ({ door, people }: Said) => {
+	const at = (who: string) => people[who]?.app ?? ""
+	const act = (agent: string, command: string, input: Schema.JsonObject) =>
+		called(door, agent, "act", { command, input, key: randomUUID() })
+	const refused = (await allowed(door, at("viewer"), "Vera's agent")).back
+	assert.equal(refused.status, 403, refused.body)
+	assert.match(refused.body, /A member of the workspace can connect one/u)
+
+	const milos = await signedIn(door, at("member"), "Milo's agent")
+	const almas = await signedIn(door, at("admin"), "Alma's agent")
+	const made = wordsOf(await act(milos, "IssueFile", { title: "Filed by an agent" }))
+	const issue = /\bKIR-\d+\b/u.exec(made)?.[0]
+	assert.ok(issue, made)
+	wordsOf(await act(almas, "IssueRename", { issue, title: "Renamed by another" }))
+
+	const demoted = { email: PEOPLE.member.email, role: "viewer" }
+	assert.match(await asked(at("owner"), "PersonSetRole", demoted), /"_tag":"Success"/u)
+	const ended = await act(milos, "IssueRename", { issue, title: "Renamed by a viewer" })
+	assert.equal(ended.status, 401, ended.body)
+
+	const history = wordsOf(await called(door, almas, "activity", { issue }))
+	assert.match(history, /"by":"Milo via Milo's agent","did":"filed the issue"/u)
+	assert.match(history, /"by":"Alma via Alma's agent","did":"renamed it"/u)
+	assert.doesNotMatch(history, /Renamed by a viewer/u)
 }
 
 const isDown = async (stage: Said) => {
@@ -116,6 +130,7 @@ await test("two stages of one checkout are up together, and each ends alone", as
 		assert.ok(one && two)
 		await namesEveryone(one)
 		await namesEveryone(two)
+		await agentsAreTheirPeople(two)
 
 		assert.deepEqual(failures(one), [])
 		breakMessages(one)

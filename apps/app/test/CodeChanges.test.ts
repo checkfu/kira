@@ -53,11 +53,13 @@ describe("a session's changes", () => {
 			path: "a.ts",
 			before: `${UNPLACED}\nfour\n`,
 			after: `one\nTWO\nthree\n${UNPLACED}\nFOUR\n`,
+			piece: true,
 		})
 		assert.deepStrictEqual(files[1], {
 			path: "b.ts",
 			before: `${UNPLACED}\nx\n`,
 			after: `x\nx\n${UNPLACED}\ny\n`,
+			piece: true,
 		})
 	})
 
@@ -69,8 +71,13 @@ describe("a session's changes", () => {
 			edit("c.ts", "e", "f"),
 		])
 		assert.deepStrictEqual(files, [
-			{ path: "c.ts", before: `a\n${UNPLACED}\ne\n`, after: `b\n${UNPLACED}\nf\n` },
+			{ path: "c.ts", before: `a\n${UNPLACED}\ne\n`, after: `b\n${UNPLACED}\nf\n`, piece: true },
 		])
+	})
+
+	it("knows the lines of a file it saw written, with each edit since placed in it", () => {
+		const { files } = changesOf([write("a.ts", "one\ntwo\n"), edit("a.ts", "two", "TWO")])
+		assert.deepStrictEqual(files, [{ path: "a.ts", before: "", after: "one\nTWO\n" }])
 	})
 
 	it("folds at most so many files, and says there were more", () => {
