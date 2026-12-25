@@ -1,6 +1,7 @@
 import { EVENT_APPS, eventsIn } from "@kira/board/AutomationEvents"
 import type { BotWatch } from "@kira/board/BotWatches"
-import type { WatchedPage } from "@kira/board/WatchedPages"
+import type { AppCall, WatchedPage } from "@kira/board/WatchedPages"
+import type { Connection } from "@kira/board/Connections"
 import { FILTERS_MOST } from "@kira/board/BotWatches"
 import { RunsIn } from "@kira/board/ConversationRuns"
 import { HookAddress } from "../HookAddress.ts"
@@ -28,6 +29,7 @@ import {
 	MakeWatchAddress,
 	BotWatches,
 	CheckWatchedPage,
+	ConnectionsOf,
 	GetMe,
 	PauseBotWatch,
 	RemoveBotWatch,
@@ -56,6 +58,14 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { notRead, part } from "./parts.ts"
+import {
+	AppPicked,
+	askedOfApp,
+	askedWith,
+	NO_APP,
+	watchableApps,
+	watchedAppFields,
+} from "./WatchedApp.ts"
 import { plural } from "../Plural.ts"
 import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
@@ -85,25 +95,74 @@ const PAGE_EVERY: ReadonlyArray<readonly [minutes: number, words: string]> = [
 const everyWords = (minutes: number): string =>
 	(PAGE_EVERY.find(([each]) => each === minutes)?.[1] ?? `Every ${minutes} minutes`).toLowerCase()
 
-/** How a watched page stands: when it was read last, and when it last said something new. */
+/** How a watched page or app stands: when it was read last, and when it last said something new. */
 const pageStanding = (page: WatchedPage, now: number | null): string =>
 	page.checkedAt === null
 		? "not checked yet"
 		: page.fault !== null
-			? `couldn't be read ${ago(page.checkedAt, now)}: ${page.fault}`
+			? `couldn't be ${page.call === null ? "read" : "asked"} ${ago(page.checkedAt, now)}: ${page.fault}`
 			: page.blank
-				? `last checked ${ago(page.checkedAt, now)}, and ${page.pick === null ? "no words were on it: it may draw them later" : "no line says that"}`
+				? `last checked ${ago(page.checkedAt, now)}, and ${page.pick !== null ? "no line says that" : page.call === null ? "no words were on it: it may draw them later" : "it answered nothing"}`
 				: `last checked ${ago(page.checkedAt, now)}, ${page.changedAt === null ? "no change yet" : `last changed ${ago(page.changedAt, now)}`}`
 
-/** Whether the form says what starts the watch: a phrase, a page's address, or a kind that needs neither. */
-const startsOn = (model: {
-	readonly when: "message" | "event" | "webhook" | "page"
+/** What can start a new watch, as the form offers it. */
+const WHENS = [
+	["message", "A message says…"],
+	["event", "Something happens in kira"],
+	["webhook", "A webhook arrives"],
+	["page", "A page changes"],
+	["app", "A connected app answers something new"],
+] as const
+const When = Schema.Literals(["message", "event", "webhook", "page", "app"])
+
+/** What starts the watch, as the form says it so far. */
+interface StartTyped {
+	readonly when: typeof When.Type
 	readonly phrase: string
 	readonly page: string
-}): boolean =>
-	model.when === "message"
-		? model.phrase.trim().length >= 2
-		: model.when !== "page" || model.page.trim() !== ""
+	readonly pick: string
+	readonly app: AppPicked
+}
+
+/**
+ * Whether the form says what starts the watch: a phrase, a page's address, all an app is asked
+ * (`call`), or a kind that needs none of them.
+ */
+const startsOn = (model: StartTyped, call: AppCall | undefined): boolean => {
+	switch (model.when) {
+		case "message":
+			return model.phrase.trim().length >= 2
+		case "page":
+			return model.page.trim() !== ""
+		case "app":
+			return call !== undefined
+		case "event":
+		case "webhook":
+			return true
+	}
+}
+
+/** Whether anything typed in the form would be lost with it. */
+const holdsWords = (model: StartTyped & { readonly prompt: string }): boolean =>
+	[
+		model.prompt,
+		model.phrase,
+		model.page,
+		model.pick,
+		...(model.when === "app" ? Object.values(model.app.given) : []),
+	].some((text) => text.trim() !== "")
+
+/** The bot's apps a watch can ask, as far as they are read: none before that. */
+const appsRead = (
+	bot: string,
+	connections: AsyncResult.AsyncResult<ReadonlyArray<Connection>, unknown>,
+	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
+) =>
+	watchableApps(
+		Option.getOrElse(AsyncResult.value(connections), () => []),
+		bot,
+		Option.getOrUndefined(AsyncResult.value(me))?.email,
+	)
 
 /** What Discard let go of, until it is typed over, set, or brought back with Undo. */
 const LetGo = Schema.Union([Kept, Schema.TaggedStruct("Discarded", { prompt: Schema.String })])
@@ -117,7 +176,7 @@ const WatchesMessage = UiSchema.TaggedEnum({
 	/** Undo, after Discard: what to do is the form's again */
 	UndidDiscard: {},
 	TypedPhrase: { value: Schema.String },
-	PickedWhen: { value: Schema.Literals(["message", "event", "webhook", "page"]) },
+	PickedWhen: { value: When },
 	PickedEvent: { value: Schema.String },
 	TypedFilters: { value: Schema.String },
 	/** a webhook watch's address is made anew, and shown once */
@@ -130,7 +189,11 @@ const WatchesMessage = UiSchema.TaggedEnum({
 	TypedPage: { value: Schema.String },
 	TypedPick: { value: Schema.String },
 	PickedEvery: { value: Schema.String },
-	/** "Check now" on a watch of a page */
+	/** the app a watch asks, then its tool, then what the tool is given */
+	PickedApp: { id: Schema.String },
+	PickedTool: { name: Schema.String },
+	TypedGiven: { path: Schema.String, value: Schema.String },
+	/** "Check now" on a watch of a page or an app */
 	ClickedCheck: { id: Schema.String },
 	PickedRunsIn: { value: RunsIn },
 	ClickedAdd: {},
@@ -209,6 +272,8 @@ const endsWith = (kind: BotWatch["kind"], name: string): string => {
 			return `what is sent to its address won't start ${name} again, and the address stops working.`
 		case "page":
 			return `kira won't read the page again, and a change on it won't start ${name}.`
+		case "app":
+			return `kira won't ask the app again, and a new answer from it won't start ${name}.`
 	}
 }
 
@@ -220,8 +285,8 @@ export const Watches = Html.component({
 		prompt: Schema.String,
 		phrase: Schema.String,
 		/** what starts a new watch: a message, something that happens in kira, a webhook, a
-		 * page that changed */
-		when: Schema.Literals(["message", "event", "webhook", "page"]),
+		 * page that changed, or a connected app that answers something new */
+		when: When,
 		/** the form is open: Add opens it, and a watch set (or Cancel) closes it */
 		adding: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the event picked, and the `field = value` lines that narrow it, one to a line */
@@ -233,6 +298,8 @@ export const Watches = Html.component({
 		page: Schema.String,
 		pick: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 		every: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(60))),
+		/** what a connected app is asked */
+		app: AppPicked.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_APP))),
 		/** where a new watch runs */
 		runsIn: RunsIn,
 		/** the add on its way, or the last thing asked here that did not happen */
@@ -255,6 +322,11 @@ export const Watches = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		// where webhooks are delivered, so an address is made to be used
 		door: { query: GetDoor, args: () => ({}) },
+		// read only for a watch on an app
+		connections: {
+			query: ConnectionsOf,
+			args: ({ model }) => (model.when === "app" ? {} : undefined),
+		},
 	},
 }).make({
 	init: () => ({
@@ -268,6 +340,7 @@ export const Watches = Html.component({
 		page: "",
 		pick: "",
 		every: 60,
+		app: NO_APP,
 		runsIn: "conversation",
 		removing: null,
 		leaving: STAYING,
@@ -297,11 +370,7 @@ export const Watches = Html.component({
 					HtmlCommand.Focus.make({ ref: WhenField }).pipe(Command.asNoop),
 				),
 			ClosedForm: () =>
-				isBusy($.model.asked) ||
-				$.model.prompt.trim() !== "" ||
-				$.model.phrase.trim() !== "" ||
-				$.model.page.trim() !== "" ||
-				$.model.pick.trim() !== ""
+				isBusy($.model.asked) || holdsWords($.model)
 					? $.model
 					: $.evolve({ adding: false, asked: withoutFailure($.model.asked), letGo: KEPT }),
 			PickedEvent: ({ value }) => $.evolve({ event: value }),
@@ -310,12 +379,23 @@ export const Watches = Html.component({
 			TypedPick: ({ value }) => $.evolve({ pick: value }),
 			PickedEvery: ({ value }) =>
 				$.evolve({ every: PAGE_EVERY.find(([each]) => String(each) === value)?.[0] ?? 60 }),
+			PickedApp: ({ id }) => $.evolve({ app: { ...NO_APP, connection: id } }),
+			PickedTool: ({ name }) =>
+				$.evolve({ app: { ...NO_APP, connection: $.model.app.connection, tool: name } }),
+			TypedGiven: ({ path, value }) =>
+				$.evolve({
+					app: { ...$.model.app, given: { ...$.model.app.given, [path]: value } },
+				}),
 			ClickedCheck: ({ id }) =>
 				$.evolve({ asked: withoutFailure($.model.asked) }).run(
 					CheckWatchedPage.make({ id }).pipe(settled),
 				),
-			ClickedAdd: () =>
-				isBusy($.model.asked) || $.model.prompt.trim() === "" || !startsOn($.model)
+			ClickedAdd: () => {
+				const call = askedOfApp(
+					appsRead($.props.bot, $.queries.connections, $.queries.me),
+					$.model.app,
+				)
+				return isBusy($.model.asked) || $.model.prompt.trim() === "" || !startsOn($.model, call)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
 							AddBotWatch.make({
@@ -339,9 +419,19 @@ export const Watches = Html.component({
 														...($.model.pick.trim() === "" ? {} : { pick: $.model.pick.trim() }),
 													},
 												}
-											: { kind: "hook" as const }),
+											: $.model.when === "app" && call !== undefined
+												? {
+														kind: "app" as const,
+														app: {
+															...call,
+															every: $.model.every,
+															...($.model.pick.trim() === "" ? {} : { pick: $.model.pick.trim() }),
+														},
+													}
+												: { kind: "hook" as const }),
 							}).pipe(settledAs((reason) => WatchesMessage.Added({ reason }))),
-						),
+						)
+			},
 			Added: ({ reason }) =>
 				reason === null
 					? $.evolve({
@@ -351,6 +441,7 @@ export const Watches = Html.component({
 							filters: "",
 							page: "",
 							pick: "",
+							app: NO_APP,
 							adding: false,
 							letGo: KEPT,
 						})
@@ -412,7 +503,9 @@ export const Watches = Html.component({
 			() => [],
 		)
 		const removing = watches.find((watch) => watch.id === model.removing)
-		const ready = model.prompt.trim() !== "" && startsOn(model)
+		const apps = appsRead(h.props.bot, h.queries.connections, h.queries.me)
+		const appsUnread = notRead(h, h.queries.connections)
+		const ready = model.prompt.trim() !== "" && startsOn(model, askedOfApp(apps, model.app))
 		const unsaved = unsavedHere(model)
 		const unread = notRead(h, h.queries.watches)
 		// the form is open after Add, and while words typed before a reload wait in it
@@ -420,17 +513,10 @@ export const Watches = Html.component({
 			model.adding ||
 			// words let go of keep the form, so that Undo is there to bring them back
 			model.letGo._tag === "Discarded" ||
-			model.prompt.trim() !== "" ||
-			model.phrase.trim() !== "" ||
-			model.page.trim() !== "" ||
-			model.pick.trim() !== ""
+			holdsWords(model)
 		// Cancel: closes a form with nothing typed in it; typed words are let go of by Discard
 		const closer =
-			!formOpen ||
-			model.prompt.trim() !== "" ||
-			model.phrase.trim() !== "" ||
-			model.page.trim() !== "" ||
-			model.pick.trim() !== ""
+			!formOpen || holdsWords(model)
 				? false
 				: Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ type: "button", disabled: isBusy(model.asked) ? "" : undefined })
@@ -441,7 +527,7 @@ export const Watches = Html.component({
 			h.p
 				.attrs(sx(part.hint, styles.said))
 				.children(
-					`A watch starts ${h.props.name} when someone writes words you choose in a channel ${h.props.name} can read, when something you pick happens in kira, when a webhook is delivered to its address, or when a web page changes. What it answers waits under Bots, unread.`,
+					`A watch starts ${h.props.name} when someone writes words you choose in a channel ${h.props.name} can read, when something you pick happens in kira, when a webhook is delivered to its address, when a web page changes, or when a connected app answers something new. What it answers waits under Bots, unread.`,
 				),
 			unread !== null
 				? unread
@@ -468,7 +554,7 @@ export const Watches = Html.component({
 														watch.paused ? " · paused" : "",
 														watch.page === null
 															? ""
-															: ` · ${watch.page.pick === null ? "" : `lines that say "${watch.page.pick}", `}${everyWords(watch.page.every)}, ${pageStanding(watch.page, nowOf(h))}`,
+															: ` · ${watch.page.call === null || Object.keys(watch.page.call.input).length === 0 ? "" : `asked with ${askedWith(watch.page.call.input)}, `}${watch.page.pick === null ? "" : `lines that say "${watch.page.pick}", `}${everyWords(watch.page.every)}, ${pageStanding(watch.page, nowOf(h))}`,
 														watch.runs > 0 ? ` · ran ${plural(watch.runs, "time")}` : "",
 														watch.runsIn === "chat"
 															? " · in chats of its own"
@@ -494,7 +580,7 @@ export const Watches = Html.component({
 													})
 													.on("click", WatchesMessage.ClickedAddress({ id: watch.id }))
 													.children(watch.hook ? "Make a new address" : "Make its address"),
-											watch.kind === "page" &&
+											watch.page !== null &&
 												!watch.paused &&
 												Button(h, { size: "sm", emphasis: "ghost" })
 													.attrs({ "aria-label": `Check now: ${watch.phrase}` })
@@ -559,39 +645,16 @@ export const Watches = Html.component({
 									.attrs(attrs)
 									.on("change", ({ value }) =>
 										WatchesMessage.PickedWhen({
-											value:
-												value === "event"
-													? "event"
-													: value === "webhook"
-														? "webhook"
-														: value === "page"
-															? "page"
-															: "message",
+											value: WHENS.find(([each]) => each === value)?.[0] ?? "message",
 										}),
 									)
 									.children(
-										h.option
-											.key("message")
-											.attrs({
-												value: "message",
-												selected: model.when === "message" ? "" : undefined,
-											})
-											.children("A message says…"),
-										h.option
-											.key("event")
-											.attrs({ value: "event", selected: model.when === "event" ? "" : undefined })
-											.children("Something happens in kira"),
-										h.option
-											.key("webhook")
-											.attrs({
-												value: "webhook",
-												selected: model.when === "webhook" ? "" : undefined,
-											})
-											.children("A webhook arrives"),
-										h.option
-											.key("page")
-											.attrs({ value: "page", selected: model.when === "page" ? "" : undefined })
-											.children("A page changes"),
+										WHENS.map(([value, words]) =>
+											h.option
+												.key(value)
+												.attrs({ value, selected: model.when === value ? "" : undefined })
+												.children(words),
+										),
 									),
 							),
 							model.when === "event" && [
@@ -664,6 +727,33 @@ export const Watches = Html.component({
 										.value(model.page)
 										.on("input", ({ value }) => WatchesMessage.TypedPage({ value })),
 								),
+							],
+							model.when === "app" && [
+								h.p
+									.attrs(sx(part.hint))
+									.children(
+										`An app doesn't tell kira when something happens in it, so kira asks one of its tools on a schedule, and starts ${h.props.name} only when the answer changes. Only a tool that reads can be asked.`,
+									),
+								appsUnread !== null
+									? appsUnread
+									: apps.length === 0
+										? h.p
+												.attrs(sx(part.hint))
+												.children(
+													`${h.props.name} has no app with such a tool yet: connect one, or take one the workspace has, further up this page.`,
+												)
+										: watchedAppFields(h, {
+												apps,
+												picked: model.app,
+												id: h.props.bot,
+												on: {
+													app: (id) => WatchesMessage.PickedApp({ id }),
+													tool: (name) => WatchesMessage.PickedTool({ name }),
+													given: (path, value) => WatchesMessage.TypedGiven({ path, value }),
+												},
+											}),
+							],
+							(model.when === "page" || model.when === "app") && [
 								FormField(
 									h,
 									{ id: `watch-pick-${h.props.bot}`, label: "Only lines that say (optional)" },
@@ -673,21 +763,27 @@ export const Watches = Html.component({
 											.value(model.pick)
 											.on("input", ({ value }) => WatchesMessage.TypedPick({ value })),
 								),
-								FormField(h, { id: `watch-every-${h.props.bot}`, label: "Read it" }, (attrs) =>
-									Select(h, { size: "sm" })
-										.attrs(attrs)
-										.on("change", ({ value }) => WatchesMessage.PickedEvery({ value }))
-										.children(
-											PAGE_EVERY.map(([minutes, words]) =>
-												h.option
-													.key(String(minutes))
-													.attrs({
-														value: String(minutes),
-														selected: minutes === model.every ? "" : undefined,
-													})
-													.children(words),
+								FormField(
+									h,
+									{
+										id: `watch-every-${h.props.bot}`,
+										label: model.when === "app" ? "Ask it" : "Read it",
+									},
+									(attrs) =>
+										Select(h, { size: "sm" })
+											.attrs(attrs)
+											.on("change", ({ value }) => WatchesMessage.PickedEvery({ value }))
+											.children(
+												PAGE_EVERY.map(([minutes, words]) =>
+													h.option
+														.key(String(minutes))
+														.attrs({
+															value: String(minutes),
+															selected: minutes === model.every ? "" : undefined,
+														})
+														.children(words),
+												),
 											),
-										),
 								),
 							],
 							FormField(h, { id: `watch-runs-in-${h.props.bot}`, label: "Runs in" }, (attrs) =>

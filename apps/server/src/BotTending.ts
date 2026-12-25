@@ -131,6 +131,7 @@ export const makeBotTending = (
 				| "dropFolder"
 				| "keptOutputs"
 				| "archiveAgent"
+				| "archiveAutomation"
 				| "credentials"
 		  >
 		| undefined,
@@ -166,6 +167,7 @@ const tending = (
 				| "dropFolder"
 				| "keptOutputs"
 				| "archiveAgent"
+				| "archiveAutomation"
 				| "credentials"
 		  >
 		| undefined,
@@ -185,6 +187,7 @@ const tending = (
 		effort: work.bot.effort,
 		mode: work.bot.mode,
 		toolsOff: work.bot.toolsOff,
+		secrets: work.secrets,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
@@ -402,6 +405,17 @@ const tending = (
 			// the host down: the agent stays queued, as a vault does
 			Effect.catch((error) =>
 				Effect.as(Effect.logWarning(`bots: archiving an agent: ${failureOf(error)}`), false),
+			),
+		)
+
+	/** What the host kept for a watch on an app, once the watch is gone. */
+	const archiveCopy = (copy: string): Effect.Effect<boolean> =>
+		Effect.suspend(() => checkfu.archiveAutomation(copy)).pipe(
+			Effect.timeout(ASK_FOR),
+			Effect.andThen(Effect.sync(() => board.watches.copyDropped(copy))),
+			Effect.as(true),
+			Effect.catch((error) =>
+				Effect.as(Effect.logWarning(`bots: archiving a watch's copy: ${failureOf(error)}`), false),
 			),
 		)
 
@@ -909,6 +923,9 @@ const tending = (
 			...board.hosted
 				.agentsGone(BOTS_A_TEND)
 				.map((agent) => [`agent:${agent}`, archiveAgent(agent)] as const),
+			...board.watches
+				.copiesGone(BOTS_A_TEND)
+				.map((copy) => [`watch:${copy}`, archiveCopy(copy)] as const),
 			// bots with connections (one being checked may be listed by its server), or that had some pushed: the rest have nothing to keep in step
 			...board.hosted
 				.onTheHost()

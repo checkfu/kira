@@ -98,6 +98,7 @@ import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
 import { makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
+import { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
 import { makeGuestGate, makeLinkRoutes } from "./LinkRoutes.ts"
 import { makePushRoutes } from "./PushRoutes.ts"
@@ -511,6 +512,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu, lends)
+				// and where a person gives a bot of theirs its own secrets, which go on to the bot's vault
+				const botSecretRoutes = yield* makeBotSecretRoutes(board, checkfu)
 				// where a member keeps the model keys that pay for hosted sessions and bots
 				const modelKeyRoutes = yield* makeModelKeyRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
@@ -1112,6 +1115,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const projectKept = yield* projectSecretRoutes
 						if (Option.isSome(projectKept)) {
 							return projectKept.value
+						}
+						// a bot given its first secret, or relieved of its last, is told what to ask before
+						const botKept = yield* Effect.tap(botSecretRoutes, (kept) =>
+							Option.isSome(kept) && request.method !== "GET" ? settled : Effect.void,
+						)
+						if (Option.isSome(botKept)) {
+							return botKept.value
 						}
 						const pushed = yield* pushRoutes
 						if (Option.isSome(pushed)) {
