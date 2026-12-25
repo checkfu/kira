@@ -27,6 +27,13 @@ describe("the ACP feed mapping", () => {
 		expect(feed.userSaid("go").attached).toBeUndefined()
 	})
 
+	it("words kira put together carry its note, and a person's carry none", () => {
+		const feed = make(at)
+		const kira = { kind: "pull", line: "Comments on pull request #7" }
+		expect(feed.userSaid("From GitHub: rename it", [], kira).kira).toEqual(kira)
+		expect(feed.userSaid("go").kira).toBeUndefined()
+	})
+
 	it("the turn under way and its end, as the status events", () => {
 		const feed = make(at)
 		expect(feed.running().type).toBe("session.status_running")

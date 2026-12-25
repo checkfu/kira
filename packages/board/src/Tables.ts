@@ -4073,6 +4073,14 @@ ALTER TABLE hosted_bots ADD COLUMN made_by TEXT;
 	`
 DROP TABLE code_terminals;
 `,
+	// whether members may open the app a run started
+	`
+ALTER TABLE code_script_runs ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
+`,
+	// which websites a bot may read, ask about or never read, as JSON (BotSites.ts)
+	`
+ALTER TABLE hosted_bots ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
+`,
 	// what runs a bot's conversations with its person: the coding tool on a machine of theirs it names
 	// (BotEngine.ts), or none, the agent service; whether a machine's connector said it can run one; and
 	// when the machine last said how the agent of such a conversation stands

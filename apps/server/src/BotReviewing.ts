@@ -7,7 +7,8 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { ASK_INPUT_SHOWN } from "./Checkfu.ts"
-import type { Checkfu, HostAsk } from "./Checkfu.ts"
+import type { Checkfu, CheckfuError, HostAsk } from "./Checkfu.ts"
+import { isGone } from "./CodeRuns.ts"
 import { faultOf } from "./HostWhy.ts"
 import { COUNTED_AFTER } from "./NameTending.ts"
 import { NothingDone } from "./Scheduler.ts"
@@ -69,15 +70,18 @@ const askedIn = (events: ReadonlyArray<CodeEvent>): ReadonlyArray<string> =>
 		)
 		.slice(-WORDS_READ)
 
-/** Has a conversation's held calls looked at. */
+/** Has a conversation's held calls looked at before its person is asked. */
 export interface BotReviewing {
-	/** Gives the reviewer the calls it has not seen; whether any of the conversation's is with it now. */
+	/**
+	 * Answers the reading of a page as the bot's list of websites says (BotSiteAnswers.ts), then gives the
+	 * reviewer the calls it has not seen; whether any was answered, or is with the reviewer now.
+	 */
 	readonly look: (
 		chat: string,
 		run: string,
 		held: ReadonlyArray<HostAsk>,
 		now: number,
-	) => Effect.Effect<boolean>
+	) => Effect.Effect<boolean, CheckfuError>
 	/** Looks at the conversations that came to wait. */
 	readonly clocks: ReadonlyArray<Clock>
 }
@@ -189,10 +193,42 @@ export const reviewingOf = (
 			),
 		)
 
+	/** Answers what the bot's list of websites settles, and gives what is left. */
+	const bySite = (chat: string, run: string, held: ReadonlyArray<HostAsk>) => {
+		const goesOn = Effect.flatMap(EffectClock.currentTimeMillis, (at) =>
+			Effect.andThen(
+				Effect.sync(() => board.tasks.goesOn(chat, at)),
+				told,
+			),
+		)
+		return Effect.gen(function* () {
+			const left: Array<HostAsk> = []
+			for (const ask of held) {
+				const says = board.botSites.answer(chat, ask)
+				if (says === undefined) {
+					left.push(ask)
+				} else {
+					const allowed = says._tag === "Allowed"
+					// not known to be taken, the chat counts as at work: the clock that asks after those
+					// finds it waiting again if it was not
+					yield* Effect.tapError(
+						checkfu.confirm(run, ask.id, allowed, allowed ? null : says.why),
+						() => goesOn,
+					)
+				}
+			}
+			if (held.length > 0 && left.length === 0) {
+				yield* goesOn
+			}
+			return left
+		})
+	}
+
 	const look: BotReviewing["look"] = (chat, run, held, now) =>
 		Effect.gen(function* () {
+			const left = yield* bySite(chat, run, held)
 			// a form an app asks its person to fill in is no call to let through
-			const calls = held.filter(({ form }) => form === undefined)
+			const calls = left.filter(({ form }) => form === undefined)
 			const taken = new Map(
 				board.botReviews.take(chat, calls, now).map((each) => [each.call, each] as const),
 			)
@@ -204,23 +240,23 @@ export const reviewingOf = (
 				},
 				{ discard: true },
 			)
-			return board.botReviews.going(chat, now)
+			return left.length < held.length || board.botReviews.going(chat, now)
 		})
 
 	// Each conversation is looked at once each time it comes to wait. Kept in memory: after a restart
 	// each is looked at again, and a call taken before is not taken twice.
 	const looked = new Map<string, number>()
 	const unlooked = () =>
-		board.botReviews.waiting().filter(({ chat, movedAt }) => looked.get(chat) !== movedAt)
+		board.botSites.waiting().filter(({ chat, movedAt }) => looked.get(chat) !== movedAt)
 	return {
 		look,
 		clocks: [
 			{
-				name: "bots' calls to review",
+				name: "bots' held calls",
 				nextDue: (now) => Effect.sync(() => (unlooked().length === 0 ? null : now)),
 				tend: (now) =>
 					Effect.gen(function* () {
-						const waiting = new Set(board.botReviews.waiting().map(({ chat }) => chat))
+						const waiting = new Set(board.botSites.waiting().map(({ chat }) => chat))
 						for (const chat of looked.keys()) {
 							if (!waiting.has(chat)) {
 								looked.delete(chat)
@@ -234,6 +270,13 @@ export const reviewingOf = (
 									Effect.flatMap((held) => look(chat, run, held, now)),
 									Effect.tap(() => Effect.sync(() => looked.set(chat, movedAt))),
 									Effect.as(true),
+									// a run the host no longer has holds nothing to answer
+									Effect.catchIf(isGone, () =>
+										Effect.sync(() => {
+											looked.set(chat, movedAt)
+											return true
+										}),
+									),
 									Effect.catch((error) =>
 										Effect.as(
 											Effect.logWarning("bots: what a conversation waits on was not read", {
