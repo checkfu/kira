@@ -11,6 +11,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 // new to its reader: not one they wrote, not one in a channel they muted.
 
 const ADA = "ada@example.com"
+const MAX = `agent_${"d".repeat(32)}`
 
 const seeded = (say: boolean, muted = false) =>
 	world((board) => {
@@ -45,6 +46,23 @@ const dot = Locator.attr("data-dot", "chat")
 describe("the rail's Chat dot", () => {
 	it("is there while a channel holds something new to its reader", async () => {
 		const { layer } = seeded(true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage, {})
+			yield* page.expect(dot).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is there where only the reader's own bot, woken by somebody else, calls them", async () => {
+		const { layer } = world((board) => {
+			const bea = person(BEA, 2)
+			board.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			board.bots.connect(MAX, "Max", bea)
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: `@${BEA} can have me do it.` },
+				{ ...board.bots.admit(BEA, MAX, "mcp", 1001), bare: true },
+				"said-m1",
+			)
+		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage, {})
 			yield* page.expect(dot).toExist()

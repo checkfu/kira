@@ -24,7 +24,8 @@ export const railDot = <M>(h: Html.H<M>, of: "chat" | "bots") =>
 	h.span.attrs({ "aria-hidden": "true", "data-dot": of, ...sx(styles.dot) })
 
 /**
- * A dot on the rail's Chat while any channel or conversation holds something new to its reader.
+ * A dot on the rail's Chat while any channel or conversation holds something new to its reader, or
+ * calls them: their own bot's call is not counted as new.
  * One they muted waits until they look: it tells them only of a mention (which is in the inbox).
  */
 export const ChatDot = Html.component({
@@ -37,7 +38,7 @@ export const ChatDot = Html.component({
 	update: ($) => $.model,
 	view: (h) =>
 		Option.getOrElse(stillOpen(h.queries.channels), () => []).some(
-			(channel) => channel.unread > 0 && !channel.muted,
+			(channel) => (channel.unread > 0 || channel.mentions > 0) && !channel.muted,
 		)
 			? railDot(h, "chat")
 			: h.span.attrs({ hidden: "" }),
