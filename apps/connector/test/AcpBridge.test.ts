@@ -452,7 +452,10 @@ describe("the bridge over agent sessions", () => {
 						ask,
 						session: "s1",
 						text: "",
-						pick: { ask: "9001", option: "allow_once" },
+						pick: {
+							ask: seen.said.findLast((each) => each.gate === "asked")?.ask?.id ?? "",
+							option: "allow_once",
+						},
 					})
 				yield* until(() => times("waiting") === 1, "the first ask")
 				yield* line.send(follow(1, "w1", "Allow once"))
