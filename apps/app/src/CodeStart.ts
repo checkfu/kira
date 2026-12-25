@@ -32,11 +32,13 @@ import { CodeModels, FolderNames, HostCode, unreadWords } from "./CodeRun.ts"
 import type { Unread } from "./CodeRun.ts"
 import { KeepLeeway, LeewayMenu, ReadLeeway } from "./SessionLeeway.ts"
 import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
+import { noModels } from "./NoModels.ts"
 import { ConnectMachineLink } from "./CodeConnect.ts"
-import { AppRoute, codeMachinesHref } from "./routes.ts"
+import { codeMachinesHref } from "./routes.ts"
 import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import {
+	askAnAdmin,
 	CodeProjects,
 	CodeSessions,
 	ConnectionsOf,
@@ -44,6 +46,7 @@ import {
 	GetMe,
 	liveProjectsOf,
 	Machines,
+	People,
 	ProjectGet,
 	PullsToStart,
 } from "./Kira.ts"
@@ -948,6 +951,8 @@ export const StartSession = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 		// what the workspace's keys pay for: said when the host has nothing to run a session on
 		keys: { query: ModelKeysOf, args: () => ({}) },
+		// who can add one, for a person who can't
+		people: { query: People, args: () => ({}) },
 		// the pull request it starts from, where it was not picked from the list that says it is a fork's
 		pulls: {
 			query: PullsToStart,
@@ -1392,29 +1397,24 @@ export const StartSession = Html.component({
 							connect,
 						)
 				}
-				return h.div.attrs({ role: "status", ...sx(styles.nowhere) }).children(
-					h.p
-						.attrs(sx(styles.note))
-						.children(
-							yours ??
-								"Nothing here can run a session yet. Connect a machine of your own: this computer, or any other. Sessions run there, on the coding tools signed in there.",
-						),
-					connect,
-					h.p.attrs(sx(styles.note)).children(
-						keysConnected
-							? [
-									"No models yet. Add a key in ",
-									h.a
-										.attrs({
-											href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
-											...sx(styles.fromLink),
-										})
-										.children("Settings → AI models"),
-									".",
-								]
-							: "Or ask whoever runs kira here to turn on the agent service, which runs sessions in the cloud for everyone.",
-					),
-				)
+				return h.div
+					.attrs({ role: "status", ...sx(styles.nowhere) })
+					.children(
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								yours ??
+									"Nothing here can run a session yet. Connect a machine of your own: this computer, or any other. Sessions run there, on the coding tools signed in there.",
+							),
+						connect,
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								keysConnected
+									? noModels(h, askAnAdmin(h.queries.me, h.queries.people))
+									: "Or ask whoever runs kira here to turn on the agent service, which runs sessions in the cloud for everyone.",
+							),
+					)
 			}
 			const saved = savedBefore(h.props.project, h.queries)
 			const namesHere =

@@ -49,6 +49,8 @@ interface FirstRun {
 	readonly host: boolean
 	/** the service is connected and takes keys from kira, yet lists no model: what is missing is a key */
 	readonly needsKey: boolean
+	/** who can add that key, said to a person who can't; null for an admin */
+	readonly askForKey: string | null
 	/** a machine of the person's own is connected: sessions can run there, host or no host */
 	readonly machine: boolean
 	/** a machine of the person's own is connected now: Local can start a session there */
@@ -123,9 +125,9 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					run.machine
 						? null
 						: run.needsKey
-							? "The agent service is set up; it needs a model to run sessions. Add a key in "
+							? `The agent service is set up; it needs a model key to run sessions. ${run.askForKey ?? "Add one in "}`
 							: "A machine of your own runs sessions on the coding tools signed in there, through the kira connector. Or whoever runs kira here turns on the agent service, which runs them in the cloud. ",
-					run.needsKey && !run.machine
+					run.needsKey && !run.machine && run.askForKey === null
 						? {
 								href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
 								label: "Settings → AI models",

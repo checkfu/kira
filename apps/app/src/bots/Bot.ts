@@ -20,6 +20,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
+	askAnAdmin,
 	AutomationsOf,
 	BotChats,
 	BotSpend,
@@ -36,6 +37,7 @@ import {
 	SkillsOf,
 	StartBotChat,
 } from "../Kira.ts"
+import { noModels } from "../NoModels.ts"
 import type { Failure } from "../kira/Client.ts"
 import { keptAs } from "../Drafts.ts"
 import {
@@ -775,21 +777,12 @@ const BotHomeShown = Html.component({
 		const running = settled === "" ? choices[0]?.id : settled
 		const provider = running === undefined ? null : modelProvider(running)
 		// nothing can be said to it until there is one: said above the box, not in the section below
-		const noModels =
+		const nothingToRunOn =
 			mine &&
 			AsyncResult.isSuccess(h.queries.models) &&
 			running === undefined &&
 			models.length === 0 &&
-			h.p.attrs(sx(part.hint)).children(
-				"No models yet. Add a key in ",
-				h.a
-					.attrs({
-						href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
-						...sx(settings.inlineLink),
-					})
-					.children("Settings → AI models"),
-				".",
-			)
+			h.p.attrs(sx(part.hint)).children(noModels(h, askAnAdmin(h.queries.me, h.queries.people)))
 		const runsOn =
 			mine &&
 			h.section.attrs({ "aria-label": "What it runs on", ...sx(styles.section) }).children(
@@ -982,7 +975,7 @@ const BotHomeShown = Html.component({
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				AsyncResult.isFailure(h.queries.models) &&
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
-				noModels,
+				nothingToRunOn,
 				// stopped at its monthly limit, that is first: nothing else here goes until it is raised
 				stopped && spending,
 				// the person's conversation with this bot goes on where it is; a first message makes it
@@ -1040,7 +1033,9 @@ const BotHomeShown = Html.component({
 										(bot.state === "failed"
 											? "This bot couldn't be made yet."
 											: bot.paused
-												? "This bot is paused. Resume it below, under What it may do."
+												? teammate
+													? `This bot is paused. ${person} can resume it.`
+													: "This bot is paused. Resume it below, under What it may do."
 												: null),
 									// arriving (the sidebar's "+" too), the caret is in the box: what is typed is asked
 									autoFocus: bot.state === "failed" || bot.paused ? false : "fine",
@@ -1283,7 +1278,7 @@ const BotHomeShown = Html.component({
 											h.span
 												.attrs(sx(settings.hint, settings.hintWrap))
 												.children(
-													`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read what it was told. Its watches, automations and memory stay yours, and only you change it.`,
+													`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} ${TEAMMATE_TRUST} They can read and change what it is told, and name it. Its watches, automations and memory stay yours.`,
 												),
 											Switch(h, {
 												key: "shared",

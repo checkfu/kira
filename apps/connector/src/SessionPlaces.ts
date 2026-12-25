@@ -1,6 +1,6 @@
 import { fileQuery, LEFT_BEHIND_MOST, TRACKED_MOST } from "@kira/wire/Machine"
 import type { LeftBehind } from "@kira/wire/Machine"
-import { FILES_FOUND_MOST, REPOS_MOST, WORK_FILES_MOST } from "@kira/wire/MachineApi"
+import { FILES_FOUND_MOST, REPOS_MOST } from "@kira/wire/MachineApi"
 import type {
 	FilePatch,
 	FilesTold,
@@ -25,6 +25,8 @@ import { paths } from "./Paths.ts"
 import { isNameable, makePlaces, NO_FILES, sessionOf, worktreesPath, writeWhole } from "./Places.ts"
 import { makeSessionFiles } from "./SessionFiles.ts"
 import { turnNotes } from "./TurnNotes.ts"
+import { share, turnsAcross, workAcross } from "./TurnsAcross.ts"
+import type { RepoTurns } from "./TurnsAcross.ts"
 
 const { join } = paths
 
@@ -209,39 +211,17 @@ export const makeSessionPlaces = (machine: Machine) => {
 	const isOpen = ({ repos }: Group) =>
 		Effect.map(places.open, (open) => repos.some(({ key }) => open.includes(key)))
 
-	/** The first `most` of them, no repository's left out for another's having many. */
-	const share = <A>(lists: ReadonlyArray<ReadonlyArray<A>>, most: number) => {
-		const even = Math.floor(most / lists.length)
-		let spare = most - lists.reduce((sum, list) => sum + Math.min(list.length, even), 0)
-		return lists.map((list) => {
-			const more = Math.min(Math.max(0, list.length - even), spare)
-			spare -= more
-			return list.slice(0, even + more)
-		})
-	}
-
 	const workOf = ({ repos }: Group): Effect.Effect<SessionWork | undefined> =>
 		Effect.gen(function* () {
-			const works: Array<SessionWork> = []
-			for (const { key } of repos) {
+			const works: Array<{ readonly name: string; readonly work: SessionWork }> = []
+			for (const { key, name } of repos) {
 				const work = yield* places.work(key)
 				if (work === undefined) {
 					return undefined
 				}
-				works.push(work)
+				works.push({ name, work })
 			}
-			const shown = share(
-				works.map((work) => work.files),
-				WORK_FILES_MOST,
-			).flatMap((list, at) =>
-				list.map((file) => ({
-					...file,
-					path: `${repos[at]?.name}/${file.path}`,
-					...(file.from === undefined ? {} : { from: `${repos[at]?.name}/${file.from}` }),
-				})),
-			)
-			const all = works.reduce((sum, work) => sum + work.files.length + work.more, 0)
-			return { files: shown, more: all - shown.length }
+			return workAcross(works)
 		})
 
 	const groupFor = (session: string, repos: ReadonlyArray<{ readonly name: string }>): Group => ({
@@ -632,13 +612,23 @@ export const makeSessionPlaces = (machine: Machine) => {
 				return []
 			}),
 
-		/** Answers what its owner asks of a session's turns. Of several repositories they are kept, and not read yet. */
+		/** Answers what its owner asks of a session's turns: of several repositories, of all of them as one. */
 		turns: (session: string, want: TurnWant): Effect.Effect<TurnTold> =>
-			Effect.flatMap(groupOf(session), (group) =>
-				group === undefined
-					? places.turns(session, want)
-					: Effect.succeed({ _tag: "Not", why: "no_worktree" }),
-			),
+			Effect.gen(function* () {
+				const group = yield* groupOf(session)
+				if (group === undefined) {
+					return yield* places.turns(session, want)
+				}
+				const repos: Array<RepoTurns> = []
+				for (const { key, name } of group.repos) {
+					const its = yield* places.turnsIn(key)
+					if (its === undefined) {
+						return { _tag: "Not", why: "no_worktree" }
+					}
+					repos.push({ name, ...its })
+				}
+				return yield* turnsAcross(repos, want)
+			}),
 
 		/** Reads the files of a session for its owner, as they are now, or writes one. */
 		files: (session: string, want: FilesWant): Effect.Effect<FilesTold> =>

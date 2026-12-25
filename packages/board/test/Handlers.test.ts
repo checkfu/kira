@@ -409,6 +409,7 @@ describe("the server's answers", () => {
 					mayJoin: true,
 					claiming: true,
 					agentService: false,
+					tracker: false,
 				})
 			}),
 	)
@@ -482,6 +483,7 @@ describe("the server's answers", () => {
 				mayJoin: true,
 				claiming: false,
 				agentService: false,
+				tracker: false,
 			})
 			const filed = yield* api.IssueFile({ issue: { id: "a", title: "First" }, key: "k1" }, ADA)
 			assert.strictEqual(filed.number, 1)

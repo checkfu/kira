@@ -929,6 +929,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											(up) => new Set(ids.filter((_, at) => up[at] === true)),
 										),
 									hosted: checkfu !== undefined,
+									tracker: Option.exists(trackerUrl, (url) => URL.canParse(url)),
 									goingOn: {
 										takesUp: (machine) =>
 											machines
