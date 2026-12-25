@@ -171,6 +171,15 @@ const isWeb = (step: { readonly kind: string } | WebStep): step is WebStep => st
 const NOT_A_SECRETS =
 	/^(accept|content-type|content-length|host|cookie|connection|transfer-encoding|proxy-.*|mcp-.*)$/iu
 
+/** A header a secret may travel in. */
+export const SecretHeader = HeaderName.check(
+	Schema.makeFilter(
+		(header: string) =>
+			!NOT_A_SECRETS.test(header) ||
+			`A secret can't be sent in the ${header} header: pick another.`,
+	),
+)
+
 /** Why this can't be a secret, in words, with its address as it is kept; else that. */
 export const checkedSecret = (
 	given: NewSecret,

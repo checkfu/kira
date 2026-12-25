@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { digestOf } from "./Docs.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { personOnly, roleOnly } from "./People.ts"
@@ -218,6 +218,9 @@ const ToolRow = Schema.Struct({
 	inputSchema: Schema.NullOr(Schema.String),
 })
 
+/** A tool's schema as it is kept: JSON, or nothing where the server said none. */
+const readSchema = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+
 /** A tool's id: its connection's, then its name. */
 export const toolId = (connection: string, name: string) => `${connection}/${name}`
 
@@ -382,11 +385,15 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			foundDigest: stored.checked === null ? null : digestOfFound(found),
 			tools: toolsOf(stored.id)
 				.filter((tool) => tool.archived === 0)
-				.map(({ name, description, readOnly, policy }) => ({
+				.map(({ name, description, readOnly, policy, inputSchema }) => ({
 					name,
 					description,
 					readOnly: readOnly === 1,
 					policy,
+					...Option.match(readSchema(inputSchema), {
+						onNone: () => ({}),
+						onSome: (schema) => ({ inputSchema: schema }),
+					}),
 				})),
 			attached: stored.attached ?? [],
 			createdBy: stored.createdBy,
