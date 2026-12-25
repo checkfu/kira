@@ -61,6 +61,7 @@ import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { WHY_IT_ASKS } from "./ApprovalWords.ts"
 import { asksMore, asksMoreWords } from "./AsksMore.ts"
+import { botLifeOf } from "./Bots.ts"
 import { botAsked, instructionsCard, isBotCommand } from "./DoorBots.ts"
 import { isMachineCommand, machineHeld } from "./DoorMachine.ts"
 import { isStandingCommand, standingAsked } from "./DoorStanding.ts"
@@ -1951,6 +1952,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 					board.people.list().find((each) => each.email === approval.for)?.name || approval.for
 				throw refusal("NotYours", notYoursWords(approval.command, whose))
 			}
+			const asker = board.bots.get(approval.bot)
+			if (yes && asker !== undefined && botLifeOf(asker)._tag === "Paused") {
+				// the question stays: its person may resume the bot, and it is answered then
+				throw refusal(
+					"Paused",
+					`${board.botName(approval.bot) ?? "This bot"} is paused, so nothing ran. Say yes once its person resumes it, or say no now.`,
+				)
+			}
 			if (held.command === STEP_HELD) {
 				if (yes && isRunStopping(held.input)) {
 					throw refusal(
@@ -1968,7 +1977,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				)
 			} else if (!yes) {
 				board.approvals.settle(id, "denied", actor.by, actor.at, null)
-			} else if (board.bots.get(approval.bot)?.connected !== true) {
+			} else if (asker?.connected !== true) {
 				board.approvals.settle(
 					id,
 					"withdrawn",
@@ -1987,12 +1996,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 					actor.by,
 					actor.at,
 					"The bot is no longer shared with the person it asked for.",
-				)
-			} else if (!board.bots.mayActNow(approval.bot)) {
-				// the question stays: its person may resume the bot, and it is answered then
-				throw refusal(
-					"Paused",
-					`${board.botName(approval.bot) ?? "This bot"} is paused, so nothing ran. Say yes once its person resumes it, or say no now.`,
 				)
 			} else {
 				const call: DoorCall = {

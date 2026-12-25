@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import type { BotSiblingChange, HostedBot, HostedBots, NewHostedBot } from "./HostedBots.ts"
-import { LOOKS } from "./HostedBotTypes.ts"
+import { botCalled, LOOKS } from "./HostedBotTypes.ts"
 import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
@@ -40,13 +40,13 @@ export const siblingNamed = (bots: ReadonlyArray<HostedBot>, named: string): Hos
 	if (found.length > 1) {
 		throw refusal(
 			"Ambiguous",
-			`More than one of your person's bots is called "${wanted}": give its id.`,
+			`More than one bot here is called "${wanted}": only its id says which.`,
 		)
 	}
 	if (one === undefined) {
 		throw refusal(
 			"NotFound",
-			"That isn't another of your person's bots. whoami's bots lists the ones there are.",
+			"That bot isn't another of the same person's, or it was retired. whoami lists the ones there are.",
 		)
 	}
 	return one
@@ -77,22 +77,23 @@ export const makeBotSiblings = (
 	/** The same, or why it may not: not let, or its words may be from outside. */
 	const managing = (actor: Actor): HostedBot => {
 		const me = manager(actor)
+		const name = botCalled(hosted, actor.by)
 		if (actor.run !== undefined) {
 			throw refusal(
 				"NotAllowedHere",
-				"You set up other bots only in a conversation with your person, not in an automation's run.",
+				`${name} sets up other bots only in a conversation with its person, not in an automation's run.`,
 			)
 		}
 		if (me === undefined) {
 			throw refusal(
 				"NotAllowedHere",
-				"Your person hasn't let you set up their other bots. They can, in your settings: Let it set up your other bots.",
+				`${name} may not set up its person's other bots. They can allow it in ${name}'s settings, under "Let it set up your other bots".`,
 			)
 		}
 		if (!mayActUnasked(actor)) {
 			throw refusal(
 				"NotAllowedHere",
-				"You set up other bots only while your person trusts you, nothing you read today came from outside, and you have no app that brings such words. Tell them what you would change: they can do it themselves.",
+				`${name} sets up other bots only while its person trusts it, nothing it read today came from outside, and it has no app that brings such words. Its person can make the change themselves.`,
 			)
 		}
 		return me
@@ -113,7 +114,7 @@ export const makeBotSiblings = (
 		if ((made?.n ?? 0) >= SIBLINGS_A_DAY) {
 			throw refusal(
 				"TooMany",
-				`Your person's bots make ${SIBLINGS_A_DAY} bots a day at most, and that was today's last: they can make one themselves.`,
+				`One person's bots make ${SIBLINGS_A_DAY} bots a day at most, and that was today's last. Their person can make one themselves.`,
 			)
 		}
 	}
@@ -136,7 +137,7 @@ export const makeBotSiblings = (
 		if (writes && asked.base !== digestOf(told)) {
 			throw refusal(
 				"Changed",
-				`What ${to.name} should do isn't what you read. get with bot reads it whole, with the base to give.`,
+				`What ${to.name} should do now isn't what this was written from. get with bot reads it whole, with the base to give.`,
 			)
 		}
 		return {
@@ -157,7 +158,7 @@ export const makeBotSiblings = (
 		if (hosted.atWorkNow(to.id).length > 0) {
 			throw refusal(
 				"Unavailable",
-				`${to.name} is in the middle of something, or waits for an answer: ask again once it is done, or your person retires it on its page.`,
+				`${to.name} is in the middle of something, or waits for an answer. It can be retired once it is done, or by its person on its page.`,
 			)
 		}
 		return to

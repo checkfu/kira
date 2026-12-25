@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import type { BotHandoffs } from "./BotHandoffs.ts"
 import { shortOf } from "./BotTasks.ts"
 import type { HostedBot, HostedBots } from "./HostedBots.ts"
+import { botCalled } from "./HostedBotTypes.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -203,7 +204,7 @@ export const makeBotHelpers = (
 		) {
 			throw refusal(
 				"TooMany",
-				"Helpers are at work already, and a helper starts none of its own: do this part yourself, or wait until you are told what they said.",
+				`Helpers are at work already, and a helper starts none of its own. ${botCalled(hosted, from)} does this part itself, or waits until it is told what they said.`,
 			)
 		}
 		const spent = [hosted.get(from), ...to].find(
@@ -218,7 +219,7 @@ export const makeBotHelpers = (
 		if (chat === undefined) {
 			throw refusal(
 				"NotAllowedHere",
-				"Helpers are started from a conversation with your person, where you are told what they said.",
+				`${botCalled(hosted, from)} starts helpers only from a conversation with a person, where it is told what they said.`,
 			)
 		}
 		return { to, depth, chat }

@@ -232,7 +232,7 @@ const stepWaits = ({ board }: World) => {
 const STOPPING = { asks: stepWaits, state: "asked", says: /being stopped/u } as const
 
 const BLOCKED = /blocked this website/u
-const NO_BOT = /isn't another of your person's bots/u
+const NO_BOT = /isn't another of the same person's/u
 const CARD = /what this said has changed/u
 const TELL = { prompt: "Say what is due.", cron: "0 9 * * *", timezone: "UTC" }
 
@@ -295,7 +295,7 @@ const LATE = {
 					machine: "Mini",
 				}),
 			changes: revoked,
-			says: /not one of their machines/u,
+			says: /not one of Ada's machines/u,
 		},
 	],
 	CodeSay: [
@@ -377,7 +377,7 @@ const LATE = {
 				made.ask("BotMake", { name: "Notes", instructions: "Write the notes." })
 			},
 			changes: manages(false),
-			says: /hasn't let you set up/u,
+			says: /^Max may not set up its person's other bots/u,
 		},
 	],
 	BotChange: [
@@ -473,7 +473,7 @@ const LATE = {
 				ask("PictureMake", { name: "Harbour", prompt: "A harbour" }, HEARD)
 			},
 			changes: ({ board }) => void board.hosted.edit(MAX, { pictures: false }, ada()),
-			says: /Making pictures is off/u,
+			says: /^Making pictures is off for Max/u,
 		},
 	],
 	MachineRead: [
@@ -488,7 +488,7 @@ const LATE = {
 				folder(MINI, null)(made)
 				folder(LAPTOP, "each")(made)
 			},
-			says: /no such folder/u,
+			says: /^Max has no such folder/u,
 		},
 	],
 	MachineWrite: [
@@ -499,7 +499,7 @@ const LATE = {
 				made.ask("MachineWrite", { folder: "Web", path: "a.md", text: "New" })
 			},
 			changes: folder(MINI, "no"),
-			says: /may only read/u,
+			says: /^Max may only read in Web/u,
 		},
 	],
 	MachineRun: [
@@ -510,7 +510,7 @@ const LATE = {
 				made.ask("MachineRun", { folder: "Web", command: "ls -a" })
 			},
 			changes: revoked,
-			says: /no folder/u,
+			says: /^Max has no folder/u,
 		},
 	],
 	DesignShare: [
@@ -572,6 +572,13 @@ const LATE = {
 	],
 	[STEP_HELD]: [
 		{
+			asks: stepWaits,
+			state: "asked",
+			when: "the automation's bot was paused",
+			changes: ({ board }) => void board.bots.set(CLAUDE, "paused", true, ada()),
+			says: /^Claude is paused/u,
+		},
+		{
 			...STOPPING,
 			when: "a person stopped its run",
 			changes: ({ board }) => void board.automations.stop("a1.1", ada(), "stop"),
@@ -609,12 +616,7 @@ describe("a yes that comes late", () => {
 				const { id } = hold(made.board, kind, {}, BEN)
 				CHANGES[change](made.board)
 				const { state, refused } = answered(made, id, BEN)
-				assert.strictEqual(
-					`${state}, ${refused}`,
-					// a run's step is no act of the bot's: it is the run that goes on
-					kind === STEP_HELD && change === "the bot is paused" ? "used, null" : AFTER[change],
-					`${kind}, ${change}`,
-				)
+				assert.strictEqual(`${state}, ${refused}`, AFTER[change], `${kind}, ${change}`)
 			}
 		}
 	})

@@ -3,6 +3,7 @@ import { siblingNamed } from "./BotSiblings.ts"
 import { shortOf } from "./BotTasks.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBot, HostedBots } from "./HostedBots.ts"
+import { botCalled } from "./HostedBotTypes.ts"
 import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { keepWith, noteOf } from "./SentWith.ts"
@@ -149,7 +150,7 @@ export const makeBotHandoffs = (
 		if (depth > HANDOFF_DEPTH) {
 			throw refusal(
 				"TooMany",
-				`Work is handed on ${HANDOFF_DEPTH} bots deep at most, and yours came by that many: do it yourself, or say so.`,
+				`Work is handed on ${HANDOFF_DEPTH} bots deep at most, and the work ${botCalled(hosted, from)} is on came by that many. It does this part itself, or says so.`,
 			)
 		}
 		return depth
