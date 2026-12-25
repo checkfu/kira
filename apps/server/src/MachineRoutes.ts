@@ -1740,7 +1740,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					return yield* not("Its machine did not answer in time.")
 				case "Answered": {
 					if (told.outcome._tag === "Gone") {
-						return yield* not("The app is not running on that port any more.")
+						return yield* not(
+							"The app is not running on that port, or another program there has the same one.",
+						)
 					}
 					const { port, token, relayed } = told.outcome
 					if (asked.away && !relayed) {
