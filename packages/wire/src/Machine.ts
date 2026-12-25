@@ -392,6 +392,8 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		want: FilesWant,
 	}),
+	/** kira has something to pass on the machine's data line, which is not up (DataLine.ts). */
+	Schema.TaggedStruct("dial", {}),
 	/**
 	 * A session's owner reads what its run wrote, and where it answers. Sent only to a machine that has
 	 * said it has `run_logs`.

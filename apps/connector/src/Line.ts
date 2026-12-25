@@ -237,21 +237,18 @@ const silence = (ping: Effect.Effect<void>, pongs: Queue.Dequeue<void>) => {
 }
 
 /**
- * Dials the machine's line. Answers once it is up; `ended` settles when it
+ * Dials the machine's line, or with `path` another of its lines. Answers once it is up; `ended` settles when it
  * goes. Its token rides in the subprotocol list, the one place a WebSocket
  * can carry it from every runtime.
  */
-export const dial = Effect.fn("Line.dial")(function* (kept: Kept) {
+export const dial = Effect.fn("Line.dial")(function* (kept: Kept, path = "/machine/socket") {
 	const incoming = yield* Queue.unbounded<string | Uint8Array, Cause.Done>()
 	const pongs = yield* Queue.sliding<void>(1)
 	const over = yield* Deferred.make<LineEnded>()
-	const socket = yield* Socket.makeWebSocket(
-		`${kept.door.replace(/^http/u, "ws")}/machine/socket`,
-		{
-			protocols: [MACHINE_PROTOCOL, tokenProtocol(kept.access)],
-			openTimeout: OPEN_WAIT,
-		},
-	)
+	const socket = yield* Socket.makeWebSocket(`${kept.door.replace(/^http/u, "ws")}${path}`, {
+		protocols: [MACHINE_PROTOCOL, tokenProtocol(kept.access)],
+		openTimeout: OPEN_WAIT,
+	})
 	const reader = yield* Effect.mapError(socket.reader, notOpened)
 	const writer = yield* socket.writer
 	const end = (why: LineEnded) => Effect.andThen(Deferred.succeed(over, why), Queue.end(incoming))

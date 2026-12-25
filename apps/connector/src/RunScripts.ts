@@ -392,6 +392,24 @@ export const makeRunScripts = (
 				}
 			},
 
+			/**
+			 * Where a session's run listens on a port: one of those kept for it, or, where its owner
+			 * picked it, another that the run itself listens on. Nothing for any other port here.
+			 */
+			listens: (session: string, port: number, picked: boolean) =>
+				Effect.gen(function* () {
+					const run = held.get(session)
+					const found = run && (yield* portsOf(run)).find((each) => each.port === port)
+					if (found === undefined || !(found.kept || picked)) {
+						return undefined
+					}
+					return (yield* answersOn("127.0.0.1", port))
+						? "127.0.0.1"
+						: (yield* answersOn("::1", port))
+							? "::1"
+							: undefined
+				}),
+
 			/** What a run wrote from a place on, and where it answers. */
 			log: (session: string, { run: id, after, last }: RunLogWant): Effect.Effect<RunLogTold> =>
 				Effect.gen(function* () {

@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { DATA_PATH } from "@kira/wire/DataLine"
 import { makeDeliveries } from "./Deliveries.ts"
 import { BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
 import * as Clock from "effect/Clock"
@@ -12,7 +13,7 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Result from "effect/Result"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
-import type { WebSocketConstructor } from "effect/socket/Socket"
+import { WebSocketConstructor } from "effect/socket/Socket"
 import * as Stdio from "effect/Stdio"
 import * as Stream from "effect/Stream"
 import * as Terminal from "effect/Terminal"
@@ -127,6 +128,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 		const cwd = resolve(dir ?? ".")
 		const files = yield* Effect.context<FileSystem.FileSystem>()
 		const reach = yield* Effect.context<HttpClient | ChildProcessSpawner>()
+		const connect = yield* WebSocketConstructor
 		const signedIn = yield* signedInAs(signed, now)
 		const kira = kiraOf(signedIn)
 		const places = makePlaces(yield* thisMachine)
@@ -149,6 +151,12 @@ const hold = (signed: Kept, { dir }: Going) =>
 				Effect.provideContext(isArchiveAgreed(project, script), files),
 			),
 			pictures: yield* makePictures(picturesPath(signedIn.door)),
+			data: {
+				dial: Effect.flatMap(signedIn.current, (current) =>
+					Effect.provideService(dial(current, DATA_PATH), WebSocketConstructor, connect),
+				).pipe(Effect.provideContext(reach)),
+				connect,
+			},
 			log: (line) => Console.log(line),
 		})
 		const start = () =>

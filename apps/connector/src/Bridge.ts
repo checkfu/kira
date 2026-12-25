@@ -57,10 +57,12 @@ import type {
 	ToMachine,
 	SayOutcome,
 } from "@kira/wire/Machine"
+import { DATA_LINE } from "@kira/wire/DataLine"
 import * as Clock from "effect/Clock"
 import * as Console from "effect/Console"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
+import * as FiberHandle from "effect/FiberHandle"
 import * as FiberMap from "effect/FiberMap"
 import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
@@ -71,6 +73,7 @@ import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { Scope } from "effect/Scope"
+import type { WebSocketConstructor } from "effect/socket/Socket"
 import { dirname, join } from "node:path"
 import { keptPath } from "./SignIn.ts"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
@@ -82,10 +85,12 @@ import type { Variables } from "./ToolServers.ts"
 import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
 import type { AcpRunner } from "./AcpSessions.ts"
 import type { Agreements } from "./Allowing.ts"
+import { serveChannels } from "./DataLine.ts"
 import type { Landing } from "./Landing.ts"
 import { deliverToAgent } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Places } from "./Places.ts"
+import { reaching } from "./Reach.ts"
 import { makeRunScripts } from "./RunScripts.ts"
 import { makeSetupScripts, setupFailedWords } from "./SetupScripts.ts"
 import { worktreesPath } from "./Places.ts"
@@ -201,6 +206,12 @@ export interface BridgeOptions {
 	readonly scripts?: ArchiveScripts
 	/** Keeps the pictures sent to each session. Left out, a message with pictures is refused. */
 	readonly pictures?: Pictures
+	/** Dials this machine's data line, and opens a WebSocket here. Left out, kira is passed nothing of
+	 * what runs here. */
+	readonly data?: {
+		readonly dial: Effect.Effect<{ readonly line: Line }, { readonly message: string }, Scope>
+		readonly connect: WebSocketConstructor["Service"]
+	}
 	readonly log?: (line: string) => Effect.Effect<void>
 }
 
@@ -1171,6 +1182,7 @@ export const makeBridge = (
 						SETS_OPTIONS,
 						RUNS_BOTS,
 						RUN_LOGS,
+						...(options.data === undefined ? [] : [DATA_LINE]),
 						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined
@@ -1193,6 +1205,8 @@ export const makeBridge = (
 					Effect.ignore({ log: true }),
 				)
 				yield* Effect.forkScoped(Effect.repeat(looking, Schedule.spaced(READ_EVERY)))
+				// kira asks for it only when it has none, so one still held here has been lost
+				const dataLine = yield* FiberHandle.make()
 				// one more read of the sessions takes in every poke that came before it
 				const pokes = yield* Queue.sliding<void>(1)
 				yield* Effect.forkScoped(Effect.forever(Effect.andThen(Queue.take(pokes), looking)))
@@ -1207,6 +1221,24 @@ export const makeBridge = (
 					switch (words._tag) {
 						case "poke": {
 							return Queue.offer(pokes, undefined).pipe(Effect.asVoid)
+						}
+						case "dial": {
+							const { data } = options
+							return data === undefined
+								? Effect.void
+								: Effect.asVoid(
+										FiberHandle.run(
+											dataLine,
+											Effect.flatMap(data.dial, (dialed) =>
+												serveChannels(dialed.line, reaching(runScripts.listens, data.connect)),
+											).pipe(
+												Effect.scoped,
+												Effect.catch(({ message }) =>
+													log(`The line that shows what runs here was not opened: ${message}`),
+												),
+											),
+										),
+									)
 						}
 						case "forget": {
 							// a deleted session's leftovers go: its agent ends first and is given time to
