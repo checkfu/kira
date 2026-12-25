@@ -55,7 +55,7 @@ import { workRoot } from "@kira/board/Projects"
 import { doubtOf, PullNow, STANDARD_MERGE } from "@kira/board/PullMerge"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -166,7 +166,7 @@ import { TerminalPanel } from "./TerminalPanel.ts"
 import { RunButtons, RunEvents, RunPanel } from "./SessionRun.ts"
 import { PlanList } from "./CodePlan.ts"
 import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
-import { onNarrow } from "./Narrow.ts"
+import { onNarrow, onTight } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { AskForPullDialog } from "./PullForm.ts"
 import { PullWords } from "@kira/wire/Machine"
@@ -249,12 +249,6 @@ const TurnAt = Html.ref("CodeSession.turn", "article")
 
 /** The shell is narrow, below AppShell's NARROW (640px), as on a phone. */
 const NARROW_SHELL = "@container shell (max-width: 639px)"
-
-/**
- * No room in the title's line for all that may be done with a session: it is in one menu. SEEN at 760:
- * no title at all, and End session cut off.
- */
-const TIGHT_QUERY = "(max-width: 1099px)"
 
 /** In the place of how its agent works, where its machine's connector is from before it could say. */
 export const OLDER_CONNECTOR = (machine: string) =>
@@ -774,7 +768,7 @@ export const CodeSessionPage = Html.component({
 		holding: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the panels cover the conversation: a command's jump closes the panel first */
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-		/** too narrow for a button for each thing that may be done with it (TIGHT_QUERY) */
+		/** too narrow for a button for each thing that may be done with it (onTight) */
 		tight: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** what Enter does while its agent works: kept by this browser; steering until chosen otherwise */
 		enter: WhileRunning.pipe(Schema.withDecodingDefaultKey(Effect.succeed("steer" as const))),
@@ -1010,9 +1004,7 @@ export const CodeSessionPage = Html.component({
 		),
 	subscriptions: () => [
 		onNarrow((narrow) => CodeSessionMessage.ChangedWidth({ narrow })),
-		HtmlSubscription.onMediaQuery(TIGHT_QUERY, (tight) =>
-			CodeSessionMessage.ChangedRoom({ tight }),
-		),
+		onTight((tight) => CodeSessionMessage.ChangedRoom({ tight })),
 	],
 	update: ($, message) =>
 		CodeSessionMessage.match(message, {
