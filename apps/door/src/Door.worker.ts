@@ -12,7 +12,7 @@ import {
 	BOT_KEY_HEADER,
 	SIGNED_OUT_HEADER,
 } from "@kira/board/Handlers"
-import { CONNECT_PATH, connectBody } from "@kira/board/Connect"
+import { CONNECT_PATH, connectBody, SCRIPT_KEY_STARTS } from "@kira/board/Connect"
 import { hookAtDoor } from "@kira/board/HookSecret"
 import { dropClaims } from "@kira/board/ScreensDoor"
 import {
@@ -24,7 +24,7 @@ import {
 } from "@kira/wire/Machine"
 import { guestAsked } from "@kira/wire/LinksApi"
 import { guest } from "./Guest.ts"
-import { tooOften } from "./Limits.ts"
+import { keyTooOften, tooOften } from "./Limits.ts"
 import type { Limiters } from "./Limits.ts"
 import {
 	CONSENT_PATH,
@@ -414,22 +414,33 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 	return new Response(null, { status: 302, headers: approved.headers })
 }
 
-/** Where a bot that lives in kira calls the door. */
+/** What is said to a caller that came too often. */
+const waits = () =>
+	new Response("Too many requests. Wait a minute, then try again.", {
+		status: 429,
+		headers: { "Retry-After": "60" },
+	})
+
+/** Where what holds a key calls the door: a bot that lives in kira, or a person's own script. */
 const BOT_MCP_PATH = "/bot/mcp"
-/** A bot's key: "kbt_" and 64 hex characters, as the server makes them. */
-const BOT_KEY = /^Bearer (kbt_[0-9a-f]{64})$/u
+/** A bot's key: "kbt_" and 64 hex characters, as the server makes them. A script's is written the same way. */
+const KEY = new RegExp(`^Bearer ((?:kbt_|${SCRIPT_KEY_STARTS})[0-9a-f]{64})$`, "u")
 
 /**
- * A call from a bot that lives in kira: its key, passed on for the server to check, and the
- * workspace's MCP door answering as that bot. Anything else is refused here.
+ * A call that carries a key: passed on for the server to check, and the workspace's MCP door
+ * answering as the bot or the script it belongs to. Anything else is refused here. A script is
+ * counted, by its key; a bot is not (Limits.ts).
  */
 const botCall = async (request: Request, env: Env) => {
-	const key = BOT_KEY.exec(request.headers.get("authorization") ?? "")?.[1]
+	const key = KEY.exec(request.headers.get("authorization") ?? "")?.[1]
 	if (key === undefined) {
 		return new Response("A bot's key is needed here.", {
 			status: 401,
 			headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' },
 		})
+	}
+	if (key.startsWith(SCRIPT_KEY_STARTS) && (await keyTooOften(request, key, env))) {
+		return waits()
 	}
 	const forwarded = new Request(new URL("/mcp", "https://kira.internal"), request)
 	forwarded.headers.delete("authorization")
@@ -459,10 +470,7 @@ export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext) {
 		const url = new URL(request.url)
 		if (await tooOften(request, env)) {
-			return new Response("Too many requests. Wait a minute, then try again.", {
-				status: 429,
-				headers: { "Retry-After": "60" },
-			})
+			return waits()
 		}
 		const { auth, mcp, machine } = rolesFor(url.origin)
 		// Nothing a caller sends may claim to be a person or an agent.

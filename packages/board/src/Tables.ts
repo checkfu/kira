@@ -3822,4 +3822,12 @@ CREATE TABLE bot_asks (
 ) STRICT;
 CREATE INDEX bot_asks_day ON bot_asks (app, at);
 `,
+	// the keys people made for their own scripts, each a connected app (ScriptKeys.ts): the key's digest,
+	// which no backup holds, so a workspace brought back from one has the app and a key that opens nothing
+	`
+CREATE TABLE script_keys (
+	bot TEXT PRIMARY KEY,
+	digest TEXT UNIQUE
+) STRICT;
+`,
 ]
