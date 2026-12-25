@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Schedule, Schema, Stream } from "effect"
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { answerWords, settledText } from "../ApprovalCards.ts"
+import { answerWords, settledFor } from "../ApprovalCards.ts"
 import { AnswerBotAsk } from "../BrowserPane.ts"
 import type { FeedHeard, Turn } from "../CodeRun.ts"
 import {
@@ -488,7 +488,7 @@ const sendAnswer = (chat: string, ask: SpokenAsk, yes: boolean) =>
 						CallMessage.Answered({
 							id,
 							error: null,
-							tell: answerWords({ command, shown }, yes, settledText(settled)),
+							tell: answerWords({ command, shown }, yes, settledFor(settled)),
 						}),
 					onFailure: (failure) =>
 						CallMessage.Answered({ id, error: failureText(failure), tell: null }),
