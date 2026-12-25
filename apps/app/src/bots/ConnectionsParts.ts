@@ -383,8 +383,12 @@ export const connectionDetail = (
 	connection: Connection,
 ) => {
 	const out = new Set(view.model.leftOut[connection.id] ?? [])
-	// someone's own account is theirs to change: anyone else sees it, and changes nothing
-	const theirs = connection.ownAccount !== null && connection.ownAccount !== view.me?.email
+	// someone's own account, and a teammate's bot's own connection, are theirs to change: anyone else
+	// sees it, and changes nothing
+	const theirAccount = connection.ownAccount !== null && connection.ownAccount !== view.me?.email
+	const theirs =
+		theirAccount ||
+		(connection.owner !== WORKSPACE && !view.bots.some((each) => each.id === connection.owner))
 	return h.div.attrs(sx(styles.body)).children(
 		connection.why === null
 			? h.div.attrs({ hidden: "" })
@@ -565,7 +569,7 @@ export const connectionDetail = (
 			: h.div.attrs({ hidden: "" }),
 		// a bot's own connection connects again as the workspace's: the same server, its
 		// tools to read and confirm afresh
-		connection.owner === WORKSPACE || theirs || connection.state === "disconnected"
+		connection.owner === WORKSPACE || theirAccount || connection.state === "disconnected"
 			? h.div.attrs({ hidden: "" })
 			: h.div.attrs(sx(styles.actions)).children(
 					Button(h, { size: "sm" })

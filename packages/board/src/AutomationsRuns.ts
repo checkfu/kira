@@ -1,5 +1,5 @@
 import { stepAskPrefix } from "./Approvals.ts"
-import { Definition, Policies, mappingProblem } from "./AutomationDefinition.ts"
+import { Definition, Policies, mappingProblem, othersBotProblem } from "./AutomationDefinition.ts"
 import { actionOfStep } from "./AutomationTools.ts"
 import type { Scope } from "./AutomationLocal.ts"
 import { at as valueAt, changedInput, inputWords } from "./AutomationFill.ts"
@@ -873,28 +873,32 @@ export const automationsRuns = (core: AutomationsCore) => {
 				.map(({ definition, policies, next, from, ...twin }) => {
 					// a connection that stopped working, or a tool taken away, since it was turned on: it is
 					// not sent, and so turns off in words, not at some later send
+					const owner = runsAsPerson(existing(twin.id))
 					const stopped = Object.entries(definition.steps).flatMap(([step, value]) => {
 						const why =
-							value.kind === "tool"
+							othersBotProblem(value, definition.bot, { owner, botOwner: whose.ownerOf }) ??
+							(value.kind === "tool"
 								? whose.toolProblem?.(
 										definition.bot,
 										value.connection,
 										actionOfStep(value),
 										value.input,
+										owner,
 									)
-								: null
+								: null)
 						return why === null || why === undefined ? [] : [{ step, why }]
 					})
 					return {
 						...twin,
 						bot: definition.bot,
+						person: owner,
 						resumes:
 							next === null || from === null ? null : { run: next, from, keyedAs: keyedAs(next) },
 						translated:
 							stopped.length > 0
 								? { problems: stopped }
 								: graphOf(definition, turnedOnOnce, tooled(definition, policies), {
-										secretOf: secretsFor(runsAsPerson(existing(twin.id))),
+										secretOf: secretsFor(owner),
 									}),
 					}
 				})
