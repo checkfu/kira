@@ -67,6 +67,7 @@ import {
 import { AgreeOnDevice, PushOf, ReadDevice, TurnOffDevice, TurnOnDevice } from "./DeviceNotices.ts"
 import { ModelKeysClient } from "./ModelKeysClient.ts"
 import { ModelKeysOf, RemoveModelKey, SetModelKey } from "./ModelKeys.ts"
+import { PictureKeyClient, PictureKeyOf, RemovePictureKey, SetPictureKey } from "./PictureKey.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { SendCode } from "./CodeSend.ts"
 import { RunLayers } from "./SessionRun.ts"
@@ -79,6 +80,7 @@ import {
 	CodeModels,
 } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
+import { ShellLayers } from "./TerminalShells.ts"
 import { ConversationsThere } from "./ConversationsThere.ts"
 import { MachineBranches } from "./MachineBranches.ts"
 import { PullLayers } from "./PullAtHost.ts"
@@ -162,6 +164,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		TurnLayers,
 		// running a project's run script in a session on a person's machine
 		RunLayers,
+		// terminals in a session's folder on its person's machine: listed, opened, closed
+		ShellLayers,
 		// whether a repository can be seen, asked as a workspace is made
 		CheckRepo.layer,
 		// sending to a session, ending it, starting it again: from its page or a thread
@@ -233,6 +237,10 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		ModelKeysOf.layer.pipe(Layer.provide(ModelKeysClient.layer)),
 		SetModelKey.layer,
 		RemoveModelKey.layer,
+		// the key for the pictures bots make, which kira's server keeps sealed
+		PictureKeyOf.layer.pipe(Layer.provide(PictureKeyClient.layer)),
+		SetPictureKey.layer,
+		RemovePictureKey.layer,
 		AnswerBotAsk.layer,
 		DropBotAsk.layer,
 		AnswerBotQuestion.layer,

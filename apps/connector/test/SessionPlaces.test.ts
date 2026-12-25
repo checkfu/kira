@@ -362,3 +362,38 @@ it.effect(
 			assert.isTrue(has(api, BRANCH) && has(web, BRANCH))
 		}),
 )
+
+it.effect("deleting the first leaves the work of one cut off as it took its folder over", () =>
+	Effect.gen(function* () {
+		const { api, web, places, cwd } = yield* going
+		put(cwd, "api/a.txt", "work\n")
+		put(cwd, "web/new.txt", "work\n")
+		yield* places.settle("code_a")
+		// what was written down of the first, before any of it was handed on
+		const records = ["code_a.repos", "code_a@1.json", "code_a@2.json"].map(
+			(name) => [name, read(worktreesPath(), name)] as const,
+		)
+		yield* places.takeUp("code_b", "code_a")
+		const isWhole = (when: string) => {
+			assert.strictEqual(read(cwd, "api/a.txt"), "work\n", when)
+			assert.strictEqual(read(cwd, "web/new.txt"), "work\n", when)
+			assert.isTrue(has(api, BRANCH) && has(web, BRANCH), when)
+		}
+		// cut off before the first one's own record went, with its repositories handed on or not
+		for (const left of [records.slice(0, 1), records]) {
+			for (const [name, text] of left) {
+				put(worktreesPath(), name, text)
+			}
+			assert.deepStrictEqual(yield* places.forget("code_a"), [])
+			isWhole(`${left.length} records`)
+		}
+		// and so it is with one worktree alone
+		put(worktreesPath(), "code_c.json", read(worktreesPath(), "code_b@1.json"))
+		assert.deepStrictEqual(yield* places.forget("code_c"), [])
+		isWhole("one alone")
+		// deleting the one that went on takes all of it, as nothing else holds it now
+		assert.deepStrictEqual(yield* places.forget("code_b"), [])
+		assert.isFalse(existsSync(cwd))
+		assert.isFalse(has(api, BRANCH) || has(web, BRANCH))
+	}),
+)

@@ -1,3 +1,4 @@
+import type { MadeBy } from "@kira/board/Pictures"
 import { SentFiles } from "@kira/board/SentWith"
 import { SecureRandom } from "effect/crypto"
 import { Query, UiHttpApi } from "effect/ui"
@@ -7,6 +8,7 @@ import { BotApi } from "@kira/wire/BotApi"
 import { AppCommand } from "../AppCommand.ts"
 import { BotClient } from "../BotClient.ts"
 import { FeedHeard, feedHeard } from "../CodeRun.ts"
+import { costWords } from "../CostWords.ts"
 import { feedOpened } from "../FeedOpening.ts"
 import { BotChatGet, BotChats, BotChatsMine } from "../Kira.ts"
 import { sentAs, wordsFor } from "../SentFiles.ts"
@@ -68,6 +70,10 @@ export class BotChatFiles extends UiHttpApi.QueryService<BotChatFiles>()("kira/B
 	request: ({ id }) => ({ params: { id } }),
 	staleTime: "1 minute",
 }) {}
+
+/** What is said beside a file a model made: which model, and what it cost. */
+export const madeWords = ({ by, micros }: MadeBy): string =>
+	`Made by a model, ${by}, for ${costWords({ _tag: "Known", micros })}`
 
 /** A file's size in a word: bytes, KB or MB. */
 export const sizeWord = (bytes: number) =>
