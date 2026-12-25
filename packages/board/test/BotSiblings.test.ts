@@ -123,10 +123,9 @@ describe("a bot that sets up its person's other bots", () => {
 		)
 		refusedAs(() => door.act({ command: "BotMake", input: NOTES, key: "k" }, call()))
 		assert.strictEqual(yes().state, "used")
-		assert.deepInclude(
-			b.hosted.of(ADA).find(({ name }) => name === "Notes"),
-			{ toolsOff: ["web"], limit: 5_000_000, mode: "careful", mayWrite: false },
-		)
+		const made = b.hosted.of(ADA).find(({ name }) => name === "Notes")
+		assert.deepInclude(made, { toolsOff: ["web"], mode: "careful", mayWrite: false })
+		assert.strictEqual(b.botBudgets.limitOf(made?.id ?? ""), 5_000_000)
 	})
 
 	it("always waits for a yes, whatever mode the bot that asks is in", () => {

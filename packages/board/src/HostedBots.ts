@@ -315,7 +315,7 @@ export const makeHostedBots = (
 		input: NewHostedBot,
 		made: {
 			readonly owner: string
-			readonly by: Pick<HostedBot, "id" | "toolsOff" | "limit"> | null
+			readonly by: string | null
 			readonly door: string | null
 			readonly at: number
 		},
@@ -338,6 +338,7 @@ export const makeHostedBots = (
 				throw refusal("NotAMember")
 			}
 			const least = made.by !== null
+			const by = made.by === null ? undefined : row(made.by)
 			sql.run(
 				"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, ?, ?, 1, ?, ?, ?)",
 				input.id,
@@ -358,9 +359,9 @@ export const makeHostedBots = (
 				input.effort ?? null,
 				made.door,
 				least ? "careful" : "free",
-				toolsOffText(made.by?.toolsOff ?? []),
-				made.by?.limit ?? null,
-				made.by?.id ?? null,
+				toolsOffText(by === undefined ? [] : toolsOffOf(by.toolsOff)),
+				by?.limit ?? null,
+				made.by,
 				made.at,
 				made.at,
 			)
@@ -403,11 +404,8 @@ export const makeHostedBots = (
 		},
 
 		/** Makes a bot another of its person's asked for, once they said yes to it (BotSiblings.ts). */
-		makeFor: (
-			input: NewHostedBot,
-			by: Pick<HostedBot, "id" | "owner" | "toolsOff" | "limit">,
-			at: number,
-		): HostedBot => insertBot(input, { owner: by.owner, by, door: row(by.id)?.door ?? null, at }),
+		makeFor: (input: NewHostedBot, by: Pick<HostedBot, "id" | "owner">, at: number): HostedBot =>
+			insertBot(input, { owner: by.owner, by: by.id, door: row(by.id)?.door ?? null, at }),
 
 		/**
 		 * Changes a bot as another of its person's asked, once they said yes to it (BotSiblings.ts): each
