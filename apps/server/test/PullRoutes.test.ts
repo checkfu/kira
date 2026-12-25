@@ -10,6 +10,7 @@ import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { afterEach, vi } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { SourceError } from "../src/ImportJob.ts"
 import { makePullRoutes } from "../src/PullRoutes.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
 
@@ -83,6 +84,8 @@ const setUp = (
 		readonly checks?: "success" | "failure"
 		/** what the host answers whatever is written to it, in place of taking it */
 		readonly refuses?: Response
+		/** why the app may not read the repository's files, where it may not */
+		readonly unread?: string
 	} = {},
 ) => {
 	const board = makeBoard(memory())
@@ -193,6 +196,10 @@ const setUp = (
 					Effect.succeed(over.signedIn === false ? undefined : Redacted.make("ghu_ada")),
 			},
 			() => Effect.succeed(Redacted.make("ghs_app")),
+			() =>
+				over.unread === undefined
+					? Effect.succeed(Redacted.make("ghs_files"))
+					: Effect.fail(new SourceError({ why: over.unread })),
 		),
 	)
 	const ask = (
@@ -282,6 +289,21 @@ describe("a pull request's own page", () => {
 			})
 			assert.deepStrictEqual((yield* ask(fileAt("logo.png", "m4"))).said, { _tag: "Binary" })
 		}),
+	)
+
+	it.effect(
+		"shows the page of an app that may not read files, and says why one does not open",
+		() =>
+			Effect.gen(function* () {
+				const { ask } = setUp({ unread: "Set Contents to Read-only." })
+				assert.strictEqual((yield* ask(AT)).status, 200)
+				assert.deepStrictEqual(yield* ask(fileAt("src/app.ts", "m1")), {
+					status: 502,
+					said: { error: "Set Contents to Read-only." },
+				})
+				// what a removed file held is in its change
+				assert.deepInclude((yield* ask(fileAt("src/gone.ts", "m3"))).said, { _tag: "Shown" })
+			}),
 	)
 
 	it.effect("reads no file that holds a secret, is not in it, or moved since", () =>
