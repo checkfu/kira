@@ -8,12 +8,13 @@ import * as stylex from "@stylexjs/stylex"
 import { EditHostedBot, ForgetBotKeys, GetMe, Machines, settledAs } from "../Kira.ts"
 import { MachineSetupOf, planWords } from "../MachineSetup.ts"
 import { codeMachinesHref } from "../routes.ts"
-import { settings } from "../settings/parts.ts"
+import { part as settings } from "../settings/parts.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { part } from "./parts.ts"
+import { BotPrograms } from "./Programs.ts"
 
 // What runs a bot's conversations with its person: the agent service, or a coding tool on a machine of
 // theirs, on the plan they pay for there. A machine is picked, then its tool, and nothing changes until
@@ -306,6 +307,11 @@ export const BotRunsOn = Html.component({
 						.children(
 							"Its key to kira on that machine stops working at once, and its conversations there end. The next one gets a new key.",
 						),
+					machine !== undefined &&
+						BotPrograms(h, {
+							key: `programs:${machine.id}`,
+							props: { bot: h.props.bot, machine: machine.name, online: machine.online },
+						}),
 				],
 			model.forgot &&
 				InlineNotice(h, { tone: "info", text: "Its key on that machine is forgotten." }),

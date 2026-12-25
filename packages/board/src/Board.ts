@@ -49,6 +49,7 @@ import { makeBotBackups } from "./BotBackups.ts"
 import { budgetNotice, HELD_REPLY, leftWords, makeBotBudgets, monthOf } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
 import { makeBotMachines, NO_FILES_THERE } from "./BotMachines.ts"
+import { makeBotPrograms } from "./BotPrograms.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
 import { makeBotFiles } from "./BotFile.ts"
@@ -326,6 +327,7 @@ export const makeBoard = (
 	)
 	const botBudgets = makeBotBudgets(sql, () => records.beat())
 	const botMachines = makeBotMachines(sql, () => records.beat())
+	const botPrograms = makeBotPrograms(sql)
 	const botBackups = makeBotBackups(sql, botBudgets)
 	/**
 	 * Ends a bot's access, and leaves it no work: the open issues it was delegated lose it, each a
@@ -2286,6 +2288,8 @@ export const makeBoard = (
 				botMachines.closeOf(bot)
 			},
 		},
+		/** The programs of a person's own for a bot on their machine; see BotPrograms.ts. */
+		botPrograms,
 		tasks,
 		delegations,
 		watches,
@@ -2805,6 +2809,7 @@ export const makeBoard = (
 					"bot_suggestions",
 					"main_bots",
 					"bot_learning",
+					"bot_programs",
 					"connection_offers",
 				]) {
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)

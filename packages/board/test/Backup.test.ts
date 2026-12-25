@@ -233,6 +233,18 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 	],
 	// a key a person made for their scripts, whose digest stays out (ScriptKeys.ts)
 	["script_keys", { bot: "agent_3" }],
+	// a program of their machine a person gave a bot that runs there (BotPrograms.ts)
+	[
+		"bot_programs",
+		{
+			id: "program_1",
+			bot: "agent_3",
+			machine: "machine_1",
+			program: "{}",
+			tools: "[]",
+			created_at: 1,
+		},
+	],
 	// what a bot suggested to its person, and the bot that checks in with them (BotSuggestions.ts)
 	[
 		"bot_suggestions",

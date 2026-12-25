@@ -204,14 +204,16 @@ export const ProgramId = Schema.String.check(Schema.isPattern(/^program_[0-9a-f]
  * What a bot calls a program of its person's by. None begins as kira's own does: a call of kira's tools
  * is known on a machine by that name, and is not asked about there.
  */
-export const ProgramName = ServerName.check(Schema.isPattern(/^(?!kira)/u))
+const ProgramName = ServerName.check(Schema.isPattern(/^(?!kira)/u))
+
+/** What of a bot's program is run, and by what name the bot has it. */
+export const BotProgramRuns = Schema.Struct({ name: ProgramName, ...PROGRAM })
 
 /** The program a person gives a bot of theirs that runs on their machine (BotPrograms.ts). It never changes: another is added in its place. */
 export const NewBotProgram = Schema.Struct({
 	id: ProgramId,
 	bot: Schema.String.check(Schema.isMaxLength(80)),
-	name: ProgramName,
-	...PROGRAM,
+	...BotProgramRuns.fields,
 })
 export type NewBotProgram = typeof NewBotProgram.Type
 

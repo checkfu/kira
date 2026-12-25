@@ -6,7 +6,6 @@ import { Html } from "effect/ui/html"
 import { appNameOf, WORKSPACE } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import {
-	isServerName,
 	machineServers,
 	notOnMachines,
 	ProjectServer,
@@ -33,8 +32,9 @@ import {
 import { settledAs } from "./kira/Edits.ts"
 import { ArrangeMachine } from "./MachineSetup.ts"
 import { plural } from "./Plural.ts"
+import { linesOf, programFields, programFrom, TypedProgram } from "./ProgramFields.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { FormField, Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { FormField, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -50,10 +50,7 @@ const Draft = Schema.Struct({
 	at: Schema.NullOr(Schema.Int),
 	kind: Schema.Literals(["Connection", "Program"]),
 	connection: Schema.String,
-	name: Schema.String,
-	command: Schema.String,
-	args: Schema.String,
-	values: Schema.String,
+	...TypedProgram.fields,
 })
 type Draft = typeof Draft.Type
 const EMPTY: Draft = {
@@ -75,9 +72,6 @@ const Trial = Schema.Union([
 ])
 const NONE: typeof Trial.Type = { _tag: "None" }
 
-const linesOf = (text: string): ReadonlyArray<string> =>
-	text.split("\n").flatMap((line) => (line.trim() === "" ? [] : [line.trim()]))
-
 const isServer = Schema.is(ProjectServer)
 const isList = Schema.is(ProjectServers)
 
@@ -95,27 +89,8 @@ const serverFrom = (draft: Draft, on: boolean): ProjectServer | string => {
 				? server
 				: "Write each header as Name: VARIABLE, with the name of a variable and not the secret itself."
 	}
-	const values = linesOf(draft.values).map((line) => {
-		const [name = "", from = name] = line.split("=")
-		return { name: name.trim(), from: from.trim() }
-	})
-	const server = {
-		_tag: "Program",
-		name: draft.name.trim(),
-		command: draft.command.trim(),
-		args: linesOf(draft.args),
-		values,
-		on,
-	} as const
-	if (!isServerName(server.name)) {
-		return "A name has small letters, digits, - and _, and isn't “kira”."
-	}
-	if (server.command === "") {
-		return "Say which program to run."
-	}
-	return isServer(server)
-		? server
-		: "Name one variable on each line, like DATABASE_URL, or DATABASE_URL=SHOP_DB to read it from another. Never the secret itself."
+	const program = programFrom(draft)
+	return typeof program === "string" ? program : { _tag: "Program", ...program, on }
 }
 
 const draftOf = (server: ProjectServer, at: number): Draft =>
@@ -522,98 +497,54 @@ export const ProjectTools = Html.component({
 					.on("submit", Message.Submitted(), { preventDefault: true })
 					.children(
 						draft.kind === "Connection"
-							? FormField(h, { id: "tool-connection", label: "Connection" }, (attrs) =>
-									Select(h)
-										.attrs({ ...attrs, disabled: draft.at === null ? undefined : "" })
-										.on("change", ({ value }) =>
-											Message.Typed({ draft: { ...draft, connection: value } }),
-										)
-										.children(
-											h.option.attrs({ value: "" }).children("Pick one"),
-											connections
-												.filter(
-													({ id }) =>
-														id === draft.connection || free.some((each) => each.id === id),
-												)
-												.map(({ id, server }) =>
-													h.option
-														.key(id)
-														.attrs({
-															value: id,
-															selected: id === draft.connection ? "" : undefined,
-														})
-														.children(hostOf(server)),
-												),
-										),
-								)
-							: [
-									FormField(h, { id: "tool-name", label: "Name" }, (attrs) =>
-										Input(h)
-											.attrs({
-												...attrs,
-												placeholder: "database",
-												autocomplete: "off",
-												spellcheck: "false",
-											})
-											.value(draft.name)
-											.on("input", ({ value }) =>
-												Message.Typed({ draft: { ...draft, name: value } }),
-											),
-									),
-									FormField(h, { id: "tool-command", label: "Program" }, (attrs) =>
-										Input(h)
-											.attrs({
-												...attrs,
-												placeholder: "npx",
-												autocomplete: "off",
-												spellcheck: "false",
-											})
-											.value(draft.command)
-											.on("input", ({ value }) =>
-												Message.Typed({ draft: { ...draft, command: value } }),
+							? [
+									FormField(h, { id: "tool-connection", label: "Connection" }, (attrs) =>
+										Select(h)
+											.attrs({ ...attrs, disabled: draft.at === null ? undefined : "" })
+											.on("change", ({ value }) =>
+												Message.Typed({ draft: { ...draft, connection: value } }),
+											)
+											.children(
+												h.option.attrs({ value: "" }).children("Pick one"),
+												connections
+													.filter(
+														({ id }) =>
+															id === draft.connection || free.some((each) => each.id === id),
+													)
+													.map(({ id, server }) =>
+														h.option
+															.key(id)
+															.attrs({
+																value: id,
+																selected: id === draft.connection ? "" : undefined,
+															})
+															.children(hostOf(server)),
+													),
 											),
 									),
 									FormField(
 										h,
-										{ id: "tool-args", label: "Arguments", description: "One on each line." },
+										{
+											id: "tool-values",
+											label: "Headers on a machine",
+											description:
+												"One on each line, as Name: VARIABLE. The variable of that machine holds the whole value. Never write the secret here.",
+										},
 										(attrs) =>
 											Textarea(h)
-												.attrs({ ...attrs, rows: "3", spellcheck: "false" })
-												.value(draft.args)
+												.attrs({
+													...attrs,
+													rows: "2",
+													spellcheck: "false",
+													placeholder: "Authorization: ERRORS_AUTH",
+												})
+												.value(draft.values)
 												.on("input", ({ value }) =>
-													Message.Typed({ draft: { ...draft, args: value } }),
+													Message.Typed({ draft: { ...draft, values: value } }),
 												),
 									),
-								],
-						FormField(
-							h,
-							draft.kind === "Connection"
-								? {
-										id: "tool-values",
-										label: "Headers on a machine",
-										description:
-											"One on each line, as Name: VARIABLE. The variable of that machine holds the whole value. Never write the secret here.",
-									}
-								: {
-										id: "tool-values",
-										label: "Variables",
-										description:
-											"One name on each line, or NAME=OTHER to read it from another variable of the machine. Never write the secret here.",
-									},
-							(attrs) =>
-								Textarea(h)
-									.attrs({
-										...attrs,
-										rows: "2",
-										spellcheck: "false",
-										placeholder:
-											draft.kind === "Connection" ? "Authorization: ERRORS_AUTH" : "DATABASE_URL",
-									})
-									.value(draft.values)
-									.on("input", ({ value }) =>
-										Message.Typed({ draft: { ...draft, values: value } }),
-									),
-						),
+								]
+							: programFields(h, draft, (typed) => Message.Typed({ draft: typed })),
 						h.div
 							.attrs(sx(styles.line))
 							.children(

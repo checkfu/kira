@@ -19,12 +19,14 @@ import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { ArrangeChange } from "@kira/board/MachineArranging"
 import { machineServers, toolServersIn } from "@kira/board/ToolServers"
+import type { ServerTried } from "@kira/board/ToolServers"
 import type { Arranged, StartBranches } from "@kira/board/MachineArranging"
 import type { MachineConversations } from "@kira/board/MachineConversations"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import { fileQuery, trackedName, holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
+import type { Refused } from "@kira/board/Refused"
 import { trustOf } from "@kira/board/SessionBase"
 import type { SessionBase } from "@kira/board/SessionBase"
 import { foldersOf, SetupAnswer } from "@kira/board/SetupWords"
@@ -655,6 +657,36 @@ const arrangedOf = (asked: ArrangeAnswer): Effect.Effect<Arranged, Answered> => 
 	}
 }
 
+/** What checking a bot's program on a machine came to, or why it was not checked. */
+export const programTriedOf = (asked: ArrangeAnswer): Effect.Effect<ServerTried, Refused> => {
+	switch (asked._tag) {
+		case "Offline":
+			return Effect.fail(
+				refusal(
+					"Unavailable",
+					"That machine is away. Start the kira connector there, then check again.",
+				),
+			)
+		case "Outdated":
+			return Effect.fail(
+				refusal(
+					"Unavailable",
+					"The connector on that machine can't run a program for a bot yet. Update it there, then check again.",
+				),
+			)
+		case "Answered":
+			if (asked.arranged._tag === "Tried") {
+				return Effect.succeed(asked.arranged.result)
+			}
+			break
+		case "Unanswered":
+			break
+	}
+	return Effect.fail(
+		refusal("Unavailable", "That machine did not answer in time. Check the program again."),
+	)
+}
+
 /** What a page is answered for a file: what the machine said, or why it said nothing. */
 const patchAnswered = (asked: PatchAsked): FilePatch =>
 	asked._tag === "Answered"
@@ -929,6 +961,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	const botsOn = (machine: string): ReadonlyArray<MachineSession> =>
 		board.botMachines.onMachine(machine).flatMap((chat) => {
 			const bot = board.hosted.get(chat.bot)
+			const programs = board.botPrograms.givenTo(chat.bot)
 			return bot === undefined
 				? []
 				: [
@@ -956,6 +989,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									[],
 									true,
 								),
+								...(programs.length === 0 ? {} : { programs }),
 							},
 						},
 					]
@@ -1088,6 +1122,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							? []
 							: [{ project: { id: project.id, title: project.title }, servers }]
 					}),
+					programs: board.botPrograms.onMachine(machine),
 				})).pipe(
 					// it reads its sessions every so often: one whose agent rests with something still to
 					// read is sent it, however the word that it rests was lost

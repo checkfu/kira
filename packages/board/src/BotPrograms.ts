@@ -1,0 +1,252 @@
+import { Schema } from "effect"
+import { engineOf } from "./BotEngine.ts"
+import { BotId } from "./Bots.ts"
+import { MachineId } from "./Machines.ts"
+import { emailOf, personOnly } from "./People.ts"
+import { refusal } from "./Refused.ts"
+import { any, rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import { BotProgramRuns, ProgramId, ServerTools } from "./ToolServers.ts"
+import type {
+	GivenProgram,
+	NewBotProgram,
+	OwnProgram,
+	ServerTool,
+	ServerTried,
+} from "./ToolServers.ts"
+import { personFor } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+// The programs a person gives a bot of theirs that runs on their own machine (BotMachines.ts), for its
+// tools. Nothing here can start one, and no bot can offer one: kira names a program to its person's own
+// machine alone, which runs it once they said yes there to that very command (the connector's Agreed.ts).
+// A program never changes, so another command is another program, and another yes. Its secrets are named
+// by the variables of the machine that hold them, and never come here. The bot has the tools its person
+// confirmed of those it listed there, and what they say is words from outside, always.
+
+/** How many programs one bot is given. */
+export const PROGRAMS_MOST = 10
+
+export const BotProgram = Schema.Struct({
+	id: ProgramId,
+	bot: BotId,
+	machine: MachineId,
+	...BotProgramRuns.fields,
+	/** the tools it has now, where they are not the ones confirmed: for its person to read; null for none to */
+	found: Schema.NullOr(ServerTools),
+	/** why it could not be used when it was last checked */
+	why: Schema.NullOr(Schema.String),
+	/** the tools its person confirmed, which its bot has */
+	tools: ServerTools,
+})
+export type BotProgram = typeof BotProgram.Type
+
+const Row = Schema.Struct({
+	id: ProgramId,
+	bot: BotId,
+	machine: MachineId,
+	program: Schema.fromJsonString(BotProgramRuns),
+	found: Schema.NullOr(Schema.fromJsonString(ServerTools)),
+	why: Schema.NullOr(Schema.String),
+	tools: Schema.fromJsonString(ServerTools),
+	/** what its bot is called now */
+	called: Schema.String,
+})
+/** The programs that stand: on the machine their bot runs on now, which is its person's still. */
+const FROM = `SELECT p.id, p.bot, p.machine, p.program, p.found, p.why, p.tools, h.name AS called
+	FROM bot_programs p JOIN hosted_bots h ON h.bot = p.bot JOIN bots b ON b.id = p.bot
+	JOIN machines m ON m.id = p.machine
+	WHERE p.removed_at IS NULL AND m.revoked_at IS NULL AND m.owner = b.owner AND b.connected = 1
+		AND json_extract(h.engine, '$.machine') = p.machine`
+
+const shown = ({ program, called: _, ...row }: typeof Row.Type): BotProgram => ({
+	...row,
+	...program,
+})
+const own = ({ id, program }: typeof Row.Type): OwnProgram => ({
+	id,
+	server: { _tag: "Program", ...program },
+})
+
+const isSame = (one: ServerTool, other: ServerTool): boolean =>
+	one.name === other.name && one.description === other.description
+const areSame = (some: ReadonlyArray<ServerTool>, others: ReadonlyArray<ServerTool>): boolean =>
+	some.length === others.length && some.every((one) => others.some((other) => isSame(one, other)))
+
+const unsetWords = (names: ReadonlyArray<string>): string =>
+	`${names.join(", ")} ${names.length === 1 ? "is" : "are"} not set there, where the connector runs. Set ${
+		names.length === 1 ? "it" : "them"
+	} and start the connector again, then check again.`
+
+/** Why a program that was checked can't be used, for its person; null when it listed its tools. */
+const whyNot = (tried: ServerTried): string | null => {
+	switch (tried._tag) {
+		case "Lists":
+			return tried.tools.length === 0 ? "It answered, and has no tools." : null
+		case "NotAllowed":
+			return "It is not allowed on that machine yet. Run `bun connector setup` there, read what it would run, and type yes. Then check again."
+		case "Unset":
+			return unsetWords(tried.variables)
+		case "Failed":
+			return `It could not be used there. ${tried.detail}`
+	}
+}
+
+export const makeBotPrograms = (sql: Sql) => {
+	const of = (bot: string): ReadonlyArray<typeof Row.Type> =>
+		rows(sql, Row, `${FROM} AND p.bot = ? ORDER BY p.created_at, p.id`, bot)
+
+	/** Refuses all but the bot's own person, asking for themself: a program is theirs alone, to read too. */
+	const theirs = (bot: string, actor: Actor): void => {
+		personOnly("ChangeBot", actor)
+		if (
+			!any(
+				sql,
+				"SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot WHERE h.bot = ? AND b.owner = ? AND b.connected = 1",
+				bot,
+				emailOf(personFor(actor)),
+			)
+		) {
+			throw refusal("NotFound")
+		}
+	}
+
+	/** One its person may change. */
+	const get = (id: string, actor: Actor): typeof Row.Type => {
+		const [found] = rows(sql, Row, `${FROM} AND p.id = ?`, id)
+		if (found === undefined) {
+			throw refusal("NotFound", "There is no such program.")
+		}
+		theirs(found.bot, actor)
+		return found
+	}
+
+	return {
+		/** A bot's programs on the machine it runs on now, for its own person. */
+		list: (bot: string, actor: Actor): ReadonlyArray<BotProgram> => {
+			theirs(bot, actor)
+			return of(bot).map(shown)
+		},
+
+		/** One of them as its machine is told of it, and which machine, for its person to have it checked. */
+		toCheck: (
+			id: string,
+			actor: Actor,
+		): { readonly machine: string; readonly program: OwnProgram } => {
+			const found = get(id, actor)
+			return { machine: found.machine, program: own(found) }
+		},
+
+		/** Its person gives a bot a program, on the machine the bot runs on now. The same one asked twice is one. */
+		add: (asked: NewBotProgram, actor: Actor): BotProgram =>
+			sql.atomically(() => {
+				const { id, bot, ...program } = asked
+				theirs(bot, actor)
+				if (any(sql, "SELECT 1 FROM bot_programs WHERE id = ?", id)) {
+					const kept = get(id, actor)
+					if (kept.bot !== bot || JSON.stringify(kept.program) !== JSON.stringify(program)) {
+						throw refusal("IdTaken")
+					}
+					return shown(kept)
+				}
+				const machine = engineOf(
+					rows(
+						sql,
+						Schema.Struct({ engine: Schema.NullOr(Schema.String) }),
+						"SELECT engine FROM hosted_bots WHERE bot = ?",
+						bot,
+					)[0]?.engine ?? null,
+				)?.machine
+				if (machine === undefined) {
+					throw refusal(
+						"BadInput",
+						"Only a bot that runs on a machine of yours can use a program there. Pick where it runs first.",
+					)
+				}
+				const held = of(bot)
+				if (held.length >= PROGRAMS_MOST) {
+					throw refusal("TooMany", `A bot has at most ${PROGRAMS_MOST} programs. Remove one first.`)
+				}
+				if (held.some((one) => one.program.name === program.name)) {
+					throw refusal("BadInput", `This bot has a program called ${program.name} already.`)
+				}
+				sql.run(
+					"INSERT INTO bot_programs (id, bot, machine, program, tools, created_at) VALUES (?, ?, ?, ?, '[]', ?)",
+					id,
+					bot,
+					machine,
+					JSON.stringify(program),
+					actor.at,
+				)
+				return shown(get(id, actor))
+			}),
+
+		/** What checking it on its machine came to. What was confirmed stands until its person confirms anew. */
+		tried: (id: string, result: ServerTried, actor: Actor): BotProgram =>
+			sql.atomically(() => {
+				const { tools } = get(id, actor)
+				const why = whyNot(result)
+				const found =
+					result._tag === "Lists" && why === null && !areSame(result.tools, tools)
+						? result.tools
+						: null
+				sql.run(
+					"UPDATE bot_programs SET found = ?, why = ? WHERE id = ?",
+					found === null ? null : JSON.stringify(found),
+					why,
+					id,
+				)
+				return shown(get(id, actor))
+			}),
+
+		/** Its person confirms tools it listed, in the words they read: those, and no others, are the bot's. */
+		confirm: (id: string, tools: ReadonlyArray<ServerTool>, actor: Actor): BotProgram =>
+			sql.atomically(() => {
+				const kept = get(id, actor)
+				// sent again, it is confirmed already
+				if (kept.found === null && areSame(tools, kept.tools)) {
+					return shown(kept)
+				}
+				if (!tools.every((tool) => kept.found?.some((found) => isSame(tool, found)) === true)) {
+					throw refusal("Changed", "Its tools changed since you looked: read them again.")
+				}
+				sql.run(
+					"UPDATE bot_programs SET found = NULL, tools = ? WHERE id = ?",
+					JSON.stringify(tools),
+					id,
+				)
+				return shown(get(id, actor))
+			}),
+
+		/** Its person takes it away, and with it its tools. Answers the machine it was on; null where it was gone. */
+		remove: (id: string, bot: string, actor: Actor): string | null => {
+			theirs(bot, actor)
+			const machine =
+				rows(
+					sql,
+					Schema.Struct({ machine: MachineId }),
+					"SELECT machine FROM bot_programs WHERE id = ? AND bot = ? AND removed_at IS NULL",
+					id,
+					bot,
+				)[0]?.machine ?? null
+			// the row stays, without the command: a conversation that held its tools may hold words from outside
+			sql.run(
+				"UPDATE bot_programs SET removed_at = ?, program = '{}', found = NULL, why = NULL, tools = '[]' WHERE id = ? AND bot = ? AND removed_at IS NULL",
+				actor.at,
+				id,
+				bot,
+			)
+			return machine
+		},
+
+		/** What a bot's conversations on its machine are given: the programs with tools confirmed. */
+		givenTo: (bot: string): ReadonlyArray<GivenProgram> =>
+			of(bot).flatMap((row) => (row.tools.length > 0 ? [{ ...own(row), tools: row.tools }] : [])),
+
+		/** Every program of the bots that run on this machine, for its owner to allow there. */
+		onMachine: (machine: string): ReadonlyArray<OwnProgram & { readonly bot: string }> =>
+			rows(sql, Row, `${FROM} AND p.machine = ? ORDER BY p.created_at, p.id`, machine).map(
+				(row) => ({ ...own(row), bot: row.called }),
+			),
+	}
+}

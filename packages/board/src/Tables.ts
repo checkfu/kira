@@ -4081,4 +4081,20 @@ ALTER TABLE hosted_bots ADD COLUMN engine TEXT;
 ALTER TABLE machines ADD COLUMN runs_bots INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE code_sessions ADD COLUMN stood_at INTEGER;
 `,
+	// a program on its person's own machine that a bot running there has the confirmed tools of
+	// (BotPrograms.ts); what is confirmed and what was found last are JSON lists of each tool's words
+	`
+CREATE TABLE bot_programs (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	machine TEXT NOT NULL,
+	program TEXT NOT NULL,
+	found TEXT,
+	why TEXT,
+	tools TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	removed_at INTEGER
+);
+CREATE INDEX bot_programs_bot ON bot_programs (bot, created_at);
+`,
 ]

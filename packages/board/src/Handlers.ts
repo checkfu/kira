@@ -43,6 +43,7 @@ import { ADDED_WITH } from "./Records.ts"
 import { RUNS_AT_ONCE } from "./RunList.ts"
 import { asking, isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
+import type { OwnProgram, ServerTried } from "./ToolServers.ts"
 import type { Message } from "./Messages.ts"
 import type { Actor, Change } from "./Values.ts"
 import type { CodeEvent } from "./CodeFeed.ts"
@@ -214,6 +215,15 @@ export interface HandlerOptions {
 	 */
 	readonly checkTool?: (connection: Connection, tool: string) => Effect.Effect<string | null>
 	/**
+	 * A machine that runs its owner's bots: asked to start a program they allowed there and list its
+	 * tools, and to look again now at what kira names. Whoever holds the board reaches the machines;
+	 * unsaid, none can be.
+	 */
+	readonly botMachine?: {
+		readonly attempt: (machine: string, program: OwnProgram) => Effect.Effect<ServerTried, Refused>
+		readonly look: (machine: string) => Effect.Effect<void>
+	}
+	/**
 	/**
 	 * An API app's operations, from the document its host keeps for its catalogue entry. Whoever
 	 * holds the board reads the agents' host; unsaid, there is none to ask.
@@ -248,6 +258,10 @@ export const handlers = (
 		testStep,
 		catalogActions,
 		checkTool = () => Effect.succeed("Tools can't be checked here: there is no agent service."),
+		botMachine = {
+			attempt: () => Effect.fail(refusal("Unavailable", "No machine can be reached here.")),
+			look: () => Effect.void,
+		},
 		vouching = ANYONE,
 	}: HandlerOptions = {},
 ) => {
@@ -648,6 +662,27 @@ export const handlers = (
 			}),
 		BotHelpersStop: ({ set }) => acting((actor) => board.helpers.stop(set, actor)),
 		BotKeysForget: ({ bot }) => acting((actor) => board.botMachines.forgetKeys(bot, actor)),
+		BotPrograms: ({ bot }) => acting((actor) => board.botPrograms.list(bot, actor)),
+		BotProgramAdd: ({ program }) => acting((actor) => board.botPrograms.add(program, actor)),
+		BotProgramCheck: ({ id }) =>
+			Effect.flatMap(
+				acting((actor) => board.botPrograms.toCheck(id, actor)),
+				({ machine, program }) =>
+					Effect.flatMap(botMachine.attempt(machine, program), (result) =>
+						acting((actor) => board.botPrograms.tried(id, result, actor)),
+					),
+			),
+		// its agents that run now have what was confirmed, and no more what was taken away, at once
+		BotProgramConfirm: ({ id, tools }) =>
+			Effect.tap(
+				acting((actor) => board.botPrograms.confirm(id, tools, actor)),
+				({ machine }) => botMachine.look(machine),
+			),
+		BotProgramRemove: ({ bot, id }) =>
+			Effect.flatMap(
+				acting((actor) => board.botPrograms.remove(id, bot, actor)),
+				(machine) => (machine === null ? Effect.void : botMachine.look(machine)),
+			),
 		BotChatStart: ({ chat }) =>
 			acting((actor) => {
 				personOnly("ChatWithBot", actor)
