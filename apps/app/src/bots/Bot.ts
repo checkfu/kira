@@ -184,9 +184,10 @@ const styles = stylex.create({
 	grow: { flexGrow: 1 },
 	section: { marginBlockStart: 24 },
 	// the model it runs on, under its name: the pick, then in words whose it is
-	modelRow: { marginBlockEnd: 16, display: "flex", flexDirection: "column", gap: 4 },
+	modelRow: { marginBlock: "8px 16px", display: "flex", flexDirection: "column", gap: 4 },
 	modelIs: { margin: 0, display: "flex", gap: 8, alignItems: "baseline" },
 	sectionTitle: { margin: 0, marginBlockEnd: 8, fontSize: font.base, fontWeight: 600 },
+	sitesTitle: { marginBlockStart: 24 },
 	// the list of automations it made, each a row that goes to its page
 	list: { margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 4 },
 	madeLink: {
@@ -848,7 +849,7 @@ const BotHomeShown = Html.component({
 				.children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
 					h.children.choices(),
-					h.h3.attrs(sx(styles.sectionTitle)).children("Websites"),
+					h.h3.attrs(sx(styles.sectionTitle, styles.sitesTitle)).children("Websites"),
 					h.children.sites(),
 				)
 		const mayUse =
