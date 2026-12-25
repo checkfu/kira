@@ -186,8 +186,8 @@ export class PasteCanvas extends AppCommand.Service<PasteCanvas>()("kira/PasteCa
 	args: { id: Id, home: CanvasHome, html: Schema.String },
 	success: Schema.Struct({
 		...CanvasPasted.fields,
-		/** the layers that stand after it, read when it went into one of them; none for a page */
-		there: Schema.Array(Schema.String),
+		/** the layers that stand after it; null when that is not known: not asked, or not answered */
+		there: Schema.NullOr(Schema.Array(Schema.String)),
 	}),
 	error: Failure,
 	invalidates: ({ id }) => edited(id),
@@ -202,11 +202,15 @@ export class PasteCanvas extends AppCommand.Service<PasteCanvas>()("kira/PasteCa
 								[id],
 								Effect.flatMap(client.DesignPaste({ id, home, html, key }), (pasted) =>
 									"parent" in home
-										? Effect.map(client.DesignGet({ id, since: 0 }), ({ layers }) => ({
-												...pasted,
-												there: layers.map((layer) => layer.id),
-											}))
-										: Effect.succeed({ ...pasted, there: [] }),
+										? Effect.match(client.DesignGet({ id, since: 0 }), {
+												onSuccess: ({ layers }) => ({
+													...pasted,
+													there: layers.map((layer) => layer.id),
+												}),
+												// it is on the board already: failing here would have it pasted twice
+												onFailure: () => ({ ...pasted, there: null }),
+											})
+										: Effect.succeed({ ...pasted, there: null }),
 								),
 							),
 						),
@@ -226,7 +230,10 @@ export class DrawInParts extends AppCommand.Service<DrawInParts>()("kira/DrawInP
 		/** where what is drawn was copied from, when it was */
 		pasted: Schema.optional(PastedFrom),
 	},
-	success: Schema.Struct({ refused: Schema.Finite, there: Schema.Array(Schema.String) }),
+	success: Schema.Struct({
+		refused: Schema.Finite,
+		there: Schema.NullOr(Schema.Array(Schema.String)),
+	}),
 	error: Failure,
 	invalidates: ({ id }) => edited(id),
 }) {
@@ -250,7 +257,7 @@ export class DrawInParts extends AppCommand.Service<DrawInParts>()("kira/DrawInP
 									refused: answers
 										.flatMap(({ outcomes }) => outcomes)
 										.filter((outcome) => outcome !== "applied" && outcome !== "nothing").length,
-									there: (answers.at(-1)?.layers ?? []).map((layer) => layer.id),
+									there: answers.at(-1)?.layers.map((layer) => layer.id) ?? null,
 								}),
 							),
 						),

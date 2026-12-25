@@ -1085,8 +1085,8 @@ export const scopeOf = ($: PageUpdate) => {
 	const paste = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
 		$.evolve({ error: null, steps: cleared }).run(pasting(home, html))
 	const pasting = (home: { readonly parent: string } | { readonly page: string }, html: string) => {
-		const goneInside = (there: ReadonlyArray<string>) =>
-			"parent" in home ? goneOf([home.parent], canvas?.layers ?? [], there) : []
+		const goneInside = (there: ReadonlyArray<string> | null) =>
+			there !== null && "parent" in home ? goneOf([home.parent], canvas?.layers ?? [], there) : []
 		const parts =
 			html.length < FEW_WORDS ? undefined : inParts(engineCanvas(canvas), home, html, minted)
 		if (parts !== undefined) {
