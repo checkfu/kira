@@ -61,6 +61,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { CodeEvent } from "@kira/board/CodeFeed"
+import { wordsOfAgent } from "@kira/board/CodeWaiting"
 import {
 	ASK_TOOL,
 	browserUsed,
@@ -2910,7 +2911,12 @@ export const CodeSessionPage = Html.component({
 						card.owner === me?.email &&
 						WaitingMessages(h, {
 							key: `waiting:${h.props.id}`,
-							props: { id: h.props.id, tick: model.latest, ended },
+							props: {
+								id: h.props.id,
+								tick: model.latest,
+								ended,
+								...(machineAway ? { away: machineName } : {}),
+							},
 							onEmit: ({ given }) => CodeSessionMessage.TookBack({ given }),
 						}),
 					!ended &&
@@ -3201,7 +3207,9 @@ const turnView = <M, R = never>(
 	theirs: string | null = null,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
-	const opening = openedBy(turn)
+	const opening = openedBy(
+		bot === undefined ? turn : { ...turn, prompt: wordsOfAgent(turn.prompt) },
+	)
 	// how long it worked: the time it rested on its person's yes is theirs, not its
 	const until = Math.max(Date.parse(turn.endedAt ?? turn.lastAt), now ?? 0)
 	const elapsed = until - Date.parse(turn.startedAt) - turn.waited

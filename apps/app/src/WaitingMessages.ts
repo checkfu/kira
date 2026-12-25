@@ -234,6 +234,8 @@ export const WaitingMessages = Html.component({
 		ended: Schema.Boolean,
 		/** the machine it is on, by name; left out for one on the host */
 		machine: Schema.optionalKey(Schema.String),
+		/** the machine its agent runs on, by name, while that is offline */
+		away: Schema.optionalKey(Schema.String),
 		/** a bot's chat, not a coding session: where its routes are */
 		kind: Schema.optionalKey(WaitingKind),
 	}),
@@ -337,7 +339,8 @@ export const WaitingMessages = Html.component({
 			return h.div.attrs({ hidden: "" })
 		}
 		const now = nowOf(h)
-		const { machine } = h.props
+		const { machine, away } = h.props
+		const until = away === undefined ? "for the agent to finish" : `for ${away} to be back`
 		const note = h.props.ended ? undefined : waiting.find((one) => one.note !== undefined)?.note
 		/** claimed and not heard of: it may have been sent, and only its person says to send it again */
 		const isUnsure = ({ state, sendingAt }: WaitingOne) =>
@@ -412,8 +415,8 @@ export const WaitingMessages = Html.component({
 									: note !== undefined
 										? "Waiting:"
 										: waiting.length === 1
-											? "Waiting for the agent to finish:"
-											: `${waiting.length} waiting for the agent to finish:`,
+											? `Waiting ${until}:`
+											: `${waiting.length} waiting ${until}:`,
 						),
 				note !== undefined && h.p.key("note").attrs(sx(waitingLook.said)).children(note),
 				...waiting.map((one, at) => {
