@@ -1504,6 +1504,21 @@ describe("Code's routes", () => {
 		}),
 	)
 
+	it.effect("tells the agent of an archived session nothing until it is restored", () =>
+		Effect.gen(function* () {
+			const { board, ask, sent } = setUp()
+			const messages = `/api/code/sessions/${SESSION}/messages`
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			board.code.stood(SESSION, "idle", 4)
+			board.code.edit(SESSION, "archived", false, true, person(ADA, 5), "k3")
+			assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "carry on" }), 409)
+			assert.deepStrictEqual(sent, [])
+			board.code.edit(SESSION, "archived", true, false, person(ADA, 6), "k4")
+			yield* ask(ADA, "POST", messages, { text: "carry on" })
+			assert.deepStrictEqual(sent, ["cf_1: carry on"])
+		}),
+	)
+
 	it.effect("keeps what is sent to a session stopped at its spending limit, and says why", () =>
 		Effect.gen(function* () {
 			const { board, ask, read, sent } = setUp()
