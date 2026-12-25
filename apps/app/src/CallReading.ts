@@ -1,4 +1,4 @@
-import { unseenWritten } from "@kira/board/Approvals"
+import { runWritten } from "@kira/board/Approvals"
 import { inputSaid } from "@kira/wire/ToolInput"
 import { Option, Schema } from "effect"
 
@@ -66,7 +66,7 @@ export const leftOutOf = (shown: string): ReadonlyArray<string> => [
  * A character nobody sees is written out: some turn the words after them around.
  */
 export const readingOf = (input: string): string =>
-	unseenWritten(
+	runWritten(
 		Option.match(Schema.decodeOption(Schema.fromJsonString(Schema.Json))(input), {
 			onNone: () => input,
 			onSome: inputSaid,

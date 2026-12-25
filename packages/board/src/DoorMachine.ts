@@ -1,4 +1,4 @@
-import { cardOf, unseenWritten } from "./Approvals.ts"
+import { cardOf, runWritten, unseenWritten } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import { linesOf } from "./ApprovalWords.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
@@ -96,13 +96,13 @@ export const machineHeld = (
 			return {
 				input: JSON.stringify({ ...at, path: act.path, text: act.text }),
 				does: `write a file in ${folder} on your computer`,
-				shown: cardOf([where, ["File", exactly(act.path)]], act.text),
+				shown: cardOf([where, ["File", exactly(act.path)]], runWritten(act.text)),
 			}
 		case "Run":
 			return {
 				input: JSON.stringify({ ...at, command: act.command }),
 				does: `run a command in ${folder} on your computer`,
-				shown: cardOf([where], act.command),
+				shown: cardOf([where], runWritten(act.command)),
 			}
 	}
 }
