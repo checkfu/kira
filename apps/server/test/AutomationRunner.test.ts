@@ -1505,6 +1505,32 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
+	it.effect(
+		"asks again a while on, not at once, to stop a run the service would not stop as all are paused",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
+				const { board, runner, asked, failsCancels, later, now } = setUp()
+				board.automations.runNow("a1", person(ADA, 10), "k1")
+				yield* runner.pass
+				board.automations.pause(true, person(ADA, 11), "pause")
+				// the ask and each of its three tries again
+				failsCancels(4)
+				const passing = yield* Effect.forkChild(runner.pass)
+				yield* later(10_000)
+				yield* Fiber.join(passing)
+				assert.strictEqual(board.automations.run("a1.1")?.state, "running")
+				const at = yield* now
+				const due = runner.nextDue(at) ?? 0
+				assert.isAbove(due, at)
+				assert.isAtMost(due, at + FOLLOW_EVERY)
+				yield* later(due - at)
+				yield* runner.pass
+				assert.strictEqual(asked.at(-1), "cancel cr_a1.1")
+				assert.strictEqual(board.automations.run("a1.1")?.endedHow, "stopped")
+			}),
+	)
+
 	it.effect("retries a failed run from the step that failed, on Checkfu's run of it", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(100)

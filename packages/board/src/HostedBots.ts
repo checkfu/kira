@@ -7,7 +7,7 @@ import { confirmAgain, hasUnconfirmed } from "./BotPrograms.ts"
 import { isHalted, isOver, reachedBy, readBy } from "./BotReach.ts"
 import { BotId, trustOf } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
-import { HOST_AWAY_MOST, WAITS_ON_HOST, WORDS_WAIT_MOST } from "./HostAway.ts"
+import { HOST_AWAY_MOST, NEVER_BEGAN, WAITS_ON_HOST, WORDS_WAIT_MOST } from "./HostAway.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import type { Bot } from "./Bots.ts"
 import { Sites, SITES_MOST, sitesAfter, sitesOf, sitesText } from "./BotSites.ts"
@@ -599,7 +599,7 @@ export const makeHostedBots = (
 			`UPDATE code_sessions SET failure = ?1, updated_at = CASE WHEN away_at IS NULL THEN ?2 ELSE updated_at END,
 				away_at = ?3
 			WHERE id = ?4 AND bot IS NOT NULL AND checkfu IS NULL`,
-			why.slice(0, 500),
+			(away && !waits ? NEVER_BEGAN : why).slice(0, 500),
 			at,
 			waits ? at : null,
 			id,
@@ -1308,7 +1308,8 @@ export const makeHostedBots = (
 				)
 				// only the chats that wait on this key: never its person's own
 				sql.run(
-					`UPDATE code_sessions SET failure = ?1, updated_at = ?2, away_at = ?5
+					`UPDATE code_sessions SET failure = ?1,
+						updated_at = CASE WHEN away_at IS NULL THEN ?2 ELSE updated_at END, away_at = ?5
 					WHERE bot = ?3 AND owner = ?4 AND personal = 0 AND checkfu IS NULL AND failure IS NULL AND archived = 0
 						AND EXISTS (SELECT 1 FROM hosted_bot_keys k
 							WHERE k.bot = ?3 AND k.person = ?4 AND k.key_digest IS NULL)`,
@@ -1937,14 +1938,14 @@ export const makeHostedBots = (
 		 * waited too long, a task's sooner than words somebody wrote, fails for good.
 		 */
 		tryWaiting: (which: "oldest" | "all", now: number): void => {
-			for (const { id, failure } of rows(
+			for (const { id } of rows(
 				sql,
-				Schema.Struct({ id: Schema.String, failure: Schema.String }),
-				`SELECT id, failure FROM code_sessions WHERE ${CHAT_WAITS_ON_HOST}
+				Schema.Struct({ id: Schema.String }),
+				`SELECT id FROM code_sessions WHERE ${CHAT_WAITS_ON_HOST}
 				AND created_at < ?1 - CASE WHEN task IS NULL THEN ${WORDS_WAIT_MOST} ELSE ${HOST_AWAY_MOST} END`,
 				now,
 			)) {
-				failChat(id, failure, now)
+				failChat(id, NEVER_BEGAN, now)
 			}
 			const oldest = waitsOnHost()
 			if (oldest === null) {

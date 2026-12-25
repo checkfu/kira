@@ -140,6 +140,7 @@ const PURGED_WITH = [
 	"bot_helpers",
 	"code_script_runs",
 	"chat_app_sessions",
+	"host_silences",
 ] as const
 
 /** Puts what a session (?1) cost in `deleted_costs`: each turn, as its run's where a run worked in it, and what kira asked a model for it. */
