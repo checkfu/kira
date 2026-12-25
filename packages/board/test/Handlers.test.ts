@@ -888,7 +888,7 @@ describe("the server's answers", () => {
 			const left = [{ _tag: "Branch", name: "kira/s1", at: "/Users/ada/code/web" }] as const
 			board.code.couldNotForget(machine, "s1", left, 9)
 			assert.deepStrictEqual((yield* api.ProjectGet({ id: "p" }, ADA)).left, [
-				{ machine, session: "s1", title: "Fix login", left },
+				{ machine, session: "s1", title: "A deleted session", left },
 			])
 			// another project's page says nothing of it
 			assert.deepStrictEqual((yield* api.ProjectGet({ id: "q" }, ADA)).left, [])
