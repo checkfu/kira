@@ -742,6 +742,7 @@ export const AutomationNewPage = Html.component({
 									.map((each) => ({
 										id: each.id,
 										server: each.server,
+										label: each.label,
 										kind: each.kind,
 										catalogId: each.catalogId,
 										tools: each.tools.map((tool) => ({

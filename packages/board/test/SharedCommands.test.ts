@@ -77,6 +77,8 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	Contacts: { none: "whom a person may write to directly" },
 	Files: { by: "get issue" },
 	DesignCompare: { none: "versions are a person's to compare" },
+	DocBodyGet: { by: "get doc" },
+	DesignGet: { by: "get doc" },
 	DesignVersions: { none: "versions are a person's to compare" },
 	DesignAgentEdits: { none: "an open canvas shows what agents draw" },
 	WhiteboardGet: { by: "get doc" },

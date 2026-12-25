@@ -1,4 +1,5 @@
 import { Html } from "effect/ui/html"
+import type { View } from "effect/ui"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
@@ -267,7 +268,7 @@ export const Spinner = <M>(h: Html.H<M>, label = "Working") =>
 		)
 
 /** One call: what it did and to what, how it went, and what its helper did where it started one. */
-const callRow = <M>(h: Html.H<M>, call: ToolCall, locale: string | undefined): Html.Child<M> => {
+const callRow = <M>(h: Html.H<M>, call: ToolCall, locale: string | undefined): View.Content<M> => {
 	const hasStat = call.additions !== undefined || call.deletions !== undefined
 	return h.li.key(call.id).children(
 		h.div.attrs(sx(styles.row)).children(
@@ -328,7 +329,7 @@ const stepsView = <M>(
 	h: Html.H<M>,
 	steps: ReadonlyArray<ToolCall>,
 	locale: string | undefined,
-): Html.Child<M> => {
+): View.Content<M> => {
 	const current = steps.findLast((step) => live(step.status))
 	return h.details
 		.attrs(sx(styles.steps))

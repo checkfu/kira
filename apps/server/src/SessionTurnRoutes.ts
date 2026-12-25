@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import { CANT_UNDO, FilesBackRequest, FilesBackUndo, NOTHING_CHANGED } from "./FilesBack.ts"
 import { personsPress } from "./PullMerging.ts"
+import { ForkRequest } from "./CodeRoutes.ts"
 import type { LandAnswer } from "./Relay.ts"
 
 /**
@@ -28,11 +29,17 @@ import type { LandAnswer } from "./Relay.ts"
  *   POST /api/code/sessions/:id/files-back  { turn, asked, key, now } → FilesBackDone
  *   POST /api/code/sessions/:id/files-back/undo  { key }              → FilesBackDone
  *
+ * and a new session made from one, asked for as a hosted session's is (CodeRoutes.ts):
+ *
+ *   POST /api/code/sessions/:id/fork  { id, title, prompt, at, key } → { id }
+ *
  * The machine keeps the files and tells its agent of it ahead of the next words. Nothing it answers is
  * kept or logged but that they were put back, and which checkpoint undoes it.
  */
 const ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/turns(?:\/([1-9]\d{0,7})(\/file)?)?$/u
 const BACK_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/files-back(\/undo)?$/u
+
+const FORK_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/fork$/u
 
 const PutBackRequest = Schema.Struct({ ...FilesBackRequest.fields, now: FilesName })
 const turnNumber = Schema.decodeUnknownOption(TurnNumber)
@@ -92,6 +99,8 @@ export const makeSessionTurns = <R>(needs: {
 		session: string,
 		want: TurnWant,
 	) => Effect.Effect<LandAnswer<TurnTold>>
+	/** has a machine look at its sessions now */
+	readonly poke: (machine: string) => Effect.Effect<void>
 }) => {
 	const asking = (session: string, want: TurnWant) =>
 		Effect.gen(function* () {
@@ -108,7 +117,10 @@ export const makeSessionTurns = <R>(needs: {
 					return HttpServerResponse.jsonUnsafe(outcome.patch, FRESH)
 				}
 				case "List": {
-					return HttpServerResponse.jsonUnsafe({ turns: outcome.turns }, FRESH)
+					return HttpServerResponse.jsonUnsafe(
+						{ turns: outcome.turns, forks: outcome.forks },
+						FRESH,
+					)
 				}
 				// never answers to these
 				case "Look":
@@ -228,8 +240,40 @@ export const makeSessionTurns = <R>(needs: {
 			)
 		})
 
+	/**
+	 * Makes a session from a turn: its machine is asked first whether it still keeps the files as they
+	 * were when that turn ended, so none is made that could not begin.
+	 */
+	const fork = (session: string) =>
+		Effect.gen(function* () {
+			const { machine, actor } = yield* needs.machineOf(session)
+			const request = yield* HttpServerRequest
+			const { id, title, prompt, at, key } = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(ForkRequest)),
+				() => new Answered({ status: 400, message: "Say what to do from there." }),
+			)
+			const listed = yield* asking(session, { _tag: "List" })
+			if (listed._tag !== "List" || listed.forks !== true) {
+				return yield* not("Update the connector on that machine to fork a session.")
+			}
+			const next = board.code.turnAfter(session, at)
+			if (next !== null && !listed.turns.some(({ said }) => said === next)) {
+				return yield* not("Its machine no longer keeps the files from the end of that turn.")
+			}
+			const made = yield* askBoard(() =>
+				board.code.fork({ id, title, prompt, from: { session, at } }, actor(), key),
+			)
+			board.beat()
+			yield* needs.poke(machine)
+			return HttpServerResponse.jsonUnsafe({ id: made.id })
+		})
+
 	/** The session a path is about and what answers it, or nothing when the path is not one of these. */
 	return (path: string, method: string) => {
+		const [, forking] = FORK_ROUTE.exec(path) ?? []
+		if (forking !== undefined) {
+			return method === "POST" ? { session: forking, answers: fork(forking) } : undefined
+		}
 		const [, putting, undoing] = BACK_ROUTE.exec(path) ?? []
 		if (putting !== undefined) {
 			const answers =

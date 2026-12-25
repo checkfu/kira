@@ -338,6 +338,7 @@ export {
 	ConnectionsOf,
 	ConnectionAttach,
 	StartConnection,
+	LabelConnection,
 	ConfirmTools,
 	NameTool,
 	SetToolPolicy,

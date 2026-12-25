@@ -3,6 +3,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { People, peopleOf } from "../Kira.ts"
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import {
 	AllowPublicLinks,
@@ -27,7 +28,7 @@ const Message = UiSchema.TaggedEnum({
  */
 export const PublicLinks = Html.component({
 	name: "SettingsPublicLinks",
-	reads: { now: nowSource },
+	reads: { looking: lookingSource, now: nowSource },
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: Message,
 	queries: {
@@ -77,7 +78,7 @@ export const PublicLinks = Html.component({
 						label: link.title ?? `A ${KIND_WORDS[link.item.kind]} that is gone`,
 						people,
 						now: nowOf(h),
-						turnOff: Message.PressedTurnOff({ id: link.id }),
+						turnOff: lookingOf(h) ? null : Message.PressedTurnOff({ id: link.id }),
 					}),
 				),
 			),

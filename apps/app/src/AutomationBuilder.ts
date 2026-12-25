@@ -1,3 +1,5 @@
+import { appNameOf } from "@kira/board/Connections"
+import { withAccount } from "./bots/AccountNames.ts"
 import type { ApiOperation } from "@kira/board/ApiAutomation"
 import { an, NODES_MOST } from "@kira/board/Automations"
 import { WebhookSample } from "@kira/board/WebhookSamples"
@@ -273,6 +275,8 @@ interface BuilderOptions<M> {
 	readonly connections: ReadonlyArray<{
 		readonly id: string
 		readonly server: string
+		/** what its account is called, where the app is connected more than once */
+		readonly label: string | null
 		/** an MCP server, or an API app made from a catalogue entry */
 		readonly kind: "mcp" | "api"
 		/** the catalogue entry an API app was made from; null for an MCP server */
@@ -367,10 +371,6 @@ export const Listen = Schema.Union([
 export type Listen = typeof Listen.Type
 
 /** How long a listen waits for a test request: five minutes, then it stops. */
-/** The words an app's name is said in: the host of its address. */
-const appNameOf = (server: string): string =>
-	URL.canParse(server) ? new URL(server).hostname : server
-
 export const LISTEN_MOST = 5 * 60 * 1000
 
 /** What the card says of the address a draft with a webhook start is given at its save. */
@@ -1999,7 +1999,7 @@ const toolStepFields = <M>(
 						(each.owner === undefined || each.owner === "workspace") &&
 						(each.state === undefined || each.state === "working"),
 				)
-				.map((each) => [each.id, appNameOf(each.server)] as const),
+				.map((each) => [each.id, appNameOf(each)] as const),
 		],
 		step.connection,
 	)
@@ -2301,7 +2301,10 @@ const stepSummary = (
 		case "tool": {
 			const picked = actionPicked(step)
 			const connection = connections.find((each) => each.id === step.connection)
-			const atName = connection === undefined ? step.connection : connection.server
+			const atName =
+				connection === undefined
+					? step.connection
+					: withAccount(connection.server, connection.label)
 			const action =
 				picked === undefined
 					? step.tool

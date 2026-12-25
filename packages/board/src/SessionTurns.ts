@@ -31,6 +31,8 @@ const TURNS_MOST = 100
 export const Turns = Schema.Struct({
 	/** the last first */
 	turns: Schema.Array(Turn).check(Schema.isMaxLength(TURNS_MOST)),
+	/** a new session can be made there from one of them; a connector from before that says nothing */
+	forks: Schema.optionalKey(Schema.Literal(true)),
 })
 
 /** What is asked of a machine about a session's turns. */
