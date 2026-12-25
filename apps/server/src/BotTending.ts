@@ -195,6 +195,7 @@ const tending = (
 		effort: work.bot.effort,
 		mode: work.bot.mode,
 		toolsOff: work.bot.toolsOff,
+		sites: work.bot.sites,
 		secrets: work.secrets,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
@@ -830,6 +831,7 @@ const tending = (
 		vault,
 		mode,
 		toolsOff,
+		pagesHeld,
 		teammate,
 		door,
 		ownModel,
@@ -844,7 +846,7 @@ const tending = (
 				folder,
 				files: [...files, ...keptToGive(kept, files.length)],
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
-				teammate: teammate && door !== null ? { door, mode, toolsOff } : null,
+				teammate: teammate && door !== null ? { door, mode, toolsOff, pagesHeld } : null,
 				signIns: teammate ? [] : yield* signInsNow(chat.bot, vault),
 				model: ownModel,
 			}
@@ -923,6 +925,7 @@ const tending = (
 								title: chat.title,
 								text: waiting.first,
 								toolsOff: waiting.toolsOff,
+								pagesHeld: waiting.pagesHeld,
 							}),
 							(made) => ({ ...made, recalled: [] }),
 						)

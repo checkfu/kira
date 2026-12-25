@@ -4,6 +4,7 @@ import { UPLOADS } from "@kira/board/SentWith"
 import { ASK_TOOL, PLAN_TOOL, PROPOSE_PLAN_TOOL } from "@kira/board/CodeFeed"
 import type { CodeAsks, CodeSession } from "@kira/board/CodeSessionTypes"
 import type { CodeEffort } from "@kira/board/SpendLimits"
+import type { Sites, SiteSays } from "@kira/board/BotSites"
 import type { BotTool, ToolsOff } from "@kira/board/BotTools"
 import type { BotMode } from "@kira/board/Outward"
 import { appToolsWords } from "./ToldWith.ts"
@@ -135,12 +136,19 @@ const WITHOUT: Readonly<Record<BotTool, string>> = {
 	computer: "run commands or write files",
 	pictures: "make pictures",
 }
-/** The web's tools, which the host gives only where they are named. */
-const webTools = (off: ToolsOff) =>
+/**
+ * The web's tools, which the host gives only where they are named. `pagesHeld`: each page is held, for the
+ * bot's list of websites to answer (BotSites.ts).
+ */
+const webTools = (off: ToolsOff, pagesHeld: boolean) =>
 	(["web_search", "web_fetch"] as const).map((name) =>
 		off.includes("web")
 			? { name, enabled: false }
-			: { name, enabled: true, permission_policy: RUNS },
+			: {
+					name,
+					enabled: true,
+					permission_policy: pagesHeld && name === "web_fetch" ? ASKS : RUNS,
+				},
 	)
 
 /**
@@ -151,7 +159,12 @@ const webTools = (off: ToolsOff) =>
  * With a secret of its own (`secrets`) any command may send it to its hosts, so each is a call out: it
  * asks first in every mode but free, as such a call of a marked bot does.
  */
-export const botToolsFor = (mode: BotMode, off: ToolsOff = [], secrets = false) => [
+export const botToolsFor = (
+	mode: BotMode,
+	off: ToolsOff = [],
+	secrets = false,
+	pagesHeld = false,
+) => [
 	doorToolset,
 	// a browser it drives itself; its person watches, or takes over, through the chat's live view, and
 	// it may ask them to take it over (the host holds that call until they answer)
@@ -174,7 +187,7 @@ export const botToolsFor = (mode: BotMode, off: ToolsOff = [], secrets = false) 
 				: mode === "careful" || (secrets && mode !== "free")
 					? COMMANDS.map((name) => ({ name, permission_policy: ASKS }))
 					: []),
-			...webTools(off),
+			...webTools(off, pagesHeld),
 			// The host's own tool for messaging outside channels waits for a yes before each send. A
 			// bot here has no such channel and nobody in its chat can give that yes: a call to it
 			// left the turn waiting for ever, and its person told it had finished saying nothing.
@@ -190,7 +203,7 @@ export const DOOR_ACTS = ["act", "act_many"] as const
  * What a bot has for a side question: kira and its files to read, and the web where it has that. It changes nothing,
  * here or there: every other of the host's tools is off, including any a later host adds.
  */
-export const asideToolsFor = (off: ToolsOff) => [
+export const asideToolsFor = (off: ToolsOff, pagesHeld = false) => [
 	{
 		...doorToolset,
 		configs: DOOR_ACTS.map((name) => ({ name, enabled: false })),
@@ -199,7 +212,7 @@ export const asideToolsFor = (off: ToolsOff) => [
 		type: "agent_toolset",
 		default_config: { enabled: false },
 		configs: [
-			...webTools(off),
+			...webTools(off, pagesHeld),
 			...(["read", "ls", "find", "grep"] as const).map((name) => ({ name, enabled: true })),
 		],
 	},
@@ -326,6 +339,8 @@ export interface BotOnHost {
 	readonly mode?: BotMode
 	/** What its person turned off. */
 	readonly toolsOff?: ToolsOff
+	/** The websites it may read, asks about or never reads. */
+	readonly sites?: Sites
 	/** Whether its vault holds a secret of its own, or is about to. */
 	readonly secrets?: boolean
 	/** Its person's name, as kira knows it. */
@@ -382,6 +397,7 @@ export const botSystem = (bot: BotOnHost, doorOnly = false, apps: ReadonlyArray<
 					"When you need them to sign in or pass a check you cannot, call request_browser_handoff with what you need them to do, and wait: they take over, then give it back. In a task, a watch or any run they are not in the chat for, the host refuses that call: say what you need in your answer instead.",
 				]
 			: []),
+		...(doorOnly ? [] : sitesWords(bot.sites ?? [])),
 		...(lacks.length === 0
 			? []
 			: [
@@ -401,6 +417,31 @@ export const botSystem = (bot: BotOnHost, doorOnly = false, apps: ReadonlyArray<
 			? []
 			: ["", `${bot.person}'s instructions for you:`, bot.instructions.trim()]),
 	].join("\n")
+}
+
+/**
+ * What a bot is told of its person's list of websites: kira holds it to that for the pages it asks for,
+ * and its word is all there is for a command or its browser.
+ */
+const sitesWords = (sites: Sites): ReadonlyArray<string> => {
+	const named = (says: SiteSays) =>
+		sites
+			.filter((site) => site.says === says)
+			.map(({ host }) => host)
+			.join(", ")
+	const [blocked, asked] = [named("block"), named("ask")]
+	return [
+		...(blocked === ""
+			? []
+			: [
+					`Your person blocked these websites, and all under them: ${blocked}. Never read them, in your browser or with a command either.`,
+				]),
+		...(asked === ""
+			? []
+			: [
+					`Your person is asked each time before you read a page of these websites, or of one under them: ${asked}. Read them with web_fetch only, never in your browser or with a command.`,
+				]),
+	]
 }
 
 /** An app a bot is connected to, as its text names it: the agent's name for its server, and the tools on it. */

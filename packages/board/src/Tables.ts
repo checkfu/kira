@@ -4055,4 +4055,8 @@ CREATE VIEW lake_spend AS
 		WHERE picture.state <> 'refused'
 	);
 `,
+	// which websites a bot may read, ask about or never read, as JSON (BotSites.ts)
+	`
+ALTER TABLE hosted_bots ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
+`,
 ]

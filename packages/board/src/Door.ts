@@ -922,22 +922,33 @@ export const makeDoor = (board: Board, hosted = false) => {
 				`This waits for ${whose}'s yes in kira: it ${given.do}s a script on their machine ${whereYes(call, approval.id, "they")}`,
 			)
 		}
-		if (command === "WatchAdd" && (actor.untrusted === true || actor.outside === true)) {
+		if (command === "WatchAdd") {
 			const given = decode(Acts.WatchAdd.input, input)
 			// one that would be refused is refused by the board: nobody is asked about it
 			if (given.when !== "page" || pageRefused(pageOf(given)) !== undefined) {
 				return
 			}
 			const page = pageOf(given)
-			// a page's address, asked for over and over, can carry out what the bot was told
 			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			const says = board.botSites.says(actor.by, page.url)
+			if (says === "block") {
+				throw refusal(
+					"NotAllowedHere",
+					`${whose} blocked this website for you: it can't be watched.`,
+				)
+			}
+			// a page's address, asked for over and over, can carry out what the bot was told
+			const outside = actor.untrusted === true || actor.outside === true
+			if (!outside && says !== "ask") {
+				return
+			}
 			const approval = board.approvals.ask(
 				{
 					id: call.newId("approval"),
 					bot: actor.by,
 					for: actor.for,
 					day,
-					why: `${board.botName(actor.by) ?? "This bot"} asks to watch a page, and it has read words from outside. Only ${whose} can answer.`,
+					why: `${board.botName(actor.by) ?? "This bot"} asks to watch a page, and ${outside ? "it has read words from outside" : "it is to ask before it reads this website"}. Only ${whose} can answer.`,
 					held: { command, input: JSON.stringify(given), key },
 					shown: [
 						`Page: ${page.url.replaceAll(/\s+/gu, " ")}`,
@@ -950,7 +961,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for ${whose}'s yes in kira: you have read words from outside, and a page's address is sent out each time it is read ${whereYes(call, approval.id, "they")}`,
+				`This waits for ${whose}'s yes in kira: ${outside ? "you have read words from outside, and a page's address is sent out each time it is read" : "you are to ask before you read this website"} ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (command === "InstructionsSet" || command === "SelfSet") {

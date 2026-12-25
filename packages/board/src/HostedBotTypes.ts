@@ -1,5 +1,6 @@
 import { Backups } from "./BotBackups.ts"
 import { BotId, ClientName, cannotRun } from "./Bots.ts"
+import { SiteChange, Sites } from "./BotSites.ts"
 import { ToolSwitch, ToolsOff } from "./BotTools.ts"
 import { BotMode } from "./Outward.ts"
 import type { Bot } from "./Bots.ts"
@@ -92,6 +93,8 @@ export const HostedBotChanges = Schema.Struct({
 	mode: Schema.optional(BotMode),
 	/** The web, a browser and its computer, each turned on or off; one not named stays as it is. */
 	tools: Schema.optional(Schema.Array(ToolSwitch)),
+	/** Websites it may read, asks about or never reads; one not named stays as it is. */
+	sites: Schema.optional(Schema.Array(SiteChange)),
 })
 
 export type HostedBotChanges = typeof HostedBotChanges.Type
@@ -151,6 +154,8 @@ export const HostedBot = Schema.Struct({
 	mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
 	/** What its person turned off, of the web, a browser and its computer. */
 	toolsOff: ToolsOff.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** Which websites it may read, asks about or never reads (BotSites.ts). */
+	sites: Sites.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** The skills it has, by id (Skills.ts). */
 	skills: SkillIds.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
@@ -497,6 +502,8 @@ export const ChatStart = Schema.Struct({
 			door: Schema.String,
 			mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
 			toolsOff: ToolsOff.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+			/** whether each page it reads is held, for its list of websites to answer */
+			pagesHeld: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		}),
 	),
 	/** which credential on the service signs in each of its bot's apps */
@@ -529,6 +536,8 @@ export interface UnstartedChat {
 	readonly ownModel: string | null
 	readonly mode: BotMode
 	readonly toolsOff: ToolsOff
+	/** whether its bot has a list of websites, so each page it reads is held for that to answer */
+	readonly pagesHeld: boolean
 	/** a teammate's chat on a bot that is not theirs: it holds none of its owner's connections */
 	readonly teammate: boolean
 	/** where the bot's door is, as the screens knew when it was made */

@@ -60,6 +60,8 @@ export type HeldCall = typeof HeldCall.Type
 export const HeldCalls = Schema.Struct({
 	asks: listOf(HeldCall),
 	run: Schema.optional(Schema.String),
+	/** it holds a call that kira answers by itself, and nothing for its person */
+	answering: Schema.optional(Schema.Boolean),
 })
 
 const BotChatGroup = HttpApiGroup.make("chat").add(
