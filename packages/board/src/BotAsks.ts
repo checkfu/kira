@@ -8,7 +8,7 @@ import type { BotChat, HostedBot, HostedBots } from "./HostedBots.ts"
 import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { keepWith, noteOf } from "./SentWith.ts"
-import { rows } from "./Sql.ts"
+import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { digestOf } from "./TextDigest.ts"
 import type { Actor } from "./Values.ts"
@@ -279,7 +279,11 @@ export const makeBotAsks = (
 				if (before(waits, app.id, digest)) {
 					return { chat: id, name: bot.name }
 				}
-				if (chat.failure !== null) {
+				// one that only waits for the agent service begins by itself, and is told this then
+				if (
+					chat.failure !== null &&
+					!any(sql, "SELECT 1 FROM code_sessions WHERE id = ? AND away_at IS NOT NULL", id)
+				) {
 					throw refusal(
 						"BadInput",
 						`That conversation never started: ${chat.failure} Start another with BotAsk.`,

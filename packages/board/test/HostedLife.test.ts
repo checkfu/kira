@@ -200,6 +200,12 @@ const NOT_MOVES = {
 	wordGoes: "words are on their way to a run: nothing of the bot",
 	seenDoor: "the workspace's door address, kept in its settings: nothing of a bot or a chat",
 	open: "the person has a chat open: where they last were, nothing of a bot or a chat",
+	wantBareKey:
+		"a key is asked for, for chats somebody else woke: the key's own life, not the bot's",
+	isBare: "a read: whether a caller has the bot without what is its person's alone",
+	waitsOnHost: "a read: when what waits for the agent service was last tried",
+	tryWaiting:
+		"a bot that waits for the agent service is tried again, as by its person: BotTending.test.ts",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true

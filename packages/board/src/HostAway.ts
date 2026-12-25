@@ -19,6 +19,9 @@ export const WAITS_ON_HOST = "failure IS NOT NULL AND away_at IS NOT NULL"
 export const FAILED_FOR_GOOD = (row: string): string =>
 	`CASE WHEN ${row}.away_at IS NULL THEN ${row}.failure END`
 
+/** Why a conversation that is not tried again by itself did not begin: its person may still try. */
+export const NEVER_BEGAN = "The agent service didn't answer, and kira has stopped trying by itself."
+
 /** A silence shorter than this took no time from whoever was to answer. */
 const SHORT = 5 * 60_000
 
