@@ -313,7 +313,7 @@ export const UndoData = together(
 	refreshed(BotTimelineOf, "BotTimeline"),
 	refreshed(GroupChangesOf, "GroupChanges"),
 	// the rest: commands
-	held(ReadTimeline),
+	together(held(ReadTimeline), held(PutBackOnMachine)),
 	held(GoBackTo),
 	held(UndoChange),
 	held(ReviewSession),
