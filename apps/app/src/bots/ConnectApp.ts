@@ -148,6 +148,8 @@ export const ConnectForm = Html.component({
 		id: Schema.String,
 		/** whether the sheet holding the form is open: its reads are asked only then */
 		open: Schema.Boolean,
+		/** the bot's offer it is connected for: that bot takes it */
+		offer: Schema.optional(Schema.String),
 	}),
 	model: Schema.Struct({
 		settings: Schema.Record(Schema.String, Schema.String),
@@ -225,6 +227,7 @@ export const ConnectForm = Html.component({
 						catalogId: found.id,
 						label: names.label,
 						other: names.other,
+						offer: $.props.offer,
 					}).pipe(
 						Command.match({
 							onSuccess: (id: string) =>

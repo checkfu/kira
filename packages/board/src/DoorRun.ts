@@ -61,6 +61,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 				return issues(command, input, call, key)
 			case "MessagePost":
 			case "CodeSay":
+			case "CodeRun":
 			case "CodeStart":
 			case "MessageEdit":
 			case "MessagePin":
@@ -69,6 +70,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "BotAsk":
 			case "BotSay":
 			case "SecretAsk":
+			case "ConnectionOffer":
 				return talk(command, input, call, key)
 			case "ProjectCreate":
 			case "ProjectRename":

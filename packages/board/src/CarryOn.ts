@@ -33,7 +33,7 @@ export const backupNote = ({ was, model }: { readonly was: string; readonly mode
 	noteOf("backup", `${shortModel(was)} didn't answer. On ${shortModel(model)} for an hour`)
 
 /** A model's own name, without the provider or route it is reached by. */
-const shortModel = (id: string): string => id.split("/").at(-1) ?? id
+export const shortModel = (id: string): string => id.split("/").at(-1) ?? id
 
 /**
  * Whether a message was kira's carrying on, on the same model or a backup, not a person's: by its

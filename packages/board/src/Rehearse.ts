@@ -259,6 +259,11 @@ export const readsOf = (
 			(bot) => `hosted_bots ${bot}`,
 			(bot) => api.SecretAsks({ bot }, who),
 		),
+		ConnectionOffers: each(
+			held.hosted,
+			(bot) => `hosted_bots ${bot}`,
+			(bot) => api.ConnectionOffers({ bot }, who),
+		),
 		BotTemplates: [one("", api.BotTemplates(undefined, who))],
 		BotWatches: each(
 			held.hosted,

@@ -1079,19 +1079,40 @@ export const handlers = (
 				}
 				return found
 			}),
-		ConnectionStart: ({ connection, key }) =>
-			acting((actor) => board.connections.start(connection, actor, key)),
+		ConnectionStart: ({ connection, offer, key }) =>
+			acting((actor) =>
+				board.atomically(() => {
+					const begun = board.connections.start(connection, actor, key)
+					if (offer !== undefined) {
+						board.connectionOffers.begun(offer, begun, actor, key)
+					}
+					return begun
+				}),
+			),
+		ConnectionOffers: ({ bot }) => acting((actor) => board.connectionOffers.of(bot, actor)),
+		ConnectionOfferTake: ({ id, key }) =>
+			acting((actor) => board.connectionOffers.take(id, actor, key)),
+		ConnectionOfferDecline: ({ id }) =>
+			acting((actor) => board.connectionOffers.declined(id, actor)),
 		ConnectionAttach: ({ id, bot, on, key }) =>
 			acting((actor) => board.connections.attach(id, bot, on, actor, key)),
 		ConnectionConfirm: ({ id, was, tools, key }) =>
-			acting((actor) => board.connections.confirm(id, was, tools, actor, key)),
+			acting((actor) => {
+				const confirmed = board.connections.confirm(id, was, tools, actor, key)
+				board.connectionOffers.confirmed(id, actor.at)
+				return confirmed
+			}),
 		ConnectionToolName: ({ id, tool, key }) =>
 			Effect.flatMap(
 				acting((actor) => board.connections.toolToName(id, tool, actor)),
 				(found) =>
 					Effect.flatMap(checkTool(found, tool), (problem) =>
 						problem === null
-							? acting((actor) => board.connections.nameTool(id, tool, actor, key))
+							? acting((actor) => {
+									const named = board.connections.nameTool(id, tool, actor, key)
+									board.connectionOffers.confirmed(id, actor.at)
+									return named
+								})
 							: Effect.fail(refusal("BadInput", problem)),
 					),
 			),

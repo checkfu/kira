@@ -36,6 +36,7 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	// an agent asks for a public link and a person's yes makes it; a person makes one themselves
 	DesignShare: "POST /api/links",
 	CodeSay: "POST /api/code/sessions/:id/messages",
+	CodeRun: "POST /api/code/sessions/:id/run",
 	// a bot reads one of its notes whole; its person reads the same note on the Memory tab (a read, BotNoteGet)
 	Recall: "BotNoteGet",
 	// a bot hands work to another of its person's; the person writes to that bot in a chat of their own
@@ -49,6 +50,8 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	SelfSet: "HostedBotEdit",
 	// a bot asks for a secret; a person saves one themselves
 	SecretAsk: "POST /api/automations/secrets",
+	// a bot offers to use an app; a person connects one themselves
+	ConnectionOffer: "ConnectionStart",
 	// a bot suggests a task to its person; a person sets one themselves, or presses Add (BotSuggestionAnswer)
 	TaskSuggest: "BotSuggestionAnswer",
 	// a bot offers to take an issue; a person gives it one themselves, or presses Go ahead
@@ -566,6 +569,9 @@ export const REACH = {
 	ConversationOpen: { person: "ChatWithBot" },
 	ConnectionGet: "read",
 	ConnectionStart: { person: "Connection" },
+	ConnectionOffers: "read",
+	ConnectionOfferTake: { person: "Connection" },
+	ConnectionOfferDecline: { person: "Connection" },
 	ConnectionConfirm: { person: "Connection" },
 	ConnectionToolName: { person: "Connection" },
 	ConnectionLabel: { person: "Connection" },
