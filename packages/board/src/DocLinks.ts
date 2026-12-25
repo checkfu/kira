@@ -1,16 +1,42 @@
+import { codeRuns } from "./CodeRuns.ts"
+import { nextAt } from "./NextAt.ts"
+
 // A doc keeps a link to this app's own pages as a path ("[KIR-2](/issue/KIR-2)"), so it means the
 // same under any address. The door answers a doc whole: each such path as the address a reader of
 // markdown can follow. What comes back through the door is kept as paths again, so a doc read and
 // written back unchanged is unchanged. Code reads as typed: a link shown in it is an example.
 
+// a link's target that no ")" ends is matched too, and left as it is: what follows is read once, not
+// from every target in it
+
 /** A markdown link's target that is a path in this app: "/…", never "//…". */
-const PATH_TARGET = /\]\((\/(?!\/)[^)\s]*)\)/gu
+const PATH_TARGET = /\]\((\/(?!\/)[^)\s]*)(\))?/gu
+
+/** Where a link's target begins that is a table of this app: its id is what comes next. */
+const TABLE_TARGET = /\]\(\/table\/(?=[^)\s?#/])/gu
 
 /** A line that opens or closes a fenced code block, by its run of ``` or ~~~. */
 const FENCE = /^ {0,3}(`{3,}|~{3,})/u
 
-/** An inline code span: a run of backticks, and the same run again. */
-const INLINE_CODE = /(`+)[\s\S]*?(?<!`)\1(?!`)/gu
+/**
+ * The inline code spans of words, as where each begins and ends: a run of backticks, and the same run
+ * again. One with no run as long after it opens with as many of its backticks as have one.
+ */
+const inlineCode = (words: string): ReadonlyArray<readonly [from: number, to: number]> => {
+	const spans: Array<readonly [number, number]> = []
+	const runAt = codeRuns(words)
+	let at = 0
+	for (const { 0: run, index } of words.matchAll(/`+/gu)) {
+		for (let length = run.length; index >= at && length > 0; length -= 1) {
+			const end = runAt(length, index + run.length)
+			if (end !== undefined) {
+				at = end + length
+				spans.push([index, at])
+			}
+		}
+	}
+	return spans
+}
 
 /** Words outside code changed by `change`; fenced blocks and inline code as they are. */
 const outsideCode = (markdown: string, change: (words: string) => string): string => {
@@ -22,9 +48,9 @@ const outsideCode = (markdown: string, change: (words: string) => string): strin
 			const words = prose.join("\n")
 			let at = 0
 			let changed = ""
-			for (const code of words.matchAll(INLINE_CODE)) {
-				changed += change(words.slice(at, code.index)) + code[0]
-				at = code.index + code[0].length
+			for (const [from, to] of inlineCode(words)) {
+				changed += change(words.slice(at, from)) + words.slice(from, to)
+				at = to
 			}
 			out.push(changed + change(words.slice(at)))
 			prose = []
@@ -53,7 +79,9 @@ const outsideCode = (markdown: string, change: (words: string) => string): strin
 /** The markdown with each link to a page of this app as a whole address. */
 export const linksWhole = (markdown: string, link: (path: string) => string): string =>
 	outsideCode(markdown, (words) =>
-		words.replaceAll(PATH_TARGET, (_, path: string) => `](${link(path)})`),
+		words.replaceAll(PATH_TARGET, (found, path: string, closed?: string) =>
+			closed === undefined ? found : `](${link(path)})`,
+		),
 	)
 
 /**
@@ -64,17 +92,38 @@ export const tablesNamed = (
 	markdown: string,
 	titleOf: (id: string) => string | undefined,
 ): string =>
-	outsideCode(markdown, (words) =>
-		words.replaceAll(
-			/\[[^\]\n]*\]\(\/table\/([^)\s?#/]+)([^)\s]*)\)/gu,
-			(whole, id: string, rest: string) => {
-				const title = titleOf(id)
-				return title === undefined
-					? whole
-					: `[${title.replaceAll(/[[\]\\]/gu, String.raw`\$&`)}](/table/${id}${rest})`
-			},
-		),
-	)
+	outsideCode(markdown, (words) => {
+		const stopAt = nextAt(words, /[)\s]/gu)
+		let changed = ""
+		let at = 0
+		let passed = 0
+		for (const { 0: target, index } of words.matchAll(TABLE_TARGET)) {
+			const named = index + target.length
+			const stop = stopAt(named)
+			if (index < passed || words[stop] !== ")") {
+				continue
+			}
+			// its words: from the first "[" on its line since the last "]"
+			const since = words.slice(Math.max(passed, words.lastIndexOf("]", index - 1) + 1), index)
+			const line = since.slice(since.lastIndexOf("\n") + 1)
+			const open = line.indexOf("[")
+			if (open < 0) {
+				continue
+			}
+			passed = stop + 1
+			const address = words.slice(named, stop)
+			const title = titleOf(/^[^?#/]+/u.exec(address)?.[0] ?? address)
+			if (title !== undefined) {
+				const shown = title.replaceAll(/[[\]\\]/gu, String.raw`\$&`)
+				changed += `${words.slice(at, index - line.length + open)}[${shown}](/table/${address})`
+				at = passed
+			}
+		}
+		return changed + words.slice(at)
+	})
+
+/** Words as a pattern that finds them. */
+const escaped = (words: string) => words.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)
 
 /** The markdown with each whole address of this app as its path again. */
 export const linksOwn = (markdown: string, link: (path: string) => string): string => {
@@ -82,10 +131,11 @@ export const linksOwn = (markdown: string, link: (path: string) => string): stri
 	if (origin === "") {
 		return markdown
 	}
-	const escaped = origin.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)
-	const whole = new RegExp(String.raw`\]\(${escaped}(/(?!/)[^)\s]*)\)`, "gu")
+	const whole = new RegExp(String.raw`\]\(${escaped(origin)}(/(?!/)[^)\s]*)(\))?`, "gu")
 	return outsideCode(markdown, (words) =>
-		words.replaceAll(whole, (_, path: string) => `](${path})`),
+		words.replaceAll(whole, (found, path: string, closed?: string) =>
+			closed === undefined ? found : `](${path})`,
+		),
 	)
 }
 
@@ -96,19 +146,11 @@ export const docPath = (id: string) => `/doc/${id}`
  * Whether words name this app's page at `path` ("/doc/doc_a") whole: as a path, or at the end of a
  * whole address; never the start of a longer path, nor the end of another one.
  */
-export const namesPath = (words: string, path: string): boolean => {
-	for (let at = words.indexOf(path); at !== -1; at = words.indexOf(path, at + 1)) {
-		const before = words.slice(0, at)
-		const after = words.charAt(at + path.length)
-		if (
-			!/[\w-]/u.test(after) &&
-			(/(?:^|[^\w/#-])$/u.test(before) || /https?:\/\/[\w.:-]+$/u.test(before))
-		) {
-			return true
-		}
-	}
-	return false
-}
+export const namesPath = (words: string, path: string): boolean =>
+	new RegExp(
+		String.raw`(?:(?<![\w/#-])|(?<=https?:\/\/[\w.:-]+))${escaped(path)}(?![\w-])`,
+		"u",
+	).test(words)
 
 /** A block's text as it was read, when one is given, with this app's addresses as paths again. */
 export const wasOwn = (
