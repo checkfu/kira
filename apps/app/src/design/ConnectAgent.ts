@@ -7,16 +7,10 @@ import { CopyText } from "../Clipboard.ts"
 import { Bots, botsOf, HostedBots } from "../Kira.ts"
 import type { BotChoice, Loaded } from "../kira/Selectors.ts"
 import { AppRoute } from "../routes.ts"
-import { DOOR_UNREAD, GetDoor } from "../settings/Door.ts"
-import {
-	addressOf,
-	connectCommand,
-	DOOR_LOCAL_COMMAND,
-	DOOR_LOCAL_PRINTED,
-	DOOR_LOCAL_SETS,
-	DOOR_UNKNOWN,
-} from "../settings/McpClients.ts"
+import { GetDoor, sayDoor } from "../settings/Door.ts"
+import { addressOf, connectCommand, DOOR_LOCAL_COMMAND } from "../settings/McpClients.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { styles } from "./InspectorStyles.ts"
@@ -53,6 +47,7 @@ const own = stylex.create({
 
 export const ConnectAgent = Html.component({
 	name: "DesignConnectAgent",
+	reads: { locale: localeSource },
 	model: Schema.Struct({}),
 	message: ConnectAgentMessage,
 	queries: {
@@ -121,18 +116,20 @@ export const ConnectAgent = Html.component({
 						]
 					: address._tag === "Local"
 						? [
-								h.p.attrs({ role: "status", ...sx(styles.none) }).children(DOOR_LOCAL_PRINTED),
+								h.p
+									.attrs({ role: "status", ...sx(styles.none) })
+									.children(sayDoor(h, "settings.door.localPrinted")),
 								h.p.attrs(sx(styles.none, own.address)).children(DOOR_LOCAL_COMMAND),
-								h.p.attrs(sx(styles.none)).children(DOOR_LOCAL_SETS),
+								h.p.attrs(sx(styles.none)).children(sayDoor(h, "settings.door.localSets")),
 							]
 						: h.p
 								.attrs({ role: "status", ...sx(styles.none) })
 								.children(
 									address._tag === "Reading"
-										? "Reading this workspace's address…"
+										? sayDoor(h, "settings.door.reading")
 										: address._tag === "Unread"
-											? DOOR_UNREAD
-											: DOOR_UNKNOWN,
+											? sayDoor(h, "settings.door.unread")
+											: sayDoor(h, "settings.door.unknown"),
 								),
 			)
 		},

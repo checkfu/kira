@@ -11,12 +11,8 @@ import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { Mcp } from "../src/settings/Mcp.ts"
 import { ScriptKeys } from "../src/settings/ScriptKeys.ts"
 import { BEA, world } from "./world.ts"
-import {
-	ConnectClients,
-	DOOR_LOCAL_COMMAND,
-	DOOR_LOCAL_PRINTED,
-	DOOR_UNKNOWN,
-} from "../src/settings/McpClients.ts"
+import { ConnectClients, DOOR_LOCAL_COMMAND } from "../src/settings/McpClients.ts"
+import { doorLabels } from "../src/settings/locale/en/door.ts"
 
 // Settings' "Connect an AI app": the address an AI app connects to and how each common app is given
 // it (the blocks are ConnectClients, tested in McpClients.test.ts), above the apps connected now.
@@ -100,18 +96,18 @@ describe("a design's Connect your agent", () => {
 			s.loaded("bots", [])
 				.loaded("hosted", [])
 				.loaded("door", { url: null, local: true })
-				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.expect(Locator.text(doorLabels["settings.door.localPrinted"]))
 				.toExist()
 				.expect(Locator.text(DOOR_LOCAL_COMMAND))
 				.toExist()
-				.expect(Locator.text(DOOR_UNKNOWN))
+				.expect(Locator.text(doorLabels["settings.door.unknown"]))
 				.toBeAbsent()
 		})
 		agent((s) => {
 			s.loaded("bots", [])
 				.loaded("hosted", [])
 				.loaded("door", { url: null })
-				.expect(Locator.text(DOOR_UNKNOWN))
+				.expect(Locator.text(doorLabels["settings.door.unknown"]))
 				.toExist()
 		})
 	})
@@ -137,7 +133,7 @@ describe("a design's Connect your agent", () => {
 			s.loaded("bots", [bot(true)])
 				.loaded("hosted", [])
 				.loaded("door", { url: null, local: true })
-				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.expect(Locator.text(doorLabels["settings.door.localPrinted"]))
 				.toBeAbsent()
 				.expect(HtmlLocator.role("link", { name: "Connect another" }))
 				.toHaveAttribute("href", "/settings/mcp")
@@ -147,7 +143,7 @@ describe("a design's Connect your agent", () => {
 			s.loaded("bots", [bot(false)])
 				.loaded("hosted", [])
 				.loaded("door", { url: null, local: true })
-				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.expect(Locator.text(doorLabels["settings.door.localPrinted"]))
 				.toExist()
 		})
 	})

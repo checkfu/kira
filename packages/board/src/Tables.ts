@@ -3922,6 +3922,32 @@ ALTER TABLE code_sessions ADD COLUMN begins TEXT;
 CREATE INDEX code_sessions_started_by ON code_sessions (started_by) WHERE started_by IS NOT NULL;
 ALTER TABLE approvals ADD COLUMN session TEXT;
 `,
+	// the session one goes on from, whether in that one's folder on its machine, and what its agent is
+	// told of it as it begins: the conversation in words
+	`
+ALTER TABLE code_sessions ADD COLUMN continues TEXT;
+ALTER TABLE code_sessions ADD COLUMN continues_here INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE code_sessions ADD COLUMN so_far TEXT;
+`,
+	// a chat app's link hears one person, by their own ID in the app, where it was to be one conversation
+	`
+ALTER TABLE bot_chat_channels RENAME COLUMN space TO sender;
+ALTER TABLE project_chat_channels RENAME COLUMN space TO sender;
+`,
+	// what a second model said of the calls it looked at before a bot's person was asked (BotReviews.ts):
+	// the app and the tool, never what the call held
+	`
+CREATE TABLE bot_reviews (
+	session TEXT NOT NULL,
+	call TEXT NOT NULL,
+	address TEXT NOT NULL,
+	tool TEXT NOT NULL,
+	state TEXT NOT NULL,
+	why TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (session, call)
+) STRICT, WITHOUT ROWID;
+`,
 	// the repositories a project has beside its first, and those a session of several was given
 	// (ProjectRepos.ts)
 	`

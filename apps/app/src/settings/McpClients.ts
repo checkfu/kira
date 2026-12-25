@@ -2,20 +2,27 @@ import { CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { Component, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import * as stylex from "@stylexjs/stylex"
 import { CopyText } from "../Clipboard.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
+import type { LabelSource } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
-import { DOOR_UNREAD, GetDoor } from "./Door.ts"
+import { GetDoor, sayDoor } from "./Door.ts"
+import { mcpClientsLabels } from "./locale/en/mcpClients.ts"
+import { sharedLabels } from "./locale/en/shared.ts"
 import { part, row } from "./parts.ts"
+
+const { t: say } = wordsOf({ ...sharedLabels, ...mcpClientsLabels })
 
 // How each common AI app is given this workspace's address: one entry for each, written from that
 // app's own documentation (the comment on an entry names its page). A new app is one entry in
-// CLIENTS; McpClients.test.ts makes every entry's text for a sample address and reads the JSON and
+// clientsOf; McpClients.test.ts makes every entry's text for a sample address and reads the JSON and
 // TOML ones back.
 
 /**
@@ -44,90 +51,76 @@ const json = (value: unknown): string => JSON.stringify(value, null, 2)
 export const connectCommand = (mcp: string): string =>
 	`claude mcp add --transport http ${NAME} ${mcp}`
 
-/** How many of CLIENTS are shown first: the ones most people use. The rest are one press away. */
+/** How many of them are shown first: the ones most people use. The rest are one press away. */
 export const COMMON_CLIENTS = 2
 
 /** Where an app is added by address: every entry here is one of the apps people use today. */
-export const CLIENTS: ReadonlyArray<McpClient> = [
+export const clientsOf = (from: LabelSource): ReadonlyArray<McpClient> => [
 	{
 		// code.claude.com/docs/en/mcp
 		name: "Claude Code",
-		how: "Run it in a terminal. Inside Claude Code, /mcp signs in.",
+		how: say(from, "settings.mcpClients.claudeCode"),
 		kind: "command",
 		text: connectCommand,
 	},
 	{
 		// developers.openai.com/codex/mcp
 		name: "Codex",
-		how: "Run both in a terminal: the first adds it, the second signs in.",
+		how: say(from, "settings.mcpClients.codex"),
 		kind: "command",
 		text: (mcp) => `codex mcp add ${NAME} --url ${mcp}\ncodex mcp login ${NAME}`,
 	},
 	{
 		// developers.openai.com/codex/mcp: the file the command writes, ~/.codex/config.toml
-		name: "Codex, config file",
-		how: "Add it to ~/.codex/config.toml, then run codex mcp login kira.",
+		name: say(from, "settings.mcpClients.codexFileName"),
+		how: say(from, "settings.mcpClients.codexFile"),
 		kind: "toml",
 		text: (mcp) => `[mcp_servers.${NAME}]\nurl = ${JSON.stringify(mcp)}`,
 	},
 	{
 		// cursor.com/docs/mcp
 		name: "Cursor",
-		how: "Add it to ~/.cursor/mcp.json (or .cursor/mcp.json in one project).",
+		how: say(from, "settings.mcpClients.cursor"),
 		kind: "json",
 		text: (mcp) => json({ mcpServers: { [NAME]: { url: mcp } } }),
 	},
 	{
 		// code.visualstudio.com/docs/copilot/reference/mcp-configuration
 		name: "VS Code",
-		how: "Add it to .vscode/mcp.json in a project, or run MCP: Open User Configuration for every project.",
+		how: say(from, "settings.mcpClients.vsCode"),
 		kind: "json",
 		text: (mcp) => json({ servers: { [NAME]: { type: "http", url: mcp } } }),
 	},
 	{
 		// geminicli.com/docs/tools/mcp-server
 		name: "Gemini CLI",
-		how: "Run it in a terminal. Inside Gemini CLI, /mcp auth kira signs in.",
+		how: say(from, "settings.mcpClients.gemini"),
 		kind: "command",
 		text: (mcp) => `gemini mcp add --scope user --transport http ${NAME} ${mcp}`,
 	},
 	{
 		// claude.com/docs/connectors/custom/add-unlisted
-		name: "Claude on the web and desktop",
-		how: "Add it as a custom connector.",
+		name: say(from, "settings.mcpClients.claudeName"),
+		how: say(from, "settings.mcpClients.claude"),
 		kind: "steps",
-		text: (mcp) =>
-			[
-				"1. Open Customize, then Connectors (claude.ai/customize/connectors).",
-				"2. Select Add, then Add custom connector.",
-				`3. Enter the address ${mcp} and the name kira, then Continue.`,
-				"4. Keep the sign-in settings Claude detects, then Add.",
-				"5. Select Connect, and sign in.",
-			].join("\n"),
+		text: (mcp) => say(from, "settings.mcpClients.claudeSteps", { address: mcp }),
 	},
 	{
 		// developers.openai.com/api/docs/guides/developer-mode
 		name: "ChatGPT",
-		how: "Add it as a custom MCP server.",
+		how: say(from, "settings.mcpClients.chatGpt"),
 		kind: "steps",
-		text: (mcp) =>
-			[
-				"1. Open chatgpt.com/plugins, select the plus button, then Add custom MCP server.",
-				`2. Enter the name kira and, under Connection, the Server URL ${mcp}.`,
-				"3. Choose OAuth for authentication, confirm the warning, then Create as a plugin.",
-				"4. Install it, and sign in when asked.",
-			].join("\n"),
+		text: (mcp) => say(from, "settings.mcpClients.chatGptSteps", { address: mcp }),
 	},
 	{
-		name: "Any other app",
-		how: "Anything that adds a remote MCP server by address.",
+		name: say(from, "settings.mcpClients.anyName"),
+		how: say(from, "settings.mcpClients.any"),
 		kind: "steps",
-		text: (mcp) =>
-			`Address: ${mcp}\nIt is a remote MCP server over streamable HTTP that signs in by OAuth: the app opens your browser to sign in as you.`,
+		text: (mcp) => say(from, "settings.mcpClients.anySteps", { address: mcp }),
 	},
 	{
-		name: "An app that only starts local programs",
-		how: "Run it in a clone of kira, as Machines in Code shows. It signs you in, then prints the command for the app to start.",
+		name: say(from, "settings.mcpClients.localName"),
+		how: say(from, "settings.mcpClients.local"),
 		kind: "command",
 		text: (mcp) => `${CONNECTOR} mcp ${mcp}`,
 	},
@@ -135,10 +128,6 @@ export const CLIENTS: ReadonlyArray<McpClient> = [
 
 /** What the blocks say in place of an address this page does not know. */
 export const MCP_GAP = "<door address>/mcp"
-
-/** What the page says where this workspace has not said where AI apps connect: nothing to run or read. */
-export const DOOR_UNKNOWN =
-	"This workspace hasn't said where AI apps connect. Ask whoever set it up for the address."
 
 /**
  * Where an AI app connects, as far as the page knows: still reading; the read failed; the door's
@@ -170,20 +159,8 @@ export const addressOf = (
 							: { _tag: "Unknown" },
 			})
 
-/**
- * What a run on this machine says where it was not told its door: the address is in what it printed
- * as it started, and a setting makes this page say it from then on. The blocks below it have a gap
- * where the address goes, which is the person's to fill.
- */
-export const DOOR_LOCAL_PRINTED =
-	'This kira runs on this machine. "bun run dev" printed a line with app and door: the door address in it is where AI apps connect.'
+/** What a run on this machine that was not told its door shows as the command: the gap is the person's to fill. */
 export const DOOR_LOCAL_COMMAND = connectCommand(MCP_GAP)
-export const DOOR_LOCAL_SETS =
-	'Set KIRA_DOOR_URL to that address and start "bun run dev" again, and this page shows it from then on.'
-
-/** Said once above the blocks: the sign-in is the same for every app. */
-export const SIGN_IN_ONCE =
-	"Each app signs in as you, in your browser, the first time it connects. Pick yours and paste the address in."
 
 const McpClientsMessage = UiSchema.TaggedEnum({
 	ClickedCopy: { text: Schema.String, title: Schema.String },
@@ -220,7 +197,7 @@ const styles = stylex.create({
 })
 
 /**
- * Where this workspace's address is, and one block for each app in CLIENTS: its setup with the
+ * Where this workspace's address is, and one block for each app in clientsOf: its setup with the
  * address filled in and a Copy that puts that block's text on the clipboard. Settings and the
  * setup after starting the workspace both place it. With no address known it says why, and a run on
  * this machine shows the blocks with a gap where it goes and nothing to copy: a text with a gap in
@@ -228,16 +205,19 @@ const styles = stylex.create({
  */
 export const ConnectClients = Html.component({
 	name: "SettingsConnectClients",
-	model: Schema.Struct({ showing: Schema.Literals(["Common", "All"]) }),
+	reads: { locale: localeSource },
+	model: Schema.Struct({
+		/** whether the less used apps are shown too; a page kept in the browser's history by an earlier build says nothing of it */
+		all: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	}),
 	message: McpClientsMessage,
 	queries: { door: { query: GetDoor, args: () => ({}) } },
 })
 	.make({
-		init: () => ({ showing: "Common" as const }),
+		init: () => ({ all: false }),
 		update: ($, message) =>
 			McpClientsMessage.match(message, {
-				ClickedOtherApps: () =>
-					$.evolve({ showing: $.model.showing === "Common" ? "All" : "Common" }),
+				ClickedOtherApps: () => $.evolve({ all: !$.model.all }),
 				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
 				CopySettled: ({ title, copied }) =>
 					$.send(
@@ -250,14 +230,15 @@ export const ConnectClients = Html.component({
 				Button(h, { size: "sm", emphasis: "outline" })
 					.attrs({ "aria-label": label })
 					.on("click", McpClientsMessage.ClickedCopy({ text, title }))
-					.children("Copy")
+					.children(say(h, "settings.copy"))
 			const said = (words: string) =>
 				h.p.attrs({ role: "status", ...sx(part.empty) }).children(words)
 			const card = (...children: Array<View.Input<McpClientsMessage>>) =>
 				h.div.attrs(sx(part.card)).children(...children)
+			const clients = clientsOf(h)
 			const blocks = (mcp: string | null) =>
 				card(
-					(model.showing === "All" ? CLIENTS : CLIENTS.slice(0, COMMON_CLIENTS)).map((client) => {
+					(model.all ? clients : clients.slice(0, COMMON_CLIENTS)).map((client) => {
 						const text = client.text(mcp ?? MCP_GAP)
 						return h.section
 							.key(client.name)
@@ -274,40 +255,54 @@ export const ConnectClients = Html.component({
 											),
 										mcp === null
 											? null
-											: copyButton(`Copy for ${client.name}`, text, `${client.name} setup copied`),
+											: copyButton(
+													say(h, "settings.mcpClients.copyFor", { name: client.name }),
+													text,
+													say(h, "settings.mcpClients.copiedFor", { name: client.name }),
+												),
 									),
 								h.pre.attrs(sx(styles.text)).children(text),
 							)
 					}),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", McpClientsMessage.ClickedOtherApps())
-						.children(model.showing === "All" ? "Fewer apps" : "Other apps"),
+						.children(
+							say(h, model.all ? "settings.mcpClients.fewer" : "settings.mcpClients.others"),
+						),
 				)
 			const at = addressOf(h.queries.door)
 			switch (at._tag) {
 				case "Reading": {
-					return card(said("Reading this workspace's address…"))
+					return card(said(sayDoor(h, "settings.door.reading")))
 				}
 				case "Unread": {
-					return card(said(DOOR_UNREAD))
+					return card(said(sayDoor(h, "settings.door.unread")))
 				}
 				case "Unknown": {
-					return card(said(DOOR_UNKNOWN))
+					return card(said(sayDoor(h, "settings.door.unknown")))
 				}
 				case "Local": {
-					return h.div.children(card(said(DOOR_LOCAL_PRINTED)), blocks(null), said(DOOR_LOCAL_SETS))
+					return h.div.children(
+						card(said(sayDoor(h, "settings.door.localPrinted"))),
+						blocks(null),
+						said(sayDoor(h, "settings.door.localSets")),
+					)
 				}
 				case "Known": {
 					return h.div.children(
 						card(
 							row(
 								h,
-								"Server URL",
+								say(h, "settings.mcpClients.url"),
 								h.span.attrs(sx(part.code)).children(at.mcp),
-								copyButton("Copy", at.mcp, "Server URL copied"),
+								copyButton(
+									say(h, "settings.copy"),
+									at.mcp,
+									say(h, "settings.mcpClients.urlCopied"),
+								),
 							),
 						),
-						h.p.attrs(sx(part.lede, styles.once)).children(SIGN_IN_ONCE),
+						h.p.attrs(sx(part.lede, styles.once)).children(say(h, "settings.mcpClients.once")),
 						blocks(at.mcp),
 					)
 				}

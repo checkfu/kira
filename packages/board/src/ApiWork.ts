@@ -51,7 +51,7 @@ import { PrefixShown } from "./Prefixes.ts"
 import { Cycle, CycleField, CycleLater, CycleListed, CycleMove, NewCycle } from "./Cycles.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
-import { PullCommentsRead } from "./PullComments.ts"
+import { PullCommentsRead, PullOpened } from "./PullComments.ts"
 import { PullListed, PullRequest, PullToStart, SessionPull } from "./PullRequests.ts"
 import { SaidFound } from "./Said.ts"
 import { Refused } from "./Refused.ts"
@@ -285,6 +285,9 @@ export class CodeList extends Rpc.make("CodeList", {
 	error: Refused,
 }) {}
 
+/** Another session, as a link to it says it. */
+const OtherSession = Schema.Struct({ id: Id, title: Schema.String })
+
 /** A session, with its history. Everyone in the workspace may read one; only its owner changes it. */
 export class CodeGet extends Rpc.make("CodeGet", {
 	payload: { id: Id },
@@ -316,6 +319,13 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		),
 		/** The terminals it has on its machine besides its agent's; left out by a kira before them. */
 		terminals: Schema.optionalKey(Schema.Array(SessionTerminal)),
+		/** The session it goes on from, and the last that went on from it (`here`: in its folder); null for none. */
+		wentOnFrom: Schema.NullOr(OtherSession).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
+		wentOnIn: Schema.NullOr(Schema.Struct({ ...OtherSession.fields, here: Schema.Boolean })).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 		/** Not started because its person already has all their runs going: it waits for one to end. */
 		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** Its fields stamped outside: "created" when what it was started with held words from outside. */
@@ -350,6 +360,16 @@ export class PullsOpen extends Rpc.make("PullsOpen", {
 		more: Schema.Boolean,
 		seen: Schema.Int,
 	}),
+	error: Refused,
+}) {}
+
+/**
+ * One pull request on a project's repository, open or not, by its id ("owner/name#7"), and what was
+ * written on it. Its description and its files are the code host's, which the server asks (PullApi).
+ */
+export class PullGet extends Rpc.make("PullGet", {
+	payload: { id: Schema.String.check(Schema.isMaxLength(300)) },
+	success: PullOpened,
 	error: Refused,
 }) {}
 
@@ -878,6 +898,7 @@ export const WorkCalls = RpcGroup.make(
 	CodeGet,
 	SessionPulls,
 	PullsOpen,
+	PullGet,
 	PullsToStart,
 	CodeStart,
 	CodeHost,

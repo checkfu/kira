@@ -348,6 +348,7 @@ describe("a file changed by its person", () => {
 			const page = yield* HtmlPlay.make(Changing, {})
 			yield* page.click(entry("a.txt"))
 			yield* page.click(button("Edit"))
+			yield* page.expect(box).toBeFocused()
 			yield* page.type(box, "two\n")
 			yield* page.click(button("Save"))
 			yield* page.expect(Locator.text("Its agent is at work.")).toExist()

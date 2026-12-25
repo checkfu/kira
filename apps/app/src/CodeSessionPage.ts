@@ -13,7 +13,7 @@ import {
 	openedBy,
 } from "./KiraSaid.ts"
 import { keptDrawn } from "./Drawn.ts"
-import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
 import { AgentModeMenu, LeewayMenu, MoveLeeway, PickAgentMode } from "./SessionLeeway.ts"
@@ -52,15 +52,7 @@ import {
 	whereRuns,
 } from "@kira/board/CodeSessions"
 import { workRoot } from "@kira/board/Projects"
-import {
-	checksSentence,
-	doubtOf,
-	PullNow,
-	STANDARD_MERGE,
-	unmergeable,
-} from "@kira/board/PullMerge"
-import type { MergeMethod } from "@kira/board/PullMerge"
-import type { PullRequest } from "@kira/board/PullRequests"
+import { doubtOf, PullNow, STANDARD_MERGE } from "@kira/board/PullMerge"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
@@ -174,15 +166,10 @@ import { onNarrow } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { AskForPullDialog } from "./PullForm.ts"
 import { PullWords } from "@kira/wire/Machine"
-import {
-	askForPull,
-	LandingLine,
-	landingOf,
-	mergeQuestion,
-	mergeWords,
-	nextStep,
-} from "./CodeLanding.ts"
+import { askForPull, LandingLine, landingOf, nextStep } from "./CodeLanding.ts"
 import type { Landing } from "./CodeLanding.ts"
+import { mergeDialog } from "./MergeDialog.ts"
+import { isAboutMerge, lookedToMerge } from "./MergeStep.ts"
 import { HostAsks } from "./HostAsks.ts"
 import { FilesBackDialog, FilesBackEvents, FilesBackSaid, filesBackUnder } from "./CodeFilesBack.ts"
 import { SessionTurns } from "./CodeTurns.ts"
@@ -210,7 +197,6 @@ import {
 	TAKEN_BY_HOST,
 	answerQuoted,
 	feedPlan,
-	isAboutMerge,
 	isOnMachine,
 	landingBy,
 	openedOnMachine,
@@ -718,69 +704,6 @@ const rootIn = (
 	return workRoot(projects.find((project) => project.id === card.project)?.repo ?? null, card)
 }
 
-/**
- * The question before merging, by what the code host says at this moment. Until it has, and when it
- * can't, there is nothing to press that merges: only the pull request's own page.
- */
-const mergeDialog = <M>(
-	h: Html.H<M>,
-	action: Action,
-	pull: PullRequest,
-	method: MergeMethod,
-	by: "agent" | "machine",
-	on: { readonly canceled: M; readonly confirmed: M },
-) => {
-	switch (action._tag) {
-		case "LookingToMerge":
-		case "CannotMerge": {
-			const looking = action._tag === "LookingToMerge"
-			return Dialog(h, {
-				key: "merge-look",
-				open: true,
-				size: "sm",
-				title: `Merge pull request #${pull.number}?`,
-				onOpenChange: (open) => (open ? undefined : on.canceled),
-				children: DialogBody(
-					h,
-					h.p
-						.attrs({ role: "status", ...sx(styles.note) })
-						.children(looking ? "Reading it from GitHub…" : action.reason),
-				),
-				footer: [
-					Button(h, { size: "sm" })
-						.on("click", on.canceled)
-						.children(looking ? "Cancel" : "Close"),
-					ButtonLink(h, pull.url, { size: "sm", emphasis: "outline" })
-						.attrs({ target: "_blank", rel: "noopener noreferrer", "data-outside": "" })
-						.children("Open it on GitHub"),
-				],
-			})
-		}
-		case "ConfirmingMerge": {
-			return ConfirmDialog(h, {
-				key: "merge",
-				open: true,
-				...(action.again
-					? {
-							title: `Merge #${action.now.number} anyway?`,
-							description: `${checksSentence(action.now.checks)} ${mergeQuestion(action.now)}`,
-							confirmLabel: "Merge anyway",
-						}
-					: {
-							title: mergeQuestion(action.now),
-							description: mergeWords(action.now, method, by),
-							confirmLabel: "Merge",
-						}),
-				onCancel: on.canceled,
-				onConfirm: on.confirmed,
-			})
-		}
-		default: {
-			return false
-		}
-	}
-}
-
 export const CodeSessionPage = Html.component({
 	name: "CodeSession",
 	// the pieces' words: kira's, from the shell
@@ -1260,13 +1183,7 @@ export const CodeSessionPage = Html.component({
 				if ($.model.action._tag !== "LookingToMerge") {
 					return $.model
 				}
-				const not = now === null ? reason : unmergeable(now)
-				return $.evolve({
-					action:
-						now === null || not !== null
-							? { _tag: "CannotMerge", reason: not ?? reason }
-							: { _tag: "ConfirmingMerge", now, again: false },
-				})
+				return $.evolve({ action: lookedToMerge(now, reason) })
 			},
 			CanceledMerge: () => (isAboutMerge($.model.action) ? $.evolve({ action: IDLE }) : $.model),
 			ConfirmedMerge: ({ pull }) => {
@@ -1390,8 +1307,11 @@ export const CodeSessionPage = Html.component({
 		const worksOn = detail?.issue ?? null
 		// whether its owner can carry it on, and the session it carries on itself
 		const carryOn =
-			card === undefined ? ({ _tag: "None" } as const) : carryOnOf({ session: card, me: me?.email })
-		const earlier = carriedFrom(card?.prompt ?? null)
+			card === undefined
+				? ({ _tag: "None" } as const)
+				: carryOnOf({ session: card, me: me?.email, wentOnIn: detail?.wentOnIn ?? null })
+		const earlier = detail?.wentOnFrom ?? carriedFrom(card?.prompt ?? null)
+		const later = detail?.wentOnIn ?? null
 		const startedBy = `Started by ${sessionOf(h.queries.starter)?.title ?? "another session"}`
 		const forkedFrom = `Forked from ${sessionOf(h.queries.first)?.title ?? "another session"}`
 		// the newest pull request from its branch, as the code host told of it
@@ -1867,6 +1787,14 @@ export const CodeSessionPage = Html.component({
 							Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
 								.on("click", CodeSessionMessage.ClickedArchive())
 								.children("Archive session"),
+						// another agent, or another place, takes it from here: at any moment its agent rests
+						carryOn._tag === "Offered" &&
+							!ended &&
+							ButtonLink(h, carryOn.href, {
+								size: "sm",
+								emphasis: "ghost",
+								style: styles.end,
+							}).children("Continue with…"),
 						// its owner ends it for good: its run on the host, or its terminal on their machine
 						card !== undefined &&
 							((card.owner === me?.email && !card.archived && isLive(card.life)) || steers) &&
@@ -1955,17 +1883,30 @@ export const CodeSessionPage = Html.component({
 									FrameIcon(h, "branch", 12),
 									h.span.attrs(sx(styles.whereWords)).children(forkedFrom),
 								),
-						// the session it carries on, by the lines kira wrote in what it was asked
+						// the session it goes on from
 						earlier !== null &&
 							h.a
 								.attrs({
 									href: codeSessionHref(earlier.id),
-									title: `Carries on from ${earlier.title}`,
+									title: `Goes on from ${earlier.title}`,
 									...sx(...factLink(styles.otherSession)),
 								})
 								.children(
 									FrameIcon(h, "thread", 12),
-									h.span.attrs(sx(styles.whereWords)).children(`Carries on from ${earlier.title}`),
+									h.span.attrs(sx(styles.whereWords)).children(`Goes on from ${earlier.title}`),
+								),
+						// the one that went on from it
+						later !== null &&
+							h.a
+								.key("later")
+								.attrs({
+									href: codeSessionHref(later.id),
+									title: `Went on in ${later.title}`,
+									...sx(...factLink(styles.otherSession)),
+								})
+								.children(
+									FrameIcon(h, "thread", 12),
+									h.span.attrs(sx(styles.whereWords)).children(`Went on in ${later.title}`),
 								),
 						pull !== undefined &&
 							h.a
@@ -2085,7 +2026,13 @@ export const CodeSessionPage = Html.component({
 										// a page can't open a folder on a machine: its path goes on the clipboard
 										CopyButton(h, {
 											key: "copy-folder",
-											props: { value: place.path, label: "Copy the folder's path", iconOnly: true },
+											props: {
+												value: place.path,
+												label: "Copy the folder's path",
+												iconOnly: true,
+												// the chip has an edge already
+												emphasis: "quiet",
+											},
 										}),
 									)
 							})(),
@@ -2206,6 +2153,7 @@ export const CodeSessionPage = Html.component({
 							}),
 					}),
 				landing._tag === "Open" &&
+					isAboutMerge(model.action) &&
 					mergeDialog(
 						h,
 						model.action,
@@ -2593,15 +2541,17 @@ export const CodeSessionPage = Html.component({
 							.children(
 								h.p.attrs(sx(styles.endedWords)).children(
 									// a terminal's screen is its machine's: what it changed is in its folder there
-									onMachine
-										? machineEndedWords(card?.place ?? null, landing._tag === "BranchOnly")
-										: `${endedSentence(endedWhy)} What it said and changed stays here. `,
+									later?.here === true
+										? "This session is over: a later one went on in its folder. What it said stays here. "
+										: onMachine
+											? machineEndedWords(card?.place ?? null, landing._tag === "BranchOnly")
+											: `${endedSentence(endedWhy)} What it said and changed stays here. `,
 									// its owner can go on from it: the same ask, told of this session
 									carryOn._tag === "Offered" && [
 										h.a
 											.key("carry")
 											.attrs({ href: carryOn.href, ...sx(styles.endedLink) })
-											.children("Carry on in a new session"),
+											.children("Go on in a new session"),
 										" · ",
 									],
 									!looking &&
