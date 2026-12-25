@@ -45,8 +45,10 @@ import {
 	WRITES_FILES,
 	SETS_MODE,
 	SETS_OPTIONS,
+	SHELLS,
 	TAKES_FILES,
 	readToMachine,
+	unpackView,
 } from "@kira/wire/Machine"
 import type {
 	FromMachine,
@@ -84,6 +86,8 @@ import { deliverToAgent } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Places } from "./Places.ts"
 import { makeSetupScripts, setupFailedWords } from "./SetupScripts.ts"
+import { makeShells } from "./Shells.ts"
+import type { Shells, ShellsNeed } from "./Shells.ts"
 import { worktreesPath } from "./Places.ts"
 import type { Stays } from "./Archiving.ts"
 
@@ -197,6 +201,8 @@ export interface BridgeOptions {
 	readonly scripts?: ArchiveScripts
 	/** Keeps the pictures sent to each session. Left out, a message with pictures is refused. */
 	readonly pictures?: Pictures
+	/** Opens shells for this machine's owner, where they allow them. Left out, there are none here. */
+	readonly shells?: ShellsNeed
 	readonly log?: (line: string) => Effect.Effect<void>
 }
 
@@ -618,13 +624,16 @@ export const makeBridge = (
 							// a runner that never started is said with its why, and nobody waits for it
 							Effect.onError((cause) => Deferred.failCause(ready, cause)),
 							Effect.ignore({ log: true }),
-							// a session that is not running here is not one words wait for
+							// a session that is not running here is not one words wait for, nor has it a shell
 							Effect.ensuring(
-								Ref.update(runners, (all) => {
-									const rest = new Map(all)
-									rest.delete(session.id)
-									return rest
-								}),
+								Effect.andThen(
+									Ref.update(runners, (all) => {
+										const rest = new Map(all)
+										rest.delete(session.id)
+										return rest
+									}),
+									shells?.endOf(session.id) ?? Effect.void,
+								),
 							),
 						),
 					)
@@ -715,6 +724,24 @@ export const makeBridge = (
 				}),
 		}
 
+		/** What a program run in a session's folder is told of it, in its environment. */
+		const toldOf = (session: string, project: string) =>
+			Effect.map(
+				places?.made(session) ?? Effect.undefined,
+				(place): Readonly<Record<string, string>> => ({
+					KIRA_SESSION: session,
+					KIRA_PROJECT: project,
+					...(place === undefined
+						? {}
+						: {
+								KIRA_WORKTREE: place.path,
+								KIRA_ROOT: place.root,
+								KIRA_BRANCH: place.branch,
+								KIRA_BASE: place.base,
+							}),
+				}),
+			)
+
 		/** Run scripts: one child process a project, in the session's folder. */
 		const runChildren = new Map<
 			string,
@@ -769,7 +796,6 @@ export const makeBridge = (
 				}
 				const spawner = yield* ChildProcessSpawner
 				const port = 39_400 + (runChildren.size % 20)
-				const place = yield* places?.made(session.id) ?? Effect.undefined
 				const child = yield* spawner
 					.spawn(
 						// the run script runs in the session's folder, told which session and port
@@ -778,17 +804,8 @@ export const makeBridge = (
 						ChildProcess.make("/bin/sh", ["-c", run.script], {
 							cwd,
 							env: {
-								KIRA_SESSION: session.id,
+								...(yield* toldOf(session.id, session.project?.id ?? "")),
 								KIRA_PORT: String(port),
-								KIRA_PROJECT: session.project?.id ?? "",
-								...(place === undefined
-									? {}
-									: {
-											KIRA_WORKTREE: place.path,
-											KIRA_ROOT: place.root,
-											KIRA_BRANCH: place.branch,
-											KIRA_BASE: place.base,
-										}),
 							},
 							extendEnv: true,
 							stdin: "ignore",
@@ -850,8 +867,23 @@ export const makeBridge = (
 				})
 			})
 
-		/** Where each session's agent was started on this machine: its run script goes there too. */
-		const cwds = new Map<string, string>()
+		/** Where each session's agent was started on this machine: its run script and shells go there too. */
+		const cwds = new Map<string, { readonly cwd: string; readonly project: string }>()
+
+		const shells: Shells | undefined =
+			options.shells === undefined
+				? undefined
+				: yield* makeShells(
+						options.shells,
+						(session) =>
+							Effect.gen(function* () {
+								const at = cwds.get(session)
+								return at === undefined || !(yield* acpSessions.has(session))
+									? undefined
+									: { cwd: at.cwd, env: yield* toldOf(session, at.project) }
+							}),
+						log,
+					)
 
 		/** Makes each session's run what kira wants of it, and says how it stands where kira has not heard. */
 		const runs = (sessions: ReadonlyArray<MachineSession>) =>
@@ -886,9 +918,9 @@ export const makeBridge = (
 						})
 						continue
 					}
-					const cwd = cwds.get(session.id)
-					if (cwd !== undefined) {
-						yield* runStart(session, run, cwd).pipe(Effect.ignore)
+					const at = cwds.get(session.id)
+					if (at !== undefined) {
+						yield* runStart(session, run, at.cwd).pipe(Effect.ignore)
 					}
 				}
 			})
@@ -969,18 +1001,7 @@ export const makeBridge = (
 					cwd,
 					run,
 					copied,
-					env: {
-						KIRA_SESSION: session.id,
-						KIRA_PROJECT: project,
-						...(place === undefined
-							? {}
-							: {
-									KIRA_WORKTREE: place.path,
-									KIRA_ROOT: place.root,
-									KIRA_BRANCH: place.branch,
-									KIRA_BASE: place.base,
-								}),
-					},
+					env: yield* toldOf(session.id, project),
 				})
 				yield* told({ _tag: "Running", run, copied, output: "" })
 				yield* log(`Running the setup of "${oneLine(session.title)}"`)
@@ -1094,7 +1115,7 @@ export const makeBridge = (
 						yield* acpSessions.start(session, options.cwd, agents, NO_FORK)
 						continue
 					}
-					cwds.set(session.id, housed.cwd)
+					cwds.set(session.id, { cwd: housed.cwd, project: session.project?.id ?? "" })
 					const ready = yield* readied(session, housed.cwd)
 					if (ready._tag === "NotYet") {
 						yield* house(session.id, housed.place)
@@ -1167,6 +1188,7 @@ export const makeBridge = (
 		const over = (line: Line) =>
 			Effect.gen(function* () {
 				const say = (words: FromMachine) => line.send(JSON.stringify(words))
+				const views = yield* shells?.over(say, line.send) ?? Effect.undefined
 				// what this machine can do: run agents not in a terminal, arrange its folders,
 				// land a session's branch, take files given before a session begins
 				yield* say({
@@ -1185,6 +1207,7 @@ export const makeBridge = (
 							? []
 							: [LANDS, LANDS_PULL, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS]),
 						...(options.pictures === undefined || kira.file === undefined ? [] : [TAKES_FILES]),
+						...(shells === undefined ? [] : [SHELLS]),
 					],
 				})
 				/**
@@ -1203,7 +1226,10 @@ export const makeBridge = (
 				yield* Effect.forkScoped(Effect.forever(Effect.andThen(Queue.take(pokes), looking)))
 				yield* Stream.runForEach(line.incoming, (message) => {
 					if (typeof message !== "string") {
-						return Effect.void
+						const keys = unpackView(message)
+						return keys === undefined
+							? Effect.void
+							: (views?.typed(keys.view, keys.bytes) ?? Effect.void)
 					}
 					const words = readToMachine(message)
 					if (words === undefined) {
@@ -1425,12 +1451,27 @@ export const makeBridge = (
 							)
 						}
 						case "open": {
-							// there are no terminals here to show
-							return say({
-								_tag: "closed",
-								view: words.view,
-								reason: "A session here is not in a terminal.",
-							})
+							return views?.show(words) ?? Effect.void
+						}
+						case "resize": {
+							return (
+								views?.resized(words.view, { cols: words.cols, rows: words.rows }) ?? Effect.void
+							)
+						}
+						case "drew": {
+							return views?.drew(words.view, words.bytes) ?? Effect.void
+						}
+						case "close": {
+							return views?.left(words.view) ?? Effect.void
+						}
+						case "shells": {
+							return Effect.forkScoped(
+								Effect.flatMap(
+									shells?.ask(words.session, words.want) ??
+										Effect.succeed({ _tag: "Not", why: "There are no terminals here." } as const),
+									(told) => say({ _tag: "shelled", ask: words.ask, told }),
+								),
+							)
 						}
 						case "turns": {
 							return Effect.forkScoped(
@@ -1445,11 +1486,6 @@ export const makeBridge = (
 									say({ _tag: "filed", ask: words.ask, told }),
 								),
 							)
-						}
-						case "resize":
-						case "close": {
-							// there is no terminal here to resize or close
-							return Effect.void
 						}
 					}
 				})

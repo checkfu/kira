@@ -32,8 +32,10 @@ import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
 import { tryServer } from "./ToolServers.ts"
 import { makePlaces } from "./Places.ts"
+import { openPty } from "./Pty.ts"
 import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
+import { switching, terminalsAllowed } from "./TerminalsSwitch.ts"
 
 const { resolve } = paths
 
@@ -56,6 +58,7 @@ const { resolve } = paths
  * `setup` shows what a project would run and copy here before a session's agent
  * starts, what it runs when you press Run, what it would run when one is archived, and the tool
  * servers its agents would use, and asks whether it may. Nothing of it runs until it was allowed this way.
+ * Then it asks whether you may open terminals on this machine from kira: not until you say so there.
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
  * door and back (Mcp.ts), on a sign-in of its own.
  * Where that folder is a git repository, each session works in a worktree and
@@ -140,6 +143,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 				Effect.provideContext(isArchiveAgreed(project, script), files),
 			),
 			pictures: yield* makePictures(picturesPath(signedIn.door)),
+			shells: { allowed: Effect.provideContext(terminalsAllowed, files), open: openPty },
 			log: (line) => Console.log(line),
 		})
 		const start = () =>
@@ -221,15 +225,18 @@ const cli = runCli<CliError.UserError, Needs>({
 			return yield* notDone("Run this in a terminal: it shows what would run, and asks you.")
 		}
 		const kira = kiraOf(yield* signedInAs(kept, now))
-		return yield* allowing({
+		const say = (line: string) => Console.log(line)
+		const ask = asking(yield* Terminal.Terminal)
+		yield* allowing({
 			sessions: yield* kira.sessions.pipe(withRecovery(kept.door)),
 			is: isAgreed,
 			keep: keepAgreed,
 			archiving: yield* kira.archiving ?? Effect.succeed([]),
 			servers: yield* kira.servers ?? Effect.succeed([]),
-			say: (line) => Console.log(line),
-			ask: asking(yield* Terminal.Terminal),
+			say,
+			ask,
 		})
+		return yield* switching({ say, ask })
 	}).pipe(saying),
 	mcp: (address, name) =>
 		Effect.gen(function* () {

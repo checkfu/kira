@@ -314,6 +314,51 @@ describe("how an agent works, from kira", () => {
 		))
 })
 
+describe("a shell in a session's folder", () => {
+	it("opens once its agent runs there, and is gone before the session is", () =>
+		run(
+			Effect.gen(function* () {
+				const shell = `shell_${"a".repeat(16)}`
+				const shells: Array<string> = []
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [FAKE_AGENT]),
+					shells: {
+						allowed: Effect.succeed(true),
+						open: ({ cwd, env }) =>
+							Effect.as(
+								Effect.acquireRelease(
+									Effect.sync(() => shells.push(`opened in ${cwd} for ${env["KIRA_SESSION"]}`)),
+									() => Effect.sync(() => shells.push("ended")),
+								),
+								{ output: Stream.never, write: () => Effect.void, resize: () => Effect.void },
+							),
+					},
+				})
+				const line = yield* overLine(seen.bridge)
+				const told = (ask: number) =>
+					Effect.gen(function* () {
+						const answer = () =>
+							line.said.find((each) => each._tag === "shelled" && each.ask === ask)
+						yield* until(() => answer() !== undefined, `answer to ${ask}`)
+						const found = answer()
+						return found?._tag === "shelled" ? found.told._tag : undefined
+					})
+				const want = { _tag: "Open", shell } as const
+				yield* line.send({ _tag: "shells", ask: 1, session: "s9", want })
+				assert.strictEqual(yield* told(1), "Not")
+				yield* until(() => seen.told.some(([, state]) => state === "idle"), "its agent at rest")
+				yield* line.send({ _tag: "shells", ask: 2, session: "s1", want })
+				assert.strictEqual(yield* told(2), "Shells")
+				assert.deepStrictEqual(shells, [`opened in ${seen.root} for s1`])
+				seen.change("s1", { ending: true })
+				yield* seen.bridge.reconcile
+				assert.strictEqual(shells.at(-1), "ended")
+				yield* line.send({ _tag: "shells", ask: 3, session: "s1", want })
+				assert.strictEqual(yield* told(3), "Not")
+			}),
+		))
+})
+
 describe("the bridge over agent sessions", () => {
 	it("answers a named retry without dispatching twice, even when a new name has identical text", async () => {
 		await run(
