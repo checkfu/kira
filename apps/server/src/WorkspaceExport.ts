@@ -67,8 +67,11 @@ const resolved = (folder: ReadonlyArray<string>, target: string) => {
 	return parts.join("/")
 }
 
-/** A Markdown link or picture: its mark, its words, and where it leads, brackets in the address too. */
-const LINK = /(!?)\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/gu
+/**
+ * A Markdown link or picture: its mark, its words, and where it leads, brackets in the address too. One
+ * with no address is matched as well, with no third group, so that its words are read once.
+ */
+const LINK = /(!?)\[([^\]\n]*)(?:\]\(((?:[^()\s]|\([^()\s]*\))+)\))?/gu
 
 /** Where a link leads in the export, as a path; undefined for one that leads out of it. */
 const pathOf = (stem: string, target: string) =>
@@ -584,8 +587,8 @@ const linkedHere = <E>(
 		const parts: Array<string> = []
 		let from = 0
 		for (const link of content.matchAll(LINK)) {
-			const [whole, mark = "", words = "", target = ""] = link
-			const path = pathOf(stem, target)
+			const [whole, mark = "", words = "", target] = link
+			const path = target === undefined ? undefined : pathOf(stem, target)
 			if (path === undefined) {
 				continue
 			}

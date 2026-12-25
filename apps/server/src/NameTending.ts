@@ -28,7 +28,7 @@ export const nameIn = (said: string | null): string | null => {
 	const name = line
 		.replaceAll(/[\p{Cc}\p{Cf}]/gu, "")
 		.replace(/^["'`“‘*#\s]+/u, "")
-		.replace(/["'`”’*.\s]+$/u, "")
+		.replace(/(?<!["'`”’*.\s])["'`”’*.\s]+$/u, "")
 	return name === "" || name.length > NAME_MOST ? null : name
 }
 

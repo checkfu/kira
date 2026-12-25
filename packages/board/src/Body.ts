@@ -10,6 +10,7 @@
 // the parts and the ops; the rules the engine keeps are tested on generated op sequences in
 // test/Body.test.ts.
 
+import { plainWords } from "./PlainWords.ts"
 import { digestOf } from "./TextDigest.ts"
 
 /** The kinds this version knows. An item of another kind is kept and written back unchanged. */
@@ -99,55 +100,28 @@ export interface Result {
 
 const partOf = (item: Item, slot: Slot): string => item[slot]
 
-/** Applies one op. Total: every op has an outcome, and only "applied" changes the body. */
-export const apply = (body: Body, op: Op): Result => {
-	if (body.log.some((applied) => applied.op.id === op.id)) {
-		return { body, outcome: "nothing" }
-	}
-	const item = body.items.get(op.item)
+/** What one op makes of its item, or why it makes nothing of it. Total: every op has an answer. */
+const changedBy = (item: Item | undefined, op: Op): Item | "Changed" | "Refused" => {
 	if (op.action === "add") {
 		if (op.kind === undefined || op.slot !== "place") {
-			return { body, outcome: "Refused" }
+			return "Refused"
 		}
 		// an item deleted, added again with the kind it had, comes back at the place given: what
 		// an editor's undo does to a line taken out, under the same id. Undone, it is deleted
 		// again (see `revert`). One that is shown, or of another kind, is refused: an item is
 		// added once, and its kind never changes.
 		if (item !== undefined) {
-			if (item.deleted === "" || item.kind !== op.kind) {
-				return { body, outcome: "Refused" }
-			}
-			const back: Item = { ...item, place: op.after, deleted: "" }
-			return {
-				body: {
-					items: new Map(body.items).set(op.item, back),
-					log: [...body.log, { op, was: null }],
-				},
-				outcome: "applied",
-			}
+			return item.deleted === "" || item.kind !== op.kind
+				? "Refused"
+				: { ...item, place: op.after, deleted: "" }
 		}
-		const added: Item = {
-			id: op.item,
-			kind: op.kind,
-			place: op.after,
-			content: "",
-			deleted: "",
-			gap: "1",
-		}
-		return {
-			body: {
-				items: new Map(body.items).set(op.item, added),
-				log: [...body.log, { op, was: null }],
-			},
-			outcome: "applied",
-		}
+		return { id: op.item, kind: op.kind, place: op.after, content: "", deleted: "", gap: "1" }
 	}
 	if (item === undefined || op.kind !== undefined) {
-		return { body, outcome: "Refused" }
+		return "Refused"
 	}
-	const was = partOf(item, op.slot)
-	if (op.strict === true && was !== op.before) {
-		return { body, outcome: "Changed" }
+	if (op.strict === true && partOf(item, op.slot) !== op.before) {
+		return "Changed"
 	}
 	if (
 		op.slot === "deleted" &&
@@ -155,34 +129,63 @@ export const apply = (body: Body, op: Op): Result => {
 		op.seen !== undefined &&
 		digestOf(item.content) !== op.seen
 	) {
-		return { body, outcome: "Changed" }
+		return "Changed"
 	}
 	// words written strictly into an item someone deleted would be kept in a hidden item while the
 	// writer believed them saved: that is a clash, and the writer keeps them. Taking back the
 	// deletion itself is a strict op on `deleted`, and goes through.
 	if (op.strict === true && item.deleted !== "" && op.slot !== "deleted") {
-		return { body, outcome: "Changed" }
+		return "Changed"
 	}
-	const changed: Item = { ...item, [op.slot]: op.after }
+	return { ...item, [op.slot]: op.after }
+}
+
+/**
+ * A body being written: ops go in one after another, each with its outcome, and only "applied"
+ * changes it. The body it began as is copied once and left as it was, however many ops go in.
+ */
+export const writing = (body: Body) => {
+	const items = new Map(body.items)
+	const log = [...body.log]
+	const ran = new Set(log.map(({ op }) => op.id))
 	return {
-		body: {
-			items: new Map(body.items).set(op.item, changed),
-			log: [...body.log, { op, was }],
+		item: (id: string): Item | undefined => items.get(id),
+		/** Whether an op with this id was applied, before or since. */
+		ran: (id: string): boolean => ran.has(id),
+		apply: (op: Op): Outcome => {
+			if (ran.has(op.id)) {
+				return "nothing"
+			}
+			const item = items.get(op.item)
+			const changed = changedBy(item, op)
+			if (changed === "Changed" || changed === "Refused") {
+				return changed
+			}
+			items.set(op.item, changed)
+			ran.add(op.id)
+			log.push({
+				op,
+				was: op.action === "add" || item === undefined ? null : partOf(item, op.slot),
+			})
+			return "applied"
 		},
-		outcome: "applied",
+		/** The body as written; nothing more goes in once it is taken. */
+		body: (): Body => ({ items, log }),
 	}
+}
+
+/** Applies one op. Total: every op has an outcome, and only "applied" changes the body. */
+export const apply = (body: Body, op: Op): Result => {
+	const now = writing(body)
+	const outcome = now.apply(op)
+	return { body: outcome === "applied" ? now.body() : body, outcome }
 }
 
 /** Applies ops in order; the outcomes line up with the ops. */
 export const applyAll = (body: Body, ops: ReadonlyArray<Op>) => {
-	let now = body
-	const outcomes: Array<Outcome> = []
-	for (const op of ops) {
-		const result = apply(now, op)
-		now = result.body
-		outcomes.push(result.outcome)
-	}
-	return { body: now, outcomes }
+	const now = writing(body)
+	const outcomes = ops.map(now.apply)
+	return { body: now.body(), outcomes }
 }
 
 // two items at one place are ordered by their ids: an order no later op changes, so putting
@@ -318,6 +321,29 @@ export const placeBetween = (after: string, before: string | null): string => {
 	}
 }
 
+/**
+ * That many places in order, all after `after` and before `before`: spread between the two, so that a
+ * place of a long doc is a few digits. One put after another, each would be longer than the last.
+ */
+const placesBetween = (
+	after: string,
+	before: string | null,
+	count: number,
+): ReadonlyArray<string> => {
+	const places = Array.from({ length: count }, () => "")
+	const spread = (low: number, high: number, above: string, below: string | null) => {
+		if (low < high) {
+			const middle = Math.floor((low + high) / 2)
+			const place = placeBetween(above, below)
+			places[middle] = place
+			spread(low, middle, above, place)
+			spread(middle + 1, high, place, below)
+		}
+	}
+	spread(0, count, after, before)
+	return places
+}
+
 // ---- Markdown -------------------------------------------------------------------------------
 // The doc's text stays markdown everywhere outside the engine: search, the door, a download.
 // An item's content is its block's own markdown and its gap is the blank lines before it, so
@@ -423,10 +449,14 @@ const SIGNS: ReadonlyArray<readonly [Kind, (chunk: string) => boolean]> = [
 ]
 
 /** What the editor notes of a block that markdown can't say, after its words: no part of its kind. */
-const NOTE = /[ \t]*(?<!\\)<!-- block: [^<>|\n]+ -->/u
+const NOTE = /(?<![ \t])[ \t]*(?<!\\)<!-- block: [^<>|\n]+ -->/u
 
 /** The tags the editor writes around underlined and colored words: markdown has no mark for them. */
 const TAGS = /(?<!\\)<(?:\/(?:u|span|mark)|u|(?:span|mark) data-color="[a-z]+")>/gu
+
+/** A note or a tag as a page that doesn't know it sends it: its "<" and ">" escaped. */
+const ESCAPED_MARKS =
+	/\\<(?:\/(?:u|span|mark)|u|(?:span|mark) data-color="[a-z]+"|!-- block: [^<>|\n]+ --)\\>/gu
 
 /** A block's markdown as a person reads it: without the note or the tags. */
 export const withoutNote = (content: string): string =>
@@ -445,14 +475,10 @@ export const keepingNote = (was: string, content: string): string => {
 	if (NOTE.test(content) || content.search(TAGS) >= 0) {
 		return content
 	}
-	return [...had].reduce(
-		(words, mark) =>
-			words.replaceAll(
-				mark.replaceAll(/[<>]/gu, (sign) => `\\${sign}`),
-				() => mark,
-			),
-		content,
-	)
+	return content.replaceAll(ESCAPED_MARKS, (escaped) => {
+		const mark = escaped.replaceAll(/\\([<>])/gu, "$1")
+		return had.has(mark) ? mark : escaped
+	})
 }
 
 const kindOf = (chunk: string): Kind => {
@@ -477,6 +503,8 @@ const FENCE_END = /^(`{3,}|~{3,})\s*$/u
 export const blocksOf = (text: string): ReadonlyArray<Block> => {
 	const blocks: Array<Block> = []
 	let lines: Array<string> = []
+	/** the block being read begins as a list item does */
+	let listed = false
 	let fence: string | null = null
 	let blank = 0
 	let gap = 0
@@ -492,6 +520,7 @@ export const blocksOf = (text: string): ReadonlyArray<Block> => {
 		if (lines.length === 0) {
 			gap = blank
 			blank = 0
+			listed = LIST_LINE.test(line)
 		}
 		lines.push(line)
 	}
@@ -513,7 +542,7 @@ export const blocksOf = (text: string): ReadonlyArray<Block> => {
 			close()
 			blank += 1
 		} else {
-			if (LIST_LINE.test(line) && LIST_LINE.test(lines[0] ?? "")) {
+			if (listed && lines.length > 0 && LIST_LINE.test(line)) {
 				// the next item of a list: the one before it ends here
 				close()
 			}
@@ -537,11 +566,6 @@ const SIGN_OF: Readonly<Partial<Record<Kind, RegExp>>> = {
 	quote: /^>[ \t]?/gmu,
 	listItem: /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/u,
 }
-const PICTURE_OR_LINK = /!?\[([^\]]*)\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?\)/gu
-const STRONG = /(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/gu
-const SLANT = /(?<![\w\\])([*_])(?=\S)(.+?)(?<=\S)\1(?!\w)/gu
-const CODE_SPAN = /(`+)(.+?)\1/gu
-const ESCAPED = /\\([\\`*_{}[\]()#+\-.!|<>~])/gu
 
 /** A block's words as a reader sees them: no sign, no marks, no note. */
 const plainOf = (block: Block): string => {
@@ -550,13 +574,7 @@ const plainOf = (block: Block): string => {
 		const lines = content.split("\n")
 		return lines.slice(1, FENCE_END.test(lines.at(-1) ?? "") ? -1 : undefined).join("\n")
 	}
-	return content
-		.replace(SIGN_OF[block.kind] ?? "", "")
-		.replaceAll(CODE_SPAN, "$2")
-		.replaceAll(PICTURE_OR_LINK, "$1")
-		.replaceAll(STRONG, "$2")
-		.replaceAll(SLANT, "$2")
-		.replaceAll(ESCAPED, "$1")
+	return plainWords(content.replace(SIGN_OF[block.kind] ?? "", ""))
 }
 
 /**
@@ -615,19 +633,35 @@ export const fromMarkdown = (body: Body, text: string, makeId: () => string): Re
 	}
 	const old = had.slice(head, had.length - tail)
 	const next = want.slice(head, want.length - tail)
+	// a changed block keeps the item in its position when that is of its kind
+	const keeps = (index: number) => {
+		const item = old[index]
+		return item !== undefined && item.kind === next[index]?.kind ? item : undefined
+	}
 	const after = had[had.length - tail]?.place ?? null
 	let place = had[head - 1]?.place ?? ""
+	let made: ReadonlyArray<string> = []
+	let used = 0
 	next.forEach((block, index) => {
-		const item = old[index]
-		if (item !== undefined && item.kind === block.kind) {
+		const item = keeps(index)
+		if (item !== undefined) {
 			place = item.place
 			set(item.id, "content", item.content, block.content)
 			set(item.id, "gap", item.gap, block.gap)
 			return
 		}
-		// no item to keep here: a new one, before whatever of the old is still ahead
-		const ahead = old.slice(index).find((each, offset) => each.kind === next[index + offset]?.kind)
-		place = placeBetween(place, ahead?.place ?? after)
+		// no item to keep here: a new one, and one for each block up to the next that keeps its own,
+		// all before that one
+		if (used === made.length) {
+			let ahead = index + 1
+			while (ahead < next.length && keeps(ahead) === undefined) {
+				ahead += 1
+			}
+			made = placesBetween(place, keeps(ahead)?.place ?? after, ahead - index)
+			used = 0
+		}
+		place = made[used] ?? placeBetween(place, after)
+		used += 1
 		const id = makeId()
 		ops.push({
 			id: makeId(),
@@ -731,12 +765,26 @@ export const revertOps = (body: Body, was: string, now: string, makeId: () => st
 	// where each block of the line's result is in the body now: the first item after the one
 	// before it that still says it
 	const items = shown(body)
+	// the items that say each block, the last first: one is taken off the end as it is passed
+	const saying = new Map<string, Array<number>>()
+	for (const [index, { content }] of [...items.entries()].toReversed()) {
+		const places = saying.get(content)
+		if (places === undefined) {
+			saying.set(content, [index])
+		} else {
+			places.push(index)
+		}
+	}
 	const found: Array<{ readonly item: Item; readonly index: number } | undefined> = []
 	let from = 0
 	for (const block of after) {
-		const index = items.findIndex((item, at) => at >= from && item.content === block.content)
-		const item = items[index]
-		if (item === undefined) {
+		const places = saying.get(block.content) ?? []
+		while ((places.at(-1) ?? from) < from) {
+			places.pop()
+		}
+		const index = places.pop()
+		const item = index === undefined ? undefined : items[index]
+		if (index === undefined || item === undefined) {
 			found.push(undefined)
 		} else {
 			found.push({ item, index })
@@ -778,32 +826,54 @@ export const revertOps = (body: Body, was: string, now: string, makeId: () => st
 	// the item a block that comes back goes after: the nearest block before it that is still here
 	let anchor = found.slice(0, head).findLast((each) => each !== undefined)
 	let place = anchor?.item.place ?? ""
-	const comeBack = (block: Block) => {
+	/** the blocks that come back there, not yet put in: their places are shared out together */
+	let coming: Array<Block> = []
+	const comeBack = () => {
 		const ahead = items[(anchor?.index ?? -1) + 1]
-		place = placeBetween(place, ahead !== undefined && ahead.place > place ? ahead.place : null)
-		const id = makeId()
-		ops.push(
-			{
-				id: makeId(),
-				item: id,
-				action: "add",
-				slot: "place",
-				before: null,
-				after: place,
-				kind: block.kind,
-			},
-			{ id: makeId(), item: id, action: "set", slot: "content", before: "", after: block.content },
+		const places = placesBetween(
+			place,
+			ahead !== undefined && ahead.place > place ? ahead.place : null,
+			coming.length,
 		)
-		if (block.gap !== "1") {
-			ops.push({
-				id: makeId(),
-				item: id,
-				action: "set",
-				slot: "gap",
-				before: "1",
-				after: block.gap,
-			})
-		}
+		coming.forEach((block, index) => {
+			place = places[index] ?? place
+			const id = makeId()
+			ops.push(
+				{
+					id: makeId(),
+					item: id,
+					action: "add",
+					slot: "place",
+					before: null,
+					after: place,
+					kind: block.kind,
+				},
+				{
+					id: makeId(),
+					item: id,
+					action: "set",
+					slot: "content",
+					before: "",
+					after: block.content,
+				},
+			)
+			if (block.gap !== "1") {
+				ops.push({
+					id: makeId(),
+					item: id,
+					action: "set",
+					slot: "gap",
+					before: "1",
+					after: block.gap,
+				})
+			}
+		})
+		coming = []
+	}
+	const goOnFrom = (here: { readonly item: Item; readonly index: number }) => {
+		comeBack()
+		anchor = here
+		place = here.item.place
 	}
 	// a stretch the line changed, between two blocks it kept: blocks in the same position of the
 	// same kind were reworded, the rest were added or deleted
@@ -821,8 +891,7 @@ export const revertOps = (body: Body, was: string, now: string, makeId: () => st
 					if (here.item.gap === since.gap) {
 						set(here.item, "gap", here.item.gap, then.gap)
 					}
-					anchor = here
-					place = here.item.place
+					goOnFrom(here)
 				}
 				continue
 			}
@@ -834,7 +903,7 @@ export const revertOps = (body: Body, was: string, now: string, makeId: () => st
 				}
 			}
 			if (then !== undefined) {
-				comeBack(then)
+				coming.push(then)
 			}
 		}
 	}
@@ -846,13 +915,13 @@ export const revertOps = (body: Body, was: string, now: string, makeId: () => st
 			regap(head + keptOld, head + keptNext)
 			const here = found[head + keptNext]
 			if (here !== undefined) {
-				anchor = here
-				place = here.item.place
+				goOnFrom(here)
 			}
 		}
 		atOld = keptOld + 1
 		atNext = keptNext + 1
 	}
+	comeBack()
 	return { ops, left }
 }
 
@@ -907,12 +976,14 @@ const refusedAt = (edit: number, tag: EditRefused["tag"], block: string | null):
  * is refused as Changed and not overwritten.
  */
 export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () => string): Edits => {
-	let now = body
+	const now = writing(body)
+	/** the items shown as the edits so far leave them, in order, by id */
+	let order: ReadonlyArray<string> = shown(body).map((item) => item.id)
 	const ops: Array<Op> = []
 	const made: Array<string> = []
 	const put = (op: Omit<Op, "id" | "strict">) => {
 		const whole: Op = { ...op, id: makeId(), strict: op.action === "set" }
-		now = apply(now, whole).body
+		now.apply(whole)
 		ops.push(whole)
 	}
 	const set = (item: Item, slot: Slot, after: string) => {
@@ -921,41 +992,57 @@ export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () =>
 		}
 	}
 	const live = (id: string) => {
-		const item = now.items.get(id)
+		const item = now.item(id)
 		return item === undefined || item.deleted !== "" ? undefined : item
 	}
-	/** The place under `after` (the top for null) and above whatever follows it, `skip` aside. */
-	const placeUnder = (after: Item | null, skip?: string) => {
-		const rest = shown(now).filter((item) => item.id !== skip)
-		const next = after === null ? rest[0] : rest[rest.findIndex((item) => item.id === after.id) + 1]
-		return placeBetween(after?.place ?? "", next?.place ?? null)
+	/** Where what goes under `after` (the top for null) is put in, and the place it stays above. */
+	const roomUnder = (after: Item | null) => {
+		let at = after === null ? 0 : order.indexOf(after.id) + 1
+		let next = now.item(order[at] ?? "")
+		// two items may share a place: what goes under the first goes under both
+		while (next !== undefined && after !== null && next.place <= after.place) {
+			at += 1
+			next = now.item(order[at] ?? "")
+		}
+		return { at, before: next?.place ?? null }
+	}
+	const putIn = (at: number, ids: ReadonlyArray<string>) => {
+		order = [...order.slice(0, at), ...ids, ...order.slice(at)]
+	}
+	const takeOut = (id: string) => {
+		order = order.filter((each) => each !== id)
 	}
 	/** Adds blocks one under another, the first under `after`; the first keeps `gap` if given. */
 	const add = (blocks: ReadonlyArray<Block>, after: Item | null, gap?: string) => {
-		let above = after
-		blocks.forEach((block, index) => {
+		const { at, before } = roomUnder(after)
+		const places = placesBetween(after?.place ?? "", before, blocks.length)
+		const ids = blocks.map((block, index) => {
 			const id = makeId()
 			put({
 				item: id,
 				action: "add",
 				slot: "place",
 				before: null,
-				after: placeUnder(above),
+				after: places[index] ?? "",
 				kind: block.kind,
 			})
-			const added = now.items.get(id)
-			if (added === undefined) {
-				return
+			if (block.content !== "") {
+				put({ item: id, action: "set", slot: "content", before: "", after: block.content })
 			}
-			set(added, "content", block.content)
 			// the first block said nothing of the lines before it: one blank line, or none
 			// between two items of a list
-			const between = LISTS.has(block.kind) && above !== null && LISTS.has(above.kind) ? "0" : "1"
-			const here = now.items.get(id) ?? added
-			set(here, "gap", index === 0 ? (gap ?? between) : block.gap)
-			made.push(id)
-			above = now.items.get(id) ?? added
+			const above = index === 0 ? after?.kind : blocks[index - 1]?.kind
+			const between = LISTS.has(block.kind) && above !== undefined && LISTS.has(above) ? "0" : "1"
+			const lines = index === 0 ? (gap ?? between) : block.gap
+			if (lines !== "1") {
+				put({ item: id, action: "set", slot: "gap", before: "1", after: lines })
+			}
+			return id
 		})
+		putIn(at, ids)
+		for (const id of ids) {
+			made.push(id)
+		}
 	}
 	for (const [index, edit] of edits.entries()) {
 		if (edit._tag === "Insert") {
@@ -982,11 +1069,12 @@ export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () =>
 			if (after?.id === item.id) {
 				return refusedAt(index, "BadInput", edit.block)
 			}
-			const above = shown(now)
-			const at = above.findIndex((each) => each.id === item.id)
 			// already there: under that block, or first
-			if ((after === null ? undefined : after.id) !== above[at - 1]?.id) {
-				set(item, "place", placeUnder(after, item.id))
+			if (after?.id !== order[order.indexOf(item.id) - 1]) {
+				takeOut(item.id)
+				const { at, before } = roomUnder(after)
+				set(item, "place", placeBetween(after?.place ?? "", before))
+				putIn(at, [item.id])
 			}
 			continue
 		}
@@ -995,6 +1083,7 @@ export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () =>
 		}
 		if (edit._tag === "Delete") {
 			set(item, "deleted", "1")
+			takeOut(item.id)
 			continue
 		}
 		const blocks = blocksOf(edit.markdown)
@@ -1016,14 +1105,16 @@ export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () =>
 		// a kind never changes, and one block may become several: new ones in its place
 		add(blocks, item, item.gap)
 		set(item, "deleted", "1")
+		takeOut(item.id)
 	}
 	// the blank lines before a block were right for the block that was above it: where another
 	// is above it now, the first block has none, and a block that sat tight under its
 	// neighbour (the next item of a list, the old first block) has one
 	const aboveBefore = new Map(shown(body).map((item, at, all) => [item.id, all[at - 1]?.id]))
-	shown(now).forEach((item, at, all) => {
-		const above = all[at - 1]
-		if (aboveBefore.has(item.id) && aboveBefore.get(item.id) === above?.id) {
+	order.forEach((id, at) => {
+		const item = now.item(id)
+		const above = now.item(order[at - 1] ?? "")
+		if (item === undefined || (aboveBefore.has(id) && aboveBefore.get(id) === above?.id)) {
 			return
 		}
 		if (above === undefined) {

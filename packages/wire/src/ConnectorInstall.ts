@@ -5,7 +5,7 @@
 export const CONNECTOR = "bun connector"
 
 /** This connector's version: `--version` says it, and a tag that releases it, `connector/v<version>`, must name it. */
-export const CONNECTOR_VERSION = "0.2.3"
+export const CONNECTOR_VERSION = "0.2.4"
 
 /**
  * The oldest connector this kira takes; one from before it said its version is 0.0.0. Raising it ends

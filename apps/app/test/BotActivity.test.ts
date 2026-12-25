@@ -117,6 +117,32 @@ describe("a bot's activity", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN: a bot shared with someone, opened at its Activity, said "Couldn't load this. Try again", for ever
+	it("says of a teammate's bot whose this is to see, and of one not shared that there is none", async () => {
+		const CY = "cy@example.com"
+		const theirs = (shared: boolean) =>
+			world((made) => {
+				made.people.join(CY, "Cy", person(CY, 2), true)
+				made.hosted.make(
+					{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+					person(CY, 3),
+					null,
+				)
+				made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+				if (shared) {
+					made.hosted.edit(MAX, { sharing: { _tag: "Everyone" } }, person(CY, 5))
+				}
+			}).layer
+		const saying = (shared: boolean, words: string) =>
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(ThePage, {})
+				yield* page.expect(Locator.text(words)).toExist()
+				yield* page.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(theirs(shared)), Effect.runPromise)
+		await saying(true, "Only the person Max belongs to can see what it did.")
+		await saying(false, "There's no such bot")
+	})
+
 	it("puts a change back, and offers Undo for it no more", async () => {
 		const { board, layer } = busy()
 		await Effect.gen(function* () {
@@ -169,7 +195,7 @@ describe("a bot's activity", () => {
 		board.hosted.setSelf(MAX, { name: "Maxine" }, max(TUESDAY + 1), "m2")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePage, {})
-			yield* page.expect(Locator.text("Edited a bot", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Renamed a bot to “Maxine”", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

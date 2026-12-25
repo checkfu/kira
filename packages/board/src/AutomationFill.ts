@@ -68,7 +68,11 @@ export const fillText = (
 	/** what a path that is not held becomes; left out, it stays as it was written */
 	missing?: string,
 ): string =>
-	text.replaceAll(/\{\{([^}]+)\}\}/gu, (whole, path: string) => {
+	// one never closed is matched too, and left as it is: the words after it are read once
+	text.replaceAll(/\{\{([^}]+)(\}\})?/gu, (whole, path: string, closed?: string) => {
+		if (closed === undefined) {
+			return whole
+		}
 		if (SECRET_PATH.test(path)) {
 			return SECRET_SHOWN
 		}

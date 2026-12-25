@@ -29,8 +29,8 @@ export type FormatterName = (typeof FORMATTERS)[number]["name"]
 /** How many formatters a path may be followed by. */
 export const CHAIN_MOST = 6
 
-/** Each `{{…}}` of a text, inside the braces. */
-const FILLED = /\{\{([^}]*)\}\}/gu
+/** Each `{{…}}` of a text, inside the braces; one never closed has no second group. */
+const FILLED = /\{\{([^}]*)(\}\})?/gu
 
 const UNITS = ["m", "h", "d", "w", "mo"] as const
 const SHIFT = /^[+-]\d{1,4}(?:m|h|d|w|mo)$/u
@@ -74,6 +74,9 @@ export const formatProblems = (template: string): ReadonlyArray<string> => {
 		return ["There is nothing to format: write what it should make."]
 	}
 	for (const found of template.matchAll(FILLED)) {
+		if (found[2] === undefined) {
+			continue
+		}
 		const [path, ...chain] = (found[1] ?? "").split("|").map((part) => part.trim())
 		if (path === undefined || path === "") {
 			problems.push("A {{ }} has no path in it.")

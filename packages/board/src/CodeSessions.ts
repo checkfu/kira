@@ -401,6 +401,13 @@ export const makeCodeSessions = (
 	/** The session an agent may stop: one it started itself, for its person, that has begun and not ended. */
 	const stoppable = (id: string, actor: Actor): CodeSession => {
 		const found = existing(id)
+		if (actor.bare === true) {
+			// its history does not say which chat a session was started in
+			throw refusal(
+				"NotAllowedHere",
+				"Somebody else than your person woke you here, and this may be a session you started for your person. They stop it on its page.",
+			)
+		}
 		const made = records.history("code_session", id).find((line) => line.field === "created")
 		if (found.owner !== personFor(actor) || made?.by !== actor.by) {
 			throw refusal(

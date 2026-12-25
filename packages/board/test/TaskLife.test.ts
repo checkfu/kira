@@ -67,6 +67,7 @@ const NOT_MOVES = {
 	listening: "a read, of chats",
 	unheard: "a read, of chats",
 	wokenByOthers: "a read, of chats",
+	wokenBy: "a read, of who woke its chats",
 	told: "a chat a task started was answered: its person hears, the task is not touched",
 	followCode: "a bot follows a coding session it started: nothing of a task",
 	following: "a read",

@@ -11,7 +11,7 @@ const isOwnFolder = (named: unknown, own: string | undefined): boolean =>
 	named === null ||
 	(typeof named === "string" &&
 		(/^(\.?|\.\/+)$/u.test(named) ||
-			(own !== undefined && named.replace(/\/+$/u, "") === own.replace(/\/+$/u, ""))))
+			(own !== undefined && named.replace(/(?<!\/)\/+$/u, "") === own.replace(/(?<!\/)\/+$/u, ""))))
 
 const readFields = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
 const isParts = Schema.is(Schema.Array(Schema.String))

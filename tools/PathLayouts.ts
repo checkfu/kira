@@ -381,7 +381,7 @@ export const LAYOUTS: ReadonlyArray<Path> = [
 			await page.getByRole("button", { name: "Merge", exact: true }).click()
 			const merged = page.waitForRequest(/\/api\/pulls\/acme\/web\/7\/merge$/u)
 			await page
-				.getByRole("alertdialog")
+				.getByRole("dialog", { name: /^Merge pull request/u })
 				.getByRole("button", { name: "Merge", exact: true })
 				.click()
 			must((await merged).postData()?.includes(head) === true, "It merged another commit")
