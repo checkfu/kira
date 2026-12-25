@@ -138,6 +138,8 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	InstructionsSet: ["Updating what it should do", "Updated what it should do"],
 	SelfSet: ["Changing its own settings", "Changed its own settings"],
 	Handoff: ["Handing work to another bot", "Handed work to another bot"],
+	BotAsk: ["Asking a bot", "Asked a bot"],
+	BotSay: ["Writing to a bot", "Wrote to a bot"],
 	Remember: ["Keeping a note", "Kept a note"],
 	Propose: ["Proposing a note", "Proposed a note"],
 	Forget: ["Deleting a note", "Deleted a note"],

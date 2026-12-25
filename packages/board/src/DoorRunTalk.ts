@@ -19,6 +19,8 @@ type TalkCommand = Extract<
 	| "MessagePin"
 	| "Propose"
 	| "Handoff"
+	| "BotAsk"
+	| "BotSay"
 	| "SecretAsk"
 >
 
@@ -321,6 +323,22 @@ export const makeTalkActs = (core: DoorCore) => {
 				)
 				return {
 					done: `Handed the work to ${handed.name}. It does it in a chat of its own, and you are told here when it stops: tell your person what came of it.`,
+				}
+			}
+			case "BotAsk": {
+				const given = decode(Acts.BotAsk.input, input)
+				const { chat, name } = board.botAsks.ask(key, given.bot, given.message, call.actor)
+				return {
+					done: `Asked ${name}. Read its answer with get: chat "${chat}", wait 50. Your person sees the conversation: ${call.link(`/bots/chats/${chat}`)}`,
+					chat,
+				}
+			}
+			case "BotSay": {
+				const given = decode(Acts.BotSay.input, input)
+				const { chat, name } = board.botAsks.say(key, given.chat, given.message, call.actor)
+				return {
+					done: `Said it to ${name}: it is read once ${name} is done with what it is doing. Read the answer with get: chat "${chat}", wait 50.`,
+					chat,
 				}
 			}
 			case "SecretAsk": {

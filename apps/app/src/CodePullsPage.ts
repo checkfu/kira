@@ -43,7 +43,10 @@ const styles = stylex.create({
 	},
 	words: { flexGrow: 1, flexBasis: 280, minWidth: 0 },
 	title: {
-		display: "block",
+		display: "flex",
+		alignItems: "center",
+		// a finger gets 44px to tap
+		minBlockSize: { default: 24, "@media (pointer: coarse)": density.control },
 		overflowWrap: "anywhere",
 		color: color.fg,
 		fontSize: font.base,

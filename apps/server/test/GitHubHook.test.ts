@@ -106,6 +106,8 @@ interface Wrote {
 	readonly type?: string
 	readonly association?: string
 	readonly state?: string
+	/** which version of the file its line counts in */
+	readonly side?: "LEFT"
 	/** an issue's comment that is on no pull request */
 	readonly issue?: boolean
 }
@@ -133,7 +135,7 @@ const wrote = (over: Wrote) => {
 		case "pull_request_review_comment": {
 			return JSON.stringify({
 				action: over.action,
-				comment: { ...comment, path: "src/app.ts", line: 12 },
+				comment: { ...comment, path: "src/app.ts", line: 12, side: over.side ?? "RIGHT" },
 				pull_request: opened,
 				repository,
 			})
@@ -150,7 +152,7 @@ const wrote = (over: Wrote) => {
 }
 
 const CODE = "code_1"
-/** A session's pull request is open: deliveries about it are taken, and change nothing. */
+/** A session's pull request is open: what is written on it is kept. */
 const withSession = Effect.gen(function* () {
 	const made = setUp()
 	const { pullRequest } = made
@@ -160,6 +162,7 @@ const withSession = Effect.gen(function* () {
 	let count = 0
 	return {
 		...made,
+		comments: () => board.pullComments.of(CODE).comments,
 		/** Delivered, under an id of its own unless one is given. */
 		says: (over: Wrote, id?: string) => {
 			count += 1
@@ -539,27 +542,65 @@ describe("the code host's webhook", () => {
 			}),
 	)
 
-	it.effect("takes what was written on a pull request, and changes nothing", () =>
+	it.effect("keeps a review, a comment on a line and a comment, each as what it is", () =>
 		Effect.gen(function* () {
-			const { says } = yield* withSession
+			const { says, comments } = yield* withSession
 			for (const event of [
 				"pull_request_review",
 				"pull_request_review_comment",
 				"issue_comment",
 			] as const) {
 				const action = event === "pull_request_review" ? "submitted" : "created"
-				assert.strictEqual((yield* says({ event, action })).status, 200)
+				assert.strictEqual((yield* says({ event, action })).status, 202)
 			}
-			// the same delivery again was taken before
-			assert.strictEqual(
-				(yield* says({ event: "issue_comment", action: "created" }, "w1")).status,
-				202,
+			assert.deepStrictEqual(
+				comments()
+					.map((each) => [each.id, each.verdict, each.path, each.line])
+					.toSorted((one, two) => String(one[0]).localeCompare(String(two[0]))),
+				[
+					["acme/web#7/comment:1", null, null, null],
+					["acme/web#7/line:1", null, "src/app.ts", 12],
+					["acme/web#7/review:1", "changes_requested", null, null],
+				],
 			)
 		}),
 	)
-	it.effect("takes one unsigned in, on a plain issue, or that it can't read, for nothing", () =>
+
+	it.effect("keeps one once, replayed or delivered anew, and follows its edit and deletion", () =>
 		Effect.gen(function* () {
-			const { send, pullRequest, says } = yield* withSession
+			const { says, comments } = yield* withSession
+			const event = "issue_comment" as const
+			yield* says({ event, action: "created" }, "same")
+			const replay = yield* says({ event, action: "created" }, "same")
+			assert.strictEqual(replay.status, 202)
+			yield* says({ event, action: "created" })
+			assert.strictEqual(comments().length, 1)
+			yield* says({ event, action: "edited", body: "Never mind the name." })
+			assert.strictEqual(comments()[0]?.body, "Never mind the name.")
+			yield* says({ event, action: "deleted" })
+			assert.deepStrictEqual(comments(), [])
+		}),
+	)
+
+	it.effect("says who wrote it: its author, a member, a bot, or anyone else", () =>
+		Effect.gen(function* () {
+			const { says, comments } = yield* withSession
+			const event = "issue_comment" as const
+			const action = "created"
+			yield* says({ event, action, id: 1, login: "OctoCat", association: "OWNER" })
+			yield* says({ event, action, id: 2, association: "COLLABORATOR" })
+			yield* says({ event, action, id: 3, login: "lint[bot]", type: "Bot", association: "NONE" })
+			yield* says({ event, action, id: 4, association: "CONTRIBUTOR" })
+			assert.deepStrictEqual(
+				Object.fromEntries(comments().map((each) => [each.id.split(":")[1], each.writer])),
+				{ 1: "author", 2: "member", 3: "bot", 4: "other" },
+			)
+		}),
+	)
+
+	it.effect("reads nothing of one unsigned, on a plain issue, or that it can't read", () =>
+		Effect.gen(function* () {
+			const { send, pullRequest, says, comments } = yield* withSession
 			const event = "issue_comment" as const
 			const unsigned = yield* send(wrote({ event, action: "created" }), {
 				"x-github-event": event,
@@ -567,9 +608,35 @@ describe("the code host's webhook", () => {
 				"x-hub-signature-256": signed(wrote({ event, action: "created" }), "another secret"),
 			})
 			assert.strictEqual(unsigned.status, 401)
-			// on a plain issue, or not readable as a comment: taken, and nothing else
-			assert.strictEqual((yield* says({ event, action: "created", issue: true })).status, 200)
-			assert.strictEqual((yield* pullRequest("{}", "u2", "pull_request_review")).status, 200)
+			assert.strictEqual((yield* says({ event, action: "created", issue: true })).status, 202)
+			assert.strictEqual((yield* pullRequest("{}", "u2", "pull_request_review")).status, 400)
+			assert.deepStrictEqual(comments(), [])
+		}),
+	)
+
+	it.effect("tells no agent, starts nothing and says nothing in the session's activity", () =>
+		Effect.gen(function* () {
+			const { board, says, comments } = yield* withSession
+			const before = board.activity("code_session", CODE)
+			yield* says({ event: "pull_request_review", action: "submitted" })
+			yield* says({ event: "pull_request_review_comment", action: "created", side: "LEFT" })
+			assert.deepStrictEqual(
+				comments().map((each) => [each.state._tag, each.outside]),
+				[
+					["Waiting", true],
+					["Waiting", true],
+				],
+			)
+			// a line of the file as it was is no line of the changed one
+			assert.deepStrictEqual(
+				comments()
+					.filter(({ path }) => path !== null)
+					.map(({ line }) => line),
+				[null],
+			)
+			assert.isUndefined(board.codeWaiting.next(CODE))
+			assert.deepStrictEqual(board.activity("code_session", CODE), before)
+			assert.isFalse(board.pullComments.reached(CODE))
 		}),
 	)
 })

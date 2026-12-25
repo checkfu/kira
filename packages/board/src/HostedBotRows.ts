@@ -1,4 +1,6 @@
+import { BackupsText, backupsOf } from "./BotBackups.ts"
 import { BotId, ClientName, MAY_ACT_NOW, trustOf } from "./Bots.ts"
+import { ToolsOffText, toolsOffOf } from "./BotTools.ts"
 import type { HostedBot, HostedState } from "./HostedBotTypes.ts"
 import {
 	BotChat,
@@ -44,10 +46,12 @@ export const BotRow = Schema.Struct({
 	limit: Schema.NullOr(Schema.Int),
 	effort: Schema.NullOr(CodeEffort),
 	mode: BotMode,
+	toolsOff: Schema.String,
 	remadeAt: Schema.NullOr(Schema.Int),
 	stay: BotStay,
 	endedAt: Schema.NullOr(Schema.Int),
 	skills: Schema.String,
+	backups: Schema.String,
 })
 
 /**
@@ -58,7 +62,7 @@ export const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS 
 
 export const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
 	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
-	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills
+	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -152,6 +156,8 @@ export const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	remadeAt: lifeOfRow(row).again,
 	effort: row.effort,
 	mode: row.mode,
+	toolsOff: toolsOffOf(row.toolsOff),
+	backups: backupsOf(row.backups),
 	skills: skillIdsOf(row.skills),
 })
 
@@ -166,7 +172,11 @@ export const ChatRow = Schema.Struct({
 
 // a chat is a session with a bot: its person is the session's owner, its run the host's
 export const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, archived, main,
-	aside_of AS asideOf, CASE WHEN answered_at > COALESCE(read_at, 0) THEN answered_at END AS unreadAt,
+	aside_of AS asideOf, (SELECT b.client FROM bot_asks a JOIN bots b ON b.id = a.app WHERE a.id = code_sessions.id) AS askedBy,
+	-- the app that started it reads its answers: it is unread only once its person has opened it
+	CASE WHEN answered_at > COALESCE(read_at, 0)
+		AND (read_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM bot_asks a WHERE a.id = code_sessions.id))
+		THEN answered_at END AS unreadAt,
 	made_with AS madeWith, (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot) AS applied,
 	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
 
@@ -229,6 +239,8 @@ export const hostedBotType = (
 		spend_limit: Schema.NullOr(SpendLimit),
 		effort: Schema.NullOr(CodeEffort),
 		mode: BotMode,
+		tools_off: ToolsOffText,
+		backups: BackupsText,
 	},
 	mayChange: (record, actor, field) => {
 		const [owned] = rows(
@@ -248,8 +260,8 @@ export const hostedBotType = (
 		if (owned?.stay === "gone") {
 			throw refusal("NotFound", "The bot was deleted for good")
 		}
-		// what it may spend, and what it asks before, are not for the bot itself to change
-		if (field === "spend_limit" || field === "mode") {
+		// what it may spend, what it asks before and what it goes without are not for the bot itself to change
+		if (field === "spend_limit" || field === "mode" || field === "tools_off") {
 			personOnly("ChangeBot", actor)
 		}
 		if (field === "retired_at") {
@@ -274,8 +286,9 @@ export const hostedBotType = (
 		if (field === "mode") {
 			sql.run("UPDATE bots SET trusted = ? WHERE id = ?", trustOf(to === "free"), bot)
 		}
-		// the agent itself is told all it is and does but its look; its limit is its budget's to hold (BotBudgets.ts)
-		if (field !== "emoji" && field !== "spend_limit") {
+		// the agent itself is told all it is and does but its look; its limit is its budget's to hold
+		// (BotBudgets.ts), and its backup models are kira's to go over to (BotBackups.ts)
+		if (field !== "emoji" && field !== "spend_limit" && field !== "backups") {
 			sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", bot)
 		}
 	},
@@ -284,7 +297,16 @@ export const hostedBotType = (
 /** Writes one change of what a bot is told, or may spend, as a line of history, which changes it. */
 export type HostedBotChanged = (
 	id: string,
-	field: "name" | "emoji" | "model" | "instructions" | "spend_limit" | "effort" | "mode",
+	field:
+		| "name"
+		| "emoji"
+		| "model"
+		| "instructions"
+		| "spend_limit"
+		| "effort"
+		| "mode"
+		| "tools_off"
+		| "backups",
 	was: string | number | null,
 	to: string | number | null,
 	actor: Actor,

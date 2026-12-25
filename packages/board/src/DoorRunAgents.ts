@@ -387,7 +387,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 					key,
 				)
 				return {
-					done: `Changed. You are ${bot.name} now${given.model === undefined && given.effort === undefined ? "" : ", and conversations begun from now on use the new model and effort"}.`,
+					done: `Changed. You are ${bot.name} now${given.model === undefined && given.effort === undefined ? "" : ", and conversations begun from now on use the new model and effort"}.${given.backups === undefined ? "" : ` Your backup models: ${bot.backups.length === 0 ? "none" : bot.backups.join(", ")}.`}`,
 				}
 			}
 			case "WatchRemove": {

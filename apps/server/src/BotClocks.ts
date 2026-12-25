@@ -10,10 +10,11 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import * as Option from "effect/Option"
 import { bytesAt } from "./FromWeb.ts"
+import { backClock, onBackup } from "./BackupModel.ts"
 import { carryOn } from "./CarryOnLook.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { chatNotes } from "./ChatNotes.ts"
-import type { Checkfu, CheckfuError } from "./Checkfu.ts"
+import type { Checkfu, CheckfuError, HostTurn } from "./Checkfu.ts"
 import { faultOf } from "./HostWhy.ts"
 import { usedBy } from "./BotUse.ts"
 import { isGone } from "./CodeRuns.ts"
@@ -152,6 +153,11 @@ const botClocksOf = (
 				| "turnCosts"
 				| "capRead"
 				| "carryOn"
+				| "runsOn"
+				| "runOn"
+				| "goOnWith"
+				| "modelsBeside"
+				| "prices"
 				| "asks"
 				| "confirm"
 				| "credentials"
@@ -273,6 +279,12 @@ const botClocksOf = (
 				return heardOnce(now)
 			}),
 	}
+	/** A turn the host ended at its cap is carried on; one whose model gave out, by a backup model. */
+	const goesOn = (
+		chat: { readonly chat: string; readonly run: string },
+		turn: HostTurn,
+		now: number,
+	) => carryOn(checkfu, chat.run, turn, BOT_CARRY_ON_MOST, onBackup(board, checkfu, chat, now))
 	// A failed host operation says nothing about whether a question was answered.
 	const unconfirmed = (chat: string, since: number, now: number) =>
 		Effect.sync(() => {
@@ -290,7 +302,7 @@ const botClocksOf = (
 					Effect.flatMap((turn) =>
 						chat.paused
 							? Effect.succeed({ turn, carried: "not" as const })
-							: Effect.map(carryOn(checkfu, chat.run, turn, BOT_CARRY_ON_MOST), (carried) => ({
+							: Effect.map(goesOn(chat, turn, now), (carried) => ({
 									turn,
 									carried,
 								})),
@@ -413,7 +425,7 @@ const botClocksOf = (
 							Effect.flatMap((turn) =>
 								chat.paused
 									? Effect.succeed({ turn, carried: "not" as const })
-									: Effect.map(carryOn(checkfu, chat.run, turn, BOT_CARRY_ON_MOST), (carried) => ({
+									: Effect.map(goesOn(chat, turn, now), (carried) => ({
 											turn,
 											carried,
 										})),
@@ -672,5 +684,6 @@ const botClocksOf = (
 		pages,
 		watchedApps(board, checkfu),
 		asides,
+		backClock(board, checkfu),
 	]
 }

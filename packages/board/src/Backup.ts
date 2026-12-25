@@ -121,11 +121,13 @@ export const TABLES = [
 	"connection_signins",
 	"chat_app_sessions",
 	"bot_handoffs",
+	"bot_asks",
 	"bot_note_proposals",
 	"bot_suggestions",
 	"main_bots",
 	"bot_learning",
 	"bot_learned",
+	"bot_model_moves",
 	"skills",
 	"skill_files",
 	"shared_notes",
@@ -392,6 +394,8 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	connection_signins: "person = ?1",
 	// which of a person's bots handed work to which: theirs alone
 	bot_handoffs: "person = ?1",
+	// what a person's connected apps asked bots: theirs alone
+	bot_asks: "person = ?1",
 	// which of a person's bots take a workspace connection's tools: theirs alone
 	connection_bots: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// a note proposed from a teammate's conversation: its text is theirs and the bot's person's alone
@@ -404,6 +408,7 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	main_bots: "person = ?1",
 	bot_learning: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	bot_learned: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
+	bot_model_moves: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
 	// what a watch is waiting to start on, which may hold what was delivered to it: its person's alone
 	bot_watch_hits: "watch IN (SELECT id FROM bot_watches WHERE person = ?1)",
 	// what a page said when a watch last read it: its person's alone, as the watch is

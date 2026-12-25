@@ -278,6 +278,7 @@ describe("tending bots that live in kira", () => {
 					attempt: "kira-chat-chat_00000002",
 					from: "sesn_1",
 					title: "What day is it?",
+					toolsOff: [],
 					text: "What day is it?",
 				},
 			])
@@ -1985,7 +1986,11 @@ describe("a bot's agent and its connections", () => {
 				creds.push(KEY)
 				board.people.invite(BEN, person(ADA, 4))
 				board.people.join(BEN, "Ben", person(BEN, 4))
-				board.hosted.edit(MAX, { shared: true }, person(ADA, 5))
+				board.hosted.edit(
+					MAX,
+					{ shared: true, tools: [{ tool: "browser", on: false }] },
+					person(ADA, 5),
+				)
 				board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(ADA, 30))
 				board.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Hello" }, person(BEN, 31))
 				board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben", keyDigest: "digest_ben" })
@@ -1995,7 +2000,11 @@ describe("a bot's agent and its connections", () => {
 				yield* land
 				const byId = (id: string) => started.find((each) => each.kiraId === id)
 				assert.isUndefined(byId("chat_00000001")?.teammate)
-				assert.deepStrictEqual(byId("chat_00000002")?.teammate, { door: DOOR, mode: "free" })
+				assert.deepStrictEqual(byId("chat_00000002")?.teammate, {
+					door: DOOR,
+					mode: "free",
+					toolsOff: ["browser"],
+				})
 				assert.strictEqual(byId("chat_00000002")?.vault, "vlt_ben")
 			}),
 	)
