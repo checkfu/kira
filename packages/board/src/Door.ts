@@ -371,6 +371,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 			: `(approval ${id}). ${whose === "they" ? "They answer" : "Your person answers"} it in this chat, under your answer, or in their inbox: tell them in a line, with no ids or links.`
 	/** Why a card asks for what this bot does unasked on another day; null where it always asks. */
 	const whyAsks = ({ actor }: DoorCall): string | null => {
+		if (actor.bare === true) {
+			const names = board.tasks
+				.wokenBy(actor.by)
+				.map((who) => board.people.get(who)?.name || board.botName(who) || who)
+			const who = names.length === 0 ? "Somebody else" : new Intl.ListFormat("en").format(names)
+			return `${who} set it off, not you. It always asks before this then.`
+		}
 		const bot = board.bots.get(actor.by)
 		const more =
 			bot?.trusted === true && bot.owner === actor.for && !board.bots.mayActUnasked(actor)
@@ -906,7 +913,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 							["Starts from", base === null ? null : baseWords(base)],
 							["Issue", issue === undefined ? null : `${keyOf(issue.number)} ${issue.title}`],
 							["Title", given.title],
-							[WHY_IT_ASKS, usually ? whyAsks(call) : null],
+							[WHY_IT_ASKS, usually || actor.bare === true ? whyAsks(call) : null],
 						],
 						given.prompt,
 					),
@@ -974,7 +981,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 							machine === undefined ? SENT_TO_HOST : ["Machine", machine.name],
 							[
 								WHY_IT_ASKS,
-								speaksUsually(session.id, machine !== undefined) ? whyAsks(call) : null,
+								actor.bare === true || speaksUsually(session.id, machine !== undefined)
+									? whyAsks(call)
+									: null,
 							],
 						],
 						given.text,
@@ -1015,7 +1024,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 							["Session", session.title],
 							["Machine", on],
 							["Project", project?.title],
-							[WHY_IT_ASKS, speaksUsually(session.id, true) ? whyAsks(call) : null],
+							[
+								WHY_IT_ASKS,
+								actor.bare === true || speaksUsually(session.id, true) ? whyAsks(call) : null,
+							],
 						],
 						given.do === "stop" ? undefined : plainly(project?.run_script ?? ""),
 					),
@@ -1448,6 +1460,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 						given.after,
 						call,
 					),
+				)
+			}
+			if (given.mine === true && call.actor.bare === true) {
+				// its history does not say which chat a change was made in
+				throw refusal(
+					"NotAllowedHere",
+					"Somebody else than your person woke you here, and kira can't tell what you changed here from what you changed for your person. Give issue or project instead.",
 				)
 			}
 			const day = utcDayOf(call.actor.at)
@@ -2033,6 +2052,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 									board.hosted.teammate(call.actor.by, personFor(call.actor))
 										? `${board.botName(call.actor.by) ?? "This bot"} is shared with you by its person: only they set its tasks, watches and automations.`
 										: "Somebody else than your person woke you here, so you work without what is theirs alone: your notes, your other conversations, your tasks and watches, and handing work on. Say so where you were asked, if it needs one of these.",
+								)
+							}
+							if (given.command === "UndoSession" && call.actor.bare === true) {
+								throw refusal(
+									"NotAllowedHere",
+									"Somebody else than your person woke you here, and this would undo what you did for your person today too. Undo one change at a time instead.",
 								)
 							}
 							if (

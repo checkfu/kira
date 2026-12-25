@@ -5,6 +5,7 @@ import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import type { Command } from "../src/DoorSchemas.ts"
 import { person } from "../src/Values.ts"
+import { refusedAs } from "./refused.ts"
 import { memory } from "./sqlite.ts"
 
 /**
@@ -145,5 +146,82 @@ describe("what each person reads of a shared bot", () => {
 		)
 		assert.include(shown, "IssueSet")
 		assert.notInclude(shown, "DocWrite")
+	})
+})
+
+describe("a conversation of its person's that somebody else woke", () => {
+	/** Ada trusts Max with coding sessions, and Ben names it in a channel. */
+	const woken = () => {
+		const made = world()
+		const { board, door } = made
+		board.bots.set(MAX, "trusted", true, person(ADA, 5))
+		board.bots.set(MAX, "mayStartCode", true, person(ADA, 6))
+		const own = made.callFor(ADA)
+		const call: DoorCall = { ...own, actor: { ...own.actor, bare: true } }
+		const name = () => {
+			board.channels.create({ id: "c1", title: "general" }, person(ADA, 8), "c1")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: `@${MAX} fix the crash` },
+				person(BEN, DAY - 1),
+				"m1",
+			)
+			return board.tasks.wakeNamed(DAY)
+		}
+		const act = (command: Command, input: unknown, key: string) =>
+			door.act({ command, input, key }, call)
+		return { ...made, call, name, own, act }
+	}
+
+	it("asks its person before it starts a coding session or speaks in one, and says who set it off", () => {
+		const { board, door, own, name, act } = woken()
+		// in its person's own it starts at once
+		const code = door.act({ command: "CodeStart", input: { prompt: "Hers" }, key: "own" }, own).code
+		board.code.attach(code ?? "", "run_1", person(ADA, DAY), "attach")
+		assert.lengthOf(board.approvals.open(DAY), 0)
+		assert.lengthOf(name(), 1)
+		assert.strictEqual(
+			refusedAs(() => act("CodeStart", { prompt: "Fix the crash" }, "c1")),
+			"NeedsApproval",
+		)
+		assert.strictEqual(
+			refusedAs(() => act("CodeSay", { code, text: "Go on" }, "c2")),
+			"NeedsApproval",
+		)
+		const asked = board.approvals.open(DAY)
+		assert.deepStrictEqual(
+			asked.map((each) => [each.command, each.for]),
+			[
+				["CodeStart", ADA],
+				["CodeSay", ADA],
+			],
+		)
+		for (const { shown } of asked) {
+			assert.include(shown, "Ben set it off, not you.")
+		}
+	})
+
+	it("has none of the automations, answers or changes of its person's own", () => {
+		const { board, door, call, own, act } = woken()
+		door.act(
+			{
+				command: "TaskAdd",
+				input: { prompt: "Ada's morning list", cron: "0 9 * * *", timezone: "UTC" },
+				key: "t",
+			},
+			own,
+		)
+		door.act({ command: "IssueFile", input: { title: "Hers" }, key: "same" }, own)
+		act("IssueFile", { title: "Asked for" }, "same")
+		assert.lengthOf(board.issues.list({}, { take: 10 }).entries, 2)
+		assert.include(JSON.stringify(door.whoami(own)), "Ada's morning list")
+		assert.notInclude(JSON.stringify(door.whoami(call)), "Ada's morning list")
+		assert.strictEqual(
+			refusedAs(() => door.activity({ mine: true }, call)),
+			"NotAllowedHere",
+		)
+		assert.strictEqual(
+			refusedAs(() => act("UndoSession", {}, "u")),
+			"NotAllowedHere",
+		)
 	})
 })
