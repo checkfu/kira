@@ -73,6 +73,7 @@ export const BOTS_IN_KIRA_ONLY: ReadonlySet<Command> = new Set<Command>([
 	"BotMake",
 	"BotChange",
 	"BotRetire",
+	"PictureMake",
 ])
 
 /** What an agent can do next about a refusal, where there is something. */

@@ -60,7 +60,8 @@ export const makeBotSiblings = (
 ) => {
 	/** The bot that acts, if its person lets it set up their others. */
 	const manager = (actor: Actor): HostedBot | undefined => {
-		const me = actor.kind === "agent" ? hosted.get(actor.by) : undefined
+		// an automation's run is no conversation with its person: nobody there asked for it
+		const me = actor.kind === "agent" && actor.run === undefined ? hosted.get(actor.by) : undefined
 		return me !== undefined && me.mayManage && actor.for !== null && me.owner === emailOf(actor.for)
 			? me
 			: undefined
@@ -68,6 +69,12 @@ export const makeBotSiblings = (
 	/** The same, or why it may not: not let, or its words may be from outside. */
 	const managing = (actor: Actor): HostedBot => {
 		const me = manager(actor)
+		if (actor.run !== undefined) {
+			throw refusal(
+				"NotAllowedHere",
+				"You set up other bots only in a conversation with your person, not in an automation's run.",
+			)
+		}
 		if (me === undefined) {
 			throw refusal(
 				"NotAllowedHere",

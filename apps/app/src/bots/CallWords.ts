@@ -146,6 +146,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	HelpersStart: ["Splitting work among helpers", "Split work among helpers"],
 	BotAsk: ["Asking a bot", "Asked a bot"],
 	BotSay: ["Writing to a bot", "Wrote to a bot"],
+	PictureMake: ["Making a picture", "Made a picture"],
 	Remember: ["Keeping a note", "Kept a note"],
 	Propose: ["Proposing a note", "Proposed a note"],
 	Forget: ["Deleting a note", "Deleted a note"],

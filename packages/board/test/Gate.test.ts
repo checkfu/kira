@@ -83,6 +83,7 @@ describe("the gate", () => {
 			"HelpersStart",
 			"BotAsk",
 			"BotSay",
+			"PictureMake",
 			"Recall",
 			"DesignShare",
 		]

@@ -133,6 +133,7 @@ const WITHOUT: Readonly<Record<BotTool, string>> = {
 	web: "search the web and read its pages",
 	browser: "use a browser",
 	computer: "run commands or write files",
+	pictures: "make pictures",
 }
 /** The web's tools, which the host gives only where they are named. */
 const webTools = (off: ToolsOff) =>

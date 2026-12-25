@@ -677,6 +677,11 @@ const ROWS = {
 	// for an app outside kira: no bot that lives here, whoever's conversation it is in
 	BotAsk: { input: () => ({ bot: "Another", message: "Hi" }), expect: "NotAllowedHere" },
 	BotSay: { input: () => ({ chat: "chat_1", message: "Hi" }), expect: "NotAllowedHere" },
+	// a teammate's chat may have pictures made: here no key pays for them
+	PictureMake: {
+		input: () => ({ name: "Harbour", prompt: "A harbour" }),
+		expect: "NotAllowedHere",
+	},
 	// a teammate's chat may propose a note, which waits for the teammate's own yes
 	Propose: { input: () => ({ path: "ben.md", text: "Ben's" }), expect: "NeedsApproval" },
 	Remember: { input: () => ({ path: "ben.md", text: "Ben's" }), expect: "NotYours" },

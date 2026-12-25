@@ -114,6 +114,41 @@ describe("a bot that sets up its person's other bots", () => {
 		assert.lengthOf(b.hosted.of(ADA), 3)
 	})
 
+	it("gives a bot it makes no tool and no money it doesn't have itself", () => {
+		const { b, door, call, yes } = setUp()
+		b.hosted.edit(
+			MAX,
+			{ tools: [{ tool: "web", on: false }], limit: 5_000_000, mode: "free" },
+			person(ADA, 5),
+		)
+		refusedAs(() => door.act({ command: "BotMake", input: NOTES, key: "k" }, call()))
+		assert.strictEqual(yes().state, "used")
+		assert.deepInclude(
+			b.hosted.of(ADA).find(({ name }) => name === "Notes"),
+			{ toolsOff: ["web"], limit: 5_000_000, mode: "careful", mayWrite: false },
+		)
+	})
+
+	it("always waits for a yes, whatever mode the bot that asks is in", () => {
+		const { b, door, call, waiting } = setUp()
+		for (const mode of ["careful", "usual", "reviewed", "free"] as const) {
+			b.hosted.edit(MAX, { mode }, person(ADA, 5))
+			for (const ask of [
+				{ command: "BotMake", input: NOTES, key: `m-${mode}` },
+				{ command: "BotChange", input: { bot: "Owl", name: "Heron" }, key: `c-${mode}` },
+				{ command: "BotRetire", input: { bot: "Owl" }, key: `r-${mode}` },
+			] as const) {
+				assert.strictEqual(
+					refusedAs(() => door.act(ask, call())),
+					"NeedsApproval",
+				)
+			}
+		}
+		assert.isAbove(waiting().length, 0)
+		assert.strictEqual(b.hosted.get(OWL)?.name, "Owl")
+		assert.lengthOf(b.hosted.of(ADA), 2)
+	})
+
 	it("makes nothing on a no", () => {
 		const { door, call, waiting, names } = setUp()
 		refusedAs(() => door.act({ command: "BotMake", input: NOTES, key: "k" }, call()))
@@ -171,6 +206,10 @@ describe("a bot that sets up its person's other bots", () => {
 			assert.strictEqual(
 				refusedAs(() => door.act(ask, call(T0, { for: BOB }))),
 				"NotYours",
+			)
+			assert.notInclude(
+				["none", "NeedsApproval"],
+				refusedAs(() => door.act(ask, call(T0, { run: "run_1" }))),
 			)
 		}
 		assert.lengthOf(waiting(), 0)

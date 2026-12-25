@@ -13,6 +13,8 @@ const SITES = {
 	"packages/board/src/BotGroups.ts": 2,
 	"packages/board/src/BotHandoffs.ts": 1,
 	"packages/board/src/BotAsks.ts": 1,
+	// a bot whose monthly limit is being set
+	"packages/board/src/BotPictures.ts": 1,
 	// a side question of a conversation still starting
 	"packages/board/src/HostedBots.ts": 1,
 	// another backup is being read
@@ -25,7 +27,9 @@ const SITES = {
 	"packages/board/src/DataTables.ts": 1,
 	"packages/board/src/Handlers.ts": 4,
 	// the agent service could not be reached just now
-	"packages/board/src/Door.ts": 1,
+	"packages/board/src/DoorModels.ts": 1,
+	"packages/board/src/DoorRead.ts": 1,
+	"packages/board/src/DoorRunTalk.ts": 1,
 	"packages/board/src/DoorAsked.ts": 1,
 	"apps/server/src/Workspace.ts": 3,
 	"apps/server/src/AutomationRunner.ts": 1,

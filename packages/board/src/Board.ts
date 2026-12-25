@@ -21,6 +21,7 @@ import { makeBotChatChannels } from "./BotChatChannels.ts"
 import { makeConnectionSignIns } from "./ConnectionSignIns.ts"
 import { makeProjectChatApp } from "./ProjectChatApp.ts"
 import { makeBotAsks } from "./BotAsks.ts"
+import { makeBotPictures } from "./BotPictures.ts"
 import { makeScriptKeys } from "./ScriptKeys.ts"
 import { makeBotSiblings } from "./BotSiblings.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
@@ -650,6 +651,13 @@ export const makeBoard = (
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const hostHook = makeHostHook(sql)
 	const sealed = makeSealedSecrets(sql)
+	const pictures = makeBotPictures(
+		sql,
+		hosted,
+		botBudgets,
+		() => sealed.read("picture_key") !== undefined,
+		() => records.beat(),
+	)
 	const github = makeGitHubApps(sql, (repo) => {
 		hookEvents.listed(repo, HookEvent.literals)
 	})
@@ -2245,6 +2253,8 @@ export const makeBoard = (
 		siblings,
 		helpers,
 		botAsks,
+		/** The pictures bots make, each a file of the conversation it was asked for in. */
+		pictures,
 		scriptKeys,
 		botGroups,
 		botFiles,
