@@ -24,6 +24,7 @@ import { KeptFilesOf } from "../src/bots/LibraryReads.ts"
 import { BotAsksOf, ReadBotAsks } from "../src/bots/Asks.ts"
 import { GroupOf, GroupsOf } from "../src/bots/GroupCalls.ts"
 import { CodeWaitingList, SendWaitingNow, TakeBackWaiting } from "../src/WaitingMessages.ts"
+import { CodeRunOf } from "../src/SessionRun.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import type { HostThing } from "../src/CodeRun.ts"
 import type { TraceStep } from "@kira/board/Automations"
@@ -287,6 +288,9 @@ export const world = (
 		),
 		CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed([]))),
 		TakeBackWaiting.toLayer(Effect.succeed(() => Effect.void)),
+		CodeRunOf.toLayer(
+			Effect.succeed(() => Effect.succeed({ script: null, run: null, instead: null, yours: true })),
+		),
 		SendWaitingNow.toLayer(Effect.succeed(() => Effect.void)),
 		BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),
 		ReadBotAsks.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),
