@@ -16,6 +16,9 @@ import { NOT_DRAGGED, DesignPageSpec } from "./DesignPageSpec.ts"
 import { scopeOf } from "./DesignPageScope.ts"
 import { FONTS_COMING, FONTS_WAIT, waitingText } from "./DesignPageParts.ts"
 
+/** The toast's event for bringing back a layer deleted under someone's work, one for each design. */
+export const broughtBackEvent = (id: string) => `design:brought-back:${id}`
+
 /** What the design page does on each message of the text group: one handler for each. */
 export const textUpdates = {
 	OpenedText: DesignPageSpec.update("OpenedText", ($, { layer, at }) => {
@@ -229,27 +232,40 @@ export const textUpdates = {
 		const changes = restyledAll((layer) => oriented(layer.styles, how))
 		return changes.length === 0 ? $.model : edit(changes)
 	}),
-	Edited: DesignPageSpec.update("Edited", ($, { reason, added: heard = [] }) => {
+	Edited: DesignPageSpec.update("Edited", ($, { reason, added: heard = [], gone = [] }) => {
 		const { layers } = scopeOf($)
-		return reason !== null && waitingText($.model.mode, layers)
-			? $.evolve({
-					error:
-						$.model.held === "" &&
-						($.model.mode._tag !== "Typing" || ($.model.mode.words ?? "") === "")
-							? reason
-							: `${reason} What was typed for it was not kept.`,
-					...NOT_DRAGGED,
-					mode: Mode.Idle(),
-					held: "",
-				})
-			: $.evolve(
-					reason === null
-						? // what is said about another change stays: SEEN, a change that failed was no
-							// longer said once an earlier one's answer came
-							{
-								coming: ($.model.coming ?? []).filter((each) => !heard.includes(each.id)),
-							}
-						: { error: reason, ...NOT_DRAGGED },
-				)
+		const said = gone.map(({ id, name }) =>
+			showToast({
+				id: `layer:gone:${id}`,
+				title: `“${name}” was deleted while you were working on it. Your work is kept inside it.`,
+				variant: "danger",
+				action: { label: "Bring it back", event: broughtBackEvent($.props.id), detail: [id] },
+			}),
+		)
+		const next =
+			reason !== null && waitingText($.model.mode, layers)
+				? $.evolve({
+						error:
+							$.model.held === "" &&
+							($.model.mode._tag !== "Typing" || ($.model.mode.words ?? "") === "")
+								? reason
+								: `${reason} What was typed for it was not kept.`,
+						...NOT_DRAGGED,
+						mode: Mode.Idle(),
+						held: "",
+					})
+				: $.evolve(
+						reason === null
+							? // what is said about another change stays: SEEN, a change that failed was no
+								// longer said once an earlier one's answer came
+								{
+									coming: ($.model.coming ?? []).filter((each) => !heard.includes(each.id)),
+								}
+							: { error: reason, ...NOT_DRAGGED },
+					)
+		return said.reduce((held, toast) => held.send(ToastProvider, toast), next)
 	}),
+	BroughtBack: DesignPageSpec.update("BroughtBack", ($, { layer }) =>
+		scopeOf($).edit([{ _tag: "SetLayer", layer, slot: "deleted", value: "" }]),
+	),
 }

@@ -65,4 +65,41 @@ describe("a design's edits while the board can't be reached", () => {
 		)
 		assert.deepStrictEqual([card(), texts()], ["2px", 1])
 	})
+
+	// SEEN: a shape drawn offline in a frame a teammate deleted meanwhile was kept inside it, where
+	// nobody sees it, and nothing was said
+	it("say what was deleted under them, and bring it back with the work inside", async () => {
+		const { board, layer } = seeded()
+		const line: Line = { is: "up" }
+		const edits = Layer.fresh(EditCanvas.layer).pipe(Layer.provide(overLine(line, "DesignEdit")))
+		const card = () => board.designs.canvas("f").layers.get("card")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			line.is = "cut"
+			yield* page.press("ArrowRight")
+			yield* TestClock.adjust("2 seconds")
+			board.designs.edit(
+				"f",
+				0,
+				[{ id: "gone", _tag: "SetLayer", layer: "card", slot: "deleted", value: "1" }],
+				person(BEA, 6),
+			)
+			line.is = "up"
+			yield* TestClock.adjust("15 seconds")
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text("“Card” was deleted while you were working on it.", { exact: false }))
+				.toExist()
+			assert.strictEqual(card()?.deleted, true)
+			yield* page.click(HtmlLocator.role("button", { name: "Bring it back" }))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.deepStrictEqual([card()?.deleted, card()?.styles.get("left")], [false, "1px"])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(edits, layer).pipe(Layer.provideMerge(TestClock.layer()))),
+			Effect.runPromise,
+		)
+	})
 })

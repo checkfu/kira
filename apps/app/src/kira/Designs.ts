@@ -115,7 +115,11 @@ const edited = (id: string) => [whole(id), CanvasVersions.entry({ id })]
  */
 export class EditCanvas extends AppCommand.Service<EditCanvas>()("kira/EditCanvas", {
 	args: { id: Id, changes: Schema.Array(CanvasChange) },
-	success: Schema.Array(CanvasOutcome),
+	success: Schema.Struct({
+		outcomes: Schema.Array(CanvasOutcome),
+		/** the layers that stand after it: what was changed on any other is kept out of sight */
+		there: Schema.Array(Schema.String),
+	}),
 	error: Failure,
 	// shown at once, so the next change is worked out from this one
 	optimistic: ({ id, changes }) => [Canvas.patch({ id }, (canvas) => ahead(canvas, changes))],
@@ -135,7 +139,10 @@ export class EditCanvas extends AppCommand.Service<EditCanvas>()("kira/EditCanva
 										since: 0,
 										ops: changes.map((change, index) => ({ ...change, id: `${op}:${index}` })),
 									}),
-									(answer) => answer.outcomes,
+									({ outcomes, layers }) => ({
+										outcomes,
+										there: layers.map((layer) => layer.id),
+									}),
 								),
 							),
 						),
