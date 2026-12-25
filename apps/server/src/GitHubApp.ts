@@ -10,7 +10,7 @@ import * as Semaphore from "effect/Semaphore"
 import * as Struct from "effect/Struct"
 import { appNote } from "./GitHubAppAuth.ts"
 import { getWith, postWith } from "./GitHubApi.ts"
-import { PullSeen, seenOf } from "./GitHubHook.ts"
+import { listedAs, PullSeen, seenOf } from "./GitHubHook.ts"
 import { SourceError } from "./ImportJob.ts"
 import type { Clock as Timed } from "./Scheduler.ts"
 import type { Sealing } from "./Sealing.ts"
@@ -90,6 +90,15 @@ const PAGE = 100
 const PAGES_MOST = 10
 /** The most open pull requests read of a repository as it is connected, with their checks: the newest. */
 const PULLS_MOST = 30
+/** Where what was written on a pull request is listed, by its kind. */
+const TALK = [
+	["review", (repo: string, number: number) => `/repos/${repo}/pulls/${number}/reviews`],
+	["line", (repo: string, number: number) => `/repos/${repo}/pulls/${number}/comments`],
+	["comment", (repo: string, number: number) => `/repos/${repo}/issues/${number}/comments`],
+] as const
+/** The most pages read of each kind, and the most pull requests read so at a time: the rest come next. */
+const TALK_PAGES_MOST = 5
+const TALKS_MOST = 5
 /** A token is not used in its last minutes. */
 const TOKEN_LEEWAY = 5 * 60 * 1000
 
@@ -100,7 +109,7 @@ const read = <A, I>(schema: Schema.Codec<A, I>, body: unknown) =>
 	)
 
 export const makeGitHubApp = (
-	board: Pick<Board, "github" | "sealed" | "hookEvents" | "pullRequests">,
+	board: Pick<Board, "github" | "sealed" | "hookEvents" | "pullComments" | "pullRequests">,
 	sealing: Sealing | undefined,
 ) => {
 	/** What the app proves itself with, or undefined where it has none this deployment can open. */
@@ -289,6 +298,34 @@ export const makeGitHubApp = (
 			}
 		})
 
+	/** Reads the reviews and comments on an open pull request: one kira has already adds nothing. */
+	const readTalk = (pull: ReturnType<typeof board.github.talkToRead>[number]) =>
+		Effect.gen(function* () {
+			const { repo, number } = pull
+			const given = yield* tokenFor(repo, { pull_requests: "read" })
+			if (given === undefined) {
+				return
+			}
+			const get = getWith(given.token)
+			for (const [kind, at] of TALK) {
+				for (let page = 1; page <= TALK_PAGES_MOST; page += 1) {
+					const listed = yield* read(
+						Schema.Array(Schema.Json),
+						yield* get(`${at(repo, number)}?per_page=${PAGE}&page=${page}`),
+					)
+					for (const each of listed) {
+						const found = listedAs(kind, each, pull)
+						if (found !== undefined) {
+							board.pullComments.heard(found.seen, found.at)
+						}
+					}
+					if (listed.length < PAGE) {
+						break
+					}
+				}
+			}
+		})
+
 	/** Webhooks tell only of what changes later: what was open before is read, once a project is on it. */
 	const clock: Timed = {
 		name: "pull requests of connected repositories",
@@ -308,6 +345,25 @@ export const makeGitHubApp = (
 								})
 							}
 							board.github.read(repo, done._tag === "Success", now)
+						}),
+					{ discard: true },
+				)
+				// and then what was written on each of them
+				yield* Effect.forEach(
+					board.github.talkToRead(now, TALKS_MOST),
+					(pull) =>
+						Effect.gen(function* () {
+							const done = yield* Effect.result(readTalk(pull))
+							if (done._tag === "Failure") {
+								yield* Effect.logWarning(
+									"github: what was written on a pull request was not read",
+									{
+										pull: pull.id,
+										why: done.failure.why,
+									},
+								)
+							}
+							board.github.talkRead(pull.id, done._tag === "Success", now)
 						}),
 					{ discard: true },
 				)
