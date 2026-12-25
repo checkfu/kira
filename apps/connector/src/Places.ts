@@ -733,26 +733,31 @@ export const makePlaces = (machine: Machine) => {
 				yield* run(top, ["branch", "-D", branch])
 				return undefined
 			})
-			const added = yield* run(top, [
-				"worktree",
-				"add",
-				...(folders === null ? [] : ["--no-checkout"]),
-				"-b",
-				branch,
-				path,
-				from,
-			])
-			// one that was not done in time has made the branch, and may have made the folder
-			if (added.code !== 0) {
+			const making = Effect.gen(function* () {
+				const added = yield* run(top, [
+					"worktree",
+					"add",
+					...(folders === null ? [] : ["--no-checkout"]),
+					"-b",
+					branch,
+					path,
+					from,
+				])
+				// one that was not done in time has made the branch, and may have made the folder
+				if (added.code !== 0) {
+					return yield* takeBack
+				}
+				if (folders === null || (yield* fill(run, path, folders))) {
+					return { folders }
+				}
+				if (yield* fillWhole(run, path)) {
+					return { folders: null }
+				}
 				return yield* takeBack
-			}
-			if (folders === null || (yield* fill(run, path, folders))) {
-				return { folders }
-			}
-			if (yield* fillWhole(run, path)) {
-				return { folders: null }
-			}
-			return yield* takeBack
+			})
+			// cut off with the line to kira, it is made again over the next one: a branch left here would
+			// be taken for somebody's work then
+			return yield* Effect.onInterrupt(making, () => takeBack)
 		})
 
 	/** Whether this folder is in a repository, by looking: for when git can't be asked. */
