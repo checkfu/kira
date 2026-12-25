@@ -23,7 +23,15 @@ import { Id } from "@kira/board/Values"
 import { Effect, Option, Schema } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
-import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
+import {
+	KiraClient,
+	withClient,
+	Failure,
+	together,
+	held,
+	refreshed,
+	untilAnswered,
+} from "./Client.ts"
 
 // Automations as the screens read and change them: the list, one with its versions, a new one,
 // a change to one, a new draft, and turning a version on or off.
@@ -257,7 +265,10 @@ export class SaveAutomationDraft extends AppCommand.Service<SaveAutomationDraft>
 		withClient(
 			(client, keyed) =>
 				({ id, was, definition }) =>
-					UiRpc.wrap(keyed((key) => client.AutomationSaveDraft({ id, was, definition, key }))),
+					// with its answer lost, saved again it would be over a version this page made itself
+					keyed((key) =>
+						untilAnswered(UiRpc.wrap(client.AutomationSaveDraft({ id, was, definition, key }))),
+					),
 		),
 	)
 }
