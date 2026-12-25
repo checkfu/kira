@@ -84,7 +84,7 @@ echo '{"_tag":"Request","id":"1","tag":"Me","payload":null,"headers":[]}' |
 		-H 'content-type: application/ndjson' --data-binary @-
 ```
 
-Everything listens on this machine alone, and no deployment has such an address: `tools/As.worker.ts` is made only by a local run. The door sends a person to the owner's address to sign an agent in; put theirs in its place to do it as them.
+Everything listens on this machine alone, and no deployment has such an address: `tools/As.worker.ts` is made only by a local run. The door sends a person to the owner's address to sign an agent in; put a member's or an admin's in its place to do it as them (`signedIn` in `tools/StageCalls.ts` does all of it). A viewer can connect no agent, and a member who is made a viewer has theirs signed out.
 
 ### In a browser
 
