@@ -83,7 +83,7 @@ const sentTo = (port: number, to: string): string => {
 }
 
 /** How a body the app packed all the same is unpacked: kira passes on what it holds. */
-const unpacking = (how: string | undefined): (() => Duplex) | undefined =>
+export const unpacking = (how: string | undefined): (() => Duplex) | undefined =>
 	how === "gzip"
 		? createGunzip
 		: how === "br"

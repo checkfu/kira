@@ -21,12 +21,20 @@ import type { Actor } from "./Values.ts"
 
 /** How long the service may take before its answer is taken as lost. */
 const LOST_AFTER = 10 * 60_000
-/** More than one can cost at each quality, in millionths of a dollar: its longest words and widest shape. */
-const AT_MOST: Readonly<Record<PictureQuality, number>> = {
-	low: 60_000,
-	medium: 100_000,
-	high: 150_000,
+/**
+ * What is set aside for the picture itself at each quality, in millionths of a dollar: twice what the
+ * service lists for its dearest shape, a square, or more. It publishes no most.
+ */
+const PICTURE_MOST: Readonly<Record<PictureQuality, number>> = {
+	low: 50_000,
+	medium: 90_000,
+	high: 110_000,
 }
+/** What a token of the words costs, in millionths of a dollar. */
+const WORD_TOKEN = 5
+/** What is set aside for one: the picture, and its words at a token a byte, which no words come to. */
+const mostOf = ({ prompt, quality }: PictureAsk): number =>
+	PICTURE_MOST[quality] + new TextEncoder().encode(prompt).length * WORD_TOKEN
 
 /** The picture a key asks for: the same key is the same picture. */
 const pictureId = (key: string) => `picture_${shortOf(key)}`
@@ -62,6 +70,19 @@ export interface MadePicture {
 	readonly at: number
 	readonly made: MadeBy
 }
+
+/** A command's words as the picture they ask for, with what they leave out filled in. */
+export const pictureAskOf = (given: {
+	readonly name: string
+	readonly prompt: string
+	readonly shape?: PictureShape | undefined
+	readonly quality?: PictureQuality | undefined
+}): PictureAsk => ({
+	name: `${given.name.trim()}.png`,
+	prompt: given.prompt.trim(),
+	shape: given.shape ?? "square",
+	quality: given.quality ?? "medium",
+})
 
 /** What the bot that asked is told of it, in words it can pass on. */
 export const pictureSaid = (picture: BotPicture): string => {
@@ -108,39 +129,22 @@ export const makeBotPictures = (
 		}
 	}
 
-	return {
-		get,
-
-		/** A bot asks for a picture in the conversation it is working in. The same key again is the same picture. */
-		ask: (key: string, asked: PictureAsk, actor: Actor): BotPicture =>
-			sql.atomically(() => {
-				const id = pictureId(key)
-				const before = get(id)
-				if (before !== undefined) {
-					if (before.prompt !== asked.prompt) {
-						throw refusal("IdTaken")
-					}
-					return before
-				}
-				const bot = hosted.get(actor.by)
-				if (bot === undefined || actor.for === null) {
-					throw refusal("NotAllowedHere", "Only a bot that lives in kira makes pictures here.")
-				}
-				if (!keyed()) {
-					throw refusal(
-						"NotAllowedHere",
-						"This workspace has no key for pictures, so no bot makes any. An admin adds one in Settings, under AI models.",
-					)
-				}
-				if (bot.toolsOff.includes("pictures")) {
-					throw refusal("NotAllowedHere", "Your person turned off making pictures for you.")
-				}
-				const session = workingIn(sql, actor.by, actor.for)
-				if (session === undefined) {
-					throw refusal("NotFound", "There is no conversation to keep the picture in.")
-				}
-				// a call that was cut and is sent again without its key: the one being made is the one it asks for
-				const going = rows(
+	/**
+	 * The picture these words already asked for: the one this key made, or one still being made for the
+	 * same words in the same conversation, as when a call was cut and is sent again under another key.
+	 */
+	const found = (key: string, asked: PictureAsk, actor: Actor): BotPicture | undefined => {
+		const before = get(pictureId(key))
+		if (before !== undefined) {
+			if (before.prompt !== asked.prompt) {
+				throw refusal("IdTaken")
+			}
+			return before
+		}
+		const session = actor.for === null ? undefined : workingIn(sql, actor.by, actor.for)
+		return session === undefined
+			? undefined
+			: rows(
 					sql,
 					PictureRow,
 					`SELECT ${COLUMNS} FROM bot_pictures
@@ -151,33 +155,71 @@ export const makeBotPictures = (
 					asked.shape,
 					asked.quality,
 				)[0]
-				if (going !== undefined) {
-					return going
+	}
+	/** Whether a bot may ask for one now, refused in words that say why: where it is kept, for whom, and the most it can cost. */
+	const plan = (asked: PictureAsk, actor: Actor) => {
+		const bot = hosted.get(actor.by)
+		if (bot === undefined || actor.for === null) {
+			throw refusal("NotAllowedHere", "Only a bot that lives in kira makes pictures here.")
+		}
+		if (!keyed()) {
+			throw refusal(
+				"NotAllowedHere",
+				"This workspace has no key for pictures, so no bot makes any. An admin adds one in Settings, under AI models.",
+			)
+		}
+		if (!bot.pictures) {
+			throw refusal(
+				"NotAllowedHere",
+				"Making pictures is off for you, as it is for every bot at first. Your bot's person turns it on on your page.",
+			)
+		}
+		const session = workingIn(sql, actor.by, actor.for)
+		if (session === undefined) {
+			throw refusal("NotFound", "There is no conversation to keep the picture in.")
+		}
+		const today =
+			rows(
+				sql,
+				Schema.Struct({ n: Schema.Int }),
+				"SELECT COUNT(*) AS n FROM bot_pictures WHERE bot = ? AND at >= ?",
+				actor.by,
+				actor.at - (actor.at % 86_400_000),
+			)[0]?.n ?? 0
+		if (today >= PICTURES_A_DAY) {
+			throw refusal(
+				"TooMany",
+				`A bot makes ${PICTURES_A_DAY} pictures a day at most, and you asked for that many today.`,
+			)
+		}
+		const most = mostOf(asked)
+		affords(actor.by, most, actor.at)
+		return { session, person: emailOf(actor.for), most }
+	}
+
+	return {
+		get,
+
+		found,
+		plan,
+
+		/** A bot asks for a picture in the conversation it is working in. The same key again is the same picture. */
+		ask: (key: string, asked: PictureAsk, actor: Actor): BotPicture =>
+			sql.atomically(() => {
+				const before = found(key, asked, actor)
+				if (before !== undefined) {
+					return before
 				}
-				const today =
-					rows(
-						sql,
-						Schema.Struct({ n: Schema.Int }),
-						"SELECT COUNT(*) AS n FROM bot_pictures WHERE bot = ? AND at >= ?",
-						actor.by,
-						actor.at - (actor.at % 86_400_000),
-					)[0]?.n ?? 0
-				if (today >= PICTURES_A_DAY) {
-					throw refusal(
-						"TooMany",
-						`A bot makes ${PICTURES_A_DAY} pictures a day at most, and you asked for that many today.`,
-					)
-				}
-				const most = AT_MOST[asked.quality]
-				affords(actor.by, most, actor.at)
+				const { session, person, most } = plan(asked, actor)
+				const id = pictureId(key)
 				sql.run(
 					`INSERT INTO bot_pictures (id, session, bot, person, name, prompt, shape, quality, model, state, micros, size, at)
 					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'asked', ?, 0, ?)`,
 					id,
 					session,
 					actor.by,
-					emailOf(actor.for),
-					`${asked.name}.png`,
+					person,
+					asked.name,
 					asked.prompt,
 					asked.shape,
 					asked.quality,

@@ -27,6 +27,7 @@ const world = (keyed = true) => {
 	board.hosted.made(MAX, { agent: HOST, vault: "vlt", keyDigest: "d" }, 3)
 	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Draw the harbour" }, person(ADA, 4))
 	board.hosted.attach(CHAT, "run_1", 5)
+	board.hosted.edit(MAX, { pictures: true }, person(ADA, 5))
 	if (keyed) {
 		board.sealed.keep("picture_key", "sealed", 6)
 	}
@@ -36,7 +37,7 @@ const world = (keyed = true) => {
 		link: (path) => path,
 		newId: (type) => `${type}_${at}`,
 	})
-	const ask = (key: string, at = DAY, input: Record<string, string> = {}) =>
+	const ask = (key: string | undefined, at = DAY, input: Record<string, string> = {}) =>
 		door.act(
 			{ command: "PictureMake", input: { name: "Harbour", prompt: "A harbour", ...input }, key },
 			callOf(at),
@@ -51,8 +52,19 @@ const world = (keyed = true) => {
 		const stands = board.botBudgets.standing(MAX, at)
 		return "spent" in stands ? stands.spent : null
 	}
-	return { board, ask, asked, limited, spent }
+	/** The bot's call after it read words from outside. */
+	const marked = (): DoorCall => {
+		const call = callOf(DAY)
+		return { ...call, actor: { ...call.actor, outside: true } }
+	}
+	return { board, door, ask, asked, limited, spent, marked }
 }
+
+const ASK = {
+	command: "PictureMake",
+	input: { name: "Harbour", prompt: "A harbour" },
+	key: "held",
+} as const
 
 const refusedAs = (work: () => void): string => {
 	try {
@@ -64,13 +76,22 @@ const refusedAs = (work: () => void): string => {
 }
 
 describe("a picture a bot asks for", () => {
-	it("is refused without a key, or where its person turned pictures off", () => {
+	it("is refused without a key of its own to be told apart by, and nothing is asked for", () => {
+		const { board, ask } = world()
+		assert.strictEqual(
+			refusedAs(() => ask(undefined)),
+			"BadInput",
+		)
+		assert.deepStrictEqual(board.pictures.wanted(), [])
+	})
+
+	it("is refused where the workspace has no key to pay with, or where its person has not turned pictures on", () => {
 		assert.strictEqual(
 			refusedAs(() => world(false).ask("a")),
 			"NotAllowedHere",
 		)
 		const { board, ask } = world()
-		board.hosted.edit(MAX, { tools: [{ tool: "pictures", on: false }] }, person(ADA, DAY))
+		board.hosted.edit(MAX, { pictures: false }, person(ADA, DAY))
 		assert.strictEqual(
 			refusedAs(() => ask("a")),
 			"NotAllowedHere",
@@ -92,11 +113,59 @@ describe("a picture a bot asks for", () => {
 		assert.deepStrictEqual(board.pictures.wanted(), [])
 	})
 
+	it("starts off for a bot, and is its person's alone to turn on, with a line of history", () => {
+		const { board } = world()
+		const other = `agent_${"b".repeat(32)}`
+		board.hosted.make(
+			{ id: other, name: "Owl", emoji: "🦉", instructions: "" },
+			person(ADA, 6),
+			null,
+		)
+		assert.isFalse(board.hosted.get(other)?.pictures)
+		assert.strictEqual(
+			refusedAs(() =>
+				board.hosted.edit(other, { pictures: true }, actorOf(ADA, other, "mcp", DAY)),
+			),
+			"PeopleOnly",
+		)
+		board.hosted.edit(other, { pictures: true }, person(ADA, DAY))
+		assert.isTrue(board.hosted.get(other)?.pictures)
+		const line = board.line(board.lastLine())
+		assert.deepInclude(line, { type: "hosted_bot", field: "pictures", was: 0, now: 1 })
+		board.undo(line?.seq ?? 0, person(ADA, DAY + 1), "u")
+		assert.isFalse(board.hosted.get(other)?.pictures)
+	})
+
+	it("waits for its person's yes where its words may be from outside, and is made once after it", () => {
+		const { board, ask, door, marked } = world()
+		const waits = () => door.act(ASK, marked())
+		assert.strictEqual(refusedAs(waits), "NeedsApproval")
+		assert.strictEqual(refusedAs(waits), "NeedsApproval")
+		assert.deepStrictEqual(board.pictures.wanted(), [])
+		const [card, more] = board.approvals.open(DAY)
+		assert.isUndefined(more)
+		assert.include(card?.shown ?? "", "$0.09 is set aside")
+		assert.include(card?.shown ?? "", "A harbour")
+		door.answer(card?.id ?? "", true, person(ADA, DAY + 1))
+		const wanted = board.pictures.wanted()
+		assert.strictEqual(wanted.length, 1)
+		// sent again, it is the one asked for, and nobody is asked about it again
+		assert.strictEqual(door.act(ASK, marked()).picture, wanted[0])
+		// one it may not ask for is refused at once
+		board.hosted.edit(MAX, { pictures: false }, person(ADA, DAY + 2))
+		assert.strictEqual(
+			refusedAs(() => ask("other", DAY, { prompt: "Another" })),
+			"NotAllowedHere",
+		)
+		assert.strictEqual(board.approvals.open(DAY + 2).length, 0)
+	})
+
 	it("counts the most it can cost until what it did cost is known, and nothing once refused", () => {
 		const { board, asked, limited, spent } = world()
 		limited(1_000_000, 200_000)
 		const id = asked("a")
-		assert.strictEqual(spent(), 300_000)
+		// the picture at its most, and nine letters at a token each
+		assert.strictEqual(spent(), 200_000 + 90_000 + 9 * 5)
 		board.pictures.begin(id, DAY)
 		board.pictures.made(id, { blob: "pictures/1", size: 9, micros: 43_000 })
 		assert.strictEqual(spent(), 243_000)
@@ -166,9 +235,9 @@ describe("a picture a bot asks for", () => {
 		assert.strictEqual(board.pictures.get(id)?.state, "unsure")
 		assert.isNull(board.pictures.nextDue(DAY + 10 * MINUTE))
 		assert.deepStrictEqual(board.pictures.wanted(), [])
-		assert.strictEqual(spent(), 100_000)
+		assert.strictEqual(spent(), 90_000 + 9 * 5)
 		const told = board.pictures.get(id)
-		assert.include(told === undefined ? "" : pictureSaid(told), "$0.10 is counted")
+		assert.include(told === undefined ? "" : pictureSaid(told), "$0.09 is counted")
 	})
 
 	it("is a file of its conversation alone, and its bytes go when that is deleted, but not its cost", () => {

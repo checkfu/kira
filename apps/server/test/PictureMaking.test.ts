@@ -28,6 +28,7 @@ const setUp = Effect.fnUntraced(function* (says: () => Response, keeps = true) {
 	board.hosted.made(MAX, { agent: "agent_host", vault: "vlt", keyDigest: "d" }, 3)
 	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, person(ADA, 4))
 	board.hosted.attach(CHAT, "run_1", 5)
+	board.hosted.edit(MAX, { pictures: true }, person(ADA, 5))
 	const sealing = makeSealing(board, Redacted.make("ab".repeat(32)))
 	if (sealing === undefined) {
 		return yield* Effect.die("nothing to seal the key with")
@@ -58,7 +59,7 @@ const setUp = Effect.fnUntraced(function* (says: () => Response, keeps = true) {
 	)
 	const { id } = board.pictures.ask(
 		"k",
-		{ name: "Harbour", prompt: "A harbour", shape: "wide", quality: "low" },
+		{ name: "Harbour.png", prompt: "A harbour", shape: "wide", quality: "low" },
 		actorOf(ADA, MAX, "mcp", 7),
 	)
 	return { board, making, kept, sent, id }
