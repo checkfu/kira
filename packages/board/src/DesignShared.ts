@@ -75,20 +75,26 @@ const drawnMarkup = (markup: string): string =>
 
 type Say = (words: string) => string
 
+const CDATA = "<![CDATA["
+
 /**
  * A drawing with its words, its labels and the addresses it links to said so. The rest of its markup
  * is left alone: its shapes, its style sheet and a picture inside it read like keys.
  */
-const drawingSaid = (markup: string, say: Say): string =>
-	markup.replaceAll(/(<[^<>]*>)([^<]*)/gu, (_, tag: string, words: string) => {
-		const said = tag.startsWith("<![CDATA[")
-			? say(tag)
+const drawingSaid = (markup: string, say: Say): string => {
+	// what looks like a key goes on to the next space, so what is around the words is not said with them
+	const inWords = (words: string) => words.split("]]>").map(say).join("]]>")
+	return markup.replaceAll(/(<[^<>]*>)([^<]*)/gu, (_, tag: string, words: string) => {
+		const said = tag.startsWith(CDATA)
+			? `${CDATA}${inWords(tag.slice(CDATA.length))}`
 			: tag.replaceAll(
 					/(\s(?:(?:xlink:)?href|aria-label)\s*=\s*)("(?!data:)[^"]*"|'(?!data:)[^']*')/giu,
-					(__, name: string, value: string) => `${name}${say(value)}`,
+					(__, name: string, value: string) =>
+						`${name}${value.slice(0, 1)}${say(value.slice(1, -1))}${value.slice(-1)}`,
 				)
-		return `${said}${/^<style\b/iu.test(tag) ? words : say(words)}`
+		return `${said}${/^<style\b/iu.test(tag) ? words : inWords(words)}`
 	})
+}
 
 const controlSaid = (control: Control, say: Say): Control => {
 	switch (control._tag) {

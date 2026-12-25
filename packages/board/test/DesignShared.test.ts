@@ -251,6 +251,15 @@ describe("a drawing as a guest is given it", () => {
 		assert.notMatch(body, /one|two|three|four|five|TITLE/u)
 	})
 
+	it("keeps its quotes and ends where a key right before one is hidden", () => {
+		assert.include(
+			sourceOf(
+				`<svg viewBox="0 0 9 9"><g aria-label="password: madeup0123"><text aria-label='token: madeup0123'><![CDATA[secret: madeup0123]]></text><text><![CDATA[a > secret: madeup0123]]></text></g></svg>`,
+			),
+			`<g aria-label="password: …"><text aria-label='token: …'><![CDATA[secret: …]]></text><text><![CDATA[a > secret: …]]></text></g>`,
+		)
+	})
+
 	it("is gone through once, however much of it is left open", () => {
 		// each of these took a search to the end of the text for every place it might have begun: ten seconds and more
 		for (const open of ["<title>", "<title ", "<!--", "<desc", "</title "]) {
