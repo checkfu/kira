@@ -403,6 +403,7 @@ export const makeTalkActs = (core: DoorCore) => {
 						},
 						why: given.why,
 						...(given.connection === undefined ? {} : { connection: given.connection }),
+						...(given.own === undefined ? {} : { own: given.own }),
 					},
 					call.actor.by,
 					call.actor,
@@ -411,7 +412,7 @@ export const makeTalkActs = (core: DoorCore) => {
 					done:
 						"saved" in asked
 							? `${given.name} is already saved: use it as {{secrets.${given.name}}} in an automation's web step.`
-							: `Asked your person for ${asked.ask.name}: they see a card in this chat saying it goes to ${asked.ask.site} in the ${asked.ask.header} header. You are told here when they save or decline. Wait for that; you never see the value.`,
+							: `Asked your person for ${asked.ask.name}: they see a card in this chat saying it goes to ${asked.ask.site} in the ${asked.ask.header} header. You are told here when they save or decline. Wait for that; you never see the value.${asked.ask.own ? " Your commands have it in conversations begun after it is saved, not in this one." : ""}`,
 				}
 			}
 		}
