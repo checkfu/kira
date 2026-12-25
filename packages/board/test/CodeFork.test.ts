@@ -4,6 +4,7 @@ import { runIn } from "../src/CodeSessions.ts"
 import type { CodeSession, LeewayWhileGoing, NewHostedSession } from "../src/CodeSessions.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
+import { event } from "./events.ts"
 import { memory } from "./sqlite.ts"
 
 // A session made from a turn of another (CODE-26): its project, issue and limits are the first's, the
@@ -35,6 +36,28 @@ const forkOf = (from: string, id = "f1") => ({
 	prompt: "Try tabs instead",
 	from: { session: from, at: 7 },
 })
+const MINI = `machine_${"b".repeat(32)}`
+/** Ada's session on her machine: a turn that ended at 7, and one begun at 8. */
+const onMini = () => {
+	const board = started()
+	board.machines.connect({ id: MINI, name: "Studio" }, ada(1))
+	board.machines.saidAcp(MINI, true)
+	board.code.start(
+		{ id: "m1", title: "Go", machine: MINI, harness: "acp", issue: "t", agent: "helper" },
+		ada(2),
+		"m1",
+	)
+	board.code.placed("m1", "t1", ada(3), "m1p")
+	const events = [
+		event(4, "user.message", "Fix it"),
+		event(5, "agent.tool_use", "", "src/a.ts"),
+		event(6, "agent.message", "Fixed."),
+		event(7, "session.status_idle", "end_turn"),
+		event(8, "user.message", "Now the docs"),
+	]
+	board.code.said("m1", events, ada(4))
+	return { board, said: 8 }
+}
 const refusal = (act: () => CodeSession): string => {
 	try {
 		act()
@@ -154,6 +177,30 @@ describe("a fork of a session", () => {
 			"Archived",
 		)
 		assert.isUndefined(code.get("f1"))
+	})
+
+	it("on a machine runs there by the same agent, and is told what was said until then", () => {
+		const { board, said } = onMini()
+		const fork = board.code.fork(forkOf("m1"), ada(), "k3")
+		assert.deepStrictEqual(
+			[fork.machine, fork.harness, fork.issue, fork.prompt, fork.forked],
+			[MINI, "acp", "t", "Try tabs instead", { session: "m1", at: 7 }],
+		)
+		assert.strictEqual(board.code.agentOf("f1"), "helper")
+		assert.strictEqual(board.code.turnAfter("m1", 7), 8)
+		assert.isNull(board.code.turnAfter("m1", said))
+		const told = board.code.soFar("m1", 7)
+		assert.strictEqual(told, "Person: Fix it\n\nAgent: Fixed.\n\nFiles changed: src/a.ts")
+		// a session that has said nothing has no turn to be made from
+		board.code.start({ id: "m2", title: "New", machine: MINI, harness: "acp" }, ada(2), "m2")
+		assert.strictEqual(
+			refusal(() => board.code.fork(forkOf("m2", "f2"), ada(), "k4")),
+			"BadInput",
+		)
+		assert.strictEqual(
+			refusal(() => board.code.fork(forkOf("m1", "f3"), person(BEN, 9), "k5")),
+			"NotYours",
+		)
 	})
 
 	it("holds outside words when the first one does", () => {

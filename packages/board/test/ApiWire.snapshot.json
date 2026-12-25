@@ -857,6 +857,12 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"DesignGet": {
+		"payload": "fe54505f6931615c",
+		"success": "c6f95c35a23498dd",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"DesignNameVersion": {
 		"payload": "434bd0d6edb59d03",
 		"success": "c8c117a9b5e04d54",
@@ -889,6 +895,12 @@
 	},
 	"DocBodyEdit": {
 		"payload": "d33de5ce3a4fcab5",
+		"success": "2b8e2341afa7a5fb",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"DocBodyGet": {
+		"payload": "fe54505f6931615c",
 		"success": "2b8e2341afa7a5fb",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]

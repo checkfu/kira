@@ -94,7 +94,7 @@ export const makeTurnReading = (run: Git, checkpoints: Checkpoints) => {
 		Effect.gen(function* () {
 			switch (want._tag) {
 				case "List": {
-					return { _tag: "List", turns: yield* checkpoints.list(at, session) }
+					return { _tag: "List", turns: yield* checkpoints.list(at, session), forks: true }
 				}
 				case "Read":
 				case "File": {

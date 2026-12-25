@@ -264,15 +264,17 @@ export class EditDocBody extends AppCommand.Service<EditDocBody>()("kira/EditDoc
 			(client, keyed) =>
 				({ id, since, opened, ops }) =>
 					UiRpc.wrap(
-						keyed((key) =>
-							client.DocBodyEdit({
-								id,
-								since,
-								...(opened === undefined ? {} : { opened }),
-								ops,
-								key,
-							}),
-						),
+						ops.length === 0
+							? client.DocBodyGet({ id, since })
+							: keyed((key) =>
+									client.DocBodyEdit({
+										id,
+										since,
+										...(opened === undefined ? {} : { opened }),
+										ops,
+										key,
+									}),
+								),
 					),
 		),
 	)

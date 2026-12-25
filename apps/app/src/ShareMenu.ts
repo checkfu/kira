@@ -7,7 +7,9 @@ import * as stylex from "@stylexjs/stylex"
 import { PublicLinksOf } from "./PublicLinks.ts"
 import { ShareOutside, ShareVersion } from "./ShareOutside.ts"
 import { ago } from "./Dates.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { nowOf, nowSource } from "./Now.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
@@ -27,7 +29,14 @@ const ShareRow = Schema.Struct({
 	disabled: Schema.Boolean,
 })
 
-const styles = stylex.create({ both: { display: "contents" } })
+const NARROW = "@media (max-width: 639px)"
+
+const styles = stylex.create({
+	both: { display: "contents" },
+	// on a phone the word pushed the header's last button off its edge
+	word: { display: { default: "inline", [NARROW]: "none" } },
+	globe: { display: { default: "none", [NARROW]: "flex" } },
+})
 
 /** The row that shares with people who aren't members, where that can be done. */
 const OUTSIDE = "outside"
@@ -44,7 +53,7 @@ const ShareMenuEvents = UiSchema.TaggedEnum({
 
 export const ShareMenu = Html.component({
 	name: "ShareMenu",
-	reads: { now: nowSource },
+	reads: { looking: lookingSource, now: nowSource },
 	props: Schema.Struct({
 		rows: Schema.Array(ShareRow),
 		/** what is open here, when its kind has a view for people who aren't members */
@@ -88,7 +97,7 @@ export const ShareMenu = Html.component({
 				align: "end",
 				entries: [
 					...rows.map((each) => ({ _tag: "Item" as const, ...each })),
-					...(item === undefined
+					...(item === undefined || lookingOf(h)
 						? []
 						: [
 								{ _tag: "Separator" as const },
@@ -109,10 +118,14 @@ export const ShareMenu = Html.component({
 					links.length > 0 &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({
+								"aria-label": "Public",
 								title: `Anyone with the link can view this, ${opened === 0 ? "and nobody has opened it yet" : `last opened ${ago(opened, nowOf(h))}`}`,
 							})
 							.on("click", ShareMenuMessage.OpenedOutside())
-							.children("Public"),
+							.children(
+								h.span.attrs(sx(styles.word)).children("Public"),
+								h.span.attrs(sx(styles.globe)).children(FrameIcon(h, "globe")),
+							),
 					menu,
 					ShareOutside(h, {
 						key: "outside",

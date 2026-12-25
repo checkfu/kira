@@ -160,7 +160,8 @@ export const WAITED_ITS_TURN =
 /** What kira says where a fork would begin with none of the turns it was made from. */
 const CANT_FORK = "The agent service can't fork a session yet: it needs a newer release."
 
-const ForkRequest = Schema.Struct({
+/** What a page sends to make a session from a turn of another, on the host and on a machine. */
+export const ForkRequest = Schema.Struct({
 	/** the new session's id, as the page chose it */
 	id: Schema.String.check(Schema.isPattern(/^code_[0-9a-z_]{1,190}$/u)),
 	title: CodeTitle,

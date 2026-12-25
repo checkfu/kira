@@ -222,6 +222,29 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 		treeOf: (at: Tree, session: string, number: number) => treeAt(at, turnRef(session, number)),
 
 		/**
+		 * The files as they were before the turn of the message at `said`, and the commit its branch was
+		 * at; with none, as both are now.
+		 */
+		stoodAt: (at: Tree, session: string, said: number | null) =>
+			Effect.gen(function* () {
+				const kept =
+					said === null
+						? undefined
+						: (yield* list(at, session)).find((each) => each.said === said)?.number
+				if (said !== null && kept === undefined) {
+					return undefined
+				}
+				const tree = yield* kept === undefined ? treeNow(at) : treeAt(at, turnRef(session, kept))
+				const head = yield* run(at.path, [
+					"rev-parse",
+					"--verify",
+					"-q",
+					kept === undefined ? "HEAD^{commit}" : `${turnRef(session, kept)}^`,
+				])
+				return tree === undefined || head.code !== 0 ? undefined : { tree, head: line(head) }
+			}),
+
+		/**
 		 * A turn begins, with the message at `said`: the files as they are now are kept, with what its
 		 * person changed since the last one. Answers what its agent may have to be told: whether files were
 		 * put back since the last turn, and are not again as that turn left them, and the commit that turn

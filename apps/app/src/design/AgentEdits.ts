@@ -49,8 +49,12 @@ export const ended = (error: string | null): Ask =>
 const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: 4 },
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
+	/** what can be done stands under the words, in line with them */
+	edit: { flexWrap: "wrap", gap: 0, paddingBlock: 4 },
 	/** what an Undo takes back is read whole before it is pressed, on as many lines as it needs */
-	what: { whiteSpace: "normal", overflowWrap: "anywhere" },
+	words: { flexBasis: "100%", overflowWrap: "anywhere" },
+	/** out by a ghost button's own padding, so its word starts where the lines above do */
+	acts: { display: "flex", alignItems: "center", marginInlineStart: -8 },
 })
 
 const failed = (failure: typeof Failure.Type) =>
@@ -155,34 +159,31 @@ export const AgentEdits = Html.component({
 				edits.map((edit) =>
 					h.li
 						.key(String(edit.seq))
-						.attrs(sx(side.row))
+						.attrs({
+							title: `${edit.what} · ${who(edit)} · ${new Date(edit.at).toLocaleString()}`,
+							...sx(side.row, styles.edit),
+						})
 						.children(
-							// what, and under it who and when: each whole, however narrow the side
+							h.span.attrs(sx(styles.words)).children(edit.what),
 							h.span
-								.attrs({
-									title: `${edit.what} · ${who(edit)} · ${new Date(edit.at).toLocaleString()}`,
-									...sx(side.rowText),
-								})
-								.children(
-									h.span.attrs(sx(side.name, styles.what)).children(edit.what),
-									h.span
-										.attrs(sx(side.name, side.rowBy))
-										.children(`${who(edit)} · ${shortWhen(edit.at)}`),
-								),
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", AgentEditsMessage.Compare({ seq: edit.seq }))
-								.children("Compare"),
-							edit.undone
-								? h.span.attrs(sx(side.rowEnd)).children("Undone")
-								: h.props.locked
-									? h.span.attrs({ hidden: "" })
-									: Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({
-												"aria-label": `Undo ${edit.what}, ${shortWhen(edit.at)}`,
-												disabled: busy(model.ask) ? "" : undefined,
-											})
-											.on("click", AgentEditsMessage.ClickedUndo({ seq: edit.seq }))
-											.children("Undo"),
+								.attrs(sx(side.rowBy, styles.words))
+								.children(`${who(edit)} · ${shortWhen(edit.at)}`),
+							h.div.attrs(sx(styles.acts)).children(
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", AgentEditsMessage.Compare({ seq: edit.seq }))
+									.children("Compare"),
+								edit.undone
+									? h.span.attrs(sx(side.rowEnd)).children("Undone")
+									: h.props.locked
+										? h.span.attrs({ hidden: "" })
+										: Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({
+													"aria-label": `Undo ${edit.what}, ${shortWhen(edit.at)}`,
+													disabled: busy(model.ask) ? "" : undefined,
+												})
+												.on("click", AgentEditsMessage.ClickedUndo({ seq: edit.seq }))
+												.children("Undo"),
+							),
 						),
 				),
 			),

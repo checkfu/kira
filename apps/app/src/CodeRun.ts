@@ -1917,7 +1917,9 @@ export const turnsOf = (
 		}
 	}
 	const helpers = new Map(
-		[...rows.values()].filter(({ steps }) => steps.length > 0).map((helper) => [helper.id, helper]),
+		[...rows.values()].flatMap((helper) =>
+			helper.steps.length > 0 ? [[helper.id, helper] as const] : [],
+		),
 	)
 	if (helpers.size > 0) {
 		for (const turn of turns) {
