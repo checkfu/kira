@@ -157,26 +157,31 @@ describe("a session's changes on a page of their own", () => {
 		const snapshot = "b".repeat(64)
 		const read = ReadBranch.toLayer(
 			Effect.succeed(() =>
-				Effect.succeed({
-					_tag: "Reviewed" as const,
-					branch: "kira/one",
-					head: "a".repeat(40),
-					base: "b".repeat(40),
-					target: null,
-					remote: null,
-					snapshot,
-					commits: [],
-					more: 0,
-					files: [
-						{
-							side: "Unstaged" as const,
-							path: "src/login.ts",
-							kind: "changed",
-							patch: "+ new",
-							omitted: null,
+				Effect.succeed([
+					{
+						repo: null,
+						review: {
+							_tag: "Reviewed" as const,
+							branch: "kira/one",
+							head: "a".repeat(40),
+							base: "b".repeat(40),
+							target: null,
+							remote: null,
+							snapshot,
+							commits: [],
+							more: 0,
+							files: [
+								{
+									side: "Unstaged" as const,
+									path: "src/login.ts",
+									kind: "changed",
+									patch: "+ new",
+									omitted: null,
+								},
+							],
 						},
-					],
-				}),
+					},
+				]),
 			),
 		)
 		const commit = CommitFiles.toLayer(
@@ -206,26 +211,31 @@ describe("a session's changes on a page of their own", () => {
 		const snapshot = "b".repeat(64)
 		const read = ReadBranch.toLayer(
 			Effect.succeed(() =>
-				Effect.succeed({
-					_tag: "Reviewed" as const,
-					branch: "kira/one",
-					head: "a".repeat(40),
-					base: "b".repeat(40),
-					target: "main",
-					remote: "b".repeat(40),
-					snapshot,
-					commits: ["abc1234 Fix login"],
-					more: 0,
-					files: [
-						{
-							side: "Unstaged" as const,
-							path: "src/login.ts",
-							kind: "changed",
-							patch: "+ new",
-							omitted: null,
+				Effect.succeed([
+					{
+						repo: null,
+						review: {
+							_tag: "Reviewed" as const,
+							branch: "kira/one",
+							head: "a".repeat(40),
+							base: "b".repeat(40),
+							target: "main",
+							remote: "b".repeat(40),
+							snapshot,
+							commits: ["abc1234 Fix login"],
+							more: 0,
+							files: [
+								{
+									side: "Unstaged" as const,
+									path: "src/login.ts",
+									kind: "changed",
+									patch: "+ new",
+									omitted: null,
+								},
+							],
 						},
-					],
-				}),
+					},
+				]),
 			),
 		)
 		const pushes: Array<unknown> = []
@@ -233,7 +243,12 @@ describe("a session's changes on a page of their own", () => {
 			Effect.succeed((asked) =>
 				Effect.sync(() => {
 					pushes.push(asked)
-					return { url: "https://github.com/acme/web/pull/7", left: 1 }
+					return {
+						pushed: [
+							{ repo: null, onto: false, url: "https://github.com/acme/web/pull/7", left: 1 },
+						],
+						failed: null,
+					}
 				}),
 			),
 		)
@@ -263,7 +278,82 @@ describe("a session's changes on a page of their own", () => {
 			yield* play.expect(button("Push to its pull request")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(all), Effect.runPromise)
 		assert.deepStrictEqual(pushes, [
-			{ id: "code_one", snapshot, as: { title: "Stop the login loop", draft: true } },
+			{
+				id: "code_one",
+				pushes: [{ repo: null, snapshot, onto: false }],
+				as: { title: "Stop the login loop", draft: true },
+			},
+		])
+	}, 30_000)
+
+	it("opens a pull request in each repository with commits, and says which one failed", async () => {
+		const { layers, board, sql } = page(
+			{ files: [{ path: "api/a.ts", kind: "changed", lines: null }], more: 0 },
+			shownText,
+			BEA,
+			{ on: "machine" },
+		)
+		sql.run(
+			"UPDATE code_sessions SET repos = ? WHERE id = 'code_one'",
+			JSON.stringify(
+				["api", "web", "docs"].map((name) => ({
+					repo: `https://github.com/acme/${name}`,
+					name,
+					base: null,
+				})),
+			),
+		)
+		board.code.told("code_one", "ended", person(BEA, Date.now()), Date.now())
+		const reviewOf = (letter: string, commits: ReadonlyArray<string>) => ({
+			_tag: "Reviewed" as const,
+			branch: "kira/one",
+			head: "a".repeat(40),
+			base: "b".repeat(40),
+			target: "main",
+			remote: "b".repeat(40),
+			snapshot: letter.repeat(64),
+			commits,
+			more: 0,
+			files: [],
+		})
+		const read = ReadBranch.toLayer(
+			Effect.succeed(({ repos }) =>
+				Effect.succeed(
+					repos.map((repo) => ({
+						repo,
+						review:
+							repo === "docs" ? reviewOf("d", []) : reviewOf(repo === "api" ? "a" : "c", ["1 Go"]),
+					})),
+				),
+			),
+		)
+		const pushes: Array<unknown> = []
+		const push = PushWork.toLayer(
+			Effect.succeed((asked) =>
+				Effect.sync(() => {
+					pushes.push(asked.pushes)
+					return {
+						pushed: [
+							{ repo: "api", onto: false, url: "https://github.com/acme/api/pull/1", left: 0 },
+						],
+						failed: "In web: git didn't push.",
+					}
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.click(HtmlLocator.role("button", { name: "Open pull requests" }))
+			yield* play.expect(HtmlLocator.role("region", { name: "web" })).toExist()
+			yield* play.expect(HtmlLocator.role("region", { name: "docs" })).toBeAbsent()
+			yield* play.click(HtmlLocator.role("button", { name: "Push reviewed commits" }))
+			yield* play.expect(Locator.text("In web: git didn't push.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layers, read, push]), Effect.runPromise)
+		assert.deepStrictEqual(pushes, [
+			[
+				{ repo: "api", snapshot: "a".repeat(64), onto: false },
+				{ repo: "web", snapshot: "c".repeat(64), onto: false },
+			],
 		])
 	}, 30_000)
 

@@ -1,3 +1,5 @@
+import type { PullRequest } from "@kira/board/PullRequests"
+import { pullsShown } from "./CodeLanding.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -17,6 +19,7 @@ import { color, font, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 // waiting on its person, or over, without opening it.
 
 const styles = stylex.create({
+	chips: { display: "inline-flex", flexWrap: "wrap", gap: 6, maxInlineSize: "100%" },
 	chip: {
 		display: "inline-flex",
 		alignItems: "center",
@@ -142,8 +145,8 @@ export const CodeChip = Html.component({
 
 /**
  * A session's newest pull request, as a chip that links out to the code host: its number and
- * how it and its checks stand. Nothing before its branch has one. Its title is outside words,
- * so it is left to the code host's page.
+ * how it and its checks stand; one for each of its repositories where it has several. Nothing before
+ * its branch has one. Its title is outside words, so it is left to the code host's page.
  */
 export const SessionPullChip = Html.component({
 	name: "SessionPullChip",
@@ -155,23 +158,31 @@ export const SessionPullChip = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const pull = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.pullRequests[0]
-		return pull === undefined
+		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+		const pulls = pullsShown(detail?.session, detail?.pullRequests ?? [])
+		const chip = (pull: PullRequest) => {
+			const [, name] = pull.repo.split("/")
+			return h.a
+				.key(pull.id)
+				.attrs({
+					href: pull.url,
+					target: "_blank",
+					rel: "noopener noreferrer",
+					title: `${pull.repo}#${pull.number}, on GitHub`,
+					"aria-label": `Pull request #${pull.number}${pulls.length > 1 ? ` in ${name}` : ""}, ${pullStanding(pull)}`,
+					...sx(styles.chip),
+				})
+				.children(
+					FrameIcon(h, "branch", 12),
+					h.span
+						.attrs(sx(styles.name))
+						.children(`${pulls.length > 1 ? `${name} ` : ""}#${pull.number}`),
+					h.span.attrs(sx(styles.state)).children(pullStanding(pull)),
+				)
+		}
+		return pulls.length === 0
 			? h.span.attrs({ hidden: "" })
-			: h.a
-					.attrs({
-						href: pull.url,
-						target: "_blank",
-						rel: "noopener noreferrer",
-						title: `${pull.repo}#${pull.number}, on GitHub`,
-						"aria-label": `Pull request #${pull.number}, ${pullStanding(pull)}`,
-						...sx(styles.chip),
-					})
-					.children(
-						FrameIcon(h, "branch", 12),
-						h.span.attrs(sx(styles.name)).children(`#${pull.number}`),
-						h.span.attrs(sx(styles.state)).children(pullStanding(pull)),
-					)
+			: h.span.attrs(sx(styles.chips)).children(pulls.map(chip))
 	},
 })
 
