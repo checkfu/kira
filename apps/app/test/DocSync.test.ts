@@ -31,6 +31,8 @@ import type { Sync, SyncMove } from "../src/doc/Sync.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
 import { withOutside } from "./outside.ts"
 import { EditDocBody, SaveDoc } from "../src/Kira.ts"
+import type { Line } from "./cutLine.ts"
+import { overLine } from "./cutLine.ts"
 import { heldOf, retyped, typing } from "./docCase.ts"
 import { BEA, world } from "./world.ts"
 
@@ -1006,6 +1008,102 @@ describe("a save whose answer was lost on the way back", () => {
 		assert.deepStrictEqual(
 			line.outcomes.at(1)?.filter((outcome) => outcome !== "nothing"),
 			[],
+		)
+	})
+})
+
+/** A doc's edits and reads as the app sends them, one of the two over a line the test cuts. */
+const bodyOver = (line: Line, tag: "DocBodyEdit" | "DocBodyGet") =>
+	Layer.fresh(EditDocBody.layer).pipe(Layer.provide(overLine(line, tag)))
+
+describe("a line that goes while a doc is typed in", () => {
+	// a save the board took, whose answer was lost, then more words in the same block: sent as
+	// another change they met this page's own, and the page said someone else had written them
+	it("keeps every word typed on after a save whose answer was lost, and asks about none", async () => {
+		const { board, layer } = seeded()
+		const line: Line = { is: "losing answers" }
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, heldOf(board), 0, "One, typed."))
+			const type = (words: ReadonlyArray<string>) =>
+				Effect.gen(function* () {
+					const blocks = page.root.model()?.blocks ?? []
+					page.root.send(
+						DocBodyMessage.ChangedBlocks({
+							blocks: blocks.map((block, at) => retyped(block, words[at] ?? "")),
+						}),
+					)
+					yield* TestHost.settle
+				})
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n")
+			yield* type(["One, typed. And more.", "Two."])
+			yield* TestClock.adjust("3 seconds")
+			line.is = "cut"
+			yield* type(["One, typed. And more.", "Two, too."])
+			yield* TestClock.adjust("1 minute")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(DOC_CLASH)).toBeAbsent()
+			line.is = "up"
+			// the first save is answered, and then what was typed on goes
+			yield* TestClock.adjust("11 seconds")
+			yield* TestHost.settle
+			yield* TestClock.adjust("3 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(DOC_CLASH)).toBeAbsent()
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+			assert.isFalse(holdsReader(page.root.model()?.sync ?? DIRTY))
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				Layer.provideMerge(bodyOver(line, "DocBodyEdit"), withOutside(layer)).pipe(
+					Layer.provideMerge(TestClock.layer()),
+				),
+			),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "One, typed. And more.\n\nTwo, too.\n")
+	})
+
+	it("reads what someone else wrote once it is back, and says nothing meanwhile", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		const line: Line = { is: "cut" }
+		board.docs.editBody(
+			"d",
+			held.seq,
+			[
+				{
+					id: "bot:1",
+					item: held.items[1]?.id ?? "",
+					action: "set",
+					slot: "content",
+					before: "Two.",
+					after: "Two, by a bot.",
+				},
+			],
+			person(BEA, 50),
+			"bot",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(
+				typing(board, held, -1, "", { edits: heldOf(board).seq }),
+			)
+			yield* TestClock.adjust("20 seconds")
+			yield* TestHost.settle
+			assert.isNull(page.root.model()?.error ?? null)
+			line.is = "up"
+			yield* TestClock.adjust("1 minute")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Two, by a bot.")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				Layer.provideMerge(bodyOver(line, "DocBodyGet"), withOutside(layer)).pipe(
+					Layer.provideMerge(TestClock.layer()),
+				),
+			),
+			Effect.runPromise,
 		)
 	})
 })

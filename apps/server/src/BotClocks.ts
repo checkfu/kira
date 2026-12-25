@@ -449,13 +449,13 @@ const botClocksOf = (
 					board.hosted.atWork(pulsed ? now : now - ASK_EVERY),
 					(chat) =>
 						(chat.over
-							? // its person does no work here now
+							? // its person does no work here now, or may no longer use the bot
 								Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run))
 							: checkfu.latest(chat.run)
 						).pipe(
-							// a turn the host ended at its cap is carried on, unless its bot is paused
+							// a turn the host ended at its cap is carried on, unless its bot is paused or it was stopped here
 							Effect.flatMap((turn) =>
-								chat.paused
+								chat.paused || chat.over
 									? Effect.succeed({ turn, carried: "not" as const })
 									: Effect.map(goesOn(chat, turn, now), (carried) => ({
 											turn,

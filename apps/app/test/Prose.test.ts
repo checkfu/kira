@@ -72,7 +72,7 @@ describe("what was written, drawn", () => {
 		)
 	})
 
-	it("loads a picture of the app's own, and never one from elsewhere: that is a link to it", async () => {
+	it("loads a picture kept here, and never one from elsewhere: that is a link to it", async () => {
 		const far = "https://elsewhere.example/p.png?words=private"
 		await drawn(`![shot](/api/files/file_1) then ![chart](${far})`, (page) =>
 			Effect.gen(function* () {
@@ -83,8 +83,14 @@ describe("what was written, drawn", () => {
 					.toHaveAttribute("href", far)
 			}),
 		)
-		// a path that a browser reads as another host is not the app's own
-		for (const url of ["//elsewhere.example/p.png", "/\\elsewhere.example/p.png"]) {
+		// nor a path that a browser reads as another host, or one of ours that asks a site it names
+		for (const url of [
+			"//elsewhere.example/p.png",
+			"/\\elsewhere.example/p.png",
+			"/api/logo/private-words.elsewhere.example",
+			"/api/files/../logo/private-words.elsewhere.example",
+			"/api/files/%2e%2e/logo/private-words.elsewhere.example",
+		]) {
 			await drawn(`Look ![chart](${url})`, (page) => page.expect(within("img")).toBeAbsent())
 		}
 		await drawn(`[![badge](${far})](https://example.com/build)`, (page) =>
