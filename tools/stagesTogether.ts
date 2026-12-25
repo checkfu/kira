@@ -6,25 +6,36 @@ import { DatabaseSync } from "node:sqlite"
 import { test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
 import { promisify } from "node:util"
+import { Schema } from "effect"
 import { PEOPLE } from "../apps/app/scenes/people.ts"
 import { ROOT } from "./Stage.ts"
 
 // `node --test tools/stagesTogether.ts`: `bun run stage` as an agent uses it, two at once in one
 // checkout. It starts two whole stages, so it is run beside the walks (paths.yml) and not in `check`.
 
-interface Said {
-	readonly name: string
-	readonly app: string
-	readonly door: string
-	readonly standin: string
-	readonly people: Readonly<Record<string, { readonly email: string; readonly app: string }>>
-	readonly log: string
-}
+const Said = Schema.fromJsonString(
+	Schema.Struct({
+		name: Schema.String,
+		app: Schema.String,
+		door: Schema.String,
+		standin: Schema.String,
+		people: Schema.Record(
+			Schema.String,
+			Schema.Struct({ email: Schema.String, app: Schema.String }),
+		),
+		log: Schema.String,
+	}),
+)
+type Said = typeof Said.Type
+const saidOf = Schema.decodeUnknownSync(Said)
+const holderOf = Schema.decodeUnknownSync(
+	Schema.fromJsonString(Schema.Struct({ holder: Schema.Struct({ pid: Schema.Number }) })),
+)
 
 const run = promisify(execFile)
 const stages = async (...args: ReadonlyArray<string>) =>
 	(await run(process.execPath, [`${ROOT}tools/stages.ts`, ...args], { cwd: ROOT })).stdout
-const started = async (scene: string): Promise<Said> => JSON.parse(await stages(scene))
+const started = async (scene: string): Promise<Said> => saidOf(await stages(scene))
 
 /** What the API answers at an address. Asked of this machine by number: not all of it knows `x.localhost`. */
 const asked = (origin: string, tag: string, payload: unknown = null) => {
@@ -124,7 +135,7 @@ await test("two stages of one checkout are up together, and each ends alone", as
 		await namesEveryone(two)
 
 		// what a stage started is ended even when the process that held it is gone
-		const { holder } = JSON.parse(
+		const { holder } = holderOf(
 			readFileSync(`${ROOT}.alchemy/stages/${two.name}/stage.json`, "utf8"),
 		)
 		process.kill(holder.pid, "SIGKILL")
