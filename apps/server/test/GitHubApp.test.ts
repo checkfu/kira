@@ -396,6 +396,23 @@ describe("connecting GitHub from Settings", () => {
 		}),
 	)
 
+	it.effect("reads what was open in a repository a project has beside its first", () =>
+		Effect.gen(function* () {
+			yield* TestClock.adjust("1 minute")
+			const kira = setUp()
+			const web = "https://github.com/acme/web"
+			const api = "https://github.com/acme/api"
+			kira.board.projects.edit("p1", "repo", web, api, person(ADA, 5), "first")
+			kira.board.projects.edit("p1", "more_repos", null, web, person(ADA, 5), "more")
+			yield* kira.connected
+			assert.deepStrictEqual((yield* kira.shown).app?.repos, [
+				{ name: "acme/Web", private: true, used: true },
+			])
+			yield* kira.calls.clock.tend(60_000)
+			assert.lengthOf(kira.board.pullRequests.listed().open, 1)
+		}),
+	)
+
 	it.effect("tries again later when what was written can't be read", () =>
 		Effect.gen(function* () {
 			yield* TestClock.adjust("1 minute")

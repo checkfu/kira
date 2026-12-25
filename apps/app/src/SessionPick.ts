@@ -1,12 +1,13 @@
-import { Picked, PickPost, PickShown } from "@kira/board/PickWords"
+import { Picked, PickOpened, PickPost } from "@kira/board/PickWords"
 import { Context, Effect, Layer, Option, Schema, Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { call } from "./CodeRun.ts"
 
-// Pointing at an element of the app a session runs. The app is framed once more, at an address its
-// machine opens with a picker in it, and the picker says here what was clicked. The app's own scripts
-// share that frame and could say it too: so one word is heard for each press of Pick, from that
-// address, with the token of that press; and it goes no further than the message box.
+// Pointing at an element of the app a session runs. The app is framed once more, from an address its
+// machine opens with a picker in it (reached through kira on another device), and the picker says here
+// what was clicked. The app's own scripts share that frame and could say it too: so one word is heard
+// for each press of Pick, from that address, with the token of that press; and it goes no further than
+// the message box.
 
 /** What comes of a press of Pick: where the app is shown to pick from, then what was picked there. */
 export const PickHeard = Schema.Union([
@@ -20,6 +21,8 @@ interface Asked {
 	readonly id: string
 	readonly run: string
 	readonly port: number
+	/** the app is shown through kira, not from this computer */
+	readonly away: boolean
 }
 
 const readPost = Schema.decodeUnknownOption(PickPost)
@@ -27,9 +30,9 @@ const readPost = Schema.decodeUnknownOption(PickPost)
 /** The one word this page waits for, where a message is it. */
 export const pickIn = (
 	{ origin, data }: Pick<MessageEvent<unknown>, "origin" | "data">,
-	from: { readonly port: number; readonly token: string },
+	from: Pick<PickOpened, "port" | "token" | "origin">,
 ): Option.Option<PickHeard> =>
-	origin === `http://localhost:${from.port}`
+	origin === (from.origin ?? `http://localhost:${from.port}`)
 		? readPost(data).pipe(
 				Option.filter(({ token }) => token === from.token),
 				Option.map(({ picked }) => ({ _tag: "Picked", picked }) as const),
@@ -43,14 +46,14 @@ export class Picking extends Context.Service<
 	static readonly layer = Layer.effect(
 		Picking,
 		Effect.map(Effect.service(HttpClient.HttpClient), (http) => ({
-			pick: ({ id, run, port }: Asked) =>
+			pick: ({ id, run, port, away }: Asked) =>
 				Stream.unwrap(
 					call(
 						http,
 						HttpClientRequest.post(`/api/code/sessions/${id}/run/${run}/pick`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ port }),
+							HttpClientRequest.bodyJsonUnsafe({ port, away }),
 						),
-						PickShown,
+						PickOpened,
 					).pipe(
 						Effect.map((shown) =>
 							Stream.concat(

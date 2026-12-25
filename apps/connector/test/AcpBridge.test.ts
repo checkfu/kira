@@ -835,7 +835,7 @@ describe("the bridge over agent sessions", () => {
 				const browser = { name: "browser", command: "bun", args: ["connector", "browser"], env: [] }
 				const seen = yield* setUpWith({
 					arranging: agentsOf(() => [agent]),
-					browsers: { server: Effect.succeed(browser) },
+					browsers: { server: () => Effect.succeed(browser), show: () => Effect.void },
 				})
 				seen.change("s1", { browser: true })
 				yield* seen.bridge.reconcile
@@ -851,7 +851,7 @@ describe("the bridge over agent sessions", () => {
 				const none = new BrowserError({ message: "no browser was found on this machine." })
 				const seen = yield* setUpWith({
 					arranging: agentsOf(() => [FAKE_AGENT]),
-					browsers: { server: Effect.fail(none) },
+					browsers: { server: () => Effect.fail(none), show: () => Effect.void },
 				})
 				seen.change("s1", { browser: true })
 				yield* seen.bridge.reconcile

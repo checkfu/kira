@@ -13,7 +13,7 @@ import type { RequestListener } from "node:http"
 import { gzipSync } from "node:zlib"
 import { makeChannels } from "../../server/src/Channels.ts"
 import type { ChannelSocket } from "../../server/src/Channels.ts"
-import { serveChannels } from "../src/DataLine.ts"
+import { Broken, serveChannels } from "../src/DataLine.ts"
 import { answeredWith, askedWith, reaching } from "../src/Reach.ts"
 
 // A machine's data line from end to end: kira's side of it (apps/server/src/Channels.ts), this
@@ -78,6 +78,13 @@ const joined = (port: number) =>
 					(session, asked, picked) =>
 						Effect.succeed(session === "s1" && asked === port && !picked ? "127.0.0.1" : undefined),
 					connect,
+					(session, channel) =>
+						session === "s1"
+							? Effect.andThen(
+									channel.opened({ _tag: "Socket", protocol: "" }),
+									Stream.runForEach(channel.incoming, (words) => channel.send(`heard ${words}`)),
+								)
+							: Effect.fail(new Broken({ message: "This session has no browser here" })),
 				),
 			),
 		)
@@ -116,6 +123,36 @@ const tested = <E, R>(work: Effect.Effect<void, E, R>) =>
 	work.pipe(Effect.scoped, Effect.provide([NodeServices.layer, layerWebSocketConstructor]))
 
 describe("a machine's data line", () => {
+	it.live("shows the browser of the session kira names, and no other", () =>
+		Effect.gen(function* () {
+			const { channels, sockets } = yield* joined(1)
+			const signal = new AbortController().signal
+			assert.strictEqual(
+				yield* refusal(channels.socket({ _tag: "Browser", session: "s2" }, signal)),
+				"This session has no browser here",
+			)
+			const { channel, made } = yield* Effect.promise(() =>
+				channels.socket({ _tag: "Browser", session: "s1" }, signal),
+			).pipe(Effect.timeout(SOON))
+			const heard = yield* Queue.unbounded<string | Uint8Array>()
+			const page: ChannelSocket = {
+				channel,
+				send: (message) => void Queue.offerUnsafe(heard, message),
+				close: (_code, reason) => void Queue.offerUnsafe(heard, reason),
+			}
+			sockets.push(page)
+			made()
+			channels.socketSaid(page, "Take")
+			assert.strictEqual(yield* Queue.take(heard).pipe(Effect.timeout(SOON)), "heard Take")
+			// as when its session is archived, or its person may only look from now on (MachineTending.ts)
+			channels.drop("Access to this changed")
+			assert.strictEqual(
+				yield* Queue.take(heard).pipe(Effect.timeout(SOON)),
+				"Access to this changed",
+			)
+		}).pipe(tested),
+	)
+
 	it.live("passes a request to the app a session runs, and its answer back", () =>
 		Effect.gen(function* () {
 			const { port } = yield* app((request, response) => {
@@ -169,7 +206,7 @@ describe("a machine's data line", () => {
 			for (const other of [{ port: port + 1 }, { session: "s2" }]) {
 				assert.strictEqual(
 					yield* refusal(channels.request({ ...open, ...other }, null, signal)),
-					"The app is not running on that port",
+					"The app is not running on that port, or another program there has the same one",
 				)
 			}
 			assert.strictEqual(asked, 0)
@@ -320,6 +357,17 @@ describe("what passes between a reader's browser and the app", () => {
 			answeredWith(39_400, ["Location", "https://example.com/in", "Connection", "close"], false),
 			[["location", "https://example.com/in"]],
 		)
+	})
+
+	it("keeps an address of the app's own on it, though its path looks like another", () => {
+		for (const [to, sent] of [
+			["http://localhost:39400//evil.example/x?y=1", "/.//evil.example/x?y=1"],
+			["http://127.0.0.1:39400/\\\\evil.example", "/.///evil.example"],
+		] as const) {
+			const [[, location] = ["", ""]] = answeredWith(39_400, ["Location", to], false)
+			assert.strictEqual(location, sent)
+			assert.strictEqual(new URL(location, "https://a.example").origin, "https://a.example")
+		}
 	})
 })
 
