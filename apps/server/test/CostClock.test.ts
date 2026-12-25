@@ -21,15 +21,20 @@ const setUp = Effect.gen(function* () {
 	board.code.host({ id: "code_1", title: "Fix", prompt: "Fix", model: "m" }, person(ADA, 2), "s1")
 	board.code.attach("code_1", "run_1", person(ADA, 3), "a1")
 	/** what the service says of the one turn, or the status it refuses with */
-	const host: { micros: number | null; refuses: number | null } = { micros: null, refuses: null }
+	const host: { micros: number | null; refuses: number | null; meanwhile: () => void } = {
+		micros: null,
+		refuses: null,
+		meanwhile: () => undefined,
+	}
 	const turnCosts = () =>
-		Effect.suspend(() =>
-			host.refuses === null
+		Effect.suspend(() => {
+			host.meanwhile()
+			return host.refuses === null
 				? Effect.succeed([
 						{ turn: 1, micros: host.micros, unpriced: host.micros === null ? 1 : 0, at: 4 },
 					])
-				: Effect.fail(new CheckfuError({ status: host.refuses, message: "no" })),
-		)
+				: Effect.fail(new CheckfuError({ status: host.refuses, message: "no" }))
+		})
 	const [clock] = yield* makeCostClock(Effect.void).pipe(
 		Effect.provide([Layer.succeed(Board, board), Layer.mock(Host)({ turnCosts })]),
 	)
@@ -55,6 +60,17 @@ describe("what a turn cost", () => {
 				assert.deepStrictEqual(board.costs.of("code_1"), { _tag: "Known", micros: 700 })
 				assert.isNull(yield* clock.nextDue(due))
 			}),
+	)
+
+	it.effect("is read again too when it ended while an earlier one was being read", () =>
+		Effect.gen(function* () {
+			const { board, host, clock, ended } = yield* setUp
+			yield* ended
+			const next = SETTLED_AFTER + 1 + SETTLED_AFTER
+			host.meanwhile = () => board.costs.readAt("code_1", next)
+			yield* clock.tend(SETTLED_AFTER)
+			assert.strictEqual(yield* clock.nextDue(SETTLED_AFTER), next)
+		}),
 	)
 
 	it.effect("is asked for less and less while the service does not answer, and then no more", () =>
