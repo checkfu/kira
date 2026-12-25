@@ -303,9 +303,13 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(HtmlLocator.role("list", { name: "Files this session changed" }))
 				.toBeAbsent()
-			// how it lands is not said under a terminal that is still open: it would take its room
+			// over the message box, how it lands is a sentence, without the commands: they'd take its room
 			const lands = HtmlLocator.role("status", { name: "How it lands" })
-			yield* page.expect(lands).toBeAbsent()
+			yield* page
+				.expect(lands)
+				.toHaveText(
+					"Its work is on branch kira/code_one on its machine. No pull request is open for it.",
+				)
 			yield* page.click(open)
 			// once, over the files: its branch is on its machine, with the two commands to run there
 			yield* page.expect(lands).toHaveCount(1)
