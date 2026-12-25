@@ -1,4 +1,4 @@
-import type { Picked, PickPost } from "@kira/board/PickWords"
+import type { Picked, PickPost } from "@kira/wire/MachineApi"
 
 // What runs in the app's page while its person points at an element there. Both functions are sent as
 // their own text, so neither may use anything from outside itself: not an import, not a constant of

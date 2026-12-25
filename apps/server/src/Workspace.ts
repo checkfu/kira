@@ -110,6 +110,9 @@ import { makePictureMaking } from "./PictureMaking.ts"
 import { makeGuestGate, makeLinkRoutes } from "./LinkRoutes.ts"
 import { makePushRoutes } from "./PushRoutes.ts"
 import { makePushTending } from "./PushTending.ts"
+import { PREVIEW_DOMAIN_KEY } from "@kira/board/PreviewNames"
+import { makePreviewKeys } from "./PreviewKeys.ts"
+import type { Grant } from "./PreviewKeys.ts"
 import { makeSealing, SEALING_KEY } from "./Sealing.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
@@ -196,6 +199,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			Effect.orDie(Config.option(Config.String(STARTING_BACKUP_KEY))),
 			// what seals the secrets the workspace keeps; unset, it keeps none, and says so where one is needed
 			Effect.orDie(Config.option(Config.Redacted(SEALING_KEY))),
+			// the domain running apps are shown at from other devices; unset, none is
+			Effect.orDie(Config.option(Config.String(PREVIEW_DOMAIN_KEY))),
 			// a browser to draw designs with nobody there; unless it is asked for, none is bound
 			Effect.flatMap(Effect.orDie(browserAsked), (wanted) =>
 				wanted
@@ -216,6 +221,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			vouch,
 			starting,
 			sealingKey,
+			previewDomain,
 			browser,
 		]) =>
 			Effect.gen(function* () {
@@ -302,6 +308,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				// a bot's task from before schedules were automations becomes one, once (KIR-771)
 				board.movedTasks(yield* Clock.currentTimeMillis)
 				const sealing = makeSealing(board, Option.getOrUndefined(sealingKey))
+				const previewKeys = makePreviewKeys(Option.getOrUndefined(sealingKey))
 				const gitHubApp = makeGitHubApp(board, sealing)
 				const readPull = (repo: string, number: number) =>
 					pullFromHost(repo, number, gitHubApp.readToken("pull_requests"))
@@ -486,6 +493,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						},
 					},
 					undefined,
+					previewKeys === undefined || Option.isNone(previewDomain) || previewDomain.value === ""
+						? undefined
+						: { domain: previewDomain.value, keys: previewKeys },
 					(chat) =>
 						checkfu === undefined
 							? Effect.void
@@ -1314,6 +1324,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					/** The server's gates, asked before it hands a line to a machine's object. */
 					shellReach: (session: string, email: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.shellReach(session, email, at)),
+					/** Whether someone shown a running app may still look: see Previews.ts. */
+					looks: (grant: Grant) =>
+						Effect.map(Clock.currentTimeMillis, (at) => gate.looks(grant, at)),
 					/** What the server's Worker asks of a file before it carries its bytes: see FileGate.ts. */
 					fileReading: fileGate.reading,
 					fileWriting: fileGate.writing,

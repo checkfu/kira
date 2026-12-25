@@ -181,11 +181,14 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 				}),
 		)
 
-	/** Keeps a tree as the next checkpoint, and lets the oldest go. Answers its number, where it is kept. */
-	const keepNext = (at: Tree, session: string, tree: string, words: string) =>
+	/**
+	 * Keeps a tree as the next checkpoint, and lets the oldest go. Answers its number, where it is kept:
+	 * `as`, where the other repositories of its session keep theirs under it too.
+	 */
+	const keepNext = (at: Tree, session: string, tree: string, words: string, as?: number) =>
 		Effect.gen(function* () {
 			const before = yield* list(at, session)
-			const number = (before[0]?.number ?? 0) + 1
+			const number = as ?? (before[0]?.number ?? 0) + 1
 			const commit = yield* run(at.path, ["commit-tree", tree, "-p", "HEAD", "-m", words], BY_KIRA)
 			if (
 				commit.code !== 0 ||
@@ -250,7 +253,7 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 		 * put back since the last turn, and are not again as that turn left them, and the commit that turn
 		 * began at.
 		 */
-		begins: (at: Tree, session: string, said: number) =>
+		begins: (at: Tree, session: string, said: number, as?: number) =>
 			Effect.gen(function* () {
 				const tree = yield* treeNow(at)
 				// what a filter takes out of a file would not come back
@@ -267,7 +270,7 @@ export const makeCheckpoints = (run: Git, files: FileSystem.FileSystem) => {
 					last === undefined
 						? undefined
 						: yield* run(at.path, ["rev-parse", `${turnRef(session, last.number)}^`])
-				yield* keepNext(at, session, tree, turnWords(said))
+				yield* keepNext(at, session, tree, turnWords(said), as)
 				return { putBack, since: since?.code === 0 ? line(since) : null }
 			}),
 
