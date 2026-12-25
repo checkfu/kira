@@ -11,6 +11,9 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
+import type { LabelSource } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import type { DeviceStands } from "../DeviceNotices.ts"
 import {
@@ -21,7 +24,10 @@ import {
 	TurnOnDevice,
 } from "../DeviceNotices.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { notificationsLabels } from "./locale/en/notifications.ts"
 import { failed, header, part, row } from "./parts.ts"
+
+const { t: say } = wordsOf(notificationsLabels)
 
 const NotificationsMessage = UiSchema.TaggedEnum({
 	ToggledBrowserNotify: { on: Schema.Boolean },
@@ -37,28 +43,29 @@ const NotificationsMessage = UiSchema.TaggedEnum({
 })
 
 /** What notices on this device do, or what stands in their way, in a sentence. */
-const deviceHint = (device: DeviceStands | null, canSend: boolean): string =>
+const deviceHint = (from: LabelSource, device: DeviceStands | null, canSend: boolean): string =>
 	!canSend
-		? "This deployment has no key to send notices with. Deploy it again to make one."
+		? say(from, "settings.notifications.noKey")
 		: device?.inTheWay === "home_screen"
-			? "On an iPhone or iPad, add kira to your Home Screen first: tap Share, then Add to Home Screen, and open kira from there. It needs iOS 16.4 or later."
+			? say(from, "settings.notifications.homeScreen")
 			: device?.inTheWay === "unsupported"
-				? "This browser can't show notices while kira is closed."
+				? say(from, "settings.notifications.notClosed")
 				: device?.inTheWay === "blocked"
-					? "This browser blocks notices from kira. Allow them in its site settings, then turn this on."
-					: "Requests that wait for you, mentions, direct messages, and work that finishes, fails or needs you, even while kira is closed."
+					? say(from, "settings.notifications.blocked")
+					: say(from, "settings.notifications.closedHint")
 
 /** What a browser's answer means for the switch, in a sentence. */
-const permissionHint = (permission: string) =>
+const permissionHint = (from: LabelSource, permission: string) =>
 	permission === "denied"
-		? "This browser blocks notices from kira. Allow them in its site settings, then turn this on."
+		? say(from, "settings.notifications.blocked")
 		: permission === "unsupported"
-			? "This browser can't show notices."
-			: "Only while kira is open in a tab that isn't in front. Nothing is sent when every tab is closed."
+			? say(from, "settings.notifications.unsupported")
+			: say(from, "settings.notifications.browserHint")
 
 /** How kira tells the reader something needs them while they are elsewhere. */
 export const Notifications = Html.component({
 	name: "SettingsNotifications",
+	reads: { locale: localeSource },
 	model: Schema.Struct({
 		/** what this browser allows for notices: granted, denied, default or unsupported */
 		permission: Schema.String,
@@ -135,53 +142,49 @@ export const Notifications = Html.component({
 		const mine = push?.devices.find(({ id }) => id === device?.id)
 		const others = push?.devices.filter(({ id }) => id !== device?.id) ?? []
 		return h.div.attrs(sx(part.section)).children(
-			...header(
-				h,
-				"Notifications",
-				"How kira tells you something is waiting on you while you're elsewhere.",
-			),
+			...header(h, say(h, "settings.notifications.title"), say(h, "settings.notifications.lede")),
 			h.div.attrs(sx(part.card)).children(
 				row(
 					h,
-					"Browser notices",
-					h.span.attrs(sx(part.hint, part.hintWrap)).children(permissionHint(model.permission)),
+					say(h, "settings.notifications.browser"),
+					h.span.attrs(sx(part.hint, part.hintWrap)).children(permissionHint(h, model.permission)),
 					Switch(h, {
 						key: "notify-browser",
 						checked: on,
 						disabled: notify === undefined || model.permission === "unsupported",
-						ariaLabel: "Browser notices",
+						ariaLabel: say(h, "settings.notifications.browser"),
 						onToggle: (to) => NotificationsMessage.ToggledBrowserNotify({ on: to }),
 					}),
 				),
 				row(
 					h,
-					"Sound",
+					say(h, "settings.notifications.sound"),
 					h.span
 						.attrs(sx(part.hint, part.hintWrap))
-						.children("Play a sound when something new is waiting on you"),
+						.children(say(h, "settings.notifications.soundHint")),
 					Switch(h, {
 						key: "notify-sound",
 						checked: settings?.sound === true,
 						disabled: settings === undefined,
-						ariaLabel: "Sound",
+						ariaLabel: say(h, "settings.notifications.sound"),
 						onToggle: (to) => NotificationsMessage.ToggledSound({ on: to }),
 					}),
 				),
 			),
-			h.h3.attrs(sx(part.heading)).children("This device"),
+			h.h3.attrs(sx(part.heading)).children(say(h, "settings.notifications.device")),
 			h.div.attrs(sx(part.card, part.afterHeading)).children(
 				row(
 					h,
-					"When kira is closed",
+					say(h, "settings.notifications.closed"),
 					h.span
 						.attrs(sx(part.hint, part.hintWrap))
-						.children(deviceHint(device, push === undefined || publicKey !== null)),
+						.children(deviceHint(h, device, push === undefined || publicKey !== null)),
 					Switch(h, {
 						key: "notify-device",
 						checked: mine !== undefined,
 						disabled:
 							publicKey === null || device === null || device.inTheWay !== null || model.turning,
-						ariaLabel: "When kira is closed",
+						ariaLabel: say(h, "settings.notifications.closed"),
 						onToggle: (on) =>
 							NotificationsMessage.ToggledDevice({ on, publicKey: publicKey ?? "" }),
 					}),
@@ -189,17 +192,15 @@ export const Notifications = Html.component({
 				mine !== undefined &&
 					row(
 						h,
-						"Say what it is about",
+						say(h, "settings.notifications.details"),
 						h.span
 							.attrs(sx(part.hint, part.hintWrap))
-							.children(
-								"Shows the words of a message or a request, also on a locked screen. A short request can be answered from its notice.",
-							),
+							.children(say(h, "settings.notifications.detailsHint")),
 						Switch(h, {
 							key: "notify-device-details",
 							checked: mine.details,
 							disabled: model.turning,
-							ariaLabel: "Say what it is about",
+							ariaLabel: say(h, "settings.notifications.details"),
 							onToggle: (details) =>
 								NotificationsMessage.ToggledDetails({ details, publicKey: publicKey ?? "" }),
 						}),
@@ -208,20 +209,26 @@ export const Notifications = Html.component({
 			...(others.length === 0
 				? []
 				: [
-						h.h3.attrs(sx(part.heading)).children("Your other devices"),
+						h.h3.attrs(sx(part.heading)).children(say(h, "settings.notifications.others")),
 						h.div.attrs(sx(part.card, part.afterHeading)).children(
 							others.map((each) =>
 								row(
 									h,
 									each.label,
-									h.span
-										.attrs(sx(part.hint))
-										.children(`On since ${new Date(each.madeAt).toLocaleDateString()}`),
+									h.span.attrs(sx(part.hint)).children(
+										say(h, "settings.notifications.since", {
+											day: new Date(each.madeAt).toLocaleDateString(),
+										}),
+									),
 									Button(h, { size: "sm", emphasis: "outline" })
 										.key(`off-${each.id}`)
-										.attrs({ "aria-label": `Turn off ${each.label}` })
+										.attrs({
+											"aria-label": say(h, "settings.notifications.turnOffNamed", {
+												name: each.label,
+											}),
+										})
 										.on("click", NotificationsMessage.PressedTurnOff({ id: each.id }))
-										.children("Turn off"),
+										.children(say(h, "settings.notifications.turnOff")),
 								),
 							),
 						),
