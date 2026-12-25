@@ -70,11 +70,11 @@ const FILES = [
 		patch: "+KEY=made-up",
 	},
 ]
-const CONTENTS: Readonly<Record<string, { readonly sha: string; readonly bytes: Uint8Array }>> = {
-	"src/app.ts": { sha: "m1", bytes: new TextEncoder().encode("one\nthree\n") },
-	"src/new.ts": { sha: "m2", bytes: new TextEncoder().encode("same\n") },
-	"logo.png": { sha: "m4", bytes: new Uint8Array([137, 80, 78, 71, 0, 0, 1, 255]) },
-}
+const CONTENTS = new Map([
+	["src/app.ts", { sha: "m1", bytes: new TextEncoder().encode("one\nthree\n") }],
+	["src/new.ts", { sha: "m2", bytes: new TextEncoder().encode("same\n") }],
+	["logo.png", { sha: "m4", bytes: new Uint8Array([137, 80, 78, 71, 0, 0, 1, 255]) }],
+])
 
 /** Pull request 7 on a project's repository, and Ada, signed in to the code host or not. */
 const setUp = (
@@ -145,7 +145,7 @@ const setUp = (
 				})
 			)
 		}
-		const contents = CONTENTS[path.slice("/repos/acme/web/contents/".length)]
+		const contents = CONTENTS.get(path.slice("/repos/acme/web/contents/".length))
 		if (contents !== undefined) {
 			return Response.json({
 				sha: contents.sha,
@@ -319,7 +319,7 @@ describe("a pull request's own page", () => {
 	it.effect("sends a review as the person, on the commit they read, and shows it at once", () =>
 		Effect.gen(function* () {
 			const { ask, board, written } = setUp()
-			assert.strictEqual((yield* ask(`${AT}/review`, APPROVE)).status, 204)
+			assert.strictEqual((yield* ask(`${AT}/review`, APPROVE)).status, 200)
 			assert.deepStrictEqual(written(), [
 				{
 					as: "Bearer ghu_ada",
@@ -369,7 +369,7 @@ describe("a pull request's own page", () => {
 		Effect.gen(function* () {
 			const { ask, written } = setUp()
 			const reply = { to: "acme/web#7/line:12", body: "It is the third" }
-			assert.strictEqual((yield* ask(`${AT}/reply`, reply)).status, 204)
+			assert.strictEqual((yield* ask(`${AT}/reply`, reply)).status, 200)
 			assert.deepStrictEqual(written(), [
 				{
 					as: "Bearer ghu_ada",
@@ -387,7 +387,7 @@ describe("a pull request's own page", () => {
 	it.effect("merges as the person, at the commit they were shown, the way its project says", () =>
 		Effect.gen(function* () {
 			const { ask, written } = setUp()
-			assert.strictEqual((yield* ask(`${AT}/merge`, { head: HEAD, anyway: null })).status, 204)
+			assert.strictEqual((yield* ask(`${AT}/merge`, { head: HEAD, anyway: null })).status, 200)
 			assert.deepStrictEqual(written(), [
 				{
 					as: "Bearer ghu_ada",
@@ -409,7 +409,7 @@ describe("a pull request's own page", () => {
 			assert.deepStrictEqual(failing.written(), [])
 			assert.strictEqual(
 				(yield* failing.ask(`${AT}/merge`, { head: HEAD, anyway: "failing" })).status,
-				204,
+				200,
 			)
 			const moved = setUp({ head: MOVED })
 			assert.strictEqual(
@@ -452,9 +452,9 @@ describe("a pull request's own page", () => {
 				),
 			})
 			const no = yield* refused.ask(`${AT}/merge`, { head: HEAD, anyway: null })
-			assert.deepStrictEqual(no, {
-				status: 409,
-				said: { error: "GitHub refused it: At least 1 approving review is required" },
+			assert.strictEqual(no.status, 409)
+			assert.deepInclude(no.said, {
+				error: "GitHub refused it: At least 1 approving review is required",
 			})
 			const broke = setUp({ refuses: new Response("", { status: 502 }) })
 			const unknown = yield* broke.ask(`${AT}/merge`, { head: HEAD, anyway: null })

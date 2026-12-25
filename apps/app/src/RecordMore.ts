@@ -1,7 +1,6 @@
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Trigger } from "@kira/board/Automations"
 import { SubjectType } from "@kira/board/Notices"
 import { AUTOMATE, openAutomate } from "./AutomateLink.ts"
@@ -12,6 +11,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { failedToast } from "./Toasts.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A record's header, on every record's page alike: its star and Copy link as icons where it has
 // them, then this one button for everything else, each named. Archive is in here, last. Follow,
@@ -100,7 +100,7 @@ export const RecordMore = Html.component({
 					: $.send(ToastProvider, failedToast(`follow:${$.props.follow?.id ?? ""}`, reason)),
 		}),
 	view: (h) => {
-		const on = Option.getOrElse(AsyncResult.value(h.queries.following), () => false)
+		const on = Option.getOrElse(stillOpen(h.queries.following), () => false)
 		const groups = h.props.groups.filter((group) => group.length > 0)
 		return Menu(h, {
 			key: "more",

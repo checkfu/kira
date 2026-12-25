@@ -209,6 +209,38 @@ describe("running it again", () => {
 		assert.isUndefined(made.automations.run("a1.2"))
 	})
 
+	it("counts words a teammate changed as from outside, and nobody else's", () => {
+		const made = ended()
+		// one of Ada's own: nothing from outside in it
+		made.automations.admit(
+			"a1",
+			{ key: "own:1", cause: { kind: "manual" }, outside: false, input: '{"title":"Crash"}' },
+			9,
+		)
+		made.automations.ended("a1.2", "done", 0, 10)
+		const again = (
+			was: string,
+			actor: ReturnType<typeof person>,
+			key: string,
+			changed?: string,
+		) => {
+			const admitted = made.automations.runAgain(was, actor, key, changed)
+			assert.strictEqual(admitted.outcome, "admitted")
+			const run = admitted.outcome === "admitted" ? admitted.run : ""
+			made.automations.ended(run, "done", 0, actor.at)
+			return { run, outside: made.automations.run(run)?.outside }
+		}
+		assert.isFalse(again("a1.2", ada(11), "g1", '{"title":"Mine"}').outside)
+		assert.isFalse(again("a1.2", ben(12), "g2").outside)
+		// what he was shown, sent back as it was
+		assert.isFalse(again("a1.2", ben(13), "g3", words(made, "a1.2")).outside)
+		const his = again("a1.2", ben(14), "g4", '{"title":"His"}')
+		assert.isTrue(his.outside)
+		assert.strictEqual(made.automations.run(his.run)?.forPerson, ADA)
+		// had again by Ada, they are still his words
+		assert.isTrue(again(his.run, ada(15), "g5").outside)
+	})
+
 	it("is anyone's, and refused while paused, while off, and before it ends", () => {
 		const made = ended()
 		// Ben asks, and it runs as Ada

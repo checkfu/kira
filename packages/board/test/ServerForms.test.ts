@@ -1,3 +1,4 @@
+import type * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
 import type { ServerForm } from "../src/ServerForms.ts"
 import { nothingSent, replyTo, saidOfReply, serverFormOf } from "../src/ServerForms.ts"
@@ -6,7 +7,7 @@ import { nothingSent, replyTo, saidOfReply, serverFormOf } from "../src/ServerFo
 // when it asks for a secret, and answered in the protocol's own three ways.
 
 const asking = (
-	properties: Readonly<Record<string, object>>,
+	properties: Readonly<Record<string, Schema.JsonObject>>,
 	required: ReadonlyArray<string> = [],
 	message = "Which seat?",
 ) => ({

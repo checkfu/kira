@@ -1,13 +1,13 @@
 import { SAID_MOST } from "@kira/board/BotReactions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { BotReplyReactions, ReactToBotReply, settledAs } from "../Kira.ts"
 import { Reactions } from "../ui/uicontext/components/Reactions.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const styles = stylex.create({
 	error: { margin: 0, fontSize: font.xs, color: color.danger },
@@ -55,7 +55,7 @@ export const BotReactions = Html.component({
 	view: (h, { picking, error }) =>
 		h.div.children(
 			Reactions(h, {
-				reactions: Option.getOrElse(AsyncResult.value(h.queries.marks), () => [])
+				reactions: Option.getOrElse(stillOpen(h.queries.marks), () => [])
 					.filter(({ turn }) => turn === h.props.turn)
 					.map(({ emoji }) => ({ emoji, count: 1, mine: true })),
 				onToggle: (emoji, on) => ReactionsMessage.Picked({ emoji, on }),

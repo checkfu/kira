@@ -4,7 +4,6 @@ import type { LinkState } from "@kira/wire/ChatAppApi"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { AsyncResult } from "effect/reactivity"
 import { HttpApiClientError } from "effect/http-api"
 import { Command, Query, UiHttpApi, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -20,6 +19,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { part } from "./parts.ts"
 import { space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { fullMoment } from "../Dates.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A member's own private conversation in their team's chat app, linked to a bot: what they write
 // there starts the bot under their own vault, never anyone else's. The app's token and its signing
@@ -267,7 +267,7 @@ export const ChatApp = Html.component({
 				$.evolve({ asked: ended(error), open: error === null ? false : $.model.open }),
 		}),
 	view: (h, model) => {
-		const state = Option.getOrNull(AsyncResult.value(h.queries.state))
+		const state = Option.getOrNull(stillOpen(h.queries.state))
 		// no agent service to keep a token, or no bot of theirs: nothing is offered
 		if (state === null) {
 			return h.div.attrs({ hidden: "" })
@@ -275,12 +275,12 @@ export const ChatApp = Html.component({
 		const ask = askAnAdmin(h.queries.me, h.queries.people)
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
-		const apps = Option.match(AsyncResult.value(h.queries.apps), {
+		const apps = Option.match(stillOpen(h.queries.apps), {
 			onNone: () => [],
 			onSome: (given) => given.apps,
 		})
 		const chosen = model.app
-		const noneListed = Option.isSome(AsyncResult.value(h.queries.apps)) && apps.length === 0
+		const noneListed = Option.isSome(stillOpen(h.queries.apps)) && apps.length === 0
 		const field = (id: string, label: string, secret: boolean, description?: string) =>
 			FormField(h, { id, label, ...(description === undefined ? {} : { description }) }, (attrs) =>
 				Input(h, { size: "sm" })

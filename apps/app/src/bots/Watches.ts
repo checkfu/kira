@@ -23,7 +23,7 @@ import { Command, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import {
 	AddBotWatch,
 	MakeWatchAddress,
@@ -69,6 +69,7 @@ import {
 import { plural } from "../Plural.ts"
 import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a bot does when someone says something: each time a person's message in a channel says
 // the phrase, a new chat starts with the watch's words and what was said, and its answer
@@ -159,9 +160,9 @@ const appsRead = (
 	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
 ) =>
 	watchableApps(
-		Option.getOrElse(AsyncResult.value(connections), () => []),
+		Option.getOrElse(stillOpen(connections), () => []),
 		bot,
-		Option.getOrUndefined(AsyncResult.value(me))?.email,
+		Option.getOrUndefined(stillOpen(me))?.email,
 	)
 
 /** What Discard let go of, until it is typed over, set, or brought back with Undo. */
@@ -451,9 +452,7 @@ export const Watches = Html.component({
 				$.evolve({ asked: withoutFailure($.model.asked), address: null }).run(
 					MakeWatchAddress.make({
 						id,
-						door: Option.getOrNull(
-							Option.map(AsyncResult.value($.queries.door), (door) => door.url),
-						),
+						door: Option.getOrNull(Option.map(stillOpen($.queries.door), (door) => door.url)),
 					}).pipe(
 						Command.match({
 							onSuccess: (address: string) =>
@@ -499,7 +498,7 @@ export const Watches = Html.component({
 	view: (h, model) => {
 		const failed = failureOf(model.asked)
 		const watches: ReadonlyArray<BotWatch> = Option.getOrElse(
-			AsyncResult.value(h.queries.watches),
+			stillOpen(h.queries.watches),
 			() => [],
 		)
 		const removing = watches.find((watch) => watch.id === model.removing)

@@ -16,7 +16,7 @@ const ADA = "ada@example.com"
 const idOf = (at: number) => `agent_${at.toString(16).padStart(32, "0")}`
 const CI = idOf(1)
 
-const refused = (work: () => unknown): string => {
+const refused = (work: () => void): string => {
 	try {
 		work()
 		return "ran"

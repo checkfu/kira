@@ -150,6 +150,7 @@ describe("a picture a bot asks for", () => {
 		assert.isUndefined(more)
 		assert.include(card?.shown ?? "", "$0.09 is set aside")
 		assert.include(card?.shown ?? "", "A harbour")
+		assert.include(card?.shown ?? "", "Name: Harbour.png\nShape: square\nQuality: medium")
 		door.answer(card?.id ?? "", true, person(ADA, DAY + 1))
 		const wanted = board.pictures.wanted()
 		assert.strictEqual(wanted.length, 1)

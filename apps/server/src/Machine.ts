@@ -4,11 +4,12 @@ import { Size } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
-import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import { HttpServerRequest, toWebResult } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
-import { makeChannels, NotOpened } from "./Channels.ts"
+import { isNotOpened, makeChannels, NotOpened } from "./Channels.ts"
 import type { ChannelSocket } from "./Channels.ts"
 import { answerPings, isSilent, lastPing } from "./MachinePing.ts"
 import { makeRelay } from "./Relay.ts"
@@ -68,7 +69,7 @@ export const CHANNEL_LINE = "channel"
 export const OPEN_HEADER = "x-kira-open"
 
 /** What the server's gate asks of a machine's object, to open this on the machine's data line. */
-export const openHeaders = (open: Open): Readonly<Record<string, string>> => ({
+export const openHeaders = (open: Open) => ({
 	[LINE_HEADER]: CHANNEL_LINE,
 	[OPEN_HEADER]: encodeURIComponent(writeOpen(open)),
 })
@@ -153,7 +154,7 @@ const readOpen = (header: string) =>
 	)
 
 const broke = (error: unknown) =>
-	error instanceof NotOpened ? error : new NotOpened({ message: "It could not be opened" })
+	isNotOpened(error) ? error : new NotOpened({ message: "It could not be opened" })
 
 /** Statuses whose response has no body, and may be given none. */
 const BODILESS = new Set([101, 204, 205, 304])
@@ -339,7 +340,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						return HttpServerResponse.text("This machine can't be reached", { status: 503 })
 					}
 					if (open._tag === "Request") {
-						const body = request.source instanceof Request ? request.source.body : null
+						const body = Result.getOrUndefined(toWebResult(request))?.body ?? null
 						const answer = yield* Effect.tryPromise({
 							try: (signal) => channels.request(open, body, signal),
 							catch: broke,

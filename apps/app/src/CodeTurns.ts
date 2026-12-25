@@ -14,6 +14,7 @@ import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { shortMoment } from "./Dates.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The turns of a machine session's agent, for its owner: one of them is picked, so the page shows
 // what it alone changed. All of it is read from the machine when asked for. Putting the files back to
@@ -151,7 +152,7 @@ export const CodeTurns = Html.component({
 				)
 		}
 		const turns = turnNames(
-			Option.match(AsyncResult.value(h.queries.turns), {
+			Option.match(stillOpen(h.queries.turns), {
 				onNone: () => [],
 				onSome: (answer) => answer.turns,
 			}),

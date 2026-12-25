@@ -1,5 +1,4 @@
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -16,6 +15,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Select } from "../ui/uicontext/components/FormControls.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a person chooses about a bot they made here, on that bot's own page: pause it, let it
 // change things, and how much it does without asking.
@@ -49,7 +49,7 @@ const MODES: Readonly<Record<BotMode, { readonly name: string; readonly means: s
 	reviewed: {
 		name: "Let a second model check first",
 		means:
-			"Before you are asked about a call to a connected app, a second model reads the call and your last words. The call runs only if that finds it safe and what you asked for; otherwise it waits for your yes. While the bot has an app that may carry words from outside, or on a day it read some, every call waits for you, and so does all else that matters. Each check costs a little and is a line in its activity. What it writes is marked as from outside.",
+			"A second model reads each call to a connected app that would wait for you, and your last words. The call runs only if that finds it safe and what you asked for. All else that matters waits for your yes, and so does every call while the bot has an app that may carry words from outside, or on a day it read some. Each check costs a little and is a line in its activity. What it writes is marked as from outside.",
 	},
 	free: {
 		name: "Trust it",
@@ -76,7 +76,9 @@ const TOOLS: Readonly<Record<BotTool, { readonly name: string; readonly means: s
 }
 
 /** What letting it make pictures comes to. */
-const PICTURES = `Off until you turn it on. An image model makes them, ${PICTURES_A_DAY} a day at most. The workspace's ${PICTURE_SERVICE} key, which an admin gives in Settings, pays for each, and its cost counts against this bot's monthly limit. What it asks for is sent to ${PICTURE_SERVICE}: that waits for a yes where kira knows its words may be from outside, which it can't tell of what the bot read with its own web search or browser.`
+const PICTURES = `An image model makes them, ${PICTURES_A_DAY} a day at most, with the workspace's ${PICTURE_SERVICE} key, which an admin gives in Settings. Each counts against this bot's monthly limit. What it asks for is sent to ${PICTURE_SERVICE}: that waits for a yes where kira knows its words may be from outside, which it can't tell of what the bot read with its own web search or browser.`
+/** What letting it set up its person's other bots comes to, and when it can't, whatever the switch says. */
+const MANAGES = `In a conversation with you, it can ask to make, change or retire a bot. You see the whole of it, and nothing happens until you say yes. It can ask only while How it asks is "${MODES.free.name}", and not on a day kira handed it words from outside. kira can't tell what it read on the web by itself, so read what it asks for.`
 
 /**
  * One bot's switches and its mode, for its person: rows as Settings draws them, what each is at
@@ -135,14 +137,14 @@ export const BotChoices = Html.component({
 			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
 	view: (h, model) => {
-		const bot = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).find(
+		const bot = Option.getOrElse(stillOpen(h.queries.bots), () => []).find(
 			(each) => each.id === h.props.bot,
 		)
 		// not read yet, or not this reader's: nothing to choose
 		if (bot === undefined) {
 			return h.div.attrs(sx(styles.root))
 		}
-		const hosted = Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []).find(
+		const hosted = Option.getOrElse(stillOpen(h.queries.hosted), () => []).find(
 			(each) => each.id === h.props.bot,
 		)
 		const mode = hosted?.mode
@@ -170,10 +172,14 @@ export const BotChoices = Html.component({
 					ChoicesMessage.Toggled({ choice: "mayWrite", to }),
 				),
 				mode !== undefined &&
-					row(
-						h,
-						"How it asks",
-						h.span.attrs(sx(settings.hint, settings.hintWrap)).children(MODES[mode].means),
+					// its pick is as wide as its longest name: on a phone it goes under the words
+					h.div.attrs(sx(settings.row, settings.person)).children(
+						h.div
+							.attrs(sx(settings.rowText, settings.personText))
+							.children(
+								h.span.attrs(sx(settings.label)).children("How it asks"),
+								h.span.attrs(sx(settings.hint, settings.hintWrap)).children(MODES[mode].means),
+							),
 						Select(h, { size: "sm", style: styles.mode })
 							.attrs({ "aria-label": "How it asks" })
 							.value(mode)
@@ -204,12 +210,8 @@ export const BotChoices = Html.component({
 						ChoicesMessage.SwitchedPictures({ to }),
 					),
 				hosted !== undefined &&
-					choice(
-						"mayManage",
-						"Let it set up your other bots",
-						"In a conversation with you, it can ask to make a bot, change one or retire one. You see the whole of it, and nothing happens until you say yes. It can't ask while it isn't trusted, or on a day kira handed it words from outside. kira can't tell what it read on the web by itself, so read what it asks for.",
-						hosted.mayManage,
-						(to) => ChoicesMessage.SwitchedManage({ to }),
+					choice("mayManage", "Let it set up your other bots", MANAGES, hosted.mayManage, (to) =>
+						ChoicesMessage.SwitchedManage({ to }),
 					),
 			),
 		)

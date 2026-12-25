@@ -221,6 +221,25 @@ export const unseenWritten = (text: string) =>
 		(found) => `⟨U+${found.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0")}⟩`,
 	)
 
+/** A value on one line of a card: a title with a line break in it can't pass for another of its fields. */
+const onOneLine = (text: string) => unseenWritten(text.replaceAll(/\s+/gu, " "))
+
+/** What a card says: its fields, a line each, one with no value left out; then words given whole. */
+export const cardOf = (
+	fields: ReadonlyArray<readonly [label: string, value: string | null | undefined] | string>,
+	said?: string,
+): string =>
+	[
+		...fields.flatMap((field) => {
+			if (typeof field === "string") {
+				return [onOneLine(field)]
+			}
+			const [label, value] = field
+			return value === undefined || value === null ? [] : [`${label}: ${onOneLine(value)}`]
+		}),
+		...(said === undefined ? [] : ["", unseenWritten(said)]),
+	].join("\n")
+
 /** A held command as a card shows it: its name, then a line per field. */
 export const shownOf = (command: string, input: unknown): string => {
 	const fields =
@@ -327,8 +346,9 @@ export const makeApprovals = (
 				asked.held.command,
 				asked.held.input,
 				asked.held.key,
-				asked.why,
-				asked.shown,
+				unseenWritten(asked.why),
+				// whoever asks: nothing on a card is there unseen
+				unseenWritten(asked.shown),
 				asked.askedIn ?? null,
 				asked.session ?? null,
 				at,

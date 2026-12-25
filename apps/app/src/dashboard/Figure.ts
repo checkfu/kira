@@ -1,6 +1,7 @@
 import type { Answer, Question } from "@kira/board/Questions"
 import * as stylex from "@stylexjs/stylex"
-import { AsyncResult } from "effect/reactivity"
+import { Option } from "effect"
+import type { AsyncResult } from "effect/reactivity"
 import type { Html } from "effect/ui/html"
 import { priorityLabel, statusLabel } from "../Issue.ts"
 import {
@@ -26,6 +27,7 @@ import {
 	valueWords,
 } from "@kira/board/ChartWords"
 import { drawnOf, numberOf } from "./Charts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A question's answer drawn as its question says: bars, a line, one number or a table, its labels in
 // the words the rest of the app uses. A dashboard's charts and a doc's are the same ones.
@@ -80,10 +82,10 @@ interface NamesRead {
 export const figuresOf = (read: NamesRead) => {
 	const people = peopleOf(read.people)
 	const projects = projectsOf(read.projects)
-	const automations = AsyncResult.getOrElse(read.automations, () => [])
-	const bots = AsyncResult.getOrElse(read.bots, () => [])
-	const milestones = AsyncResult.getOrElse(read.milestones, () => [])
-	const cycles = AsyncResult.getOrElse(read.cycles, () => [])
+	const automations = Option.getOrElse(stillOpen(read.automations), () => [])
+	const bots = Option.getOrElse(stillOpen(read.bots), () => [])
+	const milestones = Option.getOrElse(stillOpen(read.milestones), () => [])
+	const cycles = Option.getOrElse(stillOpen(read.cycles), () => [])
 	/** What a row's label names. */
 	const labelOf =
 		(column: string | undefined) =>

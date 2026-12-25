@@ -1,3 +1,4 @@
+import * as Schema from "effect/Schema"
 import { readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { assert, describe, it } from "vitest"
@@ -20,6 +21,11 @@ const reading = (state: string, texts: ReadonlyArray<string>, position: string) 
 		position,
 		url: URL_OF,
 	})
+const readSaid = Schema.decodeUnknownSync(
+	Schema.fromJsonString(
+		Schema.Struct({ said: Schema.Array(Schema.Struct({ text: Schema.String })) }),
+	),
+)
 const withKey = (door: string) => ({ KIRA_DOOR: door, KIRA_KEY: KEY })
 
 describe("bots from a script", () => {
@@ -74,9 +80,8 @@ describe("bots from a script", () => {
 			["/api/bots/chats/chat_1?wait=50", "/api/bots/chats/chat_1?wait=50&after=3"],
 		)
 		const { out } = await run(["bot", "wait", "chat_1", "--json"], [], withKey(door))
-		const read = JSON.parse(out.join("")) as { said: ReadonlyArray<{ text: string }> }
 		assert.deepStrictEqual(
-			read.said.map(({ text }) => text),
+			readSaid(out.join("")).said.map(({ text }) => text),
 			["Looking.", "It is \u001B[2Jgreen."],
 		)
 	})

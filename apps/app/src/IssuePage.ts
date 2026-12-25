@@ -139,6 +139,7 @@ import {
 } from "./issue/Walk.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { failedToast } from "./Toasts.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 /**
  * Back to where the issue was opened from: the list, the inbox, a doc. Opened straight from its
@@ -251,7 +252,7 @@ const placeOf = (
 				page.model.walk,
 				page.props.number,
 				placeAsked(page),
-				Option.getOrUndefined(AsyncResult.value(page.queries.place)),
+				Option.getOrUndefined(stillOpen(page.queries.place)),
 			)
 
 /**
@@ -265,7 +266,7 @@ const hadNever = (
 		unknown
 	>,
 ) => {
-	const had = Option.getOrUndefined(AsyncResult.value(prefixes))
+	const had = Option.getOrUndefined(stillOpen(prefixes))
 	return (
 		letters !== undefined &&
 		had !== undefined &&
@@ -278,7 +279,7 @@ const hadNever = (
 const pagePrefix = (queries: {
 	readonly prefixes: Parameters<typeof hadNever>[1]
 	readonly me: Parameters<typeof prefixShown>[0]
-}) => Option.getOrUndefined(AsyncResult.value(queries.prefixes))?.prefix ?? prefixShown(queries.me)
+}) => Option.getOrUndefined(stillOpen(queries.prefixes))?.prefix ?? prefixShown(queries.me)
 
 /** The page's own container: where focus goes when Escape lets go of a field or a control. */
 const PageRoot = Html.ref("IssuePage.root", "div")
@@ -941,10 +942,7 @@ export const IssuePage = Html.component({
 							model,
 							peopleOf(h.queries.people),
 							actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
-							historyRead(
-								Option.getOrUndefined(AsyncResult.value(h.queries.detail)),
-								h.queries.earlier,
-							),
+							historyRead(Option.getOrUndefined(stillOpen(h.queries.detail)), h.queries.earlier),
 							projectsOf(h.queries.projects),
 							linksOf(h.queries.detail),
 							loadedIssues(h.queries.candidates).filter((other) => other.id !== loaded.id),
@@ -1014,10 +1012,10 @@ const NO_LINKS: Links = {
 	named: [],
 }
 const linksOf = (detail: Detail): Links =>
-	Option.match(AsyncResult.value(detail), { onNone: () => NO_LINKS, onSome: (d) => d })
+	Option.match(stillOpen(detail), { onNone: () => NO_LINKS, onSome: (d) => d })
 
 const issueOf = (detail: Detail): Option.Option<DetailedIssue> =>
-	Option.map(AsyncResult.value(detail), ({ issue }) => issue)
+	Option.map(stillOpen(detail), ({ issue }) => issue)
 
 /**
  * What the bar of an issue's page offers, at every width: its star, Copy issue link, and More,
