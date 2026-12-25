@@ -38,7 +38,6 @@ import { OutwardPolicy } from "./Outward.ts"
 import { Person, Role } from "./People.ts"
 import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
-import { Day, Session, SessionLine, UndoRun } from "./Sessions.ts"
 import {
 	AboutMe,
 	NewSharedNote,
@@ -797,44 +796,10 @@ export class Refusals extends Rpc.make("Refusals", {
 	error: Refused,
 }) {}
 
-/** Bots' sessions, the latest first: what each connected bot changed in one day. */
-export class Sessions extends Rpc.make("Sessions", {
-	payload: { take: Take },
-	success: Schema.Array(Session),
-	error: Refused,
-}) {}
-
-/** What one session changed, in the order it did. */
-export class SessionChanges extends Rpc.make("SessionChanges", {
-	payload: { bot: BotId, day: Day },
-	success: Schema.Array(SessionLine),
-	error: Refused,
-}) {}
-
 /** Everything one of the caller's bots did, or all of them, newest first: its runs, changes, refusals and asks. */
 export class BotTimeline extends Rpc.make("BotTimeline", {
 	payload: { asked: TimelineAsked },
 	success: Timeline,
-	error: Refused,
-}) {}
-
-/** Puts back everything a session changed that still stands. People only. */
-export class SessionUndo extends Rpc.make("SessionUndo", {
-	payload: { bot: BotId, day: Day, key: Key },
-	success: UndoRun,
-	error: Refused,
-}) {}
-
-/** What undoing a session would do, line by line, without doing it. People only. */
-export class SessionUndoPlan extends Rpc.make("SessionUndoPlan", {
-	payload: { bot: BotId, day: Day },
-	success: UndoRun,
-	error: Refused,
-}) {}
-
-/** Marks a bot's session looked over, or takes the mark off. People only. */
-export class SessionReview extends Rpc.make("SessionReview", {
-	payload: { bot: BotId, day: Day, on: Schema.Boolean },
 	error: Refused,
 }) {}
 
@@ -1199,12 +1164,7 @@ export const PeopleCalls = RpcGroup.make(
 	ApprovalsPast,
 	ApprovalAnswer,
 	Refusals,
-	Sessions,
-	SessionChanges,
 	BotTimeline,
-	SessionUndo,
-	SessionUndoPlan,
-	SessionReview,
 	Machines,
 	MachineRename,
 	MachineRevoke,

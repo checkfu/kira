@@ -875,7 +875,7 @@ export const makeBoard = (
 		history: (type, id) => records.history(type, id),
 		undo: (seq, actor, key) => putBack(seq, actor, key),
 	}
-	const sessions = makeSessions(sql, records, putsBack)
+	const sessions = makeSessions(sql)
 	/** Everything `work` does, or none of it, the refresh hints it left in memory included. */
 	const atomically = <A>(work: () => A): A => {
 		const pending = nudged
@@ -2572,7 +2572,6 @@ export const makeBoard = (
 		opened: openedEarly,
 		/** The records, for what runs many changes as one: a group undo. */
 		records,
-		standingBy: records.standingBy,
 		standingCalledBy: records.standingCalledBy,
 		/** One change, by its number. */
 		line: records.line,

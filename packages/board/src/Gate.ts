@@ -38,6 +38,8 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	CodeSay: "POST /api/code/sessions/:id/messages",
 	CodeRun: "POST /api/code/sessions/:id/run",
 	CodeStop: "POST /api/code/sessions/:id/interrupt",
+	// an agent puts back what it changed today; a person, what anyone changed in a span of time
+	UndoSession: "GroupUndo",
 	// a bot reads one of its notes whole; its person reads the same note on the Memory tab (a read, BotNoteGet)
 	Recall: "BotNoteGet",
 	// a bot hands work to another of its person's; the person writes to that bot in a chat of their own
@@ -112,10 +114,8 @@ const PERSON_ROLES = {
 	DocDiscard: "member",
 	TableDiscard: "member",
 	Emoji: "member",
-	UndoSession: "member",
 	UndoGroup: "member",
 	GoBack: "member",
-	ReviewSession: "member",
 	AnswerApproval: "member",
 	ChangeBot: "member",
 	Machine: "member",
@@ -185,8 +185,6 @@ export const REACH = {
 	CodePullComments: "read",
 	Search: "read",
 	Refusals: "read",
-	Sessions: "read",
-	SessionChanges: "read",
 	BotTimeline: "read",
 	Approvals: "read",
 	ApprovalsPast: "read",
@@ -306,7 +304,6 @@ export const REACH = {
 	AttachmentAttach: { act: ["LinkAttach"] },
 	AttachmentEdit: { act: ["LinkDetach"] },
 	Undo: { act: ["Undo"] },
-	SessionUndo: { act: ["UndoSession"] },
 
 	Join: { person: "Join" },
 	BotDisconnect: { person: "DisconnectBot" },
@@ -425,8 +422,6 @@ export const REACH = {
 	GoBackPlan: { person: "GoBack" },
 	UndoLast: { person: "UndoLast" },
 	WorkspaceSizeGet: "read",
-	SessionUndoPlan: { person: "UndoSession" },
-	SessionReview: { person: "ReviewSession" },
 	PersonRename: { person: "Rename" },
 	PersonInvite: { person: "ManagePeople" },
 	PersonWithdraw: { person: "ManagePeople" },

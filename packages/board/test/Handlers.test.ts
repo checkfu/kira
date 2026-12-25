@@ -1172,9 +1172,6 @@ describe("the server's answers", () => {
 				ChatWithBot: refusedTag(
 					api.BotChatStart({ chat: { id: "chat_aaaaaaaa", bot: AGENT, text: "Hi" } }, CLAUDE),
 				),
-				ReviewSession: refusedTag(
-					api.SessionReview({ bot: AGENT, day: "2026-12-11", on: true }, CLAUDE),
-				),
 				GoBack: refusedTag(
 					api.GoBack(
 						{ type: "issue", id: "t", reviewed: { seq: 1, revision: "preview" }, key: "g" },
@@ -1182,9 +1179,6 @@ describe("the server's answers", () => {
 					),
 				),
 				UndoGroup: refusedTag(api.GroupUndo({ action: { undo: "prior" }, key: "gu" }, CLAUDE)),
-				UndoSession: refusedTag(
-					api.SessionUndo({ bot: AGENT, day: "2026-12-11", key: "s" }, CLAUDE),
-				),
 				PurgeSession: refusedTag(api.CodePurge({ id: "code_x", key: "pg" }, CLAUDE)),
 			}
 			for (const operation of PERSON_ONLY) {

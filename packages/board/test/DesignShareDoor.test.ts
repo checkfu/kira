@@ -12,7 +12,7 @@ import { ACTOR_HEADER, DOOR_URL_HEADER, handlers, PLAIN_HEADERS, served } from "
 import { FIRST_PAGE } from "../src/Designs.ts"
 import { digestOf } from "../src/HookSecret.ts"
 import { rows } from "../src/Sql.ts"
-import { dayOf, person } from "../src/Values.ts"
+import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
 // An agent asks to show a design to people outside. A person says yes, and the link is theirs: the
@@ -148,10 +148,7 @@ describe("a public link an agent asks for", () => {
 				tables: tables.join("\n"),
 				backup: JSON.stringify(backup(sql)) + backedUp,
 				agent: JSON.stringify([door.approvals(call()), why("DesignShare")]),
-				session: JSON.stringify([
-					board.sessions.list(50),
-					board.sessions.changes(CLAUDE, dayOf(now), person(ADA, now)),
-				]),
+				did: JSON.stringify(board.timeline.of({ bot: CLAUDE, take: 50 }, person(ADA, now))),
 				result: settled.result ?? "",
 				log: inspect(logged, { depth: null }),
 			}
