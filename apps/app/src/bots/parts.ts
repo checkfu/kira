@@ -1,4 +1,3 @@
-import type { Session } from "@kira/board/Sessions"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
@@ -183,23 +182,6 @@ export const CHOICE_HINTS = {
 
 /** A moment, as the page names it: "Dec 11, 9:00 AM". */
 export const sinceText = fullMoment
-
-/**
- * How many changes, said: "86 changes: 84 kept, 2 undone", or "86 changes, all kept". Undone is
- * every one that no longer stands: put back, or itself an undo.
- */
-export const countsOf = (session: Pick<Session, "changes" | "standing">) => {
-	const undone = session.changes - session.standing
-	return session.changes === 1
-		? undone === 0
-			? "1 change, kept"
-			: "1 change, undone"
-		: undone === 0
-			? `${session.changes} changes, all kept`
-			: session.standing === 0
-				? `${session.changes} changes, all undone`
-				: `${session.changes} changes: ${session.standing} kept, ${undone} undone`
-}
 
 /**
  * What a bot of yours may do, said under where kira first says it works as you: what the board

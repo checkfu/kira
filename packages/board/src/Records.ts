@@ -1011,26 +1011,8 @@ export const makeRecords = (
 			),
 
 		/**
-		 * Every change one caller made from a moment until another, in order, only those `reader`
-		 * may read: a direct conversation's held back as the rule has it, and a bot's old memory
-		 * doc's as its person's.
-		 */
-		madeBy: (by: string, from: number, until: number, reader: string): ReadonlyArray<Change> =>
-			rows(
-				sql,
-				ChangeRow,
-				`SELECT ${CHANGE} WHERE by = ? AND at >= ? AND at < ? AND ${readable.change()} AND NOT (changes.type = 'doc' AND ${readable.memoryDoc("changes.record")} IS NOT TRUE) ORDER BY seq`,
-				by,
-				from,
-				until,
-				// the rule and the memory-doc rule each ask for the reader
-				reader,
-				reader,
-			),
-
-		/**
 		 * The latest changes one caller made from a moment until another, newest first, each with
-		 * whether it still stands (as `standingBy` has it). Only those `reader` may read.
+		 * whether it still stands. Only those `reader` may read.
 		 */
 		latestBy: (
 			by: string,
@@ -1053,26 +1035,10 @@ export const makeRecords = (
 			).map((line) => ({ ...line, standing: line.standing === 1 && canPutBack(line) })),
 
 		/**
-		 * The changes one caller made in that time that still stand: nothing
-		 * has put them back, and they are not undos themselves. Newest first,
-		 * the order to put them back in.
-		 */
-		standingBy: (by: string, from: number, until: number): ReadonlyArray<Change> =>
-			rows(
-				sql,
-				ChangeRow,
-				`SELECT ${CHANGE} AS c
-				 WHERE by = ? AND at >= ? AND at < ? AND undoes IS NULL AND field != 'purged'
-				   AND ${stands("c")}
-				 ORDER BY seq DESC`,
-				by,
-				from,
-				until,
-			).filter(canPutBack),
-
-		/**
-		 * The same, of only what the caller's own calls changed: an automation's run that runs as it
-		 * changes things as the run, which its run page undoes.
+		 * The changes one caller made in that time that still stand: nothing has put them back, and
+		 * they are not undos themselves. Newest first, the order to put them back in. Only what its own
+		 * calls changed: an automation's run that runs as it changes things as the run, which its run
+		 * page undoes.
 		 */
 		standingCalledBy: (by: string, from: number, until: number): ReadonlyArray<Change> =>
 			rows(

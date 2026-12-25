@@ -1,33 +1,16 @@
 import { Effect, Schema } from "effect"
 import { digestOf } from "./TextDigest.ts"
 import { TABLE_ROWS } from "./Imports.ts"
-import { BotId } from "./Bots.ts"
 import { personOnly } from "./People.ts"
 import { mayReadChange, readerOf } from "./Channels.ts"
-import { stands } from "./Records.ts"
 import type { Records } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { any, rows, tryOut } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Change, Door as DoorName, Id, dayOf, personFor } from "./Values.ts"
+import { Change, Door as DoorName, Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 const DAY = 86_400_000
-
-/** A day, as "2026-12-11", in UTC. */
-export const Day = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u))
-
-/** Whether words name a day: written as one, and in the calendar. */
-const isDay = (day: string): boolean =>
-	Schema.is(Day)(day) && !Number.isNaN(Date.parse(`${day}T00:00:00.000Z`))
-
-/** When a day starts, or nothing if it isn't a day. */
-const startOf = (day: string): number => {
-	if (!isDay(day)) {
-		throw refusal("BadInput", "A day reads like 2026-12-11.")
-	}
-	return Date.parse(`${day}T00:00:00.000Z`)
-}
 
 /**
  * The record a change is on, as a person finds it: a message's, an update's, a link's or an
@@ -66,7 +49,7 @@ export const Home = Schema.Struct({
 })
 export type Home = typeof Home.Type
 
-/** A line of a session, with the issue or project it is on. */
+/** A line of history, with the issue or project it is on. */
 export const SessionLine = Schema.Struct({
 	...Change.fields,
 	home: Schema.NullOr(Home),
@@ -84,36 +67,6 @@ const Placed = Schema.Struct({
 	type: Schema.String,
 	home: Schema.String,
 })
-
-/**
- * A bot's session: everything one connected bot changed in one day
- * (UTC). Nothing is stored for it. A session is its lines of history, so a
- * call after midnight is in a new one and an ended one can take nothing more.
- */
-export const Session = Schema.Struct({
-	bot: BotId,
-	/** What the bot's app is called ("Claude"), whoever connected it. */
-	client: Schema.NullOr(Schema.String),
-	day: Day,
-	/** The person the bot acted for. */
-	for: Schema.NullOr(Schema.String),
-	/** How many changes it made, its own undos among them. */
-	changes: Schema.Int,
-	/** How many of them still stand: not put back, and not themselves an undo. */
-	standing: Schema.Int,
-	first: Schema.Int,
-	last: Schema.Int,
-	/** A person has looked it over, and it has changed nothing since. */
-	reviewed: Schema.Boolean,
-	/**
-	 * What it was handed from outside the team that day, by the record's name, or
-	 * null. After that, what it wrote is stamped outside.
-	 */
-	readOutside: Schema.NullOr(Schema.String),
-})
-export type Session = typeof Session.Type
-
-const SessionRow = Schema.Struct({ ...Session.fields, day: Schema.Int, reviewed: Schema.Int })
 
 /** How one line of an undo ended, or would. */
 const UndoLine = Schema.Struct({
@@ -538,110 +491,21 @@ export const makeUndoGroups = (sql: Sql, records: Records, putsBack: PutsBack) =
 	}
 }
 
-export const makeSessions = (sql: Sql, records: Records, putsBack: PutsBack) => {
-	/** Puts back each standing line, the newest first, and says how each ended. */
-	const run = (bot: string, day: string, actor: Actor, key: string): UndoRun => {
-		const start = startOf(day)
-		return undoLines(putsBack, records.standingBy(bot, start, start + DAY), actor, key)
-	}
-	return {
-		/** Bots' sessions, the latest first. */
-		list: (take: number): ReadonlyArray<Session> =>
+/** What an agent did in one day (UTC): nothing is stored for it, it is its lines of history. */
+export const makeSessions = (sql: Sql) => ({
+	/** How many coding sessions this bot started that day, and times it said something to one: counted together. */
+	codeStarted: (bot: string, day: string): number => {
+		const start = Date.parse(`${day}T00:00:00.000Z`)
+		return (
 			rows(
 				sql,
-				SessionRow,
-				`SELECT c.by AS bot, (SELECT client FROM bots WHERE bots.id = c.by) AS client, c.at / ${DAY} AS day, MAX(c.on_behalf) AS "for", COUNT(*) AS changes,
-				SUM(c.undoes IS NULL AND c.field != 'purged'
-					AND ${stands("c")}) AS standing,
-				MIN(c.at) AS first, MAX(c.at) AS last,
-				COALESCE((SELECT r.through FROM session_reviews AS r
-					WHERE r.bot = c.by AND r.day = c.at / ${DAY}), -1) >= MAX(c.at) AS reviewed,
-				(SELECT m.why FROM session_marks AS m WHERE m.bot = c.by
-					AND m.day = strftime('%Y-%m-%d', (c.at / ${DAY}) * 86400, 'unixepoch')) AS readOutside
-			FROM changes AS c WHERE c.kind = 'agent'
-			GROUP BY c.by, c.at / ${DAY} ORDER BY day DESC, last DESC LIMIT ?`,
-				take,
-			).map((row) => ({ ...row, day: dayOf(row.day * DAY), reviewed: row.reviewed === 1 })),
-
-		/** How many coding sessions this bot started that day, and times it said something to one: counted together. */
-		codeStarted: (bot: string, day: string): number => {
-			const start = startOf(day)
-			return (
-				rows(
-					sql,
-					Schema.Struct({ count: Schema.Int }),
-					`SELECT COUNT(*) AS count FROM changes
+				Schema.Struct({ count: Schema.Int }),
+				`SELECT COUNT(*) AS count FROM changes
 				WHERE by = ? AND at >= ? AND at < ? AND type = 'code_session' AND field IN ('created', 'said')`,
-					bot,
-					start,
-					start + DAY,
-				)[0]?.count ?? 0
-			)
-		},
-
-		/**
-		 * What a session changed, in the order it did, each line with the issue or
-		 * project it is on, and whether it still stands: only the lines its reader may read.
-		 */
-		changes: (bot: string, day: string, actor: Actor): ReadonlyArray<SessionLine> => {
-			const start = startOf(day)
-			const reader = readerOf(sql, actor)
-			const lines = records.madeBy(bot, start, start + DAY, reader)
-			const standing = new Set(records.standingBy(bot, start, start + DAY).map((line) => line.seq))
-			return linesWithHomes(sql, records, lines, (seq) => standing.has(seq))
-		},
-
-		/**
-		 * Marks a session looked over, as far as its last change now, or takes
-		 * the mark off. Only a person may; it is a note, not history.
-		 */
-		review: (bot: string, day: string, on: boolean, actor: Actor): void => {
-			personOnly("ReviewSession", actor)
-			const start = startOf(day)
-			const [last] = rows(
-				sql,
-				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
-				"SELECT MAX(at) AS at FROM changes WHERE kind = 'agent' AND by = ? AND at >= ? AND at < ?",
 				bot,
 				start,
 				start + DAY,
-			)
-			if (last === undefined || last.at === null) {
-				throw refusal("NotFound")
-			}
-			if (!on) {
-				sql.run("DELETE FROM session_reviews WHERE bot = ? AND day = ?", bot, start / DAY)
-				return
-			}
-			sql.run(
-				`INSERT INTO session_reviews (bot, day, through, by, at) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT DO UPDATE SET through = excluded.through, by = excluded.by, at = excluded.at`,
-				bot,
-				start / DAY,
-				last.at,
-				personFor(actor),
-				actor.at,
-			)
-		},
-
-		/**
-		 * Puts back everything a session changed that still stands, the newest
-		 * first. Each change is put back on its own: one that can't be (the field
-		 * has moved on since) is left, and its line says why. Only a person may.
-		 */
-		undo: (bot: string, day: string, actor: Actor, key: string): UndoRun => {
-			personOnly("UndoSession", actor)
-			return run(bot, day, actor, key)
-		},
-
-		/**
-		 * What undoing a session would do, line by line, without doing it: the
-		 * undo itself is run and then taken back whole, so the plan is what the
-		 * run would be if nothing changes in between. Only a person may.
-		 */
-		plan: (bot: string, day: string, actor: Actor): UndoRun => {
-			personOnly("UndoSession", actor)
-			return tryOut(sql, () => run(bot, day, actor, `plan:${bot}:${day}:${actor.at}`))
-		},
-	}
-}
+			)[0]?.count ?? 0
+		)
+	},
+})

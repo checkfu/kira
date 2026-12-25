@@ -57,8 +57,6 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	CodeNotes: { none: "a person's review notes, sent to the session as its message" },
 	Search: { by: "search" },
 	Refusals: { none: "what agents were refused, for the people who look after them" },
-	Sessions: { none: "agents' days at the door, for the people who look after them" },
-	SessionChanges: { by: "activity" },
 	BotTimeline: { none: "what a bot did, on its page" },
 	Approvals: { by: "approvals" },
 	ApprovalsPast: { by: "approvals" },
