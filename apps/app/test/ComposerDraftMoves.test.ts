@@ -1,4 +1,5 @@
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
@@ -10,6 +11,25 @@ import { world } from "./world.ts"
 // from then on, and no more where they were, or they would be back in that box after being sent.
 
 const field = HtmlLocator.role("textbox", { name: "Start a session" })
+
+/** A page with the box, told where its words go. */
+const Page = Html.component({
+	name: "ComposerDraftMovesPage",
+	props: Schema.Struct({ draftKey: Schema.String }),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		h.div([
+			Composer(h, {
+				key: "start",
+				props: { label: "Start a session", draftKey: h.props.draftKey },
+				onEmit: () => undefined,
+			}),
+		]),
+})
 
 /** This tab's session storage. */
 const kept = new Map<string, string>()
@@ -40,14 +60,11 @@ const rested = Effect.promise(
 describe("words half written in a box that is told of another place", () => {
 	it("are kept there, and no more where they were", () =>
 		Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Composer, {
-				label: "Start a session",
-				draftKey: "ada:none",
-			})
+			const page = yield* HtmlPlay.make(Page, { draftKey: "ada:none" })
 			yield* page.type(field, "Fix the login bug")
 			yield* rested
 			assert.deepStrictEqual([...kept.keys()], ["composer-draft:ada:none"])
-			page.root.setProps({ label: "Start a session", draftKey: "ada:web" })
+			page.root.setProps({ draftKey: "ada:web" })
 			yield* TestHost.settle
 			yield* rested
 			yield* page.expect(field).toHaveValue("Fix the login bug")

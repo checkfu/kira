@@ -936,8 +936,8 @@ describe("words written while a session starts", () => {
 				.resolve(KeepDraft, Component.noop)
 				// and no more for the next start, whose box kept them as they were typed
 				.expectExact(KeepDraft.make({ key: `${BEA}:new-code:`, text: "" }).pipe(Command.asNoop))
-				.resolve(KeepDraft, Component.noop)
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+				.resolve(KeepDraft, Component.noop)
 		})
 	})
 
