@@ -270,14 +270,23 @@ describe("what was said in conversations", () => {
 		assert.deepStrictEqual(found("zebra"), [])
 		const [kept] = rows(
 			sql,
-			Schema.Struct({ size: Schema.Int, longest: Schema.Int, last: Schema.Int }),
-			"SELECT SUM(length(text)) AS size, MAX(length(text)) AS longest, MAX(seq) AS last FROM said",
+			Schema.Struct({
+				size: Schema.Int,
+				longest: Schema.Int,
+				last: Schema.Int,
+				written: Schema.Int,
+				kept: Schema.Int,
+			}),
+			`SELECT SUM(length(text)) AS size, MAX(length(text)) AS longest, MAX(seq) AS last,
+				MAX(id) AS written, COUNT(*) AS kept FROM said`,
 		)
 		assert.isDefined(kept)
 		assert.isAtMost(kept.size, SAID_IN_ONE_MOST)
 		assert.isAtMost(kept.longest, SAID_MESSAGE_MOST)
 		// the newest are the ones that stay
 		assert.strictEqual(kept.last, 16)
+		// and the older ones were never written, only to be taken out again
+		assert.strictEqual(kept.written, kept.kept)
 	})
 
 	it("keeps the comments a person sent on a session's changes, which kira put together", () => {
