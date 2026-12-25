@@ -708,7 +708,6 @@ describe("code sessions", () => {
 			code.host(HOSTED, ada(1), "k1")
 			refused("BadInput", () => code.placed("h1", "t1", ada(2), "k2"))
 			refused("BadInput", () => code.told("h1", "idle", ada(2), 2))
-			refused("NotFound", () => code.terminalOf("h1", ada(2)))
 		})
 	})
 
@@ -762,24 +761,15 @@ describe("code sessions", () => {
 			assert.deepStrictEqual(code.placed("m1", "t8", ada(), "k6").life, running)
 		})
 
-		it("is the only way to a terminal: anyone watches, only its owner types", () => {
+		it("is spoken to by its owner alone, once its agent has started", () => {
 			const { code } = withMachines()
 			code.start(ON_MINI, ada(), "k1")
-			refused("Unavailable", () => code.terminalOf("m1", ada()))
+			refused("Unavailable", () => code.steered("m1", ada()))
 			code.placed("m1", "t7", ada(), "k2")
-			assert.deepStrictEqual(code.terminalOf("m1", ada()), {
-				machine: MINI.id,
-				terminal: "m1",
-				steer: true,
-			})
-			assert.deepStrictEqual(code.terminalOf("m1", bob), {
-				machine: MINI.id,
-				terminal: "m1",
-				steer: false,
-			})
-			refused("PeopleOnly", () => code.terminalOf("m1", claude))
-			// no session, no way in
-			refused("NotFound", () => code.terminalOf("missing", bob))
+			assert.deepStrictEqual(code.steered("m1", ada()), { machine: MINI.id, over: false })
+			refused("NotYours", () => code.steered("m1", bob))
+			refused("PeopleOnly", () => code.steered("m1", claude))
+			refused("NotFound", () => code.steered("missing", bob))
 		})
 
 		it("is closed to everyone once its machine is revoked", () => {
@@ -787,8 +777,7 @@ describe("code sessions", () => {
 			code.start(ON_MINI, ada(), "k1")
 			code.placed("m1", "t7", ada(), "k2")
 			machines.revoke(MINI.id, ada())
-			refused("NotFound", () => code.terminalOf("m1", ada()))
-			refused("NotFound", () => code.terminalOf("m1", bob))
+			refused("NotFound", () => code.steered("m1", ada()))
 			refused("NotFound", () => code.start({ ...ON_MINI, id: "m2" }, ada(), "k3"))
 		})
 
@@ -1175,9 +1164,6 @@ describe("code sessions", () => {
 			assert.deepStrictEqual(code.liveOnMachines(), [
 				{ session: "m3", machine: LAPTOP.id, terminal: "m3" },
 			])
-			// and an archived session's terminal is nobody's to look at
-			code.edit("m3", "archived", false, true, bob, "k7")
-			refused("NotFound", () => code.terminalOf("m3", bob))
 		})
 
 		it("lists everyone's sessions when asked, and a person's own otherwise", () => {

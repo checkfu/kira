@@ -107,6 +107,10 @@ describe("a picture a bot asks for", () => {
 			refusedAs(() => ask("a", DAY, { prompt: "Something else" })),
 			"IdTaken",
 		)
+		assert.strictEqual(
+			refusedAs(() => ask("a", DAY, { quality: "high" })),
+			"IdTaken",
+		)
 		assert.deepStrictEqual(board.pictures.wanted(), [id])
 		assert.strictEqual(board.pictures.begin(id, DAY)?.id, id)
 		assert.isUndefined(board.pictures.begin(id, DAY))
@@ -158,6 +162,25 @@ describe("a picture a bot asks for", () => {
 			"NotAllowedHere",
 		)
 		assert.strictEqual(board.approvals.open(DAY + 2).length, 0)
+	})
+
+	it("waits as the gate marks its bot: one read from outside today, or one its person doesn't trust", () => {
+		const cases: ReadonlyArray<
+			readonly [how: string, sets: (board: ReturnType<typeof makeBoard>) => void]
+		> = [
+			["ran", () => undefined],
+			["NeedsApproval", (board) => board.bots.mark(MAX, DAY, "a page from outside")],
+			["NeedsApproval", (board) => board.hosted.edit(MAX, { mode: "careful" }, person(ADA, DAY))],
+		]
+		for (const [how, sets] of cases) {
+			const { board, door, marked } = world()
+			sets(board)
+			const actor = board.bots.admit(ADA, MAX, "mcp", DAY + 1)
+			assert.strictEqual(
+				refusedAs(() => door.act(ASK, { ...marked(), actor })),
+				how,
+			)
+		}
 	})
 
 	it("counts the most it can cost until what it did cost is known, and nothing once refused", () => {

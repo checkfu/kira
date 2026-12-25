@@ -352,7 +352,9 @@ describe("how an agent works", () => {
 				yield* Effect.flip(
 					runAcpSession({ ...(yield* seen.make), begins: { mode: "nope", set: {} } }),
 				)
-				assert.strictEqual(seen.written.length, 0)
+				// why is said, and nothing is kept of a session to go on with
+				assert.deepStrictEqual(seen.told, ["ended"])
+				assert.isNull(seen.written.at(-1)?.sessionId)
 			}),
 		))
 
@@ -946,6 +948,29 @@ describe("a session's runner", () => {
 		)
 		assert.deepStrictEqual(seen.told, ["ended"])
 		assert.match(seen.events.at(-1)?.text ?? "", /could not open that conversation again/u)
+	}, 60_000)
+
+	it("says why it ended after a conversation from before, past what kira has of it", async () => {
+		const seen = world("load-history")
+		await run(
+			Effect.gen(function* () {
+				yield* Effect.flip(
+					Effect.flatMap(seen.make, (options) =>
+						runAcpSession({
+							...options,
+							conversation: "one",
+							begins: { mode: "nope", set: {} },
+						}),
+					),
+				)
+			}),
+		)
+		assert.strictEqual(seen.events.at(-1)?.type, "session.status_terminated")
+		// kira lets go of what comes at a place it has already
+		assert.deepStrictEqual(
+			seen.events.map(({ seq }) => seq),
+			seen.events.map((_, at) => at + 1),
+		)
 	}, 60_000)
 
 	const twoAsks = Effect.gen(function* () {
