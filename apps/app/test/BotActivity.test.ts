@@ -129,6 +129,35 @@ describe("a bot's activity", () => {
 		assert.strictEqual(board.issues.get("inv")?.priority, "none")
 	})
 
+	it("says what it did on the reader's computer, and has a file it wrote there put back", async () => {
+		const machine = `machine_${"1".repeat(32)}`
+		const { board, layer } = world((made) => {
+			made.hosted.make({ id: MAX, name: "Max", emoji: "M", instructions: "" }, person(BEA, 3), null)
+			made.projects.create({ id: "p_app", title: "App" }, person(BEA, 4), "p")
+			made.machines.connect({ id: machine, name: "Mini" }, person(BEA, 5))
+			made.hosted.edit(
+				MAX,
+				{ machineFolder: { machine, project: "p_app", writes: "always" } },
+				person(BEA, 6),
+			)
+			const wrote = made.machineActs.ask(
+				"k",
+				{ folder: "App", act: { _tag: "Write", path: "notes.md", text: "New" } },
+				max(MONDAY),
+			)
+			made.machineActs.begin(wrote, MONDAY)
+			made.machineActs.settled(wrote, { _tag: "Done", said: "" }, MONDAY)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePage, {})
+			yield* page.expect(Locator.text("App on Mini", { exact: false })).toExist()
+			const undo = HtmlLocator.role("button", { name: "Undo: wrote notes.md" })
+			yield* page.click(undo)
+			yield* page.expect(undo).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.lengthOf(board.machineActs.wanted(), 1)
+	})
+
 	it("says none of the reader's bots has done a thing, and calls a bot it changed a bot", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(pageOf(null), {})

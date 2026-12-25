@@ -63,6 +63,7 @@ describe("an approval answered by voice", () => {
 			"InstructionsSet",
 			"SelfSet",
 			"WatchAdd",
+			"MachineRun",
 			"automation_step",
 			"act_many",
 			"DesignShare",
