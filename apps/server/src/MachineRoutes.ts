@@ -1720,13 +1720,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				const outdated = listed.length > 0 && (yield* hand.outdated(machine))
 				return HttpServerResponse.jsonUnsafe(
 					{
-						waiting: listed.map(({ id: message, text, at: written, state, sendingAt }) => ({
+						waiting: listed.map(({ id: message, text, by, at: written, state, sendingAt }) => ({
 							id: message,
 							text,
 							at: written,
 							state,
 							sendingAt,
 							...(outdated ? { note: UPDATE_TO_SEND } : {}),
+							...(by === email ? {} : { from: board.botName(by) ?? "An agent" }),
 						})),
 					},
 					{ headers: { "cache-control": "private, no-store" } },
