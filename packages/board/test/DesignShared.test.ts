@@ -213,6 +213,7 @@ describe("a public link to a design", () => {
 		expiresAt: null,
 		site: null,
 		confirmed: null,
+		keys: null,
 	})
 
 	it("follows the design, or stays at the labelled version it was made for, and closes with it", () => {
@@ -294,7 +295,7 @@ describe("a public link to a design", () => {
 		const share = (id: string, version: string | null) => {
 			const item = { kind: "design" as const, id: "f" }
 			board.publicLinks.make(
-				{ id, digest: id, item, version, expiresAt: null, site: null, confirmed: null },
+				{ id, digest: id, item, version, expiresAt: null, site: null, confirmed: null, keys: null },
 				person(ADA, 5),
 			)
 		}

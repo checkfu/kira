@@ -1,6 +1,7 @@
 import { Option } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
+import { keysShown } from "../src/DocGuest.ts"
 import type { NewPublicLink } from "../src/PublicLinks.ts"
 import type { Actor } from "../src/Values.ts"
 import { person } from "../src/Values.ts"
@@ -39,6 +40,7 @@ const start = (text: string, by: Actor = person(ADA, 5)) => {
 		expiresAt: null,
 		site: "https://kira.example",
 		confirmed: null,
+		keys: null,
 		...given,
 	})
 	const share = (id: string, given: Partial<NewPublicLink> = {}, when = 10) => {
@@ -105,14 +107,23 @@ describe("a doc shared with someone outside", () => {
 		const mark = () => Option.getOrUndefined(board.publicLinks.mark(digest("a"), 13))
 		const first = mark()
 		assert.isDefined(first)
-		board.publicLinks.refresh("link_a", { site: null, confirmed: null }, person(ADA, 13))
+		board.publicLinks.refresh(
+			"link_a",
+			{ site: null, confirmed: null, keys: null },
+			person(ADA, 13),
+		)
 		assert.include(seen("link_a"), "Second.")
 		assert.notStrictEqual(mark(), first)
 		assert.strictEqual(board.publicLinks.list(14)[0]?.keptAt, 13)
 		// turned off, it can't be brought back so
 		board.publicLinks.revoke("link_a", person(ADA, 15))
 		assert.throws(
-			() => board.publicLinks.refresh("link_a", { site: null, confirmed: null }, person(ADA, 16)),
+			() =>
+				board.publicLinks.refresh(
+					"link_a",
+					{ site: null, confirmed: null, keys: null },
+					person(ADA, 16),
+				),
 			"That isn't here.",
 		)
 	})
@@ -150,6 +161,58 @@ describe("a doc shared with someone outside", () => {
 		const plain = start(STATUS, rex(false, 5))
 		plain.share("link_a")
 		assert.include(plain.seen("link_a"), "By status")
+	})
+
+	it("goes out with what looks like a key only once a member let that very text", () => {
+		const key = "sk_test_madeup0123456789"
+		const holds = "what looks like a key or a password"
+		const { board, share, seen } = start(`Plain.\n\nPayments: **${key}**`)
+		const body = () => board.docs.get("doc_a")!.body
+		assert.throws(() => share("link_a"), holds)
+		// letting its charts be seen is not letting its keys be
+		assert.throws(() => share("link_a", { confirmed: body() }), holds)
+		assert.strictEqual(seen("link_a"), "nothing")
+		const looked = body()
+		share("link_a", { keys: looked })
+		assert.include(seen("link_a"), key)
+		board.docs.save("doc_a", looked, `Later: ${key}`, person(ADA, 12), "k4")
+		const refresh = (keys: string | null) => () =>
+			board.publicLinks.refresh("link_a", { site: null, confirmed: null, keys }, person(ADA, 13))
+		assert.throws(refresh(null), holds)
+		assert.throws(refresh(looked), "changed since you looked at the key")
+		assert.include(seen("link_a"), "Plain.")
+		refresh(body())()
+		assert.include(seen("link_a"), "Later:")
+		// with the key taken out, nothing is asked
+		board.docs.save("doc_a", body(), "Clean.", person(ADA, 14), "k5")
+		refresh(null)()
+		assert.include(seen("link_a"), "Clean.")
+	})
+
+	it("finds what looks like a key wherever a guest would read it, and nowhere else", () => {
+		const site = "https://kira.example"
+		const id = "doc_01kd5x9m3q7w2e8r4t6y1z5a9b"
+		const found = (text: string, title = "Status") => keysShown({ title, text }, site)
+		const key = "ghp_madeup0123456789abcd"
+		for (const text of [
+			`Use ${key} here`,
+			`- [ ] Use ${key} here`,
+			`\`\`\`sh\nls\nexport TOKEN=${key}\n\`\`\``,
+			`| Name | Value |\n| --- | --- |\n| Key | ${key} |`,
+			`[the board](https://ada:madeup1@board.example/x)`,
+		]) {
+			const lines = found(text)
+			assert.lengthOf(lines, 1, text)
+			assert.notInclude(lines.join(), "madeup", text)
+		}
+		assert.deepStrictEqual(found("Plain.", `Key ${key}`), ["Key …"])
+		// what is no guest's to see, and this workspace's own pages
+		assert.deepStrictEqual(
+			found(
+				`[Ours](/doc/${id}) and ${site}/doc/${id}.\n\n![](/api/files/file_01kd5x9m3q7w2e8r4t6y1z5a9b)\n\nAsk @agent_0123456789abcdef0123456789abcdef.`,
+			),
+			[],
+		)
 	})
 
 	it("opens nothing once the doc is put away, and reads only the pictures it shows", () => {

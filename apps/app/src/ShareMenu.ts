@@ -4,7 +4,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { PublicLinksOf } from "./PublicLinks.ts"
-import { ShareDoubt, ShareOutside, ShareVersion } from "./ShareOutside.ts"
+import { ShareDoubt, ShareOutside, ShareVersion, ShareWords } from "./ShareOutside.ts"
 import { ago } from "./Dates.ts"
 import { lookingOf, lookingSource } from "./Looking.ts"
 import { nowOf, nowSource } from "./Now.ts"
@@ -64,6 +64,8 @@ export const ShareMenu = Html.component({
 		versions: Schema.optional(Schema.Array(ShareVersion)),
 		/** what of it a guest isn't shown unless the member says so */
 		doubt: Schema.optional(Schema.NullOr(ShareDoubt)),
+		/** the words a guest would be given, looked through for keys once someone is about to share them */
+		words: Schema.optional(ShareWords),
 	}),
 	events: ShareMenuEvents,
 	model: Schema.Struct({ sharing: Schema.Boolean }),
@@ -81,7 +83,7 @@ export const ShareMenu = Html.component({
 			ClosedOutside: () => $.set({ sharing: false }),
 		}),
 	view: (h, model) => {
-		const { rows, outside, warning, versions, doubt } = h.props
+		const { rows, outside, warning, versions, doubt, words } = h.props
 		const listed = Option.getOrUndefined(stillOpen(h.queries.links))
 		const item =
 			outside !== undefined && listed?.offers.includes(outside.kind) === true ? outside : undefined
@@ -147,6 +149,7 @@ export const ShareMenu = Html.component({
 					warning: warning ?? null,
 					versions: versions ?? [],
 					doubt: doubt ?? null,
+					words: words ?? null,
 				},
 				onEmit: () => ShareMenuMessage.ClosedOutside(),
 			}),
