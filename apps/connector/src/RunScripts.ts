@@ -142,10 +142,19 @@ interface Held {
 	ports: Ports | undefined
 }
 
+/** A line without the returns at its end. Counted from there: a pattern would try again at each of many. */
+const withoutReturns = (raw: string): string => {
+	let end = raw.length
+	while (raw[end - 1] === "\r") {
+		end -= 1
+	}
+	return raw.slice(0, end)
+}
+
 /** A line as it is kept: without what draws on a screen, or what looks like a secret. */
 const kept = (written: Written, raw: string): string => {
 	// a line drawn over itself is kept as it stood last
-	const line = stripVTControlCharacters(raw.replace(/\r+$/u, "").split("\r").at(-1) ?? "")
+	const line = stripVTControlCharacters(withoutReturns(raw).split("\r").at(-1) ?? "")
 	const begins = /-----BEGIN [A-Z ]*PRIVATE KEY-----/u.test(line)
 	const hidden = written.inKey || begins
 	written.inKey = hidden && !/-----END [A-Z ]*PRIVATE KEY-----/u.test(line)

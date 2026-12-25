@@ -1168,14 +1168,9 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 				('loose', 'b2', 'b.png', 'image/png', 8, 'e', 'agent_a', 4, NULL, NULL, 0, 5, 6, 'ada@example.com')`,
 		)
 		const all = () => ["files", "blob_copies"].map((table) => sql.all(`SELECT * FROM ${table}`))
-		const [files, copies] = all()
+		const before = all()
 		migrate(sql, MIGRATIONS)
-		const [now, copiesNow] = all()
-		assert.deepStrictEqual(
-			now?.map((row) => Object.entries(Object(row)).toSorted()),
-			files?.map((row) => Object.entries(Object(row)).toSorted()),
-		)
-		assert.deepStrictEqual(copiesNow, copies)
+		assert.deepStrictEqual(all(), before)
 		assert.deepStrictEqual(sql.all("SELECT * FROM blobs_gone"), [])
 	})
 
@@ -1276,6 +1271,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 		migrate(sql, MIGRATIONS.slice(0, step))
 		const folders = (writes: string) =>
 			JSON.stringify([{ machine: "m1", project: "p1", name: 'The "writes":"always" one', writes }])
+		sql.run("INSERT INTO people (email, name, joined_at) VALUES ('ada@example.com', 'Ada', 1)")
 		for (const [bot, shared] of [
 			["everyone", 1],
 			["ben", 0],

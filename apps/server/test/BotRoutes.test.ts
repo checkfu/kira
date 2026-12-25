@@ -153,7 +153,17 @@ const setUp = () => {
 		keptOutputs: (run) => Effect.succeed(savedToKeep.get(run) ?? []),
 		dropFile: (file) => Effect.sync(() => void deleted.push(file)),
 		keptFiles: (folder) =>
-			Effect.sync(() => (folders.get(folder) ?? []).map(({ content: _, ...file }) => file)),
+			Effect.suspend(() =>
+				forgotten.has(folder)
+					? Effect.fail(
+							new CheckfuError({
+								status: 404,
+								message: `Memory store ${folder} not found.`,
+								note: { type: "not_found_error" },
+							}),
+						)
+					: Effect.succeed((folders.get(folder) ?? []).map(({ content: _, ...file }) => file)),
+			),
 		keptFile: (folder, file) =>
 			Effect.suspend(() => {
 				const found = folders.get(folder)?.find((each) => each.id === file)
@@ -468,7 +478,7 @@ describe("the files a bot keeps", () => {
 		"are read, downloaded and deleted by the person they are kept for, and no one else",
 		() =>
 			Effect.gen(function* () {
-				const { board, routes, read, folders, savedToKeep, deleted } = setUp()
+				const { board, routes, read, folders, savedToKeep, deleted, forgotten } = setUp()
 				const calling = (who: string, method: string, path: string) =>
 					Effect.flatMap(
 						answeredBy(
@@ -523,6 +533,15 @@ describe("the files a bot keeps", () => {
 				assert.strictEqual(folders.get("memstore_ada")?.length, 1)
 				assert.strictEqual((yield* calling(ADA, "DELETE", `${KEPT}/mem_1`)).status, 204)
 				assert.strictEqual(folders.get("memstore_ada")?.length, 0)
+				// the agent service was replaced: it is said as that, on every read until a conversation
+				// has another folder made
+				forgotten.add("memstore_ada")
+				for (const _ of [1, 2]) {
+					const { status, body } = yield* read(ADA, KEPT)
+					assert.strictEqual(status, 200)
+					assert.deepStrictEqual(body, { made: true, lost: true, files: [] })
+				}
+				assert.deepStrictEqual((yield* read(BEN, KEPT)).body, { made: true, files: [] })
 			}),
 	)
 })

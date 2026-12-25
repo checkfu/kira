@@ -7,7 +7,7 @@ import { isRefused, refusal } from "./Refused.ts"
 import { any, historyOf, rows, stored, Value } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Change, ViaRun } from "./Values.ts"
-import type { Actor } from "./Values.ts"
+import type { Actor, ChangeOffered } from "./Values.ts"
 import type { Line } from "./Notices.ts"
 
 /** Some lines of history, oldest first, and whether there are more before them. */
@@ -60,14 +60,44 @@ export interface RecordType {
 			key: string,
 		) => { readonly to: Value; readonly left: number } | undefined
 	}
+	/**
+	 * Whether what an undo of a field needs is still kept, for a field whose words or shapes are kept
+	 * beside the row (a doc's text, a canvas). `held` is what the column holds now. Undefined for
+	 * every other field: that one can go back while it holds what the line set.
+	 */
+	readonly stillKept?: (
+		id: string,
+		field: string,
+		from: Value,
+		to: Value,
+		held: Value,
+	) => boolean | undefined
+	/**
+	 * Why no undo may move a field this way, where a person must see what they allow as they allow
+	 * it; undefined where one may. It is asked before an undo is offered, and again as it is done.
+	 */
+	readonly notByUndo?: (field: string, from: Value, to: Value) => string | undefined
 	/** Columns only the server sets, through `set`: facts it learned, such as a run's id. */
 	readonly facts?: ReadonlyArray<string>
+	/** What is written of a record that its row has no column for, through `noted`: no undo puts it back. */
+	readonly notes?: ReadonlyArray<string>
+	/**
+	 * Its records are never put away: they have no such column, or are ended another way (an
+	 * approval is revoked, an app disconnected). So no undo takes back that one was made.
+	 */
+	readonly neverPutAway?: true
 	/**
 	 * Who may change a record, such as only its owner. Checked on every
 	 * change and undo with the field, and on a purge with "purged"; `undoing` says the change puts
-	 * back one the actor may undo. Throws Refused.
+	 * back one the actor may undo, and `to` is what the field becomes. Throws Refused.
 	 */
-	readonly mayChange?: (record: Row, actor: Actor, field: string, undoing?: boolean) => void
+	readonly mayChange?: (
+		record: Row,
+		actor: Actor,
+		field: string,
+		undoing?: boolean,
+		to?: Value,
+	) => void
 	/**
 	 * The fields an archived record still takes, besides coming back: a channel's name, so one
 	 * whose name a live channel has taken can be renamed and then restored (KIR-1391).
@@ -188,7 +218,11 @@ const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
 	"checkChange",
 	"follow",
 	"undoOver",
+	"stillKept",
+	"notByUndo",
 	"facts",
+	"notes",
+	"neverPutAway",
 	"mayChange",
 	"archivedTakes",
 	"belongingTo",
@@ -217,6 +251,11 @@ const keyOf = (type: RecordType): string => type.key ?? "id"
 
 const AtRow = Schema.Struct({ at: Schema.NullOr(Schema.Int) })
 const SeqRow = Schema.Struct({ seq: Schema.Int })
+/** What a record's column holds now. */
+const HeldRow = Schema.Struct({
+	id: Schema.String,
+	value: Schema.Union([Schema.String, Schema.Finite, Schema.Null]),
+})
 const FieldRow = Schema.Struct({ field: Schema.String })
 const rowKeys = "(key = ? OR (key >= ? AND key < ?)) AND type = 'row'"
 const rowRange = (key: string) =>
@@ -225,6 +264,12 @@ const CreatedRow = Schema.Struct({ record: Schema.String, now: Schema.NullOr(Jso
 const RecordRow = Schema.Struct({ record: Schema.String })
 const KeyRow = Schema.Struct({ key: Schema.String })
 const SeqUndoneRow = Schema.Struct({ seq: Schema.Int, undone: Schema.Int })
+/** What an undo of a line does: the field it moves, and from what to what. */
+interface WayBack {
+	readonly field: string
+	readonly from: Value
+	readonly to: Value
+}
 const PulseRow = Schema.Struct({ pulse: Schema.Int })
 
 export const makeRecords = (
@@ -335,12 +380,16 @@ export const makeRecords = (
 	) => {
 		accepted(type, field, to, undoes !== null)
 		const before = existing(type, id)
-		type.mayChange?.(before, actor, field, undoes !== null)
+		type.mayChange?.(before, actor, field, undoes !== null, to)
 		if (before["archived"] === 1 && field !== "archived" && !type.archivedTakes?.includes(field)) {
 			throw refusal("Archived")
 		}
 		if (before[field] !== stored(was)) {
 			throw refusal("Changed")
+		}
+		const no = undoes === null ? undefined : type.notByUndo?.(field, was, to)
+		if (no !== undefined) {
+			throw refusal("NotAllowedHere", no)
 		}
 		// a set to what is there changes nothing: no line, nothing that waits for a change starts
 		if (undoes === null && putBack === null && before[field] === stored(to)) {
@@ -379,7 +428,7 @@ export const makeRecords = (
 		}
 		accepted(type, field, full)
 		const before = existing(type, id)
-		type.mayChange?.(before, actor, field, undoes !== null)
+		type.mayChange?.(before, actor, field, undoes !== null, full)
 		if (before["archived"] === 1) {
 			throw refusal("Archived")
 		}
@@ -496,7 +545,7 @@ export const makeRecords = (
 		}
 		accepted(type, field, to)
 		const before = existing(type, id)
-		type.mayChange?.(before, actor, field)
+		type.mayChange?.(before, actor, field, false, to)
 		if (before["archived"] === 1 && field !== "archived" && !type.archivedTakes?.includes(field)) {
 			throw refusal("Archived")
 		}
@@ -537,22 +586,92 @@ export const makeRecords = (
 	}
 
 	/**
-	 * Whether an undo can put a line back: a record's creation, and a field its type keeps, once. A
-	 * line of something kept beside the row (an automation's saved version) never can, so it is no
-	 * change that stands to be undone.
+	 * What an undo of a line does. A record's creation is undone by putting the record away, and a field its type keeps goes back to what it was.
+	 * Undefined for a line no undo puts back, whatever has happened since: a fact, something kept
+	 * beside the row, or that a record was made which is never put away. The undo itself, what is
+	 * offered to be undone and what is counted as standing all ask here.
 	 */
-	const canPutBack = (line: Change): boolean => {
+	const wayBack = (line: Change): WayBack | undefined => {
 		const type = types.find((candidate) => candidate.name === line.type)
-		return (
-			type !== undefined &&
-			line.field !== "purged" &&
-			(line.field === "created" ||
-				((type.parts?.field === line.field ||
-					line.field === "archived" ||
-					Object.hasOwn(type.fields, line.field)) &&
-					Schema.is(Value)(line.was) &&
-					Schema.is(Value)(line.now)))
+		if (type === undefined || line.field === "purged") {
+			return undefined
+		}
+		if (line.field === "created") {
+			return type.neverPutAway === true ? undefined : { field: "archived", from: false, to: true }
+		}
+		const kept =
+			line.field === "archived"
+				? type.neverPutAway !== true
+				: type.parts?.field === line.field || Object.hasOwn(type.fields, line.field)
+		return kept && Schema.is(Value)(line.was) && Schema.is(Value)(line.now)
+			? { field: line.field, from: line.now, to: line.was }
+			: undefined
+	}
+	/** Whether an undo can put a line back. An erased record's lines hold nothing, and none can. */
+	const canPutBack = (line: Change): boolean =>
+		wayBack(line) !== undefined && !(line.was === null && line.now === null)
+
+	/**
+	 * Lines, each with whether an undo of it is offered: one can put it back, nothing has already,
+	 * its record is not put away, and what it set is still there. Who may do it, and what else has to
+	 * hold (a name still free), the undo says when it is asked.
+	 */
+	const withUndo = <Line extends Change>(
+		lines: ReadonlyArray<Line>,
+	): ReadonlyArray<Line & Pick<ChangeOffered, "undo">> => {
+		const able = lines.filter(canPutBack)
+		const standing = new Set(
+			rows(
+				sql,
+				SeqRow,
+				`SELECT seq FROM changes AS c WHERE seq IN (SELECT value FROM json_each(?)) AND ${stands("c")}`,
+				JSON.stringify(able.map((line) => line.seq)),
+			).map((row) => row.seq),
 		)
+		const asks = able.flatMap((line) => {
+			const way = standing.has(line.seq) ? wayBack(line) : undefined
+			return way === undefined ? [] : [{ line, way, type: typeOf(line.type) }]
+		})
+		const offered = new Set<number>()
+		// one read for each field of each type, however many lines there are
+		for (const group of Map.groupBy(
+			asks,
+			({ type, way }) => `${type.name}:${way.field}`,
+		).values()) {
+			const [first] = group
+			if (first === undefined) {
+				continue
+			}
+			const { type } = first
+			const { field } = first.way
+			const whilePutAway =
+				type.neverPutAway === true ||
+				field === "archived" ||
+				type.archivedTakes?.includes(field) === true
+			const now = new Map(
+				rows(
+					sql,
+					HeldRow,
+					`SELECT ${keyOf(type)} AS id, "${field}" AS value FROM ${type.table}
+					WHERE ${keyOf(type)} IN (SELECT value FROM json_each(?))${whilePutAway ? "" : " AND archived = 0"}`,
+					JSON.stringify(group.map(({ line }) => line.record)),
+				).map((row) => [row.id, row.value]),
+			)
+			for (const { line, way } of group) {
+				const held = now.get(line.record)
+				const stillThere =
+					held !== undefined &&
+					(type.stillKept?.(line.record, field, way.from, way.to, held) ??
+						(type.undoOver?.field === field ||
+							(type.parts?.field === field
+								? type.parts.revert({ [field]: held }, way.to, way.from) !== undefined
+								: held === stored(way.from))))
+				if (stillThere && type.notByUndo?.(field, way.from, way.to) === undefined) {
+					offered.add(line.seq)
+				}
+			}
+		}
+		return lines.map((line) => ({ ...line, undo: offered.has(line.seq) }))
 	}
 
 	/**
@@ -577,43 +696,33 @@ export const makeRecords = (
 			}
 			const putBack = () => {
 				const type = typeOf(line.type)
-				if (line.field === "created") {
-					change(type, line.record, "archived", false, true, actor, key, seq)
-				} else if (
-					type.parts?.field === line.field &&
-					Schema.is(Value)(line.was) &&
-					Schema.is(Value)(line.now)
-				) {
-					const back = type.parts.revert(existing(type, line.record), line.was, line.now)
+				const way = wayBack(line)
+				if (way === undefined) {
+					throw refusal("CannotUndo")
+				}
+				const { field, from, to } = way
+				const record = existing(type, line.record)
+				const current = record[field]
+				if (type.parts?.field === field) {
+					const back = type.parts.revert(record, to, from)
 					if (back === undefined) {
 						throw refusal("Changed")
 					}
-					changeParts(type, line.record, line.field, back.full, back.was, back.now, actor, key, seq)
+					changeParts(type, line.record, field, back.full, back.was, back.now, actor, key, seq)
 				} else if (
-					(line.field === "archived" || Object.hasOwn(type.fields, line.field)) &&
-					Schema.is(Value)(line.was) &&
-					Schema.is(Value)(line.now) &&
-					line.field !== "purged"
+					type.undoOver?.field === field &&
+					current !== undefined &&
+					current !== stored(from)
 				) {
-					const record = existing(type, line.record)
-					const current = record[line.field]
-					if (
-						type.undoOver?.field === line.field &&
-						current !== undefined &&
-						current !== stored(line.now)
-					) {
-						// moved on since: put back what this line changed, keeping what came after
-						const over = type.undoOver.over(record, line.was, line.now, key)
-						if (over === undefined) {
-							throw refusal("Changed")
-						}
-						change(type, line.record, line.field, current, over.to, actor, key, seq)
-						left = over.left
-					} else {
-						change(type, line.record, line.field, line.now, line.was, actor, key, seq)
+					// moved on since: put back what this line changed, keeping what came after
+					const over = type.undoOver.over(record, to, from, key)
+					if (over === undefined) {
+						throw refusal("Changed")
 					}
+					change(type, line.record, field, current, over.to, actor, key, seq)
+					left = over.left
 				} else {
-					throw refusal("CannotUndo")
+					change(type, line.record, field, from, to, actor, key, seq)
 				}
 				// what was left as it is, because someone changed it since, is said: never taken quietly
 				return left > 0
@@ -736,9 +845,7 @@ export const makeRecords = (
 		/**
 		 * Writes the line of a change a record holds beside its own row, such as who was in a
 		 * channel when channels could be private: the caller has made the change in its own
-		 * table, in this transaction.
-		 * No column of the record moves, and no undo puts it back: its field is none the type's
-		 * callers change, so an undo of it is refused as CannotUndo.
+		 * table, in this transaction. No column of the record moves, and no undo puts it back.
 		 */
 		noted: (
 			typeName: string,
@@ -750,8 +857,8 @@ export const makeRecords = (
 			key: string,
 		) => {
 			const type = typeOf(typeName)
-			if (Object.hasOwn(type.fields, field) || ["archived", "created", "purged"].includes(field)) {
-				throw new Error(`The ${field} of a ${type.name} is changed through edit, not noted.`)
+			if (type.notes?.includes(field) !== true) {
+				throw new Error(`The ${type.name} type has no ${field} among what is noted of it.`)
 			}
 			existing(type, id)
 			record(key, type, id, field, was, now, actor, null)
@@ -843,6 +950,9 @@ export const makeRecords = (
 
 		/** Whether an undo can put a line back at all: see `canPutBack` above. */
 		canPutBack,
+
+		/** Lines, each with whether an undo of it is offered: see `withUndo` above. */
+		withUndo,
 
 		/**
 		 * Undoes a line in part: the field goes from what it is to `to`, as a line that says

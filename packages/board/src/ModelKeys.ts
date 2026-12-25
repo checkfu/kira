@@ -24,8 +24,10 @@ export const modelKeyType = (): RecordType => ({
 	name: "model_key",
 	table: "model_keys",
 	// no field is anyone's to change: what a line says happened happened, and nothing of a
-	// value could be put back if it didn't. Every change of a row is refused as not a field's.
+	// value could be put back if it didn't
 	fields: {},
+	notes: [REPLACED, DROPPED],
+	neverPutAway: true,
 })
 
 const rowOf = (sql: Sql, credential: string) =>

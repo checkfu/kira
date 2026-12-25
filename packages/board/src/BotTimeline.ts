@@ -209,7 +209,7 @@ const newestFirst = (a: BotDid, b: BotDid) => b.at - a.at || (a.id < b.id ? 1 : 
 
 export const makeBotTimeline = (
 	sql: Sql,
-	records: Pick<Records, "latestBy" | "present" | "canPutBack">,
+	records: Pick<Records, "latestBy" | "present" | "canPutBack" | "withUndo">,
 	ownerOf: (bot: string) => string | undefined,
 	machineActs: Pick<MachineActs, "did">,
 ) => {

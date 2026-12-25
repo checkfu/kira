@@ -2,7 +2,7 @@ import { lookingOf, lookingSource } from "../Looking.ts"
 import { NotePath } from "@kira/board/BotNotes"
 import { RULES_NOTE, SHARED_TEXT_MOST } from "@kira/board/SharedNotes"
 import type { SharedNote, SharedNoteLine, SharedProposal } from "@kira/board/SharedNotes"
-import type { Change } from "@kira/board/Values"
+import type { Change, ChangeOffered } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Component, Router, UiSchema } from "effect/ui"
@@ -455,8 +455,7 @@ export const SharedNotes = Html.component({
 							.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
 					}),
 				)
-		const reading = (note: SharedNote, history: ReadonlyArray<Change>) => {
-			const undone = new Set(history.flatMap((line) => line.undoes ?? []))
+		const reading = (note: SharedNote, history: ReadonlyArray<ChangeOffered>) => {
 			return h.section.attrs({ "aria-label": note.path, ...sx(styles.open) }).children(
 				h.h2.attrs(sx(styles.title)).children(note.path),
 				h.p.attrs(sx(styles.text)).children(note.text),
@@ -489,7 +488,7 @@ export const SharedNotes = Html.component({
 									writes &&
 										line.field !== "created" &&
 										line.undoes === null &&
-										!undone.has(line.seq) &&
+										line.undo &&
 										Button(h, { size: "sm", emphasis: "ghost" })
 											.attrs({
 												"aria-label": `Undo: ${actorName(actors, line)} ${didWords(line)}`,

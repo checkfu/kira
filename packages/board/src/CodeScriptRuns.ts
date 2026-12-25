@@ -1,4 +1,5 @@
 import { Option, Schema } from "effect"
+import { RAN } from "./CodeSessionRows.ts"
 import type { makeCodeSessions } from "./CodeSessions.ts"
 import type { makeProjects } from "./Projects.ts"
 import type { Records } from "./Records.ts"
@@ -18,9 +19,6 @@ import type { Actor } from "./Values.ts"
 // ended by itself stays until the next, so its owner can read why.
 
 export const NewRun = Schema.Struct({ id: Id })
-
-/** The line of a session's history an agent's start or stop of a run leaves. */
-const RAN = "run"
 
 /** What an agent asks of a session's run. `can`: as for `start`. */
 export type RunAsked =

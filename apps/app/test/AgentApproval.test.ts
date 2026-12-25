@@ -120,10 +120,10 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 	it("says so where a part of what a yes would run is not shown", () => {
 		const hidden = "Part of this looks like a secret, so it is not shown."
 		scene({ title: "sh [hidden]", input: "sh [hidden]" }, (s) => {
-			s.expect(Locator.text(hidden)).toExist()
+			s.expect(Locator.text(hidden, { exact: false })).toExist()
 		})
 		scene({}, (s) => {
-			s.expect(Locator.text(hidden)).toBeAbsent()
+			s.expect(Locator.text(hidden, { exact: false })).toBeAbsent()
 		})
 		assert.lengthOf(leftOutOf(cutSaying("a".repeat(5000), 4000)), 1)
 		assert.deepStrictEqual(leftOutOf("make build"), [])

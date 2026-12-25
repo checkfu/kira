@@ -210,6 +210,7 @@ export const viewType = (sql: Sql): RecordType => ({
 	name: "view",
 	table: "views",
 	fields: VIEW_FIELDS,
+	neverPutAway: true,
 	mayChange: (record, actor) => {
 		personOnly("View", actor)
 		if (record["shared"] !== 1 && record["owner"] !== actor.by) {

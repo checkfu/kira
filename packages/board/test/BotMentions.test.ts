@@ -5,12 +5,15 @@ import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
+import type { Actor } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 const BOB = "bob@example.com"
 const CLAUDE = `agent_${"c".repeat(32)}`
 const CODEX = `agent_${"d".repeat(32)}`
+/** A bot of Ada's that lives in kira. */
+const MAX = `agent_${"a".repeat(32)}`
 const ada = (at = 10) => person(ADA, at)
 const bob = (at = 10) => person(BOB, at)
 const claude = (at = 20) => actorOf(ADA, CLAUDE, "mcp", at)
@@ -158,6 +161,37 @@ describe("a channel's listener", () => {
 		assert.strictEqual(made.channels.get("c1")?.listener, null)
 	})
 
+	it("is a bot its person may use, and whichever listens is anyone's to take out", () => {
+		const made = board()
+		const set = (to: string | null, was: string | null, actor: Actor, key: string) =>
+			made.channels.edit("c1", "listener", was, to, actor, key)
+		// an app is only its person's, and a bot that lives here is, until it is shared
+		made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(4), null)
+		made.hosted.made(MAX, { agent: "h", vault: "v", keyDigest: "k" }, 5)
+		refused("NotYours", () => set(CLAUDE, null, bob(6), "app"))
+		refused("NotYours", () => set(MAX, null, bob(6), "private"))
+		assert.isNull(made.channels.get("c1")?.listener)
+		set(MAX, null, ada(7), "hers")
+		// saved again as it is, nothing is chosen: a retry of it is not refused
+		set(MAX, MAX, bob(8), "same")
+		set(null, MAX, bob(9), "out")
+		assert.isNull(made.channels.get("c1")?.listener)
+		// nor does an undo of taking it out choose it for them; for its person it does
+		const out = made.lastLine()
+		refused("NotYours", () => made.undo(out, bob(10), "back"))
+		refused("NotYours", () => made.undoLast(bob(10), 0, "ctrl-z"))
+		made.undo(out, ada(11), "back-hers")
+		assert.strictEqual(made.channels.get("c1")?.listener, MAX)
+		set(null, MAX, ada(12), "out-again")
+		// shared, by name or with everyone, it is Bob's to choose, and stays when it is shared no more
+		made.hosted.edit(MAX, { sharing: { _tag: "People", people: [BOB] } }, ada(13))
+		set(MAX, null, bob(14), "chosen")
+		made.hosted.edit(MAX, { sharing: { _tag: "Mine" } }, ada(15))
+		assert.strictEqual(made.channels.get("c1")?.listener, MAX)
+		set(null, MAX, bob(16), "out-last")
+		refused("NotYours", () => set(MAX, null, bob(17), "after"))
+	})
+
 	it("hears a person's top-level message that names nobody, and nothing else", () => {
 		const made = board()
 		listen(made, CLAUDE)
@@ -205,7 +239,7 @@ describe("a channel's listener", () => {
 		made.disconnectBot(CLAUDE, ada(5))
 		assert.strictEqual(made.channels.get("c1")?.listener, null)
 		const other = board()
-		other.channels.edit("c1", "listener", null, CODEX, ada(4), "listen")
+		other.channels.edit("c1", "listener", null, CODEX, bob(4), "listen")
 		other.removePerson(BOB, ada(5), "gone")
 		assert.strictEqual(other.channels.get("c1")?.listener, null)
 	})
