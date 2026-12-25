@@ -5,6 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Kept } from "./Kept.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { KeepPreview, keptFor, Looked, Width } from "./PreviewKept.ts"
 import { PickHeard, pickedName, pickedWords, Picking } from "./SessionPick.ts"
 import { CodeRunOf, previewHref, RunLogOf, runLogWanted, ShareRun } from "./SessionRun.ts"
@@ -173,6 +174,7 @@ export const PreviewPanel = Html.component({
 	}),
 	message: PreviewMessage,
 	events: PreviewEvents,
+	reads: { looking: lookingSource },
 	// a pick is for the press it was made with: none is on after Back or a reload
 	restore: (model) => ({
 		...model,
@@ -310,7 +312,8 @@ export const PreviewPanel = Html.component({
 		const ports = yours
 			? (log?.ports ?? [])
 			: run?.state._tag === "Going"
-				? [{ port: run.state.port, kept: true }]
+				? // the first is where an app told of its port answers, where the machine didn't say
+					(run.answers ?? [run.state.port]).map((each) => ({ port: each, kept: true }))
 				: []
 		// one that answers no more is not shown: the first the app keeps answering on is
 		const shownPort =
@@ -340,7 +343,7 @@ export const PreviewPanel = Html.component({
 				hint: !up
 					? "What runs there can be seen when it is back."
 					: goes
-						? "It is shown here as soon as it does. Run log has what it wrote."
+						? `It is shown here as soon as it does.${yours ? " Run log has what it wrote." : ""}`
 						: shown?.yours === false
 							? "It is shown here once whoever runs it starts it again and shares it."
 							: "Run starts it, and it is shown here once it answers.",
@@ -355,8 +358,9 @@ export const PreviewPanel = Html.component({
 		const address = away
 			? previewHref(id, run.id, { port, picked: unkept, to: path })
 			: `http://localhost:${port}${path}`
-		// what is picked fills a message box, for whoever runs the app
-		const canPick = yours && !asks && writes
+		// what is picked fills a message box, for whoever runs the app: never for a viewer
+		const looks = lookingOf(h)
+		const canPick = yours && !looks && !asks && writes
 		// Pick is on only for the app shown here, as it is shown
 		const pick =
 			canPick && picking?.run === run.id && picking.port === port && picking.away === away
@@ -491,12 +495,12 @@ export const PreviewPanel = Html.component({
 					away
 						? !yours
 							? "This runs on the computer of whoever started it, and what you press in it acts there."
-							: run.shared && run.state._tag === "Going" && port !== run.state.port
-								? `Members are shown port ${run.state.port}, the first kept for this session, and not this one.`
+							: run.shared && unkept
+								? "Members are shown only the ports kept for this session, and not this one."
 								: run.shared
 									? "Members can open this while it runs, and use it as you can. It acts on your computer. Viewers cannot open it."
 									: "Only you can look at this. If it stays closed here, open it in a new tab: some browsers keep no cookies inside another page."
-						: `This is localhost:${port} on the computer you are using now, so it is this app only on ${machine}. Your browser may ask before it opens a local address, and some never do inside another page: open it in a new tab there.${shown?.away === true ? "" : " To see it from other devices, give kira a domain for previews: kira's README says how."}`,
+						: `This is localhost:${port} on the computer you are using now, so it is this app only on ${machine}. Your browser may ask before it opens a local address, and some never do inside another page: open it in a new tab there.${shown?.away === true || looks ? "" : " To see it from other devices, give kira a domain for previews: kira's README says how."}`,
 				),
 		)
 	},

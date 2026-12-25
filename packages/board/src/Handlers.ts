@@ -460,7 +460,7 @@ export const handlers = (
 	const wordsBefore = (
 		{ id, after }: { readonly id: string; readonly after?: string },
 		machine: string | null,
-	): Effect.Effect<string | null, Refused, Caller> =>
+	): Effect.Effect<string | null, Refused> =>
 		after === undefined
 			? Effect.succeed(null)
 			: Effect.gen(function* () {
@@ -1039,6 +1039,7 @@ export const handlers = (
 					cost: board.costs.of(id),
 					context: board.costs.context(id),
 					agentOptions: board.code.agentOptions(id, personFor(actor)),
+					...(board.code.givenBrowser(id) ? { browser: true as const } : {}),
 					wentOnFrom: from === undefined ? null : { id: from.id, title: from.title },
 					wentOnIn: board.code.wentOnIn(id),
 					asked: door.asked(session.askedIn),

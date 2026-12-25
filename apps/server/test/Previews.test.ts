@@ -10,10 +10,10 @@ import { Duration, Effect, Option, Redacted } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
+import type { Leave } from "../src/OnItsLine.ts"
 import { makePreviewKeys } from "../src/PreviewKeys.ts"
 import type { Grant } from "../src/PreviewKeys.ts"
 import { entering, makePreviews } from "../src/Previews.ts"
-import type { Looks } from "../src/Previews.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { NOT_CONNECTED } from "./offlineMachine.ts"
 
@@ -45,11 +45,11 @@ const keysOf = (key: string) => {
 const setUp = (
 	key = "ab".repeat(32),
 	/** who may look, where it is not as `now` says */
-	may?: (grant: Grant) => Effect.Effect<Looks>,
+	may?: (grant: Grant) => Effect.Effect<Leave>,
 ) => {
 	const keys = keysOf(key)
 	const passed: Array<{ readonly machine: string; readonly open: Open }> = []
-	let looks: Looks = { ok: true, machine: "m1" }
+	let looks: Leave = { ok: true, machine: "m1" }
 	let reach: Effect.Effect<"up" | "came" | "away"> = Effect.succeed("up")
 	const previews = makePreviews(
 		keys,
@@ -83,7 +83,7 @@ const setUp = (
 		come,
 		enter,
 		passed,
-		now: (next: Looks) => {
+		now: (next: Leave) => {
 			looks = next
 		},
 		reaching: (next: typeof reach) => {
@@ -283,12 +283,15 @@ describe("who may look at the app a run started", () => {
 		const { made, may } = board()
 		made.codeScriptRuns.told("s1", "r1", { _tag: "Going", port: 39_400 })
 		made.codeScriptRuns.share("s1", "r1", true, person(ADA, 6))
-		const told = () => made.codeScriptRuns.shown("s1", person(BEN, 9), true).run?.shared
+		const shown = (who = BEN) => made.codeScriptRuns.shown("s1", person(who, 9), true)
 		assert.strictEqual(may(BEN, 39_400), "m1")
-		assert.isTrue(told())
+		assert.isTrue(shown().run?.shared)
+		assert.isTrue(shown().away)
 		made.people.setRole(BEN, "viewer", person(ADA, 7))
 		assert.strictEqual(may(BEN, 39_400), "NotYours")
-		assert.isFalse(told())
+		assert.isFalse(shown().run?.shared)
+		assert.isFalse(shown().away)
+		assert.isTrue(shown(ADA).away)
 	})
 
 	it.effect("ends for a member made a viewer at the next request of the app they have open", () =>

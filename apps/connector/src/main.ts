@@ -192,6 +192,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 			find: findBrowser,
 			listen: BunHttpServer.make({ hostname: "127.0.0.1", port: 0 }),
 			itself: itself(),
+			mayType: Effect.provideContext(terminalsAllowed, files),
 		})
 		// one bridge over every line this program holds: the agents it runs go on while a line is
 		// away, and what they say waits for the next

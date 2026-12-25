@@ -152,6 +152,26 @@ describe("the app a session runs, beside its conversation", () => {
 			yield* play.expect(frame).toExist()
 			yield* play.expect(button("Stop sharing")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layerOf([], theirs(true))), Effect.runPromise)
+		// of more than one that answers, they pick; and where none does yet, they are told so
+		const answering = (answers: ReadonlyArray<number>) => {
+			const told = theirs(true)
+			return { ...told, run: told.run === null ? null : { ...told.run, answers } }
+		}
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.expect(frame).toHaveAttribute("src", /port=39401&/u)
+			yield* play.click(HtmlLocator.role("radio", { name: "39403" }))
+			yield* play.expect(frame).toHaveAttribute("src", /port=39403&to=%2F$/u)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(layerOf([], answering([39_401, 39_403]))),
+			Effect.runPromise,
+		)
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.expect(Locator.text("It answers on no port yet")).toExist()
+			yield* play.expect(frame).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layerOf([], answering([]))), Effect.runPromise)
 		// their own localhost is not the app, though it was shared while kira had a domain for it
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
@@ -169,7 +189,7 @@ describe("the app a session runs, beside its conversation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layerOf([], theirs(true))), Effect.runPromise)
 	})
 
-	it("tells its owner which port members are shown, where it is not the one they look at", async () => {
+	it("tells its owner that members are not shown a port that was not kept for the session", async () => {
 		const shared = {
 			...GOING,
 			run: GOING.run === null ? null : { ...GOING.run, shared: true },
@@ -179,7 +199,9 @@ describe("the app a session runs, beside its conversation", () => {
 			const play = yield* HtmlPlay.make(Stage, {})
 			yield* play.expect(Locator.text(/^Members can open this while it runs/u)).toExist()
 			yield* play.click(HtmlLocator.role("radio", { name: "5173" }))
-			yield* play.expect(Locator.text(/^Members are shown port 39400/u)).toExist()
+			yield* play
+				.expect(Locator.text(/^Members are shown only the ports kept for this session/u))
+				.toExist()
 			yield* play.expect(Locator.text(/^Members can open this while it runs/u)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layerOf([5173, 39_400], shared)), Effect.runPromise)
 	})
@@ -350,7 +372,7 @@ it("reads an address in the bar as a path of this port, or as somewhere else", (
 		["http://localhost:39400/x", "/x"],
 		["localhost:5173/x", undefined],
 		["//evil.example/x", undefined],
-		["/\\evil.example/x", undefined],
+		[String.raw`/\evil.example/x`, undefined],
 		["javascript:alert(1)", undefined],
 	] as const) {
 		assert.strictEqual(previewPath(typed, 39_400), read, typed)
