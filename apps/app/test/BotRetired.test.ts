@@ -57,20 +57,6 @@ const withMax = (board: ReturnType<typeof makeBoard>) => {
 const button = (name: string) => HtmlLocator.role("button", { name })
 const question = HtmlLocator.role("dialog", { name: "Delete Max for good?" })
 
-const said = (seq: number, type: string, text: string): CodeEvent => ({
-	seq,
-	id: `e${seq}`,
-	type,
-	at: "2026-01-01T09:30:00Z",
-	text,
-	tool: null,
-	toolId: null,
-	kind: null,
-	isError: false,
-	tokens: 0,
-	change: null,
-})
-
 /** How many boxes to write in it has: a scene draws nothing of a child, so they are counted. */
 const boxes = (s: { readonly view: Parameters<typeof Scene.children>[0] }) =>
 	Scene.children(s.view, Composer).length
@@ -125,6 +111,19 @@ describe("a retired bot's conversation", () => {
 		board.people.join(BEA, "Bea", person(BEA, 1))
 		withMax(board)
 		board.disconnectBot(MAX, person(BEA, 7))
+		const said = (seq: number, type: string, text: string): CodeEvent => ({
+			seq,
+			id: `e${seq}`,
+			type,
+			at: "2026-01-01T09:30:00Z",
+			text,
+			tool: null,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+			change: null,
+		})
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
@@ -178,6 +177,19 @@ describe("a conversation on a machine its bot was moved from", () => {
 		)
 		board.botMachines.keyed(CHAT, STUDIO, "k1")
 		board.botMachines.placed(CHAT, STUDIO, 7)
+		const asked: CodeEvent = {
+			seq: 1,
+			id: "e1",
+			type: "user.message",
+			at: "2026-01-01T09:30:00Z",
+			text: "Sort the report",
+			tool: null,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+			change: null,
+		}
 		const scene = () => HtmlScene.make(BotChatPage, { id: CHAT })
 		const loaded = (s: Effect.Success<ReturnType<typeof scene>>) =>
 			s
@@ -190,7 +202,7 @@ describe("a conversation on a machine its bot was moved from", () => {
 				.loaded("approvals", [])
 				.loaded("files", [])
 				.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-				.loaded("feed", hearing()({ _tag: "Event", event: said(1, "user.message", "Sort it") }))
+				.loaded("feed", hearing()({ _tag: "Event", event: asked }))
 		const shows = (check: (s: ReturnType<typeof loaded>) => void) =>
 			Effect.runSync(Effect.scoped(Effect.map(scene(), (s) => check(loaded(s)))))
 		const over = Locator.text(

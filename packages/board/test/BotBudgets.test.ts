@@ -38,7 +38,7 @@ const setUp = () => {
 	/** what Ada's inbox says of it: how many times she was told, and the latest in words */
 	const told = () =>
 		b.notices.inbox(ADA).entries.map(({ count, excerpt, path }) => ({ count, excerpt, path }))
-	return { b, limited, sql, told }
+	return { b, sql, limited, told }
 }
 
 const tagOf = (work: () => void) => {
@@ -200,7 +200,7 @@ describe("a bot's monthly limit", () => {
 
 	for (const known of [false, true]) {
 		it(`a run stopped for a request with no price is told of ${known ? "by its bot alone, which is stopped too" : "though its bot is not stopped"}`, () => {
-			const { b, limited, sql } = setUp()
+			const { b, sql, limited } = setUp()
 			b.tasks.add(
 				{ id: TASK, bot: MAX, prompt: "What's due?", cron: "0 9 * * 1-5", timezone: "UTC" },
 				ada(MONDAY_8),
@@ -216,7 +216,7 @@ describe("a bot's monthly limit", () => {
 				)
 			}
 			b.tasks.told(chat ?? "", { _tag: "Limited", stop: "unpriced" }, NINE + 2)
-			// what a run says is heard in its conversation, and is no row of the inbox
+			// what a run says is heard in its conversation, not in the inbox
 			const said = toldTo(sql, ADA, "bot")
 			assert.strictEqual(said.length, 1)
 			assert.match(said[0] ?? "", known ? /^It stopped: a request/ : /^Stopped: a request/)

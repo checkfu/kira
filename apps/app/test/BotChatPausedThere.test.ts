@@ -1,12 +1,11 @@
 import { makeBoard } from "@kira/board/Board"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
+import { Locator } from "effect/ui/testing"
 import { HtmlScene } from "effect/ui/html/testing"
-import { Scene } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { describe, it } from "vitest"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
-import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 import { hearing } from "./Hearing.ts"
@@ -77,18 +76,13 @@ const page = (paused: boolean) => {
 	)
 }
 
-const Runs = Schema.Struct({ running: Schema.Boolean })
-/** Whether the box to write in offers to stop it: a scene draws nothing of a child, so it is read from what the child is given. */
-const running = (s: { readonly view: Parameters<typeof Scene.children>[0] }) =>
-	Scene.children(s.view, Composer).map(({ props: given }) =>
-		Schema.is(Runs)(given) ? given.running : null,
-	)
+const working = Locator.text("working")
 
 describe("a conversation on a person's machine", () => {
 	it("is at work while its turn goes on, and not once its bot is paused", () => {
-		const shown = (paused: boolean) =>
-			Effect.runSync(Effect.scoped(Effect.map(page(paused), running)))
-		assert.deepStrictEqual(shown(false), [true])
-		assert.deepStrictEqual(shown(true), [false])
+		Effect.runSync(Effect.scoped(Effect.map(page(false), (s) => void s.expect(working).toExist())))
+		Effect.runSync(
+			Effect.scoped(Effect.map(page(true), (s) => void s.expect(working).toBeAbsent())),
+		)
 	})
 })
