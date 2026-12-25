@@ -423,7 +423,7 @@ export const BotRunsOn = Html.component({
 				h.p
 					.attrs(sx(part.hint))
 					.children(
-						`${name}'s conversations on your machine end now, and its key there stops working. New ones run on the agent service, within its monthly limit. What it made stays in its folder on that machine.`,
+						`${name}'s conversations on your machine end now, and its key there stops working. New ones run on the agent service, within its monthly limit. What it made stays in its folder on that machine until you delete it: the Machines page says where it is.`,
 					),
 			changing &&
 				h.div.attrs(sx(styles.acts)).children(

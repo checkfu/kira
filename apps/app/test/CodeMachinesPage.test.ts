@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import type { ArrangeChange, Arranged, Arrangement } from "@kira/board/MachineArranging"
+import type { ArrangeChange, Arranged, Arrangement, BotFolder } from "@kira/board/MachineArranging"
 import { CodeMachinesPage } from "../src/CodeMachinesPage.ts"
 import { ArrangeMachine, MachineSetupOf } from "../src/MachineSetup.ts"
 import { GetDoor } from "../src/settings/Door.ts"
@@ -287,6 +287,7 @@ describe("The Machines screen", () => {
 	/** A machine held in memory: it keeps folders and agents as the connector does, and knows one that is gone. */
 	const arranged = () => {
 		const folders = new Map<string, string>()
+		const bots = { folders: [] as ReadonlyArray<BotFolder> }
 		const agents = {
 			kept: [] as ReadonlyArray<{
 				id: string
@@ -306,6 +307,7 @@ describe("The Machines screen", () => {
 			tools: [],
 			agents: agents.kept,
 			plans: {},
+			botFolders: bots.folders,
 		})
 		const asks: Array<ArrangeChange> = []
 		const keep = (kept: Map<string, string>, key: string, value: string | null) =>
@@ -338,6 +340,8 @@ describe("The Machines screen", () => {
 				keep(folders, asked.project, `/work/${asked.repo.split("/").pop() ?? asked.repo}`)
 			} else if (asked._tag === "Agents") {
 				agents.kept = asked.agents
+			} else if (asked._tag === "DeleteBotFolder") {
+				bots.folders = bots.folders.filter(({ bot }) => bot !== asked.bot)
 			}
 			return { _tag: "Stands", arrangement: read() } as const
 		}
@@ -345,6 +349,7 @@ describe("The Machines screen", () => {
 			asks,
 			folders,
 			agents,
+			bots,
 			layers: [
 				MachineSetupOf.toLayer(
 					Effect.succeed(() =>
@@ -502,6 +507,36 @@ describe("The Machines screen", () => {
 				machine.agents.kept.map((each) => each.id),
 				["omp", "helper"],
 			)
+		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
+	})
+
+	it("says which bots left a folder there and where, and deletes one only once its person says so", async () => {
+		const machine = arranged()
+		const [max, scout] = [`agent_${"a".repeat(32)}`, `agent_${"b".repeat(32)}`]
+		machine.bots.folders = [
+			{ bot: max, path: `/home/bea/bots/${max}`, name: "Max" },
+			{ bot: scout, path: `/home/bea/bots/${scout}`, name: "Scout", here: true },
+		]
+		const { layer } = twoUp()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text(`/home/bea/bots/${max}`)).toExist()
+			// one that still runs there is not to be deleted
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Delete the folder of Scout" }))
+				.toBeAbsent()
+			const dialog = HtmlLocator.role("dialog", { name: "Delete the folder of Max?" })
+			const press = HtmlLocator.role("button", { name: "Delete the folder of Max" })
+			yield* page.click(press)
+			yield* page.click(Locator.inside(dialog, HtmlLocator.role("button", { name: "Cancel" })))
+			assert.deepStrictEqual(machine.asks, [])
+			yield* page.click(press)
+			yield* page.click(Locator.inside(dialog, HtmlLocator.role("button", { name: "Delete" })))
+			yield* page.expect(Locator.text("Deleted from this machine.")).toExist()
+			yield* page.expect(press).toBeAbsent()
+			// nothing puts it back, so nothing offers to
+			yield* page.expect(HtmlLocator.role("button", { name: "Undo" })).toBeAbsent()
+			assert.deepStrictEqual(machine.asks, [{ _tag: "DeleteBotFolder", bot: max }])
 		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
 	})
 

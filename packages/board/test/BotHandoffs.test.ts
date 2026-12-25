@@ -162,6 +162,40 @@ describe("a bot handing work to another of its person's", () => {
 		assert.strictEqual(act("Fox", MAX, BOB), "NotYours")
 	})
 
+	it("sent again with its key as its answer was lost, is the hand-off there is, on the day's last too", () => {
+		const { board, door, callOf } = world()
+		const hand = (key: string, call = callOf(MAX)) =>
+			door.act({ command: "Handoff", input: { bot: "Owl", what: "Do it." }, key }, call).done
+		for (let index = 1; index < HANDOFFS_A_DAY; index += 1) {
+			hand(`k${index}`)
+		}
+		board.bots.set(MAX, "trusted", false, person(ADA, 4))
+		assert.strictEqual(
+			refusal(() => hand("last")),
+			"NeedsApproval",
+		)
+		// still open after midnight, the same key is the same question
+		assert.strictEqual(
+			refusal(() => hand("last", callOf(MAX, DAY + 17 * 3_600_000))),
+			"NeedsApproval",
+		)
+		const [asked, ...more] = board.approvals.open(DAY)
+		assert.lengthOf(more, 0)
+		door.answer(asked?.id ?? "", true, person(ADA, DAY + 1))
+		assert.lengthOf(board.handoffs.of(MAX), HANDOFFS_A_DAY)
+		// with a yes behind it: nobody is asked again, and the day's most does not refuse it
+		assert.include(hand("last"), "Handed the work to Owl")
+		assert.lengthOf(board.approvals.open(DAY + 2), 0)
+		// and one that needed none
+		board.bots.set(MAX, "trusted", true, person(ADA, DAY + 3))
+		assert.include(hand("k1"), "Handed the work to Owl")
+		assert.lengthOf(board.handoffs.of(MAX), HANDOFFS_A_DAY)
+		assert.strictEqual(
+			refusal(() => hand("more")),
+			"TooMany",
+		)
+	})
+
 	it("goes three deep at most, and ten a day for a bot", () => {
 		const { board, door, callOf } = world()
 		// Max hands to Owl, which is working in the chat it was handed, hands to Fox, which hands to Eel
