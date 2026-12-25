@@ -107,12 +107,12 @@ describe("a call a second model looks at first", () => {
 
 	it("is the person's own in any other mode, and while the bot is paused", () => {
 		const { board, take } = setUp()
-		for (const mode of ["careful", "usual", "free"] as const) {
-			board.hosted.edit(MAX, { mode }, person(ADA, T0 + 2))
+		for (const [at, mode] of (["careful", "usual", "free"] as const).entries()) {
+			board.hosted.edit(MAX, { mode }, person(ADA, T0 + 2 + at))
 			assert.deepStrictEqual(take(), [], mode)
 		}
-		board.hosted.edit(MAX, { mode: "reviewed" }, person(ADA, T0 + 2))
-		board.bots.set(MAX, "paused", true, person(ADA, T0 + 2))
+		board.hosted.edit(MAX, { mode: "reviewed" }, person(ADA, T0 + 5))
+		board.bots.set(MAX, "paused", true, person(ADA, T0 + 6))
 		assert.deepStrictEqual(take(), [])
 	})
 

@@ -517,9 +517,13 @@ describe("a changed file asked of a machine", () => {
 		const { relay, words } = setUp({ online: true, can: [PICKS_ELEMENTS] })
 		relay.askPick("s1", want, (answer) => void heard.push(answer))
 		assert.deepStrictEqual(words(), [{ _tag: "pick", ask: 1, session: "s1", want }])
+		// one from before kira passed on what is asked of it says nothing of that
 		const told = { _tag: "Picking", port: 50_001, token: "t1" } as const
 		relay.machineSaid(JSON.stringify({ _tag: "picking", ask: 1, told }))
-		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", outcome: told }])
+		assert.deepStrictEqual(heard, [
+			{ _tag: "Outdated" },
+			{ _tag: "Answered", outcome: { ...told, relayed: false } },
+		])
 	})
 
 	it("has a tool server tried only by a connector that says it can", () => {

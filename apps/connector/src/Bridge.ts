@@ -811,7 +811,7 @@ export const makeBridge = (
 		const runScripts = yield* makeRunScripts((session, run, state) =>
 			toldRun(kira, session, run, state),
 		)
-		const pick = yield* makePickServer(runScripts.listens)
+		const picks = yield* makePickServer(runScripts.listens)
 
 		const runStart = (session: MachineSession, run: RunWanted, cwd: string) =>
 			Effect.gen(function* () {
@@ -1426,7 +1426,7 @@ export const makeBridge = (
 										FiberHandle.run(
 											dataLine,
 											Effect.flatMap(data.dial, (dialed) =>
-												serveChannels(dialed.line, reaching(runScripts.listens, data.connect)),
+												serveChannels(dialed.line, reaching(picks.listens, data.connect)),
 											).pipe(
 												Effect.scoped,
 												Effect.catch(({ message }) =>
@@ -1714,7 +1714,7 @@ export const makeBridge = (
 							return Effect.forkScoped(
 								Effect.flatMap(
 									goes
-										? pick(words.session, words.want)
+										? picks.pick(words.session, words.want)
 										: Effect.succeed({ _tag: "Gone" } as const),
 									(told) =>
 										Effect.andThen(

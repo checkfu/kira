@@ -14,7 +14,10 @@ import type { Channel, Serve } from "./DataLine.ts"
 // this computer that the session's own run listens on (RunScripts.ts says which). It asks as a browser
 // on this computer would, and never goes where an answer sends it: that is for the reader's browser.
 
-/** Where a session's run listens on a port, for kira to reach: nothing where it may not. */
+/**
+ * Where a session's run listens on a port, for kira to reach: nothing where it may not, or where what
+ * answers could be another program's.
+ */
 export type Listens = (
 	session: string,
 	port: number,
@@ -78,7 +81,12 @@ const sentTo = (port: number, to: string): string => {
 	const url = new URL(to)
 	const own =
 		url.port === String(port) && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-	return own ? `${url.pathname}${url.search}${url.hash}` : to
+	if (!own) {
+		return to
+	}
+	// a path that begins with two slashes would be read as another address
+	const path = url.pathname.startsWith("//") ? `/.${url.pathname}` : url.pathname
+	return `${path}${url.search}${url.hash}`
 }
 
 /** How a body the app packed all the same is unpacked: kira passes on what it holds. */
@@ -108,6 +116,7 @@ export const answeredWith = (
 
 const broken = (message: string) => new Broken({ message })
 const UNREACHED = "The app did not answer"
+const NOT_ITS = "The app is not running on that port, or another program there has the same one"
 const CUT = "The app stopped before it had answered in full"
 
 /** Gives a request its body, as fast as the app takes it. */
@@ -243,7 +252,7 @@ export const reaching =
 		Effect.gen(function* () {
 			const host = yield* listens(open.session, open.port, open.picked)
 			if (host === undefined) {
-				return yield* broken("The app is not running on that port")
+				return yield* broken(NOT_ITS)
 			}
 			return yield* open._tag === "Request"
 				? asking(host, open, channel)
