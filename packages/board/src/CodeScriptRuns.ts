@@ -4,7 +4,7 @@ import type { makeProjects } from "./Projects.ts"
 import type { Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { LOOKS_ONLY } from "./People.ts"
-import { RUN_PORTS, RunStands } from "./RunWords.ts"
+import { isKeptPort, RunStands } from "./RunWords.ts"
 import type { RunShown, RunState, RunWanted } from "./RunWords.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -205,9 +205,7 @@ export const makeCodeScriptRuns = (
 			if (run.state._tag !== "Going" || run.stopping) {
 				throw refusal("NotAllowedHere", "The app is not running now.")
 			}
-			const first = run.state.port
-			const kept = port >= first && port < first + RUN_PORTS
-			if (!kept && !(mine && picked)) {
+			if (!isKeptPort(run.state.port, port) && !(mine && picked)) {
 				throw refusal("NotAllowedHere", "Only a port kept for this session is shown.")
 			}
 			return machine
@@ -337,7 +335,8 @@ export const makeCodeScriptRuns = (
 			}
 			const yours = isTheirs(session, actor)
 			const stands = of(session)
-			// a viewer opens no app, so to them none is shared
+			// a viewer opens no app through kira, though it be their own: to them none is shared, or
+			// shown on another device
 			const run = stands && { ...stands, shared: stands.shared && works(actor.by) }
 			return {
 				script: projectOf(session)?.run_script ?? null,
@@ -347,7 +346,7 @@ export const makeCodeScriptRuns = (
 						: { ...run, state: { ...run.state, output: "" } },
 				instead: insteadOf(session),
 				yours,
-				away,
+				away: away && works(actor.by),
 			}
 		},
 	}

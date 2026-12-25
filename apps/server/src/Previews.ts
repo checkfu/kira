@@ -7,6 +7,8 @@ import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import type { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { onItsLine } from "./OnItsLine.ts"
+import type { Leave, ReachLine } from "./OnItsLine.ts"
 import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
 
 /**
@@ -25,10 +27,6 @@ const TO_STAY = Duration.hours(12)
 /** The longest path that is passed on. */
 const PATH_MOST = 16_000
 
-export type Looks =
-	| { readonly ok: true; readonly machine: string }
-	| { readonly ok: false; readonly status: number; readonly error: string }
-
 const words = (status: number, said: string) =>
 	HttpServerResponse.text(said, {
 		status,
@@ -37,17 +35,24 @@ const words = (status: number, said: string) =>
 const CLOSED =
 	"This preview is not open in this browser. Open it from its session in kira. If it stays closed there, your browser may keep no cookies inside another page: open it in a new tab."
 
+/** The address an app is shown at, for one person. */
+export const shownAt = (
+	keys: PreviewKeys,
+	domain: string,
+	looks: Pick<Grant, "session" | "person" | "port">,
+) => Effect.map(keys.labelOf(looks), (label) => `https://${label}.${domain}`)
+
 /** The address that lets someone in to look, for kira's page to send their browser to. */
 export const entering = (
 	keys: PreviewKeys,
 	domain: string,
-	looks: Pick<Grant, "session" | "run" | "person" | "port" | "picked">,
+	looks: Omit<Grant, "use" | "until">,
 	path: string,
 ) =>
 	Effect.gen(function* () {
 		const until = (yield* Clock.currentTimeMillis) + Duration.toMillis(TO_ENTER)
 		const key = yield* keys.write({ ...looks, use: "enter", until })
-		const url = new URL(ENTER_PATH, `https://${yield* keys.labelOf(looks)}.${domain}`)
+		const url = new URL(ENTER_PATH, yield* shownAt(keys, domain, looks))
 		url.searchParams.set("key", key)
 		url.searchParams.set("to", path)
 		return url.href
@@ -57,8 +62,9 @@ export const makePreviews =
 	(
 		keys: PreviewKeys,
 		/** whether this person may look at that port of that run, and on which machine it is */
-		may: (grant: Grant) => Effect.Effect<Looks>,
-		/** passes a request on to the app, over the machine's data line */
+		may: (grant: Grant) => Effect.Effect<Leave>,
+		reach: ReachLine,
+		/** passes a request on to the app, over that line; refused where it went again since */
 		pass: (
 			machine: string,
 			open: Open,
@@ -117,16 +123,23 @@ export const makePreviews =
 			) {
 				return words(403, "That didn't come from this preview's own page.")
 			}
-			const looks = yield* may(grant)
-			if (!looks.ok) {
-				return words(looks.status, looks.error)
-			}
 			const path = `${url.pathname}${url.search}`
 			if (path.length > PATH_MOST) {
 				return words(414, "That address is too long to pass on.")
 			}
-			const { session, port, picked } = grant
-			const app = { session, port, picked, path, headers: Object.entries(request.headers) }
+			const looks = yield* onItsLine(may(grant), reach)
+			if (!looks.ok) {
+				return words(looks.status, looks.error)
+			}
+			const { session, port, picked, pick } = grant
+			const app = {
+				session,
+				// the machine passes on to that one only while it shows this session's app there
+				port: pick ?? port,
+				picked: picked || pick !== undefined,
+				path,
+				headers: Object.entries(request.headers),
+			}
 			const protocols = request.headers["sec-websocket-protocol"] ?? ""
 			return yield* pass(
 				looks.machine,

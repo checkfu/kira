@@ -9,6 +9,7 @@ import {
 import type { WorkFile } from "./MachineWords.ts"
 import { MachineId } from "./Machines.ts"
 import { KeptWith, SentFiles } from "./SentWith.ts"
+import { ReposLeftOut, SessionRepo } from "./ProjectRepos.ts"
 import { SessionBase } from "./SessionBase.ts"
 import { CodeEffort, LimitStop, SpendLimit } from "./SpendLimits.ts"
 import { StartFrom } from "./StartFrom.ts"
@@ -760,6 +761,8 @@ export const CodeSession = Schema.Struct({
 		Schema.catchDecoding(() => Effect.succeedSome(null)),
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
+	/** Its repositories, as its project had them when it was started, where it was given several. */
+	repos: Schema.optionalKey(Schema.Array(SessionRepo)),
 	/** The session that started it, when one did (CodeHelpers.ts); null once that one was deleted. */
 	startedBy: Schema.optionalKey(Schema.NullOr(Id)),
 	/** Whether a team chat app's channel started it, and kira took it up (ProjectChatApp.ts). */
@@ -844,6 +847,8 @@ export const NewHostedSession = Schema.Struct({
 	attached: Schema.optional(SentFiles),
 	/** The project's tool servers its person left out of it (serverKey); left out, none. */
 	without: Schema.optionalKey(LeftOut),
+	/** The project's repositories its person left out of it; left out, none. Never the first. */
+	withoutRepos: Schema.optionalKey(ReposLeftOut),
 	/** The session of the caller's own it goes on from. */
 	after: Schema.optionalKey(Id),
 })

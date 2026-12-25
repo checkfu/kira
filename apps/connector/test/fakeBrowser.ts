@@ -52,6 +52,11 @@ const answer = (method: string, params: Schema.JsonObject): Schema.JsonObject =>
 			}
 		case "DOM.getContentQuads":
 			return { quads: [[10, 10, 30, 10, 30, 20, 10, 20]] }
+		case "Input.dispatchKeyEvent": {
+			const text = String(params["text"] ?? "")
+			typed += params["type"] === "keyDown" && text !== "\r" ? text : ""
+			return {}
+		}
 		case "Input.insertText": {
 			typed = String(params["text"])
 			return {}

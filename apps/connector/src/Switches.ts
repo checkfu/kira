@@ -75,7 +75,7 @@ const makeSwitch = ({ file, name, means, off }: Switch) => {
 	}
 }
 
-/** Whether this machine's owner may open terminals on it from kira. */
+/** Whether this machine's owner may type on it from kira: in terminals, and in a browser an agent has here. */
 export const terminals = makeSwitch({
 	file: "terminals.json",
 	name: "Terminals from kira",
@@ -84,6 +84,8 @@ export const terminals = makeSwitch({
 		"this computer, as you, in the session's folder, and can do all that you can here. Only you can",
 		"open one, signed in to kira on its page. What is typed and shown passes through kira's server,",
 		"which keeps none of it. One ends with its session, or when its page was closed for 30 minutes.",
+		"It also lets you take over a browser you gave an agent here: you click and type in it from",
+		"the session's page, in the same way.",
 	],
 	off: {
 		asks: "turn them off and end the open ones",

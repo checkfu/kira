@@ -166,9 +166,16 @@ export const saidOf = (approval: HeldCommand): Said => {
 					...(command === "BotChange" ? ["Name"] : []).map(
 						(label) => [label, fields.get(label)] as const,
 					),
-					...["Look", "Model", "Price", "Starts with", "What it should do", "Then"].map(
-						(label) => [label, fields.get(label)] as const,
-					),
+					...[
+						"Look",
+						"Model",
+						"Price",
+						"Limit",
+						"Shared",
+						"Starts with",
+						"What it should do",
+						"Then",
+					].map((label) => [label, fields.get(label)] as const),
 				),
 			)
 		case "TableRemoveColumn":
