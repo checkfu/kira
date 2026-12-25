@@ -1,25 +1,84 @@
-/** A text with what looks like a secret taken out: a value given to a name that says it is one, a
- * sign-in in a header or an address, and the long tokens services hand out. It knows the usual
- * shapes and no others, so what is left is still for the machine's own person alone. A name is read
- * from its first letter and is under 200 long: tried at each letter of a long word, such as a file an
- * agent printed in base64, it held up every session on the machine. */
+/**
+ * What looks like a secret: what stands before it, then the secret. A value given to a name that says it is
+ * one, a sign-in in a header or an address, and the long tokens services hand out. A name is read from its
+ * first letter and is under 200 long: tried at each letter of a long word, such as a file an agent printed
+ * in base64, it held up every session on the machine.
+ */
+const SECRETS = [
+	/()(-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$))/gu,
+	/((?<![\w-])(?![\w-]{200})[\w-]*(?:key|token|secret|passw(?:or)?d|credential)[\w-]*["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s"']+)/giu,
+	/((?<![\w-])(?![\w-]{200})--[\w-]*(?:key|token|secret|passw(?:or)?d)[\w-]*\s+)("[^"]*"|'[^']*'|[^\s"']+)/giu,
+	/(\b(?:bearer|basic)\s+)([\w.~+/=-]{8,})/giu,
+	/(:\/\/)([^\s/@]+)(?=@)/gu,
+	/()(\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[a-z]|AKIA|eyJ)[\w.-]{12,})/gu,
+]
+
+/** A text with what looks like a secret taken out. It knows the usual shapes and no others, so what is
+ * left is still for the machine's own person alone. */
 export const withoutSecrets = (text: string): string =>
-	text
-		.replaceAll(
-			/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu,
-			"[hidden]",
+	SECRETS.reduce((left, secret) => left.replaceAll(secret, "$1[hidden]"), text)
+
+/** Words given where a secret is that are none: hidden wherever they stand, a text could not be read. */
+const PLAIN = new Set([
+	..."true false null none undefined auto default test bearer basic hidden".split(" "),
+])
+
+/** The secrets in some texts, as they may stand again without what says they are one. */
+const secretsIn = (texts: ReadonlyArray<string>): ReadonlySet<string> => {
+	const found = new Set<string>()
+	for (const text of texts) {
+		SECRETS.reduce(
+			(left, secret) =>
+				left.replaceAll(secret, (_all: string, before: string, value: string) => {
+					const bare = value.replaceAll(/^["']|["']$/gu, "")
+					// a value with no quotes was read to the next space: a shell ends it sooner. Of a sign-in
+					// in an address, what comes after the name
+					const first = /^[^;|&<>()`,]+/u.exec(bare)?.[0] ?? ""
+					for (const word of [bare, before === "://" ? bare.slice(bare.indexOf(":") + 1) : first]) {
+						if (word.length >= 4 && !PLAIN.has(word.toLowerCase())) {
+							found.add(word)
+						}
+					}
+					return `${before}[hidden]`
+				}),
+			text,
 		)
-		.replaceAll(
-			/((?<![\w-])(?![\w-]{200})[\w-]*(?:key|token|secret|passw(?:or)?d|credential)[\w-]*["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s"']+)/giu,
-			"$1[hidden]",
-		)
-		.replaceAll(
-			/((?<![\w-])(?![\w-]{200})--[\w-]*(?:key|token|secret|passw(?:or)?d)[\w-]*\s+)(?:"[^"]*"|'[^']*'|[^\s"']+)/giu,
-			"$1[hidden]",
-		)
-		.replaceAll(/\b(bearer|basic)\s+[\w.~+/=-]{8,}/giu, "$1 [hidden]")
-		.replaceAll(/(:\/\/)[^\s/@]+@/gu, "$1[hidden]@")
-		.replaceAll(/\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[a-z]|AKIA|eyJ)[\w.-]{12,}/gu, "[hidden]")
+	}
+	return found
+}
+
+const withoutWords = (text: string, words: ReadonlySet<string>): string =>
+	text.replaceAll(/"[^"]*"|'[^']*'|[^\s"'`;|&<>()=,]+/gu, (said) => {
+		const quote = /^["']/u.exec(said)?.[0]
+		const bare = quote === undefined ? said : said.slice(1, -1)
+		if (words.has(bare)) {
+			return "[hidden]"
+		}
+		return quote === undefined
+			? said.replaceAll(/[^:@/]+/gu, (part) =>
+					words.has(part)
+						? "[hidden]"
+						: part.replaceAll(/[\w-]+/gu, (word) =>
+								words.has(word)
+									? "[hidden]"
+									: // `-pvalue`, as some programs take one
+										/^-\w/u.test(word) && words.has(word.slice(2))
+										? `${word.slice(0, 2)}[hidden]`
+										: word,
+							),
+				)
+			: `${quote}${withoutWords(bare, words)}${quote}`
+	})
+
+/**
+ * Takes the secrets of some texts that are said together out of each, wherever they stand again too: a
+ * command may give one to a name and then use it. For everybody's eyes only, as it may hide too much.
+ */
+export const hidingIn = (texts: ReadonlyArray<string>): ((text: string) => string) => {
+	const secrets = secretsIn(texts)
+	return (text) =>
+		secrets.size === 0 ? withoutSecrets(text) : withoutWords(withoutSecrets(text), secrets)
+}
 
 /** Whether a value can only be a key: long, and letters and digits mixed as no word or path has them. */
 const isRandom = (value: string): boolean =>

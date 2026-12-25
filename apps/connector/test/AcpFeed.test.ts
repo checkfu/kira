@@ -314,6 +314,7 @@ describe("the ACP feed mapping", () => {
 			["PASSWORD=hunter2 mysql -p$PASSWORD", "PASSWORD=[hidden] mysql -p$PASSWORD"],
 			['PASSWORD="hunter2$s" run', "PASSWORD=[hidden] run"],
 			["A_KEY=hunter2 B_KEY=hunter2 run", "A_KEY=[hidden] B_KEY=[hidden] run"],
+			["PASSWORD=hunter2 run hunter2", "PASSWORD=[hidden] run [hidden]"],
 			// a path is no secret, but only its person is shown what is in doubt
 			["DB_PASSWORD_PATH=/run/db run", "DB_PASSWORD_PATH=[hidden] run"],
 		] as const) {
@@ -332,6 +333,18 @@ describe("the ACP feed mapping", () => {
 			const { whole: _, ...ask } = card?.ask ?? {}
 			expect(JSON.stringify({ ...card, ask })).not.toContain("hunter2")
 		}
+	})
+
+	it("hides a secret given twice where the call is said, before it is asked about", () => {
+		const rawInput = "PASSWORD=hunter2 run hunter2"
+		const [card] = make(at).update({
+			_tag: "tool_call",
+			id: "c1",
+			title: "run hunter2",
+			kind: "execute",
+			rawInput,
+		})
+		expect([card?.tool, card?.text]).toEqual(["run [hidden]", "PASSWORD=[hidden] run [hidden]"])
 	})
 
 	it("says nothing beside an ask that hides nothing", () => {
