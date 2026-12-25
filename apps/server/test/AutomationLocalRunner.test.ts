@@ -736,9 +736,15 @@ describe("a chat step of a bot's automation", () => {
 					}
 					const make = (id: string, definition: Definition) => {
 						board.automations.create({ id, title: "Daily" }, person(ADA, 4), id)
-						const saved = board.automations.saveDraft(id, 0, definition, person(ADA, 5), "draft")
+						const saved = board.automations.saveDraft(
+							id,
+							0,
+							definition,
+							person(ADA, 5),
+							`${id}:draft`,
+						)
 						assert.deepStrictEqual(saved.problems, [])
-						board.automations.turnOn(id, 1, saved.digest, {}, person(ADA, 6), "on")
+						board.automations.turnOn(id, 1, saved.digest, {}, person(ADA, 6), `${id}:on`)
 					}
 					make("child", {
 						...big,
