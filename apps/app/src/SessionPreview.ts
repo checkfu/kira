@@ -255,7 +255,9 @@ export const PreviewPanel = Html.component({
 			PickedWidth: ({ width }) => show({ ...looked, width }),
 			PressedPick: ({ run, port }) =>
 				$.evolve({
-					picking: (now) => (now === null ? { run, port, at: null } : null),
+					// one left on for a run or a port that is not shown any more is no press to undo
+					picking: (now) =>
+						now?.run === run && now.port === port ? null : { run, port, at: null },
 					picked: null,
 					refused: null,
 				}),
@@ -302,11 +304,11 @@ export const PreviewPanel = Html.component({
 		const path = pathOf(looked)
 		const address = `http://localhost:${port}${path}`
 		const run = shown?.run?.id
-		// while Pick is on the same app is framed at the address its machine opened for that
+		// Pick is on only for the app shown here, and only while there is a message box to pick for
+		const pick = writes && picking?.run === run && picking?.port === port ? picking : null
+		// while it is, the same app is framed at the address its machine opened for that
 		const framed =
-			picking !== null && picking.at !== null && picking.run === run && picking.port === port
-				? `http://localhost:${picking.at}${path}`
-				: address
+			pick !== null && pick.at !== null ? `http://localhost:${pick.at}${path}` : address
 		return h.section.attrs({ "aria-label": "Preview", ...sx(styles.panel) }).children(
 			h.form
 				.attrs(sx(styles.bar))
@@ -330,7 +332,7 @@ export const PreviewPanel = Html.component({
 					writes &&
 						run !== undefined &&
 						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ "aria-pressed": picking === null ? "false" : "true" })
+							.attrs({ "aria-pressed": pick === null ? "false" : "true" })
 							.on("click", PreviewMessage.PressedPick({ run, port }))
 							.children("Pick"),
 					ButtonLink(h, address, { size: "sm", emphasis: "outline" })
@@ -366,11 +368,11 @@ export const PreviewPanel = Html.component({
 					}),
 			),
 			refused !== null && InlineNotice(h, { tone: "danger", text: refused }),
-			picking !== null &&
+			pick !== null &&
 				InlineNotice(h, {
 					tone: "info",
 					text:
-						picking.at === null
+						pick.at === null
 							? "Opening the app to pick from."
 							: "Click an element to put it in the message box. Escape in the app stops this. To pick on another page, open its path above first.",
 				}),

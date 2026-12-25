@@ -49,22 +49,26 @@ const GOING: RunShown = {
 	instead: null,
 	yours: true,
 }
-const layerOf = (ports: ReadonlyArray<number>, shown = GOING) =>
+const layerOf = (
+	ports: ReadonlyArray<number>,
+	shown = GOING,
+	/** where it answers after that */
+	later: Stream.Stream<ReadonlyArray<number>> = Stream.never,
+) =>
 	Layer.mergeAll(
 		world().layer,
 		CodeRunOf.toLayer(Effect.succeed(() => Effect.succeed(shown))),
 		RunLogOf.toLayer(
 			Effect.succeed(() =>
-				Stream.concat(
-					Stream.succeed({
+				Stream.concat(Stream.succeed(ports), later).pipe(
+					Stream.map((open) => ({
 						from: 0,
 						lines: [],
 						going: true,
-						ports: ports.map((port) => ({ port, kept: port < 39_410 })),
+						ports: open.map((port) => ({ port, kept: port < 39_410 })),
 						gone: false,
 						trouble: null,
-					}),
-					Stream.never,
+					})),
 				),
 			),
 		),
@@ -161,6 +165,36 @@ describe("pointing at an element of the app", () => {
 			Effect.provide(Layer.mergeAll(layerOf([39_400]), picks)),
 			Effect.runPromise,
 		)
+	})
+
+	it("is off once the app it was pressed for is not the one shown, and one press turns it on again", async () => {
+		const asked: Array<number> = []
+		const picks = Layer.succeed(Picking, {
+			pick: ({ port }) => {
+				asked.push(port)
+				return Stream.concat(
+					Stream.succeed<PickHeard>({ _tag: "Shown", port: port + 10_000 }),
+					Stream.never,
+				)
+			},
+		})
+		await Effect.gen(function* () {
+			const moved = yield* Queue.unbounded<ReadonlyArray<number>>()
+			yield* Effect.gen(function* () {
+				const play = yield* HtmlPlay.make(Stage, {})
+				yield* play.click(button("Pick"))
+				yield* play.expect(frame).toHaveAttribute("src", "http://localhost:49400/")
+				yield* play.expect(button("Pick")).toHaveAttribute("aria-pressed", "true")
+				Queue.offerUnsafe(moved, [39_401])
+				yield* play.expect(frame).toHaveAttribute("src", "http://localhost:39401/")
+				yield* play.expect(button("Pick")).toHaveAttribute("aria-pressed", "false")
+				yield* play.click(button("Pick"))
+				yield* play.expect(frame).toHaveAttribute("src", "http://localhost:49401/")
+				assert.deepStrictEqual(asked, [39_400, 39_401])
+			}).pipe(
+				Effect.provide(Layer.mergeAll(layerOf([39_400], GOING, Stream.fromQueue(moved)), picks)),
+			)
+		}).pipe(Effect.scoped, Effect.runPromise)
 	})
 
 	it("hears it only from where the app is shown, with the token of that press, and whole", () => {
