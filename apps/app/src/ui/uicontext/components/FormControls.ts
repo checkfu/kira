@@ -155,7 +155,14 @@ const styles = stylex.create({
 		cursor: { default: null, ":is(select)": "pointer", ":disabled": "not-allowed" },
 		"::placeholder": { color: color.faint },
 	},
-	textarea: { minBlockSize: 80, resize: "vertical" },
+	// a box of several lines keeps its room and its rows at every size: a small one's text is not
+	// held to one control's height
+	textarea: {
+		minBlockSize: 80,
+		blockSize: "auto",
+		paddingBlock: space.sm,
+		resize: "vertical",
+	},
 	// a dense control for toolbars, rows and side panels: a control's height, no taller
 	small: { minBlockSize: density.control, blockSize: density.control, paddingBlock: 0 },
 	// a label above its own control: a click on the text focuses the control
