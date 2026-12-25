@@ -187,7 +187,7 @@ describe("a bot's monthly limit", () => {
 			{
 				count: 1,
 				excerpt:
-					"It stopped: a request had no price, so its monthly limit of $5.00 can't be checked. Raise or remove the limit on its page to let it go on. The conversation that request was in goes on only once the limit is removed.",
+					"It stopped: a request had no price, so its monthly limit of $5.00 can't be checked. Raise or remove the limit on its page to let it go on.",
 				path: `/bots/yours/${MAX}/settings#costs`,
 			},
 		])
