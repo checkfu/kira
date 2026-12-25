@@ -201,6 +201,7 @@ export default KiraServer.make(
 				: makePreviews(
 						previewKeys,
 						(grant) => board().looks(grant).pipe(Effect.orDie),
+						(machine) => machines.getByName(machine).reach().pipe(Effect.orDie),
 						(machine, open, request) =>
 							machines
 								.getByName(machine)
