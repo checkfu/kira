@@ -229,6 +229,27 @@ describe("an export's pages as docs", () => {
 		)
 	})
 
+	// a workspace does one thing at a time: each of these held it up for seconds or minutes a step
+	it.effect("reads as many rows of one name as a table brings in, and deep folders, in time", () =>
+		Effect.gen(function* () {
+			const folders = "a/".repeat(20_000)
+			const { held } = uploadOf(
+				yield* zipped([
+					file("Same.csv", `Name,A\n${",1\n".repeat(MOST_ROWS)}`),
+					file(`Same/Untitled ${ID(1)}.md`, "# Untitled\n\nA: 1\n\nWords"),
+					...[1, 2, 3, 4, 5].map((n) => file(`${folders}${n}.md`, "x")),
+				]),
+			)
+			const from = performance.now()
+			const { items } = yield* (
+				workspaceSource(held)("f1")?.page("documents", null) ??
+				Effect.die("that key opens no source")
+			)
+			assert.isBelow(performance.now() - from, 5000)
+			assert.isAbove(items.length, 100)
+		}),
+	)
+
 	it("reads CSV fields with quotes", () => {
 		assert.deepStrictEqual(rowsOf('a,"b ""c""",d\r\n1,2,3').rows, [
 			["a", 'b "c"', "d"],
