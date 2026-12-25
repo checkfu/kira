@@ -3807,4 +3807,20 @@ ALTER TABLE public_links ADD COLUMN kept_at INTEGER;
 	`
 ALTER TABLE projects ADD COLUMN checkout_paths TEXT;
 `,
+	// keys the agent service holds that kira let go of, until the service has removed them, and the
+	// connections whose own have still to be found there (HostKeys.ts). Those disconnected before this
+	// left theirs behind, so they are looked for too
+	`
+CREATE TABLE host_keys_gone (
+	vault TEXT NOT NULL,
+	credential TEXT NOT NULL,
+	PRIMARY KEY (vault, credential)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE connections_gone (connection TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+CREATE TRIGGER connections_gone_disconnected AFTER UPDATE OF state ON connections
+WHEN new.state = 'disconnected' BEGIN
+	INSERT OR IGNORE INTO connections_gone (connection) VALUES (new.id);
+END;
+INSERT INTO connections_gone (connection) SELECT id FROM connections WHERE state = 'disconnected';
+`,
 ]

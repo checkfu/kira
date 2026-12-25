@@ -15,7 +15,7 @@ import type { SkillOnHost } from "@kira/board/Skills"
 import { skillFile } from "./SkillFile.ts"
 import { recovering } from "./Recover.ts"
 import { Board, Pulse } from "./Services.ts"
-import { signInsOf } from "./ToolCredentials.ts"
+import { leavingWith, signInsOf } from "./ToolCredentials.ts"
 import type { KeptCredential, SignIn } from "./ToolCredentials.ts"
 import { serverNameOf, WORKSPACE } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
@@ -23,6 +23,8 @@ import type { Listed, Refused } from "./McpTools.ts"
 
 /** How many bots, and chats, one look at the board may ask the host about. */
 const BOTS_A_TEND = 5
+/** How many keys to find, and to remove: fewer, so ones the host keeps refusing leave room for the bots. */
+const KEYS_A_TEND = 2
 
 /** How long what a bot's vault holds is believed, unless the bot's row moved (a key was set or taken). */
 const KEYS_KEPT = 60_000
@@ -126,6 +128,7 @@ export const makeBotTending = (
 				| "forks"
 				| "makeTeammateKey"
 				| "dropVault"
+				| "removeKey"
 				| "revokeChannel"
 				| "makeFolder"
 				| "dropFolder"
@@ -161,6 +164,7 @@ const tending = (
 				| "forks"
 				| "makeTeammateKey"
 				| "dropVault"
+				| "removeKey"
 				| "revokeChannel"
 				| "makeFolder"
 				| "dropFolder"
@@ -347,6 +351,66 @@ const tending = (
 			Effect.catch((error) =>
 				Effect.as(
 					Effect.logWarning("bots: a vault could not be dropped", { vault, why: failureOf(error) }),
+					false,
+				),
+			),
+		)
+
+	/** A key or a sign-in the board let go of: removed on the host, then let go here. */
+	const removeKey = (
+		key: ReturnType<TheBoard["hostKeys"]["gone"]>[number],
+	): Effect.Effect<boolean> =>
+		Effect.suspend(() => checkfu.removeKey(key.vault, key.credential)).pipe(
+			Effect.timeout(ASK_FOR),
+			Effect.andThen(Effect.sync(() => board.hostKeys.removed(key))),
+			Effect.as(true),
+			// the host down: the key stays queued, as a vault does
+			Effect.catch((error) =>
+				Effect.as(
+					Effect.logWarning("bots: a key could not be removed", { ...key, why: failureOf(error) }),
+					false,
+				),
+			),
+		)
+
+	/** What a disconnected connection leaves in its vault: found there, and let go of. */
+	const findLeft = (id: string): Effect.Effect<boolean> =>
+		Effect.gen(function* () {
+			const connection = board.connections.get(id)
+			// a bot off the host has no vault: it went whole, or was never made
+			const vault =
+				connection?.state !== "disconnected"
+					? null
+					: connection.owner === WORKSPACE
+						? board.settings.workspaceVaultId()
+						: (board.hosted.onHost(connection.owner)?.vault ?? null)
+			if (connection === undefined || vault === null) {
+				board.hostKeys.found(id, [])
+				return true
+			}
+			const held = yield* checkfu.credentials(vault).pipe(
+				Effect.timeout(ASK_FOR),
+				Effect.catchIf(
+					(error) => forgets(error, [vault]),
+					() => Effect.succeed([]),
+				),
+			)
+			board.hostKeys.found(
+				id,
+				leavingWith(held, connection, board.connections.list(connection.owner)).map((each) => ({
+					vault,
+					credential: each.id,
+				})),
+			)
+			return true
+		}).pipe(
+			// the host down: the connection stays queued, as a vault does
+			Effect.catch((error) =>
+				Effect.as(
+					Effect.logWarning("bots: a connection's keys could not be looked for", {
+						connection: id,
+						why: failureOf(error),
+					}),
 					false,
 				),
 			),
@@ -851,6 +915,12 @@ const tending = (
 			...board.hosted
 				.vaultsGone(BOTS_A_TEND)
 				.map((vault) => [`vault:${vault}`, dropVault(vault)] as const),
+			...board.hostKeys
+				.disconnected(KEYS_A_TEND)
+				.map((id) => [`left:${id}`, findLeft(id)] as const),
+			...board.hostKeys
+				.gone(KEYS_A_TEND)
+				.map((key) => [`host-key:${key.vault}:${key.credential}`, removeKey(key)] as const),
 			...[board.chatChannels, board.projectChat].flatMap((links) =>
 				links
 					.over(BOTS_A_TEND)

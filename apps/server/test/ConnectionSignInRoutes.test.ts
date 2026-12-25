@@ -148,13 +148,6 @@ const setUp = (server = SERVER) =>
 					return id
 				}),
 			credentials: () => Effect.sync(() => [...held]),
-			removeKey: (_vault: string, id: string) =>
-				Effect.sync(() => {
-					held.splice(
-						held.findIndex((each) => each.id === id),
-						1,
-					)
-				}),
 		}
 		const routes = builtOf(makeConnectionSignInRoutes(board, checkfu, web))
 		const call = (who: string, method: string, path: string, body?: unknown, again = routes) =>
@@ -293,10 +286,10 @@ describe("signing in to an app with an account", () => {
 	)
 
 	it.effect(
-		"signed in again, holds the new sign-in alone, and leaves another account's there",
+		"signed in again, lets go of the sign-in before, and leaves another account's there",
 		() =>
 			Effect.gen(function* () {
-				const { held, call, begin } = yield* setUp()
+				const { board, held, call, begin } = yield* setUp()
 				held.push({
 					id: "vcrd_other",
 					auth: { type: "mcp_oauth", mcp_server_url: SERVER },
@@ -306,11 +299,19 @@ describe("signing in to an app with an account", () => {
 					const { state } = yield* begin()
 					yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)
 				}
-				assert.deepStrictEqual(
-					held.map(({ id }) => id),
-					["vcrd_other", "vcrd_2"],
-				)
+				assert.deepStrictEqual(board.hostKeys.gone(5), [{ vault: "vlt_max", credential: "vcrd_1" }])
 			}),
+	)
+
+	it.effect("keeps nothing for a connection disconnected while its person was at the app", () =>
+		Effect.gen(function* () {
+			const { board, kept, call, begin } = yield* setUp()
+			const { state } = yield* begin()
+			board.connections.disconnect("c1", person(ADA, 9), "gone")
+			yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)
+			assert.deepStrictEqual(kept, [])
+			assert.strictEqual((yield* begin()).made.status, 409)
+		}),
 	)
 
 	it.effect(
