@@ -1,4 +1,6 @@
 import { BranchReviewDialog } from "./BranchReviewDialog.ts"
+import { reposOn } from "./CodeLanding.ts"
+import { ReposReviewDialog } from "./ReposReviewDialog.ts"
 import * as stylex from "@stylexjs/stylex"
 import type { CodeComment, CodeNotes } from "@kira/board/CodeComments"
 import type { CodeSession } from "@kira/board/CodeSessions"
@@ -664,6 +666,8 @@ export const CodeChangesPage = Html.component({
 			(over || (session.life._tag === "Terminal" && session.life.standing === "idle"))
 		// the pull request its commits go to: the one it started from, or the one opened for its branch
 		const from = pushableToPull(session)
+		// where it has several repositories, each is reviewed, committed and opened for itself
+		const itsRepos = session === undefined ? [] : reposOn(session)
 		const pull = detail?.pullRequests[0]
 		const goesTo = from?.number ?? pull?.number
 		// its machine opened one, and the code host has not told of it yet
@@ -983,6 +987,27 @@ export const CodeChangesPage = Html.component({
 			turn === null &&
 				mine &&
 				!hosted &&
+				itsRepos.length > 0 &&
+				session?.archived === false &&
+				h.div.attrs(sx(styles.bar)).children(
+					[false, ...(atRest ? [true] : [])].map((publish) =>
+						ReposReviewDialog(h, {
+							key: publish ? "publish-each" : "review-each",
+							props: {
+								session: h.props.id,
+								repos: itsRepos,
+								label: publish ? "Open pull requests" : "Review branch changes",
+								commit: atRest,
+								publish,
+								onto: from?.number ?? null,
+							},
+						}),
+					),
+				),
+			turn === null &&
+				mine &&
+				!hosted &&
+				itsRepos.length === 0 &&
 				session?.place?._tag === "Worktree" &&
 				!session.archived &&
 				h.div.attrs(sx(styles.bar)).children(

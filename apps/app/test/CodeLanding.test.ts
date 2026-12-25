@@ -324,6 +324,29 @@ describe("How a session's work lands", () => {
 		)
 	})
 
+	it("goes by the pull request still open, of those in several repositories", () => {
+		const web = pull("merged")
+		const api = { ...pull("open"), id: "pr_2", repo: "acme/api", number: 3 }
+		const older = { ...pull("open"), id: "pr_0", number: 5 }
+		const facts = { session: onMachine(WORKTREE), project: null, changed: 3 }
+		assert.deepStrictEqual(landingOf({ ...facts, pulls: [web, api, older] }), {
+			_tag: "Open",
+			pull: api,
+		})
+		// an older one of a repository says nothing once there is a newer
+		assert.deepStrictEqual(landingOf({ ...facts, pulls: [web, older] }), {
+			_tag: "Merged",
+			pull: web,
+		})
+	})
+
+	it("asks an agent with several repositories for a pull request in each it changed", () => {
+		assert.include(
+			askForPull("kira/code_one", null, {}, true),
+			"in each repository you changed, one pull request in each",
+		)
+	})
+
 	it("gives the code host's page for a branch, and a machine's two commands", () => {
 		assert.strictEqual(
 			compareHref(REPO, "kira/code_one"),

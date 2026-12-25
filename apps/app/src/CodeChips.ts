@@ -4,8 +4,10 @@ import { AsyncResult } from "effect/reactivity"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { standingIn } from "@kira/board/CodeSessions"
+import type { PullRequest } from "@kira/board/PullRequests"
 import { lifeWords } from "./CodeRows.ts"
-import { pullStanding } from "./IssuePullRequests.ts"
+import { newestOfEach } from "./CodeLanding.ts"
+import { pullName, pullStanding } from "./IssuePullRequests.ts"
 import { CodeGet, Machines, TeamCodeSessions } from "./Kira.ts"
 import { codeSessionHref, machineHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -35,6 +37,7 @@ const styles = stylex.create({
 		textDecoration: "none",
 		verticalAlign: "baseline",
 	},
+	pulls: { display: "inline-flex", flexWrap: "wrap", gap: 6, maxInlineSize: "100%" },
 	name: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
 	state: { color: color.muted, fontWeight: weight.regular, whiteSpace: "nowrap" },
 	dot: { inlineSize: 7, blockSize: 7, borderRadius: "50%", flexShrink: 0 },
@@ -141,9 +144,9 @@ export const CodeChip = Html.component({
 })
 
 /**
- * A session's newest pull request, as a chip that links out to the code host: its number and
- * how it and its checks stand. Nothing before its branch has one. Its title is outside words,
- * so it is left to the code host's page.
+ * A session's newest pull request in each of its repositories, each a chip that links out to the
+ * code host: its number and how it and its checks stand. Nothing before its branch has one. Its
+ * title is outside words, so it is left to the code host's page.
  */
 export const SessionPullChip = Html.component({
 	name: "SessionPullChip",
@@ -155,23 +158,27 @@ export const SessionPullChip = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const pull = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.pullRequests[0]
-		return pull === undefined
-			? h.span.attrs({ hidden: "" })
-			: h.a
-					.attrs({
-						href: pull.url,
-						target: "_blank",
-						rel: "noopener noreferrer",
-						title: `${pull.repo}#${pull.number}, on GitHub`,
-						"aria-label": `Pull request #${pull.number}, ${pullStanding(pull)}`,
-						...sx(styles.chip),
-					})
-					.children(
-						FrameIcon(h, "branch", 12),
-						h.span.attrs(sx(styles.name)).children(`#${pull.number}`),
-						h.span.attrs(sx(styles.state)).children(pullStanding(pull)),
-					)
+		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+		const pulls = newestOfEach(detail?.pullRequests ?? [])
+		const chip = (pull: PullRequest) =>
+			h.a
+				.key(pull.id)
+				.attrs({
+					href: pull.url,
+					target: "_blank",
+					rel: "noopener noreferrer",
+					title: `${pull.repo}#${pull.number}, on GitHub`,
+					"aria-label": `Pull request ${pullName(pull, pulls)}, ${pullStanding(pull)}`,
+					...sx(styles.chip),
+				})
+				.children(
+					FrameIcon(h, "branch", 12),
+					h.span.attrs(sx(styles.name)).children(pullName(pull, pulls)),
+					h.span.attrs(sx(styles.state)).children(pullStanding(pull)),
+				)
+		return h.span
+			.attrs(pulls.length === 0 ? { hidden: "" } : sx(styles.pulls))
+			.children(pulls.map(chip))
 	},
 })
 

@@ -267,6 +267,65 @@ describe("a session's changes on a page of their own", () => {
 		])
 	}, 30_000)
 
+	it("opens a pull request in each repository, and tries only the one that failed again", async () => {
+		const { layers, board } = page(WORK, shownText, BEA, { on: "machine" })
+		const branch = "kira/one"
+		board.code.housed(
+			"code_one",
+			{
+				_tag: "Worktree",
+				path: "/w/one",
+				branch,
+				base: "0123abc",
+				repos: ["api", "web", "docs"].map((name) => ({ name, branch })),
+			},
+			person(BEA, Date.now()),
+		)
+		board.code.told("code_one", "idle", person(BEA, Date.now()), Date.now())
+		const snapshot = "b".repeat(64)
+		const read = ReadBranch.toLayer(
+			Effect.succeed(({ repo }) =>
+				Effect.succeed({
+					_tag: "Reviewed" as const,
+					branch,
+					head: "a".repeat(40),
+					base: "b".repeat(40),
+					target: "main",
+					remote: "b".repeat(40),
+					snapshot,
+					commits: repo === "docs" ? [] : [`abc1234 Change ${repo}`],
+					more: 0,
+					files: [],
+				}),
+			),
+		)
+		const pushes: Array<string | undefined> = []
+		const push = PushWork.toLayer(
+			Effect.succeed(({ repo }) =>
+				Effect.suspend(() => {
+					pushes.push(repo)
+					return repo === "web" && pushes.length === 2
+						? Effect.fail("git didn't push its branch.")
+						: Effect.succeed({ url: `https://github.com/acme/${repo}/pull/7`, left: 0 })
+				}),
+			),
+		)
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		const section = (name: string) => HtmlLocator.role("region", { name })
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.click(button("Open pull requests"))
+			yield* play.expect(section("web")).toHaveText(/Change web/u)
+			yield* play.expect(Locator.text("Nothing changed in docs.")).toExist()
+			yield* play.click(button("Open 2 pull requests"))
+			yield* play.expect(section("api")).toHaveText(/its pull request is open/u)
+			yield* play.expect(section("web")).toHaveText(/git didn't push its branch/u)
+			yield* play.click(button("Try again"))
+			yield* play.expect(section("web")).toHaveText(/its pull request is open/u)
+		}).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(layers, read, push)), Effect.runPromise)
+		assert.deepStrictEqual(pushes, ["api", "web", "web"])
+	}, 30_000)
+
 	it("shows the first file at once, and the one picked from the list, to any member", async () => {
 		const { asked, layers } = page(WORK, shownText)
 		await Effect.gen(function* () {

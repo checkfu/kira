@@ -356,8 +356,12 @@ export class LookAtPull extends AppCommand.Service<LookAtPull>()("kira/LookAtPul
 /** What a machine's push came to: where the pull request is, and the changed files left uncommitted. */
 export const Pushed = Schema.Struct({ url: Schema.NullOr(Schema.String), left: Schema.Int })
 
+/** Names which of a session's several repositories is meant; the first where none is. */
+const inRepo = (repo: string | undefined) => (request: HttpClientRequest.HttpClientRequest) =>
+	repo === undefined ? request : HttpClientRequest.setUrlParam(request, "repo", repo)
+
 export class CommitFiles extends AppCommand.Service<CommitFiles>()("kira/CommitFiles", {
-	args: { id: Schema.String, request: LocalCommit },
+	args: { id: Schema.String, request: LocalCommit, repo: Schema.optional(Schema.String) },
 	success: Committed,
 	error: Schema.String,
 }) {
@@ -365,10 +369,11 @@ export class CommitFiles extends AppCommand.Service<CommitFiles>()("kira/CommitF
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, request }) =>
+				({ id, request, repo }) =>
 					call(
 						http,
 						HttpClientRequest.post("/api/code/sessions/" + id + "/commit").pipe(
+							inRepo(repo),
 							HttpClientRequest.bodyJsonUnsafe(request),
 						),
 						Committed,
@@ -378,7 +383,7 @@ export class CommitFiles extends AppCommand.Service<CommitFiles>()("kira/CommitF
 }
 
 export class ReadBranch extends AppCommand.Service<ReadBranch>()("kira/ReadBranch", {
-	args: { id: Schema.String },
+	args: { id: Schema.String, repo: Schema.optional(Schema.String) },
 	success: BranchReview,
 	error: Schema.String,
 }) {
@@ -386,15 +391,24 @@ export class ReadBranch extends AppCommand.Service<ReadBranch>()("kira/ReadBranc
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id }) =>
-					call(http, HttpClientRequest.get("/api/code/sessions/" + id + "/review"), BranchReview),
+				({ id, repo }) =>
+					call(
+						http,
+						HttpClientRequest.get("/api/code/sessions/" + id + "/review").pipe(inRepo(repo)),
+						BranchReview,
+					),
 		),
 	)
 }
 
 /** Have a session's machine push its branch and open its pull request. */
 export class PushWork extends AppCommand.Service<PushWork>()("kira/PushWork", {
-	args: { id: Schema.String, snapshot: ReviewKey, as: Schema.optional(PullWords) },
+	args: {
+		id: Schema.String,
+		snapshot: ReviewKey,
+		as: Schema.optional(PullWords),
+		repo: Schema.optional(Schema.String),
+	},
 	success: Pushed,
 	/** the server's words for why not */
 	error: Schema.String,
@@ -403,11 +417,12 @@ export class PushWork extends AppCommand.Service<PushWork>()("kira/PushWork", {
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, snapshot, as }) =>
+				({ id, snapshot, as, repo }) =>
 					http
 						.execute(
 							HttpClientRequest.post(`/api/code/sessions/${id}/push`).pipe(
 								HttpClientRequest.setUrlParam("review", snapshot),
+								inRepo(repo),
 								as === undefined ? identity : HttpClientRequest.bodyJsonUnsafe(as),
 							),
 						)

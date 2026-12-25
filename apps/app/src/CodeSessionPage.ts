@@ -167,7 +167,15 @@ import { onNarrow } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { AskForPullDialog } from "./PullForm.ts"
 import { PullWords } from "@kira/wire/Machine"
-import { askForPull, LandingLine, landingOf, nextStep } from "./CodeLanding.ts"
+import {
+	askForPull,
+	LandingLine,
+	landingOf,
+	newestOfEach,
+	nextStep,
+	reposOn,
+} from "./CodeLanding.ts"
+import { ReposReviewDialog } from "./ReposReviewDialog.ts"
 import type { Landing } from "./CodeLanding.ts"
 import { mergeDialog } from "./MergeDialog.ts"
 import { isAboutMerge, lookedToMerge } from "./MergeStep.ts"
@@ -181,7 +189,7 @@ import { firstAsked, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { FailedReply } from "./FailedReply.ts"
 import { turnNote } from "./TurnNotes.ts"
 import { PullComments } from "./PullComments.ts"
-import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
+import { pullName, PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
 import { StartSession } from "./CodeStart.ts"
@@ -1338,8 +1346,8 @@ export const CodeSessionPage = Html.component({
 		const later = detail?.wentOnIn ?? null
 		const startedBy = `Started by ${sessionOf(h.queries.starter)?.title ?? "another session"}`
 		const forkedFrom = `Forked from ${sessionOf(h.queries.first)?.title ?? "another session"}`
-		// the newest pull request from its branch, as the code host told of it
-		const pull = detail?.pullRequests[0]
+		// the newest pull request from its branch in each of its repositories, as the code host told of it
+		const pulls = newestOfEach(detail?.pullRequests ?? [])
 		const prefix = prefixShown(h.queries.me)
 		// it could not be read: say why in its place, never a page that waits on nothing
 		if (card === undefined && readFailed(h.queries.detail)) {
@@ -1609,6 +1617,15 @@ export const CodeSessionPage = Html.component({
 		/** what its machine is at for its owner, or did and this page doesn't show yet */
 		const onItsMachine = landingBy(model.action)
 		const toPull = pushableToPull(card)
+		// where it has several repositories, each is reviewed and opened for itself
+		const itsRepos = card === undefined ? [] : reposOn(card)
+		// one of them may be open while others are still to be: this stays there until all are merged
+		const opensEach =
+			itsRepos.length > 0 &&
+			mineToAnswer &&
+			ended &&
+			card?.archived === false &&
+			(landing._tag === "BranchOnly" || landing._tag === "Open")
 		// on a machine nothing prices it; one at work for the first time has nothing to say yet
 		const cost =
 			card === undefined ||
@@ -1759,14 +1776,32 @@ export const CodeSessionPage = Html.component({
 										onEmit: {
 											Asked: ({ as }) =>
 												CodeSessionMessage.AskedAgent({
-													text: askForPull(step.branch, step.fixes, as),
+													text: askForPull(
+														step.branch,
+														step.fixes,
+														as,
+														itsRepos.length > 0 || card?.repos !== undefined,
+													),
 												}),
 										},
 									}),
 								// its machine runs git and gh itself: said while it does, then gone
 								// a session that started from a pull request of its own repository pushes onto
 								// that one's branch: no second pull request is opened for what is open
+								opensEach &&
+									ReposReviewDialog(h, {
+										key: "publish-each",
+										props: {
+											session: h.props.id,
+											repos: itsRepos,
+											publish: true,
+											commit: false,
+											label: "Open pull requests",
+											onto: toPull?.number ?? null,
+										},
+									}),
 								step._tag === "Push" &&
+									itsRepos.length === 0 &&
 									!(model.action._tag === "Landed" && onItsMachine === "push") &&
 									BranchReviewDialog(h, {
 										key: "publish",
@@ -1943,21 +1978,25 @@ export const CodeSessionPage = Html.component({
 									FrameIcon(h, "thread", 12),
 									h.span.attrs(sx(styles.whereWords)).children(`Went on in ${later.title}`),
 								),
-						pull !== undefined &&
+						pulls.map((pull) =>
 							h.a
+								.key(`pull:${pull.id}`)
 								.attrs({
 									href: pull.url,
 									target: "_blank",
 									rel: "noopener noreferrer",
-									"aria-label": `Pull request #${pull.number}, ${pullStanding(pull)}, on GitHub`,
+									"aria-label": `Pull request ${pullName(pull, pulls)}, ${pullStanding(pull)}, on GitHub`,
 									title: pull.title,
 									"data-outside": "",
 									...sx(...factLink()),
 								})
 								.children(
 									FrameIcon(h, "branch", 12),
-									h.span.attrs(sx(factWords)).children(`#${pull.number} ${pullStanding(pull)}`),
+									h.span
+										.attrs(sx(factWords))
+										.children(`${pullName(pull, pulls)} ${pullStanding(pull)}`),
 								),
+						),
 						// it was told words from outside: what it did is read with that in mind
 						detail !== undefined &&
 							detail.outside.length > 0 &&
@@ -2492,8 +2531,8 @@ export const CodeSessionPage = Html.component({
 									: work._tag === "files" && hostedWorkNote(work.work),
 							),
 						// its pull request's checks, as on the host's panel from its feed
-						!onMachine && pull !== undefined && PullRequestChecks(h, pull),
-						pull !== undefined && written(),
+						!onMachine && pulls.map((pull) => PullRequestChecks(h, pull, pulls)),
+						pulls.length > 0 && written(),
 						// with room to read: its files at the side, old beside new
 						work._tag === "files" &&
 							h.div.children(
@@ -2531,8 +2570,8 @@ export const CodeSessionPage = Html.component({
 									changes.cut ? " Some long text is cut short." : "",
 									changes.more ? " There are more changes than shown." : "",
 								),
-						pull !== undefined && PullRequestChecks(h, pull),
-						pull !== undefined && written(),
+						pulls.map((pull) => PullRequestChecks(h, pull, pulls)),
+						pulls.length > 0 && written(),
 						changes.files.length > 0 &&
 							ChangedFiles(h, {
 								key: `changes:${h.props.id}`,

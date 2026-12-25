@@ -22,7 +22,12 @@ import { color, corner, family, font, space } from "./ui/uicontext/components/to
 /** Where a branch with no pull request is: on the host's clone, or in a worktree on a machine. */
 type BranchAt =
 	| { readonly _tag: "Host"; readonly repo: string }
-	| { readonly _tag: "Machine"; readonly path: string }
+	| {
+			readonly _tag: "Machine"
+			readonly path: string
+			/** its several repositories, each a folder in `path`; none where `path` is the one it has */
+			readonly repos: ReadonlyArray<string>
+	  }
 
 /**
  * How a session's work stands on its way into the repository:
@@ -68,10 +73,20 @@ export interface LandingFacts {
 	readonly pulls: ReadonlyArray<PullRequest>
 }
 
+/** The newest pull request in each repository, of a session's, which come newest first. */
+export const newestOfEach = (pulls: ReadonlyArray<PullRequest>): ReadonlyArray<PullRequest> =>
+	pulls.filter((pull, at) => pulls.findIndex(({ repo }) => repo === pull.repo) === at)
+
+/** The repositories of a session with several, by name; none for one with one. */
+export const reposOn = ({ place }: Pick<CodeSession, "place">): ReadonlyArray<string> =>
+	place?._tag === "Worktree" ? (place.repos ?? []).map(({ name }) => name) : []
+
 /** How a session's work stands on its way into the repository. */
 export const landingOf = ({ session, project, changed, pulls }: LandingFacts): Landing => {
 	// a pull request the code host told of says more than anything kira can work out
-	const pull = pulls[0]
+	// of several, one in each repository, the ones still open come first
+	const newest = newestOfEach(pulls)
+	const pull = newest.find(({ state }) => state === "open") ?? newest[0]
 	if (pull !== undefined) {
 		return {
 			_tag: pull.state === "open" ? "Open" : pull.state === "merged" ? "Merged" : "Closed",
@@ -88,7 +103,11 @@ export const landingOf = ({ session, project, changed, pulls }: LandingFacts): L
 		}
 		return changed === 0
 			? { _tag: "NothingYet" }
-			: { _tag: "BranchOnly", branch: place.branch, at: { _tag: "Machine", path: place.path } }
+			: {
+					_tag: "BranchOnly",
+					branch: place.branch,
+					at: { _tag: "Machine", path: place.path, repos: reposOn(session) },
+				}
 	}
 	if (changed === 0) {
 		return { _tag: "NothingYet" }
@@ -145,6 +164,12 @@ export const landingWords = (landing: Landing): string | null => {
 export const compareHref = (repo: string, branch: string): string =>
 	`${repo}/compare/${branch}?expand=1`
 
+/** The folders a machine's work is pushed from, each with its repository's name where there are several. */
+const landingFolders = ({ path, repos }: Extract<BranchAt, { readonly _tag: "Machine" }>) => {
+	const names: ReadonlyArray<string | null> = repos.length === 0 ? [null] : repos
+	return names.map((repo) => ({ repo, path: repo === null ? path : `${path}/${repo}` }))
+}
+
 /** The two commands that push a machine's branch and open its pull request, run on that machine. */
 export const machineCommands = (path: string, branch: string): readonly [string, string] => [
 	`git -C ${shellWord(path)} push -u origin ${shellWord(branch)}`,
@@ -156,7 +181,13 @@ export const machineCommands = (path: string, branch: string): readonly [string,
  * `fixes` is the key of the issue it works on, which the description then names, so the
  * pull request moves the issue. `as` is what its person wrote of it, used as written.
  */
-export const askForPull = (branch: string, fixes: string | null, as: PullWords = {}): string => {
+export const askForPull = (
+	branch: string,
+	fixes: string | null,
+	as: PullWords = {},
+	/** it works in several repositories */
+	several = false,
+): string => {
 	const unsaid = [
 		...(as.title === undefined ? ["a title"] : []),
 		...(as.body === undefined ? ["a description"] : []),
@@ -166,6 +197,11 @@ export const askForPull = (branch: string, fixes: string | null, as: PullWords =
 	return [
 		`Open a ${as.draft === true ? "draft " : ""}pull request for your branch ${branch} against the repository's default branch.`,
 		"Commit and push what is left first.",
+		...(several
+			? [
+					"Do this in each repository you changed, one pull request in each, and name the others in each description.",
+				]
+			: []),
 		...(as.title === undefined ? [] : [`Use this title exactly: ${JSON.stringify(as.title)}.`]),
 		...(unsaid.length === 0
 			? naming
@@ -344,7 +380,10 @@ export const LandingLine = <M>(h: Html.H<M>, landing: Landing, place: string) =>
 	}
 	const commands =
 		landing._tag === "BranchOnly" && landing.at._tag === "Machine"
-			? machineCommands(landing.at.path, landing.branch)
+			? landingFolders(landing.at).map(({ repo, path }) => ({
+					repo,
+					run: machineCommands(path, landing.branch),
+				}))
 			: []
 	const out = { target: "_blank", rel: "noopener noreferrer", "data-outside": "" }
 	return h.div.attrs({ role: "status", "aria-label": "How it lands", ...sx(styles.line) }).children(
@@ -378,23 +417,26 @@ export const LandingLine = <M>(h: Html.H<M>, landing: Landing, place: string) =>
 						.children(`Open it yourself on ${repoName(landing.repo)}`),
 				),
 		),
-		commands.map((command, index) =>
-			h.div
-				.key(`command:${index}`)
-				.attrs(sx(styles.command))
-				.children(
-					h.span.attrs(sx(styles.grow)).children(command),
-					CopyButton(h, {
-						key: `landing:${place}:${index}`,
-						props: {
-							value: command,
-							label: "Copy",
-							accessibleName:
-								index === 0 ? "Copy the push command" : "Copy the pull request command",
-							iconOnly: true,
-						},
-					}),
-				),
+		commands.flatMap(({ repo, run }) =>
+			run.map((command, index) =>
+				h.div
+					.key(`command:${repo ?? ""}:${index}`)
+					.attrs(sx(styles.command))
+					.children(
+						h.span.attrs(sx(styles.grow)).children(command),
+						CopyButton(h, {
+							key: `landing:${place}:${repo ?? ""}:${index}`,
+							props: {
+								value: command,
+								label: "Copy",
+								accessibleName: `Copy the ${index === 0 ? "push" : "pull request"} command${
+									repo === null ? "" : ` for ${repo}`
+								}`,
+								iconOnly: true,
+							},
+						}),
+					),
+			),
 		),
 	)
 }

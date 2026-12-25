@@ -129,14 +129,6 @@ export const BranchReviewDialog = Html.component({
 		}),
 	view: (h, { open, review, error, saving, selected, text, head, words }) => {
 		const committing = selected.length > 0 && h.props.commit
-		const choices =
-			review && h.props.commit
-				? [
-						...new Set(
-							review.files.filter((file) => file.side !== "Committed").map((file) => file.path),
-						),
-					]
-				: []
 		const { publish, label, disabled } = h.props
 		const incomplete =
 			review === null || review.more > 0 || review.remote === null || review.commits.length === 0
@@ -190,36 +182,25 @@ export const BranchReviewDialog = Html.component({
 										onChange: (next) => Message.Said({ words: next }),
 									}),
 								reviewDetails(h, review),
-								choices.length > 0 &&
-									h.section.attrs(sx(styles.section)).children(
-										h.h3.children("Commit whole files"),
-										h.p.children(
-											"Partially staged files, renames and unavailable patches must be handled on your machine.",
-										),
-										choices.map((path) =>
-											Button(h, {
-												size: "sm",
-												emphasis: selected.includes(path) ? "solid" : "ghost",
-											})
-												.key(path)
-												.attrs({ "aria-pressed": selected.includes(path) ? "true" : "false" })
-												.disabled(saving || review.more > 0 || !canCommitFile(review, path))
-												.on("click", Message.Toggle({ path }))
-												.children(path),
-										),
-										committing && [
-											FormField(h, { id: "commit-message", label: "Commit message" }, (attrs) =>
-												Textarea(h)
-													.attrs({ ...attrs, rows: "2", maxlength: "500" })
-													.value(text)
-													.disabled(saving)
-													.on("input", ({ value }) => Message.Typed({ text: value })),
-											),
-											h.p.children(
-												"Git will run this repository’s hooks on your computer. Only the selected files will be committed. Nothing will be pushed.",
-											),
-										],
+								h.props.commit &&
+									commitChoices(h, {
+										review,
+										picked: selected,
+										disabled: saving,
+										onToggle: (path) => Message.Toggle({ path }),
+									}),
+								committing && [
+									FormField(h, { id: "commit-message", label: "Commit message" }, (attrs) =>
+										Textarea(h)
+											.attrs({ ...attrs, rows: "2", maxlength: "500" })
+											.value(text)
+											.disabled(saving)
+											.on("input", ({ value }) => Message.Typed({ text: value })),
 									),
+									h.p.children(
+										"Git will run this repository’s hooks on your computer. Only the selected files will be committed. Nothing will be pushed.",
+									),
+								],
 							),
 						}),
 			}),
@@ -227,7 +208,41 @@ export const BranchReviewDialog = Html.component({
 	},
 })
 
-const reviewDetails = <M>(h: Html.H<M>, review: BranchReview) =>
+/** The files of a worktree that are not committed, each a button that picks it whole; nothing where there are none. */
+export const commitChoices = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly review: BranchReview
+		readonly picked: ReadonlyArray<string>
+		readonly disabled: boolean
+		readonly onToggle: (path: string) => M
+	},
+) => {
+	const { review, picked, disabled, onToggle } = options
+	const paths = new Set(
+		review.files.flatMap((file) => (file.side === "Committed" ? [] : [file.path])),
+	)
+	return (
+		paths.size > 0 &&
+		h.section.attrs(sx(styles.section)).children(
+			h.h3.children("Commit whole files"),
+			h.p.children(
+				"Partially staged files, renames and unavailable patches must be handled on your machine.",
+			),
+			[...paths].map((path) =>
+				Button(h, { size: "sm", emphasis: picked.includes(path) ? "solid" : "ghost" })
+					.key(path)
+					.attrs({ "aria-pressed": picked.includes(path) ? "true" : "false" })
+					.disabled(disabled || review.more > 0 || !canCommitFile(review, path))
+					.on("click", onToggle(path))
+					.children(path),
+			),
+		)
+	)
+}
+
+/** What a branch would send, and what stays on its machine. */
+export const reviewDetails = <M>(h: Html.H<M>, review: BranchReview) =>
 	h.div.children(
 		h.p
 			.attrs(sx(styles.note))

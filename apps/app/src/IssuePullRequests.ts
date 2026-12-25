@@ -56,16 +56,28 @@ export const IssuePullRequests = <M>(h: Html.H<M>, pulls: ReadonlyArray<PullRequ
 						.children(pulls.map((pull) => h.li.key(pull.id).children(PullRequestRow(h, pull)))),
 				)
 
+/** A pull request by its number, with its repository's name where `beside` it are others elsewhere. */
+export const pullName = (pull: PullRequest, beside: ReadonlyArray<PullRequest>): string =>
+	beside.some(({ repo }) => repo !== pull.repo)
+		? `${pull.repo.split("/").at(-1) ?? pull.repo} #${pull.number}`
+		: `#${pull.number}`
+
 /** The checks on a pull request's head, each a link to where the code host shows it. Their names are its words. */
-export const PullRequestChecks = <M>(h: Html.H<M>, pull: PullRequest) =>
+export const PullRequestChecks = <M>(
+	h: Html.H<M>,
+	pull: PullRequest,
+	/** those it is shown with */
+	beside: ReadonlyArray<PullRequest> = [],
+) =>
 	pull.checks === null
 		? undefined
 		: h.section
-				.attrs({ "aria-label": `Checks on #${pull.number}`, ...sx(quietList.root) })
+				.key(`checks:${pull.id}`)
+				.attrs({ "aria-label": `Checks on ${pullName(pull, beside)}`, ...sx(quietList.root) })
 				.children(
 					h.h3
 						.attrs(sx(quietList.heading))
-						.children(`Checks on #${pull.number}, ${pull.checks.state}`),
+						.children(`Checks on ${pullName(pull, beside)}, ${pull.checks.state}`),
 					h.ul.attrs(sx(quietList.list)).children(
 						pull.checks.runs.map((run) =>
 							h.li.key(run.name).children(
