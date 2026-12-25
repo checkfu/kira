@@ -15,6 +15,8 @@ import type { Note } from "./BotNotes.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { baseWords, trustOf } from "./SessionBase.ts"
 import { WAITING_TEXT_MOST } from "./CodeWaiting.ts"
+import { runAskedOf } from "./DoorRunTalk.ts"
+import { plainly } from "./SetupWords.ts"
 import { LEEWAY_WORDS, NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
@@ -123,8 +125,8 @@ const triggerAsJson = Schema.encodeUnknownSync(Schema.Json)
 
 /** Why someone else is refused answering a question only its person may answer, by its command. */
 const notYoursWords = (command: string, whose: string): string =>
-	command === "CodeSay"
-		? `Only ${whose} can answer this: it speaks in their coding session.`
+	command === "CodeSay" || command === "CodeRun"
+		? `Only ${whose} can answer this: it ${command === "CodeSay" ? "speaks" : "runs their project's script"} in their coding session.`
 		: command === "InstructionsSet" || command === "SelfSet" || command === "WatchAdd"
 			? `Only ${whose} can answer this: it changes what their bot does.`
 			: command === "CodeStart"
@@ -621,6 +623,18 @@ export const makeDoor = (board: Board, hosted = false) => {
 					: `This waits for ${whose}'s yes in kira: it starts a coding tool on their machine ${whereYes(call, approval.id, "they")}`,
 			)
 		}
+		/** Whether the agent acts in a session with no yes: its person lets it start them, and today's are not used up. */
+		const speaksFreely = (session: string, onMachine: boolean): boolean =>
+			// one its person started on their machine may do more there than any the agent could start
+			(!onMachine ||
+				board
+					.history("code_session", session)
+					.some((line) => line.field === "created" && line.by === actor.by)) &&
+			board.bots.get(actor.by)?.mayStartCode === true &&
+			board.bots.get(actor.by)?.trusted === true &&
+			actor.untrusted !== true &&
+			actor.outside !== true &&
+			board.sessions.codeStarted(actor.by, day) < CODE_STARTS
 		if (command === "CodeSay") {
 			// it speaks for the person in their session: it waits for them, as a start does
 			const given = decode(Acts.CodeSay.input, input)
@@ -642,18 +656,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					`To a session on a machine, say at most ${WAITING_TEXT_MOST} characters at once.`,
 				)
 			}
-			if (
-				// one its person started on their machine may do more there than any the agent could start
-				(machine === undefined ||
-					board
-						.history("code_session", session.id)
-						.some((line) => line.field === "created" && line.by === actor.by)) &&
-				board.bots.get(actor.by)?.mayStartCode === true &&
-				board.bots.get(actor.by)?.trusted === true &&
-				actor.untrusted !== true &&
-				actor.outside !== true &&
-				board.sessions.codeStarted(actor.by, day) < CODE_STARTS
-			) {
+			if (speaksFreely(session.id, machine !== undefined)) {
 				return
 			}
 			const name = board.botName(actor.by) ?? "This agent"
@@ -679,6 +682,43 @@ export const makeDoor = (board: Board, hosted = false) => {
 			throw refusal(
 				"NeedsApproval",
 				`This waits for ${whose}'s yes in kira: it speaks in their coding session ${whereYes(call, approval.id, "they")}`,
+			)
+		}
+		if (command === "CodeRun") {
+			const given = decode(Acts.CodeRun.input, input)
+			const session = board.code.get(given.code)
+			if (session === undefined) {
+				throw refusal("NotFound", "There is no coding session with that id.")
+			}
+			board.codeScriptRuns.askable(session.id, runAskedOf(given, call, board), actor)
+			if (speaksFreely(session.id, true)) {
+				return
+			}
+			const name = board.botName(actor.by) ?? "This agent"
+			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			const on = board.machines.of(session.owner).find((each) => each.id === session.machine)?.name
+			const project = session.project === null ? undefined : board.projects.get(session.project)
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					bot: actor.by,
+					for: actor.for,
+					day,
+					why: `${name} asks to ${given.do} the project's run script in ${whose}'s coding session on their machine ${on ?? ""}. Only ${whose} can answer.`,
+					held: { command, input: JSON.stringify(given), key },
+					shown: [
+						`Run: ${given.do}`,
+						`Session: ${session.title}`,
+						...(on === undefined ? [] : [`Machine: ${on}`]),
+						...(project === undefined ? [] : [`Project: ${project.title}`]),
+						...(given.do === "stop" ? [] : ["", plainly(project?.run_script ?? "")]),
+					].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for ${whose}'s yes in kira: it ${given.do}s a script on their machine ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (command === "WatchAdd" && (actor.untrusted === true || actor.outside === true)) {
