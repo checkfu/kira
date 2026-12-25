@@ -30,6 +30,9 @@ export class FoldersError extends Data.TaggedError("FoldersError")<{
 /** Where the folders are kept: `folders.json`, beside the sign-in. */
 export const foldersPath = () => join(dirname(keptPath()), "folders.json")
 
+/** Where each bot that runs here has a folder of its own, beside the sign-in and named by its id. */
+export const botFoldersPath = () => join(dirname(keptPath()), "bots")
+
 const notKept = () => new FoldersError({ message: `Could not read or write ${foldersPath()}` })
 
 /**

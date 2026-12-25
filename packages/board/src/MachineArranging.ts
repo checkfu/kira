@@ -49,6 +49,21 @@ export const ArrangedFolder = Schema.Struct({
 })
 export type ArrangedFolder = typeof ArrangedFolder.Type
 
+/** A bot's id, which names its folder on a machine: nothing that could be a path is one. */
+export const MachineBotId = Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/u))
+
+/** The folder a bot worked in on a machine, there until its person deletes it. */
+export const BotFolder = Schema.Struct({
+	bot: MachineBotId,
+	path: Schema.String,
+	/** the bot's name, and whether it is still set to run there: kira's to add, the machine says neither */
+	name: Schema.optionalKey(Schema.String),
+	here: Schema.optionalKey(Schema.Literal(true)),
+})
+export type BotFolder = typeof BotFolder.Type
+/** The most bots' folders a machine lists. */
+export const BOT_FOLDERS_MOST = 200
+
 /** What a probe of an agent's start command learned: the app words each case for its person. */
 export const ProbeResult = Schema.Union([
 	Schema.TaggedStruct("Works", {
@@ -114,6 +129,10 @@ export const Arrangement = Schema.Struct({
 	),
 	/** by id, the agents here that can run a bot: known to have a way of working that asks before each command */
 	forBots: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(50))),
+	/** the folders of bots there are; left out by a connector that can't delete one */
+	botFolders: Schema.optionalKey(
+		Schema.Array(BotFolder).check(Schema.isMaxLength(BOT_FOLDERS_MOST)),
+	),
 	/** a session here can be given a browser: one is installed, and the machine's owner allowed it there */
 	browser: Schema.optionalKey(Schema.Literal(true)),
 })
@@ -186,6 +205,8 @@ export const ArrangeChange = Schema.Union([
 	}),
 	/** the same for a program its owner gave a bot of theirs; only for a machine that `runs_programs` */
 	Schema.TaggedStruct("TestProgram", OwnProgram.fields),
+	/** delete a bot's folder there and all that is in it; only for a machine that lists it in `botFolders` */
+	Schema.TaggedStruct("DeleteBotFolder", { bot: MachineBotId }),
 ])
 export type ArrangeChange = typeof ArrangeChange.Type
 
@@ -196,8 +217,13 @@ export const Arranged = Schema.Union([
 	/** what testing an agent's command learned: the app words it */
 	Schema.TaggedStruct("Probe", { result: ProbeResult }),
 	Schema.TaggedStruct("Tried", { result: ServerTried }),
-	/** `not_kept`: the machine's own file could not be read or written */
-	Schema.TaggedStruct("Refused", { why: Schema.Union([FolderFault, Schema.Literal("not_kept")]) }),
+	/**
+	 * `not_kept`: the machine's own file could not be read or written. `bot_here`: the bot whose folder
+	 * was to be deleted runs there. `not_deleted`: some of that folder is still there
+	 */
+	Schema.TaggedStruct("Refused", {
+		why: Schema.Union([FolderFault, Schema.Literals(["not_kept", "bot_here", "not_deleted"])]),
+	}),
 ])
 export type Arranged = typeof Arranged.Type
 

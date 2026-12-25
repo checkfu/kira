@@ -677,6 +677,23 @@ describe("the bridge over agent sessions", () => {
 					() => line.said.some((each) => each._tag === "moded" && each.outcome === "refused"),
 					"the refusal",
 				)
+				// its folder is not deleted under it
+				const forget = {
+					_tag: "arrange",
+					change: { _tag: "DeleteBotFolder", bot: `agent_${"b".repeat(32)}` },
+					title: null,
+				} as const
+				yield* line.send({ ...forget, ask: 6 })
+				yield* until(
+					() =>
+						line.said.some(
+							(each) =>
+								each._tag === "arranged" &&
+								each.arranged._tag === "Refused" &&
+								each.arranged.why === "bot_here",
+						),
+					"it is kept",
+				)
 				// kira names it no more: its person paused it or took it off this machine, and its agent goes.
 				// Nothing is said of that, or one resumed meanwhile would be over
 				const [paused] = heard.sessions.splice(0)

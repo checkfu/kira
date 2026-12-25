@@ -7,6 +7,7 @@ import {
 	HttpApiMiddleware,
 	HttpApiSchema,
 } from "effect/http-api"
+import { MachineBotId } from "@kira/board/MachineArranging"
 import { ConversationId } from "@kira/board/MachineConversations"
 import {
 	AGENT_COMMANDS_MOST,
@@ -215,7 +216,7 @@ const MachineGoesOn = Schema.Struct({
 /** A bot of this machine's owner that lives in kira, run here on the agent they picked for it. */
 const MachineBot = Schema.Struct({
 	/** its id: its folder on the machine is named by it, so nothing that could be a path is one */
-	id: Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/u)),
+	id: MachineBotId,
 	/** what it is told of itself before its person's first words, and never shown as said */
 	about: Schema.String,
 	/** what its person turned off for it and the websites they named, as they stand now; a kira built before it says nothing */
