@@ -141,7 +141,7 @@ export const FileMenu = Html.component({
 		)
 		// a viewer changes nothing here: what is left is to save it, and with no way to, no menu
 		if (lookingOf(h) && !h.props.archived && ways.length === 0) {
-			return null
+			return h.span.attrs({ hidden: "" })
 		}
 		// an archived file can be looked at and not changed: said, with the one thing left to
 		// do to it, as every archived thing here says it
