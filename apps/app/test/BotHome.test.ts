@@ -693,7 +693,7 @@ describe("what a bot is at now", () => {
 			made.hosted.attach(CHAT, "run_1", 6)
 			made.hosted.stood(CHAT, "waiting", 7)
 			for (let n = 0; n < CHATS_SPEAKING; n++) {
-				const id = `chat_newer_00${n}`
+				const id = `chat_newer00${n}`
 				made.hosted.startChat({ id, bot: MAX, text: `Newer ${n}` }, person(BEA, 10 + n))
 				made.hosted.attach(id, `run_newer_${n}`, 20 + n)
 				made.hosted.stood(id, "idle", 30 + n)

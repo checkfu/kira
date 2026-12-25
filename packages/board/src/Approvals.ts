@@ -201,6 +201,23 @@ export const mayBeSpoken = (approval: Pick<Approval, "command">): boolean =>
 /** What a spoken answer is told where only the screen will do. */
 export const ANSWER_ON_SCREEN = "This is answered on the screen, not by voice."
 
+/**
+ * The held commands that read, write or run something on a person's own computer, or tell a coding
+ * session what to do there. A device may show only the first line of a notice, over its buttons, so
+ * these are answered on their card alone.
+ */
+const ON_THEIR_COMPUTER: ReadonlySet<string> = new Set([
+	"CodeStart",
+	"CodeSay",
+	"CodeRun",
+	"MachineRead",
+	"MachineWrite",
+	"MachineRun",
+])
+
+export const isOnTheirComputer = (approval: Pick<Approval, "command">): boolean =>
+	ON_THEIR_COMPUTER.has(approval.command)
+
 /** Whether only the person an approval is for may answer it. */
 export const isTheirsAlone = (approval: Pick<Approval, "command">): boolean =>
 	PERSONS_OWN.has(approval.command)

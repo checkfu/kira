@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { reachedBy } from "./BotReach.ts"
+import { hadBy } from "./Connections.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -16,6 +17,11 @@ export const BotId = Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/
 
 /** BOT_NAME_MOST: the longest a bot's or an app's name is. */
 export const BOT_NAME_MOST = 200
+
+/** Of a connection, under `c`: it works, may carry words from outside, and a tool of it is on. */
+const MAY_BRING = `c.state = 'working' AND c.brings_outside = 1
+	AND EXISTS (SELECT 1 FROM connection_tools t WHERE t.connection = c.id AND t.archived = 0 AND t.policy != 'off')`
+
 /** The app's own name for itself ("Claude"), shown as "Ada via Claude". */
 export const ClientName = Schema.String.check(
 	Schema.isTrimmed(),
@@ -222,23 +228,34 @@ export const makeBots = (
 			dayOf(at),
 		)[0]?.why
 	/**
-	 * Whether the bot holds a tool of a connection whose words may come from outside (as one does
-	 * unless its person said no), or of a program on its person's machine (BotPrograms.ts): what such
-	 * a tool returns is outside words, so the bot acts as marked for as long as it holds one. Its
-	 * agent cannot say when one was used.
+	 * Whether the bot holds a tool of a connection of its own whose words may come from outside (as
+	 * one does unless its person said no), or of a program on its person's machine (BotPrograms.ts):
+	 * what such a tool returns is outside words, so the bot acts as marked for as long as it holds
+	 * one. Its agent cannot say when one was used. The workspace's apps it takes don't mark what it
+	 * writes: they count for what it may do unasked (heardOutside).
 	 */
 	const readsOutside = (bot: string): boolean =>
 		any(
 			sql,
-			`SELECT 1 FROM connections c WHERE c.owner = ? AND c.state = 'working' AND c.brings_outside = 1
-			AND EXISTS (SELECT 1 FROM connection_tools t WHERE t.connection = c.id AND t.archived = 0 AND t.policy != 'off')
+			`SELECT 1 FROM connections c WHERE c.owner = ? AND ${MAY_BRING}
 			UNION ALL SELECT 1 FROM bot_programs p JOIN machines m ON m.id = p.machine JOIN hosted_bots h ON h.bot = p.bot
 			WHERE p.bot = ? AND p.removed_at IS NULL AND p.tools <> '[]' AND m.revoked_at IS NULL
 				AND json_extract(h.engine, '$.machine') = p.machine`,
 			bot,
 			bot,
 		)
-	/** Whether what a bot writes for a member is marked as from outside: see `actor` for each reason. */
+	/**
+	 * Whether words from outside may have reached the bot that day, whatever its person trusts it
+	 * with: it was handed some, or has an app that may bring some, its own or the workspace's.
+	 */
+	const heardOutside = (bot: string, at: number): boolean =>
+		marked(bot, at) !== undefined ||
+		readsOutside(bot) ||
+		any(sql, `SELECT 1 FROM connections c WHERE ${hadBy("?1")} AND ${MAY_BRING}`, bot)
+	/**
+	 * Are these words from outside: whether what a bot writes for a member is marked so, and what it
+	 * keeps refused. What it may do without a yes is `mayActUnasked`. See `admit` for each reason.
+	 */
 	const writesOutside = (bot: string, member: string, at: number): boolean => {
 		const found = get(bot)
 		return (
@@ -412,9 +429,13 @@ export const makeBots = (
 		},
 		/** What marked a bot's session of that day, if anything has. */
 		marked,
-		/** Whether words from outside may have reached the bot that day, whatever its person trusts it with. */
-		heardOutside: (bot: string, at: number): boolean =>
-			marked(bot, at) !== undefined || readsOutside(bot),
+		heardOutside,
+		/**
+		 * May it do this unasked: whether an agent goes ahead with what its person lets it do, or asks
+		 * them first. Never one they don't trust, nor while words from outside may steer it.
+		 */
+		mayActUnasked: (actor: Actor): boolean =>
+			actor.untrusted !== true && actor.outside !== true && !heardOutside(actor.by, actor.at),
 		/** Every connected bot, by its name and person only, in the order they were connected. */
 		names: (): ReadonlyArray<BotName> => {
 			// numbered among every connection its person made of its app, gone ones too
