@@ -4,9 +4,10 @@ import type { Board as TheBoard } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import { againAfter, TOLD_AFTER } from "./Backoff.ts"
-import type { Checkfu } from "./Checkfu.ts"
+import type { Checkfu, CheckfuError } from "./Checkfu.ts"
 import { isGone } from "./CodeRuns.ts"
 import { faultOf } from "./HostWhy.ts"
+import { failedAgain } from "./HostAway.ts"
 import type { Clock } from "./Scheduler.ts"
 import { Board, Host } from "./Services.ts"
 
@@ -60,11 +61,12 @@ const chatRestClockOf = (
 			board.beat()
 		}
 	}
-	const failed = (link: UntoldLink, now: number): void => {
-		const failures = (tried.get(link.id)?.failures ?? 0) + 1
+	const failed = (link: UntoldLink, error: CheckfuError, now: number): void => {
+		const before = tried.get(link.id)?.failures ?? 0
+		const failures = failedAgain(before, error)
 		tried.set(link.id, { at: now, failures })
 		const found = board.hosted.get(link.bot)
-		if (failures === TOLD_AFTER && found !== undefined) {
+		if (failures === TOLD_AFTER && failures > before && found !== undefined) {
 			board.notices.fromBotLink(
 				{
 					person: link.person,
@@ -107,7 +109,7 @@ const chatRestClockOf = (
 								rests: link.rests,
 								...faultOf(error),
 							}),
-							Effect.sync(() => failed(link, now)),
+							Effect.sync(() => failed(link, error, now)),
 						),
 			),
 		)
