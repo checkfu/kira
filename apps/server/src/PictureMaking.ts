@@ -127,6 +127,8 @@ const askFor = (picture: BotPicture, key: string) =>
 		Effect.catch((error) =>
 			Effect.as(Effect.logWarning("pictures: an answer was lost", { tag: error._tag }), LOST),
 		),
+		// a redirect followed would take the key to another address
+		Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 		Effect.provide(FetchHttpClient.layer),
 	)
 

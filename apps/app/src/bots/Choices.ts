@@ -76,7 +76,7 @@ const TOOLS: Readonly<Record<BotTool, { readonly name: string; readonly means: s
 }
 
 /** What letting it make pictures comes to. */
-const PICTURES = `Off until you turn it on. An image model makes them, ${PICTURES_A_DAY} a day at most. The workspace's ${PICTURE_SERVICE} key, which an admin gives in Settings, pays for each, and its cost counts against this bot's monthly limit. What it asks for is sent to ${PICTURE_SERVICE}: where its words may be from outside, that waits for a yes.`
+const PICTURES = `Off until you turn it on. An image model makes them, ${PICTURES_A_DAY} a day at most. The workspace's ${PICTURE_SERVICE} key, which an admin gives in Settings, pays for each, and its cost counts against this bot's monthly limit. What it asks for is sent to ${PICTURE_SERVICE}: that waits for a yes where kira knows its words may be from outside, which it can't tell of what the bot read with its own web search or browser.`
 
 /**
  * One bot's switches and its mode, for its person: rows as Settings draws them, what each is at
