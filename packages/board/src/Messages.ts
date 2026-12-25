@@ -222,6 +222,10 @@ const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home
 				LEFT JOIN data_rows AS r ON messages.home_type = 'row' AND r.id = messages.home
 				LEFT JOIN data_tables AS t ON t.id = r.table_id
 				WHERE messages.archived = 0 AND messages.placeholder = 0`
+/** How many of the newest messages a search looks through before it looks through them all. */
+const LOOKED_FIRST = 5000
+/** When the first of those was said: the beginning, where there are fewer. */
+const NEWEST_FROM = `COALESCE((SELECT created_at FROM messages ORDER BY created_at DESC LIMIT 1 OFFSET ${LOOKED_FIRST}), 0)`
 /** What a message needs for its home to stand: where it is talked about, not where it is searched. */
 const HOME_STANDS = "AND homeArchived = 0"
 
@@ -650,22 +654,42 @@ export const makeMessages = (sql: Sql, records: Records) => {
 			/** only what was said in this channel */
 			channel?: string,
 		): ReadonlyArray<MessageFound> => {
-			const found = containing(text, "message_words", "messages.body", "messages.rowid")
-			if (found.where.length === 0) {
-				return []
+			/** The first of them, among all there are or among the newest: those are read by when they were said. */
+			const first = (among: "all" | "newest") => {
+				const found = containing(
+					text,
+					"message_words",
+					"messages.body",
+					among === "all" ? "messages.rowid" : "+messages.rowid",
+				)
+				return found.where.length === 0
+					? []
+					: rows(
+							sql,
+							Schema.Struct({ id: Schema.String }),
+							`SELECT messages.id FROM messages
+							WHERE messages.archived = 0 AND messages.placeholder = 0
+								AND ${allOf(found.where)}
+								AND ${readable.message()}
+								${channel === undefined ? "" : "AND messages.home_type = 'channel' AND messages.home = ?"}
+								${among === "all" ? "" : `AND messages.created_at >= ${NEWEST_FROM}`}
+							ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
+							...found.binds,
+							reader,
+							...(channel === undefined ? [] : [channel]),
+							take,
+						)
 			}
+			// a page of the newest is the page: only where they do not fill it are the rest looked through.
+			// One channel's are few enough to look through at once
+			const newest = channel === undefined ? first("newest") : []
+			const ids = newest.length < take ? first("all") : newest
 			return rows(
 				sql,
 				FoundRow,
-				`${FOUND}
-					AND ${allOf(found.where)}
-					AND ${readable.message()}
-					${channel === undefined ? "" : "AND messages.home_type = 'channel' AND messages.home = ?"}
-				ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
-				...found.binds,
-				reader,
-				...(channel === undefined ? [] : [channel]),
-				take,
+				`${FOUND} AND messages.id IN (SELECT value FROM json_each(?))
+				ORDER BY messages.created_at DESC, messages.id DESC`,
+				JSON.stringify(ids.map(({ id }) => id)),
 			).map(shapedFound)
 		},
 

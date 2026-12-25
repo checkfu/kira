@@ -550,10 +550,11 @@ export const ARRANGES = "arranges"
 /**
  * What a connector says it can do, on every call and at its hello: run its owner's bots on an agent of the
  * machine, in sessions that read none of its owner's own settings of that agent. One of 0.2.2 may say
- * "runs_bots", and one run from the source after it "runs_bots_once". Both are given none: the first could
- * begin a bot's turn twice, and in both what the owner let the agent do unasked, the bot did unasked.
+ * "runs_bots", one run from the source after it "runs_bots_once", and one of 0.2.3 "runs_bots_apart". All
+ * are given none: the first could begin a bot's turn twice, in the first two what the owner let the agent do
+ * unasked the bot did unasked, and in each a late yes could be taken for what was asked after it.
  */
-export const RUNS_BOTS = "runs_bots_apart"
+export const RUNS_BOTS = "runs_bots_by_ask"
 /** What a connector says it can do: read, write and run in the folders its owner gave a bot of theirs. */
 export const ACTS_IN_FOLDERS = "acts_in_folders"
 /** What a connector says it can do: give its agents a project's tool servers, and try one. */

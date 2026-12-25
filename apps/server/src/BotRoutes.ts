@@ -350,7 +350,7 @@ export const makeBotRoutes = (
 			// (the browser's take-over has its card): it answers that call, and is no message
 			const word =
 				!spoken && pictures.length === 0 && files.length === 0
-					? text.toLowerCase().replace(/[.!]+$/u, "")
+					? text.toLowerCase().replace(/(?<![.!])[.!]+$/u, "")
 					: ""
 			if (word === "yes" || word === "no") {
 				const waiting = (yield* Effect.orElseSucceed(checkfu.asks(run), () => [])).filter(
