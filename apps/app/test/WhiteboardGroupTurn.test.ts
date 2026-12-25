@@ -3,6 +3,7 @@ import { center, rotatePoint } from "@kira/board/SketchGeometry"
 import type { Point } from "@kira/board/SketchGeometry"
 import { seen } from "@kira/board/SketchTurn"
 import { person } from "@kira/board/Values"
+import { WhiteboardChange } from "@kira/board/Whiteboards"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -121,6 +122,7 @@ const turns = (shapes: ReadonlyArray<Shape>) =>
 	shapes.flatMap((s) => (s.kind === "group" && (s.rotation ?? 0) !== 0 ? [s.id] : []))
 
 const drawable = Schema.decodeUnknownSync(Shape)
+const sent = Schema.decodeUnknownSync(Schema.Array(WhiteboardChange))
 
 /** A real board that holds the old group, and the ways a page and an undo change it. */
 const kept = () => {
@@ -131,7 +133,7 @@ const kept = () => {
 	const send = (before: ReadonlyArray<Shape>, after: ReadonlyArray<Shape>) => {
 		keys += 1
 		// as it goes over the wire
-		const changes = carried(changesBetween(before, after))
+		const changes = sent(carried(changesBetween(before, after)))
 		board.whiteboards.change("w", changes, person(ADA, 10 + keys), `k${keys}`, "passes")
 	}
 	const read = () => board.whiteboards.read("w").shapes.map((each) => drawable(each))
