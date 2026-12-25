@@ -22,6 +22,7 @@ import { filesNamed, folderNamed, localNames, wordsNamed } from "./CodeNames.ts"
 import { FolderOf, FoundIn } from "./SavedFiles.ts"
 import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
 import { fileQuery } from "@kira/board/MachineWords"
+import { HELPERS_MOST } from "@kira/board/CodeStarts"
 import { CodeEffort } from "@kira/board/SpendLimits"
 import { modelLabel, StartCode } from "./Code.ts"
 import { StartFromPicker } from "./StartFromPicker.ts"
@@ -605,6 +606,7 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedStartFrom: { place: Schema.String, fork: Schema.NullOr(Schema.Boolean) },
 	/** whether a session on a machine is given kira's tools */
 	ToggledTools: { on: Schema.Boolean },
+	ToggledMayStart: { on: Schema.Boolean },
 	/** one of its project's tool servers, given to it or left out */
 	ToggledServer: { key: Schema.String, on: Schema.Boolean },
 	/** the issue it was started from is not to be linked */
@@ -822,6 +824,8 @@ export const StartSession = Html.component({
 		folder: FolderPick.pipe(Schema.withDecodingDefaultKey(Effect.succeed(CLONED))),
 		/** a session on a machine is given kira's tools: it reads kira and comments, on a key of its own */
 		tools: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** with those, it may start other sessions (CodeHelpers.ts in the board) */
+		mayStart: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the project's tool servers left out of it, by their keys */
 		without: Schema.Array(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed([] as ReadonlyArray<string>)),
@@ -921,6 +925,7 @@ export const StartSession = Html.component({
 				notGiven: [],
 				folder: CLONED,
 				tools: false,
+				mayStart: false,
 				without: [],
 				naming: null,
 			}).run(
@@ -980,6 +985,7 @@ export const StartSession = Html.component({
 					...worksOn,
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),
 					...($.model.tools ? { tools: true } : {}),
+					...($.model.tools && $.model.mayStart ? { mayStart: true } : {}),
 					...withoutOf("machine"),
 				})
 			}
@@ -1163,7 +1169,8 @@ export const StartSession = Html.component({
 				Typed: ({ text }) => $.evolve({ typed: text }),
 				NamedFile: ({ query }) => $.evolve({ naming: query }),
 				PickedStartFrom: ({ place, fork }) => $.evolve({ startFrom: place, fork }),
-				ToggledTools: ({ on }) => $.evolve({ tools: on }),
+				ToggledTools: ({ on }) => $.evolve({ tools: on, mayStart: false }),
+				ToggledMayStart: ({ on }) => $.evolve({ mayStart: on }),
 				ToggledServer: ({ key, on }) =>
 					$.evolve({
 						without: on
@@ -1451,6 +1458,15 @@ export const StartSession = Html.component({
 						checked: model.tools,
 						label: "Let it read kira and comment, on a key that ends with the session",
 						onToggle: (on) => StartSessionMessage.ToggledTools({ on }),
+					}),
+				machine !== null &&
+					machine !== undefined &&
+					model.tools &&
+					Checkbox(h, {
+						key: "may-start",
+						checked: model.mayStart,
+						label: `Let it start other sessions here without asking, up to ${HELPERS_MOST} at once, that work as it does`,
+						onToggle: (on) => StartSessionMessage.ToggledMayStart({ on }),
 					}),
 				// what its project gives it: each can be left out of this one session
 				...(() => {

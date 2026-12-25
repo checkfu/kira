@@ -77,7 +77,7 @@ describe("kira's tools in a session on a machine", () => {
 	it("reads kira and comments as its machine's bot, read only, and changes nothing else", () => {
 		const { board, sql } = started(true)
 		board.codeKeys.keyed("s1", MINI, { digest: "d1", bot: BOT }, 5)
-		assert.deepStrictEqual(board.codeKeys.byKey("d1"), { bot: BOT, person: ADA })
+		assert.deepStrictEqual(board.codeKeys.byKey("d1"), { bot: BOT, person: ADA, session: "s1" })
 		assert.isTrue(board.bots.signedIn(ADA, BOT))
 		const bot = board.bots.get(BOT)
 		assert.deepStrictEqual([bot?.client, bot?.owner, bot?.mayWrite], ["Code on Studio", ADA, false])
@@ -109,9 +109,9 @@ describe("kira's tools in a session on a machine", () => {
 		)
 		board.codeKeys.keyed("s2", MINI, { digest: "d2", bot: LATER }, 8)
 		board.codeKeys.keyed("s1", MINI, { digest: "d3", bot: LATER }, 8)
-		assert.deepStrictEqual(board.codeKeys.byKey("d2"), { bot: BOT, person: ADA })
+		assert.deepStrictEqual(board.codeKeys.byKey("d2"), { bot: BOT, person: ADA, session: "s2" })
 		assert.isUndefined(board.codeKeys.byKey("d1"))
-		assert.deepStrictEqual(board.codeKeys.byKey("d3"), { bot: BOT, person: ADA })
+		assert.deepStrictEqual(board.codeKeys.byKey("d3"), { bot: BOT, person: ADA, session: "s1" })
 		// and no backup holds a key's digest
 		assert.isTrue(backup(sql).tables["code_sessions"]?.every((row) => !("key_digest" in row)))
 	})
@@ -142,7 +142,7 @@ describe("kira's tools in a session on a machine", () => {
 			"k2",
 		)
 		board.codeKeys.keyed("s2", MINI, { digest: "d2", bot: LATER }, 8)
-		assert.deepStrictEqual(board.codeKeys.byKey("d2"), { bot: LATER, person: ADA })
+		assert.deepStrictEqual(board.codeKeys.byKey("d2"), { bot: LATER, person: ADA, session: "s2" })
 		// the session that held a key to the bot its person ended holds none to the new one
 		assert.isUndefined(board.codeKeys.byKey("d1"))
 	})

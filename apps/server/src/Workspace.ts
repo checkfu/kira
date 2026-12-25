@@ -1047,7 +1047,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							return yield* Effect.ensuring(withOlderRevisions(Effect.scoped(door)), settled).pipe(
 								Effect.provideService(
 									HttpServerRequest,
-									request.modify({ headers: trusted(headers) }),
+									request.modify({
+										headers:
+											keyed !== undefined && "session" in keyed
+												? Headers.set(trusted(headers), names.code, keyed.session)
+												: trusted(headers),
+									}),
 								),
 							)
 						}

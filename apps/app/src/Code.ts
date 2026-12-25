@@ -51,6 +51,8 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 		base: Schema.optionalKey(StartPick),
 		/** it is given kira's tools: it reads kira and comments, on a key of its own until it ends */
 		tools: Schema.optionalKey(Schema.Boolean),
+		/** with those, it may start other sessions of its person's, that work as it does */
+		mayStart: Schema.optionalKey(Schema.Boolean),
 		/** the project's tool servers left out of it, by their keys */
 		without: Schema.optionalKey(Schema.Array(Schema.String)),
 	},
@@ -82,6 +84,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 				issue,
 				base,
 				tools,
+				mayStart,
 				without = [],
 			}) =>
 				Effect.gen(function* () {
@@ -103,6 +106,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 							...(issue === undefined ? {} : { issue }),
 							...(base === undefined ? {} : { base }),
 							...(tools === true ? { tools: true } : {}),
+							...(tools === true && mayStart === true ? { mayStart: true } : {}),
 							...(without.length === 0 ? {} : { without }),
 						},
 						key,

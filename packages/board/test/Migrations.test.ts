@@ -297,6 +297,8 @@ const MERGED: ReadonlyArray<string> = [
 	"0265b7a7984c7158",
 	"4bfeff4fac29634b",
 	"9ed9bdab7a6cab8e",
+	"47a79525f40eb823",
+	"c1ce118105c71c64",
 	"2bc2fe85420d3dde",
 ]
 

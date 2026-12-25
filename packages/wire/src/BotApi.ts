@@ -3,6 +3,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { FileRead, FilesFound, FolderRead } from "@kira/board/MachineWords"
 import { BotLibrary } from "@kira/board/BotLibrary"
 import { KeptFiles } from "@kira/board/KeptFiles"
+import { FormShown } from "@kira/board/ServerForms"
 import {
 	CodeRefused,
 	listOf,
@@ -43,6 +44,8 @@ export const HeldCall = Schema.Struct({
 	tool: Schema.String,
 	input: Schema.String,
 	server: Schema.optional(Schema.String),
+	/** the form a connected server asks to have filled in, where that is what waits */
+	form: Schema.optional(FormShown),
 })
 export type HeldCall = typeof HeldCall.Type
 

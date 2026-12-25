@@ -6,6 +6,7 @@ import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
 import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
+import { helperWords, makeCodeHelpers } from "./CodeHelpers.ts"
 import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
 import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
@@ -130,6 +131,7 @@ import { makeWebhookVerifySecrets } from "./WebhookVerifySecrets.ts"
 import { makeAutomationSecrets } from "./AutomationSecrets.ts"
 import { makeConnectionOffers } from "./ConnectionOffers.ts"
 import { makeSecretAsks } from "./SecretAsks.ts"
+import { makeHostKeys } from "./HostKeys.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
 import { ask, MOST_ROWS } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
@@ -562,6 +564,7 @@ export const makeBoard = (
 	const suggestions = makeSuggestions(sql, docs, records, notices.suggestionStands)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
+	const helpers = makeCodeHelpers(sql, code, machines)
 	const codeKeys = makeCodeSessionKeys(sql)
 	const scriptKeys = makeScriptKeys(sql, bots)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
@@ -812,6 +815,7 @@ export const makeBoard = (
 	const contacts = makeContacts(sql, records)
 	const bridge = makeBridge(sql, records)
 	const connections = makeConnections(sql, records)
+	const hostKeys = makeHostKeys(sql)
 	const connectionOffers = makeConnectionOffers(sql, hosted, connections)
 	const botFiles = makeBotFiles({
 		hosted,
@@ -1128,6 +1132,32 @@ export const makeBoard = (
 			return code.start(session, asking(actor, askedIn, session.after), key, askedIn, hostWords)
 		})
 	/**
+	 * Starts a session a session asked for: one more of its person's, where and as that one works
+	 * (CodeHelpers.ts). It is given none of kira's tools.
+	 */
+	const startHelper = (
+		lead: string,
+		helper: Pick<NewCodeSession, "id" | "title" | "prompt" | "base" | "issue">,
+		actor: Actor,
+		key: string,
+	): CodeSession =>
+		sql.atomically(() => {
+			const led = helpers.lead(lead, actor)
+			const made: NewCodeSession = {
+				...helper,
+				project: led.session.project,
+				machine: led.machine.id,
+				harness: "acp",
+				agent: led.agent,
+				...(led.session.agentName === null ? {} : { agentName: led.session.agentName }),
+				without: code.leftOutOf(lead),
+			}
+			worksOnStanding(made)
+			// what the one that started it holds of outside words may be in what it asks
+			const marked = records.outsideAmong("code_session", [lead]).has(lead)
+			return code.start(made, marked ? { ...actor, outside: true } : actor, key, null, null, led)
+		})
+	/**
 	 * Starts a session on the agents' host. The issue it works on, if one is named, is only
 	 * linked: its status, assignee and delegate stay as they are.
 	 */
@@ -1292,7 +1322,20 @@ export const makeBoard = (
 		}
 		const before = standOf(was.life, was.endedWhy, was.limitStop)
 		const after = standOf(now.life, now.endedWhy, now.limitStop)
-		for (const event of happensOf(before, after)) {
+		const events = happensOf(before, after)
+		const lead = now.startedBy ?? null
+		const speaker = lead === null ? undefined : helpers.botOf(now.id)
+		// a session that started it goes on from there; what its person did by hand is theirs to say
+		if (
+			lead !== null &&
+			speaker !== undefined &&
+			by === "host" &&
+			events.length > 0 &&
+			helpers.hears(lead)
+		) {
+			codeWaiting.fromHelper(lead, now.id, { text: helperWords(now, events), by: speaker, at })
+		}
+		for (const event of events) {
 			hear(() =>
 				happenedBoth({
 					on: "code_session",
@@ -1716,6 +1759,8 @@ export const makeBoard = (
 			fork,
 			/** Starts one on a machine (see CodeSessions.ts), told its issue when it has one. */
 			start,
+			startHelper,
+			helpers,
 			/** Something an agent says to its person's session (see CodeSessions.ts). */
 			say: (
 				id: string,
@@ -2116,6 +2161,8 @@ export const makeBoard = (
 		contacts,
 		bridge,
 		connections,
+		/** Keys on the agent service that kira let go of: see HostKeys.ts. */
+		hostKeys,
 		projectTools,
 		standing,
 		goBack,

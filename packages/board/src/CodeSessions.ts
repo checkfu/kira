@@ -14,6 +14,8 @@ import { SETTING, writeSetting } from "./SettingChanged.ts"
 import type { SettingChanged } from "./SettingChanged.ts"
 import { MachineId } from "./Machines.ts"
 import type { FilesBack } from "./FilesBack.ts"
+import type { Lead } from "./CodeHelpers.ts"
+import { AgentBegins } from "./MachineWords.ts"
 import type { AgentOptions, SessionShown } from "./MachineWords.ts"
 import { Option, Schema } from "effect"
 import type { Machines } from "./Machines.ts"
@@ -91,6 +93,7 @@ import {
 	shownKey,
 	writeBase,
 	writeDetail,
+	writeBeginsAs,
 	writeOptions,
 	writePlace,
 	writeShown,
@@ -582,6 +585,8 @@ export const makeCodeSessions = (
 			askedIn: string | null = null,
 			/** What was said in the session it goes on from, when the agent service holds that (see `goingOn`). */
 			hostWords: string | null = null,
+			/** The session that starts it, which the board's rules let (CodeHelpers.ts); never a caller's word. */
+			lead: Lead | null = null,
 		): CodeSession =>
 			existing(
 				records.once(key, () => {
@@ -618,6 +623,12 @@ export const makeCodeSessions = (
 					if (session.tools === true && actor.kind !== "person") {
 						throw refusal("PeopleOnly", "Only its person gives a session kira's tools.")
 					}
+					if (session.mayStart === true && (session.tools !== true || actor.kind !== "person")) {
+						throw refusal(
+							"BadInput",
+							"A session starts others only with kira's tools, and only its person lets it.",
+						)
+					}
 					const before = read(session.id)
 					if (before !== undefined) {
 						ownedBy(before.owner, actor)
@@ -637,8 +648,8 @@ export const makeCodeSessions = (
 					// what it works on stays so, unless it is given another
 					const issue = session.issue ?? going?.first.issue ?? null
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, servers_off, title_by, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, may_start, started_by, begins, servers_off, title_by, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personFor(actor),
@@ -655,6 +666,9 @@ export const makeCodeSessions = (
 						session.agent ?? null,
 						session.agentName ?? null,
 						session.tools === true ? 1 : 0,
+						session.mayStart === true ? 1 : 0,
+						lead?.session.id ?? null,
+						lead === null ? null : writeBeginsAs(lead.options),
 						leftOutText(session.without),
 						titledBy(session.title, prompt),
 						actor.at,
@@ -672,6 +686,8 @@ export const makeCodeSessions = (
 							...(base === undefined ? {} : { base: writeBase(base) }),
 							...(session.tools === true ? { tools: 1 } : {}),
 							...(issue === null ? {} : { issue }),
+							...(session.mayStart === true ? { may_start: 1 } : {}),
+							...(lead === null ? {} : { started_by: lead.session.id }),
 						},
 						actor,
 						key,
@@ -822,8 +838,8 @@ export const makeCodeSessions = (
 					// what its person chose while a turn runs holds here from the first word
 					const { mode, asks } = first.nextLeeway === null ? first : heldTo(first.nextLeeway)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, servers_off, title_by, created_at, updated_at, agent, agent_name, tools)
-						SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, agent_name, tools FROM code_sessions WHERE id = ?`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, servers_off, title_by, created_at, updated_at, agent, agent_name, tools, may_start)
+						SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, agent_name, tools, may_start FROM code_sessions WHERE id = ?`,
 						fork.id,
 						first.owner,
 						fork.title,
@@ -1409,6 +1425,10 @@ export const makeCodeSessions = (
 				take,
 			),
 
+		/** Whether something said to a session still waits to be sent to the host. */
+		isUnsaid: (session: string): boolean =>
+			any(sql, "SELECT 1 FROM code_says WHERE session = ?", session),
+
 		/** The host took it: it is gone from the board. */
 		sent: (say: string): void => {
 			sql.run("DELETE FROM code_says WHERE id = ?", say)
@@ -1610,6 +1630,18 @@ export const makeCodeSessions = (
 			}
 			return existing(id)
 		},
+
+		/**
+		 * How a session is to work from its first word: as the one that started it did then, whatever
+		 * became of that one since. Null for one a person started.
+		 */
+		beginsAs: (id: string): AgentBegins | null =>
+			rows(
+				sql,
+				Schema.Struct({ begins: Schema.NullOr(Schema.fromJsonString(AgentBegins)) }),
+				"SELECT begins FROM code_sessions WHERE id = ?",
+				id,
+			)[0]?.begins ?? null,
 
 		/** Its machine says what its agent lets its person choose. A reading, as `housed` is. */
 		offers: (id: string, options: AgentOptions, actor: Actor): void => {
@@ -2001,6 +2033,7 @@ export const makeCodeSessions = (
 				}
 				// a pull request it opened is the code host's and stays, no longer its session's
 				sql.run("UPDATE code_changes SET session = NULL WHERE session = ?", id)
+				sql.run("UPDATE code_sessions SET started_by = NULL WHERE started_by = ?", id)
 				sql.run("DELETE FROM code_sessions WHERE id = ?", id)
 				// its machine removes what it holds of the session when it hears: a row kept for it
 				// here, in this same write, so one that is away then hears of it when it is next in touch
