@@ -20,8 +20,9 @@ export type KiraNote = typeof KiraNote.Type
  * Every kind of message kira writes by itself: what it tells an agent of its session as it begins; a
  * turn carried on after the service's cap; one carried on by a backup model; what came of work a bot handed on, or of a coding session
  * it started; a task's run, a watch's and an automation chat step's; what was written on a pull
- * request; its owner's press on Merge; a turn taken in a group, on another bot's word; work another
- * bot hands over; an issue given to it; messages that name it; and what a connected app asked it.
+ * request; the comments made in kira on a session's changes, put together; its owner's press on
+ * Merge; a turn taken in a group, on another bot's word; work another bot hands over; an issue given
+ * to it; messages that name it; and what a connected app asked it.
  */
 export const KIRA_NOTES = [
 	"about",
@@ -33,6 +34,7 @@ export const KIRA_NOTES = [
 	"automation",
 	"watch",
 	"pull",
+	"comments",
 	"merge",
 	"group-turn",
 	"handed",
