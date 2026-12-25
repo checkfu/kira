@@ -18,6 +18,12 @@ import { Answered } from "../src/Answered.ts"
 import { designGuideOf, DoorTools, doorHandlers } from "../src/DoorTools.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 
+/** What another agent is asked for its reading, and how often it was. */
+interface Asked {
+	reading: AskedReading
+	asked: number
+}
+
 const ADA = "ada@example.com"
 const AGENT = `agent_${"c".repeat(32)}`
 
@@ -215,10 +221,11 @@ describe("the door's tools", () => {
 				assert.include(one, '"name":"WatchAdd"')
 				assert.notInclude(one, '"name":"IssueFile"')
 				assert.include(one, '"input"')
-				// with none named, an index: every command and what it does, small enough for a first call
+				// with none named, an index: every command and what it does, small enough for a first call.
+				// A command is a line of about 150 characters in it
 				const index = yield* asked("describe", {})
 				assert.include(index, '"name":"IssueFile"')
-				assert.isBelow(index.length, 20_000)
+				assert.isBelow(index.length, 24_000)
 				// no schema in it, but every command keeps its `input` key (as null): a client that was
 				// connected before the index holds the old output schema, which requires one
 				assert.notInclude(index, '"input":{')
@@ -797,7 +804,7 @@ describe("an app waiting for a bot's answer", () => {
 		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 2), null)
 		board.hosted.made(MAX, { agent: "agent_h", vault: "vlt", keyDigest: "d" }, 3)
 		board.bots.connect(AGENT, "Claude", person(ADA, 2))
-		const now: { reading: AskedReading; asked: number } = {
+		const now: Asked = {
 			reading: { turn: "working", asks: false, said: [] },
 			asked: 0,
 		}

@@ -52,6 +52,9 @@ const FAULT = "bots: keeping a secret failed"
 const answering = answeringWith(FAULT, "kira couldn't keep that.")
 const KIND = { kira_key: "bot_secret" } as const
 
+const ofSecret = (answer: (bot: string, name: string) => Answer) =>
+	partsOf(OfBot).pipe(Effect.flatMap(({ bot, name }) => answering(answer(bot, name))))
+
 /** `checkfu`: undefined where this workspace has no agent service, which is where a value would go. */
 export const makeBotSecretRoutes = (board: Board, checkfu: Service | undefined) => {
 	const actorOf = memberCalling(board)
@@ -82,9 +85,10 @@ export const makeBotSecretRoutes = (board: Board, checkfu: Service | undefined) 
 		})
 
 	const listed = ({ service, vault }: { readonly service: Service; readonly vault: string }) =>
-		Effect.map(Effect.mapError(service.credentials(vault), unkept), (credentials) =>
-			secretsAmong(credentials, KIND),
-		)
+		Effect.mapBoth(service.credentials(vault), {
+			onFailure: unkept,
+			onSuccess: (credentials) => secretsAmong(credentials, KIND),
+		})
 
 	/** What the bot holds after a change; the board is told whether that is anything at all. */
 	const settled = (bot: string, on: { readonly service: Service; readonly vault: string }) =>
@@ -148,9 +152,6 @@ export const makeBotSecretRoutes = (board: Board, checkfu: Service | undefined) 
 			Effect.andThen(unkeptAnswer, declared(read(params.bot), FAULT)),
 		),
 	)
-
-	const ofSecret = (answer: (bot: string, name: string) => Answer) =>
-		partsOf(OfBot).pipe(Effect.flatMap(({ bot, name }) => answering(answer(bot, name))))
 
 	const routes = Layer.mergeAll(
 		HttpApiBuilder.layer(BotSecretApi).pipe(

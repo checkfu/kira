@@ -2488,7 +2488,7 @@
 				"required": true
 			}
 		},
-		"/v1/inbound_channels/{channel_id}": { "delete": {} },
+		"/v1/inbound_channels/{channel_id}": { "get": {}, "delete": {} },
 		"/v1/inbound_channels/{channel_id}/conversations": {
 			"get": {
 				"query": {

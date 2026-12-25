@@ -18,7 +18,7 @@ import { baseWords, trustOf } from "./SessionBase.ts"
 import { WAITING_TEXT_MOST } from "./CodeWaiting.ts"
 import { runAskedOf } from "./DoorRunTalk.ts"
 import { plainly } from "./SetupWords.ts"
-import { LEEWAY_WORDS, NO_HOST, SENT_TO_HOST } from "./CodeSessions.ts"
+import { LEEWAY_WORDS, NO_HOST, SENT_TO_HOST, severalRefusedOn } from "./CodeSessions.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import { OPEN } from "./Issues.ts"
 import type { Status } from "./Issues.ts"
@@ -795,6 +795,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const base = board.code.startsFrom(project?.id ?? null, given.base) ?? null
 			const whole = project === undefined ? undefined : board.projects.get(project.id)
 			const repos = reposFor(whole, base, given.withoutRepos ?? [])
+			const tooOld = machine === undefined || repos.length < 2 ? null : severalRefusedOn(machine)
+			if (tooOld !== null) {
+				throw refusal("BadInput", tooOld)
+			}
 			const started = board.sessions.codeStarted(actor.by, day)
 			if (
 				board.bots.get(actor.by)?.mayStartCode === true &&

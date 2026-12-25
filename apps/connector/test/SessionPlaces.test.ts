@@ -97,6 +97,21 @@ describe("a session with several repositories", () => {
 		}),
 	)
 
+	it.effect("is told of each where two names come to one variable", () =>
+		Effect.gen(function* () {
+			const { api, web, places, cwd } = yield* going
+			yield* places.houseEach("code_b", [
+				{ name: "my-app", folder: api, start: START },
+				{ name: "my_app", folder: web, start: START },
+			])
+			const at = join(cwd, "..", "code_b")
+			assert.deepInclude((yield* places.made("code_b"))?.env, {
+				KIRA_REPO_MY_APP: join(at, "my-app"),
+				KIRA_REPO_MY_APP_2: join(at, "my_app"),
+			})
+		}),
+	)
+
 	it.effect("is told of each by name, and is given the files each ignores", () =>
 		Effect.gen(function* () {
 			const { api, places, cwd } = yield* going

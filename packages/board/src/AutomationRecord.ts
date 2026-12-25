@@ -346,6 +346,8 @@ export interface Whose {
 		connection: string | null,
 		action: ToolAction | null,
 		input: unknown,
+		/** whom the run acts as; absent, not asked */
+		person: string | undefined,
 	) => string | null
 	readonly toolPolicy?: (bot: string, connection: string, tool: string) => OutwardPolicy | undefined
 	/** whether what a connection reads may carry words from outside; absent, it may */

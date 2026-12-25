@@ -460,7 +460,7 @@ export const handlers = (
 	const wordsBefore = (
 		{ id, after }: { readonly id: string; readonly after?: string },
 		machine: string | null,
-	): Effect.Effect<string | null, Refused, Caller> =>
+	): Effect.Effect<string | null, Refused> =>
 		after === undefined
 			? Effect.succeed(null)
 			: Effect.gen(function* () {

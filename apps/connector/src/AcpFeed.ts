@@ -3,11 +3,11 @@ import {
 	CHANGE_TEXT_MOST,
 	CodeChange,
 	CodeEvent,
+	cutSaying,
 	PLAN_LIMIT,
 	PLAN_TOOL,
 } from "@kira/wire/MachineApi"
 import type { ContextUse, TurnTokens } from "@kira/wire/MachineApi"
-import { cutSaying } from "@kira/board/CodeFeed"
 import * as Schema from "effect/Schema"
 import { withoutSecrets } from "./Secrets.ts"
 import type { PermissionAsk, Replayed, Update } from "./Acp.ts"
@@ -500,8 +500,11 @@ export const fromBefore = (
 	let isTurning = false
 	const begin = () => {
 		if (asked !== null) {
-			events.push(...(isTurning ? feed.ended("end_turn", null) : []), feed.userSaid(asked))
-			events.push(feed.running())
+			events.push(
+				...(isTurning ? feed.ended("end_turn", null) : []),
+				feed.userSaid(asked),
+				feed.running(),
+			)
 			asked = null
 			isTurning = true
 		}

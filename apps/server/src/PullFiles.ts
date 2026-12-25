@@ -39,19 +39,19 @@ const Contents = Schema.Struct({
 	content: Schema.String,
 })
 
-const KINDS: Readonly<Record<string, WorkFile["kind"]>> = {
-	added: "added",
-	copied: "added",
-	removed: "removed",
-	renamed: "renamed",
-}
+const KINDS = new Map<string, WorkFile["kind"]>([
+	["added", "added"],
+	["copied", "added"],
+	["removed", "removed"],
+	["renamed", "renamed"],
+])
 
 const isCounted = (file: Changed): boolean =>
 	!holdsSecret(file.filename) && (file.patch !== undefined || file.additions + file.deletions > 0)
 
 const shownAs = (file: Changed): WorkFile => ({
 	path: file.filename,
-	kind: KINDS[file.status] ?? "changed",
+	kind: KINDS.get(file.status) ?? "changed",
 	...(file.status === "renamed" && file.previous_filename !== undefined
 		? { from: file.previous_filename }
 		: {}),

@@ -469,6 +469,88 @@ describe("connections", () => {
 		)
 	})
 
+	it("a bot's own connection is its person's to change, on a shared account too", () => {
+		const board = working()
+		const bea = person(BEA, 20)
+		const grant = {
+			id: "s1",
+			bot: AGENT,
+			connection: "c1",
+			tool: "send",
+			fixed: {},
+			uses: 1,
+			expiresAt: 20 + 86_400_000,
+		}
+		for (const work of [
+			() => board.connections.setPolicy("c1", "send", "each", "always", bea, "b1"),
+			() => board.connections.bringsOutside("c1", true, false, bea, "b2"),
+			() => board.connections.nameTool("c1", "delete", bea, "b3"),
+			() => board.connections.label("c1", null, "Bea's", bea, "b4"),
+			() => board.connections.disconnect("c1", bea, "b5"),
+			() => board.standing.grant(grant, bea, "b6"),
+		]) {
+			assert.strictEqual(refusedOf(work), "NotYours")
+		}
+		// nor does she put back what its person tightened
+		board.connections.setPolicy("c1", "send", "each", "off", person(ADA, 21), "off")
+		const line = board.history("tool", "c1/send").find((each) => each.field === "policy")
+		assert.strictEqual(
+			refusedOf(() => board.undo(line?.seq ?? 0, person(BEA, 22), "b7")),
+			"NotYours",
+		)
+		assert.strictEqual(
+			board.connections.get("c1")?.tools.find((tool) => tool.name === "send")?.policy,
+			"off",
+		)
+	})
+
+	it("a member lets no one else's bot use the workspace's connection without asking", () => {
+		const board = setUp()
+		board.connections.start(
+			{ id: "c-ws", owner: WORKSPACE, server: SERVER },
+			person(ADA, 10),
+			"k-ws",
+		)
+		board.connections.checked("c-ws", { attempt: 1, ok: true, tools: [SEND] }, 11)
+		const was = board.connections.get("c-ws")?.foundDigest ?? ""
+		board.connections.confirm("c-ws", was, ["send"], person(ADA, 12), "k-ok")
+		board.connections.attach("c-ws", AGENT, true, person(ADA, 13), "k-take")
+		const grant = (who: string) =>
+			board.standing.grant(
+				{
+					id: "s1",
+					bot: AGENT,
+					connection: "c-ws",
+					tool: "send",
+					fixed: {},
+					uses: 1,
+					expiresAt: 20 + 86_400_000,
+				},
+				person(who, 20),
+				`grant:${who}`,
+			)
+		assert.strictEqual(
+			refusedOf(() => grant(BEA)),
+			"NotYours",
+		)
+		assert.strictEqual(grant(ADA).state, "active")
+	})
+
+	it("an admin ends a bot's own connection once its person is gone", () => {
+		const board = setUp()
+		const theirs = `agent_${"e".repeat(32)}`
+		board.bots.connect(theirs, "Claude", person(BEA, 2))
+		board.connections.start({ id: "c1", owner: theirs, server: SERVER }, person(BEA, 3), "k")
+		const end = (key: string, at: number) =>
+			board.connections.disconnect("c1", person(ADA, at), key)
+		assert.strictEqual(
+			refusedOf(() => end("while", 4)),
+			"NotYours",
+		)
+		board.removePerson(BEA, person(ADA, 5), "gone")
+		assert.strictEqual(end("after", 6).state, "disconnected")
+	})
+
 	it("lists a tool by its name when the host found it, never read-only, and keeps its policy when named again", () => {
 		const board = setUp()
 		board.connections.start({ id: "c1", owner: AGENT, server: SERVER }, person(ADA, 10), "k-start")

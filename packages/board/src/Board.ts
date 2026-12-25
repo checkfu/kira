@@ -784,13 +784,14 @@ export const makeBoard = (
 			ownerOf: (id) => bots.get(id)?.owner,
 			actProblem: (command, input) =>
 				actProblem(command, input) ?? rowStepProblem(tables, command, input),
-			toolProblem: (bot, connection, action, input) =>
+			toolProblem: (bot, connection, action, input, person) =>
 				toolProblem(
 					connection === null ? undefined : connections.get(connection),
 					connection,
 					action,
 					bot,
 					Schema.is(Schema.Json)(input) ? input : null,
+					person,
 				),
 			bringsOutside: (connection) => connections.get(connection)?.bringsOutside !== false,
 			toolPolicy: (bot, connection, tool) => {
