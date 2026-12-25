@@ -39,6 +39,7 @@ import { SCRIPT_KEY_STARTS } from "./Connect.ts"
 import { automationHookPath, digestOf, newHookSecret, newMailSecret } from "./HookSecret.ts"
 import { forFiling } from "./IssueTemplates.ts"
 import { emailOf, personOnly } from "./People.ts"
+import { reposOf } from "./ProjectRepos.ts"
 import { ADDED_WITH } from "./Records.ts"
 import { RUNS_AT_ONCE } from "./RunList.ts"
 import { asking, isRefused, refusal } from "./Refused.ts"
@@ -916,6 +917,9 @@ export const handlers = (
 					links: board.links.of("project", id),
 					left: board.code.leftOn(id),
 					...(project.repo === null ? {} : { hook: board.hookEvents.of(project.repo) }),
+					moreHooks: reposOf(project)
+						.slice(1)
+						.map(({ repo }) => ({ repo, hook: board.hookEvents.of(repo) })),
 				}
 			}),
 		ProjectCreate: ({ project, key }) =>

@@ -1688,7 +1688,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			line.outdated = true
 			const old = yield* route("mode", ADA, "s1", { mode: "plan" })
 			assert.strictEqual(old.status, 409)
-			assert.match(old.said, /Run the connect command there again/u)
+			assert.match(old.said, /run git pull and bun install/u)
 			board.code.told("s1", "ended", person(ADA, 6), 6)
 			assert.strictEqual((yield* route("mode", ADA, "s1", { mode: "plan" })).status, 409)
 		}),

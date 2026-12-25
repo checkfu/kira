@@ -2,13 +2,14 @@ import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { FileRead, FileSaved, FilesFound, FolderRead } from "@kira/board/MachineWords"
 import { Effect, Layer, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { FilesPanel } from "../src/CodeFiles.ts"
 import type { SavedKind } from "../src/SavedFiles.ts"
-import { parentOf } from "../src/CodeNames.ts"
+import { askedIn, localNames, parentOf } from "../src/CodeNames.ts"
 import { FileOf, FolderOf, FoundIn, SaveFile } from "../src/SavedFiles.ts"
 import { bytesWords } from "../src/SizeWords.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -406,4 +407,17 @@ describe("a file changed by its person", () => {
 			"Its lines end in more than one way, so changing it here would change every line. Open it on your machine.",
 		)
 	})
+})
+
+it("names a file of one of several repositories by the folder the session has it in, typed or not", () => {
+	const read = (query: string, paths: ReadonlyArray<string>) =>
+		AsyncResult.success({ id: "p1", machine: "m1", query, paths })
+	const named = (typed: string, folder: string | null) =>
+		localNames([], typed, "p1", "m1", read(askedIn(folder, typed), ["src/login.ts"]), folder).map(
+			({ text }) => text,
+		)
+	assert.deepStrictEqual(named("login", null), ["src/login.ts"])
+	assert.deepStrictEqual(named("login", "web"), ["web/src/login.ts"])
+	assert.deepStrictEqual(named("Web/src", "web"), ["web/src/login.ts"])
+	assert.isEmpty(named("api/src", "web"))
 })

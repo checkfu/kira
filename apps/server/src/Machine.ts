@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema"
 import { isNotOpened, makeChannels, NotOpened } from "./Channels.ts"
 import type { ChannelSocket } from "./Channels.ts"
 import { answerPings, isSilent, lastPing } from "./MachinePing.ts"
+import type { LineReached } from "./OnItsLine.ts"
 import { makeRelay } from "./Relay.ts"
 import type {
 	ReviewOutcome,
@@ -295,7 +296,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				}
 			}
 			/** Who waits for the machine's data line to come up. */
-			const dialing = new Set<(up: boolean) => void>()
+			const dialing = new Set<() => void>()
 			/** When it was last asked to dial, while that may still bring the line up. */
 			let dialAsked: number | null = null
 			/**
@@ -311,21 +312,27 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}
 					letGoOfData("Nothing was heard from this machine")
 				}
-				const came = yield* Effect.callback<boolean>((resume) => {
-					const up = (is: boolean) => resume(Effect.succeed(is))
+				return yield* Effect.callback<LineReached>((resume) => {
+					const is = (reached: LineReached) => resume(Effect.succeed(reached))
+					const up = () => is("came")
 					// one asked just now is not asked again: a second line would take the first one's place. One
 					// that did not come of it is, however many still wait
 					if (dialAsked === null || now - dialAsked >= DIAL_WAIT) {
-						if (!relay.dial()) {
-							up(false)
+						const dialed = relay.dial()
+						if (dialed !== "asked") {
+							is(dialed)
 							return Effect.void
 						}
 						dialAsked = now
 					}
 					dialing.add(up)
 					return Effect.sync(() => void dialing.delete(up))
-				}).pipe(Effect.timeoutOrElse({ duration: DIAL_WAIT, orElse: () => Effect.succeed(false) }))
-				return came ? ("came" as const) : ("away" as const)
+				}).pipe(
+					Effect.timeoutOrElse({
+						duration: DIAL_WAIT,
+						orElse: () => Effect.succeed("away" as const),
+					}),
+				)
 			})
 			/** Opens on the machine what the server's gate let through, for the page or program that asked. */
 			const opening = (open: Open, request: HttpServerRequest) =>
@@ -448,7 +455,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						const [response, socket] = yield* Cloudflare.upgrade({ tags: ["data"] })
 						socket.serializeAttachment({ role: "data" } satisfies Line)
 						for (const up of dialing) {
-							up(true)
+							up()
 						}
 						dialing.clear()
 						dialAsked = null

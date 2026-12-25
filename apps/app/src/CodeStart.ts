@@ -18,7 +18,7 @@ import {
 	startsWith,
 } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
-import { filesNamed, folderNamed, localNames, wordsNamed } from "./CodeNames.ts"
+import { askedIn, filesNamed, folderNamed, localNames, wordsNamed } from "./CodeNames.ts"
 import { FolderOf, FoundIn } from "./SavedFiles.ts"
 import { repoName, vaultsOf, workRoot } from "@kira/board/Projects"
 import { fileQuery } from "@kira/board/MachineWords"
@@ -50,6 +50,7 @@ import {
 import { reposOf } from "@kira/board/ProjectRepos"
 import { hostedUse } from "@kira/board/ProjectTools"
 import { notOnMachines, serverKey, toolServersIn } from "@kira/board/ToolServers"
+import { UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { appNameOf } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import type { Failure } from "./kira/Client.ts"
@@ -169,7 +170,7 @@ const givesBrowser = (setup: AsyncResult.AsyncResult<Arranged, unknown>): boolea
 const noAgentWords = (machine: string, why: "reading" | "no_agents"): string =>
 	why === "reading"
 		? `Still reading how ${machine} is set up. Try again in a moment.`
-		: `${machine} offers no agent to run this: its connector needs an update. Run the connect command there again.`
+		: `${machine} offers no agent to run this: its connector needs an update. ${UPDATE_CONNECTOR}`
 
 /** What a session on a machine starts on: an agent of the machine's, by its id. */
 const Runs = Schema.TaggedStruct("Agent", { id: Schema.String })
@@ -796,6 +797,33 @@ const otherRepos = (detail: AsyncResult.AsyncResult<typeof ProjectGet.success.Ty
 }
 
 /**
+ * The folder the files of a project's first repository are in, for a session given others beside it;
+ * null where it is given that one alone.
+ */
+const firstFolder = (
+	after: StartAfter | null,
+	model: {
+		readonly fork: boolean | null
+		readonly startFrom: string
+		readonly withoutRepos: ReadonlyArray<string>
+	},
+	queries: {
+		readonly detail: Parameters<typeof otherRepos>[0]
+		readonly pulls: Parameters<typeof forkOf>[1]
+	},
+	machine: Mine,
+): string | null => {
+	const project = projectIn(queries.detail)
+	const [first, ...others] = project === undefined ? [] : reposOf(project)
+	return first === undefined ||
+		inItsFolder(after, machine) ||
+		(pullTyped(model.startFrom) && forkOf(model, queries.pulls) !== false) ||
+		others.every(({ repo }) => model.withoutRepos.includes(repo))
+		? null
+		: first.name
+}
+
+/**
  * The project's tool servers a session started here could have, each with why it would not get it as
  * things stand; null where it would. One nobody can give there (a program, in the cloud) is not offered.
  */
@@ -943,13 +971,21 @@ export const StartSession = Html.component({
 			restore: false,
 			args: ({ props, model, queries }) => {
 				const machine = startsOn(model, queries)
-				return machine === null ||
+				if (
+					machine === null ||
 					machine === undefined ||
 					model.naming === null ||
-					!fileQuery(model.naming) ||
 					repoOf(props.project, queries.projects) === null
-					? undefined
-					: { project: props.project ?? "", machine: machine.id, query: model.naming }
+				) {
+					return undefined
+				}
+				const query = askedIn(
+					firstFolder(props.after ?? null, model, queries, machine),
+					model.naming,
+				)
+				return fileQuery(query)
+					? { project: props.project ?? "", machine: machine.id, query }
+					: undefined
 			},
 		},
 		sessions: {
@@ -1378,6 +1414,19 @@ export const StartSession = Html.component({
 					),
 				)
 			}
+			// the repositories a session started now is given, the first of them its project's own
+			const first = repoOf(h.props.project, h.queries.projects)
+			const given =
+				first === null
+					? []
+					: [
+							first,
+							...(pullTyped(model.startFrom) && fork !== false
+								? []
+								: otherRepos(h.queries.detail).flatMap(({ repo }) =>
+										model.withoutRepos.includes(repo) ? [] : [repo],
+									)),
+						]
 			const saved = savedBefore(h.props.project, h.queries)
 			const namesHere =
 				machine === null
@@ -1388,7 +1437,14 @@ export const StartSession = Html.component({
 								saved.root,
 								model.naming,
 							)
-					: localNames([], model.naming, h.props.project ?? "", machine.id, h.queries.tracked)
+					: localNames(
+							[],
+							model.naming,
+							h.props.project ?? "",
+							machine.id,
+							h.queries.tracked,
+							firstFolder(h.props.after ?? null, model, h.queries, machine),
+						)
 			const from = h.props.from
 			const issue = model.offIssue ? null : (h.props.issue ?? null)
 			return h.div.children(
@@ -1608,6 +1664,15 @@ export const StartSession = Html.component({
 				machine !== null &&
 					machine !== undefined &&
 					model.tools &&
+					h.p
+						.key("kira-tools-means")
+						.attrs(sx(styles.note))
+						.children(
+							`This key only reads kira${model.mayStart ? ", comments and starts sessions" : " and comments"}. If you added a kira server to your coding tool yourself, the agent has that too, signed in as you.`,
+						),
+				machine !== null &&
+					machine !== undefined &&
+					model.tools &&
 					Checkbox(h, {
 						key: "may-start",
 						checked: model.mayStart,
@@ -1726,15 +1791,10 @@ export const StartSession = Html.component({
 										...liveProjectsOf(h.queries.projects).flatMap((project) =>
 											project.id === h.props.project
 												? [
-														...(project.repo === null ? [] : [pushesTo(project.repo)]),
-														...(pullTyped(model.startFrom) && fork !== false
-															? []
-															: otherRepos(h.queries.detail).flatMap(({ repo }) =>
-																	model.withoutRepos.includes(repo) ? [] : [pushesTo(repo)],
-																)),
+														...given.map(pushesTo),
 														...(project.vaults === null
 															? []
-															: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
+															: [secretsFrom(vaultsOf(project.vaults).length, given)]),
 													]
 												: [],
 										),
