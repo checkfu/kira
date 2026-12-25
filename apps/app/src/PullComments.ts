@@ -1,4 +1,4 @@
-import { PullComment } from "@kira/board/PullComments"
+import type { PullComment } from "@kira/board/PullComments"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"

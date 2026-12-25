@@ -203,6 +203,20 @@ describe("a card waiting for a yes", () => {
 		])
 	})
 
+	it("says which bot a bot asks to make, change or retire, and what comes with it", () => {
+		const made = asking("BotMake", "Name: Notes\nModel: house/large\n\nWrite the release notes.")
+		assert.strictEqual(saidOf(made).title, "Make a new bot: Notes")
+		assert.deepStrictEqual(saidOf(made).facts, [{ label: "Model", value: "house/large" }])
+		assert.include(detailsOf(made), "Write the release notes.")
+		const renamed = asking("BotChange", "Bot: Owl\nName: Heron")
+		assert.strictEqual(saidOf(renamed).title, "Change another of your bots: Owl")
+		assert.deepStrictEqual(saidOf(renamed).facts, [{ label: "Name", value: "Heron" }])
+		assert.strictEqual(
+			saidOf(asking("BotRetire", "Bot: Owl")).title,
+			"Retire another of your bots: Owl",
+		)
+	})
+
 	// SEEN: a run's page said the question, the run and the step twice each
 	it("says an automation's question, its run and its step once", () => {
 		const ask = (question: string, from = "") =>

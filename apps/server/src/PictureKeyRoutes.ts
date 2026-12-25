@@ -5,8 +5,6 @@ import { PictureKeyApi } from "@kira/wire/PictureKeyApi"
 import * as Clock from "effect/Clock"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
-import * as FetchHttpClient from "effect/http/FetchHttpClient"
-import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServer from "effect/http/HttpServer"
@@ -18,6 +16,7 @@ import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import { memberCalling } from "./Callers.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
+import { outside } from "./Outside.ts"
 import { orNotOurs } from "./RouteCalls.ts"
 import type { Sealing } from "./Sealing.ts"
 
@@ -51,7 +50,8 @@ export const pictureKey = (sealing: Sealing | undefined) =>
 /** Whether the service takes a key for the model, before it is kept: a refusal in words, or nothing. */
 const tried = (value: Redacted.Redacted) =>
 	Effect.gen(function* () {
-		const http = yield* HttpClient.HttpClient
+		// follows no redirect: the key goes to its own address only
+		const http = yield* outside
 		const { status } = yield* http.execute(
 			HttpClientRequest.get(`https://api.openai.com/v1/models/${PICTURE_MODEL}`).pipe(
 				HttpClientRequest.bearerToken(value),
@@ -63,13 +63,13 @@ const tried = (value: Redacted.Redacted) =>
 				message: `${PICTURE_SERVICE} refused that key. Check it and paste it again.`,
 			})
 		}
-		if (status === 404) {
+		if (status === 403 || status === 404) {
 			return yield* new Answered({
 				status: 400,
 				message: `That key can't use ${PICTURE_MODEL}. Give its project that model, or paste another key.`,
 			})
 		}
-		if (status === 429 || status >= 500) {
+		if (status !== 200) {
 			return yield* new Answered({
 				status: 502,
 				message: `${PICTURE_SERVICE} couldn't check that key just now, so nothing was saved: try again.`,
@@ -81,7 +81,6 @@ const tried = (value: Redacted.Redacted) =>
 			HttpClientError: () => Effect.fail(UNREACHED),
 			TimeoutError: () => Effect.fail(UNREACHED),
 		}),
-		Effect.provide(FetchHttpClient.layer),
 	)
 const UNREACHED = new Answered({
 	status: 502,

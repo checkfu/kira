@@ -734,14 +734,16 @@ export const Watches = Html.component({
 									.children(
 										`An app doesn't tell kira when something happens in it, so kira asks one of its tools on a schedule, and starts ${h.props.name} only when the answer changes. Only a tool that reads can be asked.`,
 									),
-								appsUnread !== null
-									? appsUnread
+								...(appsUnread !== null
+									? [appsUnread]
 									: apps.length === 0
-										? h.p
-												.attrs(sx(part.hint))
-												.children(
-													`${h.props.name} has no app with such a tool yet: connect one, or take one the workspace has, further up this page.`,
-												)
+										? [
+												h.p
+													.attrs(sx(part.hint))
+													.children(
+														`${h.props.name} has no app with such a tool yet: connect one, or take one the workspace has, further up this page.`,
+													),
+											]
 										: watchedAppFields(h, {
 												apps,
 												picked: model.app,
@@ -751,7 +753,7 @@ export const Watches = Html.component({
 													tool: (name) => WatchesMessage.PickedTool({ name }),
 													given: (path, value) => WatchesMessage.TypedGiven({ path, value }),
 												},
-											}),
+											})),
 							],
 							(model.when === "page" || model.when === "app") && [
 								FormField(

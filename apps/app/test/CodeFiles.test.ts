@@ -380,6 +380,7 @@ describe("a file changed by its person", () => {
 			yield* page.expect(HtmlLocator.role("group", { name: "Two versions" })).toExist()
 			assert.strictEqual(sent.length, 1)
 			yield* page.click(button("Keep mine"))
+			yield* page.expect(box).toBeFocused()
 			yield* page.expect(button("Close")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(sent, [

@@ -119,7 +119,7 @@ export const watchedAppFields = <M>(
 			readonly given: (path: string, value: string) => M
 		}
 	},
-): ReadonlyArray<View.Content<M>> => {
+): View.Children<M, never> => {
 	const { app, tool } = pickedIn(apps, picked)
 	const taken = tool === undefined ? undefined : takenBy(tool)
 	const pickOne = (
