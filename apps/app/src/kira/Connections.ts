@@ -36,6 +36,10 @@ export class StartConnection extends AppCommand.Service<StartConnection>()("kira
 			Schema.optional,
 			Schema.withDecodingDefaultType(Effect.succeed(null)),
 		),
+		/** what this account is called, where another of the same app is connected; null for none */
+		label: Schema.NullOr(Schema.String),
+		/** what the one connected before is called from now on; null leaves it as it is */
+		other: Schema.NullOr(Schema.Struct({ id: Id, label: Schema.String })),
 	},
 	success: Id,
 	error: Failure,
@@ -44,17 +48,37 @@ export class StartConnection extends AppCommand.Service<StartConnection>()("kira
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed, newId) =>
-				({ owner, server, bringsOutside, ownAccount, kind, catalogId }) =>
+				({ other, ...connection }) =>
 					Effect.tap(newId("connection"), (id) =>
-						UiRpc.wrap(
-							keyed((key) =>
-								client.ConnectionStart({
-									connection: { id, owner, server, bringsOutside, ownAccount, kind, catalogId },
-									key,
-								}),
+						Effect.andThen(
+							other === null
+								? Effect.void
+								: UiRpc.wrap(
+										keyed((key) =>
+											client.ConnectionLabel({ id: other.id, was: null, to: other.label, key }),
+										),
+									),
+							UiRpc.wrap(
+								keyed((key) => client.ConnectionStart({ connection: { id, ...connection }, key })),
 							),
 						),
 					),
+		),
+	)
+}
+
+/** What a connection's account is called; null takes the name away. */
+export class LabelConnection extends AppCommand.Service<LabelConnection>()("kira/LabelConnection", {
+	args: { id: Id, was: Schema.NullOr(Schema.String), to: Schema.NullOr(Schema.String) },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [ConnectionsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, was, to }) =>
+					Effect.asVoid(UiRpc.wrap(keyed((key) => client.ConnectionLabel({ id, was, to, key })))),
 		),
 	)
 }
@@ -235,6 +259,7 @@ export class RevokeStanding extends AppCommand.Service<RevokeStanding>()("kira/R
 export const ConnectionsData = together(
 	refreshed(ConnectionsOf, "Connections"),
 	held(StartConnection),
+	held(LabelConnection),
 	held(ConnectionAttach),
 	held(ConfirmTools),
 	held(NameTool),

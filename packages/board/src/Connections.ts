@@ -17,16 +17,45 @@ import type { Actor } from "./Values.ts"
 // confirmed it, and each has the policy that decides its calls (Outward.ts). A tool with no row,
 // or a dropped one, is off.
 
-/** The agent's name for a connection's server: letters, digits and underscores, from its id. */
-export const serverNameOf = (connection: Pick<Connection, "id">): string =>
-	`app_${connection.id
+/** A server's name on an agent, from its connection's id alone. */
+const bareServerName = ({ id }: Pick<Connection, "id">): string =>
+	`app_${id
 		.replaceAll(/[^0-9a-z]/gu, "")
 		.slice(-12)
 		.padStart(12, "0")}`
 
+/** The agent service takes 32 characters for a server's name, and what comes before a label is 17. */
+const LABEL_IN_NAME = 15
+
+/**
+ * The agent's name for a connection's server: from its id, then what a person calls the account, as
+ * far as letters and digits go, so a bot with two accounts of one app can tell which is which.
+ */
+export const serverNameOf = (connection: Pick<Connection, "id" | "label">): string => {
+	const said = (connection.label ?? "")
+		.normalize("NFKD")
+		.replaceAll(/\p{M}/gu, "")
+		.toLowerCase()
+		.replaceAll(/[^0-9a-z]+/gu, "-")
+		.replace(/^-/u, "")
+		.slice(0, LABEL_IN_NAME)
+		.replace(/-$/u, "")
+	return said === "" ? bareServerName(connection) : `${bareServerName(connection)}_${said}`
+}
+
+/** Whether a server's name is this connection's, by whatever name its account had when it was given. */
+export const isServerOf = (connection: Pick<Connection, "id">, name: string): boolean =>
+	name.split("_", 2).join("_") === bareServerName(connection)
+
 /** Whether a name is one of these, for a feed that says what server a call went to. */
 export const isAppServer = (name: string | null | undefined): boolean =>
-	name !== null && name !== undefined && /^app_[0-9a-z]{12}$/u.test(name)
+	name !== null && name !== undefined && /^app_[0-9a-z]{12}(?:_[0-9a-z-]+)?$/u.test(name)
+
+/** How a connection is said to a person: the host of its address, and what they call the account. */
+export const appNameOf = ({ server, label }: Pick<Connection, "server" | "label">): string => {
+	const host = URL.canParse(server) ? new URL(server).hostname : server
+	return label === null ? host : `${host} · ${label}`
+}
 
 /**
  * How many connections an agent holds at once, not counting disconnected ones: the agent service takes twenty servers on
@@ -53,6 +82,13 @@ const UNANSWERED: Record<
 }
 /** Who owns a bridge's connection: the workspace, not an agent. */
 export const WORKSPACE = "workspace"
+
+/** What a person calls the account a connection runs under: "Work", "The club". */
+export const AccountLabel = Schema.String.check(
+	Schema.isTrimmed(),
+	Schema.isMinLength(1),
+	Schema.isMaxLength(60),
+)
 
 const ConnectionState = Schema.Literals(["checking", "working", "broken", "disconnected"])
 type ConnectionState = typeof ConnectionState.Type
@@ -83,6 +119,8 @@ export const Connection = Schema.Struct({
 	/** The agent it was given to, or "workspace" for a bridge's. */
 	owner: Schema.String,
 	server: Schema.String,
+	/** What a person calls the account, to tell it from another of the same app; null for none. */
+	label: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** what it connects to: an MCP server (as every connection had before), or an API app */
 	kind: Schema.Literals(["mcp", "api"]).pipe(Schema.withDecodingDefaultKey(Effect.succeed("mcp"))),
 	/** the catalogue entry an API connection was made from; null for an MCP server */
@@ -117,6 +155,7 @@ export const NewConnection = Schema.Struct({
 	owner: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
 	/** the address it connects at: the MCP server's, or the API app's own */
 	server: Schema.String.check(Schema.isPattern(/^https:\/\/[^\s]{1,500}$/u)),
+	label: Schema.optional(Schema.NullOr(AccountLabel)),
 	/** what it connects to: an MCP server, or an API app of the catalogue; "mcp" when left out */
 	kind: Schema.Literals(["mcp", "api"]).pipe(
 		Schema.optional,
@@ -144,6 +183,7 @@ const Row = Schema.Struct({
 	id: Schema.String,
 	owner: Schema.String,
 	server: Schema.String,
+	label: Schema.NullOr(Schema.String),
 	/** what it connects to: an MCP server (as every row had before), or an API app by its catalog id */
 	kind: Schema.Literals(["mcp", "api"]).pipe(Schema.withDecodingDefaultKey(Effect.succeed("mcp"))),
 	/** the agent service's catalog entry an API connection was made from; null for an MCP server */
@@ -166,7 +206,7 @@ const Row = Schema.Struct({
 	updatedAt: Schema.Int,
 })
 const COLUMNS =
-	"id, owner, server, kind, catalog_id AS catalogId, credential_id AS credentialId, signed_in_by AS signedInBy, brings_outside AS bringsOutside, own_account AS ownAccount, state, why, attempt, checked, checking_since AS checkingSince, attached, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, server, label, kind, catalog_id AS catalogId, credential_id AS credentialId, signed_in_by AS signedInBy, brings_outside AS bringsOutside, own_account AS ownAccount, state, why, attempt, checked, checking_since AS checkingSince, attached, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt"
 
 const ToolRow = Schema.Struct({
 	id: Schema.String,
@@ -224,7 +264,7 @@ const workspacesOwn = (
 export const connectionType = (sql: Sql): RecordType => ({
 	name: "connection",
 	table: "connections",
-	fields: { brings_outside: Schema.Boolean },
+	fields: { brings_outside: Schema.Boolean, label: Schema.NullOr(AccountLabel) },
 	facts: [
 		"state",
 		"why",
@@ -330,6 +370,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			id: stored.id,
 			owner: stored.owner,
 			server: stored.server,
+			label: stored.label,
 			kind: stored.kind,
 			catalogId: stored.catalogId,
 			signedInBy: stored.signedInBy,
@@ -473,11 +514,12 @@ export const makeConnections = (sql: Sql, records: Records) => {
 						const kind = connection.kind ?? "mcp"
 						const catalogId = connection.catalogId ?? null
 						sql.run(
-							`INSERT INTO connections (id, owner, server, kind, catalog_id, brings_outside, own_account, state, attempt, checking_since, created_by, created_at, updated_at)
-							VALUES (?, ?, ?, ?, ?, ?, ?, 'checking', 1, ?, ?, ?, ?)`,
+							`INSERT INTO connections (id, owner, server, label, kind, catalog_id, brings_outside, own_account, state, attempt, checking_since, created_by, created_at, updated_at)
+							VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'checking', 1, ?, ?, ?, ?)`,
 							connection.id,
 							connection.owner,
 							connection.server,
+							connection.label ?? null,
 							kind,
 							catalogId,
 							bringsOutside ? 1 : 0,
@@ -493,6 +535,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 							{
 								owner: connection.owner,
 								server: connection.server,
+								label: connection.label ?? null,
 								kind,
 								catalogId,
 								bringsOutside,
@@ -798,6 +841,23 @@ export const makeConnections = (sql: Sql, records: Records) => {
 							actor,
 							key,
 						)
+						return id
+					}),
+				),
+			),
+
+		/** What the account is called; null takes the name away. */
+		label: (
+			id: string,
+			was: string | null,
+			to: string | null,
+			actor: Actor,
+			key: string,
+		): Connection =>
+			shaped(
+				existing(
+					records.once(key, () => {
+						records.edit("connection", id, "label", was, to, actor, key)
 						return id
 					}),
 				),

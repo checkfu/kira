@@ -526,6 +526,7 @@ const ROWS = {
 	ConnectionAttach: { none: "connections" },
 	ConnectionConfirm: { none: "connections" },
 	ConnectionToolName: { none: "connections" },
+	ConnectionLabel: { none: "connections" },
 	ConnectionBringsOutside: { none: "connections" },
 	ToolPolicySet: { none: "connections" },
 	ConnectionReconnect: { none: "connections" },

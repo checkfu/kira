@@ -43,6 +43,7 @@ const connection = (over: Partial<Connection> = {}): Connection => ({
 	id: "connection_0123456789abcdef0123456789abcdef",
 	owner: `agent_${"a".repeat(32)}`,
 	server: SERVER,
+	label: null,
 	kind: "mcp",
 	catalogId: null,
 	signedInBy: null,
