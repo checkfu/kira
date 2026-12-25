@@ -317,6 +317,33 @@ describe("a shape in turned shapes", () => {
 		}
 	})
 
+	it("stays where it is seen when it is taken out with what it is in, whichever is named first", () => {
+		const shapes: ReadonlyArray<Shape> = [
+			{ id: "f", kind: "frame", x: 0, y: 0, w: 400, h: 400, rotation: 30 },
+			{ id: "p", kind: "rect", x: 50, y: 50, w: 200, h: 200, rotation: 20, parent: "f" },
+			{ id: "c", kind: "rect", x: 60, y: 60, w: 40, h: 40, parent: "p" },
+		]
+		const placesIn = (all: ReadonlyArray<Shape>) => {
+			const index = indexScene(all)
+			return ["p", "c"].flatMap((id) =>
+				all.flatMap((each) => {
+					const { x, y, rotation } = seen(index, each)
+					return each.id === id ? [[Math.round(x * 1000), Math.round(y * 1000), rotation]] : []
+				}),
+			)
+		}
+		for (const ids of [
+			["p", "c"],
+			["c", "p"],
+		]) {
+			assert.deepStrictEqual(
+				placesIn(applyChanges(shapes, [reparent(ids, null)])),
+				placesIn(shapes),
+				ids.join(),
+			)
+		}
+	})
+
 	it("lines up and is flipped by where it is seen", () => {
 		const shapes = [...quarter(33), shape("o", "rect", { x: 600, y: 400 })]
 		const lined = applyChanges(shapes, alignChanges(shapes, ["r", "o"], "left"))
