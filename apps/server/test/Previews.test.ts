@@ -10,7 +10,7 @@ import { Duration, Effect, Option, Redacted } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
-import type { Leave } from "../src/OnItsLine.ts"
+import type { Leave, LineReached } from "../src/OnItsLine.ts"
 import { makePreviewKeys } from "../src/PreviewKeys.ts"
 import type { Grant } from "../src/PreviewKeys.ts"
 import { entering, makePreviews } from "../src/Previews.ts"
@@ -50,7 +50,7 @@ const setUp = (
 	const keys = keysOf(key)
 	const passed: Array<{ readonly machine: string; readonly open: Open }> = []
 	let looks: Leave = { ok: true, machine: "m1" }
-	let reach: Effect.Effect<"up" | "came" | "away"> = Effect.succeed("up")
+	let reach: Effect.Effect<LineReached> = Effect.succeed("up")
 	const previews = makePreviews(
 		keys,
 		may ?? (() => Effect.sync(() => looks)),
@@ -237,6 +237,10 @@ describe("a machine whose line has to be waited for", () => {
 			now({ ok: true, machine: "m1" })
 			reaching(Effect.succeed("away"))
 			assert.strictEqual((yield* ask(`${at}/`, { cookie })).status, 503)
+			reaching(Effect.succeed("old"))
+			const old = yield* ask(`${at}/`, { cookie })
+			assert.strictEqual(old.status, 409)
+			assert.include(yield* Effect.promise(() => old.text()), "Update it there.")
 			assert.lengthOf(passed, 1)
 		}),
 	)

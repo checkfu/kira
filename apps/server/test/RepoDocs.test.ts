@@ -20,6 +20,7 @@ import { AGENTS_SERVICE } from "../src/AgentsPin.ts"
 /** What a deployment may add, each for one feature. Nothing else is read from the environment. */
 const OPTIONAL_SETTINGS = [
 	"KIRA_OWNER_EMAIL",
+	"KIRA_DESIGN_BROWSER",
 	"KIRA_EMAIL_ADDRESS",
 	"KIRA_PREVIEW_DOMAIN",
 	"TRACKER_API_URL",
