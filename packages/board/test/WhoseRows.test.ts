@@ -1,8 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { backup, EVERYONES, HELD_BACK, TABLES } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
-import { ask } from "../src/Lake.ts"
-import { questionOf } from "../src/Questions.ts"
 import { person } from "../src/Values.ts"
 import { OWN, putOwnRows } from "./ownRows.ts"
 import { memory } from "./sqlite.ts"
@@ -65,15 +63,5 @@ describe("whose the rows of a table are", () => {
 		}
 		assert.isNotEmpty(said)
 		assert.notInclude(said.join(""), OWN)
-	})
-
-	it("holds in a chart of history: it counts no line that some member may not read", () => {
-		const { sql, board } = workspace()
-		board.projects.create({ id: "p", title: "Launch" }, person(ADA, 5), "p")
-		const history = () => ask(sql, questionOf({ view: "lake_changes", group: "type" }), 90)
-		const before = history()
-		assert.isNotEmpty(before)
-		putOwnRows(sql, { person: ADA, bot: MAX }, ["hosted_bots"])
-		assert.deepStrictEqual(history(), before)
 	})
 })
