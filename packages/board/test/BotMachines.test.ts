@@ -131,6 +131,48 @@ describe("where a bot runs", () => {
 		}
 	})
 
+	it("is one or the other still once it is retired and brought back, whatever is undone", () => {
+		const board = setUp()
+		const engine = (at: number) =>
+			refusedAs(() => board.hosted.edit(MAX, { engine: ENGINE }, ada(at)))
+		const shared = (at: number) =>
+			refusedAs(() =>
+				board.hosted.edit(MAX, { sharing: { _tag: "People", people: [BOB] } }, ada(at)),
+			)
+		assert.strictEqual(engine(T0), "none")
+		board.disconnectBot(MAX, ada(T0 + 1))
+		assert.notStrictEqual(shared(T0 + 2), "none")
+		board.restoreBot(MAX, ada(T0 + 3))
+		assert.strictEqual(shared(T0 + 4), "BadInput")
+		board.hosted.edit(MAX, { engine: { ...ENGINE, tool: "codex" } }, ada(T0 + 5))
+		board.hosted.edit(MAX, { engine: null }, ada(T0 + 6))
+		assert.strictEqual(shared(T0 + 7), "none")
+		board.disconnectBot(MAX, ada(T0 + 8))
+		assert.notStrictEqual(engine(T0 + 9), "none")
+		board.restoreBot(MAX, ada(T0 + 10))
+		assert.strictEqual(engine(T0 + 11), "BadInput")
+		// sharing has no line to undo, and none of where it ran puts it back there
+		for (const line of board.history("hosted_bot", MAX)) {
+			assert.notInclude(["shared", "sharing"], line.field)
+			if (line.field === "engine") {
+				refusedAs(() => board.undo(line.seq, ada(T0 + 12), `undo-${line.seq}`))
+				assert.isNull(board.hosted.get(MAX)?.engine)
+			}
+		}
+		assert.isTrue(board.hosted.reaches(MAX, BOB))
+	})
+
+	it("is copied without the machine it runs on", () => {
+		const board = setUp()
+		board.hosted.edit(MAX, { engine: ENGINE, offered: true }, ada())
+		const [template] = board.hosted.templates(BOB)
+		assert.notInclude(JSON.stringify(template), MINI)
+		const copy = `agent_${"b".repeat(32)}`
+		const { name, emoji, instructions } = template ?? { name: "Max", emoji: "M", instructions: "" }
+		const made = board.hosted.make({ id: copy, name, emoji, instructions }, person(BOB, T0), null)
+		assert.deepStrictEqual([made.engine, made.machineFolders], [null, []])
+	})
+
 	it("is put back by undo, which ends what it began on the machine", () => {
 		const board = running()
 		const line = board.history("hosted_bot", MAX).find(({ field }) => field === "engine")
