@@ -15,6 +15,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { touch } from "../ui/uicontext/components/Touch.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import {
 	Asked,
@@ -483,7 +484,7 @@ export const connectionDetail = (
 					.key("signs-in")
 					.attrs({ open: working || toConfirm ? undefined : "" })
 					.children(
-						h.summary.attrs(sx(styles.fold)).children("Key and sign-in"),
+						h.summary.attrs(sx(touch.target, styles.fold)).children("Key and sign-in"),
 						// its server's key: given here, kept on the agent service, never shown again
 						ConnectionKey(h, { key: `key:${connection.id}`, props: { id: connection.id } }),
 						// or an account: signed in at the app's own page, and back here with the app connected
@@ -576,7 +577,7 @@ export const connectionDetail = (
 			: h.details
 					.key("by-name")
 					.children(
-						h.summary.attrs(sx(styles.fold)).children("Add a tool by its name"),
+						h.summary.attrs(sx(touch.target, styles.fold)).children("Add a tool by its name"),
 						byName(
 							"For a tool the server did not list. It is used only once it is found, and a call asks first until you let it run.",
 						),

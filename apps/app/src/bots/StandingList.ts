@@ -13,6 +13,7 @@ import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/F
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { touch } from "../ui/uicontext/components/Touch.ts"
 import { stillOpen } from "../StillOpen.ts"
 
 // A connection's standing approvals: a bot may use one tool without a person's yes each time, only
@@ -212,7 +213,9 @@ export const StandingList = Html.component({
 			h.props.tools.length === 0 || (takers !== undefined && takers.length === 0)
 				? h.div.attrs({ hidden: "" })
 				: h.details.children(
-						h.summary.attrs(sx(styles.fold)).children("Let a tool run without asking"),
+						h.summary
+							.attrs(sx(touch.target, styles.fold))
+							.children("Let a tool run without asking"),
 						h.form
 							.attrs({ "aria-label": "Let it run without asking", ...sx(styles.form) })
 							.on("submit", StandingMessage.ClickedGrant({ tool }))
