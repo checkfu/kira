@@ -2465,12 +2465,15 @@ describe("a bot's agent and its connections", () => {
 				yield* land
 				const byId = (id: string) => started.find((each) => each.kiraId === id)
 				assert.isUndefined(byId("chat_00000001")?.teammate)
-				assert.deepStrictEqual(byId("chat_00000002")?.teammate, {
+				const { system, ...alone } = byId("chat_00000002")?.teammate ?? {}
+				assert.deepStrictEqual(alone, {
 					door: DOOR,
 					mode: "free",
 					toolsOff: ["browser"],
 					pagesHeld: false,
 				})
+				// and told whose conversation it is, not that it is its owner's own bot
+				assert.include(system ?? "", "Here you act for Ben, not for Ada")
 				assert.strictEqual(byId("chat_00000002")?.vault, "vlt_ben")
 			}),
 	)
