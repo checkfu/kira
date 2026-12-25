@@ -61,6 +61,8 @@ export const Approval = Schema.Struct({
 	 * place's path in the app. The door's to fill (Door.ts `cards`).
 	 */
 	asked: Schema.optional(Asked),
+	/** Whether the reader may answer it in a call with the bot, by voice. The door's to say (Door.ts `aloud`). */
+	aloud: Schema.optional(Schema.Boolean),
 	state: ApprovalState,
 	askedAt: Schema.Int,
 	answeredBy: Schema.NullOr(Schema.String),
@@ -153,6 +155,26 @@ const PERSONS_OWN: ReadonlySet<string> = new Set([
 	"SelfSet",
 	"WatchAdd",
 ])
+
+/**
+ * The held commands a spoken yes may answer: each says all it would do in a few words, and what it
+ * makes is seen in kira. Any other, and one added later, is answered on the screen.
+ */
+const SPOKEN: ReadonlySet<string> = new Set([
+	"IssueFile",
+	"IssueArchive",
+	"ProjectCreate",
+	"ProjectArchive",
+	"UndoSession",
+	"TableRemoveColumn",
+	"TableChangeColumn",
+])
+
+export const mayBeSpoken = (approval: Pick<Approval, "command">): boolean =>
+	SPOKEN.has(approval.command)
+
+/** What a spoken answer is told where only the screen will do. */
+export const ANSWER_ON_SCREEN = "This is answered on the screen, not by voice."
 
 /** Whether only the person an approval is for may answer it. */
 export const isTheirsAlone = (approval: Pick<Approval, "command">): boolean =>
