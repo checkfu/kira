@@ -250,7 +250,33 @@ describe("a doc's items and the editor's blocks", () => {
 		assert.isAtMost(Math.max(...shown(body).map((item) => item.place.length)), 10)
 	})
 
-	it("any mix of new, moved and removed lines ends in the order asked for", () => {
+	it("a new line's place is the same however many are typed under it", () => {
+		for (const [text, at] of [
+			["", 0],
+			["One.\n\nTwo.\n", 1],
+			["One.\n\nTwo.\n", 2],
+		] as const) {
+			const held = heldOf(boardOf(text))
+			const placesOf = (count: number) => {
+				const want = held.items.map(({ id, kind, content }) => ({ id, kind, content, blocks: [] }))
+				const added = Array.from({ length: count }, (_, nth) => ({
+					id: `new${nth}`,
+					kind: "paragraph",
+					content: "New.",
+					blocks: [],
+				}))
+				return opsFor(held, want.toSpliced(at, 0, ...added), ids("op")).flatMap((op) =>
+					op.action === "add" ? [op.after] : [],
+				)
+			}
+			const all = placesOf(2000)
+			for (const count of [1, 2, 6, 35, 36, 37, 1295, 1296, 1297]) {
+				assert.deepStrictEqual(placesOf(count), all.slice(0, count))
+			}
+		}
+	})
+
+	it("any mix of new, moved and removed lines ends in the order asked for, answers lost or not", () => {
 		let seed = 7
 		const upTo = (most: number) => {
 			seed = (seed * 48_271) % 2_147_483_647
@@ -269,7 +295,20 @@ describe("a doc's items and the editor's blocks", () => {
 					want.splice(upTo(want.length + 1), 0, { ...line, id: makeId() })
 				}
 			}
-			body = applyAll(body, opsFor(heldOf(body), want, makeId)).body
+			const held = heldOf(body, round)
+			const send = () => applyAll(body, withStableIds(round, opsFor(held, want, makeId)))
+			body = send().body
+			if (upTo(3) === 0) {
+				// the answer was lost, and lines were typed under what was sent: the same again, and more
+				const asked = want.length
+				for (let more = upTo(4); more >= 0; more -= 1) {
+					want.push({ id: makeId(), kind: "paragraph", content: `More ${more}`, blocks: [] })
+				}
+				const again = send()
+				assert.notInclude(again.outcomes, "Refused", `round ${round}, ${asked} lines asked for`)
+				assert.notInclude(again.outcomes, "Changed", `round ${round}, ${asked} lines asked for`)
+				body = again.body
+			}
 			assert.deepStrictEqual(
 				shown(body).map((item) => item.id),
 				want.map((item) => item.id),
