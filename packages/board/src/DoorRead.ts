@@ -4,6 +4,7 @@ import type { Definition } from "./Automations.ts"
 import type { EventCondition } from "./AutomationDefinition.ts"
 import type { Board } from "./Board.ts"
 import type { Doc } from "./Docs.ts"
+import { reposOf } from "./ProjectRepos.ts"
 import type { ProjectListed } from "./Projects.ts"
 import type { PullRequest } from "./PullRequests.ts"
 import { stateIn } from "./CodeSessions.ts"
@@ -142,6 +143,7 @@ const LONG_FIELDS: ReadonlySet<string> = new Set([
 	"setup_script",
 	"copy_files",
 	"checkout_paths",
+	"more_repos",
 	"archive_script",
 	"review_looks",
 	"run_script",
@@ -1266,10 +1268,20 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		if (given.project !== undefined) {
 			const listed = findProject(given.project)
 			const page = board.issues.list({ project: listed.id }, { take: ISSUES_IN_A_PROJECT })
+			const project = board.projects.get(listed.id)
+			const repos = project === undefined ? [] : reposOf(project)
 			return {
 				project: {
 					...projectSummaryOf(listed, call),
-					description: board.projects.get(listed.id)?.description ?? "",
+					description: project?.description ?? "",
+					...(repos.length === 0
+						? {}
+						: {
+								repositories: repos.map(({ repo, base }) => ({
+									address: repo,
+									...(base === null ? {} : { branch: base }),
+								})),
+							}),
 					milestones: board.milestones.of(listed.id).map((milestone) => ({
 						name: milestone.name,
 						target: dayText(milestone.target),

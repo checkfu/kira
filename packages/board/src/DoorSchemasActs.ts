@@ -26,6 +26,7 @@ import { LabelColor, LabelName } from "./Labels.ts"
 import { LookScale } from "./Looks.ts"
 import { CycleName } from "./Cycles.ts"
 import { MilestoneName } from "./Milestones.ts"
+import { ReposLeftOut } from "./ProjectRepos.ts"
 import { ProjectStatus } from "./Projects.ts"
 import { StartFrom } from "./StartFrom.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
@@ -1078,6 +1079,12 @@ export const Acts = {
 				StartFrom.annotate({
 					description:
 						"Where it starts from, in the project's repository, when that is not the project's own base: a branch by its name, or an open pull request by its number. One from a fork always waits for the person's yes.",
+				}),
+			),
+			withoutRepos: Schema.optional(
+				ReposLeftOut.annotate({
+					description:
+						"On kira's host only: the project's other repositories it does not need, by address. Left out, it gets a copy of each the project has. It always gets the project's first.",
 				}),
 			),
 			issue: Schema.optional(

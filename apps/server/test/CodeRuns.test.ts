@@ -669,6 +669,35 @@ describe("starting a run", () => {
 	)
 
 	it.effect(
+		"mounts each repository it was given as it was then, and tells the agent of a branch in each",
+		() =>
+			Effect.gen(function* () {
+				const { board } = started()
+				const web = "https://github.com/acme/web"
+				const more = "https://github.com/acme/api next\nhttps://github.com/other/web"
+				board.projects.edit("p", "repo", null, web, ada, "k4")
+				board.projects.edit("p", "base_branch", null, "develop", ada, "k5")
+				board.projects.edit("p", "more_repos", null, more, ada, "k6")
+				const session = board.code.host(
+					{ id: "s2", title: "Go", prompt: "Both", project: "p" },
+					ada,
+					"k7",
+				)
+				board.projects.edit("p", "more_repos", more, null, ada, "k8")
+				const { asked, checkfu } = checkfuAnswering(["cf_1"])
+				yield* startRun(board, checkfu, session, ada)
+				assert.deepStrictEqual([asked[0]?.repo, asked[0]?.branch], [web, "develop"])
+				assert.deepStrictEqual(asked[0]?.moreRepos, [
+					{ repo: "https://github.com/acme/api", name: "api", branch: "next" },
+					{ repo: "https://github.com/other/web", name: "other-web" },
+				])
+				const text = asked[0]?.about ?? ""
+				assert.include(text, "acme/api at /workspace/api, other/web at /workspace/other-web.")
+				assert.include(text, "In each one you change, do your work on a branch named kira/s2")
+			}),
+	)
+
+	it.effect(
 		"runs in its project's environment with its vaults' secrets, and never in another when the host lost one",
 		() =>
 			Effect.gen(function* () {

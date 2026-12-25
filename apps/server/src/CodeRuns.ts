@@ -2,6 +2,7 @@ import { CODE_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAITS, branchOf, hostWordsOf, runIn, titleOfPrompt } from "@kira/board/CodeSessions"
 import { cloudOf } from "@kira/board/CloudEnvironment"
 import { isRefName, trustOf } from "@kira/board/SessionBase"
+import type { SessionRepo } from "@kira/board/ProjectRepos"
 import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
 import type { Board } from "@kira/board/Board"
 import type { CodeSession, CodeStanding, ForkedFrom } from "@kira/board/CodeSessions"
@@ -256,6 +257,12 @@ type Checkfu = Pick<
 > &
 	ChangesHost
 
+/** Where each of a session's several repositories is. */
+const clonedSeveral = (repos: ReadonlyArray<SessionRepo>): string =>
+	`The project's repositories are cloned beside each other: ${repos
+		.map(({ repo, name }) => `${repoName(repo)} at /workspace/${name}`)
+		.join(", ")}`
+
 /**
  * What the agent should know about the project it works for: its description,
  * its issues, and for a session with a repository where that is and which
@@ -267,6 +274,8 @@ export const briefOf = (
 	session?: string,
 	/** a session that only answers: where the repository is, and no branch or pull request to make */
 	asking = false,
+	/** its repositories, where it was given several */
+	repos: ReadonlyArray<SessionRepo> = [],
 ): string => {
 	const found = project === null ? undefined : board.projects.get(project)
 	if (project === null || found === undefined) {
@@ -279,19 +288,31 @@ export const briefOf = (
 		.map((issue) => `- ${prefix}-${issue.number} ${issue.title} (${issue.status})`)
 	const opening = [
 		`This session is for the project "${found.title}" in kira, the team's tracker.`,
-		found.repo !== null && asking
-			? `The project's repository, ${repoName(found.repo)}, is cloned at ${cloneRoot(found.repo)}, read only.`
-			: "",
+		found.repo !== null && asking && repos.length > 0
+			? `${clonedSeveral(repos)}, read only.`
+			: found.repo !== null && asking
+				? `The project's repository, ${repoName(found.repo)}, is cloned at ${cloneRoot(found.repo)}, read only.`
+				: "",
 		found.repo === null || session === undefined || asking
 			? ""
 			: [
-					`The project's repository, ${repoName(found.repo)}, is cloned at ${cloneRoot(found.repo)}.`,
-					`Do your work on a branch named ${branchOf(session)}, commit it and push that branch.`,
-					"Never push to the repository's default branch, and never force a push.",
+					...(repos.length > 0
+						? [
+								`${clonedSeveral(repos)}.`,
+								`In each one you change, do your work on a branch named ${branchOf(session)}, commit it and push that branch.`,
+								"Never push to a repository's default branch, and never force a push.",
+							]
+						: [
+								`The project's repository, ${repoName(found.repo)}, is cloned at ${cloneRoot(found.repo)}.`,
+								`Do your work on a branch named ${branchOf(session)}, commit it and push that branch.`,
+								"Never push to the repository's default branch, and never force a push.",
+							]),
 					// a vault may hold a token for the code host's API, which lets `gh` open the pull request
 					vaultsOf(found.vaults).length === 0
 						? ""
-						: "If `gh` is signed in, open a pull request for your branch when the work is done.",
+						: repos.length > 0
+							? "If `gh` is signed in, open a pull request in each repository you changed when the work is done, and name the others in each."
+							: "If `gh` is signed in, open a pull request for your branch when the work is done.",
 				]
 					.filter((line) => line !== "")
 					.join(" "),
@@ -405,7 +426,7 @@ const forkedContext = (session: CodeSession, first: string, repo: boolean): stri
 			? ""
 			: `Your branch from here on is ${branchOf(session.id)}, not ${branchOf(first)}. ` +
 				`${session.mode === "plans_first" ? "Once your plan is approved, and before" : "Before"} you change anything, ` +
-				`move to it from where you stand with \`git switch -c ${branchOf(session.id)}\`. Commit to it and push only it.`,
+				`move to it from where you stand with \`git switch -c ${branchOf(session.id)}\`${session.repos === undefined ? "" : ", in each of your repositories"}. Commit to it and push only it.`,
 	]
 		.filter((part) => part !== "")
 		.join("\n\n")
@@ -459,13 +480,23 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 		}
 		const attempt = attemptOf(board, session.id)
 		// the project's brief, as the board stands now; an issue id of before builds nothing
-		const brief = briefOf(board, session.project, session.id, session.mode === "only_asks")
+		const brief = briefOf(
+			board,
+			session.project,
+			session.id,
+			session.mode === "only_asks",
+			session.repos,
+		)
 		const project = session.project === null ? undefined : board.projects.get(session.project)
-		const repo = project?.repo ?? null
+		// one given several has them as they were when it was asked for
+		const [first, ...more] = session.repos ?? []
+		const repo = first?.repo ?? project?.repo ?? null
 		// someone else's code (a fork's) is given nothing of the project: not its secrets, not its
 		// access, and no branch of the fork's naming. This is the one place that decides
 		const foreign = trustOf(session.base) === "foreign"
-		const onBranch = foreign ? undefined : branchOfStart(session, project?.base_branch ?? null)
+		const onBranch = foreign
+			? undefined
+			: branchOfStart(session, first === undefined ? (project?.base_branch ?? null) : first.base)
 		const beginning = beginningOf(session, onBranch)
 		// the project's own environment id wins; else the one made from its cloud settings, and a
 		// setting that cannot be read is no guess to start on
@@ -525,6 +556,15 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				model,
 				title: titleOfPrompt(prompt),
 				...(repo === null ? {} : { repo }),
+				...(more.length === 0
+					? {}
+					: {
+							moreRepos: more.map((each) => ({
+								repo: each.repo,
+								name: each.name,
+								...(each.base === null ? {} : { branch: each.base }),
+							})),
+						}),
 				...(project === undefined || foreign ? {} : { project: project.id }),
 				...(foreign ? { bare: true as const } : {}),
 				...(onBranch === undefined ? {} : { branch: onBranch }),

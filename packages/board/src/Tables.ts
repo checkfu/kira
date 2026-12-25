@@ -3922,4 +3922,10 @@ ALTER TABLE code_sessions ADD COLUMN begins TEXT;
 CREATE INDEX code_sessions_started_by ON code_sessions (started_by) WHERE started_by IS NOT NULL;
 ALTER TABLE approvals ADD COLUMN session TEXT;
 `,
+	// the repositories a project has beside its first, and those a session of several was given
+	// (ProjectRepos.ts)
+	`
+ALTER TABLE projects ADD COLUMN more_repos TEXT;
+ALTER TABLE code_sessions ADD COLUMN repos TEXT;
+`,
 ]

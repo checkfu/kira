@@ -17,6 +17,7 @@ import { baseWords, trustOf } from "./SessionBase.ts"
 import { WAITING_TEXT_MOST } from "./CodeWaiting.ts"
 import { runAskedOf } from "./DoorRunTalk.ts"
 import { plainly } from "./SetupWords.ts"
+import { reposOf } from "./ProjectRepos.ts"
 import { LEEWAY_WORDS, NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
@@ -733,6 +734,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 									...(project === undefined || project.repo === null
 										? []
 										: [pushesTo(project.repo)]),
+									// and one of each other repository of it, unless it starts on someone else's code
+									...(project === undefined || trustOf(base) === "foreign"
+										? []
+										: reposOf(board.projects.get(project.id) ?? { repo: null })
+												.slice(1)
+												.flatMap(({ repo }) =>
+													given.withoutRepos?.includes(repo) === true ? [] : [pushesTo(repo)],
+												)),
 									// a project with vaults: a yes gives the session their secrets
 									...(project === undefined || project.vaults === null
 										? []
