@@ -185,7 +185,10 @@ export const LeftBehind = Schema.Union([
 ])
 export type LeftBehind = typeof LeftBehind.Type
 
-/** A deleted session whose machine said something of it stayed, as its project's page says so. */
+/**
+ * A deleted session whose machine said something of it stayed. What it was called is not kept:
+ * `title` is `DELETED_TITLE` for every one, there for pages that were open before and need one.
+ */
 export const SessionLeft = Schema.Struct({
 	machine: MachineId,
 	session: Schema.String.check(Schema.isMaxLength(200)),
@@ -193,6 +196,7 @@ export const SessionLeft = Schema.Struct({
 	left: Schema.Array(LeftBehind).check(Schema.isMaxLength(LEFT_BEHIND_MOST)),
 })
 export type SessionLeft = typeof SessionLeft.Type
+const DELETED_TITLE = "A deleted session"
 
 /**
  * How long kira waits before it asks a machine again that answered a forget and did not say all
@@ -206,7 +210,6 @@ const SessionOfForget = Schema.Struct({ session: Schema.String.check(Schema.isMa
 const LeftRow = Schema.Struct({
 	machine: MachineId,
 	session: Schema.String.check(Schema.isMaxLength(200)),
-	title: Schema.String,
 	said: KeptLeft,
 })
 
@@ -2195,10 +2198,9 @@ export const makeCodeSessions = (
 				// here, in this same write, so one that is away then hears of it when it is next in touch
 				if (session.machine !== null) {
 					sql.run(
-						"INSERT INTO code_forgets (machine, session, title, project) VALUES (?, ?, ?, ?)",
+						"INSERT INTO code_forgets (machine, session, project) VALUES (?, ?, ?)",
 						session.machine,
 						id,
-						session.title,
 						session.project,
 					)
 				}
@@ -2251,11 +2253,11 @@ export const makeCodeSessions = (
 			rows(
 				sql,
 				LeftRow,
-				`SELECT f.machine, f.session, f.title, f.said FROM code_forgets f
+				`SELECT f.machine, f.session, f.said FROM code_forgets f
 				JOIN machines m ON m.id = f.machine AND m.revoked_at IS NULL
 				WHERE f.project = ? AND f.said IS NOT NULL ORDER BY f.session`,
 				project,
-			).map(({ said, ...rest }) => ({ ...rest, left: said })),
+			).map(({ said, ...rest }) => ({ ...rest, title: DELETED_TITLE, left: said })),
 
 		/**
 		 * Its owner asks for it to end. Kept on the session until its machine says it is over, so a

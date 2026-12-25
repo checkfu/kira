@@ -4562,4 +4562,8 @@ UPDATE changes SET was = NULL, now = NULL
 WHERE type = 'code_comment' AND (was IS NOT NULL OR now IS NOT NULL)
 	AND NOT EXISTS (SELECT 1 FROM code_comments WHERE code_comments.id = changes.record);
 `,
+	`
+-- What a session was called is not kept once it is deleted for good: a machine forgets it by its id.
+ALTER TABLE code_forgets DROP COLUMN title;
+`,
 ]

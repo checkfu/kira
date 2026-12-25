@@ -227,8 +227,8 @@ describe("code sessions", () => {
 		const { sql, code } = purgedOnMachine()
 		// written with the purge: a machine that was away hears of it when it is next in touch
 		assert.deepStrictEqual(code.forgetsOn(MINI.id, 1000), ["s1"])
-		assert.deepStrictEqual(sql.all("SELECT machine, session, title, project FROM code_forgets"), [
-			{ machine: MINI.id, session: "s1", title: "Fix login", project: "p1" },
+		assert.deepStrictEqual(sql.all("SELECT * FROM code_forgets"), [
+			{ machine: MINI.id, session: "s1", project: "p1", said: null, tried_at: null },
 		])
 		// another machine is told nothing of it
 		assert.deepStrictEqual(code.forgetsOn(LAPTOP.id, 1000), [])
@@ -243,7 +243,7 @@ describe("code sessions", () => {
 		code.couldNotForget(MINI.id, "s1", left, 1000)
 		// said on its project's page, with what its machine said stayed
 		assert.deepStrictEqual(code.leftOn("p1"), [
-			{ machine: MINI.id, session: "s1", title: "Fix login", left },
+			{ machine: MINI.id, session: "s1", title: "A deleted session", left },
 		])
 		assert.deepStrictEqual(code.leftOn("p2"), [])
 		// not asked again at once: its person has to let it go first
