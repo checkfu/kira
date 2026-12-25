@@ -1285,6 +1285,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						const linked = yield* linkRoutes
 						if (Option.isSome(linked)) {
+							// a link made just now may be the first to end
+							if (request.method !== "GET") {
+								yield* scheduler.wake
+							}
 							return linked.value
 						}
 						const modelKeyed = yield* modelKeyRoutes

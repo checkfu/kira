@@ -4,6 +4,7 @@ import { Option } from "effect"
 import type { AsyncResult } from "effect/reactivity"
 import type { Html } from "effect/ui/html"
 import { ApprovalCards } from "../ApprovalCards.ts"
+import { asksRoom } from "../AsksRoom.ts"
 import { readFailed } from "../Kira.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -110,40 +111,40 @@ export const chatCards = <M, E>(h: Html.H<M>, options: ChatCardsOptions<M, E>) =
 		// what it suggests: added or dismissed here. In any chat with it, as a check-in has one of
 		// its own until its person has a conversation with the bot
 		!over && Suggestions(h, { key: `suggestions:${chat}`, props: { bot } }),
-		// what the host holds its run for a yes on: read while the turn rests on one
 		!over &&
-			(asked || waiting) &&
-			BotAsks(h, {
-				key: `host-asks:${chat}`,
-				props: { id: chat, bot, name, ...botWait(options.events, waiting) },
-			}),
-		// what it holds for its person's yes, answered here, where it asked
-		!over &&
-			ApprovalCards(h, {
-				key: `asks:${chat}`,
-				props: { whenNone: null, chat: { id: chat, bot } },
-				// the bot hears its person's answer in the chat, as if they had said it
-				onEmit: only({
-					Answered: ({ tell }) => onTold(tell),
+			asksRoom(
+				h,
+				// what the host holds its run for a yes on: read while the turn rests on one
+				(asked || waiting) &&
+					BotAsks(h, {
+						key: `host-asks:${chat}`,
+						props: { id: chat, bot, name, ...botWait(options.events, waiting) },
+					}),
+				// what it holds for its person's yes, answered here, where it asked
+				ApprovalCards(h, {
+					key: `asks:${chat}`,
+					props: { whenNone: null, chat: { id: chat, bot } },
+					// the bot hears its person's answer in the chat, as if they had said it
+					onEmit: only({
+						Answered: ({ tell }) => onTold(tell),
+					}),
 				}),
-			}),
-		// what the bot asked its person for, a secret: said where it would go; the bot hears the answer
-		!over &&
-			SecretAskCards(h, {
-				key: `secrets:${chat}`,
-				props: { bot, name },
-				onEmit: only({
-					Answered: ({ tell }) => onTold(tell),
+				// what the bot asked its person for, a secret: said where it would go; the bot hears the answer
+				SecretAskCards(h, {
+					key: `secrets:${chat}`,
+					props: { bot, name },
+					onEmit: only({
+						Answered: ({ tell }) => onTold(tell),
+					}),
 				}),
-			}),
-		// the apps it offered to use: connected here, or not now; the bot hears the answer
-		!over &&
-			ConnectionOfferCards(h, {
-				key: `offers:${chat}`,
-				props: { bot, name },
-				onEmit: only({
-					Answered: ({ tell }) => onTold(tell),
+				// the apps it offered to use: connected here, or not now; the bot hears the answer
+				ConnectionOfferCards(h, {
+					key: `offers:${chat}`,
+					props: { bot, name },
+					onEmit: only({
+						Answered: ({ tell }) => onTold(tell),
+					}),
 				}),
-			}),
+			),
 	]
 }

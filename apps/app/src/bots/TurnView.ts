@@ -70,6 +70,7 @@ export const turnLook = stylex.create({
 		color: color.muted,
 		minWidth: 0,
 		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
 	},
 	suggested: { margin: 0, fontSize: font.sm, color: color.muted },
 	prompt: {

@@ -133,10 +133,16 @@ const styles = stylex.create({
 	},
 	panelHead: { display: "flex", alignItems: "center", justifyContent: "space-between" },
 	panelTitle: { margin: 0, fontSize: font.base, fontWeight: 600 },
-	// what can be read beside the conversation, under the header: a row of its own, so a phone has it
-	beside: {
+	// what is said under the header, a line each: two in one row of the grid lay over each other
+	above: {
 		gridColumn: "1 / -1",
 		gridRow: "2",
+		display: "flex",
+		flexDirection: "column",
+		minWidth: 0,
+	},
+	// what can be read beside the conversation, under the header: a row of its own, so a phone has it
+	beside: {
 		display: "flex",
 		flexWrap: "wrap",
 		alignItems: "center",
@@ -1178,48 +1184,69 @@ export const BotChatPage = Html.component({
 						}),
 				),
 			),
-			// where the header has no room for it: the menu opens it, and it sits under the header
-			model.tight &&
-				model.adding &&
-				chat.main === true &&
-				ownConversation &&
-				h.div.attrs(sx(styles.beside)).children(addBot),
-			chat.asideOf !== null &&
-				h.div.attrs(sx(styles.beside)).children(h.p.attrs(sx(styles.note)).children(ASIDE_NOTE)),
-			// said once, before the first word: a conversation under way needs no paragraph
-			(turns.length === 0 || lacking !== null) &&
-				notes.length > 0 &&
-				h.div
-					.attrs(sx(styles.beside))
-					.children(h.p.attrs(sx(styles.note)).children(notes.join(" "))),
-			// what its bot changed since it began, that only a conversation begun after it has: said once, with the way
-			ended === undefined &&
-				chat.main === true &&
-				chat.archived !== true &&
-				(chat.changed?.length ?? 0) > 0 &&
-				h.div
-					.attrs({ role: "status", ...sx(styles.beside) })
-					.children(
-						h.p.attrs(sx(styles.note)).children(changedWords(chat.changed ?? [])),
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", ChatMessage.ClickedArchive())
-							.children("Start afresh"),
-					),
-			model.finding === null &&
-				h.props.turn !== undefined &&
-				target === undefined &&
-				AsyncResult.isSuccess(h.queries.feed) &&
-				// a conversation that is gone says so itself
-				!gone &&
-				h.div
-					.attrs({ role: "status", ...sx(styles.beside) })
-					.children(
-						h.p
-							.attrs(sx(styles.note))
+			h.div
+				.key("above")
+				.attrs(sx(styles.above))
+				.children(
+					// a phone's header has no room to say it there
+					chat.place &&
+						model.narrow &&
+						h.div
+							.attrs(sx(styles.beside))
 							.children(
-								lost ? "Waiting for the conversation to reconnect." : "This reply is unavailable.",
+								h.p
+									.attrs(sx(styles.note))
+									.children(
+										`On your own computer: ${chat.place.tool} on ${chat.place.machine}. It takes no files there yet, and has none of its connected apps or skills.`,
+									),
 							),
-					),
+					// where the header has no room for it: the menu opens it, and it sits under the header
+					model.tight &&
+						model.adding &&
+						chat.main === true &&
+						ownConversation &&
+						h.div.attrs(sx(styles.beside)).children(addBot),
+					chat.asideOf !== null &&
+						h.div
+							.attrs(sx(styles.beside))
+							.children(h.p.attrs(sx(styles.note)).children(ASIDE_NOTE)),
+					// said once, before the first word: a conversation under way needs no paragraph
+					(turns.length === 0 || lacking !== null) &&
+						notes.length > 0 &&
+						h.div
+							.attrs(sx(styles.beside))
+							.children(h.p.attrs(sx(styles.note)).children(notes.join(" "))),
+					// what its bot changed since it began, that only a conversation begun after it has: said once, with the way
+					ended === undefined &&
+						chat.main === true &&
+						chat.archived !== true &&
+						(chat.changed?.length ?? 0) > 0 &&
+						h.div
+							.attrs({ role: "status", ...sx(styles.beside) })
+							.children(
+								h.p.attrs(sx(styles.note)).children(changedWords(chat.changed ?? [])),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", ChatMessage.ClickedArchive())
+									.children("Start afresh"),
+							),
+					model.finding === null &&
+						h.props.turn !== undefined &&
+						target === undefined &&
+						AsyncResult.isSuccess(h.queries.feed) &&
+						// a conversation that is gone says so itself
+						!gone &&
+						h.div
+							.attrs({ role: "status", ...sx(styles.beside) })
+							.children(
+								h.p
+									.attrs(sx(styles.note))
+									.children(
+										lost
+											? "Waiting for the conversation to reconnect."
+											: "This reply is unavailable.",
+									),
+							),
+				),
 			model.finding !== null &&
 				found !== undefined &&
 				h.div.attrs({ role: "search", ...sx(styles.find) }).children(

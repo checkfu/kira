@@ -143,9 +143,12 @@ describe("a web picture put into a description", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.focus(field)
 			yield* page.type(field, `![A chart](${CHART})`)
 			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue(`![A chart](/api/files/${FILE})`)
+			// whoever types on is still in the field
+			yield* page.expect(field).toBeFocused()
 			yield* page.blur(field)
 			yield* TestClock.adjust("2 seconds")
 			assert.deepStrictEqual(asked, [["issue:i1", CHART]])

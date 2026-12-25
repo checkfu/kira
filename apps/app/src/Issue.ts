@@ -48,6 +48,8 @@ export interface Person {
 	readonly invitedAt?: number | null
 	/** what they may do here; not said of someone known only by a name */
 	readonly role?: Role
+	/** of somebody removed whose bots' sign-ins are still kept: when those are deleted */
+	readonly signInsUntil?: number
 }
 
 /** Whoever appears in history: a person (by email), or a bot (by id) as its person via it. */

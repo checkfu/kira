@@ -156,6 +156,8 @@ const WHOLE: ReadonlySet<string> = new Set([
 /** The document a release publishes of itself. */
 type Release = typeof pinned | typeof newest | typeof live
 
+const readJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))
+
 /** A host that keeps what it is sent. `lists` are the things its lists hold, by path. */
 const capturing = (sent: Array<Sent>, lists: Lists, release: Release = newest) =>
 	Layer.succeed(
@@ -168,12 +170,17 @@ const capturing = (sent: Array<Sent>, lists: Lists, release: Release = newest) =
 					return HttpClientResponse.fromWeb(request, Response.json(release))
 				}
 				const whole: { readonly [key: string]: Schema.Json } = recordOf(lists[one.path])
+				// a channel told whom it hears answers with that, as the service answers a change to one
+				const told =
+					one.method === "POST" && one.path.startsWith("/v1/inbound_channels/") && one.json !== null
+						? recordOf(readJson(one.json))["senders"]
+						: undefined
 				return HttpClientResponse.fromWeb(
 					request,
 					Response.json(
 						WHOLE.has(one.path)
 							? { ...THING, ...whole }
-							: { ...THING, data: lists[one.path] ?? [] },
+							: { ...THING, data: lists[one.path] ?? [], senders: told ?? THING.senders },
 					),
 				)
 			}),
