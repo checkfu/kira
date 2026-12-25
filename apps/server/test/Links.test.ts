@@ -275,6 +275,7 @@ describe("a public link", () => {
 			const given = { item: { kind: "design", id: "one" }, version: null, expiresAt: null }
 			for (const [method, path, body] of [
 				["GET", "/api/links", undefined],
+				["GET", "/api/links/hides?design=one", undefined],
 				["POST", "/api/links", given],
 				["DELETE", `/api/links/${id}`, undefined],
 				["PUT", "/api/links", { on: false }],

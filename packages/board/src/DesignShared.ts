@@ -11,6 +11,8 @@ import type { Canvas, Layer } from "./Canvas.ts"
 import { aloneHtml, drawingSrc } from "./CanvasHtml.ts"
 import { fontRule, fontSources } from "./FontFile.ts"
 import type { FontSource } from "./FontFile.ts"
+import { controlIn, controlText } from "./Control.ts"
+import type { Control } from "./Control.ts"
 import { drawnCanvas } from "./Instances.ts"
 import { withStill } from "./Shader.ts"
 import { resolved } from "./TokenKinds.ts"
@@ -71,6 +73,58 @@ const drawnMarkup = (markup: string): string =>
 		"",
 	)
 
+type Say = (words: string) => string
+
+const CDATA = "<![CDATA["
+
+/**
+ * A drawing with its words, its labels and the addresses it links to said so. The rest of its markup
+ * is left alone: its shapes, its style sheet and a picture inside it read like keys.
+ */
+const drawingSaid = (markup: string, say: Say): string => {
+	// what looks like a key goes on to the next space, so what is around the words is not said with them
+	const inWords = (words: string) => words.split("]]>").map(say).join("]]>")
+	return markup.replaceAll(/(<[^<>]*>)([^<]*)/gu, (_, tag: string, words: string) => {
+		const said = tag.startsWith(CDATA)
+			? `${CDATA}${inWords(tag.slice(CDATA.length))}`
+			: tag.replaceAll(
+					/(\s(?:(?:xlink:)?href|aria-label)\s*=\s*)("(?!data:)[^"]*"|'(?!data:)[^']*')/giu,
+					(__, name: string, value: string) =>
+						`${name}${value.slice(0, 1)}${say(value.slice(1, -1))}${value.slice(-1)}`,
+				)
+		return `${said}${/^<style\b/iu.test(tag) ? words : inWords(words)}`
+	})
+}
+
+const controlSaid = (control: Control, say: Say): Control => {
+	switch (control._tag) {
+		case "Field":
+		case "Area":
+			return { ...control, placeholder: say(control.placeholder), value: say(control.value) }
+		case "Select":
+			return {
+				...control,
+				options: [...new Set(control.options.map(say))],
+				value: say(control.value),
+			}
+		case "Radio":
+			return { ...control, group: say(control.group) }
+		case "Check":
+		case "Switch":
+		case "Range":
+			return control
+	}
+}
+
+/** What a layer holds, with its words said so. */
+const contentSaid = ({ kind, content }: Layer, say: Say): string => {
+	if (kind === "text") {
+		return say(content)
+	}
+	const control = kind === "control" ? controlIn(content) : undefined
+	return control === undefined ? content : controlText(controlSaid(control, say))
+}
+
 /** Styles with the tokens they name written out; one that names a token that is gone draws nothing. */
 const written = (
 	styles: Iterable<readonly [string, string]>,
@@ -94,8 +148,8 @@ const written = (
 	return all
 }
 
-/** The canvas a guest is shown, and what is drawn on it. */
-export const sharedDesign = (canvas: Canvas): Shared => {
+/** The canvas a guest is shown, and what is drawn on it. `say` is how words are said to them (GuestKeys.ts). */
+export const sharedDesign = (canvas: Canvas, say: Say = (words) => words): Shared => {
 	const drawn = atFrameWidth(drawnCanvas(canvas))
 	const inside = new Map<string, Array<Layer>>()
 	for (const layer of drawn.layers.values()) {
@@ -133,14 +187,16 @@ export const sharedDesign = (canvas: Canvas): Shared => {
 		const tokens = tokensFor(drawn, layer)
 		const target = linkedFrame(drawn, layer)
 		const id = names.get(layer.id) ?? ""
+		const content = contentSaid(layer, say)
 		layers.set(id, {
 			id,
 			kind: layer.kind === "shader" ? "frame" : layer.kind,
 			page: layer.page === null ? null : (pageNames.get(layer.page) ?? null),
 			parent: layer.parent === null ? null : (names.get(layer.parent) ?? null),
 			place: layer.place,
-			content: layer.kind === "shader" ? "" : layer.content,
-			...(layer.runs === undefined
+			content: layer.kind === "shader" ? "" : content,
+			// where each run of a text is counts its letters: one with some hidden is drawn plain
+			...(layer.runs === undefined || content !== layer.content
 				? {}
 				: {
 						runs: layer.runs.map(({ from, to, styles }) => ({
@@ -176,7 +232,7 @@ export const sharedDesign = (canvas: Canvas): Shared => {
 				...at,
 				kind: "image",
 				content: drawingSrc(
-					drawnMarkup(layer.content),
+					drawingSaid(drawnMarkup(layer.content), say),
 					tokensFor(drawn, layer),
 					colorAround(colored, at),
 				),
@@ -213,7 +269,7 @@ export const sharedDesign = (canvas: Canvas): Shared => {
 	return {
 		canvas: guest,
 		pages: shown.map(({ id, name, background }, at) => ({
-			name: name.trim() === "" ? `Page ${at + 1}` : name,
+			name: name.trim() === "" ? `Page ${at + 1}` : say(name),
 			background: written([["background", background ?? ""]], tokensOf(drawn)).get("background"),
 			tops: layersIn(guest, { page: pageNames.get(id) ?? "" }),
 		})),

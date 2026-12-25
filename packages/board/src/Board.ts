@@ -67,7 +67,7 @@ import { makeMachineActs } from "./MachineActs.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
-import { guestFiles, guestPage } from "./DesignGuest.ts"
+import { guestFiles, guestPage, hiddenIn } from "./DesignGuest.ts"
 import { wordsFromOutside } from "./CopiedWords.ts"
 import { copyFiles, guestCopy, guestDoc, keysShown } from "./DocGuest.ts"
 import { makePublicLinks } from "./PublicLinks.ts"
@@ -739,16 +739,22 @@ export const makeBoard = (
 			title: (id) => openDesign(id)?.title,
 			pins: (id, version) =>
 				designs.history(id).some(({ mark, label }) => label !== null && String(mark) === version),
-			view: ({ id, version }, at) => {
+			view: ({ id, version, kept }, at) => {
 				const canvas = guestCanvas(id, version)
-				return canvas === undefined ? undefined : guestPage(docs.get(id)?.title ?? "", canvas, at)
+				return canvas === undefined
+					? undefined
+					: guestPage(docs.get(id)?.title ?? "", canvas, at, kept)
 			},
-			mark: ({ id, version }) => {
+			hides: (id, version) => {
+				const canvas = guestCanvas(id, version)
+				return canvas === undefined ? undefined : hiddenIn(docs.get(id)?.title ?? "", canvas)
+			},
+			mark: ({ id, version, kept }) => {
 				const file = openDesign(id)
 				const mark = file === undefined ? undefined : designs.sharedMark(id, version)
 				return file === undefined || mark === undefined
 					? undefined
-					: JSON.stringify([file.title, version, mark])
+					: JSON.stringify([file.title, version, mark, kept])
 			},
 			files: ({ id, version }) => {
 				const canvas = guestCanvas(id, version)

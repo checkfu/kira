@@ -5,7 +5,7 @@ import { apply, empty } from "../src/Canvas.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { dropOld, dropUnnamed } from "../src/CanvasStore.ts"
 import { FIRST_PAGE } from "../src/Designs.ts"
-import { guestFiles, guestPage } from "../src/DesignGuest.ts"
+import { guestFiles, guestPage, hiddenIn } from "../src/DesignGuest.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Sql } from "../src/Sql.ts"
@@ -173,6 +173,64 @@ describe("a design as a guest is given it", () => {
 	})
 })
 
+describe("what looks like a key in a design", () => {
+	const KEY = "sk_test_madeup0123456789"
+	const keyed = drawnOn([
+		{ id: "1", _tag: "AddPage", page: "p", name: `Page ${KEY}`, place: "i" },
+		add("frame", "frame", { page: "p" }),
+		add("words", "text", { parent: "frame" }, {}, `Hello\nPayments: ${KEY}`),
+		add(
+			"field",
+			"control",
+			{ parent: "frame" },
+			{},
+			JSON.stringify({ _tag: "Field", type: "text", placeholder: "Key", value: `Field ${KEY}` }),
+		),
+		add(
+			"pick",
+			"control",
+			{ parent: "frame" },
+			{},
+			JSON.stringify({ _tag: "Select", options: ["None", `Pick ${KEY}`], value: `Pick ${KEY}` }),
+		),
+		add(
+			"mark",
+			"vector",
+			{ parent: "frame" },
+			{},
+			`<svg viewBox="0 0 9 9"><style>.a{fill:#112233}</style><a href="https://x.example/?token=${KEY}"><text>Drawn > ${KEY}</text></a><text><![CDATA[Raw ${KEY}]]></text><path d="M10h20v30h40v50h60v70h80z"/></svg>`,
+		),
+	])
+	const pageWith = (lets: string | null) => {
+		const page = guestPage(`Shop ${KEY}`, keyed, at, lets)
+		return decodeURIComponent(JSON.stringify(page).replaceAll(/%(?![0-9A-F]{2})/gu, "%25"))
+	}
+
+	it("is put as … wherever a guest would read it, and nothing else is changed", () => {
+		const page = pageWith(null)
+		assert.notInclude(page, KEY)
+		for (const said of ["Hello", "Payments: …", "Page …", "Shop …", "Field …", "Pick …", "Raw …"]) {
+			assert.include(page, said)
+		}
+		// a shape and a style sheet read like keys, and are none
+		assert.include(page, "M10h20v30h40v50h60v70h80z")
+		assert.include(page, ".a{fill:#112233}")
+	})
+
+	it("is named by its line without the key, and shown once those lines are let be seen", () => {
+		const { lines, lets } = hiddenIn(`Shop ${KEY}`, keyed)
+		assert.include(lines, "Payments: …")
+		assert.notInclude(JSON.stringify([lines, lets]), KEY)
+		for (const said of ["Payments: ", "Page ", "Shop ", "Field ", "Pick ", "Drawn > ", "Raw "]) {
+			assert.include(pageWith(lets), `${said}${KEY}`)
+		}
+	})
+
+	it("is asked about nowhere in a design that has none", () => {
+		assert.deepStrictEqual(hiddenIn("Shop", CANVAS).lines, [])
+	})
+})
+
 describe("a drawing as a guest is given it", () => {
 	const sourceOf = (markup: string) => {
 		const canvas = drawnOn([
@@ -191,6 +249,15 @@ describe("a drawing as a guest is given it", () => {
 		)
 		assert.include(body, "M0 0h9")
 		assert.notMatch(body, /one|two|three|four|five|TITLE/u)
+	})
+
+	it("keeps its quotes and ends where a key right before one is hidden", () => {
+		assert.include(
+			sourceOf(
+				`<svg viewBox="0 0 9 9"><g aria-label="password: madeup0123"><text aria-label='token: madeup0123'><![CDATA[secret: madeup0123]]></text><text><![CDATA[a > secret: madeup0123]]></text></g></svg>`,
+			),
+			`<g aria-label="password: …"><text aria-label='token: …'><![CDATA[secret: …]]></text><text><![CDATA[a > secret: …]]></text></g>`,
+		)
 	})
 
 	it("is gone through once, however much of it is left open", () => {
@@ -252,6 +319,58 @@ describe("a public link to a design", () => {
 		board.docs.edit("f", "archived", false, true, person(ADA, 40), "archive")
 		assert.isUndefined(bodyOf("live"))
 		assert.isUndefined(bodyOf("then"))
+	})
+
+	it("hides a key written after it was shared, until a member lets that line be seen", () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.docs.create({ id: "f", kind: "design", title: "Shop" }, person(ADA, 2), "create")
+		const write = (id: string, content: string, now: number) =>
+			board.designs.change(
+				"f",
+				[
+					add(`${id}-frame`, "frame", { page: FIRST_PAGE }),
+					add(id, "text", { parent: `${id}-frame` }, {}, content),
+				],
+				person(ADA, now),
+				id,
+			)
+		const item = { kind: "design" as const, id: "f" }
+		const seenNow = () => Option.getOrThrow(board.publicLinks.view("live", 90, at))
+		const refresh = (keys: string | null, now: number) =>
+			board.publicLinks.refresh(
+				"link_live",
+				{ site: null, confirmed: null, keys },
+				person(ADA, now),
+			)
+		board.designs.canvas("f")
+		write("first", "Nothing secret", 10)
+		board.publicLinks.make(link("live", null), person(ADA, 11))
+		assert.deepStrictEqual(board.publicLinks.hides(item, null).lines, [])
+
+		write("later", "Payments: sk_test_madeup0123456789", 20)
+		assert.include(seenNow().body, "Payments: …")
+		const { lines, digest } = board.publicLinks.hides(item, null)
+		assert.deepStrictEqual(lines, ["Payments: …"])
+		const before = seenNow().mark
+		refresh(digest, 21)
+		assert.include(seenNow().body, "sk_test_madeup0123456789")
+		// an open page is told
+		assert.notStrictEqual(seenNow().mark, before)
+		// it is no copy: what is drawn next is seen at once, but another key is not
+		assert.isNull(board.publicLinks.list(22)[0]?.keptAt)
+		write("next", "Mail: sk_test_another9876543210", 30)
+		assert.include(seenNow().body, "sk_test_madeup0123456789")
+		assert.include(seenNow().body, "Mail: …")
+		// a yes to what was there before is no yes to this
+		try {
+			refresh(digest, 31)
+			assert.fail("it was let")
+		} catch (error) {
+			assert.isTrue(isRefused(error) && error.tag === "Changed", String(error))
+		}
+		refresh(null, 32)
+		assert.notInclude(seenNow().body, "sk_test_madeup0123456789")
 	})
 
 	it("keeps the version it was made for when that loses its label, until the link is turned off", () => {

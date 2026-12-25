@@ -1,6 +1,8 @@
 import type { Canvas, Layer } from "./Canvas.ts"
 import { guestFaces, guestHtml, sharedDesign } from "./DesignShared.ts"
 import { GUEST_MARK_HEADER } from "./PublicLinks.ts"
+import { keysHidden } from "./GuestKeys.ts"
+import type { Hidden } from "./GuestKeys.ts"
 import { DRAWN_RULES, DRAWN_WORDS } from "./LookDocument.ts"
 
 /**
@@ -272,10 +274,19 @@ const placed = (layer: Layer, html: string): string => {
 	return `<div class="top" data-top="${layer.id}"${put ? ` style="position: absolute; left: ${left}; top: ${top}"` : ""}><template shadowrootmode="open"><style>${TOP_STYLE}</style>${html}</template></div>`
 }
 
-/** What a guest is given of a design. `at` is a file's address in the page. */
-export const guestPage = (title: string, canvas: Canvas, at: (file: string) => string) => {
-	const shared = sharedDesign(canvas)
-	const name = title.trim() === "" ? "Design" : title
+/**
+ * What a guest is given of a design. `at` is a file's address in the page, and `lets` what the link
+ * keeps of the lines with a key in them that a member let be seen (GuestKeys.ts).
+ */
+export const guestPage = (
+	title: string,
+	canvas: Canvas,
+	at: (file: string) => string,
+	lets: string | null = null,
+) => {
+	const { said } = keysHidden(lets)
+	const shared = sharedDesign(canvas, said)
+	const name = title.trim() === "" ? "Design" : said(title)
 	const { pages } = shared
 	return {
 		title: name,
@@ -294,6 +305,14 @@ export const guestPage = (title: string, canvas: Canvas, at: (file: string) => s
 				)
 				.join("")}</main>`,
 	}
+}
+
+/** What a guest of a design is not shown of it unless a member lets them: what looks like a key. */
+export const hiddenIn = (title: string, canvas: Canvas): Hidden => {
+	const { said, hidden } = keysHidden(null)
+	said(title)
+	sharedDesign(canvas, said)
+	return hidden()
 }
 
 /** The files a guest may read of a design, by id: those its page draws. */

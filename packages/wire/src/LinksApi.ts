@@ -28,7 +28,7 @@ export const LinkGiven = Schema.Struct({
 	version: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
 	expiresAt: Schema.NullOr(Schema.Int),
 	confirmed: LinkConfirmed,
-	/** the same, of a text with what looks like a key in it */
+	/** the same, of a text with what looks like a key in it, or the digest `LinkHides` gave of a design */
 	keys: LinkConfirmed,
 })
 export type LinkGiven = typeof LinkGiven.Type
@@ -37,8 +37,18 @@ export type LinkGiven = typeof LinkGiven.Type
 const LinkRefreshed = Schema.Struct({ confirmed: LinkConfirmed, keys: LinkConfirmed })
 export type LinkRefreshed = typeof LinkRefreshed.Type
 
+/** What guests of a design would see as "…" unless a member lets them, each line so, and what a yes names. */
+export const LinkHides = Schema.Struct({ lines: listOf(Schema.String), digest: Schema.String })
+
 const LinksGroup = HttpApiGroup.make("links")
 	.add(HttpApiEndpoint.get("list", "/api/links", { success: LinksListed, error: CodeRefused }))
+	.add(
+		HttpApiEndpoint.get("hides", "/api/links/hides", {
+			query: { design: Schema.String, version: Schema.optional(Schema.String) },
+			success: LinkHides,
+			error: CodeRefused,
+		}),
+	)
 	.add(
 		/** Makes one, and answers its whole address: this once, since kira keeps only its digest. */
 		HttpApiEndpoint.post("make", "/api/links", {
@@ -55,7 +65,7 @@ const LinksGroup = HttpApiGroup.make("links")
 		}),
 	)
 	.add(
-		/** Makes the copy a link's guests see again, from what the item says now. */
+		/** Makes the copy a doc's guests see again, or says anew which hidden lines a design's are let see. */
 		HttpApiEndpoint.post("refresh", "/api/links/:id/refresh", {
 			params: { id: Schema.String },
 			payload: LinkRefreshed,

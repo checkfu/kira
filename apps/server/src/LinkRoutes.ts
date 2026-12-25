@@ -42,6 +42,11 @@ export const makeLinkRoutes = (board: Linked) => {
 			links: board.publicLinks.list(now),
 		}))
 	})
+	const hides = (design: string, version: string | null) =>
+		Effect.gen(function* () {
+			yield* memberCalling(board)
+			return yield* askBoard(() => board.publicLinks.hides({ kind: "design", id: design }, version))
+		})
 	const make = (given: LinkGiven) =>
 		Effect.gen(function* () {
 			const actor = yield* memberCalling(board)
@@ -86,6 +91,15 @@ export const makeLinkRoutes = (board: Linked) => {
 		handlers
 			.handle("list", () =>
 				Effect.andThen(unkeptAnswer, declared(list, "links: reading public links failed")),
+			)
+			.handle("hides", ({ query }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(
+						hides(query.design, query.version ?? null),
+						"links: reading what a guest is not shown failed",
+					),
+				),
 			)
 			.handle("make", ({ payload }) =>
 				Effect.andThen(unkeptAnswer, declared(make(payload), "links: making a link failed")),
