@@ -1,3 +1,4 @@
+import { HELPERS_LEAST, HELPERS_MOST } from "./BotHelpers.ts"
 import { SKILL_TEXT_MOST, SKILL_WHEN_MOST } from "./Skills.ts"
 import { RULES_NOTE, SHARED_TEXT_MOST } from "./SharedNotes.ts"
 import { Definition } from "./Automations.ts"
@@ -1115,6 +1116,12 @@ export const Acts = {
 			do: Schema.Literals(["start", "stop"]),
 		}),
 	},
+	CodeStop: {
+		does: "Stop what the agent of a coding session is doing, in a session you started yourself: it keeps its work so far and rests, and CodeSay has it go on. Any other session is its person's to stop, on its page. It waits for no yes. Refused as Unavailable when its machine can't be reached: nothing was stopped, so try again. Not in an automation.",
+		input: Schema.Struct({
+			code: Schema.String.annotate({ description: "The session's id, from its address" }),
+		}),
+	},
 	AutomationCreate: {
 		does: "Make an automation: a trigger and steps that run on Checkfu. It starts off, with no draft: save one with AutomationSaveDraft. Put it in a project by name, or leave it at the top. Answers with its id.",
 		input: Schema.Struct({
@@ -1389,6 +1396,28 @@ export const Acts = {
 					description: "In a group conversation: its id, from the first words you were sent in it",
 				}),
 			),
+		}),
+	},
+	HelpersStart: {
+		does: "Only for a bot that lives in kira: split work among two to four helpers that run side by side, where its parts don't need each other: five sources to read, three places to look. Each is a copy of you, or another of your person's bots, in a chat of its own, and knows only what you write to it. You are told once, here, what they all said, when the last has stopped; one still at work after thirty minutes is stopped. Each counts as one of your ten hand-offs a day, and spends from its bot's own limit. A helper starts no helpers, and you start no more until you are told. Words from outside, a bot your person doesn't trust, or a model that costs more than the bot's own make it wait for their yes.",
+		input: Schema.Struct({
+			helpers: Schema.Array(
+				Schema.Struct({
+					what: Schema.String.annotate({
+						description: "Its part, whole: what to do and what to tell back. It sees nothing else",
+					}),
+					bot: Schema.optional(
+						Schema.String.annotate({
+							description: "Another bot's name, or its id from whoami; left out, a copy of you",
+						}),
+					),
+					model: Schema.optional(
+						Model.annotate({
+							description: "The model it runs on, by its id; left out, its bot's own",
+						}),
+					),
+				}),
+			).check(Schema.isMinLength(HELPERS_LEAST), Schema.isMaxLength(HELPERS_MOST)),
 		}),
 	},
 	BotAsk: {

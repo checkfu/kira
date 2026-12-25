@@ -107,6 +107,18 @@ describe("coding sessions from a script", () => {
 		assert.notInclude(errors + out.join(""), "Tell them")
 	})
 
+	it("stops one, with a key of its own", async () => {
+		const { asked, door } = await doorSaying(() =>
+			did({ done: "Stopped the agent.", code: "code_1" }),
+		)
+		const { code, out } = await run(["session", "stop", "code_1"], [], withKey(door))
+		assert.deepStrictEqual([code, out], [0, ["code_1"]])
+		const sent = asked.map(sentIn)[0]
+		assert.strictEqual(sent?.arguments.command, "CodeStop")
+		assert.deepStrictEqual(sent?.arguments.input, { code: "code_1" })
+		assert.isString(sent?.arguments.key)
+	})
+
 	it("follows one until its agent rests, though it rested before it read what was said", async () => {
 		const looks = [
 			stands({ state: "idle", said: "Earlier.", unread: "waits" }),

@@ -1,5 +1,5 @@
 import type { CodeEvent } from "@kira/board/CodeFeed"
-import { AGENT_STARTED_OVER, turnsOf } from "../src/CodeRun.ts"
+import { AGENT_STARTED_OVER, SAID_BEFORE, turnsOf } from "../src/CodeRun.ts"
 import { describe, expect, it } from "vitest"
 
 // The chat view reads an ACP session's events exactly as it reads a hosted
@@ -326,6 +326,23 @@ describe("the chat view on an ACP session's events", () => {
 			true,
 		)
 		expect(turn?.items.at(-1)).toEqual({ _tag: "Text", id: "x-4", body: AGENT_STARTED_OVER })
+	})
+
+	it("says where what was said before kira opened the conversation ends", () => {
+		const turns = turnsOf(
+			[
+				ev(1, "user.message", { text: "go" }),
+				ev(2, "session.status_running"),
+				ev(3, "session.status_idle", { text: "end_turn" }),
+				ev(4, "session.from_before"),
+				ev(5, "user.message", { text: "and now" }),
+			],
+			null,
+			undefined,
+			"a coding session",
+		)
+		expect(turns.map(({ prompt, state }) => [prompt, state])[0]).toEqual(["go", "done"])
+		expect(turns[0]?.items.at(-1)).toEqual({ _tag: "Text", id: "x-4", body: SAID_BEFORE })
 	})
 
 	it("says why an agent that died stopped, in the turn it stopped in, and nothing for a quiet end", () => {

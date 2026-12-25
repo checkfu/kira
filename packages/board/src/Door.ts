@@ -10,6 +10,7 @@ import { botsIn } from "./BotMentions.ts"
 import { MANY_HELD, personsOwn } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
+import type { CodeSession } from "./CodeSessionTypes.ts"
 import { digestOf } from "./Docs.ts"
 import type { Note } from "./BotNotes.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -139,7 +140,11 @@ const notYoursWords = (command: string, whose: string): string =>
 			? `Only ${whose} can answer this: it changes what their bot does.`
 			: command === "CodeStart"
 				? `Only ${whose} can answer this: it starts a coding session for them.`
-				: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
+				: command === "Handoff" || command === "HelpersStart"
+					? `Only ${whose} can answer this: it puts their bots to work.`
+					: command === "Propose"
+						? `Only ${whose} can answer this: it passes on what they told a bot.`
+						: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
 
 type SelfGiven = typeof Acts.SelfSet.input.Type
 
@@ -661,6 +666,70 @@ export const makeDoor = (board: Board, hosted = false) => {
 				`This waits for ${whose}'s yes in kira: it hands work to ${to.name} ${whereYes(call, approval.id, "they")}`,
 			)
 		}
+		if (command === "HelpersStart") {
+			// several of its person's bots at once, spending as they go: it waits for their yes unless each
+			// is trusted, nothing it read today came from outside, and no model costs more than the bot's own
+			const { helpers } = decode(Acts.HelpersStart.input, input)
+			const { to } = board.helpers.plan(actor.by, actor.for, helpers, actor.at)
+			const parts = to.map((bot, place) => {
+				const piece = helpers[place]
+				const model = piece?.model
+				return {
+					bot,
+					what: piece?.what ?? "",
+					model,
+					price: priceAsked(model === undefined ? [] : [model], bot.model, call.models),
+				}
+			})
+			const price = parts.find((part) => part.price !== null)?.price
+			if (
+				price === undefined &&
+				[actor.by, ...to.map((bot) => bot.id)].every(
+					(id) => board.bots.get(id)?.trusted === true,
+				) &&
+				actor.untrusted !== true &&
+				actor.outside !== true
+			) {
+				return
+			}
+			const name = board.botName(actor.by) ?? "This bot"
+			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					bot: actor.by,
+					for: actor.for,
+					day,
+					why: `${name} asks to split this work among ${parts.length} helpers that run at once. Each spends from its bot's own limit. Only ${whose} can answer.`,
+					// what is held is what each is given, whole, and to whom
+					held: {
+						command,
+						input: JSON.stringify({
+							helpers: parts.map(({ bot, what, model }) => ({
+								what,
+								bot: bot.id,
+								...(model === undefined ? {} : { model }),
+							})),
+						}),
+						key,
+					},
+					shown: [
+						`Helpers: ${parts.length}`,
+						...(price === undefined || price === null ? [] : [`Price: ${price}`]),
+						...parts.flatMap(({ bot, what, model }, place) => [
+							"",
+							`${place + 1}. ${bot.name}${model === undefined ? "" : `, on ${model}`}`,
+							what,
+						]),
+					].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for ${whose}'s yes in kira: it starts ${parts.length} helpers ${whereYes(call, approval.id, "they")}`,
+			)
+		}
 		if (command === "CodeStart") {
 			// It runs for its person, on the workspace's model keys or as their own tool on their
 			// machine, so it waits for that person unless they said this agent need not ask; and
@@ -1025,6 +1094,30 @@ export const makeDoor = (board: Board, hosted = false) => {
 				const input = readDesignOf(asked.input)
 				const doc = input._tag === "None" ? undefined : findDoc(input.value.design)
 				return doc?.kind === "design" && !doc.archived ? doc.id : undefined
+			})
+			return Result.isSuccess(allowed) ? allowed.success : undefined
+		},
+		/**
+		 * The session a CodeStop is to stop, for the server to ask its machine or its host first: none when
+		 * the command would be refused here, or has run before under this key.
+		 */
+		stops: (
+			asked: {
+				readonly command: string
+				readonly input: unknown
+				readonly key?: string | undefined
+			},
+			call: DoorCall,
+		): CodeSession | undefined => {
+			if (
+				asked.command !== "CodeStop" ||
+				(asked.key !== undefined && board.ran(`${callerOf(call)}:${asked.key}`) !== undefined)
+			) {
+				return undefined
+			}
+			const allowed = answering(() => {
+				admitCommand("CodeStop", call.actor, asked.input, board, call.code)
+				return board.code.stoppable(decode(Acts.CodeStop.input, asked.input).code, call.actor)
 			})
 			return Result.isSuccess(allowed) ? allowed.success : undefined
 		},

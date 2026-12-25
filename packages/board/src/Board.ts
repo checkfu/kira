@@ -23,6 +23,7 @@ import { makeProjectChatApp } from "./ProjectChatApp.ts"
 import { makeBotAsks } from "./BotAsks.ts"
 import { makeScriptKeys } from "./ScriptKeys.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
+import { makeBotHelpers } from "./BotHelpers.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makeBotPlaces } from "./BotPlaces.ts"
 import { makeBotReactions } from "./BotReactions.ts"
@@ -413,6 +414,7 @@ export const makeBoard = (
 		(chat, bot, person, at) => tasks.followCode(chat, bot, person, at),
 		() => records.beat(),
 	)
+	const helpers = makeBotHelpers(sql, hosted, handoffs, botBudgets.stopped, () => records.beat())
 	// what a bot keeps between conversations: its person's alone
 	const botReactions = makeBotReactions(sql, hosted)
 	const botRecall = makeBotRecall(sql)
@@ -2241,6 +2243,7 @@ export const makeBoard = (
 		skills,
 		sharedNotes,
 		handoffs,
+		helpers,
 		botAsks,
 		scriptKeys,
 		botGroups,
