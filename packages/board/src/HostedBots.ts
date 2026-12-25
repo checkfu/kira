@@ -1,6 +1,7 @@
 import type { Opened } from "./Opened.ts"
 import { Option, Schema } from "effect"
 import { backupsText } from "./BotBackups.ts"
+import { engineOf, engineText } from "./BotEngine.ts"
 import type { Backups } from "./BotBackups.ts"
 import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
@@ -125,7 +126,7 @@ export const makeHostedBots = (
 			Schema.Struct({ value: Schema.String }),
 			"SELECT value FROM settings WHERE name = 'door_url'",
 		)[0]?.value ?? null
-	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before and what it goes without. */
+	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before, what it goes without and where it runs. */
 	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = [
 		"shared",
 		"offered",
@@ -134,6 +135,7 @@ export const makeHostedBots = (
 		"backups",
 		"mode",
 		"tools",
+		"engine",
 	]
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
 	const mayEdit = (id: string, actor: Actor, edit: HostedBotChanges) => {
@@ -370,7 +372,7 @@ export const makeHostedBots = (
 				// its person changes all of it; any other member, what a shared bot is and is told
 				const before = mayEdit(id, actor, edit)
 				const set = (
-					field: "name" | "emoji" | "model" | "effort" | "mode" | "backups",
+					field: "name" | "emoji" | "model" | "effort" | "mode" | "backups" | "engine",
 					was: string | null,
 					to: string | null | undefined,
 				) => {
@@ -398,6 +400,18 @@ export const makeHostedBots = (
 					}
 				}
 				set("backups", before.backups, backupsKept(edit.backups))
+				if (
+					edit.shared === true &&
+					(edit.engine === undefined ? engineOf(before.engine) : edit.engine) !== null
+				) {
+					throw refusal(
+						"BadInput",
+						"It runs on your own machine, where no teammate's words go. Run it on the agent service first, then share it.",
+					)
+				}
+				if (edit.engine !== undefined) {
+					set("engine", before.engine, edit.engine === null ? null : engineText(edit.engine))
+				}
 				sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ?", actor.at, id)
 				// its instructions are a record of their own: a line says what they were and became. A bot that
 				// is shared takes an edit as a draft, which waits for Publish, so teammates never get half of one
@@ -531,6 +545,14 @@ export const makeHostedBots = (
 						WHERE c.bot = h.bot AND c.owner = ?1 AND c.archived = 0 AND ${notALane("c.id")}))
 				ORDER BY b.disconnected_at DESC, h.bot LIMIT 200`,
 				emailOf(person),
+			),
+
+		/** Whether a conversation is on its person's machine, and not on the agent service. */
+		onMachine: (id: string): boolean =>
+			any(
+				sql,
+				"SELECT 1 FROM code_sessions WHERE id = ? AND bot IS NOT NULL AND machine IS NOT NULL",
+				id,
 			),
 
 		/** The runs of a bot at work now, whoever's chat each is in: what retiring it stops. */
@@ -959,7 +981,7 @@ export const makeHostedBots = (
 				sql,
 				Schema.Struct({ run: Schema.String }),
 				`SELECT checkfu AS run FROM code_sessions
-				WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL AND aside_of IS NULL
+				WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL AND machine IS NULL AND aside_of IS NULL
 				ORDER BY updated_at DESC, id LIMIT 10`,
 				bot,
 				emailOf(person),
@@ -1287,7 +1309,7 @@ export const makeHostedBots = (
 					(SELECT p.checkfu FROM code_sessions p WHERE p.id = c.aside_of) AS "from"
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
 				LEFT JOIN hosted_bot_keys k ON k.bot = c.bot AND k.person = c.owner
-				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND ${LIVE}
+				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND c.machine IS NULL AND ${LIVE}
 					-- a teammate's chat starts on their own key, never its person's: once it is made
 					AND (c.owner = b.owner OR (h.shared = 1 AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
 				ORDER BY c.created_at, c.id LIMIT ?`,
@@ -1416,8 +1438,9 @@ export const makeHostedBots = (
 					madeWith: Schema.NullOr(Schema.String),
 					applied: Schema.NullOr(Schema.String),
 				}),
+				// those are on the service: one on its person's machine never has them
 				`SELECT c.made_with AS madeWith, h.applied FROM code_sessions c
-				JOIN hosted_bots h ON h.bot = c.bot WHERE c.id = ?`,
+				JOIN hosted_bots h ON h.bot = c.bot WHERE c.id = ? AND c.machine IS NULL`,
 				chat,
 			)
 			const made =
@@ -1716,7 +1739,7 @@ export const makeHostedBots = (
 				sql,
 				Schema.Struct({ run: Schema.String }),
 				`SELECT checkfu AS run FROM code_sessions
-				WHERE bot = ? AND checkfu IS NOT NULL AND aside_of IS NULL AND updated_at >= ?
+				WHERE bot = ? AND checkfu IS NOT NULL AND machine IS NULL AND aside_of IS NULL AND updated_at >= ?
 				ORDER BY updated_at DESC LIMIT ?`,
 				bot,
 				since,

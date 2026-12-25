@@ -3,6 +3,7 @@ import { acted } from "@kira/board/ActRun"
 import { bodyOf } from "@kira/board/AutomationFill"
 import { filtersOut, turnOf } from "@kira/board/AutomationLocal"
 import type { Scope, Turn } from "@kira/board/AutomationLocal"
+import { MACHINE_AWAY } from "@kira/board/BotMachines"
 import { SEND_GIVE_UP } from "@kira/board/ConversationRuns"
 import { retryOf, stoppedFor } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
@@ -78,7 +79,8 @@ const onwardOf = (
 				return { fails: `${step}: ${reasonOf(row.output)}` }
 			}
 			const said = outputOf(row.output)
-			return isRecord(said) && (said["dry"] === true || said["said"] !== undefined)
+			return isRecord(said) &&
+				(said["dry"] === true || said["said"] !== undefined || said["skipped"] !== undefined)
 				? { to: turn.to }
 				: { fails: `${step}: ${reasonOf(row.output)}` }
 		}
@@ -86,6 +88,13 @@ const onwardOf = (
 			return { fails: turn.why }
 	}
 }
+
+/**
+ * How long what a chat step says may take to be delivered. A machine is waited for longer than the
+ * agent service, and a minute past that, so its run is over first and says why in its own words.
+ */
+const deliveredWithin = ({ patience }: { readonly patience: number }): number =>
+	patience > SEND_GIVE_UP ? patience + 60_000 : SEND_GIVE_UP
 
 /** What a failed visit said, in words for the run's reason. */
 const reasonOf = (output: string | null): string => {
@@ -371,8 +380,8 @@ export const makeLocalRunner = (board: Board) => {
 				}
 				switch (convo.state) {
 					case "due":
-						// delivery gives up on its own at SEND_GIVE_UP; this is the same look from the step
-						return at - convo.slot > SEND_GIVE_UP
+						// delivery gives up on its own by then; this is the same look from the step
+						return at - convo.slot > deliveredWithin(convo)
 							? finish({ reason: "it was not delivered in time." }, true)
 							: "waits"
 					case "sent":
@@ -386,7 +395,11 @@ export const makeLocalRunner = (board: Board) => {
 						// or kira stopped it at its limit — the real reason, not one guessed here
 						return finish({ reason: convo.why ?? "it stopped short." }, true)
 					default:
-						return finish({ reason: convo.why ?? "it could not be delivered." }, true)
+						// a machine asleep at the time is no failure of the automation's, which a night of them
+						// would turn off: that time is skipped, unless a later step was to have the answer
+						return convo.state === "skipped" && convo.why === MACHINE_AWAY && turn.to === null
+							? finish({ skipped: MACHINE_AWAY })
+							: finish({ reason: convo.why ?? "it could not be delivered." }, true)
 				}
 			}
 			case "Sub": {
@@ -477,7 +490,7 @@ export const makeLocalRunner = (board: Board) => {
 				const known = isRecord(held) ? held["run"] : undefined
 				const convo = typeof known === "string" ? board.conversationRuns.get(known) : undefined
 				if (convo?.state === "due") {
-					soon(Math.max(convo.slot + SEND_GIVE_UP, at))
+					soon(Math.max(convo.slot + deliveredWithin(convo), at))
 				} else if (convo?.state !== "sent") {
 					soon(at)
 				}

@@ -1,4 +1,5 @@
 import { Backups } from "./BotBackups.ts"
+import { BotEngine } from "./BotEngine.ts"
 import { BotId, ClientName, cannotRun } from "./Bots.ts"
 import { ToolSwitch, ToolsOff } from "./BotTools.ts"
 import { BotMode } from "./Outward.ts"
@@ -92,6 +93,8 @@ export const HostedBotChanges = Schema.Struct({
 	mode: Schema.optional(BotMode),
 	/** The web, a browser and its computer, each turned on or off; one not named stays as it is. */
 	tools: Schema.optional(Schema.Array(ToolSwitch)),
+	/** What runs its person's conversations with it: a tool on a machine of theirs; null for the service. */
+	engine: Schema.optional(Schema.NullOr(BotEngine)),
 })
 
 export type HostedBotChanges = typeof HostedBotChanges.Type
@@ -151,6 +154,8 @@ export const HostedBot = Schema.Struct({
 	mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
 	/** What its person turned off, of the web, a browser and its computer. */
 	toolsOff: ToolsOff.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** The tool on a machine of its person's that runs their conversations with it; null for the service. */
+	engine: Schema.NullOr(BotEngine).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The skills it has, by id (Skills.ts). */
 	skills: SkillIds.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })

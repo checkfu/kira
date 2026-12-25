@@ -1093,6 +1093,12 @@ export const makeBotGroups = (
 							"That conversation is the caller's own with that bot, and not in one with several bots already.",
 						)
 					}
+					if (hosted.onMachine(named)) {
+						throw refusal(
+							"BadInput",
+							"That conversation runs on your own machine, where no other bot's words go. Start the group without it.",
+						)
+					}
 					sql.run(
 						"INSERT INTO bot_group_members (grp, bot, position, chat) VALUES (?, ?, ?, ?)",
 						input.id,

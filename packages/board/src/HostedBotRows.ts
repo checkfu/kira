@@ -1,4 +1,5 @@
 import { BackupsText, backupsOf } from "./BotBackups.ts"
+import { EngineText, engineOf } from "./BotEngine.ts"
 import { BotId, ClientName, MAY_ACT_NOW, trustOf } from "./Bots.ts"
 import { ToolsOffText, toolsOffOf } from "./BotTools.ts"
 import type { HostedBot, HostedState } from "./HostedBotTypes.ts"
@@ -52,6 +53,7 @@ export const BotRow = Schema.Struct({
 	endedAt: Schema.NullOr(Schema.Int),
 	skills: Schema.String,
 	backups: Schema.String,
+	engine: Schema.NullOr(Schema.String),
 	secrets: Flag,
 })
 
@@ -63,7 +65,7 @@ export const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS 
 
 export const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
 	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
-	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups, h.secrets
+	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups, h.secrets, h.engine
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -159,6 +161,7 @@ export const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	mode: row.mode,
 	toolsOff: toolsOffOf(row.toolsOff),
 	backups: backupsOf(row.backups),
+	engine: engineOf(row.engine),
 	skills: skillIdsOf(row.skills),
 })
 
@@ -224,6 +227,8 @@ export const hostedBotType = (
 	access: {
 		readonly end: (bot: string, actor: Actor) => void
 		readonly giveBack: (bot: string, actor: Actor) => void
+		/** It was moved to a machine of its person's, or off one: refused where it may not run. */
+		readonly moved: (bot: string, to: string | null) => void
 	},
 ): RecordType => ({
 	name: "hosted_bot",
@@ -242,6 +247,7 @@ export const hostedBotType = (
 		mode: BotMode,
 		tools_off: ToolsOffText,
 		backups: BackupsText,
+		engine: Schema.NullOr(EngineText),
 	},
 	mayChange: (record, actor, field) => {
 		const [owned] = rows(
@@ -262,7 +268,12 @@ export const hostedBotType = (
 			throw refusal("NotFound", "The bot was deleted for good")
 		}
 		// what it may spend, what it asks before and what it goes without are not for the bot itself to change
-		if (field === "spend_limit" || field === "mode" || field === "tools_off") {
+		if (
+			field === "spend_limit" ||
+			field === "mode" ||
+			field === "tools_off" ||
+			field === "engine"
+		) {
 			personOnly("ChangeBot", actor)
 		}
 		if (field === "retired_at") {
@@ -279,6 +290,10 @@ export const hostedBotType = (
 			} else {
 				access.end(bot, actor)
 			}
+			return
+		}
+		if (field === "engine") {
+			access.moved(bot, to === null ? null : String(to))
 			return
 		}
 		if (field === "name") {
@@ -307,7 +322,8 @@ export type HostedBotChanged = (
 		| "effort"
 		| "mode"
 		| "tools_off"
-		| "backups",
+		| "backups"
+		| "engine",
 	was: string | number | null,
 	to: string | number | null,
 	actor: Actor,

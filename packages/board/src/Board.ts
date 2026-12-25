@@ -45,6 +45,7 @@ import type { TaskHappened } from "./BotTasks.ts"
 import { makeBotBackups } from "./BotBackups.ts"
 import { budgetNotice, HELD_REPLY, leftWords, makeBotBudgets, monthOf } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
+import { makeBotMachines, NO_FILES_THERE } from "./BotMachines.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
 import { makeBotFiles } from "./BotFile.ts"
@@ -52,7 +53,7 @@ import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { BOT_VERSIONS_SHOWN, titleOf } from "./HostedBotTypes.ts"
-import type { BotVersion } from "./HostedBotTypes.ts"
+import type { BotVersion, NewBotChat } from "./HostedBotTypes.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -317,6 +318,7 @@ export const makeBoard = (
 		openedEarly,
 	)
 	const botBudgets = makeBotBudgets(sql, () => records.beat())
+	const botMachines = makeBotMachines(sql, () => records.beat())
 	const botBackups = makeBotBackups(sql, botBudgets)
 	/**
 	 * Ends a bot's access, and leaves it no work: the open issues it was delegated lose it, each a
@@ -382,6 +384,7 @@ export const makeBoard = (
 		() => records.beat(),
 		taskHappened,
 		botBudgets.stopped,
+		botMachines,
 	)
 	const deliveries = makeDeliveries(sql)
 	const watches = makeBotWatches(
@@ -480,7 +483,11 @@ export const makeBoard = (
 			labelType(sql),
 			milestoneType(sql),
 			cycleType(sql),
-			hostedBotType(sql, { end: endAccess, giveBack: giveAccessBack }),
+			hostedBotType(sql, {
+				end: endAccess,
+				giveBack: giveAccessBack,
+				moved: (bot, to) => botMachines.moved(bot, to),
+			}),
 			skillType(sql),
 			sharedNoteType(sql),
 			botGroupType(sql),
@@ -795,6 +802,7 @@ export const makeBoard = (
 		},
 		messages,
 		conversationRuns,
+		botMachines,
 	)
 	hearing.automations = automations
 	/** Something that happened, told to automations and to bots' watches alike. */
@@ -1337,6 +1345,7 @@ export const makeBoard = (
 	const revokeMachine = (id: string, actor: Actor): Machine =>
 		sql.atomically(() => {
 			const machine = machines.revoke(id, actor)
+			botMachines.closeOn(id)
 			for (const session of code.unendedOn(id)) {
 				telling(session, actor.at, "owner", () => code.told(session, "ended", actor, actor.at))
 			}
@@ -2123,7 +2132,53 @@ export const makeBoard = (
 
 		people,
 		bots,
-		hosted,
+		hosted: {
+			...hosted,
+			/**
+			 * Starts a person's chat with a bot. Their own words to a bot of theirs go where they have it
+			 * run: every other chat of a bot's, a group's too, is made elsewhere and runs on the service.
+			 */
+			startChat: (input: NewBotChat, actor: Actor): BotChat =>
+				sql.atomically(() => {
+					const before = hosted.chat(input.id)
+					if (before !== undefined) {
+						return hosted.startChat(input, actor)
+					}
+					if (input.asideOf !== undefined && hosted.onMachine(input.asideOf)) {
+						throw refusal(
+							"BadInput",
+							"That conversation runs on your own machine, which takes no side questions. Ask in it, or start another.",
+						)
+					}
+					const made = hosted.startChat(input, actor)
+					if (made.asideOf === null && botMachines.engine(made.bot) !== null) {
+						if ((input.attached ?? []).length > 0) {
+							throw refusal("BadInput", NO_FILES_THERE)
+						}
+						botMachines.begin(made.id, made.bot, made.person)
+					}
+					return made
+				}),
+			/** Tries again to start a chat that could not: where its bot runs now, when it waited for a machine. */
+			retryChat: (id: string, actor: Actor): void =>
+				sql.atomically(() => {
+					hosted.retryChat(id, actor)
+					const found = hosted.chat(id)
+					if (found !== undefined && botMachines.unplaced(id)) {
+						botMachines.begin(id, found.bot, found.person)
+					}
+				}),
+		},
+		/** Bots that run on a machine of their person's; see BotMachines.ts. */
+		botMachines: {
+			...botMachines,
+			/** Has the keys of a bot on its person's machine forgotten, at once: its conversations there are over. */
+			forgetKeys: (bot: string, actor: Actor): void => {
+				personOnly("ChangeBot", actor)
+				hosted.own(bot, actor)
+				botMachines.closeOf(bot)
+			},
+		},
 		tasks,
 		delegations,
 		watches,

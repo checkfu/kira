@@ -27,6 +27,8 @@ export const Machine = Schema.Struct({
 	 * row keeps 0/1; the field is said. */
 	/** the row keeps 0/1, as the column does; saidAcpOf reads it as said */
 	canAcp: Schema.optional(Schema.Finite).pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+	/** whether its connector said it can run a bot of its person's; kept as 0/1 too */
+	runsBots: Schema.optional(Schema.Finite).pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 
 	id: MachineId,
 	owner: Email,
@@ -49,7 +51,7 @@ export const NewMachine = Schema.Struct({ id: MachineId, name: MachineName })
 export type NewMachine = typeof NewMachine.Type
 
 const SELECT =
-	"SELECT id, owner, name, connected_at AS connectedAt, last_seen_at AS lastSeenAt, revoked_at AS revokedAt, can_acp AS canAcp, connector FROM machines"
+	"SELECT id, owner, name, connected_at AS connectedAt, last_seen_at AS lastSeenAt, revoked_at AS revokedAt, can_acp AS canAcp, runs_bots AS runsBots, connector FROM machines"
 
 /**
  * Machines: the computers people connected. Everyone in the workspace sees
@@ -204,6 +206,14 @@ export const makeMachines = (sql: Sql) => {
 		/** What it said it can do at its hello: that it runs agent sessions that are not terminals. */
 		saidAcp: (id: string, can: boolean): void =>
 			sql.run("UPDATE machines SET can_acp = ? WHERE id = ?", can ? 1 : 0, id),
+
+		/** Whether its connector can run a bot of its person's: written only as it changes. */
+		saidRunsBots: (id: string, can: boolean): void =>
+			sql.run(
+				"UPDATE machines SET runs_bots = ?1 WHERE id = ?2 AND runs_bots <> ?1",
+				can ? 1 : 0,
+				id,
+			),
 
 		/** Which connector it runs, said on every call: written only as it changes. */
 		saidConnector: (id: string, version: string): void =>

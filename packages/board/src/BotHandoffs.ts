@@ -72,12 +72,12 @@ export const makeBotHandoffs = (
 	follow: (chat: string, bot: string, person: string, at: number) => void,
 	beat: () => void = () => undefined,
 ) => {
-	/** The chat a bot is working in now: its latest with its person, with a run on the host. */
+	/** The chat a bot is working in now: its latest with its person, with a run on the host (none on a machine: what another bot says never goes there). */
 	const workingIn = (bot: string, person: string): string | undefined =>
 		rows(
 			sql,
 			Schema.Struct({ id: Schema.String }),
-			`SELECT id FROM code_sessions WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL
+			`SELECT id FROM code_sessions WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL AND machine IS NULL
 			ORDER BY updated_at DESC, created_at DESC LIMIT 1`,
 			bot,
 			emailOf(person),

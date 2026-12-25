@@ -560,7 +560,9 @@ export const handlers = (
 					throw refusal("NotAllowedHere", NO_HOST)
 				}
 				const at =
-					board.hosted.chat(chat.id) === undefined
+					board.hosted.chat(chat.id) === undefined &&
+					// what runs on its person's own machine is on their own plan, and in no limit of kira's
+					(chat.asideOf !== undefined || board.botMachines.engine(chat.bot) === null)
 						? board.botBudgets.atLimit(chat.bot, actor.by, actor.at)
 						: null
 				if (at !== null) {

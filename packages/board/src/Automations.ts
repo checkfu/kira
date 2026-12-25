@@ -1,7 +1,11 @@
 import { keepWith, noteOf } from "./SentWith.ts"
 import { SEND_GIVE_UP, runIdOf, runMessage } from "./ConversationRuns.ts"
 import { shortOf, timeOf } from "./BotTasks.ts"
-import { any } from "./Sql.ts"
+import { any, rows } from "./Sql.ts"
+import { Schema } from "effect"
+import { Definition } from "./AutomationDefinition.ts"
+import { MACHINE_AWAY_MOST } from "./BotMachines.ts"
+import type { BotMachines } from "./BotMachines.ts"
 import type { ConversationRuns } from "./ConversationRuns.ts"
 export {
 	CONDITIONS_MOST,
@@ -99,6 +103,9 @@ import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 import type { Whose } from "./AutomationRecord.ts"
 
+/** A place in a prompt that is filled with what another step gave back. */
+const GIVEN_BACK = /\{\{[^}]*\bnodes\b/u
+
 export const makeAutomations = (
 	sql: Sql,
 	records: Records,
@@ -111,7 +118,48 @@ export const makeAutomations = (
 	},
 	/** The runs of tasks, watches and automation chat steps in people's conversations. */
 	conversations: ConversationRuns,
+	/** Which bots run on their person's machine (BotMachines.ts). */
+	machines: Pick<BotMachines, "engine" | "cannot" | "begin">,
 ) => {
+	/**
+	 * Whether a chat step's words are the person's own, for their machine to be given: the first step of
+	 * a flow that a clock starts, in a version they or that bot of theirs wrote with nothing from outside.
+	 * What an event, a page, an earlier step or another member put in them never is.
+	 */
+	const ownWords = (
+		run: { readonly id: string; readonly forPerson: string; readonly outside: boolean },
+		step: { readonly name: string; readonly bot: string },
+	): boolean =>
+		!run.outside &&
+		rows(
+			sql,
+			Schema.Struct({ definition: Schema.fromJsonString(Definition) }),
+			`SELECT v.definition FROM automation_runs r
+			JOIN automation_versions v ON v.automation = r.automation AND v.number = r.version
+			WHERE r.id = ? AND v.outside = 0 AND v.by IN (?, ?)`,
+			run.id,
+			run.forPerson,
+			step.bot,
+		).some(({ definition: { trigger, start, steps } }) => {
+			const asked = steps[step.name]
+			return (
+				trigger.kind === "schedule" &&
+				start === step.name &&
+				asked?.kind === "chat" &&
+				!GIVEN_BACK.test(asked.prompt)
+			)
+		})
+	/** Where a bot's one conversation with a person is; none while they have none. */
+	const mainOf = (bot: string, person: string): "machine" | "service" | "none" => {
+		const [main] = rows(
+			sql,
+			Schema.Struct({ there: Schema.Int }),
+			"SELECT machine IS NOT NULL AS there FROM code_sessions WHERE bot = ? AND owner = ? AND main = 1",
+			bot,
+			person,
+		)
+		return main === undefined ? "none" : main.there === 1 ? "machine" : "service"
+	}
 	const core = makeAutomationsCore(sql, records, approvals, notices, botCannot, whose, messages)
 	const { existing } = core
 	return {
@@ -155,7 +203,33 @@ export const makeAutomations = (
 			}
 			const title = existing(run.automation).title
 			const id = runIdOf("automation", `${run.id}:${step.name}:${step.visit}`, at)
-			if (step.runsIn === "local") {
+			const own = ownWords(run, step)
+			const main = mainOf(step.bot, run.forPerson)
+			// words that are not their own never go into a conversation on their machine; nor is there one
+			// to go to before they began it: each has a chat of its own then
+			const alone =
+				step.runsIn === "local" ||
+				(main === "machine" && !own) ||
+				(main === "none" && own && machines.engine(step.bot) !== null)
+			const there = own && (alone ? machines.engine(step.bot) !== null : main === "machine")
+			const cannot = there ? machines.cannot(step.bot, run.forPerson) : null
+			if (cannot !== null) {
+				conversations.skipped(
+					{
+						id,
+						source: "automation",
+						sourceId: run.automation,
+						bot: step.bot,
+						person: run.forPerson,
+						slot: at,
+						title,
+					},
+					cannot,
+					at,
+				)
+				return id
+			}
+			if (alone) {
 				// a chat of its own for this visit of the step: one, made once, that the tending starts
 				// (a second visit is another chat, not the first one again, whose run is over)
 				const chat = `chat_${shortOf(`kira-chat-${run.id}-${step.name}-${step.visit}`)}a`
@@ -173,6 +247,9 @@ export const makeAutomations = (
 						at,
 					)
 					keepWith(sql, chat, { kira: noteOf("automation", `Automation: ${title}`) })
+					if (there) {
+						machines.begin(chat, step.bot, run.forPerson)
+					}
 					conversations.tried(
 						{
 							id,
@@ -194,11 +271,12 @@ export const makeAutomations = (
 					id,
 					source: "automation",
 					sourceId: run.automation,
-					origin,
+					origin: there ? { ...origin, own: true } : origin,
 					bot: step.bot,
 					person: run.forPerson,
 					slot: at,
-					patience: SEND_GIVE_UP,
+					// a machine is waited for longer: it may be asleep
+					patience: there ? MACHINE_AWAY_MOST : SEND_GIVE_UP,
 					title,
 					text: runMessage("automation", title, timeOf(at, zone), step.prompt),
 					// the automation's words are its person's own only while the run is: a webhook or

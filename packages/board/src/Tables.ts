@@ -3873,4 +3873,10 @@ CREATE TABLE script_keys (
 	digest TEXT UNIQUE
 ) STRICT;
 `,
+	// what runs a bot's conversations with its person: the coding tool on a machine of theirs it names
+	// (BotEngine.ts), or none, the agent service; and whether a machine's connector said it can run one
+	`
+ALTER TABLE hosted_bots ADD COLUMN engine TEXT;
+ALTER TABLE machines ADD COLUMN runs_bots INTEGER NOT NULL DEFAULT 0;
+`,
 ]

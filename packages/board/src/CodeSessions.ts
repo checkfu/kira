@@ -26,6 +26,7 @@ import { startFrom } from "./StartFrom.ts"
 import type { StartFrom } from "./StartFrom.ts"
 import { keepWith, withAttached } from "./SentWith.ts"
 import type { AttachedItem } from "./Attached.ts"
+import { keepEvents, lastSeqOf } from "./SessionEvents.ts"
 import { allOf, any, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { personFor } from "./Values.ts"
@@ -96,11 +97,8 @@ import {
 
 export * from "./CodeSessionTypes.ts"
 export * from "./CodeSessionRows.ts"
+export { EVENT_TEXT_MOST, SESSION_EVENTS_MOST } from "./SessionEvents.ts"
 
-/** The longest text one stored event keeps: a row stays well under a Durable Object's 2 MB value limit. */
-export const EVENT_TEXT_MOST = 200_000
-/** The most events one session keeps; the oldest go as newer ones come. */
-export const SESSION_EVENTS_MOST = 20_000
 /** The most events one read of a session's feed gives: the next read goes on from the last. */
 export const EVENTS_PAGE = 500
 /** The most events a conversation is told again from: the newest, far past what its words have room for. */
@@ -384,15 +382,7 @@ export const makeCodeSessions = (
 			}),
 		)
 
-	const lastSeq = (id: string) => {
-		const [row] = rows(
-			sql,
-			Schema.Struct({ seq: Schema.Finite }),
-			"SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events WHERE session = ?",
-			id,
-		)
-		return row?.seq ?? 0
-	}
+	const lastSeq = (id: string) => lastSeqOf(sql, id)
 
 	const worktreeOf = (id: string, actor: Actor) => {
 		personOnly("Machine", actor)
@@ -1541,8 +1531,7 @@ export const makeCodeSessions = (
 
 		/**
 		 * What an agent that is not in a terminal said, as feed events, oldest first: said by the
-		 * machine that runs it, in the machine's own words. Each takes the next place; a repeat is
-		 * read as nothing, so the machine may say a batch twice without doubling it.
+		 * machine that runs it (SessionEvents.ts).
 		 */
 		said: (id: string, events: ReadonlyArray<CodeEvent>, actor: Actor): void => {
 			const session = existing(id)
@@ -1551,36 +1540,7 @@ export const makeCodeSessions = (
 				throw refusal("NotFound")
 			}
 			sql.atomically(() => {
-				let seq = lastSeq(id)
-				for (const event of events) {
-					const said = Schema.is(CodeEvent)(event) ? event : null
-					if (said === null || said.seq <= seq) {
-						continue
-					}
-					seq = said.seq
-					// one row stays under the object's limit: a longer text is cut, not refused, or a
-					// batch would half go in and its feed would never move again
-					const kept =
-						said.text.length > EVENT_TEXT_MOST
-							? { ...said, text: `${said.text.slice(0, EVENT_TEXT_MOST)} [cut]` }
-							: said
-					sql.run(
-						"INSERT OR IGNORE INTO session_events (session, seq, type, payload) VALUES (?, ?, ?, ?)",
-						id,
-						seq,
-						kept.type,
-						JSON.stringify(kept),
-					)
-				}
-				// its words are read again for search, though its row may not have moved (Said.ts)
-				sql.run("UPDATE code_sessions SET said_at = 0 WHERE id = ? AND said_at <> 0", id)
-				// the oldest go past the most one session keeps: a feed that resumes from before them
-				// gets what is left
-				sql.run(
-					"DELETE FROM session_events WHERE session = ? AND seq <= ?",
-					id,
-					seq - SESSION_EVENTS_MOST,
-				)
+				keepEvents(sql, id, events)
 			})
 			// no beat: pages follow a session's feed through its own stream, and what changes the
 			// session's state beats where it changes it
@@ -1660,7 +1620,7 @@ export const makeCodeSessions = (
 			rows(
 				sql,
 				Schema.Struct({ id: Schema.String }),
-				"SELECT id FROM code_sessions WHERE machine = ? AND state IS NOT 'ended' ORDER BY id",
+				"SELECT id FROM code_sessions WHERE machine = ? AND bot IS NULL AND state IS NOT 'ended' ORDER BY id",
 				machine,
 			).map(({ id }) => id),
 

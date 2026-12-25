@@ -460,13 +460,13 @@ export const makeBotWatches = (
 		}
 		beat()
 	}
-	/** A person's conversation with a bot, if it has begun and has its run on the host. */
+	/** A person's conversation with a bot, if it has begun and has its run on the host: none on a machine, where no words from outside go. */
 	const conversationOf = (bot: string, person: string): string | undefined =>
 		rows(
 			sql,
 			Schema.Struct({ id: Schema.String }),
 			`SELECT id FROM code_sessions WHERE bot = ? AND owner = ? AND main = 1 AND archived = 0
-			AND checkfu IS NOT NULL AND failure IS NULL`,
+			AND checkfu IS NOT NULL AND machine IS NULL AND failure IS NULL`,
 			bot,
 			person,
 		)[0]?.id
