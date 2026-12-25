@@ -3985,7 +3985,7 @@ ALTER TABLE code_changes ADD COLUMN talk_due INTEGER DEFAULT 0;
 `,
 	// the pictures bots make (BotPictures.ts), each kept in the conversation it was asked for in and paid
 	// for by the workspace's own key: `micros` is the most it can cost until what it did cost is known.
-	// One whose conversation is deleted leaves what it cost, and its bytes are deleted with the files'
+	// A conversation with a bot is never deleted, so neither are its pictures
 	`
 CREATE TABLE bot_pictures (
 	id TEXT PRIMARY KEY,
