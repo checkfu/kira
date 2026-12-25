@@ -90,6 +90,15 @@ const summaries = {
 export const ran = (status: RunStatus) =>
 	status === "running" || status === "succeeded" || status === "failed" || status === "stopped"
 
+/** The kinds whose count is of the files or folders they name, not of the calls. */
+const ofThings: ReadonlySet<ToolCallKind> = new Set(["read", "list", "edit", "create", "delete"])
+
+/** How many a kind's calls came to: a file edited twice is one file. One that names none counts itself. */
+const countOf = (kind: ToolCallKind, calls: ReadonlyArray<ToolCall>) =>
+	ofThings.has(kind)
+		? new Set(calls.map(({ id, target }) => (target === "" ? `call ${id}` : `at ${target}`))).size
+		: calls.length
+
 /**
  * "Read 4 files, edited 2 files, ran 3 commands": the calls that ran in one sentence, by kind; in the
  * reader's language when given `h`. Calls a person refused, ones kira held for approval, and ones
@@ -112,7 +121,10 @@ export const toolCallSummary = (
 		return first.label
 	}
 	const did = order.flatMap((kind) => {
-		const n = calls.filter((c) => c.kind === kind && ran(c.status)).length
+		const n = countOf(
+			kind,
+			calls.filter((c) => c.kind === kind && ran(c.status)),
+		)
 		if (n === 0) {
 			return []
 		}
