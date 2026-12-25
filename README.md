@@ -46,7 +46,7 @@ To try kira locally without a Cloudflare account, run `bun run dev` (~1 min firs
 
 Deploying requires a Cloudflare account with Workers Paid, R2, and free Zero Trust.
 
-`bun run deploy` signs you in to Cloudflare on the first run and deploys both kira and its agent service, [Checkfu](https://github.com/checkfu/checkfu) `0.0.9`. It deploys the latest release of kira (fetched into a temporary folder, never over your checkout) and prints which version; pass `--version <tag>` for a named release or `main` for its tip, or `--from-checkout` to deploy your working copy. Run it again to update, or pass `--stage <name>` for a separate workspace. To use an existing Checkfu instance, set `CHECKFU_URL` and `CHECKFU_API_KEY`; kira is tested against `0.0.9`, and a deploy onto another release says so.
+`bun run deploy` signs you in to Cloudflare on the first run and deploys both kira and its agent service, [Checkfu](https://github.com/checkfu/checkfu) `0.0.9`. It deploys the latest release of kira (fetched into a temporary folder, never over your checkout) and prints which version; pass `--version <tag>` for a named release or `main` for its tip, or `--from-checkout` to deploy your working copy. Run it again to [update](#update), or pass `--stage <name>` for a separate workspace. To use an existing Checkfu instance, set `CHECKFU_URL` and `CHECKFU_API_KEY`; kira is tested against `0.0.9`, and a deploy onto another release says so.
 
 A deploy reads its settings from environment variables. Give them to every deploy: what depends on one is off again after a deploy without it.
 
@@ -110,7 +110,7 @@ bun connector mcp <door URL>               # give kira's tools to an agent that 
 
 A project's scripts and tool servers run on your machine only after you allow them there. `bun connector setup` shows each in full and asks: the setup script and the files it copies, the run and archive scripts, the tool servers, and then a browser for agents. If one changes, it has to be allowed again. It also turns two things on or off, both off at first: terminals from kira, with taking over a browser an agent has there, and commands from your bots.
 
-To update the connector, run `git pull` and `bun install` in the clone, then start it again. **Code → Machines** shows each machine's version and says when one is older than kira.
+[Update](#update) the connector after each update of kira. **Code → Machines** shows each machine's version and says when one is older than kira.
 
 In a Git repository each session works in a worktree of its own, on the branch `kira/<session id>`. Its changes stay on your machine until you, the session's owner, publish them from its page. That uses your own Git, with push access to `origin`, and a signed-in GitHub CLI (`gh`). Pushing to a pull request the session started from needs Git alone.
 
@@ -221,6 +221,14 @@ Use a domain or unused subdomain on your Cloudflare account without existing mai
 Set `TRACKER_API_URL` to the tracker's HTTPS GraphQL endpoint and deploy. **Settings → Import** then offers it, beside GitHub issues and the docs and chat exports, which need no setting.
 
 ## Backup and upgrades
+
+### Update
+
+1. Let the sessions and bots on your machines rest: answer what they ask, and let their turns end. A deploy can cut off a turn on an older connector, and updating a connector cuts off any.
+2. Run `bun run deploy`.
+3. Soon after, update the connector on each machine: stop it, run `git pull` and `bun install` in its clone, then start it again.
+
+### Backups
 
 kira backs the whole workspace up every day, as `dump/backup-<time>.ndjson` in its files bucket in R2. Every backup and every uploaded file is copied to a second bucket too, and a deleted file stays there for as long as a kept backup may name it. kira keeps the ten newest backups, the first of each hour for 48 hours, and the first of each day for 30 days. Only whoever deployed kira can reach them.
 
