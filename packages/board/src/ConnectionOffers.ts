@@ -125,6 +125,8 @@ export const makeConnectionOffers = (
 	sql: Sql,
 	hosted: Pick<HostedBots, "get">,
 	connections: Pick<Connections, "get" | "list" | "listForBot" | "attach">,
+	/** moves the workspace's pulse: the chat an offer is in waits from now, or no longer does */
+	beat: () => void,
 ) => {
 	/** Whether a connection is to what was offered. */
 	const isTo = (offered: Pick<Offered, "app" | "address">, connection: Connection): boolean =>
@@ -234,6 +236,7 @@ export const makeConnectionOffers = (
 					actor.at,
 					actor.outside === true || actor.untrusted === true ? 1 : 0,
 				)
+				beat()
 				return "offered"
 			})
 		},
@@ -308,6 +311,7 @@ export const makeConnectionOffers = (
 					actor.at,
 					id,
 				)
+				beat()
 			}
 		},
 	}

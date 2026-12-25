@@ -6,6 +6,7 @@ import {
 	countIn,
 	groupOf,
 	isGroup,
+	isOneAnswer,
 	kindOf,
 	namesIn,
 	waitingIn,
@@ -816,8 +817,10 @@ export const ApprovalCards = Html.component({
 				)
 		}
 		const cards = inChat
-			? waitingIn(waiting).map(({ id, approvals }) =>
-					isGroup(id) ? groupCard(id, approvals) : cardOf(approvals[0], "card", false),
+			? waitingIn(waiting).flatMap(({ id, approvals }) =>
+					isGroup(id) && isOneAnswer(approvals[0])
+						? [groupCard(id, approvals)]
+						: approvals.map((approval) => cardOf(approval, "card", false)),
 				)
 			: // several together, rows of one list; open alone beside the inbox, a card
 				waiting.map((approval) =>

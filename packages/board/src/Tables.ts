@@ -4121,4 +4121,10 @@ WHEN new.shared = 0 BEGIN
 	WHERE bot = old.bot AND person NOT IN (SELECT person FROM hosted_bot_people WHERE bot = old.bot);
 END;
 `,
+	// the chat a bot was at work in when it asked for a secret, or for a yes: that one waits on its
+	// person (HostedBotRows.ts). Null for one asked before this, and for a bot in no chat
+	`
+ALTER TABLE secret_asks ADD COLUMN chat TEXT;
+ALTER TABLE approvals ADD COLUMN chat TEXT;
+`,
 ]
