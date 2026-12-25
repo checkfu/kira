@@ -1,5 +1,4 @@
 import { Api, Undone, UndoInside } from "@kira/board/Api"
-import { BotId } from "@kira/board/Bots"
 import { BotDid, TIMELINE_MOST, TimelineAsked, TimeSpan } from "@kira/board/BotTimeline"
 import { GoBackLine, Reviewed } from "@kira/board/GoBack"
 import { GroupAction, UndoRun } from "@kira/board/Sessions"
@@ -57,8 +56,6 @@ export class UndoChange extends AppCommand.Service<UndoChange>()("kira/UndoChang
 		CodeSessions,
 		CodeGet,
 		CodeNotesOf,
-		SessionsOf,
-		SessionChangesOf,
 		GroupChangesOf,
 		BotTimelineOf,
 		Docs,
@@ -86,33 +83,6 @@ export class UndoChange extends AppCommand.Service<UndoChange>()("kira/UndoChang
 		),
 	)
 }
-
-/** Bots' sessions: what each connected bot changed in one day. */
-export class SessionsOf extends UiRpc.QueryService<SessionsOf>()("kira/Sessions", {
-	group: Api,
-	client: KiraClient,
-	tag: "Sessions",
-	staleTime: "10 seconds",
-}) {}
-
-/** Marks a session looked at, or not: it shows as reviewed until its bot changes something more. */
-export class ReviewSession extends UiRpc.CommandService<ReviewSession>()("kira/ReviewSession", {
-	group: Api,
-	client: KiraClient,
-	tag: "SessionReview",
-	invalidates: () => [SessionsOf],
-}) {}
-
-/** What one bot's session changed, in order, each line with the issue or project it is on. */
-export class SessionChangesOf extends UiRpc.QueryService<SessionChangesOf>()(
-	"kira/SessionChanges",
-	{
-		group: Api,
-		client: KiraClient,
-		tag: "SessionChanges",
-		staleTime: "10 seconds",
-	},
-) {}
 
 /** Everything one of the caller's bots did, newest first: its runs, changes, refusals and asks. */
 export class BotTimelineOf extends UiRpc.QueryService<BotTimelineOf>()("kira/BotTimeline", {
@@ -173,42 +143,6 @@ export class ReadTimeline extends AppCommand.Service<ReadTimeline>()("kira/ReadT
 	)
 }
 
-/** What Undo all would do to a session, line by line, without doing it. */
-export class PlanSessionUndo extends UiRpc.CommandService<PlanSessionUndo>()(
-	"kira/PlanSessionUndo",
-	{
-		group: Api,
-		client: KiraClient,
-		tag: "SessionUndoPlan",
-	},
-) {}
-
-export class UndoSession extends AppCommand.Service<UndoSession>()("kira/UndoSession", {
-	args: { bot: BotId, day: Schema.String },
-	success: UndoRun,
-	error: Failure,
-	invalidates: () => [
-		SessionsOf,
-		SessionChangesOf,
-		Issues,
-		IssueCounts,
-		Projects,
-		IssueGet,
-		ProjectGet,
-		CodeSessions,
-		CodeGet,
-		CodeNotesOf,
-	],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed) =>
-				({ bot, day }) =>
-					UiRpc.wrap(keyed((key) => client.SessionUndo({ bot, day, key }))),
-		),
-	)
-}
-
 /** The lines a group undo would take, oldest first: one person's or bot's changes in a window. */
 export class GroupChangesOf extends UiRpc.QueryService<GroupChangesOf>()("kira/GroupChanges", {
 	group: Api,
@@ -234,7 +168,6 @@ export class UndoGroupRun extends AppCommand.Service<UndoGroupRun>()("kira/UndoG
 	error: Failure,
 	invalidates: () => [
 		GroupChangesOf,
-		SessionsOf,
 		Issues,
 		IssueCounts,
 		Projects,
@@ -304,21 +237,16 @@ export class UndoLastChange extends AppCommand.Service<UndoLastChange>()("kira/U
 	)
 }
 
-/** This file's services, history: undo, going back, bots' sessions. */
+/** This file's services, history: undo, going back, what a bot did. */
 export const UndoData = together(
 	// read again by a refresh
 	refreshed(GoBackPlanOf, "GoBackPlan"),
-	refreshed(SessionsOf, "Sessions"),
-	refreshed(SessionChangesOf, "SessionChanges"),
 	refreshed(BotTimelineOf, "BotTimeline"),
 	refreshed(GroupChangesOf, "GroupChanges"),
 	// the rest: commands
 	together(held(ReadTimeline), held(PutBackOnMachine)),
 	held(GoBackTo),
 	held(UndoChange),
-	held(ReviewSession),
-	held(PlanSessionUndo),
-	held(UndoSession),
 	held(PlanGroupUndo),
 	held(UndoGroupRun),
 	held(UndoLastChange),

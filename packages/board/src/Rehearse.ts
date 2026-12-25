@@ -90,7 +90,7 @@ export const heldBy = (sql: Sql) => ({
 	botOwners: rows(
 		sql,
 		Schema.Struct({ id: Schema.String, owner: Schema.String }),
-		"SELECT id, owner FROM bots",
+		"SELECT id, owner FROM bots WHERE owner IN (SELECT email FROM people WHERE state = 'active')",
 	),
 	memories: idsOf(sql, "docs", "id", "WHERE memory_of IS NOT NULL"),
 	// a row's docs are read with their row, and a list of docs leaves them out
@@ -159,11 +159,6 @@ export const heldBy = (sql: Sql) => ({
 		sql,
 		Schema.Struct({ id: Schema.String, table: Schema.String }),
 		"SELECT id, table_id AS 'table' FROM data_rows",
-	),
-	days: rows(
-		sql,
-		Schema.Struct({ bot: Schema.String, day: Schema.String }),
-		"SELECT DISTINCT bot, day FROM session_marks",
 	),
 })
 type Held = ReturnType<typeof heldBy>
@@ -609,16 +604,15 @@ export const readsOf = (
 		Approvals: [one("", api.Approvals(undefined, who))],
 		ApprovalsPast: [one("", api.ApprovalsPast({ take: 200 }, who))],
 		Refusals: [one("", api.Refusals({ take: 200 }, who))],
-		Sessions: [one("", api.Sessions({ take: 200 }, who))],
-		SessionChanges: each(
-			held.days,
-			(session) => `session_marks ${session.bot} ${session.day}`,
-			(session) => api.SessionChanges(session, who),
-		),
+		// everyone's, each as its person: what bots changed, with the place each line is on
 		BotTimeline: each(
-			held.botOwners.filter((bot) => bot.owner === me),
+			held.botOwners,
 			(bot) => `bots ${bot.id}`,
-			(bot) => api.BotTimeline({ asked: { bot: bot.id, take: TIMELINE_MOST } }, who),
+			(bot) =>
+				api.BotTimeline(
+					{ asked: { bot: bot.id, take: TIMELINE_MOST } },
+					{ headers: { [ACTOR_HEADER]: bot.owner } },
+				),
 		),
 		Stars: [one("", api.Stars(undefined, who))],
 		WhiteboardItems: [one("", api.WhiteboardItems(undefined, who))],

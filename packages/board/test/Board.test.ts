@@ -1842,6 +1842,7 @@ const bot = (at: number): Actor => ({ by: CLAUDE_ID, kind: "agent", for: ADA, do
 describe("a bot's session", () => {
 	const DAY = 86_400_000
 	const D1 = Date.parse("2026-12-10T00:00:00Z")
+	const today = { by: CLAUDE_ID, from: D1, until: D1 + DAY }
 
 	// the test database refuses what a Durable Object's would (sqlite.ts): a compound SELECT past
 	// MAX_COMPOUND_TERMS, as eight kinds joined by UNION were, fails this read here
@@ -2160,123 +2161,11 @@ describe("a bot's session", () => {
 		assert.strictEqual(issues.get("out")?.status, "backlog")
 	})
 
-	it("its undo is planned line by line without doing it, and the run then ends as planned", () => {
-		const made = board()
-		const { issues, sessions } = made
-		const day = "2026-12-10"
-		issues.file({ id: "a", title: "First" }, bot(D1 + 10), "k1")
-		issues.edit("a", "title", "First", "Second", bot(D1 + 20), "k2")
-		issues.file({ id: "b", title: "Other" }, bot(D1 + 30), "k3")
-		// a person changes the title after the bot did: that line can't go back cleanly
-		issues.edit("a", "title", "Second", "Third", person(ADA, D1 + 40), "k4")
-		const pulse = made.pulse()
-		assert.throws(() => sessions.plan(CLAUDE_ID, day, bot(D1 + 50)), /person|people/iu)
-		const plan = sessions.plan(CLAUDE_ID, day, person(ADA, D1 + 50))
-		assert.deepStrictEqual(
-			plan.lines.map((line) => line.outcome),
-			["reverted", "conflict", "reverted"],
-		)
-		assert.deepStrictEqual([plan.undone, plan.left], [2, 1])
-		assert.match(plan.lines[1]?.why ?? "", /changed/iu)
-		// nothing happened: the same pulse, both issues still there
-		assert.strictEqual(made.pulse(), pulse)
-		assert.deepStrictEqual([issues.get("a")?.archived, issues.get("b")?.archived], [false, false])
-		const ran = sessions.undo(CLAUDE_ID, day, person(ADA, D1 + 60), "u")
-		assert.deepStrictEqual(ran.lines, plan.lines)
-		assert.deepStrictEqual([issues.get("a")?.archived, issues.get("b")?.archived], [true, true])
-	})
-
-	it("is marked reviewed by a person, until the bot changes something more that day", () => {
-		const { issues, sessions } = board()
-		const day = "2026-12-10"
-		const reviewed = () => sessions.list(10).map((session) => session.reviewed)
-		assert.throws(() => sessions.review(CLAUDE_ID, day, true, person(ADA, D1 + 1)), /isn.t here/iu)
-		issues.file({ id: "a", title: "First" }, bot(D1 + 10), "k1")
-		assert.deepStrictEqual(reviewed(), [false])
-		assert.throws(() => sessions.review(CLAUDE_ID, day, true, bot(D1 + 11)), /person|people/iu)
-		sessions.review(CLAUDE_ID, day, true, person(ADA, D1 + 12))
-		assert.deepStrictEqual(reviewed(), [true])
-		issues.edit("a", "title", "First", "First!", bot(D1 + 20), "k2")
-		assert.deepStrictEqual(reviewed(), [false])
-		sessions.review(CLAUDE_ID, day, true, person(ADA, D1 + 30))
-		sessions.review(CLAUDE_ID, day, false, person(ADA, D1 + 31))
-		assert.deepStrictEqual(reviewed(), [false])
-	})
-
-	it("is what one bot changed in one day: a call after midnight is in the next", () => {
-		const made = board()
-		const { issues, sessions } = made
-		issues.file({ id: "a", title: "First" }, bot(D1 + 10), "k1")
-		issues.edit("a", "title", "First", "First!", bot(D1 + DAY - 1), "k2")
-		issues.file({ id: "b", title: "Second" }, bot(D1 + DAY), "k3")
-		issues.file({ id: "c", title: "Ada's own" }, ada(D1 + 20), "k4")
-		assert.deepStrictEqual(
-			sessions.list(10).map((s) => [s.bot, s.day, s.for, s.changes, s.standing]),
-			[
-				[CLAUDE_ID, "2026-12-11", ADA, 1, 1],
-				[CLAUDE_ID, "2026-12-10", ADA, 2, 2],
-			],
-		)
-		assert.deepStrictEqual(
-			sessions.changes(CLAUDE_ID, "2026-12-10", ada()).map((line) => [line.record, line.field]),
-			[
-				["a", "created"],
-				["a", "title"],
-			],
-		)
-		refused("BadInput", () => sessions.changes(CLAUDE_ID, "yesterday", ada()))
-		// a day on which it was handed outside text says so, by the record's name
-		assert.deepStrictEqual(
-			sessions.list(10).map((s) => s.readOutside),
-			[null, null],
-		)
-		made.bots.mark(CLAUDE_ID, D1 + 30, "KIR-3")
-		assert.deepStrictEqual(
-			sessions.list(10).map((s) => s.readOutside),
-			[null, "KIR-3"],
-		)
-	})
-	it("holds back the lines of history its reader may not read, as a backup does", () => {
-		const BOB = "bob@example.com"
-		const sql = memory()
-		const made = makeBoard(sql)
-		made.people.join(ADA, "Ada", person(ADA, 1))
-		made.people.invite(BOB, person(ADA, 1))
-		made.people.join(BOB, "Bob", person(BOB, 1))
-		made.bots.connect(CLAUDE_ID, "Claude", ada(2))
-		made.docs.remember(CLAUDE_ID, "Claude", 3)
-		made.issues.file({ id: "a", title: "First" }, bot(D1 + 20), "k2")
-		// what the bot wrote its memory doc before it kept notes: the doc was its person's, and so were its lines
-		const memoryDoc = `memory_${CLAUDE_ID.replace(/^agent_/u, "")}`
-		sql.run(
-			`INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes, outside)
-			 VALUES ('memory, from before', 'doc', ?, 'body', '"She likes tea."', '"She likes coffee."', ?, 'agent', NULL, 'mcp', ?, NULL, 0)`,
-			memoryDoc,
-			CLAUDE_ID,
-			D1 + 10,
-		)
-		const day = "2026-12-10"
-		assert.deepStrictEqual(
-			made.sessions
-				.changes(CLAUDE_ID, day, person(BOB, D1 + 30))
-				.map((line) => [line.record, line.field]),
-			[["a", "created"]],
-		)
-		assert.deepStrictEqual(
-			made.sessions
-				.changes(CLAUDE_ID, day, person(ADA, D1 + 30))
-				.map((line) => [line.record, line.field]),
-			[
-				["a", "created"],
-				[memoryDoc, "body"],
-			],
-		)
-	})
-
 	// SEEN (KIR-1475): an automation's saved versions stood as changes to undo, counted toward the twenty
 	// that need a yes and offered an Undo that answered "This can't be undone."
 	it("counts as standing only the changes an undo can put back", () => {
 		const made = board()
+		made.bots.connect(CLAUDE_ID, "Claude", ada(2))
 		made.issues.file({ id: "a", title: "First" }, bot(D1 + 1), "t1")
 		made.automations.create({ id: "auto", title: "Nightly" }, bot(D1 + 2), "a1")
 		made.automations.saveDraft(
@@ -2293,22 +2182,24 @@ describe("a bot's session", () => {
 			"v1",
 		)
 		made.issues.edit("a", "priority", "none", "high", bot(D1 + 4), "e1")
-		const lines = made.sessions.changes(CLAUDE_ID, "2026-12-10", ada())
+		const { did } = made.timeline.of({ bot: CLAUDE_ID, kind: "changes", take: 10 }, ada(D1 + 5))
 		assert.deepStrictEqual(
-			lines.map((line) => [line.type, line.field, line.standing, line.fixed]),
+			did.flatMap((each) =>
+				each._tag === "Changed"
+					? [[each.line.type, each.line.field, each.line.standing, each.line.fixed]]
+					: [],
+			),
 			[
-				["issue", "created", true, false],
-				["automation", "created", true, false],
-				["automation", "latest", false, true],
 				["issue", "priority", true, false],
+				["automation", "latest", false, true],
+				["automation", "created", true, false],
+				["issue", "created", true, false],
 			],
 		)
 		assert.strictEqual(made.standingCalledBy(CLAUDE_ID, D1, D1 + 86_400_000).length, 3)
 		// the list a person puts back by lists only what can go back, so its count and Undo all agree
 		assert.deepStrictEqual(
-			made.undoGroups
-				.changes({ by: CLAUDE_ID, from: D1, until: D1 + 86_400_000 }, ada())
-				.map((line) => [line.type, line.field]),
+			made.undoGroups.changes(today, ada()).map((line) => [line.type, line.field]),
 			[
 				["issue", "created"],
 				["automation", "created"],
@@ -2323,9 +2214,7 @@ describe("a bot's session", () => {
 		made.projects.create({ id: "p", title: "Launch" }, bot(D1 + 1), "p1")
 		made.milestones.create({ id: "ms", project: "p", name: "Beta" }, bot(D1 + 2), "ms1")
 		assert.deepStrictEqual(
-			made.sessions
-				.changes(CLAUDE_ID, "2026-12-10", ada())
-				.map((line) => [line.type, line.home?.title]),
+			made.undoGroups.changes(today, ada()).map((line) => [line.type, line.home?.title]),
 			[
 				["project", "Launch"],
 				["milestone", "Launch"],
@@ -2343,7 +2232,7 @@ describe("a bot's session", () => {
 			"m1",
 		)
 		assert.deepStrictEqual(
-			made.sessions.changes(CLAUDE_ID, "2026-12-10", ada()).map((line) => [line.type, line.home]),
+			made.undoGroups.changes(today, ada()).map((line) => [line.type, line.home]),
 			[
 				[
 					"project",
@@ -2359,32 +2248,12 @@ describe("a bot's session", () => {
 				],
 			],
 		)
-		// put back by Ada: the line stays in the session, no longer standing
-		made.undo(made.sessions.changes(CLAUDE_ID, "2026-12-10", ada())[2]?.seq ?? 0, ada(D1 + 4), "u1")
+		// put back by Ada: there is no longer that line to put back
+		made.undo(made.undoGroups.changes(today, ada())[2]?.seq ?? 0, ada(D1 + 4), "u1")
 		assert.deepStrictEqual(
-			made.sessions.changes(CLAUDE_ID, "2026-12-10", ada()).map((line) => line.standing),
-			[true, true, false],
+			made.undoGroups.changes(today, ada()).map((line) => line.type),
+			["project", "issue"],
 		)
-	})
-
-	it("is undone as a group by a person: what moved on since is left, and a retry undoes nothing twice", () => {
-		const { issues, sessions } = board()
-		issues.file({ id: "a", title: "Old" }, ada(D1 - 5), "k0")
-		issues.edit("a", "title", "Old", "Bot's", bot(D1 + 1), "k1")
-		issues.edit("a", "priority", "none", "high", bot(D1 + 2), "k2")
-		issues.file({ id: "b", title: "Made by the bot" }, bot(D1 + 3), "k3")
-		// Ada has since changed the priority herself: that one can't be put back
-		issues.edit("a", "priority", "high", "low", ada(D1 + 4), "k4")
-		refused("PeopleOnly", () => sessions.undo(CLAUDE_ID, "2026-12-10", bot(D1 + 5), "u0"))
-		const first = sessions.undo(CLAUDE_ID, "2026-12-10", ada(D1 + 6), "u1")
-		assert.deepStrictEqual([first.undone, first.left], [2, 1])
-		assert.strictEqual(issues.get("a")?.title, "Old")
-		assert.strictEqual(issues.get("a")?.priority, "low")
-		assert.strictEqual(issues.get("b")?.archived, true)
-		// the same again: the two are already put back, the one still can't be
-		const second = sessions.undo(CLAUDE_ID, "2026-12-10", ada(D1 + 7), "u1")
-		assert.deepStrictEqual([second.undone, second.left], [0, 1])
-		assert.strictEqual(sessions.list(10)[0]?.standing, 1)
 	})
 })
 

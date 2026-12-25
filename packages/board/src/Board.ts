@@ -557,11 +557,11 @@ export const makeBoard = (
 			value,
 		)
 
-	const issues = makeIssues(sql, records)
+	const files = makeFiles(sql, records)
+	const issues = makeIssues(sql, records, files.carry)
 	const projects = makeProjects(sql, records)
 	const tables = makeDataTables(sql, records)
-	const docs = makeDocs(sql, records, notices, tables.copy)
-	const files = makeFiles(sql, records)
+	const docs = makeDocs(sql, records, notices, tables.copy, files.carry)
 	const copies = makeBlobCopies(sql)
 	// a design draws only the files attached to it
 	// what bots do to designs, for the pages that have them open: memory only, as `nudged` is
@@ -582,7 +582,7 @@ export const makeBoard = (
 		() => records.beat(),
 	)
 	const whiteboards = makeWhiteboards(sql, records, docs)
-	const duplicates = makeDuplicates(sql, records, docs, designs, whiteboards)
+	const duplicates = makeDuplicates(sql, records, docs, designs, whiteboards, files.carry)
 	const suggestions = makeSuggestions(sql, docs, records, notices.suggestionStands)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
@@ -875,7 +875,7 @@ export const makeBoard = (
 		history: (type, id) => records.history(type, id),
 		undo: (seq, actor, key) => putBack(seq, actor, key),
 	}
-	const sessions = makeSessions(sql, records, putsBack)
+	const sessions = makeSessions(sql)
 	/** Everything `work` does, or none of it, the refresh hints it left in memory included. */
 	const atomically = <A>(work: () => A): A => {
 		const pending = nudged
@@ -2572,7 +2572,6 @@ export const makeBoard = (
 		opened: openedEarly,
 		/** The records, for what runs many changes as one: a group undo. */
 		records,
-		standingBy: records.standingBy,
 		standingCalledBy: records.standingCalledBy,
 		/** One change, by its number. */
 		line: records.line,

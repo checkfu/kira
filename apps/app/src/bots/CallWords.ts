@@ -314,8 +314,6 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["ImportStop", "Stopping an import"],
 	["GoBack", "Going back to an earlier version"],
 	["UndoLast", "Undoing your last change"],
-	["SessionUndo", "Undoing a bot's session"],
-	["SessionReview", "Marking a session reviewed"],
 	["PersonRename", "Changing their name"],
 	["PersonInvite", "Inviting someone"],
 	["PersonWithdraw", "Withdrawing an invitation"],

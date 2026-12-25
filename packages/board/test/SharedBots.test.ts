@@ -1035,7 +1035,7 @@ const world = () => {
 		},
 		forAda,
 	)
-	const line = board.standingBy(MAX, 0, DAY + 1).find((one) => one.for === ADA)
+	const line = board.standingCalledBy(MAX, 0, DAY + 1).find((one) => one.for === ADA)
 	return { board, door, act, callFor, doc, design, table, row, whiteboard, forAda: line?.seq ?? 0 }
 }
 
@@ -1092,7 +1092,7 @@ describe("a shared bot at the door, in a teammate's chat", () => {
 		// no command of a teammate's turn changes the bot's trust, which its person set
 		assert.strictEqual(board.bots.get(MAX)?.trusted, trustedBefore)
 		// and Ada's records the bot made for her still stand: undoing the teammate's session took none
-		assert.isTrue(board.standingBy(MAX, 0, start).some((line) => line.for === ADA))
+		assert.isTrue(board.standingCalledBy(MAX, 0, start).some((line) => line.for === ADA))
 	})
 
 	it("gives the teammate none of its person's memory, and keeps nothing there for them", () => {
