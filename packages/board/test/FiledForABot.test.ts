@@ -1,6 +1,5 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -67,15 +66,10 @@ describe("an issue filed for a bot", () => {
 
 	it("is not filed at all for a bot that is not connected", () => {
 		const board = seeded()
-		const refused = () => {
-			try {
-				board.issues.file({ id: "i1", title: "Sort", delegate: GONE }, person(BEA, 4), "k")
-				return false
-			} catch (error) {
-				return isRefused(error)
-			}
-		}
-		assert.isTrue(refused())
+		assert.throws(
+			() => board.issues.file({ id: "i1", title: "Sort", delegate: GONE }, person(BEA, 4), "k"),
+			"No connected bot by that name",
+		)
 		assert.lengthOf(board.issues.list({}, { take: 10 }).entries, 0)
 	})
 })

@@ -2,6 +2,7 @@ import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { QUIET_FOR } from "../src/BotLearning.ts"
 import { person } from "../src/Values.ts"
+import { refusedAs } from "./refused.ts"
 import { memory } from "./sqlite.ts"
 
 // A bot that keeps what it learns: which of what was said is read for it, and when.
@@ -115,7 +116,10 @@ describe("a bot that keeps what it learns", () => {
 		const first = save("Jo runs invoicing.", "")
 		assert.deepStrictEqual(save("Jo runs invoicing.", ""), first)
 		// other words over what they had not read are refused all the same
-		assert.throws(() => save("Jo left.", ""))
+		assert.strictEqual(
+			refusedAs(() => save("Jo left.", "")),
+			"Changed",
+		)
 	})
 
 	it("keeps notes that its person can undo, and loses nothing of those there are", () => {
