@@ -40,7 +40,7 @@ import type { Git } from "./Places.ts"
 import { namesIn } from "./TrackedNames.ts"
 
 /** A change of what is kept here; a tool server is tried by the bridge, which knows what was allowed. */
-type ArrangeChange = Exclude<AnyChange, { readonly _tag: "TestServer" }>
+type ArrangeChange = Exclude<AnyChange, { readonly _tag: "TestServer" | "TestProgram" }>
 
 const { join, resolve } = paths
 

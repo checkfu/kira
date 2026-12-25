@@ -7,8 +7,10 @@ import type {
 	CodeEvent,
 	FolderFault,
 	MachineArchiving,
+	MachineOwnProgram,
 	MachineProjectServers,
 	MachineServer,
+	OwnProgram,
 	ServerTried,
 	MachineSession,
 	NoTurn,
@@ -50,6 +52,7 @@ import {
 	COMMITS_AT_REST,
 	TAKES_SERVERS,
 	RUNS_BOTS,
+	RUNS_PROGRAMS,
 	PULL_WORDS,
 	KEEPS_TURNS,
 	READS_FILES,
@@ -96,6 +99,7 @@ import type { Browsers } from "./Browsers.ts"
 import type { Arranging } from "./Arranging.ts"
 import { makeAcp } from "./Acp.ts"
 import type { AcpError, KiraTools } from "./Acp.ts"
+import type { Programs } from "./Programs.ts"
 import { serversFor, withOneMore } from "./ToolServers.ts"
 import type { Variables } from "./ToolServers.ts"
 import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
@@ -169,6 +173,8 @@ export interface Kira {
 	readonly archiving?: Effect.Effect<ReadonlyArray<MachineArchiving>>
 	/** The projects with tool servers, as that reading said. */
 	readonly servers?: Effect.Effect<ReadonlyArray<MachineProjectServers>>
+	/** The programs this machine's owner gave their bots, as that reading said. */
+	readonly programs?: Effect.Effect<ReadonlyArray<MachineOwnProgram>>
 	/** The bytes of a file given to a session before it began. Left out, this machine takes none. */
 	readonly file?: (session: string, file: string) => Effect.Effect<Uint8Array, KiraError>
 	readonly placed: (session: string, terminal: string) => Effect.Effect<void, KiraError>
@@ -220,6 +226,8 @@ export interface BridgeOptions {
 	readonly agreed?: Agreements
 	/** This machine's environment, for the tool servers whose secrets it holds. Left out, none is set. */
 	readonly variables?: Variables
+	/** Runs the programs this machine's owner gave their bots. Left out, none is. */
+	readonly programs?: Programs
 	/** The browser a session's agent may be given. Left out, none is. */
 	readonly browsers?: Pick<Browsers, "server">
 	/** Tries a tool server its owner allowed. Left out, none can be tried here. */
@@ -549,6 +557,12 @@ export const makeBridge = (
 				return { _tag: "Tried", result } as const
 			})
 
+		const triedProgram = (program: OwnProgram) =>
+			(
+				options.programs?.attempt(program) ??
+				Effect.succeed({ _tag: "NotAllowed" } satisfies ServerTried)
+			).pipe(Effect.map((result) => ({ _tag: "Tried", result }) as const))
+
 		/** Does something to a session's files between two turns; none while one goes. */
 		const betweenTurns = <A>(session: string, work: Effect.Effect<A>) =>
 			Effect.flatMap(runnerOf(session), (ready) =>
@@ -618,6 +632,12 @@ export const makeBridge = (
 											: undefined,
 									servers: (http) =>
 										Effect.gen(function* () {
+											if (session.bot !== undefined) {
+												return yield* (
+													options.programs?.given(session.bot.programs ?? []) ??
+													Effect.succeed({ given: [], left: [] })
+												)
+											}
 											const { given, left } = yield* serversFor({
 												servers: session.servers ?? [],
 												allowed: (server) => allowsServer(session.project?.id ?? null, server),
@@ -1058,6 +1078,11 @@ export const makeBridge = (
 					new Set(sessions.filter((s) => s.state !== "ended" && !s.ending).map((s) => s.id)),
 				)
 				yield* endBotsBut(sessions)
+				yield* (
+					options.programs?.keep(
+						sessions.flatMap(({ bot, state }) => (state === "ended" ? [] : (bot?.programs ?? []))),
+					) ?? Effect.void
+				)
 				yield* bringBack(live)
 				// an archived session is not among them: the pictures sent to it go
 				yield* pictures?.clearBut(live) ?? Effect.void
@@ -1289,6 +1314,7 @@ export const makeBridge = (
 						RUNS_BOTS,
 						RUN_LOGS,
 						PICKS_ELEMENTS,
+						...(options.programs === undefined ? [] : [RUNS_PROGRAMS]),
 						...(options.data === undefined ? [] : [DATA_LINE]),
 						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
@@ -1510,7 +1536,9 @@ export const makeBridge = (
 									const arranged = yield* (
 										(words.change?._tag === "TestServer"
 											? triedServer(words.change.project, words.change.server)
-											: options.arranging?.arrange(words.change, words.title)) ??
+											: words.change?._tag === "TestProgram"
+												? triedProgram(words.change)
+												: options.arranging?.arrange(words.change, words.title)) ??
 										Effect.succeed({ _tag: "Refused", why: "not_kept" } as const)
 									).pipe(Effect.provideService(FileSystem.FileSystem, files))
 									yield* say({

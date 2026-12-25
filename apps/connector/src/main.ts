@@ -41,6 +41,7 @@ import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
 import { tryServer } from "./ToolServers.ts"
 import { makePlaces } from "./Places.ts"
+import { makePrograms, programTools } from "./Programs.ts"
 import { openPty } from "./Pty.ts"
 import { keepScriptKey, scriptKey, scriptKeyOf, scriptKeyPath } from "./ScriptKey.ts"
 import {
@@ -87,7 +88,7 @@ const { resolve } = paths
  * `agent add` sets up another agent, such as one already here on a second account: what is set for it
  * is given to it as it starts, and kira is told the names alone.
  * `browser` is not for a person: the connector has an agent start it, for the tools of the browser it
- * was given (BrowserTools.ts).
+ * was given (BrowserTools.ts). Nor is `program`, for the tools of a program its person gave a bot (Programs.ts).
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
  * door and back (Mcp.ts), on a sign-in of its own.
  * `key` keeps a key for scripts (ScriptKey.ts), and `bot` talks to kira's bots on it (Bots.ts),
@@ -201,6 +202,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 			cwd,
 			arranging: yield* makeArranging({ start: cwd, browser: browsers.offered }),
 			browsers,
+			programs: yield* makePrograms({ variables, itself: itself() }),
 			places,
 			landing: makeLanding(places, yield* runningHere),
 			agreed: {
@@ -314,6 +316,7 @@ const cli = runCli<CliError.UserError, Needs>({
 			keep: keepAgreed,
 			archiving: yield* kira.archiving ?? Effect.succeed([]),
 			servers: yield* kira.servers ?? Effect.succeed([]),
+			programs: yield* kira.programs ?? Effect.succeed([]),
 			browser: yield* findBrowser,
 			say,
 			ask,
@@ -380,6 +383,7 @@ const cli = runCli<CliError.UserError, Needs>({
 			return yield* passing(yield* signedInAs(kept, now, AGENT), again)
 		}).pipe(saying),
 	browser: browserTools(variables).pipe(saying),
+	program: programTools(variables).pipe(saying),
 	key: (address) =>
 		Effect.gen(function* () {
 			const stdio = yield* Stdio.Stdio
