@@ -931,7 +931,9 @@ describe("words written while a session starts", () => {
 				.resolve(StartCode, { id: "code_1" })
 				// kept for the session's box before the page is told: it moves only once they are
 				.expectExact(
-					KeepDraft.make({ key: `${BEA}:code:code_1`, text: "cat e2" }).pipe(Command.as("carried")),
+					KeepDraft.make({ key: `${BEA}:code:code_1`, text: "cat e2", now: true }).pipe(
+						Command.as("carried"),
+					),
 				)
 				.resolve(KeepDraft, Component.noop)
 				// and no more for the next start, whose box kept them as they were typed
