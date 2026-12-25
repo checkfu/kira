@@ -601,6 +601,10 @@ export const makeSessionPlaces = (machine: Machine) => {
 				const found: Array<Extract<FilesTold, { _tag: "Find" }>["found"]> = []
 				for (const { key, name } of group.repos) {
 					const told = yield* places.files(key, want)
+					if (told._tag === "Not" && told.why === NO_FILES) {
+						// its own worktree is gone, and another's is not
+						continue
+					}
 					if (told._tag !== "Find") {
 						return told
 					}
@@ -704,8 +708,9 @@ export const makeSessionPlaces = (machine: Machine) => {
 					return yield* places.said(session, place)
 				}
 				yield* write(session, { ...group, said: JSON.stringify(place) })
+				const now = yield* placeOf(session, group)
 				// nothing is left of a cleared one once kira knows
-				if (place._tag === "Cleared" && place.saved !== true && place.stays === undefined) {
+				if (now?._tag === "Cleared" && now.saved !== true && now.stays === undefined) {
 					yield* Effect.forEach(group.repos, ({ key }) => places.said(key, place), {
 						discard: true,
 					})
