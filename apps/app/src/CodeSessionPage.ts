@@ -187,6 +187,7 @@ import type { Landing } from "./CodeLanding.ts"
 import { mergeDialog } from "./MergeDialog.ts"
 import { isAboutMerge, lookedToMerge } from "./MergeStep.ts"
 import { HostAsks } from "./HostAsks.ts"
+import { asksRoom } from "./AsksRoom.ts"
 import { FilesBackDialog, FilesBackEvents, FilesBackSaid, filesBackUnder } from "./CodeFilesBack.ts"
 import { SessionTurns } from "./CodeTurns.ts"
 import { filesBackIn } from "@kira/board/FilesBack"
@@ -495,7 +496,13 @@ const styles = stylex.create({
 	},
 	text: { fontSize: font.base, lineHeight: 1.6, color: color.fg, minWidth: 0 },
 	// thinking is one quiet line that folds: it is never what the turn says
-	thinking: { fontSize: font.sm, color: color.muted, minWidth: 0, whiteSpace: "pre-wrap" },
+	thinking: {
+		fontSize: font.sm,
+		color: color.muted,
+		minWidth: 0,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+	},
 	dock: {
 		gridColumn: "1",
 		gridRow: "3",
@@ -2808,19 +2815,22 @@ export const CodeSessionPage = Html.component({
 						(asking ||
 							model.action._tag === "Answering" ||
 							model.action._tag === "AnswerRefused") &&
-						HostAsks(h, {
-							key: `asks:${h.props.id}`,
-							props: { session: h.props.id },
-							onEmit: (event) =>
-								CodeSessionMessage.AnswerMoved({
-									to:
-										event._tag === "Answering"
-											? "answering"
-											: event._tag === "Refused"
-												? "refused"
-												: "answered",
-								}),
-						}),
+						asksRoom(
+							h,
+							HostAsks(h, {
+								key: `asks:${h.props.id}`,
+								props: { session: h.props.id },
+								onEmit: (event) =>
+									CodeSessionMessage.AnswerMoved({
+										to:
+											event._tag === "Answering"
+												? "answering"
+												: event._tag === "Refused"
+													? "refused"
+													: "answered",
+									}),
+							}),
+						),
 					onAgent &&
 						asking &&
 						mineToAnswer &&
