@@ -44,6 +44,20 @@ export const MachineFolders = Schema.Array(MachineFolder).check(
 )
 export type MachineFolders = typeof MachineFolders.Type
 
+/** Folders as they stand once others could change what the bot is told: a file it would write unasked is asked for. */
+export const askingEach = (folders: MachineFolders): MachineFolders =>
+	folders.map((folder) =>
+		folder.writes === "always" ? { ...folder, writes: "each" as const } : folder,
+	)
+
+/** Whether one of these lets the bot write files unasked where it was not let before. */
+export const letsMore = (had: MachineFolders, has: MachineFolders): boolean =>
+	has.some(
+		(folder) =>
+			folder.writes === "always" &&
+			!had.some((each) => isFolder(folder)(each) && each.writes === "always"),
+	)
+
 /** One folder given, changed, or with `writes` null taken away. The others stay as they are. */
 export const MachineFolderChange = Schema.Struct({
 	machine: MachineId,
