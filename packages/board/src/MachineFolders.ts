@@ -12,7 +12,7 @@ export const FolderWrites = Schema.Literals([
 	"no",
 	/** it asks before each file it writes, and may ask to run a command */
 	"each",
-	/** it writes files without asking, and may ask to run a command */
+	/** it writes files without asking, but for one that something runs later, and may ask to run a command */
 	"always",
 ])
 export type FolderWrites = typeof FolderWrites.Type

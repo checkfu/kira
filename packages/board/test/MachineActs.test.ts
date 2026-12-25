@@ -139,6 +139,36 @@ describe("a bot in a folder on its person's computer", () => {
 		)
 	})
 
+	it("asks all the same before a file that something runs later", () => {
+		const { act, waiting } = setUp("always")
+		const writes = (path: string) =>
+			refusedAs(() => act("MachineWrite", { folder: "App", path, text: "New" }, path))
+		const asked = [
+			"package.json",
+			"web/Package.JSON",
+			"web//package.json/",
+			// some disks take this letter for an s
+			"pac\u212Aage.j\u017Fon",
+			"Makefile",
+			".vscode/tasks.json",
+			".husky/pre-commit",
+			"hooks/pre-push",
+			".zshrc",
+			"web/vite.config.ts",
+			"node_modules/left/index.js",
+			"scripts/start.sh",
+			"AGENTS.md",
+			"bare/HEAD",
+		]
+		for (const path of asked) {
+			assert.strictEqual(writes(path), "NeedsApproval", path)
+		}
+		assert.lengthOf(waiting(), asked.length)
+		for (const path of ["src/app.ts", "docs/notes.md", "package.md", "src/header.css", "a.b.txt"]) {
+			assert.strictEqual(writes(path), "none", path)
+		}
+	})
+
 	it("asks before it reads too, in careful mode", () => {
 		const { b, read } = setUp("always")
 		b.hosted.edit(MAX, { mode: "careful" }, ada())
