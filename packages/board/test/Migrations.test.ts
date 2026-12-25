@@ -5,7 +5,7 @@ import { makeBoard } from "../src/Board.ts"
 import { migrate, NEWER_DATABASE, rows, stepsDone } from "../src/Sql.ts"
 import { RunFrom, RunYes } from "../src/AutomationRunTypes.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
-import { memory, unmigrated } from "./sqlite.ts"
+import { unmigrated } from "./sqlite.ts"
 
 /** A definition as a row's JSON holds it, read as what a spread may take. */
 const stored = (definition: string): Record<string, Schema.Json> =>
