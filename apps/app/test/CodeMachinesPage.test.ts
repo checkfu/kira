@@ -1,3 +1,4 @@
+import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { CONNECTOR_VERSION } from "@kira/wire/ConnectorInstall"
 import { Effect, Schema } from "effect"
@@ -99,19 +100,28 @@ describe("The Machines screen", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, local]), Effect.runPromise)
 	})
 
-	it("left open, learns by itself that a machine went away", async () => {
+	it("left open, learns by itself that a machine went away, though a read failed before", async () => {
 		const { board, layer } = world()
 		board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 5))
 		let online = true
+		let failing = false
 		const listed = Machines.toLayer(
 			Effect.succeed(() =>
-				Effect.sync(() => board.machines.all(person(BEA, 6)).map((one) => ({ ...one, online }))),
+				Effect.suspend(() =>
+					failing
+						? Effect.fail(refusal("NotAllowedHere"))
+						: Effect.succeed(board.machines.all(person(BEA, 6)).map((one) => ({ ...one, online }))),
+				),
 			),
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			const light = (name: string) => HtmlLocator.role("img", { name })
 			yield* page.expect(light("Online")).toExist()
+			failing = true
+			yield* TestClock.adjust("20 seconds")
+			yield* TestHost.settle
+			failing = false
 			online = false
 			yield* TestClock.adjust("20 seconds")
 			yield* TestHost.settle
