@@ -9,7 +9,7 @@ import {
 } from "@kira/wire/MachineApi"
 import type { ContextUse, TurnTokens } from "@kira/wire/MachineApi"
 import * as Schema from "effect/Schema"
-import { hidingIn, withoutKeys, withoutSecrets } from "./Secrets.ts"
+import { secretsIn, withoutKeys, withoutSecrets, withoutThese } from "./Secrets.ts"
 import type { PermissionAsk, Replayed, Update } from "./Acp.ts"
 
 // An agent's sayings as kira's feed carries them. The types are the very ones a
@@ -179,6 +179,17 @@ export const make = (
 	let buffer: string | null = null
 	const tools = new Map<string, ToolSaid>()
 	const asks = new Map<number | string, AskSaid>()
+	/** the secrets each call has named so far: it may say one again later, where nothing says it is one */
+	const named = new Map<string, ReadonlySet<string>>()
+	/** How a call's title and input, or an ask's about it, are said to everybody. */
+	const hidingOf = (call: string | null, texts: ReadonlyArray<string>) => {
+		const found = secretsIn(texts)
+		const secrets = new Set([...((call === null ? undefined : named.get(call)) ?? []), ...found])
+		if (call !== null && found.size > 0) {
+			named.set(call, secrets)
+		}
+		return (text: string): string => withoutThese(text, secrets)
+	}
 	/** how full its context is, as the agent last said: a turn's end carries it */
 	let context: ContextUse | null = null
 
@@ -276,7 +287,7 @@ export const make = (
 					const known = tools.get(update.id)
 					const given = (update.rawInput ?? "").trim()
 					const read = given.slice(0, INPUT_READ_MOST)
-					const hide = hidingIn([update.title ?? "", read])
+					const hide = hidingOf(update.id, [update.title ?? "", read])
 					const title = hide(update.title ?? known?.title ?? "")
 					const kind = KIND_OF.get(update.kind ?? known?.kind ?? "other") ?? "other"
 					// as it was given, its lines kept: joined, a script would read as another one
@@ -398,7 +409,7 @@ export const make = (
 				title: titled(withoutKeys(readTitle)),
 				input: cutSaying(shown, ASK_SHOWN_MOST, unread),
 			}
-			const hide = hidingIn([readTitle, read])
+			const hide = hidingOf(ask.toolCallId, [readTitle, read])
 			const text = cutSaying(hide(read).trim(), INPUT_MOST, unread)
 			const meta = {
 				toolCallId: ask.toolCallId,

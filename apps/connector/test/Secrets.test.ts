@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { hidingIn, withoutKeys, withoutSecrets } from "../src/Secrets.ts"
+import { secretsIn, withoutKeys, withoutSecrets, withoutThese } from "../src/Secrets.ts"
 
 // What a person reads when they are asked to allow a command. A yes is for what the card says, so nothing
 // that might run is taken out of it, whatever it is named or looks like. The keys here are made up, and put
@@ -103,7 +103,7 @@ describe("a secret that stands again without its name", () => {
 			["USE_TOKEN=true run --all true", "USE_TOKEN=[hidden] run --all true"],
 			["KEY=ab run ab", "KEY=[hidden] run ab"],
 		] as const) {
-			assert.strictEqual(hidingIn([command])(command), shown)
+			assert.strictEqual(withoutThese(command, secretsIn([command])), shown)
 		}
 	})
 })
