@@ -5,7 +5,8 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { FilePatch } from "@kira/board/MachineWords"
-import { endingWords, ReadBranch, PushToPull, PushWork, ReadPatch } from "../src/CodeRun.ts"
+import type { PushedWork, RepoPush } from "../src/CodeRun.ts"
+import { endingWords, ReadBranch, PushWork, ReadPatch } from "../src/CodeRun.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import {
 	openedOf,
@@ -142,18 +143,23 @@ const standing = (state: "working" | "waiting" | "idle") => (board: Board) => {
 
 const reviewed = ReadBranch.toLayer(
 	Effect.succeed(() =>
-		Effect.succeed({
-			_tag: "Reviewed" as const,
-			branch: "kira/code_one",
-			snapshot: "a".repeat(64),
-			head: "a".repeat(40),
-			base: "b".repeat(40),
-			target: "main",
-			remote: "b".repeat(40),
-			commits: ["Fix login"],
-			more: 0,
-			files: [],
-		}),
+		Effect.succeed([
+			{
+				repo: null,
+				review: {
+					_tag: "Reviewed" as const,
+					branch: "kira/code_one",
+					snapshot: "a".repeat(64),
+					head: "a".repeat(40),
+					base: "b".repeat(40),
+					target: "main",
+					remote: "b".repeat(40),
+					commits: ["Fix login"],
+					more: 0,
+					files: [],
+				},
+			},
+		]),
 	),
 )
 const confirmPush = HtmlLocator.role("button", { name: "Push reviewed commits" })
@@ -563,9 +569,12 @@ describe("A session on a machine, on the session page", () => {
 				board.code.told("code_one", "ended", who, 5)
 			})
 		const open = HtmlLocator.role("button", { name: "Open a pull request" })
-		const answers: Array<Effect.Effect<{ url: string | null; left: number }, string>> = [
+		const answers: Array<Effect.Effect<PushedWork, string>> = [
 			Effect.fail("gh isn't signed in on that machine, so nothing was done."),
-			Effect.succeed({ url: "https://github.com/acme/web/pull/7", left: 1 }),
+			Effect.succeed({
+				pushed: [{ repo: null, onto: false, url: "https://github.com/acme/web/pull/7", left: 1 }],
+				failed: null,
+			}),
 		]
 		const pushed: Array<string> = []
 		const machinePushes = PushWork.toLayer(
@@ -667,16 +676,17 @@ describe("A session on a machine, on the session page", () => {
 
 		it("offers to push onto that pull request's branch, with the exact command said before the press", async () => {
 			const pushed: Array<string> = []
-			const answers: Array<Effect.Effect<{ left: number }, string>> = [
+			const answers: Array<Effect.Effect<PushedWork, string>> = [
 				Effect.fail("git didn't push to that pull request's branch."),
-				Effect.succeed({ left: 1 }),
+				Effect.succeed({ pushed: [{ repo: null, onto: true, url: null, left: 1 }], failed: null }),
 			]
-			const machinePushes = PushToPull.toLayer(
-				Effect.succeed(({ id }: { readonly id: string }) =>
-					Effect.suspend(() => {
-						pushed.push(id)
-						return answers.shift() ?? Effect.fail("asked too often")
-					}),
+			const machinePushes = PushWork.toLayer(
+				Effect.succeed(
+					({ id, pushes }: { readonly id: string; readonly pushes: ReadonlyArray<RepoPush> }) =>
+						Effect.suspend(() => {
+							pushed.push(`${id} ${pushes.map(({ onto }) => onto).join()}`)
+							return answers.shift() ?? Effect.fail("asked too often")
+						}),
 				),
 			)
 			await Effect.gen(function* () {
@@ -700,7 +710,7 @@ describe("A session on a machine, on the session page", () => {
 				Effect.provide([fromPull(false).layer, machinePushes, reviewed]),
 				Effect.runPromise,
 			)
-			assert.deepStrictEqual(pushed, ["code_one", "code_one"])
+			assert.deepStrictEqual(pushed, ["code_one true", "code_one true"])
 		})
 
 		it("offers it for none from a fork: that is someone else's code, and nothing is pushed to it", async () => {
