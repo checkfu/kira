@@ -6,6 +6,7 @@ import { Clock, Effect, Schema } from "effect"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
+import { HostedBots } from "./HostedBots.ts"
 
 // Connections, as the screens read and change them: the outside servers agents were given, the
 // tools a person confirmed on each, and each change through its RPC under a key of its own.
@@ -129,7 +130,8 @@ export class ConnectionAttach extends AppCommand.Service<ConnectionAttach>()(
 		args: { id: Id, bot: Id, on: Schema.Boolean },
 		success: Schema.Void,
 		error: Failure,
-		invalidates: () => [ConnectionsOf],
+		// what a bot asks for goes by the apps it has
+		invalidates: () => [ConnectionsOf, HostedBots],
 	},
 ) {
 	static readonly layer = this.toLayer(
@@ -203,7 +205,7 @@ export class SetBringsOutside extends AppCommand.Service<SetBringsOutside>()(
 		args: { id: Id, was: Schema.Boolean, to: Schema.Boolean },
 		success: Schema.Void,
 		error: Failure,
-		invalidates: () => [ConnectionsOf],
+		invalidates: () => [ConnectionsOf, HostedBots],
 	},
 ) {
 	static readonly layer = this.toLayer(

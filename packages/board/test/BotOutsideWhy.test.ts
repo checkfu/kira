@@ -1,5 +1,7 @@
 import { assert, describe, it } from "vitest"
+import { asksMore } from "../src/AsksMore.ts"
 import { makeBoard } from "../src/Board.ts"
+import { WORKSPACE } from "../src/Connections.ts"
 import type { FoundTool } from "../src/Connections.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -16,14 +18,14 @@ const AGENT = `agent_${"c".repeat(32)}`
 const READ: FoundTool = { name: "search", description: "Finds pages.", readOnly: true }
 const NOW = 1_800_000_000_000
 
-const withTool = () => {
+const withTool = (owner = AGENT) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BEA, person(ADA, 1))
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	board.bots.connect(AGENT, "Claude", person(ADA, 2))
 	board.connections.start(
-		{ id: "c1", owner: AGENT, server: "https://tools.example.com/mcp" },
+		{ id: "c1", owner, server: "https://tools.example.com/mcp" },
 		person(ADA, 10),
 		"k-start",
 	)
@@ -55,6 +57,30 @@ describe("why a trusted bot's words are marked as from outside", () => {
 		assert.strictEqual(board.bots.outsideWhy(AGENT, BEA, NOW), "read")
 		board.bots.set(AGENT, "trusted", false, person(ADA, 20))
 		assert.strictEqual(board.bots.outsideWhy(AGENT, ADA, NOW), "untrusted")
+	})
+
+	it("is that for the workspace's app it takes, by the same rule: only while it has a tool of it on", () => {
+		const board = withTool(WORKSPACE)
+		const outside = () => board.bots.admit(ADA, AGENT, "mcp", NOW).outside === true
+		// connected for the workspace, and not taken: nothing of the bot's
+		assert.isFalse(outside())
+		board.connections.attach("c1", AGENT, true, person(ADA, 20), "k-take")
+		assert.isTrue(outside())
+		assert.strictEqual(board.bots.outsideWhy(AGENT, ADA, NOW), "holdsTool")
+		assert.deepStrictEqual(asksMore(board, AGENT, NOW), {
+			_tag: "Holds",
+			apps: ["tools.example.com"],
+		})
+		board.connections.setPolicy("c1", "search", "ask", "off", person(ADA, 21), "k-off")
+		assert.isFalse(outside())
+		board.connections.setPolicy("c1", "search", "off", "ask", person(ADA, 22), "k-on")
+		assert.isTrue(outside())
+		board.connections.bringsOutside("c1", true, false, person(ADA, 23), "k-clean")
+		assert.isFalse(outside())
+		board.connections.bringsOutside("c1", false, true, person(ADA, 24), "k-brings")
+		board.connections.attach("c1", AGENT, false, person(ADA, 25), "k-leave")
+		assert.isFalse(outside())
+		assert.isUndefined(asksMore(board, AGENT, NOW))
 	})
 
 	it("is not that for a bot that holds no such tool: it is not marked at all", () => {

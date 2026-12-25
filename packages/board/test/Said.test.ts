@@ -178,6 +178,14 @@ describe("a bot's own earlier conversations", () => {
 			assert.strictEqual(read(it)?.outside, true)
 			assert.isDefined(it.board.bots.marked(MAX, DAY))
 		}
+		// one of the workspace's apps it used then, let go since
+		const used = shared()
+		const server = "https://mail.example.com/mcp"
+		used.board.connections.start({ id: "c1", owner: "workspace", server }, person(ADA, 4), "c1")
+		used.board.connections.attach("c1", MAX, true, person(ADA, 5), "take")
+		used.board.connections.attach("c1", MAX, false, person(ADA, 6), "leave")
+		used.door.get({ conversation: CHAT }, used.calling(ADA))
+		assert.isDefined(used.board.bots.marked(MAX, DAY))
 	})
 
 	it("leave out a side question, which its conversations never hear of", () => {

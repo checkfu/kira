@@ -53,6 +53,26 @@ const setUp = () => {
 }
 
 describe("a bot asking for a secret", () => {
+	it("sent again with its key, is the card there is, and then the answer its person gave", () => {
+		const { b, door, callOf } = setUp()
+		const send = (key = "s1", name = ASK.name) =>
+			door.act({ command: "SecretAsk", input: { ...ASK, name }, key }, callOf()).done
+		const open = () => b.secretAsks.of(MAX, person(ADA, T0))
+		send()
+		assert.include(send(), "Asked your person")
+		assert.lengthOf(open(), 1)
+		b.secretAsks.declined(open()[0]?.id ?? "", person(ADA, T0 + 1))
+		assert.include(send(), "Your person said no")
+		assert.lengthOf(open(), 0)
+		// the key of one ask is no other's
+		refused("IdTaken", () => send("s1", "OTHER_KEY"))
+		// asked anew, once they brought it up, it is a card again
+		assert.include(send("s2"), "Asked your person")
+		b.secretAsks.saved(open()[0]?.id ?? "", person(ADA, T0 + 2))
+		assert.include(send("s2"), "Your person saved")
+		assert.lengthOf(open(), 0)
+	})
+
 	it("shows its person a card of where the value would go, and no one else", () => {
 		const { b, door, callOf } = setUp()
 		const answer = door.act({ command: "SecretAsk", input: ASK }, callOf())

@@ -84,7 +84,7 @@ export const makeBotSiblings = (
 		if (actor.outside === true) {
 			throw refusal(
 				"NotAllowedHere",
-				"You set up other bots only while your person trusts you and nothing you read today came from outside. Tell them what you would change: they can do it themselves.",
+				"You set up other bots only while your person trusts you, nothing you read today came from outside, and you have no app that brings such words. Tell them what you would change: they can do it themselves.",
 			)
 		}
 		return me

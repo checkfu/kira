@@ -1,5 +1,5 @@
-import { assert, describe, it } from "@effect/vitest"
-import { asksMoreNote } from "../src/bots/Choices.ts"
+import { assert, describe, it } from "vitest"
+import { asksMoreNote, holdsNote } from "../src/bots/Choices.ts"
 
 const NOON = new Date(2026, 11, 15, 12).getTime()
 const HOUR = 3_600_000
@@ -17,9 +17,12 @@ describe("why a bot asks before more than it was set to", () => {
 		assert.isNull(asksMoreNote("free", read, read.until))
 	})
 
-	it("names the apps it holds, and what ends it", () => {
-		const note = asksMoreNote("free", { _tag: "Holds", apps: ["mail.example.com"] }, NOON) ?? ""
-		assert.include(note, "mail.example.com may bring it words from outside.")
+	it("names the apps it has under them alone, and what ends it, by whoever can", () => {
+		const apps = ["mail.example.com"]
+		assert.isNull(asksMoreNote("free", { _tag: "Holds", apps }, NOON))
+		const note = holdsNote("free", apps, false)
+		assert.include(note, "mail.example.com may bring it words from outside, so it also asks")
 		assert.include(note, "This ends when you turn off")
+		assert.include(holdsNote("free", apps, true), "This ends when an admin turns off")
 	})
 })

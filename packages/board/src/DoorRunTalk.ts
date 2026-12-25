@@ -9,6 +9,7 @@ import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import type { Board } from "./Board.ts"
 import type { RunAsked } from "./CodeScriptRuns.ts"
 import { refusal } from "./Refused.ts"
+import { digestOf } from "./TextDigest.ts"
 import { personFor } from "./Values.ts"
 import { startsWith, titleOfPrompt } from "./CodeSessionTypes.ts"
 import { offeredOf } from "./ConnectionOffers.ts"
@@ -467,7 +468,8 @@ export const makeTalkActs = (core: DoorCore) => {
 				const given = decode(Acts.SecretAsk.input, input)
 				const asked = board.secretAsks.ask(
 					{
-						id: call.newId("ask"),
+						// named by the key: the same key again is the ask there is, or the answer it had
+						id: `ask_${digestOf(key).replace("-", "_")}`,
 						secret: {
 							name: given.name,
 							site: given.site ?? "",
@@ -481,6 +483,14 @@ export const makeTalkActs = (core: DoorCore) => {
 					call.actor.by,
 					call.actor,
 				)
+				if ("answered" in asked) {
+					return {
+						done:
+							asked.answered === "declined"
+								? `Your person said no to giving ${given.name}: go on without it, and tell them what you can't do. Ask again only if they bring it up.`
+								: `Your person saved ${given.name} when you asked for it here.`,
+					}
+				}
 				return {
 					done:
 						"saved" in asked

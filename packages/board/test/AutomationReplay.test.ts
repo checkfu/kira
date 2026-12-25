@@ -210,7 +210,11 @@ describe("running it again", () => {
 	})
 
 	it("counts words a teammate changed as from outside, and nobody else's", () => {
-		const made = ended()
+		// no step of it reaches out: one that does marks every run, whoever's words started it
+		const made = ended("done", {
+			...triage,
+			steps: { read: { kind: "agent", prompt: "Read {{trigger.body.title}}.", next: null } },
+		})
 		// one of Ada's own: nothing from outside in it
 		made.automations.admit(
 			"a1",

@@ -386,7 +386,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		const bot = board.bots.get(actor.by)
 		const more =
 			bot?.trusted === true && bot.owner === actor.for && actor.outside === true
-				? asksMore(board, actor.by, false, actor.at)
+				? asksMore(board, actor.by, actor.at)
 				: undefined
 		return more === undefined ? null : asksMoreWords(more)
 	}

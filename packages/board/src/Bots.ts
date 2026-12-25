@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { reachedBy } from "./BotReach.ts"
+import { hadBy } from "./Connections.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -222,20 +223,19 @@ export const makeBots = (
 			dayOf(at),
 		)[0]?.why
 	/**
-	 * Whether the bot holds a tool of a connection whose words may come from outside (as one does
-	 * unless its person said no), or of a program on its person's machine (BotPrograms.ts): what such
-	 * a tool returns is outside words, so the bot acts as marked for as long as it holds one. Its
-	 * agent cannot say when one was used.
+	 * Whether the bot holds a tool of a connection, its own or the workspace's, whose words may come
+	 * from outside (as one does unless a person said no), or of a program on its person's machine
+	 * (BotPrograms.ts): what such a tool returns is outside words, so the bot acts as marked for as
+	 * long as it holds one. Its agent cannot say when one was used.
 	 */
 	const readsOutside = (bot: string): boolean =>
 		any(
 			sql,
-			`SELECT 1 FROM connections c WHERE c.owner = ? AND c.state = 'working' AND c.brings_outside = 1
+			`SELECT 1 FROM connections c WHERE ${hadBy("?1")} AND c.state = 'working' AND c.brings_outside = 1
 			AND EXISTS (SELECT 1 FROM connection_tools t WHERE t.connection = c.id AND t.archived = 0 AND t.policy != 'off')
 			UNION ALL SELECT 1 FROM bot_programs p JOIN machines m ON m.id = p.machine JOIN hosted_bots h ON h.bot = p.bot
-			WHERE p.bot = ? AND p.removed_at IS NULL AND p.tools <> '[]' AND m.revoked_at IS NULL
+			WHERE p.bot = ?1 AND p.removed_at IS NULL AND p.tools <> '[]' AND m.revoked_at IS NULL
 				AND json_extract(h.engine, '$.machine') = p.machine`,
-			bot,
 			bot,
 		)
 	/** Whether what a bot writes for a member is marked as from outside: see `actor` for each reason. */
