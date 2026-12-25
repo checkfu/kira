@@ -752,7 +752,13 @@ const BotHomeShown = Html.component({
 		// a viewer reads the page: what would change the bot is left out, their own bot's too
 		const looking = lookingOf(h)
 		const mine = !teammate && !looking
-		const members = Option.getOrElse(stillOpen(h.queries.people), () => [])
+		const peopleRead = stillOpen(h.queries.people)
+		const members = Option.getOrElse(peopleRead, () => [])
+		const teammates = members.map(({ email, name, role }) => ({
+			email,
+			name,
+			...(role === "viewer" ? { viewer: true } : {}),
+		}))
 		const person = personOf(members, bot.owner)
 		const draft = draftOf(model.mode)
 		const unsaved = unsavedOf(bot.instructions, typedWords(draft))
@@ -932,7 +938,12 @@ const BotHomeShown = Html.component({
 							.children("Retire"),
 				),
 				// who can chat with it, said before the fold it is changed under
-				mine && h.p.attrs(sx(part.hint)).children(usedByWords(bot.name, sharingOf(bot), members)),
+				mine &&
+					h.p
+						.attrs(sx(part.hint))
+						.children(
+							usedByWords(bot.name, sharingOf(bot), Option.isNone(peopleRead) ? null : teammates),
+						),
 				// what the bot is for, as its person wrote it
 				(teammate || looking) &&
 					bot.purpose !== "" &&
@@ -1273,18 +1284,25 @@ const BotHomeShown = Html.component({
 											name: bot.name,
 											shared: bot.shared,
 											people: bot.people,
-											members: members.flatMap(({ email, name, state, role }) =>
-												email !== bot.owner &&
-												((state === "active" && role !== "viewer") || bot.people.includes(email))
-													? [{ email, name }]
-													: [],
+											members: teammates.filter(
+												({ email, viewer }, at) =>
+													email !== bot.owner &&
+													((members[at]?.state === "active" && viewer !== true) ||
+														bot.people.includes(email)),
 											),
+											...(Option.isSome(peopleRead)
+												? {}
+												: {
+														unread: AsyncResult.isFailure(h.queries.people)
+															? ("Failed" as const)
+															: ("Loading" as const),
+													}),
 										},
 									}),
 									h.p
 										.attrs(sx(part.hint))
 										.children(
-											`Each chats with ${bot.name} in chats of their own. ${TEAMMATE_TRUST} They can read what it was told, and change that, its name, its look and its model. Its watches, automations and memory stay yours. Any member can still name ${bot.name} in a message or give it an issue: it then works for you.`,
+											`Each chats with ${bot.name} in chats of their own. ${TEAMMATE_TRUST} They can read what it was told, and change that, its name and its look. Its watches, automations and memory stay yours. Any member can still name ${bot.name} in a message or give it an issue: it then works for you.`,
 										),
 								),
 							mine &&
