@@ -108,6 +108,10 @@ describe("what is typed after bun connector", () => {
 					words.join(" "),
 				)
 			}
+			assert.deepStrictEqual(yield* typed("session", "show", "code_1"), {
+				asked: [["show", "code_1", false, false]],
+				taken: true,
+			})
 			assert.deepStrictEqual(yield* typed("session", "show", "code_1", "--follow"), {
 				asked: [["show", "code_1", true, false]],
 				taken: true,

@@ -150,6 +150,18 @@ describe("a session that starts another", () => {
 				),
 			),
 		)
+		// nor does the key of one that may start others run a project's script
+		const own = led()
+		const ran = answering(() =>
+			own.door.act(
+				{ command: "CodeRun", input: { code: "lead", do: "start" } },
+				own.callOf("lead"),
+			),
+		)
+		assert.strictEqual(
+			Result.isFailure(ran) ? ran.failure.refused : ran.success.done,
+			"ReadOnlyAgent",
+		)
 		// and only its person lets one start others, with kira's tools
 		const more = { title: "M", machine: MINI, harness: "acp", mayStart: true } as const
 		assert.isTrue(

@@ -13,6 +13,7 @@ import { botFileHref, sizeWord } from "./Chat.ts"
 import type { BotFile } from "./Chat.ts"
 import { ConnectionOfferCards } from "./ConnectionOffers.ts"
 import { HandoffCards } from "./Handoffs.ts"
+import { HelperCards } from "./Helpers.ts"
 import { SecretAskCards } from "./SecretAsks.ts"
 import { Suggestions } from "./Suggestions.ts"
 
@@ -92,6 +93,8 @@ export const chatCards = <M, E>(h: Html.H<M>, options: ChatCardsOptions<M, E>) =
 			),
 		// what it handed to other bots of its person's, each with its face and a link to its run
 		HandoffCards(h, { key: `handoffs:${chat}`, props: { id: chat } }),
+		// the helpers it split its work among, each with how it stands, and a way to stop them all
+		HelperCards(h, { key: `helpers:${chat}`, props: { id: chat } }),
 		// what it suggests: added or dismissed here. In any chat with it, as a check-in has one of
 		// its own until its person has a conversation with the bot
 		!over && Suggestions(h, { key: `suggestions:${chat}`, props: { bot } }),

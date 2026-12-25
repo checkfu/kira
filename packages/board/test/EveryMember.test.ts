@@ -313,6 +313,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	SecretAsk: OF_THE_AGENT,
 	ConnectionOffer: OF_THE_AGENT,
 	Handoff: OF_THE_AGENT,
+	HelpersStart: OF_THE_AGENT,
 	BotAsk: NEEDS_A_HOST_APP,
 	BotSay: NEEDS_A_HOST_APP,
 	Remember: OF_THE_AGENT,
@@ -765,6 +766,10 @@ const RESTRICTED = {
 	"packages/board/src/BotReactions.ts": {
 		count: 1,
 		why: "an emoji on a bot's answer is its person's own word to the bot",
+	},
+	"packages/board/src/BotHelpers.ts": {
+		count: 1,
+		why: "a bot's helpers are stopped by its person, in their own chat; BotHelpers.test.ts",
 	},
 	"packages/board/src/BotSuggestions.ts": {
 		count: 3,

@@ -16,6 +16,7 @@ import { carryOn } from "./CarryOnLook.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { chatNotes } from "./ChatNotes.ts"
 import type { Checkfu, CheckfuError, HostTurn } from "./Checkfu.ts"
+import { helperClock } from "./HelperClock.ts"
 import { faultOf } from "./HostWhy.ts"
 import { NO_REVIEWING } from "./BotReviewing.ts"
 import type { BotReviewing } from "./BotReviewing.ts"
@@ -716,5 +717,6 @@ const botClocksOf = (
 		watchedApps(board, checkfu),
 		asides,
 		backClock(board, checkfu),
+		helperClock(board, checkfu, moved),
 	]
 }
