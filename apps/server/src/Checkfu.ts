@@ -2,6 +2,7 @@ import { SAID_IN_ONE_MOST, SAID_MESSAGE_MOST, SAID_TYPES } from "@kira/board/Sai
 import { configOf, hasUsualMachine, withUsualMachine } from "@kira/board/CloudEnvironment"
 import type { CloudEnvironment, CloudStored } from "@kira/board/CloudEnvironment"
 import type { Connection } from "@kira/board/Connections"
+import type { AskedReading } from "@kira/board/DoorAsked"
 import type { KeptOnHost } from "@kira/board/HostedBotTypes"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import { labelOf } from "@kira/board/ModelProviders"
@@ -11,6 +12,7 @@ import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks, CodeSession, SessionMode } from "@kira/board/CodeSessions"
 import { nearAt } from "@kira/board/BotBudgets"
 import type { CodeEffort } from "@kira/board/SpendLimits"
+import type { ToolsOff } from "@kira/board/BotTools"
 import type { BotMode } from "@kira/board/Outward"
 import { CAP_ERRORS, CARRY_ON, CARRY_ON_NOTE, isCarryOn } from "@kira/board/CarryOn"
 import { isList, isRecord } from "@kira/board/JsonValues"
@@ -94,7 +96,7 @@ import {
 	PLAN_VERSION,
 	SYSTEM,
 	appsOfTools,
-	asideTools,
+	asideToolsFor,
 	askOnlyTools,
 	askingCodeTools,
 	botSystem,
@@ -2994,6 +2996,45 @@ export const makeCheckfu = (
 				return events.toReversed()
 			})
 
+		/** A conversation as whoever started it from outside kira reads it: its turn, and its bot's words after a place. */
+		const askedSince = (
+			session: string,
+			after: number,
+		): Effect.Effect<AskedReading, CheckfuError> =>
+			Effect.gen(function* () {
+				const events: Array<typeof StoredEvent.Type> = []
+				yield* pagesOf(`/v1/sessions/${session}/events`, StoredEvent, {
+					params: { order: "desc" },
+					repeated: [
+						"user.message",
+						"agent.message",
+						"session.status_running",
+						"session.status_idle",
+						"session.status_terminated",
+					].map((type) => ["types[]", type] as const),
+					onPage: (stored, pages) => {
+						events.push(...stored)
+						return stored.every(({ seq }) => seq > after) && pages < PAGES_MOST
+					},
+				})
+				const status = events.find(({ type }) => type.startsWith("session.status_"))
+				const heard = events.find(({ type }) => type === "user.message")
+				// at rest only if nothing was said to it since: a message just taken has yet to start its turn
+				const rests =
+					status?.type === "session.status_idle" && (heard === undefined || heard.seq < status.seq)
+				return {
+					turn:
+						status?.type === "session.status_terminated" ? "ended" : rests ? "ready" : "working",
+					asks: rests && restsOnAYes(status),
+					said: events
+						.flatMap(({ type, seq, content, created_at }) => {
+							const text = type === "agent.message" && seq > after ? textOf(content) : ""
+							return text.trim() === "" ? [] : [{ seq, text, at: created_at ?? null }]
+						})
+						.toReversed(),
+				}
+			})
+
 		/**
 		 * A session's tool calls and their results, oldest first, as kira's feed
 		 * events: what its changes are read from. At most CHANGE_EVENTS_READ, a
@@ -3327,10 +3368,14 @@ export const makeCheckfu = (
 			})
 
 		/** All a bot's tools, or the door's alone where the release has no browser or web tools. */
-		const botToolsHere = ({ mode = "free", secrets = false }: Partial<BotOnHost> = {}) =>
+		const botToolsHere = ({
+			mode = "free",
+			toolsOff = [],
+			secrets = false,
+		}: Partial<BotOnHost> = {}) =>
 			Effect.map(hostCan, ({ botTools: web }) =>
 				web
-					? { tools: botToolsFor(mode, secrets), doorOnly: false }
+					? { tools: botToolsFor(mode, toolsOff, secrets), doorOnly: false }
 					: { tools: doorTools, doorOnly: true },
 			)
 		const makeBot = (bot: BotOnHost, door: string, key: string) =>
@@ -3831,7 +3876,7 @@ export const makeCheckfu = (
 			)
 		}
 
-		/** Tells the host a bot's new name, instructions, model or mode: a new version of its agent. */
+		/** Tells the host a bot's new name, instructions, model, mode or tools: a new version of its agent. */
 		const updateBot = (
 			agent: string,
 			bot: BotOnHost,
@@ -3941,7 +3986,11 @@ export const makeCheckfu = (
 			 * the bot's agent holds of its owner's connections. Its vault is theirs, and has no keys of
 			 * the owner's either.
 			 */
-			readonly teammate?: { readonly door: string; readonly mode: BotMode }
+			readonly teammate?: {
+				readonly door: string
+				readonly mode: BotMode
+				readonly toolsOff: ToolsOff
+			}
 			/** the sign-ins of its connected apps, each named: the vaults they are in are not the session's */
 			readonly signIns?: ReadonlyArray<SignIn>
 		}) =>
@@ -3996,7 +4045,7 @@ export const makeCheckfu = (
 														url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
 													},
 												],
-												tools: botToolsFor(options.teammate.mode),
+												tools: botToolsFor(options.teammate.mode, options.teammate.toolsOff),
 											},
 										},
 							environment_id,
@@ -4028,6 +4077,8 @@ export const makeCheckfu = (
 			readonly from: string
 			readonly title: string
 			readonly text: string
+			/** what its bot goes without */
+			readonly toolsOff: ToolsOff
 		}) =>
 			Effect.gen(function* () {
 				const { doorOnly } = yield* botToolsHere()
@@ -4042,7 +4093,7 @@ export const makeCheckfu = (
 					HttpClientRequest.post(`/v1/sessions/${made.id}`).pipe(
 						HttpClientRequest.bodyJsonUnsafe({
 							// a host that reads no web has the door alone
-							tools: doorOnly ? asideTools.slice(0, 1) : asideTools,
+							tools: asideToolsFor(options.toolsOff).slice(0, doorOnly ? 1 : undefined),
 							metadata: { kira_chat: options.kiraId },
 						}),
 					),
@@ -4566,6 +4617,7 @@ export const makeCheckfu = (
 			actAnswers,
 			calls,
 			wordsSaid,
+			askedSince,
 			message: (
 				session: string,
 				text: string,

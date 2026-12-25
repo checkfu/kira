@@ -453,6 +453,46 @@ describe("what is said of a session's changes", () => {
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})
 
+	it("shows what was written at the code host on its line, beside kira's own, told apart", async () => {
+		const { board, layers } = page(MARKED, () => Effect.succeed(THREE), BEA)
+		board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "p1")
+		board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(BEA, 2), "p1r")
+		const pull = { repo: "acme/web", number: 7, url: "https://github.com/acme/web/pull/7" }
+		board.pullRequests.seen(
+			{ ...pull, title: "Go", state: "open", body: "", branch: "kira/code_one" },
+			2,
+		)
+		for (const [line, body] of [
+			[3, "Rename this"],
+			[90, "On a line long gone"],
+		] as const) {
+			board.pullComments.heard(
+				{
+					...pull,
+					id: `line:${line}`,
+					author: "grace",
+					writer: "member",
+					verdict: null,
+					body,
+					path: MARKED.files[0]?.path ?? "",
+					line,
+					did: "written",
+				},
+				3,
+			)
+		}
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.expect(Locator.text("Rename this")).toBeAbsent()
+			yield* play.click(HtmlLocator.role("button", { name: /^1 comment/u }))
+			yield* play.expect(Locator.text("Rename this")).toExist()
+			yield* play.expect(HtmlLocator.role("region", { name: "From the pull request" })).toExist()
+			// a comment of kira's own can still be written there
+			yield* play.expect(box).toExist()
+			yield* play.expect(Locator.text("On a line long gone")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
 	it("shows what an older session's review found on its lines: each is sent to the agent, or dismissed", async () => {
 		const { board, layers, sent, sql } = page(MARKED, () => Effect.succeed(THREE), BEA)
 		// a finding a review left, from when kira asked an agent to review changes

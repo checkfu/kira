@@ -179,7 +179,8 @@ export const linkRow = <M>(
 		given.label,
 		h.span.attrs(sx(part.hint, part.hintWrap)).children(linkWords(link, given.people, given.now)),
 		[
-			(given.refresh ?? null) !== null &&
+			given.refresh !== undefined &&
+				given.refresh !== null &&
 				link.keptAt !== null &&
 				Button(h, { size: "sm", emphasis: "outline" })
 					.key(`refresh-${link.id}`)

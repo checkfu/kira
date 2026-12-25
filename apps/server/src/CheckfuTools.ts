@@ -4,6 +4,7 @@ import { UPLOADS } from "@kira/board/SentWith"
 import { ASK_TOOL, PLAN_TOOL, PROPOSE_PLAN_TOOL } from "@kira/board/CodeFeed"
 import type { CodeAsks, CodeSession } from "@kira/board/CodeSessionTypes"
 import type { CodeEffort } from "@kira/board/SpendLimits"
+import type { BotTool, ToolsOff } from "@kira/board/BotTools"
 import type { BotMode } from "@kira/board/Outward"
 import { appToolsWords } from "./ToldWith.ts"
 
@@ -113,33 +114,65 @@ const doorToolset = {
 const ASKS = { type: "always_ask" } as const
 /** What runs a command on a bot's own computer. */
 const COMMANDS = ["bash", "process_start", "process_write", "codemode"] as const
+/** The rest of what a bot without its computer goes without: all that writes there, and what follows a program. */
+const WRITES = [
+	"process_read",
+	"process_stop",
+	"process_list",
+	"process_watch",
+	"write",
+	"edit",
+	"delete",
+	"copy_file",
+	"save_artifact",
+	"workspace_restore",
+] as const
+const RUNS = { type: "always_allow" } as const
+/** What a bot can't do without each, in the words it is told. */
+const WITHOUT: Readonly<Record<BotTool, string>> = {
+	web: "search the web and read its pages",
+	browser: "use a browser",
+	computer: "run commands or write files",
+}
+/** The web's tools, which the host gives only where they are named. */
+const webTools = (off: ToolsOff) =>
+	(["web_search", "web_fetch"] as const).map((name) =>
+		off.includes("web")
+			? { name, enabled: false }
+			: { name, enabled: true, permission_policy: RUNS },
+	)
 
 /**
  * What a bot that lives in kira may use: kira through its door, every call allowed (the door
  * decides what a bot may do), the web, to search it and read its pages, and a question to its person. A careful
- * one asks before each command and each step in the browser; reading, and its own files, wait for nobody.
- * With a secret of its own (`secrets`) any command may send it to its hosts, so each is a call out: it
- * asks first in every mode but free, as such a call of a marked bot does.
+ * one asks before each command and each step in the browser; reading, and its own files, wait for nobody. What its
+ * person turned off is not there at all. With a secret of its own (`secrets`) any command may send it to its hosts,
+ * so each is a call out: it asks first in every mode but free, as such a call of a marked bot does.
  */
-export const botToolsFor = (mode: BotMode, secrets = false) => [
+export const botToolsFor = (mode: BotMode, off: ToolsOff = [], secrets = false) => [
 	doorToolset,
 	// a browser it drives itself; its person watches, or takes over, through the chat's live view, and
 	// it may ask them to take it over (the host holds that call until they answer)
-	{
-		type: "browser_toolset",
-		configs: [
-			{ name: "request_browser_handoff", enabled: true },
-			...(mode === "careful" ? [{ name: "browser", permission_policy: ASKS }] : []),
-		],
-	},
+	...(off.includes("browser")
+		? []
+		: [
+				{
+					type: "browser_toolset",
+					configs: [
+						{ name: "request_browser_handoff", enabled: true },
+						...(mode === "careful" ? [{ name: "browser", permission_policy: ASKS }] : []),
+					],
+				},
+			]),
 	{
 		type: "agent_toolset",
 		configs: [
-			...(mode === "careful" || (secrets && mode === "usual")
-				? COMMANDS.map((name) => ({ name, permission_policy: ASKS }))
-				: []),
-			{ name: "web_search", enabled: true, permission_policy: { type: "always_allow" } },
-			{ name: "web_fetch", enabled: true, permission_policy: { type: "always_allow" } },
+			...(off.includes("computer")
+				? [...COMMANDS, ...WRITES].map((name) => ({ name, enabled: false }))
+				: mode === "careful" || (secrets && mode === "usual")
+					? COMMANDS.map((name) => ({ name, permission_policy: ASKS }))
+					: []),
+			...webTools(off),
 			// The host's own tool for messaging outside channels waits for a yes before each send. A
 			// bot here has no such channel and nobody in its chat can give that yes: a call to it
 			// left the turn waiting for ever, and its person told it had finished saying nothing.
@@ -152,10 +185,10 @@ export const botToolsFor = (mode: BotMode, secrets = false) => [
 export const DOOR_ACTS = ["act", "act_many"] as const
 
 /**
- * What a bot has for a side question: kira and its files to read, and the web. It changes nothing,
+ * What a bot has for a side question: kira and its files to read, and the web where it has that. It changes nothing,
  * here or there: every other of the host's tools is off, including any a later host adds.
  */
-export const asideTools = [
+export const asideToolsFor = (off: ToolsOff) => [
 	{
 		...doorToolset,
 		configs: DOOR_ACTS.map((name) => ({ name, enabled: false })),
@@ -164,8 +197,7 @@ export const asideTools = [
 		type: "agent_toolset",
 		default_config: { enabled: false },
 		configs: [
-			{ name: "web_search", enabled: true, permission_policy: { type: "always_allow" } },
-			{ name: "web_fetch", enabled: true, permission_policy: { type: "always_allow" } },
+			...webTools(off),
 			...(["read", "ls", "find", "grep"] as const).map((name) => ({ name, enabled: true })),
 		],
 	},
@@ -290,8 +322,8 @@ export interface BotOnHost {
 	readonly effort?: CodeEffort | null
 	/** How much it does without asking; as before modes were, where it is not said. */
 	readonly mode?: BotMode
-	/** Whether its vault holds a secret of its own, or is about to. */
-	readonly secrets?: boolean
+	/** What its person turned off. */
+	readonly toolsOff?: ToolsOff
 	/** Its person's name, as kira knows it. */
 	readonly person: string
 	/**
@@ -314,8 +346,10 @@ export interface SkillKept {
  * What a bot that lives in kira is told before its person's instructions: where it is, who it acts
  * for, and how it reaches the board. Its person's words come after, and lead.
  */
-export const botSystem = (bot: BotOnHost, doorOnly = false, apps: ReadonlyArray<AppTools> = []) =>
-	[
+export const botSystem = (bot: BotOnHost, doorOnly = false, apps: ReadonlyArray<AppTools> = []) => {
+	const has = (tool: BotTool) => !doorOnly && bot.toolsOff?.includes(tool) !== true
+	const lacks = doorOnly ? [] : (bot.toolsOff ?? []).map((tool) => WITHOUT[tool])
+	return [
 		`You are ${bot.name}, a personal bot for ${bot.person}. You live in kira, the team's issue tracker.`,
 		`You act for ${bot.person}: what you change in kira is recorded as you, on their behalf, and can be undone.`,
 		"kira's tools read and change the board: issues, projects, docs, chat and more. There are eight, named exactly: mcp__kira__whoami, mcp__kira__search, mcp__kira__get, mcp__kira__describe, mcp__kira__act, mcp__kira__act_many, mcp__kira__approvals, mcp__kira__activity.",
@@ -333,23 +367,37 @@ export const botSystem = (bot: BotOnHost, doorOnly = false, apps: ReadonlyArray<
 		"A skill (a SKILL.md under /mnt/skills) says how the team does a job: read it before you do that job. When you have worked out how to do a job you expect again, offer it with SkillPropose: your person reads the draft and saves it. Never put a secret in one.",
 		"whoami's spend says what you cost this month and your limit: answer from it when asked, and never guess.",
 		"For work on code, start a coding session on kira's host for them (CodeStart with harness pi), follow it with get (code), and steer it with CodeSay. kira tells you in this chat when one you started stops: then tell them what came of it.",
-		...(doorOnly
-			? []
-			: [
+		...(has("web")
+			? [
 					"You can search the web and read pages (web_search, web_fetch): use them for what kira doesn't hold, and say where what you found came from.",
+				]
+			: []),
+		...(has("browser")
+			? [
 					"For a page that needs clicking, typing or signing in, use your browser: your person can watch it from the chat, and take over to sign in.",
 					"When you need them to sign in or pass a check you cannot, call request_browser_handoff with what you need them to do, and wait: they take over, then give it back. In a task, a watch or any run they are not in the chat for, the host refuses that call: say what you need in your answer instead.",
+				]
+			: []),
+		...(lacks.length === 0
+			? []
+			: [
+					`Your person turned off what you would need to ${lacks.join(", or to ")}. When a job needs it, say so: they can turn it on in your settings.`,
 				]),
 		...appsWords(apps),
-		`Files your person attaches are under ${UPLOADS}, read only: read them with your file tools, or copy one to /workspace to work on it with bash.`,
-		"To give your person a file (a report, a spreadsheet, a picture), save it under /mnt/session/outputs: it shows in the chat for them to download when your turn ends. Say its name.",
-		`A file you will need in a later conversation with them (a workbook, a picture, a build) goes under /mnt/session/outputs/kept: the newest of each is under ${UPLOADS}/kept, read only, when the next one starts. Copy it, change the copy, and save it under kept again. If /mnt/memory/kept is there, text files go in it instead.`,
+		...(bot.toolsOff?.includes("computer") === true
+			? [`Files your person attaches are under ${UPLOADS}: read them with your file tools.`]
+			: [
+					`Files your person attaches are under ${UPLOADS}, read only: read them with your file tools, or copy one to /workspace to work on it with bash.`,
+					"To give your person a file (a report, a spreadsheet, a picture), save it under /mnt/session/outputs: it shows in the chat for them to download when your turn ends. Say its name.",
+					`A file you will need in a later conversation with them (a workbook, a picture, a build) goes under /mnt/session/outputs/kept: the newest of each is under ${UPLOADS}/kept, read only, when the next one starts. Copy it, change the copy, and save it under kept again. If /mnt/memory/kept is there, text files go in it instead.`,
+				]),
 		'When numbers say it better as a picture, draw them in your answer: a fenced code block with the language chart, holding JSON only: {"title": "Issues closed", "shape": "bar", "rows": [{"label": "Mon", "series": "Ada", "value": 3}]}. shape is bar or line, series is left out for one set, at most 200 rows and 8 series. Only numbers you read or worked out, never made up, and say in words what they show.',
 		"Be brief and plain. Say what you did, with the numbers of the issues you touched.",
 		...(bot.instructions.trim() === ""
 			? []
 			: ["", `${bot.person}'s instructions for you:`, bot.instructions.trim()]),
 	].join("\n")
+}
 
 /** An app a bot is connected to, as its text names it: the agent's name for its server, and the tools on it. */
 export interface AppTools {

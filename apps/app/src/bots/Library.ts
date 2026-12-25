@@ -144,7 +144,16 @@ const LibraryPage = Html.component({
 					.attrs({ role: "alert", ...sx(styles.note) })
 					.children("Not all files of ", from(one), ` could be listed. ${one.why}`),
 			),
+			read.gone > 0 &&
+				h.p
+					.attrs(sx(styles.note))
+					.children(
+						read.gone === 1
+							? "The agent service no longer has one of these conversations, so its files can't be listed."
+							: `The agent service no longer has ${read.gone} of these conversations, so their files can't be listed.`,
+					),
 			read.files.length === 0 &&
+				read.gone === 0 &&
 				read.unread.length === 0 &&
 				read.skipped.length === 0 &&
 				(h.props.from === 0 && read.next === null
