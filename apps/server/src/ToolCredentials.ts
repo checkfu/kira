@@ -62,31 +62,54 @@ export interface KeptCredential {
 	readonly metadata?: Readonly<Record<string, string>> | null | undefined
 }
 
+type Account = Pick<Connection, "id" | "server" | "createdAt" | "state" | "updatedAt">
+
+/** Whether a credential could be a connection's though it names none: not one kira keeps for something else. */
+const mayBeUnnamed = ({ metadata }: KeptCredential) =>
+	metadata?.[KEPT_FOR] === undefined &&
+	[undefined, "connection", "oauth"].includes(metadata?.["kira_key"])
+
+/**
+ * Whose a credential with no name is, of the connections ever made at its address. Where there was
+ * one, its. Where there were more, the oldest of those connected when it was kept: never one made
+ * since, which may be another person's account. Nobody's where that can't be told.
+ */
+const holderOf = (
+	credential: KeptCredential,
+	there: ReadonlyArray<Account>,
+): Account | undefined => {
+	if (there.length === 1) {
+		return there[0]
+	}
+	const kept = Date.parse(credential.created_at ?? "")
+	return there
+		.filter(
+			(each) => each.createdAt <= kept && (each.state !== "disconnected" || each.updatedAt > kept),
+		)
+		.toSorted((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+		.at(0)
+}
+
 /**
  * The credentials a vault holds for one connection. Two connections may be two accounts at the same
  * address, so the address alone does not say whose a credential is: kira names the connection when it
- * keeps one. One with no name (kept before that, or put there by hand) is the oldest connection's
- * there, so it never signs in a second account. `all` is every connection of the same owner.
+ * keeps one. `all` is every connection of the same owner, disconnected ones too: one with no name
+ * (kept before that, or put there by hand) is found among them.
  */
 export const credentialsOf = <C extends KeptCredential>(
 	held: ReadonlyArray<C>,
-	connection: Pick<Connection, "id" | "server" | "createdAt">,
-	all: ReadonlyArray<Pick<Connection, "id" | "server" | "createdAt" | "state">>,
+	connection: Pick<Connection, "id" | "server">,
+	all: ReadonlyArray<Account>,
 ): ReadonlyArray<C> => {
 	const covering = held.filter((each) => credentialCovers(each.auth, connection.server))
 	const named = covering.filter((each) => each.metadata?.[KEPT_FOR] === connection.id)
 	if (named.length > 0) {
 		return named
 	}
-	const older = all.some(
-		(each) =>
-			each.id !== connection.id &&
-			each.state !== "disconnected" &&
-			covers(each.server, connection.server, "exact") &&
-			(each.createdAt < connection.createdAt ||
-				(each.createdAt === connection.createdAt && each.id < connection.id)),
+	const there = all.filter((each) => covers(each.server, connection.server, "exact"))
+	return covering.filter(
+		(each) => mayBeUnnamed(each) && holderOf(each, there)?.id === connection.id,
 	)
-	return older ? [] : covering.filter((each) => each.metadata?.[KEPT_FOR] === undefined)
 }
 
 /** Of a connection's credentials, the last kept: where it was signed in to again, that one stands. */
@@ -127,7 +150,7 @@ export const signInsOf = (
 const credentialFor = (
 	board: Board,
 	host: Host,
-	{ id, owner, server, createdAt }: Connection,
+	{ id, owner, server }: Connection,
 ): Effect.Effect<
 	| { readonly server: string; readonly vault: string; readonly credential: string }
 	| { readonly why: string; readonly keyless?: true },
@@ -136,7 +159,7 @@ const credentialFor = (
 	Effect.gen(function* () {
 		/** Its own, one: of several kira kept for it the last, but of several from elsewhere no guess. */
 		const its = (held: ReadonlyArray<KeptCredential>) => {
-			const found = credentialsOf(held, { id, server, createdAt }, board.connections.list(owner))
+			const found = credentialsOf(held, { id, server }, board.connections.list(owner))
 			return found.some((each) => each.metadata?.[KEPT_FOR] === id)
 				? found.filter((each) => each === newestOf(found))
 				: found
