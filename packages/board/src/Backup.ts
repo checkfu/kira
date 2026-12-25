@@ -369,6 +369,9 @@ const HIDDEN_CHANNELS = `(SELECT id FROM channels WHERE NOT ${readable.channel("
 /** What was said in them. */
 const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE home_type = 'channel' AND home IN ${HIDDEN_CHANNELS})`
 
+/** What tells of them, and what a bot told its own person, which may be how its answer in their chat begins. */
+const HIDDEN_NOTICES = `(SELECT id FROM notices WHERE (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) OR (subject_type = 'bot' AND person <> ?1))`
+
 /** The conversations ?1 may read: a coding session's is everyone's, a chat with a bot its person's alone. */
 const READ_CONVERSATIONS = `(SELECT s.id FROM code_sessions AS s WHERE ${mayReadConversation("s", "?1")})`
 
@@ -404,8 +407,8 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	stars: `NOT (record_type = 'channel' AND record IN ${HIDDEN_CHANNELS})`,
 	follows: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
 	read_marks: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
-	notices: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS})`,
-	notice_causes: `notice NOT IN (SELECT id FROM notices WHERE subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
+	notices: `id NOT IN ${HIDDEN_NOTICES}`,
+	notice_causes: `notice NOT IN ${HIDDEN_NOTICES} AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
 	// a skill is the workspace's once a person saved it; a draft is its person's alone
 	skills: SKILL_SEEN_BY("?1"),
 	skill_files: `digest IN (SELECT json_extract(file.value, '$.digest') FROM skills, json_each(skills.files) AS file WHERE ${SKILL_SEEN_BY("?1")})`,

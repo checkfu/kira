@@ -237,6 +237,16 @@ describe("what was said in conversations", () => {
 		assert.strictEqual(board.search("surprise party", 6, ADA).said.length, 1)
 	})
 
+	it("keeps in a person's backup nothing of what a bot told another", () => {
+		const { sql, board } = setUp()
+		board.notices.fromBot(
+			{ person: ADA, bot: MAX, chat: CHAT, said: "Eleven are coming.", key: "told" },
+			8,
+		)
+		assert.include(JSON.stringify(backup(sql, ADA)), "Eleven are coming.")
+		assert.notInclude(JSON.stringify(backup(sql, BOB)), "Eleven are coming.")
+	})
+
 	it("adds only what is new when a conversation goes on, and shows it once", () => {
 		const { board, read, found } = setUp()
 		read("s", [asked(1, "Fix the walrus"), answered(2, "The walrus is fixed.")])
