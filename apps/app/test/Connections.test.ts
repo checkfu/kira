@@ -409,4 +409,43 @@ describe("the connections screen", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Always allow this" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("shows what a teammate's bot holds on a shared account, with nothing to change", async () => {
+		const ADA = "ada@example.com"
+		const HERS = `agent_${"d".repeat(32)}`
+		const { layer } = world((made) => {
+			made.people.invite(ADA, person(BEA, 2))
+			made.people.join(ADA, "Ada", person(ADA, 3))
+			made.bots.connect(HERS, "Claude", person(ADA, 4))
+			made.connections.start(
+				{ id: "c1", owner: HERS, server: "https://mail.example.com/mcp" },
+				person(ADA, 5),
+				"k-c1",
+			)
+			made.connections.listed(
+				"c1",
+				[{ name: "send", description: "Sends mail.", readOnly: false }],
+				6,
+			)
+			made.connections.confirm(
+				"c1",
+				made.connections.get("c1")?.foundDigest ?? "",
+				["send"],
+				person(ADA, 7),
+				"k-ok",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(
+				HtmlLocator.role("button", { name: /https:\/\/mail\.example\.com\/mcp, Working/u }),
+			)
+			// the same server may still be connected for the workspace
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Connect for the workspace" }))
+				.toExist()
+			yield* page.expect(HtmlLocator.label("send: each call")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Disconnect" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

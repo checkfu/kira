@@ -139,7 +139,7 @@ export const apiOperationOf = (action: ToolAction | null): ApiOperation | null =
  * connection is one of the bot the automation runs as and is working, and the action is one the
  * connection can take — a tool a person confirmed on an MCP server, or, for an API app, an
  * operation whose snapshot reads as the target takes one. Its input is an object of the
- * arguments by name.
+ * arguments by name. `person` is whom it runs as: one on somebody's own account serves them alone.
  */
 export const toolProblem = (
 	found: Connection | undefined,
@@ -147,6 +147,7 @@ export const toolProblem = (
 	action: ToolAction | null,
 	bot: string,
 	input: Json,
+	person: string | undefined,
 ): string | null => {
 	if (connection === null || action === null) {
 		return "Name its connection and its action: one left to be filled in when it runs can't be checked."
@@ -158,6 +159,9 @@ export const toolProblem = (
 	// default bot it names (as rows saved before the owner model did)
 	if (found.owner !== "workspace" && found.owner !== bot) {
 		return "That connection is not this workspace's, and not the bot's the automation runs as."
+	}
+	if (found.ownAccount !== null && person !== undefined && found.ownAccount !== person) {
+		return "That connection is on someone's own account, and only what runs as them uses it."
 	}
 	switch (found.state) {
 		case "checking":

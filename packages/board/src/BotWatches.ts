@@ -389,6 +389,7 @@ export const makeBotWatches = (
 			{ _tag: "Mcp", tool, inputSchema: {} },
 			bot,
 			input,
+			hosted.get(bot)?.owner,
 		)
 		if (problem !== null) {
 			return problem

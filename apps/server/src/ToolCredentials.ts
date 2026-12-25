@@ -309,8 +309,8 @@ export const withTools = (
 	board: Board,
 	host: Host,
 	graph: Graph,
-	/** the bot the automation runs as: a connection is its own, or it is not used */
-	bot: string,
+	/** the bot the automation runs as, and its person: a connection is theirs to use, or it is not used */
+	{ bot, person }: { readonly bot: string; readonly person: string | undefined },
 ): Effect.Effect<{ readonly graph: Graph } | { readonly why: string }, CheckfuError> =>
 	Effect.gen(function* () {
 		// asked again at each send: a connection that is no longer working, no longer the bot's own, or a
@@ -333,6 +333,7 @@ export const withTools = (
 					action,
 					bot,
 					Schema.is(Schema.Json)(node["arguments"]) ? node["arguments"] : null,
+					person,
 				)
 				if (why !== null) {
 					return { why: `${id}: ${why}` }
