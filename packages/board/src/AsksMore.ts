@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import type { Board } from "./Board.ts"
-import { appNameOf } from "./Connections.ts"
+import { appNameOf, mayBringOutside, WORKSPACE } from "./Connections.ts"
 import type { HostedBot } from "./HostedBotTypes.ts"
 
 // Why a bot that mostly goes ahead asks today, for its person: what it was handed, or holds, that
@@ -11,7 +11,7 @@ const DAY = 86_400_000
 export const AsksMore = Schema.Union([
 	/** words from outside reached it: `what` ends the sentence "It read words from outside", and the day is UTC's */
 	Schema.TaggedStruct("Read", { what: Schema.String, until: Schema.Int }),
-	/** apps of its own may carry them, for as long as it has these */
+	/** apps it has may carry them, for as long as it has these */
 	Schema.TaggedStruct("Holds", { apps: Schema.Array(Schema.String) }),
 ])
 export type AsksMore = typeof AsksMore.Type
@@ -31,25 +31,18 @@ const whatOf = (board: Read, why: string): string => {
 }
 
 /** Why a bot asks before more than its person set, at a moment; undefined while it doesn't. */
-export const asksMore = (
-	board: Read,
-	bot: string,
-	/** one whose calls a second model reads also counts the workspace's apps it takes */
-	reviewed: boolean,
-	at: number,
-): AsksMore | undefined => {
-	const held = reviewed ? board.connections.listForBot(bot) : board.connections.list(bot)
-	const apps = held.flatMap((app) =>
-		app.state === "working" && app.bringsOutside && app.tools.some(({ policy }) => policy !== "off")
-			? [appNameOf(app)]
-			: [],
-	)
-	if (apps.length > 0) {
-		return { _tag: "Holds", apps }
+export const asksMore = (board: Read, bot: string, at: number): AsksMore | undefined => {
+	const apps = board.connections.listForBot(bot).filter(mayBringOutside)
+	const holds = { _tag: "Holds" as const, apps: apps.map(appNameOf) }
+	// one of its own is why, whatever it read; what it read says more than an app of the workspace's
+	if (apps.some(({ owner }) => owner !== WORKSPACE)) {
+		return holds
 	}
 	const why = board.bots.marked(bot, at)
 	return why === undefined
-		? undefined
+		? apps.length === 0
+			? undefined
+			: holds
 		: { _tag: "Read", what: whatOf(board, why), until: (Math.floor(at / DAY) + 1) * DAY }
 }
 
@@ -59,7 +52,7 @@ export const asksMoreNow = (
 	{ id, mode }: Pick<HostedBot, "id" | "mode">,
 	at: number,
 ): AsksMore | undefined =>
-	mode === "free" || mode === "reviewed" ? asksMore(board, id, mode === "reviewed", at) : undefined
+	mode === "free" || mode === "reviewed" ? asksMore(board, id, at) : undefined
 
 /** Why a card asks, where the bot would have gone ahead on another day: a line on it. */
 export const asksMoreWords = (more: AsksMore): string =>
