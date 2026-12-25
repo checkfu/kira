@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect"
-import { digestOf } from "./Docs.ts"
+import { digestOf } from "./TextDigest.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { personOnly, roleOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
