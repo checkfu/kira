@@ -18,6 +18,7 @@ import { Priority } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
 	nameOf,
@@ -834,10 +835,11 @@ export const ApprovalCards = Html.component({
 				)
 		}
 		const cards = inChat
-			? waitingIn(waiting).flatMap(({ id, approvals }) =>
-					isGroup(id) && isOneAnswer(approvals[0])
-						? [groupCard(id, approvals)]
-						: approvals.map((approval) => cardOf(approval, "card", false)),
+			? waitingIn(waiting).flatMap(
+					({ id, approvals }): View.Children<typeof ApprovalCardsMessage.Type, never> =>
+						isGroup(id) && isOneAnswer(approvals[0])
+							? [groupCard(id, approvals)]
+							: approvals.map((approval) => cardOf(approval, "card", false)),
 				)
 			: // several together, rows of one list; open alone beside the inbox, a card
 				waiting.map((approval) =>

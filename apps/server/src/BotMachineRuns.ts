@@ -96,7 +96,7 @@ const THEIRS: ReadonlySet<string> = new Set(["task", "automation"])
 
 /** What kira tells it beside them: shared notes are others' words, which it reads itself when it needs them. */
 const ownNotes = (notes: ReadonlyArray<Told>): ReadonlyArray<Told> =>
-	notes.flatMap((note) => {
+	notes.flatMap((note): ReadonlyArray<Told> => {
 		if (note._tag !== "Recalled") {
 			return [note]
 		}

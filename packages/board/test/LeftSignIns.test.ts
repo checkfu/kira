@@ -59,11 +59,11 @@ const held = (board: ReturnType<typeof benLeft>) => ({
 	until: board.people.everyone(LEFT).find(({ email }) => email === BEN)?.signInsUntil,
 })
 const GONE = {
-	connection: "disconnected",
+	connection: "disconnected" as const,
 	vaults: [],
 	dropping: ["vlt_Max", "vlt_Rex"],
 	until: undefined,
-} as const
+}
 
 describe("what the bots of somebody who left could sign in to", () => {
 	it("is kept until 30 days after they left, then deleted, and said until when", () => {

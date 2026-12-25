@@ -274,26 +274,24 @@ export class EditDocBody extends AppCommand.Service<EditDocBody>()("kira/EditDoc
 		withClient(
 			(client, keyed) =>
 				({ id, since, opened, ops }) =>
-					UiRpc.wrap(
-						ops.length === 0
-							? client.DocBodyGet({ id, since })
-							: keyed((key) =>
-									// the same ops until the board answers for them: with its answer lost, words typed
-									// on would go as a second change to words this page had moved itself, and be
-									// taken for someone else's
-									untilAnswered(
-										UiRpc.wrap(
-											client.DocBodyEdit({
-												id,
-												since,
-												...(opened === undefined ? {} : { opened }),
-												ops,
-												key,
-											}),
-										),
+					ops.length === 0
+						? UiRpc.wrap(client.DocBodyGet({ id, since }))
+						: keyed((key) =>
+								// the same ops until the board answers for them: with its answer lost, words typed
+								// on would go as a second change to words this page had moved itself, and be
+								// taken for someone else's
+								untilAnswered(
+									UiRpc.wrap(
+										client.DocBodyEdit({
+											id,
+											since,
+											...(opened === undefined ? {} : { opened }),
+											ops,
+											key,
+										}),
 									),
 								),
-					),
+							),
 		),
 	)
 }
