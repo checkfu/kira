@@ -96,6 +96,7 @@ import { DatePart } from "./AutomationDatePart.ts"
 import { WaitedPart } from "./AutomationWaited.ts"
 import { QueuePart } from "./AutomationQueuePart.ts"
 import type { QueueNeeds } from "./AutomationQueuePart.ts"
+import { modelChoices, modelLabel } from "./Code.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
 import { cronFault, cronFaultWords, isZone } from "@kira/board/Cron"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
@@ -300,6 +301,8 @@ interface BuilderOptions<M> {
 	 * couldn't read, left out while the read is on its way.
 	 */
 	readonly apiActions?: ReadonlyArray<ApiOperation> | null | undefined
+	/** the models the open chat step's bot can run on beside its own; none until they are read */
+	readonly otherModels: ReadonlyArray<string>
 	/** the API app's name from the catalogue, for the link that connects it; null when it didn't say */
 	readonly appName?: string | null
 	/** the step a problem is at, to say it there */
@@ -1602,6 +1605,10 @@ const actFields = <M>(
 	]
 }
 
+/** Said where a chat step's place would be picked, once it has a model of its own. */
+const OWN_MODEL_MEANS =
+	"On another model it runs in a chat of its own each time, which knows nothing of the bot's other chats."
+
 /** What a step that asks a bot says while none of the person's bots can run it: where to make one. */
 const noBotNote = <M>(h: Html.H<M>, options_: BuilderOptions<M>) =>
 	options_.readingBots !== true &&
@@ -1623,6 +1630,7 @@ const stepFields = <M>(
 ) => {
 	const set = (field: Extract<FormEdit, { _tag: "SetStep" }>["field"], value: string) =>
 		options_.edit({ _tag: "SetStep", index: at, ...where(within), field, value })
+	const ownModel = step.model ?? ""
 	switch (step.kind) {
 		case "agent":
 			return [
@@ -1677,22 +1685,48 @@ const stepFields = <M>(
 								),
 							),
 					),
-				h.label.attrs(sx(kit.label, styles.cell)).children(
-					"Where",
-					Select(h, { style: styles.fit })
-						.attrs({ "aria-label": `${nameWords(step.id)}'s where` })
-						.on("change", ({ value }) => set("runsIn", value))
-						.children(
-							options(
-								h,
-								[
-									["chat", "The bot's chat with its person"] as const,
-									["local", "A chat of its own for this run"] as const,
-								],
-								step.runsIn ?? "chat",
+				(options_.otherModels.length > 0 || ownModel !== "") &&
+					h.label.attrs(sx(kit.label, styles.cell)).children(
+						"Model",
+						Select(h, { style: styles.fit })
+							.attrs({ "aria-label": `${nameWords(step.id)}'s model` })
+							.on("change", ({ value }) => set("model", value))
+							.children(
+								options(
+									h,
+									[
+										["", "The bot's own"] as const,
+										...modelChoices(options_.otherModels).map(
+											({ id, name }) => [id, name] as const,
+										),
+										// one it can't be offered just now is still said, or a save would seem to drop it
+										...(ownModel === "" ||
+										modelChoices(options_.otherModels).some(({ id }) => id === ownModel)
+											? []
+											: [[ownModel, modelLabel(ownModel)] as const]),
+									],
+									ownModel,
+								),
 							),
-						),
-				),
+					),
+				ownModel === ""
+					? h.label.attrs(sx(kit.label, styles.cell)).children(
+							"Where",
+							Select(h, { style: styles.fit })
+								.attrs({ "aria-label": `${nameWords(step.id)}'s where` })
+								.on("change", ({ value }) => set("runsIn", value))
+								.children(
+									options(
+										h,
+										[
+											["chat", "The bot's chat with its person"] as const,
+											["local", "A chat of its own for this run"] as const,
+										],
+										step.runsIn ?? "chat",
+									),
+								),
+						)
+					: h.p.attrs(sx(styles.note)).children(OWN_MODEL_MEANS),
 			]
 		case "web":
 			return [
@@ -1937,6 +1971,16 @@ export const openToolConnectionOf = (form: Form | null, open: string | null): st
 /** A tool step's picked action, as the step keeps it; none when it doesn't read as one. */
 const actionPicked = (step: FormStep): ToolAction | undefined =>
 	step.action === undefined || step.action === "" ? undefined : actionOfText(step.action)
+
+/** The bot the open step speaks to, when it is a chat step; null for any other, or where none is picked. */
+export const openChatBotOf = (form: Form | null, open: string | null): string | null => {
+	if (form === null || open === null) {
+		return null
+	}
+	const found = locate(form, open)
+	const step = found === undefined ? undefined : stepsIn(form, found.within)[found.index]
+	return step?.kind === "chat" ? step.bot || form.bot || null : null
+}
 
 /** An API action's operation's name, as the select and the card say it; empty when it says none. */
 const operationName = (operation: Schema.Json): string =>

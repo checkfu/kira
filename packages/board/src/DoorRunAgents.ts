@@ -9,7 +9,9 @@ import { isRefused, refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
 import { emailOf } from "./People.ts"
 import { titleOf } from "./HostedBotTypes.ts"
+import type { Step } from "./AutomationDefinition.ts"
 import type { Definition, EventCondition } from "./Automations.ts"
+import { priceAsked } from "./DoorModels.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 import { onceAt, runsAsOffered, runsAsSaid } from "./DoorRunCore.ts"
 
@@ -39,6 +41,24 @@ type AgentsCommand = Extract<
 /** The door's agents commands. */
 /** How an issue is named at the door: its workspace's prefix, a dash and its number. */
 const ISSUE_KEY = /^[a-z]{1,5}-\d{1,9}$/iu
+
+/** A chat step with other words, or on another model (null is its bot's own), and all else as it was. */
+const rewritten = (
+	step: Step,
+	prompt: string | undefined,
+	to: { readonly model: string | null } | undefined,
+): Step => {
+	if (step.kind !== "chat") {
+		return step
+	}
+	const { model: before, ...rest } = step
+	const model = to === undefined ? before : to.model
+	return {
+		...rest,
+		prompt: prompt ?? step.prompt,
+		...(model === undefined || model === null ? {} : { model }),
+	}
+}
 
 /** A watch's kind, by what the door calls what starts it. */
 const WATCH_KINDS = { message: "phrase", event: "event", webhook: "hook", page: "page" } as const
@@ -88,6 +108,20 @@ export const makeAgentsActs = (core: DoorCore) => {
 				...(trigger.any === undefined ? {} : { any: trigger.any.map(kept) }),
 			},
 		}
+	}
+	/**
+	 * A model a bot names for an automation of its own: one that costs no more than its own. A dearer
+	 * one, or one with no known price, is its person's to pick, as nobody is asked about it here.
+	 */
+	const taskModel = (model: string, { actor, models }: DoorCall): string => {
+		const own = board.hosted.get(actor.by)?.model ?? null
+		if (model !== own && priceAsked([model], own, models) !== null) {
+			throw refusal(
+				"NotAllowedHere",
+				`${model} costs more than your own model, or its price isn't known: your person can pick it, on the automation's page.`,
+			)
+		}
+		return model
 	}
 	return (command: AgentsCommand, input: unknown, call: DoorCall, key: string): Done => {
 		switch (command) {
@@ -203,6 +237,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 				if (board.automations.countOfBot(call.actor.by) >= TASKS_MOST) {
 					throw refusal("BadInput", `A bot keeps at most ${TASKS_MOST} automations.`)
 				}
+				const model = given.model === undefined ? undefined : taskModel(given.model, call)
 				const id = call.newId("automation")
 				const title = titleOf(given.prompt)
 				// one write: a turn-on that is refused leaves nothing behind, and a retry starts over
@@ -228,7 +263,13 @@ export const makeAgentsActs = (core: DoorCore) => {
 							},
 							start: "chat",
 							steps: {
-								chat: { kind: "chat", prompt: given.prompt, bot: call.actor.by, next: null },
+								chat: {
+									kind: "chat",
+									prompt: given.prompt,
+									bot: call.actor.by,
+									...(model === undefined ? {} : { model }),
+									next: null,
+								},
 							},
 							bot: "",
 							// its chat runs spend from the bot's monthly budget, not a run budget of its own
@@ -243,7 +284,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 				const when =
 					moment === null ? `on ${given.cron} in ${given.timezone}${until}` : `at ${given.once}`
 				return {
-					done: `Made the automation ${title} (${id}), on, ${when}. Each time it comes round you are asked in your conversation, as a card that names it, and your answer waits there, unread.`,
+					done: `Made the automation ${title} (${id}), on, ${when}. ${model === undefined ? "Each time it comes round you are asked in your conversation, as a card that names it, and your answer waits there, unread." : `Each time it comes round you are asked in a chat of its own, on ${model}, and your answer waits there, unread.`}`,
 				}
 			}
 			case "TaskChange": {
@@ -260,9 +301,13 @@ export const makeAgentsActs = (core: DoorCore) => {
 					given.cron !== undefined ||
 					given.timezone !== undefined ||
 					given.through !== undefined ||
-					given.catchUp !== undefined
+					given.catchUp !== undefined ||
+					given.model !== undefined
 				if (!editing && given.paused === undefined) {
-					throw refusal("BadInput", "Say what to change: the words, the schedule, or paused.")
+					throw refusal(
+						"BadInput",
+						"Say what to change: the words, the schedule, the model, or paused.",
+					)
 				}
 				const on = given.paused === undefined ? made.on : !given.paused
 				// A pause alone is safe even when the latest draft belongs to a person.
@@ -295,6 +340,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 						throw refusal("BadInput", "This reminder's time has passed.")
 					}
 					if (editing) {
+						const model = typeof given.model === "string" ? taskModel(given.model, call) : null
 						const { through: previous, ...base } = trigger
 						const through = given.through === undefined ? previous : given.through
 						board.automations.saveDraft(
@@ -312,9 +358,11 @@ export const makeAgentsActs = (core: DoorCore) => {
 								steps: Object.fromEntries(
 									Object.entries(definition.steps).map(([name, step]) => [
 										name,
-										step.kind === "chat" && given.prompt !== undefined
-											? { ...step, prompt: given.prompt }
-											: step,
+										rewritten(
+											step,
+											given.prompt,
+											given.model === undefined ? undefined : { model },
+										),
 									]),
 								),
 							},

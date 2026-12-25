@@ -1203,10 +1203,16 @@ export const Acts = {
 					description: "Run it once when kira is back, if a time came while it was away",
 				}),
 			),
+			model: Schema.optional(
+				Model.annotate({
+					description:
+						"The model it runs on, when not your own: a cheaper one of the same provider, for a small check. It then runs in a chat of its own each time, which knows nothing of your conversation, so the prompt says all it needs. A dearer one is your person's to pick, on the automation's page",
+				}),
+			),
 		}),
 	},
 	TaskChange: {
-		does: "Change one of the automations you made with TaskAdd (whoami lists them): its words, its schedule, or pause and resume it.",
+		does: "Change one of the automations you made with TaskAdd (whoami lists them): its words, its schedule, its model, or pause and resume it.",
 		input: Schema.Struct({
 			task: Schema.String.annotate({ description: "The automation's id, from whoami" }),
 			prompt: Schema.optional(Schema.String),
@@ -1217,6 +1223,10 @@ export const Acts = {
 				description: "Last local day to run (YYYY-MM-DD), or null to remove the limit.",
 			}),
 			catchUp: Schema.optional(Schema.Boolean),
+			model: Schema.optional(Schema.NullOr(Model)).annotate({
+				description:
+					"The model it runs on, as TaskAdd takes it; null to run on your own again, in your conversation",
+			}),
 		}),
 	},
 	TaskRemove: {
