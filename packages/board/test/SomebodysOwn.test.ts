@@ -7,11 +7,14 @@ import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { memoryId } from "../src/Docs.ts"
+import { questionOf } from "../src/Questions.ts"
+import type { QuestionAsked } from "../src/Questions.ts"
 import { heldBy, readsOf } from "../src/Rehearse.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { Refused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
+import { OWN, putOwnRows } from "./ownRows.ts"
 import { memory } from "./sqlite.ts"
 
 // Everyone in a workspace reads all the work there is, but a few things are one person's own: a direct
@@ -31,8 +34,6 @@ const BENS = `agent_${"b".repeat(32)}`
 const BEA = `agent_${"e".repeat(32)}`
 const MACHINE = `machine_${"1".repeat(32)}`
 const CHAT = "chat_00000001"
-/** A word in all that is Ada's own, and nowhere else. */
-const OWN = "zephyr"
 
 const ada = (at: number) => person(ADA, at)
 const by = (bot: string, at: number): Actor => ({
@@ -42,6 +43,15 @@ const by = (bot: string, at: number): Actor => ({
 	door: "mcp",
 	at,
 })
+
+/** What a chart may count, each in a way that tells who did what. */
+const CHARTS: ReadonlyArray<QuestionAsked> = [
+	{ view: "lake_changes", group: "type" },
+	{ view: "lake_changes", group: "by", bucket: "day" },
+	{ view: "lake_sessions", group: "owner" },
+	{ view: "lake_spend", group: "bot" },
+	{ view: "lake_runs", group: "automation" },
+]
 
 /** What Ben is here as he asks. */
 type Standing = "member" | "viewer" | "left"
@@ -122,7 +132,13 @@ const workspace = (withHerOwn: boolean, standing: Standing = "member") => {
 	if (standing === "left") {
 		made.people.remove(BEN, ada(40))
 	}
-	return { sql, made }
+	const held = heldBy(sql)
+	if (withHerOwn) {
+		// and a row of hers in every other table that has any, those a later change adds too. Ben asks
+		// for none by its id. What a turn cost is left out: Usage tells everyone the sums, by bot
+		putOwnRows(sql, { person: ADA, bot: MAX }, ["hosted_bots", "code_turn_costs", "side_costs"])
+	}
+	return { made, held, standing }
 }
 
 // how large the database is, and how many changes it has had, tell of no one thing
@@ -131,13 +147,12 @@ const textOf = (answer: unknown): string =>
 	JSON.stringify(answer, (key, value: unknown) => (UNTOLD.has(key) ? 0 : value))
 
 /** All that Ben is answered, by what he asked; a refusal in its words. */
-const answersTo = ({ sql, made }: ReturnType<typeof workspace>) =>
+const answersTo = ({ made, held, standing }: ReturnType<typeof workspace>) =>
 	Effect.gen(function* () {
 		const api = yield* RpcTest.makeClient(Api).pipe(
 			Effect.provide(served(Effect.sync(() => handlers(made, PLAIN_HEADERS, { hosted: true })))),
 		)
 		const who = { headers: { [ACTOR_HEADER]: BEN } }
-		const held = heldBy(sql)
 		// asked of all that is Ada's, by its id: Ben may have one from anywhere
 		const { BotTimeline: _, Pulse: __, ...reads } = readsOf(api, held, who, ADA)
 		const asked = [
@@ -150,6 +165,10 @@ const answersTo = ({ sql, made }: ReturnType<typeof workspace>) =>
 			})),
 			{ name: "the old memory", call: api.DocBodyGet({ id: memoryId(CLAUDE), since: 0 }, who) },
 			{ name: "talk on it", call: api.Thread({ homeType: "doc", home: memoryId(CLAUDE) }, who) },
+			...CHARTS.map((asked) => ({
+				name: `a chart of ${asked.view} by ${asked.group}`,
+				call: api.QuestionAsk({ question: questionOf(asked), offset: 0 }, who),
+			})),
 			{
 				name: "what Ada changed",
 				call: api.GroupChanges({ group: { by: ADA, from: 0, until: 100 } }, who),
@@ -201,12 +220,18 @@ const answersTo = ({ sql, made }: ReturnType<typeof workspace>) =>
 				)
 			}
 		}
+		// what he downloads; who has left is let nowhere near it (BackupRoute.ts)
+		if (standing !== "left") {
+			for (const [table, kept] of Object.entries(made.backup(BEN).tables)) {
+				answers.set(`his backup: ${table}`, textOf(kept))
+			}
+		}
 		return answers
 	}).pipe(Effect.scoped)
 
 describe("what is one person's own", () => {
 	it.effect.each(["member", "viewer", "left"] as const)(
-		"is told to nobody else, by any read, search, count or line of history: asked as %s",
+		"is told to nobody else, by any read, search, count, chart, backup or line of history: asked as %s",
 		(standing) =>
 			Effect.gen(function* () {
 				const without = yield* answersTo(workspace(false, standing))
@@ -247,6 +272,26 @@ describe("what is one person's own", () => {
 		assert.deepStrictEqual(told(BEN, MAX), ["instructions"])
 		made.hosted.edit(MAX, { shared: false }, ada(61))
 		assert.deepStrictEqual(told(BEN, MAX), [])
+	})
+
+	it("is not anyone else's to share with the world", () => {
+		const { made } = workspace(true)
+		const shared = answering(() =>
+			made.publicLinks.make(
+				{
+					id: "link_1",
+					digest: "e".repeat(64),
+					item: { kind: "doc", id: memoryId(CLAUDE) },
+					version: null,
+					expiresAt: null,
+					site: null,
+					confirmed: null,
+				},
+				person(BEN, 50),
+			),
+		)
+		assert.isTrue(Result.isFailure(shared))
+		assert.deepStrictEqual(made.publicLinks.list(51), [])
 	})
 
 	it("is not anyone else's to undo", () => {
