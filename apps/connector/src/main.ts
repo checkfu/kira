@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { DATA_PATH } from "@kira/wire/DataLine"
 import { makeDeliveries } from "./Deliveries.ts"
-import { BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
+import { BunHttpServer, BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
 import * as Clock from "effect/Clock"
 import { CliError, Prompt } from "effect/cli"
 import * as Console from "effect/Console"
@@ -26,6 +26,8 @@ import { makeArchiveScripts } from "./ArchiveScripts.ts"
 import { makeArranging } from "./Arranging.ts"
 import { listBots, sayTo, waitFor } from "./Bots.ts"
 import { makeBridge } from "./Bridge.ts"
+import { findBrowser, makeBrowsers } from "./Browsers.ts"
+import { browserTools } from "./BrowserTools.ts"
 import { runCli } from "./Cli.ts"
 import type { Going } from "./Cli.ts"
 import { foldersPath, keepFolder } from "./Folders.ts"
@@ -38,8 +40,8 @@ import { passing } from "./Mcp.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
 import { tryServer } from "./ToolServers.ts"
-import { makePlaces } from "./Places.ts"
 import { openPty } from "./Pty.ts"
+import { makeSessionPlaces } from "./SessionPlaces.ts"
 import { keepScriptKey, scriptKey, scriptKeyOf, scriptKeyPath } from "./ScriptKey.ts"
 import {
 	followSession,
@@ -84,13 +86,15 @@ const { resolve } = paths
  * Then it asks whether you may open terminals on this machine from kira: not until you say so there.
  * `agent add` sets up another agent, such as one already here on a second account: what is set for it
  * is given to it as it starts, and kira is told the names alone.
+ * `browser` is not for a person: the connector has an agent start it, for the tools of the browser it
+ * was given (BrowserTools.ts).
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
  * door and back (Mcp.ts), on a sign-in of its own.
  * `key` keeps a key for scripts (ScriptKey.ts), and `bot` talks to kira's bots on it (Bots.ts),
  * and `session` starts and follows coding sessions (Sessions.ts). What
  * a script reads goes to standard output alone, and what is said beside it to standard error.
  * Where that folder is a git repository, each session works in a worktree and
- * on a branch of its own (see Places.ts); otherwise in the folder itself.
+ * on a branch of its own (see Places.ts and SessionPlaces.ts); otherwise in the folder itself.
  *
  * The coding agents run here, as the person, on the sign-ins already on
  * this machine. kira is never given one. Each runs as a process of its own
@@ -116,9 +120,9 @@ const withRecovery = (address: string) =>
 const now = Clock.currentTimeMillis
 
 /** How this program is started from any folder: by Bun from a clone, or as a program of its own. */
-const itself = () => {
+const itself = (): ReadonlyArray<string> => {
 	const [, script = ""] = process.argv
-	return script.startsWith("/$bunfs/") ? process.execPath : `${process.execPath} ${script}`
+	return script.startsWith("/$bunfs/") ? [process.execPath] : [process.execPath, script]
 }
 
 /** Asks whoever sits at this terminal. One that closes instead has answered nothing. */
@@ -183,14 +187,21 @@ const hold = (signed: Kept, { dir }: Going) =>
 		const connect = yield* WebSocketConstructor
 		const signedIn = yield* signedInAs(signed, now)
 		const kira = kiraOf(signedIn)
-		const places = makePlaces(yield* thisMachine)
+		const places = makeSessionPlaces(yield* thisMachine)
+		const browsers = yield* makeBrowsers({
+			find: findBrowser,
+			listen: BunHttpServer.make({ hostname: "127.0.0.1", port: 0 }),
+			itself: itself(),
+			mayType: Effect.provideContext(terminalsAllowed, files),
+		})
 		// one bridge over every line this program holds: the agents it runs go on while a line is
 		// away, and what they say waits for the next
 		const bridge = yield* makeBridge(kira, {
 			// a message cut off with a line is not typed again over the next
 			deliveries: yield* makeDeliveries,
 			cwd,
-			arranging: yield* makeArranging({ start: cwd }),
+			arranging: yield* makeArranging({ start: cwd, browser: browsers.offered }),
+			browsers,
 			places,
 			landing: makeLanding(places, yield* runningHere),
 			agreed: {
@@ -304,6 +315,7 @@ const cli = runCli<CliError.UserError, Needs>({
 			keep: keepAgreed,
 			archiving: yield* kira.archiving ?? Effect.succeed([]),
 			servers: yield* kira.servers ?? Effect.succeed([]),
+			browser: yield* findBrowser,
 			say,
 			ask,
 		})
@@ -357,17 +369,18 @@ const cli = runCli<CliError.UserError, Needs>({
 					...(name === null ? {} : { name }),
 				})
 				return yield* Console.log(
-					`Signed in. Kept in ${keptPath(AGENT)}.\n\nHave your agent start this:\n\n  ${itself()} mcp ${kept.door}`,
+					`Signed in. Kept in ${keptPath(AGENT)}.\n\nHave your agent start this:\n\n  ${itself().join(" ")} mcp ${kept.door}`,
 				)
 			}
 			const door = doorOf(address)
 			const kept = Option.getOrUndefined(yield* readKept(AGENT))
-			const again = `In a terminal, run: ${itself()} mcp ${door ?? "<door address>"}`
+			const again = `In a terminal, run: ${itself().join(" ")} mcp ${door ?? "<door address>"}`
 			if (kept === undefined || kept.door !== door) {
 				return yield* notDone(`Nobody signed in to kira for this agent. ${again}`)
 			}
 			return yield* passing(yield* signedInAs(kept, now, AGENT), again)
 		}).pipe(saying),
+	browser: browserTools(variables).pipe(saying),
 	key: (address) =>
 		Effect.gen(function* () {
 			const stdio = yield* Stdio.Stdio

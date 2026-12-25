@@ -8,8 +8,9 @@ import { keptPath } from "./SignIn.ts"
 
 const { dirname, join } = paths
 
-// Whether this machine's owner may open terminals on it from kira. Off until they turn it on here, by
-// `bun connector setup` alone: kira has no word for it, so no page, server or teammate can.
+// Whether this machine's owner may type on it from kira: in terminals, and in a browser an agent has
+// here. Off until they turn it on here, by `bun connector setup` alone: kira has no word for it, so no
+// page, server or teammate can.
 
 const Kept = Schema.fromJsonString(Schema.Struct({ allowed: Schema.Boolean }))
 
@@ -52,6 +53,8 @@ export const switching = ({
 				"this computer, as you, in the session's folder, and can do all that you can here. Only you can",
 				"open one, signed in to kira on its page. What is typed and shown passes through kira's server,",
 				"which keeps none of it. One ends with its session, or when its page was closed for 30 minutes.",
+				"It also lets you take over a browser you gave an agent here: you click and type in it from",
+				"the session's page, in the same way.",
 			].join("\n"),
 		)
 		const typed = (yield* ask(

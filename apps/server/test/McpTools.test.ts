@@ -78,9 +78,12 @@ describe("asking a server for its tools, with the key it was given", () => {
 				header: "X-Api-Key",
 				value: Redacted.make("key-of-ada"),
 			})
-			assert.deepStrictEqual(Array.isArray(listed) ? listed.map((tool) => tool.name) : listed, [
-				"search",
-			])
+			assert.deepStrictEqual(
+				listed === undefined || listed === "key" || "refused" in listed
+					? listed
+					: listed.map(({ name }) => name),
+				["search"],
+			)
 			assert.deepStrictEqual([...new Set(seen.map((each) => each.signedIn))], ["key-of-ada"])
 			assert.strictEqual(seen.length, 3)
 			seen.length = 0

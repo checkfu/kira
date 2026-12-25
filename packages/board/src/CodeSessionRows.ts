@@ -19,6 +19,7 @@ import {
 	StandingDetail,
 	TerminalAddress,
 } from "./MachineWords.ts"
+import { reposIn } from "./ProjectRepos.ts"
 import type { RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { KeptWithColumn } from "./SentWith.ts"
@@ -51,6 +52,7 @@ const stored = ({
 	fromApp: Flag,
 	/** as JSON */
 	base: Schema.NullOr(Schema.String),
+	repos: Schema.NullOr(Schema.String),
 	planning: Flag,
 	askOnly: Flag,
 	forkedFrom: Schema.NullOr(Schema.String),
@@ -79,7 +81,7 @@ const SETUP_WAITS = `CASE WHEN terminal IS NULL AND state IS NULL AND end_asked_
 		WHEN 'Failed' THEN CASE WHEN json_valid(setup_answer) AND json_extract(setup_answer, '$.run') = json_extract(setup, '$.run') THEN NULL ELSE 'failed' END
 	END END AS setupWaits`
 
-export const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, agent_name AS agentName, model, checkfu, failure, failure_words AS startWords, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, forked_from AS forkedFrom, forked_at AS forkedAt, continues, continues_here AS continuesHere, started_by AS startedBy, base, place, asks, leeway_next AS nextLeeway, model_next AS nextModel, spend_limit, spend_limit_sent AS limitSent, effort, limit_stop AS limitStop, EXISTS (SELECT 1 FROM chat_app_sessions WHERE session = code_sessions.id) AS fromApp, archived, created_at AS createdAt, updated_at AS updatedAt`
+export const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, agent_name AS agentName, model, checkfu, failure, failure_words AS startWords, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, forked_from AS forkedFrom, forked_at AS forkedAt, continues, continues_here AS continuesHere, started_by AS startedBy, base, repos, place, asks, leeway_next AS nextLeeway, model_next AS nextModel, spend_limit, spend_limit_sent AS limitSent, effort, limit_stop AS limitStop, EXISTS (SELECT 1 FROM chat_app_sessions WHERE session = code_sessions.id) AS fromApp, archived, created_at AS createdAt, updated_at AS updatedAt`
 
 /** Something said to a hosted session that waits for the host. */
 export const Unsaid = Schema.Struct({
@@ -273,10 +275,9 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 	},
 })
 
-/** An archived session that still has something on its machine to end: its agent, a terminal, a run, its setup. */
+/** An archived session that still has something on its machine to end: its agent, a run, its setup. */
 export const STILL_THERE = `(
 	(end_asked_at IS NOT NULL AND terminal IS NOT NULL AND state IS NOT 'ended')
-	OR EXISTS (SELECT 1 FROM code_terminals t WHERE t.session = code_sessions.id)
 	OR EXISTS (SELECT 1 FROM code_script_runs r WHERE r.session = code_sessions.id
 		AND CASE WHEN json_valid(r.state) THEN json_extract(r.state, '$._tag') END IS NOT 'Over')
 	OR (terminal IS NULL AND state IS NOT 'ended' AND CASE WHEN json_valid(setup) THEN json_extract(setup, '$._tag') END IS 'Running')
@@ -348,6 +349,7 @@ export const sessionOf = <R extends typeof ListedRow.Type>({
 	askOnly,
 	forkedFrom,
 	forkedAt,
+	repos,
 	continues,
 	continuesHere,
 	...row
@@ -363,6 +365,7 @@ export const sessionOf = <R extends typeof ListedRow.Type>({
 			reviewed: row.reviewed === 1,
 			pinned: row.pinned === 1,
 			base: baseIn(row.base),
+			...reposIn(repos),
 			forked:
 				forkedFrom === null || forkedAt === null ? null : { session: forkedFrom, at: forkedAt },
 			goesOn: continues === null ? null : { session: continues, here: continuesHere === 1 },

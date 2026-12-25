@@ -10,6 +10,7 @@ import { Command, Mount, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
 import { call } from "./CodeRun.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { codeSessionHref } from "./routes.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
@@ -156,8 +157,13 @@ export class RunLogOf extends Query.StreamService<RunLogOf>()("kira/RunLogOf", {
 
 /** Which log to follow, as the session's run stands: none before its script began. */
 export const runLogWanted = (id: string, shown: AsyncResult.AsyncResult<RunShown, string>) => {
-	const run = Option.getOrUndefined(AsyncResult.value(shown))?.run ?? null
-	return run === null || run.state._tag === "Sent" || run.state._tag === "Asks"
+	const read = Option.getOrUndefined(AsyncResult.value(shown))
+	const run = read?.run ?? null
+	// what it wrote is its owner's alone to read
+	return read?.yours !== true ||
+		run === null ||
+		run.state._tag === "Sent" ||
+		run.state._tag === "Asks"
 		? undefined
 		: { id, run: run.id }
 }
@@ -205,11 +211,61 @@ export class StopRun extends AppCommand.Service<StopRun>()("kira/StopRun", {
 	)
 }
 
+/** They let members open the app it started, or no more. */
+export class ShareRun extends AppCommand.Service<ShareRun>()("kira/ShareRun", {
+	args: { id: Schema.String, run: Schema.String, shared: Schema.Boolean },
+	success: Schema.Void,
+	error: Schema.String,
+	invalidates: () => [CodeRunOf],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, run, shared }) =>
+					Effect.asVoid(
+						call(
+							http,
+							HttpClientRequest.post(`${runPath(id)}/${run}/shared`).pipe(
+								HttpClientRequest.bodyJsonUnsafe({ shared }),
+							),
+							Schema.Unknown,
+						),
+					),
+		),
+	)
+}
+
+/** Where a browser is sent on to the app a run started, from any device. */
+export const previewHref = (
+	id: string,
+	run: string,
+	{
+		port,
+		picked,
+		to,
+		pick,
+	}: {
+		readonly port: number
+		readonly picked: boolean
+		readonly to: string
+		/** where its machine shows it with the picker in it */
+		readonly pick?: number
+	},
+): string =>
+	`${runPath(id)}/${run}/preview?${new URLSearchParams({
+		port: String(port),
+		to,
+		...(picked ? { picked: "yes" } : {}),
+		...(pick === undefined ? {} : { pick: String(pick) }),
+	}).toString()}`
+
 export const RunLayers = Layer.mergeAll(
 	CodeRunOf.layer,
 	RunLogOf.layer,
 	StartRun.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 	StopRun.layer,
+	ShareRun.layer,
 )
 
 /** What a machine's owner types there to allow what kira may do on it: run a script, open terminals. */
@@ -342,6 +398,10 @@ const ButtonsMessage = UiSchema.TaggedEnum({
 	Settled: { why: Schema.NullOr(Schema.String) },
 })
 
+/** Whether someone other than its owner may look at the app a run started. */
+const isShared = ({ run, away }: RunShown): boolean =>
+	away && run?.shared === true && run.state._tag === "Going"
+
 export const RunEvents = UiSchema.TaggedEnum({
 	/** it was started: its panel opens */
 	Started: {},
@@ -370,6 +430,7 @@ export const RunButtons = Html.component({
 	}),
 	message: ButtonsMessage,
 	events: RunEvents,
+	reads: { looking: lookingSource },
 	restore: () => ({ sending: false }),
 	queries: { run: { query: CodeRunOf, args: ({ props }) => ({ id: props.id }) } },
 }).make({
@@ -411,14 +472,18 @@ export const RunButtons = Html.component({
 	},
 	view: (h, { sending }) => {
 		const shown = Option.getOrUndefined(AsyncResult.value(h.queries.run))
-		if (shown === undefined || !shown.yours) {
+		const { open, over, up } = h.props
+		// anyone else has only the app to look at, and only where its owner shares it
+		if (shown === undefined || !(shown.yours || isShared(shown) || open === "preview")) {
 			return h.span.attrs({ hidden: "" })
 		}
 		const { run, script } = shown
-		const { open, over, up } = h.props
+		// one who became a viewer starts and stops nothing here, their own included
+		const yours = shown.yours && !lookingOf(h)
 		const goes = run !== null && run.state._tag !== "Over"
 		return h.span.attrs(sx(styles.buttons)).children(
-			!goes &&
+			yours &&
+				!goes &&
 				!over &&
 				script !== null &&
 				Button(h, { size: "sm", emphasis: "ghost" })
@@ -427,7 +492,8 @@ export const RunButtons = Html.component({
 					.disabled(sending || !up)
 					.on("click", ButtonsMessage.PressedRun())
 					.children("Run"),
-			goes &&
+			yours &&
+				goes &&
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.key("stop")
 					.disabled(sending || run.stopping)
@@ -439,7 +505,8 @@ export const RunButtons = Html.component({
 					.attrs({ "aria-pressed": open === "preview" ? "true" : "false" })
 					.on("click", ButtonsMessage.PressedPreview())
 					.children("Preview"),
-			(run !== null || open === "log") &&
+			yours &&
+				(run !== null || open === "log") &&
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.key("log")
 					.attrs({ "aria-pressed": open === "log" ? "true" : "false" })
@@ -681,7 +748,9 @@ export const RunPanel = Html.component({
 						.attrs(sx(styles.words))
 						.children(`The first ${heard.from} lines were let go: only the last are kept.`),
 				lines.length === 0
-					? EmptyState(h, {
+					? // one that can't be read has said why, just above
+						(wrote.length > 0 || heard.trouble === null) &&
+						EmptyState(h, {
 							title: wrote.length === 0 ? "Nothing written yet" : "No lines like that",
 							hint:
 								wrote.length === 0

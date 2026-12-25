@@ -67,7 +67,12 @@ const readBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))
 
 /** kira's server over the code host, and what the page had it write there. */
 const server = (
-	over: { readonly checks?: "passing" | "failing"; readonly refuses?: string } = {},
+	over: {
+		readonly checks?: "passing" | "failing"
+		readonly refuses?: string
+		/** GitHub can't be read */
+		readonly unread?: true
+	} = {},
 ) => {
 	const wrote: Array<{ readonly path: string; readonly body: Schema.Json }> = []
 	const now = {
@@ -78,27 +83,30 @@ const server = (
 		head: HEAD,
 		checks: over.checks ?? "passing",
 	}
-	const answers: Readonly<Record<string, Schema.Json>> = {
-		[AT]: {
-			now,
-			body: "<b>It</b> logs people in.",
-			work: {
-				files: [
-					{ path: "src/login.ts", kind: "changed", lines: { added: 1, removed: 1 }, mark: "m1" },
-					{ path: "logo.png", kind: "added", lines: null, mark: "m2" },
-				],
-				more: 0,
+	const answers = new Map<string, Schema.Json>([
+		[
+			AT,
+			{
+				now,
+				body: "<b>It</b> logs people in.",
+				work: {
+					files: [
+						{ path: "src/login.ts", kind: "changed", lines: { added: 1, removed: 1 }, mark: "m1" },
+						{ path: "logo.png", kind: "added", lines: null, mark: "m2" },
+					],
+					more: 0,
+				},
 			},
-		},
-		[`${AT}/now`]: now,
-		[`${AT}/file`]: { _tag: "Shown", before: "one\n", after: "two\n" },
-	}
+		],
+		[`${AT}/now`, now],
+		[`${AT}/file`, { _tag: "Shown", before: "one\n", after: "two\n" }],
+	])
 	const client = HttpClient.make((request) =>
 		Effect.sync(() => {
 			const { pathname } = new URL(request.url, "http://kira")
 			const answer = (response: Response) => HttpClientResponse.fromWeb(request, response)
 			if (request.method === "GET") {
-				const said = answers[pathname]
+				const said = over.unread === true ? undefined : answers.get(pathname)
 				return answer(
 					said === undefined ? new Response("{}", { status: 404 }) : Response.json(said),
 				)
@@ -173,9 +181,9 @@ const Stage = Html.component({
 })
 
 const make = (number = 7) => HtmlPlay.make(Stage, { number })
-const opened = (
+const opened = <E>(
 	made: ReturnType<typeof server>,
-	steps: (page: Effect.Success<ReturnType<typeof make>>) => Effect.Effect<void, unknown>,
+	steps: (page: Effect.Success<ReturnType<typeof make>>) => Effect.Effect<void, E>,
 	over: {
 		readonly you?: string | null
 		readonly seed?: (board: Board) => void
@@ -187,9 +195,7 @@ const opened = (
 		yield* steps(yield* make(over.number))
 	}).pipe(
 		Effect.scoped,
-		Effect.provide(
-			Layer.mergeAll(layer, github(over.you === undefined ? "bea-gh" : over.you), made.layer),
-		),
+		Effect.provide([layer, github(over.you === undefined ? "bea-gh" : over.you), made.layer]),
 		Effect.runPromise,
 	)
 }
@@ -214,6 +220,32 @@ describe("a pull request's own page", { timeout: 60_000 }, () => {
 				yield* page.expect(FILE).toHaveAttribute("aria-expanded", "true")
 				yield* page.expect(Locator.text("two")).toExist()
 			}),
+		))
+
+	it("says how its checks stand as kira last heard, where GitHub can't be read", () =>
+		opened(
+			server({ unread: true }),
+			(page) =>
+				Effect.gen(function* () {
+					yield* page.expect(HtmlLocator.role("heading", { name: "Make login work" })).toExist()
+					yield* page.expect(Locator.text("Its checks are failing.")).toExist()
+				}),
+			{
+				seed: (board) => {
+					seeded(board)
+					board.pullRequests.checked(
+						{
+							repo: "acme/web",
+							sha: HEAD,
+							name: "test",
+							status: "completed",
+							conclusion: "failure",
+							url: null,
+						},
+						9,
+					)
+				},
+			},
 		))
 
 	it("approves it as the reader, on the commit the page shows", async () => {
@@ -274,7 +306,7 @@ describe("a pull request's own page", { timeout: 60_000 }, () => {
 		const made = server()
 		await opened(made, (page) =>
 			Effect.gen(function* () {
-				const dialog = HtmlLocator.role("alertdialog")
+				const dialog = HtmlLocator.role("dialog")
 				yield* page.click(button("Merge"))
 				yield* page.expect(Locator.text("GitHub merges it as you, as one commit")).toExist()
 				assert.deepStrictEqual(made.wrote, [])
@@ -291,7 +323,7 @@ describe("a pull request's own page", { timeout: 60_000 }, () => {
 		const made = server({ checks: "failing" })
 		await opened(made, (page) =>
 			Effect.gen(function* () {
-				const inside = Locator.inside(HtmlLocator.role("alertdialog"))
+				const inside = Locator.inside(HtmlLocator.role("dialog"))
 				yield* page.click(button("Merge"))
 				yield* page.click(button("Merge").pipe(inside))
 				assert.deepStrictEqual(made.wrote, [])

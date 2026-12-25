@@ -50,14 +50,14 @@ const Stage = Html.component({
 		}),
 })
 
-const NONE: RunShown = { script: "bun dev", run: null, instead: null, yours: true }
+const NONE: RunShown = { script: "bun dev", run: null, instead: null, yours: true, away: false }
 const going = (id: string): RunShown => ({
 	...NONE,
-	run: { id, stopping: false, state: { _tag: "Going", port: 39_400 } },
+	run: { id, stopping: false, state: { _tag: "Going", port: 39_400 }, shared: false },
 })
 
 /** Bea reads a session on `owner`'s machine, whose run stands as `first` says until it is started or stopped. */
-const page = (first: RunShown, { owner = BEA, refuses = false } = {}) => {
+const page = (first: RunShown, { owner = BEA, refuses = false, unread = false } = {}) => {
 	const asked: Array<string> = []
 	let shown = first
 	const { layer } = world(
@@ -91,11 +91,11 @@ const page = (first: RunShown, { owner = BEA, refuses = false } = {}) => {
 				return Stream.concat(
 					Stream.succeed({
 						from: 0,
-						lines: ["ready on 39400", "GET /login 500"],
+						lines: unread ? [] : ["ready on 39400", "GET /login 500"],
 						going: true,
 						ports: [{ port: 39_400, kept: true }],
 						gone: false,
-						trouble: null,
+						trouble: unread ? "Its machine is not connected right now." : null,
 					}),
 					Stream.never,
 				)
@@ -155,6 +155,16 @@ describe("a project's run script in a session", () => {
 			yield* play
 				.expect(HtmlLocator.role("combobox", { name: "Message the agent" }))
 				.toHaveValue(asMessage("GET /login 500"))
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("doesn't say nothing was written where the log couldn't be read", async () => {
+		const { layers } = page(going("run_one"), { unread: true })
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.click(button("Run log"))
+			yield* play.expect(Locator.text("Its machine is not connected right now.")).toExist()
+			yield* play.expect(Locator.text("Nothing written yet")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})
 

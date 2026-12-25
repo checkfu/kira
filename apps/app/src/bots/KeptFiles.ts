@@ -9,6 +9,7 @@ import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Ask
 import { refusalWords } from "../CodeClient.ts"
 import { ago } from "../Dates.ts"
 import { problemOf } from "../kira/Client.ts"
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { bytesWords } from "../SizeWords.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
@@ -93,7 +94,7 @@ export const KeptFiles = Html.component({
 		/** a section of the bot's page, not a part of a panel */
 		section: Schema.Boolean,
 	}),
-	reads: { now: nowSource },
+	reads: { looking: lookingSource, now: nowSource },
 	model: Schema.Struct({ deleting: Schema.NullOr(Named), asked: Asked }),
 	message: KeptMessage,
 	restore: ({ asked }) => ({ deleting: null, asked: askedAtRest(asked) }),
@@ -160,13 +161,14 @@ export const KeptFiles = Html.component({
 									h.span
 										.attrs(sx(styles.meta))
 										.children(`${bytesWords(file.size)}, ${ago(file.at, now)}`),
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ "aria-label": `Delete ${file.path}` })
-										.on(
-											"click",
-											KeptMessage.ClickedDelete({ file: { id: file.id, path: file.path } }),
-										)
-										.children("Delete"),
+									!lookingOf(h) &&
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ "aria-label": `Delete ${file.path}` })
+											.on(
+												"click",
+												KeptMessage.ClickedDelete({ file: { id: file.id, path: file.path } }),
+											)
+											.children("Delete"),
 								),
 						),
 					),

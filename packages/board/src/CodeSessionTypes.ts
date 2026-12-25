@@ -9,6 +9,7 @@ import {
 import type { WorkFile } from "./MachineWords.ts"
 import { MachineId } from "./Machines.ts"
 import { KeptWith, SentFiles } from "./SentWith.ts"
+import { ReposLeftOut, SessionRepo } from "./ProjectRepos.ts"
 import { SessionBase } from "./SessionBase.ts"
 import { CodeEffort, LimitStop, SpendLimit } from "./SpendLimits.ts"
 import { StartFrom } from "./StartFrom.ts"
@@ -760,6 +761,8 @@ export const CodeSession = Schema.Struct({
 		Schema.catchDecoding(() => Effect.succeedSome(null)),
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
+	/** Its repositories, as its project had them when it was started, where it was given several. */
+	repos: Schema.optionalKey(Schema.Array(SessionRepo)),
 	/** The session that started it, when one did (CodeHelpers.ts); null once that one was deleted. */
 	startedBy: Schema.optionalKey(Schema.NullOr(Id)),
 	/** Whether a team chat app's channel started it, and kira took it up (ProjectChatApp.ts). */
@@ -777,8 +780,6 @@ export const CodeSessionListed = CodeSession.mapFields(
 		...fields,
 		/** Not started yet because its person already has all their runs going: queued for one to end. */
 		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-		/** How many terminals it has on its machine besides its agent's; left out where it has none. */
-		otherTerminals: Schema.optionalKey(Schema.Int),
 	}),
 )
 
@@ -805,8 +806,12 @@ export const NewCodeSession = Schema.Struct({
 	tools: Schema.optionalKey(Schema.Boolean),
 	/** With kira's tools, its person lets it start other sessions of theirs (CodeHelpers.ts). */
 	mayStart: Schema.optionalKey(Schema.Boolean),
+	/** Its person gives its agent a browser on that machine, where the machine's owner allowed one. */
+	browser: Schema.optionalKey(Schema.Boolean),
 	/** The project's tool servers its person left out of it (serverKey); left out, none. */
 	without: Schema.optionalKey(LeftOut),
+	/** The project's repositories its person left out of it; left out, none. Never the first. */
+	withoutRepos: Schema.optionalKey(ReposLeftOut),
 	/** The session of the caller's own it goes on from. */
 	after: Schema.optionalKey(Id),
 	/**
@@ -844,6 +849,8 @@ export const NewHostedSession = Schema.Struct({
 	attached: Schema.optional(SentFiles),
 	/** The project's tool servers its person left out of it (serverKey); left out, none. */
 	without: Schema.optionalKey(LeftOut),
+	/** The project's repositories its person left out of it; left out, none. Never the first. */
+	withoutRepos: Schema.optionalKey(ReposLeftOut),
 	/** The session of the caller's own it goes on from. */
 	after: Schema.optionalKey(Id),
 })
@@ -875,15 +882,6 @@ export interface PatchOf {
 	readonly machine: string
 	readonly file: WorkFile
 }
-
-/** How to reach a session's terminal, and whether the caller may type into it. */
-export const CodeTerminal = Schema.Struct({
-	machine: MachineId,
-	terminal: TerminalAddress,
-	steer: Schema.Boolean,
-})
-
-export type CodeTerminal = typeof CodeTerminal.Type
 
 export const CodeSessionFilter = Schema.Struct({
 	/** Everyone's sessions, not only the caller's own. */

@@ -286,6 +286,43 @@ describe("starting a session", () => {
 		})
 	})
 
+	it("offers a browser only where the machine has one to give, and gives it where it is ticked", () => {
+		const BROWSER = HtmlLocator.role("checkbox", { name: /^Give it a browser on Studio/u })
+		const given = {
+			_tag: "Stands" as const,
+			arrangement: { ...SET_UP.arrangement, browser: true as const },
+		}
+		for (const setup of [SET_UP, given]) {
+			scene((s) => {
+				s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+					.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+					.loaded("projects", [])
+					.loaded("models", [])
+					.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+					.loaded("setup", setup)
+				if (setup === SET_UP) {
+					s.expect(BROWSER).toBeAbsent()
+					return
+				}
+				s.expect(BROWSER)
+					.toBeChecked(false)
+					.childEmit(KitCheckbox, "browser", { _tag: "Toggled", checked: true })
+					.childEmit(Composer, "start", sent)
+					.expectExact(
+						StartCode.make({
+							prompt: "Tidy up",
+							project: null,
+							machine: STUDIO,
+							agent: "omp",
+							agentName: "omp",
+							askedIn: null,
+							browser: true,
+						}).pipe(answered),
+					)
+			})
+		}
+	})
+
 	it("gives a session its project's tool servers, less those its person unticks", () => {
 		const board = makeBoard(memory())
 		const bea = person(BEA, 1)
@@ -724,6 +761,7 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", SET_UP)
 				.expect(Locator.text("works in the same folder, on the same branch"))
 				.toExist()
 		})
@@ -994,16 +1032,17 @@ describe("a Local session of a workspace asks where its repository is on that ma
 		}
 		return board.projects.list({}, { take: 1 }).entries
 	}
-	const begun = () => opened({ project: "p1", from: null })
+	const begun = (startFrom = "") => opened({ project: "p1", from: null, startFrom })
 	type Scene = Effect.Success<ReturnType<typeof begun>>
 	const on = (
 		work: (s: Scene) => void,
 		kept: ReadonlyArray<{ id: string; path: string; fault: "missing" | null }> = [],
 		repo: string | null = REPO,
+		startFrom?: string,
 	) =>
 		Effect.runSync(
 			Effect.scoped(
-				Effect.map(begun(), (s) => {
+				Effect.map(begun(startFrom), (s) => {
 					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 						.loaded("projects", web(repo))
@@ -1073,6 +1112,76 @@ describe("a Local session of a workspace asks where its repository is on that ma
 				.resolve(StartCode, { id: "code_1" })
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 		})
+	})
+
+	it("clones each further repository it has no folder of there, but one left out", () => {
+		const at = (name: string) => `https://github.com/acme/${name}`
+		on(
+			(s) => {
+				s.loaded("detail", {
+					...WEB,
+					project: {
+						...WEB.project,
+						repo: REPO,
+						more_repos: [at("api"), at("docs"), at("ops")].join("\n"),
+					},
+				})
+				s.expect(Locator.text("Studio has no folder of acme/api, acme/docs yet", { exact: false }))
+					.toExist()
+					.click(HtmlLocator.role("checkbox", { name: "Give it acme/docs too" }))
+					.childEmit(Composer, "start", sent)
+					.expectExact(arranging({ _tag: "Clone", project: at("api"), repo: at("api") }))
+					.resolve(ArrangeMachine, { _tag: "Stands", arrangement: SET_UP.arrangement })
+					.expectExact(
+						StartCode.make({
+							prompt: "Fix the login bug",
+							project: "p1",
+							machine: STUDIO,
+							agent: "omp",
+							agentName: "omp",
+							askedIn: null,
+							withoutRepos: [at("docs")],
+						}).pipe(answered),
+					)
+					.resolve(StartCode, { id: "code_1" })
+					.emitted(StartSessionEvents.Started({ id: "code_1" }))
+			},
+			[
+				{ id: "p1", path: "/work/web", fault: null },
+				{ id: at("ops"), path: "/work/ops", fault: null },
+			],
+		)
+	})
+
+	it("clones no further repository for a session on a fork's pull request, which is given none", () => {
+		on(
+			(s) => {
+				s.loaded("detail", {
+					...WEB,
+					project: { ...WEB.project, repo: REPO, more_repos: "https://github.com/acme/api" },
+				})
+					.loaded("pulls", [
+						{ number: 12, title: "Limit", author: null, branch: "limit", fork: true, checks: null },
+					])
+					.childEmit(Composer, "start", sent)
+					.expectExact(
+						StartCode.make({
+							prompt: "Fix the login bug",
+							project: "p1",
+							machine: STUDIO,
+							agent: "omp",
+							agentName: "omp",
+							askedIn: null,
+							base: { kind: "pull", number: 12 },
+						}).pipe(answered),
+					)
+					.resolve(StartCode, { id: "code_1" })
+					.emitted(StartSessionEvents.Started({ id: "code_1" }))
+			},
+			[{ id: "p1", path: "/work/web", fault: null }],
+			REPO,
+			"#12",
+		)
 	})
 
 	it("a folder that is no path is said, and nothing is sent", () => {

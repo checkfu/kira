@@ -49,7 +49,7 @@ export const turnedAway = (failed: CheckfuError): boolean =>
 export const sendComments = <E, R>(
 	board: Board,
 	session: string,
-	say: (text: string, name: string) => Effect.Effect<BatchSaid<E>, never, R>,
+	say: (text: string, name: string, sent: SentWith) => Effect.Effect<BatchSaid<E>, never, R>,
 ) =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest
@@ -68,8 +68,8 @@ export const sendComments = <E, R>(
 		)
 		let next = yield* claim
 		while (next !== undefined) {
-			const { batch, text } = next
-			const said = yield* say(text, batch)
+			const { batch, text, note } = next
+			const said = yield* say(text, batch, { kira: note })
 			switch (said._tag) {
 				case "Taken": {
 					const at = yield* Clock.currentTimeMillis

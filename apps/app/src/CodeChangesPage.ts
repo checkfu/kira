@@ -18,6 +18,7 @@ import {
 	ReadDiffLayout,
 } from "./CodeDiffLayout.ts"
 import {
+	byRepo,
 	byViewed,
 	isViewed,
 	CodeThread,
@@ -435,7 +436,9 @@ export const CodeChangesPage = Html.component({
 						: workOfTurn(queries.turnWork, turn)
 				const { viewed } = Option.getOrElse(AsyncResult.value(queries.notes), () => NO_NOTES)
 				const { toReview, viewed: done } = byViewed(work?.files ?? [], turn === null ? viewed : [])
-				const file = fileShown([...toReview, ...done], model.reading)
+				// in the order the page lists them
+				const listed = byRepo(toReview, detail.session.repos).flatMap(({ files }) => files)
+				const file = fileShown([...listed, ...done], model.reading)
 				return file === undefined || (!hosted && detail.session.owner !== me?.email)
 					? undefined
 					: {
@@ -585,7 +588,8 @@ export const CodeChangesPage = Html.component({
 				: NO_NOTES
 		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 		const groups = byViewed(work._tag === "files" ? work.work.files : [], notes.viewed)
-		const files = [...groups.toReview, ...groups.viewed]
+		const toReview = byRepo(groups.toReview, session?.repos)
+		const files = [...toReview.flatMap((each) => each.files), ...groups.viewed]
 		const waiting = unsent(notes.comments)
 		const busy = isBusy(model.asked)
 		const failure = failureOf(model.asked)
@@ -1086,7 +1090,7 @@ export const CodeChangesPage = Html.component({
 								.children(
 									...(reads && turn === null
 										? [
-												group("to-review", "To review", groups.toReview),
+												...toReview.map(({ id, title, files }) => group(id, title, files)),
 												group("viewed", "Viewed", groups.viewed),
 											]
 										: [h.ul.attrs(sx(styles.list)).children(files.map(row))]),

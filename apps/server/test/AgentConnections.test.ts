@@ -224,7 +224,7 @@ describe("what the host is sent of a bot's connections", () => {
 				vault: "vlt_ben",
 				title: "Hi",
 				text: "Hello",
-				teammate: { door: DOOR, mode: "free", toolsOff: [] },
+				teammate: { door: DOOR, mode: "free", toolsOff: [], pagesHeld: false },
 			})
 			const started = sent.find((each) => each.line === "POST /v1/sessions")?.body ?? "{}"
 			// what this session changes of its agent is under `overrides`: the agent service refuses a

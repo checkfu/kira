@@ -35,6 +35,7 @@ import {
 	SkillsOf,
 	readFailed,
 	refusedAs,
+	stillOpen,
 	failureText,
 	RetryBotChat,
 	StartBotChat,
@@ -493,7 +494,7 @@ export const BotChatPage = Html.component({
 			query: BotSpend,
 			// asked only once a turn says it stopped at one
 			args: ({ queries }) => {
-				const chat = Option.getOrUndefined(AsyncResult.value(queries.chat))
+				const chat = Option.getOrUndefined(stillOpen(queries.chat))
 				return chat === undefined ||
 					!heardIn(queries.feed).events.some((event) => LIMIT_STOPS.has(event.text))
 					? undefined
@@ -506,7 +507,7 @@ export const BotChatPage = Html.component({
 		feed: {
 			query: ChatFeedOf,
 			args: ({ queries }) => {
-				const chat = Option.getOrUndefined(AsyncResult.value(queries.chat))
+				const chat = Option.getOrUndefined(stillOpen(queries.chat))
 				return chat === undefined || chat.run === null
 					? undefined
 					: {
@@ -529,7 +530,7 @@ export const BotChatPage = Html.component({
 		retired: {
 			query: HostedBotsRetired,
 			args: ({ queries }) => {
-				const bot = Option.getOrUndefined(AsyncResult.value(queries.chat))?.bot
+				const bot = Option.getOrUndefined(stillOpen(queries.chat))?.bot
 				const own = Option.getOrUndefined(AsyncResult.value(queries.bots))
 				const shared = Option.getOrUndefined(AsyncResult.value(queries.shared))
 				return bot === undefined ||
@@ -549,7 +550,7 @@ export const BotChatPage = Html.component({
 					...Option.getOrElse(AsyncResult.value(queries.shared), () => []),
 				].some(
 					(each) =>
-						each.id === Option.getOrUndefined(AsyncResult.value(queries.chat))?.bot &&
+						each.id === Option.getOrUndefined(stillOpen(queries.chat))?.bot &&
 						each.skills.length > 0,
 				)
 					? { archived: false }
@@ -570,7 +571,7 @@ export const BotChatPage = Html.component({
 			query: BotChatFiles,
 			args: ({ props, queries }) => {
 				const { events, preview } = heardIn(queries.feed)
-				return (Option.getOrUndefined(AsyncResult.value(queries.chat))?.run ?? null) === null
+				return (Option.getOrUndefined(stillOpen(queries.chat))?.run ?? null) === null
 					? undefined
 					: {
 							id: props.id,
@@ -603,7 +604,7 @@ export const BotChatPage = Html.component({
 	}),
 	subscriptions: () => [onNarrow((narrow) => ChatMessage.ChangedWidth({ narrow }))],
 	update: ($, message) => {
-		const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
+		const chat = Option.getOrUndefined(stillOpen($.queries.chat))
 		return ChatMessage.match(message, {
 			Pin: ({ turn, pinned }) =>
 				$.run(
@@ -747,7 +748,7 @@ export const BotChatPage = Html.component({
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 			OpenedAddBot: ({ open }) => $.evolve({ adding: open }),
 			ClickedAddBot: ({ bot }) => {
-				const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
+				const chat = Option.getOrUndefined(stillOpen($.queries.chat))
 				const bots = Option.getOrElse(AsyncResult.value($.queries.bots), () => [])
 				const mine = Option.getOrElse(AsyncResult.value($.queries.shared), () => [])
 				const nameOf = (id: string) =>
@@ -845,11 +846,11 @@ export const BotChatPage = Html.component({
 		})
 	},
 	head: ($) => {
-		const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
+		const chat = Option.getOrUndefined(stillOpen($.queries.chat))
 		return [Head.title(chat?.title.trim() || "Chat")]
 	},
 	view: keptDrawn((h, model) => {
-		const chat = Option.getOrUndefined(AsyncResult.value(h.queries.chat))
+		const chat = Option.getOrUndefined(stillOpen(h.queries.chat))
 		if (chat === undefined) {
 			return h.div.attrs(sx(styles.unread)).children(
 				readFailed(h.queries.chat)

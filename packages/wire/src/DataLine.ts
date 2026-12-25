@@ -53,6 +53,8 @@ export const Open = Schema.Union([
 	Schema.TaggedStruct("Request", { ...App, method: Schema.String }),
 	/** A WebSocket to it. */
 	Schema.TaggedStruct("Socket", { ...App, protocols: Schema.Array(Schema.String) }),
+	/** The browser its agent drives there, for its owner to watch and take over (BrowserView.ts). */
+	Schema.TaggedStruct("Browser", { session: App.session }),
 ])
 export type Open = typeof Open.Type
 
@@ -175,6 +177,12 @@ export const readFrame = (
 		frame: tag === undefined ? undefined : frameOf(tag, packed.subarray(HEAD)),
 	}
 }
+
+/**
+ * What lets a browser look at an app from another device, on that app's own address alone. The app is
+ * never told of it, and can't set it.
+ */
+export const PREVIEW_COOKIE = "__Host-kira-preview"
 
 /** How much of a channel's room a message takes: an empty one takes some too. */
 export const sizeOf = (message: string | Uint8Array): number =>

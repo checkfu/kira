@@ -25,6 +25,7 @@ import {
 	PullsRead,
 	CodesRead,
 	LibraryRead,
+	SiblingRead,
 	ProjectInFull,
 	MessageHit,
 	ProjectSummary,
@@ -51,9 +52,10 @@ import {
 	TemplateHit,
 	TableInFull,
 	TableSummary,
+	RUN_LINES_TOLD,
+	runLinesOf,
 } from "@kira/board/Door"
 import { runIn, stateIn } from "@kira/board/CodeSessions"
-import { RUN_LINES_TOLD, runLinesOf } from "@kira/board/Door"
 import type { CodeRunRead, DoorCall } from "@kira/board/Door"
 import { stopRefused } from "./MachineRoutes.ts"
 import type { MachineHand } from "./MachineRoutes.ts"
@@ -99,7 +101,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import { changedFiles } from "@kira/board/CodeFeed"
-import { cloneRoot } from "@kira/board/Projects"
+import { workRoot } from "@kira/board/Projects"
 import * as Schema from "effect/Schema"
 
 /** Said on an answer when messages name the agent and it has not read them. */
@@ -201,6 +203,19 @@ const Whoami = Tool.make("whoami", {
 			Schema.String.annotate({
 				description:
 					"Only for a bot that lives in kira: your standing instructions, whole, as your person has them now. InstructionsSet writes new ones.",
+			}),
+		),
+		siblings: Schema.optional(
+			Schema.Array(
+				Schema.Struct({
+					id: Schema.String,
+					name: Schema.String,
+					purpose: Schema.String,
+					instructions: Schema.String,
+				}),
+			).annotate({
+				description:
+					"Only for a bot whose person lets it set up their other bots: each of them, with the start of what it should do. get with bot reads one whole; BotMake, BotChange and BotRetire each ask your person.",
 			}),
 		),
 		spend: Schema.optional(
@@ -405,6 +420,12 @@ const Get = Tool.make("get", {
 					"true lists the whiteboard library: shapes people put aside to use again, which WhiteboardPlace puts on a whiteboard",
 			}),
 		),
+		bot: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"Only for a bot whose person lets it set up their other bots: another of them, by its name or id, with its whole instructions and the base BotChange takes",
+			}),
+		),
 		icons: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -563,6 +584,7 @@ const Get = Tool.make("get", {
 		pulls: Schema.optional(PullsRead),
 		codes: Schema.optional(CodesRead),
 		library: Schema.optional(LibraryRead),
+		bot: Schema.optional(SiblingRead),
 		icons: Schema.optional(IconsRead),
 		catalog: Schema.optional(CatalogRead),
 		picture: Schema.optional(PictureShown),
@@ -854,6 +876,8 @@ const readRunOf = Schema.decodeUnknownOption(
 /** The commands by which a bot names a model, which the board holds to a price. */
 const MODEL_NAMED: ReadonlySet<string> = new Set([
 	"SelfSet",
+	"BotMake",
+	"BotChange",
 	"TaskAdd",
 	"TaskChange",
 	"HelpersStart",
@@ -940,7 +964,7 @@ export const doorHandlers = (
 			const repo =
 				session.project === null ? null : (board.projects.get(session.project)?.repo ?? null)
 			const changed = Option.map(calls, ({ events, more }) => {
-				const folded = changedFiles(events, repo === null ? undefined : cloneRoot(repo))
+				const folded = changedFiles(events, repo === null ? undefined : workRoot(repo, session))
 				return { files: folded.files, more: folded.more || more }
 			})
 			const reading: HostReading = {
@@ -1113,7 +1137,7 @@ export const doorHandlers = (
 		readonly chat?: string | undefined
 		readonly after?: string | undefined
 		readonly wait?: number | undefined
-	}): Effect.Effect<AskedReading | undefined, typeof DoorRefused.Type> => {
+	}): Effect.Effect<AskedReading | undefined, DoorRefused> => {
 		const { chat } = given
 		return chat === undefined || host?.askedSince === undefined
 			? Effect.undefined

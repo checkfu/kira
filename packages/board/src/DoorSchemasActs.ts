@@ -28,12 +28,13 @@ import {
 	PICTURES_A_DAY,
 } from "./Pictures.ts"
 import { ClientName } from "./Bots.ts"
-import { LOOKS, Model } from "./HostedBotTypes.ts"
+import { Instructions, LOOKS, Model } from "./HostedBotTypes.ts"
 import { CodeEffort } from "./SpendLimits.ts"
 import { LabelColor, LabelName } from "./Labels.ts"
 import { LookScale } from "./Looks.ts"
 import { CycleName } from "./Cycles.ts"
 import { MilestoneName } from "./Milestones.ts"
+import { ReposLeftOut } from "./ProjectRepos.ts"
 import { ProjectStatus } from "./Projects.ts"
 import { StartFrom } from "./StartFrom.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
@@ -1088,6 +1089,12 @@ export const Acts = {
 						"Where it starts from, in the project's repository, when that is not the project's own base: a branch by its name, or an open pull request by its number. One from a fork always waits for the person's yes.",
 				}),
 			),
+			withoutRepos: Schema.optional(
+				ReposLeftOut.annotate({
+					description:
+						"The project's other repositories it does not need, by address. Left out, it works on each the project has. It always has the project's first.",
+				}),
+			),
 			issue: Schema.optional(
 				Key.annotate({
 					description:
@@ -1326,6 +1333,46 @@ export const Acts = {
 				}),
 			),
 			effort: Schema.optional(CodeEffort),
+		}),
+	},
+	BotMake: {
+		does: "Only for a bot that lives in kira whose person lets it set up their other bots (whoami then has siblings): ask to make another bot of theirs, when they ask you for one in this chat. It always waits for their yes, and they see its whole instructions. It starts with no apps, changes nothing in kira and asks before each step: only they raise that. Three a day at most, for all of a person's bots together.",
+		input: Schema.Struct({
+			name: ClientName,
+			look: Schema.optional(Schema.Literals(LOOKS)),
+			instructions: Instructions.annotate({
+				description:
+					"What it should do and how, whole, written to it: it knows nothing of this chat",
+			}),
+			model: Schema.optional(
+				Model.annotate({
+					description:
+						"A model's id as the agent service lists it, only when they named one; the usual one if left out",
+				}),
+			),
+		}),
+	},
+	BotChange: {
+		does: "Only for a bot that lives in kira whose person lets it set up their other bots: ask to change what another of them is called, looks like, runs on or should do, when they ask you to in this chat. It always waits for their yes. Give only what changes. To change its instructions, read them first with get and bot: give the whole new text, and the base you were given with them. SelfSet and InstructionsSet change yourself.",
+		input: Schema.Struct({
+			bot: Schema.String.annotate({ description: "The other bot's name, or its id" }),
+			name: Schema.optional(ClientName),
+			look: Schema.optional(Schema.Literals(LOOKS)),
+			instructions: Schema.optional(
+				Instructions.annotate({ description: "What it should do from now on, whole" }),
+			),
+			base: Schema.optional(
+				Schema.String.annotate({
+					description: "With instructions: the base that get with bot answered beside them",
+				}),
+			),
+			model: Schema.optional(Model),
+		}),
+	},
+	BotRetire: {
+		does: "Only for a bot that lives in kira whose person lets it set up their other bots: ask to retire another of them, when they ask you to in this chat. It always waits for their yes. A retired bot does nothing more and loses its place in issues and channels; they can bring it back. One in the middle of something can't be retired this way.",
+		input: Schema.Struct({
+			bot: Schema.String.annotate({ description: "The other bot's name, or its id" }),
 		}),
 	},
 	SecretAsk: {

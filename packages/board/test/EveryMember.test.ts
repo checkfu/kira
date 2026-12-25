@@ -310,6 +310,9 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	WatchRemove: OF_THE_AGENT,
 	InstructionsSet: OF_THE_AGENT,
 	SelfSet: OF_THE_AGENT,
+	BotMake: OF_THE_AGENT,
+	BotChange: OF_THE_AGENT,
+	BotRetire: OF_THE_AGENT,
 	SecretAsk: OF_THE_AGENT,
 	ConnectionOffer: OF_THE_AGENT,
 	Handoff: OF_THE_AGENT,
@@ -777,7 +780,10 @@ const RESTRICTED = {
 		why: "a bot suggests only to its own person",
 	},
 	"packages/board/src/BotTasks.ts": { count: 1, why: "a bot's tasks are its person's" },
-	"packages/board/src/BotWatches.ts": { count: 1, why: "a watch's hook is made by a person" },
+	"packages/board/src/BotWatches.ts": {
+		count: 2,
+		why: "a watch's hook is made by a person, and what is asked of an app on a schedule is chosen by one",
+	},
 	"packages/board/src/Board.ts": {
 		count: 4,
 		why: "a chat with a bot, disconnecting a connected bot, 'undo my last' and downloading a backup are a person's",
@@ -797,6 +803,10 @@ const RESTRICTED = {
 	"packages/board/src/CodeComments.ts": {
 		count: 3,
 		why: "comments on a machine's work are readable by who may read it; only its writer changes a comment's words",
+	},
+	"packages/board/src/CodeScriptRuns.ts": {
+		count: 2,
+		why: "a running app acts on its owner's computer: members open it once its owner shares it, and a viewer never does",
 	},
 	"packages/board/src/CodeSessionRows.ts": {
 		count: 5,
@@ -851,8 +861,8 @@ const RESTRICTED = {
 		why: "only the bot that made an automation from its chat pauses, resumes or stops it (TaskChange, TaskRemove); SharedBots.test.ts",
 	},
 	"packages/board/src/DoorRunTalk.ts": {
-		count: 2,
-		why: "an agent hands work on, and proposes notes, only for its own person, not from a teammate's conversation; and an agent undoes only what it changed itself today",
+		count: 3,
+		why: "an agent hands work on, starts helpers and proposes notes only for its own person, not from a teammate's conversation; and an agent undoes only what it changed itself today",
 	},
 	"packages/board/src/Emoji.ts": { count: 1, why: "a person's reaction (PERSON_ONLY Emoji)" },
 	"packages/board/src/Files.ts": { count: 3, why: "only whoever uploaded a file attaches it" },
@@ -869,7 +879,7 @@ const RESTRICTED = {
 		why: "making a bot, chatting with one and importing are a person's (PERSON_ONLY)",
 	},
 	"packages/board/src/HostedBotRows.ts": {
-		count: 4,
+		count: 5,
 		why: "a bot that lives here is its person's; sharing it lets teammates chat with it, never change it; HostedBots.test.ts, SharedBots.test.ts",
 	},
 	"packages/board/src/HostedBots.ts": {

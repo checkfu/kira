@@ -49,6 +49,12 @@ const ToGoBack = Schema.Struct({
 })
 type ToGoBack = typeof ToGoBack.Type
 
+/** Where a conversation may go now, and whether its bot has a limit on what it spends. */
+interface BackupsNow {
+	readonly backups: Backups
+	readonly limited: boolean
+}
+
 export const makeBotBackups = (
 	sql: Sql,
 	budgets: { readonly standing: (bot: string, now: number) => BudgetStanding },
@@ -58,10 +64,7 @@ export const makeBotBackups = (
 	 * its monthly limit, or the agent service was not yet told of the limit it has. `limited`: it has one,
 	 * so a model with no price, whose cost nothing could hold to it, is no backup.
 	 */
-	forSession: (
-		session: string,
-		now: number,
-	): { readonly backups: Backups; readonly limited: boolean } => {
+	forSession: (session: string, now: number): BackupsNow => {
 		const [bot] = rows(
 			sql,
 			Schema.Struct({ bot: Schema.String, backups: Schema.String }),

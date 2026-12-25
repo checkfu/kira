@@ -604,6 +604,23 @@ export const LibraryRead = Schema.Array(
 
 export type LibraryRead = typeof LibraryRead.Type
 
+/** Another of a person's bots, as one they let set up the others reads it before it changes it. */
+export const SiblingRead = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	look: Schema.String,
+	purpose: Schema.String,
+	model: Schema.NullOr(Schema.String).annotate({ description: "null for the usual one" }),
+	instructions: Schema.String,
+	base: Schema.String.annotate({
+		description: "What BotChange takes with new instructions: these are the ones it replaces",
+	}),
+	shared: Schema.Boolean.annotate({
+		description:
+			"Teammates talk to it too: new instructions wait as a draft until your person publishes them",
+	}),
+})
+
 /** The icons words found, by name: what an svg's data-icon takes in DesignDraw. */
 export const IconsRead = Schema.Struct({
 	names: Schema.Array(Schema.String),
@@ -1234,6 +1251,18 @@ type MilestoneLine = typeof MilestoneLine.Type
 export const ProjectInFull = Schema.Struct({
 	...ProjectSummary.fields,
 	description: Schema.String,
+	repositories: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				address: Schema.String,
+				branch: Schema.optional(Schema.String).annotate({
+					description: "Where new sessions start; left out for the repository's default",
+				}),
+			}),
+		),
+	).annotate({
+		description: "The repositories its coding sessions work on, the first first; left out for none",
+	}),
 	milestones: Schema.Array(MilestoneLine)
 		.annotate({ description: "Its milestones in order, each with its day and progress" })
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),

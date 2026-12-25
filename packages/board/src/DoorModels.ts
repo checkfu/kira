@@ -12,6 +12,8 @@ export const priceAsked = (
 	named: ReadonlyArray<string>,
 	runsOn: string | null,
 	models: Models | undefined,
+	/** what it is weighed against, in words */
+	than = "the model it has",
 ): string | null => {
 	if (named.length === 0) {
 		return null
@@ -32,8 +34,8 @@ export const priceAsked = (
 		return cost
 	})
 	return costNow === undefined || costNow === null || prices.includes(null)
-		? "Not known, so it may cost more than the model it has"
+		? `Not known, so it may cost more than ${than}`
 		: prices.some((cost) => cost !== null && cost > costNow)
-			? "Costs more than the model it has"
+			? `Costs more than ${than}`
 			: null
 }

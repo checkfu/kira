@@ -6,17 +6,17 @@ import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Mount, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { AppCommand } from "./AppCommand.ts"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { Kept } from "./Kept.ts"
-import type { KeptValue } from "./Kept.ts"
 import { ALLOW, asMessage } from "./SessionRun.ts"
 import { terminal } from "./terminal.stylex.ts"
 import { Standing } from "./TerminalLine.ts"
 import { CloseShell, ShellsOf, StartShell } from "./TerminalShells.ts"
+import { KeepTerminals, keptFor, Looked } from "./TerminalsKept.ts"
 import {
 	ClearTerminal,
 	FindInTerminal,
+	FocusTerminal,
 	ReadSelection,
 	ShowTerminal,
 	TerminalAt,
@@ -25,7 +25,7 @@ import {
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
-import { Input } from "./ui/uicontext/components/FormControls.ts"
+import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -35,28 +35,7 @@ import { color, corner, family, font, space } from "./ui/uicontext/components/to
 // they do themselves, beside the conversation. Its agent never sees one and never writes in one. The
 // machine has the shells; this tab keeps only which are shown, how, and what its person calls them.
 
-/** Which shells are shown at once, at most two, how they lie, and the names given to some. */
-const Looked = Schema.Struct({
-	panes: Schema.Array(ShellId),
-	split: Schema.Literals(["right", "down"]),
-	names: Schema.Record(Schema.String, Schema.String),
-})
-type Looked = typeof Looked.Type
 const START: Looked = { panes: [], split: "right", names: {} }
-
-const keptFor = (id: string): KeptValue<Looked, null> => ({
-	key: `session-terminals:${id}`,
-	where: "tab",
-	as: Schema.fromJsonString(Looked),
-	otherwise: null,
-})
-
-const KeepLooked = AppCommand.make(
-	"kira/KeepTerminals",
-	{ args: { id: Schema.String, looked: Looked } },
-	({ id, looked }) =>
-		Effect.flatMap(Effect.service(Kept), (store) => store.keep(keptFor(id), looked)),
-)
 
 /**
  * The shells shown, of the ones picked: those that are open, and `fresh`, which was opened just now
@@ -79,6 +58,8 @@ const inUseOf = (at: string | null, panes: ReadonlyArray<string>): string | null
 	at !== null && panes.includes(at) ? at : (panes[0] ?? null)
 
 const NAME_MOST = 40
+/** The most tabs whose names can be read side by side in a narrow panel; more are a list to pick from. */
+const TABS_MOST = 4
 
 const PanelMessage = UiSchema.TaggedEnum({
 	Read: { looked: Schema.NullOr(Looked) },
@@ -100,13 +81,14 @@ const PanelMessage = UiSchema.TaggedEnum({
 	Took: { text: Schema.String },
 	PressedClear: { shell: ShellId },
 	ToggledFind: {},
+	LeftFind: { shell: ShellId },
 	TypedFind: { text: Schema.String },
 	PressedFind: { shell: ShellId, way: Schema.Literals(["up", "down"]) },
 	Found: { found: Schema.Boolean },
 	PressedRename: { name: Schema.String },
 	TypedName: { text: Schema.String },
 	SavedName: { shell: ShellId },
-	LeftName: {},
+	LeftName: { shell: ShellId },
 })
 
 const FindField = Html.ref("TerminalPanel.find", "input")
@@ -231,7 +213,9 @@ export const TerminalPanel = Html.component({
 		const panes = panesOf(looked.panes, shells, model.fresh)
 		const inUse = inUseOf(model.at, panes)
 		const keep = (next: Looked) =>
-			KeepLooked.make({ id: props.id, looked: next }).pipe(Command.asNoop)
+			KeepTerminals.make({ id: props.id, looked: next }).pipe(Command.asNoop)
+		/** What was pressed or written in is gone from the page: the keys go to the terminal again. */
+		const typeIn = (shell: string) => FocusTerminal.make({ shell }).pipe(Command.asNoop)
 		return PanelMessage.match(message, {
 			Read: ({ looked: kept }) => (kept === null ? model : $.evolve({ looked: kept })),
 			PressedNew: ({ where }) =>
@@ -279,18 +263,20 @@ export const TerminalPanel = Html.component({
 			},
 			NotDone: ({ why }) => $.evolve({ asked: ended(why) }),
 			PickedTab: ({ shell }) => {
+				// a terminal takes the focus only as it is first opened: shown again, the tabs keep it
+				const fresh = shells.some(({ id }) => id === model.fresh) ? null : model.fresh
 				if (panes.includes(shell)) {
-					return $.evolve({ at: shell, naming: null })
+					return $.evolve({ at: shell, fresh, naming: null })
 				}
 				const next: Looked = {
 					...looked,
 					panes: inUse === null ? [shell] : panes.map((id) => (id === inUse ? shell : id)),
 				}
-				return $.evolve({ looked: next, at: shell, naming: null }).run(keep(next))
+				return $.evolve({ looked: next, at: shell, fresh, naming: null }).run(keep(next))
 			},
 			PressedAlone: ({ shell }) => {
 				const next: Looked = { ...looked, panes: [shell] }
-				return $.evolve({ looked: next, at: shell }).run(keep(next))
+				return $.evolve({ looked: next, at: shell }).run(keep(next), typeIn(shell))
 			},
 			Entered: ({ shell }) => (model.at === shell ? model : $.evolve({ at: shell, naming: null })),
 			Said: ({ shell, said }) =>
@@ -299,6 +285,8 @@ export const TerminalPanel = Html.component({
 						$.evolve({
 							standings: (standings) => ({ ...standings, [shell]: standing }),
 							fresh: (fresh) => (standing._tag === "Ended" && fresh === shell ? null : fresh),
+							// it is drawn anew, with nothing selected in it
+							picked: (picked) => (standing._tag === "Joining" && picked === shell ? null : picked),
 						}),
 					Picked: ({ some }) =>
 						$.evolve({ picked: (picked) => (some ? shell : picked === shell ? null : picked) }),
@@ -323,6 +311,7 @@ export const TerminalPanel = Html.component({
 							HtmlCommand.focus(FindField, () => Component.noop),
 						)
 					: $.evolve({ finding: null }),
+			LeftFind: ({ shell }) => $.evolve({ finding: null }).run(typeIn(shell)),
 			TypedFind: ({ text }) => $.evolve({ finding: { text, missed: false } }),
 			PressedFind: ({ shell, way }) =>
 				model.finding === null || model.finding.text === ""
@@ -350,15 +339,16 @@ export const TerminalPanel = Html.component({
 					...looked,
 					names: Object.fromEntries(name === "" ? others : [...others, [shell, name]]),
 				}
-				return $.evolve({ looked: next, naming: null }).run(keep(next))
+				return $.evolve({ looked: next, naming: null }).run(keep(next), typeIn(shell))
 			},
-			LeftName: () => $.evolve({ naming: null }),
+			LeftName: ({ shell }) => $.evolve({ naming: null }).run(typeIn(shell)),
 		})
 	},
 	view: (h, model) => {
 		const { id: session, machine, up } = h.props
 		const { asked, finding, fresh, looked, naming, standings } = model
-		const told = Option.getOrUndefined(AsyncResult.value(h.queries.shells))
+		const read = h.queries.shells
+		const told = Option.getOrUndefined(AsyncResult.value(read))
 		if (told === undefined) {
 			return !up
 				? EmptyState(h, {
@@ -369,7 +359,9 @@ export const TerminalPanel = Html.component({
 				: h.p
 						.attrs({ role: "status", ...sx(styles.words) })
 						.children(
-							Option.getOrElse(AsyncResult.error(h.queries.shells), () => "Reading its terminals…"),
+							AsyncResult.isFailure(read)
+								? Option.getOrElse(AsyncResult.error(read), () => "Its terminals couldn't be read.")
+								: "Reading its terminals…",
 						)
 		}
 		if (told._tag === "Off") {
@@ -422,7 +414,21 @@ export const TerminalPanel = Html.component({
 		const { picked } = model
 		return h.section.attrs({ "aria-label": "Terminals", ...sx(styles.panel) }).children(
 			h.div.attrs(sx(styles.bar)).children(
+				shells.length > TABS_MOST &&
+					Select(h, { size: "sm", style: styles.field })
+						.key("list")
+						.attrs({ "aria-label": "Terminal" })
+						.on("change", ({ value }) => PanelMessage.PickedTab({ shell: value }))
+						.children(
+							shells.map(({ id }) =>
+								h.option
+									.key(id)
+									.attrs({ value: id, selected: id === inUse ? "" : undefined })
+									.children(nameOf(id)),
+							),
+						),
 				shells.length > 0 &&
+					shells.length <= TABS_MOST &&
 					SegmentedControl(h, {
 						key: "tabs",
 						label: "Terminal",
@@ -487,9 +493,17 @@ export const TerminalPanel = Html.component({
 								spellcheck: "false",
 							})
 							.value(finding.text)
-							.on("input", ({ value }) => PanelMessage.TypedFind({ text: value })),
-						Button(h, { size: "sm", emphasis: "ghost", type: "submit" }).children("Previous"),
+							.on("input", ({ value }) => PanelMessage.TypedFind({ text: value }))
+							.on("keydown", ({ key, composing }) =>
+								key === "Escape" && !composing
+									? PanelMessage.LeftFind({ shell: inUse })
+									: undefined,
+							),
+						Button(h, { size: "sm", emphasis: "ghost", type: "submit" })
+							.disabled(finding.text === "")
+							.children("Previous"),
 						Button(h, { size: "sm", emphasis: "ghost" })
+							.disabled(finding.text === "")
 							.on("click", PanelMessage.PressedFind({ shell: inUse, way: "down" }))
 							.children("Next"),
 						InlineNotice(h, { text: finding.missed ? "Not found" : "" }),
@@ -504,10 +518,15 @@ export const TerminalPanel = Html.component({
 							.ref(NameField)
 							.attrs({ "aria-label": "Name", autocomplete: "off", maxlength: String(NAME_MOST) })
 							.value(naming)
-							.on("input", ({ value }) => PanelMessage.TypedName({ text: value })),
+							.on("input", ({ value }) => PanelMessage.TypedName({ text: value }))
+							.on("keydown", ({ key, composing }) =>
+								key === "Escape" && !composing
+									? PanelMessage.LeftName({ shell: inUse })
+									: undefined,
+							),
 						Button(h, { size: "sm", emphasis: "ghost", type: "submit" }).children("Save"),
 						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", PanelMessage.LeftName())
+							.on("click", PanelMessage.LeftName({ shell: inUse }))
 							.children("Cancel"),
 					),
 			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),

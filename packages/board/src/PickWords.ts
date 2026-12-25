@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 
 /**
@@ -47,8 +48,28 @@ export const PickWant = Schema.Struct({
 export type PickWant = typeof PickWant.Type
 
 /** Where on that computer the app is shown to pick from, and the token of that one time. */
-export const PickShown = Schema.TaggedStruct("Picking", { port: Schema.Int, token: text(100) })
+const PickShown = Schema.TaggedStruct("Picking", {
+	port: Schema.Int,
+	token: text(100),
+	/** kira may pass on what is asked of that port, for its person on another device */
+	relayed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+})
 
 /** What the machine answers: where, or that nothing runs there. */
 export const PickTold = Schema.Union([PickShown, Schema.TaggedStruct("Gone", {})])
 export type PickTold = typeof PickTold.Type
+
+/** What kira's page asks: to pick on a port, and whether the app is shown from another device. */
+export const PickAsked = Schema.Struct({
+	port: Schema.Int,
+	away: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+})
+
+/** What kira's page is told of it. */
+export const PickOpened = Schema.TaggedStruct("Picking", {
+	port: Schema.Int,
+	token: text(100),
+	/** the address the app is shown at through kira; null where it is that port of this computer */
+	origin: Schema.NullOr(text(300)).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+})
+export type PickOpened = typeof PickOpened.Type

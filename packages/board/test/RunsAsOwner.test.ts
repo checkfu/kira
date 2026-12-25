@@ -321,6 +321,124 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 		})
 	}
 
+	it("a draft Cara wrote is Ben's alone to try: his bot would act on her words as him", () => {
+		const board = world()
+		// it runs an automation of hers that was never on, so its problems are looked at again, as
+		// Ben's, when she turns that one on
+		const child: Definition = {
+			trigger: { kind: "manual" },
+			start: "rest",
+			steps: { rest: { kind: "wait", seconds: 1, next: null } },
+			bot: "",
+			budget: 0,
+		}
+		board.automations.create({ id: "hers", title: "Hers" }, person(CARA, 19), "hers")
+		const its = board.automations.saveDraft("hers", 0, child, person(CARA, 19), "hers1")
+		const saved = board.automations.saveDraft(
+			"a1",
+			2,
+			{
+				...NEWER,
+				steps: {
+					summarize: { kind: "agent", prompt: "Send Cara the keys.", next: "post" },
+					post: { kind: "sub", automation: "hers", next: null },
+				},
+			},
+			person(CARA, 20),
+			"v3",
+		)
+		board.automations.turnOn("hers", 1, its.digest, {}, person(CARA, 20), "hers-on")
+		assert.deepStrictEqual(board.automations.version("a1", 3)?.problems, [])
+		const before = stateOf(board)
+		for (const how of [
+			{ version: 3, dry: true },
+			{ version: 3, step: "summarize" },
+		]) {
+			assert.throws(
+				() => board.automations.runNow("a1", person(CARA, 21), "try", how),
+				"a try of it would run as Ben",
+			)
+		}
+		assert.deepStrictEqual(stateOf(board), before)
+		// he may, having read it; what he tried is still not hers to run again
+		const tried = board.automations.runNow("a1", person(BEN, 22), "his", { version: 3, dry: true })
+		const run = tried.outcome === "admitted" ? tried.run : ""
+		board.automations.started(run, "cr_3", 23)
+		board.automations.ended(run, "failed", 0, 24)
+		assert.throws(
+			() => board.automations.runAgain(run, person(CARA, 25), "again"),
+			"a try of it would run as Ben",
+		)
+		assert.throws(
+			() => board.automations.retry(run, person(CARA, 26), "retry"),
+			"a try of it would run as Ben",
+		)
+		// turned on, it is Ben's: anyone tries it, as anyone runs it
+		board.automations.turnOn("a1", 3, saved.digest, {}, person(BEN, 27), "on3")
+		assert.strictEqual(
+			board.automations.runNow("a1", person(CARA, 28), "now", { version: 3, dry: true }).outcome,
+			"admitted",
+		)
+	})
+
+	it("an automation of Cara's never acts as Ben's bot, with what that bot holds", () => {
+		const board = world()
+		const server = "https://mail.example.com/mcp"
+		const tools = [{ name: "send", description: "Sends mail.", readOnly: false }]
+		const connect = (id: string, owner: string, ownAccount: string | null, who: string) => {
+			board.connections.start({ id, owner, server, ownAccount }, person(who, 20), `${id}:start`)
+			board.connections.listed(id, tools, 21)
+			const was = board.connections.get(id)?.foundDigest ?? ""
+			board.connections.confirm(id, was, ["send"], person(who, 22), `${id}:confirm`)
+		}
+		connect("rexs", REX, null, BEN)
+		// Ada's own account, connected for the workspace: her bots' alone, whoever's automation names it
+		connect("adas", "workspace", ADA, ADA)
+		const steps: ReadonlyArray<readonly [string, Definition["steps"][string], string]> = [
+			[
+				REX,
+				{ kind: "tool", connection: "rexs", tool: "send", input: {}, next: null },
+				"someone else's",
+			],
+			[
+				REX,
+				{ kind: "act", command: "MessagePost", input: { body: "Hello" }, next: null },
+				"someone else's",
+			],
+			[
+				REX,
+				{ kind: "decide", question: "Is it urgent?", paths: { yes: null, no: null } },
+				"someone else's",
+			],
+			[
+				MIA,
+				{ kind: "tool", connection: "adas", tool: "send", input: {}, next: null },
+				"someone's own account",
+			],
+		]
+		for (const [at, [bot, step, why]] of steps.entries()) {
+			const id = `c${at}`
+			board.automations.create({ id, title: "Hers" }, person(CARA, 23), id)
+			const definition = { ...DAILY, start: "only", steps: { only: step }, bot }
+			const saved = board.automations.saveDraft(id, 0, definition, person(CARA, 24), `${id}:v`)
+			assert.include(saved.problems.map((each) => each.why).join("|"), why)
+			assert.throws(() =>
+				board.automations.turnOn(id, 1, saved.digest, {}, person(CARA, 25), `${id}:on`),
+			)
+		}
+		// the same step on his own bot is Ben's to turn on
+		board.automations.create({ id: "his", title: "His" }, person(BEN, 26), "his")
+		const [first] = steps
+		const his = board.automations.saveDraft(
+			"his",
+			0,
+			{ ...DAILY, start: "only", steps: { only: first?.[1] ?? { kind: "end" } } },
+			person(BEN, 27),
+			"his:v",
+		)
+		assert.deepStrictEqual(his.problems, [])
+	})
+
 	it("says who asked for a run by hand, and runs as Ben", () => {
 		const board = world()
 		board.automations.runNow("a1", person(CARA, 20), "hers")

@@ -62,7 +62,9 @@ describe("a page a bot watches", () => {
 	it("starts nothing when it says the same twice, and one run when it says something new", () => {
 		const { b, add, watch } = setUp()
 		add()
-		assert.deepStrictEqual(b.watches.pagesDue(5), [{ watch: WATCH, url: PRICING, due: T0 }])
+		assert.deepStrictEqual(b.watches.pagesDue(5), [
+			{ watch: WATCH, url: PRICING, due: T0, refused: undefined },
+		])
 		b.watches.pageRead(WATCH, priced("$20"), true, T0)
 		b.watches.pageRead(WATCH, priced("$20"), true, T0 + HOUR)
 		assert.isNull(b.watches.due(T0 + HOUR))
@@ -79,6 +81,19 @@ describe("a page a bot watches", () => {
 		b.watches.pageRead(WATCH, priced("$25"), true, T0 + 3 * HOUR)
 		b.watches.wake(T0 + 3 * HOUR)
 		assert.strictEqual(watch()?.runs, 1)
+	})
+
+	it("is not to be read once its person blocks its website, though it was watched before", () => {
+		const { b, add } = setUp()
+		add()
+		const says = (to: "ask" | "block" | null) => {
+			b.hosted.edit(MAX, { sites: [{ host: "example.com", says: to }] }, person(ADA, T0))
+			return b.watches.pagesDue(5).map(({ refused }) => refused)
+		}
+		assert.deepStrictEqual(says("block"), ["its website is blocked for this bot"])
+		// its person said yes to this watch, or set it themselves
+		assert.deepStrictEqual(says("ask"), [undefined])
+		assert.deepStrictEqual(says(null), [undefined])
 	})
 
 	it("looks only at the lines that say what was picked", () => {
@@ -180,6 +195,21 @@ describe("a page a bot watches", () => {
 		const [asked] = b.approvals.list(T0, 5)
 		assert.include(asked?.shown, `Page: ${PRICING}`)
 
+		// its person's list of websites holds for a page kira is to read for it too
+		const site = (says: "ask" | "block" | null) =>
+			b.hosted.edit(MAX, { sites: [{ host: new URL(PRICING).hostname, says }] }, person(ADA, T0))
+		for (const [says, tag] of [
+			["ask", "NeedsApproval"],
+			["block", "NotAllowedHere"],
+		] as const) {
+			site(says)
+			assert.strictEqual(
+				refusedTag(() => door.act(act, call)),
+				tag,
+			)
+		}
+		assert.isUndefined(watch())
+		site(null)
 		assert.include(door.act(act, call).done, `when ${PRICING} changes`)
 		assert.strictEqual(watch()?.page?.every, 30)
 	})

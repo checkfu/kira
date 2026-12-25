@@ -27,6 +27,7 @@ import {
 	settledAs,
 	UndoBotNote,
 } from "../Kira.ts"
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -167,6 +168,7 @@ export const Memory = Html.component({
 	}),
 	message: MemoryMessage,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
+	reads: { looking: lookingSource },
 	queries: {
 		notes: {
 			query: BotNotes,
@@ -272,6 +274,8 @@ export const Memory = Html.component({
 		})
 	},
 	view: (h, model) => {
+		// a viewer reads the notes: what would change one is left out
+		const looking = lookingOf(h)
 		const listed = Option.getOrNull(AsyncResult.value(h.queries.notes))
 		const searching = model.query !== ""
 		const result = Option.getOrNull(AsyncResult.value(h.queries.matches))
@@ -319,16 +323,17 @@ export const Memory = Html.component({
 											),
 										h.span.attrs(sx(styles.proposed)).children(proposal.text),
 									),
-								h.div.attrs(sx(styles.buttons)).children(
-									Button(h, { size: "sm" })
-										.attrs({ "aria-label": `Add ${proposal.path}` })
-										.on("click", MemoryMessage.AnsweredProposal({ id: proposal.id, add: true }))
-										.children("Add"),
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ "aria-label": `Dismiss ${proposal.path}` })
-										.on("click", MemoryMessage.AnsweredProposal({ id: proposal.id, add: false }))
-										.children("Dismiss"),
-								),
+								!looking &&
+									h.div.attrs(sx(styles.buttons)).children(
+										Button(h, { size: "sm" })
+											.attrs({ "aria-label": `Add ${proposal.path}` })
+											.on("click", MemoryMessage.AnsweredProposal({ id: proposal.id, add: true }))
+											.children("Add"),
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ "aria-label": `Dismiss ${proposal.path}` })
+											.on("click", MemoryMessage.AnsweredProposal({ id: proposal.id, add: false }))
+											.children("Dismiss"),
+									),
 							),
 					),
 				),
@@ -396,7 +401,9 @@ export const Memory = Html.component({
 											),
 										h.div.attrs(sx(styles.buttons)).children(
 											Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({ "aria-label": `Read and edit ${note.path}` })
+												.attrs({
+													"aria-label": `${looking ? "Read" : "Read and edit"} ${note.path}`,
+												})
 												.disabled(model.draft !== null)
 												.on("click", MemoryMessage.ClickedNote({ path: note.path }))
 												.children(model.open === note.path ? "Open" : "Read"),
@@ -407,7 +414,10 @@ export const Memory = Html.component({
 			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			model.open !== null &&
 				h.form
-					.attrs({ "aria-label": making ? "Add a note" : `Edit ${model.open}`, ...sx(styles.form) })
+					.attrs({
+						"aria-label": making ? "Add a note" : `${looking ? "Read" : "Edit"} ${model.open}`,
+						...sx(styles.form),
+					})
 					.on("submit", MemoryMessage.ClickedSave())
 					.children(
 						making
@@ -444,7 +454,7 @@ export const Memory = Html.component({
 							{ id: `note-text-${h.props.bot}`, label: making ? "The note" : "Its text" },
 							(attrs) =>
 								Textarea(h, { size: "sm" })
-									.attrs({ ...attrs, rows: "8" })
+									.attrs({ ...attrs, rows: "8", readonly: looking ? "" : undefined })
 									.disabled(!making && read === null && model.draft === null)
 									.value(text)
 									.on("input", ({ value }) =>
@@ -455,17 +465,19 @@ export const Memory = Html.component({
 									),
 						),
 						h.div.attrs(sx(styles.buttons)).children(
-							Button(h, { size: "sm" })
-								.attrs({
-									type: "submit",
-									disabled: isBusy(model.asked) || model.draft === null ? "" : undefined,
-								})
-								.children(isBusy(model.asked) ? "Saving…" : "Save note"),
+							!looking &&
+								Button(h, { size: "sm" })
+									.attrs({
+										type: "submit",
+										disabled: isBusy(model.asked) || model.draft === null ? "" : undefined,
+									})
+									.children(isBusy(model.asked) ? "Saving…" : "Save note"),
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ type: "button" })
 								.on("click", MemoryMessage.ClickedClose())
 								.children(model.draft === null ? "Close" : "Discard draft"),
-							!making &&
+							!looking &&
+								!making &&
 								model.draft === null &&
 								read !== null &&
 								read.until !== null &&
@@ -473,7 +485,8 @@ export const Memory = Html.component({
 									.attrs({ type: "button" })
 									.on("click", MemoryMessage.ClickedKeep({ text: read.text, base: read.base }))
 									.children(isOver(read.until) ? "Restore" : "Keep for good"),
-							!making &&
+							!looking &&
+								!making &&
 								model.draft === null &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attrs({ type: "button", "aria-label": `Drop ${model.open}` })
@@ -482,7 +495,8 @@ export const Memory = Html.component({
 						),
 					),
 			h.div.attrs(sx(styles.buttons, styles.addRow)).children(
-				!making &&
+				!looking &&
+					!making &&
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.disabled(model.draft !== null)
 						.on("click", MemoryMessage.ClickedAdd())
@@ -511,7 +525,8 @@ export const Memory = Html.component({
 													: `${whoWords(change, h.props.name)} ${didWords(change)} ${change.path}`,
 											),
 									),
-								change.latest &&
+								!looking &&
+									change.latest &&
 									Button(h, { size: "sm", emphasis: "ghost" })
 										.attrs({ "aria-label": `Undo the change to ${change.path}` })
 										.on("click", MemoryMessage.ClickedUndo({ seq: change.seq }))

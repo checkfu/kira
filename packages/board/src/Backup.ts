@@ -250,10 +250,6 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "small pictures of designs: each is drawn again from its design",
 	},
 	{
-		table: "code_terminals",
-		why: "the terminals open now on people's machines: not history",
-	},
-	{
 		table: "code_script_runs",
 		why: "what runs now on people's machines, and how the last run there went: not history",
 	},

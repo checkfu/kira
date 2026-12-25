@@ -306,7 +306,11 @@ export const makeBotRoutes = (
 					: ""
 			if (word === "yes" || word === "no") {
 				const waiting = (yield* Effect.orElseSucceed(checkfu.asks(run), () => [])).filter(
-					(each) => each.form === undefined && each.tool !== HANDOFF_TOOL && each.tool !== ASK_TOOL,
+					(each) =>
+						board.botSites.answer(id, each) === undefined &&
+						each.form === undefined &&
+						each.tool !== HANDOFF_TOOL &&
+						each.tool !== ASK_TOOL,
 				)
 				const [only] = waiting
 				if (only !== undefined && waiting.length === 1) {
@@ -450,11 +454,18 @@ export const makeBotRoutes = (
 			const run = yield* runOf(chat)
 			const held = yield* heldOn(run)
 			const aloud = yield* aloudIn(chat)
-			const asks = held.map((ask) => ({
-				...shownAsk(board, ask),
-				...(aloud(ask) ? { aloud: true } : {}),
-			}))
-			return asks.length === 0 ? { asks, run } : { asks }
+			// what its bot's list of websites settles is not asked of anyone
+			const asks = held
+				.filter((ask) => board.botSites.answer(id, ask) === undefined)
+				.map((ask) => ({
+					...shownAsk(board, ask),
+					...(aloud(ask) ? { aloud: true } : {}),
+				}))
+			return asks.length > 0
+				? { asks }
+				: held.length > 0
+					? { asks, answering: true }
+					: { asks, run }
 		})
 
 	/**
@@ -476,6 +487,12 @@ export const makeBotRoutes = (
 				return yield* new Answered({
 					status: 409,
 					message: "It is no longer waiting on this: it was answered, or its turn moved on.",
+				})
+			}
+			if (board.botSites.answer(id, asked) !== undefined) {
+				return yield* new Answered({
+					status: 409,
+					message: "The bot's list of websites answers this one.",
 				})
 			}
 			if ("spoken" in body && body.spoken === true && !(yield* aloudIn(chat))(asked)) {

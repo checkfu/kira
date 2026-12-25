@@ -32,6 +32,8 @@ export interface Doing<E, R> {
 		},
 	) => Effect.Effect<void, E, R>
 	readonly mcp: (address: string, name: string | null) => Effect.Effect<void, E, R>
+	/** the tool server the connector starts for an agent it gave a browser */
+	readonly browser: Effect.Effect<void, E, R>
 	readonly key: (address: string) => Effect.Effect<void, E, R>
 	readonly bots: (json: boolean) => Effect.Effect<void, E, R>
 	readonly say: (said: {
@@ -88,6 +90,9 @@ const json = Flag.Boolean("json").pipe(
 	Flag.withDefault(false),
 )
 
+const words = (name: string, description: string) =>
+	Flag.String(name).pipe(Flag.withDescription(description), Flag.optional)
+
 /** Runs the command these words name. `words` are what was typed after the program's name. */
 export const runCli = <E, R>(doing: Doing<E, R>) => {
 	const connect = Command.make(
@@ -139,6 +144,11 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 	).pipe(
 		Command.withDescription(
 			"Give kira's tools to an agent that only starts local programs. Run it in a terminal once to sign in.",
+		),
+	)
+	const browser = Command.make("browser", {}, () => doing.browser).pipe(
+		Command.withDescription(
+			"The tools of a session's browser. The connector starts it for an agent, with what it needs.",
 		),
 	)
 	const key = Command.make(
@@ -198,8 +208,6 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 		Command.withDescription("Talk to your bots in kira, on a key for scripts."),
 		Command.withSubcommands([list, say, wait]),
 	)
-	const words = (name: string, description: string) =>
-		Flag.String(name).pipe(Flag.withDescription(description), Flag.optional)
 	const onceFlag = (what: string) =>
 		words(
 			"once",
@@ -387,7 +395,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 	)
 	const all = Command.make("connector").pipe(
 		Command.withDescription("Lets kira show and steer the coding sessions on this computer."),
-		Command.withSubcommands([connect, run, folder, setup, agent, mcp, key, bot, coding]),
+		Command.withSubcommands([connect, run, folder, setup, agent, mcp, browser, key, bot, coding]),
 	)
 	return Command.runWith(all, { version: CONNECTOR_VERSION })
 }

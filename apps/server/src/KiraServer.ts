@@ -1,9 +1,11 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
-import { ACTOR_HEADER, AGENT_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
+import { ACTOR_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import { VOUCH_KEY } from "@kira/board/Vouching"
 import { DATA_PATH } from "@kira/wire/DataLine"
+import { PREVIEW_DOMAIN_KEY, PREVIEW_HEADER } from "@kira/board/PreviewNames"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
 import * as Telemetry from "alchemy/Telemetry"
+import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -11,15 +13,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
-import {
-	DATA_LINE_UP,
-	LINE_HEADER,
-	Machine,
-	MACHINE_LINE,
-	PAGE_LINE,
-	SESSION_HEADER,
-	SHELL_HEADER,
-} from "./Machine.ts"
+import { DATA_LINE_UP, LINE_HEADER, Machine, MACHINE_LINE, openHeaders } from "./Machine.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import type { Mail } from "./AutomationMail.ts"
 import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
@@ -31,21 +25,15 @@ import { feedKinds, makeFeedRoutes } from "./FeedRoutes.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeGuestRoutes } from "./LinkRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
-import { PERSONS_SHELL } from "./SessionShellRoutes.ts"
+import { makePageLines, pageLineOf } from "./PageLines.ts"
 import { SCRIPT_BOTS_PATH } from "@kira/board/Connect"
 import { KiraServer, SealingKeyText, StartingBackupText, VouchingText } from "./Server.ts"
+import { makePreviewKeys } from "./PreviewKeys.ts"
+import { makePreviews } from "./Previews.ts"
 import { SEALING_KEY } from "./Sealing.ts"
 import { STARTING_BACKUP_KEY } from "./StartingBackup.ts"
 import { CONNECT_PATH, Files, MCP_PATH, pathOf, RPC_PATH, workspace } from "./Workspace.ts"
 
-/**
- * A page's line to a shell in a session's folder (SessionShellRoutes.ts). It is matched by hand here,
- * not by HttpRouter (SRV-7): it is a socket the entry hands straight on to the machine's own object
- * once the board has said the caller may reach it, and never an HTTP answer built in the workspace,
- * which is all a router's routes are.
- */
-const SHELL_ROUTE =
-	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/shells\/(shell_[0-9a-z]{16,40})\/line$/u
 /** A machine's own lines, by the address its connector dials for each. */
 const LINES = new Map([
 	["/machine/socket", MACHINE_LINE],
@@ -62,7 +50,7 @@ const refused = (status: number, error: string) =>
  * headers.
  *
  * Everything about the board goes to the workspace, which holds it. A line
- * to a machine is asked of the board first: a page's line to a shell only for
+ * to a machine is asked of the board first: a page's line (PageLines.ts) only for
  * its session's owner, a machine's own line only while its sign-in stands.
  * Then the line is handed to that machine's object, which passes bytes and
  * keeps none.
@@ -182,6 +170,39 @@ export default KiraServer.make(
 			),
 			{ follow },
 		)
+		const previewDomain = yield* Effect.orDie(Config.option(Config.String(PREVIEW_DOMAIN_KEY)))
+		const sealingKey = yield* Effect.orDie(Config.option(Config.Redacted(SEALING_KEY)))
+		// with no domain to show an app at, nothing is shown, whatever is asked
+		const previewKeys =
+			Option.getOrElse(previewDomain, () => "") === ""
+				? undefined
+				: makePreviewKeys(Option.getOrUndefined(sealingKey))
+		const reachLine = (machine: string) => machines.getByName(machine).reach().pipe(Effect.orDie)
+		/** Hands a request to a machine's object, with what was let through here. */
+		const handOn = (
+			machine: string,
+			headers: Readonly<Record<string, string>>,
+			request: HttpServerRequest,
+		) =>
+			machines
+				.getByName(machine)
+				.fetch(request.modify({ headers: Headers.setAll(request.headers, headers) }))
+				.pipe(Effect.orDie)
+		/** A session's running app, for someone on another device: see Previews.ts. */
+		const previews =
+			previewKeys === undefined
+				? undefined
+				: makePreviews(
+						previewKeys,
+						(grant) => board().looks(grant).pipe(Effect.orDie),
+						reachLine,
+						(machine, open, request) => handOn(machine, openHeaders(open), request),
+					)
+		const pageLines = makePageLines(
+			(session, caller) => board().shellReach(session, caller).pipe(Effect.orDie),
+			reachLine,
+			handOn,
+		)
 		return {
 			// an email to an automation, for the workspace to take or send back
 			mailed: (mail: Mail) => board().mailed(mail).pipe(Effect.orDie),
@@ -189,32 +210,18 @@ export default KiraServer.make(
 			knows: (to: string) => board().knows(to).pipe(Effect.orDie),
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest
+				// first of all: whatever its path, it is the app's, and nothing of kira's answers it
+				const shown = Option.getOrUndefined(Headers.get(request.headers, PREVIEW_HEADER))
+				if (shown !== undefined) {
+					return previews === undefined
+						? HttpServerResponse.text("Not Found", { status: 404 })
+						: yield* previews(shown, request)
+				}
 				const path = pathOf(request.url)
 				const caller = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
-				const [, session, shell] = SHELL_ROUTE.exec(path) ?? []
-				if (session !== undefined && shell !== undefined) {
-					if (caller === undefined) {
-						return refused(401, "Signed out")
-					}
-					if (Option.isSome(Headers.get(request.headers, AGENT_HEADER))) {
-						return refused(403, PERSONS_SHELL)
-					}
-					const reach = yield* board().shellReach(session, caller).pipe(Effect.orDie)
-					if (!reach.ok) {
-						return refused(reach.status, reach.error)
-					}
-					return yield* machines
-						.getByName(reach.machine)
-						.fetch(
-							request.modify({
-								headers: Headers.setAll(request.headers, {
-									[LINE_HEADER]: PAGE_LINE,
-									[SESSION_HEADER]: session,
-									[SHELL_HEADER]: shell,
-								}),
-							}),
-						)
-						.pipe(Effect.orDie)
+				const asked = pageLineOf(path)
+				if (asked !== undefined) {
+					return yield* pageLines(asked, request)
 				}
 				const dialed = LINES.get(path)
 				if (dialed !== undefined) {

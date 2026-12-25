@@ -470,6 +470,7 @@ const calls = (host: Checkfu) =>
 				title: "What is that flag?",
 				text: "What is that flag?",
 				toolsOff: [],
+				pagesHeld: false,
 			}),
 		],
 		startChat: [
@@ -478,7 +479,7 @@ const calls = (host: Checkfu) =>
 			host.startChat({
 				...chatted,
 				folder: "memstore_1",
-				teammate: { door: DOOR, mode: "free", toolsOff: [] },
+				teammate: { door: DOOR, mode: "free", toolsOff: [], pagesHeld: false },
 			}),
 		],
 		twin: [null, { agent: "agent_host_1", vault: "vlt_1" }].flatMap((as) =>
@@ -535,6 +536,14 @@ const calls = (host: Checkfu) =>
 			host.start({ ...started, asks: "commands_and_files", browser: true }),
 			host.start({ ...started, hosted: HOSTED }),
 			host.start({ ...started, repo: "https://github.com/acme/api", askOnly: true }),
+			host.start({
+				...started,
+				repo: "https://github.com/acme/web",
+				moreRepos: [
+					{ repo: "https://github.com/acme/api", name: "api", branch: "next" },
+					{ repo: "https://github.com/other/web", name: "other-web" },
+				],
+			}),
 		],
 		models: [host.models],
 		prices: [host.prices],
@@ -623,6 +632,7 @@ const calls = (host: Checkfu) =>
 		interrupt: [host.interrupt(SESSION)],
 		wanted: [host.wanted(SESSION)],
 		asks: [host.asks(SESSION)],
+		askedSince: [host.askedSince(SESSION, 0)],
 		confirm: [
 			host.confirm(SESSION, "sevt_1", true, null),
 			host.confirm(SESSION, "sevt_1", false, "Not now"),

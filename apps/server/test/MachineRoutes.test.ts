@@ -11,7 +11,7 @@ import {
 	MachineServer,
 	MachineSession,
 } from "@kira/wire/MachineApi"
-import type { PickTold, RunLogTold, StartBranches } from "@kira/wire/MachineApi"
+import type { PickTold, RunLog, RunLogTold, StartBranches } from "@kira/wire/MachineApi"
 import type { MergeOutcome, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
@@ -25,8 +25,10 @@ import { TestClock } from "effect/testing"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { SHOWN_MOST, stateIn } from "@kira/board/CodeSessions"
 import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
 import { SECRET_HIDDEN } from "@kira/board/MachineWords"
 import { digestOf } from "@kira/board/HookSecret"
+import { RunShown } from "@kira/board/RunWords"
 import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "../src/Machine.ts"
 import type {
 	Arranging,
@@ -36,6 +38,7 @@ import type {
 	LandAnswer,
 } from "../src/Relay.ts"
 import { SourceError } from "../src/ImportJob.ts"
+import { makePreviewKeys } from "../src/PreviewKeys.ts"
 import {
 	makeMachineRoutes,
 	PATCH_OFFLINE,
@@ -52,6 +55,8 @@ type Said = Readonly<Record<string, Schema.Json>>
 const startsOf = Schema.decodeSync(
 	Schema.fromJsonString(Schema.Struct({ sessions: Schema.Array(MachineSession) })),
 )
+
+const runIn = Schema.decodeSync(Schema.fromJsonString(RunShown))
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -202,7 +207,7 @@ describe("the gates in front of a machine", () => {
 		assert.isFalse(gate.admit(OTHER, BEN, "Ben's", 12))
 		// it ended: its shells are gone with it
 		board.code.told("s1", "ended", person(ADA, 13), 13)
-		assert.include(gate.shellReach("s1", ADA, 14), { ok: false, status: 409 })
+		assert.include(gate.shellReach("s1", ADA, 14), { ok: false, status: 403 })
 	})
 
 	it.effect(
@@ -583,6 +588,60 @@ describe("a connector built before the calls were declared", () => {
 					startsOf(answer.text).sessions.map((each) => each.start),
 				)
 				assert.deepStrictEqual(after, [undefined, undefined])
+			}),
+	)
+
+	it.effect(
+		"tells a machine each repository of a session that has several, as it was given them",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate } = setUp()
+				const send = yield* sending(gate)
+				yield* send("GET", "/machine/sessions")
+				const [web, api] = ["https://github.com/acme/web", "https://github.com/acme/api"]
+				const ada = (at: number) => person(ADA, at)
+				board.projects.create({ id: "p1", title: "Shop", repo: web, code: true }, ada(2), "p1")
+				board.projects.edit("p1", "base_branch", null, "develop", ada(3), "b")
+				board.projects.edit("p1", "more_repos", null, `${api} next`, ada(3), "m")
+				const start = (id: string, withoutRepos: ReadonlyArray<string> = []) =>
+					board.code.start(
+						{ id, title: "Go", machine: MINI, harness: "acp", project: "p1", withoutRepos },
+						ada(6),
+						id,
+					)
+				board.machines.saidAcp(MINI, true)
+				// one from before it could: refused in words, and one repository starts there all the same
+				board.machines.saidConnector(MINI, "0.2.1")
+				assert.throws(() => start("s1"), /too old to work on several/u)
+				start("s2", [api])
+				board.machines.saidConnector(MINI, "0.2.2")
+				start("s3")
+				const read = Schema.decodeUnknownSync(
+					Schema.fromJsonString(
+						Schema.Struct({
+							sessions: Schema.Array(
+								Schema.Struct({ id: Schema.String, repos: Schema.optionalKey(Schema.Json) }),
+							),
+						}),
+					),
+				)
+				const told = Effect.map(
+					send("GET", "/machine/sessions"),
+					(answer) =>
+						new Map(read(answer.text).sessions.map(({ id, repos }) => [id, repos] as const)),
+				)
+				const first = yield* told
+				assert.isUndefined(first.get("s2"))
+				assert.deepStrictEqual(first.get("s3"), [
+					{ repo: web, name: "web", start: { base: null, baseBranch: "develop" } },
+					{ repo: api, name: "api", start: { base: null, baseBranch: "next" } },
+				])
+				// once it has started they are named still, for what is done there after
+				yield* send("POST", "/machine/placed", { session: "s3", terminal: "t1" })
+				assert.deepStrictEqual((yield* told).get("s3"), [
+					{ repo: web, name: "web" },
+					{ repo: api, name: "api" },
+				])
 			}),
 	)
 
@@ -1387,10 +1446,15 @@ describe("a session on a machine, stopped and ended from kira", () => {
 		said: SayAsked = SAID,
 		/** what each message is answered before `said`, in order */
 		first: Array<SayAsked> = [],
+		/** the domain running apps are shown at, where there is one */
+		domain?: string,
 	) => {
 		const names: Array<string | undefined> = []
 		/** whether its machine's line is up, and the work it left running behind its answers */
 		const line = { up: true, outdated: false }
+		/** where what its run started answers */
+		const ports: Array<RunLog["ports"][number]> = []
+		const keys = makePreviewKeys(Redacted.make("ab".repeat(32)))
 		const behind: Array<Effect.Effect<void>> = []
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
@@ -1415,7 +1479,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 						heard.push(`${what} on ${machine} ${session}`)
 						return line.outdated ? { _tag: "Outdated" } : { _tag: "Answered", outcome: "set" }
 					}),
-				say: (machine, session, { text, pictures, mode, id, byItself, attached }) =>
+				say: (machine, session, { text, pictures, mode, id, byItself, attached, kira }) =>
 					Effect.sync(() => {
 						names.push(id)
 						heard.push(
@@ -1425,6 +1489,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 									? []
 									: [`with ${attached.map((item) => item.name).join(",")}`]),
 								...(pictures ?? []).map((each) => each.kind),
+								...(kira === undefined ? [] : [`shown as ${kira.line}`]),
 								...(mode === undefined ? [] : [mode]),
 								...(byItself === undefined ? [] : ["by itself"]),
 							].join(" "),
@@ -1440,20 +1505,27 @@ describe("a session on a machine, stopped and ended from kira", () => {
 							return { _tag: "Offline" }
 						}
 						heard.push(`log ${machine} ${session} ${run} ${after}`)
-						const log = { from: after, lines: ["ready"], more: false, going: true, ports: [] }
+						const log = { from: after, lines: ["ready"], more: false, going: true, ports }
 						return { _tag: "Answered", outcome: { _tag: "Log", log } }
 					}),
 				pick: (machine, session, { run, port, to }) =>
 					Effect.sync((): LandAnswer<PickTold> => {
 						heard.push(`pick ${machine} ${session} ${run} ${port} ${to}`)
 						return port === 20_000
-							? { _tag: "Answered", outcome: { _tag: "Picking", port: 50_001, token: "t" } }
+							? {
+									_tag: "Answered",
+									outcome: { _tag: "Picking", port: 50_001, token: "t", relayed: true },
+								}
 							: { _tag: "Answered", outcome: { _tag: "Gone" } }
 					}),
 				takesFiles: () => Effect.sync(() => line.up && !line.outdated),
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 			},
 			(work) => Effect.sync(() => void behind.push(work)),
+			undefined,
+			undefined,
+			undefined,
+			domain === undefined || keys === undefined ? undefined : { domain, keys },
 		)
 		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
 		board.machines.saidAcp(MINI, true)
@@ -1471,14 +1543,15 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			as: string,
 			id = "s1",
 			body?: Said | { readonly mode: string },
+			method = "POST",
 		) => {
 			const path = `/api/code/sessions/${id}/${action}`
-			return Option.getOrThrow(gate.act(path, "POST")).pipe(
+			return Option.getOrThrow(gate.act(path, method)).pipe(
 				Effect.provideService(
 					HttpServerRequest.HttpServerRequest,
 					HttpServerRequest.fromWeb(
 						new Request(`http://kira${path}`, {
-							method: "POST",
+							method,
 							headers: { [ACTOR_HEADER]: as },
 							...(body === undefined ? {} : { body: JSON.stringify(body) }),
 						}),
@@ -1569,7 +1642,7 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				Effect.scoped,
 				Effect.andThen(settled),
 			)
-		return { board, gate, heard, line, names, placed, read, route, settled, stands, waits }
+		return { board, gate, heard, line, names, placed, ports, read, route, settled, stands, waits }
 	}
 
 	it.effect("works as its owner picks, and nobody else's pick reaches its machine", () =>
@@ -1951,64 +2024,6 @@ describe("a session on a machine, stopped and ended from kira", () => {
 		}),
 	)
 
-	it.effect("opens and closes its other terminals for its owner alone, and tells the machine", () =>
-		Effect.gen(function* () {
-			const { board, gate, heard, placed, route } = working()
-			const open = (as: string, body?: Said) => route("terminals", as, "s1", body)
-			const close = (as: string, method = "DELETE") =>
-				Option.getOrThrow(gate.act("/api/code/sessions/s1/terminals/x1", method)).pipe(
-					Effect.provideService(
-						HttpServerRequest.HttpServerRequest,
-						HttpServerRequest.fromWeb(
-							new Request("http://kira/", { headers: { [ACTOR_HEADER]: as } }),
-						),
-					),
-					Effect.provide(SecureRandom.layerWebCrypto),
-					Effect.map(({ status }) => status),
-				)
-			placed()
-			assert.strictEqual((yield* open(BEN, { id: "x1", tool: null })).status, 403)
-			assert.strictEqual((yield* open(ADA, { id: "x1", tool: "rm" })).status, 400)
-			assert.deepStrictEqual(heard, [])
-			assert.strictEqual((yield* open(ADA, { id: "x1", tool: null })).status, 204)
-			assert.deepStrictEqual(heard, [`poke ${MINI}`])
-			// the machine reads what is wanted, and says where it is
-			const told = (body: Said) =>
-				gate.calls.pipe(
-					Effect.flatMap((calls) =>
-						calls.pipe(
-							Effect.provideService(
-								HttpServerRequest.HttpServerRequest,
-								HttpServerRequest.fromWeb(
-									new Request("http://kira/machine/extra", {
-										method: "POST",
-										headers: {
-											[ACTOR_HEADER]: ADA,
-											[MACHINE_HEADER]: MINI,
-											"content-type": "application/json",
-										},
-										body: JSON.stringify(body),
-									}),
-								),
-							),
-						),
-					),
-					Effect.map(({ status }) => status),
-					Effect.scoped,
-				)
-			const said = { session: "s1", id: "x1", terminal: "t2", state: "idle" }
-			assert.strictEqual(yield* told(said), 200)
-			assert.strictEqual(yield* told({ ...said, terminal: "../x" }), 400)
-			assert.strictEqual(yield* told({ ...said, session: "none" }), 403)
-			assert.strictEqual(yield* close(BEN), 403)
-			assert.strictEqual(yield* close(ADA), 204)
-			assert.isTrue(Option.isNone(gate.act("/api/code/sessions/s1/terminals/x1", "POST")))
-			assert.strictEqual(board.codeTerminals.of("s1")[0]?.closing, true)
-			yield* told({ ...said, state: "ended" })
-			assert.deepStrictEqual(board.codeTerminals.of("s1"), [])
-		}),
-	)
-
 	it.effect(
 		"runs its project's run script at its owner's press alone, and stops it at another",
 		() =>
@@ -2088,17 +2103,68 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				line.up = false
 				assert.strictEqual(yield* asks("GET", ADA, undefined, "/r1/log"), 409)
 				line.up = true
+				// who may look at the app it started, once it has a domain to be shown at: here it has none
+				assert.strictEqual(yield* asks("GET", ADA, undefined, "/r1/preview?port=20000"), 409)
+				assert.strictEqual(yield* asks("POST", BEN, { shared: true }, "/r1/shared"), 403)
+				assert.strictEqual(yield* asks("POST", ADA, { shared: true }, "/r1/shared"), 204)
+				assert.isTrue(board.codeScriptRuns.shown("s1", person(BEN, 9), true).run?.shared)
+				assert.strictEqual(yield* asks("POST", ADA, { shared: false }, "/r1/shared"), 204)
 				// its owner alone points at what it runs, from kira's own page
 				assert.strictEqual(yield* asks("POST", BEN, { port: 20_000 }, "/r1/pick"), 403)
 				assert.strictEqual(yield* asks("POST", ADA, { port: 20_000 }, "/r1/pick"), 400)
 				assert.strictEqual(yield* asks("POST", ADA, { port: 20_000 }, "/r1/pick", KIRAS), 200)
 				assert.strictEqual(heard.at(-1), `pick ${MINI} s1 r1 20000 https://kira.example`)
 				assert.strictEqual(yield* asks("POST", ADA, { port: 1 }, "/r1/pick", KIRAS), 409)
+				// nor from another device, where kira has no domain to show it at
+				const away = { port: 20_000, away: true }
+				assert.strictEqual(yield* asks("POST", ADA, away, "/r1/pick", KIRAS), 409)
 				assert.strictEqual(yield* asks("DELETE", BEN, undefined, "/r1"), 403)
 				assert.isFalse(board.codeScriptRuns.wanted("s1")?.stopping)
 				assert.strictEqual(yield* asks("DELETE", ADA, undefined, "/r1"), 204)
 				assert.isTrue(board.codeScriptRuns.wanted("s1")?.stopping)
 			}).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
+	)
+
+	it.effect("tells a member it is shared with which ports kept for it answer, and no other", () =>
+		Effect.gen(function* () {
+			const { board, heard, line, placed, ports, route } = working(
+				STOPPED,
+				SAID,
+				[],
+				"previews.example",
+			)
+			placed()
+			board.projects.create({ id: "p1", title: "Kiosk" }, person(ADA, 6), "r0")
+			board.projects.edit("p1", "run_script", null, "bun dev", person(ADA, 6), "r1")
+			board.code.edit("s1", "project", null, "p1", person(ADA, 6), "r2")
+			board.codeScriptRuns.start("s1", "r1", person(ADA, 7), 7, true)
+			board.codeScriptRuns.told("s1", "r1", { _tag: "Going", port: 20_000 })
+			ports.push(
+				{ port: 5432, kept: false },
+				{ port: 20_001, kept: true },
+				{ port: 20_004, kept: true },
+				// whatever its machine calls it
+				{ port: 20_010, kept: true },
+			)
+			const runFor = (as: string) =>
+				Effect.map(route("run", as, "s1", undefined, "GET"), ({ said }) => runIn(said).run)
+			assert.notProperty(yield* runFor(BEN), "answers")
+			board.codeScriptRuns.share("s1", "r1", true, person(ADA, 8))
+			// its owner reads them with its log
+			assert.notProperty(yield* runFor(ADA), "answers")
+			assert.deepStrictEqual(heard, [])
+			const { said } = yield* route("run", BEN, "s1", undefined, "GET")
+			assert.deepStrictEqual(runIn(said).run?.answers, [20_001, 20_004])
+			assert.notInclude(said, "ready")
+			assert.notInclude(said, "5432")
+			line.up = false
+			assert.notProperty(yield* runFor(BEN), "answers")
+			line.up = true
+			heard.length = 0
+			board.people.setRole(BEN, "viewer", person(ADA, 9))
+			assert.notProperty(yield* runFor(BEN), "answers")
+			assert.deepStrictEqual(heard, [])
+		}),
 	)
 
 	it.effect(
@@ -2191,6 +2257,8 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			assert.strictEqual(heard.length, 2)
 			assert.strictEqual(heard.at(0), heard.at(1))
 			assert.include(heard.at(1) ?? "", "mallory wrote:\n> Rename this")
+			// its conversation shows it as kira's, never as its person's own words
+			assert.include(heard.at(1) ?? "", "shown as Comments on pull request #7")
 		}),
 	)
 

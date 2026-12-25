@@ -412,7 +412,6 @@ const ROWS = {
 				as,
 			),
 	},
-	CodeTerminal: { none: "machines" },
 	CodeHost: { none: "sessions" },
 	CodeRetry: { none: "sessions" },
 	ChannelCreate: { none: "makes a channel with a name" },

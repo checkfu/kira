@@ -6,6 +6,7 @@ import {
 	TerminalAddress,
 	saidBeside,
 	StandingDetail,
+	AgentBegins,
 } from "./MachineWords.ts"
 import { CodeEvent } from "./CodeFeed.ts"
 import { after, soFar } from "./SoFar.ts"
@@ -15,17 +16,19 @@ import type { SettingChanged } from "./SettingChanged.ts"
 import { MachineId } from "./Machines.ts"
 import type { FilesBack } from "./FilesBack.ts"
 import type { Lead } from "./CodeHelpers.ts"
-import { AgentBegins } from "./MachineWords.ts"
 import type { AgentOptions, SessionShown } from "./MachineWords.ts"
 import { Option, Schema } from "effect"
 import type { Machines } from "./Machines.ts"
 import { personOnly } from "./People.ts"
+import { reposGiven, writeRepos } from "./ProjectRepos.ts"
 import type { Records } from "./Records.ts"
+import type { SessionBase } from "./SessionBase.ts"
 import { refusal } from "./Refused.ts"
 import type { LimitStop } from "./SpendLimits.ts"
 import { CodeEffort, limitStopAfter, LIMIT_STOPPED, SpendLimit } from "./SpendLimits.ts"
 import { trustOf } from "./SessionBase.ts"
 import { startFrom } from "./StartFrom.ts"
+import { isBefore } from "./Versions.ts"
 import type { StartFrom } from "./StartFrom.ts"
 import { keepWith, withAttached } from "./SentWith.ts"
 import type { AttachedItem } from "./Attached.ts"
@@ -54,7 +57,6 @@ import {
 	startFailedWords,
 	runIn,
 	standingIn,
-	terminalIn,
 	titleOfPrompt,
 } from "./CodeSessionTypes.ts"
 import type {
@@ -66,7 +68,6 @@ import type {
 	CodeSessionListed,
 	CodeStanding,
 	CodeStartFailed,
-	CodeTerminal,
 	EndedWhy,
 	HostedStartFailed,
 	LeewayWhileGoing,
@@ -110,6 +111,16 @@ export const EVENT_TEXT_MOST = 200_000
 export const SESSION_EVENTS_MOST = 20_000
 /** The most events one read of a session's feed gives: the next read goes on from the last. */
 export const EVENTS_PAGE = 500
+/** The first connector that gives a session a worktree of each of several repositories. */
+const REPOS_CONNECTOR = "0.2.2"
+/** Why a session of several repositories can't run on a machine, in words; null where it can. */
+export const severalRefusedOn = (
+	machine: { readonly name: string; readonly connector: string | null } | undefined,
+): string | null =>
+	isBefore(machine?.connector ?? "0.0.0", REPOS_CONNECTOR)
+		? `kira's connector on ${machine?.name ?? "that machine"} is too old to work on several repositories. Update it there, or leave the project's other repositories out of this session.`
+		: null
+
 /** The most events a conversation is told again from: the newest, far past what its words have room for. */
 const SO_FAR_EVENTS = 2000
 /** What a session leaves behind that goes with it when it is purged, each keyed by its session. */
@@ -120,7 +131,6 @@ const PURGED_WITH = [
 	"code_comments",
 	"code_viewed",
 	"code_waiting",
-	"code_terminals",
 	"code_change_tells",
 	"code_turn_costs",
 	"side_costs",
@@ -289,6 +299,34 @@ export const makeCodeSessions = (
 			personFor(actor),
 		)
 		return found === undefined ? undefined : read(found.id)
+	}
+	/**
+	 * The repositories a new session is given where its project has several and they were not all left
+	 * out, as its row keeps them: a change of the project's moves no session. Someone else's code gets
+	 * no other repository of the project's to read.
+	 */
+	const severalFor = (
+		project: string | null,
+		base: SessionBase | undefined,
+		without: ReadonlyArray<string>,
+	): string | null => {
+		const [held] = rows(
+			sql,
+			Schema.Struct({
+				repo: Schema.NullOr(Schema.String),
+				base_branch: Schema.NullOr(Schema.String),
+				more_repos: Schema.NullOr(Schema.String),
+			}),
+			"SELECT repo, base_branch, more_repos FROM projects WHERE id = ?",
+			project,
+		)
+		const given = reposGiven(held ?? { repo: null }, without)
+		if (given._tag === "Refused") {
+			throw refusal("BadInput", given.why)
+		}
+		return given.repos.length < 2 || trustOf(base ?? null) === "foreign"
+			? null
+			: writeRepos(given.repos)
 	}
 	/** What a project gives its new sessions: a limit on what each spends, and how hard its agent thinks. */
 	const givenBy = (project: string | null) =>
@@ -722,6 +760,9 @@ export const makeCodeSessions = (
 							"A session starts others only with kira's tools, and only its person lets it.",
 						)
 					}
+					if (session.browser === true && actor.kind !== "person") {
+						throw refusal("PeopleOnly", "Only its person gives a session a browser.")
+					}
 					const before = read(session.id)
 					if (before !== undefined) {
 						ownedBy(before.owner, actor)
@@ -746,9 +787,28 @@ export const makeCodeSessions = (
 					const base = conversation === null ? baseAfter(going, project, session.base) : undefined
 					// what it works on stays so, unless it is given another
 					const issue = session.issue ?? going?.first.issue ?? null
+					// in another's folder it has that one's, and one that another started has what its starter has
+					const like = going?.here === true ? going.first : (lead?.session ?? null)
+					const repos =
+						conversation !== null
+							? null
+							: like === null
+								? severalFor(project, base, session.withoutRepos ?? [])
+								: like.repos === undefined
+									? null
+									: writeRepos(like.repos)
+					const tooOld =
+						repos === null
+							? null
+							: severalRefusedOn(
+									machines.of(personFor(actor)).find((each) => each.id === session.machine),
+								)
+					if (tooOld !== null) {
+						throw refusal("BadInput", tooOld)
+					}
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, may_start, started_by, begins, servers_off, title_by, created_at, updated_at, conversation, in_place)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, repos, agent, agent_name, tools, may_start, browser, started_by, begins, servers_off, title_by, created_at, updated_at, conversation, in_place)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personFor(actor),
@@ -762,10 +822,12 @@ export const makeCodeSessions = (
 						seat?.thread ?? null,
 						issue,
 						base === undefined ? null : writeBase(base),
+						repos,
 						session.agent ?? null,
 						session.agentName ?? null,
 						session.tools === true ? 1 : 0,
 						session.mayStart === true ? 1 : 0,
+						session.browser === true ? 1 : 0,
 						lead?.session.id ?? null,
 						lead === null ? null : writeBeginsAs(lead.options),
 						leftOutText(session.without),
@@ -788,6 +850,7 @@ export const makeCodeSessions = (
 							...(session.tools === true ? { tools: 1 } : {}),
 							...(issue === null ? {} : { issue }),
 							...(session.mayStart === true ? { may_start: 1 } : {}),
+							...(session.browser === true ? { browser: 1 } : {}),
 							...(lead === null ? {} : { started_by: lead.session.id }),
 						},
 						actor,
@@ -850,8 +913,8 @@ export const makeCodeSessions = (
 					// what it works on stays so, unless it is given another
 					const issue = session.issue ?? going?.first.issue ?? null
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, spend_limit, effort, servers_off, title_by, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, repos, planning, ask_only, spend_limit, effort, servers_off, title_by, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personFor(actor),
 						session.title,
@@ -865,6 +928,7 @@ export const makeCodeSessions = (
 						issue,
 						asks,
 						base === undefined ? null : writeBase(base),
+						severalFor(project, base, session.withoutRepos ?? []),
 						session.planFirst === true ? 1 : 0,
 						session.askOnly === true ? 1 : 0,
 						limit,
@@ -945,8 +1009,8 @@ export const makeCodeSessions = (
 					// what its person chose while a turn runs holds here from the first word
 					const { mode, asks } = first.nextLeeway === null ? first : heldTo(first.nextLeeway)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, servers_off, title_by, created_at, updated_at, agent, agent_name, tools, may_start)
-						SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, agent_name, tools, may_start FROM code_sessions WHERE id = ?`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, servers_off, title_by, created_at, updated_at, agent, agent_name, tools, may_start, browser, repos)
+						SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, agent_name, tools, may_start, browser, repos FROM code_sessions WHERE id = ?`,
 						fork.id,
 						first.owner,
 						fork.title,
@@ -1999,7 +2063,7 @@ export const makeCodeSessions = (
 		/**
 		 * Where to read what a session's terminal showed, for whoever may watch its terminal:
 		 * anyone in the workspace, never an agent, and nobody once the session is put away or
-		 * its machine was revoked. The same gate as `terminalOf`.
+		 * its machine was revoked.
 		 */
 		shownOf: (id: string, actor: Actor) => {
 			personOnly("Machine", actor)
@@ -2077,32 +2141,6 @@ export const makeCodeSessions = (
 				throw refusal("NotFound", "That file is not among what this session's work changed.")
 			}
 			return { machine, file }
-		},
-
-		/**
-		 * The one way to a terminal: through its session. Anyone in the
-		 * workspace may watch; only the person who owns both the session and
-		 * its machine may type. A terminal that is no session's has no way in,
-		 * and a session whose machine was revoked is closed to everyone.
-		 */
-		terminalOf: (id: string, actor: Actor): CodeTerminal => {
-			// a person's to ask, never an agent's: refused before anything is said of the session
-			personOnly("Machine", actor)
-			const session = read(id)
-			// an archived session is put away: nobody looks at its terminal
-			if (session === undefined || session.machine === null || session.archived) {
-				throw refusal("NotFound")
-			}
-			const { machine, steer } = machines.open(session.machine, actor)
-			const terminal = terminalIn(session.life)
-			if (terminal === null) {
-				throw refusal("Unavailable", "This session's terminal is still starting.")
-			}
-			return {
-				machine: machine.id,
-				terminal,
-				steer: steer && session.owner === actor.by,
-			}
 		},
 
 		/**
@@ -2339,6 +2377,14 @@ export const makeCodeSessions = (
 		get: (id: string) => read(id),
 		/** The project's tool servers its person left out of it, by `serverKey`. */
 		leftOutOf,
+		/** Whether its person gave its agent a browser on its machine. */
+		givenBrowser: (id: string): boolean =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM code_sessions WHERE id = ? AND browser = 1",
+				id,
+			).length > 0,
 		/** Which of its machine's agents runs a session that is not in a terminal; none for any other. */
 		agentOf: (id: string): string | null =>
 			rows(

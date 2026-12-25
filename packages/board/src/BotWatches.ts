@@ -8,6 +8,7 @@ import type { Happened, Trigger } from "./Automations.ts"
 /** What an event watch listens with: an automation's own event trigger. */
 export type EventTrigger = Extract<Trigger, { readonly kind: "event" }>
 import { BotId } from "./Bots.ts"
+import { saysOf, sitesOf } from "./BotSites.ts"
 import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage, WATCH_PATIENCE } from "./ConversationRuns.ts"
 import type { ConversationRuns } from "./ConversationRuns.ts"
 import { readable } from "./Channels.ts"
@@ -217,8 +218,16 @@ export const eventWords = (event: string): string =>
 	EVENT_CATALOG.find((each) => each.id === event)?.words ?? event
 
 /** A page to read: whose watch it is, its address, and when. */
-const PageDue = Schema.Struct({ watch: Schema.String, url: Schema.String, due: Schema.Int })
-type PageDue = typeof PageDue.Type
+const PageDue = Schema.Struct({
+	watch: Schema.String,
+	url: Schema.String,
+	due: Schema.Int,
+	sites: Schema.String,
+})
+type PageDue = Omit<typeof PageDue.Type, "sites"> & {
+	/** why it may not be read now, whatever was true when the watch was set */
+	readonly refused: string | undefined
+}
 
 /** An app to ask, or whose answer to look for: whose watch it is, and how far it has come. */
 const AppDue = Schema.Struct({
@@ -380,6 +389,7 @@ export const makeBotWatches = (
 			{ _tag: "Mcp", tool, inputSchema: {} },
 			bot,
 			input,
+			hosted.get(bot)?.owner,
 		)
 		if (problem !== null) {
 			return problem
@@ -748,13 +758,19 @@ export const makeBotWatches = (
 			rows(
 				sql,
 				PageDue,
-				`SELECT p.watch, p.url, p.check_at AS due FROM bot_watch_pages p
+				`SELECT p.watch, p.url, p.check_at AS due, h.sites FROM bot_watch_pages p
 				JOIN bot_watches w ON w.id = p.watch AND w.paused = 0
 				JOIN hosted_bots h ON h.bot = w.bot AND h.agent IS NOT NULL AND h.failure IS NULL
 				JOIN bots b ON b.id = w.bot AND b.connected = 1 AND b.paused = 0
 				WHERE p.tool IS NULL ORDER BY p.check_at, p.watch LIMIT ?`,
 				most,
-			),
+			).map(({ sites, ...due }) => ({
+				...due,
+				refused:
+					saysOf(sitesOf(sites), due.url) === "block"
+						? "its website is blocked for this bot"
+						: undefined,
+			})),
 
 		/** The apps to ask next, or whose answers to look for, the soonest first: as `pagesDue` says. */
 		appsDue: (most: number): ReadonlyArray<AppDue> =>
@@ -1000,6 +1016,12 @@ export const makeBotWatches = (
 							now,
 						)
 						keepWith(sql, chat, { kira: noteOf("watch", `Watch: ${titleOf(found.prompt)}`) })
+						if (outside) {
+							conversationRuns.handedOutside(
+								{ source: "watch", bot: found.bot, title: titleOf(found.prompt) },
+								now,
+							)
+						}
 						sql.run(
 							"UPDATE bot_watches SET seen_at = ?, runs = runs + 1, last_chat = ? WHERE id = ?",
 							latest,

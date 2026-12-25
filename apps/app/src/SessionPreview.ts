@@ -4,11 +4,11 @@ import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AppCommand } from "./AppCommand.ts"
 import { Kept } from "./Kept.ts"
-import type { KeptValue } from "./Kept.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
+import { KeepPreview, keptFor, Looked, Width } from "./PreviewKept.ts"
 import { PickHeard, pickedName, pickedWords, Picking } from "./SessionPick.ts"
-import { CodeRunOf, RunLogOf, runLogWanted } from "./SessionRun.ts"
+import { CodeRunOf, previewHref, RunLogOf, runLogWanted, ShareRun } from "./SessionRun.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
@@ -17,9 +17,10 @@ import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// The app a session's run script started, beside its conversation. The frame opens localhost, so it
-// is the app only on the computer the session runs on. kira can't see into it: it is another origin,
-// so Back and Forward go through the addresses opened from the panel's own bar.
+// The app a session's run script started, beside its conversation. The frame opens localhost, which is
+// the app only on the computer the session runs on; or, where kira was given a domain for it, an
+// address of the app's own that works on any device. kira can't see into it: it is another origin, so
+// Back and Forward go through the addresses opened from the panel's own bar.
 
 const WIDTHS = {
 	fit: "Fit",
@@ -27,30 +28,11 @@ const WIDTHS = {
 	tablet: "Tablet",
 	desktop: "Desktop",
 } as const
-const Width = Schema.Literals(["fit", "phone", "tablet", "desktop"])
-type Width = typeof Width.Type
 const isWidth = Schema.is(Width)
 
-/** What a session's panel shows, kept while its tab is open. */
-const Looked = Schema.Struct({
-	/** the port picked; null for the first the app answers on */
-	port: Schema.NullOr(Schema.Int),
-	/** the paths opened from the bar, oldest first, and which of them is shown */
-	trail: Schema.NonEmptyArray(Schema.String),
-	at: Schema.Int,
-	width: Width,
-})
-type Looked = typeof Looked.Type
-const START: Looked = { port: null, trail: ["/"], at: 0, width: "fit" }
+const START: Looked = { port: null, trail: ["/"], at: 0, width: "fit", here: false }
 /** The most paths Back goes through. */
 const TRAIL_MOST = 50
-
-const keptFor = (id: string): KeptValue<Looked, null> => ({
-	key: `session-preview:${id}`,
-	where: "tab",
-	as: Schema.fromJsonString(Looked),
-	otherwise: null,
-})
 
 /** The path an address in the bar means on this port; undefined for one that is somewhere else. */
 export const previewPath = (typed: string, port: number): string | undefined => {
@@ -80,8 +62,13 @@ const PreviewMessage = UiSchema.TaggedEnum({
 	Reloaded: {},
 	PickedPort: { port: Schema.Int },
 	PickedWidth: { width: Width },
+	PickedWay: { here: Schema.Boolean },
+	/** the owner opens a port that is not one kept for the session, for this look alone */
+	Allowed: { port: Schema.Int },
+	Shared: { run: Schema.String, shared: Schema.Boolean },
+	ShareSettled: { why: Schema.NullOr(Schema.String) },
 	/** Pick is turned on for this run's app, or off before anything was picked */
-	PressedPick: { run: Schema.String, port: Schema.Int },
+	PressedPick: { run: Schema.String, port: Schema.Int, away: Schema.Boolean },
 	HeardPick: { port: Schema.Int, heard: PickHeard },
 	PickFailed: { why: Schema.String },
 })
@@ -90,13 +77,6 @@ export const PreviewEvents = UiSchema.TaggedEnum({
 	/** an element was picked, in words: for the message box, where its person reads and sends it */
 	Picked: { tag: Schema.String, text: Schema.String },
 })
-
-const KeepLooked = AppCommand.make(
-	"kira/KeepPreview",
-	{ args: { id: Schema.String, looked: Looked } },
-	({ id, looked }) =>
-		Effect.flatMap(Effect.service(Kept), (store) => store.keep(keptFor(id), looked)),
-)
 
 const styles = stylex.create({
 	panel: {
@@ -174,9 +154,19 @@ export const PreviewPanel = Html.component({
 		elsewhere: Schema.Boolean,
 		/** counts Reload: the frame is made anew */
 		loads: Schema.Int,
+		/** the port let through that is not one kept for the session */
+		allowed: Schema.NullOr(Schema.Int),
+		/** the press on Share is on its way */
+		sharing: Schema.Boolean,
 		/** Pick is on, for this run and port; `at` is where the app is shown to pick from, once it is */
 		picking: Schema.NullOr(
-			Schema.Struct({ run: Schema.String, port: Schema.Int, at: Schema.NullOr(Schema.Int) }),
+			Schema.Struct({
+				run: Schema.String,
+				port: Schema.Int,
+				/** through kira, or from this computer */
+				away: Schema.Boolean,
+				at: Schema.NullOr(Schema.Int),
+			}),
 		),
 		/** what was picked last, as the message box was given it */
 		picked: Schema.NullOr(Schema.Struct({ name: Schema.String, text: Schema.String })),
@@ -184,8 +174,16 @@ export const PreviewPanel = Html.component({
 	}),
 	message: PreviewMessage,
 	events: PreviewEvents,
+	reads: { looking: lookingSource },
 	// a pick is for the press it was made with: none is on after Back or a reload
-	restore: (model) => ({ ...model, picking: null, picked: null, refused: null }),
+	restore: (model) => ({
+		...model,
+		picking: null,
+		picked: null,
+		allowed: null,
+		sharing: false,
+		refused: null,
+	}),
 	queries: {
 		run: { query: CodeRunOf, args: ({ props }) => ({ id: props.id }) },
 		log: {
@@ -200,6 +198,8 @@ export const PreviewPanel = Html.component({
 		typed: null,
 		elsewhere: false,
 		loads: 0,
+		allowed: null,
+		sharing: false,
 		picking: null,
 		picked: null,
 		refused: null,
@@ -213,10 +213,10 @@ export const PreviewPanel = Html.component({
 		$.model.picking !== null &&
 			Subscription.make(
 				"preview-pick",
-				[$.props.id, $.model.picking.run, $.model.picking.port],
-				([id, run, port]) =>
+				[$.props.id, $.model.picking.run, $.model.picking.port, $.model.picking.away],
+				([id, run, port, away]) =>
 					Stream.unwrap(
-						Effect.map(Effect.service(Picking), (picking) => picking.pick({ id, run, port })),
+						Effect.map(Effect.service(Picking), (picking) => picking.pick({ id, run, port, away })),
 					).pipe(
 						Stream.map((heard) => PreviewMessage.HeardPick({ port, heard })),
 						Stream.catch((why) => Stream.succeed(PreviewMessage.PickFailed({ why }))),
@@ -227,10 +227,10 @@ export const PreviewPanel = Html.component({
 		const { looked } = $.model
 		const show = (next: Looked) =>
 			$.evolve({ looked: next, typed: null, elsewhere: false }).run(
-				KeepLooked.make({ id: $.props.id, looked: next }).pipe(Command.asNoop),
+				KeepPreview.make({ id: $.props.id, looked: next }).pipe(Command.asNoop),
 			)
 		/** Another port's app, from its first page. */
-		const onPort = (port: number): Looked => ({ ...START, width: looked.width, port })
+		const onPort = (port: number): Looked => ({ ...looked, trail: ["/"], at: 0, port })
 		return PreviewMessage.match(message, {
 			Read: ({ looked: kept }) => (kept === null ? $.model : $.evolve({ looked: kept })),
 			Typed: ({ text }) => $.evolve({ typed: text, elsewhere: false }),
@@ -250,12 +250,17 @@ export const PreviewPanel = Html.component({
 			Reloaded: () => $.evolve({ loads: (loads) => loads + 1 }),
 			PickedPort: ({ port }) =>
 				$.evolve({ typed: null, elsewhere: false, picking: null, looked: onPort(port) }).run(
-					KeepLooked.make({ id: $.props.id, looked: onPort(port) }).pipe(Command.asNoop),
+					KeepPreview.make({ id: $.props.id, looked: onPort(port) }).pipe(Command.asNoop),
 				),
 			PickedWidth: ({ width }) => show({ ...looked, width }),
-			PressedPick: ({ run, port }) =>
+			PressedPick: ({ run, port, away }) =>
 				$.evolve({
-					picking: (now) => (now === null ? { run, port, at: null } : null),
+					// one left on for a run or a port that is not shown any more, or for another way of showing
+					// it, is no press to undo
+					picking: (now) =>
+						now?.run === run && now.port === port && now.away === away
+							? null
+							: { run, port, away, at: null },
 					picked: null,
 					refused: null,
 				}),
@@ -272,41 +277,103 @@ export const PreviewPanel = Html.component({
 				)
 			},
 			PickFailed: ({ why }) => $.evolve({ picking: null, refused: why }),
+			PickedWay: ({ here }) =>
+				$.evolve({
+					looked: { ...looked, here },
+					typed: null,
+					elsewhere: false,
+					picking: null,
+				}).run(
+					KeepPreview.make({ id: $.props.id, looked: { ...looked, here } }).pipe(Command.asNoop),
+				),
+			Allowed: ({ port }) => $.evolve({ allowed: port }),
+			Shared: ({ run, shared }) =>
+				$.model.sharing
+					? $.model
+					: $.evolve({ sharing: true, refused: null }).run(
+							ShareRun.make({ id: $.props.id, run, shared }).pipe(
+								Command.match({
+									onSuccess: () => PreviewMessage.ShareSettled({ why: null }),
+									onFailure: (why: string) => PreviewMessage.ShareSettled({ why }),
+								}),
+							),
+						),
+			ShareSettled: ({ why }) => $.evolve({ sharing: false, refused: why }),
 		})
 	},
-	view: (h, { looked, typed, elsewhere, loads, picking, picked, refused }) => {
-		const { machine, up, writes } = h.props
+	view: (h, { looked, typed, elsewhere, loads, allowed, sharing, picking, picked, refused }) => {
+		const { id, machine, up, writes } = h.props
 		const shown = Option.getOrUndefined(AsyncResult.value(h.queries.run))
-		const ports = Option.getOrUndefined(AsyncResult.value(h.queries.log))?.ports ?? []
+		const run = shown?.run ?? null
+		const yours = shown?.yours === true
+		const log = Option.getOrUndefined(AsyncResult.value(h.queries.log))
+		// its log is read more often, so it says first that the script is over
+		const goes = appRuns(shown) && !(yours && log?.going === false)
+		const ports = yours
+			? (log?.ports ?? [])
+			: run?.state._tag === "Going"
+				? // the first is where an app told of its port answers, where the machine didn't say
+					(run.answers ?? [run.state.port]).map((each) => ({ port: each, kept: true }))
+				: []
 		// one that answers no more is not shown: the first the app keeps answering on is
-		const port = (
-			ports.find((each) => each.port === looked.port) ??
-			ports.find((each) => each.kept) ??
-			ports[0]
-		)?.port
-		if (!up || !appRuns(shown) || port === undefined) {
+		const shownPort =
+			ports.find((each) => each.port === looked.port) ?? ports.find((each) => each.kept) ?? ports[0]
+		const port = shownPort?.port
+		const read = h.queries.run
+		if (up && shown === undefined && AsyncResult.isFailure(read)) {
+			return h.p
+				.attrs({ role: "status", ...sx(styles.words) })
+				.children(Option.getOrElse(AsyncResult.error(read), () => "Its run couldn't be read."))
+		}
+		// only ever through kira: this reader's own localhost is not the app
+		if (shown !== undefined && !yours && !(run?.shared === true && shown.away)) {
+			return EmptyState(h, {
+				title: "This isn't shared with you",
+				hint: "Whoever runs it can share it with members from their preview. Viewers cannot open it.",
+				density: "compact",
+			})
+		}
+		if (!up || !goes || run === null || port === undefined) {
 			return EmptyState(h, {
 				title: !up
 					? `${machine} is offline`
-					: appRuns(shown)
+					: goes
 						? "It answers on no port yet"
 						: "The app isn't running",
 				hint: !up
 					? "What runs there can be seen when it is back."
-					: appRuns(shown)
-						? "It is shown here as soon as it does. Run log has what it wrote."
-						: "Run starts it, and it is shown here once it answers.",
+					: goes
+						? `It is shown here as soon as it does.${yours ? " Run log has what it wrote." : ""}`
+						: shown?.yours === false
+							? "It is shown here once whoever runs it starts it again and shares it."
+							: "Run starts it, and it is shown here once it answers.",
 				density: "compact",
 			})
 		}
 		const path = pathOf(looked)
-		const address = `http://localhost:${port}${path}`
-		const run = shown?.run?.id
-		// while Pick is on the same app is framed at the address its machine opened for that
+		const away = shown?.away === true && !(yours && looked.here)
+		const unkept = shownPort?.kept !== true
+		// through kira, a port that was not kept for the session is opened only at its owner's word
+		const asks = away && unkept && allowed !== port
+		const address = away
+			? previewHref(id, run.id, { port, picked: unkept, to: path })
+			: `http://localhost:${port}${path}`
+		// what is picked fills a message box, for whoever runs the app: never for a viewer
+		const looks = lookingOf(h)
+		const canPick = yours && !looks && !asks && writes
+		// Pick is on only for the app shown here, as it is shown
+		const pick =
+			canPick && picking?.run === run.id && picking.port === port && picking.away === away
+				? picking
+				: null
+		const pickAt = pick?.at ?? null
+		// while it is, the same app is framed from the address its machine opened for that
 		const framed =
-			picking !== null && picking.at !== null && picking.run === run && picking.port === port
-				? `http://localhost:${picking.at}${path}`
-				: address
+			pickAt === null
+				? address
+				: away
+					? previewHref(id, run.id, { port, picked: unkept, to: path, pick: pickAt })
+					: `http://localhost:${pickAt}${path}`
 		return h.section.attrs({ "aria-label": "Preview", ...sx(styles.panel) }).children(
 			h.form
 				.attrs(sx(styles.bar))
@@ -327,20 +394,20 @@ export const PreviewPanel = Html.component({
 						.attrs({ "aria-label": "Path", autocomplete: "off", spellcheck: "false" })
 						.value(typed ?? path)
 						.on("input", ({ value }) => PreviewMessage.Typed({ text: value })),
-					writes &&
-						run !== undefined &&
+					canPick &&
 						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ "aria-pressed": picking === null ? "false" : "true" })
-							.on("click", PreviewMessage.PressedPick({ run, port }))
+							.attrs({ "aria-pressed": pick === null ? "false" : "true" })
+							.on("click", PreviewMessage.PressedPick({ run: run.id, port, away }))
 							.children("Pick"),
-					ButtonLink(h, address, { size: "sm", emphasis: "outline" })
-						.attrs({ target: "_blank", rel: "noopener noreferrer", "data-outside": "" })
-						.children("Open in a new tab"),
+					!asks &&
+						ButtonLink(h, address, { size: "sm", emphasis: "outline" })
+							.attrs({ target: "_blank", rel: "noopener noreferrer", "data-outside": "" })
+							.children("Open in a new tab"),
 				),
 			elsewhere &&
 				InlineNotice(h, {
 					tone: "warning",
-					text: `Only addresses on localhost:${port} open here.`,
+					text: `Only this app's own addresses open here, as on localhost:${port}.`,
 				}),
 			h.div.attrs(sx(styles.bar)).children(
 				SegmentedControl(h, {
@@ -364,13 +431,33 @@ export const PreviewPanel = Html.component({
 						})),
 						onChange: (value) => PreviewMessage.PickedPort({ port: Number(value) }),
 					}),
+				yours &&
+					shown.away &&
+					SegmentedControl(h, {
+						key: "way",
+						label: "Shown from",
+						size: "sm",
+						value: looked.here ? "here" : "away",
+						options: [
+							{ value: "away", label: "Any device" },
+							{ value: "here", label: "This computer" },
+						],
+						onChange: (value) => PreviewMessage.PickedWay({ here: value === "here" }),
+					}),
+				yours &&
+					shown.away &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ "aria-pressed": run.shared ? "true" : "false" })
+						.disabled(sharing)
+						.on("click", PreviewMessage.Shared({ run: run.id, shared: !run.shared }))
+						.children(run.shared ? "Stop sharing" : "Share with members"),
 			),
 			refused !== null && InlineNotice(h, { tone: "danger", text: refused }),
-			picking !== null &&
+			pick !== null &&
 				InlineNotice(h, {
 					tone: "info",
 					text:
-						picking.at === null
+						pick.at === null
 							? "Opening the app to pick from."
 							: "Click an element to put it in the message box. Escape in the app stops this. To pick on another page, open its path above first.",
 				}),
@@ -383,19 +470,37 @@ export const PreviewPanel = Html.component({
 							.children(`In the message box: ${picked.name}. See what the agent will read.`),
 						h.pre.attrs({ tabindex: "0", ...sx(styles.picked) }).children(picked.text),
 					),
-			h.div.attrs(sx(styles.stage)).children(
-				h.iframe.key(`${framed}:${looked.at}:${loads}`).attrs({
-					src: framed,
-					title: "The app this session runs",
-					sandbox: APP_SANDBOX,
-					referrerpolicy: "no-referrer",
-					...sx(styles.frame, styles[looked.width]),
+			asks &&
+				EmptyState(h, {
+					title: `Port ${port} isn't one kept for this session`,
+					hint: "The app opened it by itself, and it may be more than a page, such as a database. Show it through kira only if you know what answers there. Only you will see it.",
+					density: "compact",
+					actions: Button(h, { size: "sm", emphasis: "outline" })
+						.on("click", PreviewMessage.Allowed({ port }))
+						.children(`Show port ${port}`),
 				}),
-			),
+			!asks &&
+				h.div.attrs(sx(styles.stage)).children(
+					h.iframe.key(`${framed}:${looked.at}:${loads}`).attrs({
+						src: framed,
+						title: "The app this session runs",
+						sandbox: APP_SANDBOX,
+						referrerpolicy: "no-referrer",
+						...sx(styles.frame, styles[looked.width]),
+					}),
+				),
 			h.p
 				.attrs(sx(styles.words))
 				.children(
-					`This is localhost:${port} on the computer you are using now, so it is this app only on ${machine}. Your browser may ask before it opens a local address, and some never do inside another page: open it in a new tab there.`,
+					away
+						? !yours
+							? "This runs on the computer of whoever started it, and what you press in it acts there."
+							: run.shared && unkept
+								? "Members are shown only the ports kept for this session, and not this one."
+								: run.shared
+									? "Members can open this while it runs, and use it as you can. It acts on your computer. Viewers cannot open it."
+									: "Only you can look at this. If it stays closed here, open it in a new tab: some browsers keep no cookies inside another page."
+						: `This is localhost:${port} on the computer you are using now, so it is this app only on ${machine}. Your browser may ask before it opens a local address, and some never do inside another page: open it in a new tab there.${shown?.away === true || looks ? "" : " To see it from other devices, give kira a domain for previews: kira's README says how."}`,
 				),
 		)
 	},

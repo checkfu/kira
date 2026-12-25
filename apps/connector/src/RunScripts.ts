@@ -56,6 +56,51 @@ const isAnswered = (port: number) =>
 		Effect.all([answersOn("127.0.0.1", port), answersOn("::1", port)], { concurrency: 2 }),
 		(answers) => answers.includes(true),
 	)
+
+/** A program that listens on a port here: its group, and the address as lsof names it. */
+interface Listener {
+	readonly group: number
+	readonly isV6: boolean
+	readonly host: string
+	readonly port: number
+}
+
+/** What `lsof -F gtn` says listens: a line for each fact, its first letter which. */
+export const listenersIn = (said: string): ReadonlyArray<Listener> => {
+	let group = 0
+	let isV6 = false
+	return said.split("\n").flatMap((line) => {
+		const fact = line.slice(1)
+		if (line.startsWith("g")) {
+			group = Number(fact)
+		} else if (line.startsWith("t")) {
+			isV6 = fact === "IPv6"
+		} else if (line.startsWith("n")) {
+			const at = fact.lastIndexOf(":")
+			const port = Number(fact.slice(at + 1))
+			return Number.isInteger(port) ? [{ group, isV6, host: fact.slice(0, at), port }] : []
+		}
+		return []
+	})
+}
+
+/** Whether what is sent to one of this computer's own two addresses may come to this listener. */
+const mayHear = ({ host, isV6 }: Listener, home: "127.0.0.1" | "::1") =>
+	home === "::1"
+		? host === "[::1]" || (host === "*" && isV6)
+		: // one that listens on every address of the newer kind mostly hears the older kind too
+			host === "*" || host === "127.0.0.1" || host === "[::ffff:127.0.0.1]"
+
+/**
+ * This computer's own addresses at which a port is a group's and no other program's. Two programs can
+ * hold one port, each at an address of its own, and which of them hears where both could is the
+ * system's to choose.
+ */
+export const homesOf = (listeners: ReadonlyArray<Listener>, group: number, port: number) =>
+	(["127.0.0.1", "::1"] as const).filter((home) => {
+		const hear = listeners.filter((each) => each.port === port && mayHear(each, home))
+		return hear.length > 0 && hear.every((each) => each.group === group)
+	})
 const portsFrom = (first: number): ReadonlyArray<number> =>
 	Array.from({ length: RUN_PORTS }, (_, at) => first + at)
 
@@ -79,6 +124,13 @@ interface Written {
 	inKey: boolean
 }
 
+/** What listens here, as last looked at for a run; null where that can't be told. */
+interface Ports {
+	readonly at: number
+	readonly are: RunLog["ports"]
+	readonly listeners: ReadonlyArray<Listener> | null
+}
+
 interface Held {
 	readonly id: string
 	readonly project: string | null
@@ -87,7 +139,7 @@ interface Held {
 	state: RunState
 	/** what it is, while it goes */
 	going: { readonly fiber: Fiber.Fiber<void>; readonly pid: number } | undefined
-	ports: { readonly at: number; readonly are: RunLog["ports"] } | undefined
+	ports: Ports | undefined
 }
 
 /** A line as it is kept: without what draws on a screen, or what looks like a secret. */
@@ -157,6 +209,10 @@ const Note = Schema.fromJsonString(
 	}),
 )
 const notesPath = () => join(dirname(keptPath()), "runs")
+const noteOf = (session: string) => join(notesPath(), `${session}.json`)
+
+const over = (why: Extract<RunState, { _tag: "Over" }>["why"], code: number | null, output = "") =>
+	({ _tag: "Over", why, code, output }) as const satisfies RunState
 
 export const makeRunScripts = (
 	/** one ended by itself */
@@ -183,7 +239,6 @@ export const makeRunScripts = (
 				Option.getOrElse(said, () => "").trim(),
 			)
 
-		const noteOf = (session: string) => join(notesPath(), `${session}.json`)
 		const noted = (session: string, pid: number) =>
 			Effect.gen(function* () {
 				const note = yield* Schema.encodeEffect(Note)({
@@ -210,7 +265,12 @@ export const makeRunScripts = (
 						continue
 					}
 					if (then !== "" && (yield* began(pid)) === then) {
-						yield* Effect.ignore(Effect.try(() => process.kill(-pid, "SIGKILL")))
+						yield* Effect.ignore(
+							Effect.try({
+								try: () => process.kill(-pid, "SIGKILL"),
+								catch: () => "gone" as const,
+							}),
+						)
 					}
 				}
 				yield* Effect.ignore(files.remove(path))
@@ -274,36 +334,30 @@ export const makeRunScripts = (
 				}),
 			).pipe(Effect.ensuring(Deferred.succeed(started, null)))
 
-		const over = (
-			why: Extract<RunState, { _tag: "Over" }>["why"],
-			code: number | null,
-			output = "",
-		) => ({ _tag: "Over", why, code, output }) as const satisfies RunState
-
 		/** Where a run answers: what its processes listen on, or the ports kept for it that answer. */
-		const portsOf = (run: Held) =>
+		const portsOf = (run: Held): Effect.Effect<Ports> =>
 			Effect.gen(function* () {
 				const { going, port: first } = run
-				if (going === undefined) {
-					return []
-				}
 				const at = yield* Clock.currentTimeMillis
+				if (going === undefined) {
+					return { at, are: [], listeners: null }
+				}
 				if (run.ports !== undefined && at - run.ports.at < PORTS_FOR) {
-					return run.ports.are
+					return run.ports
 				}
 				const mine = portsFrom(first)
-				const listed = yield* asked("lsof", [
-					...["-nP", "-a", "-g", String(going.pid), "-iTCP", "-sTCP:LISTEN", "-Fn"],
-				])
-				const open = Option.isSome(listed)
-					? [...listed.value.matchAll(/^n.*:(\d+)$/gmu)].map(([, port]) => Number(port))
-					: yield* Effect.filter(mine, isAnswered, { concurrency: "unbounded" })
+				const listed = yield* asked("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fgtn"])
+				const listeners = Option.getOrNull(Option.map(listed, listenersIn))
+				const open =
+					listeners === null
+						? yield* Effect.filter(mine, isAnswered, { concurrency: "unbounded" })
+						: listeners.flatMap(({ group, port }) => (group === going.pid ? [port] : []))
 				const are = [...new Set(open)]
 					.toSorted((one, two) => one - two)
 					.slice(0, 50)
 					.map((port) => ({ port, kept: mine.includes(port) }))
-				run.ports = { at, are }
-				return are
+				run.ports = { at, are, listeners }
+				return run.ports
 			})
 
 		return {
@@ -394,20 +448,27 @@ export const makeRunScripts = (
 
 			/**
 			 * Where a session's run listens on a port: one of those kept for it, or, where its owner
-			 * picked it, another that the run itself listens on. Nothing for any other port here.
+			 * picked it, another that the run itself listens on. Nothing for any other port here, nor
+			 * where another program could be the one that answers, or that can't be told.
 			 */
 			listens: (session: string, port: number, picked: boolean) =>
 				Effect.gen(function* () {
 					const run = held.get(session)
-					const found = run && (yield* portsOf(run)).find((each) => each.port === port)
-					if (found === undefined || !(found.kept || picked)) {
+					if (run?.going === undefined) {
 						return undefined
 					}
-					return (yield* answersOn("127.0.0.1", port))
-						? "127.0.0.1"
-						: (yield* answersOn("::1", port))
-							? "::1"
-							: undefined
+					const { pid } = run.going
+					const { are, listeners } = yield* portsOf(run)
+					const found = are.find((each) => each.port === port)
+					if (found === undefined || listeners === null || !(found.kept || picked)) {
+						return undefined
+					}
+					for (const home of homesOf(listeners, pid, port)) {
+						if (yield* answersOn(home, port)) {
+							return home
+						}
+					}
+					return undefined
 				}),
 
 			/** What a run wrote from a place on, and where it answers. */
@@ -417,7 +478,7 @@ export const makeRunScripts = (
 					if (run?.id !== id) {
 						return { _tag: "Gone" } as const
 					}
-					const ports = yield* portsOf(run)
+					const { are: ports } = yield* portsOf(run)
 					const { from, lines } = run.written
 					const first = Math.max(
 						after,

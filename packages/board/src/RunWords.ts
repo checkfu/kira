@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { OUTPUT_MOST } from "./SetupWords.ts"
 
@@ -66,17 +67,32 @@ export const RunShown = Schema.Struct({
 			id: Schema.String,
 			stopping: Schema.Boolean,
 			state: RunStands,
+			/** its owner lets members open the app it started; never said to a viewer */
+			shared: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+			/**
+			 * for a member it is shared with: the ports kept for it that answer now. Left out where its
+			 * machine didn't say, and to its owner, who reads every port with its log
+			 */
+			answers: Schema.optionalKey(Schema.Array(Schema.Int)),
 		}),
 	),
 	/** the session whose run goes on that machine, where the project has one at a time: running here stops it */
 	instead: Schema.NullOr(Schema.Struct({ id: Schema.String, title: Schema.String })),
 	/** whether the reader is who may run and stop it: the owner of the machine */
 	yours: Schema.Boolean,
+	/** whether kira can show the app on another device than the one it runs on */
+	away: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type RunShown = typeof RunShown.Type
 
+/** The owner of a run lets members open its app, or no more. */
+export const RunShared = Schema.Struct({ shared: Schema.Boolean })
+
 /** How many ports are kept for a run, one after another. */
 export const RUN_PORTS = 10
+/** Whether a port is one of those kept for the run whose first is `first`: all that members may open. */
+export const isKeptPort = (first: number, port: number): boolean =>
+	port >= first && port < first + RUN_PORTS
 /** The most lines of a run's output its machine keeps; the first go as more come. */
 export const RUN_LINES_KEPT = 2000
 /** The most of one line that is kept. */

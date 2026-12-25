@@ -17,7 +17,7 @@ import {
 	startsOn,
 	tableAsked,
 } from "./AutomationDefinition.ts"
-import type { EventCondition, EventRow, Trigger, Policies } from "./AutomationDefinition.ts"
+import type { EventCondition, EventRow, Policies, Step, Trigger } from "./AutomationDefinition.ts"
 import { toolNameOf } from "./AutomationTools.ts"
 import { EVENT_FACTS, EVENT_RECORDS, EventOn, heardOn, isOn } from "./AutomationEvents.ts"
 import { needsHostAt, needsHostWords } from "./AutomationLocal.ts"
@@ -60,6 +60,7 @@ import { waitingKey } from "./Notices.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
 import { strictest } from "./Outward.ts"
 import { DOES_WORK, emailOf } from "./People.ts"
+import { reposOf } from "./ProjectRepos.ts"
 import { repoName } from "./Projects.ts"
 import { RECORD_VIEWS, columnsIn, compileIds } from "./Questions.ts"
 import type { RecordView } from "./Questions.ts"
@@ -128,6 +129,9 @@ interface TypedTrigger {
 /** What a record is named by, to say what to give. */
 const recordWords = (on: EventOn): string =>
 	on === "issue" ? "the issue's key, such as KIR-12," : `the id of the ${EVENT_RECORDS[on].noun}`
+
+/** The steps a try runs for real: every other says what it would have done. */
+const RUNS_IN_A_TRY: ReadonlySet<Step["kind"]> = new Set(["agent", "decide", "code"])
 
 export const makeAutomationsCore = (
 	sql: Sql,
@@ -472,6 +476,25 @@ export const makeAutomationsCore = (
 	}
 
 	/**
+	 * A try sends nothing, but its bots, models and code do run, as the person it runs as and on their
+	 * account. So a draft someone else wrote that has any is that person's alone to try, until they
+	 * turn it on.
+	 */
+	const mayTry = (draft: AutomationVersion, runsAs: string, actor: Actor): void => {
+		if (
+			Object.values(draft.definition.steps).some((step) => RUNS_IN_A_TRY.has(step.kind)) &&
+			personOf(draft.by) !== runsAs &&
+			emailOf(personFor(actor)) !== runsAs
+		) {
+			const name = whose.nameOf(runsAs)
+			throw refusal(
+				"NotYours",
+				`${name} didn't write this draft, and a try of it would run as ${name}: ask ${name} to try it, or duplicate the automation and give it a bot of yours.`,
+			)
+		}
+	}
+
+	/**
 	 * Decides whether a trigger starts a run. While the automation is off nothing is recorded,
 	 * so no one outside can fill its history. A key seen before is a repeat and starts nothing;
 	 * keys are kept thirty days, and older ones go each time one is admitted; a key that says it
@@ -495,6 +518,10 @@ export const makeAutomationsCore = (
 			// a dry run goes while it is off: a draft is tried before it is turned on
 			if (!admits(standingOf(automation), dry) || live === undefined) {
 				return { outcome: "off" }
+			}
+			const forPerson = trigger.forPerson ?? runsAsPerson(automation)
+			if (dry && trigger.by !== undefined && live.number !== automation.live) {
+				mayTry(live, forPerson, trigger.by.actor)
 			}
 			// a queue's keys are kept for good: a record it matched is worked once
 			sql.run(
@@ -603,8 +630,6 @@ export const makeAutomationsCore = (
 			const outside =
 				trigger.outside ||
 				readsOutside(live.definition, (connection) => whose.bringsOutside?.(connection) !== false)
-			// whoever asked for it: a run uses the connections of its own bot's person, and no one else's
-			const forPerson = trigger.forPerson ?? runsAsPerson(automation)
 			sql.run(
 				`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person,
 					outside, dry, only_step, examples, budget, depth, before, input, had_from, state, created_at, updated_at)
@@ -1085,12 +1110,18 @@ export const makeAutomationsCore = (
 		type === "pull_request"
 			? rows(
 					sql,
-					Schema.Struct({ repo: Schema.String, host: Schema.String }),
-					`SELECT projects.repo, code_changes.repo AS host FROM projects, code_changes
+					Schema.Struct({
+						repo: Schema.String,
+						more_repos: Schema.NullOr(Schema.String),
+						host: Schema.String,
+					}),
+					`SELECT projects.repo, projects.more_repos, code_changes.repo AS host FROM projects, code_changes
 					WHERE projects.id = ? AND projects.repo IS NOT NULL AND code_changes.id = ?`,
 					project,
 					id,
-				).some(({ repo, host }) => repoName(repo).toLowerCase() === host)
+				).some(({ host, ...held }) =>
+					reposOf(held).some(({ repo }) => repoName(repo).toLowerCase() === host),
+				)
 			: projectOf(type, id) === project
 
 	/**

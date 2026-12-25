@@ -7,7 +7,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { byViewed, markersOf, stillThere } from "../src/CodeComments.ts"
+import { byRepo, byViewed, markersOf, stillThere } from "../src/CodeComments.ts"
 import type { CodeComment } from "@kira/board/CodeComments"
 import { CodeChangesPage, fileByKey, fileShown, pathParts } from "../src/CodeChangesPage.ts"
 import {
@@ -650,7 +650,7 @@ describe("what is said of a session's changes", () => {
 		assert.isFalse(stillThere(comment, { ...THREE, after: "new\none\n2\n3\n" }))
 		assert.isTrue(stillThere({ ...comment, quoted: "2", cut: true }, THREE))
 		assert.deepStrictEqual(
-			markersOf([comment, { ...comment, id: "d", from: 3, state: { _tag: "Sent", at: 2 } }]),
+			markersOf([comment, { ...comment, id: "d", from: 3, state: { _tag: "Sent" } }]),
 			[{ id: "after:3", side: "after", line: 3, count: 2, resolved: false }],
 		)
 	})
@@ -699,4 +699,21 @@ it("recovers from a missing session before showing panel errors", async () => {
 			.toHaveAttribute("href", "/code")
 		yield* play.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent()
 	}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+})
+
+it("lists a session's changes by repository where it has several, what is in none of them last", () => {
+	const file = (path: string) => ({ path, kind: "changed" as const, lines: null })
+	const files = ["api/a.ts", "notes.txt", "web/b.ts", "api-old/c.ts"].map(file)
+	const repo = (name: string) => ({ repo: `https://github.com/acme/${name}`, name, base: null })
+	assert.deepStrictEqual(
+		byRepo(files, [repo("web"), repo("api")]).map((each) => [
+			each.title,
+			each.files.map(({ path }) => path),
+		]),
+		[
+			["acme/web", ["web/b.ts"]],
+			["acme/api", ["api/a.ts"]],
+			["In no repository", ["notes.txt", "api-old/c.ts"]],
+		],
+	)
 })
