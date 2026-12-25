@@ -21,4 +21,12 @@ describe("the workspace's handler wiring", () => {
 		assert.match(source, /Effect\.ensuring\(hook, settled\)/u)
 		assert.match(source, /Effect\.ensuring\(automationHook\(path\), settled\)/u)
 	})
+
+	// a public link made just now may be the first to end: with no alarm set for it, what it kept of
+	// its page would stay until something else woke the workspace
+	it("sets the alarm after a call that changes a public link, and not after one that reads them", () => {
+		const [, after = ""] = source.split("const linked = yield* linkRoutes")
+		const [answered = ""] = after.split("return linked.value")
+		assert.match(answered, /if \(request\.method !== "GET"\) \{\s*yield\* scheduler\.wake\s*\}/u)
+	})
 })

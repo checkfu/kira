@@ -124,6 +124,7 @@ const PARAMS: Partial<Record<Tag, Record<string, string>>> = {
 	BotsChanges: { by: BOT, from: "0" },
 	HostedBot: { id: BOT },
 	HostedBotActivity: { id: BOT },
+	HostedBotSettings: { id: BOT },
 	BotChat: { id: CHAT },
 	SettingsSection: { section: "members" },
 }
@@ -321,7 +322,7 @@ export const press = (name: string, inside?: Locator.Locator): Step => ({
 	what: within(inside, HtmlLocator.role("button", { name })),
 })
 
-/** A bot with no conversation yet keeps its tasks and watches behind one line. */
+/** A bot with no conversation yet keeps its watches behind one line. */
 export const unfold: Step = {
 	_tag: "Press",
 	what: HtmlLocator.role("button", { name: /^More about/u }),

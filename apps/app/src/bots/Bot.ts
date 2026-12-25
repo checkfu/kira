@@ -3,11 +3,8 @@ import type { BotChat } from "@kira/board/HostedBots"
 import { keptDrawn } from "../Drawn.ts"
 import { formatTokenCount } from "../ui/uicontext/components/domain/Format.ts"
 import { NOT_SENT, notSentWords, Send, sendEnded, sendOutcome } from "./Send.ts"
-import { BotChoices } from "./Choices.ts"
-import { BotFolders } from "./Folders.ts"
-import { BotSites } from "./Sites.ts"
 import { skillCommands } from "./SkillCommands.ts"
-import { modelChoices, modelLabel, modelProvider } from "../Code.ts"
+import { modelChoices, modelLabel } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord, sharingOf } from "@kira/board/HostedBots"
 import { REMADE_SAID_FOR, remadeWords } from "../CodeStart.ts"
@@ -24,9 +21,7 @@ import {
 	askAnAdmin,
 	AutomationsOf,
 	BotChats,
-	BotSpend,
 	BotWatches,
-	ConnectionsOf,
 	EditHostedBot,
 	GetMe,
 	HostedBots,
@@ -63,63 +58,35 @@ import { KeepDraft, keptDraftLayer } from "../ui/uicontext/components/KeptDraft.
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
-import { Switch } from "../ui/uicontext/components/Switch.ts"
-import { part as settings, row } from "../settings/parts.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { botDoing, speakingOf } from "./Doing.ts"
 import { Duplicate } from "./Duplicate.ts"
-import { SaveFile } from "./SaveFile.ts"
 import { BotFace } from "./Face.ts"
 import { KeptFiles } from "./KeptFiles.ts"
 import { Look } from "./Look.ts"
 import { BotTabs } from "./Tabs.ts"
-import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
+import { HOST_UNREACHABLE_BOTS, notRead, part, personOf, TEAMMATE_TRUST } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { CheckIn } from "./Suggestions.ts"
-import { BotBackups } from "./Backups.ts"
-import { BotEffort } from "./Effort.ts"
-import { BotRunsOn } from "./Engine.ts"
-import { Spend } from "./Spend.ts"
-import { BotConnections } from "./BotConnections.ts"
-import { Secrets } from "../ProjectSecrets.ts"
-import { ChatApp } from "./ChatApp.ts"
-import { Learning } from "./Learning.ts"
-import { Memory } from "./Memory.ts"
-import { BotPrograms } from "./Programs.ts"
 import { Publish } from "./Publish.ts"
-import { BotSharing, TOLD_AT, usedByWords } from "./Sharing.ts"
-import { BotSkills } from "./Skills.ts"
+import { memberOf, TOLD_AT, usedByWords } from "./Sharing.ts"
 import { Versions } from "./Versions.ts"
-import { VoiceSettings } from "./Voice.ts"
+import { BotWaits } from "./Waits.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
 import { plural } from "../Plural.ts"
 import { stillOpen } from "../StillOpen.ts"
 
-// One of a person's bots: start a chat with it, go back to an earlier one, change what it was
-// told, share it with teammates, or retire it. A bot a teammate shares opens here too: to chat
-// with, under whose it is, and to change what it is told.
+// One of a person's bots: start a chat with it, go back to an earlier one, change what it was told,
+// see what it does by itself and what waits for its person, or retire it. How it is set up is its
+// second page (BotSettings.ts). A bot a teammate shares opens here too: to chat with, under whose it
+// is, and to change what it is told.
 
-/**
- * What is true of a bot in a teammate's conversation, whatever its owner set: the code gives a
- * teammate's key no trust (Bots.ts, `admit`), so what the bot writes there is marked as from
- * outside.
- */
-const TEAMMATE_TRUST =
-	"In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set."
-
-/** What a bot goes without in a conversation with its person on their own computer, said where each is set. */
-const NOT_THERE = {
-	apps: "In a conversation with you on your computer it has none of these apps or secrets. They are for what runs on the agent service, such as a watch or a mention.",
-	skills:
-		"In a conversation with you on your computer it has none of these. They are for what runs on the agent service, such as a watch or a mention.",
-	files: "On your computer it takes words alone: files can't be sent to it there yet.",
-	costs:
-		"What it does on your computer is on your own plan there. It isn't counted here, and the limit doesn't stop it.",
-} as const
+/** Said under its box where it answers from its person's own computer. */
+const NO_FILES_THERE = "On your computer it takes words alone: files can't be sent to it there yet."
 
 /** What a bot's chats have used together, in tokens. */
 const usedIn = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): number =>
@@ -171,14 +138,11 @@ const BotMessage = UiSchema.TaggedEnum({
 	/** Undo, after Discard: its instructions are being changed to what was let go again */
 	UndidDiscard: {},
 	ClickedRetry: {},
-	PickedModel: { value: Schema.String },
-	ModelSaved: { reason: Schema.NullOr(Schema.String) },
 	TypedFind: { value: Schema.String },
-	ClickedOffer: { offered: Schema.Boolean },
 	ClickedRetire: {},
 	/** every earlier conversation is listed, not the newest alone */
 	ClickedAll: {},
-	/** the line under which voice, memory and the chat app are folded */
+	/** the line under which what it does on its own is folded, while it has none */
 	ToggledMore: {},
 	CanceledRetire: {},
 	ConfirmedRetire: {},
@@ -200,9 +164,6 @@ const styles = stylex.create({
 	title: { margin: 0, fontSize: font.xl, fontWeight: 600, color: color.fg },
 	words: { display: "flex", flexDirection: "column", gap: 2, flexGrow: 1, minWidth: 0 },
 	section: { marginBlockStart: 24 },
-	// the pick, then in words whose it is
-	modelRow: { marginBlockEnd: 16, display: "flex", flexDirection: "column", gap: 4 },
-	modelIs: { margin: 0, display: "flex", gap: 8, alignItems: "baseline" },
 	sectionTitle: { margin: 0, marginBlockEnd: 8, fontSize: font.base, fontWeight: 600 },
 	// a part of a section, under what comes before it
 	partTitle: { margin: 0, marginBlock: "16px 8px", fontSize: font.base, fontWeight: 500 },
@@ -233,7 +194,7 @@ const styles = stylex.create({
 	composer: { marginBlockStart: 8 },
 	now: { marginBlock: "8px 16px" },
 	waits: { color: color.warning, fontWeight: 500 },
-	// what is looked at now and then, folded: the page is short until it is asked for more
+	// what it could do on its own, folded: the page is short until it is asked for more
 	more: { marginBlockStart: 24 },
 	// the words, then the button, with room between: the button is as wide as its words
 	opening: {
@@ -374,23 +335,6 @@ const carry = (
 const letGoHere = (key: string | undefined) =>
 	key === undefined ? [] : [KeepDraft.make({ key, text: "" }).pipe(Command.asNoop)]
 
-/** The name of a bot's person, as a teammate reads it. */
-const personOf = (
-	people: ReadonlyArray<{ readonly email: string; readonly name: string }>,
-	owner: string,
-): string => people.find((one) => one.email === owner)?.name ?? "A teammate"
-
-/** The members as sharing asks of them: a viewer can chat with no bot. */
-const memberOf = ({
-	email,
-	name,
-	role,
-}: {
-	readonly email: string
-	readonly name: string
-	readonly role: string
-}) => ({ email, name, ...(role === "viewer" ? { viewer: true } : {}) })
-
 /** How many earlier conversations stand on the page before the rest are asked for. */
 const EARLIER_FIRST = 10
 
@@ -406,10 +350,6 @@ const BotHomeShown = Html.component({
 		error: Schema.NullOr(Schema.String),
 		/** the first message being sent from the composer, which keeps it until the chat has started */
 		first: Send,
-		/** the model it is being changed to ("" the host's first), while that is on its way */
-		picking: Schema.NullOr(Schema.String),
-		/** why the last model picked was refused, said under the pick */
-		pickFailed: Schema.NullOr(Schema.String),
 		/** words a chat's title has, to find it among those listed: "" lists them all */
 		find: Schema.String,
 		/** the files picked in the composer, by its ids for them, until the chat starts */
@@ -428,7 +368,7 @@ const BotHomeShown = Html.component({
 		unstopped: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		/** whether every earlier conversation is listed, not the newest alone */
 		all: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-		/** whether what is looked at now and then (voice, memory, chat app) is shown */
+		/** whether what a bot with nothing begun could do on its own is shown */
 		more: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: BotMessage,
@@ -441,11 +381,10 @@ const BotHomeShown = Html.component({
 		// who is writing: a new chat's half-written first message is kept for them alone
 		me: { query: GetMe, args: () => ({}) },
 		chats: { query: BotChats, args: ({ props }) => ({ bot: props.id }) },
-		// what is set on it, to know whether the page is a first one: these are read again by the sections below
+		// what it does by itself, to know whether the page is a first one: read again by the section below
 		watches: { query: BotWatches, args: ({ props }) => ({ bot: props.id }) },
 		// the ones it made from its chat, said on its page under On its own
 		automations: { query: AutomationsOf, args: () => ({ archived: false }) },
-		connections: { query: ConnectionsOf, args: () => ({}) },
 		// the skills the slash commands of its first message name: not asked where it has none
 		skills: {
 			query: SkillsOf,
@@ -457,139 +396,17 @@ const BotHomeShown = Html.component({
 					? { archived: false }
 					: undefined,
 		},
-		// asked of a bot that is here, the reader's own or shared with them
-		spend: {
-			query: BotSpend,
-			args: ({ props, queries }) =>
-				[
-					...Option.getOrElse(stillOpen(queries.bots), () => []),
-					...Option.getOrElse(stillOpen(queries.shared), () => []),
-				].some((each) => each.id === props.id)
-					? { bot: props.id }
-					: undefined,
-		},
 		// whether the agents' host answers: a page that says nothing looks ready when it is not
 		models: { query: CodeModels, args: () => ({}) },
 	},
-	// the sections a first page folds away and a set-up page shows at once: kept whichever place
-	// draws them, so a watch just set, the first thing that unfolds the page, finishes its work
+	// what it does by itself, which a first page folds away: kept whichever place draws it, so a watch
+	// just set, the first thing that unfolds the page, finishes its work
 	children: ({ props, queries }) => {
 		const own = Option.getOrElse(stillOpen(queries.bots), () => []).find(
 			(each) => each.id === props.id,
 		)
-		const bot =
-			own ??
-			Option.getOrElse(stillOpen(queries.shared), () => []).find((each) => each.id === props.id)
-		const spend = Option.getOrUndefined(stillOpen(queries.spend))
 		const mine = own === undefined ? undefined : { bot: own.id, name: own.name }
-		const people = stillOpen(queries.people)
 		return {
-			sharing:
-				own !== undefined &&
-				Component.child(BotSharing, {
-					key: `sharing:${own.id}`,
-					props: {
-						bot: own.id,
-						name: own.name,
-						shared: own.shared,
-						onComputer: own.engine !== null,
-						writesFiles: own.machineFolders.some(({ writes }) => writes !== "no"),
-						programsWait: own.programsWait === true,
-						people: own.people,
-						members: Option.getOrElse(people, () => []).flatMap((each) =>
-							each.email !== own.owner &&
-							((each.state === "active" && each.role !== "viewer") ||
-								own.people.includes(each.email))
-								? [memberOf(each)]
-								: [],
-						),
-						...(Option.isSome(people)
-							? {}
-							: {
-									unread: AsyncResult.isFailure(queries.people)
-										? ("Failed" as const)
-										: ("Loading" as const),
-								}),
-					},
-				}),
-			spend:
-				bot !== undefined &&
-				spend !== undefined &&
-				Component.child(Spend, {
-					key: `spend:${bot.id}`,
-					props: {
-						bot: bot.id,
-						month: spend.month,
-						standing: spend.standing,
-						mine: own !== undefined,
-						person: personOf(
-							Option.getOrElse(stillOpen(queries.people), () => []),
-							bot.owner,
-						),
-					},
-				}),
-			runsOn:
-				own !== undefined &&
-				Component.child(BotRunsOn, {
-					key: `runs-on:${own.id}`,
-					props: {
-						bot: own.id,
-						name: own.name,
-						shared: own.shared,
-						engine: own.engine,
-						toolsOff: own.toolsOff,
-						sites: own.sites,
-					},
-				}),
-			effort:
-				own !== undefined &&
-				Component.child(BotEffort, {
-					key: `effort:${own.id}`,
-					props: { bot: own.id, effort: own.effort },
-				}),
-			backups:
-				own !== undefined &&
-				Component.child(BotBackups, {
-					key: `backups:${own.id}`,
-					props: { bot: own.id, model: own.model, backups: own.backups },
-				}),
-			choices:
-				mine !== undefined &&
-				Component.child(BotChoices, { key: `choices:${mine.bot}`, props: mine }),
-			sites:
-				own !== undefined &&
-				Component.child(BotSites, {
-					key: `sites:${own.id}`,
-					props: { bot: own.id, sites: own.sites },
-				}),
-			folders:
-				own !== undefined &&
-				Component.child(BotFolders, {
-					key: `folders:${own.id}`,
-					props: { bot: own.id, shared: own.shared, folders: own.machineFolders },
-				}),
-			skills:
-				own !== undefined &&
-				Component.child(BotSkills, {
-					key: `skills:${own.id}`,
-					props: { bot: own.id, name: own.name, has: own.skills },
-				}),
-			connections:
-				mine !== undefined &&
-				Component.child(BotConnections, { key: `connections:${mine.bot}`, props: mine }),
-			programs:
-				own !== undefined &&
-				own.engine !== null &&
-				Component.child(BotPrograms, {
-					key: `programs:${own.id}`,
-					props: { bot: own.id, machine: own.engine.machine },
-				}),
-			secrets:
-				mine !== undefined &&
-				Component.child(Secrets, {
-					key: `secrets:${mine.bot}`,
-					props: { of: "bots", id: mine.bot, archived: false },
-				}),
 			checkIn:
 				mine !== undefined &&
 				Component.child(CheckIn, { key: `check-in:${mine.bot}`, props: mine }),
@@ -602,8 +419,6 @@ const BotHomeShown = Html.component({
 		mode: IDLE,
 		error: null,
 		first: NOT_SENT,
-		picking: null,
-		pickFailed: null,
 		find: "",
 		held: [],
 		leaving: STAYING,
@@ -743,25 +558,8 @@ const BotHomeShown = Html.component({
 							}).pipe(settledAs((reason) => BotMessage.Settled({ reason }))),
 						)
 			},
-			// one change of model at a time: the picker holds until the last is answered
-			PickedModel: ({ value }) =>
-				$.model.picking !== null
-					? $.model
-					: $.evolve({ picking: value, pickFailed: null }).run(
-							EditHostedBot.make({
-								id: $.props.id,
-								edit: { model: value === "" ? null : value },
-							}).pipe(settledAs((reason) => BotMessage.ModelSaved({ reason }))),
-						),
-			ModelSaved: ({ reason }) => $.evolve({ picking: null, pickFailed: reason }),
 			TypedFind: ({ value }) => $.evolve({ find: value }),
 			ClickedAll: () => $.evolve({ all: true }),
-			ClickedOffer: ({ offered }) =>
-				asking(mode).run(
-					EditHostedBot.make({ id: $.props.id, edit: { offered } }).pipe(
-						settledAs((reason) => BotMessage.Settled({ reason })),
-					),
-				),
 			ClickedRetry: () =>
 				asking(mode).run(
 					RetryHostedBot.make({ id: $.props.id }).pipe(
@@ -855,22 +653,11 @@ const BotHomeShown = Html.component({
 		const draft = draftOf(model.mode)
 		const unsaved = unsavedOf(latest(bot), typedWords(draft))
 		const models = Option.getOrElse(stillOpen(h.queries.models), () => [])
-		const picker = ModelPicker(h, {
-			id: "bot-model",
-			picked: model.picking ?? bot.model ?? "",
-			models,
-			disabled: model.picking !== null,
-			onPick: (value) => BotMessage.PickedModel({ value }),
-		})
-		// the model it runs on, said in words under its name: the picked one while a change is under
-		// way, else the one set, else the host's first (the usual)
-		const choices = modelChoices(models)
-		const settled = model.picking ?? bot.model ?? ""
-		const running = settled === "" ? choices[0]?.id : settled
+		// the model it runs on, said in words under its name: the one set, else the host's first (the usual)
+		const running = bot.model ?? modelChoices(models)[0]?.id
 		// on its person's own computer, their conversation needs no model, limit or answer of the service's
 		const onComputer = bot.engine !== null
-		const provider = running === undefined ? null : modelProvider(running)
-		// nothing can be said to it until there is one: said above the box, not in the section below
+		// nothing can be said to it until there is one: said above the box
 		const nothingToRunOn =
 			mine &&
 			!onComputer &&
@@ -878,139 +665,17 @@ const BotHomeShown = Html.component({
 			running === undefined &&
 			models.length === 0 &&
 			h.p.attrs(sx(part.hint)).children(noModels(h, askAnAdmin(h.queries.me, h.queries.people)))
-		const runsOn =
-			mine &&
-			h.section.attrs({ "aria-label": "What it runs on", ...sx(styles.section) }).children(
-				h.h2.attrs(sx(styles.sectionTitle)).children("What it runs on"),
-				h.children.runsOn(),
-				running !== undefined &&
-					AsyncResult.isSuccess(h.queries.models) &&
-					h.div.attrs(sx(styles.modelRow)).children(
-						// a choice to make: the picker, which names the model it shows; else the model, said
-						picker ??
-							h.p
-								.attrs(sx(styles.modelIs))
-								.children(
-									h.span.attrs(sx(part.hint)).children("Model"),
-									h.span.children(modelLabel(running)),
-								),
-						h.p
-							.attrs(sx(part.hint))
-							.children(
-								[
-									provider === null ? "" : `${provider}. `,
-									model.picking !== null
-										? "Changing its model…"
-										: settled === ""
-											? "The usual one."
-											: "Picked for this bot.",
-								].join(""),
-							),
-					),
-				model.pickFailed !== null && InlineNotice(h, { tone: "danger", text: model.pickFailed }),
-				h.children.effort(),
-				h.children.backups(),
-			)
-		const spend = Option.getOrUndefined(stillOpen(h.queries.spend))
-		const stopped = !onComputer && spend?.standing._tag === "Reached"
-		const spending =
-			spend !== undefined &&
-			h.section
-				.attrs({ "aria-label": "What it costs", ...sx(styles.section) })
-				.children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("What it costs"),
-					h.children.spend(),
-					onComputer && h.p.attrs(sx(part.hint)).children(NOT_THERE.costs),
-				)
-		// a bot with no conversation yet is a place to say something: what it costs, may do and does on its own waits behind the fold
-		// (and nothing spent or limited: a bot that has a limit or a bill shows it)
-		const nothingSpent =
-			spend === undefined ||
-			(spend.standing._tag === "None" &&
-				(spend.month === null || (spend.month._tag === "Known" && spend.month.micros === 0)))
-		// (and nothing set: a watch, a connection, a pause, an automation it made, or a switch off the
-		// usual is seen at once, and one not yet read is not taken for none)
+		// a bot with no conversation yet is a place to say something: what it could do on its own waits behind
+		// the fold until it does something (and what is not yet read is not taken for nothing)
 		const watches = Option.getOrUndefined(stillOpen(h.queries.watches))
-		const connections = Option.getOrUndefined(stillOpen(h.queries.connections))
 		const made = Option.getOrUndefined(stillOpen(h.queries.automations))?.filter(
 			(one) => one.madeByBot === bot.id,
 		)
-		const nothingSet =
-			watches !== undefined &&
-			watches.length === 0 &&
-			connections !== undefined &&
-			connections.every((each) => each.owner !== bot.id || each.state === "disconnected") &&
-			made !== undefined &&
-			made.length === 0 &&
-			!bot.paused &&
-			bot.mayWrite &&
-			!onComputer &&
-			!bot.mayManage &&
-			!bot.pictures &&
-			bot.effort === null &&
-			[bot.toolsOff, bot.sites, bot.machineFolders, bot.skills, bot.backups].every(
-				(set) => set.length === 0,
-			)
 		const beginning =
 			conversation === undefined &&
-			nothingSpent &&
-			nothingSet &&
+			watches?.length === 0 &&
+			made?.length === 0 &&
 			notRead(h, h.queries.chats) === null
-		const mayDo =
-			mine &&
-			h.section
-				.attrs({ "aria-label": "What it may do", ...sx(styles.section) })
-				.children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
-					h.children.choices(),
-					h.children.sites(),
-				)
-		const mayUse =
-			mine &&
-			h.section.attrs({ "aria-label": "What it may use", ...sx(styles.section) }).children(
-				h.h2.attrs(sx(styles.sectionTitle)).children("What it may use"),
-				onComputer && h.p.attrs(sx(part.hint)).children(NOT_THERE.apps),
-				h.children.connections(),
-				h.children.secrets(),
-				// beside its apps, so there is one place to look: these are of its person's own computer
-				h.children.folders(),
-				onComputer
-					? h.children.programs()
-					: h.section
-							.attrs({ "aria-label": "Programs on your computer" })
-							.children(
-								h.h3.attrs(sx(styles.partTitle)).children("Programs on your computer"),
-								h.p
-									.attrs(sx(part.hint))
-									.children(
-										bot.shared
-											? "Only a bot that runs on your computer can use a program there, and a shared one runs on the agent service."
-											: "Only a bot that runs on your computer can use a program there. Where it runs is under What it runs on.",
-									),
-							),
-			)
-		const knows =
-			mine &&
-			h.section
-				.attrs({ "aria-label": "What it knows how to do", ...sx(styles.section) })
-				.children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("What it knows how to do"),
-					onComputer && h.p.attrs(sx(part.hint)).children(NOT_THERE.skills),
-					h.children.skills(),
-				)
-		const sharing =
-			mine &&
-			h.section
-				.attrs({ "aria-label": "Sharing", ...sx(styles.section) })
-				.children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("Who can chat with it"),
-					h.children.sharing(),
-					h.p
-						.attrs(sx(part.hint))
-						.children(
-							`Each chats with ${bot.name} in chats of their own. ${TEAMMATE_TRUST} They can read what it was told, and change that, its name and its look. Its watches, automations and memory stay yours. Any member can still name ${bot.name} in a message or give it an issue: it then works for you.`,
-						),
-				)
 		// what it is at, or waits for its person in: the same conversations its face speaks for
 		const atNow = speakingOf(chats).flatMap((chat) => {
 			const life = chatLifeOf(chat)
@@ -1084,8 +749,7 @@ const BotHomeShown = Html.component({
 		return Page(
 			h,
 			{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: bot.name }] },
-			// what it did is its person's to read: a teammate's page has no second tab
-			!teammate && BotTabs(h, bot.id, "overview"),
+			BotTabs(h, bot.id, "overview", !teammate),
 			PageColumn(
 				h,
 				{ style: part.body },
@@ -1118,7 +782,7 @@ const BotHomeShown = Html.component({
 							.on("click", BotMessage.ClickedRetire())
 							.children("Retire"),
 				),
-				// who can chat with it, said before the fold it is changed under
+				// who can chat with it: changed in its settings
 				mine &&
 					h.p
 						.attrs(sx(part.hint))
@@ -1165,9 +829,19 @@ const BotHomeShown = Html.component({
 					AsyncResult.isFailure(h.queries.models) &&
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
 				nothingToRunOn,
+				BotWaits(h, {
+					key: `waits:${bot.id}`,
+					props: {
+						bot: bot.id,
+						name: bot.name,
+						mine,
+						person,
+						paused: bot.paused,
+						machine: bot.engine?.machine ?? null,
+						programsWait: bot.programsWait === true,
+					},
+				}),
 				now,
-				// stopped at its monthly limit, that is first: nothing else here goes until it is raised
-				stopped && spending,
 				// the person's conversation with this bot goes on where it is; a first message makes it
 				conversation !== undefined
 					? h.div.attrs(sx(styles.opening)).children(
@@ -1225,7 +899,7 @@ const BotHomeShown = Html.component({
 											: bot.paused
 												? teammate
 													? `This bot is paused. ${person} can resume it.`
-													: "This bot is paused. Resume it below, under What it may do."
+													: "This bot is paused."
 												: null),
 									// arriving (the sidebar's "+" too), the caret is in the box: what is typed is asked
 									autoFocus: bot.state === "failed" || bot.paused ? false : "fine",
@@ -1256,7 +930,7 @@ const BotHomeShown = Html.component({
 													})
 												: undefined,
 							}),
-							onComputer && !looking && h.p.attrs(sx(part.hint)).children(NOT_THERE.files),
+							onComputer && !looking && h.p.attrs(sx(part.hint)).children(NO_FILES_THERE),
 							!ready &&
 								bot.state === "making" &&
 								h.p
@@ -1342,7 +1016,7 @@ const BotHomeShown = Html.component({
 						key: `publish:${bot.id}`,
 						props: { bot: bot.id, name: bot.name, purpose: bot.purpose, draft: bot.draft },
 					}),
-				// what it does by itself and has made and said, then what its person sets
+				// what it does by itself and has made and said
 				!beginning && onItsOwn,
 				!beginning &&
 					KeptFiles(h, {
@@ -1429,100 +1103,15 @@ const BotHomeShown = Html.component({
 									.on("click", BotMessage.ClickedAll())
 									.children(`Show all ${found.length}`),
 						),
-				!beginning && sharing,
-				!beginning && runsOn,
-				!beginning && mayDo,
-				!beginning && mayUse,
-				!beginning && knows,
-				!stopped && !beginning && spending,
-				// what is looked at now and then, folded: a bot's page is short until it is asked for more
-				!(teammate && looking) &&
+				// what it could do on its own, folded while there is nothing: a new bot's page is short
+				mine &&
+					beginning &&
 					h.div.attrs(sx(styles.more)).children(
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-expanded": model.more ? "true" : "false" })
 							.on("click", BotMessage.ToggledMore())
-							.children(
-								teammate
-									? `More about ${bot.name}: voice, your chat app`
-									: looking
-										? `More about ${bot.name}: memory, a file of it`
-										: beginning
-											? `More about ${bot.name}: who can chat with it, what it may do, watches and more`
-											: `More about ${bot.name}: voice, memory, chat app, a copy of it`,
-							),
-						// each only once asked for: the page is short until then
-						model.more && [
-							h.div.ref(MoreAt),
-							beginning && onItsOwn,
-							beginning && sharing,
-							beginning && runsOn,
-							beginning && mayDo,
-							beginning && mayUse,
-							beginning && knows,
-							beginning && !stopped && spending,
-							!looking &&
-								VoiceSettings(h, {
-									key: `voice:${bot.id}`,
-									props: { bot: bot.id, name: bot.name },
-								}),
-							mine &&
-								h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
-									h.h2.attrs(sx(styles.sectionTitle)).children("As a template"),
-									h.div.attrs(sx(settings.card, settings.afterHeading)).children(
-										row(
-											h,
-											"Offer as a template",
-											h.span
-												.attrs(sx(settings.hint, settings.hintWrap))
-												.children(
-													bot.offered
-														? `Teammates can make a copy of ${bot.name}: its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`
-														: `Offer ${bot.name} to teammates as a template: a copy gets its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`,
-												),
-											Switch(h, {
-												key: "offered",
-												checked: bot.offered,
-												ariaLabel: "Offer as a template",
-												onToggle: (offered) => BotMessage.ClickedOffer({ offered }),
-											}),
-										),
-									),
-								),
-							!teammate &&
-								h.section.attrs({ "aria-label": "File", ...sx(styles.section) }).children(
-									h.h2.attrs(sx(styles.sectionTitle)).children("As a file"),
-									SaveFile(h, {
-										key: `file:${bot.id}`,
-										props: { of: { _tag: "Bot", id: bot.id }, name: bot.name },
-									}),
-								),
-							!teammate &&
-								h.section.attrs({ "aria-label": "Memory", ...sx(styles.section) }).children(
-									h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
-									mine &&
-										Learning(h, {
-											key: `learning:${bot.id}`,
-											props: { bot: bot.id, name: bot.name },
-										}),
-									Memory(h, {
-										key: `memory:${bot.id}`,
-										props: { bot: bot.id, name: bot.name, shared: bot.shared },
-									}),
-								),
-							// a member's own private conversation in the team's chat app: theirs, owner or teammate
-							!looking &&
-								h.section.attrs({ "aria-label": "Chat app", ...sx(styles.section) }).children(
-									h.h2.attrs(sx(styles.sectionTitle)).children("In your team's chat app"),
-									ChatApp(h, {
-										key: `chat-app:${bot.id}`,
-										props: {
-											where: `/api/bots/${encodeURIComponent(bot.id)}`,
-											name: bot.name,
-											kind: "bot",
-										},
-									}),
-								),
-						],
+							.children(`More about ${bot.name}: what it can do on its own`),
+						model.more && [h.div.ref(MoreAt), onItsOwn],
 					),
 				ConfirmDialog(h, {
 					key: "retire-bot",

@@ -68,7 +68,7 @@ describe("the clock of designs' small pictures", () => {
 				assert.strictEqual(shown.status, 200)
 				assert.strictEqual(shown.headers["content-type"], "image/webp")
 				assert.strictEqual((yield* read(ADA, "d2")).status, 404)
-				assert.isAtLeast((yield* read("stranger@example.com", "d1")).status, 400)
+				assert.strictEqual((yield* read("stranger@example.com", "d1")).status, 403)
 			}),
 	)
 

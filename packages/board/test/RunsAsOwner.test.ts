@@ -253,7 +253,9 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 					const api = yield* clientOf(board)
 					const got = yield* Effect.result(ask(api, as, board))
 					assert.strictEqual(got._tag, "Failure", `${name} as ${JSON.stringify(as.headers)}`)
-					if (got._tag === "Failure" && as.headers[AGENT_HEADER] === undefined) {
+					if (got._tag === "Failure" && as.headers[AGENT_HEADER] !== undefined) {
+						assert.strictEqual(got.failure.tag, "PeopleOnly")
+					} else if (got._tag === "Failure") {
 						// the version names Ben's bot for its steps: it is a problem of theirs, not a
 						// refusal to Cara for who she is
 						assert.strictEqual(
@@ -422,8 +424,9 @@ describe("an automation acts and spends as one person, whoever runs it", () => {
 			const definition = { ...DAILY, start: "only", steps: { only: step }, bot }
 			const saved = board.automations.saveDraft(id, 0, definition, person(CARA, 24), `${id}:v`)
 			assert.include(saved.problems.map((each) => each.why).join("|"), why)
-			assert.throws(() =>
-				board.automations.turnOn(id, 1, saved.digest, {}, person(CARA, 25), `${id}:on`),
+			assert.throws(
+				() => board.automations.turnOn(id, 1, saved.digest, {}, person(CARA, 25), `${id}:on`),
+				"Fix its problems before turning it on",
 			)
 		}
 		// the same step on his own bot is Ben's to turn on

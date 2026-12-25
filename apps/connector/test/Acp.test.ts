@@ -108,7 +108,7 @@ describe("the ACP client", () => {
 								throw new Error("the second update was not the tool call")
 							}
 							// the command it runs with all it was given, not the JSON around it
-							assert.strictEqual(one.rawInput, 'patch {"args":["-f","client.ts"]}')
+							assert.strictEqual(one.rawInput, 'patch {"args":["-f","client.ts"],"cwd":"/work"}')
 							assert.strictEqual(one.diffs?.[0]?.path, "src/client.ts")
 							assert.strictEqual(one.diffs?.[0]?.oldText, "a\nb\n")
 							assert.strictEqual(one.diffs?.[0]?.newText, "a\nc\n")

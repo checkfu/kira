@@ -160,7 +160,7 @@ describe("a web page's title, read by the server", () => {
 			const { ask, read, routes } = setUp()
 			const url = "https://maps.example.com/7"
 			assert.strictEqual((yield* ask({ url }, null)).status, 401)
-			assert.isAtLeast((yield* ask({ url }, "eve@example.com")).status, 400)
+			assert.strictEqual((yield* ask({ url }, "eve@example.com")).status, 403)
 			assert.strictEqual((yield* ask({ address: url })).status, 400)
 			assert.deepStrictEqual(read, [])
 			assert.deepStrictEqual((yield* ask({ url: "https://maps.example.com/gone" })).body, {

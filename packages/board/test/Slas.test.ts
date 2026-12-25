@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
+import type { RefusalTag } from "../src/Refused.ts"
 import type { NewSla } from "../src/Slas.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -119,16 +120,23 @@ describe("how long an issue may take", () => {
 
 	it("is a person's to set, on fields an issue has", () => {
 		const made = board()
-		for (const refused of [
-			() =>
-				made.slas.keep(URGENT, { by: CLAUDE, kind: "agent", for: ADA, door: "mcp", at: 5 }, "k1"),
-			() => made.slas.keep({ ...URGENT, conditions: [{ field: "mood", is: "x" }] }, ada(5), "k2"),
-		]) {
+		const cases: ReadonlyArray<readonly [RefusalTag, () => void]> = [
+			[
+				"PeopleOnly",
+				() =>
+					made.slas.keep(URGENT, { by: CLAUDE, kind: "agent", for: ADA, door: "mcp", at: 5 }, "k1"),
+			],
+			[
+				"BadInput",
+				() => made.slas.keep({ ...URGENT, conditions: [{ field: "mood", is: "x" }] }, ada(5), "k2"),
+			],
+		]
+		for (const [tag, refused] of cases) {
 			try {
 				refused()
 				assert.fail("it was set")
 			} catch (error) {
-				assert.isTrue(isRefused(error))
+				assert.strictEqual(isRefused(error) ? error.tag : String(error), tag)
 			}
 		}
 	})

@@ -42,15 +42,17 @@ describe("a project's tool servers", () => {
 	it("are a person's to set, are read back, and are undone like any change", () => {
 		const { projects, history, undo } = setUp()
 		const text = toolServersText([DATABASE])
-		assert.throws(() =>
-			projects.edit(
-				"p1",
-				"tool_servers",
-				null,
-				text,
-				{ by: "agent_1", kind: "agent", for: ADA, door: "mcp", at: 3 },
-				"a1",
-			),
+		assert.throws(
+			() =>
+				projects.edit(
+					"p1",
+					"tool_servers",
+					null,
+					text,
+					{ by: "agent_1", kind: "agent", for: ADA, door: "mcp", at: 3 },
+					"a1",
+				),
+			"Only a person can do this",
 		)
 		projects.edit("p1", "tool_servers", null, text, ada(3), "a2")
 		assert.deepStrictEqual(toolServersIn(projects.get("p1")?.tool_servers), [DATABASE])
@@ -65,18 +67,23 @@ describe("a project's tool servers", () => {
 
 	it("take no unknown connection, no server twice, no name of kira's own, and no text that is not a list", () => {
 		const { projects } = setUp()
+		const set = (text: string) => projects.edit("p1", "tool_servers", null, text, ada(3), "a1")
+		assert.throws(
+			() => set(JSON.stringify([errors()])),
+			"That connection isn't one of the workspace's",
+		)
 		for (const servers of [
-			[errors()],
 			[DATABASE, DATABASE],
 			[{ ...DATABASE, name: "kira" }],
 			[{ ...DATABASE, command: "two\nlines" }],
 			[{ ...DATABASE, values: [{ name: "TOKEN", from: "the secret itself" }] }],
+			{},
 		]) {
-			assert.throws(() =>
-				projects.edit("p1", "tool_servers", null, JSON.stringify(servers), ada(3), "a1"),
+			assert.throws(
+				() => set(JSON.stringify(servers)),
+				"That can't be the tool_servers of a project",
 			)
 		}
-		assert.throws(() => projects.edit("p1", "tool_servers", null, "{}", ada(3), "a2"))
 	})
 
 	it("reach a machine by the connection's own address, and only those of use there", () => {

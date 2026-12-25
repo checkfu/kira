@@ -5,11 +5,26 @@ import { inputSaid } from "@kira/wire/ToolInput"
 
 describe("a tool call's input, said whole", () => {
 	it("is the command or the path alone where that is all there is to it", () => {
-		assert.strictEqual(inputSaid({ command: "ls -la", cwd: "/w", timeout: 5 }), "ls -la")
+		assert.strictEqual(inputSaid({ command: "ls -la", cwd: "/w", timeout: 5 }, "/w"), "ls -la")
 		assert.strictEqual(inputSaid({ file_path: "/a/b.ts" }), "/a/b.ts")
 		assert.strictEqual(inputSaid("npm test"), "npm test")
 		assert.strictEqual(inputSaid({}), "")
 		assert.strictEqual(inputSaid(undefined), "")
+	})
+
+	it("says the folder a command runs in where that is not the session's own", () => {
+		const build = "rm -rf build"
+		for (const cwd of ["/w", "/w/", ".", "./", "", null]) {
+			assert.strictEqual(inputSaid({ command: build, cwd }, "/w"), build)
+		}
+		for (const cwd of ["/other", "/w/apps", "/w/../other", "..", "/"]) {
+			assert.strictEqual(
+				inputSaid({ command: build, cwd }, "/w"),
+				`${build} ${JSON.stringify({ cwd })}`,
+			)
+		}
+		// nobody knows the session's own here, so it is said
+		assert.strictEqual(inputSaid({ cmd: build, cwd: "/w" }), `${build} {"cwd":"/w"}`)
 	})
 
 	it("keeps whatever else the call was given", () => {

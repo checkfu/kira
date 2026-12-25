@@ -2958,7 +2958,7 @@ describe("setting a machine up", () => {
 			const on = (tool: string, name: string) =>
 				board.hosted.edit(bot, { engine: { machine: MINI, tool, name } }, person(ADA, 5))
 			assert.strictEqual(yield* ask(ADA), 200)
-			assert.throws(() => on("codex", "Codex"))
+			assert.throws(() => on("codex", "Codex"), "Codex can't run a bot")
 			on("claude", "Claude")
 			assert.strictEqual(board.hosted.get(bot)?.engine?.tool, "claude")
 		}),

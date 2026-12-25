@@ -218,7 +218,10 @@ describe("tending runs", () => {
 							call,
 						),
 					)
-					assert.isTrue(Result.isFailure(asked))
+					assert.strictEqual(
+						Result.isFailure(asked) ? asked.failure.refused : "answered",
+						"NeedsApproval",
+					)
 					yield* tend
 					yield* land
 					assert.deepStrictEqual(heard, [])

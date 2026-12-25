@@ -125,6 +125,22 @@ describe("a call a second model looks at first", () => {
 		assert.deepStrictEqual(holds.take(), [])
 	})
 
+	it("is looked at still where an app that may carry such words has every tool off", () => {
+		const { board, take } = setUp()
+		board.connections.start(
+			{ id: "c2", owner: MAX, server: "https://mail.example.com/mcp" },
+			person(ADA, 9),
+			"start-2",
+		)
+		const tools = [{ name: "search", description: "Finds mail.", readOnly: true }]
+		board.connections.checked("c2", { attempt: 1, ok: true, tools }, 10)
+		const found = board.connections.get("c2")?.foundDigest ?? ""
+		board.connections.confirm("c2", found, ["search"], person(ADA, 11), "confirm-2")
+		assert.deepStrictEqual(take(), [])
+		board.connections.setPolicy("c2", "search", "ask", "off", person(ADA, 12), "off-2")
+		assert.deepStrictEqual(take(), ["call_1"])
+	})
+
 	it("is not let through where the person changed their mind during the review", () => {
 		const { board, held, take, lines } = setUp()
 		take()
@@ -140,6 +156,9 @@ describe("a call a second model looks at first", () => {
 	it("is its person's to read of, not a teammate's", () => {
 		const { board, take } = setUp()
 		take()
-		assert.throws(() => board.timeline.of({ bot: BotId.make(MAX), take: 9 }, person(BOB, T0 + 3)))
+		assert.throws(
+			() => board.timeline.of({ bot: BotId.make(MAX), take: 9 }, person(BOB, T0 + 3)),
+			"no such bot, or it's someone else's",
+		)
 	})
 })

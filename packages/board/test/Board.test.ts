@@ -2754,7 +2754,10 @@ describe("claiming a workspace", () => {
 		// a refused claim leaves nothing behind
 		const other = makeBoard(memory())
 		other.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
-		assert.throws(() => other.claim("KIR", "cat@example.com", "Cat", person("cat@example.com", 2)))
+		assert.throws(
+			() => other.claim("KIR", "cat@example.com", "Cat", person("cat@example.com", 2)),
+			"Only the person claiming the workspace picks its prefix.",
+		)
 		assert.lengthOf(other.channels.list("ada@example.com"), 0)
 	})
 })
