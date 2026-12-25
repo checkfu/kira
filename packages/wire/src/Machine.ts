@@ -550,6 +550,8 @@ export const RUNS_BOTS = "runs_bots"
 export const ACTS_IN_FOLDERS = "acts_in_folders"
 /** What a connector says it can do: give its agents a project's tool servers, and try one. */
 export const TAKES_SERVERS = "takes_servers"
+/** What a connector says it can do: give a bot the programs its owner gave it, with the tools they confirmed, and try one. */
+export const RUNS_PROGRAMS = "runs_programs"
 
 /** What a connector says it can do: list the branches of a project's repository there, for a start. */
 export const LISTS_BRANCHES = "lists_branches"

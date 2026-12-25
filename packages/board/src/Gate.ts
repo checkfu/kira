@@ -340,6 +340,12 @@ export const REACH = {
 	BotChatHelpers: "read",
 	BotHelpersStop: { person: "ChatWithBot" },
 	BotKeysForget: { person: "ChangeBot" },
+	// what a bot runs on its person's machine is theirs to read and to change: never a bot's to ask for
+	BotPrograms: { person: "ChangeBot" },
+	BotProgramAdd: { person: "ChangeBot" },
+	BotProgramCheck: { person: "ChangeBot" },
+	BotProgramConfirm: { person: "ChangeBot" },
+	BotProgramRemove: { person: "ChangeBot" },
 	BotChatCosts: "read",
 	BotSpend: "read",
 	BotChatStart: { person: "ChatWithBot" },

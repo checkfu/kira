@@ -4162,4 +4162,20 @@ CREATE INDEX bot_machine_acts_bot ON bot_machine_acts (bot, at);
 CREATE INDEX bot_machine_acts_undoes ON bot_machine_acts (undoes) WHERE undoes IS NOT NULL;
 CREATE INDEX bot_machine_acts_open ON bot_machine_acts (state) WHERE state IN ('asked', 'sent');
 `,
+	// a program on its person's own machine that a bot running there has the confirmed tools of
+	// (BotPrograms.ts); what is confirmed and what was found last are JSON lists of each tool's words
+	`
+CREATE TABLE bot_programs (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	machine TEXT NOT NULL,
+	program TEXT NOT NULL,
+	found TEXT,
+	why TEXT,
+	tools TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	removed_at INTEGER
+);
+CREATE INDEX bot_programs_bot ON bot_programs (bot, created_at);
+`,
 ]

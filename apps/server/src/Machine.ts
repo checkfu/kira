@@ -778,7 +778,11 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						const giveUp = relay.askArrange(asked, (answer) => resume(Effect.succeed(answer)))
 						return Effect.sync(giveUp)
 					}).pipe(
-						Effect.timeoutOption(asked.change?._tag === "TestServer" ? TRY_WAIT : ARRANGE_WAIT),
+						Effect.timeoutOption(
+							asked.change?._tag === "TestServer" || asked.change?._tag === "TestProgram"
+								? TRY_WAIT
+								: ARRANGE_WAIT,
+						),
 						Effect.map(Option.getOrElse((): ArrangeAnswer => ({ _tag: "Unanswered" }))),
 					),
 				webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>

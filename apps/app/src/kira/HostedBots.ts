@@ -6,6 +6,7 @@ import { AppAsked, PageAsked } from "@kira/board/WatchedPages"
 import { RunsIn } from "@kira/board/ConversationRuns"
 import { BotChat, BotChatField, HostedBot } from "@kira/board/HostedBots"
 import { Value } from "@kira/board/Sql"
+import { BotProgramRuns } from "@kira/board/ToolServers"
 import { Effect, Schema } from "effect"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
@@ -261,6 +262,64 @@ export class ForgetBotKeys extends UiRpc.CommandService<ForgetBotKeys>()("kira/F
 	tag: "BotKeysForget",
 	invalidates: () => [BotChats, BotChatsMine, BotChatGet],
 }) {}
+
+/** The programs of their own machine the caller gave a bot that runs there. */
+export class BotProgramsOf extends UiRpc.QueryService<BotProgramsOf>()("kira/BotPrograms", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotPrograms",
+	staleTime: "10 seconds",
+}) {}
+
+/** Gives a bot another: its id made here. */
+export class AddBotProgram extends AppCommand.Service<AddBotProgram>()("kira/AddBotProgram", {
+	args: { bot: Schema.String, ...BotProgramRuns.fields },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ bot }) => [BotProgramsOf.entry({ bot })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, _keyed, newId) => (program) =>
+				Effect.flatMap(newId("program"), (id) =>
+					Effect.asVoid(UiRpc.wrap(client.BotProgramAdd({ program: { id, ...program } }))),
+				),
+		),
+	)
+}
+
+/** Has its machine start one and list its tools. */
+export class CheckBotProgram extends UiRpc.CommandService<CheckBotProgram>()(
+	"kira/CheckBotProgram",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "BotProgramCheck",
+		invalidates: () => [BotProgramsOf],
+	},
+) {}
+
+/** Confirms the tools the bot may have of one. */
+export class ConfirmBotProgram extends UiRpc.CommandService<ConfirmBotProgram>()(
+	"kira/ConfirmBotProgram",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "BotProgramConfirm",
+		invalidates: () => [BotProgramsOf],
+	},
+) {}
+
+/** Takes one away. */
+export class RemoveBotProgram extends UiRpc.CommandService<RemoveBotProgram>()(
+	"kira/RemoveBotProgram",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "BotProgramRemove",
+		invalidates: () => [BotProgramsOf],
+	},
+) {}
 
 /** Each text a bot was told to do, the newest first. */
 export class HostedBotVersions extends UiRpc.QueryService<HostedBotVersions>()(
@@ -739,6 +798,13 @@ export const HostedBotsData = together(
 		refreshed(HostedBotVersions, "HostedBotVersions"),
 	),
 	together(held(RestoreHostedBot), held(ForgetBotKeys)),
+	together(
+		refreshed(BotProgramsOf, "BotPrograms"),
+		held(AddBotProgram),
+		held(CheckBotProgram),
+		held(ConfirmBotProgram),
+		held(RemoveBotProgram),
+	),
 	held(DeleteHostedBot),
 	held(RetryHostedBot),
 	held(StartBotChat),

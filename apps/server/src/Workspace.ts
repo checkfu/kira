@@ -76,7 +76,7 @@ import { uploadBytes } from "./UploadBytes.ts"
 import { UploadUnread } from "./WorkspaceExport.ts"
 import { Machine } from "./Machine.ts"
 import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "./Machine.ts"
-import { makeMachineRoutes } from "./MachineRoutes.ts"
+import { makeMachineRoutes, programTriedOf } from "./MachineRoutes.ts"
 import type { MachineHand } from "./MachineRoutes.ts"
 import { withMachineRuns } from "./BotMachineRuns.ts"
 import { usedBy } from "./BotUse.ts"
@@ -959,6 +959,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 										),
 									hosted: checkfu !== undefined,
 									tracker: Option.exists(trackerUrl, (url) => URL.canParse(url)),
+									botMachine: {
+										attempt: (machine, { id, server }) =>
+											Effect.flatMap(
+												hand.arrange(machine, {
+													change: { _tag: "TestProgram", id, server },
+													title: null,
+												}),
+												programTriedOf,
+											),
+										look: hand.poke,
+									},
 									goingOn: {
 										takesUp: (machine) =>
 											machines

@@ -4,6 +4,7 @@ import {
 	FOLLOW_UP_PICTURES,
 	RUNS_BOTS,
 	ACTS_IN_FOLDERS,
+	RUNS_PROGRAMS,
 	ACP_SESSIONS,
 	ARRANGES,
 	TAKES_SERVERS,
@@ -559,6 +560,20 @@ describe("a changed file asked of a machine", () => {
 		before.relay.askArrange(asking, (answer) => void heard.push(answer))
 		assert.deepStrictEqual(before.words(), [])
 		const { relay, words } = setUp({ online: true, can: [ARRANGES, TAKES_SERVERS] })
+		relay.askArrange(asking, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "arrange", ask: 1, ...asking }])
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }])
+	})
+
+	it("has a bot's program tried only by a connector that says it runs one", () => {
+		const heard: Array<ArrangeAnswer> = []
+		const server = { _tag: "Program", name: "notes", command: "n", args: [], values: [] } as const
+		const id = `program_${"1".repeat(32)}`
+		const asking = { change: { _tag: "TestProgram", id, server }, title: null } as const
+		const before = setUp({ online: true, can: [ARRANGES, TAKES_SERVERS] })
+		before.relay.askArrange(asking, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(before.words(), [])
+		const { relay, words } = setUp({ online: true, can: [ARRANGES, RUNS_PROGRAMS] })
 		relay.askArrange(asking, (answer) => void heard.push(answer))
 		assert.deepStrictEqual(words(), [{ _tag: "arrange", ask: 1, ...asking }])
 		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }])

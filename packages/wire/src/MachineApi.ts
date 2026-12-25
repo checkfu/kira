@@ -49,7 +49,7 @@ import { SessionBase } from "@kira/board/SessionBase"
 import { RunState, RunWanted } from "@kira/board/RunWords"
 import { SetupState, SetupWanted } from "@kira/board/SetupWords"
 import { BotHeld } from "@kira/board/BotHeld"
-import { MachineServer } from "@kira/board/ToolServers"
+import { GivenProgram, MachineServer, OwnProgram } from "@kira/board/ToolServers"
 
 /**
  * What a person's machine asks kira, declared once: the server answers from
@@ -62,7 +62,14 @@ import { MachineServer } from "@kira/board/ToolServers"
 
 export * from "@kira/board/SetupWords"
 export { BotHeld, isHeldBack } from "@kira/board/BotHeld"
-export { MachineServer, ServerTried } from "@kira/board/ToolServers"
+export {
+	GivenProgram,
+	MachineServer,
+	OwnProgram,
+	ServerTool,
+	ServerTools,
+	ServerTried,
+} from "@kira/board/ToolServers"
 export * from "@kira/board/MachineArranging"
 export * from "@kira/board/MachineConversations"
 export { goesOnNote } from "@kira/board/SoFar"
@@ -141,6 +148,14 @@ export const MachineProjectServers = Schema.Struct({
 })
 export type MachineProjectServers = typeof MachineProjectServers.Type
 
+/** A program this machine's owner gave a bot of theirs, for them to allow here before it is run. */
+export const MachineOwnProgram = Schema.Struct({
+	...OwnProgram.fields,
+	/** what its owner calls the bot */
+	bot: Schema.String,
+})
+export type MachineOwnProgram = typeof MachineOwnProgram.Type
+
 const MachineProject = Schema.Struct({
 	id: Schema.String,
 	title: Schema.String,
@@ -205,6 +220,8 @@ const MachineBot = Schema.Struct({
 	about: Schema.String,
 	/** what its person turned off for it and the websites they named, as they stand now; a kira built before it says nothing */
 	held: Schema.optionalKey(BotHeld),
+	/** the programs its person gave it that have tools they confirmed; left out for none */
+	programs: Schema.optionalKey(Schema.Array(GivenProgram)),
 })
 
 /** A session as its machine is told of it. */
@@ -370,6 +387,8 @@ class MachineCalls extends HttpApiGroup.make("machine")
 				archiving: Schema.optionalKey(Schema.Array(MachineArchiving)),
 				/** Every live project with tool servers, whether or not a session of it is here; left out by an older kira. */
 				servers: Schema.optionalKey(Schema.Array(MachineProjectServers)),
+				/** Every program its owner gave a bot of theirs that runs here; left out by an older kira. */
+				programs: Schema.optionalKey(Schema.Array(MachineOwnProgram)),
 			}),
 		}),
 		/** The live projects with this name, any case: how a machine learns the id of one its person named. */

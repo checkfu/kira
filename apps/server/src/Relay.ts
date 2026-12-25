@@ -20,6 +20,7 @@ import {
 	NAMES_FOLDER,
 	COMMITS,
 	COMMITS_AT_REST,
+	RUNS_PROGRAMS,
 	TAKES_SERVERS,
 	LANDS_EACH,
 	PULL_WORDS,
@@ -905,7 +906,9 @@ export const makeRelay = (lines: Lines, first: number) => {
 		askArrange: ({ change, title }: Arranging, answer: (answer: ArrangeAnswer) => void) => {
 			const not = cannot(
 				(line) =>
-					arranges(line) && (change?._tag !== "TestServer" || line.can.includes(TAKES_SERVERS)),
+					arranges(line) &&
+					(change?._tag !== "TestServer" || line.can.includes(TAKES_SERVERS)) &&
+					(change?._tag !== "TestProgram" || line.can.includes(RUNS_PROGRAMS)),
 			)
 			if (not !== undefined) {
 				answer(not)

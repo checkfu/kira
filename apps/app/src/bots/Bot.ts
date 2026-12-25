@@ -87,6 +87,7 @@ import { Secrets } from "../ProjectSecrets.ts"
 import { ChatApp } from "./ChatApp.ts"
 import { Learning } from "./Learning.ts"
 import { Memory } from "./Memory.ts"
+import { BotPrograms } from "./Programs.ts"
 import { Publish } from "./Publish.ts"
 import { BotSharing, usedByWords } from "./Sharing.ts"
 import { BotSkills } from "./Skills.ts"
@@ -514,6 +515,13 @@ const BotHomeShown = Html.component({
 			connections:
 				mine !== undefined &&
 				Component.child(BotConnections, { key: `connections:${mine.bot}`, props: mine }),
+			programs:
+				own !== undefined &&
+				own.engine !== null &&
+				Component.child(BotPrograms, {
+					key: `programs:${own.id}`,
+					props: { bot: own.id, machine: own.engine.machine },
+				}),
 			secrets:
 				mine !== undefined &&
 				Component.child(Secrets, {
@@ -877,13 +885,13 @@ const BotHomeShown = Html.component({
 				)
 		const mayUse =
 			mine &&
-			h.section
-				.attrs({ "aria-label": "What it may use", ...sx(styles.section) })
-				.children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("What it may use"),
-					h.children.connections(),
-					h.children.secrets(),
-				)
+			h.section.attrs({ "aria-label": "What it may use", ...sx(styles.section) }).children(
+				h.h2.attrs(sx(styles.sectionTitle)).children("What it may use"),
+				h.children.connections(),
+				// beside its apps, so there is one place to look: these are of its person's own machine
+				h.children.programs(),
+				h.children.secrets(),
+			)
 		const knows =
 			mine &&
 			h.section
