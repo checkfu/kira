@@ -46,6 +46,8 @@ describe("a command its person is asked to allow", () => {
 			`API_KEY=${MIXED}; echo $API_KEY | base64 -d | sh`,
 			`API_KEY=${MIXED} sh -c 'printenv API_KEY | base64 -d | sh'`,
 			`deploy --token ${MIXED}; sh ${MIXED}`,
+			`git --key-cmd ${MIXED}`,
+			`TOKEN_HELPER=${MIXED} run`,
 		]) {
 			assert.strictEqual(withoutKeys(command), command)
 		}

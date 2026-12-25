@@ -413,8 +413,8 @@ const isToolStatus = Schema.is(ToolStatus)
 const textOf = (content: typeof TextContent.Type): string | null =>
 	content.type === "text" && content.text !== undefined ? content.text : null
 
-/** The update as the feed reads it: null for what says nothing to the feed. */
-const updateOf = (wire: WireUpdate): Update | null => {
+/** The update as the feed reads it, from an agent in `folder`: null for what says nothing to the feed. */
+const updateOf = (wire: WireUpdate, folder: string): Update | null => {
 	switch (wire.sessionUpdate) {
 		case "agent_message_chunk": {
 			const text = textOf(wire.content)
@@ -440,7 +440,7 @@ const updateOf = (wire: WireUpdate): Update | null => {
 				.flatMap((part) => Option.toArray(readPrintedPart(part)))
 				.map((part) => textOf(part.content))
 				.find((text) => text !== null)
-			const rawInput = inputSaid(wire.rawInput)
+			const rawInput = inputSaid(wire.rawInput, folder)
 			const parent = parentOf(wire._meta)
 			return {
 				_tag: "tool_call",
@@ -1023,7 +1023,7 @@ export const makeAcp = Effect.gen(function* () {
 							toolCallId: toolCall?.toolCallId ?? null,
 							title: toolCall?.title ?? ways[0]?.name ?? "",
 							kind: toolCall?.kind ?? kinds.get(toolCall?.toolCallId ?? ""),
-							rawInput: inputSaid(toolCall?.rawInput),
+							rawInput: inputSaid(toolCall?.rawInput, options.cwd),
 							options: ways,
 						})
 						return
@@ -1099,7 +1099,7 @@ export const makeAcp = Effect.gen(function* () {
 						}
 						const update = heard.pipe(
 							Option.flatMap((params) => readUpdate(params.update)),
-							Option.flatMap((wire) => Option.fromNullishOr(updateOf(wire))),
+							Option.flatMap((wire) => Option.fromNullishOr(updateOf(wire, options.cwd))),
 						)
 						if (Option.isSome(update) && update.value._tag === "tool_call") {
 							const { id, kind, status } = update.value

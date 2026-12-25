@@ -154,6 +154,8 @@ describe("the Access token", () => {
 		const [head = "", , signature = ""] = good.split(".")
 		const forged = `${head}.${part({ ...claims, email: "eve@example.com" })}.${signature}`
 		assert.isUndefined(await personIn(forged, given))
+		// our own key and signature, under another way of signing than the one a team uses
+		assert.isUndefined(await personIn(await ours.sign(claims, { alg: "HS256", kid: "k1" }), given))
 		// no signature asked for
 		assert.isUndefined(
 			await personIn(`${part({ alg: "none", kid: "k1" })}.${part(claims)}.x`, given),

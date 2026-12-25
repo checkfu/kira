@@ -219,7 +219,10 @@ describe("everything a bot did", () => {
 			["Max", "Owl"],
 		)
 		// a bot of theirs has no such list, and one of another's is none of theirs
-		assert.throws(() => made.timeline.of({ take: 5 }, max(EIGHT)))
+		assert.throws(
+			() => made.timeline.of({ take: 5 }, max(EIGHT)),
+			"no such bot, or it's someone else's",
+		)
 	})
 
 	it("is its person's alone to read", () => {

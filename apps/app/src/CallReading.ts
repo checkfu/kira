@@ -47,6 +47,21 @@ export const doingOf = (tool: string): Doing => {
 }
 
 /**
+ * What a card warns of where its machine left something out of what a yes would run: what looks like a
+ * secret, by names the agent picks, or the end of a long call. A yes is for that part too.
+ */
+export const leftOutOf = (shown: string): ReadonlyArray<string> => [
+	...(shown.includes("[hidden]")
+		? [
+				"Part of this looks like a secret, so it is not shown. Allow it only if you know what is there.",
+			]
+		: []),
+	...(/\([\d,]+ more characters are not shown\)/u.test(shown)
+		? ["This is too long to show whole. Allow it only if you know how it ends."]
+		: []),
+]
+
+/**
  * What a yes to a tool call would run or send, all of it, from its input as the server hands it over.
  * A character nobody sees is written out: some turn the words after them around.
  */
@@ -57,11 +72,3 @@ export const readingOf = (input: string): string =>
 			onSome: inputSaid,
 		}),
 	)
-
-/** What a card says where a part of what a yes is for is taken out: a machine's connector leaves this word for a key. */
-export const hiddenIn = (...words: ReadonlyArray<string>): ReadonlyArray<string> =>
-	words.some((each) => each.includes("[hidden]"))
-		? [
-				"A part that looks like a key is hidden, where it says [hidden]. Say no if you don't know what it is.",
-			]
-		: []

@@ -189,7 +189,7 @@ describe("a bot's one conversation, from its page", () => {
 					.expect(Locator.text(CONVERSATION_NOTE))
 					.toExist()
 					.expect(HtmlLocator.role("link", { name: "Settings" }))
-					.toHaveAttribute("href", `/bots/yours/${MAX}`)
+					.toHaveAttribute("href", `/bots/yours/${MAX}/settings`)
 			},
 			true,
 		)

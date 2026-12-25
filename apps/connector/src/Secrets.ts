@@ -35,6 +35,9 @@ const GIVEN = [
 	/(:\/\/(?:[\w.-]+:)?)([\w+.~-]{20,})(?=@)/gu,
 ]
 
+/** A name for what is run or opened, whatever else it says it is. */
+const NAMES_A_PROGRAM = /cmd|command|exec|program|script|helper|hook|shell|path|file|bin/iu
+
 /** How often a text holds some words. */
 const times = (text: string, words: string): number => text.split(words).length - 1
 
@@ -50,7 +53,7 @@ export const withoutKeys = (text: string): string =>
 			left.replaceAll(given, (all: string, before: string, value: string) => {
 				const name = /^([\w-]+)["']?\s*[=:]/u.exec(before)?.[1]
 				const again = times(text, value) > 1 || (name !== undefined && times(text, name) > 1)
-				return again || !isRandom(value) ? all : `${before}[hidden]`
+				return again || NAMES_A_PROGRAM.test(before) || !isRandom(value) ? all : `${before}[hidden]`
 			}),
 		text.replaceAll(
 			/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu,

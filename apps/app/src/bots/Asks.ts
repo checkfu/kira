@@ -15,7 +15,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { ConnectionsOf } from "../kira/Connections.ts"
 import { BotApi, HeldCalls } from "@kira/wire/BotApi"
 import { BotClient } from "../BotClient.ts"
-import { doingOf, hiddenIn, readingOf } from "../CallReading.ts"
+import { doingOf, leftOutOf, readingOf } from "../CallReading.ts"
 import { answering, QuestionCard } from "../QuestionCard.ts"
 import { FormCard } from "../FormCard.ts"
 import type { FormShown } from "@kira/board/ServerForms"
@@ -419,7 +419,7 @@ export const BotAsks = Html.component({
 											kind: "code",
 										},
 									],
-									warnings: hiddenIn(ask.tool, ask.input),
+									warnings: leftOutOf(ask.input),
 									digest: ask.id,
 									among: asks.map(({ id }) => id).join(" "),
 									actor: { id: h.props.bot, name: h.props.name, kind: "agent" },

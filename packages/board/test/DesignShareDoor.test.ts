@@ -189,7 +189,7 @@ describe("a public link an agent asks for", () => {
 		() =>
 			Effect.gen(function* () {
 				const { shareAgain, waiting, answered, links } = setUp()
-				assert.throws(shareAgain)
+				assert.throws(shareAgain, "outside the workspace")
 				assert.strictEqual((yield* answered(true)).state, "used")
 				assert.include(shareAgain().done, "ran before")
 				assert.deepStrictEqual([waiting().length, links().length], [0, 1])

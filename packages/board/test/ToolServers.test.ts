@@ -42,15 +42,17 @@ describe("a project's tool servers", () => {
 	it("are a person's to set, are read back, and are undone like any change", () => {
 		const { projects, history, undo } = setUp()
 		const text = toolServersText([DATABASE])
-		assert.throws(() =>
-			projects.edit(
-				"p1",
-				"tool_servers",
-				null,
-				text,
-				{ by: "agent_1", kind: "agent", for: ADA, door: "mcp", at: 3 },
-				"a1",
-			),
+		assert.throws(
+			() =>
+				projects.edit(
+					"p1",
+					"tool_servers",
+					null,
+					text,
+					{ by: "agent_1", kind: "agent", for: ADA, door: "mcp", at: 3 },
+					"a1",
+				),
+			"Only a person can do this",
 		)
 		projects.edit("p1", "tool_servers", null, text, ada(3), "a2")
 		assert.deepStrictEqual(toolServersIn(projects.get("p1")?.tool_servers), [DATABASE])

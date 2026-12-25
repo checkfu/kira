@@ -2,7 +2,6 @@ import { assert, describe, it } from "vitest"
 import { backup } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { InFront } from "../src/Push.ts"
-import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -300,13 +299,7 @@ describe("a device notices are on for", () => {
 		board.push.turnOn(device("phone"), person(ADA, START))
 		assert.deepStrictEqual(board.push.mine(person(BEA, START)), [])
 		assert.notInclude(JSON.stringify(board.push.mine(person(ADA, START))), "push.example")
-		let refused: unknown
-		try {
-			board.push.turnOff("phone", person(BEA, START))
-		} catch (error) {
-			refused = error
-		}
-		assert.isTrue(isRefused(refused))
+		assert.throws(() => board.push.turnOff("phone", person(BEA, START)), "That isn't here.")
 		board.push.turnOff("phone", person(ADA, START))
 		assert.isFalse(board.push.any())
 	})

@@ -500,7 +500,7 @@ describe("what the inbox holds", () => {
 		)
 		assert.deepStrictEqual(
 			made.notices.inbox(BEN).entries.map(({ excerpt, path }) => [excerpt, path]),
-			[["It reached its limit.", `/bots/yours/${BOT}`]],
+			[["It reached its limit.", `/bots/yours/${BOT}/settings#chat-app`]],
 		)
 		made.notices.botLinkPast("inc_1")
 		assert.deepStrictEqual(made.notices.inbox(BEN).entries, [])

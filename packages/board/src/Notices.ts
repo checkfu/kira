@@ -427,7 +427,8 @@ const inboxRowsSql = (take: number): string => {
 			'/automation/' || n.subject || CASE WHEN last.source_type = 'automation' AND last.source != n.subject THEN '/run/' || substr(last.source, length(n.subject) + 2) ELSE '' END
 		WHEN 'workspace' THEN '/settings/backup' WHEN 'code_session' THEN '/code/' || n.subject WHEN 'bot' THEN
 			-- what it said in a chat opens the chat; what became of a task opens the bot, where its tasks are
-			CASE last.source_type WHEN 'bot_task' THEN '/bots/yours/' || n.subject WHEN 'bot_limit' THEN '/bots/yours/' || n.subject WHEN 'bot_left' THEN '/bots/yours/' || n.subject WHEN 'bot_link' THEN '/bots/yours/' || n.subject ELSE '/bots/chats/' || last.source END
+			-- a limit and its chat app are set in the bot's settings: the places the app names there (routes.ts, BotSetting)
+			CASE last.source_type WHEN 'bot_task' THEN '/bots/yours/' || n.subject WHEN 'bot_limit' THEN '/bots/yours/' || n.subject || '/settings#costs' WHEN 'bot_left' THEN '/bots/yours/' || n.subject WHEN 'bot_link' THEN '/bots/yours/' || n.subject || '/settings#chat-app' ELSE '/bots/chats/' || last.source END
 		END AS path
 	FROM notices AS n
 	JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1 AND ${inboxKeepsSql("n", "c")}

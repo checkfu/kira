@@ -8,11 +8,11 @@ import type { DoorCall } from "../src/Door.ts"
 import { PERSONS_ONLY } from "../src/DoorSchemas.ts"
 import type { Command } from "../src/DoorSchemas.ts"
 import type { RefusalTag } from "../src/Refused.ts"
-import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
 import { rows } from "../src/Sql.ts"
 import type { Sql } from "../src/Sql.ts"
+import { refusedAs } from "./refused.ts"
 import { memory } from "./sqlite.ts"
 
 /**
@@ -60,15 +60,6 @@ const only = (board: Board, people: ReadonlyArray<string>, at: number) =>
 /** The keys the server is asked to make: whose, for which bot. */
 const wanted = (board: Board, take: number) =>
 	board.hosted.keysWanted(take).map(({ bot, person }) => ({ bot, person }))
-
-const refusedAs = (work: () => void): string => {
-	try {
-		work()
-		return "not refused"
-	} catch (error) {
-		return isRefused(error) ? error.tag : String(error)
-	}
-}
 
 it("keeps private references across reload and checks current chat access", () => {
 	const sql = memory()
@@ -268,12 +259,22 @@ describe("a shared bot's keys", () => {
 				board.hosted.retired(BEN).map((each) => each.id),
 				[MAX],
 			)
-			assert.throws(() => board.hosted.readChat(CHAT, ada(11)), "", "never anyone else's")
+			assert.strictEqual(
+				refusedAs(() => board.hosted.readChat(CHAT, ada(11))),
+				"NotFound",
+				"never anyone else's",
+			)
 		}
 		reads()
 		// only its person brings it back or deletes it
-		assert.throws(() => board.restoreBot(MAX, ben(12)))
-		assert.throws(() => board.deleteBot(MAX, ben(12)))
+		assert.strictEqual(
+			refusedAs(() => board.restoreBot(MAX, ben(12))),
+			"NotYours",
+		)
+		assert.strictEqual(
+			refusedAs(() => board.deleteBot(MAX, ben(12))),
+			"NotYours",
+		)
 		board.deleteBot(MAX, ada(13))
 		reads()
 	})

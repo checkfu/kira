@@ -18,6 +18,20 @@ import { stillOpen } from "../StillOpen.ts"
 /** What the bots' pages say when the agents' host is set up and did not answer: Code's words, and what it stops here. */
 export const HOST_UNREACHABLE_BOTS = `${HOST_UNREACHED}, so your bots' chats and automations will not start until it can. Reload to try again.`
 
+/**
+ * What is true of a bot in a teammate's conversation, whatever its owner set: the code gives a
+ * teammate's key no trust (Bots.ts, `admit`), so what the bot writes there is marked as from
+ * outside.
+ */
+export const TEAMMATE_TRUST =
+	"In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set."
+
+/** The name of a bot's person, as a teammate reads it. */
+export const personOf = (
+	people: ReadonlyArray<{ readonly email: string; readonly name: string }>,
+	owner: string,
+): string => people.find((one) => one.email === owner)?.name ?? "A teammate"
+
 export const part = stylex.create({
 	body: { paddingBlock: 16, paddingInline: 16 },
 	lede: { margin: 0, marginBlockEnd: 16, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
