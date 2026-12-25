@@ -88,10 +88,13 @@ export const ACTOR_HEADER = "x-kira-actor"
 export const AGENT_HEADER = "x-kira-agent"
 /** The coding session whose own key a call to the door came with. */
 const CODE_HEADER = "x-kira-code"
+/** Set where the key is of a bot's chat that somebody else than its person woke. */
+const BARE_HEADER = "x-kira-bare"
 export interface CallerHeaders {
 	readonly actor: string
 	readonly bot: string
 	readonly code: string
+	readonly bare: string
 }
 
 /** The header the door's worker names the app's origin in, so a bot's links open in the app. */
@@ -120,6 +123,7 @@ export const PLAIN_HEADERS: CallerHeaders = {
 	actor: ACTOR_HEADER,
 	bot: AGENT_HEADER,
 	code: CODE_HEADER,
+	bare: BARE_HEADER,
 }
 
 /** Names for the caller's headers that nothing outside this process can guess. */
@@ -127,6 +131,7 @@ export const callerHeaders = (secret: string): CallerHeaders => ({
 	actor: `${ACTOR_HEADER}-${secret}`,
 	bot: `${AGENT_HEADER}-${secret}`,
 	code: `${CODE_HEADER}-${secret}`,
+	bare: `${BARE_HEADER}-${secret}`,
 })
 
 /**

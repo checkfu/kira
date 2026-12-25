@@ -1,11 +1,11 @@
 import type { Board as TheBoard } from "@kira/board/Board"
-import { liveRunIn, standingIn } from "@kira/board/CodeSessions"
+import { isAtRest, liveRunIn, standingIn } from "@kira/board/CodeSessions"
 import type { CodeLife, CodeSession } from "@kira/board/CodeSessions"
 import type { HookHearing } from "@kira/board/HostHook"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Checkfu } from "./Checkfu.ts"
-import { isGone, look } from "./CodeRuns.ts"
+import { isGone, look, stand } from "./CodeRuns.ts"
 import { settleMoves } from "./CodeLeeway.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { Board, Host } from "./Services.ts"
@@ -54,6 +54,9 @@ const every = (life: CodeLife, hearing: HookHearing): number =>
 		? LOOK_AT_REST_EVERY
 		: LOOK_AT_WORK_EVERY
 
+/** Archived with its agent at work, or waiting on a yes: its turn is to be stopped. */
+const isPutAway = (session: CodeSession): boolean => session.archived && !isAtRest(session.life)
+
 /**
  * One look at one live session on the host, with what follows it: what waits for its agent goes
  * once it is found at rest, and what a turn cost is kept. "down": the host could not be asked;
@@ -81,6 +84,26 @@ export const lookAtSession = (
 				board.code.finished(session.id, now, "stopped")
 				return "moved" as const
 			}),
+			Effect.orElseSucceed(() => "down" as const),
+		)
+	}
+	if (isPutAway(session)) {
+		// put away with its agent at work: its turn is stopped, as its owner's Stop would. The run and its
+		// files stay, for whoever restores it
+		return checkfu.interrupt(run).pipe(
+			Effect.andThen(
+				Effect.sync(() =>
+					stand(board, session.id, "idle", Math.max(now, session.updatedAt), "owner"),
+				),
+			),
+			Effect.andThen(keepCosts(checkfu, board, session.id, run)),
+			Effect.as("moved" as const),
+			Effect.catchIf(isGone, () =>
+				Effect.sync(() => {
+					board.code.finished(session.id, now, "failed")
+					return "moved" as const
+				}),
+			),
 			Effect.orElseSucceed(() => "down" as const),
 		)
 	}
@@ -132,7 +155,8 @@ export const lookAtSession = (
  * `STANDINGS_A_RING` at most, the longest unmoved first.
  *
  * It ends the run of a person who no longer works here, and no other: deadlines are the deadline
- * clock's. `told` runs after any of them changed.
+ * clock's. A session archived with its agent at work has its turn stopped at once, and its run
+ * kept. `told` runs after any of them changed.
  */
 export const makeCodeStandings = (told: Effect.Effect<void>) =>
 	Effect.map(Effect.all([Board, Effect.serviceOption(Host)]), ([board, host]) =>
@@ -148,17 +172,27 @@ const codeStandingsOf = (
 		return []
 	}
 	const asked = new Map<string, number>()
+	/** When the host last took no stop of one kira is to stop: it is asked again a while after, not at once. */
+	const unstopped = new Map<string, number>()
+	/** Whether kira itself is to stop it: due at once, and no news of the host's when it is. */
+	const toStop = (session: CodeSession): boolean =>
+		!board.people.works(session.owner) || isPutAway(session)
 	/** When each is next due, as things stand `now`. */
 	const dues = (now: number) => {
 		const soon = board.codeWaiting.goingSoon(now)
 		const hearing = board.hostHook.hearing()
-		return (session: CodeSession): number =>
-			!board.people.works(session.owner)
-				? now
-				: Math.max(asked.get(session.id) ?? 0, session.updatedAt) +
-					(hearing !== "hearing" && soon.has(session.id)
-						? LOOK_FOR_REST_EVERY
-						: every(session.life, hearing))
+		return (session: CodeSession): number => {
+			if (toStop(session)) {
+				const tried = unstopped.get(session.id)
+				return tried === undefined ? now : tried + LOOK_AT_WORK_EVERY
+			}
+			return (
+				Math.max(asked.get(session.id) ?? 0, session.updatedAt) +
+				(hearing !== "hearing" && soon.has(session.id)
+					? LOOK_FOR_REST_EVERY
+					: every(session.life, hearing))
+			)
+		}
 	}
 	const live = () => {
 		const sessions = board.code.live(LIVE_READ)
@@ -167,6 +201,13 @@ const codeStandingsOf = (
 		for (const id of asked.keys()) {
 			if (!ids.has(id)) {
 				asked.delete(id)
+			}
+		}
+		// one no longer to be stopped is due at once if it is to be stopped again
+		const stopping = new Set(sessions.filter(toStop).map((session) => session.id))
+		for (const id of unstopped.keys()) {
+			if (!stopping.has(id)) {
+				unstopped.delete(id)
 			}
 		}
 		return sessions
@@ -193,12 +234,19 @@ const codeStandingsOf = (
 						Effect.map((looked) => {
 							// a host that could not be asked is asked again when the clock next rings
 							if (looked === "down") {
+								if (toStop(session)) {
+									unstopped.set(session.id, now)
+								}
 								return looked
 							}
 							asked.set(session.id, now)
 							// the timer found a session had moved with no call about it: calls are not to be
 							// leaned on until one comes again
-							if (looked === "moved" && board.hostHook.hearing() === "hearing") {
+							if (
+								looked === "moved" &&
+								!toStop(session) &&
+								board.hostHook.hearing() === "hearing"
+							) {
 								board.hostHook.missed(now)
 							}
 							return looked

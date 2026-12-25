@@ -4416,4 +4416,72 @@ WHERE archived = 1 AND state = 'active';
 	`
 ALTER TABLE bot_budgets ADD COLUMN unpriced INTEGER NOT NULL DEFAULT 0;
 `,
+	// what kira asked a model for a session is kept a day at a time (UTC), so a month counts its own alone.
+	// What was added up before stays on the day it was last asked: which day each part was of is not known
+	`
+CREATE TABLE side_costs_before AS SELECT * FROM side_costs;
+DROP TABLE side_costs;
+CREATE TABLE side_costs (
+	session TEXT NOT NULL,
+	purpose TEXT NOT NULL,
+	day INTEGER NOT NULL,
+	micros INTEGER,
+	unpriced INTEGER NOT NULL DEFAULT 0,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (session, purpose, day)
+) STRICT;
+INSERT INTO side_costs (session, purpose, day, micros, unpriced, at)
+	SELECT session, purpose, at / 86400000, micros, unpriced, at FROM side_costs_before;
+DROP TABLE side_costs_before;
+`,
+	// up to which change of its bot's notes (bot_note_history.seq) a conversation has been told (BotRecall.ts)
+	`
+CREATE TABLE bot_note_tells (session TEXT PRIMARY KEY, seq INTEGER NOT NULL) STRICT;
+`,
+	// what an ask says to its person alone, beside what everybody may read (SessionEvents.ts). It goes when
+	// the ask is over: with the session, or with the machine its agent ran on
+	`
+ALTER TABLE session_events ADD COLUMN whole TEXT;
+CREATE INDEX session_events_whole ON session_events (session) WHERE whole IS NOT NULL;
+CREATE TRIGGER asks_over_with_session AFTER UPDATE OF state, archived, machine ON code_sessions
+WHEN new.state = 'ended' OR new.archived = 1 OR new.machine IS NOT old.machine BEGIN
+	UPDATE session_events SET whole = NULL WHERE session = new.id AND whole IS NOT NULL;
+END;
+CREATE TRIGGER asks_over_with_machine AFTER UPDATE OF revoked_at ON machines
+WHEN new.revoked_at IS NOT NULL BEGIN
+	UPDATE session_events SET whole = NULL
+	WHERE whole IS NOT NULL AND session IN (SELECT id FROM code_sessions WHERE machine = new.id);
+END;
+`,
+	// when what a session's turns cost is to be read again (CostClock.ts)
+	`
+ALTER TABLE code_sessions ADD COLUMN costs_due INTEGER;
+CREATE INDEX code_sessions_costs_due ON code_sessions (costs_due) WHERE costs_due IS NOT NULL;
+`,
+	// how much less than its limit the agent service was told for a bot: what its pictures cost this month
+	`
+ALTER TABLE bot_budgets ADD COLUMN less INTEGER NOT NULL DEFAULT 0;
+`,
+	// whether a chat with a bot works with its person's own things: their notes, earlier chats, kept files
+	// and apps, on the bot's own key (HostedBots.ts). 0 unless the write that makes the chat says so: one
+	// that somebody else's words woke is bare, on a key of its own, in hosted_bot_keys under the bot's
+	// person. A chat that began before this has the person's things and says so; one not begun is bare where
+	// a message or an issue woke it. The bare key does not go as the bot is unshared: it is no teammate's
+	`
+ALTER TABLE code_sessions ADD COLUMN personal INTEGER NOT NULL DEFAULT 0;
+UPDATE code_sessions SET personal = 1
+WHERE bot IS NOT NULL AND owner = (SELECT b.owner FROM bots b WHERE b.id = code_sessions.bot)
+	AND (checkfu IS NOT NULL OR starting IS NOT NULL OR (named_at IS NULL AND issue IS NULL));
+INSERT OR IGNORE INTO hosted_bot_keys (bot, person, created_at)
+SELECT s.bot, s.owner, MIN(s.created_at) FROM code_sessions s
+JOIN hosted_bots h ON h.bot = s.bot JOIN bots b ON b.id = s.bot AND b.connected = 1
+WHERE s.personal = 0 AND s.checkfu IS NULL AND s.failure IS NULL GROUP BY s.bot, s.owner;
+DROP TRIGGER hosted_bot_keys_unshared;
+CREATE TRIGGER hosted_bot_keys_unshared AFTER UPDATE OF shared ON hosted_bots
+WHEN new.shared = 0 BEGIN
+	UPDATE hosted_bot_keys SET key_digest = NULL, failure = NULL
+	WHERE bot = old.bot AND person NOT IN (SELECT person FROM hosted_bot_people WHERE bot = old.bot)
+		AND person <> (SELECT owner FROM bots WHERE id = old.bot);
+END;
+`,
 ]

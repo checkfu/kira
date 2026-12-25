@@ -1703,7 +1703,7 @@ describe("what a bot costs", () => {
 				.expect(Locator.inside(section, Locator.text("The limit is now $10.00 a month.")))
 				.toExist()
 			assert.deepStrictEqual(
-				board.botBudgets.untold(9).map((each) => each.limit),
+				board.botBudgets.untold(NOW, 9).map((each) => each.limit),
 				[10_000_000],
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -1740,7 +1740,7 @@ describe("what a bot costs", () => {
 				.expect(Locator.inside(section, Locator.text("The limit is now $6.00 a month.")))
 				.toExist()
 			assert.deepStrictEqual(
-				board.botBudgets.untold(9).map((each) => each.limit),
+				board.botBudgets.untold(NOW, 9).map((each) => each.limit),
 				[6_000_000],
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

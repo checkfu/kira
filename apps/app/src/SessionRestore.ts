@@ -1,3 +1,5 @@
+import { isAtRest, isLive } from "@kira/board/CodeSessions"
+import type { CodeLife } from "@kira/board/CodeSessions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
@@ -23,6 +25,14 @@ const styles = stylex.create({
 		paddingBlockStart: space.lg,
 	},
 })
+
+/** What became of the agent of an archived session whose run on the agent service is kept; none otherwise. */
+const agentWords = (life: CodeLife): string | undefined =>
+	!isLive(life)
+		? undefined
+		: isAtRest(life)
+			? "Its agent is stopped, and its work is kept. Once restored, it goes on when it is told to."
+			: "Its agent is being stopped. Its work is kept."
 
 const SessionRestoreMessage = UiSchema.TaggedEnum({
 	ClickedRestore: {},
@@ -59,10 +69,12 @@ export const SessionRestore = Html.component({
 	view: (h, model) => {
 		const session = Option.getOrUndefined(stillOpen(h.queries.detail))?.session
 		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
+		const note = session === undefined ? undefined : agentWords(session.life)
 		return session?.archived === true
 			? h.div.attrs(sx(styles.bar)).children(
 					ArchivedBanner(h, {
 						what: "session",
+						...(note === undefined ? {} : { note }),
 						...(session.owner === me
 							? {
 									restore: {

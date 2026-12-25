@@ -1390,9 +1390,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 				.ofSession(call.actor.by, utcDayOf(call.actor.at), call.actor.at)
 				.map((approval) => ({
 					id: approval.id,
-					why: approval.why,
+					// woken by somebody else, it is told how each stands: the words may be of its person's own chat
+					why: call.actor.bare === true ? "One of this bot's questions today." : approval.why,
 					// once settled, only the command's name is left of it
-					shown: approval.shown,
+					shown: call.actor.bare === true ? "" : approval.shown,
 					state: approval.state,
 					askedAt: new Date(approval.askedAt).toISOString(),
 					answeredBy: approval.answeredBy,
@@ -1466,10 +1467,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 
 		whoami: (call: DoorCall) => {
 			const person = personFor(call.actor)
-			// a shared bot's notes are its person's: in a teammate's chat it brings none of them
-			const kept = board.hosted.teammate(call.actor.by, person) ? null : keptFor(call)
+			// a bot's notes are its person's: in a teammate's chat, or one somebody else woke, it brings none
+			const bare = board.hosted.isBare(call.actor)
+			const kept = bare ? null : keptFor(call)
 			const siblings = board.siblings.glance(call.actor)
-			const machineFolders = board.machineActs.folders(call.actor.by, person)
+			const machineFolders = bare ? [] : board.machineActs.folders(call.actor.by, person)
 			return {
 				agent: call.actor.by,
 				for: {
@@ -1520,15 +1522,15 @@ export const makeDoor = (board: Board, hosted = false) => {
 								next: made.next,
 							})),
 							// and what it starts on when someone says something
-							watches: board.watches
-								.of(call.actor.by, person)
-								.map(({ id, prompt, phrase, kind, paused }) => ({
+							watches: (bare ? [] : board.watches.of(call.actor.by, person)).map(
+								({ id, prompt, phrase, kind, paused }) => ({
 									id,
 									prompt,
 									phrase,
 									kind,
 									paused,
-								})),
+								}),
+							),
 							// what it was told to do, whole: InstructionsSet writes the new words over these
 							instructions: board.hosted.get(call.actor.by)?.instructions ?? "",
 							// its person's other bots, where they let it set them up
@@ -2011,14 +2013,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 				ran === undefined
 					? noting(given.command, call, () => {
 							// a shared bot in a teammate's chat acts for them, and never sets up what runs later
-							// as its person's
-							if (
-								PERSONS_ONLY.has(given.command) &&
-								board.hosted.teammate(call.actor.by, personFor(call.actor))
-							) {
+							// as its person's; nor in a chat somebody else woke, whose words it goes by
+							if (PERSONS_ONLY.has(given.command) && board.hosted.isBare(call.actor)) {
 								throw refusal(
 									"NotYours",
-									`${board.botName(call.actor.by) ?? "This bot"} is shared with you by its person: only they set its tasks, watches and automations.`,
+									board.hosted.teammate(call.actor.by, personFor(call.actor))
+										? `${board.botName(call.actor.by) ?? "This bot"} is shared with you by its person: only they set its tasks, watches and automations.`
+										: "Somebody else than your person woke you here, so you work without what is theirs alone: your notes, your other conversations, your tasks and watches, and handing work on. Say so where you were asked, if it needs one of these.",
 								)
 							}
 							if (
@@ -2113,6 +2114,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			return {
 				...answer,
 				...(result.message === undefined ? {} : { message: result.message }),
+				...(result.base === undefined ? {} : { base: result.base }),
 				...(result.chat === undefined ? {} : { chat: result.chat }),
 				...(result.picture === undefined ? {} : { picture: result.picture }),
 				...(result.machineAct === undefined ? {} : { machineAct: result.machineAct }),
@@ -2226,6 +2228,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					...(result.success.doc === undefined ? {} : { doc: result.success.doc.id }),
 					...(result.success.table === undefined ? {} : { table: result.success.table.id }),
 					...(result.success.message === undefined ? {} : { message: result.success.message }),
+					...(result.success.base === undefined ? {} : { base: result.success.base }),
 					...(result.success.chat === undefined ? {} : { chat: result.success.chat }),
 					...(result.success.picture === undefined ? {} : { picture: result.success.picture }),
 					...(result.success.code === undefined ? {} : { code: result.success.code }),

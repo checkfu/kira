@@ -28,7 +28,8 @@ const isOver = (error: CheckfuError) => isGone(error) || error.status === 409
  * limit is a field of the bot, made and undone as any other; this carries it there, whether or not the
  * service could be reached at that moment. It also reads what is spent once a turn of the bot's has
  * ended, and its person is told when that nears the limit, or reaches it (Board.ts). While a bot is
- * stopped the clock rings as the month turns, when what waited for the bot can start.
+ * stopped the clock rings as the month turns, when what waited for the bot can start; and while the
+ * service holds one to less for its pictures, when it is told the whole limit again.
  *
  * A second clock keeps the word given to who wrote to a bot at its limit: a thread that named it is
  * answered once; what was held in a conversation goes once the bot may go on, one a turn; and as a
@@ -91,7 +92,7 @@ const botBudgetClockOf = (
 			Effect.flatMap((said) =>
 				Effect.sync(() => {
 					settled(each.agent)
-					board.botBudgets.kept(each, said, now)
+					board.botBudgets.kept(each, { ...said, less: each.less }, now)
 				}),
 			),
 			Effect.catch((error) =>
@@ -184,7 +185,7 @@ const botBudgetClockOf = (
 				),
 			),
 		)
-	const { untold, unwanted, toLook, nextLook, anyStopped } = board.botBudgets
+	const { untold, unwanted, toLook, nextLook, anyStopped, anyLess } = board.botBudgets
 	return [
 		{
 			name: "bots' monthly limits",
@@ -192,17 +193,17 @@ const botBudgetClockOf = (
 				Effect.sync(() => {
 					const look = nextLook()
 					const due = [
-						...untold(BUDGETS_A_RING).map(({ agent }) => dueAt(agent)),
+						...untold(now, BUDGETS_A_RING).map(({ agent }) => dueAt(agent)),
 						...unwanted(BUDGETS_A_RING).map(({ agent }) => dueAt(agent)),
 						...(look === null ? [] : [look]),
-						...(anyStopped(now) ? [monthOf(now).to] : []),
+						...(anyStopped(now) || anyLess() ? [monthOf(now).to] : []),
 					]
 					return due.length === 0 ? null : Math.min(...due)
 				}),
 			tend: (now) =>
 				Effect.suspend(() => {
 					const work = [
-						...untold(BUDGETS_A_RING)
+						...untold(now, BUDGETS_A_RING)
 							.filter(({ agent }) => dueAt(agent) <= now)
 							.map((each) => tell(each, now)),
 						...unwanted(BUDGETS_A_RING)

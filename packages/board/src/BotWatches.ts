@@ -1003,8 +1003,8 @@ export const makeBotWatches = (
 							return conversation
 						}
 						sql.run(
-							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, task, woken_at, created_at, updated_at)
-							VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
+							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, task, woken_at, created_at, updated_at, personal)
+							VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?, 1)`,
 							chat,
 							found.bot,
 							found.person,

@@ -102,17 +102,17 @@ describe("how a bot stands to its monthly limit", () => {
 describe("a bot's monthly limit", () => {
 	it("is its person's alone to set, with history and Undo, and the service hears of each", () => {
 		const { b, limited } = setUp()
-		assert.deepStrictEqual(b.botBudgets.untold(9), [])
+		assert.deepStrictEqual(b.botBudgets.untold(NINE, 9), [])
 		b.hosted.edit(MAX, { limit: FIVE }, ada(NINE))
 		const line = b.line(b.lastLine())
 		assert.deepInclude(line, { type: "hosted_bot", field: "spend_limit", was: null, now: FIVE })
 		// what the agent is told has not changed
 		assert.isFalse(b.hosted.get(MAX)?.behind)
-		assert.deepStrictEqual(b.botBudgets.untold(9), [
-			{ bot: MAX, name: "Max", agent: AGENT, limit: FIVE, budget: null },
+		assert.deepStrictEqual(b.botBudgets.untold(NINE, 9), [
+			{ bot: MAX, name: "Max", agent: AGENT, limit: FIVE, less: 0, budget: null },
 		])
 		limited(FIVE, 0, NINE + 1)
-		assert.deepStrictEqual([b.botBudgets.untold(9), b.botBudgets.unwanted(9)], [[], []])
+		assert.deepStrictEqual([b.botBudgets.untold(NINE, 9), b.botBudgets.unwanted(9)], [[], []])
 		b.undo(line?.seq ?? 0, ada(NINE + 2), "u1")
 		assert.deepStrictEqual(b.botBudgets.unwanted(9), [{ bot: MAX, agent: AGENT, budget: "bdg_1" }])
 		// not a teammate's, and not the bot's own to raise
@@ -196,6 +196,30 @@ describe("a bot's monthly limit", () => {
 		assert.deepStrictEqual(told(), [])
 	})
 
+	for (const known of [false, true]) {
+		it(`a run stopped for a request with no price is told of ${known ? "by its bot alone, which is stopped too" : "though its bot is not stopped"}`, () => {
+			const { b, limited, told } = setUp()
+			b.tasks.add(
+				{ id: TASK, bot: MAX, prompt: "What's due?", cron: "0 9 * * 1-5", timezone: "UTC" },
+				ada(MONDAY_8),
+			)
+			limited(FIVE, 10, MONDAY_8)
+			const [chat] = b.tasks.due(NINE)
+			b.hosted.attach(chat ?? "", "sesn_1", NINE)
+			if (known) {
+				b.botBudgets.kept(
+					{ bot: MAX, agent: AGENT },
+					{ budget: "bdg_1", limit: FIVE, spent: 10, unpriced: true },
+					NINE + 1,
+				)
+			}
+			b.tasks.told(chat ?? "", { _tag: "Limited", stop: "unpriced" }, NINE + 2)
+			const said = told().map(({ excerpt }) => excerpt ?? "")
+			assert.strictEqual(said.length, 1)
+			assert.match(said[0] ?? "", known ? /^It stopped: a request/ : /^Stopped: a request/)
+		})
+	}
+
 	it("is forgotten with the agent it was on: one made again there is told it anew", () => {
 		const { b, limited } = setUp()
 		limited(FIVE, FIVE, NINE)
@@ -204,7 +228,7 @@ describe("a bot's monthly limit", () => {
 		assert.deepStrictEqual(
 			[
 				b.botBudgets.unwanted(9).map((each) => each.agent),
-				b.botBudgets.untold(9).map((e) => e.agent),
+				b.botBudgets.untold(NINE, 9).map((e) => e.agent),
 			],
 			[[AGENT], ["agent_host_2"]],
 		)
@@ -277,7 +301,10 @@ describe("who writes to a bot at its monthly limit", () => {
 		assert.strictEqual(b.tasks.wakeNamed(NINE + DAY).length, 1)
 		assert.deepStrictEqual(b.tasks.wakeNamed(NINE + 2 * DAY), [])
 		assert.deepStrictEqual(
-			b.botMentions.read(actorOf(ADA, MAX, "mcp", NINE + DAY)).mentions.map((each) => each.message),
+			// Bob's words, so it is woken without what is Ada's alone
+			b.botMentions
+				.read({ ...actorOf(ADA, MAX, "mcp", NINE + DAY), bare: true })
+				.mentions.map((each) => each.message),
 			["m1", "m2", "m3"],
 		)
 	})
@@ -382,7 +409,7 @@ describe("who writes to a bot at its monthly limit", () => {
 		b.botBudgets.tellLeftOver(after)
 		b.codeWaiting.remove("w3", ada(after))
 		assert.deepStrictEqual(left(), [])
-		b.botMentions.read(actorOf(ADA, MAX, "mcp", after + 1))
+		b.botMentions.read({ ...actorOf(ADA, MAX, "mcp", after + 1), bare: true })
 		assert.deepStrictEqual(left(), [])
 	})
 

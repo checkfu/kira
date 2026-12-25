@@ -8,7 +8,8 @@ import type { Told } from "./ToldWith.ts"
 
 /**
  * The notes to send with a message to a conversation: its bot's name, its instructions and the tools of its
- * connected apps, when they changed since it last heard them, the emoji its person put on its
+ * connected apps, when they changed since it last heard them, the notes of its own that its person
+ * changed or dropped since, the emoji its person put on its
  * answers, and the notes that bear on `words`, the message itself. `told` is for once the host took the message, so that each is said once.
  */
 export const chatNotes = (board: Board, chat: string, words: string, at: number) => {
@@ -16,11 +17,16 @@ export const chatNotes = (board: Board, chat: string, words: string, at: number)
 	const text = board.hosted.instructionsToTell(chat)
 	const tools = board.hosted.toolsToTell(chat)
 	const marks = board.botReactions.toTell(chat)
-	const recalled = board.botRecall.toTell(chat, words, at)
+	const changed = board.botRecall.changedFor(chat)
+	const corrected = changed?.notes ?? []
+	const recalled = board.botRecall
+		.toTell(chat, words, at)
+		.filter(({ path, shared }) => shared || !corrected.some((note) => note.path === path))
 	const notes: ReadonlyArray<Told> = [
 		...(name === null ? [] : [{ _tag: "NameChanged" as const, name }]),
 		...(text === null ? [] : [{ _tag: "InstructionsChanged" as const, text }]),
 		...(tools === null ? [] : [{ _tag: "ToolsChanged" as const, tools }]),
+		...(corrected.length === 0 ? [] : [{ _tag: "NotesChanged" as const, notes: corrected }]),
 		...(marks.length === 0 ? [] : [{ _tag: "Reacted" as const, marks }]),
 		// last: what changed is told first when there is little room
 		...(recalled.length === 0 ? [] : [{ _tag: "Recalled" as const, notes: recalled }]),
@@ -38,7 +44,19 @@ export const chatNotes = (board: Board, chat: string, words: string, at: number)
 				board.hosted.toolsTold(chat, tools)
 			}
 			board.botReactions.told(chat, marks)
-			board.botRecall.told(chat, recalled, at)
+			if (changed !== null) {
+				board.botRecall.changedTold(chat, changed)
+			}
+			board.botRecall.told(
+				chat,
+				[
+					...recalled,
+					...corrected.flatMap(({ path, text, saved }) =>
+						text === null || saved === null ? [] : [{ path, text, saved, shared: false }],
+					),
+				],
+				at,
+			)
 		},
 	}
 }
