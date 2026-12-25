@@ -32,11 +32,20 @@ const asSketched = Schema.decodeUnknownOption(Sketched)
 export const sketchedById = (all: ReadonlyArray<Shape>): ReadonlyMap<string, Sketched> =>
 	new Map(all.flatMap((shape) => Option.toArray(asSketched(shape))).map((each) => [each.id, each]))
 
+/** A line's end as a whiteboard keeps one. */
+export const writtenEnd = ({ x, y, shape, fixed, mode }: ConnectorEnd): Shape => ({
+	x,
+	y,
+	...(shape !== undefined && { shape }),
+	...(fixed !== undefined && { fixed: [...fixed] }),
+	...(mode !== undefined && { mode }),
+})
+
 /** A patch as a whiteboard keeps one. */
 const written = ({ points, from, to, ...box }: PlacePatch): Shape => ({
 	...box,
-	...(from !== undefined && { from: { ...from } }),
-	...(to !== undefined && { to: { ...to } }),
+	...(from !== undefined && { from: writtenEnd(from) }),
+	...(to !== undefined && { to: writtenEnd(to) }),
 	...(points !== undefined && { points: points.map((at) => [...at]) }),
 })
 

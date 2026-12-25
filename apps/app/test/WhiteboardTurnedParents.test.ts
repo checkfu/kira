@@ -25,7 +25,10 @@ import {
 	handlesShown,
 	reduce,
 } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
-import type { CanvasViewportModel } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
+import type {
+	CanvasViewportModel,
+	CanvasViewportProps,
+} from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
 
 // A shape in something turned: it is picked, moved, sized and pictured where it is drawn.
 
@@ -33,8 +36,8 @@ import type { CanvasViewportModel } from "../src/ui/uicontext/components/canvas/
 const dice = (seed: number) => {
 	let at = seed
 	return (from: number, to: number) => {
-		at = (at * 16807) % 2147483647
-		return from + (at / 2147483647) * (to - from)
+		at = (at * 16_807) % 2_147_483_647
+		return from + (at / 2_147_483_647) * (to - from)
 	}
 }
 
@@ -122,7 +125,11 @@ const pictured = (svg: string, fill: string): ReadonlyArray<Point> => {
 const near = (a: ReadonlyArray<Point>, b: ReadonlyArray<Point>, far: number, why: string) => {
 	assert.strictEqual(a.length, b.length, why)
 	a.forEach((p, i) => {
-		assert.isBelow(Math.hypot(p.x - (b[i]?.x ?? NaN), p.y - (b[i]?.y ?? NaN)), far, why)
+		assert.isBelow(
+			Math.hypot(p.x - (b[i]?.x ?? Number.NaN), p.y - (b[i]?.y ?? Number.NaN)),
+			far,
+			why,
+		)
 	})
 }
 
@@ -160,9 +167,9 @@ const dragged = (
 	selection: ReadonlyArray<string>,
 	from: Point,
 	to: Point,
-	tool = "select",
+	tool: CanvasViewportProps["tool"] = "select",
 ): ReadonlyArray<Shape> => {
-	const props = { label: "Board", shapes, selection, tool, sketch: true }
+	const props: CanvasViewportProps = { label: "Board", shapes, selection, tool, sketch: true }
 	const keys = { ...none, mod: true }
 	const first = {
 		...from,
@@ -232,7 +239,7 @@ describe("a shape in turned shapes", () => {
 			for (const ids of [undefined, ["d"], ["b"]]) {
 				const picture = sceneToSvg(
 					shapes.map((s) => (s.id === "d" ? s : { ...s, fills: [] })),
-					{ background: null, look: "design" },
+					{ background: null, look: "design", sketch: false },
 					ids,
 				)
 				near(
@@ -254,7 +261,13 @@ describe("a shape in turned shapes", () => {
 			near([center(moved)], [{ x: at.x + 20, y: at.y - 10 }], 1, "moved")
 			assert.closeTo(moved.rotation ?? 0, was.rotation ?? 0, 1e-6)
 
-			const props = { label: "Board", shapes, selection: ["r"], tool: "select", sketch: true }
+			const props: CanvasViewportProps = {
+				label: "Board",
+				shapes,
+				selection: ["r"],
+				tool: "select",
+				sketch: true,
+			}
 			assert.closeTo(
 				handlesShown(indexScene(shapes), rested.camera, props, rested)?.box?.rotation ?? 0,
 				was.rotation ?? 0,
@@ -265,7 +278,12 @@ describe("a shape in turned shapes", () => {
 			assert.isDefined(se)
 			const out = rotatePoint({ x: 30, y: 20 }, { x: 0, y: 0 }, was.rotation ?? 0)
 			const sized = seenIn(dragged(shapes, ["r"], se, { x: se.x + out.x, y: se.y + out.y }), "r")
-			near([cornersOf(sized)[0] ?? { x: NaN, y: NaN }], [nw], 1.5, "the corner that stays")
+			near(
+				[cornersOf(sized)[0] ?? { x: Number.NaN, y: Number.NaN }],
+				[nw],
+				1.5,
+				"the corner that stays",
+			)
 			assert.closeTo(sized.w, 110, 1.5)
 			assert.closeTo(sized.h, 60, 1.5)
 		}

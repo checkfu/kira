@@ -2654,8 +2654,11 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			})
 		/** The four corners of what is drawn round a shape: its own box, turned as it is seen, or the box of a line. */
 		const cornersOf = (s: Shape) => {
-			const as = isConnector(s) ? boundsOf(live, s) : seen(live, s)
-			return cornersOnScreen(camera, as, "rotation" in as ? (as.rotation ?? 0) : 0)
+			if (isConnector(s)) {
+				return cornersOnScreen(camera, boundsOf(live, s), 0)
+			}
+			const as = seen(live, s)
+			return cornersOnScreen(camera, as, as.rotation ?? 0)
 		}
 		/** The shapes a line's ends are on, or would be, lit up, with the middles of their sides an end goes to. */
 		const HeldShapes = (...holds: ReadonlyArray<Hold | null>) =>

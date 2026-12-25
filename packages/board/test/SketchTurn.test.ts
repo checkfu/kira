@@ -18,8 +18,8 @@ import {
 const dice = (seed: number) => {
 	let at = seed
 	return (from: number, to: number) => {
-		at = (at * 16807) % 2147483647
-		return from + (at / 2147483647) * (to - from)
+		at = (at * 16_807) % 2_147_483_647
+		return from + (at / 2_147_483_647) * (to - from)
 	}
 }
 
@@ -150,7 +150,7 @@ describe("where a shape in turned shapes is seen", () => {
 			near(next.a, turned(over, old.a), "one end")
 			near(next.b, turned(over, old.b), "the other end")
 			next.via?.forEach((p, i) =>
-				near(p, turned(over, old.via?.[i] ?? { x: NaN, y: NaN }), "a bend"),
+				near(p, turned(over, old.via?.[i] ?? { x: Number.NaN, y: Number.NaN }), "a bend"),
 			)
 			assert.strictEqual(next.via?.length, 2)
 		}

@@ -1,11 +1,10 @@
 import { Option, Schema } from "effect"
 import { isRecord } from "./JsonValues.ts"
 import { refusal } from "./Refused.ts"
-import type { ConnectorEnd } from "./SketchBinding.ts"
 import { connectorRoute, isConnector } from "./SketchConnectors.ts"
 import { handAt, handOf, look, lookFromDoor, ROUND, sizeOf } from "./WhiteboardDoorStyle.ts"
 import type { Hand } from "./WhiteboardDoorStyle.ts"
-import { seenAtDoor, sketchedById } from "./WhiteboardDoorTurn.ts"
+import { seenAtDoor, sketchedById, writtenEnd } from "./WhiteboardDoorTurn.ts"
 import type { Shape } from "./Whiteboards.ts"
 
 /**
@@ -600,15 +599,6 @@ const turnsForDoor = (shape: Shape): Shape => {
 			}
 }
 
-/** A kept end at the point the page draws it, with its hold on its shape as it is kept. */
-const endDrawn = (end: ConnectorEnd, at: { readonly x: number; readonly y: number }): Shape => ({
-	x: at.x,
-	y: at.y,
-	...(end.shape !== undefined && { shape: end.shape }),
-	...(end.fixed !== undefined && { fixed: [...end.fixed] }),
-	...(end.mode !== undefined && { mode: end.mode }),
-})
-
 /**
  * Lines and arrows on shapes with their ends where the page draws them, on the edge of where those
  * shapes are now (KIR-1312), and, when they have no turns of their own, their box from those ends
@@ -631,8 +621,8 @@ const endsFollowed = (all: ReadonlyArray<Shape>) => {
 		const y = Math.min(...along.map((at) => at.y))
 		return {
 			...shape,
-			...(line.from !== undefined && { from: endDrawn(line.from, a) }),
-			...(line.to !== undefined && { to: endDrawn(line.to, b) }),
+			...(line.from !== undefined && { from: writtenEnd({ ...line.from, ...a }) }),
+			...(line.to !== undefined && { to: writtenEnd({ ...line.to, ...b }) }),
 			...((line.points ?? []).length === 0 && {
 				x,
 				y,
