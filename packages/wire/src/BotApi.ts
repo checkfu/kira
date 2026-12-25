@@ -67,6 +67,8 @@ export const HeldCalls = Schema.Struct({
 	run: Schema.optional(Schema.String),
 	/** it holds a call that kira answers by itself, and nothing for its person */
 	answering: Schema.optional(Schema.Boolean),
+	/** it holds nothing: the run stopped at the host's own limit, and goes on once its person writes */
+	atLimit: Schema.optional(Schema.Boolean),
 })
 
 const BotChatGroup = HttpApiGroup.make("chat").add(

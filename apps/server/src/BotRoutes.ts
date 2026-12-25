@@ -97,6 +97,7 @@ export type Checkfu = Pick<
 	| "used"
 	| "turnCosts"
 	| "asks"
+	| "latest"
 	| "confirm"
 	| "answerQuestion"
 	| "workspaceFile"
@@ -208,6 +209,12 @@ const ofKept = (answer: (bot: string, file: string) => Answer) =>
 	partsOf(OfKept).pipe(Effect.flatMap(({ agent, file }) => answering(answer(agent, file))))
 const ofAgent = (answer: (agent: string) => Answer) =>
 	partsOf(OfAgent).pipe(Effect.flatMap(({ agent }) => answering(answer(agent))))
+
+/** Whether the host's no is that it no longer knows this very run. */
+const hasForgotten = (run: string) => (error: CheckfuError) => {
+	const said = hostSaid(error)
+	return said._tag === "Forgot" && said.id === run
+}
 
 /** How long the host may take to stop a turn of a bot being retired. */
 const STOP_FOR = Duration.seconds(10)
@@ -475,13 +482,13 @@ export const makeBotRoutes = (
 	 * until someone answers, such as the bot's request for them to take its browser over.
 	 */
 	const heldOn = (run: string) =>
-		Effect.catchIf(
-			checkfu.asks(run),
-			(error) => {
-				const said = hostSaid(error)
-				return said._tag === "Forgot" && said.id === run
-			},
-			() => Effect.succeed([]),
+		Effect.catchIf(checkfu.asks(run), hasForgotten(run), () => Effect.succeed([]))
+
+	/** Whether a run stopped at the host's own limit: it lost no question, and a word sends it on. */
+	const isAtLimit = (run: string) =>
+		checkfu.latest(run).pipe(
+			Effect.map(({ turn, stopped }) => turn === "ready" && stopped === "retries_exhausted"),
+			Effect.catchIf(hasForgotten(run), () => Effect.succeed(false)),
 		)
 
 	/**
@@ -517,11 +524,15 @@ export const makeBotRoutes = (
 					...shownAsk(board, ask),
 					...(aloud(ask) ? { aloud: true } : {}),
 				}))
-			return asks.length > 0
-				? { asks }
-				: held.length > 0
-					? { asks, answering: true }
-					: { asks, run }
+			if (asks.length > 0) {
+				return { asks }
+			}
+			if (held.length > 0) {
+				return { asks, answering: true }
+			}
+			return chat.standing === "waiting" && (yield* isAtLimit(run))
+				? { asks, run, atLimit: true }
+				: { asks, run }
 		})
 
 	/**
