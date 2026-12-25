@@ -128,7 +128,10 @@ const PAGES: Readonly<
 	automationSettings: { reads: "Each run", offers: ["Change in a new draft"] },
 	automationRuns: { reads: "Run 1", offers: ["Stop run 1"] },
 	automationRun: { reads: "What started it", offers: ["Stop"] },
-	automationVersion: { reads: "An earlier version.", offers: ["Restore as a new draft"] },
+	automationVersion: {
+		reads: "On: this is the version that runs.",
+		offers: ["Restore as a new draft"],
+	},
 	automationNew: { reads: "utomation", offers: ["Save draft"] },
 	builtInRules: { reads: "SLAs", offers: ["Add an SLA"] },
 	labels: { reads: "Bug", offers: ["Create", "Archive Bug"] },
