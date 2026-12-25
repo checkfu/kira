@@ -2095,6 +2095,8 @@ describe("a session on a machine, stopped and ended from kira", () => {
 		Effect.gen(function* () {
 			const { board, heard, placed, route } = working(STOPPED, SAID, [{ _tag: "Unanswered" }])
 			placed()
+			board.projects.create({ id: "p1", title: "Web" }, person(ADA, 5), "p1")
+			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 5), "p1r")
 			const pull = { repo: "acme/web", number: 7, url: null }
 			board.pullRequests.seen(
 				{
