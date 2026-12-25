@@ -293,6 +293,12 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"BotFileGet": {
+		"payload": "46d89b240ecc98ba",
+		"success": "92a7a9c21cb7885c",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"BotLearning": {
 		"payload": "ccdd59766258beae",
 		"success": "7ace6c047fab14c6",
