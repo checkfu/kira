@@ -21,8 +21,14 @@ export interface LayAsked {
 
 const HEIGHT = 900
 
+const isAsked = (told: unknown): told is LayAsked =>
+	typeof told === "object" && told !== null && "html" in told
+
 const laid = async () => {
-	const asked: LayAsked = JSON.parse(document.querySelector("#asked")?.textContent ?? "")
+	const asked: unknown = JSON.parse(document.querySelector("#asked")?.textContent ?? "")
+	if (!isAsked(asked)) {
+		return { _tag: "Unread" }
+	}
 	const { page, cut } = webDocument(asked.html)
 	if (isBare(page)) {
 		return { _tag: "Bare" }

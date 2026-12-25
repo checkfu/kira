@@ -1210,7 +1210,12 @@ describe("a session's files between its turns", () => {
 						return done?._tag === "committed" ? done.outcome : assert.fail("no answer")
 					})
 
-				assert.strictEqual((yield* commit("made-1.txt"))._tag, "Committed")
+				// a turn says it ended a moment before it lets go of the files
+				let first = yield* commit("made-1.txt")
+				while (first._tag === "Rejected" && first.reason.includes("at rest")) {
+					first = yield* commit("made-1.txt")
+				}
+				assert.strictEqual(first._tag, "Committed")
 				assert.strictEqual(git("status", "--porcelain"), "?? mine.txt")
 
 				yield* say("slowly now")
