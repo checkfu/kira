@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { folderIn, inputSaid } from "@kira/wire/ToolInput"
+import { folderIn, fromOwn, inputSaid } from "@kira/wire/ToolInput"
 
 // what a person reads when a coding agent asks to run a call on their machine
 
@@ -52,6 +52,14 @@ describe("a tool call's input, said whole", () => {
 		assert.strictEqual(inputSaid({ command: "ls", path: "/etc" }), 'ls {"path":"/etc"}')
 		assert.strictEqual(inputSaid({ command: 7, cwd: "/w" }), '{"command":7,"cwd":"/w"}')
 		assert.strictEqual(inputSaid([1, 2]), "[1,2]")
+	})
+
+	it("reads a file under the session's folder from its top, and never as one elsewhere", () => {
+		assert.strictEqual(fromOwn("/w/a.ts", "/w"), "a.ts")
+		assert.strictEqual(fromOwn("/w//etc/x", "/w"), "etc/x")
+		assert.strictEqual(fromOwn("/w///etc/x", "/w/"), "etc/x")
+		assert.strictEqual(fromOwn("/w//", "/w"), "/w//")
+		assert.strictEqual(fromOwn("/etc/x", "/w"), "/etc/x")
 	})
 
 	it("shows where each part of a command given in parts ends", () => {

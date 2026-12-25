@@ -8,6 +8,7 @@ import { Html } from "effect/ui/html"
 import { leftOutOf } from "./CallReading.ts"
 import { PickCodeAsk } from "./CodeRun.ts"
 import type { ApprovalStanding } from "./CodeRun.ts"
+import { plural } from "./Plural.ts"
 import { Approval } from "./ui/uicontext/components/Approval.ts"
 import type { ApprovalChoice } from "./ui/uicontext/components/Approval.ts"
 import { Diff } from "./ui/uicontext/components/Diff.ts"
@@ -111,6 +112,8 @@ export const AgentApproval = Html.component({
 		said: Schema.String,
 		/** what a yes would change in files, as far as its agent says it */
 		changes: Schema.Array(CodeChange),
+		/** how many more changes it is for than those */
+		moreChanges: Schema.Int,
 		standing: Schema.Literals(["Waiting", "Allowed", "Denied", "Unanswered"]),
 		/** whose yes it is, when the reader's own is not */
 		owner: Schema.NullOr(Schema.String),
@@ -178,9 +181,24 @@ export const AgentApproval = Html.component({
 						...inFullOf(h.props),
 					],
 					warnings: [
-						...leftOutOf(`${h.props.title}\n${h.props.input}`, mine),
+						...leftOutOf(
+							[
+								h.props.title,
+								h.props.input,
+								...h.props.changes.flatMap(({ path, edits }) => [
+									path,
+									...edits.flatMap(({ before, after }) => [before, after]),
+								]),
+							].join("\n"),
+							mine,
+						),
 						...(h.props.changes.some(({ cut }) => cut)
 							? ["The change is too long to show whole here."]
+							: []),
+						...(h.props.moreChanges > 0
+							? [
+									`${plural(h.props.moreChanges, "more change is", "more changes are")} not shown here.`,
+								]
 							: []),
 					],
 					digest: h.props.ask.id,

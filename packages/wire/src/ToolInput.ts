@@ -13,12 +13,15 @@ const isOwnFolder = (named: unknown, own: string | undefined): boolean =>
 		(/^(\.?|\.\/+)$/u.test(named) ||
 			(own !== undefined && named.replace(/(?<!\/)\/+$/u, "") === own.replace(/(?<!\/)\/+$/u, ""))))
 
-/** A file's path from the top of the session's own folder, where it is under it; any other as it was given. */
+/**
+ * A file's path from the top of the session's own folder, where it is under it; any other as it was given.
+ * Slashes said twice go with the folder: "/etc/x" left of "/w//etc/x" would read as another file.
+ */
 export const fromOwn = (path: string, own: string | undefined): string => {
 	const top = own === undefined ? undefined : `${own.replace(/\/+$/u, "")}/`
-	return top !== undefined && path.startsWith(top) && path.length > top.length
-		? path.slice(top.length)
-		: path
+	const under =
+		top !== undefined && path.startsWith(top) ? path.slice(top.length).replace(/^\/+/u, "") : ""
+	return under === "" ? path : under
 }
 
 const readFields = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))

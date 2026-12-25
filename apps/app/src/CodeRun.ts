@@ -1462,8 +1462,9 @@ type TurnItem =
 			/** the call as everybody reads it: what looks like a secret is hidden */
 			readonly said: string
 			readonly ask: AgentAsk
-			/** what a yes would change in files, where its agent says it */
+			/** what a yes would change in files, as the ask itself says it, and how many more are not here */
 			readonly changes: ReadonlyArray<CodeChange>
+			readonly moreChanges: number
 			readonly standing: ApprovalStanding
 	  }
 
@@ -1951,8 +1952,8 @@ export const turnsOf = (
 	const saidAsked = new Set<string>()
 	/** the event that first said each call, by the call's id */
 	const firstSaid = new Map<string | null, CodeEvent>()
-	/** what each call would change, by the call's id */
-	const changesAsked = new Map<string | null, ReadonlyArray<CodeChange>>()
+	/** the files each call is shown to change: one its agent told again has its row already */
+	const changedBy = new Set<string>()
 	/** what each call's helper did, by the call's id: nothing for a call that started none */
 	const rows = new Map<
 		string,
@@ -2128,7 +2129,11 @@ export const turnsOf = (
 				const went = stateOf(event)
 				const isAsk = event.ask !== undefined && event.ask !== null
 				if (event.toolId !== null && event.change !== undefined && event.change !== null) {
-					changesAsked.set(event.toolId, [...(changesAsked.get(event.toolId) ?? []), event.change])
+					const file = `${event.toolId}\n${event.change.path}`
+					if (event.change.telling !== undefined && changedBy.has(file)) {
+						break
+					}
+					changedBy.add(file)
 				}
 				if (event.toolId !== null && !firstSaid.has(event.toolId)) {
 					firstSaid.set(event.toolId, event)
@@ -2200,7 +2205,8 @@ export const turnsOf = (
 						input: event.ask?.whole?.input ?? event.text,
 						said: event.tool ?? "",
 						ask: event.ask,
-						changes: changesAsked.get(event.toolId) ?? [],
+						changes: event.ask?.whole?.changes ?? [],
+						moreChanges: event.ask?.whole?.moreChanges ?? 0,
 						standing:
 							went._tag === "Waiting" ? "Waiting" : went._tag === "Denied" ? "Denied" : "Allowed",
 					})

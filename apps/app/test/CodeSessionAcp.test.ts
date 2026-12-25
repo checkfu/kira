@@ -247,7 +247,12 @@ describe("the chat view on an ACP session's events", () => {
 			ev(1, "user.message", { text: "go" }),
 			ev(2, "agent.tool_use", { ...edit, text: edit.tool, change }),
 			ev(3, "agent.tool_use", { ...gone, text: "b.ts" }),
-			ev(4, "agent.tool_use", { ...edit, text: "a.ts", gate: "asked", ask: asked }),
+			ev(4, "agent.tool_use", {
+				...edit,
+				text: "a.ts",
+				gate: "asked",
+				ask: { ...asked, whole: { title: edit.tool, input: "a.ts", changes: [change, change] } },
+			}),
 			ev(5, "session.status_idle", { text: "requires_action" }),
 			ev(6, "agent.tool_use", { ...gone, text: "b.ts", gate: "asked", ask: { ...asked, id: "8" } }),
 			ev(7, "session.status_idle", { text: "requires_action" }),
@@ -267,12 +272,41 @@ describe("the chat view on an ACP session's events", () => {
 						? each.changes.length
 						: each._tag,
 		)
-		expect(drawn).toEqual([["edit waiting", "delete waiting"], 1, 0, "Text"])
+		// what the ask itself says, not what was said of its call before; a connector of before says none
+		expect(drawn).toEqual([["edit waiting", "delete waiting"], 2, 0, "Text"])
 		expect(changesOf(events).files).toEqual([])
 		expect(
 			changesOf([...events, ev(8, "user.tool_confirmation", { toolId: "t1", gate: "allowed" })])
 				.files.length,
 		).toBe(1)
+	})
+
+	it("counts a change its agent told again as it was last told, in the row it has", () => {
+		const told = (seq: number, path: string, after: string, telling?: number) =>
+			ev(seq, "agent.tool_use", {
+				tool: "Edit",
+				toolId: "t1",
+				kind: "write",
+				change: {
+					path,
+					edits: [{ before: "1", after }],
+					whole: false,
+					cut: false,
+					...(telling === undefined ? {} : { telling }),
+				},
+			})
+		const events = [
+			ev(1, "user.message", { text: "go" }),
+			told(2, "a.ts", "2"),
+			told(3, "a.ts", "3", 1),
+			told(4, "b.ts", "4", 1),
+		]
+		expect(changesOf(events).files.map(({ path, after }) => [path, after])).toEqual([
+			["a.ts", "3\n"],
+			["b.ts", "4\n"],
+		])
+		const items = turnsOf(events, null, undefined, "a coding session", false)[0]?.items
+		expect(items?.map((each) => each._tag === "Tools" && each.calls.length)).toEqual([2])
 	})
 
 	it("shows the ask's own input where the call was said otherwise, and hides neither where only a name came", () => {

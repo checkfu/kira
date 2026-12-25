@@ -27,6 +27,7 @@ interface Asked {
 	readonly input: string
 	readonly said: string
 	readonly changes: ReadonlyArray<CodeChange>
+	readonly moreChanges: number
 	readonly owner: string | null
 }
 const props: Asked = {
@@ -36,6 +37,7 @@ const props: Asked = {
 	input: "Run rm -rf build",
 	said: "Run rm -rf build",
 	changes: [],
+	moreChanges: 0,
 	owner: null,
 }
 const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed" })
@@ -82,6 +84,9 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 				[["1", "2", "a.ts"]],
 			)
 			assert.deepStrictEqual(warnedOf(s), [["The change is too long to show whole here."]])
+		})
+		scene({ title: "Edit a.ts", input: "a.ts", moreChanges: 3 }, (s) => {
+			assert.deepStrictEqual(warnedOf(s), [["3 more changes are not shown here."]])
 		})
 	})
 

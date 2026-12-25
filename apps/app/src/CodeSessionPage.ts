@@ -3304,6 +3304,7 @@ const turnView = <M, R = never>(
 										input: item.input,
 										said: item.said,
 										changes: item.changes,
+										moreChanges: item.moreChanges,
 										standing: item.standing,
 										owner: theirs,
 									},
