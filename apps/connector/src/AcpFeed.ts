@@ -9,7 +9,7 @@ import {
 } from "@kira/wire/MachineApi"
 import type { ContextUse, TurnTokens } from "@kira/wire/MachineApi"
 import * as Schema from "effect/Schema"
-import { withoutKeys, withoutSecrets, withoutSecretsGiven } from "./Secrets.ts"
+import { withoutKeys, withoutSecrets } from "./Secrets.ts"
 import type { PermissionAsk, Replayed, Update } from "./Acp.ts"
 
 // An agent's sayings as kira's feed carries them. The types are the very ones a
@@ -174,10 +174,7 @@ const changeOf = (diff: {
 export const make = (
 	place: FeedPlace,
 	now: () => string = () => new Date().toISOString(),
-	/** who reads its asks: only its person, as in a bot's conversation, or everybody in the workspace */
-	readBy: "person" | "everyone" = "everyone",
 ): AcpFeed => {
-	const askable = readBy === "person" ? withoutKeys : withoutSecretsGiven
 	let seq = place.seq
 	let buffer: string | null = null
 	const tools = new Map<string, ToolSaid>()
@@ -384,20 +381,27 @@ export const make = (
 			const call = ask.toolCallId === null ? undefined : tools.get(ask.toolCallId)
 			// all that a yes would run: what the ask says, else what its call last said
 			const whole = (ask.rawInput ?? "").trim() || call?.asked || ask.title
-			const shown = askable(whole.slice(0, ASK_READ_MOST))
-			const unread = Math.max(0, whole.length - ASK_READ_MOST)
+			const read = whole.slice(0, ASK_READ_MOST)
+			const unread = whole.length - read.length
+			const readTitle = ask.title.slice(0, ASK_READ_MOST)
+			const titled = (text: string) =>
+				cutSaying(text, ASK_SHOWN_MOST, ask.title.length - readTitle.length)
+			const shown = withoutKeys(read)
+			// its person says yes to this, so it is as whole as it can be. Everybody in the workspace reads the
+			// event: its own words are those of any call
+			const theirs = {
+				title: titled(withoutKeys(readTitle)),
+				input: cutSaying(shown, ASK_SHOWN_MOST, unread),
+			}
+			const text = cutSaying(said(read).trim(), INPUT_MOST, unread)
 			const meta = {
 				toolCallId: ask.toolCallId,
-				title: cutSaying(
-					askable(ask.title.slice(0, ASK_READ_MOST)),
-					ASK_SHOWN_MOST,
-					Math.max(0, ask.title.length - ASK_READ_MOST),
-				),
+				title: titled(said(readTitle)),
 				kind: call?.kind ?? "execute",
 			}
 			const isCut = unread > 0 || shown.length > ASK_SHOWN_MOST
 			// a yes to what is not all shown is for that once; to a command cut short there is none here
-			const isWhole = !isCut && shown === whole && meta.title === ask.title
+			const isWhole = !isCut && shown === whole && theirs.title === ask.title
 			const choices = ask.options
 				.map(wayOf)
 				.filter(
@@ -409,7 +413,7 @@ export const make = (
 			asks.set(ask.id, meta)
 			const card = event({
 				type: FEED_TYPES.toolUse,
-				text: cutSaying(shown, ASK_SHOWN_MOST, unread),
+				text,
 				tool: meta.title,
 				// the gate lands on the card of the call it belongs to
 				toolId: meta.toolCallId ?? `ask_${String(ask.id)}`,
@@ -419,7 +423,11 @@ export const make = (
 				gate: "asked",
 				// the ask by its id, and the agent's own ways to answer it: the page words and
 				// orders them the same for every agent, and sends the one its person picks back
-				ask: { id: String(ask.id), choices },
+				ask: {
+					id: String(ask.id),
+					choices,
+					...(theirs.title === meta.title && theirs.input === text ? {} : { whole: theirs }),
+				},
 			})
 			// the turn rests on the ask until it is answered: the page says it needs its person
 			const rests = event({

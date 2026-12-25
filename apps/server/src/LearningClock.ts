@@ -104,6 +104,8 @@ export const learningClockOf = (
 						yield* told
 					}
 					yield* Effect.sleep(COUNTED_AFTER)
+					// asked as the bot's own agent, so its monthly limit counts it
+					board.botBudgets.look(session, yield* EffectClock.currentTimeMillis)
 					const cost = yield* checkfu.costOfOne(asked.session)
 					board.costs.keepSide(session, "notes", {
 						...cost,

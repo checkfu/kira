@@ -1,6 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { runIn, whereRuns } from "@kira/board/CodeSessions"
+import { personFor } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { Answered, askBoard } from "./Answered.ts"
@@ -22,7 +23,7 @@ export const makeFeedOpening = (board: Board) => (id: string, caller: string) =>
 	decided(
 		Effect.gen(function* () {
 			const at = yield* Clock.currentTimeMillis
-			yield* askBoard(() => onScreen(board, caller, at))
+			const actor = yield* askBoard(() => onScreen(board, caller, at))
 			const session = board.code.get(id)
 			if (session === undefined) {
 				return yield* new Answered({ status: 404, message: "No such session" })
@@ -32,7 +33,10 @@ export const makeFeedOpening = (board: Board) => (id: string, caller: string) =>
 			const said = whereRuns(session) === "agent" ? `machine:${id}` : null
 			const run = runIn(session.life)
 			const place = said ?? run
-			return { run: place === null || session.endedWhy === "failed" ? null : place }
+			return {
+				run: place === null || session.endedWhy === "failed" ? null : place,
+				own: session.owner === personFor(actor),
+			}
 		}),
 	)
 
