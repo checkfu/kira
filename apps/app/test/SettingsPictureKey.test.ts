@@ -60,7 +60,7 @@ describe("settings: the key for pictures", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.expect(Locator.text("No key, so no bot makes pictures")).toExist()
-			yield* page.fill(field, KEY)
+			yield* page.type(field, KEY)
 			yield* page.click(HtmlLocator.role("button", { name: "Save key" }))
 			yield* page.expect(field).toHaveValue("")
 			assert.deepStrictEqual(sent, [KEY])
