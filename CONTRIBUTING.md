@@ -50,9 +50,29 @@ bun run paths                                             # the main paths in a 
 
 Add a test that fails without your change. The database's migrations run by position, so a new one goes last and one that is merged is never edited; a test holds both.
 
+### A stage to drive
+
+```sh
+bun run stage <scene>        # a whole kira on this machine that holds the scene; prints one line of JSON
+bun run stage stop <name>    # ends it with everything it started, and takes its data away
+bun run stage list
+```
+
+It is made for an agent. Every run is a stage of its own, on free ports, with the agent service's stand-in, and it stays up after the command ends. The line says where the app, the door and the stand-in are, where the log is, and how to stop it. `grep ^FAILED <log>` finds what the server said went wrong.
+
+The scene's owner, an admin, a member, a viewer and somebody who was removed are all on its board. `people` in the line gives each an address, such as `http://viewer.localhost:1355`: open it in a browser, or ask it over HTTP, to be that person. Two pages at two addresses are two people at once.
+
+```sh
+echo '{"_tag":"Request","id":"1","tag":"Me","payload":null,"headers":[]}' |
+	curl -s http://viewer.localhost:1355/api/rpc -H 'origin: http://viewer.localhost:1355' \
+		-H 'content-type: application/ndjson' --data-binary @-
+```
+
+Everything listens on this machine alone, and no deployment has such an address: `tools/As.worker.ts` is made only by a local run. The door sends a person to the owner's address to sign an agent in; put theirs in its place to do it as them.
+
 ### In a browser
 
-`bun run paths` runs on a pull request that touches the app or its server. A new screen adds its path to `tools/paths.ts`. An accessibility problem that is not in `tools/paths-accessibility.json` fails it, and that list may only get shorter. Run it with no other stage of the same checkout up: two of them share the app's built dependencies.
+`bun run paths` runs on a pull request that touches the app or its server. A new screen adds its path to `tools/paths.ts`. An accessibility problem that is not in `tools/paths-accessibility.json` fails it, and that list may only get shorter. Run it with no other `look`, `paths`, `gestures` or `goldens` of the same checkout up: they share the app's built dependencies. A `bun run stage` has its own.
 
 `bun run gestures` presses and drags on the whiteboard and the design canvas with a real pointer. It runs on a pull request that touches either.
 

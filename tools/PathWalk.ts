@@ -1,5 +1,6 @@
 import { setTimeout } from "node:timers/promises"
 import type { Locator, Page } from "playwright-core"
+import type { Who } from "../apps/app/scenes/people.ts"
 import type { Size } from "./Camera.ts"
 
 // What a path of tools/paths.ts is, and the few words every one of them is written in.
@@ -10,6 +11,11 @@ export interface Walk {
 	readonly door: string
 	/** opens an address of the app, and waits until `ready` is seen and the page is at rest */
 	readonly open: (path: string, ready: Locator) => Promise<void>
+	/**
+	 * opens an address as another of the stage's people, in a page of its own that is theirs alone,
+	 * and waits as `open` does
+	 */
+	readonly openAs: (who: Who, path: string, ready: (page: Page) => Locator) => Promise<Page>
 	/** counts what the accessibility checker finds on the page as it is, under this name */
 	readonly checked: (name: string) => Promise<void>
 }
