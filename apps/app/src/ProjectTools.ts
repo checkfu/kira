@@ -3,7 +3,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { WORKSPACE } from "@kira/board/Connections"
+import { appNameOf, WORKSPACE } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import {
 	isServerName,
@@ -195,7 +195,7 @@ const wordsOf = (server: ProjectServer, connections: ReadonlyArray<Connection>) 
 	}
 	const found = connections.find(({ id }) => id === server.connection)
 	return {
-		name: found === undefined ? "A connection that is gone" : hostOf(found.server),
+		name: found === undefined ? "A connection that is gone" : appNameOf(found),
 		does: found?.server ?? "",
 		values: server.values.map(({ header, from }) => `${header} from ${from}`),
 	}
