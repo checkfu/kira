@@ -7,7 +7,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, UiHttpApi, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import type { Connection } from "@kira/board/Connections"
-import { serverNameOf } from "@kira/board/Connections"
+import { appNameOf, isServerOf } from "@kira/board/Connections"
 import { AnswerBotAsk } from "../BrowserPane.ts"
 import { call } from "../CodeRun.ts"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -114,10 +114,6 @@ export class AnswerBotQuestion extends AppCommand.Service<AnswerBotQuestion>()(
 	)
 }
 
-/** The words an app's name is said in: the host of its address. */
-export const appNameOf = (server: string): string =>
-	URL.canParse(server) ? new URL(server).hostname : server
-
 /** A held call in words, and the address it goes to: null for one that goes to no app. */
 interface AskWords {
 	readonly title: string
@@ -132,15 +128,15 @@ interface AskWords {
  */
 export const askWords = (
 	ask: { readonly tool: string; readonly server?: string | undefined },
-	connections: ReadonlyArray<Pick<Connection, "id" | "server">>,
+	connections: ReadonlyArray<Pick<Connection, "id" | "server" | "label">>,
 ): AskWords => {
 	const connection =
 		ask.server === undefined
 			? undefined
-			: connections.find((each) => serverNameOf(each) === ask.server)
+			: connections.find((each) => isServerOf(each, ask.server ?? ""))
 	if (connection !== undefined) {
 		return {
-			title: `It wants to use ${appNameOf(connection.server)}: ${ask.tool}`,
+			title: `It wants to use ${appNameOf(connection)}: ${ask.tool}`,
 			goesTo: connection.server,
 		}
 	}

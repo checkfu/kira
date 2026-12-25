@@ -307,6 +307,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["ConnectionStart", "Adding a connection"],
 	["ConnectionConfirm", "Confirming a connection's tools"],
 	["ConnectionToolName", "Confirming a tool by its name"],
+	["ConnectionLabel", "Naming a connection's account"],
 	["ConnectionBringsOutside", "Changing whether a connection brings in outside words"],
 	["ToolPolicySet", "Setting a tool's policy"],
 	["ConnectionReconnect", "Reconnecting a connection"],

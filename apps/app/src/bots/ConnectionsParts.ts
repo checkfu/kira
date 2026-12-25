@@ -1,13 +1,14 @@
 import { isHttpsAddress } from "@kira/board/Catalog"
 import { unseenWritten } from "@kira/board/Approvals"
 import { plural } from "../Plural.ts"
-import { WORKSPACE } from "@kira/board/Connections"
+import { appNameOf, WORKSPACE } from "@kira/board/Connections"
 import type { Connection, FoundTool, Tool } from "@kira/board/Connections"
 import { OutwardPolicy, POLICY_WORDS } from "@kira/board/Outward"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Badge } from "../ui/uicontext/components/Badge.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
@@ -26,7 +27,8 @@ import {
 	isBusy,
 	withoutFailure,
 } from "../Asked.ts"
-import { failureText, StartConnection } from "../Kira.ts"
+import { ConnectionsOf, failureText, StartConnection } from "../Kira.ts"
+import { nameFields, namesGiven, NO_NAMES, TypedNames, withAccount } from "./AccountNames.ts"
 import type { Failure } from "../kira/Client.ts"
 import { StandingList } from "./StandingList.ts"
 import { ConnectionKey } from "./ConnectionKey.ts"
@@ -46,6 +48,8 @@ export const ConnectionsMessage = UiSchema.TaggedEnum({
 	PickedAppWall: { id: Schema.String },
 	/** one of a bot's own is connected the same way for the workspace */
 	ClickedForWorkspace: { connection: Schema.String },
+	/** what the account is called: empty takes the name away */
+	NamedAccount: { connection: Schema.String, was: Schema.NullOr(Schema.String), to: Schema.String },
 	ToggledTool: { connection: Schema.String, tool: Schema.String, on: Schema.Boolean },
 	/** what is typed to narrow a long list of found tools */
 	TypedFilter: { connection: Schema.String, value: Schema.String },
@@ -70,6 +74,8 @@ export const ConnectionsMessage = UiSchema.TaggedEnum({
 	ConnectedConnectForm: {},
 	SucceededStartConnection: {},
 	FailedStartConnection: { error: Schema.String },
+	SucceededLabelConnection: {},
+	FailedLabelConnection: { error: Schema.String },
 	SucceededConfirmTools: {},
 	FailedConfirmTools: { error: Schema.String },
 	SucceededSetToolPolicy: {},
@@ -267,7 +273,7 @@ export const connectionCard = (
 		h.button
 			.attrs({
 				type: "button",
-				"aria-label": `${connection.server}, ${pill.words}${ownWordsOf ?? ""}`,
+				"aria-label": `${withAccount(connection.server, connection.label)}, ${pill.words}${ownWordsOf ?? ""}`,
 				"aria-haspopup": "dialog",
 				...sx(styles.card),
 			})
@@ -276,7 +282,7 @@ export const connectionCard = (
 				h.span.attrs(sx(styles.cardHead)).children(
 					logo(h, connection.id, connection.server, host),
 					h.span.attrs(sx(styles.cardNames)).children(
-						h.span.attrs(sx(styles.server)).children(host ?? connection.server),
+						h.span.attrs(sx(styles.server)).children(appNameOf(connection)),
 						// whose account it runs under: a person's own, with their face, or the team's
 						h.span
 							.attrs(sx(styles.account))
@@ -343,6 +349,21 @@ export const connectionDetail = (
 		view.failed === null
 			? h.div.attrs({ hidden: "" })
 			: InlineNotice(h, { tone: "danger", text: view.failed }),
+		// what tells it from another account of the same app
+		theirs || connection.state === "disconnected"
+			? h.div.attrs({ hidden: "" })
+			: FormField(h, { id: "connection-label", label: "Account name" }, (attrs) =>
+					Input(h, { size: "sm" })
+						.attrs({ ...attrs, maxlength: 60, placeholder: "Work" })
+						.value(connection.label ?? "")
+						.on("change", ({ value }) =>
+							ConnectionsMessage.NamedAccount({
+								connection: connection.id,
+								was: connection.label,
+								to: value,
+							}),
+						),
+				),
 		// a bot's key for its server: given here, kept on the agent service, never shown again
 		connection.owner === "workspace"
 			? h.div.attrs({ hidden: "" })
@@ -544,7 +565,7 @@ export const connectionDetail = (
 							"click",
 							ConnectionsMessage.ClickedDisconnect({
 								id: connection.id,
-								server: connection.server,
+								server: withAccount(connection.server, connection.label),
 							}),
 						)
 						.children("Disconnect"),
@@ -562,6 +583,7 @@ export const connectionDetail = (
 
 const FormMessage = UiSchema.TaggedEnum({
 	TypedServer: { value: Schema.String },
+	TypedAccountNames: { names: TypedNames },
 	ToggledOutside: { on: Schema.Boolean },
 	ToggledOwn: { on: Schema.Boolean },
 	ClickedConnect: {},
@@ -585,6 +607,7 @@ export const CustomServerForm = Html.component({
 	}),
 	model: Schema.Struct({
 		server: Schema.String,
+		names: TypedNames.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_NAMES))),
 		bringsOutside: Schema.Boolean,
 		/** whether it is the person's own account: their mailbox, their calendar */
 		own: Schema.Boolean,
@@ -594,11 +617,13 @@ export const CustomServerForm = Html.component({
 	message: FormMessage,
 	events: CustomServerFormEvents,
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
+	queries: { connections: { query: ConnectionsOf, args: () => ({}) } },
 }).make({
-	init: () => ({ server: "", bringsOutside: true, own: false, asked: IDLE }),
+	init: () => ({ server: "", names: NO_NAMES, bringsOutside: true, own: false, asked: IDLE }),
 	update: ($, message) =>
 		FormMessage.match(message, {
 			TypedServer: ({ value }) => $.evolve({ server: value, asked: withoutFailure($.model.asked) }),
+			TypedAccountNames: ({ names }) => $.evolve({ names, asked: withoutFailure($.model.asked) }),
 			ToggledOutside: ({ on }) => $.evolve({ bringsOutside: on }),
 			ToggledOwn: ({ on }) => $.evolve({ own: on }),
 			ClickedConnect: () => {
@@ -611,6 +636,15 @@ export const CustomServerForm = Html.component({
 						asked: ended("Its address isn't an https one, so kira won't connect to it."),
 					})
 				}
+				const names = namesGiven(
+					$.model.names,
+					Option.getOrElse(AsyncResult.value($.queries.connections), () => []),
+					server,
+					$.props.me,
+				)
+				if (names._tag === "Unnamed") {
+					return $.evolve({ asked: ended(names.why) })
+				}
 				return $.evolve({ asked: BUSY }).run(
 					StartConnection.make({
 						// the workspace's connection: a bot takes the ones it uses on its page
@@ -618,6 +652,8 @@ export const CustomServerForm = Html.component({
 						server,
 						bringsOutside: $.model.bringsOutside,
 						ownAccount: $.model.own ? ($.props.me ?? null) : null,
+						label: names.label,
+						other: names.other,
 					}).pipe(
 						Command.match({
 							onSuccess: () => FormMessage.SucceededStartConnection(),
@@ -629,7 +665,9 @@ export const CustomServerForm = Html.component({
 			},
 			// connected: the address is forgotten, and the sheet holding the form closes
 			SucceededStartConnection: () =>
-				$.evolve({ asked: IDLE, server: "" }).emit(CustomServerFormEvents.Connected()),
+				$.evolve({ asked: IDLE, server: "", names: NO_NAMES }).emit(
+					CustomServerFormEvents.Connected(),
+				),
 			// refused: what was typed stays, to be changed and tried again
 			FailedStartConnection: ({ error }) => $.evolve({ asked: ended(error) }),
 		}),
@@ -651,6 +689,13 @@ export const CustomServerForm = Html.component({
 						.value(model.server)
 						.on("input", ({ value }) => FormMessage.TypedServer({ value })),
 				),
+				nameFields(h, {
+					names: model.names,
+					connections: Option.getOrElse(AsyncResult.value(h.queries.connections), () => []),
+					server: model.server.trim(),
+					me: h.props.me,
+					typed: (names) => FormMessage.TypedAccountNames({ names }),
+				}),
 				// where a key goes, said before connecting: its field is on the card the connection gets, not here
 				h.p
 					.attrs(sx(styles.warn))

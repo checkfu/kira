@@ -4,7 +4,7 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { SessionNames } from "../src/CodeRun.ts"
+import { ForkCode, SessionNames } from "../src/CodeRun.ts"
 import type { Turns as TurnsKept } from "@kira/board/SessionTurns"
 import { FilesBackLook, PutFilesBack } from "../src/CodeFilesBack.ts"
 import { SessionTurns } from "../src/CodeTurns.ts"
@@ -271,6 +271,77 @@ describe("A session an agent runs on a machine, on the session page", () => {
 			yield* page.expect(Locator.text("Added one.")).toExist()
 			yield* page.expect(backs).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(old.layers), Effect.runPromise)
+	})
+	it("is forked from a turn whose files its machine keeps, and a message is edited by it", async () => {
+		const events = [
+			...ONE_TURN,
+			raw(5, "user.message", "Add a test"),
+			raw(6, "agent.message", "Added one."),
+			raw(7, "session.status_idle", "end_turn"),
+		]
+		const at = (kept: typeof TurnsKept.Type) => {
+			const asked: Array<unknown> = []
+			const { layer } = onStudio(
+				BEA,
+				(board) => {
+					board.code.housed(
+						"code_one",
+						{ _tag: "Worktree", path: "/session", branch: "kira/code_one", base: "a".repeat(40) },
+						person(BEA, 2),
+					)
+					placed("idle")(board)
+				},
+				true,
+			)
+			const layers = Layer.mergeAll(
+				layer,
+				SessionTurns.toLayer(Effect.succeed(() => Effect.succeed(kept))),
+				ForkCode.toLayer(
+					Effect.succeed((args) =>
+						Effect.sync(() => {
+							asked.push(args)
+							return { id: "code_one" }
+						}),
+					),
+				),
+				serving(events),
+			)
+			return { asked, layers }
+		}
+		const forks = HtmlLocator.role("button", { name: "Fork from here" })
+		const edits = HtmlLocator.role("button", { name: "Edit and send again" })
+		const under = (turn: string) =>
+			Locator.inside(HtmlLocator.role("article", { name: `Turn: ${turn}` }))
+		const turns = [{ number: 2, at: 2000, why: "turn" as const, said: 5 }]
+		const made = at({ turns, forks: true })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(forks).toHaveCount(2)
+			// nothing comes before the first message, so there is no turn to begin from
+			yield* page.expect(edits).toHaveCount(1)
+			yield* page.click(edits.pipe(under("Add a test")))
+			const draft = HtmlLocator.role("textbox", { name: "Your message" })
+			yield* page.expect(draft).toHaveValue("Add a test")
+			yield* page.type(draft, "Add two tests")
+			yield* page.click(HtmlLocator.role("button", { name: "Send in a new session" }))
+			yield* page.expect(HtmlLocator.role("dialog")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(made.layers), Effect.runPromise)
+		assert.strictEqual(made.asked.length, 1)
+		assert.containSubset(made.asked[0], { from: "code_one", at: 4 })
+
+		// the files from the end of the first are gone: only the last turn can be gone on from
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(forks.pipe(under("Add a test"))).toExist()
+			yield* page.expect(forks).toHaveCount(1)
+			yield* page.expect(edits).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(at({ turns: [], forks: true }).layers), Effect.runPromise)
+		// a connector from before it could
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Added one.")).toExist()
+			yield* page.expect(forks).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(at({ turns }).layers), Effect.runPromise)
 	})
 	it("draws what its agent said as the conversation, from its feed", async () => {
 		const { layer } = onStudio(BEA, placed("idle"), true)

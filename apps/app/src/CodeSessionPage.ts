@@ -626,8 +626,9 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ClosedFromAnswer: {},
 	/** the session started from that answer: its page opens */
 	StartedFromAnswer: { id: Schema.String },
-	/** Fork was pressed under a turn, by where in the session's events that turn ended */
-	OpenedFork: { at: Schema.Int },
+	/** Fork was pressed under a turn, by where in the session's events that turn ended; or Edit under the one
+	 * after it, with the message to change */
+	OpenedFork: { at: Schema.Int, edits: Schema.NullOr(Schema.String) },
 	ClosedFork: {},
 	/** Put back was pressed under a turn: by where it ended, and what it was asked */
 	OpenedFilesBack: { turn: Schema.Int, asked: Schema.String },
@@ -777,7 +778,10 @@ export const CodeSessionPage = Html.component({
 		 */
 		dialog: Schema.NullOr(
 			Schema.Union([
-				Schema.TaggedStruct("Fork", { at: Schema.Int }),
+				Schema.TaggedStruct("Fork", {
+					at: Schema.Int,
+					edits: Schema.NullOr(Schema.String),
+				}),
 				Schema.TaggedStruct("PutBack", { turn: Schema.Int, asked: Schema.String }),
 			]),
 		).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
@@ -1295,7 +1299,7 @@ export const CodeSessionPage = Html.component({
 			ClosedFromAnswer: () => $.evolve({ fromAnswer: null }),
 			StartedFromAnswer: ({ id }) =>
 				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
-			OpenedFork: ({ at }) => $.evolve({ dialog: { _tag: "Fork", at } }),
+			OpenedFork: ({ at, edits }) => $.evolve({ dialog: { _tag: "Fork", at, edits } }),
 			ClosedFork: () => $.evolve({ dialog: (now) => (now?._tag === "Fork" ? null : now) }),
 			OpenedFilesBack: ({ turn, asked }) => $.evolve({ dialog: { _tag: "PutBack", turn, asked } }),
 			ClosedFilesBack: () => $.evolve({ dialog: (now) => (now?._tag === "PutBack" ? null : now) }),
@@ -1450,6 +1454,18 @@ export const CodeSessionPage = Html.component({
 		)
 		const forkable =
 			!looking && Option.getOrElse(AsyncResult.value(h.queries.forkable), () => false)
+		// on a machine, from a turn whose files its machine still keeps as it left them: those before
+		// the next one, or the files now
+		const forksThere =
+			!looking &&
+			Option.match(AsyncResult.value(h.queries.kept), {
+				onNone: () => false,
+				onSome: ({ forks }) => forks === true,
+			})
+		const forksAfter = (index: number): boolean => {
+			const next = turns[index + 1]
+			return forkable || (forksThere && (next === undefined || keptFrom.has(next.saidSeq)))
+		}
 		const retry = card === undefined ? "none" : retryOf(model.action, card)
 		const run = card === undefined ? "running" : startOf(card.life, retry === "under way")
 		const plan = feedPlan(card)
@@ -2078,8 +2094,8 @@ export const CodeSessionPage = Html.component({
 					}),
 				model.dialog?._tag === "Fork" &&
 					ForkDialog(h, {
-						key: `fork:${model.dialog.at}`,
-						props: { session: h.props.id, at: model.dialog.at },
+						key: `fork:${model.dialog.at}:${model.dialog.edits === null ? "" : "edit"}`,
+						props: { session: h.props.id, at: model.dialog.at, edits: model.dialog.edits },
 						onEmit: (event) =>
 							ForkEvents.match(event, {
 								Closed: () => CodeSessionMessage.ClosedFork(),
@@ -2242,7 +2258,10 @@ export const CodeSessionPage = Html.component({
 												// a turn at work is timed to now: one long command says nothing for minutes
 												turn.state === "running" ? now : null,
 												turn.id === noBranchAfter && turn.state !== "running" ? landing : undefined,
-												forkable,
+												forksAfter(index),
+												index > 0 && bot === undefined && forksAfter(index - 1)
+													? (turns[index - 1]?.endSeq ?? null)
+													: null,
 												// the release whose forks remember is the one that puts files back
 												(forkable && card?.life._tag !== "Ended") || keptFrom.has(turn.saidSeq),
 												h.reads.locale,
@@ -2795,6 +2814,8 @@ const turnShown = <R = never>(
 	lands: Landing | undefined,
 	/** whether its person may make a session from it, and put its files back to before it */
 	forkable: boolean,
+	/** where the turn before it ended, when its message may be changed and sent in a new session from there */
+	editable: number | null,
 	revertable: boolean,
 	_locale: unknown,
 	/** whose yes an approval is, when it is not the reader's */
@@ -2813,7 +2834,15 @@ const turnShown = <R = never>(
 		now,
 		lands,
 		forkable && turn.endSeq !== null
-			? CodeSessionMessage.OpenedFork({ at: turn.endSeq })
+			? CodeSessionMessage.OpenedFork({ at: turn.endSeq, edits: null })
+			: undefined,
+		editable !== null &&
+			openedBy(turn)._tag !== "kira" &&
+			turn.prompt.trim() !== "" &&
+			// what was sent beside the words would not go with them
+			turn.files === undefined &&
+			turn.pictures === undefined
+			? CodeSessionMessage.OpenedFork({ at: editable, edits: turn.prompt })
 			: undefined,
 		revertable && turn.endSeq !== null
 			? CodeSessionMessage.OpenedFilesBack({ turn: turn.endSeq, asked: turn.prompt })
@@ -2840,6 +2869,8 @@ const turnView = <M, R = never>(
 	lands?: Landing,
 	/** pressing Fork under it, where its person may make a session from it */
 	forked?: M,
+	/** pressing Edit under it, where its message may be changed and sent in a session made from before it */
+	edited?: M,
 	/** pressing Put back under it, where its person may put the files back to before it */
 	reverted?: M,
 	/** what is said under it: each time the files were put back while it was the newest */
@@ -2937,6 +2968,7 @@ const turnView = <M, R = never>(
 					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
 					copy: answer?._tag === "Text" ? answer.body : undefined,
 					...(forked === undefined ? {} : { branched: forked, branchLabel: FORK_FROM_HERE }),
+					...(edited === undefined ? {} : { edited }),
 					...(reverted === undefined ? {} : { reverted }),
 				}),
 			putBack,

@@ -26,6 +26,7 @@ import {
 	People,
 	ReconnectTool,
 	SetToolPolicy,
+	LabelConnection,
 	StartConnection,
 } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
@@ -43,6 +44,7 @@ import { peopleOf } from "../kira/Selectors.ts"
 import { plural } from "../Plural.ts"
 import { loading, part } from "./parts.ts"
 import { ConnectForm } from "./ConnectApp.ts"
+import { withAccount } from "./AccountNames.ts"
 
 // Connectors: the outside apps the workspace gives its bots. Connecting asks no bot: what is
 // connected here is the workspace's, and a bot takes the ones it uses on its page. A bot's own
@@ -122,6 +124,8 @@ export const Connections = Html.component({
 						server: at.server,
 						bringsOutside: at.bringsOutside,
 						ownAccount: null,
+						label: null,
+						other: null,
 					}).pipe(
 						Command.match({
 							onSuccess: () => ConnectionsMessage.SucceededStartConnection(),
@@ -130,6 +134,20 @@ export const Connections = Html.component({
 						}),
 					),
 				)
+			},
+			NamedAccount: ({ connection, was, to }) => {
+				const label = to.trim() === "" ? null : to.trim()
+				return label === was || isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							LabelConnection.make({ id: connection, was, to: label }).pipe(
+								Command.match({
+									onSuccess: () => ConnectionsMessage.SucceededLabelConnection(),
+									onFailure: (failure: typeof Failure.Type) =>
+										ConnectionsMessage.FailedLabelConnection({ error: failureText(failure) }),
+								}),
+							),
+						)
 			},
 			ToggledTool: ({ connection, tool, on }) => {
 				const out = ($.model.leftOut[connection] ?? []).filter((name) => name !== tool)
@@ -240,6 +258,8 @@ export const Connections = Html.component({
 					}),
 				),
 			SucceededStartConnection: () => $.evolve({ asked: ended(null), open: null }),
+			SucceededLabelConnection: () => $.evolve({ asked: ended(null) }),
+			FailedLabelConnection: ({ error }) => $.evolve({ asked: ended(error) }),
 			SucceededConfirmTools: () => $.evolve({ asked: ended(null) }),
 			SucceededSetToolPolicy: () => $.evolve({ asked: ended(null) }),
 			SucceededReconnectTool: () => $.evolve({ asked: ended(null) }),
@@ -417,7 +437,7 @@ export const Connections = Html.component({
 				title:
 					drawer === undefined
 						? ""
-						: `${drawer.server} · ${nameOfOwner(drawer.owner)}${drawer.ownAccount === null ? "" : ownWords(drawer.ownAccount)}`,
+						: `${withAccount(drawer.server, drawer.label)} · ${nameOfOwner(drawer.owner)}${drawer.ownAccount === null ? "" : ownWords(drawer.ownAccount)}`,
 				description:
 					drawer === undefined || drawer.ownAccount === null
 						? "What it may do there, and what each thing asks first."
@@ -433,7 +453,7 @@ export const Connections = Html.component({
 			ConfirmDialog(h, {
 				key: "disconnect-app",
 				open: leaving !== undefined,
-				title: `Disconnect ${leaving?.server ?? "this app"}?`,
+				title: `Disconnect ${leaving === undefined ? "this app" : withAccount(leaving.server, leaving.label)}?`,
 				description: `${
 					leaving === undefined || leaving.attached.length === 0
 						? ""

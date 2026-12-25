@@ -55,6 +55,28 @@ describe("what a bot may use", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("tells two accounts of one app apart where a bot takes one", async () => {
+		const server = "https://mail.example.com/mcp"
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Max", person(BEA, 2))
+			for (const [id, label] of [
+				["c1", "Work"],
+				["c2", "Home"],
+			] as const) {
+				made.connections.start({ id, owner: "workspace", server, label }, person(BEA, 3), id)
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text(`${server} · Work`)).toExist()
+			yield* page.click(HtmlLocator.role("switch", { name: `Take ${server} · Home` }))
+			assert.deepStrictEqual(
+				["c1", "c2"].map((id) => board.connections.get(id)?.attached),
+				[[], [BOT]],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("names whose account a taken connection runs under, and says when the bot acts as them", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Max", person(BEA, 2))
