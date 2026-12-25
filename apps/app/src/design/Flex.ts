@@ -1,5 +1,5 @@
 import type { CanvasChange } from "@kira/board/Designs"
-import { placeBetween } from "@kira/board/Body"
+import { placesBetween } from "@kira/board/Body"
 import { isAbsolute, outOfFlow, placedAt, sized, unplaced } from "./Flow.ts"
 import type { Holding, Spot } from "./Flow.ts"
 import { grouped, sizingOf } from "./Layers.ts"
@@ -126,11 +126,13 @@ const inOrder = (
 	if (all.every((id, index) => held[index]?.id === id)) {
 		return []
 	}
-	let place = ""
-	return all.map((layer) => {
-		place = placeBetween(place, null)
-		return { _tag: "MoveLayer" as const, layer, home: { parent }, place }
-	})
+	const places = placesBetween("", null, all.length)
+	return all.map((layer, index) => ({
+		_tag: "MoveLayer" as const,
+		layer,
+		home: { parent },
+		place: places[index] ?? "",
+	}))
 }
 
 const room = (from: number) => `${Math.max(0, Math.floor(from))}px`
@@ -264,7 +266,8 @@ export const wrapped = (
 				width: `${width}px`,
 				height: `${height}px`,
 			}
-	let place = ""
+	const order = how.flex ? layout.order : members.map((each) => each.id)
+	const places = placesBetween("", null, order.length)
 	return [
 		{
 			_tag: "AddLayer",
@@ -275,10 +278,12 @@ export const wrapped = (
 			name: "Frame",
 			styles: { ...styles, ...at, "box-sizing": "border-box" },
 		},
-		...(how.flex ? layout.order : members.map((each) => each.id)).map((layer) => {
-			place = placeBetween(place, null)
-			return { _tag: "MoveLayer" as const, layer, home: { parent: how.id }, place }
-		}),
+		...order.map((layer, index) => ({
+			_tag: "MoveLayer" as const,
+			layer,
+			home: { parent: how.id },
+			place: places[index] ?? "",
+		})),
 		...members.flatMap((each) => {
 			const spot = found.find((one) => one.layer === each.id)
 			return how.flex || spot === undefined
