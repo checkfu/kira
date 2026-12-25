@@ -38,6 +38,7 @@ import { costWhy, costWords } from "./CostWords.ts"
 import { SessionLimit } from "./SessionLimit.ts"
 import { limitWords } from "./SpendWords.ts"
 import { factLink, factLook, factWords } from "./HeaderFacts.ts"
+import { badgeStyle } from "./ui/uicontext/components/Badge.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import {
 	HOSTED_SLOTS,
@@ -663,6 +664,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	GaveBrowserBack: {},
 	/** a command in the Shell panel was pressed: its turn is brought into view */
 	ShowedTurn: { turn: Schema.String },
+	/** what an agent on a machine asks is brought into view: it is the last thing in its turn */
+	ShowedAsk: { turn: Schema.String },
 	/** the window turned as narrow as the phone layout, or wide again */
 	ChangedWidth: { narrow: Schema.Boolean },
 	ChangedRoom: { tight: Schema.Boolean },
@@ -1311,6 +1314,10 @@ export const CodeSessionPage = Html.component({
 				($.model.narrow ? $.evolve({ panel: "none" }) : $.set($.model)).run(
 					HtmlCommand.scrollIntoView(TurnAt.at(turn), () => Component.noop, { block: "start" }),
 				),
+			ShowedAsk: ({ turn }) =>
+				($.model.narrow ? $.evolve({ panel: "none" }) : $.set($.model)).run(
+					HtmlCommand.scrollIntoView(TurnAt.at(turn), () => Component.noop, { block: "end" }),
+				),
 			ConfirmedEnd: () =>
 				$.evolve({ action: IDLE, error: null }).run(
 					EndCode.make({ id: $.props.id }).pipe(
@@ -1516,6 +1523,13 @@ export const CodeSessionPage = Html.component({
 			card !== undefined &&
 			now !== null &&
 			now - card.updatedAt > STALLED_AFTER
+		// a start that failed is tried again by its person, where the words it was asked are kept. On a
+		// host that can't ask it fails the same way
+		const retries =
+			card !== undefined &&
+			card.owner === me?.email &&
+			card.prompt !== null &&
+			!(card.life._tag === "NotStarted" && card.life.why === "asks")
 		const helpers = helpersAtWork(turns)
 		const working = onMachine
 			? starting || (card !== undefined && !machineAway && standingIn(card.life) === "working")
@@ -1543,6 +1557,7 @@ export const CodeSessionPage = Html.component({
 			!ended &&
 			run === "running" &&
 			(turns.length === 0 ? standingIn(card.life) === "waiting" : turns.at(-1)?.state === "asked")
+		const lastTurn = turns.at(-1)
 		// only questions wait: a message sent instead skips them, so the composer stays its person's
 		const waiting = Option.getOrElse(
 			Option.map(stillOpen(h.queries.asks), (read) => read.asks),
@@ -1938,6 +1953,39 @@ export const CodeSessionPage = Html.component({
 							}),
 					),
 					h.div.attrs(sx(styles.factsLine)).children(
+						// whose it is and how it stands, before anything else is said of it: what is looked for
+						// first while it works and after. One that waits on the reader stands out
+						card !== undefined &&
+							h.span
+								.attrs(
+									sx(
+										...(asking && mineToAnswer
+											? badgeStyle({ tone: "warning", emphasis: "soft" })
+											: factLook()),
+									),
+								)
+								.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
+						pulls.map((pull) =>
+							h.a
+								.key(`pull:${pull.id}`)
+								.attrs({
+									href: pull.url,
+									target: "_blank",
+									rel: "noopener noreferrer",
+									"aria-label": `Pull request #${pull.number}${repos === undefined ? "" : ` in ${pull.repo}`}, ${pullStanding(pull)}, on GitHub`,
+									title: pull.title,
+									"data-outside": "",
+									...sx(...factLink()),
+								})
+								.children(
+									FrameIcon(h, "branch", 12),
+									h.span
+										.attrs(sx(factWords))
+										.children(
+											`${repos === undefined ? "" : `${repoOfPull(card, pull)} `}#${pull.number} ${pullStanding(pull)}`,
+										),
+								),
+						),
 						project !== undefined &&
 							h.a
 								.attrs({ href: projectHref(project.id), ...sx(...factLink()) })
@@ -2041,36 +2089,10 @@ export const CodeSessionPage = Html.component({
 									FrameIcon(h, "thread", 12),
 									h.span.attrs(sx(styles.whereWords)).children(`Went on in ${later.title}`),
 								),
-						pulls.map((pull) =>
-							h.a
-								.key(`pull:${pull.id}`)
-								.attrs({
-									href: pull.url,
-									target: "_blank",
-									rel: "noopener noreferrer",
-									"aria-label": `Pull request #${pull.number}${repos === undefined ? "" : ` in ${pull.repo}`}, ${pullStanding(pull)}, on GitHub`,
-									title: pull.title,
-									"data-outside": "",
-									...sx(...factLink()),
-								})
-								.children(
-									FrameIcon(h, "branch", 12),
-									h.span
-										.attrs(sx(factWords))
-										.children(
-											`${repos === undefined ? "" : `${repoOfPull(card, pull)} `}#${pull.number} ${pullStanding(pull)}`,
-										),
-								),
-						),
 						// it was told words from outside: what it did is read with that in mind
 						detail !== undefined &&
 							detail.outside.length > 0 &&
 							OutsideMark(h, SESSION_OUTSIDE_TITLE),
-						card !== undefined &&
-							// whose it is and how it stands: on kira's host, the model beside it says what runs
-							h.span
-								.attrs(sx(...factLook()))
-								.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
 						label !== undefined &&
 							h.span
 								.attrs(sx(...factLook(styles.model)))
@@ -2200,6 +2222,21 @@ export const CodeSessionPage = Html.component({
 					// what it opens beside it; on a phone, their own line, their words in line with the facts'
 					card !== undefined &&
 						h.div.attrs({ role: "group", "aria-label": "Panels", ...sx(styles.panels) }).children(
+							// how far it is and what it changed, then the ways to look into it
+							agentPlan !== null &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
+									.on("click", CodeSessionMessage.ToggledProgress())
+									.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
+							changesOffered &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
+									.on("click", CodeSessionMessage.ToggledChanges())
+									.children(
+										changed === 0
+											? "Changes"
+											: [`Changes, ${plural(changed, "file")}`, WorkLines(h, total)],
+									),
 							browserInUse &&
 								(mineToAnswer
 									? Button(h, { size: "sm", emphasis: "ghost" })
@@ -2217,11 +2254,6 @@ export const CodeSessionPage = Html.component({
 									.attrs({ "aria-pressed": browserThereOpen ? "true" : "false" })
 									.on("click", CodeSessionMessage.ToggledBrowser())
 									.children("Browser"),
-							agentPlan !== null &&
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
-									.on("click", CodeSessionMessage.ToggledProgress())
-									.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
 							looksHere &&
 								RunButtons(h, {
 									key: `run:${h.props.id}`,
@@ -2261,15 +2293,6 @@ export const CodeSessionPage = Html.component({
 											props: { open: filesOpen },
 											onEmit: () => CodeSessionMessage.ToggledFiles(),
 										})),
-							changesOffered &&
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
-									.on("click", CodeSessionMessage.ToggledChanges())
-									.children(
-										changed === 0
-											? "Changes"
-											: [`Changes, ${plural(changed, "file")}`, WorkLines(h, total)],
-									),
 						),
 				),
 				ConfirmDialog(h, {
@@ -2363,9 +2386,13 @@ export const CodeSessionPage = Html.component({
 											InlineNotice(h, {
 												tone: "warning",
 												text: "This is taking longer than it should.",
-												action: Button(h, { size: "sm" })
-													.on("click", CodeSessionMessage.ClickedRetry())
-													.children("Try again"),
+												...(retries
+													? {
+															action: Button(h, { size: "sm" })
+																.on("click", CodeSessionMessage.ClickedRetry())
+																.children("Try again"),
+														}
+													: {}),
 											}),
 										// the machine's setup (packages, script) failed: the agent works on, with some of what was asked for
 										!onMachine &&
@@ -2418,16 +2445,13 @@ export const CodeSessionPage = Html.component({
 													retry === "failed again"
 														? `Tried again just now: ${startFailedWords(card.life.why, ON_THE_HOST, card.startWords)}`
 														: startFailedWords(card.life.why, ON_THE_HOST, card.startWords),
-												// trying again on a host that can't ask fails the same way
-												...(card.prompt === null ||
-												card.owner !== me?.email ||
-												card.life.why === "asks"
-													? {}
-													: {
+												...(retries
+													? {
 															action: Button(h, { size: "sm" })
 																.on("click", CodeSessionMessage.ClickedRetry())
 																.children("Try again"),
-														}),
+														}
+													: {}),
 											}),
 										turns.length === 0 &&
 											gone &&
@@ -2785,6 +2809,19 @@ export const CodeSessionPage = Html.component({
 												: "answered",
 								}),
 						}),
+					onAgent &&
+						asking &&
+						mineToAnswer &&
+						lastTurn !== undefined &&
+						h.div
+							.key("asks-above")
+							.attrs(sx(styles.enterLine))
+							.children(
+								h.span.attrs(sx(styles.enterNote)).children("It waits for your answer."),
+								Button(h, { size: "sm", emphasis: "outline" })
+									.on("click", CodeSessionMessage.ShowedAsk({ turn: lastTurn.id }))
+									.children("Show what it asks"),
+							),
 					// an Ask session's answer is a way into work: the box opens with the answer, quoted as words
 					// from the repository that may be among them, and sends nothing by itself
 					card !== undefined &&
@@ -2908,7 +2945,9 @@ export const CodeSessionPage = Html.component({
 													: "Allow or deny what it asks, above. A Deny can say why."
 												: run === "failed"
 													? // no agent is coming: the way on is above, or a new session
-														"This session didn't start. Try again above, or start a new session."
+														retries
+														? "This session didn't start. Try again above, or start a new session."
+														: "This session didn't start. Start a new session."
 													: run !== "running"
 														? "Wait for the agent to start."
 														: null,
