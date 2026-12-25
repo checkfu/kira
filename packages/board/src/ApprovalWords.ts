@@ -111,13 +111,18 @@ export const WHY_IT_ASKS = "Why it asks"
 /** How long a prompt's first line is quoted in a title before it is cut. */
 export const ASKED_QUOTE = 140
 
+/** How a card says a long stretch of empty lines (Approvals.ts `cardOf`). */
+const SAID_EMPTY = /^⟨\d+ empty lines⟩$/u
+
 /**
  * What a session is asked, quoted in the title: its first line, as written, in curly quotes, cut
  * with an ellipsis. Quoted, it reads as what the bot will tell the session, never as an instruction
  * to the person reading the card. Empty when nothing was asked.
  */
 const askedQuote = (text: string) => {
-	const line = (text.split("\n").find((each) => each.trim() !== "") ?? "").trim()
+	const line = (
+		text.split("\n").find((each) => each.trim() !== "" && !SAID_EMPTY.test(each)) ?? ""
+	).trim()
 	const cut = line.length > ASKED_QUOTE ? `${line.slice(0, ASKED_QUOTE - 1).trimEnd()}…` : line
 	return cut === "" ? "" : `: \u201c${cut}\u201d`
 }
