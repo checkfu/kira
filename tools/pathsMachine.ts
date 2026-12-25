@@ -465,10 +465,20 @@ const main = Effect.gen(function* () {
 		(made) => Effect.sync(() => rmSync(made.at, { recursive: true, force: true, maxRetries: 5 })),
 	)
 	yield* Effect.addFinalizer(() =>
-		Effect.forEach([...running], (each) => Effect.ignore(Effect.tryPromise(() => each.stop())), {
-			concurrency: 4,
-			discard: true,
-		}),
+		Effect.forEach(
+			[...running],
+			(each) =>
+				Effect.ignore(
+					Effect.tryPromise({
+						try: () => each.stop(),
+						catch: (cause) => new LookFailed({ message: String(cause) }),
+					}),
+				),
+			{
+				concurrency: 4,
+				discard: true,
+			},
+		),
 	)
 	const page = yield* Effect.promise(async () => {
 		const context = await open.newContext({
