@@ -1586,7 +1586,9 @@ export const CodeSessionPage = Html.component({
 			!card.archived &&
 			(card.life._tag === "Terminal" || card.life._tag === "Closed")
 		const runOpen = model.panel === "run" && runsHere
-		const previewOpen = model.panel === "preview" && runsHere
+		// anyone may look at the app it started, where its person shares it: RunButtons says whether
+		const looksHere = runsHere || (card !== undefined && onAgent && !mineToAnswer && !card.archived)
+		const previewOpen = model.panel === "preview" && looksHere
 		// its person's own shells in its folder, while its agent runs there
 		const terminalOpen = model.panel === "terminal" && steers
 		const hand = handOf(mineToAnswer && !onMachine ? handoffOf(events) : null, model.holding)
@@ -2111,7 +2113,7 @@ export const CodeSessionPage = Html.component({
 										.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
 										.on("click", CodeSessionMessage.ToggledProgress())
 										.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
-								runsHere &&
+								looksHere &&
 									RunButtons(h, {
 										key: `run:${h.props.id}`,
 										props: {

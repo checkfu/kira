@@ -1,6 +1,6 @@
 import { AttachedItems } from "@kira/board/Attached"
 import type { AttachedItem } from "@kira/board/Attached"
-import { sentWithBlock, withAttached } from "@kira/board/SentWith"
+import { KiraNote, sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
 import { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
 import {
@@ -319,6 +319,11 @@ export const ToMachine = Schema.Union([
 		 */
 		attached: Schema.optionalKey(AttachedItems),
 		/**
+		 * Set when kira put the words together, not the session's person: its feed then shows the note's
+		 * line in their place, to open. A machine built before this shows the words as its person's.
+		 */
+		kira: Schema.optionalKey(KiraNote),
+		/**
 		 * What kira tells a bot ahead of its person's words, which are the message: said to its agent and
 		 * never shown as said. Sent only to a machine that `RUNS_BOTS`.
 		 */
@@ -505,7 +510,7 @@ export const CHECKS_PROGRAM = "checks_program"
  */
 export const ATTACHES = "attaches"
 
-export type { AttachedItem }
+export type { AttachedItem, KiraNote }
 
 /**
  * What a connector tells an agent besides a message's words, as a block of text of its own before

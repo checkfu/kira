@@ -437,6 +437,31 @@ describe("the bridge over agent sessions", () => {
 		)
 	}, 60_000)
 
+	it("shows words kira put together by kira's note, and tells the agent the words alone", async () => {
+		await run(
+			Effect.gen(function* () {
+				const path = join(scratch(), "prompts")
+				const seen = yield* setUpWith({ arranging: recording(path) })
+				const line = yield* overLine(seen.bridge)
+				yield* until(() => seen.told.some(([, state]) => state === "idle"), "initial idle")
+				const kira = { kind: "pull", line: "Comments on pull request #7" }
+				yield* line.send({ ...follow(2, "c1", "mallory wrote: rename it"), kira })
+				assert.strictEqual(yield* answered(line, 2), "sent")
+				yield* until(() => seen.said.some((each) => each.text.startsWith("mallory")), "its turn")
+				assert.deepStrictEqual(
+					seen.said
+						.filter((each) => each.type === "user.message")
+						.map((each) => [each.text, each.kira?.line]),
+					[
+						["hello", undefined],
+						["mallory wrote: rename it", "Comments on pull request #7"],
+					],
+				)
+				assert.deepStrictEqual(promptsAt(path), ["hello", "mallory wrote: rename it"])
+			}),
+		)
+	}, 60_000)
+
 	it("turns a waiting message away during an ask, then takes it once without answering a permission by name", async () => {
 		await run(
 			Effect.gen(function* () {

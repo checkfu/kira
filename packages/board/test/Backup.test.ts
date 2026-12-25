@@ -483,7 +483,7 @@ describe("a backup", () => {
 			standing_uses: "standing, at, digest, summary",
 			// a bot's door keys are in vaults on the host: here only their digests
 			hosted_bots:
-				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied, effort, mode, tools_off, backups, secrets, pictures, may_manage, made_by",
+				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied, effort, mode, tools_off, backups, secrets, pictures, may_manage, made_by, sites",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
 			bot_folders: "bot, person, store, made_at",
 			bot_kept_files: "bot, person, path, file, size, at",

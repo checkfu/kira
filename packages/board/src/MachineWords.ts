@@ -26,13 +26,6 @@ export type MachineTool = typeof MachineTool.Type
 export const SessionState = Schema.Literals(["working", "waiting", "idle", "ended"])
 export type SessionState = typeof SessionState.Type
 
-/**
- * How a terminal a session has besides its agent's stands: as an agent's does (a shell is always
- * idle), or that it could not be started.
- */
-export const ExtraState = Schema.Literals([...SessionState.literals, "failed"])
-export type ExtraState = typeof ExtraState.Type
-
 /** The most of what an agent asks that leaves its machine, in characters. */
 export const ASKED_MOST = 300
 
@@ -506,17 +499,3 @@ export type FilePatch = typeof FilePatch.Type
 /** Why a file whose name says it holds a secret is not shown. */
 export const SECRET_HIDDEN =
 	"Its name says it holds a secret, so kira never reads it. Open it on its machine."
-
-/** A terminal a session has besides its agent's, as its machine is told of it. */
-export const ExtraTerminal = Schema.Struct({
-	id: Schema.String,
-	/** The coding tool it runs; null for the person's own shell. */
-	tool: Schema.NullOr(MachineTool),
-	/** Where it is on this machine; null while the machine is still to start it. */
-	terminal: Schema.NullOr(Schema.String),
-	/** How the machine last said it stands; null before it has said. */
-	state: Schema.NullOr(ExtraState),
-	/** The machine's owner asked for it to close. */
-	closing: Schema.Boolean,
-})
-export type ExtraTerminal = typeof ExtraTerminal.Type

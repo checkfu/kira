@@ -443,6 +443,7 @@ const limiters = (): Limiters => ({
 	HOOK_LIMIT: counting(LIMITS.HOOK_LIMIT.simple.limit),
 	GUEST_LIMIT: counting(LIMITS.GUEST_LIMIT.simple.limit),
 	KEY_LIMIT: counting(LIMITS.KEY_LIMIT.simple.limit),
+	PREVIEW_LIMIT: counting(LIMITS.PREVIEW_LIMIT.simple.limit),
 })
 const from = (address: string) => ({ "cf-connecting-ip": address })
 

@@ -4068,6 +4068,19 @@ ALTER TABLE code_sessions ADD COLUMN browser INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE hosted_bots ADD COLUMN may_manage INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE hosted_bots ADD COLUMN made_by TEXT;
 `,
+	// the terminals beside an agent's (C16): a session's page has its own shells now, which are written
+	// nowhere, and a row left here held back the clearing of an archived session's worktree
+	`
+DROP TABLE code_terminals;
+`,
+	// whether members may open the app a run started
+	`
+ALTER TABLE code_script_runs ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
+`,
+	// which websites a bot may read, ask about or never read, as JSON (BotSites.ts)
+	`
+ALTER TABLE hosted_bots ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
+`,
 	// the repositories a project has beside its first, and those a session of several was given
 	// (ProjectRepos.ts)
 	`
