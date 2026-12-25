@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url"
 import { assert, describe, it, vi } from "vitest"
 import { makeDeliveries } from "../src/Deliveries.ts"
 import { makeAcp } from "../src/Acp.ts"
+import { BOT_SESSION } from "../src/Agents.ts"
 import { forgetKept, readKept, runAcpSession, writeKept, uploadFeed } from "../src/AcpSessions.ts"
 import type { SessionKept } from "../src/AcpSessions.ts"
 
@@ -1048,6 +1049,53 @@ describe("a session's runner", () => {
 				yield* runner.end
 			}),
 		)
+	}, 60_000)
+
+	it("a bot's session reads none of its person's settings, begun, loaded after a restart or opened again", async () => {
+		const told = join(mkdtempSync(join(tmpdir(), "kira-bot-session-")), "told")
+		const command = `FAKE_ACP_MODE=load FAKE_ACP_MODES=asks FAKE_ACP_HTTP=1 FAKE_ACP_META=${told} bun ${FAKE}`
+		const kept: SessionKept = {
+			sessionId: "old_session",
+			loadSession: true,
+			lastSeq: 7,
+			mode: "default",
+		}
+		const begun = world("load", null, 500, command)
+		const loaded = world("load", kept, 500, command)
+		const opened = world("load", null, 500, command)
+		const bot = {
+			about: "You are Scout.",
+			tools: Effect.succeed({
+				name: "kira_bot",
+				url: "https://door.example/bot/mcp",
+				key: "kbt_1",
+			}),
+		}
+		await run(
+			Effect.gen(function* () {
+				for (const options of [
+					{ ...(yield* begun.make), ...bot },
+					{ ...(yield* loaded.make), ...bot },
+					{ ...(yield* opened.make), ...bot, conversation: "one" },
+				]) {
+					const runner = yield* runAcpSession(options)
+					yield* runner.end
+				}
+			}),
+		)
+		const each = JSON.stringify(BOT_SESSION)
+		assert.deepStrictEqual(readFileSync(told, "utf8").trim().split("\n"), [each, each, each])
+
+		// one that may pass over those words opens no session at all
+		const old = world("load", null, 500, `FAKE_ACP_VERSION=0.4.1 ${command}`)
+		await run(
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(runAcpSession({ ...(yield* old.make), ...bot }))
+				assert.strictEqual(exit._tag, "Failure")
+			}),
+		)
+		assert.include(old.events.at(-1)?.text ?? "", "too old to run a bot")
+		assert.strictEqual(readFileSync(told, "utf8").trim().split("\n").length, 3)
 	}, 60_000)
 
 	it("a conversation the agent will not open ends the session, and no other is begun in its place", async () => {
