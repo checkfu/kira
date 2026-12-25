@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
 import { makeBoard } from "../src/Board.ts"
-import { BotFile } from "../src/BotFile.ts"
+import { BotFile, readBotFile } from "../src/BotFile.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
@@ -186,5 +186,162 @@ describe("a bot as a file", () => {
 			const ofGroup = { of: { _tag: "Group" as const, id: GROUP } }
 			assert.strictEqual((yield* Effect.flip(client.BotFileGet(ofGroup, as(BOB)))).tag, "NotFound")
 		}).pipe(Effect.scoped, called(b))
+	})
+})
+
+describe("a file of bots, brought in", () => {
+	/** Another workspace, whose Bob brings in what Ada saved in hers. */
+	const crew = () => adas().botFiles.of({ _tag: "Group", id: GROUP }, person(ADA, NOW)).file
+	const bobs = () => {
+		const b = makeBoard(memory())
+		b.people.join(BOB, "Bob", person(BOB, 1))
+		return b
+	}
+	const first = { time: 1, zone: "Asia/Tokyo" }
+
+	it("makes the group and its bots again, the bringer's own", () => {
+		const b = bobs()
+		const file = crew()
+		const { bots, group } = b.botFiles.bring(file, first, person(BOB, NOW), "https://door.example")
+		assert.deepStrictEqual(
+			bots.map((id) => {
+				const bot = b.hosted.get(id)
+				return [bot?.owner, bot?.name, bot?.emoji, bot?.purpose, bot?.instructions]
+			}),
+			file.bots.map((bot) => [BOB, bot.name, bot.look, bot.purpose, bot.instructions]),
+		)
+		const made = b.botGroups.get(group ?? "")
+		assert.deepInclude(made, { title: "Launch crew", person: BOB, lead: bots[1], answers: "lead" })
+		// saved again from there, it says the same but for what is not carried
+		const again = b.botFiles.of({ _tag: "Group", id: group ?? "" }, person(BOB, NOW + 1)).file
+		const bare = ({ skills: _, apps: __, watches, ...bot }: BotFile["bots"][number]) => ({
+			...bot,
+			watches: watches.toSorted((x, y) => x.kind.localeCompare(y.kind)),
+		})
+		assert.deepStrictEqual(again.bots.map(bare), file.bots.map(bare))
+		assert.deepStrictEqual(again.group, file.group)
+	})
+
+	it("starts careful, connected to nothing, with nothing running", () => {
+		const b = bobs()
+		const { bots } = b.botFiles.bring(crew(), first, person(BOB, NOW), null)
+		for (const id of bots) {
+			assert.deepInclude(b.hosted.get(id), {
+				mode: "careful",
+				mayWrite: false,
+				shared: false,
+				offered: false,
+				skills: [],
+			})
+			assert.deepStrictEqual(b.connections.listForBot(id), [])
+			assert.isTrue(b.watches.of(id, BOB).every(({ paused, hook }) => paused && !hook))
+		}
+		const schedules = bots.flatMap((id) => b.automations.ofBot(id, NOW))
+		assert.deepStrictEqual(
+			schedules.map(({ on, trigger }) => [on, trigger?.kind === "schedule" && trigger.timezone]),
+			[[false, "Asia/Tokyo"]],
+		)
+		const week = NOW + 8 * 86_400_000
+		assert.deepStrictEqual(b.automations.tendSchedules(week), [])
+	})
+
+	it("brings a skill in as a draft, and gives a bot only one that is saved here already", () => {
+		const b = bobs()
+		const file = crew()
+		const looked = b.botFiles.look(file, "UTC", person(BOB, NOW))
+		assert.deepStrictEqual(looked.skills, [{ name: "weekly-report", stands: "draft" }])
+		b.botFiles.bring(file, first, person(BOB, NOW), null)
+		const [draft] = b.skills.list(false, BOB)
+		assert.deepInclude(draft, { name: "weekly-report", saved: null, source: "a file of bots" })
+		assert.deepStrictEqual(b.botFiles.look(file, "UTC", person(BOB, NOW)).skills, [
+			{ name: "weekly-report", stands: "waiting" },
+		])
+		const words = file.skills[0]
+		assert.isDefined(words)
+		b.skills.save({ id: draft?.id ?? "", was: words, to: words }, person(BOB, NOW + 1), "save")
+		const { bots } = b.botFiles.bring(file, { ...first, time: 2 }, person(BOB, NOW + 2), null)
+		assert.deepStrictEqual(b.hosted.get(bots[1] ?? "")?.skills, [draft?.id])
+	})
+
+	it("makes nothing twice when it is sent again, and says how often it was brought in", () => {
+		const b = bobs()
+		const file = crew()
+		const one = b.botFiles.bring(file, first, person(BOB, NOW), null)
+		assert.deepStrictEqual(b.botFiles.bring(file, first, person(BOB, NOW + 5), null), one)
+		assert.lengthOf(b.hosted.of(BOB), 2)
+		assert.strictEqual(b.botFiles.look(file, "UTC", person(BOB, NOW)).times, 1)
+		// a second time is a person's own choice, and other bots
+		const two = b.botFiles.bring(file, { ...first, time: 2 }, person(BOB, NOW + 6), null)
+		assert.notStrictEqual(two.bots[0], one.bots[0])
+		assert.lengthOf(b.hosted.of(BOB), 4)
+		assert.throws(() => b.botFiles.bring(file, { ...first, time: 9 }, person(BOB, NOW + 7), null))
+	})
+
+	it("leaves out what can't be set here and says it, and makes all of the rest or nothing", () => {
+		const b = bobs()
+		const read = readBotFile(
+			JSON.stringify({
+				"kira-bots": 1,
+				bots: [
+					{
+						name: "Max",
+						look: "blob-orange",
+						instructions: "",
+						tasks: [{ prompt: "Old", cron: "0 9 * * *", through: "2026-01-01" }],
+						watches: [
+							{ kind: "event", prompt: "Look", event: "moon.full" },
+							{ kind: "page", prompt: "Look", page: { url: "http://10.0.0.1/", every: 60 } },
+							{ kind: "phrase", prompt: "Look", phrase: "outage" },
+						],
+					},
+				],
+			}),
+		)
+		assert.isTrue("file" in read)
+		if (!("file" in read)) {
+			return
+		}
+		assert.lengthOf(b.botFiles.look(read.file, "UTC", person(BOB, NOW)).left, 3)
+		const { bots } = b.botFiles.bring(read.file, first, person(BOB, NOW), null)
+		assert.lengthOf(b.watches.of(bots[0] ?? "", BOB), 1)
+		const [max] = read.file.bots
+		assert.isDefined(max)
+		const never = { ...read.file, bots: [{ ...max, tasks: [{ prompt: "x", cron: "never" }] }] }
+		assert.throws(() => b.botFiles.bring(never, first, person(BOB, NOW), null))
+		assert.lengthOf(b.hosted.of(BOB), 1)
+	})
+
+	it("is read by its schema and no further", () => {
+		const bot = { name: "Max", look: "blob-orange", instructions: "" }
+		const why = (file: unknown) => "why" in readBotFile(JSON.stringify(file))
+		assert.isFalse(why({ "kira-bots": 1, bots: [{ ...bot, owner: ADA, mode: "free" }] }))
+		assert.isTrue("why" in readBotFile("not json"))
+		assert.isTrue(why({ "kira-bots": 2, bots: [bot] }))
+		assert.isTrue(why({ "kira-bots": 1, bots: [] }))
+		assert.isTrue(why({ "kira-bots": 1, bots: [bot, bot] }))
+		assert.isTrue(why({ "kira-bots": 1, bots: [{ ...bot, skills: ["nowhere"] }] }))
+		const text = "x".repeat(50_000)
+		const skills = Array.from({ length: 12 }, (_, at) => ({ name: `s${at}`, when: "w", text }))
+		assert.isTrue(why({ "kira-bots": 1, bots: [bot], skills }))
+	})
+
+	it.effect("is refused where there is no agent service, and to a viewer", () => {
+		const b = adas()
+		const file = crew()
+		b.setRole(BOB, "viewer", person(ADA, 9))
+		return Effect.gen(function* () {
+			const client = yield* RpcTest.makeClient(Api)
+			const asked = { file, ...first }
+			assert.strictEqual(
+				(yield* Effect.flip(client.BotFileBring(asked, as(ADA)))).tag,
+				"NotAllowedHere",
+			)
+			yield* Effect.flip(client.BotFileBring(asked, as(BOB)))
+			yield* Effect.flip(client.BotFileLook({ file, zone: "UTC" }, as(BOB)))
+			assert.lengthOf(b.hosted.of(BOB), 0)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(served(Effect.sync(() => handlers(b, PLAIN_HEADERS, { hosted: false })))),
+		)
 	})
 })

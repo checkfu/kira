@@ -259,6 +259,8 @@ const ROWS = {
 	HostedBotEdit: { none: "bots" },
 	HostedBotCopy: { none: "bots" },
 	BotFileGet: { none: "bots: a file holds no conversation" },
+	BotFileLook: { none: "bots" },
+	BotFileBring: { none: "bots" },
 	BotNoteProposals: {
 		none: "notes proposed for a bot: its person's alone, from teammates' conversations with it, never a direct conversation's",
 	},

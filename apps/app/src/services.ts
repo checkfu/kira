@@ -28,6 +28,7 @@ import {
 	TakeBackFromGroup,
 	SayToGroup,
 } from "./bots/GroupCalls.ts"
+import { BringLayers } from "./bots/BringCalls.ts"
 import { CodeFilesReads } from "./SavedFiles.ts"
 import { ForgetHostHook, HostHookOf, RegisterHostHook } from "./settings/HostHook.ts"
 import {
@@ -175,6 +176,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		TakeBackFromGroup.layer,
 		AnswerPass.layer,
 		PutAwayGroup.layer,
+		// bots brought in from a file
+		BringLayers.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),
 		// the apps a bot can be connected to: the agent service's own list, read through the server
 		CatalogOf.layer.pipe(Layer.provide(CatalogClient.layer)),
 		CatalogEntryOf.layer,

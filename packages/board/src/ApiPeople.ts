@@ -3,7 +3,7 @@ import { BotReaction, SAID_MOST } from "./BotReactions.ts"
 import { EmojiMark } from "./Emoji.ts"
 import { Approval } from "./Approvals.ts"
 import { BudgetStanding } from "./BotBudgets.ts"
-import { BotFileMade, BotFileOf } from "./BotFile.ts"
+import { BotFile, BotFileLooked, BotFileMade, BotFileOf, BotsBrought } from "./BotFile.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
 import { NoteProposal } from "./BotNoteProposals.ts"
 import { Note, NoteChange, NoteLine, NotePath, NoteMatches, NoteQuery } from "./BotNotes.ts"
@@ -354,6 +354,25 @@ export class HostedBotCopy extends Rpc.make("HostedBotCopy", {
 export class BotFileGet extends Rpc.make("BotFileGet", {
 	payload: { of: BotFileOf },
 	success: BotFileMade,
+	error: Refused,
+}) {}
+
+/** What bringing a file of bots in would do: how often the caller did already, and what would not come. */
+export class BotFileLook extends Rpc.make("BotFileLook", {
+	payload: { file: BotFile, zone: Schema.String },
+	success: BotFileLooked,
+	error: Refused,
+}) {}
+
+/** Makes a file's bots the caller's own, all of them or none. Only a member, on a screen, where this workspace has a host. */
+export class BotFileBring extends Rpc.make("BotFileBring", {
+	payload: {
+		file: BotFile,
+		zone: Schema.String,
+		/** which time of this same file it is, 1 the first: sent again, it is the same bots */
+		time: Schema.Int,
+	},
+	success: BotsBrought,
 	error: Refused,
 }) {}
 
@@ -949,6 +968,8 @@ export const PeopleCalls = RpcGroup.make(
 	HostedBotMake,
 	HostedBotCopy,
 	BotFileGet,
+	BotFileLook,
+	BotFileBring,
 	HostedBotEdit,
 	HostedBotVersions,
 	HostedBotRemove,

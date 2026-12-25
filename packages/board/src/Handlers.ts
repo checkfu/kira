@@ -495,6 +495,19 @@ export const handlers = (
 				)
 			}),
 		BotFileGet: ({ of }) => acting((actor) => board.botFiles.of(of, actor)),
+		BotFileLook: ({ file, zone }) => acting((actor) => board.botFiles.look(file, zone, actor)),
+		BotFileBring: ({ file, zone, time }, { headers }) =>
+			acting((actor) => {
+				if (!hosted) {
+					throw refusal("NotAllowedHere", NO_HOST)
+				}
+				return board.botFiles.bring(
+					file,
+					{ zone, time },
+					actor,
+					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
+				)
+			}),
 		HostedBotEdit: ({ id, edit }) => acting((actor) => board.hosted.edit(id, edit, actor)),
 		HostedBotRemove: ({ id }) =>
 			acting((actor) => {
