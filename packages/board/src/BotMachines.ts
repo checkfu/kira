@@ -5,6 +5,7 @@ import { USED_BY_OTHERS } from "./BotReach.ts"
 import { BotId } from "./Bots.ts"
 import { CodeEvent } from "./CodeFeed.ts"
 import { appliedOf } from "./HostedBotTypes.ts"
+import { noBotOn } from "./MachineArranging.ts"
 import { SessionState } from "./MachineWords.ts"
 import { DOES_WORK } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -32,12 +33,21 @@ const OPEN = `s.bot IS NOT NULL AND s.machine IS NOT NULL AND s.archived = 0 AND
 const FROM = `code_sessions s JOIN machines m ON m.id = s.machine
 	JOIN hosted_bots h ON h.bot = s.bot JOIN bots b ON b.id = s.bot`
 
+/** The coding tools a machine says can run a bot, by their ids; null until it has said. */
+const ForBots = Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String)))
+
 /** How long a task's conversation waits for its machine before that time is skipped. */
 export const MACHINE_AWAY_MOST = 60 * 60_000
 /** What a conversation says that was over before its agent began. */
 const CLOSED = "Its bot no longer runs there. Try again to start it where the bot runs now."
 /** Why such a time did not run, as its run says it. */
 export const MACHINE_AWAY = "its machine was away"
+/** Why a time whose conversation never began did not run, when its bot was moved or its machine disconnected first. */
+const NO_LONGER_THERE = "its bot no longer ran on that machine"
+/** Why a turn ended short of its answer, where the agent said nothing of it. */
+const CUT_OFF = "The connector on its machine was started again in the middle of it."
+const STOPPED_THERE = "It ended on that machine before it was done."
+const NOT_SAID = "Its agent stopped on that machine, and did not say why."
 /** What one says when its machine was asked to take it, and never said whether it did. */
 export const MACHINE_NOT_KNOWN = "its machine did not say whether it took it"
 
@@ -92,13 +102,13 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 
 	/** Why this person can't have a bot of theirs run there, as a run says it and in full; null when they can. */
 	const refused = (
-		{ machine }: BotEngine,
+		{ machine, tool, name }: BotEngine,
 		person: string,
 	): { readonly why: string; readonly words: string } | null => {
 		const [found] = rows(
 			sql,
-			Schema.Struct({ name: Schema.String, revoked: Flag, runs: Flag }),
-			`SELECT name, revoked_at IS NOT NULL AS revoked, runs_bots AS runs FROM machines
+			Schema.Struct({ name: Schema.String, revoked: Flag, runs: Flag, tools: ForBots }),
+			`SELECT name, revoked_at IS NOT NULL AS revoked, runs_bots AS runs, for_bots AS tools FROM machines
 			WHERE id = ? AND owner = ?`,
 			machine,
 			person,
@@ -115,20 +125,26 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 				words: `${found.name} is no longer connected to kira. Pick where this bot runs on its page.`,
 			}
 		}
-		return found.runs === 1
+		if (found.runs === 0) {
+			return {
+				why: "the connector on its machine is too old to run a bot",
+				words: `The connector on ${found.name} can't run a bot yet. Update it there, then try again.`,
+			}
+		}
+		return found.tools === null || found.tools.includes(tool)
 			? null
-			: {
-					why: "the connector on its machine is too old to run a bot",
-					words: `The connector on ${found.name} can't run a bot yet. Update it there, then try again.`,
-				}
+			: { why: "its coding tool isn't known to ask first", words: noBotOn(name) }
 	}
 
-	/** Ends the conversations on machines these are: nothing they held opens anything after. */
+	/**
+	 * Ends the conversations on machines these are: nothing they held opens anything after. One kira woke
+	 * its bot in is still to be told of: what was cut off (`turn`), or the time that never began (`overdue`).
+	 */
 	const close = (where: "bot" | "machine", id: string): void => {
 		sql.run(
 			`UPDATE code_sessions SET state = 'ended', standing = CASE WHEN standing IS NULL THEN NULL ELSE 'idle' END,
-				failure = CASE WHEN checkfu IS NULL THEN COALESCE(failure, ?1) ELSE failure END,
-				key_digest = NULL, main = NULL, woken_at = NULL
+				failure = CASE WHEN checkfu IS NULL AND woken_at IS NULL THEN COALESCE(failure, ?1) ELSE failure END,
+				key_digest = NULL, main = NULL
 			WHERE bot IS NOT NULL AND machine IS NOT NULL AND state IS NOT 'ended' AND ${where} = ?2`,
 			CLOSED,
 			id,
@@ -147,6 +163,15 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 
 	return {
 		engine,
+
+		/** Which of its coding tools a machine says can run a bot, each time it says how it is set up. */
+		saidForBots: (machine: string, tools: ReadonlyArray<string>): void => {
+			sql.run(
+				"UPDATE machines SET for_bots = ?1 WHERE id = ?2 AND for_bots IS NOT ?1",
+				JSON.stringify(tools),
+				machine,
+			)
+		},
 
 		/**
 		 * A bot is moved, to a machine of its person's or back to the service: refused where it can't
@@ -363,8 +388,10 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 			readonly state: SessionState | null
 			readonly at: number | null
 			readonly said: string | null
-			/** what it said since it was last spoken to, or what stopped it */
+			/** what it said since it was last spoken to */
 			readonly answer: string | null
+			/** why the turn ended short of its answer; null for one at work, or that came to its end */
+			readonly cut: string | null
 			/** the place of the end of its last turn */
 			readonly ended: number | null
 		} => {
@@ -376,24 +403,43 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 					said: Schema.NullOr(Schema.String),
 					answer: Schema.NullOr(Schema.String),
 					ended: Schema.NullOr(Schema.Int),
+					wrong: Schema.NullOr(Schema.String),
+					rested: Schema.NullOr(Schema.String),
 				}),
-				`SELECT state, stood_at AS at,
+				`WITH spoken AS (SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events
+					WHERE session = ?1 AND type = 'user.message')
+				SELECT state, stood_at AS at,
 					(SELECT json_extract(payload, '$.text') FROM session_events
 						WHERE session = ?1 AND type = 'agent.message' ORDER BY seq DESC LIMIT 1) AS said,
 					(SELECT json_extract(payload, '$.text') FROM session_events
-						WHERE session = ?1 AND type IN ('agent.message', 'session.error', 'session.status_terminated')
-							AND json_extract(payload, '$.text') <> '' AND seq > COALESCE(
-							(SELECT MAX(seq) FROM session_events WHERE session = ?1 AND type = 'user.message'), 0)
-						ORDER BY seq DESC LIMIT 1) AS answer,
+						WHERE session = ?1 AND type = 'agent.message' AND json_extract(payload, '$.text') <> ''
+							AND seq > (SELECT seq FROM spoken) ORDER BY seq DESC LIMIT 1) AS answer,
+					(SELECT json_extract(payload, '$.text') FROM session_events
+						WHERE session = ?1 AND type IN ('session.error', 'session.status_terminated')
+							AND seq > (SELECT seq FROM spoken) ORDER BY seq DESC LIMIT 1) AS wrong,
+					(SELECT json_extract(payload, '$.text') FROM session_events
+						WHERE session = ?1 AND type = 'session.status_idle'
+							AND seq > (SELECT seq FROM spoken) ORDER BY seq DESC LIMIT 1) AS rested,
 					(SELECT MAX(seq) FROM session_events WHERE session = ?1 AND type = 'session.status_idle') AS ended
 				FROM code_sessions WHERE id = ?1 AND bot IS NOT NULL AND machine IS NOT NULL`,
 				chat,
 			)
-			return found === undefined
-				? { state: "ended", at: null, said: null, answer: null, ended: null }
-				: any(sql, `SELECT 1 FROM ${FROM} WHERE s.id = ? AND ${OPEN}`, chat)
-					? found
-					: { ...found, state: "ended" }
+			if (found === undefined) {
+				return { state: "ended", at: null, said: null, answer: null, cut: null, ended: null }
+			}
+			const { wrong, rested, ...stands } = found
+			const state = any(sql, `SELECT 1 FROM ${FROM} WHERE s.id = ? AND ${OPEN}`, chat)
+				? found.state
+				: "ended"
+			const cut =
+				wrong !== null
+					? wrong.trim() || NOT_SAID
+					: rested === "interrupted"
+						? CUT_OFF
+						: state === "ended" && rested === null
+							? STOPPED_THERE
+							: null
+			return { ...stands, state, cut }
 		},
 
 		/** The calls its agent waits on its person for, the oldest first; none while it does not wait. */
@@ -451,26 +497,29 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 				chat,
 			)[0]?.tokens ?? 0,
 
-		/** Conversations of tasks whose machine never came for them: each is to be skipped. */
-		overdue: (now: number): ReadonlyArray<string> =>
+		/** Conversations of tasks that never began and won't: each is to be skipped, and why. */
+		overdue: (now: number): ReadonlyArray<{ readonly chat: string; readonly why: string }> =>
 			rows(
 				sql,
-				Schema.Struct({ id: Schema.String }),
-				`SELECT id FROM code_sessions WHERE bot IS NOT NULL AND machine IS NOT NULL AND checkfu IS NULL
-					AND failure IS NULL AND woken_at IS NOT NULL AND state IS NOT 'ended' AND created_at <= ? LIMIT 50`,
+				Schema.Struct({ id: Schema.String, closed: Flag }),
+				`SELECT id, state IS 'ended' AS closed FROM code_sessions WHERE bot IS NOT NULL AND machine IS NOT NULL
+					AND checkfu IS NULL AND failure IS NULL AND woken_at IS NOT NULL
+					AND (state IS 'ended' OR created_at <= ?) LIMIT 50`,
 				now - MACHINE_AWAY_MOST,
-			).map(({ id }) => id),
+			).map(({ id, closed }) => ({
+				chat: id,
+				why: closed === 1 ? NO_LONGER_THERE : MACHINE_AWAY,
+			})),
 		/** When the next of them is; null with none waiting. */
-		overdueAt: (): number | null => {
-			const at =
-				rows(
-					sql,
-					Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
-					`SELECT MIN(created_at) AS at FROM code_sessions WHERE bot IS NOT NULL AND machine IS NOT NULL
-						AND checkfu IS NULL AND failure IS NULL AND woken_at IS NOT NULL AND state IS NOT 'ended'`,
-				)[0]?.at ?? null
-			return at === null ? null : at + MACHINE_AWAY_MOST
-		},
+		overdueAt: (): number | null =>
+			rows(
+				sql,
+				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+				`SELECT MIN(created_at + CASE WHEN state IS 'ended' THEN 0 ELSE ? END) AS at FROM code_sessions
+				WHERE bot IS NOT NULL AND machine IS NOT NULL AND checkfu IS NULL AND failure IS NULL
+					AND woken_at IS NOT NULL`,
+				MACHINE_AWAY_MOST,
+			)[0]?.at ?? null,
 	}
 }
 export type BotMachines = ReturnType<typeof makeBotMachines>

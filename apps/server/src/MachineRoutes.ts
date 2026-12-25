@@ -518,7 +518,7 @@ const sayRefused = (asked: SayAsked): string | null => {
 					return "Too many messages wait for it already. Send this once it has read some."
 				}
 				case "no_terminal": {
-					return "Its agent is no longer running there."
+					return asked.why ?? "Its agent is no longer running there."
 				}
 				case "failed": {
 					return "This could not be typed into its terminal. Look there before you send it again."
@@ -1512,7 +1512,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 
 	/**
 	 * How a machine is set up, for its owner: read from the machine now, or one thing of it changed
-	 * there. The machine's own files are the only place it is kept, and nothing of it is logged here.
+	 * there. The machine's own files are where it is kept, and nothing of it is logged here.
 	 */
 	const arrange = (id: string, method: "GET" | "POST") =>
 		Effect.gen(function* () {
@@ -1589,15 +1589,19 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (change?._tag === "Folder" && change.path !== null && title === null) {
 				return yield* new Answered({ status: 404, message: "That project isn't here." })
 			}
-			return HttpServerResponse.jsonUnsafe(
-				yield* arrangedOf(
-					yield* hand.arrange(id, {
-						change: change?._tag === "Folder" && repo !== null ? { ...change, repo } : change,
-						title,
-					}),
-				),
-				{ headers: { "cache-control": "private, no-store" } },
+			const arranged = yield* arrangedOf(
+				yield* hand.arrange(id, {
+					change: change?._tag === "Folder" && repo !== null ? { ...change, repo } : change,
+					title,
+				}),
 			)
+			// the one thing of it kira keeps, to refuse a bot on any other tool
+			if (arranged._tag === "Stands" && arranged.arrangement.forBots !== undefined) {
+				board.botMachines.saidForBots(id, arranged.arrangement.forBots)
+			}
+			return HttpServerResponse.jsonUnsafe(arranged, {
+				headers: { "cache-control": "private, no-store" },
+			})
 		})
 
 	/** The project a machine's owner asks about there, and what else the address says. */

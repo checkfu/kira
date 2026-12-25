@@ -245,6 +245,21 @@ describe("a bot in a folder on its person's computer", () => {
 		}
 	})
 
+	it("has its agent told again as it is shared, and as it is its person's alone again", () => {
+		const { b } = setUp()
+		const isTold = () => {
+			const [work] = b.hosted.work()
+			b.hosted.heard(MAX, work?.asOf ?? 0)
+			return work?.bot.shared
+		}
+		isTold()
+		assert.isUndefined(isTold())
+		b.hosted.edit(MAX, { sharing: { _tag: "People", people: [BOB] } }, ada(T0 + 1))
+		assert.isTrue(isTold())
+		b.hosted.edit(MAX, { sharing: { _tag: "Mine" } }, ada(T0 + 2))
+		assert.isFalse(isTold())
+	})
+
 	it("drops one kira could not ask for in time, and never asks twice for one whose answer is lost", () => {
 		const { b, write } = setUp("always")
 		const late = write("late").machineAct ?? ""

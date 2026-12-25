@@ -2189,7 +2189,7 @@ export const CodeSessionPage = Html.component({
 									...sx(...factLink(styles.otherSession)),
 								})
 								.children(
-									FrameIcon(h, "code", 12),
+									FrameIcon(h, "terminal", 12),
 									h.span.attrs(sx(styles.whereWords)).children(startedBy),
 								),
 						// the session it was made from, and stays apart from

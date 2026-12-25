@@ -965,6 +965,7 @@ export const handlers = (
 					outside: board.outside("project", id).filter((field) => field !== "archived"),
 					links: board.links.of("project", id),
 					left: board.code.leftOn(id),
+					answers: board.projects.answers(project),
 					...(project.repo === null ? {} : { hook: board.hookEvents.of(project.repo) }),
 					moreHooks: reposOf(project)
 						.slice(1)

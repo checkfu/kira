@@ -90,12 +90,13 @@ const read = (held: ScriptKey, given: Schema.Json) =>
 
 const Did = Schema.Struct({ done: Schema.String, code: Schema.optionalKey(Schema.String) })
 const didOf = (answer: Answered) =>
-	answer._tag === "Waits"
-		? Effect.succeed(answer)
-		: Effect.map(understood(Did, JSON.stringify(answer.said)), (did) => ({
-				_tag: "Did" as const,
-				...did,
-			}))
+	Effect.gen(function* () {
+		if (answer._tag === "Waits") {
+			return answer
+		}
+		const did = yield* understood(Did, JSON.stringify(answer.said))
+		return { _tag: "Did" as const, ...did }
+	})
 
 /** What a session is started with, as it was typed: null for what was left out. */
 export interface Starting {
@@ -125,7 +126,7 @@ const placeOf = ({ place, dir }: Starting, door: string, isMapped: boolean) =>
 		}
 		if (place._tag === "Unsaid" && !isMapped) {
 			return yield* no(
-				`No project keeps its folder at ${dir}, so say where it runs: --tool <coding tool> for your machine, or --host for kira's host.`,
+				`No project keeps its folder at ${dir}, so say where it runs: --tool <coding tool> for your machine, or --host for the cloud.`,
 			)
 		}
 		const { name, tool } = place._tag === "Machine" ? place : { name: null, tool: null }
@@ -212,7 +213,7 @@ const Shown = Schema.Struct({
 	id: Schema.String,
 	title: Schema.String,
 	state: Schema.NullOr(Schema.String),
-	/** null on kira's host */
+	/** null in the cloud, on the agent service */
 	machine: Schema.NullOr(Schema.String),
 	unread: Schema.optionalKey(Schema.String),
 	turn: Schema.optionalKey(Schema.String),

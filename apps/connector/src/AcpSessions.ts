@@ -1,4 +1,4 @@
-import type { Attempt } from "./Deliveries.ts"
+import type { Attempt, NotGiven } from "./Deliveries.ts"
 import { AttachedItem, KiraNote } from "@kira/wire/Machine"
 import type { ModeOutcome } from "@kira/wire/Machine"
 import type {
@@ -67,8 +67,8 @@ export const SessionKept = Schema.Struct({
 			}),
 		),
 	),
-	/** the names of kira's messages a turn was begun on, the newest last: one sent again is not begun again */
-	took: Schema.optionalKey(Schema.Array(Schema.String)),
+	/** the names of kira's messages a turn was begun on, and when: one sent again is not begun again */
+	begun: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String, at: Schema.Finite }))),
 	sessionId: Schema.NullOr(Schema.String),
 	loadSession: Schema.Boolean,
 	lastSeq: Schema.NullOr(Schema.Finite),
@@ -122,6 +122,33 @@ export const writeKept = (
 			yield* files.rename(pending, file)
 		}),
 	)
+
+const hasCode = Schema.is(Schema.Struct({ code: Schema.String }))
+const FULL: ReadonlySet<string> = new Set(["ENOSPC", "EDQUOT"])
+
+/**
+ * Why words were not given to the agent, where it could not be written down that they were: given all
+ * the same, a connector started again would not know of it, and could give them a second time.
+ */
+const notGiven = ({ reason }: PlatformError): NotGiven => {
+	const { cause } = reason
+	const [what, todo] =
+		hasCode(cause) && FULL.has(cause.code)
+			? ["Its machine's disk is full", "Free some space there"]
+			: reason._tag === "PermissionDenied" || (hasCode(cause) && cause.code === "EROFS")
+				? [
+						"The connector on its machine may not write to its own folder",
+						"Let it write there (its log names the folder)",
+					]
+				: [
+						"The connector on its machine could not write to its own folder",
+						"Look at its log there",
+					]
+	return {
+		_tag: "NotGiven",
+		why: `${what}, so this was not given to the agent. ${todo}, then send it again.`,
+	}
+}
 
 /** Lets what a run kept of a session go, as its session was deleted. Nothing there, nothing done. */
 export const forgetKept = (
@@ -184,7 +211,7 @@ export interface AcpRunner {
 		before?: string,
 		/** set when kira put the words together: what its feed shows in their place */
 		kira?: KiraNote,
-	) => Effect.Effect<boolean | "asks" | "busy">
+	) => Effect.Effect<boolean | "asks" | "busy" | NotGiven>
 	/** The person answered an ask of the agent: the gate goes on the call it belongs to. False for one it does not ask now. */
 	readonly pick: (askId: string, option: string | null) => Effect.Effect<boolean>
 	/** Stop the turn under way: the agent stays for the next words. */
@@ -258,8 +285,8 @@ interface AcpRunnerOptions {
 	readonly offers: (options: AgentOptions) => Effect.Effect<void>
 	/** what is used of the plan its agent runs on, whenever the agent says it */
 	readonly limits: (limits: ReadonlyArray<PlanLimit>) => Effect.Effect<void>
-	/** writes the session's kept state in the connector's config dir */
-	readonly keptWrite: (kept: SessionKept) => Effect.Effect<void>
+	/** writes the session's kept state in the connector's config dir, and says in the log where it can't */
+	readonly keptWrite: (kept: SessionKept) => Effect.Effect<void, PlatformError>
 	/** a line for this machine's own output */
 	readonly log: (line: string) => Effect.Effect<void>
 	readonly run: AcpFactory
@@ -395,8 +422,8 @@ const onceOnly = (ask: PermissionAsk): PermissionAsk => ({
 const noOnce = ({ options }: PermissionAsk): string | null =>
 	options.find(({ kind }) => kind === "reject_once")?.id ?? null
 
-/** How many names of messages begun on are kept: kira asks again for one of its last, if for any. */
-const TOOK_MOST = 100
+/** How long such a name is kept. It must outlast the time kira asks again for one: `NAME_KNOWN`, 20 hours. */
+const BEGUN_KEPT = 24 * 60 * 60_000
 
 /** The most of the person's words that wait for the turn under way. */
 const WAITING_MOST = 64
@@ -459,7 +486,7 @@ export const runAcpSession = (
 						// said to have stopped, so no turn is under way; all else is as it was, for the next try
 						const none: SessionKept = { sessionId: null, loadSession: false, lastSeq }
 						const { turning: _, ...was } = options.kept ?? none
-						return options.keptWrite({ ...was, lastSeq })
+						return Effect.ignore(options.keptWrite({ ...was, lastSeq }))
 					},
 				),
 			).pipe(Effect.catch((error) => log(error.message)))
@@ -661,11 +688,11 @@ export const runAcpSession = (
 							...(options.before === undefined ? {} : { before: options.before }),
 						},
 					]
-		let took = kept?.took ?? []
+		let begun = kept?.begun ?? []
 		let counted = seed
 		/** one at a time, each as things stand then, so an older one is never the last written */
 		const keeping = yield* Semaphore.make(1)
-		const keep = keeping.withPermits(1)(
+		const written = keeping.withPermits(1)(
 			Effect.flatMap(Ref.get(offered), ({ modes }) => {
 				const works = modes === null ? before : modes.current
 				return options.keptWrite({
@@ -674,13 +701,20 @@ export const runAcpSession = (
 					lastSeq: counted,
 					turning,
 					...(waits.length === 0 ? {} : { waits: waits.map(({ attempt: _, ...words }) => words) }),
-					...(took.length === 0 ? {} : { took }),
+					...(begun.length === 0 ? {} : { begun }),
 					...(works === undefined ? {} : { mode: works }),
 					...(set.size === 0 ? {} : { set: Object.fromEntries(set) }),
 					...(options.about === undefined ? {} : { knowsItself: untold === undefined }),
 				})
 			}),
 		)
+		/** Where a write that fails loses only a place in the feed: the next one says it all again. */
+		const keep = Effect.ignore(written)
+		/** Why words can't be given to the agent now, if how things stand can't be written down. */
+		const unwritten = Effect.match(written, {
+			onSuccess: () => undefined,
+			onFailure: notGiven,
+		})
 		const checkpoint = (seq: number) =>
 			Effect.suspend(() => {
 				counted = seq
@@ -848,14 +882,21 @@ export const runAcpSession = (
 						: [text, "Attached pictures:", ...paths.map((path) => "- " + path)]
 								.filter(Boolean)
 								.join("\n")
+				// written down before the agent hears it: a connector that stops here leaves a turn cut off
 				if (attempt !== undefined) {
-					if (!(yield* attempt.dispatch)) {
-						yield* rest
-						return
-					}
-					// written down before the agent hears it: a connector that stops here leaves a turn cut off
-					took = [...took, attempt.id].slice(-TOOK_MOST)
+					const at = yield* Clock.currentTimeMillis
+					begun = [...begun.filter((each) => at - each.at < BEGUN_KEPT), { id: attempt.id, at }]
+				}
+				const not = yield* unwritten
+				if (not !== undefined || (attempt !== undefined && !(yield* attempt.dispatch))) {
+					begun = begun.filter(({ id }) => id !== attempt?.id)
 					yield* keep
+					if (not !== undefined) {
+						yield* attempt?.refuse(not) ?? Effect.void
+						yield* said(() => feed.notBegun(not.why))
+					}
+					yield* rest
+					return
 				}
 				// said ahead of every turn of a bot, as an agent may have moved and not told
 				if (asksFirst !== undefined) {
@@ -1131,8 +1172,9 @@ export const runAcpSession = (
 			session: options.session,
 			say: (text, attached = [], paths = [], attempt, before, kira) =>
 				Effect.gen(function* () {
-					// begun on before the connector was started again: it came, and is not begun on twice
-					if (attempt !== undefined && took.includes(attempt.id)) {
+					// begun on before the connector was started again: its words are in the conversation, and
+					// the turn if it was cut off is said to be. It came, and is not begun on twice
+					if (attempt !== undefined && begun.some(({ id }) => id === attempt.id)) {
 						yield* attempt.dispatch
 						yield* attempt.confirm
 						return true
@@ -1158,6 +1200,12 @@ export const runAcpSession = (
 					if (attempt === undefined) {
 						waits = [...waits, message]
 					}
+					// before it is answered for, and before anything of it is shown
+					const not = yield* unwritten
+					if (not !== undefined) {
+						waits = waits.filter((each) => each !== message)
+						return not
+					}
 					const admission = yield* Ref.modify(
 						phase,
 						(from): readonly [boolean | "asks" | "busy" | "queue", Phase] => {
@@ -1177,11 +1225,8 @@ export const runAcpSession = (
 						},
 					)
 					const came = admission === "queue" ? yield* Queue.offer(waiting, message) : admission
-					if (attempt === undefined) {
-						if (came !== true) {
-							waits = waits.filter((each) => each !== message)
-							return came
-						}
+					if (attempt === undefined && came !== true) {
+						waits = waits.filter((each) => each !== message)
 						yield* keep
 					}
 					return came

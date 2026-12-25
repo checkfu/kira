@@ -135,6 +135,9 @@ const asking = (terminal: Terminal.Terminal) => (line: string) =>
 
 /** Why a command did nothing. The command line says it to whoever ran it, and ends with 1. */
 const notDone = (message: string) => Effect.fail(new CliError.UserError({ cause: message }))
+
+const say = (line: string) => Console.log(line)
+
 const saying = Effect.mapError(
 	(error: { readonly message: string }) => new CliError.UserError({ cause: error.message }),
 )
@@ -314,7 +317,6 @@ const cli = runCli<CliError.UserError, Needs>({
 			return yield* notDone("Run this in a terminal: it shows what would run, and asks you.")
 		}
 		const kira = kiraOf(yield* signedInAs(kept, now))
-		const say = (line: string) => Console.log(line)
 		const ask = asking(yield* Terminal.Terminal)
 		yield* allowing({
 			sessions: yield* kira.sessions.pipe(withRecovery(kept.door)),
@@ -351,8 +353,10 @@ const cli = runCli<CliError.UserError, Needs>({
 			}
 			const typed = yield* Effect.forEach(asks, (name) =>
 				Prompt.run(Prompt.Password({ message: name })).pipe(
-					Effect.mapError(() => new CliError.UserError({ cause: "Nothing was kept." })),
-					Effect.map((value) => [name, Redacted.value(value)] as const),
+					Effect.mapBoth({
+						onFailure: () => new CliError.UserError({ cause: "Nothing was kept." }),
+						onSuccess: (value) => [name, Redacted.value(value)] as const,
+					}),
 				),
 			)
 			const {

@@ -282,8 +282,11 @@ export const NewBotChat = Schema.Struct({
 
 export type NewBotChat = typeof NewBotChat.Type
 
-/** The most chats a person's list of all their bots' chats holds. */
+/** The most chats a person's list of all their bots' chats holds, but for older ones that wait for them. */
 export const CHATS_LISTED = 300
+
+/** The same of their chats with one bot. */
+export const CHATS_OF_BOT_LISTED = 200
 
 /** What a chat's agent was made with that the host cannot change in a conversation under way. */
 const ChatChange = Schema.Literals(["skills", "model", "effort"])
@@ -365,11 +368,16 @@ export const KeyWanted = Schema.Struct({
 	 * after the last one went (its row and its time), and nothing of the person's address.
 	 */
 	life: Schema.String,
+	/** the vault their last key was in, kept while they were off the bot; null for a first key */
+	vault: Schema.NullOr(Schema.String),
 	name: Schema.String,
 	door: Schema.NullOr(Schema.String),
 })
 
 export type KeyWanted = typeof KeyWanted.Type
+
+/** Whether a begun chat's key is there, is still to be made, or went for good with its vault. */
+export type ChatKey = "Ready" | "Making" | "Gone"
 
 /** Where a chat on its person's machine runs: the names of the machine and of the tool there. */
 const BotPlace = Schema.Struct({ machine: Schema.String, tool: Schema.String })

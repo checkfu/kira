@@ -101,5 +101,5 @@ export const showBrowser = (
 			}
 		})
 		// kira ends its side only by closing the channel
-		yield* Effect.raceFirst(Effect.forever(look), Effect.andThen(hear, Effect.never))
+		return yield* Effect.raceFirst(Effect.forever(look), Effect.andThen(hear, Effect.never))
 	}).pipe(Effect.scoped)

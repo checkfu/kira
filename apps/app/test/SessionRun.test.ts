@@ -230,7 +230,12 @@ describe("what a page has read of a run", () => {
 	})
 
 	it("doesn't say a run goes on when its machine can't be reached", () => {
-		const run = { id: "r", stopping: false, state: { _tag: "Going", port: 39_400 } } as const
+		const run = {
+			id: "r",
+			stopping: false,
+			shared: false,
+			state: { _tag: "Going", port: 39_400 },
+		} as const
 		assert.include(runWords(run, { machine: "Studio", up: true }), "39400 to 39409")
 		assert.include(runWords(run, { machine: "Studio", up: false }), "isn't known")
 	})

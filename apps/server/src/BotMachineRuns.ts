@@ -82,7 +82,8 @@ const refusedBy = (asked: SayAsked): CheckfuError | null => {
 					return notTaken("Too many messages wait for it already. Send this once it has read some.")
 				case "no_terminal":
 					return notTaken(
-						"Its agent is not running on your machine now. If the connector just started, try again in a moment.",
+						asked.why ??
+							"Its agent is not running on your machine now. If the connector just started, try again in a moment.",
 					)
 				case "failed":
 					return unsure("Your machine could not say whether its agent took this.")
@@ -200,7 +201,7 @@ export const withMachineRuns = <H extends Host>(board: Board, on: H, hand: Hand)
 		),
 		latest: either(host.latest, (chat) =>
 			Effect.sync((): HostTurn => {
-				const { state, at: stood, said, answer, ended } = board.botMachines.turn(chat)
+				const { state, at: stood, said, answer, cut, ended } = board.botMachines.turn(chat)
 				return {
 					turn:
 						state === "ended"
@@ -211,6 +212,7 @@ export const withMachineRuns = <H extends Host>(board: Board, on: H, hand: Hand)
 					said,
 					current: answer,
 					asks: state === "waiting",
+					...(cut === null ? {} : { cut }),
 					...(stood === null ? {} : { at: stood }),
 					...(ended === null ? {} : { replySeq: ended, endedAt: ended }),
 				}

@@ -44,6 +44,16 @@ describe("the date the Workers' runtime behaves as of", () => {
 			5,
 		)
 	})
+
+	it("stands beside what Cloudflare may keep of each Worker's calls: no address, whose secret it would hold", () => {
+		assert.deepStrictEqual(
+			declared.filter(
+				({ path, workers }) =>
+					read(path).match(/\bobservability: WORKER_LOGS\b/gu)?.length !== workers,
+			),
+			[],
+		)
+	})
 })
 
 describe("the sign-in in front of the screens", () => {

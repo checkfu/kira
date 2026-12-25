@@ -5,6 +5,7 @@ import { Sites } from "@kira/board/BotSites"
 import type { SiteSays } from "@kira/board/BotSites"
 import type { BotVersion } from "@kira/board/HostedBots"
 import { ToolsOff } from "@kira/board/BotTools"
+import { noBotOn } from "@kira/board/MachineArranging"
 import type { MachineListed } from "@kira/board/Machines"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -64,6 +65,7 @@ const SERVICE = ""
 /** What it means for a bot to run there, for its person to read before they say so. */
 const meansOf = (machine: string, tool: string): ReadonlyArray<string> => [
 	`What you say to it, its check-ins and the schedules you or it wrote run on ${machine}, on ${tool}'s own sign-in and plan. kira's monthly limit doesn't count them.`,
+	"A conversation it already has on the agent service goes on there, with its check-ins, until you choose Reset conversation.",
 	"What anything else starts (a watch, a mention, another bot, a webhook) runs on the agent service, not there.",
 	`It asks you before each command and each change to a file, except what ${tool} is already set up there to do without asking. The tool servers you set up there are its to use too.`,
 	`Its key to kira is kept on ${machine} while a conversation is open there.`,
@@ -283,6 +285,13 @@ export const BotRunsOn = Html.component({
 		const stands = setup?._tag === "Stands" ? setup.arrangement : undefined
 		// only those its connector knows to ask first: another would turn the bot away at its first word
 		const agents = (stands?.agents ?? []).filter(({ id }) => stands?.forBots?.includes(id) === true)
+		// the others, said by name and with why: all of them as one is picked, else the one it runs with
+		const cannot =
+			stands?.forBots === undefined
+				? []
+				: stands.agents.filter(
+						({ id }) => !agents.some((each) => each.id === id) && (changing || id === engine?.tool),
+					)
 		// the one picked, else the one it runs with there, else the machine's first
 		const wanted = model.tool ?? (Option.isNone(model.machine) ? engine?.tool : undefined)
 		const agent = agents.find(({ id }) => id === wanted) ?? agents[0]
@@ -377,6 +386,14 @@ export const BotRunsOn = Html.component({
 											...meansOf(machine.name, agent.name),
 										].map((words) => h.li.key(words).children(words)),
 									)),
+			cannot.length > 0 &&
+				// with none that can, that is said instead
+				(agent !== undefined || !changing) &&
+				h.p
+					.attrs(sx(part.hint))
+					.children(
+						noBotOn(new Intl.ListFormat("en").format(cannot.map(({ name: called }) => called))),
+					),
 			isMoving(h.props, model) &&
 				agent !== undefined && [
 					h.p.key("told").attrs(sx(part.hint)).children(`What ${name} is told, whole:`),
@@ -406,7 +423,7 @@ export const BotRunsOn = Html.component({
 				h.p
 					.attrs(sx(part.hint))
 					.children(
-						`${name}'s conversations on your machine end now, and its key there stops working. New ones run on the agent service, within its monthly limit.`,
+						`${name}'s conversations on your machine end now, and its key there stops working. New ones run on the agent service, within its monthly limit. What it made stays in its folder on that machine.`,
 					),
 			changing &&
 				h.div.attrs(sx(styles.acts)).children(

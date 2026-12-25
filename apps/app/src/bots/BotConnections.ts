@@ -6,7 +6,7 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { ConnectionAttach, ConnectionsOf, failureText, GetMe, People } from "../Kira.ts"
-import { peopleOf } from "../kira/Selectors.ts"
+import { askAnAdmin, peopleOf } from "../kira/Selectors.ts"
 import type { Failure } from "../kira/Client.ts"
 import { AppWall, hostOf, logo } from "./AppWall.ts"
 import { ConnectForm } from "./ConnectApp.ts"
@@ -74,7 +74,7 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	ownMark: { fontSize: font.sm, color: color.muted, whiteSpace: "nowrap" },
-	actions: { display: "flex", gap: 8, marginBlockStart: space.sm },
+	actions: { display: "flex", alignItems: "center", gap: 8, marginBlockStart: space.sm },
 	spread: { marginInlineStart: "auto" },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	// in line with the words of the row above it, past its logo
@@ -135,6 +135,7 @@ export const BotConnections = Html.component({
 		// its own from before, and the workspace's: taken ones first, then the rest to take
 		const me = Option.getOrUndefined(stillOpen(h.queries.me))
 		const people = peopleOf(h.queries.people)
+		const ask = askAnAdmin(h.queries.me, h.queries.people)
 		const personName = (email: string) =>
 			people.find((one) => one.email === email)?.name ?? "A teammate"
 		/** The account a connection runs under, as the row says it. */
@@ -196,7 +197,7 @@ export const BotConnections = Html.component({
 						.attrs({})
 						.children(
 							own.length === 0 && taken.length === 0
-								? h.p.attrs(sx(styles.note)).children("No app is taken yet.")
+								? h.p.attrs(sx(styles.note)).children("It uses no app yet.")
 								: h.ul
 										.attrs({ "aria-label": "Its apps", ...sx(styles.rows) })
 										.children([
@@ -207,7 +208,7 @@ export const BotConnections = Html.component({
 								h.div
 									.attrs({})
 									.children(
-										h.p.attrs(sx(styles.note)).children("The workspace also has, not taken yet:"),
+										h.p.attrs(sx(styles.note)).children("Also connected for the workspace:"),
 										h.ul
 											.attrs({ "aria-label": "The workspace's other apps", ...sx(styles.rows) })
 											.children(rest.map((each) => row(each))),
@@ -216,13 +217,14 @@ export const BotConnections = Html.component({
 			failed === null
 				? h.div.attrs({ hidden: "" })
 				: InlineNotice(h, { tone: "danger", text: failed }),
-			h.div
-				.attrs(sx(styles.actions))
-				.children(
-					Button(h, { size: "sm", emphasis: "outline" })
-						.on("click", BotConnectionsMessage.ClickedConnect())
-						.children("Connect an app"),
-				),
+			h.div.attrs(sx(styles.actions)).children(
+				Button(h, { size: "sm", emphasis: "outline" })
+					.attrs({ disabled: ask === null ? undefined : "" })
+					.on("click", BotConnectionsMessage.ClickedConnect())
+					.children("Connect an app"),
+				// connecting is an admin's, for the whole workspace; which it takes stays its person's
+				ask !== null && h.p.attrs(sx(styles.note)).children(ask),
+			),
 			Sheet(h, {
 				key: `connect:${h.props.bot}`,
 				open: model.shown !== null,
