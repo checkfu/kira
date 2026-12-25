@@ -95,8 +95,11 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	RestoredSending: { text: Schema.String },
 	/** the browser went offline or came back */
 	ChangedConnection: { online: Schema.Boolean },
-	/** `draftKey` changed (the person became known): read the draft kept under the new one */
-	ChangedDraftKey: {},
+	/**
+	 * `draftKey` changed: the person became known, or the words go elsewhere now. The draft kept under the
+	 * new one is read; words in the box already are kept there, and no more under the one before
+	 */
+	ChangedDraftKey: { before: Schema.NullOr(Schema.String) },
 	ChangedDraft: {
 		text: Schema.String,
 		caret: Schema.optional(Schema.NullOr(Schema.Finite)),
@@ -1607,7 +1610,7 @@ const ComposerShown = Html.component({
 				  props.handed.id !== previous.handed?.id
 				? ComposerMessage.PickedFiles({ files: incoming([props.handed.file]) })
 				: props.draftKey !== previous.draftKey && props.draftKey !== undefined
-					? ComposerMessage.ChangedDraftKey()
+					? ComposerMessage.ChangedDraftKey({ before: previous.draftKey ?? null })
 					: undefined,
 	subscriptions: ($) => {
 		const outcome = $.props.outcome
@@ -1641,11 +1644,16 @@ const ComposerShown = Html.component({
 		// a kept draft fills only a field nothing was typed in yet
 		RestoredDraft: ($, { text }) =>
 			text === "" || $.model.draft !== "" ? $.model : $.evolve({ draft: text, caret: null }),
-		ChangedDraftKey: ($) =>
+		ChangedDraftKey: ($, { before }) =>
 			$.props.draftKey === undefined
 				? $.model
 				: $.model.draft !== ""
-					? $.run(...restoredSending($.props))
+					? $.run(
+							...(before === null
+								? []
+								: [KeepDraft.make({ key: before, text: "" }), ...kept($.props, $.model.draft)]),
+							...restoredSending($.props),
+						)
 					: $.run(restored($.props.draftKey), ...restoredSending($.props)),
 		// messages kept as on their way when the page went: sent again under their names, in order,
 		// and only where nothing is on its way here already

@@ -1,0 +1,56 @@
+import { Effect } from "effect"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
+import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
+import { Composer } from "../src/ui/uicontext/components/Composer.ts"
+import { world } from "./world.ts"
+
+// Words half written are kept in the tab under the place they go to. A box may be told of another
+// place while words are in it, as when a project is picked for a new session: they are kept there
+// from then on, and no more where they were, or they would be back in that box after being sent.
+
+const field = HtmlLocator.role("textbox", { name: "Start a session" })
+
+/** This tab's session storage. */
+const kept = new Map<string, string>()
+beforeEach(() => {
+	kept.clear()
+	vi.stubGlobal("sessionStorage", {
+		getItem: (key: string) => kept.get(key) ?? null,
+		setItem: (key: string, value: string) => {
+			kept.set(key, value)
+		},
+		removeItem: (key: string) => {
+			kept.delete(key)
+		},
+	})
+})
+afterEach(() => {
+	vi.unstubAllGlobals()
+})
+
+/** Waits out the pause after which words are kept. */
+const rested = Effect.promise(
+	() =>
+		new Promise<void>((done) => {
+			setTimeout(done, 400)
+		}),
+)
+
+describe("words half written in a box that is told of another place", () => {
+	it("are kept there, and no more where they were", () =>
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Composer, {
+				label: "Start a session",
+				draftKey: "ada:none",
+			})
+			yield* page.type(field, "Fix the login bug")
+			yield* rested
+			assert.deepStrictEqual([...kept.keys()], ["composer-draft:ada:none"])
+			page.root.setProps({ label: "Start a session", draftKey: "ada:web" })
+			yield* TestHost.settle
+			yield* rested
+			yield* page.expect(field).toHaveValue("Fix the login bug")
+			assert.deepStrictEqual([...kept.keys()], ["composer-draft:ada:web"])
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise))
+})
