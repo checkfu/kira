@@ -10,6 +10,7 @@ import { CarryWanted } from "@kira/board/CarryWords"
 import { NewRun } from "@kira/board/CodeScriptRuns"
 import { NewSessionTerminal } from "@kira/board/CodeTerminals"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
+import type { ForkedFrom } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { ArrangeChange } from "@kira/board/MachineArranging"
@@ -867,6 +868,17 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		const agent = board.code.agentOf(session)
 		return agent === null ? {} : { agent }
 	}
+	/** What a session made from a turn of another begins with, told until its agent has started. */
+	const forkOf = ({ forked }: { readonly forked: ForkedFrom | null }) =>
+		forked === null
+			? {}
+			: {
+					fork: {
+						session: forked.session,
+						next: board.code.turnAfter(forked.session, forked.at),
+						soFar: board.code.soFar(forked.session, forked.at),
+					},
+				}
 	const carryOf = (session: string) => {
 		const carry = board.codeCarry.wanted(session)
 		return carry === null ? {} : { carry }
@@ -912,6 +924,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											? { setup: board.codeSetup.wanted(session.id) }
 											: {}),
 										...(terminalIn(session.life) === null ? startOf(session) : {}),
+										...(terminalIn(session.life) === null ? forkOf(session) : {}),
 										...(terminalIn(session.life) === null ? filesOf(session) : {}),
 										...(terminalIn(session.life) === null &&
 										session.sentWith?.attached !== undefined
@@ -1950,6 +1963,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				return { ...(yield* askBoard(() => board.code.steered(id, actor()))), actor }
 			}),
 		ask: hand.turns,
+		poke: hand.poke,
 	})
 
 	const sessionFiles = makeSessionFiles({

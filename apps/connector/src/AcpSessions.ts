@@ -23,6 +23,7 @@ import { PLAN_USED_UP, wantsSignIn } from "./Acp.ts"
 import { make as makeFeed } from "./AcpFeed.ts"
 import { withoutSecrets } from "./Secrets.ts"
 import { keptPath } from "./SignIn.ts"
+import { forkedNote } from "./TurnNotes.ts"
 
 // An agent session that is not in a terminal: the agent speaks the protocol
 // over its stdio, and this carries its words to kira as feed events, and the
@@ -144,6 +145,8 @@ interface AcpRunnerOptions {
 	readonly prompt: string | null
 	/** what kira read of what the first words name, for the agent (Attached.ts) */
 	readonly attached?: ReadonlyArray<AttachedItem> | undefined
+	/** what was said in the session this one was made from, for the agent; left out for any other */
+	readonly soFar?: string | undefined
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
 	readonly lastSeq?: number | undefined
@@ -267,6 +270,8 @@ interface Said {
 	readonly paths?: ReadonlyArray<string>
 	readonly text: string
 	readonly attached: ReadonlyArray<AttachedItem>
+	/** told to the agent ahead of them, and not shown as said */
+	readonly before?: string
 }
 
 /** The most of the person's words that wait for the turn under way. */
@@ -585,7 +590,7 @@ export const runAcpSession = (
 				),
 			)
 		/** the turn: asked for, read while it goes, said when it ends */
-		const turn = ({ text, attached, paths = [], attempt }: Said) =>
+		const turn = ({ text, attached, paths = [], attempt, before }: Said) =>
 			Effect.gen(function* () {
 				if ((yield* Ref.get(phase))._tag === "Ended") {
 					return
@@ -634,7 +639,11 @@ export const runAcpSession = (
 				}
 				yield* Ref.set(asked, attempt ?? null)
 				const how = yield* connection
-					.prompt(sessionId, [...notes, prompt].join("\n\n"), attached)
+					.prompt(
+						sessionId,
+						[...(before === undefined ? [] : [before]), ...notes, prompt].join("\n\n"),
+						attached,
+					)
 					.pipe(Effect.result)
 				// its person's plan has nothing left for now: the agent stays, for when it has again
 				if (
@@ -858,7 +867,11 @@ export const runAcpSession = (
 			)
 		if (first !== null) {
 			yield* move(() => ({ _tag: "Turning" }))
-			yield* Queue.offer(waiting, { text: first, attached: options.attached ?? [] })
+			yield* Queue.offer(waiting, {
+				text: first,
+				attached: options.attached ?? [],
+				...(options.soFar === undefined ? {} : { before: forkedNote(options.soFar) }),
+			})
 		}
 
 		const runner: AcpRunner = {

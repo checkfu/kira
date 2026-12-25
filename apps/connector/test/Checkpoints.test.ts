@@ -88,6 +88,56 @@ describe("a checkpoint of a session's worktree", () => {
 		}),
 	)
 
+	it.effect(
+		"begins another session with the files and the branch as they were, and touches neither",
+		() =>
+			Effect.gen(function* () {
+				const { places, repo, cwd } = yield* going
+				yield* places.turnBegins("code_a", 1)
+				put(cwd, "a.txt", "first turn\n")
+				sh(cwd, "add", "a.txt")
+				sh(cwd, "commit", "-q", "-m", "by the first turn")
+				const then = sh(cwd, "rev-parse", "HEAD")
+				put(cwd, "b.txt", "not committed\n")
+				put(cwd, "new/made.txt", "made\n")
+				yield* places.turnBegins("code_a", 4)
+				put(cwd, "a.txt", "second turn\n")
+				rmSync(join(cwd, "new/made.txt"))
+				sh(cwd, "commit", "-q", "-am", "by the second turn")
+				const first = [sh(cwd, "status", "--porcelain"), sh(cwd, "rev-parse", "HEAD")]
+
+				const made = yield* places.fork("code_b", { session: "code_a", next: 4 })
+				const at = made?.cwd ?? assert.fail("no place was made")
+				assert.deepStrictEqual(
+					["a.txt", "b.txt", "new/made.txt"].map((path) => held(at, path)),
+					["first turn\n", "not committed\n", "made\n"],
+				)
+				assert.deepStrictEqual(
+					[sh(at, "rev-parse", "HEAD"), sh(at, "branch", "--show-current")],
+					[then, "kira/code_b"],
+				)
+				// what was not committed then is not now
+				assert.deepStrictEqual(sh(at, "status", "--porcelain").split("\n"), ["M b.txt", "?? new/"])
+				assert.deepStrictEqual(
+					[sh(cwd, "status", "--porcelain"), sh(cwd, "rev-parse", "HEAD")],
+					first,
+				)
+				// tried again, it is the same place
+				put(at, "b.txt", "by the new one\n")
+				assert.deepStrictEqual(yield* places.fork("code_b", { session: "code_a", next: 4 }), made)
+				assert.strictEqual(held(at, "b.txt"), "by the new one\n")
+
+				// from the last turn, as they are now
+				const last = yield* places.fork("code_c", { session: "code_a", next: null })
+				assert.strictEqual(held(last?.cwd ?? "", "a.txt"), "second turn\n")
+
+				// none of a turn that is not kept, and nothing is left of trying
+				assert.isUndefined(yield* places.fork("code_d", { session: "code_a", next: 7 }))
+				assert.isUndefined(yield* places.fork("code_d", { session: "code_z", next: null }))
+				assert.strictEqual(sh(repo, "branch", "--list", "kira/code_d"), "")
+			}),
+	)
+
 	it.effect("is read against the turn after it, once there is one", () =>
 		Effect.gen(function* () {
 			const { places, cwd, at } = yield* going
