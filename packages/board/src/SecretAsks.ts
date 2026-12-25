@@ -20,7 +20,7 @@ import { workingIn } from "./WorkingIn.ts"
 // person's secrets are theirs: who may use one stays as it is (AutomationSecrets.ts). One asked for as
 // the bot's `own` goes in the bot's vault instead, for its commands (apps/server, BotSecretRoutes).
 
-/** How many asks a person has open at once, across their bots. */
+/** How many asks a person has open at once, across their bots: a retired one's are shown nowhere, and not counted. */
 const SECRET_ASKS_MOST = 10
 /** The longest reason a bot gives. */
 export const WHY_MOST = 300
@@ -221,7 +221,8 @@ export const makeSecretAsks = (
 				const count = rows(
 					sql,
 					Schema.Struct({ count: Schema.Int }),
-					"SELECT COUNT(*) AS count FROM secret_asks WHERE person = ? AND ended_at IS NULL",
+					`SELECT COUNT(*) AS count FROM secret_asks WHERE person = ? AND ended_at IS NULL
+						AND bot IN (SELECT id FROM bots WHERE connected = 1)`,
 					person,
 				)[0]?.count
 				if ((count ?? 0) >= SECRET_ASKS_MOST) {

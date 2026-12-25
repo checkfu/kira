@@ -120,7 +120,7 @@ const OWN = `s.bot = ? AND s.owner = ? AND s.aside_of IS NULL AND ${KEPT}`
  * a day of the conversation, or held a tool that brings them, since dropped or not. By day and not
  * by conversation, as marks are kept, so it may say yes for one that heard none.
  */
-const MAY_HOLD_OUTSIDE = `(EXISTS (SELECT 1 FROM session_marks AS k WHERE k.bot = s.bot
+export const MAY_HOLD_OUTSIDE = `(EXISTS (SELECT 1 FROM session_marks AS k WHERE k.bot = s.bot
 		AND k.day BETWEEN strftime('%Y-%m-%d', s.created_at / 1000, 'unixepoch') AND strftime('%Y-%m-%d', s.updated_at / 1000, 'unixepoch'))
 	OR EXISTS (SELECT 1 FROM connections AS c WHERE c.owner = s.bot AND c.brings_outside = 1 AND c.created_at <= s.updated_at)
 	OR EXISTS (SELECT 1 FROM bot_programs AS p WHERE p.bot = s.bot AND p.created_at <= s.updated_at))`
@@ -183,6 +183,9 @@ export const makeSaid = (sql: Sql) => {
 					return
 				}
 				let turn: string | null = null
+				const said: Array<
+					readonly [seq: number, by: string, turn: string | null, text: string, at: number]
+				> = []
 				for (const event of due.after === null ? withOneOpening(events) : events) {
 					const person = event.type === "user.message"
 					if (!person && event.type !== "agent.message") {
@@ -204,15 +207,27 @@ export const makeSaid = (sql: Sql) => {
 						continue
 					}
 					const at = Date.parse(event.at)
-					sql.run(
-						'INSERT OR IGNORE INTO said (session, run, seq, "by", turn, text, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-						due.session,
-						due.run,
+					said.push([
 						event.seq,
 						person ? "person" : "agent",
 						turn,
 						text,
 						Number.isNaN(at) ? due.moved : at,
+					])
+				}
+				// a long conversation read for the first time holds far more than is kept: what would go
+				// again at once is not written, as each word written is put in the search's index too
+				let size = 0
+				const from = said.findLastIndex(([, , , text]) => {
+					size += [...text].length
+					return size > SAID_IN_ONE_MOST
+				})
+				for (const line of said.slice(from + 1)) {
+					sql.run(
+						'INSERT OR IGNORE INTO said (session, run, seq, "by", turn, text, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+						due.session,
+						due.run,
+						...line,
 					)
 				}
 				sql.run(

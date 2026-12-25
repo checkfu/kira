@@ -48,7 +48,7 @@ const SAID: SaidOfTables = {
 	links: { source_type: "message", source: OWN, target_type: "doc" },
 	skills: { files: JSON.stringify([{ path: "a.md", size: 1, digest: OWN }]) },
 	// the line that says whose the draft is
-	changes: { type: "skill", record: OWN, field: "created", kind: "person" },
+	changes: { type: "skill", record: OWN, field: "created", kind: "person", door: "screen" },
 }
 
 /**

@@ -53,6 +53,26 @@ const setUp = () => {
 }
 
 describe("a bot asking for a secret", () => {
+	it("is not kept from it by what a retired bot left open, which goes with that bot", () => {
+		const { b, door, callOf, sql } = setUp()
+		b.hosted.make({ id: OTHER, name: "Rex", emoji: "🐶", instructions: "" }, person(ADA, 4), null)
+		b.hosted.made(OTHER, { agent: "agent_host_2", vault: "vlt_2", keyDigest: "d2" }, 5)
+		const ask = (bot: string, name: string) =>
+			door.act(
+				{ command: "SecretAsk", input: { ...ASK, name }, key: name.toLowerCase() },
+				{ ...callOf(), actor: actorOf(ADA, bot, "mcp", T0) },
+			).done
+		for (const letter of "ABCDEFGHIJ") {
+			ask(OTHER, `KEY_${letter}`)
+		}
+		refused("NotAllowedHere", () => ask(MAX, ASK.name))
+		b.disconnectBot(OTHER, person(ADA, T0 + 1))
+		assert.include(ask(MAX, ASK.name), "Asked your person")
+		b.deleteBot(OTHER, person(ADA, T0 + 2))
+		assert.lengthOf(sql.all("SELECT id FROM secret_asks WHERE bot = ?", OTHER), 0)
+		assert.lengthOf(b.secretAsks.of(MAX, person(ADA, T0 + 3)), 1)
+	})
+
 	it("sent again with its key, is the card there is, and then the answer its person gave", () => {
 		const { b, door, callOf } = setUp()
 		const send = (key = "s1", name = ASK.name) =>

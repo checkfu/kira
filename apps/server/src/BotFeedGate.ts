@@ -1,5 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
+import { personFor } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { chatOfMachineRun } from "@kira/board/BotEngine"
@@ -25,7 +26,11 @@ export const makeBotFeedGate = (board: Board, checkfu: Checkfu, told: Effect.Eff
 					const at = yield* Clock.currentTimeMillis
 					const actor = yield* askBoard(() => onScreen(board, caller, at))
 					const chat = yield* askBoard(() => board.hosted.readChat(id, actor))
-					return { run: chat.run, after: board.hosted.feedAfter(id) }
+					return {
+						run: chat.run,
+						after: board.hosted.feedAfter(id),
+						own: chat.person === personFor(actor),
+					}
 				}),
 			),
 		/** One item of a chat's feed that says something the board keeps (`chatFeedMatters`). */

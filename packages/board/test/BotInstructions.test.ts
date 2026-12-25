@@ -132,7 +132,6 @@ describe("a bot writing its own instructions", () => {
 		assert.strictEqual(line?.type, "hosted_bot")
 		// nobody else is told there is such a line
 		assert.strictEqual(
-			// one who may not open the bot is not told that it was changed
 			tagOf(() => b.undo(line?.seq ?? 0, person("bob@example.com", T0 + 1), "u3")),
 			"NotFound",
 		)

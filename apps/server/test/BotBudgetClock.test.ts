@@ -10,9 +10,10 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { toldTo } from "../../../packages/board/test/Told.ts"
 import { TOLD_AFTER } from "../src/Backoff.ts"
 import { BUDGET_AGAIN_AFTER, makeBotBudgetClock, SEND_AGAIN_AFTER } from "../src/BotBudgetClock.ts"
-import { SETTLED_AFTER, usedBy } from "../src/BotUse.ts"
+import { usedBy } from "../src/BotUse.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import { Board, Host as HostService } from "../src/Services.ts"
+import { SETTLED_AFTER } from "../src/SessionCosts.ts"
 import type { AgentBudget } from "../src/Checkfu.ts"
 
 // A bot's monthly limit is carried to the agent service, read there once its turns end, and taken
@@ -27,6 +28,8 @@ const T = Date.UTC(2026, 11, 15, 8, 0)
 /** What the service says: how much is spent, and the status it refuses with, if it does. */
 interface Host {
 	spent: number
+	/** whether a request had no price, so it refuses the rest */
+	unpriced: boolean
 	refuses: number | null
 }
 
@@ -46,7 +49,7 @@ const setUp = Effect.gen(function* () {
 	board.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
 	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, ada(4))
 	const asked: Array<AgentBudget | string> = []
-	const host: Host = { spent: 0, refuses: null }
+	const host: Host = { spent: 0, unpriced: false, refuses: null }
 	const answer = <A>(value: A) =>
 		Effect.suspend(() =>
 			host.refuses === null
@@ -64,11 +67,17 @@ const setUp = Effect.gen(function* () {
 				setBudget: ({ agent, name, limit: to, budget }) => {
 					asked.push({ agent, name, limit: to, budget })
 					limit = to
-					return answer({ budget: "bdg_1", limit: to, spent: host.spent, over: false })
+					return answer({
+						budget: "bdg_1",
+						limit: to,
+						spent: host.spent,
+						unpriced: host.unpriced,
+						over: false,
+					})
 				},
 				readBudget: (budget) => {
 					asked.push(`read ${budget}`)
-					return answer({ budget, limit, spent: host.spent, over: false })
+					return answer({ budget, limit, spent: host.spent, unpriced: host.unpriced, over: false })
 				},
 				dropBudget: (budget) => {
 					asked.push(`drop ${budget}`)
@@ -198,6 +207,61 @@ describe("a bot's monthly limit on the agent service", () => {
 				assert.strictEqual(yield* clock.nextDue(to), null)
 				assert.strictEqual(stands(to), "Within")
 			}),
+	)
+
+	it.effect("stops the bot once a request had no price, and a raise lets what waited go", () =>
+		Effect.gen(function* () {
+			const { board, clock, host, set, stands } = yield* setUp
+			board.hosted.attach(CHAT, "sesn_1", 5)
+			board.hosted.stood(CHAT, "idle", 6)
+			set(FIVE, T)
+			yield* clock.tend(T)
+			board.botBudgets.look(CHAT, T + 5000)
+			host.unpriced = true
+			yield* clock.tend(T + 5000)
+			assert.strictEqual(stands(T + 5000), "Reached")
+			board.codeWaiting.add(
+				{ id: "w_1", session: CHAT, text: "Go on", held: "limit" },
+				person(ADA, T + 5001),
+			)
+			assert.deepStrictEqual(board.codeWaiting.chatsToSend(9), [])
+			host.unpriced = false
+			set(FIVE + 1_000_000, T + 5002)
+			yield* clock.tend(T + 5002)
+			assert.strictEqual(stands(T + 5002), "Within")
+			assert.strictEqual(board.codeWaiting.chatsToSend(9).length, 1)
+		}),
+	)
+
+	it.effect("is told less for the month's pictures, and the whole again as the month turns", () =>
+		Effect.gen(function* () {
+			const { board, sql, clock, asked, host, set } = yield* setUp
+			set(FIVE, T)
+			yield* clock.tend(T)
+			assert.isNull(yield* clock.nextDue(T))
+			sql.run(
+				`INSERT INTO bot_pictures (id, session, bot, person, name, prompt, shape, quality, model, state, micros, size, at)
+				VALUES ('pic_1', ?, ?, ?, 'H.png', 'H', 'square', 'low', 'm', 'made', 400000, 9, ?)`,
+				CHAT,
+				MAX,
+				ADA,
+				T,
+			)
+			// a turn that ended is still to be read once it was told
+			board.botBudgets.look(CHAT, T + 5000)
+			yield* clock.tend(T + 1)
+			assert.deepInclude(asked.at(-1), { limit: FIVE - 400_000, budget: "bdg_1" })
+			assert.strictEqual(yield* clock.nextDue(T + 2), T + 5000)
+			host.spent = FIVE - 400_000
+			yield* clock.tend(T + 5000)
+			assert.isTrue(board.botBudgets.stopped(MAX, T + 5000))
+			const { to } = monthOf(T)
+			assert.strictEqual(yield* clock.nextDue(T + 5001), to)
+			host.spent = 0
+			yield* clock.tend(to)
+			assert.deepInclude(asked.at(-1), { limit: FIVE, budget: "bdg_1" })
+			assert.isNull(yield* clock.nextDue(to))
+		}),
 	)
 
 	it.effect("is read after a turn though counting what it used was cut off", () =>

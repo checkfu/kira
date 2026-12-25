@@ -2660,6 +2660,21 @@ describe("a turn's calls", () => {
 			waiting?.items.filter((item) => item._tag === "Text").map((item) => item.body),
 			["**It stopped to ask for approval** (to use send_channel_message)."],
 		)
+		// SEEN: a call named by its whole script made a heading of the script's comment
+		const [script] = turnsOf(
+			[
+				event(1, "user.message", "Tidy", null, null),
+				event(2, "agent.tool_use", "set -e", "set -e\n# tidy the site", null),
+				event(3, "session.status_idle", "requires_action", null, null),
+			],
+			null,
+			undefined,
+			"a bot's chat",
+		)
+		assert.deepStrictEqual(
+			script?.items.filter((item) => item._tag === "Text").map((item) => item.body),
+			["**It stopped to ask for approval**."],
+		)
 		// with no tool the host names, it still says it asked
 		const [bare] = turnsOf(
 			[
@@ -4693,6 +4708,28 @@ describe("How a hosted session's work lands", () => {
 			Effect.runPromise,
 		)
 		assert.isFalse(board.code.get("code_one")?.archived)
+	})
+
+	it("an archived session whose run is kept says that its agent is stopped, or is being stopped", async () => {
+		for (const [standing, says] of [
+			["idle", "Its agent is stopped, and its work is kept."],
+			["working", "Its agent is being stopped."],
+		] as const) {
+			const { layer } = hosted(BEA, false, "running", (made) => {
+				made.code.stood("code_one", standing, Date.now())
+				made.code.edit("code_one", "archived", false, true, person(BEA, Date.now() + 1), "arch1")
+			})
+			const { client } = rested()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(press("Restore")).toExist()
+				yield* page.expect(Locator.text(says, { exact: false })).toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
+				Effect.runPromise,
+			)
+		}
 	})
 
 	it("an ended session of its owner can be archived from its page at once, without a review first", async () => {

@@ -94,6 +94,9 @@ export const helperClock = (
 					return stopping ? ends({ _tag: "Stopped", said: turn.said }) : Effect.void
 				}
 				const said = turn.current === undefined ? turn.said : turn.current
+				if (turn.interrupted === true) {
+					return ends({ _tag: "Stopped", said })
+				}
 				// silent just after it started may be a turn the host has not begun yet
 				if (said === null && turn.turn === "ready" && waited < HELPERS_EVERY * 4 && !stopping) {
 					return Effect.void

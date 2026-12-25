@@ -1,6 +1,7 @@
 import { chatOfMachineRun } from "@kira/board/BotEngine"
 import { NO_FILES_THERE } from "@kira/board/BotMachines"
 import type { Board } from "@kira/board/Board"
+import { NOT_WHILE_ASKING, NOT_WHILE_WORKING } from "@kira/board/MachineWords"
 import * as Effect from "effect/Effect"
 import { CheckfuError } from "./Checkfu.ts"
 import type { Checkfu, HostAsk, HostTurn } from "./Checkfu.ts"
@@ -55,8 +56,7 @@ const notTaken = (message: string) => new CheckfuError({ status: 422, message, k
 const unsure = (message: string) => new CheckfuError({ status: 504, message, kiras: true })
 
 const AWAY = "Your machine is not connected right now, so this was not sent."
-const OVER =
-	"This conversation on your machine is over. To go on, choose Reset conversation or start a new one."
+const OVER = "This conversation on your machine is over. To go on, write to the bot from its page."
 const NOT_THERE = "A bot that runs on your own machine doesn't have this."
 
 /** Why words did not go, or null when they did. */
@@ -75,9 +75,9 @@ const refusedBy = (asked: SayAsked): CheckfuError | null => {
 				case "queued":
 					return null
 				case "busy":
-					return notTaken("It is at work, so this was not sent. Send it once it rests.")
+					return notTaken(NOT_WHILE_WORKING)
 				case "asks":
-					return notTaken("It waits for your yes or no. Answer that first.")
+					return notTaken(NOT_WHILE_ASKING)
 				case "full":
 					return notTaken("Too many messages wait for it already. Send this once it has read some.")
 				case "no_terminal":

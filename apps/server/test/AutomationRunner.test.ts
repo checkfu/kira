@@ -2010,7 +2010,10 @@ describe("running automations on Checkfu", () => {
 			const other = board.automations.run("a1.2")
 			assert.deepStrictEqual(
 				[other?.endedHow, other?.why],
-				["failed", "summarize: The agent service stopped it at a spending limit of its own."],
+				[
+					"failed",
+					"summarize: It was stopped at a spending limit that isn't this run's: its bot's monthly limit, which the bot's page shows, or one set on the agent service.",
+				],
 			)
 		}),
 	)

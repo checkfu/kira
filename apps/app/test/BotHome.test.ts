@@ -1505,7 +1505,7 @@ describe("what a bot costs", () => {
 	const section = HtmlLocator.role("region", { name: "What it costs" })
 	const field = HtmlLocator.role("textbox", { name: "Monthly limit, in dollars" })
 	/** Bea's bot, its limit, and what the agent service said was spent of it. */
-	const limited = (limit: number | null, spent: number) =>
+	const limited = (limit: number | null, spent: number, unpriced = false) =>
 		world(
 			(made) => {
 				made.hosted.make(
@@ -1518,7 +1518,7 @@ describe("what a bot costs", () => {
 					made.hosted.edit(MAX, { limit }, person(BEA, 5))
 					made.botBudgets.kept(
 						{ bot: MAX, agent: "host-agent" },
-						{ budget: "bdg_1", limit, spent },
+						{ budget: "bdg_1", limit, spent, unpriced },
 						NOW,
 					)
 				}
@@ -1703,8 +1703,45 @@ describe("what a bot costs", () => {
 				.expect(Locator.inside(section, Locator.text("The limit is now $10.00 a month.")))
 				.toExist()
 			assert.deepStrictEqual(
-				board.botBudgets.untold(9).map((each) => each.limit),
+				board.botBudgets.untold(NOW, 9).map((each) => each.limit),
 				[10_000_000],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("stopped by a request with no price says so, and only a higher limit lets it go on", async () => {
+		const { board, layer } = limited(5_000_000, 10, true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ItsSettings, {})
+			yield* page
+				.expect(
+					Locator.inside(
+						section,
+						Locator.text(
+							"It stopped: a request had no price, so its monthly limit of $5.00 can't be checked. Nothing it did is lost.",
+						),
+					),
+				)
+				.toExist()
+			const raise = HtmlLocator.role("button", { name: "Raise the limit" })
+			yield* page.type(field, "5")
+			yield* page.click(raise)
+			yield* page
+				.expect(
+					Locator.inside(
+						section,
+						Locator.text("It goes on once the limit is more than $5.00, or removed."),
+					),
+				)
+				.toExist()
+			yield* page.type(field, "6")
+			yield* page.click(raise)
+			yield* page
+				.expect(Locator.inside(section, Locator.text("The limit is now $6.00 a month.")))
+				.toExist()
+			assert.deepStrictEqual(
+				board.botBudgets.untold(NOW, 9).map((each) => each.limit),
+				[6_000_000],
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

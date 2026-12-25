@@ -1,3 +1,4 @@
+import { NOT_WHILE_ASKING, NOT_WHILE_WORKING } from "@kira/board/MachineWords"
 import { Schema } from "effect"
 import { accepted, pending, refused } from "../ui/uicontext/components/domain/Outcome.ts"
 import type { Outcome } from "../ui/uicontext/components/domain/Outcome.ts"
@@ -34,6 +35,15 @@ export const notSentWords = (failure: { readonly _tag: string; readonly message?
 /** How a send ended: it went, or it did not, with why. */
 export const sendEnded = (request: string, error: string | null): Send =>
 	error === null ? { _tag: "Accepted", request } : { _tag: "Refused", request, reason: error }
+
+/** Whether a send was refused for how its bot stood, and the bot stands so no more. */
+export const refusalIsOver = (
+	send: Send,
+	bot: { readonly waiting: boolean; readonly working: boolean },
+): boolean =>
+	send._tag === "Refused" &&
+	((send.reason === NOT_WHILE_ASKING && !bot.waiting) ||
+		(send.reason === NOT_WHILE_WORKING && !bot.working))
 
 /** What the composer is shown of its request: nothing asked, on its way, refused with why, or done. */
 export const sendOutcome = (send: Send): Outcome | null => {

@@ -270,6 +270,32 @@ describe("the chat view on an ACP session's events", () => {
 		expect(drawn(long, long)?.at(-1)).toEqual({ allows: long })
 	})
 
+	it("asks its person with all that a yes would run, where the feed's own words hide some", () => {
+		const whole = { title: "deploy --token hunter2", input: "deploy --token hunter2 --all" }
+		const [turn] = turnsOf(
+			[
+				ev(1, "user.message", { text: "go" }),
+				ev(2, "agent.tool_use", {
+					tool: "deploy --token [hidden]",
+					text: "deploy --token [hidden] --all",
+					toolId: "t9",
+					kind: "execute",
+					gate: "asked",
+					ask: { ...asked, whole },
+				}),
+			],
+			null,
+			undefined,
+			"a coding session",
+			false,
+		)
+		expect(
+			turn?.items.flatMap((each) =>
+				each._tag === "Approval" ? [{ title: each.title, input: each.input }] : [],
+			),
+		).toEqual([whole])
+	})
+
 	// SEEN: a session ended with its machine still offered Deny and Allow once
 	it("asks for no answer once the session itself is over", () => {
 		const drawn = (over: boolean) =>

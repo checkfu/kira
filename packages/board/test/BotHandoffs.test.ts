@@ -56,6 +56,33 @@ const world = () => {
 }
 
 describe("a bot handing work to another of its person's", () => {
+	it("is refused while the other is stopped at its monthly limit, and no chat is made", () => {
+		const { board, door, callOf } = world()
+		const spent = (id: string, micros: number) => {
+			board.hosted.edit(id, { limit: 5_000_000 }, person(ADA, DAY))
+			board.botBudgets.kept(
+				{ bot: id, agent: `agent_host_${id.slice(6, 8)}` },
+				{ budget: `bdg_${id}`, limit: 5_000_000, spent: micros },
+				DAY,
+			)
+		}
+		const hand = (key: string) =>
+			refusal(() =>
+				door.act(
+					{ command: "Handoff", input: { bot: "Owl", what: "Draft it." }, key },
+					callOf(MAX),
+				),
+			)
+		spent(OWL, 5_000_000)
+		assert.strictEqual(hand("h1"), "TooMany")
+		assert.deepStrictEqual(board.hosted.unstarted(5), [])
+		// it draws on the limit of the bot that does the work, not of the one that hands it on
+		spent(OWL, 0)
+		spent(MAX, 5_000_000)
+		assert.strictEqual(hand("h2"), "ran")
+		assert.strictEqual(board.hosted.unstarted(5).length, 1)
+	})
+
 	it("makes a chat for the other bot with the words, and the first is told when it stops", () => {
 		const { board, door, callOf } = world()
 		const done = door.act(
