@@ -411,7 +411,7 @@ export const Memory = Html.component({
 									),
 							),
 						),
-			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed, comesIntoView: true }),
 			model.open !== null &&
 				h.form
 					.attrs({

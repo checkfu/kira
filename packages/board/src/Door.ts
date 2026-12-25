@@ -131,13 +131,6 @@ const memoryLine = (doc: string, memory: Note | null) => ({
  */
 const triggerAsJson = Schema.encodeUnknownSync(Schema.Json)
 
-/**
- * Whose a retry key is: two agents may pick the same one, and the sessions on a machine act as one
- * agent, so each of those has keys of its own too.
- */
-const callerOf = ({ actor, code }: DoorCall): string =>
-	code === undefined ? actor.by : `${actor.by}:${code}`
-
 /** Why someone else is refused answering a question only its person may answer, by its command. */
 const notYoursWords = (command: string, whose: string): string =>
 	command === "CodeSay" || command === "CodeRun"
@@ -378,6 +371,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 			: `(approval ${id}). ${whose === "they" ? "They answer" : "Your person answers"} it in this chat, under your answer, or in their inbox: tell them in a line, with no ids or links.`
 	/** Why a card asks for what this bot does unasked on another day; null where it always asks. */
 	const whyAsks = ({ actor }: DoorCall): string | null => {
+		if (actor.bare === true) {
+			const names = board.tasks
+				.wokenBy(actor.by)
+				.map((who) => board.people.get(who)?.name || board.botName(who) || who)
+			const who = names.length === 0 ? "Somebody else" : new Intl.ListFormat("en").format(names)
+			return `${who} set it off, not you. It always asks before this then.`
+		}
 		const bot = board.bots.get(actor.by)
 		const more =
 			bot?.trusted === true && bot.owner === actor.for && !board.bots.mayActUnasked(actor)
@@ -913,7 +913,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 							["Starts from", base === null ? null : baseWords(base)],
 							["Issue", issue === undefined ? null : `${keyOf(issue.number)} ${issue.title}`],
 							["Title", given.title],
-							[WHY_IT_ASKS, usually ? whyAsks(call) : null],
+							[WHY_IT_ASKS, usually || actor.bare === true ? whyAsks(call) : null],
 						],
 						given.prompt,
 					),
@@ -981,7 +981,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 							machine === undefined ? SENT_TO_HOST : ["Machine", machine.name],
 							[
 								WHY_IT_ASKS,
-								speaksUsually(session.id, machine !== undefined) ? whyAsks(call) : null,
+								actor.bare === true || speaksUsually(session.id, machine !== undefined)
+									? whyAsks(call)
+									: null,
 							],
 						],
 						given.text,
@@ -1022,7 +1024,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 							["Session", session.title],
 							["Machine", on],
 							["Project", project?.title],
-							[WHY_IT_ASKS, speaksUsually(session.id, true) ? whyAsks(call) : null],
+							[
+								WHY_IT_ASKS,
+								actor.bare === true || speaksUsually(session.id, true) ? whyAsks(call) : null,
+							],
 						],
 						given.do === "stop" ? undefined : plainly(project?.run_script ?? ""),
 					),
@@ -1249,6 +1254,17 @@ export const makeDoor = (board: Board, hosted = false) => {
 	/** What a bot keeps for its person, or null where it keeps none: not its person's, not its own. */
 	const spendOf = (bot: string, at: number) =>
 		spendWords(board.costs.ofBot(bot, monthOf(at).from), board.botBudgets.standing(bot, at))
+	/**
+	 * Whose a retry key is: two agents may pick the same one, and the sessions on a machine act as one
+	 * agent, so each of those has keys of its own too. So has each teammate a shared bot acts for, and
+	 * what somebody else woke: a key there never answers with what the same one did in its person's chat.
+	 */
+	const callerOf = ({ actor, code }: DoorCall): string =>
+		[
+			actor.by,
+			...(board.hosted.isBare(actor) ? [emailOf(personFor(actor))] : []),
+			...(code === undefined ? [] : [code]),
+		].join(":")
 	const keptFor = (call: DoorCall) => {
 		const owner = board.bots.get(call.actor.by)?.owner
 		if (
@@ -1388,11 +1404,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 		approvals: (call: DoorCall) =>
 			board.approvals
 				.ofSession(call.actor.by, utcDayOf(call.actor.at), call.actor.at)
+				// a shared bot asks many people: each is told of their own
+				.filter((approval) => emailOf(approval.for) === emailOf(personFor(call.actor)))
 				.map((approval) => ({
 					id: approval.id,
-					why: approval.why,
+					// woken by somebody else, it is told how each stands: the words may be of its person's own chat
+					why: call.actor.bare === true ? "One of this bot's questions today." : approval.why,
 					// once settled, only the command's name is left of it
-					shown: approval.shown,
+					shown: call.actor.bare === true ? "" : approval.shown,
 					state: approval.state,
 					askedAt: new Date(approval.askedAt).toISOString(),
 					answeredBy: approval.answeredBy,
@@ -1443,13 +1462,23 @@ export const makeDoor = (board: Board, hosted = false) => {
 					),
 				)
 			}
+			if (given.mine === true && call.actor.bare === true) {
+				// its history does not say which chat a change was made in
+				throw refusal(
+					"NotAllowedHere",
+					"Somebody else than your person woke you here, and kira can't tell what you changed here from what you changed for your person. Give issue or project instead.",
+				)
+			}
 			const day = utcDayOf(call.actor.at)
 			const from = Date.parse(`${day}T00:00:00Z`)
 			const found = board.changesSince(
 				given.after,
 				take + 1,
 				board.readerOf(call.actor),
-				given.mine === true ? { by: call.actor.by, from, until: from + 86_400_000 } : undefined,
+				given.mine === true
+					? // what it did for the one it acts for: a shared bot acts for many
+						{ by: call.actor.by, from, until: from + 86_400_000, for: personFor(call.actor) }
+					: undefined,
 			)
 			const shownLines = given.after === undefined ? found.slice(-take) : found.slice(0, take)
 			return handing(
@@ -1466,10 +1495,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 
 		whoami: (call: DoorCall) => {
 			const person = personFor(call.actor)
-			// a shared bot's notes are its person's: in a teammate's chat it brings none of them
-			const kept = board.hosted.teammate(call.actor.by, person) ? null : keptFor(call)
+			// a bot's notes are its person's: in a teammate's chat, or one somebody else woke, it brings none
+			const bare = board.hosted.isBare(call.actor)
+			const kept = bare ? null : keptFor(call)
 			const siblings = board.siblings.glance(call.actor)
-			const machineFolders = board.machineActs.folders(call.actor.by, person)
+			const machineFolders = bare ? [] : board.machineActs.folders(call.actor.by, person)
 			return {
 				agent: call.actor.by,
 				for: {
@@ -1503,8 +1533,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 					? {}
 					: {
 							// the automations it made with TaskAdd: what TaskChange and TaskRemove take. One
-							// read, only theirs: not a page of glances and each one's versions
-							automations: board.automations.ofBot(call.actor.by, call.actor.at).map((made) => ({
+							// read, only theirs: not a page of glances and each one's versions. They are its
+							// person's, as its notes are
+							automations: (kept === null
+								? []
+								: board.automations.ofBot(call.actor.by, call.actor.at)
+							).map((made) => ({
 								id: made.id,
 								title: made.title,
 								prompt: made.prompt,
@@ -1520,15 +1554,15 @@ export const makeDoor = (board: Board, hosted = false) => {
 								next: made.next,
 							})),
 							// and what it starts on when someone says something
-							watches: board.watches
-								.of(call.actor.by, person)
-								.map(({ id, prompt, phrase, kind, paused }) => ({
+							watches: (bare ? [] : board.watches.of(call.actor.by, person)).map(
+								({ id, prompt, phrase, kind, paused }) => ({
 									id,
 									prompt,
 									phrase,
 									kind,
 									paused,
-								})),
+								}),
+							),
 							// what it was told to do, whole: InstructionsSet writes the new words over these
 							instructions: board.hosted.get(call.actor.by)?.instructions ?? "",
 							// its person's other bots, where they let it set them up
@@ -2011,14 +2045,19 @@ export const makeDoor = (board: Board, hosted = false) => {
 				ran === undefined
 					? noting(given.command, call, () => {
 							// a shared bot in a teammate's chat acts for them, and never sets up what runs later
-							// as its person's
-							if (
-								PERSONS_ONLY.has(given.command) &&
-								board.hosted.teammate(call.actor.by, personFor(call.actor))
-							) {
+							// as its person's; nor in a chat somebody else woke, whose words it goes by
+							if (PERSONS_ONLY.has(given.command) && board.hosted.isBare(call.actor)) {
 								throw refusal(
 									"NotYours",
-									`${board.botName(call.actor.by) ?? "This bot"} is shared with you by its person: only they set its tasks, watches and automations.`,
+									board.hosted.teammate(call.actor.by, personFor(call.actor))
+										? `${board.botName(call.actor.by) ?? "This bot"} is shared with you by its person: only they set its tasks, watches and automations.`
+										: "Somebody else than your person woke you here, so you work without what is theirs alone: your notes, your other conversations, your tasks and watches, and handing work on. Say so where you were asked, if it needs one of these.",
+								)
+							}
+							if (given.command === "UndoSession" && call.actor.bare === true) {
+								throw refusal(
+									"NotAllowedHere",
+									"Somebody else than your person woke you here, and this would undo what you did for your person today too. Undo one change at a time instead.",
 								)
 							}
 							if (

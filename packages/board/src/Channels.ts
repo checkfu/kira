@@ -93,7 +93,10 @@ export const ChannelListed = Schema.Struct({
 	...Channel.fields,
 	/** Messages there since the person last looked that aren't their own. */
 	unread: Schema.Int,
-	/** Of those, the ones that call the person: by name, or all at once with @channel or @here. */
+	/**
+	 * The ones that call the person: by name, or all at once with @channel or @here. One of their own
+	 * bot's among them, where it needs them (`Actor.bare`), which `unread` leaves out as theirs.
+	 */
 	mentions: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	/** When the latest message was posted; null in a channel nobody has posted in. */
 	lastAt: Schema.NullOr(Schema.Int),
@@ -244,12 +247,14 @@ export const readable = {
 	 * A line of history under `alias`: a direct conversation's own lines, its messages' and the
 	 * files said in it are held back from anyone not in it, a comment's from who may not read
 	 * the comment, a bot's old memory doc's, a chat's with a bot and a group of bots' from all but
-	 * their person, a hosted bot's from who may not open the bot, but for the bot itself, and a
+	 * their person, a hosted bot's from who may not open the bot, but for the bot itself (which folders of its
+	 * person's computer it works in, from all but them), and a
 	 * skill's draft's from all but whom it is for and the bot that wrote it. The reader is named
-	 * once, so it stays one bind however many rules ask for it.
+	 * once, so it stays one bind however many rules ask for it. It reads the line's type, record and
+	 * field: a line made up to ask with has all three.
 	 */
 	change: (alias = "changes", reader = "?") =>
-		`(${alias}.type NOT IN (${["code_comment", "doc", "skill", "code_session", "bot_group", "hosted_bot", ...HELD_TYPES.map(({ type }) => type)].map((type) => `'${type}'`).join(", ")}) OR EXISTS (SELECT 1 FROM (SELECT ${reader} AS person) AS reading WHERE CASE WHEN ${alias}.type = 'code_comment' THEN EXISTS (SELECT 1 FROM code_comments AS said_there WHERE said_there.id = ${alias}.record AND ${readable.comment("said_there", "reading.person")}) WHEN ${alias}.type = 'doc' THEN ${readable.memoryDoc(`${alias}.record`, "reading.person")} WHEN ${alias}.type = 'skill' THEN NOT EXISTS (SELECT 1 FROM skills WHERE skills.id = ${alias}.record AND NOT ${SKILL_SEEN_BY("reading.person")}) OR EXISTS (SELECT 1 FROM changes AS wrote WHERE wrote.type = 'skill' AND wrote.record = ${alias}.record AND wrote.field = 'created' AND wrote.by = reading.person) WHEN ${alias}.type = 'message' AND EXISTS (SELECT 1 FROM messages AS noted WHERE noted.id = ${alias}.record AND ${onMemoryDoc("noted.home_type", "noted.home")}) THEN 0 WHEN ${alias}.type = 'code_session' THEN NOT EXISTS (SELECT 1 FROM code_sessions AS chat WHERE chat.id = ${alias}.record AND chat.bot IS NOT NULL AND chat.owner <> reading.person) WHEN ${alias}.type = 'bot_group' THEN NOT EXISTS (SELECT 1 FROM bot_groups AS theirs WHERE theirs.id = ${alias}.record AND theirs.person <> reading.person) WHEN ${alias}.type = 'hosted_bot' THEN ${alias}.record = reading.person OR NOT EXISTS (SELECT 1 FROM hosted_bots AS h JOIN bots AS b ON b.id = h.bot WHERE h.bot = ${alias}.record AND NOT ${readBy("reading.person")}) ELSE NOT EXISTS (SELECT 1 FROM channels AS held WHERE ${membersOnly("held")} AND held.id = CASE ${alias}.type ${HELD_TYPES.map(({ type, holding }) => `WHEN '${type}' THEN ${HOME_OF[holding](alias)}`).join(" ")} END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = reading.person)) END))`,
+		`(${alias}.type NOT IN (${["code_comment", "doc", "skill", "code_session", "bot_group", "hosted_bot", ...HELD_TYPES.map(({ type }) => type)].map((type) => `'${type}'`).join(", ")}) OR EXISTS (SELECT 1 FROM (SELECT ${reader} AS person) AS reading WHERE CASE WHEN ${alias}.type = 'code_comment' THEN EXISTS (SELECT 1 FROM code_comments AS said_there WHERE said_there.id = ${alias}.record AND ${readable.comment("said_there", "reading.person")}) WHEN ${alias}.type = 'doc' THEN ${readable.memoryDoc(`${alias}.record`, "reading.person")} WHEN ${alias}.type = 'skill' THEN NOT EXISTS (SELECT 1 FROM skills WHERE skills.id = ${alias}.record AND NOT ${SKILL_SEEN_BY("reading.person")}) OR EXISTS (SELECT 1 FROM changes AS wrote WHERE wrote.type = 'skill' AND wrote.record = ${alias}.record AND wrote.field = 'created' AND wrote.by = reading.person) WHEN ${alias}.type = 'message' AND EXISTS (SELECT 1 FROM messages AS noted WHERE noted.id = ${alias}.record AND ${onMemoryDoc("noted.home_type", "noted.home")}) THEN 0 WHEN ${alias}.type = 'code_session' THEN NOT EXISTS (SELECT 1 FROM code_sessions AS chat WHERE chat.id = ${alias}.record AND chat.bot IS NOT NULL AND chat.owner <> reading.person) WHEN ${alias}.type = 'bot_group' THEN NOT EXISTS (SELECT 1 FROM bot_groups AS theirs WHERE theirs.id = ${alias}.record AND theirs.person <> reading.person) WHEN ${alias}.type = 'hosted_bot' THEN (${alias}.field <> 'machine_folders' OR EXISTS (SELECT 1 FROM bots AS whose WHERE whose.id = ${alias}.record AND whose.owner = reading.person)) AND (${alias}.record = reading.person OR NOT EXISTS (SELECT 1 FROM hosted_bots AS h JOIN bots AS b ON b.id = h.bot WHERE h.bot = ${alias}.record AND NOT ${readBy("reading.person")})) ELSE NOT EXISTS (SELECT 1 FROM channels AS held WHERE ${membersOnly("held")} AND held.id = CASE ${alias}.type ${HELD_TYPES.map(({ type, holding }) => `WHEN '${type}' THEN ${HOME_OF[holding](alias)}`).join(" ")} END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = reading.person)) END))`,
 	/**
 	 * A line of a doc's history, under the column naming the doc: a bot's old memory doc's are
 	 * its person's alone, as the doc is (Docs.ts). The reader is one bind.
@@ -665,7 +670,9 @@ export const makeChannels = (sql: Sql, records: Records) => {
 		/**
 		 * The channels as one person's sidebar lists them, by name: each with
 		 * how much there is new to that person. With no read mark, what was
-		 * said before they joined is not news.
+		 * said before they joined is not news. The plus keeps SQLite from the
+		 * index of what each notice came of: by it, every message anyone was
+		 * told of is read again for each channel.
 		 */
 		list: (person: string, archived = false): ReadonlyArray<ChannelListed> =>
 			rows(
@@ -681,8 +688,8 @@ export const makeChannels = (sql: Sql, records: Records) => {
 						JOIN notices ON notices.id = cause.notice
 						JOIN messages ON messages.id = cause.source
 						WHERE notices.person = ?1 AND notices.subject_type = 'channel' AND notices.subject = channels.id
-							AND cause.source_type = 'message' AND cause.reason = 'mention' AND cause.live = 1
-							AND messages.archived = 0 AND messages.author != ?1
+							AND +cause.source_type = 'message' AND cause.reason = 'mention' AND cause.live = 1
+							AND messages.archived = 0
 							AND messages.created_at > COALESCE(
 								(SELECT at FROM read_marks WHERE person = ?1 AND subject_type = 'channel' AND subject = channels.id),
 								(SELECT joined_at FROM people WHERE email = ?1), -1)) AS mentions,

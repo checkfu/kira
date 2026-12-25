@@ -31,6 +31,7 @@ import { faultOf } from "./HostWhy.ts"
 import { isGone } from "./CodeRuns.ts"
 import { askedAgainAt, NEVER_MOVED } from "./HostMoved.ts"
 import type { HostMoved as Moved } from "./HostMoved.ts"
+import { RETRY_AFTER } from "./Scheduler.ts"
 import { Board, Host, HostMoved } from "./Services.ts"
 
 /**
@@ -326,6 +327,12 @@ const runnerOf = (
 	const stopAskedAt = new Map<string, number>()
 	// When each copy nothing needs was last asked to be archived, and the host would not: in memory too
 	const archiveTried = new Map<string, number>()
+	// When each automation or run that could not be sent, started or stopped, and is not refused, is due again: in
+	// memory too. Without it the next pass is due at once, and passes follow each other without end
+	const heldUntil = new Map<string, number>()
+	/** It could not go now: the pass it is due at is a while from now, not the next moment. */
+	const hold = (id: string, wait = RETRY_AFTER) =>
+		Effect.map(Clock.currentTimeMillis, (now) => void heldUntil.set(id, now + wait))
 	/**
 	 * When to ask again to stop a run: as long after the last ask as it had been going on by then,
 	 * so the gap doubles, from FOLLOW_EVERY to STOP_EVERY_MOST. `at` for one not asked about since
@@ -343,15 +350,23 @@ const runnerOf = (
 			return null
 		}
 		const work = board.automations.work()
-		if (
-			work.send.length > 0 ||
-			work.drySend.length > 0 ||
-			work.start.length > 0 ||
-			(work.paused && work.follow.length > 0)
-		) {
-			return at
+		const wanted = [
+			...work.send.map(({ id }) => id),
+			...work.drySend.map(({ run }) => run),
+			...work.start.map(({ run }) => run.id),
+			// everything is paused: what still goes is stopped at once
+			...(work.paused ? work.follow.map(({ run }) => run) : []),
+		]
+		// what is no longer to be sent, started or stopped is forgotten
+		for (const id of heldUntil.keys()) {
+			if (!wanted.includes(id)) {
+				heldUntil.delete(id)
+			}
 		}
-		const dues = work.unstopped.map((left) => stopDue(left, at))
+		const dues = [
+			...wanted.map((id) => Math.max(at, heldUntil.get(id) ?? at)),
+			...work.unstopped.map((left) => stopDue(left, at)),
+		]
 		if (work.follow.length > 0 || board.automations.copiesOver(at).length > 0) {
 			dues.push(askedAgainAt(moved, passedAt, FOLLOW_EVERY))
 		}
@@ -435,6 +450,7 @@ const runnerOf = (
 			const door = board.hosted.doorOf(each.bot)
 			const next = yield* goingOn(checkfu, each.translated.graph, each.resumes)
 			if (next === undefined) {
+				yield* hold(each.id)
 				continue
 			}
 			let graph = next
@@ -468,6 +484,7 @@ const runnerOf = (
 					run: each.id,
 					...faultOf(stepped.failure),
 				})
+				yield* hold(each.id)
 				continue
 			}
 			if ("why" in stepped.success) {
@@ -476,6 +493,7 @@ const runnerOf = (
 					run: each.id,
 					why: stepped.success.why,
 				})
+				yield* hold(each.id, FOLLOW_EVERY)
 				continue
 			}
 			graph = stepped.success.graph
@@ -488,6 +506,7 @@ const runnerOf = (
 						run: each.id,
 						...faultOf(toolled.failure),
 					})
+					yield* hold(each.id)
 					continue
 				}
 				if ("why" in toolled.success) {
@@ -527,7 +546,9 @@ const runnerOf = (
 					...faultOf(sent.failure),
 				})
 				const why = refusedWhy(sent.failure)
-				if (why !== undefined) {
+				if (why === undefined) {
+					yield* hold(each.id)
+				} else {
 					board.automations.unsendable(
 						each.id,
 						[{ step: null, why }],
@@ -552,6 +573,7 @@ const runnerOf = (
 			const as = board.hosted.onHost(each.bot)
 			const next = yield* goingOn(checkfu, each.translated.graph, each.resumes)
 			if (next === undefined) {
+				yield* hold(each.run)
 				continue
 			}
 			const stepped = yield* Effect.result(withStepBots(board, checkfu, next, each.bot))
@@ -560,6 +582,7 @@ const runnerOf = (
 					run: each.id,
 					...faultOf(stepped.failure),
 				})
+				yield* hold(each.run)
 				continue
 			}
 			if ("why" in stepped.success) {
@@ -567,6 +590,7 @@ const runnerOf = (
 					run: each.id,
 					why: stepped.success.why,
 				})
+				yield* hold(each.run, FOLLOW_EVERY)
 				continue
 			}
 			const sent = yield* Effect.result(
@@ -592,6 +616,7 @@ const runnerOf = (
 						run: each.id,
 						...faultOf(sent.failure),
 					})
+					yield* hold(each.run)
 				} else {
 					board.automations.ended(
 						each.run,
@@ -711,6 +736,7 @@ const runnerOf = (
 					run: run.id,
 					...faultOf(queued.failure),
 				})
+				yield* hold(run.id)
 			}
 		}
 		/** A run ends as failed at a step, once the host has stopped it. True when it is over. */
@@ -808,6 +834,8 @@ const runnerOf = (
 						yield* Clock.currentTimeMillis,
 						stoppedFor(going.life),
 					)
+				} else {
+					yield* hold(going.run, FOLLOW_EVERY)
 				}
 				continue
 			}

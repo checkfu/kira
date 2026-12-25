@@ -104,6 +104,8 @@ export const look = (
 ): Effect.Effect<Looked> =>
 	checkfu.latest(run).pipe(
 		Effect.flatMap((turn): Effect.Effect<Looked, CheckfuError> => {
+			// while the service was away nobody could answer: their time to counts from when it was back
+			const spoke = board.hostSilence.answered(session.id, now)
 			if (turn.turn === "ended") {
 				board.code.finished(session.id, now, "finished")
 				return Effect.succeed({ _tag: "Ended" })
@@ -153,7 +155,7 @@ export const look = (
 			// (an empty success), and the turn goes on; any other yes waits as it did
 			const waitsOnAYes = (): Effect.Effect<Looked, CheckfuError> => {
 				// its person may still answer: it waits for them, and is stopped only once its time is up
-				if (now < since + ASK_WAITS) {
+				if (now < Math.max(since, spoke) + ASK_WAITS) {
 					return Effect.succeed(stands("waiting"))
 				}
 				return Effect.gen(function* () {
@@ -195,6 +197,7 @@ export const look = (
 		}),
 		Effect.catch((error) => {
 			if (!isGone(error)) {
+				board.hostSilence.unanswered(session.id, now)
 				// asked again when its clock next rings; said, so a host that is down can be seen
 				return Effect.as(
 					Effect.logWarning("code: how a session stands on the host could not be read", {

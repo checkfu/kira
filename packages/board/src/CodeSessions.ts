@@ -59,6 +59,7 @@ import {
 	runIn,
 	standingIn,
 	titleOfPrompt,
+	SESSION_ENDED,
 } from "./CodeSessionTypes.ts"
 import type {
 	PatchOf,
@@ -140,6 +141,7 @@ const PURGED_WITH = [
 	"bot_helpers",
 	"code_script_runs",
 	"chat_app_sessions",
+	"host_silences",
 ] as const
 
 /** Puts what a session (?1) cost in `deleted_costs`: each turn, as its run's where a run worked in it, and what kira asked a model for it. */
@@ -373,10 +375,13 @@ export const makeCodeSessions = (
 				throw refusal("BadInput", "This session is a terminal: only its person types in it.")
 			}
 			if (!machines.of(found.owner).some((machine) => machine.id === found.machine)) {
-				throw refusal("BadInput", "This session's machine is no longer connected.")
+				throw refusal(
+					"BadInput",
+					"This session's machine is no longer connected. Start a new session to go on.",
+				)
 			}
 			if (isOver(found.life) || found.endAskedAt !== null) {
-				throw refusal("BadInput", "This session has ended.")
+				throw refusal("BadInput", SESSION_ENDED)
 			}
 			if (found.life._tag !== "Terminal") {
 				throw refusal("BadInput", "This session has not started. Say it once it has.")
@@ -387,7 +392,7 @@ export const makeCodeSessions = (
 			throw refusal("BadInput", "This session has no run yet. Say it once it has started.")
 		}
 		if (found.life._tag === "Ended") {
-			throw refusal("BadInput", "This session has ended.")
+			throw refusal("BadInput", SESSION_ENDED)
 		}
 		if (found.limitStop !== null) {
 			throw refusal("NotAllowedHere", LIMIT_STOPPED[found.limitStop])
@@ -396,6 +401,13 @@ export const makeCodeSessions = (
 	/** The session an agent may stop: one it started itself, for its person, that has begun and not ended. */
 	const stoppable = (id: string, actor: Actor): CodeSession => {
 		const found = existing(id)
+		if (actor.bare === true) {
+			// its history does not say which chat a session was started in
+			throw refusal(
+				"NotAllowedHere",
+				"Somebody else than your person woke you here, and this may be a session you started for your person. They stop it on its page.",
+			)
+		}
 		const made = records.history("code_session", id).find((line) => line.field === "created")
 		if (found.owner !== personFor(actor) || made?.by !== actor.by) {
 			throw refusal(

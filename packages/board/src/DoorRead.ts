@@ -50,6 +50,7 @@ import { labelIdsOf } from "./Labels.ts"
 import { dayText, dayWritten } from "./FieldWords.ts"
 import {
 	CODES_LISTED,
+	MENTION_THREAD,
 	THREAD_SHOWN,
 	fieldSaid,
 	linkWordOf,
@@ -220,10 +221,14 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	} = finders
 	/**
 	 * Whose conversations a bot that lives in kira may look up: its own, with the person it acts for
-	 * now, and nobody else's. None in an automation's run, whose steps every member reads.
+	 * now, and nobody else's. None in an automation's run, whose steps every member reads, nor in a
+	 * chat that somebody else than its person woke.
 	 */
 	const ownTalk = ({ actor }: DoorCall) =>
-		actor.kind !== "agent" || actor.run !== undefined || board.hosted.get(actor.by) === undefined
+		actor.kind !== "agent" ||
+		actor.run !== undefined ||
+		actor.bare === true ||
+		board.hosted.get(actor.by) === undefined
 			? undefined
 			: { bot: actor.by, person: emailOf(personFor(actor)) }
 	const conversationsFound = (
@@ -837,6 +842,30 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	const mentionsOf = (call: DoorCall) => {
 		const { mentions, more } = board.botMentions.read(call.actor)
 		const nameOf = namer()
+		const byOf = (message: { readonly by: string; readonly author: string }): string => {
+			const person = nameOf(message.author)
+			const via = message.by === message.author ? undefined : board.botName(message.by)
+			return via === undefined ? person : `${person} via ${via}`
+		}
+		// the message's own mark: from outside, or written by an agent its person doesn't trust
+		const markOf = (id: string) =>
+			board.outside("message", id).some((field) => field !== "archived") ? { outside: true } : {}
+		/** What a reply answers: a yes in a thread says little without it. */
+		const before = (message: { readonly id: string; readonly parent: string | null }) => {
+			if (message.parent === null) {
+				return {}
+			}
+			const all = board.messages.withReplies(message.parent)
+			const at = all.findIndex(({ id }) => id === message.id)
+			const earlier = all.slice(0, Math.max(at, 0)).filter(({ archived }) => !archived)
+			const shown =
+				earlier.length <= MENTION_THREAD
+					? earlier
+					: [...earlier.slice(0, 1), ...earlier.slice(1 - MENTION_THREAD)]
+			return {
+				thread: shown.map((each) => ({ by: byOf(each), said: each.body, ...markOf(each.id) })),
+			}
+		}
 		return {
 			messages: mentions.flatMap((mention): ReadonlyArray<MentionLine> => {
 				const message = board.messages.get(mention.message)
@@ -844,24 +873,20 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				if (message === undefined || message.archived || place === undefined) {
 					return []
 				}
-				const person = nameOf(message.author)
-				const via = message.by === message.author ? undefined : board.botName(message.by)
 				return [
 					{
 						id: message.id,
 						in: place.in,
 						replyTo: message.parent,
-						by: via === undefined ? person : `${person} via ${via}`,
+						by: byOf(message),
 						said: message.body,
+						...before(message),
 						...botsNamed(message.body),
 						at: new Date(message.createdAt).toISOString(),
 						url: place.url,
 						// it named nobody: this agent heard it as its channel's listener
 						...(botsIn(message.body).includes(call.actor.by) ? {} : { listening: true }),
-						// the message's own mark: from outside, or written by an agent its person doesn't trust
-						...(board.outside("message", message.id).some((field) => field !== "archived")
-							? { outside: true }
-							: {}),
+						...markOf(message.id),
 					},
 				]
 			}),
@@ -1217,6 +1242,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}
 		if (given.doc !== undefined) {
 			const doc = findDoc(given.doc)
+			// what a bot kept in a doc before it had notes is its person's, as its notes are
+			if (board.docs.memoryBot(doc.id) !== null && board.hosted.isBare(call.actor)) {
+				throw refusal("NotFound")
+			}
 			return {
 				doc: {
 					...docSummaryOf(doc, call),
@@ -1332,16 +1361,15 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			const worksOn = session.issue === null ? undefined : board.issues.get(session.issue)
 			const pulls = board.pullRequests.ofSession(session.id)
 			// on a machine kira holds what its agent said, which may quote its person's computer: read by
-			// the agents that act for them alone, and as outside words, as a reply from the host is
-			const reply =
-				session.machine === null || personFor(call.actor) !== session.owner
-					? null
-					: board.code.lastReply(session.id)
+			// the agents that act for them alone, and not where somebody else woke one
+			const readsMachine =
+				session.machine !== null &&
+				call.actor.bare !== true &&
+				personFor(call.actor) === session.owner
+			// as outside words, as a reply from the host is
+			const reply = readsMachine ? board.code.lastReply(session.id) : null
 			// what the run of its project's script wrote may quote that computer too: the same readers alone
-			const run =
-				session.machine === null || personFor(call.actor) !== session.owner
-					? null
-					: board.codeScriptRuns.wanted(session.id)
+			const run = readsMachine ? board.codeScriptRuns.wanted(session.id) : null
 			const code: CodeInFull = {
 				id: session.id,
 				title: session.title,

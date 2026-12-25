@@ -676,6 +676,7 @@ type ComposerProps = {
 	readonly recall?: ReadonlyArray<string> | undefined
 	readonly modes?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined
 	readonly mode?: string | undefined
+	readonly refusalOver?: boolean | undefined
 }
 
 /**
@@ -1137,9 +1138,14 @@ const joined = (
 	files: messages.flatMap((m) => m.files),
 })
 /** Why the latest send was refused, while it says so. */
-const refusalIn = (model: ComposerModel): string | null => {
+const refusalIn = (model: ComposerModel, props: ComposerProps): string | null => {
 	const send = model.submission?.send
-	return send?._tag === "PutBack" || send?._tag === "Offered" ? send.why : null
+	return send?._tag === "Offered" ? send.why : putBackFor(model, props)
+}
+/** Why the words are back in the box: said until the app says what stood in the way is gone. */
+const putBackFor = (model: ComposerModel, props: ComposerProps): string | null => {
+	const send = model.submission?.send
+	return send?._tag === "PutBack" && props.refusalOver !== true ? send.why : null
 }
 /** The other of steering and queueing. */
 const otherOf = (how: "steer" | "queue"): "steer" | "queue" => (how === "steer" ? "queue" : "steer")
@@ -1408,7 +1414,7 @@ const ComposerAgent = Agent.contract<
 			busy: props.busy === true,
 			disabledReason: props.disabledReason ?? null,
 			sending: model.submission === undefined ? undefined : isSending(model),
-			refusal: refusalIn(model) ?? undefined,
+			refusal: refusalIn(model, props) ?? undefined,
 			mentionable:
 				props.mentionables === undefined ? undefined : props.mentionables.map((a) => a.name),
 		}),
@@ -1543,6 +1549,8 @@ const ComposerShown = Html.component({
 		 * draft until the app accepts it; a refusal keeps the draft and shows the reason.
 		 */
 		outcome: Schema.optional(Schema.NullOr(Outcome)),
+		/** what the latest send was refused for is so no more: its words stay, and why is not said */
+		refusalOver: Schema.optional(Schema.Boolean),
 		/**
 		 * a mic beside the attach button: what the person says is written into the field. Shown only
 		 * where the browser can hear (its own speech recognition); kira keeps no sound
@@ -2074,7 +2082,7 @@ const ComposerShown = Html.component({
 		const whenRunning = h.props.running === true ? h.props.whileRunning : undefined
 		const send = model.submission?.send
 		const sending = send?._tag === "Sending"
-		const refusal = send?._tag === "PutBack" ? send.why : null
+		const refusal = putBackFor(model, h.props)
 		const mentionables = h.props.mentionables ?? []
 		const ahead = typeahead(model, h.props)
 		const commands = ahead?.kind === "command" ? ahead.items : []

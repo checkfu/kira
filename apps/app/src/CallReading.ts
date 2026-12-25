@@ -1,4 +1,5 @@
 import { runWritten } from "@kira/board/Approvals"
+import type { AskOnMachine } from "@kira/board/CodeFeed"
 import { inputSaid } from "@kira/wire/ToolInput"
 import { Option, Schema } from "effect"
 
@@ -42,6 +43,33 @@ export const doingOf = (tool: string): Doing => {
 		}
 		default: {
 			return { wants: `use ${tool}`, label: "With" }
+		}
+	}
+}
+
+/**
+ * What a call to a tool on a person's own computer does: the card's title names the computer, so a
+ * yes is read as one for that computer. The sort of act is its agent's word, so one said to be
+ * harmless (a read, a search) is not called so here: it is a tool, and the card shows what it was given.
+ */
+export const doingOn = ({ kind, machine }: AskOnMachine): Doing & { readonly title: string } => {
+	switch (kind) {
+		case "execute": {
+			return { title: `Run on ${machine}`, wants: `run a command on ${machine}`, label: "Runs" }
+		}
+		case "write":
+		case "edit": {
+			return {
+				title: `Change a file on ${machine}`,
+				wants: `change a file on ${machine}`,
+				label: "Changes",
+			}
+		}
+		case "delete": {
+			return { title: `Delete on ${machine}`, wants: `delete on ${machine}`, label: "Deletes" }
+		}
+		default: {
+			return { title: `Use a tool on ${machine}`, wants: `use a tool on ${machine}`, label: "With" }
 		}
 	}
 }

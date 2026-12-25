@@ -123,6 +123,11 @@ export const Actor = Schema.Struct({
 	 * agent's new issues wait in triage.
 	 */
 	untrusted: Schema.optionalKey(Schema.Boolean),
+	/**
+	 * Set for a bot at work in a chat that somebody else than its person woke: it acts for them
+	 * without what is theirs alone, their notes, their other chats with it and their files among it.
+	 */
+	bare: Schema.optionalKey(Schema.Boolean),
 	/** The automation run it acts in, by its id: what it changes is said to be that run's. */
 	run: Schema.optionalKey(Schema.String),
 })

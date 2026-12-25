@@ -11,7 +11,7 @@ import type { KeyState } from "@kira/wire/ConnectionApi"
 import { AppCommand } from "../AppCommand.ts"
 import { ConnectionClient } from "../ConnectionClient.ts"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
-import { problemOf } from "../kira/Client.ts"
+import { problemOf, UNREACHED } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -51,7 +51,7 @@ const sending = (http: HttpClient.HttpClient, request: HttpClientRequest.HttpCli
 				: Effect.map(problemOf(response), (said) => said ?? "That key couldn't be saved."),
 		),
 		Effect.map((error) => ({ error })),
-		Effect.orElseSucceed(() => ({ error: "Couldn't reach the workspace. Try again." })),
+		Effect.orElseSucceed(() => ({ error: UNREACHED })),
 	)
 
 const Settled = Schema.Struct({ error: Schema.NullOr(Schema.String) })

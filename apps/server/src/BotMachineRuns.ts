@@ -1,6 +1,7 @@
 import { chatOfMachineRun } from "@kira/board/BotEngine"
 import { NO_FILES_THERE } from "@kira/board/BotMachines"
 import type { Board } from "@kira/board/Board"
+import { NOT_WHILE_ASKING, NOT_WHILE_WORKING } from "@kira/board/MachineWords"
 import * as Effect from "effect/Effect"
 import { CheckfuError } from "./Checkfu.ts"
 import type { Checkfu, HostAsk, HostTurn } from "./Checkfu.ts"
@@ -74,9 +75,9 @@ const refusedBy = (asked: SayAsked): CheckfuError | null => {
 				case "queued":
 					return null
 				case "busy":
-					return notTaken("It is at work, so this was not sent. Send it once it rests.")
+					return notTaken(NOT_WHILE_WORKING)
 				case "asks":
-					return notTaken("It waits for your yes or no. Answer that first.")
+					return notTaken(NOT_WHILE_ASKING)
 				case "full":
 					return notTaken("Too many messages wait for it already. Send this once it has read some.")
 				case "no_terminal":
@@ -219,7 +220,12 @@ export const withMachineRuns = <H extends Host>(board: Board, on: H, hand: Hand)
 		),
 		asks: either(host.asks, (chat) =>
 			Effect.sync((): ReadonlyArray<HostAsk> =>
-				board.botMachines.asks(chat).map(({ call, tool, input }) => ({ id: call, tool, input })),
+				board.botMachines.asks(chat).map(({ call, tool, input, on }) => ({
+					id: call,
+					tool,
+					input,
+					on,
+				})),
 			),
 		),
 		confirm: either(host.confirm, (chat, call, allow) =>

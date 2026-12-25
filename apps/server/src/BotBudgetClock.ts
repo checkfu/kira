@@ -8,6 +8,7 @@ import { againAfter, TOLD_AFTER } from "./Backoff.ts"
 import { isGone } from "./CodeRuns.ts"
 import { faultOf } from "./HostWhy.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
+import { failedAgain } from "./HostAway.ts"
 import type { Clock } from "./Scheduler.ts"
 import { Board, Host } from "./Services.ts"
 
@@ -19,6 +20,8 @@ const CHATS_LOOKED_AT = 200
 export const BUDGET_AGAIN_AFTER = 60_000
 /** How long until a conversation with something to send, whose bot was not at rest, is asked about again. */
 export const SEND_AGAIN_AFTER = 5000
+/** What an ask that failed counts for at least: more than a minute until the next. */
+const SEND_FAILED_LEAST = 5
 
 /** The host has the budget no more, or archived it, which nothing puts right: it is made again. */
 const isOver = (error: CheckfuError) => isGone(error) || error.status === 409
@@ -64,10 +67,11 @@ const botBudgetClockOf = (
 		Effect.andThen(
 			Effect.logWarning(`bots: a monthly limit could not be ${what}`, { bot, ...faultOf(error) }),
 			Effect.sync(() => {
-				const count = (failures.get(agent) ?? 0) + 1
+				const before = failures.get(agent) ?? 0
+				const count = failedAgain(before, error)
 				failures.set(agent, count)
 				const found = board.hosted.get(bot)
-				if (count === TOLD_AFTER && found !== undefined) {
+				if (count === TOLD_AFTER && count > before && found !== undefined) {
 					board.notices.fromBotLimit(
 						{
 							person: found.owner,
@@ -134,7 +138,11 @@ const botBudgetClockOf = (
 							Effect.sync(() =>
 								board.botBudgets.lookAgain(
 									each.agent,
-									now + againAfter(BUDGET_AGAIN_AFTER, (failures.get(each.agent) ?? 0) + 1),
+									now +
+										againAfter(
+											BUDGET_AGAIN_AFTER,
+											failedAgain(failures.get(each.agent) ?? 0, error),
+										),
 								),
 							),
 							failed("read", each.agent, each.bot, error, now),
@@ -179,7 +187,14 @@ const botBudgetClockOf = (
 			Effect.catch((error) =>
 				Effect.andThen(
 					Effect.sync(() =>
-						sendTried.set(chat, { at: now, failures: (sendTried.get(chat)?.failures ?? 0) + 1 }),
+						sendTried.set(chat, {
+							at: now,
+							// with nobody there to ask, a few seconds on is too soon
+							failures: Math.max(
+								SEND_FAILED_LEAST,
+								failedAgain(sendTried.get(chat)?.failures ?? 0, error),
+							),
+						}),
 					),
 					Effect.logWarning("bots: what waited could not be sent", { chat, ...faultOf(error) }),
 				),

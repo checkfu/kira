@@ -232,7 +232,7 @@ export const BotConnections = Html.component({
 						),
 			failed === null
 				? h.div.attrs({ hidden: "" })
-				: InlineNotice(h, { tone: "danger", text: failed }),
+				: InlineNotice(h, { tone: "danger", text: failed, comesIntoView: true }),
 			h.div.attrs(sx(styles.actions)).children(
 				Button(h, { size: "sm", emphasis: "outline" })
 					.attrs({ disabled: ask === null ? undefined : "" })

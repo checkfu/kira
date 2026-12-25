@@ -604,7 +604,7 @@ export const SharedNotes = Html.component({
 							Left: () => NotesMessage.Left(),
 						},
 					}),
-					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+					failed !== null && InlineNotice(h, { tone: "danger", text: failed, comesIntoView: true }),
 					page !== null &&
 						page.proposals.length > 0 &&
 						h.ul

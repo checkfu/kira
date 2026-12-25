@@ -66,7 +66,7 @@ import {
 	ChannelThreadOf,
 } from "./Kira.ts"
 import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
-import { Failure, madeOnce, MAYBE_UPDATING, problemOf } from "./kira/Client.ts"
+import { Failure, madeOnce, MAYBE_UPDATING, problemOf, UNREACHED } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
 import { Commit, Doubt, PullNow } from "@kira/board/PullMerge"
 import { CodeNotesOf, PullCommentsOf } from "./kira/CodeNotes.ts"
@@ -144,7 +144,7 @@ const answerOf = <S extends Schema.Top & { readonly DecodingServices: never }>(
 ) =>
 	http.execute(request).pipe(
 		Effect.mapError((): Unanswered => ({
-			words: "Couldn't reach the server.",
+			words: UNREACHED,
 			status: null,
 			lost: true,
 		})),
@@ -372,7 +372,7 @@ export class SendComments extends AppCommand.Service<SendComments>()("kira/SendC
 							),
 						)
 						.pipe(
-							Effect.mapError(() => "Couldn't reach the server. Send them again to be sure."),
+							Effect.mapError(() => "Couldn't reach the workspace. Send them again to be sure."),
 							Effect.flatMap((response) =>
 								response.status < 300
 									? Effect.void
@@ -411,7 +411,7 @@ export class SendPullComments extends AppCommand.Service<SendPullComments>()(
 							),
 						)
 						.pipe(
-							Effect.mapError(() => "Couldn't reach the server. Sending it again is safe."),
+							Effect.mapError(() => "Couldn't reach the workspace. Sending it again is safe."),
 							Effect.flatMap((response) =>
 								response.status < 300
 									? Effect.void
@@ -443,7 +443,7 @@ export class LookAtPull extends AppCommand.Service<LookAtPull>()("kira/LookAtPul
 							),
 						)
 						.pipe(
-							Effect.mapError(() => "Couldn't reach the server."),
+							Effect.mapError(() => UNREACHED),
 							Effect.flatMap((response) =>
 								response.status < 300
 									? Effect.mapError(
@@ -589,7 +589,7 @@ export class PushWork extends AppCommand.Service<PushWork>()("kira/PushWork", {
 					)
 					.pipe(
 						Effect.mapError(
-							() => "Couldn't reach the server. Look on GitHub before you press again.",
+							() => "Couldn't reach the workspace. Look on GitHub before you press again.",
 						),
 						Effect.flatMap((response) =>
 							response.status < 300
@@ -654,7 +654,8 @@ export class MergePull extends AppCommand.Service<MergePull>()("kira/MergePull",
 						)
 						.pipe(
 							Effect.mapError(
-								() => "Couldn't reach the server. Look at the pull request before you press again.",
+								() =>
+									"Couldn't reach the workspace. Look at the pull request before you press again.",
 							),
 							Effect.flatMap((response) =>
 								response.status < 300
@@ -691,7 +692,7 @@ export class PickCodeAsk extends AppCommand.Service<PickCodeAsk>()("kira/PickCod
 							),
 						)
 						.pipe(
-							Effect.mapError(() => "Couldn't reach the server."),
+							Effect.mapError(() => UNREACHED),
 							Effect.flatMap((response) =>
 								response.status < 300
 									? Effect.void
@@ -1630,6 +1631,9 @@ const stopOf = (reason: string) => STOPPED.get(reason) ?? DONE
  */
 type TurnsFor = "a coding session" | "a bot's chat"
 
+/** A tool's name, not the words of a call. */
+const TOOL_NAME = /^\w[\w .:/-]{0,39}$/u
+
 /**
  * What a turn that stopped to ask for a yes says in its place: what it wanted the yes for, when
  * the host named it. Where its person gives the yes it says only that it stopped to ask, while it
@@ -1637,7 +1641,9 @@ type TurnsFor = "a coding session" | "a bot's chat"
  * own line says how it went.
  */
 const askedWords = (tool: string | undefined) => {
-	const what = tool === undefined ? "" : ` (to use ${tool.slice(0, 40)})`
+	// an agent on a person's machine may name its call by the whole command: the card shows that, and
+	// it is never set here as markdown
+	const what = tool !== undefined && TOOL_NAME.test(tool) ? ` (to use ${tool})` : ""
 	// what it asks is not always a tool to allow: a question, a plan, or a server's form
 	return tool === ASK_TOOL
 		? "**It has a question for you.**"

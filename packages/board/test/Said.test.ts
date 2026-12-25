@@ -96,6 +96,14 @@ describe("a bot's own earlier conversations", () => {
 		assert.deepStrictEqual(found(ADA), [CHAT])
 		assert.deepStrictEqual(found(BOB), [THEIRS])
 		assert.deepStrictEqual(found(ADA, "salary"), [])
+		// nor any in a chat of hers that somebody else woke
+		const woken = calling(ADA)
+		const bare = { ...woken, actor: { ...woken.actor, bare: true } }
+		assert.notInclude(
+			JSON.stringify(door.search({ text: "party", conversations: true }, bare).conversations ?? []),
+			"boathouse",
+		)
+		assert.throws(() => door.get({ conversation: CHAT }, bare))
 		for (const [who, id] of [
 			[ADA, THEIRS],
 			[BOB, CHAT],
@@ -270,14 +278,23 @@ describe("what was said in conversations", () => {
 		assert.deepStrictEqual(found("zebra"), [])
 		const [kept] = rows(
 			sql,
-			Schema.Struct({ size: Schema.Int, longest: Schema.Int, last: Schema.Int }),
-			"SELECT SUM(length(text)) AS size, MAX(length(text)) AS longest, MAX(seq) AS last FROM said",
+			Schema.Struct({
+				size: Schema.Int,
+				longest: Schema.Int,
+				last: Schema.Int,
+				written: Schema.Int,
+				kept: Schema.Int,
+			}),
+			`SELECT SUM(length(text)) AS size, MAX(length(text)) AS longest, MAX(seq) AS last,
+				MAX(id) AS written, COUNT(*) AS kept FROM said`,
 		)
 		assert.isDefined(kept)
 		assert.isAtMost(kept.size, SAID_IN_ONE_MOST)
 		assert.isAtMost(kept.longest, SAID_MESSAGE_MOST)
 		// the newest are the ones that stay
 		assert.strictEqual(kept.last, 16)
+		// and the older ones were never written, only to be taken out again
+		assert.strictEqual(kept.written, kept.kept)
 	})
 
 	it("keeps the comments a person sent on a session's changes, which kira put together", () => {

@@ -2,6 +2,7 @@ import { Schema, SchemaTransformation } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { FileRead, FilesFound, FolderRead } from "@kira/board/MachineWords"
 import { BotLibrary } from "@kira/board/BotLibrary"
+import { AskOnMachine } from "@kira/board/CodeFeed"
 import { KeptFiles } from "@kira/board/KeptFiles"
 import { MadeBy } from "@kira/board/Pictures"
 import { FormShown } from "@kira/board/ServerForms"
@@ -53,6 +54,8 @@ export const HeldCall = Schema.Struct({
 	server: Schema.optional(Schema.String),
 	/** the form a connected server asks to have filled in, where that is what waits */
 	form: Schema.optional(FormShown),
+	/** where it would be done, for a bot on its person's own computer; none on the agent service */
+	on: Schema.optional(AskOnMachine),
 	/** whether its person may answer it in a call with the bot, by voice */
 	aloud: Schema.optional(Schema.Boolean),
 })

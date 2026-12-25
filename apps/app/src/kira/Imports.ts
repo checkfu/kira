@@ -8,7 +8,16 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { bytesOf, makeUpload } from "./Messages.ts"
-import { KiraClient, withClient, Failure, Settled, together, held, refreshed } from "./Client.ts"
+import {
+	KiraClient,
+	withClient,
+	Failure,
+	Settled,
+	together,
+	held,
+	refreshed,
+	UNREACHED,
+} from "./Client.ts"
 import { RowsOf } from "./Tables.ts"
 import { stillOpen } from "../StillOpen.ts"
 
@@ -71,7 +80,7 @@ export class StartImport extends AppCommand.Service<StartImport>()("kira/StartIm
 					return {
 						error: words.length > 0 && words.length < 200 ? words : "That import couldn't start.",
 					}
-				}).pipe(Effect.orElseSucceed(() => ({ error: "Couldn't reach the workspace. Try again." })))
+				}).pipe(Effect.orElseSucceed(() => ({ error: UNREACHED })))
 		}),
 	)
 }
@@ -117,7 +126,7 @@ export class StartExportImport extends AppCommand.Service<StartExportImport>()(
 					}
 				}).pipe(
 					Effect.catchTag("Refused", (refused) => Effect.succeed({ error: refused.message })),
-					Effect.orElseSucceed(() => ({ error: "Couldn't reach the workspace. Try again." })),
+					Effect.orElseSucceed(() => ({ error: UNREACHED })),
 				)
 		}),
 	)
@@ -174,7 +183,7 @@ export class StartRowsImport extends AppCommand.Service<StartRowsImport>()("kira
 						Effect.succeed({ error: refused.message, id: null, attempt: id }),
 					),
 					Effect.orElseSucceed(() => ({
-						error: "Couldn't reach the workspace. Try again.",
+						error: UNREACHED,
 						id: null,
 						attempt: id,
 					})),

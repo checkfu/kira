@@ -2,11 +2,12 @@ import type { Board as TheBoard } from "@kira/board/Board"
 import type { Untold } from "@kira/board/SpendLimits"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
-import type { Checkfu } from "./Checkfu.ts"
+import type { Checkfu, CheckfuError } from "./Checkfu.ts"
 import { againAfter, TOLD_AFTER } from "./Backoff.ts"
 import { isGone } from "./CodeRuns.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { Board, Host } from "./Services.ts"
+import { failedAgain } from "./HostAway.ts"
 import type { Clock } from "./Scheduler.ts"
 
 /** How many sessions' limits one ring tells the host. */
@@ -46,14 +47,15 @@ const limitClockOf = (
 		return last === undefined ? 0 : last + againAfter(LIMIT_AGAIN_AFTER, failures.get(id) ?? 1)
 	}
 	/** Another failure: counted, and said in words to the session's person at the fifth. */
-	const failed = (id: string, error: { readonly message: string }, now: number) => {
-		const count = (failures.get(id) ?? 0) + 1
+	const failed = (id: string, error: CheckfuError, now: number) => {
+		const before = failures.get(id) ?? 0
+		const count = failedAgain(before, error)
 		failures.set(id, count)
 		return Effect.andThen(
 			Effect.logWarning(`code: the spending limit of ${id} could not be told: ${error.message}`),
 			Effect.sync(() => {
 				const owner = board.code.get(id)?.owner
-				if (count === TOLD_AFTER && owner !== undefined) {
+				if (count === TOLD_AFTER && count > before && owner !== undefined) {
 					board.notices.fromCode(
 						{
 							person: owner,

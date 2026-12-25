@@ -63,7 +63,7 @@ import { BotFace } from "./Face.ts"
 import type { Faced } from "./Face.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
-import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
+import { NOT_SENT, Send, refusalIsOver, sendEnded, sendOutcome } from "./Send.ts"
 import { askedOf, doorAnswers, madeBy } from "./Made.ts"
 import { BotChatFiles, ChatFeedOf, SendToBot } from "./Chat.ts"
 import { MakeGroup } from "./GroupCalls.ts"
@@ -410,6 +410,10 @@ const changedWords = (changed: ReadonlyArray<ChatChange>): string =>
 
 export const CONVERSATION_NOTE =
 	"This is your conversation with it. It goes on from message to message, and the files it saves are kept."
+
+/** And in a conversation with a teammate's bot: who sees what of it. */
+const SHARED_CONVERSATION_NOTE =
+	"Only you read it. The bot's person sees what it costs, and like everyone here what the bot changes in kira."
 
 /** Said once its browser has opened: what becomes of it. */
 export const BROWSER_NOTE = "Its browser closes after ten idle minutes and forgets its sign-ins."
@@ -1024,7 +1028,11 @@ export const BotChatPage = Html.component({
 		// said once, before the first word, and gone with it
 		const notes = [
 			ended === undefined && chat.main === true && turns.length === 0 && !gone
-				? CONVERSATION_NOTE
+				? Option.getOrElse(stillOpen(h.queries.shared), () => []).some(
+						(each) => each.id === chat.bot,
+					)
+					? `${CONVERSATION_NOTE} ${SHARED_CONVERSATION_NOTE}`
+					: CONVERSATION_NOTE
 				: null,
 			lacking,
 		].filter((note) => note !== null)
@@ -1523,6 +1531,10 @@ export const BotChatPage = Html.component({
 							dictation: !calling,
 							// what was written stays until the send is answered: a send that failed can be sent again
 							outcome: sendOutcome(model.send),
+							refusalOver: refusalIsOver(model.send, {
+								waiting: chat.standing === "waiting",
+								working,
+							}),
 						},
 						onEmit: (event) =>
 							event._tag === "Sent" && event.command === ASIDE_COMMAND.name

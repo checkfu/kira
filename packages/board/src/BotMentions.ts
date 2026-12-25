@@ -2,11 +2,13 @@ import { Schema } from "effect"
 import { BotId, MAY_ACT_NOW } from "./Bots.ts"
 import { readable } from "./Channels.ts"
 import { HomeType } from "./Messages.ts"
+import { emailOf } from "./People.ts"
 import { namesAPerson } from "./Notices.ts"
 import type { Line } from "./Notices.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import { personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /** How many mentions one read hands a bot, oldest first. */
@@ -18,6 +20,13 @@ export const MENTION_KEPT_MS = 30 * 24 * 60 * 60 * 1000
 /** How many times a channel's listener is woken there in an hour, at most. */
 export const WAKES_AN_HOUR = 30
 const HOUR_MS = 60 * 60 * 1000
+
+/**
+ * Whether a message (`m` in the query) is its bot's person's own words, and not an agent's for them.
+ * The one place that says whose words wake a bot: any others wake it without its person's things.
+ */
+export const BY_ITS_PERSON = (bot: string): string =>
+	`(m.by = m.author AND m.author = (SELECT o.owner FROM bots o WHERE o.id = ${bot}))`
 
 /** A message that names a bot, and when it did. */
 const BotMention = Schema.Struct({ message: Schema.String, at: Schema.Int })
@@ -120,9 +129,21 @@ export const makeBotMentions = (
 			bot,
 			at - HOUR_MS,
 		)[0]?.count ?? 0) < WAKES_AN_HOUR
-	/** Unread, still kept, and of a message that stands. */
+	/**
+	 * Unread, still kept, and of a message that stands. A bot that lives in kira, at work with its
+	 * person's own things (?3 is 1), is handed their own words alone; at work without them, everyone
+	 * else's alone. So each message is one chat's to answer, and its person's never goes to a chat that
+	 * lacks what they ask for (BotTasks.ts, `wakeNamed`, wakes one for each).
+	 */
 	const WAITING = `FROM bot_mentions n JOIN messages m ON m.id = n.message AND m.archived = 0
-		WHERE n.bot = ? AND n.seen_at IS NULL AND n.at > ?`
+		WHERE n.bot = ?1 AND n.seen_at IS NULL AND n.at > ?2
+		AND (${BY_ITS_PERSON("n.bot")} = ?3
+			OR NOT EXISTS (SELECT 1 FROM hosted_bots h WHERE h.bot = n.bot))`
+	const isPersonal = (actor: Actor): 0 | 1 =>
+		actor.bare === true ||
+		!any(sql, "SELECT 1 FROM bots WHERE id = ? AND owner = ?", actor.by, emailOf(personFor(actor)))
+			? 0
+			: 1
 
 	return {
 		/** Called for every line of history: a new message names its bots, an edit only those it newly names. */
@@ -233,6 +254,7 @@ export const makeBotMentions = (
 				`SELECT COUNT(*) AS count ${WAITING}`,
 				botOf(actor),
 				actor.at - MENTION_KEPT_MS,
+				isPersonal(actor),
 			)[0]?.count ?? 0,
 
 		/**
@@ -245,14 +267,16 @@ export const makeBotMentions = (
 		): { readonly mentions: ReadonlyArray<BotMention>; readonly more: number } => {
 			const bot = botOf(actor)
 			const since = actor.at - MENTION_KEPT_MS
+			const personal = isPersonal(actor)
 			return sql.atomically(() => {
 				sql.run("DELETE FROM bot_mentions WHERE bot = ? AND at <= ?", bot, since)
 				const mentions = rows(
 					sql,
 					BotMention,
-					`SELECT n.message, n.at ${WAITING} ORDER BY n.at, n.message LIMIT ?`,
+					`SELECT n.message, n.at ${WAITING} ORDER BY n.at, n.message LIMIT ?4`,
 					bot,
 					since,
+					personal,
 					MENTIONS_A_READ,
 				)
 				for (const mention of mentions) {
@@ -270,6 +294,7 @@ export const makeBotMentions = (
 						`SELECT COUNT(*) AS count ${WAITING}`,
 						bot,
 						since,
+						personal,
 					)[0]?.count ?? 0
 				return { mentions, more }
 			})

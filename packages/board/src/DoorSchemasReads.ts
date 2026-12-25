@@ -1282,6 +1282,8 @@ export const ProjectInFull = Schema.Struct({
 	...threadFields,
 })
 
+/** How many messages of its thread come with a mention that is a reply: the first, and the newest before it. */
+export const MENTION_THREAD = 10
 /** A message that names the agent reading: where it is, who wrote it, and what it says. */
 export const MentionLine = Schema.Struct({
 	id: Schema.String.annotate({ description: "The message's id: MessagePost takes it as replyTo" }),
@@ -1291,6 +1293,18 @@ export const MentionLine = Schema.Struct({
 	replyTo: Schema.NullOr(Schema.String),
 	by: Schema.String,
 	said: Schema.String,
+	thread: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				by: Schema.String,
+				said: Schema.String,
+				outside: Schema.optional(Schema.Boolean),
+			}),
+		),
+	).annotate({
+		description:
+			"For a reply: what was said in its thread before it, the first message and the newest, each by whoever `by` names. What it answers, not a request of its own",
+	}),
 	...botsNamedField,
 	at: Schema.String,
 	url: Schema.String.annotate({ description: "Where a person opens it in the app" }),

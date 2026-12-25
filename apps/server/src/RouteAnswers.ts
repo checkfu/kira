@@ -29,8 +29,13 @@ export const shown = (body: unknown, status = 200) =>
 export const answeringWith = (what: string, words: string) => (answer: Answer) =>
 	answer.pipe(
 		Effect.catchTag("Answered", (refused) =>
-			Effect.succeed(
-				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+			(refused.hostStatus === undefined
+				? Effect.void
+				: Effect.logWarning(`${what}: the agent service failed`, { status: refused.hostStatus })
+			).pipe(
+				Effect.as(
+					HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+				),
 			),
 		),
 		answeringFault(what, words),
@@ -84,12 +89,30 @@ export const ofConnectionWith =
 	(answer: (id: string) => Answer) =>
 		partsOf(OfConnection).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
 
-/** What the agent service's failure to link a chat app is told as: its status, in words. */
-export const unlinked = (failed: CheckfuError): Answered =>
-	new Answered({
-		status: 502,
-		message:
-			failed.status >= 400 && failed.status < 500
-				? `The agent service wouldn't link it (${failed.status}).`
-				: `The agent service couldn't be reached (${failed.status}), so nothing was linked: try again.`,
-	})
+/**
+ * What a person is told when the agent service did not do what was asked of it: `refused` when it
+ * said no, else that it was not reached and nothing was `undone` ("saved"). Its status is for the log.
+ */
+export const serviceFailed =
+	({ refused, undone }: { readonly refused: string; readonly undone: string }) =>
+	(failed: CheckfuError): Answered =>
+		new Answered({
+			status: 502,
+			message:
+				failed.status >= 400 && failed.status < 500
+					? refused
+					: `The agent service couldn't be reached, so nothing was ${undone}: try again.`,
+			hostStatus: failed.status,
+		})
+
+/** The agent service's failure to link a chat app. */
+export const unlinked = serviceFailed({
+	refused: "The agent service wouldn't link it. Check the token, the secret and the IDs you gave.",
+	undone: "linked",
+})
+
+/** The agent service's failure to take a link to a chat app away. */
+export const stillLinked = serviceFailed({
+	refused: "The agent service wouldn't take the link away, so it still stands.",
+	undone: "changed",
+})

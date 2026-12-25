@@ -130,13 +130,19 @@ interface Watched {
 
 /**
  * What a look at a channel does while its page is open: whether to mark it seen now, and the visit
- * after. Something new marks it, as it has; but a mark found moved back below where this visit had
+ * after. Something new marks it, as it has, and so does what calls the reader, which may be their own
+ * bot's and then is not counted as new; but a mark found moved back below where this visit had
  * taken it was moved by the reader (mark unread from a message), and it is kept there until they
  * leave: the page only standing open does not read what they asked to read again.
  */
 export const watched = (
 	visit: Visit | null,
-	channel: { readonly id: string; readonly seenAt: number | null; readonly unread: number },
+	channel: {
+		readonly id: string
+		readonly seenAt: number | null
+		readonly unread: number
+		readonly mentions: number
+	},
 ): Watched => {
 	const base: Visit =
 		visit !== null && visit.channel === channel.id
@@ -150,7 +156,7 @@ export const watched = (
 			: Math.max(movedBack ? (base.peak ?? 0) : (base.peak ?? channel.seenAt), channel.seenAt)
 	return {
 		visit: { channel: base.channel, at: movedBack ? channel.seenAt : base.at, peak, held },
-		mark: !held && channel.unread > 0,
+		mark: !held && (channel.unread > 0 || channel.mentions > 0),
 	}
 }
 

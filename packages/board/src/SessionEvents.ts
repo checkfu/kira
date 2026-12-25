@@ -27,9 +27,11 @@ export const lastSeqOf = (sql: Sql, id: string): number => {
 }
 
 /** An event as everybody may read it, and what it says to its person alone. */
-const apart = (
-	event: CodeEvent,
-): { readonly event: CodeEvent; readonly whole: AskWhole | null } => {
+interface Apart {
+	readonly event: CodeEvent
+	readonly whole: AskWhole | null
+}
+const apart = (event: CodeEvent): Apart => {
 	if (!event.ask?.whole) {
 		return { event, whole: null }
 	}

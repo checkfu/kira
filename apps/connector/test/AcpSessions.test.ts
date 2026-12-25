@@ -869,6 +869,39 @@ describe("a session's runner", () => {
 		assert.isFalse(back.written.at(-1)?.turning)
 	}, 60_000)
 
+	// SEEN: its agent, started again, asked under the number it had asked under before, and a yes
+	// pressed late on the old question ran the new command
+	it("a yes to what it asked before it was started again is no yes to what it asks now", async () => {
+		const cwd = realpathSync(mkdtempSync(join(tmpdir(), "kira-old-yes-")))
+		const command = `FAKE_ACP_MODE=load-works bun ${FAKE}`
+		const askedBy = (seen: ReturnType<typeof world>) =>
+			seen.events.find((event) => event.gate === "asked")?.ask?.id ?? assert.fail("nothing asked")
+		const before = world("load-works", null, 500, command)
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession({ ...(yield* before.make), cwd })
+				yield* runner.say("Look at the day")
+				yield* until(() => before.told.includes("waiting"), "it asked")
+			}),
+		)
+		const kept = before.written.at(-1) ?? assert.fail("nothing kept")
+		const now = world("load-works", kept, 500, command)
+		await run(
+			Effect.gen(function* () {
+				const runner = yield* runAcpSession({ ...(yield* now.make), cwd })
+				yield* until(() => now.told.includes("idle"), "it is ready")
+				yield* runner.say("Look once more")
+				yield* until(() => now.told.includes("waiting"), "it asked again")
+				assert.isFalse(yield* runner.pick(askedBy(before), "allow_once"))
+				assert.isFalse(existsSync(join(cwd, "ran")))
+				assert.isTrue(yield* runner.pick(askedBy(now), "allow_once"))
+				yield* until(() => now.told.at(-1) === "idle", "it is done")
+				yield* runner.end
+			}),
+		)
+		assert.strictEqual(readFileSync(join(cwd, "ran"), "utf8"), "date +%A\n")
+	}, 60_000)
+
 	it("one a connector of v0.0.2 kept, which wrote down no turn, is over too where kira heard it was at work", async () => {
 		const interrupted = async (wasAtWork: boolean) => {
 			const back = world("load", { sessionId: "old_session", loadSession: true, lastSeq: 7 })
@@ -1235,9 +1268,9 @@ describe("a session's runner", () => {
 		it(`clears both approvals on ${end ? "End" : "Stop"} and ignores late picks`, async () => {
 			await run(
 				Effect.gen(function* () {
-					const { seen, runner, replies } = yield* twoAsks
+					const { seen, runner, ids, replies } = yield* twoAsks
 					yield* end ? runner.end : runner.stop
-					yield* runner.pick("1", "allow_once")
+					yield* runner.pick(ids[0] ?? "", "allow_once")
 					assert.deepStrictEqual(
 						seen.events
 							.filter((event) => event.type === "user.tool_confirmation")

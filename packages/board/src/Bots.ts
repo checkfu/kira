@@ -432,10 +432,14 @@ export const makeBots = (
 		heardOutside,
 		/**
 		 * May it do this unasked: whether an agent goes ahead with what its person lets it do, or asks
-		 * them first. Never one they don't trust, nor while words from outside may steer it.
+		 * them first. Never one they don't trust, nor while words from outside may steer it, nor in a chat
+		 * that somebody else woke.
 		 */
 		mayActUnasked: (actor: Actor): boolean =>
-			actor.untrusted !== true && actor.outside !== true && !heardOutside(actor.by, actor.at),
+			actor.bare !== true &&
+			actor.untrusted !== true &&
+			actor.outside !== true &&
+			!heardOutside(actor.by, actor.at),
 		/** Every connected bot, by its name and person only, in the order they were connected. */
 		names: (): ReadonlyArray<BotName> => {
 			// numbered among every connection its person made of its app, gone ones too

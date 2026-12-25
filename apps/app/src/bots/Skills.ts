@@ -736,7 +736,7 @@ export const Skills = Html.component({
 							.on("click", SkillsMessage.ClickedAway())
 							.children(model.away ? "Show those in use" : "Show those put away"),
 					),
-					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+					failed !== null && InlineNotice(h, { tone: "danger", text: failed, comesIntoView: true }),
 					open._tag === "Writing" && form(open.words, "New skill"),
 					open._tag === "Changing" &&
 						movedOn &&

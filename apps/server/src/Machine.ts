@@ -1,6 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Open } from "@kira/wire/DataLine"
-import { Size } from "@kira/wire/Machine"
+import { LINE_REPLACED, Size } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
@@ -458,7 +458,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					if (line === MACHINE_LINE) {
 						// one line a machine: a newer one takes the older one's place
 						for (const older of live("machine")) {
-							shut(older, 4001, "Replaced by a newer line")
+							shut(older, LINE_REPLACED, "Replaced by a newer line")
 						}
 						// its data line goes with the line that was asked to dial it
 						letGoOfData("Replaced by a newer line")

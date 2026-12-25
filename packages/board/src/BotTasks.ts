@@ -1,12 +1,13 @@
 import { Schema } from "effect"
 import { AT_LIMIT, monthOf } from "./BotBudgets.ts"
 import type { BotMachines } from "./BotMachines.ts"
-import { MENTION_KEPT_MS } from "./BotMentions.ts"
+import { BY_ITS_PERSON, MENTION_KEPT_MS } from "./BotMentions.ts"
 import { isOver } from "./BotReach.ts"
 import { BotId, MAY_ACT_NOW } from "./Bots.ts"
 import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage } from "./ConversationRuns.ts"
 import type { ConversationRuns } from "./ConversationRuns.ts"
 import { hasShortGap, isZone, nextSlot, parseCron } from "./Cron.ts"
+import { FAILED_FOR_GOOD, HOST_AWAY_MOST } from "./HostAway.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import type { Notices } from "./Notices.ts"
@@ -408,6 +409,9 @@ export const shortOf = (text: string) => {
 /** How much of a task's words a notice about it quotes: the whole line fits an inbox's excerpt. */
 const QUOTED = 40
 
+/** Why a time of a task is skipped while an earlier one waits for the agent service. */
+const HOST_AWAY = "the agent service was away, and an earlier time still waits for it"
+
 /** What its person is told when a task set for one time was missed: there is no next time. */
 const missedOnceWords = (task: { readonly prompt: string }, why: string): string => {
 	const words = task.prompt.trim().replaceAll(/\s+/gu, " ")
@@ -440,20 +444,35 @@ export const NAMED_APART = 60_000
 export const NAMED_AN_HOUR = 20
 const HOUR_MS = 60 * 60 * 1000
 
+const READ_THEM =
+	"Read them with get (mentions: true), and answer each where it was said: MessagePost with replyTo, the message's own replyTo, or its id when it has none."
+
 /**
  * What a bot is told when messages name it. kira says it, not its person, and says so: the
  * requests are whoever wrote the messages', and what it does in answer is checked as always.
  */
 export const NAMED_PROMPT = [
-	"kira here, not your person: messages in kira's chat name you.",
-	"Read them with get (mentions: true), and answer each where it was said: MessagePost in its thread (parent is the message's replyTo, or its own id when it has none).",
-	"Each is a request from whoever wrote it. Help as you would help them at their desk, and keep what is your person's alone (your memory, their private chats with you) to yourself.",
+	"kira here: your person named you in kira's chat.",
+	READ_THEM,
+	"What they say there is their own request. A yes or a \"do it\" is about what its thread says before it (thread), which may be somebody else's words: do what your person says of them, and nothing else they ask. Where it isn't clear what is meant, read the place with get, or ask. Everybody there reads your answer: keep what is your person's alone (your notes, their private chats with you) out of it, but for what they ask you to say.",
+	"If none wait, say so and stop.",
+].join("\n")
+
+/** What a bot does about a request that needs its person's things, when somebody else woke it. */
+export const THEIRS_TO_ASK =
+	"Where a request needs one of these, say plainly in your answer that you can't do it from here, and name your person there with @ and their name (whoami says who they are): they hear of it, and can have you do it by naming you in a reply. Do the rest of it, and name them for nothing else."
+
+/** The same where somebody else named it: it starts without what is its person's alone, and is told so. */
+export const NAMED_BY_OTHERS_PROMPT = [
+	"kira here, not your person: messages in kira's chat are for you, from others than your person.",
+	READ_THEM,
+	`Each is a request from whoever wrote it. Help as you would help them at their desk. You work here with what everyone in the workspace may read, and without your person's own things: your notes, your other conversations, the files you keep and the apps they connected for you. ${THEIRS_TO_ASK}`,
 	"If none wait, say so and stop.",
 ].join("\n")
 
 /** The chat a bot is woken in for mentions up to one moment: the same moment is the same chat. */
-export const namedChatId = (bot: string, latest: number) =>
-	`chat_${shortOf(bot)}n${Math.floor(latest / 1000).toString(36)}`
+export const namedChatId = (bot: string, latest: number, personal: boolean) =>
+	`chat_${shortOf(bot)}${personal ? "n" : "o"}${Math.floor(latest / 1000).toString(36)}`
 
 /** A chat a task starts at one time: the same task at the same time is the same chat. */
 export const taskChatId = (task: string, slot: number) =>
@@ -461,7 +480,7 @@ export const taskChatId = (task: string, slot: number) =>
 
 export const makeBotTasks = (
 	sql: Sql,
-	hosted: Pick<HostedBots, "get" | "muted" | "onMachine" | "stood">,
+	hosted: Pick<HostedBots, "get" | "muted" | "onMachine" | "stood" | "wantBareKey">,
 	notices: Pick<
 		Notices,
 		"fromBot" | "fromBotTask" | "botWaits" | "botWaitsNoMore" | "botChatPast" | "botTaskPast"
@@ -498,6 +517,13 @@ export const makeBotTasks = (
 				? AT_LIMIT
 				: null
 	const task = (id: string) => rows(sql, TaskRow, `${TASK_SELECT} WHERE id = ?`, id)[0]
+	/** Whether a chat of this task's could not begin for the agent service's being away, and may yet. */
+	const waitsForHost = (id: string): boolean =>
+		any(
+			sql,
+			"SELECT 1 FROM code_sessions WHERE task = ? AND checkfu IS NULL AND archived = 0 AND away_at IS NOT NULL",
+			id,
+		)
 	/**
 	 * How a run went, counted for its task: it stopped short, and that is one more in a row; it
 	 * answered, and the count begins again. Three in a row pause the task, and tell its person.
@@ -558,19 +584,21 @@ export const makeBotTasks = (
 	 * Bots that live in kira, named in messages they haven't read since they were last woken for
 	 * that: each with the newest such message's time, and when it may be woken. One that is
 	 * paused or not made yet waits; one woken NAMED_AN_HOUR times this hour waits out the hour.
+	 * Its person's own words and everyone else's wake it apart: the first in a chat with what is
+	 * theirs alone (`personal`), the others in one without. Neither is handed the other's messages.
 	 */
 	const named = (now: number) =>
 		rows(
 			sql,
-			Schema.Struct({ bot: BotId, latest: Schema.Int }),
-			`SELECT n.bot AS bot, MAX(n.at) AS latest FROM hosted_bots h
+			Schema.Struct({ bot: BotId, personal: Flag, latest: Schema.Int }),
+			`SELECT n.bot AS bot, ${BY_ITS_PERSON("n.bot")} AS personal, MAX(n.at) AS latest FROM hosted_bots h
 			CROSS JOIN bot_mentions n ON n.bot = h.bot
 			JOIN messages m ON m.id = n.message AND m.archived = 0
-			WHERE n.seen_at IS NULL AND n.at > ? AND (n.held_at IS NULL OR n.held_at >= ?) GROUP BY n.bot`,
+			WHERE n.seen_at IS NULL AND n.at > ? AND (n.held_at IS NULL OR n.held_at >= ?) GROUP BY 1, 2`,
 			now - MENTION_KEPT_MS,
 			// held at its limit in a month that is over, it wakes nobody: its thread said to name it again
 			monthOf(now).from,
-		).flatMap(({ bot, latest }) => {
+		).flatMap(({ bot, personal, latest }) => {
 			const found = hosted.get(bot)
 			// one stopped at its monthly limit waits too: what names it is read once it goes on
 			if (found === undefined || found.state !== "ready" || found.paused || atLimit(bot, now)) {
@@ -584,12 +612,14 @@ export const makeBotTasks = (
 					hour: Schema.NullOr(Schema.Int),
 					first: Schema.NullOr(Schema.Int),
 				}),
-				`SELECT MAX(named_at) AS named, MAX(created_at) AS started,
-					SUM(created_at > ?) AS hour, MIN(CASE WHEN created_at > ? THEN created_at END) AS first
-				FROM code_sessions WHERE bot = ? AND named_at IS NOT NULL`,
-				now - HOUR_MS,
+				// the hour's count is of both kinds, as the bot is one
+				`SELECT MAX(CASE WHEN personal = ?3 THEN named_at END) AS named,
+					MAX(CASE WHEN personal = ?3 THEN created_at END) AS started,
+					SUM(created_at > ?1) AS hour, MIN(CASE WHEN created_at > ?1 THEN created_at END) AS first
+				FROM code_sessions WHERE bot = ?2 AND named_at IS NOT NULL`,
 				now - HOUR_MS,
 				bot,
+				personal,
 			)
 			if (latest <= (woken?.named ?? 0)) {
 				return []
@@ -599,7 +629,7 @@ export const makeBotTasks = (
 				(woken?.hour ?? 0) >= NAMED_AN_HOUR
 					? Math.max(apart, (woken?.first ?? now) + HOUR_MS)
 					: apart
-			return [{ bot, person: found.owner, latest, due }]
+			return [{ bot, person: found.owner, latest, due, personal: personal === 1 }]
 		})
 
 	/**
@@ -780,8 +810,8 @@ export const makeBotTasks = (
 					// a try is a chat of its own that belongs to no task's runs: it counts for none, and a
 					// failure of it pauses nothing. The run list says it was tried
 					sql.run(
-						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, woken_at, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, woken_at, created_at, updated_at, personal)
+						VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, 1)`,
 						chat,
 						found.bot,
 						found.person,
@@ -821,6 +851,25 @@ export const makeBotTasks = (
 			beat()
 		},
 
+		/** A time of a task was never put to its bot, and is over. One set for a time has no next: its person is told. */
+		neverSent: (id: string, slot: number, why: string, at: number): void => {
+			const found = task(id)
+			if (found?.once !== 1) {
+				return
+			}
+			notices.fromBotTask(
+				{
+					person: found.person,
+					bot: found.bot,
+					task: id,
+					said: missedOnceWords(found, why),
+					key: `bot_task:${id}:missed:${slot}`,
+				},
+				at,
+			)
+			beat()
+		},
+
 		/** The latest times a task ran, newest first: each with its chat, to read what the bot said. */
 		history: (id: string, actor: Actor): ReadonlyArray<TaskRun> => {
 			const found = ownTask(id, actor)
@@ -846,7 +895,7 @@ export const makeBotTasks = (
 					told: Schema.Int,
 					updatedAt: Schema.Int,
 				}),
-				`SELECT id AS chat, created_at AS at, failure, woken_at AS wokenAt, told, updated_at AS updatedAt FROM code_sessions
+				`SELECT id AS chat, created_at AS at, ${FAILED_FOR_GOOD("code_sessions")} AS failure, woken_at AS wokenAt, told, updated_at AS updatedAt FROM code_sessions
 				WHERE task = ? ORDER BY created_at DESC, id LIMIT ?`,
 				id,
 				TASK_RUNS_SHOWN,
@@ -953,7 +1002,9 @@ export const makeBotTasks = (
 							: undefined
 					// nor does one run whose bot is stopped at its monthly limit: the host would end it at once
 					const stopped = runs ? stops(each, conversation, now) : null
-					if (missed || idle !== null || stopped !== null) {
+					// nor one whose last time still waits for the agent service: it begins once, not once for each
+					const waits = conversation === undefined && waitsForHost(each.id) ? HOST_AWAY : null
+					if (missed || idle !== null || stopped !== null || waits !== null) {
 						conversationRuns.skipped(
 							{
 								id: `${runIdOf("task", each.id, slot)}-missed`,
@@ -964,7 +1015,7 @@ export const makeBotTasks = (
 								slot,
 								title: titleOf(each.prompt),
 							},
-							missed ? "missed while kira was away" : (idle ?? stopped ?? AT_LIMIT),
+							missed ? "missed while kira was away" : (idle ?? stopped ?? waits ?? AT_LIMIT),
 							now,
 						)
 						// one set for a time has no next time: its person is told it did not run
@@ -1001,7 +1052,8 @@ export const makeBotTasks = (
 								person: each.person,
 								slot,
 								// as long as it is to the next time, which it would otherwise run over
-								patience: life.nextAt === null ? 3_600_000 : Math.max(60_000, life.nextAt - slot),
+								patience:
+									life.nextAt === null ? HOST_AWAY_MOST : Math.max(60_000, life.nextAt - slot),
 								title: titleOf(each.prompt),
 								text: runMessage(
 									"task",
@@ -1026,8 +1078,8 @@ export const makeBotTasks = (
 					const chat = taskChatId(each.id, slot)
 					if (runs) {
 						sql.run(
-							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, task, woken_at, created_at, updated_at)
-							VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
+							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, task, woken_at, created_at, updated_at, personal)
+							VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?, 1)`,
 							chat,
 							each.bot,
 							each.person,
@@ -1076,18 +1128,22 @@ export const makeBotTasks = (
 				const started = named(now)
 					.filter((each) => each.due <= now)
 					.map((each) => {
-						const chat = namedChatId(each.bot, each.latest)
+						const chat = namedChatId(each.bot, each.latest, each.personal)
+						if (!each.personal) {
+							hosted.wantBareKey(each.bot, each.person, now)
+						}
 						sql.run(
-							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, named_at, woken_at, created_at, updated_at)
-							VALUES (?, ?, ?, 'Named in chat', ?, 'pi', ?, ?, ?, ?)`,
+							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, named_at, woken_at, created_at, updated_at, personal)
+							VALUES (?, ?, ?, 'Named in chat', ?, 'pi', ?, ?, ?, ?, ?)`,
 							chat,
 							each.bot,
 							each.person,
-							NAMED_PROMPT,
+							each.personal ? NAMED_PROMPT : NAMED_BY_OTHERS_PROMPT,
 							each.latest,
 							now,
 							now,
 							now,
+							each.personal ? 1 : 0,
 						)
 						keepWith(sql, chat, { kira: noteOf("named", "Messages in chat named it") })
 						return chat
@@ -1109,6 +1165,28 @@ export const makeBotTasks = (
 				AND (named_at IS NOT NULL OR issue IS NOT NULL)`,
 				bot,
 			),
+
+		/**
+		 * Who, other than its person, has a bot at work now: whoever wrote the messages it was woken for,
+		 * and whoever gave it an issue. Its door can't tell one such chat from another, so of all of them.
+		 */
+		wokenBy: (bot: string): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ who: Schema.String }),
+				`SELECT m.author AS who FROM code_sessions c
+				JOIN bot_mentions n ON n.bot = c.bot AND n.at <= c.named_at AND (n.seen_at IS NULL OR n.seen_at >= c.created_at)
+				JOIN messages m ON m.id = n.message
+				WHERE c.bot = ?1 AND c.personal = 0 AND c.woken_at IS NOT NULL AND c.failure IS NULL AND m.author <> c.owner
+				UNION
+				SELECT COALESCE(g.on_behalf, g.by) FROM code_sessions c
+				JOIN changes g ON g.seq = (SELECT MAX(seq) FROM changes
+					WHERE type = 'issue' AND record = c.issue AND field = 'delegate' AND at <= c.created_at)
+				WHERE c.bot = ?1 AND c.personal = 0 AND c.woken_at IS NOT NULL AND c.failure IS NULL
+					AND COALESCE(g.on_behalf, g.by) <> c.owner
+				ORDER BY 1`,
+				bot,
+			).map(({ who }) => who),
 
 		/**
 		 * Whether any chat kira woke its bot in (a task's time, a coding session it started stopping)
@@ -1465,7 +1543,7 @@ export const makeBotTasks = (
 			rows(
 				sql,
 				CodeFollowRow,
-				`SELECT f.code, f.chat, ch.checkfu AS chatRun, f.created_at AS startedAt, c.title, c.checkfu AS run, c.failure,
+				`SELECT f.code, f.chat, ch.checkfu AS chatRun, f.created_at AS startedAt, c.title, c.checkfu AS run, ${FAILED_FOR_GOOD("c")} AS failure,
 					c.archived, ch.bot, ch.owner, COALESCE(p.name, ch.owner) AS person, c.bot AS handed,
 					(SELECT name FROM hosted_bots WHERE bot = c.bot) AS handedTo
 				FROM bot_code AS f

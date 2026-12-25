@@ -127,6 +127,15 @@ describe("a workspace that holds a lot", () => {
 		assert.deepStrictEqual(whole(stepsOf(ask), [...GROWS, ...called]), [])
 	})
 
+	it("counts who was named in a channel from the reader's own notices, not from every message", () => {
+		assert.deepStrictEqual(
+			stepsOf(() => board.channels.list(ADA)).filter((step) =>
+				step.includes("notice_causes_source"),
+			),
+			[],
+		)
+	})
+
 	it("reads the newest issues by their number and stops, not sorting all there are", () => {
 		for (const order of ["newest", "oldest"] as const) {
 			const steps = stepsOf(() => board.issues.list({}, { take: 50, order }))

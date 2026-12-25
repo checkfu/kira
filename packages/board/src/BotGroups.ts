@@ -507,6 +507,9 @@ const memberOf = (group: BotGroup, bot: string): GroupMember => {
 	return member
 }
 
+/** What is said of a change to a conversation that was put away. */
+const PUT_AWAY = "This conversation is put away. You can still read it. Start another to go on."
+
 export const makeBotGroups = (
 	sql: Sql,
 	records: Records,
@@ -540,7 +543,7 @@ export const makeBotGroups = (
 	const live = (id: string, actor: Actor): BotGroup => {
 		const group = mine(id, actor)
 		if (group.archived) {
-			throw refusal("Archived")
+			throw refusal("Archived", PUT_AWAY)
 		}
 		return group
 	}
@@ -1160,7 +1163,7 @@ export const makeBotGroups = (
 					throw refusal("BadInput", "That bot is in the group already.")
 				}
 				if (group.archived) {
-					throw refusal("Archived")
+					throw refusal("Archived", PUT_AWAY)
 				}
 				if (was.length >= GROUP_MEMBERS_MOST) {
 					throw refusal(

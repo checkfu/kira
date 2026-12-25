@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { inputSaid } from "@kira/wire/ToolInput"
+import { folderIn, inputSaid } from "@kira/wire/ToolInput"
 
 // what a person reads when a coding agent asks to run a call on their machine
 
@@ -51,5 +51,12 @@ describe("a tool call's input, said whole", () => {
 			inputSaid({ cmd: ["echo", "it's", "", "$(x)"] }),
 			String.raw`echo 'it'\''s' '' '$(x)'`,
 		)
+	})
+
+	it("names the folder of a call only where it isn't the session's own", () => {
+		assert.strictEqual(folderIn({ command: "ls", cwd: "/etc" }, "/w"), "/etc")
+		assert.strictEqual(folderIn({ command: "ls", cwd: "/w/" }, "/w"), null)
+		assert.strictEqual(folderIn({ command: "ls" }, "/w"), null)
+		assert.strictEqual(folderIn("ls", "/w"), null)
 	})
 })

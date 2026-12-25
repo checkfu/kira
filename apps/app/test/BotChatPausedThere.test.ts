@@ -2,7 +2,8 @@ import { makeBoard } from "@kira/board/Board"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { HtmlScene } from "effect/ui/html/testing"
 import { describe, it } from "vitest"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -69,16 +70,19 @@ const page = (paused: boolean) => {
 			.loaded("bots", bots)
 			.loaded("shared", [])
 			.loaded("approvals", [])
+			.loaded("files", [])
 			.loaded("me", ME)
 			.loaded("feed", hears(said(1, "user.message", "Hi"), said(2, "agent.message", "Looking"))),
 	)
 }
 
-const stop = HtmlLocator.role("button", { name: "Stop now" })
+const working = Locator.text("working")
 
 describe("a conversation on a person's machine", () => {
 	it("is at work while its turn goes on, and not once its bot is paused", () => {
-		Effect.runSync(Effect.scoped(Effect.map(page(false), (s) => void s.expect(stop).toExist())))
-		Effect.runSync(Effect.scoped(Effect.map(page(true), (s) => void s.expect(stop).toBeAbsent())))
+		Effect.runSync(Effect.scoped(Effect.map(page(false), (s) => void s.expect(working).toExist())))
+		Effect.runSync(
+			Effect.scoped(Effect.map(page(true), (s) => void s.expect(working).toBeAbsent())),
+		)
 	})
 })

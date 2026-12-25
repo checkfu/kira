@@ -40,8 +40,11 @@ export const SECRET_HEADER =
 /** A filled-in value read from a secret, a credential or a connection, by its path. */
 export const SECRET_PATH = /secret|credential|connection|vault|token|password|api_?key/iu
 
-/** Each `{{…}}` in a text. */
-const FILLED = /\{\{([^}]*)\}\}/gu
+/**
+ * Each `{{…}}` in a text, and each `{{` never closed, with no second group: matched too, so that the
+ * words after it are looked through once.
+ */
+const FILLED = /\{\{([^}]*)(\}\})?/gu
 /** What may stand beside a filled-in credential: the name of the way it signs in. */
 const SCHEME = /^(?:(?:bearer|basic|token|apikey|api-key|bot|key)\s+)?$/iu
 
@@ -53,7 +56,9 @@ export const writtenOut = (name: string, value: string): boolean => {
 	if (!SECRET_HEADER.test(name) || value.trim() === "") {
 		return false
 	}
-	const rest = value.replaceAll(FILLED, "")
+	const rest = value.replaceAll(FILLED, (found, _: string, closed?: string) =>
+		closed === undefined ? found : "",
+	)
 	return rest === value || !SCHEME.test(rest.trimStart())
 }
 
@@ -111,7 +116,9 @@ export const credentialWritten = (
 /** Whether a header's value is never shown: its name, or what fills it in, says it is a credential. */
 export const hiddenHeader = (name: string, value: string): boolean =>
 	SECRET_HEADER.test(name) ||
-	[...value.matchAll(FILLED)].some(([, path]) => SECRET_PATH.test(path ?? ""))
+	[...value.matchAll(FILLED)].some(
+		([, path = "", closed]) => closed !== undefined && SECRET_PATH.test(path),
+	)
 
 /** A request as a person reads it: its line, its headers with any credential hidden, its body. */
 export const requestWords = (step: {

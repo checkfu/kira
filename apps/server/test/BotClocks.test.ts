@@ -21,6 +21,7 @@ import {
 import { Board, Host, HostMoved } from "../src/Services.ts"
 import { makeHostMoved } from "../src/HostMoved.ts"
 import { ASK_WAIT } from "@kira/board/BotTasks"
+import { HOST_AWAY_MOST } from "@kira/board/HostAway"
 import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import type { SentWith } from "@kira/board/SentWith"
 import { makeDoor } from "@kira/board/Door"
@@ -712,6 +713,32 @@ describe("the clocks of bots that live in kira", () => {
 			assert.strictEqual(board.tasks.history(TASK, person(ADA, NINE))[0]?.state, "failed")
 		}),
 	)
+	it.effect(
+		"gives its person their half hour once the service is back, not while it was away",
+		() =>
+			Effect.gen(function* () {
+				let away = false
+				const { board, tasks, heard, held, answered } = setUp(() =>
+					away
+						? Effect.fail(new CheckfuError({ status: 502, message: "away", unanswered: true }))
+						: Effect.succeed({ turn: "ready", said: null, asks: true, at: NINE + 1000 }),
+				)
+				held.push({ id: "a", tool: "bash", input: "{}" })
+				yield* tasks.tend(NINE)
+				board.hosted.attach(board.tasks.of(MAX, ADA)[0]?.lastChat ?? "", "sesn_1", NINE + 1000)
+				yield* heard.tend(NINE + ASK_EVERY)
+				away = true
+				yield* heard.tend(NINE + 2 * ASK_EVERY)
+				away = false
+				const back = NINE + 3_600_000
+				yield* heard.tend(back)
+				yield* heard.tend(back + ASK_WAIT - 1)
+				assert.lengthOf(answered, 0)
+				yield* heard.tend(back + ASK_WAIT)
+				assert.lengthOf(answered, 1)
+			}),
+	)
+
 	it.effect("asks a host that can't be reached again next time", () =>
 		Effect.gen(function* () {
 			const { board, tasks, heard, asked } = setUp(() =>
@@ -940,11 +967,28 @@ describe("the clocks of bots that live in kira", () => {
 			board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
 			board.hosted.attach("chat_00000009", "sess_9", NINE)
 			board.hosted.stood("chat_00000009", "waiting", NINE + 1)
+			// what its turn asked of its person is still theirs to answer once it is resumed
+			board.approvals.ask(
+				{
+					id: "asked_1",
+					bot: MAX,
+					for: ADA,
+					day: "2026-01-01",
+					why: "A yes first.",
+					held: { command: "IssueNew", input: "{}", key: "k1" },
+					shown: "Make an issue",
+				},
+				NINE + 1,
+			)
 			assert.isNull(yield* rest.nextDue(NINE + 2))
 			board.bots.set(MAX, "paused", true, person(ADA, NINE + 2))
 			yield* rest.tend(NINE + 3)
 			assert.deepStrictEqual(stopped, ["sess_9"])
 			assert.strictEqual(board.hosted.chat("chat_00000009")?.standing, "idle")
+			assert.deepStrictEqual(
+				board.approvals.open(NINE + 3).map(({ id }) => id),
+				["asked_1"],
+			)
 		}),
 	)
 
@@ -1092,7 +1136,7 @@ describe("the clocks of bots that live in kira", () => {
 			}),
 	)
 
-	// as the answer clock does: a host that cannot be asked for half an hour is not asked for ever
+	// as the answer clock does: a host that cannot be asked for hours is not asked for ever
 	it.effect(
 		"stops asking after a chat whose host could not be reached for as long as the answer clock waits",
 		() =>
@@ -1102,12 +1146,14 @@ describe("the clocks of bots that live in kira", () => {
 				)
 				board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
 				board.hosted.attach("chat_00000009", "sess_9", NINE)
-				yield* rest.tend(NINE + GIVE_UP_AFTER)
+				// it worked for an hour before the service went, which is not held against it
+				const gone = NINE + 2 * GIVE_UP_AFTER
+				yield* rest.tend(gone)
 				assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.standing, "working")
-				yield* rest.tend(NINE + GIVE_UP_AFTER + ASK_EVERY)
+				yield* rest.tend(gone + HOST_AWAY_MOST)
 				// at rest as far as kira can tell: its page, opened, asks the host itself
 				assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.standing, "idle")
-				assert.strictEqual(yield* rest.nextDue(NINE + GIVE_UP_AFTER + ASK_EVERY), null)
+				assert.strictEqual(yield* rest.nextDue(gone + HOST_AWAY_MOST), null)
 				assert.strictEqual(asked.length, 2)
 			}),
 	)
@@ -1540,6 +1586,54 @@ describe("a task or a watch that runs in its person's conversation", () => {
 					"the agent service did not take it",
 				)
 			}),
+	)
+
+	const AWAY = new CheckfuError({ status: 502, message: "away", unanswered: true })
+
+	it.effect("waits out an hour without the agent service, goes once, and is no failure", () =>
+		Effect.gen(function* () {
+			let away = true
+			const { board, tasks, delivering, told, heard } = conversation(
+				() => Effect.succeed({ turn: "working", said: null, at: NINE }),
+				() => (away ? Effect.fail(AWAY) : Effect.void),
+			)
+			for (let at = NINE; at <= NINE + 3_600_000; at += 10 * 60_000) {
+				yield* tasks.tend(at)
+				yield* delivering.tend(at)
+			}
+			assert.strictEqual(board.conversationRuns.of("task", TASK, 5)[0]?.state, "due")
+			away = false
+			const back = NINE + 3_600_000 + ASK_EVERY
+			yield* delivering.tend(back)
+			yield* delivering.tend(back + ASK_EVERY)
+			assert.lengthOf(told, 1)
+			assert.strictEqual(board.conversationRuns.of("task", TASK, 5)[0]?.state, "sent")
+			// tried since an hour ago, it is not given up on before its bot has begun
+			yield* heard.tend(back + ASK_EVERY)
+			assert.deepStrictEqual(toldOf(board), [])
+			assert.isFalse(board.tasks.of(MAX, ADA)[0]?.paused)
+		}),
+	)
+
+	it.effect("goes once for all the times it had while the agent service was away", () =>
+		Effect.gen(function* () {
+			let away = true
+			const { board, tasks, delivering, told } = conversation(undefined, () =>
+				away ? Effect.fail(AWAY) : Effect.void,
+			)
+			board.tasks.edit(TASK, { cron: "*/10 * * * *" }, person(ADA, NINE - 1))
+			for (let at = NINE; at <= NINE + 3_600_000; at += ASK_EVERY) {
+				yield* tasks.tend(at)
+				yield* delivering.tend(at)
+			}
+			away = false
+			const back = NINE + 3_600_000 + ASK_EVERY
+			yield* delivering.tend(back)
+			board.hosted.stood(MAIN, "idle", back + 1)
+			yield* delivering.tend(back + ASK_EVERY)
+			assert.lengthOf(told, 1)
+			assert.isFalse(board.tasks.of(MAX, ADA)[0]?.paused)
+		}),
 	)
 
 	it.effect(

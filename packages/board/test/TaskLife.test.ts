@@ -67,6 +67,7 @@ const NOT_MOVES = {
 	listening: "a read, of chats",
 	unheard: "a read, of chats",
 	wokenByOthers: "a read, of chats",
+	wokenBy: "a read, of who woke its chats",
 	told: "a chat a task started was answered: its person hears, the task is not touched",
 	followCode: "a bot follows a coding session it started: nothing of a task",
 	following: "a read",
@@ -82,6 +83,7 @@ const NOT_MOVES = {
 	away: "a chat its machine never came for is skipped: its person hears, the task is not touched",
 	goesOn: "a chat is set going again: nothing of a task",
 	wakeNamed: "a chat starts for a bot that messages name: nothing of a task",
+	neverSent: "a time of a task never reached its bot: its person hears, the task is not touched",
 } as const
 type Unplaced = Exclude<keyof Board["tasks"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true

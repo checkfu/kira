@@ -22,6 +22,7 @@ const OWN = "sesn_own"
 const THEIRS = "sesn_theirs"
 const ASIDE = "sesn_aside"
 const CODING = "sesn_coding"
+const MORNING = Date.UTC(2026, 11, 14, 8)
 
 /** Ada's bot Max, made on the host, with a chat of Ada's and one of Ben's on host sessions. */
 const setUp = (
@@ -80,6 +81,25 @@ const setUp = (
 }
 
 describe("a bot's conversations and a change to its agent", () => {
+	it.effect("gives one of its person's that somebody else woke the tools a teammate's has", () =>
+		Effect.gen(function* () {
+			const { board, log, guarded, bot } = setUp()
+			yield* TestClock.setTime(MORNING)
+			const now = yield* Clock.currentTimeMillis
+			board.channels.create({ id: "c1", title: "general" }, person(ADA, now), "c1")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: `@${MAX} hello` },
+				person(BEN, now),
+				"m1",
+			)
+			const [chat = ""] = board.tasks.wakeNamed(now)
+			board.hosted.attach(chat, "sesn_woken", now)
+			yield* guarded.updateBot(AGENT, bot)
+			assert.include(log, "sync sesn_woken as a teammate's")
+			assert.include(log, `sync ${OWN}`)
+		}),
+	)
+
 	it.effect(
 		"gives every session the agent's tools when it changes, a teammate's as a teammate's",
 		() =>

@@ -1047,7 +1047,8 @@ const projectView = (
 					},
 				}),
 			),
-			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			model.error !== null &&
+				InlineNotice(h, { tone: "danger", text: model.error, comesIntoView: true }),
 			model.typing.title?._tag === "NotSaved" &&
 				InlineNotice(h, { tone: "danger", text: NOT_SAVED.title }),
 			model.typing.repo?._tag === "NotSaved" &&

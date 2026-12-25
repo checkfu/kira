@@ -157,7 +157,10 @@ export const makeImports = (sql: Sql) => {
 	) => {
 		const now = existing(id)
 		if (!(NEXT.get(now.state) ?? []).includes(to)) {
-			throw refusal("NotAllowedHere", `The import is ${now.state}: it can't become ${to}.`)
+			throw refusal(
+				"NotAllowedHere",
+				NEXT.has(now.state) ? "This import has started already." : "This import has ended already.",
+			)
 		}
 		const ends = to === "done" || to === "failed" || to === "stopped"
 		sql.run(

@@ -3,6 +3,8 @@ import { HOST_FORGOT_AGAIN } from "@kira/board/HostedBots"
 import type { KeptOnHost } from "@kira/board/HostedBots"
 import type { Board } from "@kira/board/Board"
 import { digestOf } from "@kira/board/HookSecret"
+import { actorOf } from "@kira/board/Bots"
+import { NAMED_APART } from "@kira/board/BotTasks"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -15,6 +17,8 @@ import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { PERSONS_ONLY } from "@kira/board/DoorSchemas"
+import { bareSystem } from "../src/CheckfuTools.ts"
 import { BOT_DOOR_PATH, CheckfuError, failureOf, botSystem, makeCheckfu } from "../src/Checkfu.ts"
 import type { AgentConnection } from "../src/AgentConnections.ts"
 import type { BotOnHost, Checkfu } from "../src/Checkfu.ts"
@@ -789,6 +793,60 @@ describe("tending a bot its person shares", () => {
 	)
 
 	it.effect(
+		"starts a conversation that somebody else woke on a key of its own, with none of its person's things",
+		() =>
+			Effect.gen(function* () {
+				const { board, started, teammates, tend, land } = yield* setUp({
+					start: (chat) => Effect.succeed(`run_${chat.kiraId}`),
+					kept: () => [{ path: "budget.xlsx", size: 9, file: "file_1", at: 1 }],
+				})
+				yield* tend
+				yield* land
+				board.hosted.startChat({ id: "chat_adaadaadaada", bot: MAX, text: "One" }, person(ADA, 6))
+				yield* tend
+				yield* land
+				board.people.invite(BEN, person(ADA, 7))
+				board.people.join(BEN, "Ben", person(BEN, 7))
+				board.channels.create({ id: "c1", title: "general" }, person(ADA, 8), "c1")
+				const wokenBy = (id: string, by: string, at: number) =>
+					Effect.gen(function* () {
+						board.messages.post(
+							{ id, homeType: "channel", home: "c1", body: `@${MAX} what is in the budget?` },
+							person(by, at),
+							id,
+						)
+						const [chat] = board.tasks.wakeNamed(at)
+						// the first makes its key, the next starts it
+						yield* tend
+						yield* land
+						yield* tend
+						yield* land
+						const start = started.find(({ kiraId }) => kiraId === chat)
+						return {
+							vault: start?.vault,
+							folder: start?.folder ?? null,
+							files: start?.files?.map(({ file }) => file) ?? [],
+							doorAlone: (start?.teammate ?? null) !== null,
+						}
+					})
+				assert.deepStrictEqual(yield* wokenBy("m1", BEN, NAMED_APART), {
+					vault: `vlt_${teammates[0]?.life}`,
+					folder: null,
+					files: [],
+					doorAlone: true,
+				})
+				board.botMentions.read({ ...actorOf(ADA, MAX, "mcp", NAMED_APART + 1), bare: true })
+				assert.deepStrictEqual(yield* wokenBy("m2", ADA, 2 * NAMED_APART), {
+					vault: "vlt_1",
+					folder: "store_kira-folder-chat_adaadaadaada",
+					files: ["file_1"],
+					doorAlone: false,
+				})
+				assert.lengthOf(teammates, 1)
+			}),
+	)
+
+	it.effect(
 		"gives every conversation of one person's the same folder, and a teammate another",
 		() =>
 			Effect.gen(function* () {
@@ -949,6 +1007,69 @@ describe("tending a bot its person shares", () => {
 			}),
 		)
 	}
+
+	it.effect("begins what waited for the agent service by itself: one to see, then the rest", () =>
+		Effect.gen(function* () {
+			let away = true
+			const { board, started, tend, land } = yield* setUp({
+				start: (chat) =>
+					away
+						? Effect.fail(new CheckfuError({ status: 502, message: "away", unanswered: true }))
+						: Effect.succeed(`sesn_${chat.kiraId}`),
+			})
+			const ids = ["chat_00000001", "chat_00000002", "chat_00000003"]
+			for (const [index, id] of ids.entries()) {
+				board.hosted.startChat({ id, bot: MAX, text: "Hi" }, person(ADA, 3 + index))
+				yield* tend
+				yield* land
+				yield* TestClock.adjust(1000)
+			}
+			assert.lengthOf(started, 3)
+			assert.include(board.hosted.chat("chat_00000001")?.failure ?? "", "tries again by itself")
+			// still away: one is tried, and nothing more is asked
+			board.hosted.tryWaiting("oldest", 60_000)
+			yield* tend
+			yield* land
+			assert.lengthOf(started, 4)
+			away = false
+			board.hosted.tryWaiting("oldest", 120_000)
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(
+				ids.map((id) => board.hosted.chat(id)).map((chat) => [chat?.run, chat?.failure]),
+				ids.map((id) => [`sesn_${id}`, null]),
+			)
+			assert.lengthOf(started, 7)
+			assert.isNull(board.hosted.waitsOnHost())
+		}),
+	)
+
+	it.effect(
+		"leaves what the agent service refused to its person, and words that waited a day",
+		() =>
+			Effect.gen(function* () {
+				let status = 400
+				const { board, started, tend, land } = yield* setUp({
+					start: () => Effect.fail(new CheckfuError({ status, message: "no" })),
+				})
+				board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(ADA, 3))
+				yield* tend
+				yield* land
+				assert.isNull(board.hosted.waitsOnHost())
+				status = 503
+				board.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Hi" }, person(ADA, 4))
+				yield* tend
+				yield* land
+				assert.isNotNull(board.hosted.waitsOnHost())
+				board.hosted.tryWaiting("oldest", 25 * 3_600_000)
+				yield* tend
+				yield* land
+				assert.lengthOf(started, 2)
+				assert.isNull(board.hosted.waitsOnHost())
+				// and says so: it no longer says that it is tried again
+				assert.include(board.hosted.chat("chat_00000002")?.failure ?? "", "stopped trying")
+			}),
+	)
 
 	it.effect("asks anew after a refusal that made nothing, with what its bot keeps by then", () =>
 		Effect.gen(function* () {
@@ -1636,6 +1757,45 @@ describe("a bot on the host", () => {
 		})
 		assert.isTrue(system.startsWith("You are Max, a personal bot for Ada."))
 		assert.isTrue(system.endsWith("Ada's instructions for you:\nBe kind."))
+	})
+})
+
+describe("what a shared bot is told in a teammate's conversation", () => {
+	const system = bareSystem({
+		name: "Max",
+		instructions: "Be kind.",
+		toolsOff: ["browser"],
+		sites: [{ host: "example.com", says: "block" }],
+		owner: "Ada",
+		person: "Ben",
+	})
+
+	it("says that it acts for the teammate, and has nothing of its owner's to tell", () => {
+		assert.include(system, "Here you act for Ben, not for Ada")
+		assert.include(system, "You have nothing of Ada's own here")
+		assert.notInclude(system, "a personal bot for Ada")
+		assert.isTrue(system.endsWith("Be kind."))
+	})
+
+	it("says in one that somebody else woke whom it acts for, and offers nothing kept of theirs", () => {
+		const woken = bareSystem({ name: "Max", instructions: "", owner: "Ada", person: null })
+		assert.include(woken, '"your person" is Ada')
+		assert.include(woken, "messages or an issue that are not all from Ada")
+		assert.include(woken, "You have nothing of Ada's own here")
+		assert.notInclude(woken, "conversations: true")
+		assert.notInclude(woken, "outputs/kept")
+	})
+
+	it("names no command kira refuses it there", () => {
+		for (const command of PERSONS_ONLY) {
+			assert.notInclude(system, command)
+		}
+	})
+
+	it("keeps to what its owner turned off and blocked, saying whose choice that is", () => {
+		assert.include(system, "Ada blocked these websites, and all under them: example.com.")
+		assert.include(system, "Ada turned off what you would need to use a browser.")
+		assert.notInclude(system, "use your browser: your person can watch")
 	})
 })
 
@@ -2368,12 +2528,15 @@ describe("a bot's agent and its connections", () => {
 				yield* land
 				const byId = (id: string) => started.find((each) => each.kiraId === id)
 				assert.isUndefined(byId("chat_00000001")?.teammate)
-				assert.deepStrictEqual(byId("chat_00000002")?.teammate, {
+				const { system, ...alone } = byId("chat_00000002")?.teammate ?? {}
+				assert.deepStrictEqual(alone, {
 					door: DOOR,
 					mode: "free",
 					toolsOff: ["browser"],
 					pagesHeld: false,
 				})
+				// and told whose conversation it is, not that it is its owner's own bot
+				assert.include(system ?? "", "Here you act for Ben, not for Ada")
 				assert.strictEqual(byId("chat_00000002")?.vault, "vlt_ben")
 			}),
 	)

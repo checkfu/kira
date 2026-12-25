@@ -167,6 +167,8 @@ interface Keyed {
 	readonly bot: string
 	readonly person: string
 	readonly session?: string
+	/** the chat it comes from was woken by somebody else than its person */
+	readonly bare?: boolean
 }
 
 /** The clocks' ring, once the scheduler is made: the scheduled callback that runs it is made first. */
@@ -314,8 +316,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				// a local run's stage: the backup it was started with goes in before anyone asks
 				yield* startFrom(board, Option.getOrUndefined(starting))
-				// a bot's task from before schedules were automations becomes one, once (KIR-771)
-				board.movedTasks(yield* Clock.currentTimeMillis)
+				// a bot's task from before schedules were automations becomes one, once (KIR-771). Should one
+				// not, they all stay tasks, and the workspace opens
+				const openedAt = yield* Clock.currentTimeMillis
+				yield* Effect.sync(() => board.movedTasks(openedAt)).pipe(
+					recovering("the bots' old tasks could not be moved", 0),
+				)
 				const sealing = makeSealing(board, Option.getOrUndefined(sealingKey))
 				const previewKeys = makePreviewKeys(Option.getOrUndefined(sealingKey))
 				const gitHubApp = makeGitHubApp(board, sealing)
@@ -1160,10 +1166,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({
-										headers:
-											keyed?.session === undefined
-												? trusted(headers)
-												: Headers.set(trusted(headers), names.code, keyed.session),
+										headers: Headers.setAll(trusted(headers), {
+											...(keyed?.session === undefined ? {} : { [names.code]: keyed.session }),
+											...(keyed?.bare === true ? { [names.bare]: "1" } : {}),
+										}),
 									}),
 								),
 							)

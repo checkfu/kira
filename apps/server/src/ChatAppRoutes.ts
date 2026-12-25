@@ -15,7 +15,7 @@ import type { LinkState } from "@kira/wire/ChatAppApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CatalogEntryRead, makeCheckfu } from "./Checkfu.ts"
-import { answeringWith, shown, unlinked } from "./RouteAnswers.ts"
+import { answeringWith, shown, stillLinked, unlinked } from "./RouteAnswers.ts"
 import type { Answer } from "./RouteAnswers.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
@@ -266,7 +266,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			const service = yield* host
 			const link = board.chatChannels.of(bot, actor.by)
 			if (link !== undefined) {
-				yield* Effect.mapError(service.revokeChannel(link.id), unlinked)
+				yield* Effect.mapError(service.revokeChannel(link.id), stillLinked)
 				yield* askBoard(() => board.chatChannels.revoked(link.id, actor.at))
 			}
 			return shown(linkOf(bot, actor.by, actor.at))

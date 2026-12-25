@@ -39,7 +39,7 @@ import {
 	planProgress,
 	RUN_GONE,
 } from "@kira/board/CodeFeed"
-import type { CodeEvent, TurnTokens } from "@kira/board/CodeFeed"
+import type { AskOnMachine, CodeEvent, TurnTokens } from "@kira/board/CodeFeed"
 import { FORM_TOOL } from "@kira/board/ServerForms"
 import type { ServerForm } from "@kira/board/ServerForms"
 import type { Graph } from "@kira/board/AutomationGraph"
@@ -75,6 +75,7 @@ import { NOTHING, unpriced } from "./AutomationSpend.ts"
 import type { SessionSpend } from "./AutomationSpend.ts"
 import type { TurnCost } from "@kira/board/Costs"
 import { pinCheck, pinWords } from "./AgentsPin.ts"
+import { makeSparing } from "./HostAway.ts"
 import { CURRENT_HOST, lacksOf, OpenApi, releaseOf, takesBudgets } from "./HostCan.ts"
 import type { HostRelease } from "./HostCan.ts"
 import { MESSAGE_MOST, messagesOf, openingOf } from "./HostMessages.ts"
@@ -278,17 +279,22 @@ const WORDS_MOST = 300
 
 /**
  * A failed answer in words for a person: the host's own message, whole, when the answer is its own.
- * An answer that is not the host's (a proxy's page, a dropped connection) is said as it came, cut
- * short.
+ * An answer that is not the host's (a dropped connection) is said as it came, cut short; a web page,
+ * a proxy's, is said to be one.
  */
 export const hostWords = (error: {
 	readonly message?: string
 	readonly note?: HostNote
 }): string => {
 	const text = error.message ?? ""
-	return error.note === undefined && text.length > WORDS_MOST
-		? `${text.slice(0, WORDS_MOST)}…`
-		: text
+	if (error.note !== undefined) {
+		return text
+	}
+	return /^\s*</u.test(text)
+		? "a web page, not an answer of its own. It may be starting up."
+		: text.length > WORDS_MOST
+			? `${text.slice(0, WORDS_MOST)}…`
+			: text
 }
 
 /**
@@ -325,7 +331,7 @@ export const passedOn = (error: CheckfuError) =>
 						error:
 							error.unanswered === true
 								? error.message
-								: `The agent service answered ${error.status}: ${hostWords(error)}`,
+								: `The agent service answered: ${hostWords(error)}`,
 					},
 				}
 
@@ -350,6 +356,10 @@ const READ_AGAIN = 3
 const SEND_AGAIN = 6
 /** The longest a `Retry-After` is waited for here. A longer one is the host's answer, given as it is. */
 const WAITS_AT_MOST = "5 seconds"
+
+/** Said, after "The agent service answered: ", of an answer that is not what kira reads. */
+const NOT_READ =
+	"something kira can't read. Whoever runs this workspace can see which call it was in kira's log."
 
 /** The host did not answer in time: a failure like any other from it, to be tried again. */
 const notInTime = new CheckfuError({
@@ -971,6 +981,8 @@ export interface HostAsk {
 	readonly input: string
 	/** the server a connected tool belongs to, by the agent's name for it; none for the host's own tools */
 	readonly server?: string
+	/** where it would be done, on its person's own computer */
+	readonly on?: AskOnMachine
 	/** what the server asks its person to fill in, where that is what the call waits on */
 	readonly form?: ServerForm
 }
@@ -1513,6 +1525,7 @@ export const makeCheckfu = (
 			duration: HOST_ANSWERS_WITHIN,
 			orElse: () => Effect.fail(notInTime),
 		})
+		const sparing = makeSparing(notReached)
 		const host = (yield* HttpClient.HttpClient).pipe(
 			HttpClient.mapRequest((request) =>
 				request.pipe(HttpClientRequest.prependUrl(base), HttpClientRequest.bearerToken(key)),
@@ -1535,13 +1548,14 @@ export const makeCheckfu = (
 			request.method === "GET" ? reads : "idempotency-key" in request.headers ? keyed : host
 
 		const openStream = (request: HttpClientRequest.HttpClientRequest) =>
-			answer(request, clientFor(request)).pipe(withinDeadline)
+			answer(request, clientFor(request)).pipe(withinDeadline, sparing)
 
 		const send = (request: HttpClientRequest.HttpClientRequest) =>
 			answer(request, HttpClient.withScope(clientFor(request))).pipe(
 				Effect.map((response) => response.headers),
 				withinDeadline,
 				Effect.scoped,
+				sparing,
 			)
 
 		const json = <S extends Schema.Top & { readonly DecodingServices: never }>(
@@ -1550,13 +1564,20 @@ export const makeCheckfu = (
 		) =>
 			answer(request, HttpClient.withScope(clientFor(request))).pipe(
 				Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
-				Effect.mapError((error) =>
-					error._tag === "CheckfuError"
-						? error
-						: new CheckfuError({ status: 502, message: `Unexpected answer: ${error.message}` }),
+				Effect.catchIf(
+					(error) => error._tag !== "CheckfuError",
+					// what is wrong with it can quote it, so only the call is logged
+					() =>
+						Effect.andThen(
+							Effect.logWarning("checkfu: an answer could not be read", {
+								call: `${request.method} ${routeOf(request.url)}`,
+							}),
+							Effect.fail(new CheckfuError({ status: 502, message: NOT_READ })),
+						),
 				),
 				withinDeadline,
 				Effect.scoped,
+				sparing,
 			)
 
 		const random = yield* SecureRandom.SecureRandom
@@ -4275,6 +4296,8 @@ export const makeCheckfu = (
 				readonly mode: BotMode
 				readonly toolsOff: ToolsOff
 				readonly pagesHeld: boolean
+				/** what the bot is told in place of what its agent is (bareSystem) */
+				readonly system?: string | undefined
 			}
 			/** the sign-ins of its connected apps, each named: the vaults they are in are not the session's */
 			readonly signIns?: ReadonlyArray<SignIn>
@@ -4329,6 +4352,9 @@ export const makeCheckfu = (
 												...(options.teammate === undefined
 													? {}
 													: {
+															...(options.teammate.system === undefined
+																? {}
+																: { system: options.teammate.system }),
 															mcp_servers: [
 																{
 																	type: "url",
