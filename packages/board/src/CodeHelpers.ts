@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import type { Happening } from "./AutomationEvents.ts"
-import { optionsIn } from "./CodeSessionRows.ts"
+import { optionsIn, writeBase } from "./CodeSessionRows.ts"
 import { isOver, stateIn } from "./CodeSessionTypes.ts"
 import type { CodeSession } from "./CodeSessionTypes.ts"
 import { HELPERS_MOST } from "./CodeStarts.ts"
@@ -21,6 +21,9 @@ import { isBefore } from "./Versions.ts"
 
 /** The first connector that starts a helper as its starter works, or not at all. */
 const HELPERS_CONNECTOR = "0.2.1"
+
+/** How long the same start, asked again without a key, is read as the one that was made. */
+export const SAME_START = 10 * 60_000
 
 /** What a helper is given of the session that starts it. */
 export interface Lead {
@@ -122,6 +125,30 @@ export const makeCodeHelpers = (
 
 	return {
 		of,
+
+		/**
+		 * The helper a session started a moment ago from these very words, if it still goes on. Whoever
+		 * hears no answer asks again, and a second agent would do the same work beside the first.
+		 */
+		alike: (
+			id: string,
+			asked: Pick<CodeSession, "title" | "prompt" | "base" | "issue">,
+			actor: Actor,
+		): CodeSession | undefined => {
+			leading(id, actor)
+			const from = (base: CodeSession["base"]) => (base === null ? null : writeBase(base))
+			return of(id).find(
+				(helper) =>
+					helper.prompt === asked.prompt &&
+					helper.title === asked.title &&
+					helper.issue === asked.issue &&
+					from(helper.base) === from(asked.base) &&
+					actor.at - helper.createdAt < SAME_START &&
+					!helper.archived &&
+					helper.endAskedAt === null &&
+					!isOver(helper.life),
+			)
+		},
 
 		/** The session, where it may start a helper now; refused in words where it may not. */
 		lead: (id: string, actor: Actor): Lead => {

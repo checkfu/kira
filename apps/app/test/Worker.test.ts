@@ -192,6 +192,33 @@ describe("the gate in front of the board", () => {
 describe("a deployment's sign-in", () => {
 	afterEach(() => vi.unstubAllGlobals())
 
+	it("is ended at this address and at its team's, one after the other, and comes back here", async () => {
+		const TEAM = "https://ours.cloudflareaccess.com"
+		const { ask, sent } = setUp({ ACCESS_TEAM: TEAM })
+		const headers = { "sec-fetch-site": "same-origin" }
+		const answer = await ask("/api/sign-out", { headers }, {})
+		assert.strictEqual(answer.status, 302)
+		const first = new URL(answer.headers.get("location") ?? "")
+		assert.strictEqual(`${first.origin}${first.pathname}`, `${APP}/cdn-cgi/access/logout`)
+		const second = new URL(first.searchParams.get("returnTo") ?? "")
+		assert.strictEqual(`${second.origin}${second.pathname}`, `${TEAM}/cdn-cgi/access/logout`)
+		assert.strictEqual(second.searchParams.get("returnTo"), `${APP}/`)
+		assert.strictEqual(answer.headers.get("cache-control"), "no-store")
+		// nothing of it reaches the board, and another site's page can't send anyone here
+		assert.deepStrictEqual(sent, [])
+		const elsewhere = await ask(
+			"/api/sign-out",
+			{ headers: { "sec-fetch-site": "cross-site" } },
+			{},
+		)
+		assert.strictEqual(elsewhere.status, 403)
+	})
+
+	it("has nobody to end where there is none, on a local run", async () => {
+		const answer = await setUp().ask("/api/sign-out", { headers: OWN }, {})
+		assert.strictEqual(answer.headers.get("location"), `${APP}/`)
+	})
+
 	it("is its own Access team's alone: another's token, or a worker told no team, names nobody", async () => {
 		const RSA = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }
 		const keys = await crypto.subtle.generateKey(

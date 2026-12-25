@@ -50,6 +50,23 @@ const start = (text: string, by: Actor = person(ADA, 5)) => {
 }
 
 describe("a doc shared with someone outside", () => {
+	it("loads no picture from another site: it is a link that names the site", () => {
+		const { share, seen } = start(
+			[
+				"![A chart](https://charts.example/a.png?words=private)",
+				"![](https://plain.example/b.png)",
+				"![Ours](https://kira.example/api/logo/private.elsewhere.example)",
+			].join("\n\n"),
+		)
+		share("link_a")
+		const body = seen("link_a")
+		assert.notInclude(body, "<img")
+		assert.include(body, 'href="https://charts.example/a.png?words=private"')
+		assert.include(body, "A chart (charts.example)")
+		assert.include(body, "Picture (plain.example)")
+		assert.notInclude(body, "elsewhere.example")
+	})
+
 	it("is its words, and no way further in", () => {
 		const { share, seen } = start(
 			[

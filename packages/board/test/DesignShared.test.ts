@@ -3,6 +3,7 @@ import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { apply, empty } from "../src/Canvas.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
+import { dropOld, dropUnnamed } from "../src/CanvasStore.ts"
 import { FIRST_PAGE } from "../src/Designs.ts"
 import { guestFiles, guestPage } from "../src/DesignGuest.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -250,6 +251,26 @@ describe("a public link to a design", () => {
 		board.docs.edit("f", "archived", false, true, person(ADA, 40), "archive")
 		assert.isUndefined(bodyOf("live"))
 		assert.isUndefined(bodyOf("then"))
+	})
+
+	it("keeps the version it was made for when that loses its label, until the link is turned off", () => {
+		const sql = memory()
+		const board = makeBoard(sql)
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.docs.create({ id: "f", kind: "design", title: "Shop" }, person(ADA, 2), "create")
+		board.designs.edit("f", 0, [add("top", "frame", { page: FIRST_PAGE })], person(ADA, 3))
+		const mark = board.designs.nameVersion("f", { label: "Shown" }, person(ADA, 4))
+		board.publicLinks.make(link("then", String(mark)), person(ADA, 5))
+		board.designs.nameVersion("f", { label: "", mark }, person(ADA, 6))
+		const thinned = () => {
+			dropUnnamed(sql, "f", -1)
+			dropOld(sql, "f", 0)
+			return Option.isSome(board.publicLinks.view("then", 7, at))
+		}
+		assert.isTrue(thinned())
+		board.publicLinks.revoke("link_then", person(ADA, 8))
+		thinned()
+		assert.deepStrictEqual(sql.all("SELECT mark FROM design_versions WHERE file = 'f'"), [])
 	})
 
 	it("has a mark that moves with what the link shows, and costs the same however much is drawn", () => {

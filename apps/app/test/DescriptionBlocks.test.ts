@@ -16,14 +16,24 @@ describe("a description's pictures", () => {
 		const blocks = descriptionBlocks(text, new Set([A]))
 		assert.deepStrictEqual(
 			blocks.map((block) => block.type),
-			["paragraph", "image", "paragraph", "paragraph"],
+			["paragraph", "image", "paragraph", "image"],
 		)
 		assert.strictEqual(blocks[1]?.image?.src, `/api/files/${A}`)
-		// the others are links with their words: nothing is fetched to read the issue
+		// another record's file is a link with its words
 		assert.deepStrictEqual(blocks[2]?.content, [{ text: "other", href: `/api/files/${B}` }])
-		assert.deepStrictEqual(blocks[3]?.content, [{ text: "web", href: "https://example.com/x.png" }])
 		assert.isUndefined(blocks[2]?.image)
-		assert.isUndefined(blocks[3]?.image)
+		// another site's stays a picture, which the page shows on a press
+		assert.strictEqual(blocks[3]?.image?.src, "https://example.com/x.png")
+	})
+
+	it("draws no picture from a path of ours that isn't a file's", () => {
+		for (const src of [
+			"/api/logo/private-words.elsewhere.example",
+			"/api/files/../logo/a.example",
+		]) {
+			const [block] = descriptionBlocks(`![shot](${src})`, new Set([A]))
+			assert.isUndefined(block?.image, src)
+		}
 	})
 
 	it("takes only the board's own file addresses as stored files", () => {

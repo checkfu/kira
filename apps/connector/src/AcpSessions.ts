@@ -67,6 +67,8 @@ export const SessionKept = Schema.Struct({
 	set: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 	/** the agent's session was told which bot it is: told once, and again to a session begun anew */
 	knowsItself: Schema.optionalKey(Schema.Boolean),
+	/** the kira it is a session of: one computer may have been connected to more than one */
+	door: Schema.optionalKey(Schema.String),
 })
 export type SessionKept = typeof SessionKept.Type
 
@@ -113,6 +115,41 @@ export const forgetKept = (
 	session: string,
 ): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
 	Effect.flatMap(FileSystem.FileSystem, (files) => files.remove(keptFile(session), { force: true }))
+
+/**
+ * Lets go the words that waited in sessions kira no longer names: archived, or taken off this machine.
+ * They are a person's, and nothing will ever begin on them. Where the agent's session is stays, for one
+ * that is restored. `gone` holds those looked at already, so each is read once.
+ */
+export const letWaitsGo = (
+	door: string | undefined,
+	named: ReadonlySet<string>,
+	gone: Set<string>,
+): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const names = yield* (
+			files
+				.readDirectory(dirname(keptFile("any")))
+				// none was ever kept
+				.pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+		)
+		for (const name of names) {
+			const session = name.endsWith(".json") ? name.slice(0, -".json".length) : undefined
+			if (session === undefined || gone.has(session) || named.has(session)) {
+				continue
+			}
+			const kept = yield* readKept(session)
+			if (kept?.waits !== undefined && kept.door === door) {
+				const { waits: _, ...rest } = kept
+				yield* writeKept(session, rest)
+			}
+			gone.add(session)
+		}
+		for (const session of named) {
+			gone.delete(session)
+		}
+	})
 
 /** How a session stands, as one case at a time; a session that has ended stays ended. */
 type Phase =
@@ -391,14 +428,12 @@ export const runAcpSession = (
 					options.session,
 					makeFeed({ seq: last + 1, id: options.session }, now).died(words),
 					options.said,
-					(lastSeq) =>
-						options.keptWrite({
-							sessionId: options.kept?.sessionId ?? null,
-							loadSession: options.kept?.loadSession ?? false,
-							lastSeq,
-							...(options.kept?.waits === undefined ? {} : { waits: options.kept.waits }),
-							...(options.kept?.mode === undefined ? {} : { mode: options.kept.mode }),
-						}),
+					(lastSeq) => {
+						// said to have stopped, so no turn is under way; all else is as it was, for the next try
+						const none: SessionKept = { sessionId: null, loadSession: false, lastSeq }
+						const { turning: _, ...was } = options.kept ?? none
+						return options.keptWrite({ ...was, lastSeq })
+					},
 				),
 			).pipe(Effect.catch((error) => log(error.message)))
 		// a session that may not start, or no command for the agent it names: it ends with why
@@ -423,12 +458,6 @@ export const runAcpSession = (
 			}
 			return none
 		}
-		const connection = yield* options.run.run({
-			command: options.command,
-			cwd: options.cwd,
-			env: { ...options.env, KIRA_SESSION: options.session },
-		})
-
 		/** the agent could not do what was asked: its person is told in words with one thing to do, and the runner fails */
 		const failed = (error: AcpError) =>
 			Effect.gen(function* () {
@@ -439,6 +468,14 @@ export const runAcpSession = (
 				yield* log(`${error._tag}: ${error.message}`)
 				return yield* error
 			})
+		// one whose folder is gone, say, is over, or kira would have it started again at each look
+		const connection = yield* options.run
+			.run({
+				command: options.command,
+				cwd: options.cwd,
+				env: { ...options.env, KIRA_SESSION: options.session },
+			})
+			.pipe(Effect.catch(failed))
 
 		const about = yield* connection.initialize.pipe(
 			Effect.tap((hello) => log(`the agent is ${hello.name ?? "unnamed"} ${hello.version ?? ""}`)),
@@ -448,6 +485,8 @@ export const runAcpSession = (
 		// where the agent's session is, before anything reads from it: a kept one is loaded where the
 		// agent can, and begun again where it refuses (its own word); a lost or dead agent is not a refusal
 		const kept = options.kept
+		/** no agent's session was ever made for it, though an earlier try may have kept that it failed */
+		const isNew = kept === null || kept.sessionId === null
 		const tools =
 			options.tools === undefined
 				? null
@@ -471,7 +510,7 @@ export const runAcpSession = (
 			options.servers?.(about.mcpHttp) ?? Effect.succeed({ given: [], left: [] })
 		)
 		/** said with the first turn, and not again as the agent is started again */
-		let left = kept === null ? servers.left : []
+		let left = isNew ? servers.left : []
 		const keptId = about.loadSession ? (kept?.sessionId ?? null) : null
 		const loaded =
 			keptId === null
@@ -536,7 +575,7 @@ export const runAcpSession = (
 		// started again, it stands as it begins anew: it is put back to how it last worked, or an agent
 		// that was only planning would go on to change files. An agent need not say its ways when it
 		// loads a session, so it is asked all the same, and one that refuses does not run
-		const begins = kept === null ? options.begins : undefined
+		const begins = isNew ? options.begins : undefined
 		const before = asksFirst ?? kept?.mode ?? begins?.mode
 		if (before !== undefined && opened.options.modes?.current !== before) {
 			yield* connection.setMode(sessionId, before).pipe(Effect.catch(failed))
@@ -579,11 +618,7 @@ export const runAcpSession = (
 		let turning = wasTurning
 		// the words the session was started with are its first turn
 		const first =
-			options.prompt !== null &&
-			options.prompt.trim() !== "" &&
-			(kept === null || kept.sessionId === null)
-				? options.prompt
-				: null
+			options.prompt !== null && options.prompt.trim() !== "" && isNew ? options.prompt : null
 		/** the words no turn has begun on: written down before they are answered for, gone as theirs begins */
 		let waits: ReadonlyArray<Said> =
 			first === null

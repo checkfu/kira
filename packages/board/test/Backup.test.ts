@@ -212,6 +212,26 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			at: 1,
 		},
 	],
+	// what a deleted session cost
+	[
+		"deleted_costs",
+		{
+			kind: "session",
+			purpose: null,
+			project: "p1",
+			automation: null,
+			person: "ada@example.com",
+			model: "big",
+			billed: "workspace",
+			micros: 1200,
+			unpriced: 0,
+			input: 70,
+			output: 30,
+			cached: 900,
+			at: 1,
+			host: "session_1",
+		},
+	],
 	// a picture a bot made in a conversation of its person's (BotPictures.ts)
 	[
 		"bot_pictures",

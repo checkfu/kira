@@ -12,7 +12,7 @@ import type {
 	TeamCodeSessions,
 } from "../Kira.ts"
 import { NamedBotFace } from "../bots/NamedFace.ts"
-import { Prose, proseViews } from "../ui/uicontext/components/Prose.ts"
+import { Prose, proseViews, withPicture } from "../ui/uicontext/components/Prose.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
@@ -115,11 +115,13 @@ export const Said = <M>(
 			]
 		})
 	// inside code a mention reads as its name, in the code's own letters
-	const named = (value: string) =>
+	const named = (value: string): string =>
 		value.replaceAll(MARKS, (_, at: string) => {
 			const mention = mentions[Number(at)]
 			return mention === undefined ? "" : `@${mention.name}`
 		})
+	const pictureShown = (image: { readonly alt: string; readonly url: string }) =>
+		named(image.alt) || image.url
 	const own = proseViews<M, SaidReads>()
 	return Prose<M, SaidReads>(h, text, {
 		style: styles.said,
@@ -149,15 +151,22 @@ export const Said = <M>(
 							h,
 							to,
 							...link.content.map((each, at) =>
-								each._tag === "Text" ? named(each.value) : (content[at] ?? ""),
+								each._tag === "Text"
+									? named(each.value)
+									: // a picture in a link is its words: neither a link nor a button in a link
+										each._tag === "Image"
+										? pictureShown(each)
+										: (content[at] ?? ""),
 							),
 						)
 			},
-			// a picture never loads from elsewhere: it is a link to it, in its words
+			// a picture never loads from elsewhere by itself: it is a link to it, and a button that shows it
 			Image: (_h, image) => {
 				const to = linkTo(image.url)
-				const shown = named(image.alt) || image.url
-				return to === undefined ? h.span.children(shown) : messageLink(h, to, shown)
+				const shown = pictureShown(image)
+				return to === undefined
+					? h.span.children(shown)
+					: withPicture(h, messageLink(h, to, shown), { alt: named(image.alt), url: image.url })
 			},
 		},
 	})

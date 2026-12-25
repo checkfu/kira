@@ -246,6 +246,9 @@ describe("a member's chat app linked to a bot", () => {
 			yield* TestHost.settle
 			yield* page.expect(button("Link my chat")).toBeAbsent()
 			yield* page.click(button("Take my link away"))
+			// asked first: the token can't be had back
+			assert.deepStrictEqual(removed, [])
+			yield* page.click(button("Take it away"))
 			yield* TestHost.settle
 			assert.deepStrictEqual(removed, [`/api/bots/${BOT}`])
 			yield* page.expect(button("Link my chat")).toExist()
@@ -262,6 +265,9 @@ describe("a member's chat app linked to a bot", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* TestHost.settle
 			yield* page.click(button("Take my link away"))
+			// asked first: the token can't be had back
+			assert.deepStrictEqual(removed, [])
+			yield* page.click(button("Take it away"))
 			yield* TestHost.settle
 			assert.deepStrictEqual(removed, [`/api/bots/${BOT}`])
 			yield* page.expect(Locator.text("Only an admin can do that. Ask Ada.")).toExist()
