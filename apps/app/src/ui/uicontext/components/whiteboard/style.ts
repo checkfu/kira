@@ -230,38 +230,47 @@ export const applyPick = (
 }
 
 /**
- * The style the panel shows: the first selected shape's, over the board's. `reached` is what a pick
- * would change (`styleTargets`): a box's words give the alignment shown for the box.
+ * The style the panel shows: in each row the first selected shape's that has it, over the board's.
+ * `reached` is what a pick would change (`styleTargets`): a box's words give the alignment shown for
+ * the box.
  */
 export const styleOf = (
 	style: DrawStyle,
 	selected: ReadonlyArray<Shape>,
 	reached: ReadonlyArray<Shape> = selected,
 ): DrawStyle => {
-	const s = selected[0]
+	const [s] = selected
 	if (s === undefined) {
 		return style
 	}
 	const words = [s, ...reached].find((each) => each.kind === "text")
+	const inked = selected.find((each) => each.kind === "text" || each.strokes?.[0] !== undefined)
+	const filled = selected.find((each) => outlined(each) || isLoop(each))
+	const drawn = selected.find((each) => outlined(each) || isConnector(each))
+	const lined = selected.find((each) => each.strokeWidth !== undefined)
+	const written = selected.find((each) => each.font !== undefined)
+	const joining = selected.find(isConnector)
 	// the heads shown are an arrow's: a line picked with it has none to show
 	const headed = selected.find((each) => each.kind === "arrow")
-	const stroke = s.kind === "text" ? s.fills?.[0]?.color : s.strokes?.[0]?.color
+	const note = selected.find((each) => each.kind === "sticky")
+	const corners = selected.find(cornered)
+	const stroke = (inked?.kind === "text" ? inked.fills : inked?.strokes)?.[0]?.color
 	return {
 		...style,
 		stroke: stroke ?? style.stroke,
-		fill: outlined(s) || isLoop(s) ? (s.fills?.[0]?.color ?? null) : style.fill,
-		fillStyle: outlined(s) || isLoop(s) ? (s.fillStyle ?? "solid") : style.fillStyle,
-		strokeWidth: s.strokeWidth ?? style.strokeWidth,
-		dash: s.dash ?? (outlined(s) || isConnector(s) ? "solid" : style.dash),
-		font: s.font?.family ?? style.font,
-		fontSize: s.font?.size ?? style.fontSize,
-		route: s.route ?? style.route,
+		fill: filled === undefined ? style.fill : (filled.fills?.[0]?.color ?? null),
+		fillStyle: filled === undefined ? style.fillStyle : (filled.fillStyle ?? "solid"),
+		strokeWidth: lined?.strokeWidth ?? style.strokeWidth,
+		dash: drawn === undefined ? style.dash : (drawn.dash ?? "solid"),
+		font: written?.font?.family ?? style.font,
+		fontSize: written?.font?.size ?? style.fontSize,
+		route: joining?.route ?? style.route,
 		startHead: headed === undefined ? style.startHead : (headed.startHead ?? "none"),
 		endHead: headed === undefined ? style.endHead : (headed.endHead ?? "arrow"),
-		sticky: s.kind === "sticky" ? (s.fills?.[0]?.color ?? style.sticky) : style.sticky,
+		sticky: note?.fills?.[0]?.color ?? style.sticky,
 		opacity: s.opacity ?? 1,
-		roughness: outlined(s) || isConnector(s) ? (s.roughness ?? 1) : style.roughness,
-		edges: cornered(s) ? ((s.radius ?? 0) > 0 ? "round" : "sharp") : style.edges,
+		roughness: drawn === undefined ? style.roughness : (drawn.roughness ?? 1),
+		edges: corners === undefined ? style.edges : (corners.radius ?? 0) > 0 ? "round" : "sharp",
 		align:
 			words === undefined
 				? style.align
