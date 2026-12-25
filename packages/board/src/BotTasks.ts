@@ -16,6 +16,7 @@ import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
+import { workingIn } from "./WorkingIn.ts"
 
 /**
  * What a bot that lives in kira does on its own, on a schedule: "every weekday at 9, tell me
@@ -1299,20 +1300,13 @@ export const makeBotTasks = (
 		 * its latest chat with them when the session stops, and answers there.
 		 */
 		followCode: (code: string, bot: string, person: string, at: number): void => {
-			const [chat] = rows(
-				sql,
-				Schema.Struct({ id: Schema.String }),
-				`SELECT id FROM code_sessions WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL
-				ORDER BY updated_at DESC, created_at DESC LIMIT 1`,
-				bot,
-				emailOf(person),
-			)
+			const chat = workingIn(sql, bot, person)
 			if (chat !== undefined) {
 				sql.run(
 					"INSERT OR IGNORE INTO bot_code (code, bot, chat, created_at) VALUES (?, ?, ?, ?)",
 					code,
 					bot,
-					chat.id,
+					chat,
 					at,
 				)
 			}

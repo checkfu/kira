@@ -23,21 +23,12 @@ interface SiblingAsked extends BotSiblingChange {
 	readonly base?: string | undefined
 }
 
-/** One of a person's other bots, named by its name or its id. */
-export const siblingNamed = (
-	hosted: Pick<HostedBots, "of">,
-	from: string,
-	owner: string,
-	named: string,
-): HostedBot => {
+/** Which of these bots a name or an id is of. */
+export const siblingNamed = (bots: ReadonlyArray<HostedBot>, named: string): HostedBot => {
 	const wanted = named.trim()
-	const found = hosted
-		.of(owner)
-		.filter(
-			(each) =>
-				each.id !== from &&
-				(each.id === wanted || each.name.toLowerCase() === wanted.toLowerCase()),
-		)
+	const found = bots.filter(
+		(each) => each.id === wanted || each.name.toLowerCase() === wanted.toLowerCase(),
+	)
 	const [one] = found
 	if (found.length > 1) {
 		throw refusal(
@@ -91,7 +82,8 @@ export const makeBotSiblings = (
 		}
 		return me
 	}
-	const named = (me: HostedBot, bot: string) => siblingNamed(hosted, me.id, me.owner, bot)
+	const others = (me: HostedBot) => hosted.of(me.owner).filter(({ id }) => id !== me.id)
+	const named = (me: HostedBot, bot: string) => siblingNamed(others(me), bot)
 
 	/** Refuses the next one once a person's bots made as many as they may in a day. */
 	const roomToday = (owner: string, at: number): void => {
@@ -171,15 +163,12 @@ export const makeBotSiblings = (
 			const me = manager(actor)
 			return me === undefined
 				? undefined
-				: hosted
-						.of(me.owner)
-						.filter(({ id }) => id !== me.id)
-						.map((each) => ({
-							id: each.id,
-							name: each.name,
-							purpose: each.purpose,
-							instructions: toldOf(each).slice(0, GLANCE),
-						}))
+				: others(me).map((each) => ({
+						id: each.id,
+						name: each.name,
+						purpose: each.purpose,
+						instructions: toldOf(each).slice(0, GLANCE),
+					}))
 		},
 
 		/** One of them whole, with the base a change of what it should do is made from. */

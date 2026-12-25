@@ -457,7 +457,7 @@
 	},
 	"BotTimeline": {
 		"payload": "3ac5bf59faa187dd",
-		"success": "1e0addfcd437b22b",
+		"success": "448bbd13af81892b",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -690,7 +690,7 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"CodeStart": {
-		"payload": "1378ce98aea623ef",
+		"payload": "775f5b65bdd009cf",
 		"success": "3dd8081e71f302c4",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
@@ -1111,7 +1111,7 @@
 	},
 	"HostedBotCopy": {
 		"payload": "d172ebc13960ac55",
-		"success": "b63b7cbdc005cfb5",
+		"success": "73a558f1245ce939",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1122,14 +1122,14 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"HostedBotEdit": {
-		"payload": "61f1a96705658585",
-		"success": "5636d95309cd3d2f",
+		"payload": "7a94185e64ac5344",
+		"success": "0bbaae9daab7ec44",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"HostedBotMake": {
 		"payload": "f4bb0849c1617387",
-		"success": "5636d95309cd3d2f",
+		"success": "0bbaae9daab7ec44",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1141,7 +1141,7 @@
 	},
 	"HostedBotRestore": {
 		"payload": "fdcc00d2e025450e",
-		"success": "5636d95309cd3d2f",
+		"success": "0bbaae9daab7ec44",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1153,7 +1153,7 @@
 	},
 	"HostedBotSkills": {
 		"payload": "c4f56e6095e6a32c",
-		"success": "5636d95309cd3d2f",
+		"success": "0bbaae9daab7ec44",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1165,7 +1165,7 @@
 	},
 	"HostedBots": {
 		"payload": "3eacb7e067800267",
-		"success": "336662c2baa9a254",
+		"success": "1ff1031dcdf6d165",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1177,7 +1177,7 @@
 	},
 	"HostedBotsShared": {
 		"payload": "3eacb7e067800267",
-		"success": "336662c2baa9a254",
+		"success": "1ff1031dcdf6d165",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

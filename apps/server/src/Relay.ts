@@ -11,6 +11,7 @@ import {
 	READS_FILES,
 	WRITES_FILES,
 	LISTS_BRANCHES,
+	LISTS_CONVERSATIONS,
 	LANDS,
 	LANDS_PULL,
 	REVIEWS,
@@ -48,6 +49,7 @@ import type {
 	ToPage,
 } from "@kira/wire/Machine"
 import type { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
+import type { MachineConversations } from "@kira/board/MachineConversations"
 import type { LeftBehind } from "@kira/board/CodeSessions"
 import type { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import type { FilePatch, FilesTold, FilesWant, TurnTold, TurnWant } from "@kira/wire/MachineApi"
@@ -94,6 +96,7 @@ const attaches = ({ can }: MachineLine) => can.includes(ATTACHES)
 const lands = ({ can }: MachineLine) => can.includes(LANDS)
 const arranges = ({ can }: MachineLine) => can.includes(ARRANGES)
 const listsBranches = ({ can }: MachineLine) => can.includes(LISTS_BRANCHES)
+const listsConversations = ({ can }: MachineLine) => can.includes(LISTS_CONVERSATIONS)
 const readsFiles = ({ can }: MachineLine) => can.includes(READS_FILES)
 const writesFiles = ({ can }: MachineLine) => can.includes(WRITES_FILES)
 const keepsTurns = ({ can }: MachineLine) => can.includes(KEEPS_TURNS)
@@ -197,6 +200,11 @@ export type ArrangeAnswer =
 export interface BranchesOf {
 	readonly project: string
 	readonly repo: string
+}
+
+/** Whose conversations a machine is asked for: one of its agents', in the folder of a project. */
+export interface ConversationsOf extends BranchesOf {
+	readonly agent: string
 }
 
 /** What is asked of a machine's setup: a change, or null to read it, and the project's name. */
@@ -388,6 +396,8 @@ export const makeRelay = (lines: Lines, first: number) => {
 		runs: (): boolean => lines.machine()?.can.includes(RUN_LOGS) === true,
 		/** Whether its line is up and its connector can go on from a session. */
 		goesOn: (): boolean => lines.machine()?.can.includes(GOES_ON) === true,
+		/** Whether its line is up and its connector can open a conversation from before. */
+		opensConversations: (): boolean => lines.machine()?.can.includes(LISTS_CONVERSATIONS) === true,
 		/** Whether its line is up and its connector fetches the files given to a session. */
 		takesFiles: (): boolean => lines.machine()?.can.includes(TAKES_FILES) === true,
 		/** Has the machine dial its data line. False for one that is offline, or doesn't know of it. */
@@ -739,6 +749,27 @@ export const makeRelay = (lines: Lines, first: number) => {
 					if (reply === null) {
 						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "branched") {
+						answer({ _tag: "Answered", outcome: reply.told })
+					}
+				},
+			)
+		},
+		/** Asks for the conversations its owner had with an agent there (see `put`). */
+		askConversations: (
+			{ project, repo, agent }: ConversationsOf,
+			answer: (answer: LandAnswer<MachineConversations>) => void,
+		) => {
+			const not = cannot(listsConversations)
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "conversations", ask, project, repo, agent }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "conversed") {
 						answer({ _tag: "Answered", outcome: reply.told })
 					}
 				},

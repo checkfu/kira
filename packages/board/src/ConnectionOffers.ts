@@ -1,5 +1,4 @@
 import { Schema } from "effect"
-import { workingIn } from "./BotHandoffs.ts"
 import { BotId } from "./Bots.ts"
 import { canConnect, whyNot } from "./Catalog.ts"
 import type { CatalogDetail } from "./Catalog.ts"
@@ -14,6 +13,7 @@ import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Id, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
+import { workingIn } from "./WorkingIn.ts"
 
 // A bot offering to use an app its person has not connected for it: a card in their chat with the
 // app, the bot's reason, and Connect or Not now. The offer connects nothing. Its person connects the

@@ -9,7 +9,7 @@ import {
 import type { ContextUse, TurnTokens } from "@kira/wire/MachineApi"
 import * as Schema from "effect/Schema"
 import { withoutSecrets } from "./Secrets.ts"
-import type { PermissionAsk, Update } from "./Acp.ts"
+import type { PermissionAsk, Replayed, Update } from "./Acp.ts"
 
 // An agent's sayings as kira's feed carries them. The types are the very ones a
 // hosted session's feed uses (apps/server/src/CheckfuEvents.ts), so turnsOf and
@@ -31,6 +31,7 @@ export const FEED_TYPES = {
 	terminated: "session.status_terminated",
 	startedOver: "session.started_over",
 	leftOut: "session.servers_left_out",
+	fromBefore: "session.from_before",
 	error: "session.error",
 } as const
 
@@ -476,6 +477,61 @@ export const make = (
 			]
 		},
 	}
+}
+
+/**
+ * A conversation had before kira knew of it, as events from the first place on: its turns, and after
+ * them a word that all of it is from before. Told again it is the same events, so one cut off on its
+ * way is only told again.
+ */
+export const fromBefore = (
+	id: string,
+	replayed: ReadonlyArray<Replayed>,
+	now: () => string,
+): ReadonlyArray<FeedEvent> => {
+	const feed = make({ seq: 1, id }, now)
+	const events: Array<FeedEvent> = []
+	let asked: string | null = null
+	let isTurning = false
+	const begin = () => {
+		if (asked !== null) {
+			events.push(...(isTurning ? feed.ended("end_turn", null) : []), feed.userSaid(asked))
+			events.push(feed.running())
+			asked = null
+			isTurning = true
+		}
+	}
+	for (const each of replayed) {
+		// an agent may say one message of the person's in parts
+		if (each._tag === "asked") {
+			asked = asked === null ? each.text : `${asked}\n\n${each.text}`
+			continue
+		}
+		begin()
+		// the end of a longer one may begin in the middle of a turn, whose words are gone
+		if (isTurning) {
+			events.push(...feed.update(each))
+		}
+	}
+	begin()
+	const at = feed.nextSeq
+	events.push(...(isTurning ? feed.ended("end_turn", null) : []))
+	const seq = at()
+	return [
+		...events,
+		CodeEvent.make({
+			seq,
+			id: `${id}-${seq}`,
+			at: now(),
+			type: FEED_TYPES.fromBefore,
+			text: "",
+			tool: null,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+		}),
+	]
 }
 
 /** The feed's events decode as the board's own feed does: the same schema proves it. */

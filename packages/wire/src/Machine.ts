@@ -3,6 +3,7 @@ import type { AttachedItem } from "@kira/board/Attached"
 import { sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
 import { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
+import { MachineConversations } from "@kira/board/MachineConversations"
 import { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import { TrackedNames, fileQuery, FilePatch, FilesTold, FilesWant } from "@kira/board/MachineWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
@@ -364,6 +365,16 @@ export const ToMachine = Schema.Union([
 		repo: Repo,
 	}),
 	/**
+	 * The machine's owner looks for a conversation they had with one of its agents, in the folder it
+	 * keeps for a project. Sent only to a machine that has said it `lists_conversations`.
+	 */
+	Schema.TaggedStruct("conversations", {
+		ask: Ask,
+		project: Schema.String.check(Schema.isMaxLength(200)),
+		repo: Repo,
+		agent: Schema.String.check(Schema.isMaxLength(200)),
+	}),
+	/**
 	 * The machine's owner names a file in what a session of a project is to begin with: the files of
 	 * its repository there whose path holds the letters. Answered as `names` is. Sent only to a machine
 	 * that has said it `names_folder`.
@@ -498,6 +509,12 @@ export const LANDS_PULL = "lands_pull"
 /** What a connector says it can do: keep a session's files as each turn began, and put them back. */
 export const KEEPS_TURNS = "keeps_turns"
 
+/**
+ * What a connector says it can do: list the conversations its owner had with an agent there, and start
+ * a session that goes on from one.
+ */
+export const LISTS_CONVERSATIONS = "lists_conversations"
+
 /** What a connector says it can do: read the files in a session's worktree for its owner. */
 export const READS_FILES = "reads_files"
 
@@ -609,6 +626,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("arranged", { ask: Ask, arranged: Arranged }),
 	/** What a `branches` came to. */
 	Schema.TaggedStruct("branched", { ask: Ask, told: StartBranches }),
+	/** What a `conversations` came to. */
+	Schema.TaggedStruct("conversed", { ask: Ask, told: MachineConversations }),
 	/** What a `turns` came to. */
 	Schema.TaggedStruct("turned", { ask: Ask, told: TurnTold }),
 	/** What a `files` came to. */

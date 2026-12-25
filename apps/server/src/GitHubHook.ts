@@ -315,6 +315,25 @@ const writtenIn = (event: (typeof WRITTEN)[number], text: string): Written => {
 	}
 }
 
+/** The pull request something was written on: owner/name, its number, and who opened it. */
+interface OnPull {
+	readonly repo: string
+	readonly number: number
+	readonly author: string | null
+}
+
+/** One comment or review as the host gives it when asked, under the id its delivery names. */
+const writtenOn = (
+	kind: "review" | "line" | "comment",
+	comment: typeof Comment.Type,
+	on: OnPull,
+	verdict: PullVerdict | null,
+): PullCommentSeen | undefined => {
+	const opened = { number: on.number, user: on.author === null ? null : { login: on.author } }
+	const written = seenIn(kind, "created", comment, opened, on.repo, verdict)
+	return written._tag === "Seen" ? written.seen : undefined
+}
+
 const decodeAnswered = Schema.decodeUnknownOption(Comment)
 /**
  * What a member just wrote there from kira, as the host answered it: kept at once, under the id its
@@ -323,16 +342,39 @@ const decodeAnswered = Schema.decodeUnknownOption(Comment)
 export const answeredWith = (
 	kind: "review" | "line",
 	answer: Schema.Json,
-	on: { readonly repo: string; readonly number: number; readonly author: string | null },
+	on: OnPull,
 	verdict: PullVerdict | null,
 ): PullCommentSeen | undefined => {
 	const comment = Option.getOrUndefined(decodeAnswered(answer))
-	if (comment === undefined) {
+	return comment === undefined ? undefined : writtenOn(kind, comment, on, verdict)
+}
+
+/** One in a list of what was written, with when: a review says that apart from a comment. */
+const Listed = Schema.Struct({
+	...Comment.fields,
+	state: Schema.optional(Schema.String),
+	created_at: Schema.optional(Schema.String),
+	submitted_at: Schema.optional(Schema.NullOr(Schema.String)),
+})
+const decodeListed = Schema.decodeUnknownOption(Listed)
+
+/**
+ * What was written before kira was told of such things, as the host lists it, and when. None for one
+ * that can't be read, and for a review that was dismissed or was never sent.
+ */
+export const listedAs = (
+	kind: "review" | "line" | "comment",
+	listed: Schema.Json,
+	on: OnPull,
+): { readonly seen: PullCommentSeen; readonly at: number } | undefined => {
+	const found = Option.getOrUndefined(decodeListed(listed))
+	if (found === undefined) {
 		return undefined
 	}
-	const opened = { number: on.number, user: on.author === null ? null : { login: on.author } }
-	const written = seenIn(kind, "created", comment, opened, on.repo, verdict)
-	return written._tag === "Seen" ? written.seen : undefined
+	const verdict = kind === "review" ? VERDICTS.get((found.state ?? "").toLowerCase()) : null
+	const at = Date.parse(found.submitted_at ?? found.created_at ?? "")
+	const seen = verdict === undefined ? undefined : writtenOn(kind, found, on, verdict)
+	return seen === undefined || !Number.isFinite(at) ? undefined : { seen, at }
 }
 
 export { signedBy }
