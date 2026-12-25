@@ -16,7 +16,7 @@ export type SiteSays = typeof SiteSays.Type
 const plainHost = (hostname: string): string =>
 	hostname
 		.toLowerCase()
-		.replace(/\.+$/u, "")
+		.replace(/(?<!\.)\.+$/u, "")
 		.replace(/^(?:www\.)+(?=.*\.)/u, "")
 
 /** The host of a page's address; undefined for what is no address on the web. */

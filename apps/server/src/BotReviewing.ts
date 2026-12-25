@@ -46,7 +46,7 @@ export const verdictIn = (said: string | null): Verdict =>
 			(said ?? "")
 				.trim()
 				.replace(/^```(?:json)?\s*/u, "")
-				.replace(/\s*```$/u, ""),
+				.replace(/(?<!\s)\s*```$/u, ""),
 		),
 		{
 			onNone: () => NO_ANSWER,
