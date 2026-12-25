@@ -58,7 +58,8 @@ export const REFUSALS = {
 	BlockingBothWays: "The other issue already blocks this one: two issues can't block each other.",
 	Unavailable: "This couldn't be read just now. Try again in a moment.",
 	NeedsApproval: "This waits for a person's approval.",
-	NotInvited: "You haven't been invited to this workspace. Ask a member to invite this address.",
+	NotInvited:
+		"You haven't been invited to this workspace. Ask an admin of it to invite this address.",
 	LastPerson: "This is the workspace's last member, so they can't be removed.",
 	Paused: "This agent is paused. Its person can resume it in kira; signing in again won't.",
 	ReadOnlyAgent:

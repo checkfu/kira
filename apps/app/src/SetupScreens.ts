@@ -14,12 +14,12 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// The two steps offered after starting the workspace (Onboarding.ts), one screen each. Each says
+// The steps about agents offered after starting the workspace (Onboarding.ts), one screen each. Each says
 // what skipping costs and where to add it later, and tells the screen that placed it how it ended.
 
 /** What skipping the model key costs, said beside the button that skips it. */
 export const SKIP_KEY =
-	"Without a key, bots and coding sessions can't run. Everything else works. Add one any time in Settings → AI models."
+	"Without a key, bots and coding sessions run only on a machine you connect. Add one any time in Settings → AI models."
 
 /** What skipping the connection costs, said beside the button that skips it. */
 export const SKIP_CONNECT =
@@ -27,13 +27,11 @@ export const SKIP_CONNECT =
 
 /** What skipping the machine costs, said beside the button that skips it. */
 export const SKIP_MACHINE =
-	"Without a computer connected, sessions run in the cloud only. Code has this again."
+	"Without a machine connected, sessions run in the cloud only. Code has this again."
 
 /** How a step ended, for the screen that placed it. */
 export const SetupEvents = UiSchema.TaggedEnum({
 	Answered: { answer: Schema.Literals(["Done", "Skipped"]) },
-	/** every step from this one on is skipped: the workspace opens now */
-	SkippedRest: {},
 })
 
 const styles = stylex.create({
@@ -62,10 +60,6 @@ const styles = stylex.create({
 	link: { color: color.fg, textDecoration: "underline" },
 })
 
-/** The button that skips this step and every one after it: the workspace opens at once. */
-const SkipRest = <M>(h: Html.H<M>, message: M) =>
-	Button(h, { emphasis: "ghost", type: "button" }).on("click", message).children("Skip the rest")
-
 /** What a key is typed into: nothing, until it is typed. */
 const NOTHING = Redacted.make("")
 
@@ -78,10 +72,9 @@ const KeyMessage = UiSchema.TaggedEnum({
 	ClickedSave: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
 	ClickedSkip: {},
-	ClickedSkipRest: {},
 })
 
-/** Step one: a model key, for one provider, kept as Settings → AI models keeps it. */
+/** A model key, for one provider, kept as Settings → AI models keeps it. */
 export const SetupKey = Html.component({
 	name: "SetupKey",
 	model: Schema.Struct({
@@ -126,7 +119,6 @@ export const SetupKey = Html.component({
 					? $.evolve({ save: IDLE }).emit(SetupEvents.Answered({ answer: "Done" }))
 					: $.evolve({ save: failed(error) }),
 			ClickedSkip: () => $.set($.model).emit(SetupEvents.Answered({ answer: "Skipped" })),
-			ClickedSkipRest: () => $.set($.model).emit(SetupEvents.SkippedRest()),
 		}),
 	view: (h, model) => {
 		const locked = isSaving(model.save)
@@ -200,7 +192,6 @@ export const SetupKey = Html.component({
 						Button(h, { emphasis: "ghost", type: "button" })
 							.on("click", KeyMessage.ClickedSkip())
 							.children("Skip"),
-						SkipRest(h, KeyMessage.ClickedSkipRest()),
 					),
 					h.p.attrs(sx(styles.hint)).children(SKIP_KEY),
 					why !== null && InlineNotice(h, { tone: "danger", text: why }),
@@ -212,10 +203,9 @@ export const SetupKey = Html.component({
 const ConnectMessage = UiSchema.TaggedEnum({
 	ClickedDone: {},
 	ClickedSkip: {},
-	ClickedSkipRest: {},
 })
 
-/** Step two: the address for AI apps, and how each common app is given it. */
+/** The address for AI apps, and how each common app is given it. */
 export const SetupConnect = Html.component({
 	name: "SetupConnect",
 	model: Schema.Struct({}),
@@ -227,7 +217,6 @@ export const SetupConnect = Html.component({
 		ConnectMessage.match(message, {
 			ClickedDone: () => $.set($.model).emit(SetupEvents.Answered({ answer: "Done" })),
 			ClickedSkip: () => $.set($.model).emit(SetupEvents.Answered({ answer: "Skipped" })),
-			ClickedSkipRest: () => $.set($.model).emit(SetupEvents.SkippedRest()),
 		}),
 	view: (h) =>
 		h.div
@@ -252,7 +241,6 @@ export const SetupConnect = Html.component({
 								Button(h, { emphasis: "ghost" })
 									.on("click", ConnectMessage.ClickedSkip())
 									.children("Skip"),
-								SkipRest(h, ConnectMessage.ClickedSkipRest()),
 							),
 						h.p.attrs(sx(styles.hint)).children(SKIP_CONNECT),
 					),
@@ -261,7 +249,7 @@ export const SetupConnect = Html.component({
 
 const MachineMessage = UiSchema.TaggedEnum({ ClickedDone: {}, ClickedSkip: {} })
 
-/** Step three: connecting this computer, so coding sessions can run on it too. */
+/** Connecting this computer, so coding sessions can run on it too. */
 export const SetupMachine = Html.component({
 	name: "SetupMachine",
 	model: Schema.Struct({}),
@@ -278,15 +266,15 @@ export const SetupMachine = Html.component({
 		h.div.attrs(sx(styles.cover)).children(
 			h.section
 				.attrs({
-					"aria-label": "Run coding sessions on this computer",
+					"aria-label": "Run coding sessions on your own machine",
 					...sx(styles.card, styles.wide),
 				})
 				.children(
-					h.h1.attrs(sx(styles.heading)).children("Run coding sessions on this computer"),
+					h.h1.attrs(sx(styles.heading)).children("Run coding sessions on your own machine"),
 					h.p
 						.attrs(sx(styles.hint))
 						.children(
-							"Coding sessions can run on the agent service, or on a computer of yours, on the coding tools signed in there.",
+							"Coding sessions can run on the agent service, or on a machine of yours, on the coding tools signed in there.",
 						),
 					ConnectMachine(h, { key: "machine", props: {} }),
 					h.div
