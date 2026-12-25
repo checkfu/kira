@@ -143,6 +143,7 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			team: "T0TEAM",
 			created_at: 1,
 			revoked_at: null,
+			held: 0,
 		},
 	],
 	// a run of a task or a watch in its person's conversation with the bot (ConversationRuns.ts)
@@ -490,7 +491,7 @@ describe("a backup", () => {
 			bot_conversation_runs:
 				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind, answer, automation_visit, reply_seq",
 			bot_chat_channels:
-				"id, bot, person, type, sender, path, application, team, created_at, revoked_at",
+				"id, bot, person, type, sender, path, application, team, created_at, revoked_at, held",
 			project_chat_channels:
 				"id, project, person, type, sender, path, agent, application, team, created_at, revoked_at",
 			chat_app_sessions: "session, channel, at",
