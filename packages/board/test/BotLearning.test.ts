@@ -108,6 +108,16 @@ describe("a bot that keeps what it learns", () => {
 		assert.isDefined(board.botLearning.take(day + LATER + QUIET_FOR))
 	})
 
+	it("takes a note its person saves again, its first answer lost, as the one it was", () => {
+		const { board } = start()
+		const save = (text: string, base: string) =>
+			board.botNotes.save(MAX, "jo.md", text, base, person(ADA, 7))
+		const first = save("Jo runs invoicing.", "")
+		assert.deepStrictEqual(save("Jo runs invoicing.", ""), first)
+		// other words over what they had not read are refused all the same
+		assert.throws(() => save("Jo left.", ""))
+	})
+
 	it("keeps notes that its person can undo, and loses nothing of those there are", () => {
 		const { board } = start()
 		const { base } = board.botNotes.save(MAX, "jo.md", "Jo runs invoicing.", "", person(ADA, 7))
