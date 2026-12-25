@@ -39,7 +39,7 @@ import {
 	planProgress,
 	RUN_GONE,
 } from "@kira/board/CodeFeed"
-import type { CodeEvent, TurnTokens } from "@kira/board/CodeFeed"
+import type { AskOnMachine, CodeEvent, TurnTokens } from "@kira/board/CodeFeed"
 import { FORM_TOOL } from "@kira/board/ServerForms"
 import type { ServerForm } from "@kira/board/ServerForms"
 import type { Graph } from "@kira/board/AutomationGraph"
@@ -972,6 +972,8 @@ export interface HostAsk {
 	readonly input: string
 	/** the server a connected tool belongs to, by the agent's name for it; none for the host's own tools */
 	readonly server?: string
+	/** where it would be done, on its person's own computer */
+	readonly on?: AskOnMachine
 	/** what the server asks its person to fill in, where that is what the call waits on */
 	readonly form?: ServerForm
 }

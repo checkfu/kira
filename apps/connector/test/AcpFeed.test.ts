@@ -283,6 +283,13 @@ describe("the ACP feed mapping", () => {
 		expect(long?.text).toBe(`${"y".repeat(3999)}…\n(26,001 more characters are not shown)`)
 	})
 
+	it("says the folder an ask names, and none where it names none", () => {
+		const feed = make(at)
+		const asking = { sessionId: "s", toolCallId: "c1", title: "ls", rawInput: "ls", options: [] }
+		expect(feed.ask({ ...asking, id: 1, folder: "/srv/site" })[0]?.ask?.folder).toBe("/srv/site")
+		expect(feed.ask({ ...asking, id: 2, folder: null })[0]?.ask).toEqual({ id: "2", choices: [] })
+	})
+
 	it("masks both fields of a permission card without changing its identifiers", () => {
 		const feed = make(at)
 		const events = feed.ask({

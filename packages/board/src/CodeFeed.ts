@@ -59,6 +59,8 @@ export const AgentAsk = Schema.Struct({
 			kind: Schema.Literals(["allow_once", "allow_always", "reject_once", "reject_always"]),
 		}),
 	).check(Schema.isMaxLength(8)),
+	/** the folder the call names, where that isn't the one its session is in */
+	folder: Schema.optional(Schema.String),
 	/**
 	 * All that a yes would run, where the event's own words have something taken out that may be a secret.
 	 * It is for the session's person, who answers it, and only until the ask is over: SessionEvents.ts
@@ -67,6 +69,15 @@ export const AgentAsk = Schema.Struct({
 	whole: Schema.optional(AskWhole),
 })
 export type AgentAsk = typeof AgentAsk.Type
+
+/** Where a yes would do what is asked, on a computer of its person's: which, what sort of act, and the folder it names, if any. */
+export const AskOnMachine = Schema.Struct({
+	machine: Schema.String,
+	/** the protocol's word for the act: execute, edit, delete, and so on */
+	kind: Schema.String,
+	folder: Schema.NullOr(Schema.String),
+})
+export type AskOnMachine = typeof AskOnMachine.Type
 
 /** The kind of an error that says a turn did not go because its person's own plan has nothing left. */
 export const PLAN_LIMIT = "plan_limit"
