@@ -3865,4 +3865,12 @@ END;
 	`
 ALTER TABLE hosted_bots ADD COLUMN secrets INTEGER NOT NULL DEFAULT 0;
 `,
+	// the keys people made for their own scripts, each a connected app (ScriptKeys.ts): the key's digest,
+	// which no backup holds, so a workspace brought back from one has the app and a key that opens nothing
+	`
+CREATE TABLE script_keys (
+	bot TEXT PRIMARY KEY,
+	digest TEXT UNIQUE
+) STRICT;
+`,
 ]

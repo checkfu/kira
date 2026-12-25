@@ -1101,6 +1101,13 @@ export const Acts = {
 			text: CodePrompt.annotate({ description: "What to say to its agent" }),
 		}),
 	},
+	CodeRun: {
+		does: `Start or stop the run script of a session's project, where that session works on a machine of the person you act for: to check the app its agent changed. It is the project's own script and nothing else, and it runs only once that person allowed that exact text on the machine itself; until then it waits there. It has ten ports of its own, the first told to it as KIRA_PORT. It waits for that person's yes in kira unless you started the session and they let you start sessions without asking. Then get with code says how it stands, where it answers and the last lines it wrote, which are from outside. Stop it when you are done. Not on kira's host.`,
+		input: Schema.Struct({
+			code: Schema.String.annotate({ description: "The session's id, from its address" }),
+			do: Schema.Literals(["start", "stop"]),
+		}),
+	},
 	AutomationCreate: {
 		does: "Make an automation: a trigger and steps that run on Checkfu. It starts off, with no draft: save one with AutomationSaveDraft. Put it in a project by name, or leave it at the top. Answers with its id.",
 		input: Schema.Struct({

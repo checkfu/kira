@@ -34,6 +34,8 @@ import { makeWrites } from "./AfterWrites.ts"
 import { sqlOf } from "./BoardSql.ts"
 import { mayOpen } from "./MayOpen.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
+import { SCRIPT_BOTS_PATH } from "@kira/board/Connect"
+import { makeScriptRoutes } from "./ScriptRoutes.ts"
 import { makeMachineTending } from "./MachineTending.ts"
 import { keepBookmark, warnOfSize } from "./Recovery.ts"
 import { roleLacking } from "./RouteRoles.ts"
@@ -75,6 +77,7 @@ import { UploadUnread } from "./WorkspaceExport.ts"
 import { Machine } from "./Machine.ts"
 import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
+import type { MachineHand } from "./MachineRoutes.ts"
 import { decodeSeat, freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
 import { ACT_PATH, actKeyOf, makeAutomationAct } from "./AutomationAct.ts"
@@ -308,6 +311,19 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					put: (key, bytes, how) => bucket.put(key, bytes, how),
 					get: (key, part) => bucket.get(key, part),
 				})
+				// the run of a project's script on a person's machine, for its routes and for the door
+				const scriptRuns: Pick<MachineHand, "runs" | "runLog"> = {
+					runs: (machine) =>
+						machines
+							.getByName(machine)
+							.runs()
+							.pipe(Effect.orElseSucceed(() => false)),
+					runLog: (machine, session, want) =>
+						machines
+							.getByName(machine)
+							.runLog(session, want)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+				}
 				const gate = makeMachineRoutes(
 					board,
 					{
@@ -380,11 +396,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.files(session, want)
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						runLog: (machine, session, want) =>
-							machines
-								.getByName(machine)
-								.runLog(session, want)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 						merge: (machine, session, pull) =>
 							machines
 								.getByName(machine)
@@ -411,11 +422,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.outdated()
 								.pipe(Effect.orElseSucceed(() => false)),
-						runs: (machine) =>
-							machines
-								.getByName(machine)
-								.runs()
-								.pipe(Effect.orElseSucceed(() => false)),
+						...scriptRuns,
 						forget: (machine, session) =>
 							machines
 								.getByName(machine)
@@ -905,10 +912,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.provideContext(runtime),
 							),
 						still === undefined ? undefined : makeCapturePage(webReads, still),
+						scriptRuns,
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
 				const connect = makeConnectRoute(board)
+				const scripts = yield* makeScriptRoutes(board, checkfu)
 				const seed = makeSeedRoute(
 					board,
 					{
@@ -986,12 +995,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							// digest names the bot and the person it acts for. A key that names none is refused
 							// plainly; there is no grant for the door to end.
 							const key = Option.getOrUndefined(Headers.get(request.headers, BOT_KEY_HEADER))
-							// a session its person gave kira's tools on their machine comes the same way, with its own
+							// a session its person gave kira's tools on their machine comes the same way, with its own,
+							// and so does a script on a key its person made
 							const digest = key === undefined ? undefined : yield* digestOf(key)
 							const keyed =
 								digest === undefined
 									? undefined
-									: (board.hosted.byKey(digest) ?? board.codeKeys.byKey(digest))
+									: (board.hosted.byKey(digest) ??
+										board.codeKeys.byKey(digest) ??
+										board.scriptKeys.byKey(digest))
 							if (key !== undefined && keyed === undefined) {
 								return HttpServerResponse.text("That key opens nothing here.", { status: 401 })
 							}
@@ -1015,6 +1027,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									HttpServerRequest,
 									request.modify({ headers: trusted(headers) }),
 								),
+							)
+						}
+						if (path === SCRIPT_BOTS_PATH || path.startsWith(`${SCRIPT_BOTS_PATH}/`)) {
+							return Option.getOrElse(yield* Effect.ensuring(scripts, settled), () =>
+								HttpServerResponse.jsonUnsafe({ error: "Not found" }, { status: 404 }),
 							)
 						}
 						if (path === CONNECT_PATH && request.method === "POST") {

@@ -122,6 +122,7 @@ export const TABLES = [
 	"chat_app_sessions",
 	"bot_handoffs",
 	"bot_asks",
+	"script_keys",
 	"bot_note_proposals",
 	"bot_suggestions",
 	"main_bots",
@@ -335,6 +336,8 @@ export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyA
 		"key_digest",
 		"agent_options",
 	],
+	// a script's key opens the door for whoever holds it: its app comes back, and a new key is made for it
+	script_keys: ["digest"],
 	// the proof of a sign-in that is not finished: nothing to take back out of a backup
 	connection_signins: ["verifier", "redirect"],
 	// what the agent service holds of a watched app is this workspace's: one restored has its own made
@@ -396,6 +399,8 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_handoffs: "person = ?1",
 	// what a person's connected apps asked bots: theirs alone
 	bot_asks: "person = ?1",
+	// which of a person's connected apps are keys for their scripts: theirs alone
+	script_keys: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// which of a person's bots take a workspace connection's tools: theirs alone
 	connection_bots: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// a note proposed from a teammate's conversation: its text is theirs and the bot's person's alone

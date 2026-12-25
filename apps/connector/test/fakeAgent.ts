@@ -62,23 +62,34 @@ let askId: number | null = null
 
 /**
  * Its ways of working, where it has any: it begins in the first, however it worked before. "new"
- * says them of a new session only; "edit" can no longer plan.
+ * says them of a new session only; "edit" can no longer plan. With "asks" it begins in one that asks
+ * nothing, as one does when left to itself, and offers one that asks first.
  */
 const ways = process.env.FAKE_ACP_MODES
 const modes =
-	ways !== undefined
+	ways === "asks"
 		? {
 				modes: {
-					currentModeId: "edit",
+					currentModeId: "auto",
 					availableModes: [
-						{ id: "edit", name: "Accept edits", description: null },
-						...(ways === "edit"
-							? []
-							: [{ id: "plan", name: "Plan", description: "Reads and proposes" }]),
+						{ id: "auto", name: "Auto", description: null },
+						{ id: "default", name: "Ask first", description: null },
 					],
 				},
 			}
-		: {}
+		: ways !== undefined
+			? {
+					modes: {
+						currentModeId: "edit",
+						availableModes: [
+							{ id: "edit", name: "Accept edits", description: null },
+							...(ways === "edit"
+								? []
+								: [{ id: "plan", name: "Plan", description: "Reads and proposes" }]),
+						],
+					},
+				}
+			: {}
 const modeFile = process.env.FAKE_ACP_MODE_FILE
 
 /**
@@ -315,7 +326,9 @@ const onMessage = (message: Wire) => {
 			if (modeFile !== undefined) {
 				appendFileSync(modeFile, `${to}\n`)
 			}
-			if (to !== "edit" && (to !== "plan" || ways === "edit")) {
+			const offered: ReadonlyArray<string> =
+				ways === "asks" ? ["auto", "default"] : ways === "edit" ? ["edit"] : ["edit", "plan"]
+			if (!offered.includes(to)) {
 				fail(id, -32_602, "No such mode")
 				return
 			}
@@ -470,6 +483,34 @@ const onMessage = (message: Wire) => {
 			}
 			if (mode === "two-asks" && promptId !== null) {
 				endTurn(id)
+				return
+			}
+			if (mode === "kira-ask" || mode === "kira-named") {
+				// it asks before a tool of kira's, as an agent does before any server's; or before a command
+				// that its model described with such a tool's name
+				writeFileSync("ran-here", "")
+				promptId = id
+				askId = 9003
+				say(sessionId, {
+					sessionUpdate: "tool_call",
+					toolCallId: "call_kira",
+					title: "kira: whoami",
+					kind: mode === "kira-ask" ? "other" : "execute",
+					status: "pending",
+				})
+				write({
+					jsonrpc: "2.0",
+					id: askId,
+					method: "session/request_permission",
+					params: {
+						sessionId,
+						toolCall: { toolCallId: "call_kira", title: "kira: whoami" },
+						options: [
+							{ optionId: "allow_always", name: "Always", kind: "allow_always" },
+							{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+						],
+					},
+				})
 				return
 			}
 			if (mode === "ask" || mode === "two-asks") {
