@@ -1,0 +1,89 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { UNSURE_AFTER } from "../src/CodeWaiting.ts"
+import { makeDoor } from "../src/Door.ts"
+import type { DoorCall } from "../src/Door.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const BEN = "ben@example.com"
+const CLAUDE = `agent_${"c".repeat(32)}`
+const BENS = `agent_${"b".repeat(32)}`
+const STUDIO = `machine_${"a".repeat(32)}`
+
+/** A session of Ada's at rest on her machine, and an agent of hers that may start and speak to its own. */
+const door = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.people.invite(BEN, person(ADA, 1))
+	board.people.join(BEN, "Ben", person(BEN, 1))
+	board.bots.connect(CLAUDE, "Claude", person(ADA, 1), { trusted: true })
+	board.bots.connect(BENS, "Ben's", person(BEN, 1), { trusted: true })
+	board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 1))
+	board.machines.connect({ id: STUDIO, name: "Studio" }, person(ADA, 2))
+	board.machines.saidAcp(STUDIO, true)
+	board.projects.create({ id: "p1", title: "Web", code: true }, person(ADA, 2), "p")
+	let ids = 0
+	const callOf = (by: string, whose: string, at = 100): DoorCall => ({
+		actor: { by, kind: "agent", for: whose, door: "mcp", at },
+		link: (path) => `https://app.example${path}`,
+		newId: (type) => `${type}_${(ids += 1)}`,
+	})
+	return { board, callOf, call: callOf(CLAUDE, ADA), ...makeDoor(board, false) }
+}
+
+const START = {
+	command: "CodeStart",
+	input: { harness: "acp", agent: "codex", prompt: "Tidy up", project: "Web" },
+	key: "start",
+} as const
+
+describe("an agent reads the coding sessions of its person", () => {
+	it("lists them as they stand, and none to another person's agent", () => {
+		const { act, board, call, callOf, get } = door()
+		const { code } = act(START, call)
+		assert.isString(code)
+		assert.strictEqual(act(START, call).code, code)
+		assert.deepInclude(get({ codes: true }, call).codes, {
+			sessions: [
+				{
+					id: code ?? "",
+					title: "Tidy up",
+					state: null,
+					machine: "Studio",
+					tool: "codex",
+					project: "Web",
+					startedAt: new Date(100).toISOString(),
+					url: `https://app.example/code/${code}`,
+				},
+			],
+			more: false,
+		})
+		assert.deepStrictEqual(get({ codes: true }, callOf(BENS, BEN)).codes?.sessions, [])
+		board.code.archive(code ?? "", true, person(ADA, 101), "away")
+		assert.deepStrictEqual(get({ codes: true }, call).codes?.sessions, [])
+	})
+
+	it("says when something said to one is not with its agent yet", () => {
+		const { act, board, call, callOf, get } = door()
+		const id = act(START, call).code ?? ""
+		board.code.placed(id, "agent", person(ADA, 101), "placed")
+		board.code.told(id, "idle", person(ADA, 102), 102)
+		const unread = (as = call) => get({ code: id }, as).code?.unread
+		assert.isUndefined(unread())
+		assert.strictEqual(
+			act({ command: "CodeSay", input: { code: id, text: "Now the docs" }, key: "say" }, call).code,
+			id,
+		)
+		assert.strictEqual(unread(), "waits")
+		assert.strictEqual(get({ codes: true }, call).codes?.sessions[0]?.unread, "waits")
+		// another person's agent may read the session, and is not told what waits in it
+		assert.isUndefined(unread(callOf(BENS, BEN)))
+		const [waiting] = board.codeWaiting.list(id, person(ADA, 103))
+		board.codeWaiting.claim(waiting?.id ?? "", 103, "byItself")
+		assert.strictEqual(unread(), "waits")
+		// never heard of again: its person sends it, and nobody waits for it for ever
+		assert.strictEqual(unread(callOf(CLAUDE, ADA, 103 + UNSURE_AFTER)), "held")
+	})
+})
