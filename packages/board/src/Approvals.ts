@@ -314,7 +314,7 @@ export const makeApprovals = (
 
 		/**
 		 * Asks for a yes to one held command. Asking again for the same
-		 * command while the question is open gives back the same approval.
+		 * command that day, or with its key on a later one, gives back the approval while it is open.
 		 */
 		ask: (
 			asked: {
@@ -337,9 +337,10 @@ export const makeApprovals = (
 				sql,
 				Approval,
 				`SELECT ${APPROVAL_COLUMNS} FROM approvals
-				WHERE bot = ? AND day = ? AND command = ? AND input = ? AND session IS ? AND state = 'asked'`,
+				WHERE bot = ? AND (day = ? OR key = ?) AND command = ? AND input = ? AND session IS ? AND state = 'asked'`,
 				asked.bot,
 				asked.day,
+				asked.held.key,
 				asked.held.command,
 				asked.held.input,
 				asked.session ?? null,

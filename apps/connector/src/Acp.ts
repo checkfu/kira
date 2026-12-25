@@ -195,6 +195,8 @@ const mcpServersOf = (tools: KiraTools | null, servers: ReadonlyArray<AgentServe
 				headers: [{ name: "Authorization", value: `Bearer ${tools.key}` }],
 			})
 
+const metaOf = (meta: SessionMeta | undefined) => (meta === undefined ? {} : { _meta: meta })
+
 /** How long hello or a session may take. A turn itself takes as long as it takes: its
  * person sees it move, and the agent's death ends a hung one. */
 const HANDSHAKE_TAKES = Duration.seconds(15)
@@ -705,6 +707,9 @@ interface TurnEnd {
 	readonly spent: TurnTokens | null
 }
 
+/** What an agent is told of one session beside the protocol's own words, by the name the agent gave it. */
+type SessionMeta = Readonly<Record<string, Schema.Json>>
+
 /** A spoken line with the agent: a connection, for as long as its scope lasts. */
 interface AcpConnection {
 	/** Says hello. The agent's answer, or why there was none. */
@@ -714,6 +719,7 @@ interface AcpConnection {
 		cwd: string,
 		tools?: KiraTools | null,
 		servers?: ReadonlyArray<AgentServer>,
+		meta?: SessionMeta,
 	) => Effect.Effect<Opened, AcpError>
 	/** A session again, with what it kept: what the agent replays of its history is not said again.
 	 * Null where the agent refused to; any other failure is the agent's own. */
@@ -722,6 +728,7 @@ interface AcpConnection {
 		cwd: string,
 		tools?: KiraTools | null,
 		servers?: ReadonlyArray<AgentServer>,
+		meta?: SessionMeta,
 	) => Effect.Effect<Opened | null, AcpError>
 	/** A conversation kira was not in, opened, with all that was said in it. Null where the agent refused. */
 	readonly openConversation: (
@@ -729,6 +736,7 @@ interface AcpConnection {
 		cwd: string,
 		tools?: KiraTools | null,
 		servers?: ReadonlyArray<AgentServer>,
+		meta?: SessionMeta,
 	) => Effect.Effect<
 		{ readonly opened: Opened; readonly said: ReadonlyArray<Replayed> } | null,
 		AcpError
@@ -1194,13 +1202,14 @@ export const makeAcp = Effect.gen(function* () {
 				cwd: string,
 				tools: KiraTools | null,
 				servers: ReadonlyArray<AgentServer>,
+				meta?: SessionMeta,
 				takes?: Duration.Input,
 			) =>
 				Ref.update(conn, (state) => ({ ...state, replaying: true })).pipe(
 					Effect.andThen(
 						call(
 							"session/load",
-							{ sessionId, cwd, mcpServers: mcpServersOf(tools, servers) },
+							{ sessionId, cwd, mcpServers: mcpServersOf(tools, servers), ...metaOf(meta) },
 							Schema.Unknown,
 							takes,
 						).pipe(
@@ -1248,10 +1257,11 @@ export const makeAcp = Effect.gen(function* () {
 					cwd: string,
 					tools: KiraTools | null = null,
 					servers: ReadonlyArray<AgentServer> = [],
+					meta?: SessionMeta,
 				) =>
 					call(
 						"session/new",
-						{ cwd, mcpServers: mcpServersOf(tools, servers) },
+						{ cwd, mcpServers: mcpServersOf(tools, servers), ...metaOf(meta) },
 						Schema.Unknown,
 					).pipe(
 						Effect.flatMap((answer) =>
@@ -1273,18 +1283,20 @@ export const makeAcp = Effect.gen(function* () {
 					cwd: string,
 					tools: KiraTools | null = null,
 					servers: ReadonlyArray<AgentServer> = [],
-				) => load(sessionId, cwd, tools, servers),
+					meta?: SessionMeta,
+				) => load(sessionId, cwd, tools, servers, meta),
 				openConversation: (
 					sessionId: string,
 					cwd: string,
 					tools: KiraTools | null = null,
 					servers: ReadonlyArray<AgentServer> = [],
+					meta?: SessionMeta,
 				) =>
 					Effect.gen(function* () {
 						const said: Array<Replayed> = []
 						yield* Ref.set(replayed, said)
 						// a long conversation is read back whole before the agent answers
-						const opened = yield* load(sessionId, cwd, tools, servers, REPLAY_TAKES)
+						const opened = yield* load(sessionId, cwd, tools, servers, meta, REPLAY_TAKES)
 						return opened === null ? null : { opened, said: said.slice(-REPLAY_MOST) }
 					}).pipe(Effect.ensuring(Ref.set(replayed, null))),
 				listSessions: (cwd: string, most: number) =>

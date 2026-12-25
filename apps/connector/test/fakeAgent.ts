@@ -10,6 +10,8 @@ const mode = process.env.FAKE_ACP_MODE ?? "ok"
 const delay = Number(process.env.FAKE_ACP_DELAY ?? "500")
 // where a test has this write the MCP servers each session was opened with, one JSON line each
 const serversFile = process.env.FAKE_ACP_SERVERS
+// where a test has this write what each session was opened with beside the protocol's own words
+const metaFile = process.env.FAKE_ACP_META
 // whether it says it takes an MCP server over HTTP
 const takesHttp = process.env.FAKE_ACP_HTTP === "1"
 // where a test has this say its process id, to see when it is gone
@@ -49,6 +51,7 @@ const Wire = Schema.Struct({
 			configId: Schema.optionalKey(Schema.String),
 			value: Schema.optionalKey(Schema.String),
 			mcpServers: Schema.optionalKey(Schema.Unknown),
+			_meta: Schema.optionalKey(Schema.Unknown),
 			prompt: Schema.optionalKey(
 				Schema.Array(Schema.Struct({ text: Schema.optionalKey(Schema.String) })),
 			),
@@ -287,6 +290,9 @@ const onMessage = (message: Wire) => {
 			if (serversFile !== undefined) {
 				appendFileSync(serversFile, `${JSON.stringify(message.params?.mcpServers ?? null)}\n`)
 			}
+			if (metaFile !== undefined) {
+				appendFileSync(metaFile, `${JSON.stringify(message.params?._meta ?? null)}\n`)
+			}
 			if (mode === "new-crash") {
 				process.exit(1)
 				return
@@ -327,6 +333,9 @@ const onMessage = (message: Wire) => {
 		case "session/load": {
 			if (serversFile !== undefined) {
 				appendFileSync(serversFile, `${JSON.stringify(message.params?.mcpServers ?? null)}\n`)
+			}
+			if (metaFile !== undefined) {
+				appendFileSync(metaFile, `${JSON.stringify(message.params?._meta ?? null)}\n`)
 			}
 			if (mode === "load-refuse") {
 				fail(id, -32_002, "Session not found")

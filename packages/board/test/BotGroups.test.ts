@@ -510,6 +510,30 @@ describe("a bot passing the turn", () => {
 		assert.strictEqual(seq, 3)
 	})
 
+	it("is offered once when the bot sends the same call again with its key", () => {
+		const { b } = spoken()
+		const door = makeDoor(b, true)
+		const hand = () =>
+			door.act(
+				{
+					command: "Handoff",
+					input: { bot: SAM, what: "Sam knows the budget", group: GROUP },
+					key: "h1",
+				},
+				{
+					actor: actorOf(ADA, MAX, "mcp", 16),
+					link: (path) => path,
+					newId: (type) => `${type}_01door1`,
+				},
+			).done
+		assert.include(hand(), "Suggested it")
+		assert.include(hand(), "ran before")
+		assert.deepStrictEqual(
+			b.botGroups.turns(GROUP).map((turn) => turn._tag),
+			["Said", "Said", "PassOffered"],
+		)
+	})
+
 	it("is taken by the person: the bot it names is written to, as another bot's words, quoting the answer", () => {
 		const { b, two } = spoken()
 		const seq = b.botGroups.offer(

@@ -9,7 +9,7 @@ import {
 } from "@kira/wire/MachineApi"
 import type { ContextUse, TurnTokens } from "@kira/wire/MachineApi"
 import * as Schema from "effect/Schema"
-import { withoutSecrets } from "./Secrets.ts"
+import { withoutPlainSecrets, withoutSecrets } from "./Secrets.ts"
 import type { PermissionAsk, Replayed, Update } from "./Acp.ts"
 
 // An agent's sayings as kira's feed carries them. The types are the very ones a
@@ -50,6 +50,8 @@ interface ToolSaid {
 	readonly kind: string
 	/** what it runs or opens, as the agent last said it */
 	readonly input: string
+	/** the same as its person is asked by it */
+	readonly asked: string
 	/** the diffs already said, by their file */
 	readonly saidPaths: Set<string>
 	/** the result is said: nothing says it twice */
@@ -109,6 +111,8 @@ const said = (text: string): string => withoutSecrets(text)
 const INPUT_MOST = 4000
 /** A call's input as it was given, its lines kept: joined, a script would read as another one. */
 const inputOf = (text: string): string => cutSaying(said(text).trim(), INPUT_MOST)
+/** The same where its person is asked: what a shell would run is never taken out of it. */
+const askedOf = (text: string): string => cutSaying(withoutPlainSecrets(text).trim(), INPUT_MOST)
 
 /** The kinds of answer the page knows a way by; a way of another kind is a yes, once. */
 const isWay = Schema.is(
@@ -271,6 +275,7 @@ export const make = (
 					const title = said(update.title ?? known?.title ?? "")
 					const kind = KIND_OF.get(update.kind ?? known?.kind ?? "other") ?? "other"
 					const input = inputOf(update.rawInput ?? "") || (known?.input ?? "")
+					const asked = askedOf(update.rawInput ?? "") || (known?.asked ?? "")
 					// the call is said once, at its first word; a later word only changes it
 					const output = update.output ?? known?.output ?? null
 					const finished = update.status === "completed" || update.status === "failed"
@@ -279,6 +284,7 @@ export const make = (
 						title: title || known?.title || "",
 						kind: known?.kind ?? kind,
 						input,
+						asked,
 						saidPaths: known?.saidPaths ?? new Set(),
 						resultSaid,
 						output: resultSaid ? null : output,
@@ -373,14 +379,14 @@ export const make = (
 			const call = ask.toolCallId === null ? undefined : tools.get(ask.toolCallId)
 			const meta = {
 				toolCallId: ask.toolCallId,
-				title: said(ask.title),
+				title: withoutPlainSecrets(ask.title),
 				kind: call?.kind ?? "execute",
 			}
 			asks.set(ask.id, meta)
 			const card = event({
 				type: FEED_TYPES.toolUse,
 				// all that a yes would run: what the ask says, else what its call last said
-				text: inputOf(ask.rawInput ?? "") || call?.input || meta.title,
+				text: askedOf(ask.rawInput ?? "") || call?.asked || meta.title,
 				tool: meta.title,
 				// the gate lands on the card of the call it belongs to
 				toolId: meta.toolCallId ?? `ask_${String(ask.id)}`,
