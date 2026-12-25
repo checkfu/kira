@@ -1627,10 +1627,8 @@ describe("a bot on the host", () => {
 
 	it("is told who it acts for, then its person's instructions, last", () => {
 		const system = botSystem({
-			kiraId: MAX,
 			name: "Max",
 			instructions: "Be kind.",
-			model: null,
 			person: "Ada",
 		})
 		assert.isTrue(system.startsWith("You are Max, a personal bot for Ada."))
