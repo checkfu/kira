@@ -13,7 +13,17 @@ import { AsyncResult } from "effect/reactivity"
 import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { hasAgentService, ModelKeysOf } from "../ModelKeys.ts"
-import { BotChatsMine, failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
+import {
+	askAnAdmin,
+	BotChatsMine,
+	failureText,
+	GetMe,
+	HostedBots,
+	MakeHostedBot,
+	People,
+	readFailed,
+} from "../Kira.ts"
+import { noModels } from "../NoModels.ts"
 import {
 	discardedUndo,
 	Kept,
@@ -44,7 +54,6 @@ import { nowOf, nowSource } from "../Now.ts"
 import { botDoing } from "./Doing.ts"
 import { BotFace, FACES, FacePicker, faceMark } from "./Face.ts"
 import { AS_YOU_MEANS, CHOICE_HINTS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
-import { part as settingsPart } from "../settings/parts.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { Bring } from "./Bring.ts"
 import { Browse } from "./Browse.ts"
@@ -198,6 +207,8 @@ const YoursShown = Html.component({
 		keys: { query: ModelKeysOf, args: () => ({}) },
 		// who is typing: what a new bot should do is kept for them alone until it is made
 		me: { query: GetMe, args: () => ({}) },
+		// who can add a model key, for a person who can't
+		people: { query: People, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ open: false, ...BLANK, leaving: STAYING, letGo: KEPT }),
@@ -494,27 +505,19 @@ const YoursShown = Html.component({
 					h.div
 						.attrs(sx(part.head))
 						.children(discardedUndo(h, model.letGo, YoursMessage.UndidDiscard())),
-				// said first, as on Automations: it decides whether anything below works
+				// said first, as on Automations: it decides whether anything below works. A viewer makes
+				// none, whatever there is to run one on
 				!canMake &&
 					!lookingOf(h) &&
-					h.p.attrs({ role: "status", ...sx(part.lede) }).children(
-						unreachable
-							? HOST_UNREACHABLE_BOTS
-							: keysConnected
-								? [
-										"No models yet. Add a key in ",
-										h.a
-											.attrs({
-												href: AppRoute.SettingsSection.href({
-													params: { section: "models" },
-												}),
-												...sx(settingsPart.inlineLink),
-											})
-											.children("Settings → AI models"),
-										".",
-									]
-								: NO_HOST,
-					),
+					h.p
+						.attrs({ role: "status", ...sx(part.lede) })
+						.children(
+							unreachable
+								? HOST_UNREACHABLE_BOTS
+								: keysConnected
+									? noModels(h, askAnAdmin(h.queries.me, h.queries.people))
+									: NO_HOST,
+						),
 				yours,
 				// what teammates offer to copy: nothing where there is no host to make a copy on
 				canMake && Templates(h, { key: "templates", props: {} }),
