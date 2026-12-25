@@ -10,6 +10,7 @@ import { assert, describe, it } from "vitest"
 // made; bots join and leave through the roster, two to six, and one left puts the group away.
 
 const ADA = "ada@example.com"
+const BOB = "bob@example.com"
 const ada = (at: number) => person(ADA, at)
 const MAX = `agent_${"a".repeat(32)}`
 const SAM = `agent_${"b".repeat(32)}`
@@ -62,35 +63,27 @@ describe("a group's roster", () => {
 		assert.strictEqual(group.members[0]?.chat, `chat_${"1".repeat(32)}`)
 		assert.strictEqual(group.members[1]?.chat, null)
 		// one conversation in one group: naming it again, for its own bot, is not one
-		const again = refusedOf(() =>
+		const second = (key: string, bots: ReadonlyArray<string>, chat: string) =>
 			board.botGroups.create(
-				{
-					id: "group_wrong1",
-					title: "Other",
-					bots: [MAX, SAM],
-					lead: MAX,
-					chats: [`chat_${"1".repeat(32)}`],
-				},
-				ada(5),
-				"k-g2",
-			),
-		)
-		assert.strictEqual(again, "BadInput")
+				{ id: `group_another${key}`, title: "Other", bots, chats: [chat] },
+				ada(8),
+				`k-${key}`,
+			)
+		const notTheirs = "a conversation of your own with that bot"
+		assert.throws(() => second("a", [MAX, SAM], `chat_${"1".repeat(32)}`), notTheirs)
 		// a chat of Max's, named for Sam: not one
-		const other = refusedOf(() =>
-			board.botGroups.create(
-				{
-					id: "group_wrong2",
-					title: "Other",
-					bots: [SAM, MAX],
-					lead: SAM,
-					chats: [`chat_${"1".repeat(32)}`],
-				},
-				ada(6),
-				"k-g3",
-			),
-		)
-		assert.strictEqual(other, "BadInput")
+		const free = `chat_${"2".repeat(32)}`
+		board.hosted.startChat({ id: free, bot: MAX, text: "Hello again" }, ada(5))
+		assert.throws(() => second("b", [SAM, MAX], free), notTheirs)
+		// nor is a teammate's with the same bot, shared with them
+		board.people.invite(BOB, ada(5))
+		board.people.join(BOB, "Bob", person(BOB, 5))
+		board.hosted.edit(MAX, { shared: true }, ada(6))
+		const bobs = `chat_${"3".repeat(32)}`
+		board.hosted.startChat({ id: bobs, bot: MAX, text: "For me alone" }, person(BOB, 7))
+		assert.throws(() => second("c", [MAX, SAM], bobs), notTheirs)
+		// the one that is hers and in no group is taken
+		assert.strictEqual(second("d", [MAX, SAM], free).members[0]?.chat, free)
 	})
 
 	it("adds and removes a member, within two to six, and the lead follows", () => {
