@@ -12,6 +12,7 @@ import { CONSENT_PATH } from "@kira/door/Waiting"
 import type { WaitingStore } from "@kira/door/Waiting"
 import { assetAnswer } from "./AssetFiles.ts"
 import { handleConsent } from "./Consent.ts"
+import { DESKTOP_PATH, handleDesktopSignIn } from "./DesktopSignIn.ts"
 import { Effect } from "effect"
 import { logoAnswer } from "./LogoProxy.ts"
 import type { LogoCache } from "./LogoProxy.ts"
@@ -148,6 +149,13 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 	if (path === CONSENT_PATH) {
 		const email = await emailOf(request, env, ctx)
 		return handleConsent(request, env.OAUTH_KV, email?.toLowerCase())
+	}
+	if (path === DESKTOP_PATH) {
+		return handleDesktopSignIn(
+			request,
+			await emailOf(request, env, ctx),
+			request.headers.get("cf-access-jwt-assertion"),
+		)
 	}
 	if (!path.startsWith("/api")) {
 		// the build's own files are answered here: a file kept a year, a missing one a plain 404
