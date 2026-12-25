@@ -314,6 +314,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	Handoff: OF_THE_AGENT,
 	BotAsk: NEEDS_A_HOST_APP,
 	BotSay: NEEDS_A_HOST_APP,
+	PictureMake: OF_THE_AGENT,
 	Remember: OF_THE_AGENT,
 	Forget: OF_THE_AGENT,
 	Recall: OF_THE_AGENT,

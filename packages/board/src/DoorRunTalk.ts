@@ -1,5 +1,6 @@
 import { plainBlocks } from "./Body.ts"
 import { handoffChatId } from "./BotHandoffs.ts"
+import { pictureSaid } from "./BotPictures.ts"
 import { shortOf } from "./BotTasks.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import { mentionsByEmail } from "./Notices.ts"
@@ -25,6 +26,7 @@ type TalkCommand = Extract<
 	| "Handoff"
 	| "BotAsk"
 	| "BotSay"
+	| "PictureMake"
 	| "SecretAsk"
 	| "ConnectionOffer"
 >
@@ -400,6 +402,20 @@ export const makeTalkActs = (core: DoorCore) => {
 					done: `Said it to ${name}: it is read once ${name} is done with what it is doing. Read the answer with get: chat "${chat}", wait 50.`,
 					chat,
 				}
+			}
+			case "PictureMake": {
+				const given = decode(Acts.PictureMake.input, input)
+				const picture = board.pictures.ask(
+					key,
+					{
+						name: given.name.trim(),
+						prompt: given.prompt.trim(),
+						shape: given.shape ?? "square",
+						quality: given.quality ?? "medium",
+					},
+					call.actor,
+				)
+				return { done: pictureSaid(picture), picture: picture.id }
 			}
 			case "ConnectionOffer": {
 				const given = decode(Acts.ConnectionOffer.input, input)

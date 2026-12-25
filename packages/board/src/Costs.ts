@@ -211,7 +211,7 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 			session,
 		)[0]?.turn ?? null,
 
-	/** What a session cost so far: its turns, and what kira asked a model for it. */
+	/** What a session cost so far: its turns, what kira asked a model for it, and the pictures made in it. */
 	of: (session: string): Cost =>
 		costOf(
 			rows(
@@ -220,6 +220,7 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 				`SELECT SUM(micros) AS micros, COALESCE(SUM(unpriced), 0) AS unpriced FROM (
 					SELECT micros, unpriced FROM code_turn_costs WHERE session = ?1
 					UNION ALL SELECT micros, unpriced FROM side_costs WHERE session = ?1
+					UNION ALL SELECT micros, 0 FROM bot_pictures WHERE session = ?1 AND state <> 'refused'
 				)`,
 				session,
 			)[0] ?? { micros: null, unpriced: 0 },
@@ -235,15 +236,18 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 		).map(({ turn, at, ...priced }) => ({ turn, at, cost: costOf(priced) })),
 
 	/**
-	 * What a bot's conversations cost from a moment on, whoever each is with; null when no turn's cost
-	 * was read since.
+	 * What a bot's conversations cost from a moment on, whoever each is with, and the pictures it made;
+	 * null when no turn's cost was read since and it made none.
 	 */
 	ofBot: (bot: string, from: number): Cost | null => {
 		const [sum] = rows(
 			sql,
 			Schema.Struct({ ...PricedRow.fields, turns: Schema.Int }),
-			`SELECT SUM(t.micros) AS micros, COALESCE(SUM(t.unpriced), 0) AS unpriced, COUNT(*) AS turns
-			FROM code_turn_costs t JOIN code_sessions s ON s.id = t.session WHERE s.bot = ? AND t.at >= ?`,
+			`SELECT SUM(micros) AS micros, COALESCE(SUM(unpriced), 0) AS unpriced, COUNT(*) AS turns FROM (
+				SELECT t.micros, t.unpriced
+				FROM code_turn_costs t JOIN code_sessions s ON s.id = t.session WHERE s.bot = ?1 AND t.at >= ?2
+				UNION ALL SELECT micros, 0 FROM bot_pictures WHERE bot = ?1 AND at >= ?2 AND state <> 'refused'
+			)`,
 			bot,
 			from,
 		)

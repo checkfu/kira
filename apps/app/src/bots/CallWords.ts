@@ -141,6 +141,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	Handoff: ["Handing work to another bot", "Handed work to another bot"],
 	BotAsk: ["Asking a bot", "Asked a bot"],
 	BotSay: ["Writing to a bot", "Wrote to a bot"],
+	PictureMake: ["Making a picture", "Made a picture"],
 	Remember: ["Keeping a note", "Kept a note"],
 	Propose: ["Proposing a note", "Proposed a note"],
 	Forget: ["Deleting a note", "Deleted a note"],

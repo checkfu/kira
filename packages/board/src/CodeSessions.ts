@@ -2036,6 +2036,11 @@ export const makeCodeSessions = (
 				for (const table of PURGED_WITH) {
 					sql.run(`DELETE FROM ${table} WHERE session = ?`, id)
 				}
+				// what its pictures cost stays counted; they, and the words they were asked for in, go
+				sql.run(
+					"UPDATE bot_pictures SET session = NULL, name = '', prompt = '', why = NULL, blob = NULL WHERE session = ?",
+					id,
+				)
 				// a pull request it opened is the code host's and stays, no longer its session's
 				sql.run("UPDATE code_changes SET session = NULL WHERE session = ?", id)
 				sql.run("UPDATE code_sessions SET started_by = NULL WHERE started_by = ?", id)

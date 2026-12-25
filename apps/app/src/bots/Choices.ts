@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex"
 import { BotChoice, BotId } from "@kira/board/Bots"
 import { BotTool } from "@kira/board/BotTools"
 import { BotMode } from "@kira/board/Outward"
+import { PICTURES_A_DAY } from "@kira/board/Pictures"
 import { Asked, askedAtRest, ended, failureOf, IDLE } from "../Asked.ts"
 import { Bots, EditHostedBot, HostedBots, SetHostedBot, settledAs } from "../Kira.ts"
 import { part as settings, row } from "../settings/parts.ts"
@@ -64,6 +65,10 @@ const TOOLS: Readonly<Record<BotTool, { readonly name: string; readonly means: s
 		name: "Run commands and write files",
 		means:
 			"It works on a computer of its own, and a command there can reach the web too. Without it, it still reads its skills and the files you give it, but can't make a file for you.",
+	},
+	pictures: {
+		name: "Make pictures",
+		means: `An image model makes them, ${PICTURES_A_DAY} a day at most, and each one's cost counts against its monthly limit. It makes none until an admin adds a key for pictures in Settings.`,
 	},
 }
 
