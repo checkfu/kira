@@ -954,8 +954,8 @@ const routeOf = (url: string): string =>
 		)
 		.join("/")
 
-/** The most of a tool call's input an ask shows. */
-const ASK_INPUT_SHOWN = 2000
+/** The most of a tool call's input an ask shows: one as long as this was cut. */
+export const ASK_INPUT_SHOWN = 2000
 
 /** A tool call's input as an ask shows it: its JSON, cut to a length. */
 const askInput = (input: unknown): string => {

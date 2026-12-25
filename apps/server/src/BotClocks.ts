@@ -18,6 +18,8 @@ import { chatNotes } from "./ChatNotes.ts"
 import type { Checkfu, CheckfuError, HostTurn } from "./Checkfu.ts"
 import { helperClock } from "./HelperClock.ts"
 import { faultOf } from "./HostWhy.ts"
+import { NO_REVIEWING } from "./BotReviewing.ts"
+import type { BotReviewing } from "./BotReviewing.ts"
 import { usedBy } from "./BotUse.ts"
 import { isGone } from "./CodeRuns.ts"
 import { recovering } from "./Recover.ts"
@@ -131,7 +133,11 @@ const codeStoppedNote = (
 const heardOf = (said: string | null): Heard =>
 	said === null || said.trim() === "" ? { _tag: "Silent" } : { _tag: "Said", text: said }
 
-export const makeBotClocks = (started: Effect.Effect<void>) =>
+export const makeBotClocks = (
+	started: Effect.Effect<void>,
+	/** looks at a held call before its person is told of it, for the bots whose person chose that */
+	reviewing: BotReviewing = NO_REVIEWING,
+) =>
 	Effect.map(
 		Effect.all([Board, Effect.serviceOption(Host), Effect.serviceOption(Moved)]),
 		([board, host, moved]) =>
@@ -140,6 +146,7 @@ export const makeBotClocks = (started: Effect.Effect<void>) =>
 				Option.getOrUndefined(host),
 				started,
 				Option.getOrElse(moved, () => NEVER_MOVED),
+				reviewing,
 			),
 	)
 
@@ -175,6 +182,7 @@ const botClocksOf = (
 	started: Effect.Effect<void>,
 	/** when the agent service last said a session moved: what is asked after on a timer is asked at once then */
 	moved: HostMoved,
+	reviewing: BotReviewing,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {
 		// with no agent service nothing will check a connection: it is broken at once, and says why
@@ -336,6 +344,10 @@ const botClocksOf = (
 											}
 											const waiting = held.filter((ask) => ask.form === undefined)
 											if (waiting.length === 0 && held.length > 0) {
+												return
+											}
+											// one that is being reviewed is not its person's yet: it is asked after again
+											if (yield* reviewing.look(chat.chat, chat.run, waiting, now)) {
 												return
 											}
 											const first = waiting[0]

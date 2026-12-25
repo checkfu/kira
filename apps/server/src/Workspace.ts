@@ -497,7 +497,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						: makeBotFeedGate(
 								board,
 								checkfu,
-								Effect.suspend(() => tell),
+								// a chat that came to wait may hold a call to review: its clock is due at once
+								Effect.suspend(() => Effect.andThen(tell, scheduler.wake)),
 							)
 				// chats with bots that live in kira: their runs are on the same host
 				const botChats =

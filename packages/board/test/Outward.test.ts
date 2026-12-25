@@ -23,7 +23,7 @@ describe("what leaves kira", () => {
 		])
 	})
 
-	it("a bot's mode makes it ask for more, and never lets it do more", () => {
+	it("a bot's mode makes it ask for more, or has a second model look first, and never lets it do more", () => {
 		const table = OutwardPolicy.literals.flatMap((policy) =>
 			[false, true].map((marked) => [
 				policy,
@@ -31,16 +31,16 @@ describe("what leaves kira", () => {
 				...BotMode.literals.map((mode) => modeAnswer(mode, policy, marked)),
 			]),
 		)
-		assert.deepStrictEqual(BotMode.literals, ["careful", "usual", "free"])
+		assert.deepStrictEqual(BotMode.literals, ["careful", "usual", "reviewed", "free"])
 		assert.deepStrictEqual(table, [
-			["off", false, "refuse", "refuse", "refuse"],
-			["off", true, "refuse", "refuse", "refuse"],
-			["each", false, "ask", "ask", "ask"],
-			["each", true, "ask", "ask", "ask"],
-			["ask", false, "ask", "run", "run"],
-			["ask", true, "ask", "ask", "ask"],
-			["always", false, "run", "run", "run"],
-			["always", true, "run", "run", "run"],
+			["off", false, "refuse", "refuse", "refuse", "refuse"],
+			["off", true, "refuse", "refuse", "refuse", "refuse"],
+			["each", false, "ask", "ask", "review", "ask"],
+			["each", true, "ask", "ask", "ask", "ask"],
+			["ask", false, "ask", "run", "run", "run"],
+			["ask", true, "ask", "ask", "ask", "ask"],
+			["always", false, "run", "run", "run", "run"],
+			["always", true, "run", "run", "run", "run"],
 		])
 	})
 
