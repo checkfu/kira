@@ -1,7 +1,13 @@
 import { branchOf, isAsleep, isGoing, isOver, whereRuns } from "@kira/board/CodeSessions"
 import { repoName } from "@kira/board/Projects"
 import type { SessionPull } from "@kira/board/PullRequests"
-import type { CodeLife, CodeSessionListed, CodeStanding, EndedWhy } from "@kira/board/CodeSessions"
+import type {
+	CodeLife,
+	CodeSession,
+	CodeSessionListed,
+	CodeStanding,
+	EndedWhy,
+} from "@kira/board/CodeSessions"
 import { ageOf, harnessLabel, modelLabel } from "./Code.ts"
 import type { Turn } from "./CodeRun.ts"
 import { codeSessionHref } from "./routes.ts"
@@ -503,22 +509,33 @@ export const asking = (
 		: words
 }
 
+/** How a pull request's checks can stand, the one most in the way of landing it first. */
+const IN_THE_WAY: ReadonlyArray<SessionPull["checks"]> = ["failing", "running", null, "passing"]
+
 /**
  * The open pull request from each session's branch, by session: the newest when a branch has
- * more than one. `pulls` is what SessionPulls answers, newest first.
+ * more than one. Of a session with one in each of several repositories, the one whose checks are
+ * most in the way. `pulls` is what SessionPulls answers, newest first.
  */
 export const pullsBySession = (
 	pulls: ReadonlyArray<SessionPull>,
 ): ReadonlyMap<string, OpenPull> => {
-	const bySession = new Map<string, OpenPull>()
+	const seen = new Set<string>()
+	const checks = new Map<string, SessionPull["checks"]>()
 	for (const pull of pulls) {
-		if (!bySession.has(pull.session)) {
-			bySession.set(pull.session, {
-				checks: pull.checks === null ? null : { state: pull.checks },
-			})
+		const branch = `${pull.session} ${pull.url.replace(/\/pull\/\d+$/u, "")}`
+		if (seen.has(branch)) {
+			continue
+		}
+		seen.add(branch)
+		const other = checks.get(pull.session)
+		if (other === undefined || IN_THE_WAY.indexOf(pull.checks) < IN_THE_WAY.indexOf(other)) {
+			checks.set(pull.session, pull.checks)
 		}
 	}
-	return bySession
+	return new Map(
+		[...checks].map(([session, state]) => [session, { checks: state === null ? null : { state } }]),
+	)
 }
 
 /** The machines a row may name: each one's id and name, as the Machines read lists them. */
@@ -605,15 +622,26 @@ export const lifeWords = (life: CodeLife, why: EndedWhy | null = null): string =
 /** A standing's words as running text says them: the list's, lowercase. */
 export const wordsOf = (standing: Standing): string => SHOWN[standing].word.toLowerCase()
 
+/** A repository a session works in, and its branch there. */
+interface WorksIn {
+	readonly repo: string
+	readonly branch: string
+	readonly href: string
+}
+
 /**
- * Where a session's work goes, as far as kira knows: on the host, its project's repository and
- * the branch that is the session's own. Null with no repository; and on a machine, where the
- * work is in a folder the machine keeps and kira is not told which.
+ * Where a session's work goes, as far as kira knows: on the host, its project's repository, or each
+ * it was given of several, and the branch that is the session's own there. None with no repository;
+ * and on a machine, where the work is in a folder the machine keeps and kira is not told which.
  */
 export const worksIn = (
-	session: Pick<CodeSessionListed, "id" | "machine">,
+	session: Pick<CodeSession, "id" | "machine" | "repos">,
 	repo: string | null | undefined,
-): { readonly repo: string; readonly branch: string; readonly href: string } | null =>
+): ReadonlyArray<WorksIn> =>
 	session.machine !== null || repo === null || repo === undefined
-		? null
-		: { repo: repoName(repo), branch: branchOf(session.id), href: repo }
+		? []
+		: (session.repos ?? [{ repo }]).map((each) => ({
+				repo: repoName(each.repo),
+				branch: branchOf(session.id),
+				href: each.repo,
+			}))

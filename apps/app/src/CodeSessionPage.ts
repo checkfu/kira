@@ -1572,7 +1572,7 @@ export const CodeSessionPage = Html.component({
 									isAsleep("idle", card.updatedAt, now ?? card.updatedAt),
 							)
 		// where its work goes: the repository and its own branch, on the host
-		const where = card === undefined ? null : worksIn(card, project?.repo)
+		const where = card === undefined ? [] : worksIn(card, project?.repo)
 		// what its agent changed, folded from the feed: only once there is something
 		const changes = changesOf(events, root)
 		// on a machine there is no feed: its machine reads its worktree and says what changed
@@ -1922,20 +1922,25 @@ export const CodeSessionPage = Html.component({
 									FrameIcon(h, "cube", 12),
 									h.span.attrs(sx(factWords)).children(project.title),
 								),
-						where !== null &&
+						where.map(({ repo, branch, href }) =>
 							h.a
+								.key(`where:${repo}`)
 								.attrs({
-									href: where.href,
+									href,
 									target: "_blank",
 									rel: "noopener noreferrer",
-									"aria-label": `Works in ${where.repo}, on its own branch ${where.branch}, on GitHub`,
-									title: `${where.repo}, branch ${where.branch}`,
+									"aria-label": `Works in ${repo}, on its own branch ${branch}, on GitHub`,
+									title: `${repo}, branch ${branch}`,
 									...sx(...factLink(styles.where)),
 								})
 								.children(
 									FrameIcon(h, "branch", 12),
-									h.span.attrs(sx(styles.whereWords)).children(`${where.repo} · ${where.branch}`),
+									// its branch is of one name in each of several
+									h.span
+										.attrs(sx(styles.whereWords))
+										.children(where.length === 1 ? `${repo} · ${branch}` : repo),
 								),
+						),
 						// where it started from, when that is not its project's own base: a fork's pull
 						// request is someone else's code, and ran with none of the project's secrets
 						card !== undefined &&
