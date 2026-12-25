@@ -181,6 +181,7 @@ describe("a session's run, over the bridge", () => {
 		arrange: () => Effect.die("not asked of a bridge"),
 		folderOf: () => Effect.undefined,
 		branches: () => Effect.die("not asked of a bridge"),
+		conversations: () => Effect.die("not asked of a bridge"),
 		names: () => Effect.die("not asked of a bridge"),
 		checkFolder: () => Effect.die("not asked of a bridge"),
 		agentsOf: Effect.succeed([

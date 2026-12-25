@@ -69,6 +69,7 @@ describe("the gate", () => {
 		const AGENTS_ONLY = [
 			"CodeSay",
 			"CodeRun",
+			"CodeStop",
 			"TaskSuggest",
 			"WorkOffer",
 			"InstructionsSet",
@@ -76,6 +77,7 @@ describe("the gate", () => {
 			"SecretAsk",
 			"ConnectionOffer",
 			"Handoff",
+			"HelpersStart",
 			"BotAsk",
 			"BotSay",
 			"Recall",

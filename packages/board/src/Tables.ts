@@ -3929,6 +3929,49 @@ ALTER TABLE code_sessions ADD COLUMN continues TEXT;
 ALTER TABLE code_sessions ADD COLUMN continues_here INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE code_sessions ADD COLUMN so_far TEXT;
 `,
+	// a chat app's link hears one person, by their own ID in the app, where it was to be one conversation
+	`
+ALTER TABLE bot_chat_channels RENAME COLUMN space TO sender;
+ALTER TABLE project_chat_channels RENAME COLUMN space TO sender;
+`,
+	// what a second model said of the calls it looked at before a bot's person was asked (BotReviews.ts):
+	// the app and the tool, never what the call held
+	`
+CREATE TABLE bot_reviews (
+	session TEXT NOT NULL,
+	call TEXT NOT NULL,
+	address TEXT NOT NULL,
+	tool TEXT NOT NULL,
+	state TEXT NOT NULL,
+	why TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (session, call)
+) STRICT, WITHOUT ROWID;
+`,
+	// work a bot split among helpers that run side by side (BotHelpers.ts). A set is told to the bot
+	// once, in the chat it was working in; `stop_at` is when its person asked for them all to stop. Each
+	// helper is a chat of its own, and a hand-off (bot_handoffs) by the same id; `state` is how it ended
+	`
+CREATE TABLE bot_helper_sets (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	chat TEXT NOT NULL,
+	asked_at INTEGER NOT NULL,
+	stop_at INTEGER,
+	told_at INTEGER
+) STRICT;
+CREATE INDEX bot_helper_sets_chat ON bot_helper_sets (chat, asked_at);
+CREATE INDEX bot_helper_sets_open ON bot_helper_sets (asked_at) WHERE told_at IS NULL;
+CREATE TABLE bot_helpers (
+	session TEXT PRIMARY KEY,
+	helper_set TEXT NOT NULL,
+	place INTEGER NOT NULL,
+	state TEXT NOT NULL DEFAULT 'running',
+	said TEXT
+) STRICT;
+CREATE INDEX bot_helpers_set ON bot_helpers (helper_set, place);
+`,
 	// whom a bot's person chose to share it with, where it is not everyone's (hosted_bots.shared). Off
 	// the list, in the same write, goes the key the bot acted for them by, as when it is unshared; and
 	// someone who leaves is on no list, nor is anyone on a list of theirs

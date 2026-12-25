@@ -30,7 +30,7 @@ const link = {
 	app: "chatapp",
 	application: "A0APP",
 	team: "T0TEAM",
-	space: "D0BEN",
+	sender: "U0BEN",
 	token: TOKEN,
 	signing: SIGNING,
 }
@@ -49,6 +49,10 @@ const setUp = () =>
 		board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben", keyDigest: "d_ben" })
 		const sent: Array<{ readonly line: string; readonly body: string }> = []
 		let failChannel = false
+		/** a service that takes a channel's senders and keeps nothing of them */
+		let hearsAll = false
+		/** no message has come in by the channel yet */
+		let quiet = false
 		const client = Layer.succeed(
 			HttpClient.HttpClient,
 			HttpClient.make((request) =>
@@ -96,16 +100,35 @@ const setUp = () =>
 									kinds: ["channel"],
 									categories: [],
 									api: {
-										credentials: [{ id: "bot_token", label: "Bot token", checkable: true }],
+										credentials: [
+											{ id: "user_token", label: "User token", checkable: true },
+											{ id: "bot_token", label: "Bot token", checkable: true },
+										],
+									},
+									channel: {
+										inputs: ["application_id", "signing_secret"],
+										credential: "bot_token",
 									},
 								})
-							: answer(200, {
-									id,
-									name: "A Server",
-									domain: null,
-									kinds: ["mcp"],
-									categories: [],
-								})
+							: id === "otherchat"
+								? answer(200, {
+										id,
+										name: "Other Chat",
+										domain: null,
+										kinds: ["channel"],
+										categories: [],
+										api: {
+											credentials: [{ id: "bot_token", label: "Bot token", checkable: true }],
+										},
+										channel: { inputs: [], credential: "bot_token" },
+									})
+								: answer(200, {
+										id,
+										name: "A Server",
+										domain: null,
+										kinds: ["mcp"],
+										categories: [],
+									})
 					}
 					if (
 						request.method === "POST" &&
@@ -118,20 +141,30 @@ const setUp = () =>
 							? // a service that repeats what it was sent
 								answer(400, { error: { message: `bad signing secret ${SIGNING}` } })
 							: answer(201, {
+									...(hearsAll ? {} : { senders: JSON.parse(body).senders }),
 									id: `inc_${String(sent.length).padStart(24, "0")}`,
 									path: `/v1/incoming/inc_${String(sent.length).padStart(24, "0")}`,
 								})
 					}
 					if (request.method === "GET" && path.endsWith("/conversations")) {
 						return answer(200, {
-							data: [
-								{
-									kind: "direct",
-									session_id: "sess_1",
-									last_activity_at: "2026-12-15T09:00:00.000Z",
-								},
-							],
+							data: quiet
+								? []
+								: [
+										{
+											kind: "direct",
+											session_id: "sess_1",
+											last_activity_at: "2026-12-15T09:00:00.000Z",
+										},
+									],
 							next_page: null,
+						})
+					}
+					if (request.method === "GET" && path.startsWith("/v1/inbound_channels/")) {
+						return answer(200, {
+							id: path.split("/").at(-1),
+							credential: { vault_id: "vlt_ben", credential_id: "cred_kept" },
+							setup: { steps: ["Enter this address as the Request URL: https://host.test/in"] },
 						})
 					}
 					if (request.method === "DELETE" && path.startsWith("/v1/inbound_channels/")) {
@@ -177,7 +210,15 @@ const setUp = () =>
 					rows(sql, Schema.Record(Schema.String, Schema.Unknown), `SELECT * FROM "${name}"`),
 				]),
 			)
-		return { board, sent, call, everything, failing: (on: boolean) => void (failChannel = on) }
+		return {
+			board,
+			sent,
+			call,
+			everything,
+			failing: (on: boolean) => void (failChannel = on),
+			hearingAll: () => void (hearsAll = true),
+			quieting: () => void (quiet = true),
+		}
 	})
 
 describe("a member's chat app linked to a bot", () => {
@@ -189,6 +230,7 @@ describe("a member's chat app linked to a bot", () => {
 				assert.deepStrictEqual(JSON.parse((yield* call(BEN, "GET")).said), {
 					link: null,
 					conversations: [],
+					steps: [],
 					groups: false,
 				})
 				const made = yield* call(BEN, "POST", link)
@@ -197,9 +239,12 @@ describe("a member's chat app linked to a bot", () => {
 				const [bound] = sent.filter((each) => each.line === "POST /v1/inbound_channels")
 				const body = JSON.parse(bound?.body ?? "{}")
 				assert.deepStrictEqual(
-					[body.agent_id, body.vault_ids, body.credential.vault_id, body.space, body.type],
-					["agent_host_1", ["vlt_ben"], "vlt_ben", "D0BEN", "chatapp"],
+					[body.agent_id, body.vault_ids, body.credential.vault_id, body.type],
+					["agent_host_1", ["vlt_ben"], "vlt_ben", "chatapp"],
 				)
+				// it hears Ben alone, by their own ID: a channel told of nobody would hear the whole team
+				assert.deepStrictEqual(body.senders, { type: "listed", ids: ["U0BEN"] })
+				assert.isFalse("space" in body)
 				// its token is kept by the service as the catalogue's own credential for that app
 				const token = sent.find(
 					(each) => each.line === "POST /v1/vaults/vlt_ben/catalog_credentials",
@@ -208,7 +253,7 @@ describe("a member's chat app linked to a bot", () => {
 				assert.deepStrictEqual([kept.service, kept.credential], ["chatapp", "bot_token"])
 				// nothing went to the owner's vault
 				assert.isUndefined(sent.find((each) => each.line.includes("vlt_ada")))
-				assert.strictEqual(board.chatChannels.of(MAX, BEN)?.space, "D0BEN")
+				assert.strictEqual(board.chatChannels.of(MAX, BEN)?.sender, "U0BEN")
 				// what came in by the app is read from the service: when, never what
 				const seen = JSON.parse((yield* call(BEN, "GET")).said)
 				assert.deepStrictEqual(seen.conversations, [{ at: "2026-12-15T09:00:00.000Z" }])
@@ -217,6 +262,7 @@ describe("a member's chat app linked to a bot", () => {
 				assert.deepStrictEqual(JSON.parse((yield* call(ADA, "GET")).said), {
 					link: null,
 					conversations: [],
+					steps: [],
 					groups: false,
 				})
 			}),
@@ -256,16 +302,23 @@ describe("a member's chat app linked to a bot", () => {
 			Effect.gen(function* () {
 				const { board, sent, call } = yield* setUp()
 				yield* call(BEN, "POST", link)
-				assert.strictEqual((yield* call(BEN, "POST", { ...link, space: "D0OTHER" })).status, 409)
+				assert.strictEqual((yield* call(BEN, "POST", { ...link, sender: "U0OTHER" })).status, 409)
 				const gone = yield* call(BEN, "DELETE")
 				assert.deepStrictEqual(JSON.parse(gone.said), {
 					link: null,
 					conversations: [],
+					steps: [],
 					groups: false,
 				})
 				assert.isTrue(sent.some((each) => each.line.startsWith("DELETE /v1/inbound_channels/inc_")))
+				// the app's token goes with it
+				assert.isTrue(
+					sent.some(
+						(each) => each.line === "POST /v1/vaults/vlt_ben/credentials/cred_kept/archive",
+					),
+				)
 				assert.isUndefined(board.chatChannels.of(MAX, BEN))
-				assert.strictEqual((yield* call(BEN, "POST", { ...link, space: "D0OTHER" })).status, 201)
+				assert.strictEqual((yield* call(BEN, "POST", { ...link, sender: "U0OTHER" })).status, 201)
 			}),
 	)
 
@@ -281,7 +334,7 @@ describe("a member's chat app linked to a bot", () => {
 						bot: MAX,
 						person: BEN,
 						type: "chatapp",
-						space: "D0BEN",
+						sender: "U0BEN",
 						path: "/other",
 						application: "A0APP",
 						team: "T0TEAM",
@@ -297,6 +350,28 @@ describe("a member's chat app linked to a bot", () => {
 			}),
 	)
 
+	it.effect("lets go of a channel the service doesn't say hears the member alone", () =>
+		Effect.gen(function* () {
+			const { board, sent, call, hearingAll } = yield* setUp()
+			hearingAll()
+			assert.strictEqual((yield* call(BEN, "POST", link)).status, 502)
+			assert.isTrue(sent.some((each) => each.line.startsWith("DELETE /v1/inbound_channels/inc_")))
+			assert.isUndefined(board.chatChannels.of(MAX, BEN))
+		}),
+	)
+
+	it.effect("says what is left to do in the app until a message has come in by it", () =>
+		Effect.gen(function* () {
+			const { call, quieting } = yield* setUp()
+			yield* call(BEN, "POST", link)
+			assert.deepStrictEqual(JSON.parse((yield* call(BEN, "GET")).said).steps, [])
+			quieting()
+			assert.deepStrictEqual(JSON.parse((yield* call(BEN, "GET")).said).steps, [
+				"Enter this address as the Request URL: https://host.test/in",
+			])
+		}),
+	)
+
 	it.effect(
 		"offers the chat apps the service lists, and refuses one it doesn't list as a chat app",
 		() =>
@@ -308,6 +383,8 @@ describe("a member's chat app linked to a bot", () => {
 				})
 				const refused = yield* call(BEN, "POST", { ...link, app: "aserver" })
 				assert.strictEqual(refused.status, 409)
+				// a chat app that is linked by other things than the form asks for
+				assert.strictEqual((yield* call(BEN, "POST", { ...link, app: "otherchat" })).status, 409)
 				// nothing was given to the vault, nor bound
 				assert.isUndefined(sent.find((each) => each.line.includes("catalog_credentials")))
 				assert.isUndefined(sent.find((each) => each.line === "POST /v1/inbound_channels"))
@@ -320,7 +397,7 @@ describe("a member's chat app linked to a bot", () => {
 			Effect.gen(function* () {
 				const { board, sent, call } = yield* setUp()
 				assert.strictEqual((yield* call(BEN, "POST", { ...link, token: "short" })).status, 400)
-				assert.strictEqual((yield* call(BEN, "POST", { ...link, space: "a b" })).status, 400)
+				assert.strictEqual((yield* call(BEN, "POST", { ...link, sender: "a b" })).status, 400)
 				// said here in its own words, with nothing sent to the service
 				const short = yield* call(BEN, "POST", { ...link, signing: "fifteen-letters" })
 				assert.deepStrictEqual([short.status, JSON.parse(short.said).error], [400, WRONG_SIGNING])

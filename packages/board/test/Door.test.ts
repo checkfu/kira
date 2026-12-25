@@ -829,6 +829,7 @@ describe("the door", () => {
 			["WorkOffer", { issue: "KIR-1", plan: "x" }],
 			["TaskSuggest", { what: "x", cron: "0 9 * * *", timezone: "UTC", why: "y" }],
 			["Handoff", { bot: "agent_other", what: "x" }],
+			["HelpersStart", { helpers: [{ what: "x" }, { what: "y" }] }],
 			["ConnectionOffer", { server: "https://tools.example.com/mcp", why: "y" }],
 			["SecretAsk", { name: "TOKEN", header: "Authorization", why: "y" }],
 			["WatchAdd", { prompt: "x", when: "message", phrase: "hello" }],

@@ -49,6 +49,7 @@ import {
 	isLive,
 	branchOf,
 	heldTo,
+	isGoing,
 	isOver,
 	startFailedWords,
 	runIn,
@@ -125,6 +126,8 @@ const PURGED_WITH = [
 	"side_costs",
 	"bot_learned",
 	"bot_model_moves",
+	"bot_reviews",
+	"bot_helpers",
 	"code_script_runs",
 	"chat_app_sessions",
 ] as const
@@ -335,6 +338,27 @@ export const makeCodeSessions = (
 			throw refusal("NotAllowedHere", LIMIT_STOPPED[found.limitStop])
 		}
 	}
+	/** The session an agent may stop: one it started itself, for its person, that has begun and not ended. */
+	const stoppable = (id: string, actor: Actor): CodeSession => {
+		const found = existing(id)
+		const made = records.history("code_session", id).find((line) => line.field === "created")
+		if (found.owner !== personFor(actor) || made?.by !== actor.by) {
+			throw refusal(
+				"NotYours",
+				"You stop only a session you started yourself. Its person stops any other on its page.",
+			)
+		}
+		if (found.archived) {
+			throw refusal("Archived")
+		}
+		if (isOver(found.life) || found.endAskedAt !== null) {
+			throw refusal("BadInput", "This session has ended.")
+		}
+		if (!isGoing(found.life)) {
+			throw refusal("BadInput", "This session has not started, so there is nothing to stop.")
+		}
+		return found
+	}
 	const keptOptions = (id: string): AgentOptions | null =>
 		optionsIn(
 			rows(
@@ -424,17 +448,22 @@ export const makeCodeSessions = (
 				SO_FAR_EVENTS,
 			).map(({ payload }) => payload),
 		)
-	/** The session that has a session's branch now: the last that went on from it where it was, or itself. */
+	/**
+	 * The session that has a session's branch now: the last that went on from it where it was, or itself.
+	 * One deleted since is still who the branch is named for, so the one that went on from it is found.
+	 */
 	const branchHeldBy = (id: string): string | null =>
 		rows(
 			sql,
 			Schema.Struct({ id: Schema.String }),
 			`WITH RECURSIVE held (id, step) AS (
-				SELECT id, 0 FROM code_sessions WHERE id = ? AND bot IS NULL
+				SELECT ?, 0
 				UNION ALL
 				SELECT next.id, held.step + 1 FROM code_sessions AS next
 				JOIN held ON next.continues = held.id AND next.continues_here = 1
-			) SELECT id FROM held ORDER BY step DESC LIMIT 1`,
+			) SELECT held.id AS id FROM held
+			JOIN code_sessions AS kept ON kept.id = held.id AND kept.bot IS NULL
+			ORDER BY held.step DESC LIMIT 1`,
 			id,
 		)[0]?.id ?? null
 	const askEnd = (id: string, at: number): void => {
@@ -1400,6 +1429,17 @@ export const makeCodeSessions = (
 
 		sayable,
 
+		stoppable,
+
+		/** An agent stopped what it was doing: a line of its history, as its standing is its machine's or its host's word. */
+		stopped: (id: string, actor: Actor, key: string): void => {
+			records.once(key, () => {
+				stoppable(id, actor)
+				records.noted("code_session", id, "stopped", null, null, actor, key)
+				return id
+			})
+		},
+
 		/**
 		 * Its files were put back to before a turn, or that was undone: kept in its
 		 * history alone. Its person's own doing, never an agent's.
@@ -2034,6 +2074,13 @@ export const makeCodeSessions = (
 				// a pull request it opened is the code host's and stays, no longer its session's
 				sql.run("UPDATE code_changes SET session = NULL WHERE session = ?", id)
 				sql.run("UPDATE code_sessions SET started_by = NULL WHERE started_by = ?", id)
+				// one that went on from it in the folder it had itself taken over goes on from the one before
+				sql.run(
+					`UPDATE code_sessions SET continues = gone.continues
+					FROM (SELECT continues FROM code_sessions WHERE id = ?1 AND continues_here = 1) AS gone
+					WHERE code_sessions.continues = ?1 AND code_sessions.continues_here = 1`,
+					id,
+				)
 				sql.run("DELETE FROM code_sessions WHERE id = ?", id)
 				// its machine removes what it holds of the session when it hears: a row kept for it
 				// here, in this same write, so one that is away then hears of it when it is next in touch

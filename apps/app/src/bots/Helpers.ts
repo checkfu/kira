@@ -1,0 +1,160 @@
+import type { HelperSet, HelperShown, HelperState } from "@kira/board/BotHelpers"
+import { shortModel } from "@kira/board/CarryOn"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { BotChatHelpers, settledAs, StopHelpers } from "../Kira.ts"
+import { botChatHref } from "../routes.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color, font, space, weight } from "../ui/uicontext/components/tokens.stylex.ts"
+import { BotFace } from "./Face.ts"
+
+// The helpers a bot split its work among, as one card in its chat: a row for each with whose it is,
+// its part, how it stands and a link to its chat, and one button that stops them all.
+
+const styles = stylex.create({
+	list: { display: "flex", flexDirection: "column", gap: space.sm },
+	card: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.sm,
+		paddingBlock: space.sm,
+		paddingInline: space.md,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 8,
+	},
+	head: { display: "flex", alignItems: "center", gap: space.md },
+	title: { flexGrow: 1, fontSize: font.base, fontWeight: weight.medium, color: color.fg },
+	rows: { display: "flex", flexDirection: "column", gap: space.sm, margin: 0, padding: 0 },
+	row: { display: "flex", alignItems: "center", gap: space.md, listStyle: "none" },
+	words: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flexGrow: 1 },
+	part: {
+		fontSize: font.base,
+		color: color.fg,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	hint: {
+		fontSize: font.sm,
+		color: color.muted,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+})
+
+/** How a helper stands, in a few words. */
+export const helperWords = (state: HelperState): string => {
+	switch (state._tag) {
+		case "Running":
+			return state.standing === "waiting"
+				? "waiting on a yes"
+				: state.standing === "starting"
+					? "starting"
+					: "working on it"
+		case "Done":
+			return "done"
+		case "Failed":
+			return `failed: ${state.why}`
+		case "Stopped":
+			return "stopped"
+	}
+}
+
+const isRunning = ({ state }: HelperShown): boolean => state._tag === "Running"
+
+/** What the card is headed by: how many there are, and how many are still at work. */
+export const setWords = ({ helpers, stopping }: HelperSet): string => {
+	const left = helpers.filter(isRunning).length
+	return left === 0
+		? `${helpers.length} helpers, all stopped`
+		: stopping
+			? "Stopping the helpers"
+			: `${helpers.length} helpers, ${left} at work`
+}
+
+const HelpersMessage = UiSchema.TaggedEnum({
+	Stopped: { set: Schema.String },
+	Settled: { reason: Schema.NullOr(Schema.String) },
+})
+
+/** The helpers a chat's bot started in it, a card for each set. */
+export const HelperCards = Html.component({
+	name: "BotHelperCards",
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({ asked: Asked }),
+	message: HelpersMessage,
+	restore: (model) => ({ asked: askedAtRest(model.asked) }),
+	queries: { helpers: { query: BotChatHelpers, args: ({ props }) => ({ id: props.id }) } },
+}).make({
+	init: () => ({ asked: IDLE }),
+	update: ($, message) =>
+		HelpersMessage.match(message, {
+			Stopped: ({ set }) =>
+				isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							StopHelpers.make({ set }).pipe(
+								settledAs((reason) => HelpersMessage.Settled({ reason })),
+							),
+						),
+			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
+		}),
+	view: (h, model) => {
+		const sets = Option.getOrElse(AsyncResult.value(h.queries.helpers), () => [])
+		if (sets.length === 0) {
+			return h.div.attrs({ hidden: "" })
+		}
+		const failed = failureOf(model.asked)
+		return h.div.attrs(sx(styles.list)).children(
+			...sets.map((set) =>
+				h.section
+					.key(set.id)
+					.attrs({ "aria-label": "Helpers", ...sx(styles.card) })
+					.children(
+						h.div.attrs(sx(styles.head)).children(
+							h.span.attrs({ role: "status", ...sx(styles.title) }).children(setWords(set)),
+							set.helpers.some(isRunning) &&
+								!set.stopping &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({
+										type: "button",
+										disabled: isBusy(model.asked) ? "" : undefined,
+									})
+									.on("click", HelpersMessage.Stopped({ set: set.id }))
+									.children("Stop all"),
+						),
+						h.ul.attrs(sx(styles.rows)).children(
+							set.helpers.map((helper) =>
+								h.li
+									.key(helper.chat)
+									.attrs(sx(styles.row))
+									.children(
+										BotFace(h, { bot: { id: helper.bot, emoji: helper.emoji }, size: "sm" }),
+										h.div
+											.attrs(sx(styles.words))
+											.children(
+												h.span.attrs(sx(styles.part)).children(`${helper.name}: ${helper.title}`),
+												h.a
+													.attrs({ href: botChatHref(helper.chat), ...sx(styles.hint) })
+													.children(
+														`${helperWords(helper.state)}${helper.model === null ? "" : ` · on ${shortModel(helper.model)}`} · read its run`,
+													),
+											),
+									),
+							),
+						),
+					),
+			),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+		)
+	},
+})

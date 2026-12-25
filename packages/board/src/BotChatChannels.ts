@@ -9,7 +9,7 @@ import type { Sql } from "./Sql.ts"
 // service for each linked member, so what they write there runs under their own vault and key, never
 // anyone else's, the bot's person included. Nothing secret is kept here: the app's token went into the
 // member's own vault, its signing secret to the service; what is kept is which channel it is, whose, and
-// which conversation. A group conversation in the app is not linked.
+// their own ID in the app, the only one it hears. A group conversation in the app is not linked.
 
 /** The most a person links of one bot: one private conversation. */
 export const ChatLink = Schema.Struct({
@@ -19,15 +19,15 @@ export const ChatLink = Schema.Struct({
 	person: Schema.String,
 	/** the kind of app, as the agent service names it */
 	type: Schema.String,
-	/** the private conversation it is bound to */
-	space: Schema.String,
+	/** the person's own ID in the app: only what they write is heard */
+	sender: Schema.String,
 	/** the path its app calls: appended to the agent service's address */
 	path: Schema.String,
 	createdAt: Schema.Int,
 })
 export type ChatLink = typeof ChatLink.Type
 
-const COLUMNS = "id, bot, person, type, space, path, created_at AS createdAt"
+const COLUMNS = "id, bot, person, type, sender, path, created_at AS createdAt"
 
 /** That a link's bot is here and no longer its person's to use: unshared, or shared with others now. */
 const BOT_LOST = `EXISTS (SELECT 1 FROM hosted_bots AS h JOIN bots AS b ON b.id = h.bot
@@ -74,7 +74,7 @@ export const makeBotChatChannels = (sql: Sql) => ({
 			readonly bot: string
 			readonly person: string
 			readonly type: string
-			readonly space: string
+			readonly sender: string
 			readonly path: string
 			readonly application: string
 			readonly team: string
@@ -94,13 +94,13 @@ export const makeBotChatChannels = (sql: Sql) => ({
 			throw refusal("NameTaken", "You have a chat app linked to this bot: take it away first.")
 		}
 		sql.run(
-			`INSERT INTO bot_chat_channels (id, bot, person, type, space, path, application, team, created_at)
+			`INSERT INTO bot_chat_channels (id, bot, person, type, sender, path, application, team, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			link.id,
 			link.bot,
 			person,
 			link.type,
-			link.space,
+			link.sender,
 			link.path,
 			link.application,
 			link.team,
