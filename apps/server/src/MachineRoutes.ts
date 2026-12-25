@@ -8,12 +8,11 @@ import {
 import type { Board } from "@kira/board/Board"
 import { NewRun } from "@kira/board/CodeScriptRuns"
 import { isKeptPort, RunLogWant, RunShared } from "@kira/board/RunWords"
-import type { RunShown } from "@kira/board/RunWords"
+import type { RunLogTold, RunShown } from "@kira/board/RunWords"
 import { entering, shownAt } from "./Previews.ts"
 import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
 import { PickAsked, PickWant } from "@kira/board/PickWords"
 import type { PickOpened, PickTold } from "@kira/board/PickWords"
-import type { RunLogTold } from "@kira/board/RunWords"
 import { ownOrigin } from "./RouteCalls.ts"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import type { CodeSession, ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
@@ -1731,7 +1730,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (
 				![port, pick ?? port].every((each) => Number.isInteger(each) && each > 0 && each < 65_536)
 			) {
-				return yield* Effect.fail(new Answered({ status: 400, message: "That is no port." }))
+				return yield* new Answered({ status: 400, message: "That is no port." })
 			}
 			const picked = asked.get("picked") === "yes"
 			const by = yield* askBoard(() => {
