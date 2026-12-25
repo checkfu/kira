@@ -2786,7 +2786,7 @@ describe("a turn's calls", () => {
 				says: turn.items.flatMap((item) => (item._tag === "Text" ? [item.body] : [])),
 				last: turn.items.at(-1)?.id,
 			}))
-		const rests = [{ state: "asked", says: ["I changed right.txt.", asks], last: "e5" }]
+		const rests = [{ state: "asked" as const, says: ["I changed right.txt.", asks], last: "e5" }]
 		// while it is being written, and once it is said
 		assert.deepStrictEqual(
 			texts(asked, { id: "reply", text: "I changed right.txt." }, undefined, "a coding session"),
