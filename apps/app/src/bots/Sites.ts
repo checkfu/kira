@@ -28,7 +28,7 @@ const SAYS: Readonly<Record<SiteSays, string>> = {
 	block: "Never reads",
 }
 const MEANS =
-	"Name a website, and it counts with everything under it. This holds for each page the bot reads, and for one it asks to watch. It is told the same for searching, its browser and commands on its computer, but only turning those off above makes sure. A page may also send it on to another site. A conversation begun before the list had anything on it isn't held to it: start a new one."
+	"Name a website, and it counts with everything under it. This holds for each page the bot reads, and for one it asks to watch. It is told the same for searching, its browser and commands on its computer, but only turning those off above makes sure. A page may also send it on to another site. In an automation's Bot step it reads no page at all while the list has anything on it. A conversation begun before the list had anything on it isn't held to it: start a new one."
 
 const SitesMessage = UiSchema.TaggedEnum({
 	Typed: { value: Schema.String },
