@@ -262,7 +262,14 @@ const styles = stylex.create({
 	whyNot: { fontSize: font.sm, color: color.muted, marginInlineStart: space.sm },
 	nowhere: { display: "flex", flexDirection: "column", gap: space.md, alignItems: "flex-start" },
 	// asked of a project's repository on a machine: one question, its two ways, and where
-	folderAsk: { display: "flex", flexDirection: "column", gap: space.xs, alignItems: "flex-start" },
+	folderAsk: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xs,
+		alignItems: "flex-start",
+		marginBlockStart: space.sm,
+		paddingInline: space.sm,
+	},
 	given: { display: "flex", flexDirection: "column", gap: space.xs, marginBlockStart: space.sm },
 	givenLine: {
 		display: "flex",
@@ -1700,7 +1707,7 @@ export const StartSession = Html.component({
 						cloned.length > 0 &&
 						h.p
 							.key("cloned")
-							.attrs(sx(styles.note))
+							.attrs(sx(styles.note, styles.shared))
 							.children(
 								`${machine.name} has no folder of ${cloned.map(repoName).join(", ")} yet, so ${cloned.length === 1 ? "it is" : "each is"} cloned into ~/kira-code there first. `,
 								...(h.props.project === null

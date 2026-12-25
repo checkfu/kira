@@ -245,3 +245,35 @@ describe("a held call, as its approval stands", () => {
 		assert.strictEqual(startOf([{ ...approval("denied"), id: "approval_2" }])?.status, "held")
 	})
 })
+
+describe("how many files a turn touched", () => {
+	const call = (id: string, kind: "read" | "edit" | "run", target: string) => ({
+		id,
+		kind,
+		target,
+		status: "succeeded" as const,
+	})
+
+	it("counts a file edited twice once, and two of one name in two folders apart", () => {
+		assert.strictEqual(
+			toolCallSummary([
+				call("1", "edit", "list.txt"),
+				call("2", "edit", "list.txt"),
+				call("3", "edit", "old/list.txt"),
+			]),
+			"Edited 2 files",
+		)
+	})
+
+	it("counts every call that names no file, and every run of one command", () => {
+		assert.strictEqual(
+			toolCallSummary([
+				call("1", "read", ""),
+				call("2", "read", ""),
+				call("3", "run", "bun test"),
+				call("4", "run", "bun test"),
+			]),
+			"Read 2 files, ran 2 commands",
+		)
+	})
+})
