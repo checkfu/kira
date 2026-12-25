@@ -1,3 +1,4 @@
+import type { Role } from "@kira/board/People"
 import { Effect, Schema } from "effect"
 import { AppCommand } from "./AppCommand.ts"
 import { Kept } from "./Kept.ts"
@@ -11,11 +12,22 @@ const AGENT_STEPS: ReadonlyArray<AgentStep> = ["key", "connect", "machine"]
 export const Step = Schema.Literals(["import", "key", "connect", "machine"])
 export type Step = typeof Step.Type
 
-/** What whoever starts a workspace is offered: the steps about agents only where bots can run. */
+/** What whoever starts a workspace is offered: a model key only where bots can run to use it. */
 export const started = (agentService: boolean): Onboarding => ({
 	_tag: "Checklist",
-	remaining: agentService ? ["import", ...AGENT_STEPS] : ["import"],
+	remaining: agentService ? ["import", ...AGENT_STEPS] : ["import", "connect", "machine"],
 })
+
+/** What everyone who joins after that is offered: the two that are their own. */
+export const INVITED: Onboarding = { _tag: "Checklist", remaining: ["connect", "machine"] }
+
+/** The role each step needs: nobody is offered one they can't finish. */
+export const STEP_ROLES = {
+	import: "admin",
+	key: "admin",
+	connect: "member",
+	machine: "member",
+} as const satisfies Record<Step, Role>
 
 // Older browsers kept the next screen in a fixed sequence.
 const Answer = Schema.Literals(["Done", "Skipped"])

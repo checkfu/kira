@@ -134,8 +134,8 @@ describe("setup, step three: coding sessions on your own machine", () => {
 		})
 	})
 
-	it("says sessions run in the cloud only where Skip is", () => {
-		assert.include(SKIP_MACHINE, "cloud only")
+	it("says what a machine is for where Skip is", () => {
+		assert.include(SKIP_MACHINE, "coding sessions can run on it")
 		assert.include(SKIP_MACHINE, "Code has this again")
 	})
 
