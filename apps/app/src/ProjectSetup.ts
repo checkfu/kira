@@ -102,6 +102,7 @@ const ProjectSetupMessage = UiSchema.TaggedEnum({
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 10, minWidth: 0 },
 	adds: { display: "flex", flexWrap: "wrap", gap: 8 },
+	start: { alignSelf: "flex-start" },
 	box: {
 		display: "flex",
 		flexDirection: "column",
@@ -417,7 +418,7 @@ export const ProjectSetup = Html.component({
 						mineOf(h.queries)
 							.filter((machine) => machine.online)
 							.map((machine) =>
-								Button(h, { size: "sm", emphasis: "ghost" })
+								Button(h, { size: "sm", emphasis: "ghost", style: styles.start })
 									.key(machine.id)
 									.disabled(model.busy)
 									.on("click", ProjectSetupMessage.Inspect({ machine: machine.id }))
