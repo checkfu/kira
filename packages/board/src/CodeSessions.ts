@@ -28,6 +28,7 @@ import type { LimitStop } from "./SpendLimits.ts"
 import { CodeEffort, limitStopAfter, LIMIT_STOPPED, SpendLimit } from "./SpendLimits.ts"
 import { trustOf } from "./SessionBase.ts"
 import { startFrom } from "./StartFrom.ts"
+import { isBefore } from "./Versions.ts"
 import type { StartFrom } from "./StartFrom.ts"
 import { keepWith, withAttached } from "./SentWith.ts"
 import type { AttachedItem } from "./Attached.ts"
@@ -108,6 +109,9 @@ export { EVENT_TEXT_MOST, SESSION_EVENTS_MOST } from "./SessionEvents.ts"
 
 /** The most events one read of a session's feed gives: the next read goes on from the last. */
 export const EVENTS_PAGE = 500
+/** The first connector that gives a session a worktree of each of several repositories. */
+const REPOS_CONNECTOR = "0.2.2"
+
 /** The most events a conversation is told again from: the newest, far past what its words have room for. */
 const SO_FAR_EVENTS = 2000
 /** What a session leaves behind that goes with it when it is purged, each keyed by its session. */
@@ -766,9 +770,26 @@ export const makeCodeSessions = (
 					const base = conversation === null ? baseAfter(going, project, session.base) : undefined
 					// what it works on stays so, unless it is given another
 					const issue = session.issue ?? going?.first.issue ?? null
+					// in another's folder it has that one's, and one that another started has what its starter has
+					const like = going?.here === true ? going.first : (lead?.session ?? null)
+					const repos =
+						conversation !== null
+							? null
+							: like === null
+								? severalFor(project, base, session.withoutRepos ?? [])
+								: like.repos === undefined
+									? null
+									: writeRepos(like.repos)
+					const on = machines.of(personFor(actor)).find((each) => each.id === session.machine)
+					if (repos !== null && isBefore(on?.connector ?? "0.0.0", REPOS_CONNECTOR)) {
+						throw refusal(
+							"BadInput",
+							`kira's connector on ${on?.name ?? "that machine"} is too old to work on several repositories. Update it there, or leave the project's other repositories out of this session.`,
+						)
+					}
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, agent, agent_name, tools, may_start, browser, started_by, begins, servers_off, title_by, created_at, updated_at, conversation, in_place)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, repos, agent, agent_name, tools, may_start, browser, started_by, begins, servers_off, title_by, created_at, updated_at, conversation, in_place)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personFor(actor),
@@ -782,6 +803,7 @@ export const makeCodeSessions = (
 						seat?.thread ?? null,
 						issue,
 						base === undefined ? null : writeBase(base),
+						repos,
 						session.agent ?? null,
 						session.agentName ?? null,
 						session.tools === true ? 1 : 0,
