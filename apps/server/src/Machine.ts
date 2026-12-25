@@ -32,6 +32,8 @@ import type { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import type {
 	FilesTold,
 	FilesWant,
+	FolderActAsked,
+	FolderActTold,
 	ShellsTold,
 	ShellsWant,
 	StartBranches,
@@ -126,6 +128,8 @@ const LAND_WAIT = "150 seconds"
 
 /** How long a machine is given to read or change its setup: it asks git of each folder it keeps. */
 const ARRANGE_WAIT = "15 seconds"
+/** Longer than a connector lets a bot's command run (`COMMAND_TAKES`, in its FolderActs.ts). */
+const FOLDER_ACT_WAIT = "150 seconds"
 /** Longer than a connector tries a tool server for, or starts an agent to ask it: a program may be fetched first. */
 const TRY_WAIT = "40 seconds"
 
@@ -719,6 +723,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.timeoutOption(ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<ShellsTold> => ({ _tag: "Unanswered" }))),
 					),
+				/** Does one thing for a bot in a folder of its person's here. Nothing of it is kept here. */
+				folderAct: (asked: FolderActAsked): Effect.Effect<LandAnswer<FolderActTold>> =>
+					asking<LandAnswer<FolderActTold>>((resume) => {
+						const giveUp = relay.askFolderAct(asked, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(FOLDER_ACT_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<FolderActTold> => ({ _tag: "Unanswered" }))),
+					),
 				/** What a session's run wrote, and where it answers. Nothing of it is kept here. */
 				runLog: (session: string, want: RunLogWant): Effect.Effect<LandAnswer<RunLogTold>> =>
 					asking<LandAnswer<RunLogTold>>((resume) => {
@@ -765,7 +778,11 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						const giveUp = relay.askArrange(asked, (answer) => resume(Effect.succeed(answer)))
 						return Effect.sync(giveUp)
 					}).pipe(
-						Effect.timeoutOption(asked.change?._tag === "TestServer" ? TRY_WAIT : ARRANGE_WAIT),
+						Effect.timeoutOption(
+							asked.change?._tag === "TestServer" || asked.change?._tag === "TestProgram"
+								? TRY_WAIT
+								: ARRANGE_WAIT,
+						),
 						Effect.map(Option.getOrElse((): ArrangeAnswer => ({ _tag: "Unanswered" }))),
 					),
 				webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>

@@ -325,7 +325,11 @@ export const makeBotRoutes = (
 			}
 			// at its monthly limit the bot would read nothing: it is kept here, whatever it was sent as,
 			// and the list of what waits says why
-			if (board.botBudgets.stopped(chat.bot, yield* Clock.currentTimeMillis)) {
+			// (what runs on its person's machine is on their own plan, and in no limit of kira's)
+			if (
+				!board.hosted.onMachine(id) &&
+				board.botBudgets.stopped(chat.bot, yield* Clock.currentTimeMillis)
+			) {
 				if (pictures.length > 0) {
 					return yield* new Answered({ status: 400, message: PICTURES_CANT_WAIT_FOR_LIMIT })
 				}
@@ -369,6 +373,7 @@ export const makeBotRoutes = (
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
 				along.told()
+				board.hosted.spoke(id, at)
 				board.hosted.touched(id, at)
 				board.tasks.goesOn(id, at)
 			})
@@ -513,6 +518,11 @@ export const makeBotRoutes = (
 				}
 				const why = body.why?.trim() ?? ""
 				yield* checkfu.confirm(run, ask, body.allow, why === "" ? null : why)
+				// an agent on its person's machine is told only yes or no: why is said to it after
+				if (!body.allow && why !== "" && board.hosted.onMachine(id)) {
+					yield* checkfu.message(run, why, [], undefined, "steer")
+					board.hosted.spoke(id, yield* Clock.currentTimeMillis)
+				}
 			}
 			const at = yield* Clock.currentTimeMillis
 			board.tasks.goesOn(id, at)
@@ -842,7 +852,10 @@ export const makeBotRoutes = (
 			const actor = yield* actorOf
 			const waiting = yield* askBoard(() => board.codeWaiting.list(id, actor))
 			const bot = board.hosted.chat(id)?.bot
-			const limit = bot === undefined ? null : board.botBudgets.atLimit(bot, actor.by, actor.at)
+			const limit =
+				bot === undefined || board.hosted.onMachine(id)
+					? null
+					: board.botBudgets.atLimit(bot, actor.by, actor.at)
 			/** written at the limit in a month that is over: raised or not, it goes only as its person sends it */
 			const isLeft = (at: number) => limit === null || at < monthOf(actor.at).from
 			return waiting.map(({ id: waited, text, at, state, held, sendingAt, sentWith }) => ({
@@ -881,7 +894,9 @@ export const makeBotRoutes = (
 					throw refusal("NotFound", "It isn't waiting any more: the bot has it.")
 				}
 			})
-			const limit = board.botBudgets.atLimit(chat.bot, actor.by, actor.at)
+			const limit = board.hosted.onMachine(id)
+				? null
+				: board.botBudgets.atLimit(chat.bot, actor.by, actor.at)
 			if (limit !== null) {
 				return yield* new Answered({ status: 409, message: heldWords(limit) })
 			}

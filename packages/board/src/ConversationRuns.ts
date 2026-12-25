@@ -117,6 +117,8 @@ export const AutomationVisit = Schema.Struct({
 	step: Schema.String,
 	visit: Schema.Int,
 	branch: Schema.optional(Schema.String),
+	/** its words are its person's own, so they may go to a conversation on their machine */
+	own: Schema.optional(Schema.Boolean),
 })
 const Row = Schema.Struct({
 	id: Schema.String,
@@ -323,15 +325,26 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 						wokenAt: Schema.NullOr(Schema.Int),
 						failure: Schema.NullOr(Schema.String),
 						archived: Schema.Int,
+						barred: Schema.Int,
 					}),
-					`SELECT id, checkfu AS host, standing, woken_at AS wokenAt, failure, archived FROM code_sessions
+					// on its person's machine only their own words go: a task's, or an automation's marked so
+					`SELECT id, checkfu AS host, standing, woken_at AS wokenAt, failure, archived,
+						(machine IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bot_conversation_runs r WHERE r.id = ?
+							AND r.outside = 0 AND (r.source = 'task' OR json_extract(r.automation_visit, '$.own') = 1))) AS barred
+					FROM code_sessions
 					WHERE bot = ? AND owner = ? AND main = 1
 						-- a bot that is retired or gone has nowhere to run
 						AND EXISTS (SELECT 1 FROM bots b WHERE b.id = code_sessions.bot AND b.connected = 1)`,
+					run.id,
 					run.bot,
 					run.person,
 				)
-				if (chat === undefined || chat.archived === 1 || chat.failure !== null) {
+				if (
+					chat === undefined ||
+					chat.archived === 1 ||
+					chat.failure !== null ||
+					chat.barred === 1
+				) {
 					return { run, where: { _tag: "Nowhere" } as const }
 				}
 				if (chat.host === null) {
@@ -409,6 +422,16 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				id,
 			)
 			beat()
+		},
+
+		/** The chat a run was to have never began: that time is skipped, and says why. */
+		neverBegan: (chat: string, why: string, at: number): void => {
+			sql.run(
+				"UPDATE bot_conversation_runs SET state = 'skipped', why = ?, ended_at = ? WHERE chat = ? AND state = 'sent'",
+				why,
+				at,
+				chat,
+			)
 		},
 
 		/**

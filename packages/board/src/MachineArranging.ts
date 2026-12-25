@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import { SetupScript } from "./SetupWords.ts"
-import { MachineServer, ServerTried } from "./ToolServers.ts"
+import { MachineServer, OwnProgram, ServerTried } from "./ToolServers.ts"
 import { Repo } from "./RepoAddress.ts"
 import { RefName } from "./SessionBase.ts"
 
@@ -178,6 +178,8 @@ export const ArrangeChange = Schema.Union([
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 		server: MachineServer,
 	}),
+	/** the same for a program its owner gave a bot of theirs; only for a machine that `runs_programs` */
+	Schema.TaggedStruct("TestProgram", OwnProgram.fields),
 ])
 export type ArrangeChange = typeof ArrangeChange.Type
 

@@ -29,6 +29,7 @@ import {
 } from "./Pictures.ts"
 import { ClientName } from "./Bots.ts"
 import { Instructions, LOOKS, Model } from "./HostedBotTypes.ts"
+import { COMMAND_MOST, FolderPath, WRITE_MOST } from "./FolderWords.ts"
 import { CodeEffort } from "./SpendLimits.ts"
 import { LabelColor, LabelName } from "./Labels.ts"
 import { LookScale } from "./Looks.ts"
@@ -163,6 +164,15 @@ export type CellsGiven = typeof CellsGiven.Type
 /** What a cell is written as, for the commands that write one. */
 const CELLS_ARE =
 	'Cells go by column name. A text, url, email or phone cell is words; a number, a number; a date, 2026-12-31; a checkbox, true or false; a choice or status, one of its choices; a multi, a list of them; a person, "me", an email or a name; a link, an issue\'s key or {"type": "issue", "project", "doc", "row" or "table", "id"}; null empties any of them.'
+
+const MachineFolderNamed = Schema.String.annotate({
+	description: "One of your folders on your person's computer, by its name, or its project's id",
+})
+const MachineNamed = Schema.optional(
+	Schema.String.annotate({
+		description: "The computer's name, where two of your folders are called the same",
+	}),
+)
 
 export const Acts = {
 	IssueFile: {
@@ -1497,6 +1507,48 @@ export const Acts = {
 						"medium when left out. low costs about half as much; high is for fine detail",
 				}),
 			),
+		}),
+	},
+	MachineRead: {
+		does: "Only for a bot that lives in kira: read a file in a folder on your person's own computer, or list its files. Only the folders they gave you, which whoami's machineFolders lists, and only while they are in a conversation with you: never in a task, an automation or a group, nor on a day you read words from outside. Long files come in parts: pass from, the line to start at. Give act a key of its own for each, or it is refused: the same key sent again answers with the same reading.",
+		input: Schema.Struct({
+			folder: MachineFolderNamed,
+			machine: MachineNamed,
+			path: Schema.optional(
+				FolderPath.annotate({
+					description:
+						"The file or folder, from the top of the folder you were given; left out, the folder itself",
+				}),
+			),
+			from: Schema.optional(
+				Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
+					description: "The first line to read, counted from 1",
+				}),
+			),
+		}),
+	},
+	MachineWrite: {
+		does: "Only for a bot that lives in kira: write a whole file in a folder on your person's own computer, new or in place of the one there, so read one before you change it. The same limits as MachineRead, and only in a folder they let you write in. It waits for their yes on the whole text, unless they said you may write there without asking. They can have the file put back as it was. Give act a key of its own for each, or it is refused: the same key sent again never writes twice.",
+		input: Schema.Struct({
+			folder: MachineFolderNamed,
+			machine: MachineNamed,
+			path: FolderPath.check(Schema.isMinLength(1)).annotate({
+				description: "The file, from the top of the folder you were given",
+			}),
+			text: Schema.String.check(Schema.isMaxLength(WRITE_MOST)).annotate({
+				description: "All of what the file is to hold",
+			}),
+		}),
+	},
+	MachineRun: {
+		does: "Only for a bot that lives in kira: run a command in a folder on your person's own computer, as they would in a terminal there. The same limits as MachineRead, and only in a folder they let you write in. It always waits for their yes on the very command, and what it does can't be undone, so ask for one plain command at a time and say in your answer what it is for. Answers with what it wrote and how it ended; one that takes over two minutes is stopped. Give act a key of its own for each, or it is refused: the same key sent again never runs it twice.",
+		input: Schema.Struct({
+			folder: MachineFolderNamed,
+			machine: MachineNamed,
+			command: Schema.String.check(
+				Schema.isMinLength(1),
+				Schema.isMaxLength(COMMAND_MOST),
+			).annotate({ description: "The command, as it would be typed in a shell" }),
 		}),
 	},
 	BotSay: {

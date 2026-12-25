@@ -5,6 +5,7 @@ import type { Board } from "./Board.ts"
 import { pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { botRests, instructionsCard, isBotCommand } from "./DoorBots.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
+import { isMachineCommand, machineRests } from "./DoorMachine.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
 import type { Command, DoorCall } from "./DoorSchemas.ts"
 import type { AgentOptions } from "./MachineWords.ts"
@@ -112,6 +113,9 @@ const restsOn = (
 ): Rests => {
 	if (isBotCommand(command)) {
 		return { lines: botRests(board, command, input, call.actor) }
+	}
+	if (isMachineCommand(command)) {
+		return { lines: machineRests(board, command, input, call.actor) }
 	}
 	switch (command) {
 		case "CodeStart": {

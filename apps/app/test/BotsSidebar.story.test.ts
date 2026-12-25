@@ -46,6 +46,8 @@ const bot = (id: string, name: string, owner: string = BEA, shared = false): Hos
 	sites: [],
 	pictures: false,
 	mayManage: false,
+	engine: null,
+	machineFolders: [],
 	backups: [],
 	skills: [],
 })

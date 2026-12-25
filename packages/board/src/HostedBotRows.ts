@@ -1,5 +1,6 @@
 import { STEP_HELD } from "./Approvals.ts"
 import { BackupsText, backupsOf } from "./BotBackups.ts"
+import { EngineText, engineOf } from "./BotEngine.ts"
 import { reachedBy, USED_BY_OTHERS } from "./BotReach.ts"
 import { BotId, ClientName, MAY_ACT_NOW, trustOf } from "./Bots.ts"
 import { SitesText, sitesOf } from "./BotSites.ts"
@@ -14,6 +15,7 @@ import {
 	Model,
 	changedSince,
 } from "./HostedBotTypes.ts"
+import { MachineFoldersText, machineFoldersOf } from "./MachineFolders.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -57,6 +59,8 @@ export const BotRow = Schema.Struct({
 	endedAt: Schema.NullOr(Schema.Int),
 	skills: Schema.String,
 	backups: Schema.String,
+	engine: Schema.NullOr(Schema.String),
+	machineFolders: Schema.String,
 	secrets: Flag,
 	mayManage: Flag,
 })
@@ -69,7 +73,7 @@ export const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS 
 
 export const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
 	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, ${USED_BY_OTHERS} AS shared,
-	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.sites, h.pictures, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups, h.secrets, h.may_manage AS mayManage
+	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.sites, h.pictures, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups, h.secrets, h.may_manage AS mayManage, h.engine, h.machine_folders AS machineFolders
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -170,11 +174,15 @@ export const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	pictures: row.pictures === 1,
 	mayManage: row.mayManage === 1,
 	backups: backupsOf(row.backups),
+	engine: engineOf(row.engine),
+	machineFolders: machineFoldersOf(row.machineFolders),
 	skills: skillIdsOf(row.skills),
 })
 
 export const ChatRow = Schema.Struct({
 	...BotChat.fields,
+	machine: Schema.NullOr(Schema.String),
+	tool: Schema.NullOr(Schema.String),
 	standing: Schema.NullOr(Schema.String),
 	archived: Schema.Int,
 	main: Schema.NullOr(Schema.Int),
@@ -212,11 +220,19 @@ export const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS r
 	CASE WHEN answered_at > COALESCE(read_at, 0)
 		AND (read_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM bot_asks a WHERE a.id = code_sessions.id))
 		THEN answered_at END AS unreadAt,
-	made_with AS madeWith, (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot) AS applied,
+	CASE WHEN machine IS NOT NULL THEN COALESCE((SELECT m.name FROM machines m WHERE m.id = code_sessions.machine), 'your machine') END AS machine,
+	agent_name AS tool, made_with AS madeWith, (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot) AS applied,
 	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
 
-export const shownChat = ({ madeWith, applied, ...row }: typeof ChatRow.Type): BotChat => ({
+export const shownChat = ({
+	madeWith,
+	applied,
+	machine,
+	tool,
+	...row
+}: typeof ChatRow.Type): BotChat => ({
 	...row,
+	place: machine === null ? null : { machine, tool: tool ?? "a coding tool" },
 	standing: Schema.is(ChatStanding)(row.standing) ? row.standing : null,
 	archived: row.archived === 1,
 	main: row.main === 1,
@@ -271,6 +287,8 @@ export const hostedBotType = (
 	access: {
 		readonly end: (bot: string, actor: Actor) => void
 		readonly giveBack: (bot: string, actor: Actor) => void
+		/** It was moved to a machine of its person's, or off one: refused where it may not run. */
+		readonly moved: (bot: string, to: string | null) => void
 	},
 ): RecordType => ({
 	name: "hosted_bot",
@@ -292,6 +310,8 @@ export const hostedBotType = (
 		pictures: Flag,
 		may_manage: Flag,
 		backups: BackupsText,
+		engine: Schema.NullOr(EngineText),
+		machine_folders: MachineFoldersText,
 	},
 	mayChange: (record, actor, field, undoing) => {
 		const [owned] = rows(
@@ -316,17 +336,26 @@ export const hostedBotType = (
 		if (undoing === true && actor.by !== String(record["bot"])) {
 			personOnly("ChangeBot", actor)
 		}
-		// what it may spend, what it asks before, what it goes without, what it may read and
-		// whether it sets up others are not for the bot itself to change
+		// what it may spend, what it asks before, what it goes without, what it may read, whether it sets up
+		// others and where on their machines it may work are not for the bot itself to change
 		if (
 			field === "spend_limit" ||
 			field === "mode" ||
 			field === "tools_off" ||
 			field === "sites" ||
 			field === "pictures" ||
-			field === "may_manage"
+			field === "may_manage" ||
+			field === "engine" ||
+			field === "machine_folders"
 		) {
 			personOnly("ChangeBot", actor)
+		}
+		// it is put on a machine only where its person reads what it is told first: an undo shows none of it
+		if (field === "engine" && undoing === true && record["engine"] === null) {
+			throw refusal(
+				"NotAllowedHere",
+				"Pick the machine under Runs on, on its page: it shows what the bot is told before it goes there.",
+			)
 		}
 		if (field === "retired_at") {
 			// one its person lets set up their others retires one, on their yes; only they bring it back
@@ -349,6 +378,10 @@ export const hostedBotType = (
 					actor.kind === "agent" && actor.for !== null ? person(actor.for, actor.at) : actor,
 				)
 			}
+			return
+		}
+		if (field === "engine") {
+			access.moved(bot, to === null ? null : String(to))
 			return
 		}
 		if (field === "name") {
@@ -385,7 +418,9 @@ export type HostedBotChanged = (
 		| "sites"
 		| "pictures"
 		| "may_manage"
-		| "backups",
+		| "backups"
+		| "engine"
+		| "machine_folders",
 	was: string | number | null,
 	to: string | number | null,
 	actor: Actor,
