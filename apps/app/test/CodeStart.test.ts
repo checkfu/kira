@@ -1,6 +1,6 @@
 import { CodeHostFailed, CodeNotFound } from "@kira/wire/CodeApi"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, Scene } from "effect/ui/testing"
 import { Checkbox as KitCheckbox, RadioGroup as KitRadioGroup } from "effect/ui/kit"
 import { Command, Component } from "effect/ui"
 import { Effect } from "effect"
@@ -569,6 +569,38 @@ describe("starting a session", () => {
 				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
 				.expect(HtmlLocator.role("radio", { name: "Local" }))
 				.toExist()
+		})
+	})
+
+	// SEEN: the machine picked went offline as its person typed, and Send would have started on their other one
+	it("keeps the machine picked when it goes offline, and starts nothing on another", () => {
+		scene((s) => {
+			const mine = (online: boolean) => [
+				machine(LAPTOP, "Laptop", BEA),
+				machine(STUDIO, "Studio", BEA, online),
+			]
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", mine(true))
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", SET_UP)
+				.childEmit(Menu, "machine", {
+					_tag: "RequestedPickRadio",
+					group: "machine",
+					value: STUDIO,
+				})
+				.loaded("setup", SET_UP)
+				.loaded("machines", mine(false))
+				.childEmit(Composer, "start", sent)
+				.expectNone()
+			// the Composer says why, from the start's outcome
+			assert.deepStrictEqual(
+				Scene.children(s.view, Composer).map(({ props: { outcome } }) =>
+					outcome?._tag === "Refused" ? outcome.reason : outcome,
+				),
+				["Studio is offline. Pick another place to run this, or send again once it is back."],
+			)
 		})
 	})
 

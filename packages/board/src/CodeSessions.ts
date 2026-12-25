@@ -123,12 +123,14 @@ export const severalRefusedOn = (
 
 /** The most events a conversation is told again from: the newest, far past what its words have room for. */
 const SO_FAR_EVENTS = 2000
-/** What a session leaves behind that goes with it when it is purged, each keyed by its session. */
+/**
+ * What a session leaves behind that goes with it when it is purged, each keyed by its session. Its
+ * comments have a history of their own, so the records erase them, as they do the session.
+ */
 const PURGED_WITH = [
 	"said",
 	"session_events",
 	"code_says",
-	"code_comments",
 	"code_viewed",
 	"code_waiting",
 	"code_change_tells",
@@ -183,7 +185,10 @@ export const LeftBehind = Schema.Union([
 ])
 export type LeftBehind = typeof LeftBehind.Type
 
-/** A deleted session whose machine said something of it stayed, as its project's page says so. */
+/**
+ * A deleted session whose machine said something of it stayed. What it was called is not kept:
+ * `title` is `DELETED_TITLE` for every one, there for pages that were open before and need one.
+ */
 export const SessionLeft = Schema.Struct({
 	machine: MachineId,
 	session: Schema.String.check(Schema.isMaxLength(200)),
@@ -191,6 +196,7 @@ export const SessionLeft = Schema.Struct({
 	left: Schema.Array(LeftBehind).check(Schema.isMaxLength(LEFT_BEHIND_MOST)),
 })
 export type SessionLeft = typeof SessionLeft.Type
+const DELETED_TITLE = "A deleted session"
 
 /**
  * How long kira waits before it asks a machine again that answered a forget and did not say all
@@ -204,7 +210,6 @@ const SessionOfForget = Schema.Struct({ session: Schema.String.check(Schema.isMa
 const LeftRow = Schema.Struct({
 	machine: MachineId,
 	session: Schema.String.check(Schema.isMaxLength(200)),
-	title: Schema.String,
 	said: KeptLeft,
 })
 
@@ -2157,20 +2162,22 @@ export const makeCodeSessions = (
 		},
 
 		/**
-		 * A session is gone for good: its row, its feed events, its leftovers. Only an archived
+		 * A session is gone for good: its row, its feed events, its leftovers, and what the lines of
+		 * its history held, by the records' one way of erasing (`Records.purge`). Only an archived
 		 * one, and only its person's to purge — a going one is archived first. The branch on the
 		 * code host is not touched: what was pushed stays pushed.
 		 */
 		purge: (id: string, actor: Actor, key: string): void => {
-			const session = existing(id)
-			ownedBy(session.owner, actor)
-			if (!session.archived) {
-				throw refusal(
-					"BadInput",
-					"Archive it first: a going session is not deleted, it is archived.",
-				)
-			}
+			// asked again after its answer was lost, it is gone already: that is no refusal
 			records.once(key, () => {
+				const session = existing(id)
+				ownedBy(session.owner, actor)
+				if (!session.archived) {
+					throw refusal(
+						"BadInput",
+						"Archive it first: a going session is not deleted, it is archived.",
+					)
+				}
 				// what it cost stays counted, as `lake_spend` counted it, with none of its words
 				sql.run(KEEP_COSTS, id)
 				for (const table of PURGED_WITH) {
@@ -2186,19 +2193,17 @@ export const makeCodeSessions = (
 					WHERE code_sessions.continues = ?1 AND code_sessions.continues_here = 1`,
 					id,
 				)
-				sql.run("DELETE FROM code_sessions WHERE id = ?", id)
+				records.purge("code_session", id, actor, key)
 				// its machine removes what it holds of the session when it hears: a row kept for it
 				// here, in this same write, so one that is away then hears of it when it is next in touch
 				if (session.machine !== null) {
 					sql.run(
-						"INSERT INTO code_forgets (machine, session, title, project) VALUES (?, ?, ?, ?)",
+						"INSERT INTO code_forgets (machine, session, project) VALUES (?, ?, ?)",
 						session.machine,
 						id,
-						session.title,
 						session.project,
 					)
 				}
-				records.beat()
 				return id
 			})
 		},
@@ -2248,11 +2253,11 @@ export const makeCodeSessions = (
 			rows(
 				sql,
 				LeftRow,
-				`SELECT f.machine, f.session, f.title, f.said FROM code_forgets f
+				`SELECT f.machine, f.session, f.said FROM code_forgets f
 				JOIN machines m ON m.id = f.machine AND m.revoked_at IS NULL
 				WHERE f.project = ? AND f.said IS NOT NULL ORDER BY f.session`,
 				project,
-			).map(({ said, ...rest }) => ({ ...rest, left: said })),
+			).map(({ said, ...rest }) => ({ ...rest, title: DELETED_TITLE, left: said })),
 
 		/**
 		 * Its owner asks for it to end. Kept on the session until its machine says it is over, so a

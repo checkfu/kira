@@ -57,7 +57,8 @@ export const ProjectRepos = Html.component({
 }).make({
 	init: () => ({ writing: NOTHING, error: null }),
 	update: ($, message) => {
-		const held = Option.getOrNull(stillOpen($.queries.detail))?.project.more_repos ?? null
+		const project = Option.getOrNull(stillOpen($.queries.detail))?.project
+		const held = project?.more_repos ?? null
 		const { writing } = $.model
 		const closed = () =>
 			$.evolve({ writing: NOTHING, error: null }).run(
@@ -76,7 +77,7 @@ export const ProjectRepos = Html.component({
 				if (writing._tag === "Nothing" || writing.saving) {
 					return $.model
 				}
-				const refused = moreReposRefused(writing.text)
+				const refused = moreReposRefused(writing.text, project?.repo)
 				return refused === null
 					? $.evolve({ writing: { ...writing, saving: true }, error: null }).run(
 							EditProject.make({

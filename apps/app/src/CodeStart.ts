@@ -34,7 +34,7 @@ import { KeepLeeway, LeewayMenu, ReadLeeway } from "./SessionLeeway.ts"
 import { hasAgentService, ModelKeysOf } from "./ModelKeys.ts"
 import { noModels } from "./NoModels.ts"
 import { ConnectMachineLink } from "./CodeConnect.ts"
-import { codeMachinesHref } from "./routes.ts"
+import { codeMachinesHref, codeProjectHref } from "./routes.ts"
 import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import {
@@ -123,11 +123,17 @@ const Where = Schema.Union([
 ])
 type Where = typeof Where.Type
 
-/** The machine a session starts on: the one picked while it is online, or your first online one. */
-const machineOf = (mine: ReadonlyArray<Mine>, where: Where) =>
-	(where._tag === "Machine"
-		? mine.find((machine) => machine.online && machine.id === where.id)
-		: undefined) ?? mine.find((machine) => machine.online)
+/**
+ * The machine a session starts on: the one picked, or your first online one. A pick stays though its
+ * machine goes offline, and Send says so: words meant for one computer never start on another. None
+ * while no machine of yours is online.
+ */
+const machineOf = (mine: ReadonlyArray<Mine>, where: Where) => {
+	const online = mine.find((machine) => machine.online)
+	return online === undefined || where._tag !== "Machine"
+		? online
+		: (mine.find((machine) => machine.id === where.id) ?? online)
+}
 
 /**
  * What a start carries of what it runs on: an agent session of the machine's, with the name its
@@ -414,7 +420,13 @@ const WhereToggle = <M>(
 			key: "machine",
 			title: "Runs on",
 			value: options.machine.id,
-			among: online,
+			among: options.machines.flatMap(({ id, name, online: here }) =>
+				here
+					? [{ id, name }]
+					: id === options.machine?.id
+						? [{ id, name: `${name} (offline)` }]
+						: [],
+			),
 			only: (name) => `On ${name}`,
 			picked: options.picked,
 		})
@@ -1253,6 +1265,14 @@ export const StartSession = Html.component({
 							outcome: refused(request, "None of your machines is online to run this."),
 						})
 					}
+					if (!machine.online) {
+						return $.evolve({
+							outcome: refused(
+								request,
+								`${machine.name} is offline. Pick another place to run this, or send again once it is back.`,
+							),
+						})
+					}
 					// a session on a machine is an agent's: nothing is started on one that offers none
 					const offered = offeredOn($.queries.setup)
 					if (offered._tag !== "Agents") {
@@ -1682,7 +1702,19 @@ export const StartSession = Html.component({
 							.key("cloned")
 							.attrs(sx(styles.note))
 							.children(
-								`${machine.name} has no folder of ${cloned.map(repoName).join(", ")} yet, so it is cloned into ~/kira-code there first. If you have it there already, name its folder in the project's settings.`,
+								`${machine.name} has no folder of ${cloned.map(repoName).join(", ")} yet, so ${cloned.length === 1 ? "it is" : "each is"} cloned into ~/kira-code there first. `,
+								...(h.props.project === null
+									? []
+									: [
+											`If you have ${cloned.length === 1 ? "it" : "one"} there already, name its folder under Settings on `,
+											h.a
+												.attrs({
+													href: codeProjectHref(h.props.project),
+													...sx(styles.fromLink),
+												})
+												.children("the project's page"),
+											".",
+										]),
 							),
 					// what it is given besides its project: said in a line, and changed behind it
 					(machine !== null || others.length > 0 || servers.length > 0) &&

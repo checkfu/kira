@@ -31,8 +31,8 @@ const lineRead = (line: string): Line => {
 const linesIn = (text: string): ReadonlyArray<Line> =>
 	text.split("\n").flatMap((line) => (line.trim() === "" ? [] : [lineRead(line.trim())]))
 
-/** Why a text can't be a project's other repositories; null when it can. */
-export const moreReposRefused = (text: string): string | null => {
+/** Why a text can't be a project's other repositories; null when it can. `own` is its first, where that is known. */
+export const moreReposRefused = (text: string, own: string | null = null): string | null => {
 	const lines = linesIn(text)
 	const refused = lines.find((line) => line._tag === "Refused")
 	if (refused !== undefined) {
@@ -42,6 +42,9 @@ export const moreReposRefused = (text: string): string | null => {
 		return `A project has ${REPOS_MOST} repositories at most, its first among them.`
 	}
 	const names = lines.flatMap((line) => (line._tag === "Repo" ? [line.repo.toLowerCase()] : []))
+	if (own !== null && names.includes(own.toLowerCase())) {
+		return `${own} is the project's own repository: every session is given it already.`
+	}
 	return new Set(names).size === names.length ? null : "Name each repository once."
 }
 
