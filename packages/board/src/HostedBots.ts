@@ -4,6 +4,7 @@ import { BotId } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import type { Bot } from "./Bots.ts"
+import { switched, toolsOffOf, toolsOffText } from "./BotTools.ts"
 import { BotMode } from "./Outward.ts"
 import { DOES_WORK, emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
@@ -122,13 +123,14 @@ export const makeHostedBots = (
 			Schema.Struct({ value: Schema.String }),
 			"SELECT value FROM settings WHERE name = 'door_url'",
 		)[0]?.value ?? null
-	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks and what it asks before. */
+	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before and what it goes without. */
 	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = [
 		"shared",
 		"offered",
 		"limit",
 		"effort",
 		"mode",
+		"tools",
 	]
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
 	const mayEdit = (id: string, actor: Actor, edit: HostedBotChanges) => {
@@ -181,6 +183,42 @@ export const makeHostedBots = (
 	const chat = (id: string): BotChat | undefined => {
 		const [found] = rows(sql, ChatRow, `${CHAT_SELECT} WHERE id = ? AND bot IS NOT NULL`, id)
 		return found === undefined ? undefined : shownChat(found)
+	}
+	/**
+	 * A chat's row, once whoever asks for it may have it. A teammate's waits for a door key of their
+	 * own: asked for here, made by the server.
+	 */
+	const openChat = (made: {
+		readonly id: string
+		readonly bot: Pick<HostedBot, "id" | "owner">
+		readonly person: string
+		readonly title: string
+		readonly prompt: string
+		readonly at: number
+		readonly main?: boolean | undefined
+		readonly asideOf?: string | undefined
+	}): void => {
+		if (made.bot.owner !== made.person) {
+			sql.run(
+				"INSERT OR IGNORE INTO hosted_bot_keys (bot, person, created_at) VALUES (?, ?, ?)",
+				made.bot.id,
+				made.person,
+				made.at,
+			)
+		}
+		sql.run(
+			`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at, main, aside_of)
+			VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
+			made.id,
+			made.bot.id,
+			made.person,
+			made.title,
+			made.prompt,
+			made.at,
+			made.at,
+			made.main === true ? 1 : null,
+			made.asideOf ?? null,
+		)
 	}
 	/** What the host holds for a bot that is gone, queued for the server to clear there. */
 	const goneOnHost = (held: { readonly agent: string | null; readonly vault: string | null }) => {
@@ -338,6 +376,20 @@ export const makeHostedBots = (
 				set("model", before.model, edit.model)
 				set("effort", before.effort, edit.effort)
 				set("mode", before.mode, edit.mode)
+				if (edit.tools !== undefined) {
+					const off = toolsOffText(switched(toolsOffOf(before.toolsOff), edit.tools))
+					if (off !== before.toolsOff) {
+						// named by what is off too: two switches may be flipped in one moment
+						changed(
+							id,
+							"tools_off",
+							before.toolsOff,
+							off,
+							actor,
+							`${actor.by}:bot-tools:${actor.at}:${id}:${off}`,
+						)
+					}
+				}
 				sql.run("UPDATE hosted_bots SET updated_at = ? WHERE bot = ?", actor.at, id)
 				// its instructions are a record of their own: a line says what they were and became. A bot that
 				// is shared takes an edit as a draft, which waits for Publish, so teammates never get half of one
@@ -1024,6 +1076,8 @@ export const makeHostedBots = (
 				)
 			}),
 
+		openChat,
+
 		/** The person has the chat open (Opened.ts): where they last were. Personal state: no history. */
 		open: (id: string, actor: Actor): void => {
 			personOnly("ChatWithBot", actor)
@@ -1080,15 +1134,6 @@ export const makeHostedBots = (
 						throw refusal("Unavailable", "That conversation is still starting: ask in a moment.")
 					}
 				}
-				// a teammate's chat waits for a door key of their own: asked for here, made by the server
-				if (bot.owner !== emailOf(actor.by)) {
-					sql.run(
-						"INSERT OR IGNORE INTO hosted_bot_keys (bot, person, created_at) VALUES (?, ?, ?)",
-						input.bot,
-						emailOf(actor.by),
-						actor.at,
-					)
-				}
 				// a zone the clock doesn't know is not kept; the chat starts all the same
 				if (input.zone !== undefined && isZone(input.zone)) {
 					sql.run(
@@ -1098,19 +1143,16 @@ export const makeHostedBots = (
 						input.zone,
 					)
 				}
-				sql.run(
-					`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at, main, aside_of)
-					VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
-					input.id,
-					input.bot,
-					emailOf(actor.by),
-					titleOf(input.text),
-					input.text,
-					actor.at,
-					actor.at,
-					input.main === true ? 1 : null,
-					input.asideOf ?? null,
-				)
+				openChat({
+					id: input.id,
+					bot,
+					person: emailOf(actor.by),
+					title: titleOf(input.text),
+					prompt: input.text,
+					at: actor.at,
+					main: input.main,
+					asideOf: input.asideOf,
+				})
 				if (input.attached !== undefined && input.attached.length > 0) {
 					keepWith(sql, input.id, { files: input.attached })
 				}
@@ -1224,14 +1266,15 @@ export const makeHostedBots = (
 					vault: Schema.String,
 					model: Schema.NullOr(Schema.String),
 					mode: BotMode,
+					toolsOff: Schema.String,
 					teammate: Flag,
 					door: Schema.NullOr(Schema.String),
 					from: Schema.NullOr(Schema.String),
 				}),
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
-					NULL AS madeWith, NULL AS applied, c.created_at AS createdAt,
+					NULL AS madeWith, NULL AS applied, NULL AS askedBy, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, c.starting, h.agent,
-					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, h.mode,
+					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, h.mode, h.tools_off AS toolsOff,
 					c.owner <> b.owner AS teammate, h.door AS door, c.aside_of AS asideOf,
 					(SELECT p.checkfu FROM code_sessions p WHERE p.id = c.aside_of) AS "from"
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
@@ -1250,6 +1293,7 @@ export const makeHostedBots = (
 					vault,
 					model,
 					mode,
+					toolsOff,
 					teammate,
 					door,
 					from,
@@ -1273,6 +1317,7 @@ export const makeHostedBots = (
 					vault,
 					model,
 					mode,
+					toolsOff: toolsOffOf(toolsOff),
 				}),
 			),
 

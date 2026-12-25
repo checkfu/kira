@@ -46,6 +46,12 @@ const KEPT_IN: ReadonlyMap<string, ReadonlyArray<RegExp>> = new Map([
 	// the connector's line to the server is a type called Kira
 	["apps/connector/src/Bridge.ts", [/export interface Kira \{/u, /kira: Kira,/u]],
 	["apps/connector/src/Line.ts", [/import type \{ Kira,/u, /\): Kira &/u]],
+	// the Mac app is named Kira where macOS and Swift name it: its bundle, disk image, icons and product
+	[".github/workflows/desktop.yml", [/--product Kira$/u]],
+	[
+		"tools/desktop-build.ts",
+		[/Kira\.(?:app|dmg|iconset)/u, /"--product", "Kira"\]$/u, /"--show-bin-path"\), "Kira"\),$/u],
+	],
 	// a test that an address is matched whatever its case
 	["apps/server/test/AutomationKnows.test.ts", [/Kira\+/u]],
 ])

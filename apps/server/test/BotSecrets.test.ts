@@ -246,8 +246,10 @@ describe("a bot's own secrets", () => {
 				'{"name":"bash","permission_policy":{"type":"always_ask"',
 			)
 		assert.isFalse(asks("usual"))
-		assert.isTrue(asks("usual", true))
-		assert.isTrue(asks("careful", true))
-		assert.isFalse(asks("free", true))
+		assert.isTrue(asks("usual", [], true))
+		assert.isTrue(asks("careful", [], true))
+		assert.isFalse(asks("free", [], true))
+		// one whose computer is off has no command to ask about
+		assert.isFalse(asks("usual", ["computer"], true))
 	})
 })
