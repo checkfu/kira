@@ -32,14 +32,15 @@ export const placeIn = (page: string): number => {
 	return after === null ? 0 : after.index + after[0].length
 }
 
+const withPicker = (page: Buffer) => {
+	// one byte a letter, so a place in the text is that place in the bytes
+	const at = placeIn(page.toString("latin1"))
+	return Buffer.concat([page.subarray(0, at), Buffer.from(TAG), page.subarray(at)])
+}
+
 /** Adds the picker to a page as it passes: only its start is held back. */
 const adding = () => {
 	let start: Buffer | undefined = Buffer.alloc(0)
-	const whole = (page: Buffer) => {
-		// one byte a letter, so a place in the text is that place in the bytes
-		const at = placeIn(page.toString("latin1"))
-		return Buffer.concat([page.subarray(0, at), Buffer.from(TAG), page.subarray(at)])
-	}
 	return new Transform({
 		transform(more: Buffer, _, done) {
 			if (start === undefined) {
@@ -48,7 +49,7 @@ const adding = () => {
 			}
 			start = Buffer.concat([start, more])
 			if (start.length >= HEAD_WITHIN || /<head(?:\s[^>]*)?>/iu.test(start.toString("latin1"))) {
-				const page = whole(start)
+				const page = withPicker(start)
 				start = undefined
 				done(null, page)
 				return
@@ -56,7 +57,7 @@ const adding = () => {
 			done()
 		},
 		flush(done) {
-			done(null, start === undefined ? undefined : whole(start))
+			done(null, start === undefined ? undefined : withPicker(start))
 		},
 	})
 }
@@ -77,6 +78,9 @@ const passedOn = (request: IncomingMessage, port: number, own: ReadonlySet<strin
 	}
 	return asked
 }
+
+// one that breaks ends the other: what was sent already can't be taken back
+const over = () => {}
 
 const say = (response: ServerResponse, status: number, words: string) => {
 	response.writeHead(status, { "content-type": "text/plain", "cache-control": "no-store" })
@@ -127,8 +131,6 @@ const passing = (
 				response.setHeader(name, values.length === 1 ? (values[0] ?? "") : values)
 			}
 			response.writeHead(answer.statusCode ?? 502)
-			// one that breaks ends the other: what was sent already can't be taken back
-			const over = () => {}
 			if (!adds) {
 				pipeline(answer, response, over)
 			} else if (unpack === undefined) {

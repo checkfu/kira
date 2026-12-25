@@ -132,7 +132,7 @@ const makeBrowserLine = <E>(
 						}),
 						Effect.ensuring(Effect.sync(() => void waiting.delete(id))),
 					)
-					return yield* Schema.decodeUnknownEffect(answer)(said).pipe(
+					return yield* Schema.decodeEffect(answer)(said).pipe(
 						Effect.mapError(
 							() =>
 								new BrowserError({

@@ -57,6 +57,9 @@ declare const Bun: {
 /** The shell its person signs in to. */
 const shellOf = (said: string | undefined) => (said?.startsWith("/") === true ? said : "/bin/sh")
 
+/** What this program was started with. */
+const ownVariables = () => process.env
+
 /** How long a shell that was hung up on is given before it is killed. */
 const HANG_UP_WAIT = "2 seconds"
 
@@ -66,10 +69,10 @@ export const openPty: OpenPty = ({ cwd, env, size }) =>
 		const shell = yield* Effect.acquireRelease(
 			Effect.try({
 				try: () =>
-					Bun.spawn([shellOf(process.env["SHELL"]), "-l"], {
+					Bun.spawn([shellOf(ownVariables()["SHELL"]), "-l"], {
 						cwd,
 						env: {
-							...process.env,
+							...ownVariables(),
 							// what this program signs in with is not the shell's
 							KIRA_KEY: undefined,
 							...env,

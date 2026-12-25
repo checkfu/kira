@@ -63,6 +63,13 @@ const review = (id: number, login: string, state: string, body: string, at: stri
 	submitted_at: at,
 })
 
+interface Granted {
+	readonly [right: string]: string
+}
+interface Talk {
+	readonly [listedAt: string]: Schema.Json
+}
+
 /** GitHub, holding one app: what it was asked, and what its owner does there. */
 const gitHub = () => {
 	const there = {
@@ -85,7 +92,7 @@ const gitHub = () => {
 			statuses: "read",
 			issues: "read",
 			metadata: "read",
-		} as Readonly<Record<string, string>>,
+		} as Granted,
 		/** what was written on pull request 7, by where GitHub lists it */
 		talk: {
 			"/repos/acme/web/pulls/7/reviews": [
@@ -105,7 +112,7 @@ const gitHub = () => {
 			"/repos/acme/web/issues/7/comments": [
 				{ ...writtenBy(6, "octocat", "Thanks"), created_at: "2026-01-04T00:00:00Z" },
 			],
-		} as Readonly<Record<string, Schema.Json>>,
+		} as Talk,
 	}
 	const signedByApp = (bearer: string) => {
 		const [head = "", body = "", signature = ""] = bearer.replace("Bearer ", "").split(".")

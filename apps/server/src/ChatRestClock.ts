@@ -83,14 +83,16 @@ const chatRestClockOf = (
 	}
 	const tell = (link: UntoldLink, now: number) =>
 		checkfu.hearing(link.id, link.rests === null ? link.sender : null).pipe(
-			Effect.map(() => {
-				tried.delete(link.id)
-				board.chatChannels.told(link.id, link.rests !== null)
-				board.notices.botLinkPast(link.id)
-				if (link.rests === "limit") {
-					saysWhy(link, now)
-				}
-			}),
+			Effect.andThen(
+				Effect.sync(() => {
+					tried.delete(link.id)
+					board.chatChannels.told(link.id, link.rests !== null)
+					board.notices.botLinkPast(link.id)
+					if (link.rests === "limit") {
+						saysWhy(link, now)
+					}
+				}),
+			),
 			Effect.catch((error) =>
 				isGone(error)
 					? // taken away on the service: there is nothing left to hear anyone

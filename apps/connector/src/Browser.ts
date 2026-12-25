@@ -162,33 +162,33 @@ const BACKSPACE = { key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 
 const ENTER = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }
 
 /** The numbers the protocol wants for keys that write nothing, or do more than write. */
-const KEY_CODES: Readonly<Record<string, number>> = {
-	Backspace: 8,
-	Tab: 9,
-	Enter: 13,
-	Shift: 16,
-	Control: 17,
-	Alt: 18,
-	Escape: 27,
-	" ": 32,
-	PageUp: 33,
-	PageDown: 34,
-	End: 35,
-	Home: 36,
-	ArrowLeft: 37,
-	ArrowUp: 38,
-	ArrowRight: 39,
-	ArrowDown: 40,
-	Delete: 46,
-}
+const KEY_CODES = new Map([
+	["Backspace", 8],
+	["Tab", 9],
+	["Enter", 13],
+	["Shift", 16],
+	["Control", 17],
+	["Alt", 18],
+	["Escape", 27],
+	[" ", 32],
+	["PageUp", 33],
+	["PageDown", 34],
+	["End", 35],
+	["Home", 36],
+	["ArrowLeft", 37],
+	["ArrowUp", 38],
+	["ArrowRight", 39],
+	["ArrowDown", 40],
+	["Delete", 46],
+])
 const keyCodeOf = (key: string): number =>
-	KEY_CODES[key] ?? (/^[a-z0-9]$/iu.test(key) ? key.toUpperCase().charCodeAt(0) : 0)
+	KEY_CODES.get(key) ?? (/^[a-z0-9]$/iu.test(key) ? key.toUpperCase().charCodeAt(0) : 0)
 /**
  * Whether a key is for the page alone. Others are not passed on: some keyboards have one that copies,
  * cuts or pastes, and that would be with this computer's clipboard.
  */
 const isForPage = (key: string): boolean =>
-	key.length === 1 || Object.hasOwn(KEY_CODES, key) || /^F\d{1,2}$/u.test(key)
+	key.length === 1 || KEY_CODES.has(key) || /^F\d{1,2}$/u.test(key)
 /** The keys held with another, as they are added up. */
 const ALT = 1
 const CONTROL = 2
@@ -196,26 +196,26 @@ const COMMAND = 4
 const SHIFT = 8
 
 /** What keys that move or delete do by the word, and by the line: a page is told, as no keyboard does it here. */
-const BY_WORD: Readonly<Record<string, string>> = {
-	ArrowLeft: "moveWordLeft",
-	ArrowRight: "moveWordRight",
-	Backspace: "deleteWordBackward",
-	Delete: "deleteWordForward",
-}
-const BY_LINE: Readonly<Record<string, string>> = {
-	ArrowLeft: "moveToLeftEndOfLine",
-	ArrowRight: "moveToRightEndOfLine",
-	ArrowUp: "moveToBeginningOfDocument",
-	ArrowDown: "moveToEndOfDocument",
-	Backspace: "deleteToBeginningOfLine",
-	Delete: "deleteToEndOfLine",
-}
+const BY_WORD = new Map([
+	["ArrowLeft", "moveWordLeft"],
+	["ArrowRight", "moveWordRight"],
+	["Backspace", "deleteWordBackward"],
+	["Delete", "deleteWordForward"],
+])
+const BY_LINE = new Map([
+	["ArrowLeft", "moveToLeftEndOfLine"],
+	["ArrowRight", "moveToRightEndOfLine"],
+	["ArrowUp", "moveToBeginningOfDocument"],
+	["ArrowDown", "moveToEndOfDocument"],
+	["Backspace", "deleteToBeginningOfLine"],
+	["Delete", "deleteToEndOfLine"],
+])
 const editOf = (key: string, modifiers: number): string | undefined => {
 	const edit =
 		(modifiers & COMMAND) !== 0
-			? BY_LINE[key]
+			? BY_LINE.get(key)
 			: (modifiers & (ALT | CONTROL)) !== 0
-				? BY_WORD[key]
+				? BY_WORD.get(key)
 				: undefined
 	return edit?.startsWith("move") === true && (modifiers & SHIFT) !== 0
 		? `${edit}AndModifySelection`
@@ -288,6 +288,19 @@ const hearing = ({ line, tabs, asked }: Up) => {
 		return Effect.ignore(heard)
 	}
 }
+
+/** A key, down and up again. */
+const pressed = (
+	line: BrowserLine,
+	tab: string | undefined,
+	key: Readonly<Record<string, Schema.Json>>,
+) =>
+	Effect.andThen(
+		line.ask(tab, "Input.dispatchKeyEvent", { type: "keyDown", ...key }, Nothing),
+		line.ask(tab, "Input.dispatchKeyEvent", { type: "keyUp", ...key }, Nothing),
+	)
+
+const goneElement = () => new BrowserError({ message: GONE_ELEMENT })
 
 /** A session's browser, started by `start` when it is first needed, and again where it has gone. */
 export const makeSessionBrowser = (
@@ -374,12 +387,6 @@ export const makeSessionBrowser = (
 				}
 			})
 
-		const pressed = (line: BrowserLine, tab: string | undefined, key: Schema.JsonObject) =>
-			Effect.andThen(
-				line.ask(tab, "Input.dispatchKeyEvent", { type: "keyDown", ...key }, Nothing),
-				line.ask(tab, "Input.dispatchKeyEvent", { type: "keyUp", ...key }, Nothing),
-			)
-
 		const letGo = Effect.gen(function* () {
 			const up = yield* Ref.get(running)
 			const down = up === null ? null : yield* Ref.getAndSet(up.down, null)
@@ -436,16 +443,18 @@ export const makeSessionBrowser = (
 						return { said: `${said}\n\n${pageRead(nodes)}` }
 					}
 					case "Click": {
-						const gone = () => new BrowserError({ message: GONE_ELEMENT })
 						const of = { backendNodeId: act.element }
-						yield* Effect.mapError(line.ask(tab, "DOM.scrollIntoViewIfNeeded", of, Nothing), gone)
+						yield* Effect.mapError(
+							line.ask(tab, "DOM.scrollIntoViewIfNeeded", of, Nothing),
+							goneElement,
+						)
 						const { quads } = yield* Effect.mapError(
 							line.ask(tab, "DOM.getContentQuads", of, Quads),
-							gone,
+							goneElement,
 						)
 						const middle = middleOf(quads)
 						if (middle === undefined) {
-							return yield* gone()
+							return yield* goneElement()
 						}
 						for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
 							yield* line.ask(

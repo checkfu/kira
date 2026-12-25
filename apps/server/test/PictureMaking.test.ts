@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect"
 import { Base64 } from "effect/encoding"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Redacted from "effect/Redacted"
+import type * as Schema from "effect/Schema"
 import { makePictureMaking } from "../src/PictureMaking.ts"
 import { makeSealing } from "../src/Sealing.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -18,10 +19,10 @@ const CHAT = "chat_00000001"
 const KEY = "sk-made-up-0123456789"
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1])
 
-const answerOf = (bytes: Uint8Array, usage?: Record<string, unknown>) =>
+const answerOf = (bytes: Uint8Array, usage?: Schema.JsonObject) =>
 	Response.json({ data: [{ b64_json: Base64.encode(bytes) }], ...(usage && { usage }) })
 
-const setUp = Effect.fnUntraced(function* (says: () => Response, keeps = true) {
+const setUp = Effect.fnUntraced(function* (says: () => Response, keeps?: boolean) {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 2), null)
@@ -45,10 +46,10 @@ const setUp = Effect.fnUntraced(function* (says: () => Response, keeps = true) {
 		sealing,
 		(key, bytes) =>
 			Effect.sync(() => {
-				if (keeps) {
+				if (keeps !== false) {
 					kept.set(key, bytes)
 				}
-				return keeps
+				return keeps !== false
 			}),
 		(work) =>
 			Effect.provideService(work, FetchHttpClient.Fetch, (async (

@@ -125,7 +125,7 @@ describe("the agents a machine runs", () => {
 	it("offers a bot only those known to ask before each command, by whatever command starts them", () => {
 		const runs = (command: string) => canRunBots({ id: "a", name: "A", command })
 		assert.deepStrictEqual(
-			PRESETS.filter(canRunBots).map(({ id }) => id),
+			PRESETS.flatMap((preset) => (canRunBots(preset) ? [preset.id] : [])),
 			["claude"],
 		)
 		assert.isTrue(runs("/opt/bin/claude-agent-acp"))

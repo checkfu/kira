@@ -21,4 +21,4 @@ const back = Effect.callback<void>((resume) => {
 
 /** Waits so many milliseconds before a broken line is tried again, or until the page is back. */
 export const waitToRetry = (millis: number): Effect.Effect<void> =>
-	Effect.raceFirst(Effect.sleep(millis), back)
+	Effect.timeoutOrElse(back, { duration: millis, orElse: () => Effect.void })

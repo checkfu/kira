@@ -602,8 +602,10 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			// second agent would work on the same branch. The run it made is this session's
 			Effect.catchTag("CheckfuError", (error) =>
 				tookItAlready(error)
-					? Effect.flatMap(checkfu.startedFor(session.id), (run) =>
-							run === null ? Effect.fail(error) : Effect.succeed(run),
+					? Effect.filterOrFail(
+							checkfu.startedFor(session.id),
+							(run) => run !== null,
+							() => error,
 						)
 					: Effect.fail(error),
 			),

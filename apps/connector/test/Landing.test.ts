@@ -2,6 +2,7 @@ import { NodeServices } from "@effect/platform-node"
 import { describe, expect, it } from "@effect/vitest"
 import { vi } from "vitest"
 import * as Effect from "effect/Effect"
+import type * as Schema from "effect/Schema"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, realpathSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -36,11 +37,11 @@ const headIn = (owner: string, name: string) => ({
 const HERE = headIn("acme", "web")
 /** From a branch of the same name in a stranger's fork. */
 const STRANGERS = headIn("someone", "web")
-const listed = (...pulls: ReadonlyArray<Record<string, unknown>>): Ran => ({
+const listed = (...pulls: ReadonlyArray<Schema.JsonObject>): Ran => ({
 	...DONE,
 	out: JSON.stringify(pulls),
 })
-const seenAs = (told: Record<string, unknown>): Ran => ({
+const seenAs = (told: Readonly<Record<string, Schema.Json>>): Ran => ({
 	...DONE,
 	out: JSON.stringify({ headRefName: "kira/code_a", ...HERE, ...told }),
 })

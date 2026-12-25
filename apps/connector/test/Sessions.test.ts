@@ -21,7 +21,7 @@ const refused = (name: string, reason: string) =>
 			content: [{ type: "text", text: JSON.stringify({ refused: name, reason }) }],
 		},
 	})
-const stands = (more: Schema.JsonObject) =>
+const stands = (more: Readonly<Record<string, Schema.Json>>) =>
 	did({
 		code: {
 			id: "code_1",

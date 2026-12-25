@@ -1,6 +1,6 @@
 import { BrowserStands, PAGE, readStands, TEXT_MOST, writeFromViewer } from "@kira/wire/BrowserView"
 import type { BrowserInput, FromViewer } from "@kira/wire/BrowserView"
-import { Effect, Option, Queue, Schema, Stream } from "effect"
+import { Data, Effect, Option, Queue, Schema, Stream } from "effect"
 import { Mount, Renderer, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
@@ -81,6 +81,11 @@ export const keyIn = (
 		? undefined
 		: { _tag: "Key", down, key, code, modifiers: modifiersOf(event), repeat }
 }
+
+/** A picture the browser could not read: the next one is drawn in its place. */
+class NotDrawn extends Data.TaggedError("NotDrawn") {}
+
+const far = (value: number) => Math.min(10_000, Math.max(-10_000, value))
 
 /** Hears what its person does on the canvas, until the signal: nothing goes anywhere while `has` is no. */
 const hearing = (
@@ -183,7 +188,6 @@ const hearing = (
 			}
 			event.preventDefault()
 			const step = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? PAGE.height : 1
-			const far = (value: number) => Math.min(10_000, Math.max(-10_000, value))
 			rolled = {
 				_tag: "Wheel",
 				...at(event),
@@ -281,14 +285,17 @@ const keepLine = (at: string, node: HTMLCanvasElement, said: (words: BrowserSaid
 		const draw = Effect.gen(function* () {
 			const picture = yield* Queue.take(pictures)
 			yield* Effect.ignore(
-				Effect.tryPromise(async () => {
-					if (picture.size === 0) {
-						node.getContext("2d")?.clearRect(0, 0, PAGE.width, PAGE.height)
-						return
-					}
-					const drawn = await createImageBitmap(picture)
-					node.getContext("2d")?.drawImage(drawn, 0, 0, PAGE.width, PAGE.height)
-					drawn.close()
+				Effect.tryPromise({
+					try: async () => {
+						if (picture.size === 0) {
+							node.getContext("2d")?.clearRect(0, 0, PAGE.width, PAGE.height)
+							return
+						}
+						const drawn = await createImageBitmap(picture)
+						node.getContext("2d")?.drawImage(drawn, 0, 0, PAGE.width, PAGE.height)
+						drawn.close()
+					},
+					catch: () => new NotDrawn(),
 				}),
 			)
 			// nothing more is sent to a page nobody looks at

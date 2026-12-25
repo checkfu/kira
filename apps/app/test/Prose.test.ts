@@ -90,7 +90,7 @@ describe("what was written, drawn", () => {
 		// nor a path that a browser reads as another host, or one of ours that asks a site it names
 		for (const url of [
 			"//elsewhere.example/p.png",
-			"/\\elsewhere.example/p.png",
+			String.raw`/\elsewhere.example/p.png`,
 			"/api/logo/private-words.elsewhere.example",
 			"/api/files/../logo/private-words.elsewhere.example",
 			"/api/files/%2e%2e/logo/private-words.elsewhere.example",

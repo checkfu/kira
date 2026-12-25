@@ -326,7 +326,7 @@ const cli = runCli<CliError.UserError, Needs>({
 			servers: yield* kira.servers ?? Effect.succeed([]),
 			programs: yield* kira.programs ?? Effect.succeed([]),
 			browser: yield* findBrowser,
-			say,
+			say: Console.log,
 			ask,
 		})
 		yield* terminals.asking({ say, ask })

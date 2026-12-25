@@ -341,22 +341,22 @@ export const detailsOf = (approval: HeldCommand) => {
 }
 
 /** The fields each command's title gives in full (askedFor). */
-const IN_TITLE: Partial<Record<string, ReadonlyArray<string>>> = {
-	IssueFile: ["title"],
-	IssueArchive: ["issue"],
-	ProjectCreate: ["name"],
-	ProjectArchive: ["project"],
-	TableRemoveColumn: ["Takes", "Table"],
-	TableChangeColumn: ["Takes", "Table"],
-	DesignShare: ["Design"],
-	BotMake: ["Name"],
-	BotChange: ["Bot"],
-	BotRetire: ["Bot"],
-	Handoff: ["To"],
-	HelpersStart: ["Helpers"],
-	MachineRead: ["File"],
-	MachineWrite: ["File"],
-}
+const IN_TITLE = new Map([
+	["IssueFile", ["title"]],
+	["IssueArchive", ["issue"]],
+	["ProjectCreate", ["name"]],
+	["ProjectArchive", ["project"]],
+	["TableRemoveColumn", ["Takes", "Table"]],
+	["TableChangeColumn", ["Takes", "Table"]],
+	["DesignShare", ["Design"]],
+	["BotMake", ["Name"]],
+	["BotChange", ["Bot"]],
+	["BotRetire", ["Bot"]],
+	["Handoff", ["To"]],
+	["HelpersStart", ["Helpers"]],
+	["MachineRead", ["File"]],
+	["MachineWrite", ["File"]],
+])
 
 /** A line of a card's head that its face does not say, by name; undefined for one it does. */
 const nameOfLine = (
@@ -390,7 +390,7 @@ const nameOfLine = (
 	const said =
 		linesOf(shown).fields.get(label) === value &&
 		(told.some((fact) => fact.label.toLowerCase() === label.toLowerCase()) ||
-			(IN_TITLE[command]?.includes(label) === true && title.includes(value)))
+			(IN_TITLE.get(command)?.includes(label) === true && title.includes(value)))
 	return said ? undefined : label.charAt(0).toUpperCase() + label.slice(1)
 }
 
@@ -490,7 +490,7 @@ export const settledFor = (approval: HeldCommand) =>
 
 /** What a settled approval tells the person who answered: the same, without the ids. */
 export const settledText = (approval: HeldCommand) =>
-	settledFor(approval).replace(/ \([a-z]+_[a-z0-9]{16,}\)/gu, "")
+	settledFor(approval).replaceAll(/ \([a-z]+_[a-z0-9]{16,}\)/gu, "")
 
 /**
  * What a bot is told in its chat once its person answered there: what they said, and what came
@@ -580,6 +580,8 @@ const ApprovalCardsEvents = UiSchema.TaggedEnum({
 	/** One card alone (`only`), or one of a group's (`together`), was answered: what came of it, for the page that holds it to say. */
 	Settled: { said: Schema.String },
 })
+
+const none = (): ReadonlyArray<{ readonly id: string }> => []
 
 /**
  * Commands a bot sent that wait for a person's yes, oldest first: a chat's, or the one open beside
@@ -762,7 +764,6 @@ export const ApprovalCards = Html.component({
 		// those it settled are gone, though the list was last read before that
 		const sent = new Set([...model.settled, ...(forAll._tag === "Sent" ? forAll.ids : [])])
 		const waiting = inChat ? shown.filter((approval) => !sent.has(approval.id)) : shown
-		const none = (): ReadonlyArray<{ readonly id: string }> => []
 		const among = [
 			...waiting,
 			...Option.getOrElse(stillOpen(h.queries.secrets), none),

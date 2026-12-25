@@ -2029,14 +2029,14 @@ describe("where a session of a project starts", () => {
 					const path = join(root, name)
 					execFileSync("git", ["init", "-q", "-b", "main", path])
 					execFileSync("git", ["-C", path, "remote", "add", "origin", address(name)])
-					execFileSync("git", [
-						...["-C", path, "-c", "user.name=t", "-c", "user.email=t@example.com"],
-						...["commit", "-q", "--allow-empty", "-m", "first"],
-					])
+					const author = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+					const commit = ["commit", "-q", "--allow-empty", "-m", "first"]
+					execFileSync("git", ["-C", path, ...author, ...commit])
 					return path
 				}
 				const address = (name: string) => `https://github.com/acme/${name}`
-				const folders: Record<string, string> = { p1: clone("web") }
+				const folders: Record<string, string> = {}
+				folders["p1"] = clone("web")
 				const seen = yield* setUpWith({
 					cwd: root,
 					places: makeSessionPlaces(here),

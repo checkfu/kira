@@ -33,11 +33,10 @@ export const machineAsked = (command: MachineCommand, input: unknown): MachineAs
 /** A path as it is, whole: a card draws spaces as one, and two files may differ in nothing else. */
 const exactly = (path: string): string =>
 	unseenWritten(path).replaceAll(/^\s+|\s+$|\s{2,}|[^\S ]/gu, (spaces) =>
-		[...spaces]
-			.map(
-				(each) => `⟨U+${(each.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`,
-			)
-			.join(""),
+		Array.from(
+			spaces,
+			(each) => `⟨U+${(each.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`,
+		).join(""),
 	)
 
 /** Where an act is, as its card says it. */

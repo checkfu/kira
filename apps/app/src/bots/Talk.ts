@@ -20,9 +20,10 @@ export const sentencesOf = (markdown: string, whole: boolean): ReadonlyArray<str
 	const open = whole ? "" : (lines.at(-1) ?? "")
 	const mark = open.search(UNSETTLED)
 	const sure = mark === -1 ? open : open.slice(0, mark)
-	return [...settled.flatMap((line) => line.split(BETWEEN)), ...sure.split(BETWEEN).slice(0, -1)]
-		.map((sentence) => sentence.trim())
-		.filter((sentence) => sentence !== "")
+	return [
+		...settled.flatMap((line) => line.split(BETWEEN)),
+		...sure.split(BETWEEN).slice(0, -1),
+	].flatMap((sentence) => sentence.trim() || [])
 }
 
 /** A word, or one character of a script written without spaces. */

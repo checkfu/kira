@@ -143,6 +143,9 @@ const heldOf = ({ toolsOff, sites }: BotHeld): ReadonlyArray<string> => {
 	]
 }
 
+const optionWords = ({ name, online, runsBots }: MachineListed) =>
+	`${name}${runsBots === 0 ? " (its connector is too old)" : online ? "" : " (offline)"}`
+
 /** Whether a machine is picked for it, or another tool on the one it has: what its person is to say yes to. */
 const isMoving = (
 	{ engine }: { readonly engine: BotEngine | null },
@@ -292,8 +295,6 @@ export const BotRunsOn = Html.component({
 		const wanted = model.tool ?? (Option.isNone(model.machine) ? engine?.tool : undefined)
 		const agent = agents.find(({ id }) => id === wanted) ?? agents[0]
 		const limits = engine === null || changing ? [] : (stands?.plans[engine.tool] ?? [])
-		const optionWords = ({ name: called, online, runsBots }: MachineListed) =>
-			`${called}${runsBots === 0 ? " (its connector is too old)" : online ? "" : " (offline)"}`
 		const disabled = model.busy ? "" : undefined
 		// one that could not be read again is not shown as it was before: it may have changed since
 		const unread = AsyncResult.isFailure(h.queries.told)

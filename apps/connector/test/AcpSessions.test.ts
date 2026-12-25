@@ -1117,17 +1117,15 @@ describe("a session's runner", () => {
 	it("says why it ended after a conversation from before, past what kira has of it", async () => {
 		const seen = world("load-history")
 		await run(
-			Effect.gen(function* () {
-				yield* Effect.flip(
-					Effect.flatMap(seen.make, (options) =>
-						runAcpSession({
-							...options,
-							conversation: "one",
-							begins: { mode: "nope", set: {} },
-						}),
-					),
-				)
-			}),
+			Effect.flip(
+				Effect.flatMap(seen.make, (options) =>
+					runAcpSession({
+						...options,
+						conversation: "one",
+						begins: { mode: "nope", set: {} },
+					}),
+				),
+			),
 		)
 		assert.strictEqual(seen.events.at(-1)?.type, "session.status_terminated")
 		// kira lets go of what comes at a place it has already

@@ -23,7 +23,7 @@ const WATCH = `watch_${"1".repeat(32)}`
 const CHAT = "chat_00000001"
 const NOTES = { name: "Notes", instructions: "Write the release notes.\nBe brief." }
 
-const refusedAs = (work: () => unknown) => {
+const refusedAs = (work: () => void) => {
 	try {
 		work()
 	} catch (error) {

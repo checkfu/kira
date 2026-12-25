@@ -104,6 +104,20 @@ const ownNotes = (notes: ReadonlyArray<Told>): ReadonlyArray<Told> =>
 		return own.length === 0 ? [] : [{ ...note, notes: own }]
 	})
 
+/** A read or an act of a run: here for one on a machine, and the agent service's for any other. */
+const either =
+	<Rest extends ReadonlyArray<unknown>, A>(
+		there: (run: string, ...rest: Rest) => A,
+		here: (chat: string, ...rest: Rest) => A,
+	) =>
+	(run: string, ...rest: Rest): A => {
+		const chat = chatOfMachineRun(run)
+		return chat === null ? there(run, ...rest) : here(chat, ...rest)
+	}
+const none = () => Effect.succeedNone
+const nothing = () => Effect.succeed([])
+const notThere = () => Effect.fail(notTaken(NOT_THERE))
+
 export const withMachineRuns = <H extends Host>(board: Board, on: H, hand: Hand) => {
 	const host: Host = on
 	/** Where a conversation's run is, or why it takes nothing more. */
@@ -120,20 +134,6 @@ export const withMachineRuns = <H extends Host>(board: Board, on: H, hand: Hand)
 				return why === null ? Effect.void : Effect.fail(why)
 			}),
 		)
-	/** A read or an act of a run: here for one on a machine, and the agent service's for any other. */
-	const either =
-		<Rest extends ReadonlyArray<unknown>, A>(
-			there: (run: string, ...rest: Rest) => A,
-			here: (chat: string, ...rest: Rest) => A,
-		) =>
-		(run: string, ...rest: Rest): A => {
-			const chat = chatOfMachineRun(run)
-			return chat === null ? there(run, ...rest) : here(chat, ...rest)
-		}
-	const none = () => Effect.succeedNone
-	const nothing = () => Effect.succeed([])
-	const notThere = () => Effect.fail(notTaken(NOT_THERE))
-
 	const send: Host["message"] = (run, text, pictures = [], once, whileRunning, sent, notes) => {
 		const chat = chatOfMachineRun(run)
 		if (chat === null) {
