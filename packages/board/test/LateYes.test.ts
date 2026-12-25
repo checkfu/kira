@@ -582,13 +582,13 @@ describe("a yes that comes late", () => {
 
 	it("does it after all once the bot that was paused is resumed", () => {
 		const made = people(ADA)
-		const { id } = hold(made.board, "IssueFile", { title: "Ship" })
+		const { id } = hold(made.board, "SelfSet", { name: "Heron" })
 		made.board.bots.set(MAX, "paused", true, ada())
 		assert.include(answered(made, id).says, "Max is paused")
-		assert.lengthOf(made.board.issues.list({}, { take: 5 }).entries, 0)
+		assert.strictEqual(made.board.hosted.get(MAX)?.name, "Max")
 		made.board.bots.set(MAX, "paused", false, ada())
 		assert.strictEqual(answered(made, id).state, "used")
-		assert.lengthOf(made.board.issues.list({}, { take: 5 }).entries, 1)
+		assert.strictEqual(made.board.hosted.get(MAX)?.name, "Heron")
 	})
 
 	it("leaves no question of a bot whose person was removed waiting for a teammate", () => {
