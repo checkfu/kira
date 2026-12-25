@@ -52,6 +52,7 @@ export const BotRow = Schema.Struct({
 	endedAt: Schema.NullOr(Schema.Int),
 	skills: Schema.String,
 	backups: Schema.String,
+	secrets: Flag,
 })
 
 /**
@@ -62,7 +63,7 @@ export const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS 
 
 export const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
 	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
-	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups
+	h.purpose, h.draft, h.spend_limit AS "limit", h.effort, h.mode, h.tools_off AS toolsOff, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills, h.backups, h.secrets
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**

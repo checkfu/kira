@@ -256,6 +256,7 @@ const ROWS = {
 	Join: { none: "joining" },
 	BotDisconnect: { none: "bots" },
 	BotSet: { none: "bots" },
+	ScriptKeyMake: { none: "bots" },
 	HostedBots: { none: "bots" },
 	HostedBotsShared: { none: "bots" },
 	HostedBotMake: { none: "bots" },

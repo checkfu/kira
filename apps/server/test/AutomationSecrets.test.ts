@@ -82,7 +82,15 @@ const setUp = () =>
 			),
 		)
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
-		const routes = builtOf(makeAutomationSecretRoutes(board, checkfu))
+		const routes = builtOf(
+			makeAutomationSecretRoutes(
+				board,
+				checkfu,
+				HttpClient.make((request) =>
+					Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}", { status: 401 }))),
+				),
+			),
+		)
 		const ask = (who: string, path: string, body: unknown) =>
 			Effect.flatMap(
 				answeredBy(

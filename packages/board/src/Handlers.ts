@@ -35,7 +35,8 @@ import type { Board } from "./Board.ts"
 import { personsOwn } from "./Approvals.ts"
 import { makeDoor } from "./Door.ts"
 import { GUEST_PATH } from "./PublicLinks.ts"
-import { automationHookPath, newHookSecret, newMailSecret } from "./HookSecret.ts"
+import { SCRIPT_KEY_STARTS } from "./Connect.ts"
+import { automationHookPath, digestOf, newHookSecret, newMailSecret } from "./HookSecret.ts"
 import { forFiling } from "./IssueTemplates.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { ADDED_WITH } from "./Records.ts"
@@ -460,6 +461,16 @@ export const handlers = (
 			),
 		BotNames: (_) => acting(() => board.bots.names()),
 		BotDisconnect: ({ id }) => acting((actor) => board.disconnectBot(id, actor)),
+		ScriptKeyMake: ({ name }) =>
+			Effect.gen(function* () {
+				const id = `agent_${(yield* newHookSecret).secret.slice(0, 32)}`
+				const key = `${SCRIPT_KEY_STARTS}${(yield* newHookSecret).secret}`
+				const digest = yield* digestOf(key)
+				return yield* acting((actor) => ({
+					bot: board.scriptKeys.make(id, name, digest, actor),
+					key,
+				}))
+			}),
 		Pulse: (_) => acting(() => board.pulse()),
 		HostedBots: (_) => acting((actor) => board.hosted.of(personFor(actor))),
 		HostedBotsShared: (_) => acting((actor) => board.hosted.sharedWith(personFor(actor))),

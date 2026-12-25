@@ -6,7 +6,7 @@ import { assert, describe, it } from "vitest"
 import type { ProjectSecretShown, RepoAccessShown } from "@kira/board/ProjectSecrets"
 import {
 	ProjectRepoAccess,
-	ProjectSecrets,
+	Secrets,
 	RemoveRepoAccess,
 	RemoveSecret,
 	RepoAccessOf,
@@ -44,7 +44,7 @@ const Stage = (repo: string | null, archived = false) =>
 				view: () =>
 					h.div.children(
 						ProjectRepoAccess(h, { key: "access", props: { id: "p1", archived, repo } }),
-						ProjectSecrets(h, { key: "secrets", props: { id: "p1", archived } }),
+						Secrets(h, { key: "secrets", props: { of: "projects", id: "p1", archived } }),
 					),
 			}),
 	})
@@ -69,8 +69,11 @@ const serving = (
 		UseGitHubApp.toLayer(Effect.succeed(() => act("use the app"))),
 		RemoveRepoAccess.toLayer(Effect.succeed(() => act("remove access"))),
 		SetSecret.toLayer(
-			Effect.succeed(({ name, value, hosts }) =>
-				act(`set ${name} to ${hosts.join(",")}`, Redacted.value(value)),
+			Effect.succeed(({ of, name, value, hosts, header }) =>
+				act(
+					`set ${name} to ${hosts.join(",")}${header === undefined ? "" : ` in ${header}`}${of === "bots" ? " for a bot" : ""}`,
+					Redacted.value(value),
+				),
 			),
 		),
 		RemoveSecret.toLayer(Effect.succeed(({ name }) => act(`remove ${name}`))),
@@ -254,5 +257,47 @@ describe("a project's secrets, in its page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Save secret" }))
 		}).pipe(Effect.scoped, Effect.provide(serving(NONE, sent)), Effect.runPromise)
 		assert.deepStrictEqual(sent, [{ line: `set NPM_TOKEN to registry.npmjs.org ${NEXT}` }])
+	})
+})
+
+describe("a bot's own secrets, in its page", () => {
+	const Page = Html.component({
+		name: "BotSecretsStage",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					Secrets(h, { key: "secrets", props: { of: "bots", id: "b1", archived: false } }),
+			}),
+	})
+
+	it("say who gets one and from when, and are sent for the bot, in the header named", async () => {
+		const sent: Array<Sent> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(openSecrets)
+			yield* page
+				.expect(Locator.text("A teammate's conversations never get it", { exact: false }))
+				.toExist()
+			yield* page.type(HtmlLocator.label("Name (the variable the machine sees)"), "ACME_KEY")
+			yield* page.type(HtmlLocator.label("Value"), NEXT)
+			yield* page.type(
+				HtmlLocator.label("Hosts it may be sent to (one a line, exact names)"),
+				"api.acme.test",
+			)
+			yield* page.type(
+				HtmlLocator.label("Header (empty: Authorization, as a bearer token)"),
+				"X-Api-Key",
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Save secret" }))
+		}).pipe(Effect.scoped, Effect.provide(serving(NONE, sent)), Effect.runPromise)
+		assert.deepStrictEqual(sent, [
+			{ line: `set ACME_KEY to api.acme.test in X-Api-Key for a bot ${NEXT}` },
+		])
 	})
 })

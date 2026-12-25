@@ -100,7 +100,7 @@ export const SIGN_IN_WORDS =
 
 /** What a key app asks of the person after it is connected. */
 export const keyWords = (header: string | null): string =>
-	`It signs in with a key. Once it is connected and its tools are checked, give its key on its card: it goes straight to the agent service's vault for the workspace, for this app's address alone, and kira keeps none of it. The key goes in ${header === null ? "the Authorization header, as a bearer" : `the ${header} header`}.`
+	`It signs in with a key. Once it is connected, give its key on its card, and its tools are listed: it goes straight to the agent service's vault for the workspace, for this app's address alone, and kira keeps none of it. The key goes in ${header === null ? "the Authorization header, as a bearer" : `the ${header} header`}.`
 
 const Message = UiSchema.TaggedEnum({
 	TypedSetting: { id: Schema.String, value: Schema.String },
