@@ -5247,7 +5247,8 @@ describe("saying something more to a hosted session", () => {
 			person(ADA, 3),
 			"m",
 		)
-		const why = (text?: string) => refusedBy(() => act(say(text), call))?.message ?? ""
+		const why = (text?: string, key = "early") =>
+			refusedBy(() => act({ ...say(text), key }, call))?.message ?? ""
 		assert.include(why(), "has not started")
 		board.code.placed("code_s", "agent", person(ADA, 4), "p")
 		board.code.told("code_s", "working", person(ADA, 4), 4)
@@ -5297,7 +5298,7 @@ describe("saying something more to a hosted session", () => {
 		assert.deepStrictEqual([read?.said, read?.outside], ["Done.", true])
 		// over, or asked to end: nothing more is said to it
 		board.code.askEnd("code_s", 10)
-		assert.include(why(), "has ended")
+		assert.include(why("More", "late"), "has ended")
 	})
 
 	it("reads its turn and its agent's latest reply from the host, as outside words, at most 4,000 characters", () => {
