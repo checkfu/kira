@@ -2671,6 +2671,33 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
+	it.effect("reads a conversation as at rest only once what was last said to it is answered", () =>
+		Effect.gen(function* () {
+			const stop = { id: "stop", seq: 9, type: "session.status_idle" }
+			const answer = { id: "answer", seq: 8, type: "agent.message", content: "Answer" }
+			const read = (data: ReadonlyArray<{ readonly seq: number }>, after: number) =>
+				Effect.flatMap(
+					client(
+						slow(() =>
+							Effect.succeed(
+								Response.json({ data: data.toSorted((a, b) => b.seq - a.seq), next_page: null }),
+							),
+						),
+					),
+					(checkfu) => checkfu.askedSince("sesn_1", after),
+				)
+			const said = [{ seq: 8, text: "Answer", at: null }]
+			assert.deepStrictEqual(yield* read([stop, answer], 0), { turn: "ready", asks: false, said })
+			assert.deepStrictEqual((yield* read([stop, answer], 8)).said, [])
+			// taken by the service, its turn not begun yet
+			const more = { id: "more", seq: 10, type: "user.message", content: "More" }
+			assert.strictEqual((yield* read([stop, answer, more], 0)).turn, "working")
+			// stopped for its person's yes
+			const asks = { ...stop, stop_reason: { type: "requires_action" } }
+			assert.deepStrictEqual(yield* read([asks, answer], 0), { turn: "ready", asks: true, said })
+		}),
+	)
+
 	it.effect("takes the last message in a stopped turn even if the start is off the page", () =>
 		Effect.gen(function* () {
 			const stop = {

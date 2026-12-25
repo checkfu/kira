@@ -342,6 +342,8 @@ export const BotChat = Schema.Struct({
 	 * Absent from a server from before this was kept, where nothing is unread.
 	 */
 	unreadAt: Schema.optional(Schema.NullOr(Schema.Int)),
+	/** The connected app that started it for its person; null where nobody but they or kira did. */
+	askedBy: Schema.optional(Schema.NullOr(Schema.String)),
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })

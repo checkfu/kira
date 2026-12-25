@@ -2,6 +2,7 @@ import { SAID_IN_ONE_MOST, SAID_MESSAGE_MOST, SAID_TYPES } from "@kira/board/Sai
 import { configOf, hasUsualMachine, withUsualMachine } from "@kira/board/CloudEnvironment"
 import type { CloudEnvironment, CloudStored } from "@kira/board/CloudEnvironment"
 import type { Connection } from "@kira/board/Connections"
+import type { AskedReading } from "@kira/board/DoorAsked"
 import type { KeptOnHost } from "@kira/board/HostedBotTypes"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import { labelOf } from "@kira/board/ModelProviders"
@@ -2986,6 +2987,45 @@ export const makeCheckfu = (
 				return events.toReversed()
 			})
 
+		/** A conversation as whoever started it from outside kira reads it: its turn, and its bot's words after a place. */
+		const askedSince = (
+			session: string,
+			after: number,
+		): Effect.Effect<AskedReading, CheckfuError> =>
+			Effect.gen(function* () {
+				const events: Array<typeof StoredEvent.Type> = []
+				yield* pagesOf(`/v1/sessions/${session}/events`, StoredEvent, {
+					params: { order: "desc" },
+					repeated: [
+						"user.message",
+						"agent.message",
+						"session.status_running",
+						"session.status_idle",
+						"session.status_terminated",
+					].map((type) => ["types[]", type] as const),
+					onPage: (stored, pages) => {
+						events.push(...stored)
+						return stored.every(({ seq }) => seq > after) && pages < PAGES_MOST
+					},
+				})
+				const status = events.find(({ type }) => type.startsWith("session.status_"))
+				const heard = events.find(({ type }) => type === "user.message")
+				// at rest only if nothing was said to it since: a message just taken has yet to start its turn
+				const rests =
+					status?.type === "session.status_idle" && (heard === undefined || heard.seq < status.seq)
+				return {
+					turn:
+						status?.type === "session.status_terminated" ? "ended" : rests ? "ready" : "working",
+					asks: rests && restsOnAYes(status),
+					said: events
+						.flatMap(({ type, seq, content, created_at }) => {
+							const text = type === "agent.message" && seq > after ? textOf(content) : ""
+							return text.trim() === "" ? [] : [{ seq, text, at: created_at ?? null }]
+						})
+						.toReversed(),
+				}
+			})
+
 		/**
 		 * A session's tool calls and their results, oldest first, as kira's feed
 		 * events: what its changes are read from. At most CHANGE_EVENTS_READ, a
@@ -4564,6 +4604,7 @@ export const makeCheckfu = (
 			actAnswers,
 			calls,
 			wordsSaid,
+			askedSince,
 			message: (
 				session: string,
 				text: string,

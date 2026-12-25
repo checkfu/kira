@@ -169,7 +169,11 @@ export const ChatRow = Schema.Struct({
 
 // a chat is a session with a bot: its person is the session's owner, its run the host's
 export const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, archived, main,
-	aside_of AS asideOf, CASE WHEN answered_at > COALESCE(read_at, 0) THEN answered_at END AS unreadAt,
+	aside_of AS asideOf, (SELECT b.client FROM bot_asks a JOIN bots b ON b.id = a.app WHERE a.id = code_sessions.id) AS askedBy,
+	-- the app that started it reads its answers: it is unread only once its person has opened it
+	CASE WHEN answered_at > COALESCE(read_at, 0)
+		AND (read_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM bot_asks a WHERE a.id = code_sessions.id))
+		THEN answered_at END AS unreadAt,
 	made_with AS madeWith, (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot) AS applied,
 	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
 

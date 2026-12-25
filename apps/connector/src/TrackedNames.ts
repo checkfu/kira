@@ -25,18 +25,27 @@ export const namesIn = (
 		}
 		// Restrict git's output before it reaches the connector. A user's wildcard is a literal.
 		const pattern = query.replaceAll(/[?*[]/gu, String.raw`\$&`)
-		const listed = yield* run(folder, ["ls-files", "--cached", "-z", "--", `:(icase)*${pattern}*`])
+		const listed = yield* run(folder, [
+			"ls-files",
+			"--cached",
+			"-t",
+			"-z",
+			"--",
+			`:(icase)*${pattern}*`,
+		])
 		if (listed.code !== 0) {
 			return []
 		}
 		const names = new Set<string>()
 		let bytes = 0
 		let stats = 128
-		outer: for (const path of listed.out
+		outer: for (const marked of listed.out
 			.slice(0, 256 * 1024)
 			.split("\0")
 			.slice(0, -1)) {
-			if (!trackedName(path, query) || names.has(path)) {
+			// a letter and a space before each: S for one that is not checked out
+			const path = marked.slice(2)
+			if (marked.startsWith("S") || !trackedName(path, query) || names.has(path)) {
 				continue
 			}
 			const parts = path.split("/")

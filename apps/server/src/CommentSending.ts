@@ -1,10 +1,14 @@
 import type { Board } from "@kira/board/Board"
 import { COMMENTS_A_SESSION } from "@kira/board/CodeComments"
+import { PULL_COMMENTS_SHOWN } from "@kira/board/PullComments"
+import type { SentWith } from "@kira/board/SentWith"
+import type { Actor } from "@kira/board/Values"
 import { Clock, Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, askBoard } from "./Answered.ts"
+import { personsPress } from "./PullMerging.ts"
 import { hostSaid } from "./Checkfu.ts"
 import type { CheckfuError } from "./Checkfu.ts"
 
@@ -84,3 +88,46 @@ export const sendComments = <E, R>(
 		}
 		return HttpServerResponse.empty({ status: 204 })
 	}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+
+const PullCommentsRequest = Schema.Struct({
+	ids: Schema.Array(Schema.String.check(Schema.isMaxLength(400))).check(
+		Schema.isMinLength(1),
+		Schema.isMaxLength(PULL_COMMENTS_SHOWN),
+	),
+})
+
+/**
+ * Sends what was written on a session's pull request to its agent at its owner's press, as one
+ * message (as several, where it is longer than one may be), each under a name made from its first
+ * comment's: pressed again, the host takes one name once.
+ */
+export const sendPullComments = <E, R>(
+	board: Board,
+	session: string,
+	actor: Actor,
+	say: (text: string, name: string, sent: SentWith) => Effect.Effect<BatchSaid<E>, never, R>,
+) =>
+	Effect.gen(function* () {
+		yield* personsPress("Only a person sends what was written on a pull request.")
+		const request = yield* HttpServerRequest
+		const { ids } = yield* Effect.mapError(
+			Effect.flatMap(request.json, Schema.decodeUnknownEffect(PullCommentsRequest)),
+			() => new Answered({ status: 400, message: "Say which comments to send" }),
+		)
+		const claim = askBoard(() => board.pullComments.claim(session, ids, actor))
+		let next = yield* claim
+		while (next !== undefined) {
+			const { batch, text, note } = next
+			const said = yield* say(text, batch, { kira: note })
+			if (said._tag !== "Taken") {
+				if (said._tag === "TurnedAway") {
+					yield* askBoard(() => board.pullComments.refused(batch))
+				}
+				return yield* Effect.fail(said.failed)
+			}
+			const at = yield* Clock.currentTimeMillis
+			yield* askBoard(() => board.pullComments.sent(batch, at))
+			next = yield* claim
+		}
+		return HttpServerResponse.empty({ status: 204 })
+	})
