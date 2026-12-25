@@ -52,7 +52,7 @@ const Said = Schema.fromJsonString(
 const readSaid = Schema.decodeOption(Said)
 
 /** Speaks with a browser over what it says and what it is sent, until either ends. */
-export const makeBrowserLine = <E>(
+const makeBrowserLine = <E>(
 	incoming: Stream.Stream<Uint8Array, E>,
 	send: (message: Uint8Array) => Effect.Effect<void>,
 ): Effect.Effect<BrowserLine, never, Scope.Scope> =>
@@ -151,7 +151,7 @@ export const PAGE = { width: 1280, height: 800 }
  * How it is started: with no window, on a profile of its own, and with nothing of the person's: not
  * their keychain, their extensions or their account.
  */
-export const browserFlags = (profile: string): ReadonlyArray<string> => [
+const browserFlags = (profile: string): ReadonlyArray<string> => [
 	"--headless=new",
 	"--remote-debugging-pipe",
 	`--user-data-dir=${profile}`,

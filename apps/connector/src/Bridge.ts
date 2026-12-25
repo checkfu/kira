@@ -520,10 +520,10 @@ export const makeBridge = (
 		const makeAcps = yield* makeAcp
 
 		const variables = options.variables ?? (() => undefined)
-		/** Whether this machine's owner said yes to this very server for a project. */
 		const ownBrowser =
 			options.browsers?.server ??
 			Effect.fail(new BrowserError({ message: "this machine's connector gives none." }))
+		/** Whether this machine's owner said yes to this very server for a project. */
 		const allowsServer = (project: string | null, server: MachineServer) =>
 			project === null
 				? Effect.succeed(false)
