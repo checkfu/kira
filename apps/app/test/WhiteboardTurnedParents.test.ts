@@ -319,9 +319,9 @@ describe("a shape in turned shapes", () => {
 
 	it("stays where it is seen when it is taken out with what it is in, whichever is named first", () => {
 		const shapes: ReadonlyArray<Shape> = [
-			{ id: "f", kind: "frame", x: 0, y: 0, w: 400, h: 400, rotation: 30 },
-			{ id: "p", kind: "rect", x: 50, y: 50, w: 200, h: 200, rotation: 20, parent: "f" },
-			{ id: "c", kind: "rect", x: 60, y: 60, w: 40, h: 40, parent: "p" },
+			{ id: "f", name: "f", kind: "frame", x: 0, y: 0, w: 400, h: 400, rotation: 30 },
+			{ id: "p", name: "p", kind: "rect", x: 50, y: 50, w: 200, h: 200, rotation: 20, parent: "f" },
+			{ id: "c", name: "c", kind: "rect", x: 60, y: 60, w: 40, h: 40, parent: "p" },
 		]
 		const placesIn = (all: ReadonlyArray<Shape>) => {
 			const index = indexScene(all)
