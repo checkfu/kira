@@ -137,9 +137,10 @@ const wordsOf = (text: ProjectText): ReadonlyArray<string> => {
 				"Program you gave this bot for its tools, and then each of its arguments:",
 				quoted([command, ...args].join("\n")),
 				...givenOf(values.map(({ name, from }) => `${name}: the value of ${from}`)),
-				"It runs on this machine as you, whenever the bot's agent starts here, and sees what the agent",
-				"sends it. The bot has only the tools you confirm in kira. If one character changes, you are",
-				"asked again.",
+				"It runs on this machine as you, whenever the bot's agent starts here, with your files and all",
+				"that is set in this machine's environment in reach, and sees what the agent sends it. A command",
+				"that names no version, as `npx` does by itself, may run another program later than it does now.",
+				"The bot has only the tools you confirm in kira. If one character changes, you are asked again.",
 			]
 		}
 	}
