@@ -11,11 +11,15 @@ const count = (text: string, char: string) => text.split(char).length - 1
 
 /** An address written on its own, without what the sentence put after it; a ")" that closes a "(" in it stays. */
 export const bareAddress = (address: string): string => {
+	const opened = count(address, "(")
+	let closed = count(address, ")")
 	let end = address.length
-	while (end > 0 && TRAILING.test(address.slice(end - 1, end))) {
-		const kept = address.slice(0, end)
-		if (kept.endsWith(")") && count(kept, ")") <= count(kept, "(")) {
-			break
+	while (end > 0 && TRAILING.test(address.charAt(end - 1))) {
+		if (address.charAt(end - 1) === ")") {
+			if (closed <= opened) {
+				break
+			}
+			closed -= 1
 		}
 		end -= 1
 	}

@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { apply, empty, fromMarkdown, keepingNote, settled, toMarkdown } from "./Body.ts"
+import { applyAll, empty, fromMarkdown, keepingNote, settled, toMarkdown, writing } from "./Body.ts"
 import type { Applied, Body, Item, Op, Outcome } from "./Body.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -134,10 +134,7 @@ const opened = (sql: Sql, doc: string, text: string): Head => {
 	if (head !== undefined) {
 		return head
 	}
-	let body = empty
-	for (const op of fromMarkdown(empty, text, boardIds(1))) {
-		body = apply(body, op).body
-	}
+	const { body } = applyAll(empty, fromMarkdown(empty, text, boardIds(1)))
 	// made, not edited: the items are written and the ops that made them are not kept
 	write(sql, doc, empty, { items: body.items, log: [] }, 1)
 	sql.run("INSERT INTO doc_heads (doc, seq, began, ops, closed) VALUES (?, 1, 0, 0, 0)", doc)
@@ -179,19 +176,15 @@ export const makeDocBody = (sql: Sql) => ({
 	apply: (doc: string, text: string, since: number, ops: ReadonlyArray<Op>): Edited => {
 		const head = opened(sql, doc, text)
 		const before = bodyOf(sql, doc)
-		let body = before
+		const now = writing(before)
 		const outcomes = ops.map((op): Outcome => {
-			if (since < head.began && !body.log.some((each) => each.op.id === op.id)) {
+			if (since < head.began && !now.ran(op.id)) {
 				return "Changed"
 			}
-			const had = op.slot === "content" ? body.items.get(op.item)?.content : undefined
-			const result = apply(
-				body,
-				had === undefined ? op : { ...op, after: keepingNote(had, op.after) },
-			)
-			body = result.body
-			return result.outcome
+			const had = op.slot === "content" ? now.item(op.item)?.content : undefined
+			return now.apply(had === undefined ? op : { ...op, after: keepingNote(had, op.after) })
 		})
+		const body = now.body()
 		const applied = outcomes.filter((outcome) => outcome === "applied").length
 		if (applied === 0) {
 			return { outcomes, applied, text, head }
@@ -236,10 +229,7 @@ export const makeDocBody = (sql: Sql) => ({
 			return
 		}
 		const seq = head.seq + 1
-		let body = before
-		for (const op of fromMarkdown(before, text, boardIds(seq))) {
-			body = apply(body, op).body
-		}
+		const { body } = applyAll(before, fromMarkdown(before, text, boardIds(seq)))
 		write(sql, doc, before, { items: body.items, log: before.log }, seq)
 		sql.run("UPDATE doc_heads SET seq = ? WHERE doc = ?", seq, doc)
 		endSitting(sql, doc, seq, true)

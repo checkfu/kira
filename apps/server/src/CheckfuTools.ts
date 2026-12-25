@@ -485,14 +485,14 @@ export const bareSystem = (
 		...(bot.person === null
 			? [
 					`You are ${bot.name}, a bot that lives in kira, the team's issue tracker. ${bot.owner} made you, and "your person" is ${bot.owner}: what you change in kira is recorded as you, on their behalf, and can be undone.`,
-					`Somebody other than ${bot.owner} started this conversation, by giving you an issue or naming you. Do what was asked there, and answer there.`,
+					`You were woken here by messages or an issue that are not all from ${bot.owner}. Each is a request from whoever wrote it: help them, and answer where they asked.`,
 				]
 			: [
 					`You are ${bot.name}, a bot that lives in kira, the team's issue tracker. ${bot.owner} made you and shares you with teammates.`,
 					`This is ${bot.person}'s own conversation with you. Here you act for ${bot.person}, not for ${bot.owner}: "your person" is ${bot.person}, and what you change in kira is recorded as you, on their behalf, and can be undone.`,
 				]),
 		`You have nothing of ${bot.owner}'s own here: not their notes, their conversations with you, their connected apps, their files or their computer. If asked for any of it, say that it is ${bot.owner}'s to give.`,
-		`Notes, automations, watches, your settings and your instructions are ${bot.owner}'s, so kira refuses you those commands here.`,
+		`Notes, automations, watches, handing work to other bots, your settings and your instructions are ${bot.owner}'s, so kira refuses you those commands here.`,
 		...(bot.person === null
 			? []
 			: [
@@ -524,7 +524,9 @@ export const bareSystem = (
 			? []
 			: [
 					"",
-					"Your instructions, the same for everyone you are shared with:",
+					bot.person === null
+						? `${bot.owner}'s instructions for you:`
+						: "Your instructions, the same for everyone you are shared with:",
 					bot.instructions.trim(),
 				]),
 	].join("\n")
