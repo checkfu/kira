@@ -198,6 +198,8 @@ export const world = (
 					return {
 						...answers,
 						...(designEdits !== null && {
+							DesignGet: (...args: Parameters<typeof answers.DesignGet>) =>
+								Effect.andThen(designEdits, answers.DesignGet(...args)),
 							DesignEdit: (...args: Parameters<typeof answers.DesignEdit>) =>
 								Effect.andThen(designEdits, answers.DesignEdit(...args)),
 						}),

@@ -52,6 +52,7 @@ import {
 	AllowPublicLinks,
 	MakePublicLink,
 	PublicLinksOf,
+	RefreshPublicLink,
 	TurnOffPublicLink,
 } from "./PublicLinks.ts"
 import {
@@ -194,6 +195,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		MakePublicLink.layer,
 		// a page of the web, for a design
 		ImportWebPage.layer,
+		RefreshPublicLink.layer,
 		TurnOffPublicLink.layer,
 		AllowPublicLinks.layer,
 		// the workspace's own app on GitHub

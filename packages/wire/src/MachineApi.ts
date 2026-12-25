@@ -18,6 +18,7 @@ import {
 	ExtraTerminal,
 	FilePatch,
 	FileRead,
+	FileSave,
 	FILES_FOUND_MOST,
 	FilesFound,
 	FilesTold,
@@ -41,7 +42,6 @@ import {
 import { AttachedItems } from "@kira/board/Attached"
 import { CodeEvent } from "@kira/board/CodeFeed"
 import { SessionBase } from "@kira/board/SessionBase"
-import { CarryOutcome, CarryWanted } from "@kira/board/CarryWords"
 import { RunState, RunWanted } from "@kira/board/RunWords"
 import { SetupState, SetupWanted } from "@kira/board/SetupWords"
 import { MachineServer } from "@kira/board/ToolServers"
@@ -62,7 +62,6 @@ export { Repo } from "@kira/board/RepoAddress"
 export * from "@kira/board/StayWords"
 export * from "@kira/board/SessionTurns"
 export * from "@kira/board/RunWords"
-export * from "@kira/board/CarryWords"
 export {
 	CHANGE_TEXT_MOST,
 	CodeChange,
@@ -85,6 +84,7 @@ export {
 	ExtraTerminal,
 	FilePatch,
 	FileRead,
+	FileSave,
 	FILES_FOUND_MOST,
 	FilesFound,
 	FilesTold,
@@ -187,8 +187,6 @@ export const MachineSession = Schema.Struct({
 	setup: Schema.optionalKey(SetupWanted),
 	/** The run of its project's run script it is to have; null for none. A kira built before runs says nothing. */
 	run: Schema.optionalKey(Schema.NullOr(RunWanted)),
-	/** It is to be carried on where its agent left it, in another terminal; left out when it is not. */
-	carry: Schema.optionalKey(CarryWanted),
 	/** Where it starts from, only until its terminal has started, and only when it is not the default. */
 	start: Schema.optionalKey(MachineStart),
 	/** It was made from a turn of another, only until its agent has started; left out for any other. */
@@ -415,19 +413,6 @@ class MachineCalls extends HttpApiGroup.make("machine")
 				state: ExtraState,
 			}),
 			success: Schema.Struct({}),
-			error: MachineRefused,
-		}),
-		/**
-		 * What came of carrying a session on, for the ask of that id: the terminal it is in now, or why it
-		 * is as it was. `wanted` false: the ask was taken back, and what was started for it is ended there.
-		 */
-		HttpApiEndpoint.post("carried", "/carried", {
-			payload: Schema.Struct({
-				session: Schema.String,
-				id: Schema.String,
-				outcome: CarryOutcome,
-			}),
-			success: Schema.Struct({ wanted: Schema.Boolean }),
 			error: MachineRefused,
 		}),
 		/** How a session's run of its project's run script stands. Said only of the one kira named. */

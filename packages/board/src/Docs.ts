@@ -1063,6 +1063,16 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices, copyTable
 
 		editBody,
 
+		/** What a caller that held the doc's body at `since` lacks (0: it holds nothing). */
+		readBody: (id: string, since: number): BodyEdited =>
+			sql.atomically(() => {
+				const doc = existing(id)
+				if (doc.kind !== "doc") {
+					throw refusal("NotAllowedHere", NO_TEXT[doc.kind])
+				}
+				return { doc, outcomes: [], ...body.since(id, doc.text, since) }
+			}),
+
 		/** The doc's blocks in order, each by its id with the markdown it writes. */
 		blocks: (id: string): ReadonlyArray<Item> => {
 			const doc = existing(id)

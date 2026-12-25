@@ -166,9 +166,16 @@ export class DocSave extends Rpc.make("DocSave", {
 	error: Refused,
 }) {}
 
+/** What a caller that held a doc's body at `since` lacks (0: it holds nothing). */
+export class DocBodyGet extends Rpc.make("DocBodyGet", {
+	payload: { id: Id, since: Schema.Int },
+	success: BodyEdited,
+	error: Refused,
+}) {}
+
 /**
  * Changes a doc's body by ops, from a caller that held it at `since`, and answers what that
- * caller lacks; with no ops it only reads. At most 200 ops a call. `opened` is the edit count
+ * caller lacks, as DocBodyGet does. At most 200 ops a call. `opened` is the edit count
  * the caller's page first read the doc at: typing there begins a line of its own.
  */
 export class DocBodyEdit extends Rpc.make("DocBodyEdit", {
@@ -234,10 +241,14 @@ export class HunkReject extends Rpc.make("HunkReject", {
 	error: Refused,
 }) {}
 
-/**
- * Changes a design file's canvas by ops and answers the pages and layers the caller lacks,
- * counting from the edit count it held (0: nothing); with no ops it only reads.
- */
+/** The pages and layers of a design file's canvas that the caller lacks, counting from the edit count it held (0: nothing). */
+export class DesignGet extends Rpc.make("DesignGet", {
+	payload: { id: Id, since: Schema.Int },
+	success: CanvasEdited,
+	error: Refused,
+}) {}
+
+/** Changes a design file's canvas by ops, and answers what the caller lacks, as DesignGet does. */
 export class DesignEdit extends Rpc.make("DesignEdit", {
 	payload: {
 		id: Id,
@@ -607,12 +618,14 @@ export const PageCalls = RpcGroup.make(
 	DocMove,
 	DocEdit,
 	DocSave,
+	DocBodyGet,
 	DocBodyEdit,
 	DocSuggestions,
 	DocSuggest,
 	SuggestionWithdraw,
 	HunkAccept,
 	HunkReject,
+	DesignGet,
 	DesignEdit,
 	DesignPaste,
 	DesignCompare,

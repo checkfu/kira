@@ -1,10 +1,10 @@
+import { formatCost } from "@kira/board/ChartWords"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { CopyButton } from "./CopyButton.ts"
 import {
 	dateTimeFormat,
-	formatCost,
 	formatNumber,
 	formatTokenCount,
 	middleTruncate,

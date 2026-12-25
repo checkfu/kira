@@ -210,6 +210,8 @@ describe("a public link to a design", () => {
 		item: { kind: "design" as const, id: "f" },
 		version,
 		expiresAt: null,
+		site: null,
+		confirmed: null,
 	})
 
 	it("follows the design, or stays at the labelled version it was made for, and closes with it", () => {
@@ -270,7 +272,10 @@ describe("a public link to a design", () => {
 		const pinned = String(board.designs.nameVersion("f", { label: "Shown" }, person(ADA, 4)))
 		const share = (id: string, version: string | null) => {
 			const item = { kind: "design" as const, id: "f" }
-			board.publicLinks.make({ id, digest: id, item, version, expiresAt: null }, person(ADA, 5))
+			board.publicLinks.make(
+				{ id, digest: id, item, version, expiresAt: null, site: null, confirmed: null },
+				person(ADA, 5),
+			)
 		}
 		share("live", null)
 		share("then", pinned)

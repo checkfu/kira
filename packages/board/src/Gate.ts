@@ -149,6 +149,7 @@ export const REACH = {
 	ProjectGet: "read",
 	DocList: "read",
 	DocGet: "read",
+	DocBodyGet: "read",
 	DocVersionGet: "read",
 	DocEdits: "read",
 	DocMentionedIn: "read",
@@ -158,6 +159,7 @@ export const REACH = {
 	CodeGet: "read",
 	CodePurge: { person: "PurgeSession" },
 	SessionPulls: "read",
+	PullsOpen: "read",
 	PullsToStart: "read",
 	CodeNotes: "read",
 	CodePullComments: "read",
@@ -216,6 +218,7 @@ export const REACH = {
 	},
 	DocCreate: { act: ["DocCreate", "DesignCreate", "WhiteboardCreate"] },
 	FileDuplicate: { act: ["DesignCopyFile", "WhiteboardCopyFile"] },
+	DesignGet: "read",
 	// a screen sends ops; an agent draws in HTML and names layers by id, on the same canvas
 	DesignEdit: {
 		act: [
@@ -293,6 +296,8 @@ export const REACH = {
 	HostedBotsShared: "read",
 	HostedBotMake: { person: "MakeBot" },
 	HostedBotCopy: { person: "MakeBot" },
+	// a bot takes no bot out of the workspace, itself or another
+	BotFileGet: { person: "MakeBot" },
 	HostedBotEdit: { person: "ChangeBot" },
 	HostedBotRemove: { person: "DisconnectBot" },
 	HostedBotVersions: "read",

@@ -44,6 +44,7 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	CodeList: { none: "sessions aren't listed for an agent yet" },
 	CodeGet: { by: "get code" },
 	SessionPulls: { by: "get code" },
+	PullsOpen: { by: "get pulls" },
 	PullsToStart: {
 		none: "what a person picks from; an agent gives CodeStart the number it was told",
 	},
@@ -79,6 +80,8 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	Contacts: { none: "whom a person may write to directly" },
 	Files: { by: "get issue" },
 	DesignCompare: { none: "versions are a person's to compare" },
+	DocBodyGet: { by: "get doc" },
+	DesignGet: { by: "get doc" },
 	DesignVersions: { none: "versions are a person's to compare" },
 	DesignAgentEdits: { none: "an open canvas shows what agents draw" },
 	WhiteboardGet: { by: "get doc" },

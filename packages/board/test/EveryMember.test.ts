@@ -807,8 +807,8 @@ const RESTRICTED = {
 		why: "a yes to a connection's use by a project's cloud sessions lends someone's sign-in: whoever signed in to it says it, or an admin; one on a person's own account is theirs alone (yoursAlone); ProjectTools.test.ts",
 	},
 	"packages/board/src/Connections.ts": {
-		count: 14,
-		why: "a connection is a person's keys and sign-ins; one on an account of their own is theirs alone (yoursAlone); the workspace's own is an admin's to change; taking it for a bot is the person's (attach); Connections.test.ts, Roles.test.ts",
+		count: 15,
+		why: "a connection is a person's keys and sign-ins; one on an account of their own is theirs alone (yoursAlone); the workspace's own is an admin's to change; taking it for a bot is the person's (attach), and someone's own account serves their own bots alone; Connections.test.ts, Roles.test.ts",
 	},
 	"packages/board/src/Contacts.ts": {
 		count: 2,

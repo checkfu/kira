@@ -529,7 +529,7 @@ describe("a chat app's channel on the agent service", () => {
 					yield* checkfu.addOAuthCredential(
 						"vlt_1",
 						{
-							server: "https://mcp.example.com/mcp",
+							connection: { id: "c1", server: "https://mcp.example.com/mcp" },
 							by: "Ben",
 							attempt: "kira-oauth-1",
 							clientId: "client_1",
@@ -1125,6 +1125,16 @@ describe("a session given its agent's tools", () => {
 					["/v1/sessions/sesn_1", body],
 					["/v1/sessions/sesn_1", body],
 				])
+				// which credential signs in a server goes with them, for a server the agent has
+				running = false
+				const signIn = { mcp_server_name: servers[0]?.name ?? "", credential_id: "vcrd_1" }
+				yield* checkfu.syncSession("sesn_1", "agent_1", [
+					signIn,
+					{ mcp_server_name: "app_gone", credential_id: "vcrd_2" },
+				])
+				assert.deepStrictEqual(JSON.parse(sent.at(-1)?.[1] ?? "{}").mcp_server_credentials, [
+					signIn,
+				])
 			}),
 	)
 })
@@ -1159,7 +1169,7 @@ describe("a session given its agent's tools, when the agent says less or the ses
 						}),
 					),
 				)
-				assert.strictEqual(yield* checkfu.syncSession("sesn_1", "agent_1", true), "synced")
+				assert.strictEqual(yield* checkfu.syncSession("sesn_1", "agent_1", "teammate"), "synced")
 				assert.deepStrictEqual(sent, [JSON.stringify({ tools: [door, shell] })])
 			}),
 	)
@@ -1533,7 +1543,11 @@ describe("an agent changed on the host", () => {
 			Effect.gen(function* () {
 				const { updates, host } = holding({ pinned: null, keys: [] })
 				const checkfu = yield* client(host)
-				yield* checkfu.updateBot("agent_1", BOT, { door: "https://kira.test", connections: [] })
+				yield* checkfu.updateBot("agent_1", BOT, {
+					door: "https://kira.test",
+					connections: [],
+					signIns: [],
+				})
 				assert.deepStrictEqual(
 					updates.map((each) => Object.keys(each).toSorted()),
 					[["mcp_servers", "system", "tools", "version"]],
@@ -1919,7 +1933,12 @@ describe("a host that does not answer", () => {
 				whole(
 					checkfu.addKey(
 						"vlt_1",
-						{ server: "https://app.test", header: "X-Key", before: "", by: "Ada" },
+						{
+							connection: { id: "c1", server: "https://app.test" },
+							header: "X-Key",
+							before: "",
+							by: "Ada",
+						},
 						value,
 					),
 				),

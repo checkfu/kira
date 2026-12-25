@@ -53,6 +53,7 @@ export const ROUTE_ROLES = {
 
 	"GET /api/links": "viewer",
 	"POST /api/links": "member",
+	"POST /api/links/:id/refresh": "member",
 	"DELETE /api/links/:id": "member",
 	"PUT /api/links": "admin",
 
@@ -195,6 +196,7 @@ export const ROUTE_ROLES = {
 	"POST /api/code/sessions/:id/compact": "member",
 	"POST /api/code/sessions/:id/files-back": "member",
 	"POST /api/code/sessions/:id/files-back/undo": "member",
+	"POST /api/code/sessions/:id/files/content": "member",
 	"POST /api/code/sessions/:id/asks/:ask": "member",
 	"POST /api/code/sessions/:id/terminals": "member",
 	"POST /api/code/sessions/:id/setup": "member",

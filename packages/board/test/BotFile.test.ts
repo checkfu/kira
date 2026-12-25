@@ -1,0 +1,190 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Effect, Schema } from "effect"
+import { RpcTest } from "effect/rpc"
+import { Api } from "../src/Api.ts"
+import { makeBoard } from "../src/Board.ts"
+import { BotFile } from "../src/BotFile.ts"
+import { actorOf } from "../src/Bots.ts"
+import { makeDoor } from "../src/Door.ts"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// A bot, or a group with its bots, as one file: what each was told and does on its own, and nothing
+// it holds of anyone's.
+
+const ADA = "ada@example.com"
+const BOB = "bob@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+const IVY = `agent_${"b".repeat(32)}`
+const GROUP = "group_01launchcrew"
+const NOW = Date.UTC(2026, 11, 14, 8)
+const as = (who: string) => ({ headers: { [ACTOR_HEADER]: who } })
+
+const adas = () => {
+	const b = makeBoard(memory())
+	b.people.join(ADA, "Ada", person(ADA, 1))
+	b.people.invite(BOB, person(ADA, 1))
+	b.people.join(BOB, "Bob", person(BOB, 1))
+	b.hosted.make(
+		{
+			id: MAX,
+			name: "Max",
+			emoji: "blob-orange",
+			model: "anthropic/model-1",
+			instructions:
+				"Tell bob@example.com what is late. The board's token=abc123secret, password: hunter22.\nClone git@code.example:team/app-2026-launch.",
+		},
+		person(ADA, 2),
+		null,
+	)
+	b.hosted.edit(MAX, { purpose: "Keeps the week tidy", limit: 5_000_000 }, person(ADA, 3))
+	b.hosted.make(
+		{ id: IVY, name: "Ivy", emoji: "drop-blue", instructions: "Review what Max wrote." },
+		person(ADA, 3),
+		null,
+	)
+	const skill = b.skills.make(
+		{ id: "skill_report", name: "weekly-report", when: "Writing the week up", text: "Be short." },
+		person(ADA, 4),
+		"skill",
+	)
+	b.skills.give(MAX, [], [skill.id], person(ADA, 5), "give")
+	let n = 0
+	const door = makeDoor(b)
+	const asMax = (command: "TaskAdd" | "TaskRemove" | "Remember", input: object) =>
+		door.act(
+			{ command, input },
+			{
+				actor: actorOf(ADA, MAX, "mcp", NOW),
+				link: (path) => path,
+				newId: (type) => `${type}_01test${(n += 1)}`,
+			},
+		)
+	asMax("TaskAdd", {
+		prompt: "What is due this week?",
+		cron: "0 9 * * 1",
+		timezone: "Europe/Paris",
+		catchUp: true,
+	})
+	asMax("Remember", { path: "private.md", text: "Ada's mother is called Ruth." })
+	const watch = (id: string, about: object) =>
+		b.watches.add(
+			{ id: `watch_${id}`, bot: MAX, prompt: "Look into it.", ...about },
+			person(ADA, 6),
+		)
+	watch("phrase01", { phrase: "outage" })
+	watch("event001", { kind: "event", event: "issue.status", filters: ["priority = urgent"] })
+	watch("webhook1", { kind: "hook" })
+	watch("page0001", { kind: "page", page: { url: "https://status.example.com/", every: 60 } })
+	// what starts these is somebody's, or a key: they stay
+	watch("phrase02", { phrase: "bob@example.com" })
+	watch("page0002", {
+		kind: "page",
+		page: { url: "https://status.example.com/?token=abc123secret", every: 60 },
+	})
+	b.connections.start(
+		{ id: "c1", owner: MAX, server: "https://tools.example.com/mcp/abc123secret" },
+		person(ADA, 7),
+		"connect",
+	)
+	b.botGroups.create(
+		{ id: GROUP, title: "Launch crew", bots: [IVY, MAX], lead: MAX },
+		person(ADA, 7),
+		"group",
+	)
+	return b
+}
+
+const called = (b: ReturnType<typeof adas>) =>
+	Effect.provide(served(Effect.sync(() => handlers(b, PLAIN_HEADERS, { hosted: true }))))
+
+describe("a bot as a file", () => {
+	it("holds what the bot was told and does on its own, and survives being written and read", () => {
+		const { file } = adas().botFiles.of({ _tag: "Bot", id: MAX }, person(ADA, NOW))
+		assert.deepStrictEqual(
+			Schema.decodeUnknownSync(Schema.fromJsonString(BotFile))(JSON.stringify(file, null, "\t")),
+			file,
+		)
+		assert.isUndefined(file.group)
+		const [max] = file.bots
+		assert.deepInclude(max, {
+			name: "Max",
+			look: "blob-orange",
+			purpose: "Keeps the week tidy",
+			skills: ["weekly-report"],
+			apps: ["tools.example.com"],
+			tasks: [{ prompt: "What is due this week?", cron: "0 9 * * 1", catchUp: true }],
+		})
+		assert.sameDeepMembers(
+			[...(max?.watches ?? [])],
+			[
+				{ kind: "phrase", prompt: "Look into it.", phrase: "outage" },
+				{
+					kind: "event",
+					prompt: "Look into it.",
+					event: "issue.status",
+					filters: ["priority = urgent"],
+				},
+				{ kind: "hook", prompt: "Look into it." },
+				{
+					kind: "page",
+					prompt: "Look into it.",
+					page: { url: "https://status.example.com/", every: 60 },
+				},
+			],
+		)
+		assert.deepStrictEqual(file.skills, [
+			{ name: "weekly-report", when: "Writing the week up", text: "Be short." },
+		])
+	})
+
+	it("holds no key, address, note, model or limit, and says what was taken out", () => {
+		const { file, left } = adas().botFiles.of({ _tag: "Bot", id: MAX }, person(ADA, NOW))
+		const text = JSON.stringify(file)
+		for (const kept of [
+			"@example.com",
+			"abc123secret",
+			"hunter22",
+			"Ruth",
+			"model-1",
+			"5000000",
+			MAX,
+			"Paris",
+		]) {
+			assert.notInclude(text, kept)
+		}
+		assert.include(file.bots[0]?.instructions, "Clone git@code.example:team/app-2026-launch.")
+		assert.deepStrictEqual(left, [
+			"2 of Max's watches: what starts it holds an email address or what looks like a key",
+			"An email address and what looks like a key in Max's instructions: it says … there",
+		])
+	})
+
+	it("holds a group whole, with its lead", () => {
+		const { file } = adas().botFiles.of({ _tag: "Group", id: GROUP }, person(ADA, NOW))
+		assert.deepStrictEqual(
+			file.bots.map(({ name }) => name),
+			["Ivy", "Max"],
+		)
+		assert.deepStrictEqual(file.group, {
+			title: "Launch crew",
+			lead: 1,
+			answers: "lead",
+			instructions: "",
+		})
+	})
+
+	it.effect("is its person's alone to make, shared or not", () => {
+		const b = adas()
+		b.hosted.edit(MAX, { shared: true }, person(ADA, 8))
+		return Effect.gen(function* () {
+			const client = yield* RpcTest.makeClient(Api)
+			const ofMax = { of: { _tag: "Bot" as const, id: MAX } }
+			assert.lengthOf((yield* client.BotFileGet(ofMax, as(ADA))).file.bots, 1)
+			assert.strictEqual((yield* Effect.flip(client.BotFileGet(ofMax, as(BOB)))).tag, "NotYours")
+			const ofGroup = { of: { _tag: "Group" as const, id: GROUP } }
+			assert.strictEqual((yield* Effect.flip(client.BotFileGet(ofGroup, as(BOB)))).tag, "NotFound")
+		}).pipe(Effect.scoped, called(b))
+	})
+})

@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { FONTS, SHOWN_PICTURES } from "./Files.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
@@ -21,7 +21,7 @@ export const GUEST_PATH = "/s/"
 export const GUEST_MARK_HEADER = "x-kira-mark"
 
 /** What a link can open. Each kind says below what a guest sees of it. */
-export const LinkItem = Schema.Struct({ kind: Schema.Literals(["design"]), id: Id })
+export const LinkItem = Schema.Struct({ kind: Schema.Literals(["design", "doc"]), id: Id })
 export type LinkItem = typeof LinkItem.Type
 type Kind = LinkItem["kind"]
 
@@ -42,6 +42,15 @@ interface SharedItem {
 	readonly kept: string | null
 }
 
+/** How an item is copied for its guests. */
+export interface Keeping {
+	readonly at: number
+	/** the workspace's own address, as the member who shares it has it open */
+	readonly site: string | null
+	/** the digest of the text whose doubtful parts the member looked at and lets a guest see; null for none */
+	readonly confirmed: string | null
+}
+
 /** How one kind is shown to a guest. A kind with none cannot be shared. */
 interface GuestKind {
 	/** What it is called, or undefined when there is no such item to share. */
@@ -57,8 +66,11 @@ interface GuestKind {
 	readonly files: (shared: SharedItem) => ReadonlyArray<string>
 	/** Whether a link can show this version alone. A kind without it is shared only as it is now. */
 	readonly pins?: (id: string, version: string) => boolean
-	/** What is kept at the moment of sharing, for a kind whose guests see that and not what it is now. */
-	readonly keep?: (id: string) => string
+	/**
+	 * What is kept at the moment of sharing, for a kind whose guests see that and not what it is now.
+	 * It refuses (Changed) when `confirmed` is not what the item says now.
+	 */
+	readonly keep?: (id: string, how: Keeping) => string
 }
 export type GuestKinds = Partial<Record<Kind, GuestKind>>
 
@@ -74,6 +86,8 @@ export const PublicLink = Schema.Struct({
 	madeAt: Schema.Int,
 	expiresAt: Schema.NullOr(Schema.Int),
 	openedAt: Schema.NullOr(Schema.Int),
+	/** when the copy its guests see was made; null for a kind they see as it is now */
+	keptAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type PublicLink = typeof PublicLink.Type
 
@@ -84,6 +98,8 @@ export interface NewPublicLink {
 	readonly item: LinkItem
 	readonly version: string | null
 	readonly expiresAt: number | null
+	readonly site: string | null
+	readonly confirmed: string | null
 }
 
 /** The most links that are open at once: past it, some are to be turned off. */
@@ -102,9 +118,10 @@ const Row = Schema.Struct({
 	madeAt: Schema.Int,
 	expiresAt: Schema.NullOr(Schema.Int),
 	openedAt: Schema.NullOr(Schema.Int),
+	keptAt: Schema.NullOr(Schema.Int),
 })
 const COLUMNS =
-	"id, kind, item, version, kept, made_by AS madeBy, made_at AS madeAt, expires_at AS expiresAt, opened_at AS openedAt"
+	"id, kind, item, version, kept, made_by AS madeBy, made_at AS madeAt, expires_at AS expiresAt, opened_at AS openedAt, kept_at AS keptAt"
 /** A link that opens: not turned off, and not past its end. */
 const OPEN = "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)"
 
@@ -250,6 +267,7 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 
 		make: (link: NewPublicLink, actor: Actor): void => {
 			sharable(link, actor.at)
+			const kept = kinds[link.item.kind]?.keep?.(link.item.id, { ...link, at: actor.at }) ?? null
 			sql.atomically(() => {
 				const open = rows(
 					sql,
@@ -261,19 +279,41 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 					throw refusal("TooMany", "This workspace has 500 public links open. Turn some off first.")
 				}
 				sql.run(
-					`INSERT INTO public_links (id, digest, kind, item, version, kept, made_by, made_at, expires_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO public_links (id, digest, kind, item, version, kept, kept_at, made_by, made_at, expires_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					link.id,
 					link.digest,
 					link.item.kind,
 					link.item.id,
 					link.version,
-					kinds[link.item.kind]?.keep?.(link.item.id) ?? null,
+					kept,
+					kept === null ? null : actor.at,
 					actor.by,
 					actor.at,
 					link.expiresAt,
 				)
 			})
+		},
+
+		/** Brings what a link's guests see up to date, for a kind that keeps a copy. */
+		refresh: (id: string, how: Pick<Keeping, "site" | "confirmed">, actor: Actor): void => {
+			const row = rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS} FROM public_links WHERE id = ? AND ${OPEN}`,
+				id,
+				actor.at,
+			)[0]
+			const kind = row === undefined ? undefined : kinds[row.kind]
+			if (row === undefined || kind?.keep === undefined || kind.title(row.item) === undefined) {
+				throw refusal("NotFound")
+			}
+			sql.run(
+				"UPDATE public_links SET kept = ?, kept_at = ? WHERE id = ?",
+				kind.keep(row.item, { ...how, at: actor.at }),
+				actor.at,
+				id,
+			)
 		},
 
 		/** Stops a link at once, for good. One that is off already stays as it was. */

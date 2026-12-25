@@ -13,6 +13,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { EditGroup, GroupOf } from "./GroupCalls.ts"
+import { SaveFile } from "./SaveFile.ts"
 
 // Who answers in a conversation of several bots, and what its person asks of all of them there.
 
@@ -163,6 +164,10 @@ export const GroupSettings = Html.component({
 								.value(model.instructions ?? group.instructions)
 								.on("input", ({ value }) => SettingsMessage.Typed({ text: value })),
 					),
+					SaveFile(h, {
+						key: "file",
+						props: { of: { _tag: "Group", id: h.props.group }, name: group.title },
+					}),
 				),
 				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			]),

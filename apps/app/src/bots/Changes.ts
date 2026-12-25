@@ -1,3 +1,4 @@
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { an } from "@kira/board/Automations"
 import { GroupPreview, UndoRun } from "@kira/board/Sessions"
 import type { SessionLine, UndoGroup } from "@kira/board/Sessions"
@@ -393,7 +394,7 @@ const planSentence = (plan: UndoRun) => {
 export const Changes = Html.component({
 	name: "BotChanges",
 	// the shell's clock: this screen says how long ago things were
-	reads: { now: nowSource },
+	reads: { looking: lookingSource, now: nowSource },
 	props: Schema.Struct({ shows: ChangesShows }),
 	model: Schema.Struct({
 		undo: UndoAll,
@@ -644,7 +645,11 @@ export const Changes = Html.component({
 							),
 				),
 				lines === undefined
-					? loading(h, h.queries.group)
+					? lookingOf(h)
+						? h.p
+								.attrs(sx(part.empty))
+								.children("Only members can look through changes and undo them.")
+						: loading(h, h.queries.group)
 					: lines.length === 0
 						? h.p.attrs(sx(part.empty)).children(groupWords(shows, who).none)
 						: groupsOf(lines).map((group) => {

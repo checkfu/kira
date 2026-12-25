@@ -19,14 +19,13 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import {
 	answerWords,
-	drawnOf,
 	inDollars,
 	inOrder,
 	leftOutWords,
 	measureWords,
-	numberOf,
 	valueWords,
-} from "./Charts.ts"
+} from "@kira/board/ChartWords"
+import { drawnOf, numberOf } from "./Charts.ts"
 
 // A question's answer drawn as its question says: bars, a line, one number or a table, its labels in
 // the words the rest of the app uses. A dashboard's charts and a doc's are the same ones.

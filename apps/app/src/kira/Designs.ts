@@ -37,14 +37,13 @@ const HELD_CANVASES = 20
 export class Canvas extends Query.Service<Canvas>()("kira/Canvas", {
 	args: { id: Id },
 	success: CanvasEdited,
-	error: UiRpc.schemas({ group: Api, tag: "DesignEdit" }).error,
+	error: UiRpc.schemas({ group: Api, tag: "DesignGet" }).error,
 	staleTime: "30 seconds",
 }) {
 	static readonly layer = this.toLayer(
 		withClient((client) => {
 			const held = new Map<string, CanvasEdited>()
-			const read = (id: string, since: number) =>
-				UiRpc.wrap(client.DesignEdit({ id, since, ops: [] }))
+			const read = (id: string, since: number) => UiRpc.wrap(client.DesignGet({ id, since }))
 			return ({ id }: { readonly id: string }) => {
 				const before = held.get(id)
 				return (
@@ -286,7 +285,7 @@ export class RereadCanvas extends AppCommand.Service<RereadCanvas>()("kira/Rerea
 /** This file's services, design files. */
 export const DesignsData = together(
 	// read again by a refresh
-	refreshed(Canvas, "DesignEdit"),
+	refreshed(Canvas, "DesignGet"),
 	refreshed(CanvasVersions, "DesignVersions"),
 	refreshed(CanvasAgentEdits, "DesignAgentEdits"),
 	// the rest: commands

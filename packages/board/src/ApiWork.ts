@@ -1,7 +1,6 @@
 import { ChangeListed } from "./Activity.ts"
 import { Asked } from "./Approvals.ts"
 import { DelegationState } from "./BotDelegations.ts"
-import { CarryShown } from "./CarryWords.ts"
 import {
 	CodeComment,
 	CodeCommentField,
@@ -53,7 +52,7 @@ import { Cycle, CycleField, CycleLater, CycleListed, CycleMove, NewCycle } from 
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { PullCommentsRead } from "./PullComments.ts"
-import { PullRequest, PullToStart, SessionPull } from "./PullRequests.ts"
+import { PullListed, PullRequest, PullToStart, SessionPull } from "./PullRequests.ts"
 import { SaidFound } from "./Said.ts"
 import { Refused } from "./Refused.ts"
 import { Repeating } from "./Repeats.ts"
@@ -317,8 +316,6 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		),
 		/** The terminals it has on its machine besides its agent's; left out by a kira before them. */
 		terminals: Schema.optionalKey(Schema.Array(SessionTerminal)),
-		/** Whether it may be carried on where its agent left it on its machine; left out by a kira before that, and on the host. */
-		carry: Schema.optionalKey(CarryShown),
 		/** Not started because its person already has all their runs going: it waits for one to end. */
 		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** Its fields stamped outside: "created" when what it was started with held words from outside. */
@@ -337,6 +334,21 @@ export class SessionPulls extends Rpc.make("SessionPulls", {
 	success: Schema.Struct({
 		pulls: Schema.Array(SessionPull),
 		seen: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+	}),
+	error: Refused,
+}) {}
+
+/**
+ * The open pull requests on every project's repository, the last changed first, with their checks,
+ * the session each is from and the issues it fixes. Everyone in the workspace may read them. `seen`
+ * is how many the code host has told of, as SessionPulls says it.
+ */
+export class PullsOpen extends Rpc.make("PullsOpen", {
+	success: Schema.Struct({
+		open: Schema.Array(PullListed),
+		/** more are open than these */
+		more: Schema.Boolean,
+		seen: Schema.Int,
 	}),
 	error: Refused,
 }) {}
@@ -865,6 +877,7 @@ export const WorkCalls = RpcGroup.make(
 	CodePurge,
 	CodeGet,
 	SessionPulls,
+	PullsOpen,
 	PullsToStart,
 	CodeStart,
 	CodeHost,

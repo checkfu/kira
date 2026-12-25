@@ -439,6 +439,11 @@ export const readsOf = (
 			(id) => `docs ${id}`,
 			(id) => api.DocGet({ id }, who),
 		),
+		DocBodyGet: each(
+			held.docs,
+			(id) => `docs ${id}`,
+			(id) => api.DocBodyGet({ id, since: 0 }, who),
+		),
 		DocVersionGet: each(
 			held.versions,
 			(version) => `doc_versions ${version.id} ${version.digest}`,
@@ -464,6 +469,11 @@ export const readsOf = (
 			({ id }) => `docs ${id}`,
 			({ id, mark, shown }) =>
 				api.DesignCompare({ id, target: { _tag: "Version", mark, shown } }, who),
+		),
+		DesignGet: each(
+			held.designs,
+			(id) => `docs ${id}`,
+			(id) => api.DesignGet({ id, since: 0 }, who),
 		),
 		DesignVersions: each(
 			held.designs,
@@ -563,6 +573,7 @@ export const readsOf = (
 			(id) => api.CodeGet({ id }, who),
 		),
 		SessionPulls: [one("", api.SessionPulls(undefined, who))],
+		PullsOpen: [one("", api.PullsOpen(undefined, who))],
 		PullsToStart: each(
 			held.projects,
 			(id) => `projects ${id}`,

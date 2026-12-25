@@ -139,6 +139,7 @@ const ROWS = {
 		ask: (api, as) => api.CodeGet({ id: "nosuch" }, as),
 	},
 	SessionPulls: { none: "the pull requests of sessions' branches" },
+	PullsOpen: { none: "the pull requests of the projects' repositories" },
 	PullsToStart: { none: "the pull requests of a project's repository" },
 	CodePullComments: {
 		none: "what was written on a session's pull request: never a conversation's",
@@ -208,6 +209,7 @@ const ROWS = {
 	ProjectEdit: { none: "edits a project" },
 	DocCreate: { none: "makes a doc" },
 	FileDuplicate: { none: "copies a file" },
+	DesignGet: { none: "a design" },
 	DesignEdit: { none: "a design" },
 	DesignPaste: { none: "a design" },
 	DesignVersions: { none: "a design" },
@@ -224,6 +226,7 @@ const ROWS = {
 	DocMove: { none: "a doc" },
 	DocEdit: { none: "a doc" },
 	DocSave: { none: "a doc" },
+	DocBodyGet: { none: "a doc" },
 	DocBodyEdit: { none: "a doc" },
 	HunkAccept: { none: "a doc" },
 	HunkReject: { none: "a doc" },
@@ -258,6 +261,7 @@ const ROWS = {
 	HostedBotMake: { none: "bots" },
 	HostedBotEdit: { none: "bots" },
 	HostedBotCopy: { none: "bots" },
+	BotFileGet: { none: "bots: a file holds no conversation" },
 	BotNoteProposals: {
 		none: "notes proposed for a bot: its person's alone, from teammates' conversations with it, never a direct conversation's",
 	},
