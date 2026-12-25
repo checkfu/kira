@@ -23,10 +23,11 @@ import { beaIsMember, StageMessage, world } from "./world.ts"
 const TOKEN = "xoxb-9f3a71-token-never-shown"
 const SIGNING = "sign-5c11-secret-never-shown"
 const BOT = `agent_${"a".repeat(32)}`
-const none: LinkState = { link: null, conversations: [], groups: false }
+const none: LinkState = { link: null, conversations: [], steps: [], groups: false }
 const linked: LinkState = {
-	link: { type: "chatapp", space: "D0BEN", path: "/v1/incoming/inc_1", at: 1 },
+	link: { type: "chatapp", sender: "U0BEN", path: "/v1/incoming/inc_1", at: 1 },
 	conversations: [{ at: "2026-12-15T09:00:00.000Z" }],
+	steps: [],
 	groups: false,
 }
 const button = (name: string) => HtmlLocator.role("button", { name })
@@ -54,7 +55,7 @@ const server = (answers: {
 		readonly app: string
 		readonly application: string
 		readonly team: string
-		readonly space: string
+		readonly sender: string
 		readonly token: string
 		readonly signing: string
 	}> = []
@@ -95,9 +96,9 @@ const server = (answers: {
 }
 
 describe("a member's chat app linked to a bot", () => {
-	it("says what linking does and that a group is out, or which conversation is linked, never a secret", () => {
-		assert.include(linkWords(none, "Max"), "A group conversation in it can't be linked")
-		assert.include(linkWords(none, "Max"), "doesn't say who wrote")
+	it("says what linking does and that a group is out, or who is heard, never a secret", () => {
+		assert.include(linkWords(none, "Max"), "never a group conversation")
+		assert.include(linkWords(none, "Max"), "one app can't serve two links")
 		assert.include(linkWords(none, "Launch", "project"), "starts a coding session in Launch")
 		// a session costs money, and who pays is said before anything is linked
 		assert.include(
@@ -106,11 +107,10 @@ describe("a member's chat app linked to a bot", () => {
 		)
 		assert.notInclude(linkWords(none, "Max"), "costs money")
 		assert.include(linkWords(none, "Max"), "your own sign-ins")
-		assert.include(linkWords(linked, "Max"), "D0BEN")
+		assert.include(linkWords(linked, "Max"), "U0BEN")
 		assert.include(linkWords(linked, "Max"), "never shown again")
 		assert.include(linkWords(linked, "Max"), "Last message from the app: ")
 		assert.notInclude(linkWords(none, "Max"), "Last message")
-		assert.include(linkWords(none, "Max"), "made once by someone on your team")
 	})
 
 	it("says no chat app is set up, and where to set one up, when the agent service lists none", async () => {
@@ -134,7 +134,7 @@ describe("a member's chat app linked to a bot", () => {
 		)
 	})
 
-	it("is linked with the bot's id and the member's own conversation, and keeps neither secret on the page", async () => {
+	it("is linked with the bot's id and the member's own user ID, and keeps neither secret on the page", async () => {
 		const { layer, sent } = server({ state: none })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
@@ -144,7 +144,7 @@ describe("a member's chat app linked to a bot", () => {
 			yield* page.change(HtmlLocator.label("Chat app"), "chatapp")
 			yield* page.type(HtmlLocator.label("App ID"), "A0APP")
 			yield* page.type(HtmlLocator.label("Workspace ID"), "T0TEAM")
-			yield* page.type(HtmlLocator.label("Your private conversation's ID"), "D0BEN")
+			yield* page.type(HtmlLocator.label("Your user ID"), "U0BEN")
 			yield* page.type(HtmlLocator.label("Bot token"), TOKEN)
 			yield* page.type(HtmlLocator.label("Signing secret"), SIGNING)
 			yield* page.submit(HtmlLocator.label("Bot token"))
@@ -155,7 +155,7 @@ describe("a member's chat app linked to a bot", () => {
 					app: "chatapp",
 					application: "A0APP",
 					team: "T0TEAM",
-					space: "D0BEN",
+					sender: "U0BEN",
 					token: TOKEN,
 					signing: SIGNING,
 				},
@@ -183,7 +183,7 @@ describe("a member's chat app linked to a bot", () => {
 			yield* page.change(HtmlLocator.label("Chat app"), "chatapp")
 			yield* page.type(HtmlLocator.label("App ID"), "A0APP")
 			yield* page.type(HtmlLocator.label("Workspace ID"), "T0TEAM")
-			yield* page.type(HtmlLocator.label("Your private conversation's ID"), "D0BEN")
+			yield* page.type(HtmlLocator.label("Your user ID"), "U0BEN")
 			yield* page.type(HtmlLocator.label("Bot token"), "short")
 			yield* page.type(HtmlLocator.label("Signing secret"), SIGNING)
 			yield* page.submit(HtmlLocator.label("Bot token"))
@@ -210,6 +210,22 @@ describe("a member's chat app linked to a bot", () => {
 			// refused: the form stays as it was, with why
 			yield* page.expect(Locator.text("The agent service wouldn't link it (400).")).toExist()
 			yield* page.expect(HtmlLocator.label("Bot token")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(layer, world().layer)),
+			Effect.runPromise,
+		)
+	})
+
+	it("says what is left to do in the app until a message has come in", async () => {
+		const step = "Enter this address as the Request URL: https://host.test/in"
+		const { layer } = server({ state: { ...linked, conversations: [], steps: [step] } })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("No message has come in yet", { exact: false })).toExist()
+			yield* page.expect(Locator.text(step)).toExist()
+			yield* page.expect(button("Take my link away")).toExist()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.provideMerge(layer, world().layer)),

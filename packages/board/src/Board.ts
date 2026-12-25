@@ -23,6 +23,7 @@ import { makeProjectChatApp } from "./ProjectChatApp.ts"
 import { makeBotAsks } from "./BotAsks.ts"
 import { makeScriptKeys } from "./ScriptKeys.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
+import { makeBotHelpers } from "./BotHelpers.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makeBotPlaces } from "./BotPlaces.ts"
 import { makeBotReactions } from "./BotReactions.ts"
@@ -55,6 +56,7 @@ import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { BOT_VERSIONS_SHOWN, titleOf } from "./HostedBotTypes.ts"
 import type { BotVersion } from "./HostedBotTypes.ts"
+import { makeBotReviews } from "./BotReviews.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -411,6 +413,7 @@ export const makeBoard = (
 		(chat, bot, person, at) => tasks.followCode(chat, bot, person, at),
 		() => records.beat(),
 	)
+	const helpers = makeBotHelpers(sql, hosted, handoffs, botBudgets.stopped, () => records.beat())
 	// what a bot keeps between conversations: its person's alone
 	const botReactions = makeBotReactions(sql, hosted)
 	const botRecall = makeBotRecall(sql)
@@ -818,6 +821,12 @@ export const makeBoard = (
 	const connections = makeConnections(sql, records)
 	const hostKeys = makeHostKeys(sql)
 	const connectionOffers = makeConnectionOffers(sql, hosted, connections)
+	const botReviews = makeBotReviews(sql, {
+		bots,
+		connections,
+		stopped: botBudgets.stopped,
+		beat: () => records.beat(),
+	})
 	const projectTools = makeProjectTools(sql, records, projects, connections)
 	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
@@ -2227,11 +2236,13 @@ export const makeBoard = (
 		skills,
 		sharedNotes,
 		handoffs,
+		helpers,
 		botAsks,
 		scriptKeys,
 		botGroups,
 		botFiles,
 		timeline,
+		botReviews,
 		conversationRuns,
 
 		/**

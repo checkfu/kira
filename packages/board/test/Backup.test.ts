@@ -101,7 +101,7 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			project: "proj_1",
 			person: "ada@example.com",
 			type: "chatapp",
-			space: "D0ADA",
+			sender: "U0ADA",
 			path: "/v1/incoming/inc_000000000000000000000002",
 			agent: "agent_host_1",
 			application: "A0APP",
@@ -137,7 +137,7 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			bot: "agent_1",
 			person: "ada@example.com",
 			type: "chatapp",
-			space: "D0ADA",
+			sender: "U0ADA",
 			path: "/v1/incoming/inc_000000000000000000000001",
 			application: "A0APP",
 			team: "T0TEAM",
@@ -181,6 +181,23 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			at: 5,
 		},
 	],
+	// a bot split work among helpers, one of which has ended (BotHelpers.ts)
+	[
+		"bot_helper_sets",
+		{
+			id: "helpers_1",
+			bot: "agent_1",
+			person: "ada@example.com",
+			chat: "chat_0",
+			asked_at: 5,
+			stop_at: null,
+			told_at: 9,
+		},
+	],
+	[
+		"bot_helpers",
+		{ session: "chat_1h", helper_set: "helpers_1", place: 0, state: "done", said: "Read it." },
+	],
 	// an app outside kira asked one of its person's bots something (BotAsks.ts)
 	[
 		"bot_asks",
@@ -214,6 +231,19 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 		},
 	],
 	["main_bots", { person: "ada@example.com", bot: "agent_1", task: "task_checkin_1", at: 5 }],
+	// a second model looked at a bot's call before its person was asked (BotReviews.ts)
+	[
+		"bot_reviews",
+		{
+			session: "chat_1",
+			call: "call_1",
+			address: "https://notes.example/mcp",
+			tool: "send",
+			state: "referred",
+			why: "You named nobody to send it to.",
+			at: 5,
+		},
+	],
 	// a bot offered its person to use an app (ConnectionOffers.ts)
 	[
 		"connection_offers",
@@ -440,9 +470,9 @@ describe("a backup", () => {
 			bot_conversation_runs:
 				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind, answer, automation_visit, reply_seq",
 			bot_chat_channels:
-				"id, bot, person, type, space, path, application, team, created_at, revoked_at",
+				"id, bot, person, type, sender, path, application, team, created_at, revoked_at",
 			project_chat_channels:
-				"id, project, person, type, space, path, agent, application, team, created_at, revoked_at",
+				"id, project, person, type, sender, path, agent, application, team, created_at, revoked_at",
 			chat_app_sessions: "session, channel, at",
 			connection_signins:
 				"id, connection, person, state, why, return_to, client_id, token_endpoint, resource, scope, started_at, ended_at, verifier, redirect",
@@ -454,6 +484,8 @@ describe("a backup", () => {
 				"owner, name, site, header, before, vault, credential, made_at, replaced_at",
 			// a workspace's model keys: the agent service keeps the key, and this names it alone
 			model_keys: "id, provider, by, created_at, updated_at",
+			// a second model's look at a bot's call: the app and the tool, never what the call held
+			bot_reviews: "session, call, address, tool, state, why, at",
 			// a bot's offer to use an app: its words, and which connection
 			connection_offers:
 				"id, bot, person, chat, app, name, address, why, asked_at, outside, connection, ended_at, ended",

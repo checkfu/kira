@@ -17,7 +17,8 @@ const ProjectChannel = Schema.Struct({
 	project: Schema.String,
 	person: Schema.String,
 	type: Schema.String,
-	space: Schema.String,
+	/** the member's own ID in the app: only what they write is heard */
+	sender: Schema.String,
 	path: Schema.String,
 	/** the agent it is bound to: what a session of it is told apart by */
 	agent: Schema.String,
@@ -25,7 +26,7 @@ const ProjectChannel = Schema.Struct({
 })
 type ProjectChannel = typeof ProjectChannel.Type
 
-const COLUMNS = "id, project, person, type, space, path, agent, created_at AS createdAt"
+const COLUMNS = "id, project, person, type, sender, path, agent, created_at AS createdAt"
 
 /** The most live links one project holds: a person each. */
 const PROJECT_CHANNELS_MOST = 100
@@ -95,13 +96,13 @@ export const makeProjectChatApp = (sql: Sql) => ({
 			throw refusal("BadInput", `A project holds ${PROJECT_CHANNELS_MOST} chat app links at most.`)
 		}
 		sql.run(
-			`INSERT INTO project_chat_channels (id, project, person, type, space, path, agent, application, team, created_at)
+			`INSERT INTO project_chat_channels (id, project, person, type, sender, path, agent, application, team, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			link.id,
 			link.project,
 			person,
 			link.type,
-			link.space,
+			link.sender,
 			link.path,
 			link.agent,
 			link.application,

@@ -28,7 +28,13 @@ import * as Option from "effect/Option"
 import { SECRET_HIDDEN } from "@kira/board/MachineWords"
 import { digestOf } from "@kira/board/HookSecret"
 import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "../src/Machine.ts"
-import type { Arranging, BranchesOf, ForgetAnswer, LandAnswer } from "../src/Relay.ts"
+import type {
+	Arranging,
+	BranchesOf,
+	ConversationsOf,
+	ForgetAnswer,
+	LandAnswer,
+} from "../src/Relay.ts"
 import { SourceError } from "../src/ImportJob.ts"
 import {
 	makeMachineRoutes,
@@ -2953,6 +2959,53 @@ describe("the branches a session can start from", () => {
 					gateOver({ _tag: "Offline" }).act(`/api/code/machines/${MINI}/branches`, "POST"),
 				),
 			)
+		}),
+	)
+})
+
+describe("the conversations a person had with an agent on their machine", () => {
+	it.effect("are read for the machine's owner alone, of one agent in a project's folder", () =>
+		Effect.gen(function* () {
+			const { board } = setUp()
+			board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+			board.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p1")
+			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 3), "p1r")
+			const asked: Array<ConversationsOf> = []
+			const told = {
+				_tag: "Listed",
+				folder: "/work/web",
+				conversations: [{ id: "one", title: "Fix the login", at: 100 }],
+			} as const
+			const gate = makeMachineRoutes<string, never, never>(board, bucketOf().bucket, undefined, {
+				...NOT_CONNECTED,
+				conversations: (_, of) =>
+					Effect.sync(() => {
+						asked.push(of)
+						return { _tag: "Answered", outcome: told } as const
+					}),
+			})
+			const read = (as: string, query: string) => {
+				const path = `/api/code/machines/${MINI}/conversations`
+				return Option.getOrThrow(gate.act(path, "GET")).pipe(
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request(`http://kira${path}?${query}`, { headers: { [ACTOR_HEADER]: as } }),
+						),
+					),
+					Effect.provide(SecureRandom.layerWebCrypto),
+					Effect.map(HttpServerResponse.toWeb),
+				)
+			}
+			assert.strictEqual((yield* read(BEN, "project=p1&agent=codex")).status, 403)
+			assert.strictEqual((yield* read(ADA, "project=nosuch&agent=codex")).status, 404)
+			assert.strictEqual((yield* read(ADA, "project=p1")).status, 400)
+			assert.deepStrictEqual(asked, [])
+			const answered = yield* read(ADA, "project=p1&agent=codex")
+			assert.deepStrictEqual(yield* Effect.promise(() => answered.json()), told)
+			assert.deepStrictEqual(asked, [
+				{ project: "p1", repo: "https://github.com/acme/web", agent: "codex" },
+			])
 		}),
 	)
 })

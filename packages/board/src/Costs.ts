@@ -51,7 +51,7 @@ export interface TurnCost extends Priced {
 }
 
 /** What kira itself asks a model for, beside its agents' turns. */
-type SidePurpose = "title" | "pick" | "notes"
+type SidePurpose = "title" | "pick" | "notes" | "review"
 
 /** What a turn cost, and when. */
 export const TurnSpent = Schema.Struct({ turn: Schema.Int, at: Schema.Int, cost: Cost })

@@ -414,6 +414,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.branches(of)
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+						conversations: (machine, of) =>
+							machines
+								.getByName(machine)
+								.conversations(of)
+								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 						// one that failed on the way may have been changed
 						arrange: (machine, asked) =>
 							machines
@@ -498,7 +503,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						: makeBotFeedGate(
 								board,
 								checkfu,
-								Effect.suspend(() => tell),
+								// a chat that came to wait may hold a call to review: its clock is due at once
+								Effect.suspend(() => Effect.andThen(tell, scheduler.wake)),
 							)
 				// chats with bots that live in kira: their runs are on the same host
 				const botChats =

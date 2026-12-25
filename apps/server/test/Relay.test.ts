@@ -1,3 +1,4 @@
+import type { MachineConversations } from "@kira/board/MachineConversations"
 import {
 	NAMES,
 	FOLLOW_UP_PICTURES,
@@ -10,6 +11,7 @@ import {
 	LANDS,
 	LANDS_PULL,
 	LISTS_BRANCHES,
+	LISTS_CONVERSATIONS,
 	NAMES_FOLDER,
 	REVIEWS,
 	SHELLS,
@@ -501,6 +503,24 @@ describe("a changed file asked of a machine", () => {
 			fresh: true,
 		} as const
 		relay.machineSaid(JSON.stringify({ _tag: "branched", ask: 1, told }))
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", outcome: told }])
+	})
+
+	it("asks for an agent's conversations only of a connector that says it lists them", () => {
+		const heard: Array<LandAnswer<MachineConversations>> = []
+		const of = { project: "p1", repo: "https://github.com/acme/web", agent: "codex" }
+		const before = setUp({ online: true, can: [ARRANGES, LISTS_BRANCHES] })
+		before.relay.askConversations(of, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(before.words(), [])
+		const { relay, words } = setUp({ online: true, can: [LISTS_CONVERSATIONS] })
+		relay.askConversations(of, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "conversations", ask: 1, ...of }])
+		const told = {
+			_tag: "Listed",
+			folder: "/work/web",
+			conversations: [{ id: "one", title: null, at: 100 }],
+		} as const
+		relay.machineSaid(JSON.stringify({ _tag: "conversed", ask: 1, told }))
 		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", outcome: told }])
 	})
 
