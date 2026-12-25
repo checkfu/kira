@@ -29,6 +29,7 @@ import {
 	changeOf,
 	together,
 	held,
+	madeOnce,
 	refreshed,
 } from "./Client.ts"
 import { saveFile } from "../Download.ts"
@@ -159,7 +160,9 @@ export class FileIssue extends AppCommand.Service<FileIssue>()("kira/FileIssue",
 			(client, keyed, newId) =>
 				({ issue }) =>
 					Effect.flatMap(newId("issue"), (id) =>
-						UiRpc.wrap(keyed((key) => client.IssueFile({ issue: { ...issue, id }, key }))),
+						keyed((key) =>
+							madeOnce(UiRpc.wrap(client.IssueFile({ issue: { ...issue, id }, key }))),
+						),
 					),
 		),
 	)
@@ -177,7 +180,7 @@ export class CopyIssue extends AppCommand.Service<CopyIssue>()("kira/CopyIssue",
 			(client, keyed, newId) =>
 				({ from }) =>
 					Effect.flatMap(newId("issue"), (id) =>
-						UiRpc.wrap(keyed((key) => client.IssueCopy({ from, id, key }))),
+						keyed((key) => madeOnce(UiRpc.wrap(client.IssueCopy({ from, id, key })))),
 					),
 		),
 	)
@@ -445,7 +448,9 @@ export class CreateProject extends AppCommand.Service<CreateProject>()("kira/Cre
 			(client, keyed, newId) =>
 				({ project }) =>
 					Effect.flatMap(newId("project"), (id) =>
-						UiRpc.wrap(keyed((key) => client.ProjectCreate({ project: { ...project, id }, key }))),
+						keyed((key) =>
+							madeOnce(UiRpc.wrap(client.ProjectCreate({ project: { ...project, id }, key }))),
+						),
 					),
 		),
 	)

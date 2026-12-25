@@ -6,6 +6,7 @@ import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestClock } from "effect/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { dayFromIso } from "../src/Dates.ts"
@@ -15,6 +16,7 @@ import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { type Line, overLine } from "./cutLine.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN in a walk of the issue list at 1440: the New issue form had no due date, estimate or parent
@@ -185,6 +187,31 @@ describe.each(stages)("the New issue form, opened by $name", ({ list }) => {
 				)
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(offline, layer)), Effect.runPromise)
+	})
+
+	it("files one issue when the answer is lost on the way back, and closes", async () => {
+		const { layer, board } = seeded()
+		const line: Line = { is: "losing answers" }
+		const files = Layer.fresh(FileIssue.layer).pipe(Layer.provide(overLine(line, "IssueFile")))
+		await Effect.gen(function* () {
+			const page = yield* opened(list)
+			yield* page.type(HtmlLocator.label("Issue title"), "Filed once")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+			line.is = "up"
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("Issue title")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(files, layer).pipe(Layer.provideMerge(TestClock.layer()))),
+			Effect.runPromise,
+		)
+		assert.strictEqual(
+			board.issues.list({}, { take: 10 }).entries.filter(({ title }) => title === "Filed once")
+				.length,
+			1,
+		)
 	})
 
 	it("files with a due date, an estimate and a parent, as picked", async () => {

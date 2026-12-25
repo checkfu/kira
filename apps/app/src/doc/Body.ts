@@ -1176,6 +1176,9 @@ export const DocBody = Html.component({
 						next.find((block) => block.language === CHART_BLOCK && changed.includes(block.id))
 							?.id ?? chart,
 					sync: (sync) => moved(sync, { _tag: "Typed" }),
+					// a move held by a save that is long in coming is let go by typing on: it would take
+					// the reader away in the middle of a word, whenever the board is back
+					leaving: (leaving) => (changed.length > 0 && onItsWay($.model.sync) ? null : leaving),
 					wait: SAVE_AFTER,
 					stopped: false,
 					tick: (tick) => tick + 1,

@@ -11,7 +11,7 @@ import { Effect, Schema } from "effect"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { hookAddress } from "./Automations.ts"
-import { Failure, KiraClient, together, held, refreshed, withClient } from "./Client.ts"
+import { Failure, KiraClient, together, held, madeOnce, refreshed, withClient } from "./Client.ts"
 import { BotNames, Bots } from "./Workspace.ts"
 
 // Bots that live in kira: each a bot of its person's, made on the agents' host, that they chat
@@ -398,19 +398,21 @@ export class StartBotChat extends AppCommand.Service<StartBotChat>()("kira/Start
 		withClient(
 			(client, _keyed, newId) =>
 				({ bot, text, id: made, main, asideOf, attached = [] }) =>
-					UiRpc.wrap(
-						Effect.flatMap(made === undefined ? newId("chat") : Effect.succeed(made), (id) =>
-							client.BotChatStart({
-								chat: {
-									id,
-									bot,
-									text,
-									zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-									...(main === true ? { main } : {}),
-									...(asideOf === undefined ? {} : { asideOf }),
-									...(attached.length === 0 ? {} : { attached }),
-								},
-							}),
+					Effect.flatMap(made === undefined ? newId("chat") : Effect.succeed(made), (id) =>
+						madeOnce(
+							UiRpc.wrap(
+								client.BotChatStart({
+									chat: {
+										id,
+										bot,
+										text,
+										zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+										...(main === true ? { main } : {}),
+										...(asideOf === undefined ? {} : { asideOf }),
+										...(attached.length === 0 ? {} : { attached }),
+									},
+								}),
+							),
 						),
 					),
 		),
