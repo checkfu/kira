@@ -188,7 +188,7 @@ export const cappedWords =
 const LIMITED_WORDS: Readonly<Record<LimitStop, string>> = {
 	reached: "Stopped: it reached its spending limit. Raise the limit, then ask it to go on.",
 	unpriced:
-		"Stopped: a request had no price, so its spending limit can't be checked. Raise the limit on its page, then ask it to go on. If its model has no price, remove the limit or pick another model.",
+		"Stopped: a request had no price, so its spending limit can't be checked. Remove the limit on its page, then ask it to go on. With a higher limit, only its other conversations go on.",
 }
 
 /** What its person reads of a bot that stopped to ask for a yes. */
@@ -1355,10 +1355,17 @@ export const makeBotTasks = (
 				// a person who muted it hears no answer of it, and still hears that it needs them
 				const hears = (person: string) =>
 					stopped(heard) || !hosted.muted(person).includes(found.bot)
-				// of its monthly limit they are told once, by the bot and not by each run it stopped
+				// of its monthly limit they are told once, by the bot and not by each run it stopped. A
+				// conversation with a request that had no price is stopped though its bot is not: the run tells
 				const toldOnce =
 					heard._tag === "Limited" &&
-					any(sql, "SELECT 1 FROM hosted_bots WHERE bot = ? AND spend_limit IS NOT NULL", found.bot)
+					(heard.stop === "unpriced"
+						? atLimit(found.bot, at)
+						: any(
+								sql,
+								"SELECT 1 FROM hosted_bots WHERE bot = ? AND spend_limit IS NOT NULL",
+								found.bot,
+							))
 				if (hears(found.person) && !toldOnce) {
 					notices.fromBot(
 						{
