@@ -139,7 +139,7 @@ describe("an archived session's worktree", () => {
 					const index = sh(cwd, "write-tree")
 					const writes: Array<string> = []
 					const watching: Git = (path, args, env) => {
-						if (args[0] === "read-tree" && !env?.GIT_INDEX_FILE) {
+						if (args.includes("read-tree") && !env?.GIT_INDEX_FILE) {
 							writes.push(args.join(" "))
 						}
 						return git(path, args, env)
@@ -166,7 +166,7 @@ describe("an archived session's worktree", () => {
 				let stop = 1
 				const writes: Array<string> = []
 				const failing: Git = (path, args, env) => {
-					if (args[0] === "read-tree" && !env?.GIT_INDEX_FILE) {
+					if (args.includes("read-tree") && !env?.GIT_INDEX_FILE) {
 						writes.push(args.includes("-u") ? "files" : "index")
 						if (--stop === 0) {
 							return Effect.succeed({ code: 1, out: "" })

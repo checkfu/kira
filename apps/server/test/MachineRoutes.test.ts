@@ -502,6 +502,7 @@ describe("a connector built before the calls were declared", () => {
 					"p1r",
 				)
 				board.projects.edit("p1", "base_branch", null, "develop", person(ADA, 2), "p1b")
+				board.projects.edit("p1", "checkout_paths", null, "web/\ndocs", person(ADA, 2), "p1c")
 				board.pullRequests.seen(
 					{
 						repo: "acme/web",
@@ -541,6 +542,7 @@ describe("a connector built before the calls were declared", () => {
 					{
 						base: { kind: "pull", number: 7, branch: "fix/login", fork: true },
 						baseBranch: "develop",
+						folders: ["web", "docs"],
 					},
 					undefined,
 				])
