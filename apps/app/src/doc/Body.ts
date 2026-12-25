@@ -298,9 +298,6 @@ const Said = Schema.Union([
 ])
 const QUIET: typeof Said.Type = { _tag: "Quiet" }
 
-/** Why an archived doc under an archived one offers no Restore: it comes back with the one above. */
-const ARCHIVED_ABOVE = "It came with an archived doc above it: restore that one to bring it back."
-
 const styles = stylex.create({
 	// the comments, set apart from the text above them
 	comments: {
@@ -2576,9 +2573,9 @@ export const DocBody = Html.component({
 					archived &&
 					ArchivedBanner(h, {
 						what: "doc",
-						...(props.restorable && !lookingOf(h)
+						...(props.restorable
 							? { restore: { pressed: DocBodyMessage.ClickedRestore() } }
-							: { more: h.span.children(ARCHIVED_ABOVE) }),
+							: { cameWith: "an archived doc above it" }),
 					}),
 				cover:
 					cover === null

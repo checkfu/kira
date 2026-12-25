@@ -336,6 +336,8 @@ export const filterPills = <M>(
 		readonly of: Filtered
 		readonly filtering: Filtering
 		readonly people: People
+		/** the reader may not change the view: its filters are said, with nothing to press */
+		readonly fixed: boolean
 		readonly asked: (filter: ViewFilter, op: FilterOp) => M
 		/** the words in a filter's field, not left yet */
 		readonly typed: (filter: string, text: string) => M
@@ -469,6 +471,32 @@ export const filterPills = <M>(
 		}
 		const choices = choicesOf(field, people)
 		const kept = choicesIn(filter)
+		const named = kept
+			.map((value) => choices.find((each) => each.value === value)?.label ?? value)
+			.join(", ")
+		if (options.fixed) {
+			const day = Option.getOrNull(Schema.decodeUnknownOption(IsoDate)(filter.value))
+			const value =
+				FILTER_TAKES[field.kind] === "choices"
+					? named
+					: FILTER_TAKES[field.kind] === "day"
+						? (dayLabel(dayFromIso(day)) ?? "")
+						: String(filter.value ?? "")
+			const words = [
+				asks(field, filter.op),
+				...(asksEmpty(filter.op) || value === "" ? [] : [value]),
+			].join(" ")
+			return [
+				{
+					key: filter.id,
+					label: field.name,
+					icon: { mark: kindGlyph[propertyKindOf(field.kind)] },
+					words,
+					is: false,
+					asks: { how: chipNote(h, words), value: null },
+				},
+			]
+		}
 		return [
 			{
 				key: filter.id,
@@ -477,10 +505,7 @@ export const filterPills = <M>(
 				...(holdsChoices(field.kind) && kept.length > 0
 					? { drawn: choicePills(h, field.choices, kept) }
 					: {}),
-				words:
-					kept
-						.map((value) => choices.find((each) => each.value === value)?.label ?? value)
-						.join(", ") || "Choose…",
+				words: named || "Choose…",
 				is: false,
 				asks: { how: how(filter, field), ...valueOf(filter, field) },
 			},
@@ -488,6 +513,7 @@ export const filterPills = <M>(
 	})
 	return FilterChipRow(h, {
 		chips: [...applied, ...skipped],
+		fixed: options.fixed,
 		removed: options.removed,
 		reopened: options.reopened,
 		added: options.added,

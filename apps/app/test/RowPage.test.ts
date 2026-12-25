@@ -216,7 +216,13 @@ describe("a row's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRow, {})
-			yield* page.expect(Locator.text("Restore “Launch plan” to bring it back.")).toExist()
+			yield* page
+				.expect(
+					Locator.text(
+						"It came with the archived doc Launch plan: restore that one to bring it back.",
+					),
+				)
+				.toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

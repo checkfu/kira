@@ -374,6 +374,8 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 		field: Schema.optional(Schema.String),
 		/** the page's main board: the moves pressed outside it bring the reader in */
 		pageKeys: Schema.optional(Schema.Boolean),
+		/** the cards stay where they are: nobody reading it may move one */
+		fixed: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({ focus: BoardFocus, picker: BoardPicker }),
 	message: RecordBoardMessage,
@@ -660,7 +662,7 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 												.attrs({
 													href: card.href,
 													"data-board-card": "",
-													...dragSortAttrs.item(card.id),
+													...(props.fixed === true ? {} : dragSortAttrs.item(card.id)),
 													...sx(styles.card),
 												})
 												.on("focusin", RecordBoardMessage.FocusedCard({ id: card.id }))

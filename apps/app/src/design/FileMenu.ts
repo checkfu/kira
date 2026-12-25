@@ -152,7 +152,7 @@ export const FileMenu = Html.component({
 			? h.div.attrs(sx(styles.banner)).children(
 					ArchivedBanner(h, {
 						what: WHAT[h.props.list],
-						...(lookingOf(h) ? {} : { restore: { pressed: FileMenuMessage.ClickedRestore() } }),
+						restore: { pressed: FileMenuMessage.ClickedRestore() },
 					}),
 				)
 			: Menu(h, {
