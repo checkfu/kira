@@ -163,14 +163,12 @@ export const MachineFork = Schema.Struct({
 export type MachineFork = typeof MachineFork.Type
 
 /** A bot of this machine's owner that lives in kira, run here on the agent they picked for it. */
-export const MachineBot = Schema.Struct({
+const MachineBot = Schema.Struct({
 	/** its id: its folder on the machine is named by it, so nothing that could be a path is one */
 	id: Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/u)),
 	/** what it is told of itself before its person's first words, and never shown as said */
 	about: Schema.String,
 })
-export type MachineBot = typeof MachineBot.Type
-
 /** A session as its machine is told of it. */
 export const MachineSession = Schema.Struct({
 	/** Last feed event the board stored, including uploads whose acknowledgements never reached the connector. */
