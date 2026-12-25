@@ -152,4 +152,34 @@ describe("a design's edits while the board can't be reached", () => {
 			)
 		})
 	}
+
+	it("keep a paste that landed, picked and once, when what stands after it can't be read", async () => {
+		const { board, layer } = seeded()
+		const sent = Layer.fresh(PasteCanvas.layer).pipe(
+			Layer.provide(overLine({ is: "cut" }, "DesignGet")),
+		)
+		const pasted = () =>
+			[...board.designs.canvas("f").layers.values()].filter(
+				(each) => each.content === "Pasted words",
+			).length
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
+			yield* page.mounted(Track, {
+				_tag: "Pasted",
+				html: "<p>Pasted words</p>",
+				near: "card",
+			})
+			yield* TestClock.adjust("30 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("was deleted while", { exact: false })).toBeAbsent()
+			// the text is what is picked: it has no name of its own, the frame has
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(sent, layer).pipe(Layer.provideMerge(TestClock.layer()))),
+			Effect.runPromise,
+		)
+		assert.strictEqual(pasted(), 1)
+	})
 })
