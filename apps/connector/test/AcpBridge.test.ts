@@ -36,7 +36,7 @@ import {
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { assert, describe, it, vi } from "vitest"
 import type { Arranging } from "../src/Arranging.ts"
@@ -93,6 +93,7 @@ const agentsOf = (agents: () => ReadonlyArray<Agent>): Arranging => ({
 	arrange: () => Effect.die("not asked of a bridge"),
 	folderOf: () => Effect.die("not asked of a bridge"),
 	branches: () => Effect.die("not asked of a bridge"),
+	conversations: () => Effect.die("not asked of a bridge"),
 	names: () => Effect.die("not asked of a bridge"),
 	checkFolder: () => Effect.die("not asked of a bridge"),
 	agentsOf: Effect.sync(agents),
@@ -1245,6 +1246,96 @@ describe("a session made from a turn of another", () => {
 					"it ended",
 				)
 				assert.isTrue(seen.said.some(({ text }) => text.includes("could not begin from that turn")))
+			}),
+		)
+	}, 60_000)
+})
+
+describe("a session that goes on from another here", () => {
+	it("works in the project's folder as it is where the first one did, with no worktree", async () => {
+		await run(
+			Effect.gen(function* () {
+				const { seen, places, turned } = yield* writing
+				seen.sessions.push({
+					id: "s2",
+					title: "Then",
+					agent: "fake",
+					harness: "acp",
+					terminal: null,
+					state: null,
+					prompt: "now the tests",
+					project: null,
+					inPlace: true,
+				})
+				yield* seen.bridge.reconcile
+				yield* turned(2)
+				assert.isDefined(yield* places.landing("s1"))
+				assert.isUndefined(yield* places.landing("s2"))
+			}),
+		)
+	}, 60_000)
+
+	it("has its folder, branch and files, once that one is over, and is told what was said", async () => {
+		await run(
+			Effect.gen(function* () {
+				const { seen, places, prompts, turned, cwd, git, made } = yield* writing
+				const on = {
+					id: "s2",
+					title: "Then",
+					agent: "fake",
+					harness: "acp" as const,
+					terminal: null,
+					state: null,
+					prompt: "now the tests",
+					project: null,
+					goesOn: { session: "s1", here: true, told: "Person: hello" },
+				}
+				seen.change("s1", { ending: true })
+				seen.sessions.push(on)
+				yield* seen.bridge.reconcile
+				yield* turned(2)
+				assert.isTrue(seen.told.some(([id, state]) => id === "s1" && state === "ended"))
+				const landing = yield* places.landing("s2")
+				assert.strictEqual(landing?.path, cwd)
+				assert.strictEqual(landing.branch, "kira/s1")
+				assert.include(made(), "made-1.txt")
+				const [told = ""] = readFileSync(prompts, "utf8").trim().split("\n").slice(-1)
+				assert.match(
+					told,
+					/goes on from an earlier one.*in its folder.*Person: hello.*now the tests/u,
+				)
+				// nothing but the new one holds the folder: forgetting the first leaves it
+				assert.isUndefined(yield* places.landing("s1"))
+				assert.deepStrictEqual(yield* places.forget("s1"), [])
+				assert.include(made(), "made-1.txt")
+				assert.notStrictEqual(git("branch", "--list", "kira/s1"), "")
+
+				// a folder its person removed is said, and no agent starts elsewhere without its files
+				rmSync(cwd, { recursive: true, force: true })
+				seen.change("s2", { ending: true })
+				seen.sessions.push({ ...on, id: "s3", goesOn: { ...on.goesOn, session: "s2" } })
+				yield* seen.bridge.reconcile
+				yield* until(
+					() => seen.told.some(([id, state]) => id === "s3" && state === "ended"),
+					"it ended",
+				)
+				assert.isTrue(seen.said.some(({ text }) => text.includes("could not go on in the folder")))
+			}),
+		)
+	}, 60_000)
+
+	it("takes its branch with it when it is deleted", async () => {
+		await run(
+			Effect.gen(function* () {
+				const { places, cwd, git } = yield* writing
+				const top = dirname(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+				yield* places.takeUp("s2", "s1")
+				assert.deepStrictEqual(yield* places.forget("s2"), [])
+				assert.isFalse(existsSync(cwd))
+				assert.strictEqual(
+					execFileSync("git", ["-C", top, "branch", "--list", "kira/*"], { encoding: "utf8" }),
+					"",
+				)
 			}),
 		)
 	}, 60_000)

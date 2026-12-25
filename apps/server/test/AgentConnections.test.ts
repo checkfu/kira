@@ -107,6 +107,13 @@ describe("a bot's connections on its agent", () => {
 		])
 	})
 
+	it("a reviewed bot is held at each call that waits, so that kira can have it looked at", () => {
+		const held = (mode: "usual" | "reviewed") =>
+			agentConnections([connection()], new Set([connection().id]), mode)
+		assert.deepStrictEqual(held("reviewed"), held("usual"))
+		assert.isTrue(held("reviewed")[0]?.tools.some(({ ask }) => ask))
+	})
+
 	it("leave out one that is not working, has no key on the host, or has no tool listed", () => {
 		const keyed = new Set([connection().id])
 		for (const broken of ["checking", "broken", "disconnected"] as const) {

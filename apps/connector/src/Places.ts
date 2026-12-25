@@ -594,6 +594,15 @@ export const makePlaces = (machine: Machine) => {
 	 * The worktree made for a session before, where it still is. One that was kept was archived and is
 	 * restored: it may be worked in again, so its end is not remembered.
 	 */
+	const standing = (record: Kept | undefined) =>
+		record === undefined || record.state === "cleared"
+			? Effect.succeed("none" as const)
+			: record.state === "saved" || record.saved !== undefined
+				? Effect.succeed("gone" as const)
+				: Effect.map(isThere(record.cwd), (there) =>
+						there ? ("there" as const) : ("gone" as const),
+					)
+
 	const housedBefore = (session: string) =>
 		Effect.gen(function* () {
 			const before = yield* read(session)
@@ -1140,6 +1149,55 @@ export const makePlaces = (machine: Machine) => {
 				return { place: placeOf(record), cwd: record.cwd }
 			}),
 
+		/** Whether another session can go on in this one's worktree (see `takeUp`). */
+		standing: (session: string) => Effect.flatMap(read(session), standing),
+
+		/**
+		 * The place for a session that goes on from another on this machine: that one's own worktree and
+		 * branch, as they are. Its agent is over. `none` where it had none, or left nothing in it; `gone`
+		 * where it had one that can't be worked in any more.
+		 */
+		takeUp: (session: string, from: string) =>
+			Effect.gen(function* () {
+				if (!isKey(session) || !isKey(from)) {
+					return "none" as const
+				}
+				const first = yield* read(from)
+				const before = yield* housedBefore(session)
+				if (before !== undefined) {
+					// taken up already, and cut off before the first one's record went: the folder has one owner
+					if (first !== undefined && first.path === (yield* read(session))?.path) {
+						yield* forget(from)
+					}
+					return before
+				}
+				const stands = yield* standing(first)
+				if (first === undefined || stands !== "there") {
+					return stands === "gone" ? stands : ("none" as const)
+				}
+				const record: Kept = {
+					state: "open",
+					top: first.top,
+					path: first.path,
+					cwd: first.cwd,
+					branch: first.branch,
+					base: first.base,
+					said: null,
+					...(first.folders === undefined ? {} : { folders: first.folders }),
+					...(first.pull === undefined ? {} : { pull: first.pull }),
+				}
+				yield* write(session, record)
+				// never without a record: what it holds would be found by nobody
+				if ((yield* read(session))?.path !== first.path) {
+					return "gone" as const
+				}
+				yield* checkpoints.drop(first, from)
+				// its new agent has read none of the files its person changed: there is nothing to tell it of
+				yield* edited.drop(from)
+				yield* forget(from)
+				return { place: placeOf(record), cwd: record.cwd }
+			}),
+
 		/**
 		 * The worktree made for a session, as its setup script is told of it, with a way to copy in the
 		 * files git ignores: the ones named, or the usual ones. Nothing for a session with no worktree.
@@ -1301,7 +1359,16 @@ export const makePlaces = (machine: Machine) => {
 				}
 				// its branch cannot go while its worktree holds it: both go together at the next ask
 				if (left.length === 0) {
-					for (const name of yield* ownBranches(run, record.top, session)) {
+					const own = yield* ownBranches(run, record.top, session)
+					// one it took over with the folder of the session it went on from is named for that one
+					const taken =
+						record.branch.startsWith(branchOf("")) &&
+						!own.includes(record.branch) &&
+						(yield* run(record.top, ["rev-parse", "--verify", "-q", `refs/heads/${record.branch}`]))
+							.code === 0
+							? [record.branch]
+							: []
+					for (const name of [...own, ...taken]) {
 						if ((yield* run(record.top, ["branch", "-D", name])).code !== 0) {
 							left.push({
 								_tag: "Branch",

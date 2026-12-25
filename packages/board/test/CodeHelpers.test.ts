@@ -127,6 +127,13 @@ describe("a session that starts another", () => {
 		assert.deepStrictEqual(board.code.beginsAs(id), { mode: "plan", set: { model: "big" } })
 	})
 
+	it("is told the new one's id, which CodeSay and get take", () => {
+		const { door, callOf, helpers } = led()
+		const started = door.act({ command: "CodeStart", input: { prompt: "Do it" } }, callOf("lead"))
+		assert.isDefined(started.code)
+		assert.strictEqual(started.code, helpers()[0]?.id)
+	})
+
 	it("is refused where its person did not let it, and one that was started starts none", () => {
 		const off = led(false)
 		assert.include(off.start("one"), "may not start others")
@@ -142,6 +149,27 @@ describe("a session that starts another", () => {
 					door.act({ command: "CodeSay", input: { code: "lead", text: "Hi" } }, callOf("lead")),
 				),
 			),
+		)
+		// nor does the key of one that may start others run a project's script
+		const own = led()
+		const ran = answering(() =>
+			own.door.act(
+				{ command: "CodeRun", input: { code: "lead", do: "start" } },
+				own.callOf("lead"),
+			),
+		)
+		assert.strictEqual(
+			Result.isFailure(ran) ? ran.failure.refused : ran.success.done,
+			"ReadOnlyAgent",
+		)
+		// nor stops one, though it started it
+		const helper = own.rested("one")
+		const stop = { command: "CodeStop" as const, input: { code: helper } }
+		assert.isUndefined(own.door.stops(stop, own.callOf("lead")))
+		const stopped = answering(() => own.door.act(stop, own.callOf("lead")))
+		assert.strictEqual(
+			Result.isFailure(stopped) ? stopped.failure.refused : stopped.success.done,
+			"ReadOnlyAgent",
 		)
 		// and only its person lets one start others, with kira's tools
 		const more = { title: "M", machine: MINI, harness: "acp", mayStart: true } as const

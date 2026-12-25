@@ -3,8 +3,9 @@ import { BotReaction, SAID_MOST } from "./BotReactions.ts"
 import { EmojiMark } from "./Emoji.ts"
 import { Approval } from "./Approvals.ts"
 import { BudgetStanding } from "./BotBudgets.ts"
-import { BotFileMade, BotFileOf } from "./BotFile.ts"
+import { BotFile, BotFileLooked, BotFileMade, BotFileOf, BotsBrought } from "./BotFile.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
+import { HelperSet } from "./BotHelpers.ts"
 import { NoteProposal } from "./BotNoteProposals.ts"
 import { Note, NoteChange, NoteLine, NotePath, NoteMatches, NoteQuery } from "./BotNotes.ts"
 import { BotLearning as Learning } from "./BotLearning.ts"
@@ -337,6 +338,20 @@ export class BotChatHandoffs extends Rpc.make("BotChatHandoffs", {
 	error: Refused,
 }) {}
 
+/** The helpers a chat's bot split its work among, set by set: whose each is, its part, and how it stands. */
+export class BotChatHelpers extends Rpc.make("BotChatHelpers", {
+	payload: { id: Schema.String },
+	success: Schema.Array(HelperSet),
+	error: Refused,
+}) {}
+
+/** Stops every helper of a set that is still at work; its bot is then told what there is. Only its person. */
+export class BotHelpersStop extends Rpc.make("BotHelpersStop", {
+	payload: { set: Id },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** What a copy of a teammate's bot is: the bot, and what did not come with it, each said. */
 export const HostedBotCopied = Schema.Struct({ bot: HostedBot, left: Schema.Array(Schema.String) })
 
@@ -362,6 +377,25 @@ export class HostedBotCopy extends Rpc.make("HostedBotCopy", {
 export class BotFileGet extends Rpc.make("BotFileGet", {
 	payload: { of: BotFileOf },
 	success: BotFileMade,
+	error: Refused,
+}) {}
+
+/** What bringing a file of bots in would do: how often the caller did already, and what would not come. */
+export class BotFileLook extends Rpc.make("BotFileLook", {
+	payload: { file: BotFile, zone: Schema.String },
+	success: BotFileLooked,
+	error: Refused,
+}) {}
+
+/** Makes a file's bots the caller's own, all of them or none. Only a member, on a screen, where this workspace has a host. */
+export class BotFileBring extends Rpc.make("BotFileBring", {
+	payload: {
+		file: BotFile,
+		zone: Schema.String,
+		/** which time of this same file it is, 1 the first: sent again, it is the same bots */
+		time: Schema.Int,
+	},
+	success: BotsBrought,
 	error: Refused,
 }) {}
 
@@ -983,6 +1017,8 @@ export const PeopleCalls = RpcGroup.make(
 	HostedBotMake,
 	HostedBotCopy,
 	BotFileGet,
+	BotFileLook,
+	BotFileBring,
 	HostedBotEdit,
 	HostedBotVersions,
 	HostedBotRemove,
@@ -1001,6 +1037,8 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatCosts,
 	BotSpend,
 	BotChatHandoffs,
+	BotChatHelpers,
+	BotHelpersStop,
 	BotChatStart,
 	BotChatEdit,
 	BotChatSeen,

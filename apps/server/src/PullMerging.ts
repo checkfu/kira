@@ -9,6 +9,7 @@ import {
 	STANDARD_MERGE,
 	unmergeable,
 } from "@kira/board/PullMerge"
+import type { PullNow } from "@kira/board/PullMerge"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -41,6 +42,28 @@ export const personsPress = (message: string) =>
 			? Effect.fail(new Answered({ status: 403, message }))
 			: Effect.void,
 	)
+
+/** Refuses a merge of a pull request, read just now, that is not what the person said yes to. */
+export const mayMerge = (
+	now: PullNow,
+	yes: { readonly head: string; readonly anyway?: Doubt | null | undefined },
+) =>
+	Effect.gen(function* () {
+		const nothing = unmergeable(now)
+		if (nothing !== null) {
+			return yield* new Answered({ status: 409, message: `${nothing} There is nothing to merge.` })
+		}
+		if (now.head !== yes.head) {
+			return yield* new Answered({ status: 409, message: PULL_MOVED })
+		}
+		const doubt = doubtOf(now)
+		if (doubt !== null && yes.anyway !== doubt) {
+			return yield* new Answered({
+				status: 409,
+				message: `${checksSentence(now.checks)} It was not merged.`,
+			})
+		}
+	})
 
 /** What is needed of the session, however its route found that the caller owns it. */
 type Mine = Pick<CodeSession, "id" | "project">
@@ -86,23 +109,7 @@ export const makePullMerging = (
 				)
 				const session = yield* mine
 				const now = yield* pullNow(session.id, pull)
-				const nothing = unmergeable(now)
-				if (nothing !== null) {
-					return yield* new Answered({
-						status: 409,
-						message: `${nothing} There is nothing to merge.`,
-					})
-				}
-				if (now.head !== head) {
-					return yield* new Answered({ status: 409, message: PULL_MOVED })
-				}
-				const doubt = doubtOf(now)
-				if (doubt !== null && anyway !== doubt) {
-					return yield* new Answered({
-						status: 409,
-						message: `${checksSentence(now.checks)} It was not merged.`,
-					})
-				}
+				yield* mayMerge(now, { head, anyway })
 				const picked = yield* askBoard(() =>
 					session.project === null ? undefined : board.projects.get(session.project)?.merge_method,
 				)

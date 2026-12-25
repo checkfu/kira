@@ -127,6 +127,7 @@ export const heldBy = (sql: Sql) => ({
 	),
 	// a row with a bot is a chat with it, read as a chat below: not a coding session
 	sessions: idsOf(sql, "code_sessions", "id", "WHERE bot IS NULL"),
+	pulls: idsOf(sql, "code_changes"),
 	bots: idsOf(sql, "bots"),
 	hosted: idsOf(sql, "hosted_bots", "bot"),
 	skills: idsOf(sql, "skills"),
@@ -243,6 +244,11 @@ export const readsOf = (
 			held.chats.filter((chat) => chat.person === me),
 			(chat) => `code_sessions ${chat.id}`,
 			(chat) => api.BotChatHandoffs({ id: chat.id }, who),
+		),
+		BotChatHelpers: each(
+			held.chats.filter((chat) => chat.person === me),
+			(chat) => `code_sessions ${chat.id}`,
+			(chat) => api.BotChatHelpers({ id: chat.id }, who),
 		),
 		BotChatCosts: each(
 			held.chats.filter((chat) => chat.person === me),
@@ -579,6 +585,11 @@ export const readsOf = (
 		),
 		SessionPulls: [one("", api.SessionPulls(undefined, who))],
 		PullsOpen: [one("", api.PullsOpen(undefined, who))],
+		PullGet: each(
+			held.pulls,
+			(id) => `code_changes ${id}`,
+			(id) => api.PullGet({ id }, who),
+		),
 		PullsToStart: each(
 			held.projects,
 			(id) => `projects ${id}`,

@@ -333,3 +333,35 @@ it.effect("another begun from its turn has both as they were then", () =>
 		assert.strictEqual(sh(join(other, "web"), "symbolic-ref", "--short", "HEAD"), "kira/code_b")
 	}),
 )
+
+it.effect(
+	"another that goes on from it has its folder and both its branches, or none of them",
+	() =>
+		Effect.gen(function* () {
+			const { api, web, places, cwd } = yield* going
+			put(cwd, "api/a.txt", "work\n")
+			put(cwd, "web/new.txt", "work\n")
+			yield* places.settle("code_a")
+			const taken = yield* places.takeUp("code_b", "code_a")
+			assert.deepInclude(taken, { cwd })
+			// asked again, as after a restart, it is the same
+			assert.deepStrictEqual(yield* places.takeUp("code_b", "code_a"), taken)
+			assert.deepStrictEqual(yield* places.open, ["code_b"])
+			// the first holds nothing any more: forgetting it leaves all of it
+			assert.deepStrictEqual(yield* places.forget("code_a"), [])
+			assert.strictEqual(read(cwd, "api/a.txt"), "work\n")
+			// archived and restored, it is back where it was
+			yield* places.settle("code_b")
+			assert.deepInclude(yield* places.putAway("code_b"), { _tag: "Cleared", saved: true })
+			assert.isFalse(existsSync(cwd))
+			assert.deepInclude(yield* places.restore("code_b"), { whole: true })
+			assert.strictEqual(read(cwd, "web/new.txt"), "work\n")
+			// one of the two gone, neither is taken
+			rmSync(join(cwd, "web"), { recursive: true })
+			assert.strictEqual(yield* places.takeUp("code_c", "code_b"), "gone")
+			assert.strictEqual(read(cwd, "api/a.txt"), "work\n")
+			assert.deepStrictEqual(yield* places.forget("code_b"), [])
+			assert.isFalse(has(api, BRANCH) || has(web, BRANCH))
+			assert.isFalse(existsSync(cwd))
+		}),
+)

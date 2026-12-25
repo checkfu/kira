@@ -97,7 +97,7 @@ bun connector mcp <door URL>               # give kira's tools to an agent that 
 
 #### Scripts
 
-A script can talk to your bots. Make a key for it in **Settings → Connect an AI app**, then keep it on the machine the script runs on:
+A script can talk to your bots and run your coding sessions. Make a key for it in **Settings → Connect an AI app**, then keep it on the machine the script runs on:
 
 ```sh
 bun connector key <door URL>                 # asks for the key, or reads it from standard input
@@ -106,7 +106,19 @@ bun connector bot say Max "Is main green?"   # prints the conversation's id
 bun connector bot wait <conversation>        # prints the answer once the bot is done
 ```
 
-Each `bot` command takes `--json`. Set `KIRA_DOOR` and `KIRA_KEY` to use a key without keeping it. Without the connector, call `<door URL>/api/bots` with the key as a bearer token.
+The same key starts and follows coding sessions:
+
+```sh
+bun connector session start "Fix the login test" --dir <folder>   # prints the session's id
+bun connector session show <session> --follow                     # prints replies until its agent rests
+bun connector session say <session> "Now the docs"
+bun connector session stop <session>                              # one this key started; it can be told more
+bun connector session list
+```
+
+In a folder mapped to a project, a session starts in that project on this machine. Elsewhere, add `--tool claude` for your machine or `--host` for a hosted session. Starting and speaking wait for your yes in kira unless you trust the key and let it start sessions, under **Bots**; the command then fails and says where to answer.
+
+Each `bot` and `session` command takes `--json`. Set `KIRA_DOOR` and `KIRA_KEY` to use a key without keeping it. Without the connector, call `<door URL>/api/bots` with the key as a bearer token.
 
 #### The Mac app
 

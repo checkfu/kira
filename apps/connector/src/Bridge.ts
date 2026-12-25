@@ -25,14 +25,23 @@ import type {
 	FilesWant,
 	TurnWant,
 } from "@kira/wire/MachineApi"
-import { isSamePlan, NAMED_MOST, oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
+import {
+	goesOnNote,
+	isSamePlan,
+	NAMED_MOST,
+	oneLine,
+	scriptWords,
+	stayWords,
+} from "@kira/wire/MachineApi"
 import {
 	ACP_SESSIONS,
 	ATTACHES,
 	ARRANGES,
+	GOES_ON,
 	LANDS,
 	LANDS_PULL,
 	LISTS_BRANCHES,
+	LISTS_CONVERSATIONS,
 	REVIEWS,
 	FOLLOW_UP_PICTURES,
 	NAMES,
@@ -59,10 +68,12 @@ import type {
 	ToMachine,
 	SayOutcome,
 } from "@kira/wire/Machine"
+import { DATA_LINE } from "@kira/wire/DataLine"
 import * as Clock from "effect/Clock"
 import * as Console from "effect/Console"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
+import * as FiberHandle from "effect/FiberHandle"
 import * as FiberMap from "effect/FiberMap"
 import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
@@ -73,6 +84,7 @@ import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { Scope } from "effect/Scope"
+import type { WebSocketConstructor } from "effect/socket/Socket"
 import { dirname, join } from "node:path"
 import { keptPath } from "./SignIn.ts"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
@@ -84,13 +96,16 @@ import type { Variables } from "./ToolServers.ts"
 import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
 import type { AcpRunner } from "./AcpSessions.ts"
 import type { Agreements } from "./Allowing.ts"
+import { serveChannels } from "./DataLine.ts"
 import type { Landing } from "./Landing.ts"
 import { deliverToAgent } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
+import { reaching } from "./Reach.ts"
 import { makeRunScripts } from "./RunScripts.ts"
 import { makeSetupScripts, setupFailedWords } from "./SetupScripts.ts"
 import { worktreesPath } from "./Places.ts"
 import type { RepoStart, SessionPlaces } from "./SessionPlaces.ts"
+import { forkedNote } from "./TurnNotes.ts"
 import type { Stays } from "./Archiving.ts"
 
 const noFiles = (why: string): FilesTold => ({ _tag: "Not", why })
@@ -203,6 +218,12 @@ export interface BridgeOptions {
 	readonly scripts?: ArchiveScripts
 	/** Keeps the pictures sent to each session. Left out, a message with pictures is refused. */
 	readonly pictures?: Pictures
+	/** Dials this machine's data line, and opens a WebSocket here. Left out, kira is passed nothing of
+	 * what runs here. */
+	readonly data?: {
+		readonly dial: Effect.Effect<{ readonly line: Line }, { readonly message: string }, Scope>
+		readonly connect: WebSocketConstructor["Service"]
+	}
 	readonly log?: (line: string) => Effect.Effect<void>
 }
 
@@ -270,6 +291,10 @@ const FOLDERS_UNREAD =
 /** What a person is told where a session made from a turn of another has nothing to begin from. */
 const NO_FORK =
 	"This session could not begin from that turn: this machine no longer has the files as they were then, or git could not put them in a folder of their own. The earlier session is as it was. Fork a later turn of it."
+
+/** What a person is told where a session that goes on from another can't have that one's folder. */
+const NO_FOLDER =
+	"This session could not go on in the folder of the earlier one: that folder is not on this machine any more, or could not be taken over, so its files would be missing. Look for it in the earlier session."
 
 /** What a person is told when the folder kept for their workspace on this machine will not do. */
 const keptFolderWords = (repo: string, fault: FolderFault): string => {
@@ -538,6 +563,8 @@ export const makeBridge = (
 				agents: ReadonlyArray<{ readonly id: string; readonly command: string }>,
 				/** why it may not start here: said in its chat, and it ends */
 				refusal: string | null = null,
+				/** what its agent is told ahead of its first words, of the session it was made from */
+				before?: string,
 			) =>
 				Effect.gen(function* () {
 					if (yield* FiberMap.has(running, session.id)) {
@@ -563,9 +590,10 @@ export const makeBridge = (
 									agentName: session.agent ?? null,
 									refusal,
 									cwd,
+									conversation: session.conversation,
 									prompt: session.prompt ?? null,
 									attached: session.attached,
-									soFar: session.fork?.soFar,
+									before,
 									about: session.bot?.about,
 									lastSeq: session.lastSeq,
 									kept: yield* readKept(session.id).pipe(
@@ -975,6 +1003,26 @@ export const makeBridge = (
 			)
 
 		/**
+		 * The folder of the session one goes on from, once that one's agent is over; or that it can't be
+		 * worked in, in words. Nothing where it is to have a folder of its own.
+		 */
+		const takenUp = ({ id, goesOn }: MachineSession) =>
+			Effect.gen(function* () {
+				if (goesOn?.here !== true) {
+					return undefined
+				}
+				if (yield* acpSessions.has(goesOn.session)) {
+					yield* acpSessions.end(goesOn.session)
+				}
+				const taken = places === undefined ? "none" : yield* places.takeUp(id, goesOn.session)
+				return taken === "gone"
+					? NO_FOLDER
+					: taken === "none"
+						? undefined
+						: { ...taken, takenUp: true as const }
+			})
+
+		/**
 		 * Houses a session in the folder kept for its project, in a worktree and on a branch of its own
 		 * where that is a repository, or says why it can't start.
 		 */
@@ -1012,7 +1060,12 @@ export const makeBridge = (
 					}
 					folder = kept.success ?? options.cwd
 				}
-				if (places === undefined) {
+				const taken = yield* takenUp(session)
+				if (taken !== undefined) {
+					return taken
+				}
+				// one its person has work in, as in a conversation from before, is worked in as it is
+				if (places === undefined || session.inPlace === true) {
 					return { place: { _tag: "Folder", path: folder } as const, cwd: folder }
 				}
 				return session.fork === undefined
@@ -1061,6 +1114,10 @@ export const makeBridge = (
 				const folders = yield* repoFolders(session, repos)
 				if (typeof folders === "string") {
 					return folders
+				}
+				const taken = yield* takenUp(session)
+				if (taken !== undefined) {
+					return taken
 				}
 				const made = yield* at.houseEach(session.id, folders)
 				return made._tag === "Unmade" ? noneOfItWords(made.name) : made
@@ -1148,7 +1205,10 @@ export const makeBridge = (
 						continue
 					}
 					const several = session.repos ?? []
-					const housed = yield* places !== undefined && several.length > 1
+					const goesOn = session.goesOn
+					const housed = yield* places !== undefined &&
+					several.length > 1 &&
+					session.inPlace !== true
 						? housedEach(session, several, places)
 						: housedAlone(session)
 					if (typeof housed === "string") {
@@ -1157,7 +1217,11 @@ export const makeBridge = (
 						continue
 					}
 					cwds.set(session.id, housed.cwd)
-					const ready = yield* readied(session, housed.cwd)
+					// a folder taken over was made ready for the session before, and no setup is run in a person's own
+					const ready =
+						typeof taken === "string" && session.inPlace !== true
+							? yield* readied(session, housed.cwd)
+							: NOW
 					if (ready._tag === "NotYet") {
 						yield* house(session.id, housed.place)
 						continue
@@ -1168,7 +1232,21 @@ export const makeBridge = (
 						yield* house(session.id, housed.place)
 						continue
 					}
-					yield* acpSessions.start(session, housed.cwd, agents)
+					yield* acpSessions.start(
+						session,
+						housed.cwd,
+						agents,
+						null,
+						session.fork !== undefined
+							? forkedNote(session.fork.soFar)
+							: goesOn === undefined
+								? undefined
+								: goesOnNote(
+										goesOn.told,
+										// one worked in as it is, with no worktree, is that one's too
+										"takenUp" in housed || (goesOn.here && housed.place._tag === "Folder"),
+									),
+					)
 					yield* house(session.id, housed.place)
 					if ("note" in housed && housed.note !== undefined) {
 						yield* log(`"${session.title}": ${housed.note}`)
@@ -1238,15 +1316,17 @@ export const makeBridge = (
 						ATTACHES,
 						SETS_MODE,
 						SETS_OPTIONS,
+						GOES_ON,
 						RUNS_BOTS,
 						RUN_LOGS,
+						...(options.data === undefined ? [] : [DATA_LINE]),
 						...(places === undefined
 							? []
 							: [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES, SEVERAL_REPOS]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined
 							? []
-							: [ARRANGES, LISTS_BRANCHES, NAMES_FOLDER, TAKES_SERVERS]),
+							: [ARRANGES, LISTS_BRANCHES, LISTS_CONVERSATIONS, NAMES_FOLDER, TAKES_SERVERS]),
 						...(options.landing === undefined
 							? []
 							: [LANDS, LANDS_PULL, REVIEWS, COMMITS, COMMITS_AT_REST, PULL_WORDS]),
@@ -1264,6 +1344,8 @@ export const makeBridge = (
 					Effect.ignore({ log: true }),
 				)
 				yield* Effect.forkScoped(Effect.repeat(looking, Schedule.spaced(READ_EVERY)))
+				// kira asks for it only when it has none, so one still held here has been lost
+				const dataLine = yield* FiberHandle.make()
 				// one more read of the sessions takes in every poke that came before it
 				const pokes = yield* Queue.sliding<void>(1)
 				yield* Effect.forkScoped(Effect.forever(Effect.andThen(Queue.take(pokes), looking)))
@@ -1278,6 +1360,24 @@ export const makeBridge = (
 					switch (words._tag) {
 						case "poke": {
 							return Queue.offer(pokes, undefined).pipe(Effect.asVoid)
+						}
+						case "dial": {
+							const { data } = options
+							return data === undefined
+								? Effect.void
+								: Effect.asVoid(
+										FiberHandle.run(
+											dataLine,
+											Effect.flatMap(data.dial, (dialed) =>
+												serveChannels(dialed.line, reaching(runScripts.listens, data.connect)),
+											).pipe(
+												Effect.scoped,
+												Effect.catch(({ message }) =>
+													log(`The line that shows what runs here was not opened: ${message}`),
+												),
+											),
+										),
+									)
 						}
 						case "forget": {
 							// a deleted session's leftovers go: its agent ends first and is given time to
@@ -1462,6 +1562,15 @@ export const makeBridge = (
 									options.arranging?.branches(words.project, words.repo) ??
 										Effect.succeed({ _tag: "NoFolder" } as const),
 									(told) => say({ _tag: "branched", ask: words.ask, told }),
+								),
+							)
+						case "conversations":
+							// apart from the line too: an agent may take a while to start
+							return Effect.forkScoped(
+								Effect.flatMap(
+									options.arranging?.conversations(words.project, words.repo, words.agent) ??
+										Effect.succeed({ _tag: "NoFolder" } as const),
+									(told) => say({ _tag: "conversed", ask: words.ask, told }),
 								),
 							)
 						case "names":

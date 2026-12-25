@@ -45,6 +45,9 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	CodeGet: { by: "get code" },
 	SessionPulls: { by: "get code" },
 	PullsOpen: { by: "get pulls" },
+	PullGet: {
+		none: "a pull request's own page: an agent lists them, and what is written on one is outside words",
+	},
 	PullsToStart: {
 		none: "what a person picks from; an agent gives CodeStart the number it was told",
 	},
@@ -98,6 +101,7 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	BotChatGet: { none: "a conversation with a bot is its person's alone" },
 	BotChatMade: { none: "a conversation with a bot is its person's alone" },
 	BotChatHandoffs: { none: "a conversation with a bot is its person's alone" },
+	BotChatHelpers: { none: "a conversation with a bot is its person's alone" },
 	BotChatCosts: { none: "a conversation with a bot is its person's alone" },
 	BotSpend: { none: "a bot's costs, on its page" },
 	BotsMuted: { none: "a person's own settings" },

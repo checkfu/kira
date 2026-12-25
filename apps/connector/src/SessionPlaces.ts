@@ -41,6 +41,8 @@ const { join } = paths
  */
 const Group = Schema.Struct({
 	repos: Schema.Array(Schema.Struct({ key: Schema.String, name: Schema.String })),
+	/** the name of its folder, where it took that over from the session it goes on from */
+	folder: Schema.optional(Schema.String.check(Schema.makeFilter(isNameable))),
 	/** the place kira last took for the session */
 	said: Schema.NullOr(Schema.String),
 	/** what its work changed, as kira last took it */
@@ -80,7 +82,8 @@ export const makeSessionPlaces = (machine: Machine) => {
 	const readFiles = makeSessionFiles(machine.git, files)
 
 	const recordPath = (session: string) => join(worktreesPath(), `${session}${RECORD}`)
-	const folderOf = (session: string) => join(worktreesPath(), session)
+	const folderOf = (session: string, { folder }: Pick<Group, "folder">) =>
+		join(worktreesPath(), folder ?? session)
 	const groupOf = (session: string): Effect.Effect<Group | undefined> =>
 		isNameable(session)
 			? Effect.map(Effect.option(files.readFileString(recordPath(session))), (stored) =>
@@ -115,19 +118,19 @@ export const makeSessionPlaces = (machine: Machine) => {
 	}
 
 	/** What stands in the session's folder beside its repositories: in none of them, so in no save. */
-	const loose = (session: string, { repos }: Group) =>
+	const loose = (session: string, group: Group) =>
 		Effect.map(
-			Effect.orElseSucceed(files.readDirectory(folderOf(session)), (): Array<string> => []),
+			Effect.orElseSucceed(files.readDirectory(folderOf(session, group)), (): Array<string> => []),
 			(names) =>
 				names.filter(
-					(name) => name !== NOTHING_OF_ANYONES && !repos.some((repo) => repo.name === name),
+					(name) => name !== NOTHING_OF_ANYONES && !group.repos.some((repo) => repo.name === name),
 				),
 		)
 
 	/** Removes the session's folder once nothing is in it: `rmdir`, which removes no folder that holds anything. */
 	const removeEmpty = (session: string, group: Group) =>
 		Effect.gen(function* () {
-			const folder = folderOf(session)
+			const folder = folderOf(session, group)
 			const names = yield* files.readDirectory(folder)
 			if (names.some((name) => name !== NOTHING_OF_ANYONES)) {
 				return
@@ -178,7 +181,7 @@ export const makeSessionPlaces = (machine: Machine) => {
 			const fellBack = there.find((place) => place.fellBack !== undefined)?.fellBack
 			return {
 				_tag: "Worktree",
-				path: folderOf(session),
+				path: folderOf(session, group),
 				branch: one.branch,
 				base: one.base,
 				...(sizes.length === there.length
@@ -266,7 +269,7 @@ export const makeSessionPlaces = (machine: Machine) => {
 			const notes: Array<string> = []
 			for (const member of group.repos) {
 				const held = yield* places.place(member.key)
-				const one = yield* make(member, join(folderOf(session), member.name))
+				const one = yield* make(member, join(folderOf(session, group), member.name))
 				if (one === undefined) {
 					// made just now, and nobody's yet
 					const left = (yield* Effect.forEach(made, (key) => places.forget(key))).flat()
@@ -288,7 +291,7 @@ export const makeSessionPlaces = (machine: Machine) => {
 				: ({
 						_tag: "Made",
 						place,
-						cwd: folderOf(session),
+						cwd: folderOf(session, group),
 						...(notes.length === 0 ? {} : { note: notes.join(" ") }),
 					} as const)
 		})
@@ -335,6 +338,47 @@ export const makeSessionPlaces = (machine: Machine) => {
 					}),
 				)
 				return made._tag === "Made" ? { place: made.place, cwd: made.cwd } : undefined
+			}),
+
+		/**
+		 * The place for a session that goes on from another on this machine: that one's own folder, with
+		 * each of its worktrees and branches as they are, or none of them (see `takeUp` in Places.ts).
+		 */
+		takeUp: (session: string, from: string) =>
+			Effect.gen(function* () {
+				const first = yield* groupOf(from)
+				const before = yield* groupOf(session)
+				if (before !== undefined && before.folder === undefined) {
+					// it has a folder of its own already: there was none to take over
+					return "none" as const
+				}
+				if (before === undefined && (first === undefined || !isNameable(session))) {
+					return first === undefined ? yield* places.takeUp(session, from) : ("none" as const)
+				}
+				if (before === undefined && first !== undefined) {
+					const stand = yield* Effect.forEach(first.repos, ({ key }) => places.standing(key))
+					if (stand.some((one) => one !== "there")) {
+						return stand.every((one) => one === "none") ? ("none" as const) : ("gone" as const)
+					}
+				}
+				const group = before ?? {
+					...groupFor(session, first?.repos ?? []),
+					folder: first?.folder ?? from,
+				}
+				// first, so one cut off on the way is gone on with by its session
+				yield* before === undefined ? write(session, group) : Effect.void
+				if ((yield* groupOf(session)) === undefined) {
+					return "gone" as const
+				}
+				for (const [at, { key }] of group.repos.entries()) {
+					const taken = yield* places.takeUp(key, `${from}@${at + 1}`)
+					if (typeof taken === "string") {
+						return "gone" as const
+					}
+				}
+				yield* drop(from)
+				const place = yield* placeOf(session, group)
+				return place === undefined ? ("gone" as const) : { place, cwd: folderOf(session, group) }
 			}),
 
 		/**
@@ -454,13 +498,16 @@ export const makeSessionPlaces = (machine: Machine) => {
 					? undefined
 					: {
 							...run,
-							cwd: folderOf(session),
+							cwd: folderOf(session, group),
 							output: join(worktreesPath(), `${session}.archive.log`),
 							env: {
 								...run.env,
 								KIRA_SESSION: session,
 								...reposEnv(
-									group.repos.map(({ name }) => ({ name, path: join(folderOf(session), name) })),
+									group.repos.map(({ name }) => ({
+										name,
+										path: join(folderOf(session, group), name),
+									})),
 								),
 							},
 						}
@@ -560,7 +607,7 @@ export const makeSessionPlaces = (machine: Machine) => {
 				if (left.length > 0) {
 					return left.slice(0, LEFT_BEHIND_MOST)
 				}
-				const folder = folderOf(session)
+				const folder = folderOf(session, group)
 				yield* Effect.ignore(files.remove(folder, { recursive: true, force: true }))
 				if (yield* Effect.orElseSucceed(files.exists(folder), () => true)) {
 					return [{ _tag: "Folder", path: folder }]
@@ -587,11 +634,11 @@ export const makeSessionPlaces = (machine: Machine) => {
 				if (group === undefined) {
 					return yield* places.files(session, want)
 				}
-				if (!(yield* Effect.orElseSucceed(files.exists(folderOf(session)), () => false))) {
+				if (!(yield* Effect.orElseSucceed(files.exists(folderOf(session, group)), () => false))) {
 					return { _tag: "Not", why: NO_FILES }
 				}
 				if (want._tag !== "Find") {
-					return yield* readFiles(folderOf(session), want, (name) => {
+					return yield* readFiles(folderOf(session, group), want, (name) => {
 						const at = within(group, name)
 						return at === undefined
 							? Effect.fail("in none of its repositories")

@@ -198,6 +198,10 @@ const undone = (after: string, hunks: ReadonlyArray<Hunk>): string | null => {
 	return lines.length === 0 ? "" : `${lines.join("\n")}${eol ? "\n" : ""}`
 }
 
+/** A file's text before its change, from its text after it and the change's hunks alone, with no header; null when they are not this text's. */
+export const textBefore = (after: string, hunks: string): string | null =>
+	undone(after, hunksByPath(`--- a/file\n+++ b/file\n${hunks}`).get("/file") ?? [])
+
 /** How many lines a run's hunks for a file add and remove. */
 const counted = (hunks: ReadonlyArray<Hunk>) => {
 	let added = 0

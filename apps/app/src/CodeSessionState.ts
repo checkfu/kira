@@ -3,10 +3,10 @@ import type { Standing } from "./CodeRows.ts"
 import type { FeedRead, Turn } from "./CodeRun.ts"
 import { whereRuns } from "@kira/board/CodeSessions"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
-import { PullNow } from "@kira/board/PullMerge"
 import { trustOf } from "@kira/board/SessionBase"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { MergeStep } from "./MergeStep.ts"
 
 /**
  * Where a session's start stands, as the page shows it: it has its run, it could not get one, it
@@ -50,15 +50,8 @@ export const Action = Schema.Union([
 	Schema.TaggedStruct("Retrying", { from: Schema.Int }),
 	/** asking its owner whether to end it */
 	Schema.TaggedStruct("ConfirmingEnd", {}),
-	/** its owner pressed Merge, and the pull request is being read from the code host */
-	Schema.TaggedStruct("LookingToMerge", {}),
-	/** it could not be read, or there is nothing to merge: said, with a link and no button that merges */
-	Schema.TaggedStruct("CannotMerge", { reason: Schema.String }),
-	/**
-	 * asking its owner whether to merge it as the host says it stands; `again`: once more, since its
-	 * checks have not passed
-	 */
-	Schema.TaggedStruct("ConfirmingMerge", { now: PullNow, again: Schema.Boolean }),
+	/** the question before merging, once its owner pressed Merge */
+	...MergeStep.members,
 	/**
 	 * Its person pressed to ask its agent about landing (the pull request, a fix for its
 	 * checks), and nothing has come back yet: `heard` is how many events the page held then.
@@ -152,12 +145,6 @@ export const pushableToPull = (
 		: null
 }
 export const TAKEN_BY_HOST = "GitHub took the merge. This page says so once it is merged."
-
-/** The page is asking about merging, or getting ready to. */
-export const isAboutMerge = (action: Action): boolean =>
-	action._tag === "LookingToMerge" ||
-	action._tag === "CannotMerge" ||
-	action._tag === "ConfirmingMerge"
 
 /**
  * How a retry asked for here stands, by the session as it is read now: none was asked; it is
