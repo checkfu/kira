@@ -146,6 +146,9 @@ const NOT_MOVES = {
 	toolsTold:
 		"what a conversation was told of its bot's tools: where the chat stands is not changed",
 	nudge: "what the bot's agent should hold moved: nothing of a chat",
+	holdsSecrets: "whether the bot's vault holds a secret of its own: nothing of a chat",
+	openChat:
+		"makes a chat for startChat and for an app that asks a bot: there is none before it to move",
 	feedAfter: "a read: which events of its run are its own",
 	asideEnds: "a read: when the next side question is put away",
 	endAsides: "puts side questions away, as their person could: how each stands is not changed",

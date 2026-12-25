@@ -51,10 +51,15 @@ describe("the screens door", () => {
 
 	it("no page loads inside another site's frame", () => {
 		assert.match(PAGE_HEADERS["Content-Security-Policy"], /frame-ancestors 'none'/u)
-		// and what kira's page frames is its own address or an https one, never http, data: or blob:
+		// and what kira's page frames is its own address, an https one, or an app on the reader's own
+		// computer: never http from anywhere else, data: or blob:
 		const policy = PAGE_HEADERS["Content-Security-Policy"]
-		assert.match(policy, /(?:^|;\s*)frame-src 'self' https:(?:;|$)/u)
-		assert.notMatch(policy, /frame-src[^;]*(?:\bhttp:|data:|blob:|\*)/u)
+		assert.deepStrictEqual(/frame-src ([^;]*)/u.exec(policy)?.[1]?.split(" "), [
+			"'self'",
+			"https:",
+			"http://localhost:*",
+			"http://127.0.0.1:*",
+		])
 		assert.strictEqual(PAGE_HEADERS["X-Frame-Options"], "DENY")
 	})
 

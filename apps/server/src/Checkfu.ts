@@ -39,6 +39,8 @@ import {
 	RUN_GONE,
 } from "@kira/board/CodeFeed"
 import type { CodeEvent, TurnTokens } from "@kira/board/CodeFeed"
+import { FORM_TOOL } from "@kira/board/ServerForms"
+import type { ServerForm } from "@kira/board/ServerForms"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { NewSecret } from "@kira/board/SecretRefs"
 import * as Cause from "effect/Cause"
@@ -87,6 +89,7 @@ import {
 	HostResource,
 	StoredEvent,
 	codeEventOf,
+	formOf,
 	lostEventOf,
 	readStreamData,
 	saidIn,
@@ -912,6 +915,8 @@ export interface HostAsk {
 	readonly input: string
 	/** the server a connected tool belongs to, by the agent's name for it; none for the host's own tools */
 	readonly server?: string
+	/** what the server asks its person to fill in, where that is what the call waits on */
+	readonly form?: ServerForm
 }
 
 /** How long what a host's OpenAPI document says is kept, and how soon one that could not be read is asked again. */
@@ -2978,7 +2983,11 @@ export const makeCheckfu = (
 							) {
 								calls.set(event.custom_tool_use_id, null)
 							} else if (requested?.has(event.id) && !calls.has(event.id)) {
-								if (
+								const form = formOf(event)
+								const server = event.mcp_server_name ?? undefined
+								if (form !== undefined && server !== undefined) {
+									calls.set(event.id, { id: event.id, tool: FORM_TOOL, input: "", server, form })
+								} else if (
 									event.type === "agent.custom_tool_use" &&
 									event.name !== ASK_TOOL &&
 									event.name !== PROPOSE_PLAN_TOOL
@@ -2993,9 +3002,7 @@ export const makeCheckfu = (
 										id: event.id,
 										tool: event.name ?? "a tool",
 										input: askInput(event.input),
-										...(event.mcp_server_name === null || event.mcp_server_name === undefined
-											? {}
-											: { server: event.mcp_server_name }),
+										...(server === undefined ? {} : { server }),
 									})
 								}
 							}
@@ -3222,6 +3229,8 @@ export const makeCheckfu = (
 					(event) =>
 						event.type === "agent.custom_tool_use" &&
 						event.name === tool &&
+						// a connected server's tool may have the same name: its form is its person's to answer
+						formOf(event) === undefined &&
 						!answered.has(event.id),
 				)
 			})
@@ -4059,10 +4068,12 @@ export const makeCheckfu = (
 			}
 			/** the sign-ins of its connected apps, each named: the vaults they are in are not the session's */
 			readonly signIns?: ReadonlyArray<SignIn>
+			/** the model it runs on in place of its agent's; null or left out for its agent's */
+			readonly model?: string | null
 		}) =>
 			Effect.gen(function* () {
 				const environment_id = yield* botEnvironmentId
-				const { folder = null } = options
+				const { folder = null, model = null } = options
 				const resources = [
 					...(options.files ?? []).map(({ file, path }) => ({
 						type: "file",
@@ -4097,21 +4108,26 @@ export const makeCheckfu = (
 						HttpClientRequest.setHeader("idempotency-key", options.attempt),
 						HttpClientRequest.bodyJsonUnsafe({
 							agent:
-								options.teammate === undefined
+								options.teammate === undefined && model === null
 									? options.agent
 									: {
 											type: "agent",
 											id: options.agent,
-											// each is the whole list, in place of the agent's own
 											overrides: {
-												mcp_servers: [
-													{
-														type: "url",
-														name: DOOR_SERVER,
-														url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
-													},
-												],
-												tools: botToolsFor(options.teammate.mode, options.teammate.toolsOff),
+												...(model === null ? {} : { model }),
+												// each is the whole list, in place of the agent's own
+												...(options.teammate === undefined
+													? {}
+													: {
+															mcp_servers: [
+																{
+																	type: "url",
+																	name: DOOR_SERVER,
+																	url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
+																},
+															],
+															tools: botToolsFor(options.teammate.mode, options.teammate.toolsOff),
+														}),
 											},
 										},
 							environment_id,
@@ -4869,7 +4885,7 @@ export const makeCheckfu = (
 					],
 					`kira-ask-${ask}`,
 				),
-			/** An answer to the agent's question: the call's result, the words its person gave. */
+			/** An answer to the agent's question, or to a server's form: the call's result, as its person gave it. */
 			answerQuestion: (session: string, ask: string, text: string) =>
 				post(
 					session,

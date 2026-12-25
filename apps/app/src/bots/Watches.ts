@@ -92,7 +92,7 @@ const PAGE_EVERY: ReadonlyArray<readonly [minutes: number, words: string]> = [
 ]
 
 /** How often a page is read, as its watch says it. */
-const everyWords = (minutes: number): string =>
+export const everyWords = (minutes: number): string =>
 	(PAGE_EVERY.find(([each]) => each === minutes)?.[1] ?? `Every ${minutes} minutes`).toLowerCase()
 
 /** How a watched page or app stands: when it was read last, and when it last said something new. */

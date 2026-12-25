@@ -231,6 +231,11 @@ export const ROUTE_ROLES = {
 	"POST /mcp": "viewer",
 	"DELETE /mcp": "viewer",
 	"POST /door/connect": "member",
+	// the same, for a person's script on its key: read by the door's own gate on each call
+	"GET /door/bots": "viewer",
+	"POST /door/bots/:bot/messages": "member",
+	"POST /door/bots/chats/:id/messages": "member",
+	"GET /door/bots/chats/:id": "viewer",
 	"GET /machine/*": "open",
 	"POST /machine/*": "open",
 	"POST /api/code/github": "open",

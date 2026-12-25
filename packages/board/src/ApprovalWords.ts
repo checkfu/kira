@@ -24,6 +24,10 @@ export const HELD_WORDS: Readonly<
 		does: "say more to a coding session",
 		many: (n) => `say more to ${n} coding sessions`,
 	},
+	CodeRun: {
+		does: "run a project's script in a coding session",
+		many: (n) => `start or stop ${n} runs of a project's script`,
+	},
 	InstructionsSet: {
 		does: "change what it should do",
 		many: () => "change what it should do",
@@ -191,6 +195,10 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 		case "CodeStart":
 		case "CodeSay":
 			return sentence(`${does}${askedQuote(said)}`)
+		case "CodeRun":
+			return sentence(
+				onlyField("Run", head) === "stop" ? "stop a project's script in a coding session" : does,
+			)
 		case "InstructionsSet":
 		case "SelfSet":
 		case "WatchAdd":

@@ -34,6 +34,8 @@ import { makeWrites } from "./AfterWrites.ts"
 import { sqlOf } from "./BoardSql.ts"
 import { mayOpen } from "./MayOpen.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
+import { SCRIPT_BOTS_PATH } from "@kira/board/Connect"
+import { makeScriptRoutes } from "./ScriptRoutes.ts"
 import { makeMachineTending } from "./MachineTending.ts"
 import { keepBookmark, warnOfSize } from "./Recovery.ts"
 import { roleLacking } from "./RouteRoles.ts"
@@ -75,6 +77,7 @@ import { UploadUnread } from "./WorkspaceExport.ts"
 import { Machine } from "./Machine.ts"
 import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
+import type { MachineHand } from "./MachineRoutes.ts"
 import { decodeSeat, freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
 import { ACT_PATH, actKeyOf, makeAutomationAct } from "./AutomationAct.ts"
@@ -93,7 +96,7 @@ import { makeChatAppRoutes } from "./ChatAppRoutes.ts"
 import { makeProjectChatAppRoutes } from "./ProjectChatAppRoutes.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
 import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
-import { makeCatalogRoutes } from "./CatalogRoutes.ts"
+import { makeCatalog, makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { noHostAnswer } from "./NoHostRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
@@ -309,6 +312,19 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					put: (key, bytes, how) => bucket.put(key, bytes, how),
 					get: (key, part) => bucket.get(key, part),
 				})
+				// the run of a project's script on a person's machine, for its routes and for the door
+				const scriptRuns: Pick<MachineHand, "runs" | "runLog"> = {
+					runs: (machine) =>
+						machines
+							.getByName(machine)
+							.runs()
+							.pipe(Effect.orElseSucceed(() => false)),
+					runLog: (machine, session, want) =>
+						machines
+							.getByName(machine)
+							.runLog(session, want)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+				}
 				const gate = makeMachineRoutes(
 					board,
 					{
@@ -381,11 +397,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.files(session, want)
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						runLog: (machine, session, want) =>
-							machines
-								.getByName(machine)
-								.runLog(session, want)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 						merge: (machine, session, pull) =>
 							machines
 								.getByName(machine)
@@ -412,11 +423,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.outdated()
 								.pipe(Effect.orElseSucceed(() => false)),
-						runs: (machine) =>
-							machines
-								.getByName(machine)
-								.runs()
-								.pipe(Effect.orElseSucceed(() => false)),
+						...scriptRuns,
 						forget: (machine, session) =>
 							machines
 								.getByName(machine)
@@ -500,8 +507,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.provide(FetchHttpClient.layer),
 					Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 				)
-				// where a person gives an automation's secret, which goes on to the agent service
-				const secretRoutes = yield* makeAutomationSecretRoutes(board, checkfu, web)
+				// where a person gives a bot of theirs its own secrets, which go on to the bot's vault
+				const botSecrets = makeBotSecretRoutes(board, checkfu)
+				const botSecretRoutes = yield* botSecrets.calls
+				// where a person gives an automation's secret, or what a bot asked for, which goes on to the agent service
+				const secretRoutes = yield* makeAutomationSecretRoutes(
+					board,
+					checkfu,
+					web,
+					botSecrets.keepFor,
+				)
 				// where a person gives a connection its key, which goes on to the bot's own vault
 				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu, web).calls
 				// where a member links their private conversation in the team's chat app to a bot
@@ -511,8 +526,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu, lends)
-				// and where a person gives a bot of theirs its own secrets, which go on to the bot's vault
-				const botSecretRoutes = yield* makeBotSecretRoutes(board, checkfu)
 				// where a member keeps the model keys that pay for hosted sessions and bots
 				const modelKeyRoutes = yield* makeModelKeyRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
@@ -526,7 +539,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					hostMoved.said,
 				)
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
-				const catalogRoutes = yield* makeCatalogRoutes(board, checkfu)
+				const catalog = makeCatalog(checkfu)
+				const catalogRoutes = yield* makeCatalogRoutes(board, catalog)
 				// a person's group conversations with several of their own bots
 				const groupRoutes = yield* makeBotGroupRoutes(
 					board,
@@ -852,6 +866,21 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											(up) => new Set(ids.filter((_, at) => up[at] === true)),
 										),
 									hosted: checkfu !== undefined,
+									goingOn: {
+										takesUp: (machine) =>
+											machines
+												.getByName(machine)
+												.goesOn()
+												.pipe(Effect.orElseSucceed(() => false)),
+										saidIn: (run) =>
+											checkfu === undefined
+												? Effect.fail(
+														refusal("NotAllowedHere", "This workspace has no agent service."),
+													)
+												: Effect.mapError(checkfu.wordsSaid(run, null), (error) =>
+														refusal("Unavailable", hostWords(error)),
+													),
+									},
 									stepsOf: (checkfuRun) =>
 										checkfu === undefined
 											? Effect.fail(
@@ -891,7 +920,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						board,
 						names,
 						checkfu !== undefined,
-						checkfu === undefined ? undefined : { ...checkfu, stepsOf: stepsOn(checkfu) },
+						checkfu === undefined ? undefined : { ...checkfu, stepsOf: stepsOn(checkfu), catalog },
 						(blob) =>
 							Effect.flatMap(bucket.get(blob), (found) =>
 								found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),
@@ -908,10 +937,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.provideContext(runtime),
 							),
 						still === undefined ? undefined : makeCapturePage(webReads, still),
+						scriptRuns,
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
 				const connect = makeConnectRoute(board)
+				const scripts = yield* makeScriptRoutes(board, checkfu)
 				const seed = makeSeedRoute(
 					board,
 					{
@@ -1019,8 +1050,18 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							return yield* Effect.ensuring(withOlderRevisions(Effect.scoped(door)), settled).pipe(
 								Effect.provideService(
 									HttpServerRequest,
-									request.modify({ headers: trusted(headers) }),
+									request.modify({
+										headers:
+											keyed !== undefined && "session" in keyed
+												? Headers.set(trusted(headers), names.code, keyed.session)
+												: trusted(headers),
+									}),
 								),
+							)
+						}
+						if (path === SCRIPT_BOTS_PATH || path.startsWith(`${SCRIPT_BOTS_PATH}/`)) {
+							return Option.getOrElse(yield* Effect.ensuring(scripts, settled), () =>
+								HttpServerResponse.jsonUnsafe({ error: "Not found" }, { status: 404 }),
 							)
 						}
 						if (path === CONNECT_PATH && request.method === "POST") {

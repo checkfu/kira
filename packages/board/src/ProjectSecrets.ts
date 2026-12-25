@@ -1,5 +1,6 @@
 import { Schema } from "effect"
-import { SecretHeader, SecretValue, SentSecret } from "./SecretRefs.ts"
+import { checkedSecret, SecretHeader, SecretValue, SentSecret } from "./SecretRefs.ts"
+import type { NewSecret } from "./SecretRefs.ts"
 
 // A project's secrets, and its repository's access, as a person gives them: the one time kira sees a
 // value. A bot's own secrets are the same thing in the bot's vault. Each goes straight to the agent
@@ -48,6 +49,25 @@ export const SecretHost = Schema.String.check(
 	Schema.isMaxLength(253),
 	Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/u),
 )
+
+/**
+ * A secret a bot asks for as its own, with its address as it is kept: the whole host, since a
+ * machine's secret is bound to hosts and no path. Else why it can't be one, in words.
+ */
+export const checkedOwnSecret = (given: NewSecret): ReturnType<typeof checkedSecret> => {
+	const made = checkedSecret(given)
+	if ("why" in made) {
+		return made
+	}
+	const { host } = new URL(made.secret.site)
+	if (!Schema.is(SecretHost)(host)) {
+		return { why: "Say the address by its host's name, with no port." }
+	}
+	if (!Schema.is(ProjectSecretName)(given.name)) {
+		return { why: `${given.name} is a variable your computer sets itself: pick another name.` }
+	}
+	return { secret: { ...made.secret, site: `https://${host}` } }
+}
 
 /** The most hosts one secret may be sent to: the agent service's own (eight), which refuses a credential with more when it is kept. */
 export const SECRET_HOSTS_MOST = 8

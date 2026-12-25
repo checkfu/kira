@@ -499,6 +499,9 @@ export const KEEPS_TURNS = "keeps_turns"
 /** What a connector says it can do: read the files in a session's worktree for its owner. */
 export const READS_FILES = "reads_files"
 
+/** What a connector says it can do: start a session that goes on from another, in its folder where that is there. */
+export const GOES_ON = "goes_on"
+
 /** What a connector says it can do: write a file its owner changed in kira, between two turns. */
 export const WRITES_FILES = "writes_files"
 

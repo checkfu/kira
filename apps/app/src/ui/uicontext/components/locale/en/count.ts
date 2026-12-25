@@ -111,6 +111,8 @@ export const countLabels = {
 	"count.review.other": "{n} reviews",
 	"count.row.one": "{n} row",
 	"count.row.other": "{n} rows",
+	"count.run.one": "{n} run",
+	"count.run.other": "{n} runs",
 	"count.seat.one": "{n} seat",
 	"count.seat.other": "{n} seats",
 	"count.second.one": "{n} second",

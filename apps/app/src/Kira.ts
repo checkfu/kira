@@ -339,6 +339,9 @@ export {
 } from "./kira/Tables.ts"
 export {
 	ConnectionsOf,
+	ConnectionOffersOf,
+	TakeOffered,
+	DeclineOffered,
 	ConnectionAttach,
 	StartConnection,
 	LabelConnection,

@@ -264,6 +264,8 @@ const ROWS = {
 	HostedBotEdit: { none: "bots" },
 	HostedBotCopy: { none: "bots" },
 	BotFileGet: { none: "bots: a file holds no conversation" },
+	BotFileLook: { none: "bots" },
+	BotFileBring: { none: "bots" },
 	BotNoteProposals: {
 		none: "notes proposed for a bot: its person's alone, from teammates' conversations with it, never a direct conversation's",
 	},
@@ -532,6 +534,9 @@ const ROWS = {
 	ConversationOpen: { none: "where the caller last was" },
 	ConnectionGet: { none: "connections" },
 	ConnectionStart: { none: "connections" },
+	ConnectionOffers: { none: "a bot's offers are personal: no conversation is involved" },
+	ConnectionOfferTake: { none: "a bot's offers are personal: no conversation is involved" },
+	ConnectionOfferDecline: { none: "a bot's offers are personal: no conversation is involved" },
 	ConnectionAttach: { none: "connections" },
 	ConnectionConfirm: { none: "connections" },
 	ConnectionToolName: { none: "connections" },

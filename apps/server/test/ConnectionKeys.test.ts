@@ -16,6 +16,7 @@ import { rows } from "../../../packages/board/src/Sql.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { CheckfuError, makeCheckfu } from "../src/Checkfu.ts"
 import { makeAutomationSecretRoutes, SECRETS_PATH } from "../src/AutomationSecretRoutes.ts"
+import { makeBotSecretRoutes } from "../src/BotSecretRoutes.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
 import { makeConnectionKeyRoutes, unkept } from "../src/ConnectionKeyRoutes.ts"
 
@@ -116,7 +117,9 @@ const setUp = () =>
 			}),
 		)
 		const routes = builtOf(makeConnectionKeyRoutes(board, checkfu, web).calls)
-		const secretRoutes = builtOf(makeAutomationSecretRoutes(board, checkfu, web))
+		const secretRoutes = builtOf(
+			makeAutomationSecretRoutes(board, checkfu, web, makeBotSecretRoutes(board, checkfu).keepFor),
+		)
 		/** A card's Save: the value to the ask, by its id */
 		const gives = (who: string, ask: string, body: unknown) => {
 			const path = `${SECRETS_PATH}/asked/${ask}`
@@ -429,6 +432,53 @@ describe("a key a bot asked for, for one of its connections", () => {
 				assert.strictEqual((yield* gives(ADA, "ask_conn02", { value: TOKEN })).status, 403)
 				assert.isFalse(sent.some((each) => each.line.includes("/credentials")))
 				assert.strictEqual(board.secretAsks.of(MAX, person(ADA, 31)).length, 1)
+			}),
+	)
+})
+
+describe("a secret a bot asked for as its own", () => {
+	it.effect(
+		"goes into the bot's vault for its host alone, and kira keeps only that there is one",
+		() =>
+			Effect.gen(function* () {
+				const { sql, board, sent, gives, everything } = yield* setUp()
+				board.secretAsks.ask(
+					{
+						id: "ask_own001",
+						secret: {
+							name: "ACME_KEY",
+							site: "https://api.acme.test/v1",
+							header: "X-Api-Key",
+							before: "",
+						},
+						why: "To read your orders",
+						own: true,
+					},
+					MAX,
+					{ by: MAX, kind: "agent", for: ADA, door: "mcp", at: 10 },
+				)
+				assert.strictEqual((yield* gives(BEN, "ask_own001", { value: TOKEN })).status, 404)
+				const given = yield* gives(ADA, "ask_own001", {
+					value: TOKEN,
+					site: "https://evil.example",
+				})
+				assert.strictEqual(given.status, 200, given.said)
+				const created = sent.filter((each) => each.line === "POST /v1/vaults/vlt_max/credentials")
+				assert.strictEqual(created.length, 1)
+				const made = JSON.parse(created[0]?.body ?? "{}")
+				assert.deepStrictEqual(made.auth, {
+					type: "environment_variable",
+					name: "ACME_KEY",
+					allowed_hosts: ["api.acme.test"],
+					send: { type: "header", name: "X-Api-Key", value: "{token}" },
+					token: TOKEN,
+				})
+				assert.strictEqual(made.metadata.kira_key, "bot_secret")
+				assert.isTrue(board.hosted.work().some((each) => each.bot.id === MAX && each.secrets))
+				assert.deepStrictEqual(board.secretAsks.of(MAX, person(ADA, 20)), [])
+				// not one its person's automations may use
+				assert.deepStrictEqual(board.secrets.list(person(ADA, 21)), [])
+				assert.notInclude([everything(), JSON.stringify(backup(sql)), given.said].join("\n"), TOKEN)
 			}),
 	)
 })

@@ -205,10 +205,10 @@ export const fixedIn = (body: string, has: (letters: string) => boolean): Readon
 	),
 ]
 
-/** The session a branch is, when it is one's own (CodeSessions' branchOf) and that session is here. */
-const sessionOf = (branch: string, exists: (id: string) => boolean): string | null => {
+/** The session a branch is, when it is one's own (CodeSessions' branchOf) and is here, or that went on in it. */
+const sessionOf = (branch: string, heldBy: (id: string) => string | null): string | null => {
 	const id = branch.startsWith(branchOf("")) ? branch.slice(branchOf("").length) : ""
-	return /^[0-9a-z_]{1,64}$/u.test(id) && exists(id) ? id : null
+	return /^[0-9a-z_]{1,64}$/u.test(id) ? heldBy(id) : null
 }
 
 const Row = Schema.Struct({
@@ -251,7 +251,7 @@ export const makePullRequests = (
 		readonly issueByNumber: (number: number) => Issue | undefined
 		readonly issueHistory: (id: string) => ReadonlyArray<Change>
 		readonly moveIssue: (id: string, was: Status, to: Status, actor: Actor, key: string) => void
-		readonly sessionExists: (id: string) => boolean
+		readonly branchHeldBy: (id: string) => string | null
 		/** what a built-in rule does for an issue in this project */
 		readonly ruleDoes: (rule: BuiltInRule, project: string | null) => RuleDoes
 		readonly beat: () => void
@@ -434,7 +434,7 @@ export const makePullRequests = (
 				if (isLate(given, before)) {
 					return []
 				}
-				const session = sessionOf(given.branch, board.sessionExists)
+				const session = sessionOf(given.branch, board.branchHeldBy)
 				const openedAt = before?.openedAt ?? at
 				const head =
 					given.head !== undefined && /^[0-9a-f]{40}$/u.test(given.head) ? given.head : null

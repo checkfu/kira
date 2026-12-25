@@ -27,9 +27,9 @@ import { answeringPageWith, answeringWith, ofConnectionWith, shown } from "./Rou
 import type { Answer } from "./RouteAnswers.ts"
 import { notOurs, orNotOurs, ownOrigin } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
-import { tellBots } from "./ConnectionKeyRoutes.ts"
+import { stillConnected, tellBots } from "./ConnectionKeyRoutes.ts"
 import { listSignedIn } from "./McpTools.ts"
-import { credentialsOf } from "./ToolCredentials.ts"
+import { leavingWith } from "./ToolCredentials.ts"
 
 /**
  * Where a person signs in to an app with an account, at the app's own page, for a connection of theirs:
@@ -49,7 +49,7 @@ import { credentialsOf } from "./ToolCredentials.ts"
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"addOAuthCredential" | "credentials" | "removeKey"
+	"addOAuthCredential" | "credentials"
 >
 
 /** How long a proof is held, and so how long an app's page may take. */
@@ -101,6 +101,7 @@ const WORDS = {
 	refused: "The app didn't let kira in. Nothing was connected.",
 	lost: "The sign-in took too long to come back, so nothing was connected. Try again.",
 	unreached: "The agent service couldn't be reached, so nothing was connected: try again.",
+	ended: "It was disconnected before the sign-in came back, so nothing was connected.",
 	given: "The app didn't give kira a sign-in. Nothing was connected.",
 } as const
 
@@ -173,6 +174,7 @@ export const makeConnectionSignInRoutes = (
 	const toChange = (actor: Actor, id: string) =>
 		Effect.gen(function* () {
 			const found = yield* mineFor(actor.by, id)
+			yield* stillConnected(found.connection)
 			if (found.bot === null && found.connection.ownAccount !== emailOf(actor.by)) {
 				yield* askBoard(() => board.people.needs("admin", actor))
 			}
@@ -385,6 +387,9 @@ export const makeConnectionSignInRoutes = (
 			return yield* refused(WORDS.given)
 		}
 		const found = yield* Effect.result(toChange(actor, attempt.connection))
+		if (board.connections.get(attempt.connection)?.state === "disconnected") {
+			return yield* refused(WORDS.ended)
+		}
 		if (found._tag === "Failure" || checkfu === undefined) {
 			return yield* refused(WORDS.unreached)
 		}
@@ -396,9 +401,7 @@ export const makeConnectionSignInRoutes = (
 		const { connection, vault } = found.success
 		// what signed it in before: this one stands in its place
 		const before = yield* checkfu.credentials(vault).pipe(
-			Effect.map((held) =>
-				credentialsOf(held, connection, board.connections.list(connection.owner)),
-			),
+			Effect.map((held) => leavingWith(held, connection, board.connections.list(connection.owner))),
 			Effect.orElseSucceed(() => []),
 		)
 		const kept = yield* Effect.result(
@@ -423,11 +426,11 @@ export const makeConnectionSignInRoutes = (
 		if (kept._tag === "Failure") {
 			return yield* refused(WORDS.unreached)
 		}
-		yield* Effect.forEach(
-			before.filter(({ id }) => id !== kept.success),
-			({ id }) => Effect.ignore(checkfu.removeKey(vault, id)),
-			{ discard: true },
+		board.hostKeys.letGo(
+			before.flatMap(({ id }) => (id === kept.success ? [] : [{ vault, credential: id }])),
 		)
+		// disconnected while the service was asked: this one goes too
+		board.hostKeys.kept(connection.id)
 		yield* listSignedIn(
 			board,
 			web,

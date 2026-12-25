@@ -285,6 +285,9 @@ export class CodeList extends Rpc.make("CodeList", {
 	error: Refused,
 }) {}
 
+/** Another session, as a link to it says it. */
+const OtherSession = Schema.Struct({ id: Id, title: Schema.String })
+
 /** A session, with its history. Everyone in the workspace may read one; only its owner changes it. */
 export class CodeGet extends Rpc.make("CodeGet", {
 	payload: { id: Id },
@@ -316,6 +319,13 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		),
 		/** The terminals it has on its machine besides its agent's; left out by a kira before them. */
 		terminals: Schema.optionalKey(Schema.Array(SessionTerminal)),
+		/** The session it goes on from, and the last that went on from it (`here`: in its folder); null for none. */
+		wentOnFrom: Schema.NullOr(OtherSession).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
+		wentOnIn: Schema.NullOr(Schema.Struct({ ...OtherSession.fields, here: Schema.Boolean })).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 		/** Not started because its person already has all their runs going: it waits for one to end. */
 		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** Its fields stamped outside: "created" when what it was started with held words from outside. */

@@ -10,5 +10,5 @@ export const scriptKeysLabels = {
 	"settings.scriptKeys.once":
 		"Copy it now: kira keeps no copy, so it is not shown again. Whoever has it can do what {name} may.",
 	"settings.scriptKeys.where":
-		"Its script calls {address}, kira’s tools over MCP, with the key as its bearer token.",
+		"Its script calls {address}, kira’s tools over MCP, with the key as its bearer token. To talk to your bots without MCP, it calls {bots}.",
 } as const

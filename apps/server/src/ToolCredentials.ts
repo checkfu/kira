@@ -90,6 +90,22 @@ const holderOf = (
 		.at(0)
 }
 
+/** Those of a vault at a connection's address that say they are its own, and those that say nothing and are. */
+const ownOf = <C extends KeptCredential>(
+	held: ReadonlyArray<C>,
+	connection: Pick<Connection, "id" | "server">,
+	all: ReadonlyArray<Account>,
+): { readonly named: ReadonlyArray<C>; readonly unnamed: ReadonlyArray<C> } => {
+	const covering = held.filter((each) => credentialCovers(each.auth, connection.server))
+	const there = all.filter((each) => covers(each.server, connection.server, "exact"))
+	return {
+		named: covering.filter((each) => each.metadata?.[KEPT_FOR] === connection.id),
+		unnamed: covering.filter(
+			(each) => mayBeUnnamed(each) && holderOf(each, there)?.id === connection.id,
+		),
+	}
+}
+
 /**
  * The credentials a vault holds for one connection. Two connections may be two accounts at the same
  * address, so the address alone does not say whose a credential is: kira names the connection when it
@@ -101,15 +117,36 @@ export const credentialsOf = <C extends KeptCredential>(
 	connection: Pick<Connection, "id" | "server">,
 	all: ReadonlyArray<Account>,
 ): ReadonlyArray<C> => {
-	const covering = held.filter((each) => credentialCovers(each.auth, connection.server))
-	const named = covering.filter((each) => each.metadata?.[KEPT_FOR] === connection.id)
-	if (named.length > 0) {
-		return named
+	const { named, unnamed } = ownOf(held, connection, all)
+	return named.length > 0 ? named : unnamed
+}
+
+/** Whether kira put a credential there for a connection: not by hand, nor for something else. */
+const keptForOne = ({ metadata }: KeptCredential) =>
+	metadata?.[KEPT_FOR] !== undefined ||
+	metadata?.["kira_key"] === "connection" ||
+	metadata?.["kira_key"] === "oauth"
+
+/**
+ * Of what a vault holds, what nothing needs once a connection is disconnected or signed in to again:
+ * all that kira kept for it, but what one still connected could be using too (an address that covers
+ * both), and what someone put there by hand. What this answers is removed for good.
+ */
+export const leavingWith = <C extends KeptCredential>(
+	held: ReadonlyArray<C>,
+	connection: Pick<Connection, "id" | "server">,
+	all: ReadonlyArray<Account>,
+): ReadonlyArray<C> => {
+	const every = (each: Pick<Connection, "id" | "server">) => {
+		const { named, unnamed } = ownOf(held, each, all)
+		return [...named, ...unnamed]
 	}
-	const there = all.filter((each) => covers(each.server, connection.server, "exact"))
-	return covering.filter(
-		(each) => mayBeUnnamed(each) && holderOf(each, there)?.id === connection.id,
+	const needed = new Set(
+		all
+			.filter((each) => each.id !== connection.id && each.state !== "disconnected")
+			.flatMap((each) => every(each).map(({ id }) => id)),
 	)
+	return every(connection).filter((each) => keptForOne(each) && !needed.has(each.id))
 }
 
 /** Of a connection's credentials, the last kept: where it was signed in to again, that one stands. */

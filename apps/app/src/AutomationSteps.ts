@@ -10,6 +10,7 @@ import { cellPath } from "@kira/board/RowEvents"
 import { isRecord } from "@kira/board/JsonValues"
 import { RECORD_VIEWS } from "@kira/board/Questions"
 import { comparisonsOf } from "@kira/board/RuleTests"
+import { modelLabel } from "./Code.ts"
 import { nameWords, unnamed } from "./AutomationForm.ts"
 import { actionGives } from "./AutomationSample.ts"
 import { waitWords } from "./AutomationWait.ts"
@@ -304,7 +305,8 @@ export const stepSentence = (
 		case "chat": {
 			// a word to the bot whose chat it is; it waits for what the bot says back
 			const to = named(step.bot ?? definition.bot) ?? "its bot"
-			return `Says to ${to}: “${inWords(definition, step.prompt)}”`
+			const on = step.model === undefined ? "" : `, on ${modelLabel(step.model)}`
+			return `Says to ${to}${on}: “${inWords(definition, step.prompt)}”`
 		}
 		case "tool": {
 			// the action by its name — an API action's is its operation's — and the app by the name
