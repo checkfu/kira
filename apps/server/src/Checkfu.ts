@@ -278,17 +278,22 @@ const WORDS_MOST = 300
 
 /**
  * A failed answer in words for a person: the host's own message, whole, when the answer is its own.
- * An answer that is not the host's (a proxy's page, a dropped connection) is said as it came, cut
- * short.
+ * An answer that is not the host's (a dropped connection) is said as it came, cut short; a web page,
+ * a proxy's, is said to be one.
  */
 export const hostWords = (error: {
 	readonly message?: string
 	readonly note?: HostNote
 }): string => {
 	const text = error.message ?? ""
-	return error.note === undefined && text.length > WORDS_MOST
-		? `${text.slice(0, WORDS_MOST)}…`
-		: text
+	if (error.note !== undefined) {
+		return text
+	}
+	return /^\s*</u.test(text)
+		? "a web page, not an answer of its own. It may be starting up."
+		: text.length > WORDS_MOST
+			? `${text.slice(0, WORDS_MOST)}…`
+			: text
 }
 
 /**
@@ -325,7 +330,7 @@ export const passedOn = (error: CheckfuError) =>
 						error:
 							error.unanswered === true
 								? error.message
-								: `The agent service answered ${error.status}: ${hostWords(error)}`,
+								: `The agent service answered: ${hostWords(error)}`,
 					},
 				}
 
@@ -350,6 +355,10 @@ const READ_AGAIN = 3
 const SEND_AGAIN = 6
 /** The longest a `Retry-After` is waited for here. A longer one is the host's answer, given as it is. */
 const WAITS_AT_MOST = "5 seconds"
+
+/** Said, after "The agent service answered: ", of an answer that is not what kira reads. */
+const NOT_READ =
+	"something kira can't read. Whoever runs this workspace can see which call it was in kira's log."
 
 /** The host did not answer in time: a failure like any other from it, to be tried again. */
 const notInTime = new CheckfuError({
@@ -1550,10 +1559,16 @@ export const makeCheckfu = (
 		) =>
 			answer(request, HttpClient.withScope(clientFor(request))).pipe(
 				Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
-				Effect.mapError((error) =>
+				Effect.catch((error) =>
 					error._tag === "CheckfuError"
-						? error
-						: new CheckfuError({ status: 502, message: `Unexpected answer: ${error.message}` }),
+						? Effect.fail(error)
+						: // what is wrong with it can quote it, so only the call is logged
+							Effect.andThen(
+								Effect.logWarning("checkfu: an answer could not be read", {
+									call: `${request.method} ${routeOf(request.url)}`,
+								}),
+								Effect.fail(new CheckfuError({ status: 502, message: NOT_READ })),
+							),
 				),
 				withinDeadline,
 				Effect.scoped,

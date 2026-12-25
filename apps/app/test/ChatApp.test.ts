@@ -191,7 +191,7 @@ describe("a member's chat app linked to a bot", () => {
 	it("refuses a secret too short or an ID with a space without sending, and says why a send failed", async () => {
 		const { layer, sent } = server({
 			state: none,
-			error: "The agent service wouldn't link it (400).",
+			error: "The agent service wouldn't link it.",
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
@@ -225,7 +225,7 @@ describe("a member's chat app linked to a bot", () => {
 			yield* TestHost.settle
 			assert.strictEqual(sent.length, 1)
 			// refused: the form stays as it was, with why
-			yield* page.expect(Locator.text("The agent service wouldn't link it (400).")).toExist()
+			yield* page.expect(Locator.text("The agent service wouldn't link it.")).toExist()
 			yield* page.expect(HtmlLocator.label("Bot token")).toExist()
 		}).pipe(
 			Effect.scoped,

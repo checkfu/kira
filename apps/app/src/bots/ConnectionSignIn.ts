@@ -8,7 +8,7 @@ import { AppCommand } from "../AppCommand.ts"
 import { AskedSaid, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import type { AskedSaid as AskedSaidType } from "../Asked.ts"
 import { ConnectionSignInClient } from "../ConnectionSignInClient.ts"
-import { problemOf } from "../kira/Client.ts"
+import { problemOf, UNREACHED } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -86,7 +86,7 @@ export class BeginSignIn extends AppCommand.Service<BeginSignIn>()("kira/BeginSi
 										})),
 							),
 							Effect.orElseSucceed((): Pressed => ({
-								error: "Couldn't reach the workspace. Try again.",
+								error: UNREACHED,
 							})),
 						)
 				},

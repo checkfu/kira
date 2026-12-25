@@ -230,7 +230,7 @@ describe("a hosted session's files", () => {
 	const none = Locator.text("Nothing is saved yet: its agent has not run a command.")
 
 	it("says why it can't show the files, and never that nothing is saved", async () => {
-		const why = "The agent service answered 503: starting up"
+		const why = "The agent service answered: starting up"
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.expect(Locator.text(`Couldn't read this folder just now. ${why}`)).toExist()

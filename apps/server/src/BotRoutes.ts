@@ -271,7 +271,7 @@ export const makeBotRoutes = (
 			if (bot?.paused === true) {
 				return yield* new Answered({
 					status: 409,
-					message: `${bot.name} is paused, so it was told nothing. Try again once it is resumed.`,
+					message: `${bot.name} is paused, so it was told nothing. Its person can resume it in its settings.`,
 				})
 			}
 			return chat

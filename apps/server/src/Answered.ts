@@ -10,6 +10,8 @@ import * as Effect from "effect/Effect"
 export class Answered extends Data.TaggedError("Answered")<{
 	readonly status: number
 	readonly message: string
+	/** what the agent service answered, when it is why: for the log, never said to a person */
+	readonly hostStatus?: number
 }> {}
 
 /** The status and sentence for something the board threw: its refusal, or a fault of ours. */

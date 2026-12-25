@@ -2920,7 +2920,7 @@ export const AutomationPage = Html.component({
 								text: hostNotice(h.queries.models, needsHost) ?? "",
 							}),
 						model.asked._tag === "Failed" &&
-							InlineNotice(h, { tone: "danger", text: model.asked.text }),
+							InlineNotice(h, { tone: "danger", text: model.asked.text, comesIntoView: true }),
 						outrun &&
 							model.asked._tag !== "Failed" &&
 							InlineNotice(h, { tone: "warning", text: newerSaved(automation.latest) }),

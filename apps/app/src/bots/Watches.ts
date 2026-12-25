@@ -852,7 +852,7 @@ export const Watches = Html.component({
 							}),
 						),
 			// under the button that was pressed: over the form it stood a screen away
-			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed, comesIntoView: true }),
 		)
 	},
 })

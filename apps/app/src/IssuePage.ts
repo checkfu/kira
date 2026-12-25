@@ -1249,7 +1249,8 @@ const issueView = (
 					},
 				}),
 			),
-			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			model.error !== null &&
+				InlineNotice(h, { tone: "danger", text: model.error, comesIntoView: true }),
 			model.typing[issue.id]?.title?._tag === "NotSaved" &&
 				InlineNotice(h, { tone: "danger", text: TITLE_NOT_SAVED }),
 			// one stream: what changed and what was said, in the order it happened, then the composer

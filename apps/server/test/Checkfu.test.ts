@@ -2603,7 +2603,7 @@ describe("a host that does not answer", () => {
 		for (const message of ["Session sesn_1 not found.", "No saved file at /a.txt."]) {
 			assert.deepStrictEqual(passed(message), {
 				status: 502,
-				body: { error: `The agent service answered 404: ${message}` },
+				body: { error: `The agent service answered: ${message}` },
 			})
 		}
 	})
@@ -2617,6 +2617,12 @@ describe("a host that does not answer", () => {
 				),
 			),
 			"post_reply: nothing leads to this node.",
+		)
+		assert.notInclude(
+			hostWords(
+				new CheckfuError({ status: 502, message: "<html><h1>502 Bad Gateway</h1></html>" }),
+			),
+			"<",
 		)
 		// what is not the host's is said as it came, cut short
 		assert.strictEqual(
