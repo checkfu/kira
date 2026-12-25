@@ -1517,6 +1517,10 @@ const ComposerShown = Html.component({
 				}),
 			),
 		),
+		/** A file the app puts beside what is written, as if its person had: once for each new `id`. */
+		handed: Schema.optional(
+			Schema.NullOr(Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) })),
+		),
 		/**
 		 * The person's earlier messages, the newest first: Up in an empty field puts the last one in it,
 		 * and Up and Down walk through them until the words are changed or the caret is moved into them.
@@ -1590,9 +1594,13 @@ const ComposerShown = Html.component({
 					text: props.given.text,
 					...(props.given.after === undefined ? {} : { after: props.given.after }),
 				})
-			: props.draftKey !== previous.draftKey && props.draftKey !== undefined
-				? ComposerMessage.ChangedDraftKey()
-				: undefined,
+			: props.handed !== undefined &&
+				  props.handed !== null &&
+				  props.handed.id !== previous.handed?.id
+				? ComposerMessage.PickedFiles({ files: incoming([props.handed.file]) })
+				: props.draftKey !== previous.draftKey && props.draftKey !== undefined
+					? ComposerMessage.ChangedDraftKey()
+					: undefined,
 	subscriptions: ($) => {
 		const outcome = $.props.outcome
 		const send = $.model.submission?.send
