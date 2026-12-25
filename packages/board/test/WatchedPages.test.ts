@@ -62,7 +62,9 @@ describe("a page a bot watches", () => {
 	it("starts nothing when it says the same twice, and one run when it says something new", () => {
 		const { b, add, watch } = setUp()
 		add()
-		assert.deepStrictEqual(b.watches.pagesDue(5), [{ watch: WATCH, url: PRICING, due: T0 }])
+		assert.deepStrictEqual(b.watches.pagesDue(5), [
+			{ watch: WATCH, url: PRICING, due: T0, refused: undefined },
+		])
 		b.watches.pageRead(WATCH, priced("$20"), true, T0)
 		b.watches.pageRead(WATCH, priced("$20"), true, T0 + HOUR)
 		assert.isNull(b.watches.due(T0 + HOUR))
@@ -79,6 +81,19 @@ describe("a page a bot watches", () => {
 		b.watches.pageRead(WATCH, priced("$25"), true, T0 + 3 * HOUR)
 		b.watches.wake(T0 + 3 * HOUR)
 		assert.strictEqual(watch()?.runs, 1)
+	})
+
+	it("is not to be read once its person blocks its website, though it was watched before", () => {
+		const { b, add } = setUp()
+		add()
+		const says = (to: "ask" | "block" | null) => {
+			b.hosted.edit(MAX, { sites: [{ host: "example.com", says: to }] }, person(ADA, T0))
+			return b.watches.pagesDue(5).map(({ refused }) => refused)
+		}
+		assert.deepStrictEqual(says("block"), ["its website is blocked for this bot"])
+		// its person said yes to this watch, or set it themselves
+		assert.deepStrictEqual(says("ask"), [undefined])
+		assert.deepStrictEqual(says(null), [undefined])
 	})
 
 	it("looks only at the lines that say what was picked", () => {
