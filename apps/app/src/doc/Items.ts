@@ -1,4 +1,4 @@
-import { blocksOf, placeBetween } from "@kira/board/Body"
+import { blocksOf, placesBetween } from "@kira/board/Body"
 import { Schema } from "effect"
 import type { Op } from "@kira/board/Body"
 import { digestOf } from "@kira/board/TextDigest"
@@ -182,6 +182,37 @@ export const withStableIds = (seq: number, ops: ReadonlyArray<Op>): ReadonlyArra
 	}))
 
 /**
+ * The place of each wanted item. One that is still under the last that stayed keeps its own; the
+ * new and moved ones up to it are spread between the two, so a long paste has short places.
+ */
+const placesFor = (
+	want: ReadonlyArray<Wanted>,
+	has: ReadonlyMap<string, Told>,
+): ReadonlyArray<string> => {
+	const places: Array<string> = []
+	let last = ""
+	let waiting = 0
+	const spread = (before: string | null) => {
+		for (const place of placesBetween(last, before, waiting)) {
+			places.push(place)
+		}
+		waiting = 0
+	}
+	for (const item of want) {
+		const place = has.get(item.id)?.place ?? ""
+		if (place > last) {
+			spread(place)
+			places.push(place)
+			last = place
+		} else {
+			waiting += 1
+		}
+	}
+	spread(null)
+	return places
+}
+
+/**
  * The ops that make the board's items say what the editor says: new items added between
  * their neighbours, changed words set, items the editor no longer has marked deleted, and an
  * item that changed its place among the others moved. Items the editor did not touch get no
@@ -208,21 +239,16 @@ export const opsFor = (
 			})
 		}
 	}
-	let place = ""
+	const places = placesFor(want, has)
 	want.forEach((item, index) => {
 		const had = has.get(item.id)
 		const previous = want[index - 1]
-		// the next item ahead that is staying where it is: a new or moved one goes before it
-		const ahead = want
-			.slice(index + 1)
-			.map((each) => has.get(each.id))
-			.find((each) => each !== undefined && each.place > place)
+		const place = places[index] ?? ""
 		// the blank lines before it: none at the top, none between two list items, one otherwise;
 		// what the text had is kept while the item still follows the item it followed
 		const usual = index === 0 || (isList(previous?.kind) && isList(item.kind)) ? "0" : "1"
 		const gap = had !== undefined && before.get(item.id) === previous?.id ? had.gap : usual
 		if (had === undefined) {
-			place = placeBetween(place, ahead?.place ?? null)
 			ops.push({
 				id: makeId(),
 				item: item.id,
@@ -236,13 +262,7 @@ export const opsFor = (
 			set(item.id, "gap", "1", gap)
 			return
 		}
-		if (had.place > place) {
-			place = had.place
-		} else {
-			const moved = placeBetween(place, ahead?.place ?? null)
-			set(item.id, "place", had.place, moved)
-			place = moved
-		}
+		set(item.id, "place", had.place, place)
 		// strict: words someone else changed since this page read them are not written over.
 		// The board answers Changed, and the page asks its reader (see `clashes`).
 		set(item.id, "content", had.content, item.content, true)
