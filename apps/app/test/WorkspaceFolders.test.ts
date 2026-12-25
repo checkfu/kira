@@ -33,7 +33,8 @@ const Page = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => WorkspaceFolders(h, { key: "folders", props: { project: "p1", repo: REPO } }),
+					view: () =>
+						WorkspaceFolders(h, { key: "folders", props: { project: "p1", repos: [REPO] } }),
 				}),
 		}),
 })
