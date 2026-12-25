@@ -268,6 +268,7 @@ export {
 	nothingRead,
 	emptyWords,
 	refusedAs,
+	stillOpen,
 	refusalWords,
 	askAnAdmin,
 	failureText,
