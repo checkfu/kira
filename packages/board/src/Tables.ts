@@ -4091,6 +4091,36 @@ ALTER TABLE code_sessions ADD COLUMN repos TEXT;
 	`
 ALTER TABLE bot_chat_channels ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
 `,
+	// whom a bot's person chose to share it with, where it is not everyone's (hosted_bots.shared). Off
+	// the list, in the same write, goes the key the bot acted for them by, as when it is unshared; and
+	// someone who leaves is on no list, nor is anyone on a list of theirs
+	`
+CREATE TABLE hosted_bot_people (
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	added_at INTEGER NOT NULL,
+	PRIMARY KEY (bot, person)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX hosted_bot_people_person ON hosted_bot_people (person);
+CREATE TRIGGER hosted_bot_people_off AFTER DELETE ON hosted_bot_people
+WHEN NOT EXISTS (SELECT 1 FROM hosted_bots WHERE bot = old.bot AND shared = 1) BEGIN
+	DELETE FROM hosted_bot_keys WHERE bot = old.bot AND person = old.person;
+END;
+CREATE TRIGGER hosted_bot_people_bot_removed AFTER DELETE ON hosted_bots BEGIN
+	DELETE FROM hosted_bot_people WHERE bot = old.bot;
+END;
+CREATE TRIGGER hosted_bot_people_person_left AFTER UPDATE OF state ON people
+WHEN new.state != 'active' BEGIN
+	DELETE FROM hosted_bot_people
+	WHERE person = old.email OR bot IN (SELECT id FROM bots WHERE owner = old.email);
+END;
+DROP TRIGGER hosted_bot_keys_unshared;
+CREATE TRIGGER hosted_bot_keys_unshared AFTER UPDATE OF shared ON hosted_bots
+WHEN new.shared = 0 BEGIN
+	DELETE FROM hosted_bot_keys
+	WHERE bot = old.bot AND person NOT IN (SELECT person FROM hosted_bot_people WHERE bot = old.bot);
+END;
+`,
 	// the chat a bot was at work in when it asked for a secret, or for a yes: that one waits on its
 	// person (HostedBotRows.ts). Null for one asked before this, and for a bot in no chat
 	`

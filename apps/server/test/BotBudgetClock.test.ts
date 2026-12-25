@@ -2,12 +2,15 @@ import { makeBoard } from "@kira/board/Board"
 import { monthOf } from "@kira/board/BotBudgets"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { toldTo } from "../../../packages/board/test/Told.ts"
 import { TOLD_AFTER } from "../src/Backoff.ts"
 import { BUDGET_AGAIN_AFTER, makeBotBudgetClock, SEND_AGAIN_AFTER } from "../src/BotBudgetClock.ts"
+import { SETTLED_AFTER, usedBy } from "../src/BotUse.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import { Board, Host as HostService } from "../src/Services.ts"
 import type { AgentBudget } from "../src/Checkfu.ts"
@@ -195,6 +198,22 @@ describe("a bot's monthly limit on the agent service", () => {
 				assert.strictEqual(yield* clock.nextDue(to), null)
 				assert.strictEqual(stands(to), "Within")
 			}),
+	)
+
+	it.effect("is read after a turn though counting what it used was cut off", () =>
+		Effect.gen(function* () {
+			const { board, clock, set } = yield* setUp
+			set(FIVE, T)
+			yield* clock.tend(T)
+			const host = { used: () => Effect.never, turnCosts: () => Effect.never }
+			const counting = yield* Effect.forkChild(usedBy(host, board, CHAT, "sesn_1"))
+			yield* Effect.yieldNow
+			yield* Fiber.interrupt(counting)
+			assert.strictEqual(
+				board.botBudgets.nextLook(),
+				(yield* Clock.currentTimeMillis) + SETTLED_AFTER,
+			)
+		}),
 	)
 
 	it.effect(

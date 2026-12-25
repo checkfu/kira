@@ -2057,6 +2057,38 @@ describe("a session's setup on this machine", () => {
 		)
 	}, 30_000)
 
+	it("is run once though kira could not be told how it went", async () => {
+		await run(
+			Effect.gen(function* () {
+				const setups: Array<SetupState> = []
+				let away = 0
+				const seen = yield* setUpWith(
+					{ arranging: keepingFolders({}), agreed: allowed },
+					(heard): Partial<Kira> => {
+						const kira = keepingSetup(setups)(heard)
+						return {
+							setup: (id, state) => {
+								if (state._tag === "Ready" && away < 2) {
+									away += 1
+									return Effect.fail(UNREACHABLE)
+								}
+								return kira.setup?.(id, state) ?? Effect.void
+							},
+						}
+					},
+				)
+				seen.change("s1", withSetup("echo run >> made"))
+				yield* lookUntil(seen.bridge, () => seen.placed.length === 1, "the session was placed")
+				assert.strictEqual(away, 2)
+				assert.deepStrictEqual(
+					setups.map((state) => state._tag),
+					["Running", "Ready"],
+				)
+				assert.strictEqual(readFileSync(join(seen.root, "made"), "utf8"), "run\n")
+			}),
+		)
+	}, 30_000)
+
 	it("that fails ends the start: no agent runs, kira is told how, and the session says it with the end of what the script wrote", async () => {
 		await run(
 			Effect.gen(function* () {

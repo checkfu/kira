@@ -2327,11 +2327,34 @@ describe("a session on a machine, stopped and ended from kira", () => {
 		}),
 	)
 
+	it.effect(
+		"says an answer to an ask was taken only where it was, and what is not known as that",
+		() =>
+			Effect.gen(function* () {
+				const pick = { ask: "9001", option: "allow_once" }
+				for (const [answer, words] of [
+					[{ _tag: "Offline" }, "did not reach the machine"],
+					[{ _tag: "Unanswered" }, "did not say whether it took your answer"],
+					[{ _tag: "Answered", outcome: "failed" }, "no longer asks this"],
+					[{ _tag: "Answered", outcome: "no_terminal" }, "no longer running there"],
+				] as const) {
+					const { placed, route } = working(STOPPED, answer)
+					placed()
+					const { status, said } = yield* route("messages", ADA, "s1", { text: "", pick })
+					assert.strictEqual(status, 409)
+					assert.include(said, words)
+				}
+				const { placed, route } = working()
+				placed()
+				assert.strictEqual((yield* route("messages", ADA, "s1", { text: "", pick })).status, 204)
+			}),
+	)
+
 	it.effect("says why a message did not reach its agent", () =>
 		Effect.gen(function* () {
 			for (const [answer, words] of [
 				[{ _tag: "Offline" }, "not connected"],
-				[{ _tag: "Unanswered" }, "update the connector"],
+				[{ _tag: "Unanswered" }, "may have this all the same"],
 				[{ _tag: "Answered", outcome: "asks" }, "Answer in the terminal first"],
 				[{ _tag: "Answered", outcome: "busy" }, "once it rests"],
 				[{ _tag: "Answered", outcome: "full" }, "Too many"],

@@ -133,6 +133,8 @@ export class SendToBot extends AppCommand.Service<SendToBot>()("kira/SendToBot",
 		 * and never answers what the bot waits on, as a typed "yes" may
 		 */
 		how: Schema.optional(Schema.Literals(["steer", "queue", "spoken"])),
+		/** the composer's name for it (`Sent.id`): sent again after no answer, it is the same message */
+		said: Schema.optional(Schema.String),
 	},
 	success: Schema.Void,
 	/** the server's words for why not */
