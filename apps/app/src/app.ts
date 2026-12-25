@@ -27,6 +27,7 @@ import {
 	BotChatPage,
 	BotGroupPage,
 	BotHome,
+	BotSettings,
 	BotsPage,
 	BuiltInRulesPage,
 	ChatPage,
@@ -254,7 +255,12 @@ const sessionOpen = (route: typeof AppRoute.Type): string | null =>
 
 /** The bot whose page is open, or the conversation with one. */
 const botOpen = (route: typeof AppRoute.Type) => ({
-	bot: route._tag === "HostedBot" || route._tag === "HostedBotActivity" ? route.params.id : null,
+	bot:
+		route._tag === "HostedBot" ||
+		route._tag === "HostedBotActivity" ||
+		route._tag === "HostedBotSettings"
+			? route.params.id
+			: null,
 	chat: route._tag === "BotChat" ? route.params.id : null,
 	group: route._tag === "BotGroup" ? route.params.id : null,
 })
@@ -342,6 +348,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	BotsYours: "bots",
 	HostedBot: "bots",
 	HostedBotActivity: "bots",
+	HostedBotSettings: "bots",
 	BotChat: "bots",
 	BotGroup: "bots",
 }
@@ -712,6 +719,15 @@ export const app = createApp({
 					key: AppRoute.printPath(route),
 					props: { id: route.params.id },
 				})
+			case "HostedBotSettings":
+				// asked for a name that can't be a bot's, its reads throw and the page stops
+				return Schema.is(BotId)(route.params.id)
+					? BotSettings(h, {
+							fallback: arriving(h, LoadingShape.Bot()),
+							key: AppRoute.printPath(route),
+							props: { id: route.params.id },
+						})
+					: NoSuchPage(h, { key: "no-such-bot", props: { what: "bot" } })
 			case "HostedBotActivity":
 				// asked for a name that can't be a bot's, its reads throw and the page stops
 				return Schema.is(BotId)(route.params.id)
