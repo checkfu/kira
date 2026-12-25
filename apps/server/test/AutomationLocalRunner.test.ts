@@ -702,7 +702,10 @@ describe("a chat step of a bot's automation", () => {
 						visit: 1,
 					})
 					assert.includeDeepMembers([...board.timeline.of(asked, who).did], [...runs])
-					assert.throws(() => board.timeline.of(asked, person("ben@example.com", SLOT)))
+					assert.throws(
+						() => board.timeline.of(asked, person("ben@example.com", SLOT)),
+						"no such bot, or it's someone else's",
+					)
 					assert.deepStrictEqual((yield* rehearse(memory(), board.backup(), SLOT)).findings, [])
 				}),
 		)

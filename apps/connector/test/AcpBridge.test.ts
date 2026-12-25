@@ -13,7 +13,6 @@ import { readFromMachine } from "@kira/wire/Machine"
 import type { FromMachine, ToMachine } from "@kira/wire/Machine"
 import { NodeServices } from "@effect/platform-node"
 import type * as Cause from "effect/Cause"
-import * as Clock from "effect/Clock"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -47,7 +46,7 @@ import { BrowserError } from "../src/BrowserPipe.ts"
 import { repoOfAddress } from "../src/Origin.ts"
 import type { Programs } from "../src/Programs.ts"
 import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
-import { fakePictures } from "./fakeBridge.ts"
+import { agentsOf, fakePictures, until } from "./fakeBridge.ts"
 import { readKept, SessionKept, writeKept } from "../src/AcpSessions.ts"
 import { committedNote, editedNote, FILES_PUT_BACK } from "../src/TurnNotes.ts"
 import { makeLanding, runningHere } from "../src/Landing.ts"
@@ -71,36 +70,12 @@ type Agent = KeptAgent
 /** kira could not be reached: the one failure a call is asked again after. */
 const UNREACHABLE: KiraError = { _tag: "KiraError", message: "kira could not be reached" }
 
-/** Waits, on the clock that is the real one, until the thing is so. */
-const until = (check: () => boolean, what: string, takes = 15_000) =>
-	Effect.gen(function* () {
-		const clock = yield* Clock.Clock
-		const began = clock.currentTimeMillisUnsafe()
-		while (!check()) {
-			if (clock.currentTimeMillisUnsafe() - began > takes) {
-				return yield* Effect.die(new Error(`never came to be: ${what}`))
-			}
-			yield* Effect.sleep("20 millis")
-		}
-	})
-
 /** A folder of this machine's own for a test, which is its config dir too. */
 const scratch = () => {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-bridge-")))
 	vi.stubEnv("KIRA_CONFIG_DIR", join(root, "config"))
 	return root
 }
-
-/** The machine's agents as the bridge reads them at each look. */
-const agentsOf = (agents: () => ReadonlyArray<Agent>): Arranging => ({
-	arrange: () => Effect.die("not asked of a bridge"),
-	folderOf: () => Effect.die("not asked of a bridge"),
-	branches: () => Effect.die("not asked of a bridge"),
-	conversations: () => Effect.die("not asked of a bridge"),
-	names: () => Effect.die("not asked of a bridge"),
-	checkFolder: () => Effect.die("not asked of a bridge"),
-	agentsOf: Effect.sync(agents),
-})
 
 /** What the kira of a test was told, kept as it was told it. */
 interface Heard {
@@ -880,7 +855,7 @@ describe("the bridge over agent sessions", () => {
 				})
 				yield* heard.bridge.reconcile
 				yield* until(() => heard.told.some(([, state]) => state === "ended"), "the end")
-				assert.include(words(heard.said).join("\n"), "can't be given kira's tools")
+				assert.include(words(heard.said).join("\n"), "Fake can't be given kira's tools")
 			}),
 		)
 	}, 60_000)
@@ -2029,14 +2004,14 @@ describe("where a session of a project starts", () => {
 					const path = join(root, name)
 					execFileSync("git", ["init", "-q", "-b", "main", path])
 					execFileSync("git", ["-C", path, "remote", "add", "origin", address(name)])
-					execFileSync("git", [
-						...["-C", path, "-c", "user.name=t", "-c", "user.email=t@example.com"],
-						...["commit", "-q", "--allow-empty", "-m", "first"],
-					])
+					const author = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+					const commit = ["commit", "-q", "--allow-empty", "-m", "first"]
+					execFileSync("git", ["-C", path, ...author, ...commit])
 					return path
 				}
 				const address = (name: string) => `https://github.com/acme/${name}`
-				const folders: Record<string, string> = { p1: clone("web") }
+				const folders: Record<string, string> = {}
+				folders["p1"] = clone("web")
 				const seen = yield* setUpWith({
 					cwd: root,
 					places: makeSessionPlaces(here),

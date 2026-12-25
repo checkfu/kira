@@ -210,17 +210,45 @@ describe("a bot's watches", () => {
 		)
 		assert.include(hook.done, "Ask your person to make its address")
 		assert.notMatch(hook.done, /[0-9a-f]{64}/u)
-		assert.deepStrictEqual(
-			b.watches.of(MAX, ADA).map((each) => [each.kind, each.hook]),
+		const set = b.watches.of(MAX, ADA)
+		assert.sameDeepMembers(
+			set.map((each) => [each.kind, each.hook]),
 			[
 				["event", false],
 				["hook", false],
 			],
 		)
 		// the door cannot make the address: only a person can
-		refused("PeopleOnly", () =>
-			b.watches.makeAddress(`watch_${"2".repeat(12)}`, "d".repeat(64), call.actor),
+		const watch = set.find(({ kind }) => kind === "hook")?.id ?? "none"
+		refused("PeopleOnly", () => b.watches.makeAddress(watch, "d".repeat(64), call.actor))
+	})
+
+	it("is set by the bot several at once, each a watch of its own", () => {
+		const { b } = board()
+		const lines = makeDoor(b).actMany(
+			{
+				commands: ["outage", "refund"].map((phrase) => ({
+					command: "WatchAdd" as const,
+					input: { phrase, prompt: "Look into it." },
+				})),
+			},
+			{
+				actor: actorOf(ADA, MAX, "mcp", T0),
+				link: (path) => path,
+				newId: (type) => `${type}_01hzy3x9d8${"0".repeat(16)}`,
+			},
 		)
+		assert.deepStrictEqual(
+			lines.flatMap((line) => ("refused" in line ? [line.reason] : [])),
+			[],
+		)
+		const made = b.watches.of(MAX, ADA)
+		assert.sameMembers(
+			made.map(({ phrase }) => phrase),
+			["outage", "refund"],
+		)
+		// the chats each begins are its own, though a chat's id keeps only the start of a watch's
+		assert.strictEqual(new Set(made.map(({ id }) => watchChatId(id, 1))).size, 2)
 	})
 
 	it("is its person's to set, pause and remove, or the bot's own for them: no one else's", () => {

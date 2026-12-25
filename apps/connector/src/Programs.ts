@@ -26,6 +26,9 @@ import type { AgentServer, Variables } from "./ToolServers.ts"
 
 const { dirname, join } = paths
 
+/** The file that says which of a program's tools were confirmed. */
+const fileOf = (id: string) => `${id}.json`
+
 /** What this program is told, by the agent that starts it. */
 const TOLD = "KIRA_PROGRAM"
 const Told = Schema.fromJsonString(
@@ -340,7 +343,6 @@ export const makePrograms = (options: {
 		>()
 		const files = yield* FileSystem.FileSystem
 		const folder = join(dirname(keptPath()), "programs")
-		const fileOf = (id: string) => `${id}.json`
 		const [program = "", ...before] = options.itself
 		return {
 			keep: (programs) =>

@@ -1,4 +1,5 @@
 import { assert, describe, it } from "vitest"
+import { backup } from "../src/Backup.ts"
 import { chatOfMachineRun, machineRun } from "../src/BotEngine.ts"
 import { MACHINE_AWAY_MOST } from "../src/BotMachines.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -648,10 +649,10 @@ describe("what goes to a machine by itself", () => {
 		)
 		const { state, cut } = board.botMachines.turn(chat)
 		assert.strictEqual(state, "ended")
+		assert.include(cut ?? "", "ended on that machine")
 		board.tasks.told(chat, { _tag: "Cut", why: cut ?? "" }, NINE + 3)
 		assert.deepStrictEqual(board.tasks.unheard(), [])
 		assert.strictEqual(board.tasks.history(task, ada())[0]?.state, "stopped")
-		assert.include(JSON.stringify(board.notices.inbox(ADA)), "ended on that machine")
 	})
 
 	it("is nothing of another member's, who can't write to the bot at all", () => {
@@ -660,5 +661,61 @@ describe("what goes to a machine by itself", () => {
 			refusedAs(() => board.hosted.startChat({ id: NEXT, bot: MAX, text: "Hi" }, person(BOB, T0))),
 			"NotYours",
 		)
+	})
+
+	it("is in a backup of its person's alone, with all they told the bot and heard of it; a coding session is in everyone's", () => {
+		const sql = memory()
+		const board = running(sql)
+		board.botMachines.said(CHAT, MINI, [
+			event(1, "user.message", { text: "heron one" }),
+			event(2, "agent.tool_use", { tool: "bash", toolId: "c1", text: "cat heron-two" }),
+		])
+		board.tasks.add(
+			{
+				id: `task_${"1".repeat(32)}`,
+				bot: MAX,
+				prompt: "heron three",
+				cron: "0 9 * * *",
+				timezone: "UTC",
+			},
+			ada(),
+		)
+		board.watches.add(
+			{ id: `watch_${"1".repeat(32)}`, bot: MAX, prompt: "heron four", phrase: "Outage" },
+			ada(),
+		)
+		sql.run(
+			"INSERT INTO code_waiting (id, session, text, by, at) VALUES ('w1', ?, 'heron five', ?, ?)",
+			CHAT,
+			ADA,
+			T0,
+		)
+		sql.run(
+			"INSERT INTO secret_asks (id, bot, person, name, site, header, before, why, asked_at) VALUES ('s1', ?, ?, 'Key', 'example.com', 'Authorization', '', 'heron six', ?)",
+			MAX,
+			ADA,
+			T0,
+		)
+		sql.run(
+			"UPDATE code_sessions SET title = 'heron seven', prompt = 'heron eight' WHERE id = ?",
+			CHAT,
+		)
+		sql.run(
+			"INSERT INTO code_sessions (id, owner, title, prompt, harness, created_at, updated_at) VALUES ('code_1', ?, 'Fix the nest', '', 'pi', ?, ?)",
+			ADA,
+			T0,
+			T0,
+		)
+		board.notices.fromBot(
+			{ person: ADA, bot: MAX, chat: CHAT, said: "heron nine", key: "answered" },
+			T0,
+		)
+		const [own, others] = [ADA, BOB].map((reader) => JSON.stringify(backup(sql, reader)))
+		for (const words of ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]) {
+			assert.match(own ?? "", new RegExp(`heron.${words}`, "u"))
+		}
+		assert.notInclude(others ?? "", "heron")
+		assert.include(own ?? "", "Fix the nest")
+		assert.include(others ?? "", "Fix the nest")
 	})
 })

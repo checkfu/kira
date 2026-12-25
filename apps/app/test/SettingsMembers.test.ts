@@ -35,12 +35,12 @@ const person = (email: string, name: string, role: Role = "member") => ({
 
 // what the board answers is not this test's: only what was asked
 const asked = Command.match({ onSuccess: () => null, onFailure: () => null })
-/** The frame one of its dialogs opens in, around its portal, by the dialog's key. */
+/** The frame one of its dialogs opens in, around its portal, by the dialog's key: an id writes "-" as "_19_". */
 const frame = (key: string) =>
 	Locator.make(`the ${key} dialog's frame`, (root) =>
 		Locator.elements(root).filter((node) =>
 			(node.children ?? []).some((child) =>
-				(child.attrs?.["data-dialog-portal"] ?? "").includes(key),
+				(child.attrs?.["data-dialog-portal"] ?? "").includes(key.replaceAll("-", "_19_")),
 			),
 		),
 	)

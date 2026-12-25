@@ -80,6 +80,13 @@ const layerOf = (
 			),
 		),
 	)
+/** What someone else's page is told of it. */
+const theirs = (shared: boolean) => ({
+	...GOING,
+	run: GOING.run === null ? null : { ...GOING.run, shared },
+	yours: false,
+	away: true,
+})
 const button = (name: string) => HtmlLocator.role("button", { name })
 const frame = Locator.tag("iframe")
 const path = HtmlLocator.role("textbox", { name: "Path" })
@@ -136,12 +143,6 @@ describe("the app a session runs, beside its conversation", () => {
 	})
 
 	it("shows someone else the port kept for it, once it is shared, and nothing before", async () => {
-		const theirs = (shared: boolean) => ({
-			...GOING,
-			run: GOING.run === null ? null : { ...GOING.run, shared },
-			yours: false,
-			away: true,
-		})
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
 			yield* play.expect(Locator.text("This isn't shared with you")).toExist()
@@ -152,7 +153,9 @@ describe("the app a session runs, beside its conversation", () => {
 			yield* play.expect(frame).toExist()
 			yield* play.expect(button("Stop sharing")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layerOf([], theirs(true))), Effect.runPromise)
-		// of more than one that answers, they pick; and where none does yet, they are told so
+	})
+
+	it("has someone else pick of more than one port that answers, and says where none does yet", async () => {
 		const answering = (answers: ReadonlyArray<number>) => {
 			const told = theirs(true)
 			return { ...told, run: told.run === null ? null : { ...told.run, answers } }
@@ -172,6 +175,9 @@ describe("the app a session runs, beside its conversation", () => {
 			yield* play.expect(Locator.text("It answers on no port yet")).toExist()
 			yield* play.expect(frame).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layerOf([], answering([]))), Effect.runPromise)
+	})
+
+	it("shows someone else nothing at their own localhost, nor while its machine is offline", async () => {
 		// their own localhost is not the app, though it was shared while kira had a domain for it
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})

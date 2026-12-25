@@ -57,6 +57,15 @@ const startsOf = Schema.decodeSync(
 	Schema.fromJsonString(Schema.Struct({ sessions: Schema.Array(MachineSession) })),
 )
 
+const reposOf = Schema.decodeSync(
+	Schema.fromJsonString(
+		Schema.Struct({
+			sessions: Schema.Array(
+				Schema.Struct({ id: Schema.String, repos: Schema.optionalKey(Schema.Json) }),
+			),
+		}),
+	),
+)
 const runIn = Schema.decodeSync(Schema.fromJsonString(RunShown))
 
 const ADA = "ada@example.com"
@@ -646,19 +655,10 @@ describe("a connector built before the calls were declared", () => {
 				start("s2", [api])
 				board.machines.saidConnector(MINI, "0.2.2")
 				start("s3")
-				const read = Schema.decodeUnknownSync(
-					Schema.fromJsonString(
-						Schema.Struct({
-							sessions: Schema.Array(
-								Schema.Struct({ id: Schema.String, repos: Schema.optionalKey(Schema.Json) }),
-							),
-						}),
-					),
-				)
 				const told = Effect.map(
 					send("GET", "/machine/sessions"),
 					(answer) =>
-						new Map(read(answer.text).sessions.map(({ id, repos }) => [id, repos] as const)),
+						new Map(reposOf(answer.text).sessions.map(({ id, repos }) => [id, repos] as const)),
 				)
 				const first = yield* told
 				assert.isUndefined(first.get("s2"))
@@ -2958,7 +2958,7 @@ describe("setting a machine up", () => {
 			const on = (tool: string, name: string) =>
 				board.hosted.edit(bot, { engine: { machine: MINI, tool, name } }, person(ADA, 5))
 			assert.strictEqual(yield* ask(ADA), 200)
-			assert.throws(() => on("codex", "Codex"))
+			assert.throws(() => on("codex", "Codex"), "Codex can't run a bot")
 			on("claude", "Claude")
 			assert.strictEqual(board.hosted.get(bot)?.engine?.tool, "claude")
 		}),

@@ -2007,7 +2007,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				return yield* not("This kira shows an app only on the computer it runs on.")
 			}
 			const want = yield* Effect.mapError(
-				Schema.decodeUnknownEffect(PickWant)({ run, port: asked.port, to: ownOrigin(request) }),
+				Schema.decodeEffect(PickWant)({ run, port: asked.port, to: ownOrigin(request) }),
 				() => new Answered({ status: 400, message: "Pick from kira's own page." }),
 			)
 			const told = yield* hand.pick(machine, id, want)

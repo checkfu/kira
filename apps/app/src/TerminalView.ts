@@ -168,8 +168,8 @@ const keepLine = (
 			}
 		}
 	}).pipe(
-		Effect.catch((why) =>
-			Effect.sync(() => said(TerminalSaid.Stood({ standing: { _tag: "Ended", why } }))),
+		Effect.catch((error) =>
+			Effect.sync(() => said(TerminalSaid.Stood({ standing: { _tag: "Ended", why: error } }))),
 		),
 	)
 

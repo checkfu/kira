@@ -1174,6 +1174,10 @@ export const makeDocs = (
 		readBody: (id: string, since: number): BodyEdited =>
 			sql.atomically(() => {
 				const doc = existing(id)
+				// its id follows from its bot's, which every member is told
+				if (memoryOf(sql, id) !== null) {
+					throw refusal("NotFound")
+				}
 				if (doc.kind !== "doc") {
 					throw refusal("NotAllowedHere", NO_TEXT[doc.kind])
 				}

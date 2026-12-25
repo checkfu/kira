@@ -160,6 +160,9 @@ const standingWords = (standing: Standing | undefined, machine: string): string 
 	}
 }
 
+/** What was pressed or written in is gone from the page: the keys go to the terminal again. */
+const typeIn = (shell: string) => FocusTerminal.make({ shell }).pipe(Command.asNoop)
+
 export const TerminalPanel = Html.component({
 	name: "TerminalPanel",
 	props: Schema.Struct({
@@ -216,8 +219,6 @@ export const TerminalPanel = Html.component({
 		const inUse = inUseOf(model.at, panes)
 		const keep = (next: Looked) =>
 			KeepTerminals.make({ id: props.id, looked: next }).pipe(Command.asNoop)
-		/** What was pressed or written in is gone from the page: the keys go to the terminal again. */
-		const typeIn = (shell: string) => FocusTerminal.make({ shell }).pipe(Command.asNoop)
 		return PanelMessage.match(message, {
 			Read: ({ looked: kept }) => (kept === null ? model : $.evolve({ looked: kept })),
 			PressedNew: ({ where }) =>

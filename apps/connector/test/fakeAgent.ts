@@ -20,6 +20,9 @@ if (pidFile !== undefined) {
 	writeFileSync(pidFile, String(process.pid))
 }
 
+/** What it asks to run in "load-works" mode. */
+const COMMAND = "date +%A"
+
 const write = (message: unknown) => {
 	process.stdout.write(`${JSON.stringify(message)}\n`)
 }
@@ -64,6 +67,8 @@ const readWire = Schema.decodeUnknownSync(Schema.fromJsonString(Wire))
 // in "ask" mode: the prompt id awaiting its end, and the ask id awaiting its answer
 let promptId: number | null = null
 let askId: number | null = null
+/** The command it asked about, in "load-works" mode: its call, and the session it is of. */
+let wanted: { readonly sessionId: string; readonly toolCallId: string } | null = null
 /** What it was told to call the kira it was given. */
 let givenKira = "kira"
 
@@ -256,6 +261,24 @@ const onMessage = (message: Wire) => {
 		if (message.id === askId) {
 			if (replies !== undefined) {
 				appendFileSync(replies, `${JSON.stringify(message.result?.outcome)}\n`)
+			}
+			if (wanted !== null) {
+				// on a yes the command runs, which leaves a line where it ran, and it says what came of it
+				const { sessionId, toolCallId } = wanted
+				const ran = message.result?.outcome?.optionId === "allow_once"
+				if (ran) {
+					appendFileSync("ran", `${COMMAND}\n`)
+				}
+				say(sessionId, {
+					sessionUpdate: "tool_call_update",
+					toolCallId,
+					status: ran ? "completed" : "failed",
+				})
+				say(sessionId, {
+					sessionUpdate: "agent_message_chunk",
+					content: { type: "text", text: ran ? "It is Friday." : "I was not let." },
+				})
+				wanted = null
 			}
 			endTurn(promptId ?? askId)
 		}
@@ -566,6 +589,34 @@ const onMessage = (message: Wire) => {
 						toolCall: { toolCallId: "call_kira", title },
 						options: [
 							{ optionId: "allow_always", name: "Always", kind: "allow_always" },
+							{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+							{ optionId: "reject_once", name: "Deny", kind: "reject_once" },
+						],
+					},
+				})
+				return
+			}
+			if (mode === "load-works") {
+				promptId = id
+				askId = 9004
+				// a call's name is its own, also where its session was begun by another run of this program
+				wanted = { sessionId, toolCallId: `call_${process.pid}_${id}` }
+				const call = {
+					toolCallId: wanted.toolCallId,
+					title: COMMAND,
+					kind: "execute",
+					status: "pending",
+					rawInput: { command: COMMAND },
+				}
+				say(sessionId, { sessionUpdate: "tool_call", ...call })
+				write({
+					jsonrpc: "2.0",
+					id: askId,
+					method: "session/request_permission",
+					params: {
+						sessionId,
+						toolCall: call,
+						options: [
 							{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },
 							{ optionId: "reject_once", name: "Deny", kind: "reject_once" },
 						],

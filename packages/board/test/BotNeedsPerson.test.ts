@@ -164,7 +164,7 @@ describe("a bot that can't go on until its person acts", () => {
 
 	it("moves the pulse when it asks and when it is answered, so open screens read it again", () => {
 		const { board, askSecret, offer } = setUp()
-		const moved = (work: () => unknown) => {
+		const moved = (work: () => void) => {
 			const before = board.pulse()
 			work()
 			return board.pulse() > before

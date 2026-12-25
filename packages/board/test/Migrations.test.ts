@@ -1244,7 +1244,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("DELETE FROM code_script_runs"))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))
-		const states: Readonly<Record<string, string>> = {
+		const states = {
 			in_terminal: '{"_tag":"Going","terminal":"t9","port":55000,"address":null}',
 			going: '{"_tag":"Going","port":55010}',
 			over: '{"_tag":"Over","why":"exited","code":1,"output":"terminal: none"}',
@@ -1276,6 +1276,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 		migrate(sql, MIGRATIONS.slice(0, step))
 		const folders = (writes: string) =>
 			JSON.stringify([{ machine: "m1", project: "p1", name: 'The "writes":"always" one', writes }])
+		sql.run("INSERT INTO people (email, name, joined_at) VALUES ('ada@example.com', 'Ada', 1)")
 		for (const [bot, shared] of [
 			["everyone", 1],
 			["ben", 0],

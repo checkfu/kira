@@ -193,6 +193,9 @@ const DROPPED = 4003
 const upgrading = (request: HttpServerRequest) =>
 	Option.getOrUndefined(Headers.get(request.headers, "upgrade")) === "websocket"
 
+const idsOf = (lines: ReadonlyArray<HeldLine>, of: HeldLine["of"]) =>
+	new Set(lines.flatMap((line) => (line.of === of ? [line.id] : [])))
+
 /** Closes a socket that may already be closed. */
 const shut = (
 	socket: { close(code: number, reason: string): void },
@@ -551,9 +554,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				/** What let these lines open no longer holds: they are closed, and no other line is. */
 				end: (lines: ReadonlyArray<HeldLine>, reason: string) =>
 					Effect.sync(() => {
-						const idsOf = (of: HeldLine["of"]) =>
-							new Set(lines.flatMap((line) => (line.of === of ? [line.id] : [])))
-						const views = idsOf("page")
+						const views = idsOf(lines, "page")
 						for (const page of live("page").flatMap((socket) => pageOf(socket) ?? [])) {
 							if (views.has(page.view)) {
 								// told now: the page's end of its socket may be slow to go
@@ -561,7 +562,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 								page.close(reason)
 							}
 						}
-						channels.end(idsOf("channel"), reason)
+						channels.end(idsOf(lines, "channel"), reason)
 					}),
 				/** The board has something new for the machine. */
 				poke: () => heard(() => relay.poke()),
@@ -607,13 +608,13 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.map(Option.getOrElse((): ModeAsked => ({ _tag: "Unanswered" }))),
 					),
 				/** Says something to a session's agent, and answers what the machine made of it. */
-				say: (session: string, said: Said, toBot = false): Effect.Effect<SayAsked> =>
+				say: (session: string, said: Said, toBot?: boolean): Effect.Effect<SayAsked> =>
 					asking<SayAnswer>((resume) => {
 						const giveUp = relay.askSay(
 							session,
 							said,
 							(answer) => resume(Effect.succeed(answer)),
-							toBot,
+							toBot ?? false,
 						)
 						return Effect.sync(giveUp)
 					}).pipe(

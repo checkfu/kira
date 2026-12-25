@@ -64,6 +64,12 @@ export interface UntoldLink {
 	readonly rests: ChatRest | null
 }
 
+/** How a link stands: why it rests, if it does, and whether the service is yet to be told. */
+interface LinkStanding {
+	readonly rests: ChatRest | null
+	readonly untold: boolean
+}
+
 /** Whether the service was last told otherwise than a link is to stand now. */
 const isUntold = (held: boolean, rests: ChatRest | null): boolean => held !== (rests !== null)
 
@@ -95,10 +101,7 @@ export const makeBotChatChannels = (
 	 * Why a link rests now, null when it doesn't; and whether the service is yet to be told so. Until it
 	 * is, a link that rests may still be answered, and one that goes on may not be read.
 	 */
-	standingOf: (
-		{ id, bot }: Pick<ChatLink, "id" | "bot">,
-		now: number,
-	): { readonly rests: ChatRest | null; readonly untold: boolean } => {
+	standingOf: ({ id, bot }: Pick<ChatLink, "id" | "bot">, now: number): LinkStanding => {
 		const rests = any(sql, "SELECT 1 FROM bots WHERE id = ? AND paused = 1", bot)
 			? "paused"
 			: stopped(bot, now)

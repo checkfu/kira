@@ -85,6 +85,13 @@ interface HandedChat {
 	readonly at: number
 }
 
+/** Refuses words that are none, or more than one chat begins with. */
+const words = (what: string): void => {
+	if (what.trim() === "" || what.length > HANDOFF_WORDS_MOST) {
+		throw refusal("BadInput", `What is handed on is one to ${HANDOFF_WORDS_MOST} characters.`)
+	}
+}
+
 export const makeBotHandoffs = (
 	sql: Sql,
 	hosted: Pick<HostedBots, "get" | "of" | "nameOf">,
@@ -178,13 +185,6 @@ export const makeBotHandoffs = (
 		const depth = depthFrom(from, person)
 		roomToday(from, 1, at)
 		return { to, depth }
-	}
-
-	/** Refuses words that are none, or more than one chat begins with. */
-	const words = (what: string): void => {
-		if (what.trim() === "" || what.length > HANDOFF_WORDS_MOST) {
-			throw refusal("BadInput", `What is handed on is one to ${HANDOFF_WORDS_MOST} characters.`)
-		}
 	}
 
 	/** The chat handed work is done in, its run to be started as any chat's is, and the line that says who handed it. */

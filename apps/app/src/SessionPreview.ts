@@ -221,7 +221,7 @@ export const PreviewPanel = Html.component({
 						Effect.map(Effect.service(Picking), (picking) => picking.pick({ id, run, port, away })),
 					).pipe(
 						Stream.map((heard) => PreviewMessage.HeardPick({ port, heard })),
-						Stream.catch((why) => Stream.succeed(PreviewMessage.PickFailed({ why }))),
+						Stream.catch((error) => Stream.succeed(PreviewMessage.PickFailed({ why: error }))),
 					),
 			),
 	],

@@ -18,6 +18,13 @@ export const SIBLINGS_A_DAY = 3
 /** How much of what a bot should do whoami shows of each: get with bot reads it whole. */
 const GLANCE = 200
 
+/** What a change asked of another would come to. */
+interface SiblingPlan {
+	readonly to: HostedBot
+	/** what it is told to do as it stands */
+	readonly told: string
+	readonly now: BotSiblingChange
+}
 /** What a bot asks to change of another: `base` is of the instructions it read, which it must give to write them. */
 interface SiblingAsked extends BotSiblingChange {
 	readonly base?: string | undefined
@@ -57,6 +64,7 @@ export const makeBotSiblings = (
 	hosted: Pick<HostedBots, "get" | "of" | "makeFor" | "editFor" | "atWorkNow">,
 	/** Retires a bot, with a line of history its person can undo. */
 	retire: (id: string, actor: Actor, key: string) => void,
+	mayActUnasked: (actor: Actor) => boolean,
 ) => {
 	/** The bot that acts, if its person lets it set up their others. */
 	const manager = (actor: Actor): HostedBot | undefined => {
@@ -81,10 +89,10 @@ export const makeBotSiblings = (
 				"Your person hasn't let you set up their other bots. They can, in your settings: Let it set up your other bots.",
 			)
 		}
-		if (actor.outside === true) {
+		if (!mayActUnasked(actor)) {
 			throw refusal(
 				"NotAllowedHere",
-				"You set up other bots only while your person trusts you and nothing you read today came from outside. Tell them what you would change: they can do it themselves.",
+				"You set up other bots only while your person trusts you, nothing you read today came from outside, and you have no app that brings such words. Tell them what you would change: they can do it themselves.",
 			)
 		}
 		return me
@@ -120,11 +128,7 @@ export const makeBotSiblings = (
 	}
 
 	/** Which bot a change is of, and what of it would differ: refused where it is not what was read. */
-	const planChange = (
-		bot: string,
-		asked: SiblingAsked,
-		actor: Actor,
-	): { readonly to: HostedBot; readonly told: string; readonly now: BotSiblingChange } => {
+	const planChange = (bot: string, asked: SiblingAsked, actor: Actor): SiblingPlan => {
 		const to = named(managing(actor), bot)
 		const told = toldOf(to)
 		const words = asked.instructions?.trim()

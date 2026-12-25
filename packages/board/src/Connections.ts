@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect"
-import { digestOf } from "./Docs.ts"
+import { digestOf } from "./TextDigest.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { personOnly, roleOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
@@ -82,6 +82,16 @@ const UNANSWERED: Record<
 }
 /** Who owns a bridge's connection: the workspace, not an agent. */
 export const WORKSPACE = "workspace"
+
+/**
+ * The connections one bot has, under `c`: its own, and the workspace's its person has it take. A
+ * person's own account serves their bots alone, so one taken before that was asked is not had.
+ * `bot` is the SQL that names the bot.
+ */
+export const hadBy = (bot: string): string =>
+	`(c.owner = ${bot} OR (c.owner = '${WORKSPACE}'
+		AND EXISTS (SELECT 1 FROM connection_bots AS taken WHERE taken.connection = c.id AND taken.bot = ${bot})
+		AND (c.own_account IS NULL OR c.own_account = (SELECT owner FROM bots WHERE id = ${bot}))))`
 
 /** Whether what a bot has of it may bring the bot words from outside: it works, may carry them, and a tool of it is on. */
 export const mayBringOutside = ({
@@ -524,21 +534,14 @@ export const makeConnections = (sql: Sql, records: Records) => {
 
 	/**
 	 * What one agent holds: the connections given to it, and the workspace's ones its person has
-	 * it take. Disconnected ones last, as list has them. A person's own account serves their bots
-	 * alone, so one taken before that was asked is not held.
+	 * it take. Disconnected ones last, as list has them.
 	 */
 	const listForBot = (owner: string): ReadonlyArray<Connection> =>
 		rows(
 			sql,
 			Row,
-			`SELECT ${COLUMNS} FROM connections
-			WHERE owner = ? OR (owner = ? AND EXISTS (
-				SELECT 1 FROM connection_bots WHERE connection = connections.id AND bot = ?
-			) AND (own_account IS NULL OR own_account = (SELECT owner FROM bots WHERE id = ?)))
+			`SELECT ${COLUMNS} FROM connections AS c WHERE ${hadBy("?1")}
 			ORDER BY state = 'disconnected', created_at DESC LIMIT 200`,
-			owner,
-			WORKSPACE,
-			owner,
 			owner,
 		).map(shaped)
 

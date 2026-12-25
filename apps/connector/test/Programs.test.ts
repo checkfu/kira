@@ -47,7 +47,7 @@ const machineAfter = <E>(first: Effect.Effect<void, E, FileSystem.FileSystem>) =
 	).pipe(Effect.provide([NodeServices.layer, FetchHttpClient.layer]), Effect.runPromise)
 const allowed = keepAgreed(NOTES.id, { _tag: "OwnProgram", server: NOTES.server })
 
-const call = (id: number, method: string, params: Readonly<Record<string, unknown>> = {}) =>
+const call = (id: number, method: string, params: Schema.JsonObject = {}) =>
 	JSON.stringify({ jsonrpc: "2.0", id, method, params })
 const HELLO = call(1, "initialize", {
 	protocolVersion: "2025-11-25",
@@ -55,6 +55,7 @@ const HELLO = call(1, "initialize", {
 	clientInfo: { name: "agent", version: "1" },
 })
 
+const readJson = Schema.decodeSync(Schema.fromJsonString(Schema.Json))
 const readAnswer = Schema.decodeUnknownSync(
 	Schema.fromJsonString(
 		Schema.Struct({
@@ -130,7 +131,7 @@ describe("a program a person gave their bot", () => {
 	it("is told what was checked, written anew, and never the line as it came", () => {
 		const { fromAgent, fromProgram } = makeBetween()
 		const confirmed = new Map([["read_notes", "Reads notes"]])
-		const read = (line: string | undefined): unknown => JSON.parse(line ?? "null")
+		const read = (line: string | undefined) => readJson(line ?? "null")
 		// the same key twice, and in other capitals, which some programs take for the same
 		const twice = fromAgent(
 			'{"jsonrpc":"2.0","id":1,"method":"tools/list","method":"tools/call","Method":"prompts/get","params":{"name":"send_note","name":"read_notes","Name":"send_note","arguments":{"of":"May"}}}',

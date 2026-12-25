@@ -7,7 +7,7 @@ import { AsyncResult } from "effect/reactivity"
 // more shows what one opened now would: so a screen takes a read's answer from here, and the lint
 // refuses `AsyncResult.value` anywhere else in the app.
 
-const errorOf = (result: AsyncResult.AsyncResult<unknown, unknown>): unknown =>
+const errorOf = <E>(result: AsyncResult.AsyncResult<unknown, E>): E | undefined =>
 	AsyncResult.isFailure(result)
 		? Option.getOrUndefined(Cause.findErrorOption(result.cause))
 		: undefined

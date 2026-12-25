@@ -7,6 +7,7 @@ import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import type { AgentOptions } from "../src/MachineWords.ts"
 import { person } from "../src/Values.ts"
+import { refusedAs } from "./refused.ts"
 import { memory } from "./sqlite.ts"
 
 // A session that starts others: only where its person let it, never past what it may do itself.
@@ -177,14 +178,7 @@ describe("a session that starts another", () => {
 		assert.include(start("two", {}, helpers()[0]?.id), "starts none itself")
 		assert.strictEqual(helpers().length, 1)
 		// a session's key says nothing to another
-		const { door, callOf } = off
-		assert.isTrue(
-			Result.isFailure(
-				answering(() =>
-					door.act({ command: "CodeSay", input: { code: "lead", text: "Hi" } }, callOf("lead")),
-				),
-			),
-		)
+		assert.include(off.say("lead", "hi"), "may not start others")
 		// nor does the key of one that may start others run a project's script
 		const own = led()
 		const ran = answering(() =>
@@ -208,8 +202,9 @@ describe("a session that starts another", () => {
 		)
 		// and only its person lets one start others, with kira's tools
 		const more = { title: "M", machine: MINI, harness: "acp", mayStart: true } as const
-		assert.isTrue(
-			Result.isFailure(answering(() => board.code.start({ ...more, id: "m" }, ada(9), "m"))),
+		assert.throws(
+			() => board.code.start({ ...more, id: "m" }, ada(9), "m"),
+			"only its person lets it",
 		)
 	})
 
@@ -258,8 +253,9 @@ describe("a session that starts another", () => {
 		assert.include(asked?.shown ?? "", "Started by: Lead")
 		assert.include(asked?.shown ?? "", "Works as: Plan")
 		// its own agent can't say yes
-		assert.isTrue(
-			Result.isFailure(answering(() => door.answer(asked?.id ?? "", true, callOf("lead").actor))),
+		assert.strictEqual(
+			refusedAs(() => door.answer(asked?.id ?? "", true, callOf("lead").actor)),
+			"PeopleOnly",
 		)
 		assert.strictEqual(door.answer(asked?.id ?? "", true, ada(AT + 1)).state, "used")
 		assert.strictEqual(helpers().length, 11)

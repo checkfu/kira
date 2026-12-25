@@ -114,6 +114,13 @@ export const offeredOf = (
 /** An address as a browser writes it, so one typed without its last slash is the same. */
 const written = (address: string) => (URL.canParse(address) ? new URL(address).href : address)
 
+/** Whether a connection is to what was offered. */
+const isTo = (offered: Pick<Offered, "app" | "address">, connection: Connection): boolean =>
+	connection.state !== "disconnected" &&
+	(offered.app === null
+		? written(connection.server) === offered.address
+		: connection.catalogId === offered.app)
+
 const stillOpen = (row: Row): Row => {
 	if (row.ended !== null) {
 		throw refusal("Changed", "This offer was answered already.")
@@ -128,13 +135,6 @@ export const makeConnectionOffers = (
 	/** moves the workspace's pulse: the chat an offer is in waits from now, or no longer does */
 	beat: () => void,
 ) => {
-	/** Whether a connection is to what was offered. */
-	const isTo = (offered: Pick<Offered, "app" | "address">, connection: Connection): boolean =>
-		connection.state !== "disconnected" &&
-		(offered.app === null
-			? written(connection.server) === offered.address
-			: connection.catalogId === offered.app)
-
 	/** One of the workspace's this person may have the bot take: a working one before the rest. */
 	const haveOf = (row: Row): Connection | undefined => {
 		const fit = connections

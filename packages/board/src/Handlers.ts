@@ -241,6 +241,19 @@ export interface HandlerOptions {
 	readonly vouching?: Vouching
 }
 
+/** Refused where a machine is away, or its connector is too old for what a start asks of it. */
+const ableTo = (can: Effect.Effect<boolean>) =>
+	Effect.flatMap(can, (able) =>
+		able
+			? Effect.void
+			: Effect.fail(
+					refusal(
+						"Unavailable",
+						"That machine can't go on from that right now: it isn't connected, or its connector needs an update.",
+					),
+				),
+	)
+
 /**
  * The answers to everything in `Api`, from one board. Reading needs a
  * member; changing needs one too, and writes who it was into history.
@@ -451,18 +464,6 @@ export const handlers = (
 		)
 	const acting = <A>(work: (actor: Actor) => A) =>
 		Effect.flatMap(caller, (actor) => asking(() => work(actor)))
-	/** Refused where a machine is away, or its connector is too old for what a start asks of it. */
-	const ableTo = (can: Effect.Effect<boolean>) =>
-		Effect.flatMap(can, (able) =>
-			able
-				? Effect.void
-				: Effect.fail(
-						refusal(
-							"Unavailable",
-							"That machine can't go on from that right now: it isn't connected, or its connector needs an update.",
-						),
-					),
-		)
 	/** What a start needs first that opens a conversation from before kira: a machine that can. */
 	const opensIt = ({ id, machine, conversation }: NewCodeSession) =>
 		conversation === undefined

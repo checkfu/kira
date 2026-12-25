@@ -68,6 +68,12 @@ const own = ({ id, program }: typeof Row.Type): OwnProgram => ({
 	server: { _tag: "Program", ...program },
 })
 
+/** A program, and the machine it is on. */
+interface ProgramThere {
+	readonly machine: string
+	readonly program: OwnProgram
+}
+
 const areSame = (some: ReadonlyArray<ServerTool>, others: ReadonlyArray<ServerTool>): boolean =>
 	some.length === others.length &&
 	some.every((one) => others.some((other) => isSameTool(one, other)))
@@ -158,10 +164,7 @@ export const makeBotPrograms = (
 		},
 
 		/** One of them as its machine is told of it, and which machine, for its person to have it checked. */
-		toCheck: (
-			id: string,
-			actor: Actor,
-		): { readonly machine: string; readonly program: OwnProgram } => {
+		toCheck: (id: string, actor: Actor): ProgramThere => {
 			const found = get(id, actor)
 			return { machine: found.machine, program: own(found) }
 		},

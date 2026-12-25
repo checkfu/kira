@@ -78,14 +78,26 @@ const isAlone = (key: string) => !key.includes("@")
 /** What a file browser leaves in any folder it was opened on. */
 const NOTHING_OF_ANYONES = ".DS_Store"
 
+const recordPath = (session: string) => join(worktreesPath(), `${session}${RECORD}`)
+const folderOf = (session: string, { folder }: Pick<Group, "folder">) =>
+	join(worktreesPath(), folder ?? session)
+
+/** Which repository a path from the session's folder is in, and where in it. */
+const within = ({ repos }: Group, path: string) => {
+	const repo = repos.find(({ name }) => path.startsWith(`${name}/`))
+	return repo === undefined ? undefined : { ...repo, path: path.slice(repo.name.length + 1) }
+}
+
+const groupFor = (session: string, repos: ReadonlyArray<{ readonly name: string }>): Group => ({
+	repos: repos.map(({ name }, at) => ({ key: `${session}@${at + 1}`, name })),
+	said: null,
+})
+
 export const makeSessionPlaces = (machine: Machine) => {
 	const { files, spawner } = machine
 	const places = makePlaces(machine)
 	const readFiles = makeSessionFiles(machine.git, files)
 
-	const recordPath = (session: string) => join(worktreesPath(), `${session}${RECORD}`)
-	const folderOf = (session: string, { folder }: Pick<Group, "folder">) =>
-		join(worktreesPath(), folder ?? session)
 	const groupOf = (session: string): Effect.Effect<Group | undefined> =>
 		isNameable(session)
 			? Effect.map(Effect.option(files.readFileString(recordPath(session))), (stored) =>
@@ -112,12 +124,6 @@ export const makeSessionPlaces = (machine: Machine) => {
 		}
 		return found
 	})
-
-	/** Which repository a path from the session's folder is in, and where in it. */
-	const within = ({ repos }: Group, path: string) => {
-		const repo = repos.find(({ name }) => path.startsWith(`${name}/`))
-		return repo === undefined ? undefined : { ...repo, path: path.slice(repo.name.length + 1) }
-	}
 
 	/** What stands in the session's folder beside its repositories: in none of them, so in no save. */
 	const loose = (session: string, group: Group) =>
@@ -223,11 +229,6 @@ export const makeSessionPlaces = (machine: Machine) => {
 			}
 			return workAcross(works)
 		})
-
-	const groupFor = (session: string, repos: ReadonlyArray<{ readonly name: string }>): Group => ({
-		repos: repos.map(({ name }, at) => ({ key: `${session}@${at + 1}`, name })),
-		said: null,
-	})
 
 	/** Makes a place for each, or none: what was made for the ones before one that could not be goes again. */
 	const making = (
@@ -806,7 +807,7 @@ const placeEnv = (
 		readonly base: string
 	},
 	repos: ReadonlyArray<{ readonly name: string; readonly path: string }>,
-): Record<string, string> => ({
+) => ({
 	KIRA_WORKTREE: first.path,
 	KIRA_ROOT: first.root,
 	KIRA_BRANCH: first.branch,

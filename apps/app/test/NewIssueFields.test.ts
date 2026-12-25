@@ -16,7 +16,8 @@ import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { type Line, overLine } from "./cutLine.ts"
+import { overLine } from "./cutLine.ts"
+import type { Line } from "./cutLine.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN in a walk of the issue list at 1440: the New issue form had no due date, estimate or parent
