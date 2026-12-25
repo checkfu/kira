@@ -590,6 +590,8 @@ export const ChatStart = Schema.Struct({
 			door: Schema.String,
 			mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
 			toolsOff: ToolsOff.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+			/** what its bot is told in place of what its agent is, which is its person's. None in one asked for before this was */
+			system: Schema.optional(Schema.String),
 			/** whether each page it reads is held, for its list of websites to answer */
 			pagesHeld: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		}),

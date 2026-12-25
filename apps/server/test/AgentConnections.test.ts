@@ -224,7 +224,13 @@ describe("what the host is sent of a bot's connections", () => {
 				vault: "vlt_ben",
 				title: "Hi",
 				text: "Hello",
-				teammate: { door: DOOR, mode: "free", toolsOff: [], pagesHeld: false },
+				teammate: {
+					door: DOOR,
+					mode: "free",
+					toolsOff: [],
+					pagesHeld: false,
+					system: "You act for Ben.",
+				},
 			})
 			const started = sent.find((each) => each.line === "POST /v1/sessions")?.body ?? "{}"
 			// what this session changes of its agent is under `overrides`: the agent service refuses a
@@ -239,6 +245,8 @@ describe("what the host is sent of a bot's connections", () => {
 			)
 			// and none of the tools of a connection: only the door's, the browser's and the host's own
 			assert.isFalse(JSON.stringify(body.agent.overrides.tools).includes("app_"))
+			// its agent's own words say that it acts for its person: these stand in their place
+			assert.strictEqual(body.agent.overrides.system, "You act for Ben.")
 			// the owner's chat names the agent alone, as it did
 			sent.length = 0
 			yield* checkfu.startChat({

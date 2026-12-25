@@ -131,13 +131,6 @@ const memoryLine = (doc: string, memory: Note | null) => ({
  */
 const triggerAsJson = Schema.encodeUnknownSync(Schema.Json)
 
-/**
- * Whose a retry key is: two agents may pick the same one, and the sessions on a machine act as one
- * agent, so each of those has keys of its own too.
- */
-const callerOf = ({ actor, code }: DoorCall): string =>
-	code === undefined ? actor.by : `${actor.by}:${code}`
-
 /** Why someone else is refused answering a question only its person may answer, by its command. */
 const notYoursWords = (command: string, whose: string): string =>
 	command === "CodeSay" || command === "CodeRun"
@@ -1249,6 +1242,19 @@ export const makeDoor = (board: Board, hosted = false) => {
 	/** What a bot keeps for its person, or null where it keeps none: not its person's, not its own. */
 	const spendOf = (bot: string, at: number) =>
 		spendWords(board.costs.ofBot(bot, monthOf(at).from), board.botBudgets.standing(bot, at))
+	/**
+	 * Whose a retry key is: two agents may pick the same one, and the sessions on a machine act as one
+	 * agent, so each of those has keys of its own too. So has each teammate a shared bot acts for: a key
+	 * of theirs never answers with what the same one did for its person.
+	 */
+	const callerOf = ({ actor, code }: DoorCall): string => {
+		const person = personFor(actor)
+		return [
+			actor.by,
+			...(board.hosted.teammate(actor.by, person) ? [emailOf(person)] : []),
+			...(code === undefined ? [] : [code]),
+		].join(":")
+	}
 	const keptFor = (call: DoorCall) => {
 		const owner = board.bots.get(call.actor.by)?.owner
 		if (
@@ -1388,6 +1394,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 		approvals: (call: DoorCall) =>
 			board.approvals
 				.ofSession(call.actor.by, utcDayOf(call.actor.at), call.actor.at)
+				// a shared bot asks many people: each is told of their own
+				.filter((approval) => emailOf(approval.for) === emailOf(personFor(call.actor)))
 				.map((approval) => ({
 					id: approval.id,
 					why: approval.why,
@@ -1449,7 +1457,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 				given.after,
 				take + 1,
 				board.readerOf(call.actor),
-				given.mine === true ? { by: call.actor.by, from, until: from + 86_400_000 } : undefined,
+				given.mine === true
+					? // what it did for the one it acts for: a shared bot acts for many
+						{ by: call.actor.by, from, until: from + 86_400_000, for: personFor(call.actor) }
+					: undefined,
 			)
 			const shownLines = given.after === undefined ? found.slice(-take) : found.slice(0, take)
 			return handing(
@@ -1503,8 +1514,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 					? {}
 					: {
 							// the automations it made with TaskAdd: what TaskChange and TaskRemove take. One
-							// read, only theirs: not a page of glances and each one's versions
-							automations: board.automations.ofBot(call.actor.by, call.actor.at).map((made) => ({
+							// read, only theirs: not a page of glances and each one's versions. They are its
+							// person's: in a teammate's chat it brings none
+							automations: (kept === null
+								? []
+								: board.automations.ofBot(call.actor.by, call.actor.at)
+							).map((made) => ({
 								id: made.id,
 								title: made.title,
 								prompt: made.prompt,

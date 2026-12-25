@@ -4275,6 +4275,8 @@ export const makeCheckfu = (
 				readonly mode: BotMode
 				readonly toolsOff: ToolsOff
 				readonly pagesHeld: boolean
+				/** what the bot is told in place of what its agent is (teammateSystem) */
+				readonly system?: string | undefined
 			}
 			/** the sign-ins of its connected apps, each named: the vaults they are in are not the session's */
 			readonly signIns?: ReadonlyArray<SignIn>
@@ -4329,6 +4331,9 @@ export const makeCheckfu = (
 												...(options.teammate === undefined
 													? {}
 													: {
+															...(options.teammate.system === undefined
+																? {}
+																: { system: options.teammate.system }),
 															mcp_servers: [
 																{
 																	type: "url",

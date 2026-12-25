@@ -950,7 +950,7 @@ describe("a bot shared with teammates", () => {
 		settingsScene((s) => {
 			s.expect(
 				Locator.text(
-					"Each chats with Max in chats of their own. In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. They can read what it was told, and change that, its name and its look. Its watches, automations and memory stay yours. Any member can still name Max in a message or give it an issue: it then works for you.",
+					"Each chats with Max in chats of their own. In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. They can read its instructions, and change them, its name and its look, so keep anything private out of those. Its watches, automations, memory and connected apps stay yours. You see what their chats cost, not what they say. Any member can still name Max in a message or give it an issue: it then works for you.",
 				),
 			).toExist()
 		})

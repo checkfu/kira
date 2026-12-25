@@ -10,6 +10,7 @@ import { memory } from "./sqlite.ts"
 // the Reset that is there already.
 
 const ADA = "ada@example.com"
+const BEN = "ben@example.com"
 const MAX = `agent_${"a".repeat(32)}`
 const FIRST = "chat_00000001"
 const SECOND = "chat_00000002"
@@ -125,6 +126,18 @@ describe("what a bot changed since its conversation began", () => {
 		// a conversation begun after holds what the bot holds
 		board.hosted.startChat({ id: SECOND, bot: MAX, text: "Again" }, person(ADA, 40))
 		board.hosted.attach(SECOND, "sesn_2", 41)
+		assert.isNull(board.hosted.toolsToTell(SECOND))
+	})
+
+	it("tells a teammate's conversation nothing of its person's apps", () => {
+		const board = start()
+		board.people.invite(BEN, person(ADA, 13))
+		board.people.join(BEN, "Ben", person(BEN, 13))
+		board.hosted.edit(MAX, { shared: true }, person(ADA, 14))
+		board.hosted.startChat({ id: SECOND, bot: MAX, text: "Hi" }, person(BEN, 15))
+		board.hosted.attach(SECOND, "sesn_2", 16)
+		board.hosted.toolsHeld(MAX, ["mcp__app_a__search"])
+		assert.isNotNull(board.hosted.toolsToTell(FIRST))
 		assert.isNull(board.hosted.toolsToTell(SECOND))
 	})
 })

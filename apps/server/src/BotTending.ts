@@ -8,6 +8,7 @@ import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import { keptOpening } from "./HostMessages.ts"
 import { forgets } from "./Checkfu.ts"
+import { teammateSystem } from "./CheckfuTools.ts"
 import type { BotOnHost, Checkfu } from "./Checkfu.ts"
 import { gatherKept, keptToGive } from "./KeptFiles.ts"
 import { agentConnections, digestOfConnections } from "./AgentConnections.ts"
@@ -865,6 +866,27 @@ const tending = (
 				: null
 		}).pipe(Effect.timeout(ASK_FOR))
 
+	/**
+	 * What a shared bot is told in a teammate's conversation. Its agent's own words are its person's:
+	 * they say it acts for them, and name the tools of their apps.
+	 */
+	const toldInPlace = (id: string, person: string): { readonly system?: string } => {
+		const bot = board.hosted.get(id)
+		const nameOf = (email: string) => board.people.get(email)?.name || email
+		return bot === undefined
+			? {}
+			: {
+					system: teammateSystem({
+						name: bot.name,
+						instructions: bot.instructions,
+						toolsOff: bot.toolsOff,
+						sites: bot.sites,
+						owner: nameOf(bot.owner),
+						person: nameOf(person),
+					}),
+				}
+	}
+
 	/** What a conversation's own session starts with: what its bot keeps and knows for its person now. */
 	const startOf = ({
 		chat,
@@ -889,7 +911,10 @@ const tending = (
 				folder,
 				files: [...files, ...keptToGive(kept, files.length)],
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
-				teammate: teammate && door !== null ? { door, mode, toolsOff, pagesHeld } : null,
+				teammate:
+					teammate && door !== null
+						? { door, mode, toolsOff, pagesHeld, ...toldInPlace(chat.bot, chat.person) }
+						: null,
 				signIns: teammate ? [] : yield* signInsNow(chat.bot, vault),
 				model: ownModel,
 			}

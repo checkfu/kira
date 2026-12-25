@@ -177,7 +177,7 @@ import { docPath } from "./DocLinks.ts"
 import { docType, makeDocs } from "./Docs.ts"
 import type { DocListed } from "./Docs.ts"
 import { ADDED_WITH, makeRecords, postedWith, stands } from "./Records.ts"
-import type { Inside } from "./Records.ts"
+import type { ChangesOf, Inside } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
 import { makeSpendLimits } from "./SpendLimits.ts"
@@ -2581,12 +2581,8 @@ export const makeBoard = (
 		line: records.line,
 		/** Changes after a position, everywhere or one caller's in a window. */
 		/** The workspace's history after a position, held back where the reader may not read it. */
-		changesSince: (
-			after: number | undefined,
-			take: number,
-			reader: string,
-			of?: { readonly by: string; readonly from: number; readonly until: number },
-		) => records.since(after, take, of, { where: readable.change("changes"), binds: [reader] }),
+		changesSince: (after: number | undefined, take: number, reader: string, of?: ChangesOf) =>
+			records.since(after, take, of, { where: readable.change("changes"), binds: [reader] }),
 		/** What an issue, a project or a doc shows as its activity, whole (Activity.ts). */
 		activity: activity.whole,
 		/** The same a page at a time, as pages and agents read it. */
