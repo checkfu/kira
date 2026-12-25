@@ -243,9 +243,16 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
 	},
+	// 24px to press, in the room a chevron takes
 	foldOnly: {
 		display: "flex",
 		alignItems: "center",
+		justifyContent: "center",
+		flexShrink: 0,
+		width: 24,
+		height: 24,
+		marginInlineStart: -6,
+		marginInlineEnd: `calc(-1 * ${space.xs})`,
 		padding: 0,
 		borderWidth: 0,
 		backgroundColor: "transparent",
@@ -253,6 +260,7 @@ const styles = stylex.create({
 		cursor: "pointer",
 	},
 	groupName: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	groupLink: { lineHeight: "24px" },
 	groupCount: {
 		marginInlineStart: "auto",
 		color: color.faint,
@@ -743,7 +751,9 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 														collapsed && styles.chevronClosed,
 													),
 												),
-											h.a.attrs({ href: group.href, ...sx(styles.groupName) }).children(group.name),
+											h.a
+												.attrs({ href: group.href, ...sx(styles.groupName, styles.groupLink) })
+												.children(group.name),
 											collapsed &&
 												h.span
 													.attrs(sx(styles.groupCount))
