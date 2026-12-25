@@ -21,6 +21,7 @@ const member = {
 	mayJoin: true,
 	claiming: false,
 	agentService: true,
+	tracker: false,
 	formerPrefixes: [],
 }
 const STARTED = started(true)
