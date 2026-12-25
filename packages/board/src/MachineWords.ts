@@ -26,13 +26,6 @@ export type MachineTool = typeof MachineTool.Type
 export const SessionState = Schema.Literals(["working", "waiting", "idle", "ended"])
 export type SessionState = typeof SessionState.Type
 
-/**
- * How a terminal a session has besides its agent's stands: as an agent's does (a shell is always
- * idle), or that it could not be started.
- */
-export const ExtraState = Schema.Literals([...SessionState.literals, "failed"])
-export type ExtraState = typeof ExtraState.Type
-
 /** The most of what an agent asks that leaves its machine, in characters. */
 export const ASKED_MOST = 300
 
@@ -111,6 +104,21 @@ const FellBack = Schema.Struct({
 	name: Schema.optionalKey(PlaceBranch),
 })
 
+/** The most repositories one session works in. */
+export const REPOS_MOST = 8
+
+/** One of a session's several repositories, by its folder in the session's: `api` for `api/src/a.ts`. */
+const PlaceRepo = Schema.Struct({
+	name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+	/** left out where its own worktree is gone */
+	branch: Schema.optionalKey(PlaceBranch),
+	folders: Schema.optionalKey(Schema.Array(PlacePath)),
+	fellBack: Schema.optionalKey(FellBack),
+	/** its work is saved, and its folder gone */
+	saved: Schema.optionalKey(Schema.Literal(true)),
+	stays: Schema.optionalKey(Came),
+})
+
 /**
  * Where on its machine a session works, as the machine says:
  *
@@ -137,6 +145,11 @@ export const SessionPlace = Schema.Union([
 		script: Schema.optionalKey(Came),
 		/** said when it did not begin where it was asked to: left out when it did */
 		fellBack: Schema.optionalKey(FellBack),
+		/**
+		 * each of its repositories, where it has several: `path` is then the folder they are in, and the
+		 * branch and the commit it began at are the first one's
+		 */
+		repos: Schema.optionalKey(Schema.Array(PlaceRepo).check(Schema.isMaxLength(REPOS_MOST))),
 	}),
 	/** Its folder is gone: it was left as it was found, or all in it was saved when it was archived. */
 	Schema.TaggedStruct("Cleared", {
@@ -486,17 +499,3 @@ export type FilePatch = typeof FilePatch.Type
 /** Why a file whose name says it holds a secret is not shown. */
 export const SECRET_HIDDEN =
 	"Its name says it holds a secret, so kira never reads it. Open it on its machine."
-
-/** A terminal a session has besides its agent's, as its machine is told of it. */
-export const ExtraTerminal = Schema.Struct({
-	id: Schema.String,
-	/** The coding tool it runs; null for the person's own shell. */
-	tool: Schema.NullOr(MachineTool),
-	/** Where it is on this machine; null while the machine is still to start it. */
-	terminal: Schema.NullOr(Schema.String),
-	/** How the machine last said it stands; null before it has said. */
-	state: Schema.NullOr(ExtraState),
-	/** The machine's owner asked for it to close. */
-	closing: Schema.Boolean,
-})
-export type ExtraTerminal = typeof ExtraTerminal.Type

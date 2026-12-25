@@ -16,8 +16,6 @@ import {
 	AgentOption,
 	AgentOptions,
 	ASKED_MOST,
-	ExtraState,
-	ExtraTerminal,
 	FilePatch,
 	FileRead,
 	FileSave,
@@ -31,6 +29,7 @@ import {
 	MACHINE_FILE_MOST,
 	MachineTool,
 	PATCH_MOST,
+	REPOS_MOST,
 	SECRET_HIDDEN,
 	SessionPlace,
 	SessionState,
@@ -88,8 +87,6 @@ export {
 	AgentOption,
 	AgentOptions,
 	ASKED_MOST,
-	ExtraState,
-	ExtraTerminal,
 	FilePatch,
 	FileRead,
 	FileSave,
@@ -103,6 +100,7 @@ export {
 	MACHINE_FILE_MOST,
 	MachineTool,
 	PATCH_MOST,
+	REPOS_MOST,
 	SECRET_HIDDEN,
 	SessionPlace,
 	SessionState,
@@ -160,6 +158,16 @@ export const MachineStart = Schema.Struct({
 })
 export type MachineStart = typeof MachineStart.Type
 
+/** One repository of a session that has several, in their order: the first is its project's own. */
+export const MachineRepo = Schema.Struct({
+	repo: Schema.String,
+	/** its folder in the session's */
+	name: Schema.String,
+	/** where it starts from; left out for the default */
+	start: Schema.optionalKey(MachineStart),
+})
+export type MachineRepo = typeof MachineRepo.Type
+
 /** A file given with a session's first words: what to fetch it by, and its name, cleaned. */
 export const MachineFile = Schema.Struct({ id: Schema.String, name: Schema.String })
 export type MachineFile = typeof MachineFile.Type
@@ -213,14 +221,23 @@ export const MachineSession = Schema.Struct({
 	project: Schema.NullOr(MachineProject),
 	/** Its owner asked for it to end: the machine ends its terminal. A kira built before this says nothing. */
 	ending: Schema.optionalKey(Schema.Boolean),
-	/** The terminals wanted besides its agent's. A kira built before them says nothing, and none is closed. */
-	terminals: Schema.optionalKey(Schema.Array(ExtraTerminal)),
+	/**
+	 * Always empty: a connector that still opens terminals beside an agent's closes those of a session
+	 * whose list is empty, and leaves them open where nothing is said. It goes once CONNECTOR_OLDEST is
+	 * past 0.0.0. Read loosely, since an older kira may name some.
+	 */
+	terminals: Schema.optionalKey(Schema.Array(Schema.Unknown)),
 	/** What makes its worktree ready, only until its terminal has started. A kira built before it says nothing. */
 	setup: Schema.optionalKey(SetupWanted),
 	/** The run of its project's run script it is to have; null for none. A kira built before runs says nothing. */
 	run: Schema.optionalKey(Schema.NullOr(RunWanted)),
 	/** Where it starts from, only until its terminal has started, and only when it is not the default. */
 	start: Schema.optionalKey(MachineStart),
+	/**
+	 * Its repositories, where it has more than one: each has a `start` of its own, only until its agent
+	 * has started. Sent only to a machine that has said it takes `several_repositories`.
+	 */
+	repos: Schema.optionalKey(Schema.Array(MachineRepo).check(Schema.isMaxLength(REPOS_MOST))),
 	/** It was made from a turn of another, only until its agent has started; left out for any other. */
 	fork: Schema.optionalKey(MachineFork),
 	/** It goes on from another, only until its agent has started; left out for any other. */
@@ -456,21 +473,6 @@ class MachineCalls extends HttpApiGroup.make("machine")
 				text: Schema.String.check(Schema.isMaxLength(SHOWN_MOST)),
 			}),
 			success: Schema.Struct({ size: Schema.Int }),
-			error: MachineRefused,
-		}),
-		/**
-		 * Where a terminal a session has besides its agent's is, and how it stands: "ended" when it is
-		 * over, "failed" when it could not start. Said only of the ones kira named with the session, so
-		 * a machine built before them says nothing.
-		 */
-		HttpApiEndpoint.post("extra", "/extra", {
-			payload: Schema.Struct({
-				session: Schema.String,
-				id: Schema.String,
-				terminal: Schema.NullOr(TerminalAddress),
-				state: ExtraState,
-			}),
-			success: Schema.Struct({}),
 			error: MachineRefused,
 		}),
 		/** How a session's run of its project's run script stands. Said only of the one kira named. */
