@@ -290,7 +290,7 @@ describe("a page's own controls", () => {
 					made.automations.turnOn("a1", 1, first.digest, {}, by(BEA, 5), "a1on")
 					made.automations.admit(
 						"a1",
-						{ key: "by:1", cause: { kind: "manual" }, outside: false, input: null },
+						{ key: "by:1", cause: { kind: "manual" }, outside: false },
 						6,
 					)
 					made.automations.saveDraft("a1", 1, { ...FILES, budget: 200 }, by(BEA, 7), "a1e")
