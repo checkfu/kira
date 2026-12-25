@@ -62,23 +62,34 @@ let askId: number | null = null
 
 /**
  * Its ways of working, where it has any: it begins in the first, however it worked before. "new"
- * says them of a new session only; "edit" can no longer plan.
+ * says them of a new session only; "edit" can no longer plan. With "asks" it begins in one that asks
+ * nothing, as one does when left to itself, and offers one that asks first.
  */
 const ways = process.env.FAKE_ACP_MODES
 const modes =
-	ways !== undefined
+	ways === "asks"
 		? {
 				modes: {
-					currentModeId: "edit",
+					currentModeId: "auto",
 					availableModes: [
-						{ id: "edit", name: "Accept edits", description: null },
-						...(ways === "edit"
-							? []
-							: [{ id: "plan", name: "Plan", description: "Reads and proposes" }]),
+						{ id: "auto", name: "Auto", description: null },
+						{ id: "default", name: "Ask first", description: null },
 					],
 				},
 			}
-		: {}
+		: ways !== undefined
+			? {
+					modes: {
+						currentModeId: "edit",
+						availableModes: [
+							{ id: "edit", name: "Accept edits", description: null },
+							...(ways === "edit"
+								? []
+								: [{ id: "plan", name: "Plan", description: "Reads and proposes" }]),
+						],
+					},
+				}
+			: {}
 const modeFile = process.env.FAKE_ACP_MODE_FILE
 
 /**
@@ -315,7 +326,9 @@ const onMessage = (message: Wire) => {
 			if (modeFile !== undefined) {
 				appendFileSync(modeFile, `${to}\n`)
 			}
-			if (to !== "edit" && (to !== "plan" || ways === "edit")) {
+			const offered: ReadonlyArray<string> =
+				ways === "asks" ? ["auto", "default"] : ways === "edit" ? ["edit"] : ["edit", "plan"]
+			if (!offered.includes(to)) {
 				fail(id, -32_602, "No such mode")
 				return
 			}
@@ -481,7 +494,7 @@ const onMessage = (message: Wire) => {
 				say(sessionId, {
 					sessionUpdate: "tool_call",
 					toolCallId: "call_kira",
-					title: "mcp__kira__whoami",
+					title: "kira: whoami",
 					kind: mode === "kira-ask" ? "other" : "execute",
 					status: "pending",
 				})
@@ -491,7 +504,7 @@ const onMessage = (message: Wire) => {
 					method: "session/request_permission",
 					params: {
 						sessionId,
-						toolCall: { toolCallId: "call_kira", title: "mcp__kira__whoami" },
+						toolCall: { toolCallId: "call_kira", title: "kira: whoami" },
 						options: [
 							{ optionId: "allow_always", name: "Always", kind: "allow_always" },
 							{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },

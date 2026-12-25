@@ -997,6 +997,28 @@ export const makeBridge = (
 			return Effect.as(files.makeDirectory(folder, { recursive: true, mode: 0o700 }), folder)
 		}
 
+		/** The sessions running here that are a bot's. */
+		const bots = new Set<string>()
+		/**
+		 * Ends each bot's agent that kira no longer names: its person took the bot off this machine, or
+		 * put it away. What is not said is read as over here, unlike a coding session, whose work is kept.
+		 */
+		const endBotsBut = (sessions: ReadonlyArray<MachineSession>) => {
+			const wanted = new Set(
+				sessions.flatMap(({ id, bot, state }) =>
+					bot === undefined || state === "ended" ? [] : [id],
+				),
+			)
+			return Effect.forEach(
+				[...bots].filter((session) => !wanted.has(session)),
+				(session) => {
+					bots.delete(session)
+					return acpSessions.end(session)
+				},
+				{ discard: true },
+			)
+		}
+
 		/** Start an agent for every acp session that waits for one. One at a time, so none starts twice. */
 		const reconcile = one.withPermits(1)(
 			Effect.gen(function* () {
@@ -1008,6 +1030,7 @@ export const makeBridge = (
 				yield* setups.stopBut(
 					new Set(sessions.filter((s) => s.state !== "ended" && !s.ending).map((s) => s.id)),
 				)
+				yield* endBotsBut(sessions)
 				yield* bringBack(live)
 				// an archived session is not among them: the pictures sent to it go
 				yield* pictures?.clearBut(live) ?? Effect.void
@@ -1035,6 +1058,7 @@ export const makeBridge = (
 						continue
 					}
 					if (session.bot !== undefined) {
+						bots.add(session.id)
 						yield* botFolder(session.bot.id).pipe(
 							Effect.matchEffect({
 								onFailure: () =>

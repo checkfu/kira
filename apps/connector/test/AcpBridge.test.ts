@@ -516,13 +516,14 @@ describe("the bridge over agent sessions", () => {
 			Effect.gen(function* () {
 				const root = scratch()
 				const [prompts, servers] = [join(root, "prompts"), join(root, "servers")]
+				const ways = join(root, "ways")
 				const bot = { id: `agent_${"b".repeat(32)}`, about: "You are Scout, a bot for Ada." }
 				const heard = yield* setUpWith(
 					{
 						arranging: agentsOf(() => [
 							{
 								...FAKE_AGENT,
-								command: `FAKE_ACP_MODE=kira-ask FAKE_ACP_HTTP=1 FAKE_ACP_PROMPTS=${prompts} FAKE_ACP_SERVERS=${servers} bun ${FAKE}`,
+								command: `FAKE_ACP_MODE=kira-ask FAKE_ACP_MODES=asks FAKE_ACP_MODE_FILE=${ways} FAKE_ACP_HTTP=1 FAKE_ACP_PROMPTS=${prompts} FAKE_ACP_SERVERS=${servers} bun ${FAKE}`,
 							},
 						]),
 					},
@@ -549,6 +550,11 @@ describe("the bridge over agent sessions", () => {
 					["hello", "again"],
 				)
 				assert.include(readFileSync(servers, "utf8"), "Bearer kbt_s1")
+				// left to itself it would have begun in a way that asks nothing
+				assert.deepStrictEqual(
+					[...new Set(readFileSync(ways, "utf8").trim().split("\n"))],
+					["default"],
+				)
 				// it asked before a tool of kira's, whose door decides, and its person heard nothing of it
 				assert.isFalse(heard.told.some(([, state]) => state === "waiting"))
 				// no worktree and no folder of its person's: its own, beside the sign-in
@@ -568,7 +574,7 @@ describe("the bridge over agent sessions", () => {
 						arranging: agentsOf(() => [
 							{
 								...FAKE_AGENT,
-								command: `FAKE_ACP_MODE=kira-named FAKE_ACP_HTTP=1 bun ${FAKE}`,
+								command: `FAKE_ACP_MODE=kira-named FAKE_ACP_MODES=asks FAKE_ACP_HTTP=1 bun ${FAKE}`,
 							},
 						]),
 					},
@@ -583,6 +589,45 @@ describe("the bridge over agent sessions", () => {
 				yield* heard.bridge.reconcile
 				yield* until(() => heard.told.at(-1)?.[1] === "waiting", "the ask")
 				assert.isTrue(heard.said.some(({ gate }) => gate === "asked"))
+				// a yes is to this one call: none is offered that would stand for the next
+				const asked = heard.said.find(({ gate }) => gate === "asked")
+				assert.include(JSON.stringify(asked), "Allow once")
+				assert.notInclude(JSON.stringify(asked), "Always")
+				// no page moves it to a way of working that asks nothing
+				const line = yield* overLine(heard.bridge)
+				yield* line.send({ _tag: "mode", ask: 5, session: "s1", mode: "auto" })
+				yield* until(
+					() => line.said.some((each) => each._tag === "moded" && each.outcome === "refused"),
+					"the refusal",
+				)
+				// kira names it no more: its person took it off this machine, and its agent goes
+				heard.sessions.splice(0)
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.at(-1)?.[1] === "ended", "the end")
+			}),
+		)
+	}, 60_000)
+
+	it("does not start a bot on an agent that can't be told to ask first", async () => {
+		await run(
+			Effect.gen(function* () {
+				const heard = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{ ...FAKE_AGENT, command: `FAKE_ACP_MODE=ok FAKE_ACP_HTTP=1 bun ${FAKE}` },
+						]),
+					},
+					() => ({
+						tools: () => Effect.succeed({ url: "https://door.example/bot/mcp", key: "kbt_1" }),
+					}),
+				)
+				heard.change("s1", {
+					tools: true,
+					bot: { id: `agent_${"b".repeat(32)}`, about: "You are Scout." },
+				})
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.some(([, state]) => state === "ended"), "the end")
+				assert.include(words(heard.said).join("\n"), "can't be told to ask you")
 			}),
 		)
 	}, 60_000)
