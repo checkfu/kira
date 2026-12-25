@@ -56,7 +56,7 @@ describe("a bot writing its own instructions", () => {
 			},
 			call(),
 		)
-		assert.include(done.done, "Updated what you should do")
+		assert.include(done.done, "Updated what Max should do")
 		assert.strictEqual(instructions(), "Keep the board tidy. Answer in one line.")
 		assert.isTrue(b.hosted.get(MAX)?.behind)
 		assert.strictEqual(door.whoami(call()).instructions, "Keep the board tidy. Answer in one line.")
