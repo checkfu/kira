@@ -83,7 +83,7 @@ const nextOf = (
 
 export const makeBotAsks = (
 	sql: Sql,
-	hosted: Pick<HostedBots, "get" | "of" | "sharedWith" | "chat" | "openChat">,
+	hosted: Pick<HostedBots, "get" | "of" | "sharedWith" | "chat" | "openChat" | "failChat">,
 	bots: Pick<Bots, "mark" | "writesOutside">,
 	waiting: Pick<CodeWaiting, "add" | "list">,
 	/** an app's one name, as its lines show it */
@@ -311,6 +311,30 @@ export const makeBotAsks = (
 				outside: bots.writesOutside(bot.id, chat.person, actor.at),
 			}
 		},
+
+		/**
+		 * Its person paused or disconnected an app: what it sent that no bot has yet goes to none. A
+		 * message on its way is past taking back. One taken back is forgotten, so its key sends it anew.
+		 */
+		turnedOff: (app: string, at: number): void =>
+			sql.atomically(() => {
+				const waits =
+					"SELECT w.id FROM code_waiting w JOIN bot_asks a ON a.id = w.id WHERE a.app = ? AND w.sending_at IS NULL"
+				for (const { id } of rows(sql, Schema.Struct({ id: Schema.String }), waits, app)) {
+					sql.run("DELETE FROM code_waiting WHERE id = ?", id)
+					sql.run("DELETE FROM bot_asks WHERE id = ?", id)
+				}
+				for (const { id } of rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					`SELECT c.id FROM code_sessions c JOIN bot_asks a ON a.id = c.id
+					WHERE a.app = ? AND c.checkfu IS NULL AND c.failure IS NULL`,
+					app,
+				)) {
+					hosted.failChat(id, `${nameOf(app) ?? "The app"} was turned off before this began.`, at)
+				}
+				beat()
+			}),
 
 		/**
 		 * Said just before a message goes to its bot, by the chat it starts or the name it waits under:

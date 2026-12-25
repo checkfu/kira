@@ -296,9 +296,10 @@ export const makeBoard = (
 			hearing.automations?.happened(it)
 			watches.happened(it)
 		})
-	const bots = makeBots(sql, people, (bot, event, actor) =>
-		toBot(bot, event, String(actor.at), actor),
-	)
+	const bots = makeBots(sql, people, (bot, event, actor) => {
+		botAsks.turnedOff(bot, actor.at)
+		toBot(bot, event, String(actor.at), actor)
+	})
 	// what a chat said stays between its person and the bot: only which task it was is told
 	const taskHappened: TaskHappened = ({ bot, person: whose, task, chat }, event, at) =>
 		toBot(bot, event, `${chat}:${at}`, actorOf(whose, bot, "system", at), { about: { task } })

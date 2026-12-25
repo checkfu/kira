@@ -223,13 +223,13 @@
 	},
 	"BotChatEdit": {
 		"payload": "c39bb097ff6a98a8",
-		"success": "98ed307de26a44c5",
+		"success": "729f8464d486c7fc",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"BotChatGet": {
 		"payload": "cea873135058c950",
-		"success": "98ed307de26a44c5",
+		"success": "729f8464d486c7fc",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -259,19 +259,19 @@
 	},
 	"BotChatStart": {
 		"payload": "7d3ee026fd8ace1f",
-		"success": "98ed307de26a44c5",
+		"success": "729f8464d486c7fc",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"BotChats": {
 		"payload": "ccdd59766258beae",
-		"success": "f75808ac1ba009e4",
+		"success": "9423e3d03e6e6a0a",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"BotChatsMine": {
 		"payload": "3eacb7e067800267",
-		"success": "f75808ac1ba009e4",
+		"success": "9423e3d03e6e6a0a",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -625,19 +625,19 @@
 	},
 	"CodeEdit": {
 		"payload": "01e090dbd4ca351a",
-		"success": "ea0604f58803e427",
+		"success": "4d144f74941261ff",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"CodeGet": {
 		"payload": "eeb724f98ae24fca",
-		"success": "09c28f86c1c1cf34",
+		"success": "23b43d98868bc0bd",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"CodeHost": {
 		"payload": "863f359b230a67c3",
-		"success": "ea0604f58803e427",
+		"success": "4d144f74941261ff",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -667,13 +667,13 @@
 	},
 	"CodeRetry": {
 		"payload": "4a6ce5f90e2975b9",
-		"success": "ea0604f58803e427",
+		"success": "4d144f74941261ff",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"CodeStart": {
 		"payload": "474b1c8d3dd55d17",
-		"success": "ea0604f58803e427",
+		"success": "4d144f74941261ff",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

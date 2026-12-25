@@ -142,6 +142,25 @@ describe("an app talking to a bot in kira", () => {
 		assert.strictEqual(board.hosted.unstarted(5).length, 0)
 	})
 
+	it("sends a bot nothing more of what it had waiting once its person turns it off", () => {
+		const { board, ask, say } = world()
+		const going = ask({ bot: "Max", message: "Go" }, "k1").chat ?? ""
+		board.hosted.attach(going, "run_1", DAY + 1)
+		say({ chat: going, message: "More" }, "k2", DAY + 2)
+		const unstarted = ask({ bot: "Max", message: "Go too" }, "k3").chat ?? ""
+		board.bots.set(CI, "paused", true, person(ADA, DAY + 3))
+		assert.deepStrictEqual(board.codeWaiting.list(going, person(ADA, DAY + 4)), [])
+		assert.deepStrictEqual(board.hosted.unstarted(5), [])
+		assert.strictEqual(
+			board.hosted.chat(unstarted)?.failure,
+			"CI was turned off before this began.",
+		)
+		// on again, its key sends what was taken back anew
+		board.bots.set(CI, "paused", false, person(ADA, DAY + 5))
+		say({ chat: going, message: "More" }, "k2", DAY + 6)
+		assert.strictEqual(board.codeWaiting.list(going, person(ADA, DAY + 7)).length, 1)
+	})
+
 	it("is not for a bot that lives in kira, which has Handoff", () => {
 		const { ask } = world()
 		assert.strictEqual(
