@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { ConnectorEnd as End } from "@kira/board/SketchBinding"
 import { box, boxFromPoints, rotatedBounds, rotatePoint, union } from "@kira/board/SketchGeometry"
 import type { Box, Point } from "@kira/board/SketchGeometry"
-import { keptInPlace, movedBy } from "@kira/board/SketchPlace"
+import { keptOnMove, movedBy } from "@kira/board/SketchPlace"
 import { seen, turned, turnIn, turnOver, wayUnturned } from "@kira/board/SketchTurn"
 import {
 	connectorEnds,
@@ -518,14 +518,7 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 			)
 			const moving = new Set(ids)
 			// each is seen where it was, whatever turns the one it leaves or the one it goes into
-			const over = turnIn(index, change.parent)
-			const kept = new Map(
-				shapesOf(index, ids).flatMap((s) =>
-					keptInPlace(s, descendantsOf(index, s.id), turnOver(index, s), over).map(
-						(each) => [each.id, each.patch] as const,
-					),
-				),
-			)
+			const kept = keptOnMove(index.byId, ids, change.parent)
 			const placed = (s: Shape) => ({ ...s, ...kept.get(s.id) })
 			const moved = shapesOf(index, ids).map((s) => ({ ...placed(s), parent: change.parent }))
 			const rest = shapes.flatMap((s) => (moving.has(s.id) ? [] : [kept.has(s.id) ? placed(s) : s]))

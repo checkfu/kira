@@ -34,7 +34,7 @@ import {
 	shapesFromDoor,
 } from "./WhiteboardDoor.ts"
 import type { DoorShapeEdit } from "./WhiteboardDoor.ts"
-import { drawnInto, keptOnMove, keptPatch } from "./WhiteboardDoorTurn.ts"
+import { drawnInto, keptAtDoor, keptPatch } from "./WhiteboardDoorTurn.ts"
 import { placedItem } from "./WhiteboardPlace.ts"
 import { captureKey } from "./WebPage.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
@@ -338,7 +338,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				intoAHolder(whiteboard, given.into)
 				// a shape named twice is moved, and said, once
 				const shapes = [...new Set(given.shapes)]
-				const kept = keptOnMove(
+				const kept = keptAtDoor(
 					board.whiteboards.read(whiteboard.id).shapes,
 					shapes,
 					given.into ?? null,

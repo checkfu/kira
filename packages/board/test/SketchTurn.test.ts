@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { center, rotatePoint } from "../src/SketchGeometry.ts"
 import type { Point } from "../src/SketchGeometry.ts"
-import { keptInPlace } from "../src/SketchPlace.ts"
+import { keptInPlace, keptOnMove } from "../src/SketchPlace.ts"
 import { connectorRoute } from "../src/SketchConnectors.ts"
 import type { Shape } from "../src/SketchConnectors.ts"
 import {
@@ -153,6 +153,35 @@ describe("where a shape in turned shapes is seen", () => {
 				near(p, turned(over, old.via?.[i] ?? { x: Number.NaN, y: Number.NaN }), "a bend"),
 			)
 			assert.strictEqual(next.via?.length, 2)
+		}
+	})
+
+	it("stays for one inside another when both go, whichever is named first", () => {
+		const roll = dice(23)
+		for (let n = 0; n < 60; n += 1) {
+			const shapes = nested(roll)
+			const target: Shape = { ...nested(roll)[0], id: "t", kind: "frame", x: 5, y: 9, w: 80, h: 60 }
+			const was = byIdOf([...shapes, target])
+			for (const ids of [
+				["b", "d"],
+				["d", "b"],
+			]) {
+				const kept = keptOnMove(was.byId, ids, "t")
+				const now = byIdOf(
+					[...was.byId.values()].map((s) => ({
+						...s,
+						...kept.get(s.id),
+						parent: ids.includes(s.id) ? "t" : s.parent,
+					})),
+				)
+				for (const id of ["b", "c", "d"]) {
+					const before = was.byId.get(id)
+					const after = now.byId.get(id)
+					assert.isDefined(before)
+					assert.isDefined(after)
+					near(seen(now, after), seen(was, before), `${id} of ${ids.join(" then ")}`)
+				}
+			}
 		}
 	})
 })

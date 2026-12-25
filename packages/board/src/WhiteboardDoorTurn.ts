@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect"
 import { ConnectorEnd, isConnector } from "./SketchBinding.ts"
-import { keptInPlace, lineMoved } from "./SketchPlace.ts"
+import { insideOf, keptInPlace, keptOnMove, lineMoved } from "./SketchPlace.ts"
 import type { PlacePatch } from "./SketchPlace.ts"
 import { keptUnder, seenUnder, turned, turnIn, turnOver, unturned } from "./SketchTurn.ts"
 import type { Shape } from "./Whiteboards.ts"
@@ -84,21 +84,6 @@ export const keptPatch = (all: ReadonlyArray<Shape>, shape: Shape, patch: Shape)
 	return { ...patch, x, y, rotation: rotation ?? 0 }
 }
 
-/** All that is inside a shape, however deep. */
-const inside = (byId: ReadonlyMap<string, Sketched>, id: string): ReadonlyArray<Sketched> => {
-	const found = new Map<string, Sketched>()
-	const look = (parent: string) => {
-		for (const each of byId.values()) {
-			if (each.parent === parent && each.id !== id && !found.has(each.id)) {
-				found.set(each.id, each)
-				look(each.id)
-			}
-		}
-	}
-	look(id)
-	return [...found.values()]
-}
-
 /** New shapes placed on the board, as they are kept in what they are drawn into. */
 export const drawnInto = (
 	all: ReadonlyArray<Shape>,
@@ -106,13 +91,14 @@ export const drawnInto = (
 ): ReadonlyArray<Shape> => {
 	const there = sketchedById(all)
 	const drawn = sketchedById(shapes)
+	const inside = insideOf(drawn)
 	const kept = new Map(
 		[...drawn.values()].flatMap((shape) => {
 			// what is in a shape drawn with it goes with that one
 			const over = drawn.has(shape.parent ?? "") ? null : turnIn({ byId: there }, shape.parent)
 			return over === null
 				? []
-				: keptInPlace(shape, inside(drawn, shape.id), null, over).map(
+				: keptInPlace(shape, inside(shape.id), null, over).map(
 						({ id, patch }) => [id, written(patch)] as const,
 					)
 		}),
@@ -122,30 +108,13 @@ export const drawnInto = (
 		: shapes.map((shape) => ({ ...shape, ...kept.get(String(shape["id"])) }))
 }
 
-/** What keeps shapes seen where they are as they go into `parent`. */
-export const keptOnMove = (
+/** What keeps shapes seen where they are as they go into `parent`, as an agent's change writes it. */
+export const keptAtDoor = (
 	all: ReadonlyArray<Shape>,
 	ids: ReadonlyArray<string>,
 	parent: string | null,
-): ReadonlyArray<{ readonly id: string; readonly patch: Shape }> => {
-	const now = new Map(sketchedById(all))
-	const index = { byId: now }
-	const over = turnIn(index, parent)
-	const patched = new Map<string, Shape>()
-	// one at a time: one may be inside another that goes with it
-	for (const id of ids) {
-		const shape = now.get(id)
-		if (shape === undefined) {
-			continue
-		}
-		for (const each of keptInPlace(shape, inside(now, id), turnOver(index, shape), over)) {
-			const old = now.get(each.id)
-			if (old !== undefined) {
-				now.set(each.id, { ...old, ...each.patch })
-				patched.set(each.id, written(each.patch))
-			}
-		}
-		now.set(id, { ...(now.get(id) ?? shape), parent })
-	}
-	return [...patched].map(([id, patch]) => ({ id, patch }))
-}
+): ReadonlyArray<{ readonly id: string; readonly patch: Shape }> =>
+	[...keptOnMove(sketchedById(all), ids, parent)].map(([id, patch]) => ({
+		id,
+		patch: written(patch),
+	}))

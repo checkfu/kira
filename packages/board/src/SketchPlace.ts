@@ -3,7 +3,7 @@ import type { Shape } from "./SketchConnectors.ts"
 import type { ConnectorEnd } from "./SketchBinding.ts"
 import { boxFromPoints, union } from "./SketchGeometry.ts"
 import type { Point } from "./SketchGeometry.ts"
-import { keptUnder, seenUnder, turned, unturned } from "./SketchTurn.ts"
+import { keptUnder, seenUnder, turned, turnIn, turnOver, unturned } from "./SketchTurn.ts"
 import type { Turn } from "./SketchTurn.ts"
 
 // Putting a shape somewhere else with all it holds: by a move, or as the turn of what it is in
@@ -89,4 +89,68 @@ export const keptInPlace = (
 			patch: movedBy(each, x - shape.x, y - shape.y, moving),
 		})),
 	]
+}
+
+/** All that is inside a shape, however deep, of the shapes as they are now. */
+export const insideOf = <S extends Shape>(byId: ReadonlyMap<string, S>) => {
+	const kids = new Map<string, Array<S>>()
+	for (const each of byId.values()) {
+		if (typeof each.parent === "string") {
+			const beside = kids.get(each.parent)
+			if (beside === undefined) {
+				kids.set(each.parent, [each])
+			} else {
+				beside.push(each)
+			}
+		}
+	}
+	return (id: string): ReadonlyArray<S> => {
+		const found = new Set<S>()
+		const look = (parent: string) => {
+			for (const each of kids.get(parent) ?? []) {
+				if (each.id !== id && !found.has(each)) {
+					found.add(each)
+					look(each.id)
+				}
+			}
+		}
+		look(id)
+		return [...found]
+	}
+}
+
+/**
+ * What keeps shapes seen where they are as they go into `parent`, by id. They go one at a time, as
+ * one may be inside another that goes too: it leaves that one, and is not carried by it.
+ */
+export const keptOnMove = (
+	shapes: ReadonlyMap<string, Shape>,
+	ids: ReadonlyArray<string>,
+	parent: string | null,
+): ReadonlyMap<string, PlacePatch> => {
+	const patched = new Map<string, PlacePatch>()
+	const over = turnIn({ byId: shapes }, parent)
+	const still = ids.every((id) => {
+		const shape = shapes.get(id)
+		return shape === undefined || sameTurn(turnOver({ byId: shapes }, shape), over)
+	})
+	if (still) {
+		return patched
+	}
+	const byId = new Map(shapes)
+	for (const id of ids) {
+		const shape = byId.get(id)
+		if (shape === undefined) {
+			continue
+		}
+		for (const each of keptInPlace(shape, insideOf(byId)(id), turnOver({ byId }, shape), over)) {
+			const old = byId.get(each.id)
+			if (old !== undefined) {
+				byId.set(each.id, { ...old, ...each.patch })
+				patched.set(each.id, { ...patched.get(each.id), ...each.patch })
+			}
+		}
+		byId.set(id, { ...(byId.get(id) ?? shape), parent })
+	}
+	return patched
 }
