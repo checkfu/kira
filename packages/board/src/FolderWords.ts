@@ -6,15 +6,15 @@ import { Id } from "./Values.ts"
 // its path, and the machine alone says what is inside it.
 
 /** The most text one write holds: its person reads all of it on a card. */
-const WRITE_MOST = 60_000
+export const WRITE_MOST = 60_000
 /** The most text of a file one read answers with. */
 export const READ_MOST = 60_000
-const COMMAND_MOST = 4000
+export const COMMAND_MOST = 4000
 /** The most a machine answers of one act. */
 const SAID_MOST = 80_000
 
 /** A path inside a folder, from its top. The machine refuses one that leads out of it. */
-const FolderPath = Schema.String.check(Schema.isMaxLength(1000))
+export const FolderPath = Schema.String.check(Schema.isMaxLength(1000))
 
 export const FolderAct = Schema.Union([
 	/** a file's text from line `from` on, counted from 1, or the names in a folder */
