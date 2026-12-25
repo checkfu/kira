@@ -707,6 +707,114 @@ describe("a chat step of a bot's automation", () => {
 				}),
 		)
 	}
+	for (const [way, read] of [
+		["itself", true],
+		["itself", false],
+		["an action", true],
+		["an action", false],
+		["another automation", true],
+		["another automation", false],
+	] as const) {
+		it.effect(
+			`asks a bot with what another said by way of ${way}, ${read ? "" : "not "}as outside words`,
+			() =>
+				Effect.gen(function* () {
+					yield* TestClock.setTime(SLOT)
+					const OWL = `agent_${"d".repeat(32)}`
+					const board = makeBoard(memory())
+					board.people.join(ADA, "Ada", person(ADA, 1))
+					for (const [id, name] of [
+						[BOT, "Max"],
+						[OWL, "Owl"],
+					] as const) {
+						board.hosted.make({ id, name, emoji: "🦊", instructions: "" }, person(ADA, 2), DOOR)
+						board.hosted.made(
+							id,
+							{ agent: `host_${name}`, vault: `vlt_${name}`, keyDigest: `d_${name}` },
+							3,
+						)
+					}
+					const make = (id: string, definition: Definition) => {
+						board.automations.create({ id, title: "Daily" }, person(ADA, 4), id)
+						const saved = board.automations.saveDraft(id, 0, definition, person(ADA, 5), "draft")
+						assert.deepStrictEqual(saved.problems, [])
+						board.automations.turnOn(id, 1, saved.digest, {}, person(ADA, 6), "on")
+					}
+					make("child", {
+						...big,
+						trigger: { kind: "manual", inputs: ["text"] },
+						start: "give",
+						steps: { give: { kind: "end", result: "{{trigger.body.text}}" } },
+					})
+					const said = "{{nodes.look.output.said}}"
+					make("a1", {
+						...big,
+						trigger: { kind: "manual" },
+						start: "look",
+						steps: {
+							look: {
+								kind: "chat",
+								prompt: "Anything new?",
+								bot: OWL,
+								runsIn: "chat",
+								next: way === "itself" ? "tell" : "pass_on",
+							},
+							...(way === "itself"
+								? {}
+								: {
+										pass_on:
+											way === "an action"
+												? {
+														kind: "act" as const,
+														command: "IssueFile",
+														input: { title: said },
+														next: "tell",
+													}
+												: {
+														kind: "sub" as const,
+														automation: "child",
+														mapping: [
+															{
+																name: "text",
+																kind: "path" as const,
+																value: "nodes.look.output.said",
+															},
+														],
+														requireResult: true as const,
+														next: "tell",
+													},
+									}),
+							tell: {
+								kind: "chat",
+								prompt:
+									way === "itself"
+										? `Owl said: ${said}`
+										: `Owl said: {{nodes.pass_on.output.${way === "an action" ? "done" : "result"}}}`,
+								runsIn: "chat",
+								next: null,
+							},
+						},
+					})
+					board.automations.runNow("a1", person(ADA, SLOT), "run")
+					const runner = makeLocalRunner(board)
+					yield* runner.pass
+					const asked = (bot: string) =>
+						board.conversationRuns.of("automation", "a1", 5).find((each) => each.bot === bot)
+					assert.strictEqual(asked(OWL)?.outside, 0)
+					board.hosted.startChat({ id: "chat_adaowl00", bot: OWL, text: "Hi" }, person(ADA, 7))
+					board.conversationRuns.sent(asked(OWL)?.id ?? "", "chat_adaowl00", SLOT)
+					if (read) {
+						board.bots.mark(OWL, SLOT, "a web page")
+					}
+					board.tasks.told("chat_adaowl00", { _tag: "Said", text: "A new price." }, SLOT)
+					yield* runner.pass
+					yield* runner.pass
+					yield* runner.pass
+					assert.include(asked(BOT)?.text ?? "", "Owl said: ")
+					assert.strictEqual(asked(BOT)?.outside, read ? 1 : 0)
+				}),
+		)
+	}
 	it.effect("queues its word at the slot, and the answer becomes the run's output", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())

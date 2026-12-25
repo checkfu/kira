@@ -157,6 +157,10 @@ const restsOn = (
 						),
 					}
 		}
+		case "TaskChange": {
+			const made = board.automations.get(decode(Acts.TaskChange.input, input).task)
+			return { lines: made === undefined ? [] : [`Automation: ${made.title}`] }
+		}
 		case "InstructionsSet": {
 			const now = board.hosted.get(call.actor.by)?.instructions ?? ""
 			const { text } = decode(Acts.InstructionsSet.input, input)
