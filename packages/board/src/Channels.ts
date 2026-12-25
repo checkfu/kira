@@ -4,6 +4,7 @@ import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { openProject } from "./ProjectOpen.ts"
 import { MAY_ACT_NOW } from "./Bots.ts"
+import { SKILL_SEEN_BY } from "./Skills.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Description, Id, personFor } from "./Values.ts"
@@ -234,11 +235,12 @@ export const readable = {
 		`EXISTS (SELECT 1 FROM code_sessions AS talked WHERE talked.id = ${alias}.session AND (talked.machine IS NULL OR talked.owner = ${reader}))`,
 	/**
 	 * A line of history under `alias`: a direct conversation's own lines, its messages' and the
-	 * files said in it are held back from anyone not in it, and a comment's from who may not read
-	 * the comment. The reader is named once, so it stays one bind however many rules ask for it.
+	 * files said in it are held back from anyone not in it, a comment's from who may not read
+	 * the comment, a bot's old memory doc's from all but its person, and a skill's draft's from all
+	 * but whom it is for and the bot that wrote it. The reader is named once, so it stays one bind however many rules ask for it.
 	 */
 	change: (alias = "changes", reader = "?") =>
-		`(${alias}.type NOT IN (${["code_comment", ...HELD_TYPES.map(({ type }) => type)].map((type) => `'${type}'`).join(", ")}) OR EXISTS (SELECT 1 FROM (SELECT ${reader} AS person) AS reading WHERE CASE WHEN ${alias}.type = 'code_comment' THEN EXISTS (SELECT 1 FROM code_comments AS said_there WHERE said_there.id = ${alias}.record AND ${readable.comment("said_there", "reading.person")}) ELSE NOT EXISTS (SELECT 1 FROM channels AS held WHERE ${membersOnly("held")} AND held.id = CASE ${alias}.type ${HELD_TYPES.map(({ type, holding }) => `WHEN '${type}' THEN ${HOME_OF[holding](alias)}`).join(" ")} END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = reading.person)) END))`,
+		`(${alias}.type NOT IN (${["code_comment", "doc", "skill", ...HELD_TYPES.map(({ type }) => type)].map((type) => `'${type}'`).join(", ")}) OR EXISTS (SELECT 1 FROM (SELECT ${reader} AS person) AS reading WHERE CASE WHEN ${alias}.type = 'code_comment' THEN EXISTS (SELECT 1 FROM code_comments AS said_there WHERE said_there.id = ${alias}.record AND ${readable.comment("said_there", "reading.person")}) WHEN ${alias}.type = 'doc' THEN ${readable.memoryDoc(`${alias}.record`, "reading.person")} WHEN ${alias}.type = 'skill' THEN NOT EXISTS (SELECT 1 FROM skills WHERE skills.id = ${alias}.record AND NOT ${SKILL_SEEN_BY("reading.person")}) OR EXISTS (SELECT 1 FROM changes AS wrote WHERE wrote.type = 'skill' AND wrote.record = ${alias}.record AND wrote.field = 'created' AND wrote.by = reading.person) ELSE NOT EXISTS (SELECT 1 FROM channels AS held WHERE ${membersOnly("held")} AND held.id = CASE ${alias}.type ${HELD_TYPES.map(({ type, holding }) => `WHEN '${type}' THEN ${HOME_OF[holding](alias)}`).join(" ")} END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = reading.person)) END))`,
 	/**
 	 * A line of a doc's history, under the column naming the doc: a bot's old memory doc's are
 	 * its person's alone, as the doc is (Docs.ts). The reader is one bind.
