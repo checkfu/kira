@@ -297,6 +297,12 @@ export const refusedAt = async (
 				for (const each of changed.splice(0)) {
 					wrong.add(`${way}: ${each}`)
 				}
+				for (const [name, node] of here) {
+					// what is typed there is sent by a browser's editor, which a test has none of
+					if (node.attrs["contenteditable"] === "true") {
+						wrong.add(`${way}: ${name} takes words`)
+					}
+				}
 				if (here.has("button Reload")) {
 					wrong.add(`${way}: the page could not be drawn`)
 				}

@@ -1881,7 +1881,7 @@ export const DocBody = Html.component({
 		}
 		// a doc with words is not typed in until its items are here: a block must belong to one.
 		// An empty one is, at once: a new doc's first words are no item's, and the read keeps them
-		const readOnly = archived || (model.held === null && props.text.trim() !== "")
+		const readOnly = props.archived || (model.held === null && props.text.trim() !== "")
 		// its actions sit at the end of the page's bar, as an issue's and a project's do
 		// the others who have this doc open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email

@@ -625,15 +625,16 @@ export const Changes = Html.component({
 				h,
 				{ style: part.body },
 				h.div.attrs(sx(part.head)).children(
-					// with none left, the page says that once, below
+					// with none left, or for one who may not ask, the page says that once, below
 					lines?.length !== 0 &&
+						!lookingOf(h) &&
 						h.p
 							.attrs(sx(part.lede, part.lineText))
 							.children(
 								`${groupWords(shows, who).lists} that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
 							),
 					// the spans count back from the shared time: offered once it has been read
-					...(shows._tag !== "Changes" || now === null
+					...(shows._tag !== "Changes" || now === null || lookingOf(h)
 						? []
 						: (
 								[
