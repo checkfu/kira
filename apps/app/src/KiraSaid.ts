@@ -65,6 +65,7 @@ const styles = stylex.create({
 		marginBlockStart: space.xs,
 		paddingInlineStart: space.lg,
 		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
 		color: color.fg,
 	},
 })
