@@ -681,6 +681,43 @@ describe("the bridge over agent sessions", () => {
 		)
 	}, 60_000)
 
+	it("refuses a bot's command once its person turned its computer off, also while its agent runs, and asks them nothing", async () => {
+		await run(
+			Effect.gen(function* () {
+				const replies = join(scratch(), "replies")
+				const heard = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{
+								...FAKE_AGENT,
+								command: `FAKE_ACP_MODE=kira-named FAKE_ACP_MODES=asks FAKE_ACP_HTTP=1 FAKE_ACP_REPLIES=${replies} bun ${FAKE}`,
+							},
+						]),
+					},
+					() => ({
+						tools: () => Effect.succeed({ url: "https://door.example/bot/mcp", key: "kbt_1" }),
+					}),
+				)
+				const bot = { id: `agent_${"b".repeat(32)}`, about: "You are Scout." }
+				const held = (...toolsOff: ReadonlyArray<"computer">) => ({
+					tools: true as const,
+					bot: { ...bot, held: { toolsOff, sites: [] } },
+				})
+				heard.change("s1", held("computer"))
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.at(-1)?.[1] === "idle", "the first turn's end")
+				assert.include(readFileSync(replies, "utf8"), "reject_once")
+				assert.isFalse(heard.told.some(([, state]) => state === "waiting"))
+				// turned on again, the next one is its person's to answer, by the agent that runs already
+				heard.change("s1", held())
+				yield* heard.bridge.reconcile
+				const line = yield* overLine(heard.bridge)
+				yield* line.send(follow(2, "wait_2"))
+				yield* until(() => heard.told.at(-1)?.[1] === "waiting", "the ask")
+			}),
+		)
+	}, 60_000)
+
 	it("does not start a bot on an agent that can't be told to ask first", async () => {
 		await run(
 			Effect.gen(function* () {

@@ -145,8 +145,31 @@ describe("a machine that runs a bot", () => {
 			assert.strictEqual(told?.agent, "claude")
 			assert.strictEqual(told?.bot?.id, MAX)
 			assert.include(told?.bot?.about ?? "", "Be brief.")
+			assert.deepStrictEqual(told?.bot?.held, { toolsOff: [], sites: [] })
 			assert.strictEqual((yield* call("placed", { session: CHAT, terminal: "acp" })).status, 200)
 			assert.isNull(sessionsIn((yield* call("sessions")).text).sessions[0]?.prompt)
+		}),
+	)
+
+	it.effect("is told what its person turned off and blocked, and so is the bot", () =>
+		Effect.gen(function* () {
+			const { board, call } = setUp()
+			yield* call("placed", { session: CHAT, terminal: "acp" })
+			board.hosted.edit(
+				MAX,
+				{
+					tools: [{ tool: "computer", on: false }],
+					sites: [{ host: "example.com", says: "block" }],
+				},
+				person(ADA, 7),
+			)
+			const [told] = sessionsIn((yield* call("sessions")).text).sessions
+			assert.deepStrictEqual(told?.bot?.held, {
+				toolsOff: ["computer"],
+				sites: [{ host: "example.com", says: "block" }],
+			})
+			assert.include(told?.bot?.about ?? "", "turned off what you would need to run commands")
+			assert.include(told?.bot?.about ?? "", "example.com")
 		}),
 	)
 

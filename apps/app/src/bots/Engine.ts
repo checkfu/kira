@@ -1,4 +1,8 @@
 import { BotEngine } from "@kira/board/BotEngine"
+import type { BotHeld } from "@kira/board/BotHeld"
+import { Sites } from "@kira/board/BotSites"
+import type { SiteSays } from "@kira/board/BotSites"
+import { ToolsOff } from "@kira/board/BotTools"
 import type { MachineListed } from "@kira/board/Machines"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -8,7 +12,7 @@ import * as stylex from "@stylexjs/stylex"
 import { EditHostedBot, ForgetBotKeys, GetMe, Machines, settledAs } from "../Kira.ts"
 import { MachineSetupOf, planWords } from "../MachineSetup.ts"
 import { codeMachinesHref } from "../routes.ts"
-import { settings } from "../settings/parts.ts"
+import { part as settings } from "../settings/parts.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -39,6 +43,58 @@ const meansOf = (machine: string, tool: string): ReadonlyArray<string> => [
 	"A time that comes while the machine is away waits an hour, and is then skipped.",
 ]
 
+/** How many websites are named before the rest are counted. */
+const NAMED_MOST = 5
+
+/**
+ * What its person turned off for it or said of a website, each with how far it holds there: the
+ * connector refuses what the tool asks before it does (BotHeld.ts), and hears of nothing else.
+ */
+const heldOf = (
+	machine: string,
+	tool: string,
+	{ toolsOff, sites }: BotHeld,
+): ReadonlyArray<string> => {
+	const named = (says: SiteSays): string => {
+		const hosts = sites.flatMap((site) => (site.says === says ? [site.host] : []))
+		const more = hosts.length - NAMED_MOST
+		return `${hosts.slice(0, NAMED_MOST).join(", ")}${more > 0 ? ` and ${more} more` : ""}`
+	}
+	const [blocked, asked] = [named("block"), named("ask")]
+	/** what is not refused all the same */
+	const past = (...first: ReadonlyArray<string>): string =>
+		[
+			...first,
+			`what ${tool} is set up on ${machine} to do without asking`,
+			...(toolsOff.includes("computer") ? [] : ["a command you say yes to"]),
+		].join(", or ")
+	return [
+		...(toolsOff.includes("computer")
+			? [
+					`You turned off running commands and writing files. There, each one it asks for is refused, but not ${past()}.`,
+				]
+			: []),
+		...(toolsOff.includes("web")
+			? [
+					`You turned off searching the web. There, each page and search it asks for is refused, but not ${past()}.`,
+				]
+			: []),
+		...(toolsOff.includes("browser")
+			? [
+					`You turned off its browser. kira gives it none there, but a tool server you set up on ${machine} may.`,
+				]
+			: []),
+		...(blocked === ""
+			? []
+			: [
+					`You blocked ${blocked}. There, a page it asks for by its address is refused, but not ${past("a search")}.`,
+				]),
+		...(asked === ""
+			? []
+			: [`You are asked before it reads ${asked}. There, you may not be for ${past("a search")}.`]),
+	]
+}
+
 const EngineMessage = UiSchema.TaggedEnum({
 	PickedMachine: { machine: Schema.String },
 	PickedTool: { tool: Schema.String },
@@ -56,6 +112,8 @@ export const BotRunsOn = Html.component({
 		name: Schema.String,
 		shared: Schema.Boolean,
 		engine: Schema.NullOr(BotEngine),
+		toolsOff: ToolsOff,
+		sites: Sites,
 	}),
 	model: Schema.Struct({
 		/** the machine picked and not said yes to yet, or the service; none while nothing is being changed */
@@ -167,6 +225,8 @@ export const BotRunsOn = Html.component({
 		const optionWords = ({ name: called, online, runsBots }: MachineListed) =>
 			`${called}${runsBots === 0 ? " (its connector is too old)" : online ? "" : " (offline)"}`
 		const disabled = model.busy ? "" : undefined
+		const held =
+			engine === null || machine === undefined ? [] : heldOf(machine.name, engine.name, h.props)
 		return h.section.attrs({ "aria-label": "Where it runs", ...sx(styles.box) }).children(
 			h.div.attrs(sx(styles.picks)).children(
 				FormField(h, { id: "bot-runs-on", label: "Runs on" }, (attrs) =>
@@ -239,9 +299,10 @@ export const BotRunsOn = Html.component({
 							: h.ul
 									.attrs(sx(part.hint, styles.means))
 									.children(
-										meansOf(machine.name, agent.name).map((words) =>
-											h.li.key(words).children(words),
-										),
+										[
+											...heldOf(machine.name, agent.name, h.props),
+											...meansOf(machine.name, agent.name),
+										].map((words) => h.li.key(words).children(words)),
 									)),
 			changing &&
 				picked === SERVICE &&
@@ -288,6 +349,15 @@ export const BotRunsOn = Html.component({
 												: "The machine is offline: what you say waits for it."
 									} The model picked here is only for what runs on the agent service.`,
 						),
+					machine !== undefined &&
+						held.length > 0 &&
+						h.ul
+							.key("held")
+							.attrs({
+								"aria-label": `What you turned off, on ${machine.name}`,
+								...sx(part.hint, styles.means),
+							})
+							.children(held.map((words) => h.li.key(words).children(words))),
 					limits.map((limit) =>
 						h.p.key(`limit:${limit.name}`).attrs(sx(part.hint)).children(planWords(limit)),
 					),

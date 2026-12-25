@@ -461,7 +461,14 @@ const BotHomeShown = Html.component({
 				own !== undefined &&
 				Component.child(BotRunsOn, {
 					key: `runs-on:${own.id}`,
-					props: { bot: own.id, name: own.name, shared: own.shared, engine: own.engine },
+					props: {
+						bot: own.id,
+						name: own.name,
+						shared: own.shared,
+						engine: own.engine,
+						toolsOff: own.toolsOff,
+						sites: own.sites,
+					},
 				}),
 			effort:
 				own !== undefined &&

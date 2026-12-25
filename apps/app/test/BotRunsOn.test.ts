@@ -63,6 +63,8 @@ describe("where a bot runs", () => {
 				name: "Max",
 				shared: false,
 				engine: null,
+				toolsOff: [],
+				sites: [],
 			})
 			yield* page.expect(runsOn).toHaveValue("")
 			yield* page
@@ -88,6 +90,8 @@ describe("where a bot runs", () => {
 				name: "Max",
 				shared: false,
 				engine: CLAUDE,
+				toolsOff: [],
+				sites: [],
 			})
 			yield* page.expect(runsOn).toHaveValue(STUDIO)
 			yield* page.expect(withTool).toHaveValue("claude")
@@ -102,6 +106,29 @@ describe("where a bot runs", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, setup]), Effect.runPromise)
 	})
 
+	it("says how far what its person turned off holds there, before they press and while it runs there", async () => {
+		const bot = {
+			bot: MAX,
+			name: "Max",
+			shared: false,
+			toolsOff: ["computer" as const],
+			sites: [{ host: "example.com", says: "block" as const }],
+		}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotRunsOn, { ...bot, engine: null })
+			yield* page.expect(words("You turned off running commands")).toBeAbsent()
+			yield* page.change(runsOn, STUDIO)
+			yield* page.expect(words("You turned off running commands")).toExist()
+			yield* page.expect(words("You blocked example.com")).toExist()
+			yield* page.expect(button("Run it on Studio")).toExist()
+			yield* page.expect(words("You turned off searching the web")).toBeAbsent()
+
+			const there = yield* HtmlPlay.make(BotRunsOn, { ...bot, engine: CLAUDE })
+			yield* there.expect(words("what Claude is set up on Studio to do without asking")).toExist()
+			yield* there.expect(words("You blocked example.com")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([max().layer, setup]), Effect.runPromise)
+	})
+
 	it("is the agent service for a shared bot, and says why", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(BotRunsOn, {
@@ -109,6 +136,8 @@ describe("where a bot runs", () => {
 				name: "Max",
 				shared: true,
 				engine: null,
+				toolsOff: [],
+				sites: [],
 			})
 			yield* page.expect(runsOn).toBeDisabled()
 			yield* page.expect(words("no teammate's words go to your computer")).toExist()
