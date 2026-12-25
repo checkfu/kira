@@ -651,6 +651,7 @@ export const makeBoard = (
 			: {
 					name: hosted.get(bot)?.name ?? "The bot",
 					limit: at.limit,
+					why: at.why,
 					raiser: at.owner === emailOf(reader) ? null : nameOf(at.owner),
 				}
 	}
