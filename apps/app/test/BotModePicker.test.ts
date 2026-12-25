@@ -34,6 +34,24 @@ describe("how a bot asks", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("has a switch that lets it set up the person's other bots, off until they turn it on", async () => {
+		const { layer, board } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotChoices, { bot: MAX, name: "Max" })
+			const manages = HtmlLocator.role("switch", { name: "Let it set up your other bots" })
+			yield* page.expect(manages).toHaveAttribute("aria-checked", "false")
+			yield* page.click(manages)
+			yield* page.expect(manages).toBeChecked()
+			assert.isTrue(board.hosted.get(MAX)?.mayManage)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("has a switch for the web, a browser and its computer, all on until its person turns one off", async () => {
 		const { layer, board } = world((made) => {
 			made.hosted.make(
@@ -55,6 +73,12 @@ describe("how a bot asks", () => {
 			yield* page.click(browser)
 			yield* page.expect(browser).toBeChecked()
 			assert.deepStrictEqual(board.hosted.get(MAX)?.toolsOff, ["computer"])
+			// what spends the workspace's money is off until its person turns it on
+			const pictures = HtmlLocator.role("switch", { name: "Make pictures" })
+			yield* page.expect(pictures).toHaveAttribute("aria-checked", "false")
+			yield* page.click(pictures)
+			yield* page.expect(pictures).toBeChecked()
+			assert.isTrue(board.hosted.get(MAX)?.pictures)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

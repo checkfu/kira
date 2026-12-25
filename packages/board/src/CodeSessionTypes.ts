@@ -808,6 +808,8 @@ export const NewCodeSession = Schema.Struct({
 	tools: Schema.optionalKey(Schema.Boolean),
 	/** With kira's tools, its person lets it start other sessions of theirs (CodeHelpers.ts). */
 	mayStart: Schema.optionalKey(Schema.Boolean),
+	/** Its person gives its agent a browser on that machine, where the machine's owner allowed one. */
+	browser: Schema.optionalKey(Schema.Boolean),
 	/** The project's tool servers its person left out of it (serverKey); left out, none. */
 	without: Schema.optionalKey(LeftOut),
 	/** The project's repositories its person left out of it; left out, none. Never the first. */

@@ -13,6 +13,7 @@ import { gatherKept, keptToGive } from "./KeptFiles.ts"
 import { agentConnections, digestOfConnections } from "./AgentConnections.ts"
 import type { SkillOnHost } from "@kira/board/Skills"
 import { skillFile } from "./SkillFile.ts"
+import { secretsAmong } from "./MachineSecrets.ts"
 import { recovering } from "./Recover.ts"
 import { Board, Pulse } from "./Services.ts"
 import { leavingWith, signInsOf } from "./ToolCredentials.ts"
@@ -187,7 +188,27 @@ const tending = (
 		return Effect.void
 	}
 	const busy = new Set<string>()
-	const onHost = (work: HostedBotWork): BotOnHost => ({
+	/** Whether a bot's vault holds a secret of its own; one the host no longer has holds none. */
+	const holdsOwn = (vault: string) =>
+		checkfu.credentials(vault).pipe(
+			Effect.timeout(ASK_FOR),
+			Effect.map((held) => secretsAmong(held, { kira_key: "bot_secret" }).length > 0),
+			Effect.catchIf(
+				(error) => error._tag === "CheckfuError" && error.status === 404,
+				() => Effect.succeed(false),
+			),
+		)
+	/**
+	 * A bot as the host is told of it. That it has no secret is never taken from the board alone: a
+	 * workspace that was restored or taken back says what it said then, and its vault is as it is now.
+	 * One whose vault can't be read is not told, so what it asks before is never loosened on a guess.
+	 */
+	const onHost = (work: HostedBotWork) =>
+		Effect.map(
+			work.secrets || work.vault === null ? Effect.succeed(work.secrets) : holdsOwn(work.vault),
+			(secrets) => asTold(work, secrets),
+		)
+	const asTold = (work: HostedBotWork, secrets: boolean): BotOnHost => ({
 		kiraId: work.bot.id,
 		name: work.bot.name,
 		instructions: work.bot.instructions,
@@ -195,7 +216,8 @@ const tending = (
 		effort: work.bot.effort,
 		mode: work.bot.mode,
 		toolsOff: work.bot.toolsOff,
-		secrets: work.secrets,
+		secrets,
+		mayManage: work.bot.mayManage,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
@@ -233,8 +255,10 @@ const tending = (
 				}
 				yield* Effect.forEach(has, keepSkill).pipe(
 					Effect.flatMap((skills) =>
-						checkfu.updateBot(agent, { ...onHost(work), skills }).pipe(
-							Effect.timeout(ASK_FOR),
+						onHost(work).pipe(
+							Effect.flatMap((bot) =>
+								checkfu.updateBot(agent, { ...bot, skills }).pipe(Effect.timeout(ASK_FOR)),
+							),
 							// its mode is also what its apps' tools ask before: no chat starts before they say so
 							Effect.andThen(
 								board.connections.listForBot(id).some((each) => each.state === "working")
@@ -298,10 +322,15 @@ const tending = (
 			const key = `kbt_${(yield* newHookSecret).secret}`
 			const keyDigest = yield* digestOf(key)
 			const made = yield* checkfu
-				.makeBot(onHost(work), work.door, key)
+				.makeBot(asTold(work, work.secrets), work.door, key)
 				.pipe(Effect.timeout(ASK_FOR))
+			// asked for again after a restore, the host answers with the vault it made the first time
+			const secrets = yield* holdsOwn(made.vault)
 			const at = yield* Clock.currentTimeMillis
 			board.hosted.made(id, { ...made, keyDigest }, at)
+			if (secrets) {
+				board.hosted.holdsSecrets(id, true, at)
+			}
 		}).pipe(
 			Effect.catch((error) =>
 				Effect.flatMap(Clock.currentTimeMillis, (at) =>
@@ -732,8 +761,9 @@ const tending = (
 			if ((pushed.get(id) ?? digestOfConnections([], [])) === digest) {
 				return false
 			}
+			const bot = yield* onHost(work)
 			yield* checkfu
-				.updateBot(agent, onHost(work), { door, connections: wanted, signIns })
+				.updateBot(agent, bot, { door, connections: wanted, signIns })
 				.pipe(Effect.timeout(ASK_FOR))
 			pushed.set(id, digest)
 			// its conversations hold what they began with: what the agent now holds is theirs to be told

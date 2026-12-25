@@ -1,9 +1,9 @@
+import type { KeptAgent } from "../src/Agents.ts"
 import { makeDeliveries } from "../src/Deliveries.ts"
 import { FoldersError } from "../src/Folders.ts"
 import type {
 	AgentOptions,
 	CodeEvent,
-	MachineAgent,
 	MachineServer,
 	SessionState,
 	SetupState,
@@ -42,6 +42,7 @@ import { assert, describe, it, vi } from "vitest"
 import type { Arranging } from "../src/Arranging.ts"
 import { makePictures } from "../src/Pictures.ts"
 import { makeBridge } from "../src/Bridge.ts"
+import { BrowserError } from "../src/BrowserPipe.ts"
 import { repoOfAddress } from "../src/Origin.ts"
 import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
 import { fakePictures } from "./fakeBridge.ts"
@@ -63,7 +64,7 @@ import { here } from "./machine.ts"
 const FAKE = fileURLToPath(new URL("./fakeAgent.ts", import.meta.url))
 const FAKE_AGENT = { id: "fake", name: "Fake", command: `FAKE_ACP_MODE=ok bun ${FAKE}` }
 
-type Agent = MachineAgent
+type Agent = KeptAgent
 
 /** kira could not be reached: the one failure a call is asked again after. */
 const UNREACHABLE: KiraError = { _tag: "KiraError", message: "kira could not be reached" }
@@ -312,6 +313,51 @@ describe("how an agent works, from kira", () => {
 					() => line.said.some((each) => each._tag === "moded" && each.outcome === "not_running"),
 					"no such session",
 				)
+			}),
+		))
+})
+
+describe("a shell in a session's folder", () => {
+	it("opens once its agent runs there, and is gone before the session is", () =>
+		run(
+			Effect.gen(function* () {
+				const shell = `shell_${"a".repeat(16)}`
+				const shells: Array<string> = []
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [FAKE_AGENT]),
+					shells: {
+						allowed: Effect.succeed(true),
+						open: ({ cwd, env }) =>
+							Effect.as(
+								Effect.acquireRelease(
+									Effect.sync(() => shells.push(`opened in ${cwd} for ${env["KIRA_SESSION"]}`)),
+									() => Effect.sync(() => shells.push("ended")),
+								),
+								{ output: Stream.never, write: () => Effect.void, resize: () => Effect.void },
+							),
+					},
+				})
+				const line = yield* overLine(seen.bridge)
+				const told = (ask: number) =>
+					Effect.gen(function* () {
+						const answer = () =>
+							line.said.find((each) => each._tag === "shelled" && each.ask === ask)
+						yield* until(() => answer() !== undefined, `answer to ${ask}`)
+						const found = answer()
+						return found?._tag === "shelled" ? found.told._tag : undefined
+					})
+				const want = { _tag: "Open", shell } as const
+				yield* line.send({ _tag: "shells", ask: 1, session: "s9", want })
+				assert.strictEqual(yield* told(1), "Not")
+				yield* until(() => seen.told.some(([, state]) => state === "idle"), "its agent at rest")
+				yield* line.send({ _tag: "shells", ask: 2, session: "s1", want })
+				assert.strictEqual(yield* told(2), "Shells")
+				assert.deepStrictEqual(shells, [`opened in ${seen.root} for s1`])
+				seen.change("s1", { ending: true })
+				yield* seen.bridge.reconcile
+				assert.strictEqual(shells.at(-1), "ended")
+				yield* line.send({ _tag: "shells", ask: 3, session: "s1", want })
+				assert.strictEqual(yield* told(3), "Not")
 			}),
 		))
 })
@@ -755,6 +801,44 @@ describe("the bridge over agent sessions", () => {
 		)
 	}, 60_000)
 
+	it("gives an agent the browser its person gave it", async () => {
+		await run(
+			Effect.gen(function* () {
+				const servers = join(scratch(), "servers")
+				const agent = {
+					...FAKE_AGENT,
+					command: `FAKE_ACP_MODE=ok FAKE_ACP_SERVERS=${servers} bun ${FAKE}`,
+				}
+				const browser = { name: "browser", command: "bun", args: ["connector", "browser"], env: [] }
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [agent]),
+					browsers: { server: Effect.succeed(browser) },
+				})
+				seen.change("s1", { browser: true })
+				yield* seen.bridge.reconcile
+				yield* until(() => existsSync(servers), "the session was opened")
+				assert.deepStrictEqual(JSON.parse(readFileSync(servers, "utf8").trim()), [browser])
+			}),
+		)
+	}, 60_000)
+
+	it("says why an agent has no browser where its person gave it one, and starts it", async () => {
+		await run(
+			Effect.gen(function* () {
+				const none = new BrowserError({ message: "no browser was found on this machine." })
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [FAKE_AGENT]),
+					browsers: { server: Effect.fail(none) },
+				})
+				seen.change("s1", { browser: true })
+				yield* seen.bridge.reconcile
+				const left = () => seen.said.find(({ type }) => type === "session.servers_left_out")
+				yield* until(() => left() !== undefined, "why it has none was said")
+				assert.strictEqual(left()?.text, "browser: no browser was found on this machine.")
+			}),
+		)
+	}, 60_000)
+
 	it("a kept state that cannot be read does not stop the session starting", async () => {
 		await run(
 			Effect.gen(function* () {
@@ -854,6 +938,58 @@ describe("the bridge over agent sessions", () => {
 			}),
 		)
 	})
+	it("starts two entries of one agent each with what is set for it, and its session's own name", async () => {
+		await run(
+			Effect.gen(function* () {
+				const at = scratch()
+				const command = `printf '%s %s\\n' "$KIRA_SESSION" "$ACCOUNT" >> ${join(at, "started")}; FAKE_ACP_MODE=ok bun ${FAKE}`
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [
+						{ ...FAKE_AGENT, command, env: { ACCOUNT: "personal" } },
+						{ id: "work", name: "Work", command, env: { ACCOUNT: "work", KIRA_SESSION: "other" } },
+					]),
+				})
+				seen.sessions.push({
+					id: "s2",
+					title: "Other",
+					agent: "work",
+					harness: "acp",
+					terminal: null,
+					state: null,
+					prompt: "hello",
+					project: null,
+				})
+				yield* seen.bridge.reconcile
+				const started = () =>
+					existsSync(join(at, "started"))
+						? readFileSync(join(at, "started"), "utf8").trim().split("\n").toSorted()
+						: []
+				yield* until(() => started().length === 2, "both were started")
+				assert.deepStrictEqual(started(), ["s1 personal", "s2 work"])
+			}),
+		)
+	}, 60_000)
+
+	it("an agent that dies saying what was set for it does not say it to kira", async () => {
+		await run(
+			Effect.gen(function* () {
+				const seen = yield* setUpWith({
+					arranging: agentsOf(() => [
+						{
+							...FAKE_AGENT,
+							command: `echo "refused with $MADE_UP_KEY" >&2; exit 1`,
+							env: { MADE_UP_KEY: "made-up-value" },
+						},
+					]),
+				})
+				yield* seen.bridge.reconcile
+				const heard = () => JSON.stringify([seen.said, seen.told, seen.sessions, seen.logged])
+				yield* until(() => heard().includes("refused with [hidden]"), "its last words were told")
+				assert.notInclude(heard(), "made-up-value")
+			}),
+		)
+	}, 60_000)
+
 	it("an agent set up after the first look runs at the next, with no restart", async () => {
 		await run(
 			Effect.gen(function* () {

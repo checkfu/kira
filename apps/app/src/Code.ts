@@ -57,6 +57,8 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 		tools: Schema.optionalKey(Schema.Boolean),
 		/** with those, it may start other sessions of its person's, that work as it does */
 		mayStart: Schema.optionalKey(Schema.Boolean),
+		/** its agent is given a browser on the machine */
+		browser: Schema.optionalKey(Schema.Boolean),
 		/** the project's tool servers left out of it, by their keys */
 		without: Schema.optionalKey(Schema.Array(Schema.String)),
 		/** the project's other repositories left out of it, by their addresses */
@@ -93,6 +95,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 				base,
 				tools,
 				mayStart,
+				browser,
 				without = [],
 				withoutRepos = [],
 			}) =>
@@ -117,6 +120,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 							...(base === undefined ? {} : { base }),
 							...(tools === true ? { tools: true } : {}),
 							...(tools === true && mayStart === true ? { mayStart: true } : {}),
+							...(browser === true ? { browser: true } : {}),
 							...(without.length === 0 ? {} : { without }),
 							...(withoutRepos.length === 0 ? {} : { withoutRepos }),
 						},

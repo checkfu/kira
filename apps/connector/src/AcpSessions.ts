@@ -140,6 +140,8 @@ interface AcpRunnerOptions {
 	readonly title: string
 	/** the start command, looked up from the machine's agents by the session's agent; null when the machine has no such agent */
 	readonly command: string | null
+	/** what this machine's owner set for that agent: given to it as it starts, and said nowhere */
+	readonly env?: Readonly<Record<string, string>> | undefined
 	/** the agent's own id, for the words when it is missing */
 	readonly agentName: string | null
 	/** why the session may not start here at all: said in its chat, and it ends; null when it may */
@@ -360,18 +362,22 @@ export const runAcpSession = (
 				from._tag === "Ended" ? [false, from] : [true, { _tag: "Ended", failure }],
 			)
 
+		/** the last place of the feed that kira has: past the conversation from before once that is said */
+		const has = yield* Ref.make(stood)
 		const startupFailure = (words: string) =>
-			uploadFeed(
-				options.session,
-				makeFeed({ seq: stood + 1, id: options.session }, now).died(words),
-				options.said,
-				(lastSeq) =>
-					options.keptWrite({
-						sessionId: options.kept?.sessionId ?? null,
-						loadSession: options.kept?.loadSession ?? false,
-						lastSeq,
-						...(options.kept?.mode === undefined ? {} : { mode: options.kept.mode }),
-					}),
+			Effect.flatMap(Ref.get(has), (last) =>
+				uploadFeed(
+					options.session,
+					makeFeed({ seq: last + 1, id: options.session }, now).died(words),
+					options.said,
+					(lastSeq) =>
+						options.keptWrite({
+							sessionId: options.kept?.sessionId ?? null,
+							loadSession: options.kept?.loadSession ?? false,
+							lastSeq,
+							...(options.kept?.mode === undefined ? {} : { mode: options.kept.mode }),
+						}),
+				),
 			).pipe(Effect.catch((error) => log(error.message)))
 		// a session that may not start, or no command for the agent it names: it ends with why
 		if ((options.refusal ?? null) !== null || options.command === null || options.command === "") {
@@ -398,7 +404,7 @@ export const runAcpSession = (
 		const connection = yield* options.run.run({
 			command: options.command,
 			cwd: options.cwd,
-			env: { KIRA_SESSION: options.session },
+			env: { ...options.env, KIRA_SESSION: options.session },
 		})
 
 		/** the agent could not do what was asked: its person is told in words with one thing to do, and the runner fails */
@@ -469,10 +475,10 @@ export const runAcpSession = (
 			)
 		}
 		const history = earlier === null ? [] : fromBefore(options.session, earlier.said, now)
-		yield* uploadFeed(options.session, history, options.said, () => Effect.void).pipe(
-			Effect.catch(({ message }) => failed(new AcpRefused({ message, tail: "" }))),
-		)
-		const seed = Math.max(stood, history.at(-1)?.seq ?? 0)
+		yield* uploadFeed(options.session, history, options.said, (seq) =>
+			Ref.update(has, (last) => Math.max(last, seq)),
+		).pipe(Effect.catch(({ message }) => failed(new AcpRefused({ message, tail: "" }))))
+		const seed = yield* Ref.get(has)
 		const feed = makeFeed({ seq: seed + 1, id: options.session }, now)
 		const opened =
 			loaded ??

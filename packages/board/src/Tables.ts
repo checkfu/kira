@@ -4055,6 +4055,19 @@ CREATE VIEW lake_spend AS
 		WHERE picture.state <> 'refused'
 	);
 `,
+	// whether a bot may make pictures, which cost the workspace money: off until its person turns it on
+	`
+ALTER TABLE hosted_bots ADD COLUMN pictures INTEGER NOT NULL DEFAULT 0;
+`,
+	// a session on a machine whose person gave its agent a browser there
+	`
+ALTER TABLE code_sessions ADD COLUMN browser INTEGER NOT NULL DEFAULT 0;
+`,
+	// whether a bot may ask to make, change and retire its person's others; and which bot asked for one
+	`
+ALTER TABLE hosted_bots ADD COLUMN may_manage INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE hosted_bots ADD COLUMN made_by TEXT;
+`,
 	// the repositories a project has beside its first, and those a session of several was given
 	// (ProjectRepos.ts)
 	`

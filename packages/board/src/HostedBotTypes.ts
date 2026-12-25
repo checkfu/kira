@@ -92,12 +92,19 @@ export const HostedBotChanges = Schema.Struct({
 	mode: Schema.optional(BotMode),
 	/** The web, a browser and its computer, each turned on or off; one not named stays as it is. */
 	tools: Schema.optional(Schema.Array(ToolSwitch)),
+	/** Whether it may make pictures, which the workspace's own key pays for: off until its person says. */
+	pictures: Schema.optional(Schema.Boolean),
+	/** Whether it may ask to make, change and retire its person's other bots. */
+	mayManage: Schema.optional(Schema.Boolean),
 })
 
 export type HostedBotChanges = typeof HostedBotChanges.Type
 
 /** What a bot may change of itself. */
 export type BotSelf = Pick<HostedBotChanges, "name" | "emoji" | "model" | "effort" | "backups">
+
+/** What a bot may change of another of its person's, on their yes. */
+export type BotSiblingChange = Pick<HostedBotChanges, "name" | "emoji" | "model" | "instructions">
 
 /**
  * How a bot stands on the host: waiting to be made there, ready, or refused (with why). A bot
@@ -151,6 +158,10 @@ export const HostedBot = Schema.Struct({
 	mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
 	/** What its person turned off, of the web, a browser and its computer. */
 	toolsOff: ToolsOff.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** Whether its person lets it make pictures (BotPictures.ts). */
+	pictures: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** Whether it may ask to make, change and retire its person's other bots (BotSiblings.ts). */
+	mayManage: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** The skills it has, by id (Skills.ts). */
 	skills: SkillIds.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })

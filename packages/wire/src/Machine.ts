@@ -3,9 +3,19 @@ import type { AttachedItem } from "@kira/board/Attached"
 import { sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
 import { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
+import {
+	TrackedNames,
+	fileQuery,
+	FilePatch,
+	FilesTold,
+	FilesWant,
+	ShellId,
+	ShellsTold,
+	ShellsWant,
+} from "@kira/board/MachineWords"
 import { MachineConversations } from "@kira/board/MachineConversations"
+import { PickTold, PickWant } from "@kira/board/PickWords"
 import { RunLogTold, RunLogWant } from "@kira/board/RunWords"
-import { TrackedNames, fileQuery, FilePatch, FilesTold, FilesWant } from "@kira/board/MachineWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
 import { Repo } from "@kira/board/RepoAddress"
 import { RefName } from "@kira/board/SessionBase"
@@ -84,6 +94,8 @@ const Cells = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }))
 export const Size = Schema.Struct({ cols: Cells, rows: Cells })
 export type Size = typeof Size.Type
 
+/** A count of a shell's bytes. */
+const Bytes = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0xff_ff_ff_ff }))
 const View = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0xff_ff_ff_ff }))
 /** The number kira gives one question to a machine, so its answer is known for it. */
 const Ask = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0xff_ff_ff_ff }))
@@ -209,16 +221,28 @@ export const CommitOutcome = Schema.Union([
 ])
 export type CommitOutcome = typeof CommitOutcome.Type
 export const ToMachine = Schema.Union([
-	/** A page wants this terminal. Without `steer` the machine only shows it: no keys, no resizing. */
+	/**
+	 * A page shows this shell of a session, to its person: `opened` answers, then its bytes. Sent, with
+	 * the words about a view below, only to a machine that has said `shells`.
+	 */
 	Schema.TaggedStruct("open", {
 		view: View,
-		terminal: Schema.String.check(Schema.isMaxLength(200)),
-		steer: Schema.Boolean,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		shell: ShellId,
 		cols: Cells,
 		rows: Cells,
 	}),
 	Schema.TaggedStruct("resize", { view: View, cols: Cells, rows: Cells }),
+	/** The page has drawn this many more of the view's bytes, so as many may follow (SHELL_AHEAD). */
+	Schema.TaggedStruct("drew", { view: View, bytes: Bytes }),
+	/** The page has gone. Its shell goes on. */
 	Schema.TaggedStruct("close", { view: View }),
+	/** A session's owner lists the shells in its folder, opens one, or closes one. */
+	Schema.TaggedStruct("shells", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		want: ShellsWant,
+	}),
 	/** The board has something new for this machine: read its sessions again. */
 	Schema.TaggedStruct("poke", {}),
 	Schema.TaggedStruct("names", {
@@ -415,6 +439,15 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		want: RunLogWant,
 	}),
+	/**
+	 * A session's owner points at something in the app it runs: it is shown at an address of its own
+	 * there, with the picker in it. Sent only to a machine that has said it has `picks_elements`.
+	 */
+	Schema.TaggedStruct("pick", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		want: PickWant,
+	}),
 ])
 export type ToMachine = typeof ToMachine.Type
 
@@ -531,6 +564,9 @@ export const WRITES_FILES = "writes_files"
  */
 export const RUN_LOGS = "run_logs"
 
+/** What a connector says it can do: show a session's app with the picker in it, on its own computer. */
+export const PICKS_ELEMENTS = "picks_elements"
+
 /**
  * What a connector says it can do: fetch the files a person gave a session before it began, and say
  * where each is in its first words. Files are taken only for a machine that says so.
@@ -603,9 +639,12 @@ export const FromMachine = Schema.Union([
 	 * and is handed no words (see `say`). A word kira does not know is let be.
 	 */
 	Schema.TaggedStruct("hello", { can: Schema.Array(Schema.String) }),
-	/** The terminal's own size, so a page that only watches can draw it as it is. */
-	Schema.TaggedStruct("sized", { view: View, cols: Cells, rows: Cells }),
-	/** The view is over: the terminal ended, or the machine would not show it. */
+	/**
+	 * A view begins, or begins again: what the page drew is wiped, and the first `bytes` that follow
+	 * are what the shell printed before now. What asks the terminal a question in them is not answered.
+	 */
+	Schema.TaggedStruct("opened", { view: View, bytes: Bytes }),
+	/** The view is over: the shell ended, or the machine would not show it. */
 	Schema.TaggedStruct("closed", { view: View, reason: Reason }),
 	Schema.TaggedStruct("named", { ask: Ask, paths: TrackedNames }),
 	/** The file a `patch` asked for, as the machine read it just now. */
@@ -633,8 +672,12 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("turned", { ask: Ask, told: TurnTold }),
 	/** What a `files` came to. */
 	Schema.TaggedStruct("filed", { ask: Ask, told: FilesTold }),
+	/** What a `shells` came to. */
+	Schema.TaggedStruct("shelled", { ask: Ask, told: ShellsTold }),
 	/** What a `runLog` came to. */
 	Schema.TaggedStruct("runLogged", { ask: Ask, told: RunLogTold }),
+	/** What a `pick` came to. */
+	Schema.TaggedStruct("picking", { ask: Ask, told: PickTold }),
 	/** What a `forget` came to. */
 	Schema.TaggedStruct("forgotten", {
 		ask: Ask,
@@ -645,15 +688,21 @@ export const FromMachine = Schema.Union([
 ])
 export type FromMachine = typeof FromMachine.Type
 
-/** A page to kira: the size it draws at. The first one opens the view. */
-const FromPage = Schema.TaggedStruct("size", { cols: Cells, rows: Cells })
-type FromPage = typeof FromPage.Type
+/** A page showing a shell, to kira. */
+const FromPage = Schema.Union([
+	/** The size it draws at. The first one opens the view. */
+	Schema.TaggedStruct("size", { cols: Cells, rows: Cells }),
+	/** How many more of the shell's bytes it has drawn. */
+	Schema.TaggedStruct("drew", { bytes: Bytes }),
+])
+export type FromPage = typeof FromPage.Type
 
 /** kira to a page. */
 export const ToPage = Schema.Union([
-	/** Whether the machine is reachable, and whether this page may type. */
-	Schema.TaggedStruct("state", { online: Schema.Boolean, steer: Schema.Boolean }),
-	Schema.TaggedStruct("sized", { cols: Cells, rows: Cells }),
+	/** Whether the machine is reachable. */
+	Schema.TaggedStruct("state", { online: Schema.Boolean }),
+	/** The machine's `opened`. */
+	Schema.TaggedStruct("opened", { bytes: Bytes }),
 	Schema.TaggedStruct("ended", { reason: Reason }),
 ])
 export type ToPage = typeof ToPage.Type
@@ -667,6 +716,11 @@ export const readToMachine = reader(ToMachine)
 export const readFromMachine = reader(FromMachine)
 export const readFromPage = reader(FromPage)
 export const readToPage = reader(ToPage)
+
+/** What a connector says it can do: keep shells in a session's folder, and show them to its person. */
+export const SHELLS = "shells"
+/** How many of a shell's bytes its machine sends before the page has drawn them. */
+export const SHELL_AHEAD = 256 * 1024
 
 /** The most a page may send in one message of keys. A paste is cut into several. */
 export const MAX_KEYS = 64 * 1024
