@@ -171,7 +171,14 @@ import { onNarrow } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { AskForPullDialog } from "./PullForm.ts"
 import { PullWords } from "@kira/wire/Machine"
-import { askForPull, LandingLine, landingOf, nextStep, pullsShown } from "./CodeLanding.ts"
+import {
+	askForPull,
+	LandingLine,
+	landingOf,
+	nextStep,
+	pullsShown,
+	repoOfPull,
+} from "./CodeLanding.ts"
 import type { Landing } from "./CodeLanding.ts"
 import { mergeDialog } from "./MergeDialog.ts"
 import { isAboutMerge, lookedToMerge } from "./MergeStep.ts"
@@ -1470,7 +1477,9 @@ export const CodeSessionPage = Html.component({
 		const asksToMerge = pulls.find(({ id, state }) => id === model.merging && state === "open")
 		/** How the checks stand on each of its pull requests. */
 		const pullChecks = () =>
-			pulls.map((pull) => h.div.key(`checks:${pull.id}`).children(PullRequestChecks(h, pull)))
+			pulls.map((pull) =>
+				h.div.key(`checks:${pull.id}`).children(PullRequestChecks(h, pull, repoOfPull(card, pull))),
+			)
 		// what was written on its pull request, beside its checks
 		const written = () =>
 			PullComments(h, {
@@ -2041,7 +2050,7 @@ export const CodeSessionPage = Html.component({
 									h.span
 										.attrs(sx(factWords))
 										.children(
-											`${repos === undefined ? "" : `${pull.repo.split("/")[1]} `}#${pull.number} ${pullStanding(pull)}`,
+											`${repos === undefined ? "" : `${repoOfPull(card, pull)} `}#${pull.number} ${pullStanding(pull)}`,
 										),
 								),
 						),

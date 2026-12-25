@@ -379,6 +379,13 @@ export type PushedWork = typeof PushedWork.Type
 export const RepoReview = Schema.Struct({ repo: InRepo, review: BranchReview })
 export type RepoReview = typeof RepoReview.Type
 
+/** One of several repositories as it was read, or why it could not be: the others are landed all the same. */
+export const RepoRead = Schema.Union([
+	RepoReview,
+	Schema.Struct({ repo: Schema.String, unread: Schema.String }),
+])
+export type RepoRead = typeof RepoRead.Type
+
 const inRepo =
 	(repo: string | null) =>
 	(request: HttpClientRequest.HttpClientRequest): HttpClientRequest.HttpClientRequest =>
@@ -411,7 +418,7 @@ export class CommitFiles extends AppCommand.Service<CommitFiles>()("kira/CommitF
 /** Read what a session's machine would commit and push, in each of these repositories of it. */
 export class ReadBranch extends AppCommand.Service<ReadBranch>()("kira/ReadBranch", {
 	args: { id: Schema.String, repos: Schema.Array(InRepo) },
-	success: Schema.Array(RepoReview),
+	success: Schema.Array(RepoRead),
 	error: Schema.String,
 }) {
 	static readonly layer = this.toLayer(
@@ -427,8 +434,12 @@ export class ReadBranch extends AppCommand.Service<ReadBranch>()("kira/ReadBranc
 								HttpClientRequest.get("/api/code/sessions/" + id + "/review").pipe(inRepo(repo)),
 								BranchReview,
 							).pipe(
-								Effect.map((review) => ({ repo, review })),
-								Effect.mapError((why) => saidOf(repo, why)),
+								Effect.map((review): RepoRead => ({ repo, review })),
+								Effect.catch((why) =>
+									repo === null
+										? Effect.fail(why)
+										: Effect.succeed<RepoRead>({ repo, unread: why }),
+								),
 							),
 						{ concurrency: "unbounded" },
 					),

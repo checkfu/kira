@@ -13,6 +13,7 @@ import {
 	mergeQuestion,
 	mergeWords,
 	nextStep,
+	repoOfPull,
 } from "../src/CodeLanding.ts"
 import type { Landing, LandingFacts, NextStep } from "../src/CodeLanding.ts"
 
@@ -296,6 +297,16 @@ describe("How a session's work lands", () => {
 				pulls,
 			})
 		const over = { ...AT_REST, onMachine: true, listening: false, over: true }
+
+		it("calls a pull request's repository by its folder, which no other of the session's has", () => {
+			const both = {
+				repos: [...repos, { repo: "https://github.com/ops/web", name: "ops-web", base: null }],
+			}
+			assert.strictEqual(repoOfPull(both, { repo: "acme/web" }), "web")
+			assert.strictEqual(repoOfPull(both, { repo: "ops/web" }), "ops-web")
+			assert.strictEqual(repoOfPull(both, { repo: "else/web" }), "else/web")
+			assert.isNull(repoOfPull({}, { repo: "acme/web" }))
+		})
 
 		it("lands each one it changed, and no other", () => {
 			const none = landing([])

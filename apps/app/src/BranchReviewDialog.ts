@@ -6,7 +6,8 @@ import { NO_DRAFT, PullDraft, pullFields, pullWords } from "./PullForm.ts"
 import { PullWords, canCommitFile } from "@kira/wire/Machine"
 import type { BranchReview } from "@kira/wire/Machine"
 import { FormField, Textarea } from "./ui/uicontext/components/FormControls.ts"
-import { CommitFiles, ReadBranch, RepoReview, RepoReviewed } from "./CodeRun.ts"
+import { CommitFiles, ReadBranch, RepoRead, RepoReviewed } from "./CodeRun.ts"
+import type { RepoReview } from "./CodeRun.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -17,7 +18,7 @@ const Message = UiSchema.TaggedEnum({
 	Toggle: { repo: Schema.NullOr(Schema.String), path: Schema.String },
 	Typed: { text: Schema.String },
 	Committed: { head: Schema.String },
-	Read: { reviews: Schema.Array(RepoReview) },
+	Read: { reads: Schema.Array(RepoRead) },
 	Failed: { error: Schema.String },
 	Close: {},
 	Confirm: {},
@@ -37,7 +38,7 @@ const styles = stylex.create({
 })
 const closed = {
 	open: false,
-	reviews: null,
+	reads: null,
 	inRepo: null,
 	error: null,
 	saving: false,
@@ -51,9 +52,14 @@ const closed = {
 const usualTitle = (review: BranchReview): string =>
 	(review.commits[0] ?? "").replace(/^\S+ /u, "").trim().slice(0, 256)
 
-/** What can be pushed: each repository with commits of its own. */
+/** The repositories that could be read. */
+const reviewsIn = (reads: ReadonlyArray<RepoRead>): ReadonlyArray<RepoReview> =>
+	reads.flatMap((each) => ("review" in each ? [each] : []))
+/** What can be pushed: each repository with commits of its own, all of them shown. */
 const toPublish = (reviews: ReadonlyArray<RepoReview>) =>
-	reviews.filter(({ review }) => review.commits.length > 0)
+	reviews.filter(
+		({ review }) => review.commits.length > 0 && review.more === 0 && review.remote !== null,
+	)
 /** The title there is to change; none where each of several repositories gets its own. */
 const titleOf = (reviews: ReadonlyArray<RepoReview>): string => {
 	const [first, ...others] = toPublish(reviews)
@@ -82,7 +88,7 @@ export const BranchReviewDialog = Html.component({
 		text: Schema.String,
 		head: Schema.NullOr(Schema.String),
 		words: PullDraft,
-		reviews: Schema.NullOr(Schema.Array(RepoReview)),
+		reads: Schema.NullOr(Schema.Array(RepoRead)),
 		error: Schema.NullOr(Schema.String),
 	}),
 	restore: () => closed,
@@ -96,12 +102,13 @@ export const BranchReviewDialog = Html.component({
 				$.evolve({ ...closed, open: true }).run(
 					ReadBranch.make({ id: $.props.session, repos: $.props.repos ?? [null] }).pipe(
 						Command.match({
-							onSuccess: (reviews) => Message.Read({ reviews }),
+							onSuccess: (reads) => Message.Read({ reads }),
 							onFailure: (error) => Message.Failed({ error }),
 						}),
 					),
 				),
-			Read: ({ reviews }) => $.evolve({ reviews, words: { ...NO_DRAFT, title: titleOf(reviews) } }),
+			Read: ({ reads }) =>
+				$.evolve({ reads, words: { ...NO_DRAFT, title: titleOf(reviewsIn(reads)) } }),
 			Said: ({ words }) => $.evolve({ words }),
 			Failed: ({ error }) => $.evolve({ error, saving: false }),
 			Committed: ({ head }) => $.evolve({ ...closed, head, open: true }),
@@ -117,8 +124,9 @@ export const BranchReviewDialog = Html.component({
 			Typed: ({ text }) => $.evolve({ text }),
 			Close: () => ($.model.saving ? $.model : closed),
 			Confirm: () => {
-				const { selected, reviews, inRepo, saving, text } = $.model
-				const review = reviews?.find(({ repo }) => repo === inRepo)?.review
+				const { selected, reads, inRepo, saving, text } = $.model
+				const reviews = reviewsIn(reads ?? [])
+				const review = reviews.find(({ repo }) => repo === inRepo)?.review
 				if (saving) {
 					return $.model
 				}
@@ -136,7 +144,7 @@ export const BranchReviewDialog = Html.component({
 						),
 					)
 				}
-				return $.props.publish && reviews !== null
+				return $.props.publish && reads !== null
 					? $.evolve(closed).emit(
 							Events.Publish({
 								reviewed: toPublish(reviews).map(({ repo, review }) => ({
@@ -149,17 +157,21 @@ export const BranchReviewDialog = Html.component({
 					: closed
 			},
 		}),
-	view: (h, { open, reviews, inRepo, error, saving, selected, text, head, words }) => {
+	view: (h, { open, reads, inRepo, error, saving, selected, text, head, words }) => {
 		const committing = selected.length > 0 && h.props.commit
 		const { publish, label, disabled } = h.props
 		const several = h.props.repos !== undefined
-		const [first] = reviews ?? []
-		const going = toPublish(reviews ?? [])
-		const incomplete =
-			going.length === 0 || going.some(({ review }) => review.more > 0 || review.remote === null)
-		// of several repositories, only those with something in them
-		const shown = (reviews ?? []).filter(
-			({ review }) => !several || review.files.length > 0 || review.commits.length > 0,
+		const reviews = reviewsIn(reads ?? [])
+		const [first] = reviews
+		const going = toPublish(reviews)
+		const nothingToPush = going.length === 0
+		// of several repositories, only those with something in them, or that could not be read
+		const shown = (reads ?? []).filter(
+			(each) =>
+				!several ||
+				"unread" in each ||
+				each.review.files.length > 0 ||
+				each.review.commits.length > 0,
 		)
 		/** One repository: what is in it, and for its owner the files to commit there. */
 		const repoReview = ({ repo, review }: RepoReview) => {
@@ -205,6 +217,12 @@ export const BranchReviewDialog = Html.component({
 					),
 			]
 		}
+		/** A section of one of several repositories, headed by its name. */
+		const inRepository = (repo: string, children: ReturnType<typeof repoReview>) =>
+			h.section
+				.key(repo)
+				.attrs({ "aria-label": repo, ...sx(styles.section) })
+				.children(h.h2.attrs(sx(styles.repo)).children(repo), ...children)
 		return h.div.children(
 			Button(h, { size: "sm", emphasis: publish ? "solid" : "ghost" })
 				.disabled(disabled || open)
@@ -223,11 +241,13 @@ export const BranchReviewDialog = Html.component({
 				description: head
 					? "Created " + head.slice(0, 10) + " on this machine. Nothing was pushed."
 					: (error ??
-						(first === undefined
+						(reads === null
 							? "Reading your machine’s worktree…"
-							: several
-								? first.review.branch + " · in each repository"
-								: standsAt(first.review))),
+							: first === undefined
+								? "None of its repositories could be read."
+								: several
+									? first.review.branch + " · in each repository"
+									: standsAt(first.review))),
 				confirmLabel: saving
 					? "Committing…"
 					: committing
@@ -238,17 +258,17 @@ export const BranchReviewDialog = Html.component({
 				confirmDisabled:
 					saving ||
 					Boolean(committing && (!text.trim() || text.length > 500)) ||
-					(publish && incomplete),
+					(publish && nothingToPush),
 				confirmTone: "accent",
 				onCancel: Message.Close(),
 				onConfirm: Message.Confirm(),
-				...(reviews === null
+				...(reads === null
 					? {}
 					: {
 							body: h.div.attrs(sx(styles.body)).children(
 								publish &&
 									h.props.words &&
-									!incomplete &&
+									!nothingToPush &&
 									pullFields(h, {
 										value: words,
 										otherwise:
@@ -259,16 +279,14 @@ export const BranchReviewDialog = Html.component({
 									}),
 								shown.length === 0 && h.p.children("Nothing changed in its repositories."),
 								shown.map((each) =>
-									each.repo === null
-										? h.div.key("only").children(...repoReview(each))
-										: h.section
-												.key(each.repo)
-												.attrs({ "aria-label": each.repo, ...sx(styles.section) })
-												.children(
-													h.h2.attrs(sx(styles.repo)).children(each.repo),
+									"unread" in each
+										? inRepository(each.repo, [h.p.children(each.unread)])
+										: each.repo === null
+											? h.div.key("only").children(...repoReview(each))
+											: inRepository(each.repo, [
 													h.p.attrs(sx(styles.note)).children(standsAt(each.review)),
 													...repoReview(each),
-												),
+												]),
 								),
 							),
 						}),

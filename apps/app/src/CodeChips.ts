@@ -1,5 +1,5 @@
 import type { PullRequest } from "@kira/board/PullRequests"
-import { pullsShown } from "./CodeLanding.ts"
+import { pullsShown, repoOfPull } from "./CodeLanding.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -161,7 +161,7 @@ export const SessionPullChip = Html.component({
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
 		const pulls = pullsShown(detail?.session, detail?.pullRequests ?? [])
 		const chip = (pull: PullRequest) => {
-			const [, name] = pull.repo.split("/")
+			const name = pulls.length > 1 ? repoOfPull(detail?.session, pull) : null
 			return h.a
 				.key(pull.id)
 				.attrs({
@@ -169,14 +169,14 @@ export const SessionPullChip = Html.component({
 					target: "_blank",
 					rel: "noopener noreferrer",
 					title: `${pull.repo}#${pull.number}, on GitHub`,
-					"aria-label": `Pull request #${pull.number}${pulls.length > 1 ? ` in ${name}` : ""}, ${pullStanding(pull)}`,
+					"aria-label": `Pull request #${pull.number}${name === null ? "" : ` in ${name}`}, ${pullStanding(pull)}`,
 					...sx(styles.chip),
 				})
 				.children(
 					FrameIcon(h, "branch", 12),
 					h.span
 						.attrs(sx(styles.name))
-						.children(`${pulls.length > 1 ? `${name} ` : ""}#${pull.number}`),
+						.children(`${name === null ? "" : `${name} `}#${pull.number}`),
 					h.span.attrs(sx(styles.state)).children(pullStanding(pull)),
 				)
 		}

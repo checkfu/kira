@@ -296,7 +296,7 @@ describe("a session's changes on a page of their own", () => {
 		sql.run(
 			"UPDATE code_sessions SET repos = ? WHERE id = 'code_one'",
 			JSON.stringify(
-				["api", "web", "docs"].map((name) => ({
+				["api", "web", "docs", "ops"].map((name) => ({
 					repo: `https://github.com/acme/${name}`,
 					name,
 					base: null,
@@ -319,11 +319,17 @@ describe("a session's changes on a page of their own", () => {
 		const read = ReadBranch.toLayer(
 			Effect.succeed(({ repos }) =>
 				Effect.succeed(
-					repos.map((repo) => ({
-						repo,
-						review:
-							repo === "docs" ? reviewOf("d", []) : reviewOf(repo === "api" ? "a" : "c", ["1 Go"]),
-					})),
+					repos.map((repo) =>
+						repo === "ops"
+							? { repo, unread: "Its worktree is gone." }
+							: {
+									repo,
+									review:
+										repo === "docs"
+											? reviewOf("d", [])
+											: reviewOf(repo === "api" ? "a" : "c", ["1 Go"]),
+								},
+					),
 				),
 			),
 		)
@@ -346,6 +352,10 @@ describe("a session's changes on a page of their own", () => {
 			yield* play.click(HtmlLocator.role("button", { name: "Open pull requests" }))
 			yield* play.expect(HtmlLocator.role("region", { name: "web" })).toExist()
 			yield* play.expect(HtmlLocator.role("region", { name: "docs" })).toBeAbsent()
+			// one that can't be read says so, and holds none of the others back
+			yield* play
+				.expect(HtmlLocator.role("region", { name: "ops" }))
+				.toHaveText(/Its worktree is gone\./u)
 			yield* play.click(HtmlLocator.role("button", { name: "Push reviewed commits" }))
 			yield* play.expect(Locator.text("In web: git didn't push.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layers, read, push]), Effect.runPromise)

@@ -93,6 +93,13 @@ const isOf =
 	(each: SessionRepo) =>
 		repoName(each.repo).toLowerCase() === repo
 
+/** What to call the repository of a session's pull request: its folder's name, which no other has; null for the only one. */
+export const repoOfPull = (
+	session: Pick<CodeSession, "repos"> | undefined,
+	pull: Pick<PullRequest, "repo">,
+): string | null =>
+	session?.repos === undefined ? null : (session.repos.find(isOf(pull))?.name ?? pull.repo)
+
 /** The pull requests to show of a session, given newest first: the newest, in each of its repositories where it has several. */
 export const pullsShown = (
 	session: Pick<CodeSession, "repos"> | undefined,
