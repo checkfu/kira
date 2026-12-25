@@ -423,7 +423,8 @@ const STEPS: ReadonlyArray<Step> = [
 				() => !isAlive(shell),
 				() => `The shell ${shell} still runs after its terminal was closed`,
 			)
-			await page.getByRole("button", { name: "Close terminal" }).click()
+			await panels.getByRole("button", { name: "Terminal", exact: true }).click()
+			await gone(page.getByText("No terminal open"))
 		},
 	},
 	{
