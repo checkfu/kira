@@ -1,4 +1,5 @@
 import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
+import { automationHookPath, HOOK_SECRET_HEADER } from "@kira/board/HookSecret"
 import { LOGO_GATE_PATH } from "@kira/board/Logos"
 import { Schema } from "effect"
 import { afterEach, assert, describe, it, vi } from "vitest"
@@ -116,6 +117,14 @@ describe("the gate in front of the board", () => {
 		)
 		assert.deepStrictEqual(await answer.json(), { as: null })
 		assert.strictEqual(sent[0]?.headers.get("x-github-event"), "pull_request")
+	})
+
+	it("passes an automation's delivery on with its secret beside the path, which a trace holds", async () => {
+		const { sent, ask } = setUp()
+		const secret = "a".repeat(64)
+		await ask(automationHookPath("a1", secret), { method: "POST", body: "{}" }, {})
+		assert.strictEqual(new URL(sent[0]?.url ?? "").pathname, "/api/hooks/automation/a1")
+		assert.strictEqual(sent[0]?.headers.get(HOOK_SECRET_HEADER), secret)
 	})
 
 	it("refuses a command or a read sent from another site's page", async () => {
