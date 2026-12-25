@@ -208,7 +208,7 @@ export const styles = stylex.create({
 })
 
 /** What a person says of an app others can write to, such as one that reads mail. */
-const BRINGS_OUTSIDE = "What it reads may carry words from outside"
+export const BRINGS_OUTSIDE = "What it reads may carry words from outside"
 
 /** How a connection stands, as its pill says it. */
 const STATE_PILL: Readonly<

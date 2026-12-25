@@ -1,4 +1,5 @@
 import { assert, describe, it } from "vitest"
+import { asksMoreNow } from "../src/AsksMore.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { makeDoor } from "../src/Door.ts"
@@ -224,6 +225,26 @@ describe("a bot leaving itself words for later", () => {
 		const title = b.automations.get(id)?.title ?? null
 		b.automations.edit(id, "title", title, "Weekly", person(ADA, T0 + 1), "e1")
 		assert.strictEqual(door.answer(asked?.id ?? "", true, person(ADA, T0 + 2)).state, "failed")
+	})
+
+	it("says on the card, and to its person's page, what it read and until when it asks", () => {
+		const { b, door, call } = setUp()
+		const day = Date.UTC(2026, 11, 16)
+		assert.isUndefined(asksMoreNow(b, { id: MAX, mode: "free" }, T0))
+		b.bots.mark(MAX, T0, "KIR-12")
+		tagOf(() => door.act({ command: "TaskAdd", input: DAILY, key: "t1" }, call(true)))
+		assert.include(
+			b.approvals.open(T0)[0]?.shown ?? "",
+			"Why it asks: It read words from outside today, in KIR-12. It asks before this until midnight UTC.",
+		)
+		assert.deepStrictEqual(asksMoreNow(b, { id: MAX, mode: "free" }, T0), {
+			_tag: "Read",
+			what: "in KIR-12",
+			until: day,
+		})
+		assert.isUndefined(asksMoreNow(b, { id: MAX, mode: "free" }, day))
+		// one set to ask before it acts does so on any day
+		assert.isUndefined(asksMoreNow(b, { id: MAX, mode: "usual" }, T0))
 	})
 
 	it("asks once about a cheaper model for it, and not again as the yes runs", () => {
