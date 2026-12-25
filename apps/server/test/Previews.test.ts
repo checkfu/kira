@@ -8,7 +8,9 @@ import { assert, describe, it } from "@effect/vitest"
 import { Duration, Effect, Redacted } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { TestClock } from "effect/testing"
+import { makeMachineRoutes } from "../src/MachineRoutes.ts"
 import { makePreviewKeys } from "../src/PreviewKeys.ts"
+import type { Grant } from "../src/PreviewKeys.ts"
 import { entering, makePreviews } from "../src/Previews.ts"
 import type { Looks } from "../src/Previews.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -20,21 +22,22 @@ const DOMAIN = "previews.example"
 const ADA = "ada@example.com"
 const LOOKS = { session: "s1", run: "r1", person: ADA, port: 39_400, picked: false }
 
-const setUp = (key = "ab".repeat(32)) => {
+const setUp = (
+	key = "ab".repeat(32),
+	/** who may look, where it is not as `now` says */
+	may?: (grant: Grant) => Effect.Effect<Looks>,
+) => {
 	const keys = makePreviewKeys(Redacted.make(key))
 	if (keys === undefined) {
 		throw new Error("no keys")
 	}
 	const passed: Array<{ readonly machine: string; readonly open: Open }> = []
 	let looks: Looks = { ok: true, machine: "m1" }
-	const previews = makePreviews(
-		keys,
-		() => Effect.sync(() => looks),
-		(machine, open) =>
-			Effect.sync(() => {
-				passed.push({ machine, open })
-				return HttpServerResponse.text("app")
-			}),
+	const previews = makePreviews(keys, may ?? (() => Effect.sync(() => looks)), (machine, open) =>
+		Effect.sync(() => {
+			passed.push({ machine, open })
+			return HttpServerResponse.text("app")
+		}),
 	)
 	/** Asks as a browser would, at an address and with what it holds. */
 	const ask = (url: string, headers: Record<string, string> = {}, method = "GET") =>
@@ -208,7 +211,42 @@ describe("who may look at the app a run started", () => {
 		assert.strictEqual(may(ADA, 39_400, false, "r0"), "NotFound")
 	})
 
-	it("is the workspace once it is shared, on the ports kept for it, until it no longer is", () => {
+	it("is never a viewer: not of a shared app, and not one who was a member until now", () => {
+		const { made, may } = board()
+		made.codeScriptRuns.told("s1", "r1", { _tag: "Going", port: 39_400 })
+		made.codeScriptRuns.share("s1", "r1", true, person(ADA, 6))
+		const told = () => made.codeScriptRuns.shown("s1", person(BEN, 9), true).run?.shared
+		assert.strictEqual(may(BEN, 39_400), "m1")
+		assert.isTrue(told())
+		made.people.setRole(BEN, "viewer", person(ADA, 7))
+		assert.strictEqual(may(BEN, 39_400), "NotYours")
+		assert.isFalse(told())
+	})
+
+	it.effect("ends for a member made a viewer at the next request of the app they have open", () =>
+		Effect.gen(function* () {
+			const { made } = board()
+			made.codeScriptRuns.told("s1", "r1", { _tag: "Going", port: 39_400 })
+			made.codeScriptRuns.share("s1", "r1", true, person(ADA, 6))
+			const gate = makeMachineRoutes<never, never, never>(made, {
+				put: () => Effect.void,
+				get: () => Effect.succeed(null),
+				delete: () => Effect.void,
+			})
+			const { ask, come, enter, passed } = setUp(undefined, (grant) =>
+				Effect.sync(() => gate.looks(grant, 9)),
+			)
+			const { at, cookie } = yield* come(yield* enter({ ...LOOKS, person: BEN }))
+			assert.strictEqual((yield* ask(`${at}/`, { cookie })).status, 200)
+			made.people.setRole(BEN, "viewer", person(ADA, 7))
+			assert.strictEqual((yield* ask(`${at}/`, { cookie })).status, 403)
+			const socket = { cookie, upgrade: "websocket", origin: at }
+			assert.strictEqual((yield* ask(`${at}/live`, socket)).status, 403)
+			assert.lengthOf(passed, 1)
+		}),
+	)
+
+	it("is every member once it is shared, on the ports kept for it, until it no longer is", () => {
 		const { made, may } = board()
 		made.codeScriptRuns.told("s1", "r1", { _tag: "Going", port: 39_400 })
 		made.codeScriptRuns.share("s1", "r1", true, person(ADA, 6))

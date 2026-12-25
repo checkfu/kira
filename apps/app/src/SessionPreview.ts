@@ -260,7 +260,7 @@ export const PreviewPanel = Html.component({
 		if (!yours && run?.shared !== true) {
 			return EmptyState(h, {
 				title: "This isn't shared with you",
-				hint: "Whoever runs it can share it with the workspace from their preview.",
+				hint: "Whoever runs it can share it with members from their preview.",
 				density: "compact",
 			})
 		}
@@ -360,7 +360,7 @@ export const PreviewPanel = Html.component({
 						.attrs({ "aria-pressed": run.shared ? "true" : "false" })
 						.disabled(sharing)
 						.on("click", PreviewMessage.Shared({ run: run.id, shared: !run.shared }))
-						.children(run.shared ? "Stop sharing" : "Share with the workspace"),
+						.children(run.shared ? "Stop sharing" : "Share with members"),
 			),
 			refused !== null && InlineNotice(h, { tone: "danger", text: refused }),
 			asks &&
@@ -387,7 +387,7 @@ export const PreviewPanel = Html.component({
 				.children(
 					away
 						? run.shared
-							? "Everyone in the workspace can look at this while it runs, and use it as you can."
+							? "Members can open this while it runs, and use it as you can. It acts on your computer. Viewers cannot open it."
 							: "Only you can look at this. If it stays closed here, open it in a new tab: some browsers keep no cookies inside another page."
 						: `This is localhost:${port} on the computer you are using now, so it is this app only on ${machine}. Your browser may ask before it opens a local address, and some never do inside another page: open it in a new tab there.${shown?.away === true ? "" : " To see it from other devices, give kira a domain for previews: kira's README says how."}`,
 				),
