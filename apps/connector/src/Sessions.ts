@@ -89,7 +89,11 @@ const read = (held: ScriptKey, given: Schema.Json) =>
 	)
 
 const Did = Schema.Struct({ done: Schema.String, code: Schema.optionalKey(Schema.String) })
-const didOf = (answer: Answered) =>
+/** What an act came to: done, with the session's id where there is one, or waiting for a yes. */
+type Came =
+	| Extract<Answered, { readonly _tag: "Waits" }>
+	| ({ readonly _tag: "Did" } & typeof Did.Type)
+const didOf = (answer: Answered): Effect.Effect<Came, KeyCallError> =>
 	answer._tag === "Waits"
 		? Effect.succeed(answer)
 		: Effect.map(understood(Did, JSON.stringify(answer.said)), (did) => ({

@@ -68,7 +68,11 @@ const listOf = (raw: ReadonlyArray<string>) =>
 	)
 
 /** What the app is asked with: as from its own page where it comes from this one, and as it came if not. */
-const passedOn = (request: IncomingMessage, port: number, own: ReadonlySet<string>) => {
+const passedOn = (
+	request: IncomingMessage,
+	port: number,
+	own: ReadonlySet<string>,
+): Record<string, string> => {
 	const asked = askedWith(port, listOf(request.rawHeaders))
 	const { origin } = request.headers
 	// another site's page asks as itself, so the app refuses it as it would without this
