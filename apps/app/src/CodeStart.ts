@@ -186,8 +186,26 @@ const givesBrowser = (setup: AsyncResult.AsyncResult<Arranged, unknown>): boolea
 	return arranged?._tag === "Stands" && arranged.arrangement.browser === true
 }
 
-/** Where words half written for a new session are kept: by its project (Drafts.ts). */
-const startPlace = (project: string | null): string => `new-code:${project ?? ""}`
+/**
+ * Where words half written for a new session are kept: by its project (Drafts.ts), so they are here again
+ * after a reload or on coming back. Nowhere for a start that begins with words of its own, or on an issue.
+ */
+const startKept = (
+	me: Parameters<typeof keptAs>[0],
+	start: {
+		readonly project: string | null
+		readonly from: StartFrom | null
+		readonly after?: StartAfter | null | undefined
+		readonly draft?: string | undefined
+	},
+	issue: StartIssue | null,
+) =>
+	start.from === null &&
+	(start.after ?? null) === null &&
+	start.draft === undefined &&
+	issue === null
+		? keptAs(me, `new-code:${start.project ?? ""}`)
+		: {}
 
 /** What is said where a machine offers no agent to start a session on, and what to do about it. */
 const noAgentWords = (machine: string, why: Exclude<Offered, { _tag: "Agents" }>): string => {
@@ -1343,7 +1361,7 @@ export const StartSession = Html.component({
 				LetIssueGo: () => $.evolve({ offIssue: true }),
 				// kept for the session: let go of here, so they are not in this box again on coming back
 				Carried: ({ id }) => {
-					const key = keptAs($.queries.me, startPlace($.props.project)).draftKey
+					const key = startKept($.queries.me, $.props, issue).draftKey
 					return $.run(
 						...(key === undefined ? [] : [KeepDraft.make({ key, text: "" }).pipe(Command.asNoop)]),
 					).emit(StartSessionEvents.Started({ id }))
@@ -1541,13 +1559,11 @@ export const StartSession = Html.component({
 								? {}
 								: { initialDraft: after.asked }
 							: from === null
-								? h.props.draft !== undefined
-									? { initialDraft: h.props.draft }
-									: // half written, they are here again after a reload or on coming back
-										issue === null
-										? keptAs(h.queries.me, startPlace(h.props.project))
-										: {}
+								? h.props.draft === undefined
+									? {}
+									: { initialDraft: h.props.draft }
 								: { initialDraft: from.body }),
+						...startKept(h.queries.me, h.props, issue),
 					},
 					onEmit: (event) =>
 						event._tag === "Drafted"
