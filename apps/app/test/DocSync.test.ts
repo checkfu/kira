@@ -1035,7 +1035,8 @@ describe("a save whose answer was lost on the way back", () => {
 			yield* TestHost.settle
 			// asked for at other places, the lines that landed were refused, and the page said they
 			// were not saved
-			assert.notInclude(line.outcomes.at(1), "Refused")
+			assert.strictEqual(line.asked, 2)
+			assert.notInclude(line.outcomes.at(1) ?? [], "Refused")
 			assert.isNull(page.root.model()?.error)
 			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
 		}).pipe(
