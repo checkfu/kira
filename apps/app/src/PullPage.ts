@@ -76,7 +76,12 @@ const styles = stylex.create({
 	body: { margin: 0, fontSize: font.base, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	noteLink: { color: color.fg, textUnderlineOffset: "2px" },
-	summary: { cursor: "pointer", minHeight: 28, fontSize: font.sm, color: color.muted },
+	summary: {
+		cursor: "pointer",
+		minBlockSize: density.control,
+		fontSize: font.sm,
+		color: color.muted,
+	},
 	failed: { color: color.danger },
 })
 
