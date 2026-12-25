@@ -169,7 +169,7 @@ describe("a machine's data line", () => {
 			for (const other of [{ port: port + 1 }, { session: "s2" }]) {
 				assert.strictEqual(
 					yield* refusal(channels.request({ ...open, ...other }, null, signal)),
-					"The app is not running on that port",
+					"The app is not running on that port, or another program there has the same one",
 				)
 			}
 			assert.strictEqual(asked, 0)
@@ -320,6 +320,17 @@ describe("what passes between a reader's browser and the app", () => {
 			answeredWith(39_400, ["Location", "https://example.com/in", "Connection", "close"], false),
 			[["location", "https://example.com/in"]],
 		)
+	})
+
+	it("keeps an address of the app's own on it, though its path looks like another", () => {
+		for (const [to, sent] of [
+			["http://localhost:39400//evil.example/x?y=1", "/.//evil.example/x?y=1"],
+			["http://127.0.0.1:39400/\\\\evil.example", "/.///evil.example"],
+		] as const) {
+			const [[, location] = ["", ""]] = answeredWith(39_400, ["Location", to], false)
+			assert.strictEqual(location, sent)
+			assert.strictEqual(new URL(location, "https://a.example").origin, "https://a.example")
+		}
 	})
 })
 

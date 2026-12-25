@@ -271,12 +271,29 @@ describe("a file of bots, brought in", () => {
 		assert.deepInclude(made, { title: "Launch crew", person: BOB, lead: bots[1], answers: "lead" })
 		// saved again from there, it says the same but for what is not carried
 		const again = b.botFiles.of({ _tag: "Group", id: group ?? "" }, person(BOB, NOW + 1)).file
-		const bare = ({ skills: _, apps: __, watches, ...bot }: BotFile["bots"][number]) => ({
-			...bot,
-			watches: watches.toSorted((x, y) => x.kind.localeCompare(y.kind)),
-		})
+		const bare = ({
+			skills: _,
+			apps: __,
+			tasks: ___,
+			watches: ____,
+			...bot
+		}: BotFile["bots"][number]) => bot
 		assert.deepStrictEqual(again.bots.map(bare), file.bots.map(bare))
 		assert.deepStrictEqual(again.group, file.group)
+		// what starts them comes switched off, which a saved file leaves out: it is read where it is held
+		const max = bots[1] ?? ""
+		const saved = file.bots[1]
+		assert.deepStrictEqual(
+			b.watches
+				.of(max, BOB)
+				.map(({ kind, prompt }) => `${kind}: ${prompt}`)
+				.toSorted(),
+			saved?.watches.map(({ kind, prompt }) => `${kind}: ${prompt}`).toSorted(),
+		)
+		assert.deepStrictEqual(
+			b.automations.ofBot(max, NOW).map(({ prompt }) => prompt),
+			saved?.tasks.map(({ prompt }) => prompt),
+		)
 	})
 
 	it("starts careful, connected to nothing, with nothing running", () => {

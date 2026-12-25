@@ -142,7 +142,24 @@ const COLUMNS = `id, source, source_id AS sourceId, bot, person, slot, patience,
 export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefined) => {
 	const one = (id: string) =>
 		rows(sql, Row, `SELECT ${COLUMNS} FROM bot_conversation_runs WHERE id = ?`, id)[0]
+	/**
+	 * Words others wrote are handed to a bot, in its person's conversation or as what a chat of its own
+	 * starts with: its day in kira is marked as outside, as reading them at the door marks it.
+	 */
+	const handedOutside = (
+		run: { readonly source: RunSource; readonly bot: string; readonly title: string },
+		at: number,
+	): void => {
+		sql.run(
+			"INSERT OR IGNORE INTO session_marks (bot, day, at, why) VALUES (?, ?, ?, ?)",
+			run.bot,
+			dayOf(at),
+			at,
+			`words from outside, for the ${run.source} "${run.title.slice(0, 60)}"`,
+		)
+	}
 	return {
+		handedOutside,
 		/** One run, as its row holds it: where a chat step waits on its bot's answer. */
 		get: one,
 		/**
@@ -198,6 +215,8 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				readonly person: string
 				readonly title: string
 				readonly chat: string
+				/** whether what the chat starts with was written from outside */
+				readonly outside: boolean
 			},
 			at: number,
 		): void => {
@@ -207,7 +226,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 			sql.run(
 				`INSERT INTO bot_conversation_runs
 					(id, source, source_id, bot, person, slot, patience, title, text, outside, kind, state, chat, created_at, sent_at, automation_visit)
-				VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', 0, 'tried', 'sent', ?, ?, ?, ?)`,
+				VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', ?, 'tried', 'sent', ?, ?, ?, ?)`,
 				run.id,
 				run.source,
 				run.sourceId,
@@ -215,11 +234,15 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				run.person,
 				at,
 				run.title,
+				run.outside ? 1 : 0,
 				run.chat,
 				at,
 				at,
 				run.origin === undefined ? null : JSON.stringify(run.origin),
 			)
+			if (run.outside) {
+				handedOutside(run, at)
+			}
 			beat()
 		},
 
@@ -328,16 +351,8 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 					at,
 					id,
 				)
-				// words others wrote are handed to the bot there: its day in kira is marked as outside, as
-				// reading them at the door marks it
-				if (run.source === "watch" && run.outside === 1) {
-					sql.run(
-						"INSERT OR IGNORE INTO session_marks (bot, day, at, why) VALUES (?, ?, ?, ?)",
-						run.bot,
-						dayOf(at),
-						at,
-						`words from outside, for the watch "${run.title.slice(0, 60)}"`,
-					)
+				if (run.outside === 1) {
+					handedOutside(run, at)
 				}
 				// the conversation's answer is awaited as a chat kira woke its bot in is
 				sql.run(
