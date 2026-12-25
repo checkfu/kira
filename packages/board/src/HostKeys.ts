@@ -8,6 +8,8 @@ import type { Sql } from "./Sql.ts"
 //
 // A connection's own are found first: kira keeps no id of them, so a disconnected connection waits
 // in connections_gone (a trigger of its table puts it there) until its vault was read.
+//
+// Both are taken in no order: a few the service keeps refusing would otherwise hold up all the rest.
 
 const HostKey = Schema.Struct({ vault: Schema.String, credential: Schema.String })
 /** One key or sign-in the agent service holds: the vault it is in, and its id there. */
@@ -32,7 +34,7 @@ export const makeHostKeys = (sql: Sql) => {
 			rows(
 				sql,
 				HostKey,
-				"SELECT vault, credential FROM host_keys_gone ORDER BY vault, credential LIMIT ?",
+				"SELECT vault, credential FROM host_keys_gone ORDER BY random() LIMIT ?",
 				take,
 			),
 
@@ -45,7 +47,7 @@ export const makeHostKeys = (sql: Sql) => {
 			rows(
 				sql,
 				Schema.Struct({ connection: Schema.String }),
-				"SELECT connection FROM connections_gone ORDER BY connection LIMIT ?",
+				"SELECT connection FROM connections_gone ORDER BY random() LIMIT ?",
 				take,
 			).map(({ connection }) => connection),
 
