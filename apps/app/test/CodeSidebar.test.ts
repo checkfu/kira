@@ -55,7 +55,7 @@ describe("Code's sidebar", () => {
 			yield* page.expect(Locator.text("Checks failed")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	}, 30_000)
-	it("says how many terminals close before it archives a session open on a machine", async () => {
+	it("says its terminal closes before it archives a session open on a machine", async () => {
 		const machine = `machine_${"a".repeat(32)}`
 		const { board, layer } = world((board, sql) => {
 			const bea = person(BEA, 3)
@@ -64,14 +64,17 @@ describe("Code's sidebar", () => {
 			board.code.start({ id: "s1", title: "Fix login", machine, harness: "acp" }, bea, "k1")
 			inTerminal(sql, "s1")
 			board.code.placed("s1", "t1", bea, "k2")
-			board.codeTerminals.add({ id: "x1", tool: null }, "s1", bea, 4)
 		})
 		const archived = () => board.code.get("s1")?.archived
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Sidebar, {})
 			yield* page.click(HtmlLocator.role("button", { name: /^Archive/u }))
 			yield* page
-				.expect(Locator.text("all 2 of its terminals close on Studio, once that machine is back."))
+				.expect(
+					Locator.text(
+						"Its agent stops and its terminal closes on Studio, once that machine is back.",
+					),
+				)
 				.toExist()
 			assert.isFalse(archived())
 			yield* page.click(HtmlLocator.role("button", { name: "Archive and close" }))

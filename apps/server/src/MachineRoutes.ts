@@ -12,7 +12,6 @@ import { PickWant } from "@kira/board/PickWords"
 import type { PickTold } from "@kira/board/PickWords"
 import type { RunLogTold } from "@kira/board/RunWords"
 import { ownOrigin } from "./RouteCalls.ts"
-import { NewSessionTerminal } from "@kira/board/CodeTerminals"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import type { ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
@@ -138,7 +137,6 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *   POST /machine/housed     { session, place }: where on the machine it works
  *   POST /machine/offers     { session, options }: what its agent lets its person choose
  *   POST /machine/worked     { session, work }: the files its work changed there, and line counts
- *   POST /machine/extra      { session, id, terminal, state }: a terminal of it besides its agent's
  *   POST /machine/run        { session, id, state }: how its run of its project's run script stands
  *   POST /machine/shown      { session, text }: the end of what its terminal showed, as text
  *
@@ -177,9 +175,6 @@ import { onScreen, signedInAs } from "./Callers.ts"
  *                                           set, by its own ids, from now on; the feed says each change
  *   POST /api/code/sessions/:id/mode        { mode }: its agent works in one of its own ways from now on
  *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
- *   POST /api/code/sessions/:id/terminals       { id, tool } opens another terminal where it works:
- *                                           the owner's shell (tool null), or another agent
- *   DELETE /api/code/sessions/:id/terminals/:terminal   closes that one
  *   GET, POST, DELETE /api/code/sessions/:id/shells…   the shells in its folder (SessionShellRoutes.ts)
  *   GET /api/code/sessions/:id/run          { script, run, yours }: its project's run script, and how
  *                                           the session's run of it stands
@@ -401,8 +396,6 @@ const GIVE_ROUTE =
 export const FILES_OUTDATED = `The kira connector on that machine is too old to take files. Run git pull in its clone of kira, restart ${CONNECTOR} run, then start the session again.`
 export const FILES_OFFLINE = "That machine is not connected right now, so it can't take files."
 const ArrangeRequest = Schema.Struct({ change: ArrangeChange })
-const TERMINALS_ROUTE =
-	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminals(?:\/([0-9a-z_]{1,64}))?$/u
 const WAITING_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/waiting(?:\/([0-9a-z_]{1,64})(\/send)?)?$/u
 /** A yes is not taken here, whoever says it: the machine goes by what was said there. */
@@ -981,9 +974,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										prompt: terminalIn(session.life) === null ? session.prompt : null,
 										project: projectOf(session.project),
 										ending: session.endAskedAt !== null,
-										terminals: board.codeTerminals
-											.of(session.id)
-											.map(({ title: _, ...terminal }) => terminal),
+										terminals: [],
 										run: board.codeScriptRuns.wanted(session.id),
 										...toolsOf(session),
 										...openedOf(session.id),
@@ -1102,14 +1093,6 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							return lead === null ? Effect.void : waiting.deliver(lead)
 						}),
 					),
-				),
-			extra: ({ payload: { session, id, terminal, state } }) =>
-				Effect.flatMap(CallingMachine, ({ machine, at }) =>
-					asked(() => {
-						own(session, machine)
-						board.codeTerminals.told(id, session, terminal, state, at)
-						return {}
-					}),
 				),
 			run: ({ payload: { session, id, state } }) =>
 				Effect.flatMap(CallingMachine, ({ machine }) =>
@@ -1542,38 +1525,6 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (why !== null) {
 				return yield* new Answered({ status: 409, message: why })
 			}
-			return HttpServerResponse.empty({ status: 204 })
-		})
-
-	/**
-	 * Its owner opens another terminal in a session on their machine, or closes one. The machine is
-	 * told to look: it starts and closes what the board says, at once or when it is back.
-	 */
-	const terminals = (
-		id: string,
-		change: { readonly _tag: "Open" } | { readonly _tag: "Close"; readonly terminal: string },
-	) =>
-		Effect.gen(function* () {
-			const request = yield* HttpServerRequest
-			const email = yield* signedInAs
-			const at = yield* Clock.currentTimeMillis
-			const actor = () => onScreen(board, email, at)
-			const wanted =
-				change._tag === "Close"
-					? change
-					: {
-							_tag: "Open" as const,
-							terminal: yield* Effect.mapError(
-								Effect.flatMap(request.json, Schema.decodeUnknownEffect(NewSessionTerminal)),
-								() => new Answered({ status: 400, message: "Say which terminal to open" }),
-							),
-						}
-			const machine = yield* askBoard(() =>
-				wanted._tag === "Open"
-					? board.codeTerminals.add(wanted.terminal, id, actor(), at)
-					: board.codeTerminals.close(wanted.terminal, id, actor(), at),
-			)
-			yield* hand.poke(machine)
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
@@ -2189,18 +2140,6 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				return Option.map(
 					Option.fromUndefinedOr(method === "POST" ? give(giveTo, giveOf) : undefined),
 					(found) => answering({ method, path }, found, "kira couldn't take that file."),
-				)
-			}
-			const [, of, terminal] = TERMINALS_ROUTE.exec(path) ?? []
-			if (of !== undefined) {
-				const change =
-					method === "POST" && terminal === undefined
-						? ({ _tag: "Open" } as const)
-						: method === "DELETE" && terminal !== undefined
-							? ({ _tag: "Close", terminal } as const)
-							: undefined
-				return Option.map(Option.fromUndefinedOr(change), (found) =>
-					answering({ method, path }, terminals(of, found), "kira couldn't do that."),
 				)
 			}
 			const [, waitingOf, waitingMessage, send] = WAITING_ROUTE.exec(path) ?? []

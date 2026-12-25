@@ -363,9 +363,11 @@ export const makeBots = (
 			// a bot that lives here is asked for its mode instead: a page from before says it so
 			if (choice === "trusted") {
 				sql.run(
-					"UPDATE hosted_bots SET mode = ?1, behind = 1 WHERE bot = ?2 AND (mode = 'free') <> (?1 = 'free')",
+					`UPDATE hosted_bots SET mode = ?1, behind = 1, updated_at = MAX(updated_at, ?3)
+					WHERE bot = ?2 AND (mode = 'free') <> (?1 = 'free')`,
 					to ? "free" : "usual",
 					id,
+					actor.at,
 				)
 			}
 			if (choice === "paused" && to && !bot.paused) {

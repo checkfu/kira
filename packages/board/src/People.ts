@@ -347,7 +347,9 @@ export const makePeople = (sql: Sql, beat: () => void) => {
 				sql.run("UPDATE people SET name = ? WHERE email = ?", name, address)
 				// a bot that lives in kira is told who it acts for, by name: the host hears the new one
 				sql.run(
-					"UPDATE hosted_bots SET behind = 1 WHERE bot IN (SELECT id FROM bots WHERE owner = ?)",
+					`UPDATE hosted_bots SET behind = 1, updated_at = MAX(updated_at, ?)
+					WHERE bot IN (SELECT id FROM bots WHERE owner = ?)`,
+					actor.at,
 					address,
 				)
 				beat()
