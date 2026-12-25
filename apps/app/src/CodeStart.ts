@@ -71,7 +71,13 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
-import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import {
+	accepted,
+	Outcome,
+	pending,
+	refusalOf,
+	refused,
+} from "./ui/uicontext/components/domain/Outcome.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { stillOpen } from "./StillOpen.ts"
@@ -179,6 +185,9 @@ const givesBrowser = (setup: AsyncResult.AsyncResult<Arranged, unknown>): boolea
 	const arranged = Option.getOrUndefined(stillOpen(setup))
 	return arranged?._tag === "Stands" && arranged.arrangement.browser === true
 }
+
+/** Where words half written for a new session are kept: by its project (Drafts.ts). */
+const startPlace = (project: string | null): string => `new-code:${project ?? ""}`
 
 /** What is said where a machine offers no agent to start a session on, and what to do about it. */
 const noAgentWords = (machine: string, why: Exclude<Offered, { _tag: "Agents" }>): string => {
@@ -453,6 +462,8 @@ const pickers = <M>(
 		/** The machine to run on; null when it runs on the host. */
 		readonly machine: Mine | null
 		readonly pickedMachine: (machine: string) => M
+		/** why the last send was refused, as the box says it: not said here a second time */
+		readonly refusal: string | null
 		/** How much it may do by itself, when it runs on the host. */
 		readonly leeway: Leeway
 		readonly pickedLeeway: (leeway: Leeway) => M
@@ -510,7 +521,8 @@ const pickers = <M>(
 						only: (name) => name,
 						picked: options.pickedAgent,
 					})
-				: h.span
+				: options.refusal !== noAgentWords(options.machine.name, options.offered) &&
+					h.span
 						.key("agent")
 						.attrs(sx(styles.whyNot))
 						.children(noAgentWords(options.machine.name, options.offered)),
@@ -1329,7 +1341,13 @@ export const StartSession = Html.component({
 					}),
 				ToggledGives: ({ open }) => $.evolve({ gives: open }),
 				LetIssueGo: () => $.evolve({ offIssue: true }),
-				Carried: ({ id }) => $.set($.model).emit(StartSessionEvents.Started({ id })),
+				// kept for the session: let go of here, so they are not in this box again on coming back
+				Carried: ({ id }) => {
+					const key = keptAs($.queries.me, startPlace($.props.project)).draftKey
+					return $.run(
+						...(key === undefined ? [] : [KeepDraft.make({ key, text: "" }).pipe(Command.asNoop)]),
+					).emit(StartSessionEvents.Started({ id }))
+				},
 			})
 		},
 		view: (h, model) => {
@@ -1523,9 +1541,12 @@ export const StartSession = Html.component({
 								? {}
 								: { initialDraft: after.asked }
 							: from === null
-								? h.props.draft === undefined
-									? {}
-									: { initialDraft: h.props.draft }
+								? h.props.draft !== undefined
+									? { initialDraft: h.props.draft }
+									: // half written, they are here again after a reload or on coming back
+										issue === null
+										? keptAs(h.queries.me, startPlace(h.props.project))
+										: {}
 								: { initialDraft: from.body }),
 					},
 					onEmit: (event) =>
@@ -1559,6 +1580,7 @@ export const StartSession = Html.component({
 								machine,
 								models,
 								model: modelOf(model.model, models) ?? null,
+								refusal: refusalOf(model.outcome),
 								pickedMachine: (id) => StartSessionMessage.PickedMachine({ machine: id }),
 								leeway: model.leeway,
 								pickedLeeway: (leeway) => StartSessionMessage.PickedLeeway({ leeway }),

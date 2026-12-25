@@ -470,6 +470,13 @@ describe("starting a session", () => {
 				.toExist()
 				.childEmit(Composer, "start", sent)
 				.expectNone()
+				// the box says why now: it is not said beside it as well
+				.expect(
+					Locator.text(
+						"Studio can't start a session now: The machine's connector is an earlier one.",
+					),
+				)
+				.toBeAbsent()
 		})
 	})
 
