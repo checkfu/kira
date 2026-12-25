@@ -929,6 +929,7 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 			])
 			const checkfu = yield* client(layer)
 			const asked = {
+				toolsOff: [],
 				kiraId: "chat_aside",
 				attempt: "a1",
 				from: "sesn_1",
@@ -1545,7 +1546,7 @@ describe("an agent changed on the host", () => {
 			const tools = updates[0]?.tools ?? []
 			assert.isFalse(tools.some((tool) => tool["type"] === "browser_toolset"))
 			const own = tools.find((tool) => tool["type"] === "agent_toolset")
-			const configs = Schema.decodeUnknownSync(Switched)(own).configs
+			const configs = (yield* Schema.decodeUnknownEffect(Switched)(own)).configs
 			// nothing of the host's own is on but what reads files, which it leaves at its defaults
 			assert.isTrue(configs.every((each) => each.enabled === false))
 			assert.includeMembers(
