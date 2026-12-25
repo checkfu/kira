@@ -176,8 +176,7 @@ describe("a conversation of its person's that somebody else woke", () => {
 		const { board, door, own, name, act } = woken()
 		// in its person's own it starts at once
 		const code = door.act({ command: "CodeStart", input: { prompt: "Hers" }, key: "own" }, own).code
-		board.code.placed(code ?? "", "agent", person(ADA, DAY), "placed")
-		board.code.told(code ?? "", "idle", person(ADA, DAY), DAY)
+		board.code.attach(code ?? "", "run_1", person(ADA, DAY), "attach")
 		assert.lengthOf(board.approvals.open(DAY), 0)
 		assert.lengthOf(name(), 1)
 		assert.strictEqual(
