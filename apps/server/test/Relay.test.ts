@@ -149,7 +149,14 @@ const setUp = (
 }
 
 describe("the relay between a machine and its pages", () => {
-	const OPENED = { _tag: "open", view: 1, session: "s1", shell: SHELL, cols: 80, rows: 24 }
+	const OPENED = {
+		_tag: "open",
+		view: 1,
+		session: "s1",
+		shell: SHELL,
+		cols: 80,
+		rows: 24,
+	} as const
 
 	it("opens a view when its page says its size, and passes on its keys and what it drew", () => {
 		const { relay, page, sent, words, said } = setUp()

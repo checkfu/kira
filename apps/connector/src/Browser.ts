@@ -374,7 +374,7 @@ export const makeSessionBrowser = (
 				}
 			})
 
-		const pressed = (line: BrowserLine, tab: string, key: Schema.JsonObject) =>
+		const pressed = (line: BrowserLine, tab: string | undefined, key: Schema.JsonObject) =>
 			Effect.andThen(
 				line.ask(tab, "Input.dispatchKeyEvent", { type: "keyDown", ...key }, Nothing),
 				line.ask(tab, "Input.dispatchKeyEvent", { type: "keyUp", ...key }, Nothing),

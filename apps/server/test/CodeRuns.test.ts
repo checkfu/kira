@@ -35,6 +35,13 @@ const checkfuAnswering = (
 		readonly text: string
 		readonly about?: string | undefined
 		readonly repo?: string | undefined
+		readonly moreRepos?:
+			| ReadonlyArray<{
+					readonly repo: string
+					readonly name: string
+					readonly branch?: string | undefined
+			  }>
+			| undefined
 		readonly environment?: string | undefined
 		readonly project?: string | undefined
 		readonly browser?: boolean | undefined

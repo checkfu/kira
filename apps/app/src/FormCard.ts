@@ -171,22 +171,25 @@ export const FormCard = Html.component({
 				},
 				(attrs) =>
 					field.choices === undefined
-						? Input(h, { size: "sm" }).attrs({
-								...attrs,
-								name: field.id,
-								autocomplete: "off",
-								value: starts,
-								...(field.kind === "text"
-									? { type: field.of === undefined ? "text" : TYPES[field.of] }
-									: {
-											type: "number",
-											step: field.kind === "whole" ? "1" : "any",
-											min: field.least === undefined ? undefined : String(field.least),
-											max: field.most === undefined ? undefined : String(field.most),
-										}),
-							})
+						? Input(h, { size: "sm" })
+								.on("input", FormMessage.Typed())
+								.attrs({
+									...attrs,
+									name: field.id,
+									autocomplete: "off",
+									value: starts,
+									...(field.kind === "text"
+										? { type: field.of === undefined ? "text" : TYPES[field.of] }
+										: {
+												type: "number",
+												step: field.kind === "whole" ? "1" : "any",
+												min: field.least === undefined ? undefined : String(field.least),
+												max: field.most === undefined ? undefined : String(field.most),
+											}),
+								})
 						: Select(h, { size: "sm" })
 								.attrs({ ...attrs, name: field.id })
+								.on("change", FormMessage.Typed())
 								.children(
 									h.option
 										.key("none")
@@ -222,8 +225,6 @@ export const FormCard = Html.component({
 					? h.form
 							.attrs({ "aria-label": `Details for ${from}`, ...sx(styles.form) })
 							.on("submit", ({ fields }) => FormMessage.Submitted({ fields }))
-							.on("input", FormMessage.Typed())
-							.on("change", FormMessage.Typed())
 							.children(
 								form.parts.map(({ key, message, fields }) =>
 									h.div

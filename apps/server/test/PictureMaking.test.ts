@@ -139,6 +139,7 @@ describe("making a picture", () => {
 			] as const) {
 				const { board, making, sent, id } = yield* setUp(says, keeps)
 				const most = board.pictures.get(id)?.micros
+				assert.isDefined(most)
 				yield* making.said(id)
 				yield* making.tend
 				assert.include(board.pictures.get(id), { state: "unsure", micros: most })
