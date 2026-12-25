@@ -40,6 +40,7 @@ import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
 import { tryServer } from "./ToolServers.ts"
 import { makePlaces } from "./Places.ts"
+import { openPty } from "./Pty.ts"
 import { keepScriptKey, scriptKey, scriptKeyOf, scriptKeyPath } from "./ScriptKey.ts"
 import {
 	followSession,
@@ -53,6 +54,7 @@ import {
 import type { Standing } from "./Sessions.ts"
 import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
+import { switching, terminalsAllowed } from "./TerminalsSwitch.ts"
 import { randomUUID } from "node:crypto"
 
 const { resolve } = paths
@@ -79,6 +81,7 @@ const { resolve } = paths
  * `setup` shows what a project would run and copy here before a session's agent
  * starts, what it runs when you press Run, what it would run when one is archived, and the tool
  * servers its agents would use, and asks whether it may. Nothing of it runs until it was allowed this way.
+ * Then it asks whether you may open terminals on this machine from kira: not until you say so there.
  * `browser` is not for a person: the connector has an agent start it, for the tools of the browser it
  * was given (BrowserTools.ts).
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
@@ -206,6 +209,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 				Effect.provideContext(isArchiveAgreed(project, script), files),
 			),
 			pictures: yield* makePictures(picturesPath(signedIn.door)),
+			shells: { allowed: Effect.provideContext(terminalsAllowed, files), open: openPty },
 			data: {
 				dial: Effect.flatMap(signedIn.current, (current) =>
 					Effect.provideService(dial(current, DATA_PATH), WebSocketConstructor, connect),
@@ -298,16 +302,19 @@ const cli = runCli<CliError.UserError, Needs>({
 			return yield* notDone("Run this in a terminal: it shows what would run, and asks you.")
 		}
 		const kira = kiraOf(yield* signedInAs(kept, now))
-		return yield* allowing({
+		const say = (line: string) => Console.log(line)
+		const ask = asking(yield* Terminal.Terminal)
+		yield* allowing({
 			sessions: yield* kira.sessions.pipe(withRecovery(kept.door)),
 			is: isAgreed,
 			keep: keepAgreed,
 			archiving: yield* kira.archiving ?? Effect.succeed([]),
 			servers: yield* kira.servers ?? Effect.succeed([]),
 			browser: yield* findBrowser,
-			say: (line) => Console.log(line),
-			ask: asking(yield* Terminal.Terminal),
+			say,
+			ask,
 		})
+		return yield* switching({ say, ask })
 	}).pipe(saying),
 	mcp: (address, name) =>
 		Effect.gen(function* () {
