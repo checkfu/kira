@@ -272,7 +272,7 @@ const onMessage = (message: Wire) => {
 		case "initialize": {
 			answer(id, {
 				protocolVersion: 1,
-				agentInfo: { name: "Fake", version: "1.2.3" },
+				agentInfo: { name: "Fake", version: process.env.FAKE_ACP_VERSION ?? "1.2.3" },
 				authMethods: [],
 				agentCapabilities: {
 					loadSession: mode.startsWith("load"),

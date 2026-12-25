@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 import { assert, describe, it } from "vitest"
 import { makeAcp, probeWith } from "../src/Acp.ts"
 import type { PermissionAsk, Update } from "../src/Acp.ts"
-import { BOT_ASKS } from "../src/Agents.ts"
+import { BOT_SESSION } from "../src/Agents.ts"
 import { decodesAsCodeEvent, make as makeFeed } from "../src/AcpFeed.ts"
 
 // The ACP client against a real process: the handshake, a turn with its words
@@ -59,9 +59,9 @@ describe("the ACP client", () => {
 									process.cwd(),
 									null,
 									[],
-									BOT_ASKS,
+									BOT_SESSION,
 								)
-								yield* connection.loadSession(sessionId, process.cwd(), null, [], BOT_ASKS)
+								yield* connection.loadSession(sessionId, process.cwd(), null, [], BOT_SESSION)
 								yield* connection.loadSession(sessionId, process.cwd())
 								yield* connection.kill
 							}),
@@ -69,7 +69,7 @@ describe("the ACP client", () => {
 					),
 			).pipe(Effect.provide(NodeServices.layer)),
 		)
-		const asks = JSON.stringify(BOT_ASKS)
+		const asks = JSON.stringify(BOT_SESSION)
 		assert.strictEqual(readFileSync(told, "utf8"), `${asks}\n${asks}\nnull\n`)
 	})
 

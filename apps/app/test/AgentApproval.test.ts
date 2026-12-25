@@ -1,9 +1,11 @@
 import { Effect } from "effect"
 import { Command } from "effect/ui"
+import { cutSaying } from "@kira/board/CodeFeed"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AgentApproval, choicesOf, inFullOf } from "../src/AgentApproval.ts"
+import { leftOutOf } from "../src/CallReading.ts"
 import { PickCodeAsk } from "../src/CodeRun.ts"
 import { Approval } from "../src/ui/uicontext/components/Approval.ts"
 
@@ -103,6 +105,18 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 			inFullOf({ title: "Terminal", input: "ls \u202E# tuo" })[0]?.value,
 			"ls ⟨U+202E⟩# tuo",
 		)
+	})
+
+	it("says so where a part of what a yes would run is not shown", () => {
+		const hidden = "Part of this looks like a secret, so it is not shown."
+		scene({ title: "sh [hidden]", input: "sh [hidden]" }, (s) => {
+			s.expect(Locator.text(hidden)).toExist()
+		})
+		scene({}, (s) => {
+			s.expect(Locator.text(hidden)).toBeAbsent()
+		})
+		assert.lengthOf(leftOutOf(cutSaying("a".repeat(5000), 4000)), 1)
+		assert.deepStrictEqual(leftOutOf("make build"), [])
 	})
 
 	it("is a quiet word once it is answered, with no buttons", () => {

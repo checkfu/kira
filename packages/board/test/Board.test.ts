@@ -2161,6 +2161,38 @@ describe("a bot's session", () => {
 		assert.strictEqual(issues.get("out")?.status, "backlog")
 	})
 
+	it("holds back the lines of history its reader may not read, as a backup does", () => {
+		const BOB = "bob@example.com"
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.people.invite(BOB, person(ADA, 1))
+		made.people.join(BOB, "Bob", person(BOB, 1))
+		made.bots.connect(CLAUDE_ID, "Claude", ada(2))
+		made.docs.remember(CLAUDE_ID, "Claude", 3)
+		made.issues.file({ id: "a", title: "First" }, bot(D1 + 20), "k2")
+		// what the bot wrote its memory doc before it kept notes: the doc was its person's, and so were its lines
+		const memoryDoc = `memory_${CLAUDE_ID.replace(/^agent_/u, "")}`
+		sql.run(
+			`INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes, outside)
+			 VALUES ('memory, from before', 'doc', ?, 'body', '"She likes tea."', '"She likes coffee."', ?, 'agent', NULL, 'mcp', ?, NULL, 0)`,
+			memoryDoc,
+			CLAUDE_ID,
+			D1 + 10,
+		)
+		assert.deepStrictEqual(
+			made.undoGroups.changes(today, person(BOB, D1 + 30)).map((line) => [line.record, line.field]),
+			[["a", "created"]],
+		)
+		assert.deepStrictEqual(
+			made.undoGroups.changes(today, person(ADA, D1 + 30)).map((line) => [line.record, line.field]),
+			[
+				["a", "created"],
+				[memoryDoc, "body"],
+			],
+		)
+	})
+
 	// SEEN (KIR-1475): an automation's saved versions stood as changes to undo, counted toward the twenty
 	// that need a yes and offered an Undo that answered "This can't be undone."
 	it("counts as standing only the changes an undo can put back", () => {
@@ -2722,7 +2754,10 @@ describe("claiming a workspace", () => {
 		// a refused claim leaves nothing behind
 		const other = makeBoard(memory())
 		other.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
-		assert.throws(() => other.claim("KIR", "cat@example.com", "Cat", person("cat@example.com", 2)))
+		assert.throws(
+			() => other.claim("KIR", "cat@example.com", "Cat", person("cat@example.com", 2)),
+			"Only the person claiming the workspace picks its prefix.",
+		)
 		assert.lengthOf(other.channels.list("ada@example.com"), 0)
 	})
 })

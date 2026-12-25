@@ -548,7 +548,7 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
-		name: "a bot's settings say it can run on a machine of its person's, and leads to connecting one",
+		name: "a bot's settings say it can run on a machine of its person's, and lead to connecting one",
 		walk: async ({ page, open }) => {
 			const connect = page
 				.getByRole("region", { name: "Where it runs" })
@@ -559,8 +559,8 @@ const PATHS: ReadonlyArray<Path> = [
 		},
 	},
 	{
-		name: "a bot's settings say it has no folder on its person's computer until they give it one, and leads to connecting it",
-		walk: async ({ page, open, seen }) => {
+		name: "a bot's settings say it has no folder on its person's computer until they give it one, and lead to connecting it",
+		walk: async ({ page, open }) => {
 			const folders = page.getByRole("region", { name: "Folders on your computer" })
 			const connect = folders.getByRole("link", { name: "connect your computer" })
 			await open(`/bots/yours/${BOT}/settings`, connect)

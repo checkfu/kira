@@ -5,6 +5,7 @@ import type { Board } from "../src/Board.ts"
 import type { BotLife } from "../src/HostedBots.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
+import { refusedAs } from "./refused.ts"
 import { copiesOf } from "./sqlite.ts"
 
 // A bot that lives here, as a table: every state against every move the board offers on such a
@@ -194,6 +195,9 @@ const NOT_MOVES = {
 	firstOf: "a read: the bot of a person who ever had one",
 	reaches: "a read: whether a person may use a bot",
 	doorSeen: "a read: the door address any request through the door last said",
+	onMachine: "a read: whether a conversation is on its person's machine",
+	spoke: "its person's own words went to a conversation: nothing of the bot",
+	wordGoes: "words are on their way to a run: nothing of the bot",
 	seenDoor: "the workspace's door address, kept in its settings: nothing of a bot or a chat",
 	open: "the person has a chat open: where they last were, nothing of a bot or a chat",
 } as const
@@ -452,8 +456,9 @@ describe("the life of a bot that lives here", () => {
 				const { board } = moved(state, move)
 				const now = stateOf(board)
 				if (now === "Retired" || now === "Gone") {
-					assert.throws(() =>
-						board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hello" }, ada(40)),
+					assert.strictEqual(
+						refusedAs(() => board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hello" }, ada(40))),
+						"NotFound",
 					)
 					continue
 				}
@@ -560,12 +565,18 @@ describe("the life of a bot that lives here", () => {
 		// nobody else's to delete
 		board.people.invite("bob@example.com", ada(31))
 		board.people.join("bob@example.com", "Bob", person("bob@example.com", 32))
-		assert.throws(() => board.deleteBot(MAX, person("bob@example.com", 33)))
+		assert.strictEqual(
+			refusedAs(() => board.deleteBot(MAX, person("bob@example.com", 33))),
+			"NotYours",
+		)
 		board.deleteBot(MAX, ada(34))
 		assert.deepStrictEqual(board.hosted.agentsGone(5), [HOST.agent])
 		assert.deepStrictEqual(board.hosted.vaultsGone(5), [HOST.vault])
 		// deleted, it is gone for good: nothing left to delete
-		assert.throws(() => board.deleteBot(MAX, ada(35)))
+		assert.strictEqual(
+			refusedAs(() => board.deleteBot(MAX, ada(35))),
+			"NotFound",
+		)
 	})
 
 	it("deleted for good, leaves its name and what was said, and nothing of it on the host", () => {
@@ -593,8 +604,11 @@ describe("the life of a bot that lives here", () => {
 			[[MAX, "gone", 1]],
 		)
 		// nothing brings it back: not the line that retired it, nor Ctrl+Z
-		assert.throws(() => board.undo(retired, ada(33), "u1"))
-		assert.throws(() => board.undoLast(ada(33), 0, "u2"))
+		assert.throws(() => board.undo(retired, ada(33), "u1"), "deleted for good")
+		assert.strictEqual(
+			refusedAs(() => board.undoLast(ada(33), 0, "u2")),
+			"CannotUndo",
+		)
 		assert.strictEqual(stateOf(board), "Gone")
 	})
 

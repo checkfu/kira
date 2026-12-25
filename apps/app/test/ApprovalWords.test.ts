@@ -245,7 +245,7 @@ describe("a card waiting for a yes", () => {
 
 	it("says who asks: the reader's own bot by its name, another's by whose it is", () => {
 		const one = asking("IssueFile", "IssueFile\ntitle: Zoom")
-		const bea = { id: BEA, name: "Bea" }
+		const bea = { id: BEA, email: BEA, name: "Bea" }
 		assert.strictEqual(askerOf(one, [bea], BEA), "Claude")
 		assert.strictEqual(askerOf(one, [bea], "ada@example.com"), "Bea via Claude")
 	})
@@ -283,7 +283,7 @@ describe("a card waiting for a yes", () => {
 			saidOf(daily).title,
 			"Do something on a schedule: \u201cSay what is due.\u201d",
 		)
-		assert.include(saidOf(daily).facts, { label: "Runs", value: "on 0 9 * * * in UTC" })
+		assert.deepInclude(saidOf(daily).facts, { label: "Runs", value: "on 0 9 * * * in UTC" })
 		const page = asking("WatchAdd", "Page: https://example.com/\nRead: Every 30 minutes\n\nSay so.")
 		assert.strictEqual(saidOf(page).title, "Watch a page")
 		const event = asking(

@@ -77,22 +77,53 @@ const ASKS_BEFORE_EACH = /(?:^|[\s/])claude-(?:agent|code)-acp(?:@\S*)?(?:\s|$)/
 export const canRunBots = ({ command }: KeptAgent): boolean => ASKS_BEFORE_EACH.test(command)
 
 /**
- * What that agent is started with for a bot, in its adapter's own words for one session's settings. It
- * reads its person's settings too, and what they let it do unasked they let it do for themselves: a bot
- * reads words others wrote. A rule to ask goes before any to allow, whichever settings each is in. The
- * tools are named one by one, as a rule for the shell or for edits is not said to cover the others; a
- * sandbox would let a command past the rule, so it doesn't here. Files that hold keys are asked for by
- * their usual places, since a rule for every read would ask at each file of its own.
+ * What that agent's session is opened with for a bot, in its adapter's own words. None of its person's
+ * own settings are read: what they let it do unasked, a hook that answers for them and the tool servers
+ * they set up are for words of their own, and a bot reads words others wrote. The servers of their
+ * account and the agent's own notes come without those settings, so each is turned off by its name.
+ *
+ * The tools are the ones a bot may have, by name: one a later release adds is not among them. Left out
+ * are those that start something nobody is asked about, such as a helper elsewhere, a timer, or a word
+ * to another session. Of the ones it has, each that runs or changes something, or asks the web, has a
+ * rule to ask, which goes before any that allows, one of the machine's own managed settings too. A read
+ * outside its folder is asked about as no rule allows it; files that usually hold keys, wherever they
+ * are. A sandbox would let a command past the rule for the shell, so it doesn't here.
  */
-export const BOT_ASKS = {
+export const BOT_SESSION = {
 	claudeCode: {
 		options: {
+			settingSources: [],
+			strictMcpConfig: true,
+			allowDangerouslySkipPermissions: false,
+			tools: [
+				"Bash",
+				"PowerShell",
+				"TaskOutput",
+				"TaskStop",
+				"Read",
+				"Grep",
+				"Glob",
+				"Edit",
+				"Write",
+				"NotebookEdit",
+				"WebFetch",
+				"WebSearch",
+				"TodoWrite",
+				"TaskCreate",
+				"TaskGet",
+				"TaskList",
+				"TaskUpdate",
+				"ToolSearch",
+				"WaitForMcpServers",
+			],
 			settings: {
+				disableAllHooks: true,
+				disableClaudeAiConnectors: true,
+				autoMemoryEnabled: false,
 				permissions: {
 					ask: [
 						"Bash",
 						"PowerShell",
-						"Monitor",
 						"Edit",
 						"Write",
 						"NotebookEdit",
@@ -118,6 +149,20 @@ export const BOT_ASKS = {
 			},
 		},
 	},
+}
+
+/** The first release of that adapter seen to put these words before its own; an older one may pass over them. */
+const HEEDS_FROM = [0, 119, 2] as const
+
+/** Whether an adapter of this version, as it says it, opens a session as `BOT_SESSION` has it. */
+export const opensApart = (version: string | null): boolean => {
+	const found = /^(\d+)\.(\d+)\.(\d+)$/u.exec(version ?? "")
+	if (found === null) {
+		return false
+	}
+	const parts = found.slice(1).map(Number)
+	const at = HEEDS_FROM.findIndex((least, index) => parts[index] !== least)
+	return at === -1 || (parts[at] ?? 0) > (HEEDS_FROM[at] ?? 0)
 }
 
 /** The agents file as kept: a list of the machine's agents. */

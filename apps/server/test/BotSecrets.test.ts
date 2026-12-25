@@ -202,7 +202,8 @@ describe("a bot's own secrets", () => {
 				value: VALUE,
 				hosts: ["API.acme.test"],
 			})
-			assert.include([400, 409], second.status)
+			assert.strictEqual(second.status, 409)
+			assert.include(second.said, "ACME_KEY already goes to API.acme.test")
 			const same = yield* call(ADA, "PUT", `${PATH}/SECOND_KEY`, GIVEN)
 			assert.strictEqual(same.status, 409)
 			assert.include(same.said, "ACME_KEY already goes to api.acme.test")

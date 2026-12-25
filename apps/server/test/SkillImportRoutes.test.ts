@@ -168,7 +168,7 @@ describe("importing skills", () => {
 			assert.match((yield* from("https://git.example.com/a/big")).said, /more than 20 MB/u)
 			assert.strictEqual((yield* ask("not a zip", "application/zip")).status, 400)
 			// a stranger's zip is not read
-			assert.notStrictEqual((yield* ask(zip, "application/zip", null)).status, 200)
+			assert.strictEqual((yield* ask(zip, "application/zip", null)).status, 401)
 		}),
 	)
 })

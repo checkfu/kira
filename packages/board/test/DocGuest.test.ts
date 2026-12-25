@@ -111,8 +111,9 @@ describe("a doc shared with someone outside", () => {
 		assert.strictEqual(board.publicLinks.list(14)[0]?.keptAt, 13)
 		// turned off, it can't be brought back so
 		board.publicLinks.revoke("link_a", person(ADA, 15))
-		assert.throws(() =>
-			board.publicLinks.refresh("link_a", { site: null, confirmed: null }, person(ADA, 16)),
+		assert.throws(
+			() => board.publicLinks.refresh("link_a", { site: null, confirmed: null }, person(ADA, 16)),
+			"That isn't here.",
 		)
 	})
 
