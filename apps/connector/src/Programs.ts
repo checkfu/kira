@@ -1,6 +1,5 @@
-import type { GivenProgram, OwnProgram } from "@kira/wire/MachineApi"
 import { ServerTools } from "@kira/wire/MachineApi"
-import type { ServerTried } from "@kira/wire/MachineApi"
+import type { GivenProgram, OwnProgram, ServerTried } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"

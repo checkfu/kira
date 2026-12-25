@@ -18,7 +18,15 @@ export const STARTS_A_TEND = 5
 /** What tending asks of the host. */
 type Tended = Pick<
 	Checkfu,
-	"start" | "fork" | "end" | "models" | "environments" | "vaults" | "message" | "credentials"
+	| "start"
+	| "startedFor"
+	| "fork"
+	| "end"
+	| "models"
+	| "environments"
+	| "vaults"
+	| "message"
+	| "credentials"
 > &
 	ChangesHost
 

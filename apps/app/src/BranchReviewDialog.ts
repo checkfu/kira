@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { NO_DRAFT, PullDraft, pullFields, pullWords } from "./PullForm.ts"
 import { PullWords, canCommitFile } from "@kira/wire/Machine"
@@ -225,7 +226,7 @@ export const BranchReviewDialog = Html.component({
 			]
 		}
 		/** A section of one of several repositories, headed by its name. */
-		const inRepository = (repo: string, children: ReturnType<typeof repoReview>) =>
+		const inRepository = (repo: string, children: View.Children<typeof Message.Type, never>) =>
 			h.section
 				.key(repo)
 				.attrs({ "aria-label": repo, ...sx(styles.section) })

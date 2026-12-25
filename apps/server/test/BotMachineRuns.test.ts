@@ -252,7 +252,7 @@ describe("a run on a person's machine", () => {
 		Effect.gen(function* () {
 			const { board, host, said } = setUp()
 			board.botMachines.placed(CHAT, MINI, 10)
-			const kira = { kind: "watch", line: "Watch: billing" }
+			const kira = { kind: "watch", line: "Watch: billing" } as const
 			const refused = yield* Effect.flip(
 				host.message(RUN, "Run this", [], undefined, undefined, { kira }),
 			)
