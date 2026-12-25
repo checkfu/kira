@@ -945,7 +945,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					why: `${board.botName(actor.by) ?? "This bot"} asks to make a picture, and its words may be from outside. They are sent to ${PICTURE_SERVICE}. Only ${whose} can answer.`,
 					held: { command, input: JSON.stringify(given), key },
 					shown: [
-						`Costs: ${dollars(most)} at most, paid with the workspace's ${PICTURE_SERVICE} key`,
+						`Costs: ${dollars(most)} is set aside, and likely less is spent, with the workspace's ${PICTURE_SERVICE} key`,
 						`Sent to: ${PICTURE_SERVICE}`,
 						"",
 						// a character that shows nothing would be sent out unseen

@@ -144,7 +144,7 @@ describe("a picture a bot asks for", () => {
 		assert.deepStrictEqual(board.pictures.wanted(), [])
 		const [card, more] = board.approvals.open(DAY)
 		assert.isUndefined(more)
-		assert.include(card?.shown ?? "", "$0.09 at most")
+		assert.include(card?.shown ?? "", "$0.09 is set aside")
 		assert.include(card?.shown ?? "", "A harbour")
 		door.answer(card?.id ?? "", true, person(ADA, DAY + 1))
 		const wanted = board.pictures.wanted()
