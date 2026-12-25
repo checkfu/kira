@@ -56,6 +56,7 @@ import type { LinkShown } from "@kira/board/Links"
 import { ProjectMilestones } from "./ProjectMilestones.ts"
 import { ProjectPrompts } from "./ProjectPrompts.ts"
 import { ProjectBase } from "./ProjectBase.ts"
+import { ProjectRepos } from "./ProjectRepos.ts"
 import { ProjectSpend } from "./ProjectSpend.ts"
 import { ProjectTools } from "./ProjectTools.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
@@ -1028,6 +1029,11 @@ const projectView = (
 			coding &&
 				ProjectBase(h, {
 					key: `base:${project.id}`,
+					props: { project: project.id, archived: project.archived },
+				}),
+			coding &&
+				ProjectRepos(h, {
+					key: `repos:${project.id}`,
 					props: { project: project.id, archived: project.archived },
 				}),
 			coding &&
