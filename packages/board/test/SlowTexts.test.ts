@@ -1,11 +1,13 @@
 import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
 import { formatProblems } from "../src/AutomationFormat.ts"
 import { mentionsByEmail, mentionsIn } from "../src/Notices.ts"
 import { withoutKeys } from "../src/Scrubbed.ts"
 import { secretsIn } from "../src/SecretRefs.ts"
 import { cautionsIn } from "../src/SkillImport.ts"
-import { onOneLineText } from "../src/Values.ts"
+import { onOneLineText, person } from "../src/Values.ts"
 import { hiddenHeader } from "../src/WebHeaders.ts"
+import { memory } from "./sqlite.ts"
 
 // A workspace does one thing at a time, so a text made to be slow would hold up everyone in it. Each
 // reader here is given one: the same few letters over and over, with what would end them left out. A
@@ -54,6 +56,22 @@ describe("a text made to be slow", () => {
 		assert.strictEqual(
 			mentionsByEmail("Thanks @Ada Byron, and @Ada.", MEMBERS),
 			"Thanks @byron@example.com, and @ada@example.com.",
+		)
+	})
+
+	it("searches a text of one letter for words as long as an agent may send", () => {
+		const board = makeBoard(memory())
+		const ada = person("ada@example.com", 1)
+		board.people.join("ada@example.com", "Ada", ada)
+		board.issues.file({ id: "i1", title: "Dashes", description: over("-") }, ada, "k1")
+		board.issues.file({ id: "i2", title: "Letters", description: over("a") }, ada, "k2")
+		const from = performance.now()
+		const found = board.search(over("a"), 20, "ada@example.com")
+		board.search(over("-"), 20, "ada@example.com")
+		assert.isBelow(performance.now() - from, 2000)
+		assert.deepStrictEqual(
+			found.issues.map((issue) => issue.id),
+			["i2"],
 		)
 	})
 })
