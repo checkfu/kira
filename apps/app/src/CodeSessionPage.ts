@@ -2351,7 +2351,11 @@ export const CodeSessionPage = Html.component({
 							? h.p.attrs(sx(styles.note)).children(NOT_YOUR_MACHINE)
 							: FilesPanel(h, {
 									key: `files:${h.props.id}`,
-									props: { kind: onMachine ? "machine" : "code", session: h.props.id },
+									props: {
+										kind: onMachine ? "machine" : "code",
+										session: h.props.id,
+										edits: onMachine && !ended,
+									},
 								}),
 					),
 				changesOpen &&

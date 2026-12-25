@@ -1924,15 +1924,16 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		machineOf: (id) =>
 			Effect.gen(function* () {
 				const { actor } = yield* asking
-				return (yield* askBoard(() =>
+				return yield* askBoard(() =>
 					board.code.steered(
 						id,
 						actor(),
 						"Its agent has not started yet, so there are no files to read.",
 					),
-				)).machine
+				)
 			}),
 		ask: hand.files,
+		poke: hand.poke,
 	})
 
 	const isOnMachine = (session: string) => (board.code.get(session)?.machine ?? null) !== null

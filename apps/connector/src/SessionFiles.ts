@@ -4,7 +4,15 @@ import {
 	FOLDER_PAGE,
 	MACHINE_FILE_MOST,
 } from "@kira/wire/MachineApi"
-import type { FileRead, FilesFound, FilesTold, FilesWant, FolderRead } from "@kira/wire/MachineApi"
+import type {
+	FileRead,
+	FileSave,
+	FilesFound,
+	FilesTold,
+	FilesWant,
+	FolderRead,
+} from "@kira/wire/MachineApi"
+import { createHash } from "node:crypto"
 import * as Effect from "effect/Effect"
 import type * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
@@ -13,9 +21,10 @@ import { paths } from "./Paths.ts"
 import type { Git } from "./Places.ts"
 
 // The files of a session's worktree, read now for its person: a folder, one file, or the lines that
-// hold some text. A path is followed to where it really is before anything is opened, so neither ".."
+// hold some text; and one file written, as its person changed it. A path is followed to where it really is before anything is opened, so neither ".."
 // nor a link reaches past the worktree; git's own folder is not shown, and a file whose name says it
-// holds a secret, or a link to one, is never opened.
+// holds a secret, or a link to one, is never opened. A file is written only over the very text its
+// person began from.
 
 const { isAbsolute, join, relative, sep } = paths
 
@@ -46,6 +55,8 @@ const textOf = (bytes: Uint8Array): string | undefined => {
 		return undefined
 	}
 }
+
+const versionOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
 export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
 	/** Where a path really is: outside the worktree, not there, or in it, by the name it has there. */
@@ -158,8 +169,48 @@ export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
 			const text = textOf(bytes)
 			return text === undefined
 				? ({ _tag: "Binary", path, size: bytes.length } as const)
-				: ({ _tag: "Text", path, size: bytes.length, text } as const)
+				: ({
+						_tag: "Text",
+						path,
+						size: bytes.length,
+						text,
+						version: versionOf(bytes),
+					} as const)
 		}).pipe(Effect.orElseSucceed(() => ({ _tag: "Gone", path }) as const))
+
+	/**
+	 * Writes a file as its person changed it, where it still holds what they began from. `writing` is
+	 * done just before, with the file's name. What is there already is saved: an answer that was lost
+	 * is asked for again.
+	 */
+	const write = (
+		root: string,
+		{ path, was, text }: FileSave,
+		writing: (name: string) => Effect.Effect<void, unknown>,
+	): Effect.Effect<FilesTold> =>
+		Effect.gen(function* () {
+			const bytes = new TextEncoder().encode(text)
+			if (bytes.length > MACHINE_FILE_MOST || text.includes("\0")) {
+				return not("Only text of up to 200 KB is saved from here.")
+			}
+			const now = yield* held(root, path)
+			if (now === "outside") {
+				return not(OUTSIDE)
+			}
+			if (now._tag !== "Text" || now.version !== was) {
+				return now._tag === "Text" && now.text === text
+					? { _tag: "Write", saved: { _tag: "Saved", version: versionOf(bytes) } }
+					: { _tag: "Write", saved: { _tag: "Changed", read: now } }
+			}
+			const place = yield* placed(root, partsOf(path) ?? [])
+			if (place._tag !== "In") {
+				return not(OUTSIDE)
+			}
+			yield* writing(place.name)
+			// into the file that is there, so it stays the same file, and may be run if it could be
+			yield* files.writeFile(place.at, bytes)
+			return { _tag: "Write", saved: { _tag: "Saved", version: versionOf(bytes) } }
+		}).pipe(Effect.orElseSucceed(() => not("Its machine could not write that file.")))
 
 	const find = (root: string, query: string) =>
 		Effect.gen(function* () {
@@ -213,7 +264,11 @@ export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
 			return { _tag: "Find", found: { matches, truncated } } satisfies FilesTold
 		})
 
-	return (root: string, want: FilesWant): Effect.Effect<FilesTold> => {
+	return (
+		root: string,
+		want: FilesWant,
+		writing: (name: string) => Effect.Effect<void, unknown>,
+	): Effect.Effect<FilesTold> => {
 		switch (want._tag) {
 			case "Folder":
 				return folder(root, want.path, want.page)
@@ -223,6 +278,8 @@ export const makeSessionFiles = (run: Git, files: FileSystem.FileSystem) => {
 				)
 			case "Find":
 				return find(root, want.query)
+			case "Write":
+				return write(root, want, writing)
 		}
 	}
 }
