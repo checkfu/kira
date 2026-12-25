@@ -9,6 +9,7 @@ import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.t
 import { memoryId } from "../src/Docs.ts"
 import { heldBy, readsOf } from "../src/Rehearse.ts"
 import { isRefused } from "../src/Refused.ts"
+import type { Refused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -156,7 +157,7 @@ const answersTo = ({ sql, made }: ReturnType<typeof workspace>) =>
 		]
 		const answers = new Map<string, string>()
 		for (const { name, call } of asked) {
-			const answer = yield* Effect.result(call)
+			const answer = yield* Effect.result<unknown, Refused, never>(call)
 			answers.set(
 				name,
 				Result.isSuccess(answer) ? textOf(answer.success) : `refused: ${answer.failure.message}`,
