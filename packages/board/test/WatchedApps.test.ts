@@ -259,6 +259,20 @@ describe("a connected app a bot watches", () => {
 		}
 	})
 
+	it("stays behind when its bot is copied or put in a file, and that is said", () => {
+		const { b, add } = setUp()
+		add()
+		const copy = `agent_${"c".repeat(32)}`
+		const { left } = b.copyBot(MAX, copy, "UTC", person(ADA, T0 + 1), null)
+		assert.isTrue(left.some((line) => line.startsWith("A watch on a connected app")))
+		assert.deepStrictEqual(b.watches.of(copy, ADA), [])
+		const made = b.botFiles.of({ _tag: "Bot", id: MAX }, person(ADA, T0 + 2))
+		assert.deepStrictEqual(made.file.bots[0]?.watches, [])
+		assert.deepStrictEqual(made.left, [
+			"1 of Max's watches: they ask a connected app, which is only named here",
+		])
+	})
+
 	it("is offered with what its tool takes, as the app said when it was checked", () => {
 		const { b } = setUp()
 		assert.deepStrictEqual(

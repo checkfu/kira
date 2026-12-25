@@ -53,7 +53,11 @@ export const watchedApps = (board: Board, checkfu: Asks): Clock => {
 			const as = board.hosted.onHost(due.bot)
 			const filled = yield* withTools(board, checkfu, graphOf(due), due.bot)
 			if ("why" in filled) {
-				return board.watches.pageUnread(due.watch, filled.why, yield* Clock_.currentTimeMillis)
+				// said without the step's own name, which nobody outside this file knows
+				const why = filled.why.startsWith(`${STEP}: `)
+					? filled.why.slice(STEP.length + 2)
+					: filled.why
+				return board.watches.pageUnread(due.watch, why, yield* Clock_.currentTimeMillis)
 			}
 			const digest = JSON.stringify([filled.graph, as])
 			let copy = due.copy
@@ -99,6 +103,13 @@ export const watchedApps = (board: Board, checkfu: Asks): Clock => {
 		Effect.gen(function* () {
 			if (due.refused !== undefined) {
 				return board.watches.pageUnread(due.watch, due.refused, yield* Clock_.currentTimeMillis)
+			}
+			if (due.run === null) {
+				const now = yield* Clock_.currentTimeMillis
+				if (board.botBudgets.stopped(due.bot, now)) {
+					// at its monthly limit nothing could start on an answer: it is asked at its next time
+					return board.watches.appPutOff(due.watch, now)
+				}
 			}
 			yield* due.run === null
 				? ask(due)

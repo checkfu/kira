@@ -278,6 +278,27 @@ describe("the clock of the apps bots watch", () => {
 		}),
 	)
 
+	it.effect("asks nothing while its bot is stopped at its monthly limit, and goes on after", () =>
+		Effect.gen(function* () {
+			const { board, service, at, watch, next } = setUp()
+			board.hosted.edit(MAX, { limit: 5_000_000 }, person(ADA, T0))
+			const spent = (micros: number, when: number) =>
+				board.botBudgets.kept(
+					{ bot: MAX, agent: "agent_host_max" },
+					{ budget: "bdg_1", limit: 5_000_000, spent: micros },
+					when,
+				)
+			spent(5_000_000, T0)
+			yield* at(T0)
+			assert.strictEqual(service.runs.size, 0)
+			assert.isNull(watch()?.page?.fault)
+			assert.strictEqual(next(), T0 + HOUR)
+			spent(0, T0 + 1)
+			yield* at(T0 + HOUR)
+			assert.strictEqual(service.runs.size, 1)
+		}),
+	)
+
 	it.effect("asks nothing once the tool is turned off, or no one credential is the app's", () =>
 		Effect.gen(function* () {
 			const { board, service, at, watch } = setUp()

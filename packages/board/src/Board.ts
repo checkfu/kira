@@ -1036,11 +1036,14 @@ export const makeBoard = (
 			...(theirs.watches.some((each) => each.kind === "hook")
 				? ["A watch that starts on a webhook: its address is its owner's"]
 				: []),
+			...(theirs.watches.some((each) => each.kind === "app")
+				? ["A watch on a connected app: connect the app, then set it again"]
+				: []),
 			"Its memory, its chats, and its connections with their keys: connect them again",
 		]
 		return {
 			tasks: theirs.tasks.filter((each) => !each.once && !each.ended),
-			watches: theirs.watches.filter((each) => each.kind !== "hook"),
+			watches: theirs.watches.filter((each) => each.kind !== "hook" && each.kind !== "app"),
 			left,
 		}
 	}
