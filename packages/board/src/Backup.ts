@@ -206,6 +206,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	},
 	{ table: "sqlite_sequence", why: "the database's own counters" },
 	{
+		table: "host_silences",
+		why: "since when the agent service has said nothing of a conversation: it is seen again",
+	},
+	{
 		table: "door_unchanged",
 		why: "retry receipts for the original workspace and its agents, without content",
 	},

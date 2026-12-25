@@ -1022,6 +1022,7 @@ export const makeBoard = (
 			readonly catchUp?: boolean | undefined
 		},
 		actor: Actor,
+		on = true,
 	): string => {
 		// Only a suggestion restores the same automation after Undo.
 		const identity =
@@ -1071,7 +1072,9 @@ export const makeBoard = (
 			actor,
 			`auto:${id}:draft:${actor.at}`,
 		)
-		automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on:${actor.at}`)
+		if (on) {
+			automations.turnOnMadeByBot(id, emailOf(person), actor, `auto:${id}:on:${actor.at}`)
+		}
 		return id
 	}
 	/** Gives a bot just made what it does on its own: the tasks and watches of what it was made from. */
@@ -2646,19 +2649,33 @@ export const makeBoard = (
 					const theirs = person(task.person, at)
 					const passed = task.once && (task.nextAt === null || task.nextAt <= at)
 					if (hosted.get(task.bot) !== undefined && !passed) {
-						const id = botSchedule(
-							{ kind: "move", id: task.id },
-							{
-								bot: task.bot,
-								person: task.person,
-								words: task.prompt,
-								cron: task.cron,
-								timezone: task.timezone,
-								once: task.once ? (task.nextAt ?? undefined) : undefined,
-								catchUp: task.catchUp,
-							},
-							theirs,
-						)
+						const move = (on: boolean): string =>
+							sql.atomically(() =>
+								botSchedule(
+									{ kind: "move", id: task.id },
+									{
+										bot: task.bot,
+										person: task.person,
+										words: task.prompt,
+										cron: task.cron,
+										timezone: task.timezone,
+										once: task.once ? (task.nextAt ?? undefined) : undefined,
+										catchUp: task.catchUp,
+									},
+									theirs,
+									on,
+								),
+							)
+						let id: string
+						try {
+							id = move(true)
+						} catch (error) {
+							// its bot is paused, say: it comes off, and its page says why it can't be on
+							if (!isRefused(error) || error.tag !== "NotAllowedHere") {
+								throw error
+							}
+							id = move(false)
+						}
 						if (task.paused) {
 							automations.turnOff(id, theirs, `moved:${task.id}:off`)
 						}

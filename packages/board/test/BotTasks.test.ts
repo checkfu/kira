@@ -1541,6 +1541,20 @@ describe("an old task", () => {
 		assert.lengthOf(copy.tasks.of(MAX, ADA), 2)
 	})
 
+	it("comes off, with the others moved as they stood, where its bot is paused", () => {
+		const { copy } = restored()
+		copy.bots.set(MAX, "paused", true, person(ADA, MONDAY_8 + 1))
+		assert.strictEqual(copy.movedTasks(MONDAY_8 + 2), 2)
+		assert.deepStrictEqual(
+			copy.automations.ofBot(MAX, MONDAY_8 + 2).map(({ prompt, on }) => [prompt, on]),
+			[
+				[MORNINGS.prompt, false],
+				[MORNINGS.prompt, false],
+			],
+		)
+		assert.deepStrictEqual(copy.tasks.of(MAX, ADA), [])
+	})
+
 	it("is moved into its bot's automations as it stood, all but a check-in and a passed one-time one", () => {
 		const b = board()
 		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))

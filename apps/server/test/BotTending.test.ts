@@ -1066,7 +1066,8 @@ describe("tending a bot its person shares", () => {
 				yield* land
 				assert.lengthOf(started, 2)
 				assert.isNull(board.hosted.waitsOnHost())
-				assert.isNotNull(board.hosted.chat("chat_00000002")?.failure)
+				// and says so: it no longer says that it is tried again
+				assert.include(board.hosted.chat("chat_00000002")?.failure ?? "", "stopped trying")
 			}),
 	)
 
