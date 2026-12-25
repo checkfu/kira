@@ -47,7 +47,7 @@ const ToGoBack = Schema.Struct({
 	run: Schema.NullOr(Schema.String),
 	was: Schema.String,
 })
-export type ToGoBack = typeof ToGoBack.Type
+type ToGoBack = typeof ToGoBack.Type
 
 export const makeBotBackups = (
 	sql: Sql,
