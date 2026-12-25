@@ -102,6 +102,7 @@ import { fontFaces } from "@kira/board/CanvasHtml"
 import { fontsUsed } from "@kira/board/FontsUsed"
 import { Presence } from "../PulseLine.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
+import { onToastAction } from "../ui/uicontext/components/Toast.ts"
 import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
 import { chrome } from "../ui/uicontext/components/whiteboard/chrome.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -206,7 +207,7 @@ import { propertiesUpdates } from "./DesignPageProperties.ts"
 import { themeUpdates } from "./DesignPageTheme.ts"
 import { cameraUpdates } from "./DesignPageCamera.ts"
 import { penUpdates } from "./DesignPagePen.ts"
-import { textUpdates } from "./DesignPageText.ts"
+import { broughtBackEvent, textUpdates } from "./DesignPageText.ts"
 import { presentUpdates } from "./DesignPagePresent.ts"
 import { threadOf } from "../thread/ChannelRead.ts"
 import { stillOpen } from "../StillOpen.ts"
@@ -243,6 +244,9 @@ type PropRow =
 const DesignPageMade = DesignPageSpec.make({
 	// this page is on the design for as long as it shows it, and hears who else is
 	subscriptions: ($) => [
+		onToastAction(broughtBackEvent($.props.id), ([layer]) =>
+			layer === undefined ? undefined : DesignPageMessage.BroughtBack({ layer }),
+		),
 		// the tools by their letters, as the page's keys: a field typed in keeps them
 		pageKeys([
 			...TOOL_KEYS.map(({ key, kind }) => ({
