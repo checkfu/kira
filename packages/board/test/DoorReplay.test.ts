@@ -106,16 +106,17 @@ describe("a command sent again under its key", () => {
 			)
 			assert.strictEqual(board.lastLine(), after)
 			assert.strictEqual(board.issues.get("i1")?.archived, command === "IssueRestore")
-			// the key is of that one call: not of another command, another issue or another person
+			// the key is of that one call: not of another command or another issue
 			const taken = "Something else already has that id."
 			assert.throws(() => reopened.act({ ...same, command: another }, call), taken)
 			assert.throws(() => reopened.act({ ...same, input: { issue: "KIR-2" } }, call), taken)
-			assert.throws(
-				() => reopened.act(same, { ...call, actor: { ...call.actor, for: BEA } }),
-				taken,
-			)
 			reopened.act({ ...same, key: "new" }, call)
 			assert.isAbove(board.lastLine(), after)
+			// a teammate it acts for has keys of their own: under the same one, theirs is a call that runs
+			reopened.act({ command: another, input, key: "back" }, call)
+			const back = board.lastLine()
+			reopened.act(same, { ...call, actor: { ...call.actor, for: BEA } })
+			assert.isAbove(board.lastLine(), back)
 		})
 	}
 
