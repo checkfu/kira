@@ -5,7 +5,7 @@ import { Component } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, Scene } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "@kira/board/Board"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -13,6 +13,7 @@ import { BotHome } from "../src/bots/Bot.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { DELETE_MEANS, unstoppedWords } from "../src/bots/Retired.ts"
 import { NowProvider } from "../src/Now.ts"
+import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -55,6 +56,10 @@ const withMax = (board: ReturnType<typeof makeBoard>) => {
 
 const button = (name: string) => HtmlLocator.role("button", { name })
 const question = HtmlLocator.role("dialog", { name: "Delete Max for good?" })
+
+/** How many boxes to write in it has: a scene draws nothing of a child, so they are counted. */
+const boxes = (s: { readonly view: Parameters<typeof Scene.children>[0] }) =>
+	Scene.children(s.view, Composer).length
 
 describe("a retired bot's page", () => {
 	it("lists its conversations, restores it, and deletes it only after saying what is lost", async () => {
@@ -146,10 +151,9 @@ describe("a retired bot's conversation", () => {
 						.toExist()
 						.expect(Locator.text("Max is retired. You can read this conversation and export it."))
 						.toExist()
-						.expect(HtmlLocator.role("textbox", { name: "Message Max" }))
-						.toBeAbsent()
 						.expect(HtmlLocator.role("textbox", { name: "Title" }))
 						.toHaveAttribute("readonly", "")
+					assert.strictEqual(boxes(s), 0)
 				}),
 			),
 		)
@@ -204,14 +208,17 @@ describe("a conversation on a machine its bot was moved from", () => {
 		const over = Locator.text(
 			"This conversation on Studio is over. You can still read it and export it.",
 		)
-		shows((s) => s.expect(over).toBeAbsent())
+		shows((s) => {
+			s.expect(over).toBeAbsent()
+			assert.strictEqual(boxes(s), 1)
+		})
 		board.hosted.edit(MAX, { engine: null }, person(BEA, 8))
-		shows((s) =>
-			s
-				.expect(over)
+		shows((s) => {
+			s.expect(over)
 				.toExist()
 				.expect(HtmlLocator.role("link", { name: "Write to Max" }))
-				.toExist(),
-		)
+				.toExist()
+			assert.strictEqual(boxes(s), 0)
+		})
 	})
 })
