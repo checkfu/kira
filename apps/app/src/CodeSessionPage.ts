@@ -1102,7 +1102,7 @@ export const CodeSessionPage = Html.component({
 						files: pictures,
 						...(isOnMachine($.queries.detail) && pictures.length > 0 ? { local: true } : {}),
 						...(how === undefined ? {} : { how }),
-						...(said === undefined ? {} : { said }),
+						...(said === undefined ? {} : { said, again: !isOnMachine($.queries.detail) }),
 					}).pipe(
 						Command.match({
 							onSuccess: (note) =>
