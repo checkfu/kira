@@ -82,7 +82,8 @@ const refusedBy = (asked: SayAsked): CheckfuError | null => {
 					return notTaken("Too many messages wait for it already. Send this once it has read some.")
 				case "no_terminal":
 					return notTaken(
-						"Its agent is not running on your machine now. If the connector just started, try again in a moment.",
+						asked.why ??
+							"Its agent is not running on your machine now. If the connector just started, try again in a moment.",
 					)
 				case "failed":
 					return unsure("Your machine could not say whether its agent took this.")

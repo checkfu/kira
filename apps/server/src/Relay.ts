@@ -205,7 +205,12 @@ export type Said = Omit<Extract<ToMachine, { readonly _tag: "say" }>, "_tag" | "
  * it was not, because its connector doesn't check which program it types to.
  */
 export type SayAnswer =
-	| { readonly _tag: "Answered"; readonly outcome: SayOutcome }
+	| {
+			readonly _tag: "Answered"
+			readonly outcome: SayOutcome
+			/** why nothing of it was given to the agent, in the connector's words */
+			readonly why?: string
+	  }
 	| { readonly _tag: "Offline" }
 	| { readonly _tag: "Outdated" }
 	| { readonly _tag: "Unanswered" }
@@ -590,7 +595,8 @@ export const makeRelay = (lines: Lines, first: number) => {
 					if (reply === null) {
 						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "said") {
-						answer({ _tag: "Answered", outcome: reply.outcome })
+						const { outcome, why } = reply
+						answer({ _tag: "Answered", outcome, ...(why === undefined ? {} : { why }) })
 					}
 				},
 			)
