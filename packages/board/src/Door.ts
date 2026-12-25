@@ -138,7 +138,11 @@ const notYoursWords = (command: string, whose: string): string =>
 			? `Only ${whose} can answer this: it changes what their bot does.`
 			: command === "CodeStart"
 				? `Only ${whose} can answer this: it starts a coding session for them.`
-				: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
+				: command === "Handoff" || command === "HelpersStart"
+					? `Only ${whose} can answer this: it puts their bots to work.`
+					: command === "Propose"
+						? `Only ${whose} can answer this: it passes on what they told a bot.`
+						: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
 
 type SelfGiven = typeof Acts.SelfSet.input.Type
 
