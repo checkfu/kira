@@ -157,7 +157,7 @@ import { AutomationsOf, AutomationsPausedOf, hookAddress } from "./kira/Automati
 import { peopleOf, projectsOf, refusedAs } from "./kira/Selectors.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
+import { GetDoor, sayDoor } from "./settings/Door.ts"
 import { madeAddressSource, MadeAddressKey, MadeAddressMessage } from "./MadeAddress.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -1021,7 +1021,10 @@ export const AutomationPage = Html.component({
 				const door = Option.getOrUndefined(AsyncResult.value($.queries.door))
 				if (door === undefined) {
 					// its address is built on the door's: unread, it would be given the wrong one
-					return $.evolve({ askingHook: false, asked: { _tag: "Failed", text: DOOR_UNREAD } })
+					return $.evolve({
+						askingHook: false,
+						asked: { _tag: "Failed", text: sayDoor($, "settings.door.unread") },
+					})
 				}
 				const address = door.mail
 				if (liveKind === "email" && address === undefined) {

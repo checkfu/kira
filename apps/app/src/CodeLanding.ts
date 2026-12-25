@@ -270,9 +270,17 @@ const METHOD_WORDS = {
 	rebase: "by rebasing its commits",
 } as const satisfies Record<MergeMethod, string>
 
+/** Who merges it at the press: the session's agent, its machine, or GitHub for whoever pressed. */
+export type MergedBy = "agent" | "machine" | "you"
+const MERGES = {
+	agent: { who: "Its agent merges it", how: "" },
+	machine: { who: "Its machine merges it", how: " with the gh signed in there" },
+	you: { who: "GitHub merges it as you,", how: "" },
+} as const satisfies Record<MergedBy, { readonly who: string; readonly how: string }>
+
 /** What merging does, in words: at which commit, how its checks stand there, and how. */
-export const mergeWords = (now: PullNow, method: MergeMethod, by: "agent" | "machine"): string =>
-	`${now.repo} at commit ${now.head.slice(0, 10)}. ${checksSentence(now.checks)} Its ${by} merges it ${METHOD_WORDS[method]}${by === "machine" ? " with the gh signed in there" : ""}, if GitHub's rules for the branch allow it. kira can't undo a merge.`
+export const mergeWords = (now: PullNow, method: MergeMethod, by: MergedBy): string =>
+	`${now.repo} at commit ${now.head.slice(0, 10)}. ${checksSentence(now.checks)} ${MERGES[by].who} ${METHOD_WORDS[method]}${MERGES[by].how}, if GitHub's rules for the branch allow it. kira can't undo a merge.`
 
 const styles = stylex.create({
 	line: {

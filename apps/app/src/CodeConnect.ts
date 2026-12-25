@@ -6,10 +6,11 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { shellWord } from "./ShellWord.ts"
 import { GetMe, Machines } from "./Kira.ts"
-import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
+import { GetDoor, sayDoor } from "./settings/Door.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
+import { localeSource } from "./ui/uicontext/components/locale/key.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -130,6 +131,7 @@ const standingWords = (standing: Standing): string => {
  */
 export const ConnectMachine = Html.component({
 	name: "ConnectMachine",
+	reads: { locale: localeSource },
 	props: Schema.Struct({
 		/**
 		 * Set where the page also says how a machine keeps a folder for a project: a project's
@@ -180,7 +182,7 @@ export const ConnectMachine = Html.component({
 							.attrs({ role: "status", ...sx(styles.note) })
 							.children(
 								AsyncResult.isFailure(h.queries.door)
-									? DOOR_UNREAD
+									? sayDoor(h, "settings.door.unread")
 									: "Reading this workspace's address for that command…",
 							),
 					]
