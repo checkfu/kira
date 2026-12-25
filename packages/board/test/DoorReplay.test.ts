@@ -13,6 +13,7 @@ import { memory } from "./sqlite.ts"
 // added since the live release 095485bf1.
 
 const ADA = "ada@example.com"
+const BEA = "bea@example.com"
 const MAX = `agent_${"a".repeat(32)}`
 const NOW = Date.UTC(2026, 11, 14, 8, 0)
 const ada = (at: number) => person(ADA, at)
@@ -21,6 +22,8 @@ const world = () => {
 	const sql = memory()
 	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", ada(1))
+	board.people.invite(BEA, ada(1))
+	board.people.join(BEA, "Bea", person(BEA, 1))
 	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "Be brief." }, ada(2), null)
 	board.hosted.made(MAX, { agent: "host_Max", vault: "vlt", keyDigest: "k" }, 3)
 	board.issues.file({ id: "i1", title: "Fix the crash" }, ada(4), "file1")
@@ -103,10 +106,13 @@ describe("a command sent again under its key", () => {
 			)
 			assert.strictEqual(board.lastLine(), after)
 			assert.strictEqual(board.issues.get("i1")?.archived, command === "IssueRestore")
-			assert.throws(() => reopened.act({ ...same, command: another }, call))
-			assert.throws(() => reopened.act({ ...same, input: { issue: "KIR-2" } }, call))
-			assert.throws(() =>
-				reopened.act(same, { ...call, actor: { ...call.actor, for: "bea@example.com" } }),
+			// the key is of that one call: not of another command, another issue or another person
+			const taken = "Something else already has that id."
+			assert.throws(() => reopened.act({ ...same, command: another }, call), taken)
+			assert.throws(() => reopened.act({ ...same, input: { issue: "KIR-2" } }, call), taken)
+			assert.throws(
+				() => reopened.act(same, { ...call, actor: { ...call.actor, for: BEA } }),
+				taken,
 			)
 			reopened.act({ ...same, key: "new" }, call)
 			assert.isAbove(board.lastLine(), after)

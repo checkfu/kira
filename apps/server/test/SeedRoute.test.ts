@@ -144,7 +144,7 @@ describe("seeding an empty workspace from its bucket", () => {
 			assert.strictEqual(board.issues.list({}, { take: 10 }).entries[0]?.title, "Carried over")
 			// the backup is still there, and is not restored into a workspace that now holds something
 			assert.isTrue(held.has(SEED_KEY))
-			assert.notStrictEqual((yield* seed).status, 200)
+			assert.strictEqual((yield* seed).status, 409)
 			assert.strictEqual(wakes, 1)
 			assert.strictEqual(board.issues.list({}, { take: 10 }).entries.length, 1)
 		}),

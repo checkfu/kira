@@ -104,10 +104,13 @@ describe("the key that pays for pictures", () => {
 	it.effect("is nobody's to read or give but a member's", () =>
 		Effect.gen(function* () {
 			const { board, ask, tried } = setUp()
-			for (const who of [null, EVE]) {
-				assert.isAtLeast((yield* ask("GET", undefined, who)).status, 400)
-				assert.isAtLeast((yield* ask("PUT", KEY, who)).status, 400)
-				assert.isAtLeast((yield* ask("DELETE", undefined, who)).status, 400)
+			for (const [who, status] of [
+				[null, 401],
+				[EVE, 403],
+			] as const) {
+				assert.strictEqual((yield* ask("GET", undefined, who)).status, status)
+				assert.strictEqual((yield* ask("PUT", KEY, who)).status, status)
+				assert.strictEqual((yield* ask("DELETE", undefined, who)).status, status)
 			}
 			assert.deepStrictEqual(tried, [])
 			assert.isUndefined(board.sealed.read("picture_key"))

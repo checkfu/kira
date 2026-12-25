@@ -230,7 +230,7 @@ describe("a file's bytes", () => {
 			assert.strictEqual(download.headers["content-security-policy"], "default-src 'none'; sandbox")
 
 			assert.strictEqual((yield* ask("GET", "/api/files/file_6/pdf", undefined)).status, 401)
-			assert.notStrictEqual((yield* ask("GET", "/api/files/file_6/pdf", EVE)).status, 200)
+			assert.strictEqual((yield* ask("GET", "/api/files/file_6/pdf", EVE)).status, 403)
 		}),
 	)
 
@@ -262,12 +262,12 @@ describe("a file's bytes", () => {
 		Effect.gen(function* () {
 			const { held, ask, put } = setUp()
 			assert.strictEqual((yield* put("file_3", "shot.png", "image/png", PNG)).status, 401)
-			assert.notStrictEqual((yield* put("file_3", "shot.png", "image/png", PNG, EVE)).status, 201)
+			assert.strictEqual((yield* put("file_3", "shot.png", "image/png", PNG, EVE)).status, 403)
 			assert.strictEqual(held.size, 0)
 
 			assert.strictEqual((yield* put("file_4", "shot.png", "image/png", PNG, ADA)).status, 201)
 			assert.strictEqual((yield* ask("GET", "/api/files/file_4", undefined)).status, 401)
-			assert.notStrictEqual((yield* ask("GET", "/api/files/file_4", EVE)).status, 200)
+			assert.strictEqual((yield* ask("GET", "/api/files/file_4", EVE)).status, 403)
 		}),
 	)
 
