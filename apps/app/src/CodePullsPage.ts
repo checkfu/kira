@@ -178,10 +178,9 @@ export const CodePullsPage = Html.component({
 									.attrs({
 										href: issueHref(prefix, issue),
 										title: issue.title,
-										"aria-label": `Fixes ${issueKey(prefix, issue)}`,
 										...sx(styles.link),
 									})
-									.children(issueKey(prefix, issue)),
+									.children(`Fixes ${issueKey(prefix, issue)}`),
 							),
 						),
 					),
@@ -234,7 +233,9 @@ export const CodePullsPage = Html.component({
 												{ size: "sm" },
 											).children("GitHub settings"),
 										}
-									: {}),
+									: show === "mine"
+										? { hint: "Those from your coding sessions show here while they are open." }
+										: {}),
 							})
 						: h.ul
 								.attrs({ "aria-label": "Pull requests", ...sx(quietList.list) })
