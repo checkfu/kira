@@ -378,11 +378,83 @@ export const makeDoor = (board: Board, hosted = false) => {
 		}
 	}
 	/**
+	 * A session asks to start another (CodeHelpers.ts): its person said it may, so it goes at once,
+	 * unless its words may be from outside, it or the new one works on someone else's code, or many
+	 * were started today. Then it waits for them, as any start does.
+	 */
+	const holdHelper = (
+		given: typeof Acts.CodeStart.input.Type,
+		code: string,
+		call: DoorCall,
+		key: string,
+	): void => {
+		const { actor } = call
+		if (actor.for === null) {
+			throw refusal("NotAllowedHere")
+		}
+		const { session, machine, agent, options } = board.code.helpers.lead(code, actor)
+		const { prompt: _, title: __, base: from, issue: on, ...others } = given
+		if (Object.values(others).some((value) => value !== undefined)) {
+			throw refusal(
+				"BadInput",
+				"A session you start runs as yours does: on the same machine, by the same agent, in the same project. Give only prompt, title, base and issue.",
+			)
+		}
+		const issue = on === undefined ? undefined : findIssue(on)
+		const base = board.code.startsFrom(session.project, from) ?? null
+		const day = utcDayOf(actor.at)
+		if (
+			board.bots.get(actor.by)?.trusted === true &&
+			actor.untrusted !== true &&
+			actor.outside !== true &&
+			board.outside("code_session", code).length === 0 &&
+			trustOf(session.base) === "own" &&
+			trustOf(base) === "own" &&
+			board.sessions.codeStarted(actor.by, day) < CODE_STARTS
+		) {
+			return
+		}
+		const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+		const mode = options.modes?.offered.find((each) => each.id === options.modes?.current)?.name
+		const project = session.project === null ? undefined : board.projects.get(session.project)
+		const approval = board.approvals.ask(
+			{
+				id: call.newId("approval"),
+				bot: actor.by,
+				for: actor.for,
+				day,
+				why: `The coding session "${session.title}" asks to start another on ${whose}'s machine ${machine.name}. Only ${whose} can answer.`,
+				held: { command: "CodeStart", input: JSON.stringify(given), key },
+				session: code,
+				shown: [
+					`Started by: ${session.title}`,
+					`Machine: ${machine.name}`,
+					`Tool: ${agent}`,
+					...(mode === undefined ? [] : [`Works as: ${mode}`]),
+					...(project === undefined ? [] : [`Project: ${project.title}`]),
+					...(base === null ? [] : [`Starts from: ${baseWords(base)}`]),
+					...(issue === undefined ? [] : [`Issue: ${keyOf(issue.number)} ${issue.title}`]),
+					"",
+					given.prompt,
+				].join("\n"),
+			},
+			actor.at,
+		)
+		throw refusal(
+			"NeedsApproval",
+			`This waits for ${whose}'s yes in kira: it starts another session on their machine ${whereYes(call, approval.id, "they")}`,
+		)
+	}
+	/**
 	 * What waits for a person's yes: an agent's big undo, and the asks that
 	 * are another person's to answer. How many issues and projects an agent
 	 * makes is never held. A person's own command is never held.
 	 */
 	const hold = (command: Command, input: unknown, call: DoorCall, key: string): void => {
+		if (command === "CodeStart" && call.code !== undefined) {
+			holdHelper(decode(Acts.CodeStart.input, input), call.code, call, key)
+			return
+		}
 		const { actor } = call
 		if (actor.kind !== "agent" || actor.for === null) {
 			return
@@ -629,6 +701,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 		}
 		if (command === "CodeSay") {
+			if (call.code !== undefined) {
+				throw refusal("NotAllowedHere", "A session says nothing to another one.")
+			}
 			// it speaks for the person in their session: it waits for them, as a start does
 			const given = decode(Acts.CodeSay.input, input)
 			if (!hosted) {
@@ -1402,6 +1477,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					},
 					link: (path) => path,
 					newId: (type) => `${type}_for_${id}`,
+					code: held.session,
 					guest: link === undefined ? undefined : { digest: link, by: actor.by },
 				}
 				try {
@@ -1420,7 +1496,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					}
 					if (command._tag === "Some" && input._tag === "Some") {
 						// asked under what its agent and its person might do then: read again as it runs
-						admitCommand(command.value, call.actor, input.value, board)
+						admitCommand(command.value, call.actor, input.value, board, call.code)
 					}
 					const done =
 						many?._tag === "Some"
@@ -1448,7 +1524,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 			call: DoorCall,
 		): ActAnswer => {
 			// A key is the agent's own: two agents may pick the same one.
-			const key = `${call.actor.by}:${given.key ?? call.newId("issue")}`
+			// The sessions on a machine act as one agent, so each has keys of its own too.
+			const caller = call.code === undefined ? call.actor.by : `${call.actor.by}:${call.code}`
+			const key = `${caller}:${given.key ?? call.newId("issue")}`
 			const ran = given.command === "DesignChange" ? undefined : board.ran(key)
 			const result: Done =
 				ran === undefined
@@ -1477,7 +1555,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 								)
 							}
 							// the gate (Gate.ts): checks 2, 3 and 6, then what waits for a person's yes
-							admitCommand(given.command, call.actor, given.input, board)
+							admitCommand(given.command, call.actor, given.input, board, call.code)
 							hold(given.command, given.input, call, key)
 							return given.key === undefined && given.command !== "DesignChange"
 								? execute(given.command, given.input, call, key)

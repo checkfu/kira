@@ -11,7 +11,7 @@ import {
 	HOSTED_HARNESS,
 	Leeway,
 } from "./CodeSessions.ts"
-import { CODE_STARTS } from "./CodeStarts.ts"
+import { CODE_STARTS, HELPERS_MOST } from "./CodeStarts.ts"
 import { Choice, FieldKind } from "./DataTables.ts"
 import { VersionLabel } from "./Designs.ts"
 import { CHANGED_LAYERS, LayerChange, ONE_CHANGE } from "./DesignWrites.ts"
@@ -1037,7 +1037,7 @@ export const Acts = {
 		input: Schema.Struct({}),
 	},
 	CodeStart: {
-		does: `Start a coding session for the person you act for, on kira's host: an agent there with a copy of the project's repository, asked your prompt first, on the workspace's model keys. What you ask is sent to the host, and with a project its description and issue titles. It waits for that person's yes in kira (Approvals) unless they turned on "may start coding sessions without asking" for you; when it waits, tell them to look there, and don't send it again. get with code reads how the session stands, and CodeSay says more to it. It is refused in words where the workspace has no host. With harness acp it runs on a machine of that person's own instead: one of their coding tools there, named as agent, asked your prompt first; only their machines, and CodeSay does not reach it. At most ${CODE_STARTS} a day run without a yes.`,
+		does: `Start a coding session for the person you act for, on kira's host: an agent there with a copy of the project's repository, asked your prompt first, on the workspace's model keys. What you ask is sent to the host, and with a project its description and issue titles. It waits for that person's yes in kira (Approvals) unless they turned on "may start coding sessions without asking" for you; when it waits, tell them to look there, and don't send it again. get with code reads how the session stands, and CodeSay says more to it. It is refused in words where the workspace has no host. With harness acp it runs on a machine of that person's own instead: one of their coding tools there, named as agent, asked your prompt first; only their machines, and CodeSay does not reach it. In a coding session on that person's machine that they let start others, it starts one more there that works as yours does, by the same agent in the same project: give only prompt, title, base and issue; at most ${HELPERS_MOST} at work at once, and one you started starts none. At most ${CODE_STARTS} a day run without a yes.`,
 		input: Schema.Struct({
 			prompt: CodePrompt.annotate({ description: "What its coding tool is asked first" }),
 			harness: Schema.optional(

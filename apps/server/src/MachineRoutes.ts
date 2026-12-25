@@ -1,8 +1,8 @@
+import { isBefore } from "@kira/board/Versions"
 import {
 	CONNECTOR,
 	CONNECTOR_OLDEST,
 	UPDATE_CONNECTOR,
-	isBefore,
 	versionIn,
 } from "@kira/wire/ConnectorInstall"
 import type { Board } from "@kira/board/Board"
@@ -859,6 +859,18 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		const agent = board.code.agentOf(session)
 		return agent === null ? {} : { agent }
 	}
+	/** How the agent of a session another one started is to work, told until it has started. */
+	const beginsOf = (session: string) => {
+		const options = board.code.beginsAs(session)
+		return options === null
+			? {}
+			: {
+					begins: {
+						...(options.modes === null ? {} : { mode: options.modes.current }),
+						set: Object.fromEntries(options.options.map(({ id, current }) => [id, current])),
+					},
+				}
+	}
 	/** What a session made from a turn of another begins with, told until its agent has started. */
 	const forkOf = ({ forked }: { readonly forked: ForkedFrom | null }) =>
 		forked === null
@@ -911,6 +923,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											: {}),
 										...(terminalIn(session.life) === null ? startOf(session) : {}),
 										...(terminalIn(session.life) === null ? forkOf(session) : {}),
+										...(terminalIn(session.life) === null ? beginsOf(session.id) : {}),
 										...(terminalIn(session.life) === null ? filesOf(session) : {}),
 										...(terminalIn(session.life) === null &&
 										session.sentWith?.attached !== undefined

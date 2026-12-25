@@ -1,0 +1,194 @@
+import { Result } from "effect"
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { answering, makeDoor } from "../src/Door.ts"
+import type { DoorCall } from "../src/Door.ts"
+import type { AgentOptions } from "../src/MachineWords.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// A session that starts others: only where its person let it, never past what it may do itself.
+
+const ADA = "ada@example.com"
+const MINI = `machine_${"a".repeat(32)}`
+const BOT = `agent_${"b".repeat(32)}`
+const AT = 1_800_000_000_000
+const ada = (at: number) => person(ADA, at)
+const WORKS: AgentOptions = {
+	modes: {
+		current: "plan",
+		offered: [
+			{ id: "default", name: "Default" },
+			{ id: "plan", name: "Plan" },
+		],
+	},
+	options: [
+		{
+			id: "model",
+			name: "Model",
+			kind: "model",
+			current: "big",
+			choices: [
+				{ id: "big", name: "Big" },
+				{ id: "small", name: "Small" },
+			],
+		},
+	],
+	commands: [],
+}
+
+/** A session at work on Ada's machine with kira's tools, let start others or not. */
+const led = (mayStart = true) => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", ada(1))
+	board.machines.connect({ id: MINI, name: "Studio" }, ada(2))
+	board.machines.saidAcp(MINI, true)
+	board.machines.saidConnector(MINI, "0.2.1")
+	board.projects.create({ id: "p", title: "Ship" }, ada(3), "p")
+	board.code.start(
+		{
+			id: "lead",
+			title: "Lead",
+			project: "p",
+			machine: MINI,
+			harness: "acp",
+			agent: "claude",
+			agentName: "Claude",
+			tools: true,
+			...(mayStart ? { mayStart: true } : {}),
+		},
+		ada(4),
+		"lead",
+	)
+	board.code.placed("lead", "agent", ada(5), "placed")
+	board.code.told("lead", "working", ada(6), 6)
+	board.code.offers("lead", WORKS, ada(7))
+	board.codeKeys.keyed("lead", MINI, { digest: "d", bot: BOT }, 8)
+	const door = makeDoor(board)
+	let ids = 0
+	const callOf = (code: string | undefined, at = AT): DoorCall => ({
+		actor: board.bots.admit(ADA, BOT, "mcp", at),
+		code,
+		link: (path) => path,
+		newId: (type) => `${type}_${(ids += 1)}`,
+	})
+	const start = (key: string, input: object = {}, code: string | undefined = "lead") => {
+		const result = answering(() =>
+			door.act(
+				{ command: "CodeStart", input: { prompt: `Do ${key}`, ...input }, key },
+				callOf(code),
+			),
+		)
+		return Result.isFailure(result)
+			? `${result.failure.refused}: ${result.failure.reason}`
+			: result.success.done
+	}
+	const helpers = () => board.code.helpers.of("lead")
+	return { board, door, callOf, start, helpers }
+}
+
+describe("a session that starts another", () => {
+	it("starts one more of its person's, where and as it works itself, with no tools of kira's", () => {
+		const { board, start, helpers } = led()
+		assert.include(start("one"), "Started")
+		// the same call again is the same session
+		assert.include(start("one"), "ran before")
+		const [helper, ...rest] = helpers()
+		assert.strictEqual(rest.length, 0)
+		assert.deepStrictEqual(
+			[helper?.owner, helper?.startedBy, helper?.machine, helper?.project, helper?.agentName],
+			[ADA, "lead", MINI, "p", "Claude"],
+		)
+		const id = helper?.id ?? ""
+		assert.isFalse(board.codeKeys.given(id))
+		assert.strictEqual(board.code.agentOf(id), "claude")
+		assert.deepStrictEqual(board.code.beginsAs(id), WORKS)
+		assert.isNull(board.code.beginsAs("lead"))
+	})
+
+	it("is refused where its person did not let it, and one that was started starts none", () => {
+		const off = led(false)
+		assert.include(off.start("one"), "may not start others")
+		const { board, start, helpers } = led()
+		start("one")
+		assert.include(start("two", {}, helpers()[0]?.id), "starts none itself")
+		assert.strictEqual(helpers().length, 1)
+		// a session's key says nothing to another
+		const { door, callOf } = off
+		assert.isTrue(
+			Result.isFailure(
+				answering(() =>
+					door.act({ command: "CodeSay", input: { code: "lead", text: "Hi" } }, callOf("lead")),
+				),
+			),
+		)
+		// and only its person lets one start others, with kira's tools
+		const more = { title: "M", machine: MINI, harness: "acp", mayStart: true } as const
+		assert.isTrue(
+			Result.isFailure(answering(() => board.code.start({ ...more, id: "m" }, ada(9), "m"))),
+		)
+	})
+
+	it("chooses nothing of where or how it runs, and starts none from an old connector", () => {
+		const { board, start, helpers } = led()
+		assert.include(start("one", { harness: "acp", agent: "other" }), "runs as yours does")
+		assert.include(start("two", { project: "Ship" }), "runs as yours does")
+		board.machines.saidConnector(MINI, "0.2.0")
+		assert.include(start("three"), "too old")
+		assert.strictEqual(helpers().length, 0)
+	})
+
+	it("has at most four at work at once", () => {
+		const { board, start, helpers } = led()
+		for (const key of ["one", "two", "three", "four"]) {
+			assert.include(start(key), "Started")
+		}
+		assert.include(start("five"), "TooMany")
+		// one whose agent rests makes room
+		const id = helpers()[0]?.id ?? ""
+		board.code.placed(id, "agent", ada(20), "p1")
+		board.code.told(id, "idle", ada(21), 21)
+		assert.include(start("five"), "Started")
+		assert.include(start("six"), "TooMany")
+	})
+
+	it("waits for its person once ten were started that day, and runs as its own on their yes", () => {
+		const { board, door, callOf, start, helpers } = led()
+		for (let one = 0; one < 10; one += 1) {
+			assert.include(start(`k${one}`), "Started")
+			board.code.edit(helpers()[one]?.id ?? "", "archived", false, true, ada(30 + one), `a${one}`)
+		}
+		assert.include(start("more"), "NeedsApproval")
+		const [asked, ...rest] = door.inbox(ada(AT))
+		assert.strictEqual(rest.length, 0)
+		assert.include(asked?.shown ?? "", "Started by: Lead")
+		assert.include(asked?.shown ?? "", "Works as: Plan")
+		// its own agent can't say yes
+		assert.isTrue(
+			Result.isFailure(answering(() => door.answer(asked?.id ?? "", true, callOf("lead").actor))),
+		)
+		assert.strictEqual(door.answer(asked?.id ?? "", true, ada(AT + 1)).state, "used")
+		assert.strictEqual(helpers().length, 11)
+		assert.strictEqual(helpers().at(-1)?.startedBy, "lead")
+	})
+
+	it("waits when it read words from outside, and a yes after it ended starts nothing", () => {
+		const { board, door, start, helpers } = led()
+		board.bots.mark(BOT, AT, "a page")
+		assert.include(start("one"), "NeedsApproval")
+		board.code.told("lead", "ended", ada(AT), AT)
+		const [asked] = door.inbox(ada(AT))
+		assert.strictEqual(door.answer(asked?.id ?? "", true, ada(AT + 1)).state, "failed")
+		assert.strictEqual(helpers().length, 0)
+	})
+
+	it("leaves what it started standing when it is deleted", () => {
+		const { board, start, helpers } = led()
+		start("one")
+		const id = helpers()[0]?.id ?? ""
+		board.code.told("lead", "ended", ada(AT), AT)
+		board.code.edit("lead", "archived", false, true, ada(AT + 1), "a")
+		board.code.purge("lead", ada(AT + 2), "x")
+		assert.isNull(board.code.get(id)?.startedBy)
+	})
+})

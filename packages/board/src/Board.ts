@@ -6,6 +6,7 @@ import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
 import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
+import { makeCodeHelpers } from "./CodeHelpers.ts"
 import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
 import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
@@ -554,6 +555,7 @@ export const makeBoard = (
 	const suggestions = makeSuggestions(sql, docs, records, notices.suggestionStands)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
+	const helpers = makeCodeHelpers(sql, code, machines)
 	const codeKeys = makeCodeSessionKeys(sql)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
 	const codeScriptRuns = makeCodeScriptRuns(sql, records, code, projects, machines.steers)
@@ -1096,6 +1098,32 @@ export const makeBoard = (
 		sql.atomically(() => {
 			worksOnStanding(session)
 			return code.start(session, asking(actor, askedIn), key, askedIn)
+		})
+	/**
+	 * Starts a session a session asked for: one more of its person's, where and as that one works
+	 * (CodeHelpers.ts). It is given none of kira's tools.
+	 */
+	const startHelper = (
+		lead: string,
+		helper: Pick<NewCodeSession, "id" | "title" | "prompt" | "base" | "issue">,
+		actor: Actor,
+		key: string,
+	): CodeSession =>
+		sql.atomically(() => {
+			const led = helpers.lead(lead, actor)
+			const made: NewCodeSession = {
+				...helper,
+				project: led.session.project,
+				machine: led.machine.id,
+				harness: "acp",
+				agent: led.agent,
+				...(led.session.agentName === null ? {} : { agentName: led.session.agentName }),
+				without: code.leftOutOf(lead),
+			}
+			worksOnStanding(made)
+			// what the one that started it holds of outside words may be in what it asks
+			const marked = records.outsideAmong("code_session", [lead]).has(lead)
+			return code.start(made, marked ? { ...actor, outside: true } : actor, key, null, led)
 		})
 	/**
 	 * Starts a session on the agents' host. The issue it works on, if one is named, is only
@@ -1683,6 +1711,8 @@ export const makeBoard = (
 			fork,
 			/** Starts one on a machine (see CodeSessions.ts), told its issue when it has one. */
 			start,
+			startHelper,
+			helpers,
 			/** The host said a run is over (see CodeSessions.ts); then what that means for its issue. */
 			finished: (id: string, at: number, why: EndedWhy): CodeSession =>
 				sql.atomically(() => {

@@ -193,6 +193,23 @@ export const makeTalkActs = (core: DoorCore) => {
 				const project =
 					given.project === undefined ? (issue?.project ?? null) : findProject(given.project).id
 				const worksOn = issue === undefined ? {} : { issue: issue.id }
+				if (call.code !== undefined) {
+					const helper = board.code.startHelper(
+						call.code,
+						{
+							id: call.newId("code"),
+							title: given.title ?? titleOfPrompt(given.prompt),
+							prompt: given.prompt,
+							...(given.base === undefined ? {} : { base: given.base }),
+							...worksOn,
+						},
+						call.actor,
+						key,
+					)
+					return {
+						done: `Started "${helper.title}": ${call.link(`/code/${helper.id}`)}`,
+					}
+				}
 				// checked when it was asked (Door.ts); a message retracted since still asked it, a purged one did not
 				const askedIn =
 					given.askedIn !== undefined && board.messages.get(given.askedIn) !== undefined

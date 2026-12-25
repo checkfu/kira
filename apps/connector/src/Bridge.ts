@@ -546,6 +546,7 @@ export const makeBridge = (
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
 									),
+									begins: session.begins,
 									tools:
 										session.tools === true && kira.tools !== undefined
 											? kira.tools(session.id).pipe(

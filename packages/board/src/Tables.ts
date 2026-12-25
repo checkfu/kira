@@ -3803,4 +3803,11 @@ ALTER TABLE connections ADD COLUMN label TEXT;
 	`
 ALTER TABLE public_links ADD COLUMN kept_at INTEGER;
 `,
+	`
+-- a session its person let start others, the session that started one, and the session that asked for a yes
+ALTER TABLE code_sessions ADD COLUMN may_start INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE code_sessions ADD COLUMN started_by TEXT;
+CREATE INDEX code_sessions_started_by ON code_sessions (started_by) WHERE started_by IS NOT NULL;
+ALTER TABLE approvals ADD COLUMN session TEXT;
+`,
 ]

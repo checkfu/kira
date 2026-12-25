@@ -204,6 +204,17 @@ export const MachineSession = Schema.Struct({
 	 * Left out when they did not, and by a kira built before them.
 	 */
 	tools: Schema.optionalKey(Schema.Literal(true)),
+	/**
+	 * Another session started it: how its agent is to work before it is asked anything, or not run at all.
+	 * Only until its agent has started; left out for any other.
+	 */
+	begins: Schema.optionalKey(
+		Schema.Struct({
+			mode: Schema.optionalKey(Schema.String),
+			/** what else its agent lets be set, by its id */
+			set: Schema.Record(Schema.String, Schema.String),
+		}),
+	),
 	/** Its project's tool servers, each given to its agent only once this machine's owner allowed it here. Left out for none. */
 	servers: Schema.optionalKey(Schema.Array(MachineServer)),
 })

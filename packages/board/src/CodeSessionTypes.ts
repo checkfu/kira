@@ -746,6 +746,8 @@ export const CodeSession = Schema.Struct({
 		Schema.catchDecoding(() => Effect.succeedSome(null)),
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
+	/** The session that started it, when one did (CodeHelpers.ts); null once that one was deleted. */
+	startedBy: Schema.optionalKey(Schema.NullOr(Id)),
 	/** Whether a team chat app's channel started it, and kira took it up (ProjectChatApp.ts). */
 	fromApp: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	archived: Schema.Boolean,
@@ -787,6 +789,8 @@ export const NewCodeSession = Schema.Struct({
 	agentName: Schema.optionalKey(CodeModel),
 	/** Its person gives it kira's tools: a key of its own, to read kira and comment, until it ends. */
 	tools: Schema.optionalKey(Schema.Boolean),
+	/** With kira's tools, its person lets it start other sessions of theirs (CodeHelpers.ts). */
+	mayStart: Schema.optionalKey(Schema.Boolean),
 	/** The project's tool servers its person left out of it (serverKey); left out, none. */
 	without: Schema.optionalKey(LeftOut),
 })
