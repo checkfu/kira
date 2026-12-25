@@ -81,11 +81,13 @@ import * as Schedule from "effect/Schedule"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
-import type { Scope } from "effect/Scope"
+import { Scope } from "effect/Scope"
 import type { WebSocketConstructor } from "effect/socket/Socket"
 import { dirname, join } from "node:path"
 import { keptPath } from "./SignIn.ts"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
+import { BrowserError } from "./BrowserPipe.ts"
+import type { Browsers } from "./Browsers.ts"
 import type { Arranging } from "./Arranging.ts"
 import { makeAcp } from "./Acp.ts"
 import type { AcpError, KiraTools } from "./Acp.ts"
@@ -210,6 +212,8 @@ export interface BridgeOptions {
 	readonly agreed?: Agreements
 	/** This machine's environment, for the tool servers whose secrets it holds. Left out, none is set. */
 	readonly variables?: Variables
+	/** The browser a session's agent may be given. Left out, none is. */
+	readonly browsers?: Pick<Browsers, "server">
 	/** Tries a tool server its owner allowed. Left out, none can be tried here. */
 	readonly tryServer?: (server: MachineServer) => Effect.Effect<ServerTried>
 	/** Runs projects' archive scripts, the ones this machine's owner allowed. Left out, none is run. */
@@ -517,6 +521,9 @@ export const makeBridge = (
 
 		const variables = options.variables ?? (() => undefined)
 		/** Whether this machine's owner said yes to this very server for a project. */
+		const ownBrowser =
+			options.browsers?.server ??
+			Effect.fail(new BrowserError({ message: "this machine's connector gives none." }))
 		const allowsServer = (project: string | null, server: MachineServer) =>
 			project === null
 				? Effect.succeed(false)
@@ -566,6 +573,7 @@ export const makeBridge = (
 							Effect.gen(function* () {
 								// kira takes how a session stands only once it has its place
 								const placed = yield* Deferred.make<void>()
+								const life = yield* Effect.scope
 								const runner = yield* runAcpSession({
 									session: session.id,
 									title: session.title,
@@ -598,11 +606,23 @@ export const makeBridge = (
 												)
 											: undefined,
 									servers: (http) =>
-										serversFor({
-											servers: session.servers ?? [],
-											allowed: (server) => allowsServer(session.project?.id ?? null, server),
-											variables,
-											http,
+										Effect.gen(function* () {
+											const { given, left } = yield* serversFor({
+												servers: session.servers ?? [],
+												allowed: (server) => allowsServer(session.project?.id ?? null, server),
+												variables,
+												http,
+											})
+											if (session.browser !== true) {
+												return { given, left }
+											}
+											// open for as long as its agent runs here
+											const browser = yield* Effect.result(
+												Effect.provideService(ownBrowser, Scope, life),
+											)
+											return Result.isSuccess(browser)
+												? { given: [...given, browser.success], left }
+												: { given, left: [...left, `browser: ${browser.failure.message}`] }
 										}),
 									said: (events) =>
 										(kira.said?.(session.id, events) ?? Effect.void).pipe(

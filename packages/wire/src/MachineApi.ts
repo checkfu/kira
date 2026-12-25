@@ -243,6 +243,8 @@ export const MachineSession = Schema.Struct({
 	 * Left out when they did not, and by a kira built before them.
 	 */
 	tools: Schema.optionalKey(Schema.Literal(true)),
+	/** Its person gave its agent a browser of this machine's. Left out when they did not. */
+	browser: Schema.optionalKey(Schema.Literal(true)),
 	/**
 	 * Another session started it: how its agent is to work before it is asked anything, or not run at all.
 	 * Only until its agent has started; left out for any other.

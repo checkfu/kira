@@ -24,6 +24,8 @@ export interface Doing<E, R> {
 	readonly folder: (project: string, folder: string) => Effect.Effect<void, E, R>
 	readonly setup: Effect.Effect<void, E, R>
 	readonly mcp: (address: string, name: string | null) => Effect.Effect<void, E, R>
+	/** the tool server the connector starts for an agent it gave a browser */
+	readonly browser: Effect.Effect<void, E, R>
 	readonly key: (address: string) => Effect.Effect<void, E, R>
 	readonly bots: (json: boolean) => Effect.Effect<void, E, R>
 	readonly say: (said: {
@@ -130,6 +132,11 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 	).pipe(
 		Command.withDescription(
 			"Give kira's tools to an agent that only starts local programs. Run it in a terminal once to sign in.",
+		),
+	)
+	const browser = Command.make("browser", {}, () => doing.browser).pipe(
+		Command.withDescription(
+			"The tools of a session's browser. The connector starts it for an agent, with what it needs.",
 		),
 	)
 	const key = Command.make(
@@ -319,7 +326,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 	)
 	const all = Command.make("connector").pipe(
 		Command.withDescription("Lets kira show and steer the coding sessions on this computer."),
-		Command.withSubcommands([connect, run, folder, setup, mcp, key, bot, coding]),
+		Command.withSubcommands([connect, run, folder, setup, mcp, browser, key, bot, coding]),
 	)
 	return Command.runWith(all, { version: CONNECTOR_VERSION })
 }

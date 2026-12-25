@@ -111,6 +111,8 @@ interface ArrangingOptions {
 	/** the folder every other session starts in */
 	readonly start: string
 	readonly run?: Git
+	/** whether an agent here can be given a browser; left out, none can */
+	readonly browser?: Effect.Effect<boolean>
 }
 
 export const makeArranging = (options: ArrangingOptions) =>
@@ -194,6 +196,7 @@ export const makeArranging = (options: ArrangingOptions) =>
 				agents: yield* readAgents.pipe(Effect.provideService(FileSystem.FileSystem, files)),
 				// the line knows them, from the sessions it runs
 				plans: {},
+				...((yield* options.browser ?? Effect.succeed(false)) ? { browser: true as const } : {}),
 			}
 		})
 

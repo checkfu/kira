@@ -20,6 +20,7 @@ const typed = (...words: ReadonlyArray<string>) =>
 				folder: (project, folder) => did("folder", project, folder),
 				setup: did("setup"),
 				mcp: (address, name) => did("mcp", address, name),
+				browser: did("browser"),
 				key: (address) => did("key", address),
 				bots: (json) => did("bots", json),
 				say: (said) => did("say", said),

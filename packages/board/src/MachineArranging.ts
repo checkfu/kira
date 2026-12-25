@@ -103,6 +103,8 @@ export const Arrangement = Schema.Struct({
 	plans: Schema.Record(Schema.String, Schema.Array(PlanLimit).check(Schema.isMaxLength(20))).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed({})),
 	),
+	/** a session here can be given a browser: one is installed, and the machine's owner allowed it there */
+	browser: Schema.optionalKey(Schema.Literal(true)),
 })
 export type Arrangement = typeof Arrangement.Type
 

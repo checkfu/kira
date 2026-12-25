@@ -3972,4 +3972,8 @@ CREATE TABLE bot_helpers (
 ) STRICT;
 CREATE INDEX bot_helpers_set ON bot_helpers (helper_set, place);
 `,
+	// a session on a machine whose person gave its agent a browser there
+	`
+ALTER TABLE code_sessions ADD COLUMN browser INTEGER NOT NULL DEFAULT 0;
+`,
 ]

@@ -952,6 +952,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										run: board.codeScriptRuns.wanted(session.id),
 										...toolsOf(session),
 										...(board.codeKeys.given(session.id) ? { tools: true as const } : {}),
+										...(board.code.givenBrowser(session.id) ? { browser: true as const } : {}),
 										...(terminalIn(session.life) === null
 											? { setup: board.codeSetup.wanted(session.id) }
 											: {}),

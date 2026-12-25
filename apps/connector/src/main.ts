@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { DATA_PATH } from "@kira/wire/DataLine"
 import { makeDeliveries } from "./Deliveries.ts"
-import { BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
+import { BunHttpServer, BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
 import * as Clock from "effect/Clock"
 import { CliError, Prompt } from "effect/cli"
 import * as Console from "effect/Console"
@@ -25,6 +25,8 @@ import { makeArchiveScripts } from "./ArchiveScripts.ts"
 import { makeArranging } from "./Arranging.ts"
 import { listBots, sayTo, waitFor } from "./Bots.ts"
 import { makeBridge } from "./Bridge.ts"
+import { findBrowser, makeBrowsers } from "./Browsers.ts"
+import { browserTools } from "./BrowserTools.ts"
 import { runCli } from "./Cli.ts"
 import type { Going } from "./Cli.ts"
 import { foldersPath, keepFolder } from "./Folders.ts"
@@ -76,6 +78,8 @@ const { resolve } = paths
  * `setup` shows what a project would run and copy here before a session's agent
  * starts, what it runs when you press Run, what it would run when one is archived, and the tool
  * servers its agents would use, and asks whether it may. Nothing of it runs until it was allowed this way.
+ * `browser` is not for a person: the connector has an agent start it, for the tools of the browser it
+ * was given (BrowserTools.ts).
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
  * door and back (Mcp.ts), on a sign-in of its own.
  * `key` keeps a key for scripts (ScriptKey.ts), and `bot` talks to kira's bots on it (Bots.ts),
@@ -108,9 +112,9 @@ const withRecovery = (address: string) =>
 const now = Clock.currentTimeMillis
 
 /** How this program is started from any folder: by Bun from a clone, or as a program of its own. */
-const itself = () => {
+const itself = (): ReadonlyArray<string> => {
 	const [, script = ""] = process.argv
-	return script.startsWith("/$bunfs/") ? process.execPath : `${process.execPath} ${script}`
+	return script.startsWith("/$bunfs/") ? [process.execPath] : [process.execPath, script]
 }
 
 /** Asks whoever sits at this terminal. One that closes instead has answered nothing. */
@@ -176,13 +180,19 @@ const hold = (signed: Kept, { dir }: Going) =>
 		const signedIn = yield* signedInAs(signed, now)
 		const kira = kiraOf(signedIn)
 		const places = makePlaces(yield* thisMachine)
+		const browsers = yield* makeBrowsers({
+			find: findBrowser,
+			listen: BunHttpServer.make({ hostname: "127.0.0.1", port: 0 }),
+			itself: itself(),
+		})
 		// one bridge over every line this program holds: the agents it runs go on while a line is
 		// away, and what they say waits for the next
 		const bridge = yield* makeBridge(kira, {
 			// a message cut off with a line is not typed again over the next
 			deliveries: yield* makeDeliveries,
 			cwd,
-			arranging: yield* makeArranging({ start: cwd }),
+			arranging: yield* makeArranging({ start: cwd, browser: browsers.offered }),
+			browsers,
 			places,
 			landing: makeLanding(places, yield* runningHere),
 			agreed: {
@@ -293,6 +303,7 @@ const cli = runCli<CliError.UserError, Needs>({
 			keep: keepAgreed,
 			archiving: yield* kira.archiving ?? Effect.succeed([]),
 			servers: yield* kira.servers ?? Effect.succeed([]),
+			browser: yield* findBrowser,
 			say: (line) => Console.log(line),
 			ask: asking(yield* Terminal.Terminal),
 		})
@@ -309,17 +320,18 @@ const cli = runCli<CliError.UserError, Needs>({
 					...(name === null ? {} : { name }),
 				})
 				return yield* Console.log(
-					`Signed in. Kept in ${keptPath(AGENT)}.\n\nHave your agent start this:\n\n  ${itself()} mcp ${kept.door}`,
+					`Signed in. Kept in ${keptPath(AGENT)}.\n\nHave your agent start this:\n\n  ${itself().join(" ")} mcp ${kept.door}`,
 				)
 			}
 			const door = doorOf(address)
 			const kept = Option.getOrUndefined(yield* readKept(AGENT))
-			const again = `In a terminal, run: ${itself()} mcp ${door ?? "<door address>"}`
+			const again = `In a terminal, run: ${itself().join(" ")} mcp ${door ?? "<door address>"}`
 			if (kept === undefined || kept.door !== door) {
 				return yield* notDone(`Nobody signed in to kira for this agent. ${again}`)
 			}
 			return yield* passing(yield* signedInAs(kept, now, AGENT), again)
 		}).pipe(saying),
+	browser: browserTools(variables).pipe(saying),
 	key: (address) =>
 		Effect.gen(function* () {
 			const stdio = yield* Stdio.Stdio
