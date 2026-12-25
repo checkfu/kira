@@ -651,6 +651,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 				)
 			}
 			if (
+				// one its person started on their machine may do more there than any the agent could start
+				(machine === undefined ||
+					board
+						.history("code_session", session.id)
+						.some((line) => line.field === "created" && line.by === actor.by)) &&
 				board.bots.get(actor.by)?.mayStartCode === true &&
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&

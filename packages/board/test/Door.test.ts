@@ -5301,6 +5301,26 @@ describe("saying something more to a hosted session", () => {
 		assert.include(why("More", "late"), "has ended")
 	})
 
+	it("on a machine, is said without asking only to a session the agent started itself", () => {
+		const { act, board, call } = door(false)
+		const machine = `machine_${"a".repeat(32)}`
+		board.machines.connect({ id: machine, name: "Studio" }, person(ADA, 2))
+		board.machines.saidAcp(machine, true)
+		board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 3))
+		board.bots.set(CLAUDE, "trusted", true, person(ADA, 3))
+		const starts = { machine, harness: "acp", agent: "codex" } as const
+		board.code.start({ id: "code_s", title: "Ada's", ...starts }, person(ADA, 4), "a")
+		board.code.start({ id: "code_own", title: "Its own", ...starts }, call.actor, "b")
+		for (const id of ["code_s", "code_own"]) {
+			board.code.placed(id, "agent", person(ADA, 5), `p-${id}`)
+			board.code.told(id, "working", person(ADA, 5), 5)
+		}
+		approvalIn(() => act(say(), call))
+		assert.deepStrictEqual(board.codeWaiting.list("code_s", person(ADA, 6)), [])
+		act({ ...say(), input: { code: "code_own", text: "Go on" }, key: "own" }, call)
+		assert.strictEqual(board.codeWaiting.list("code_own", person(ADA, 6)).length, 1)
+	})
+
 	it("reads its turn and its agent's latest reply from the host, as outside words, at most 4,000 characters", () => {
 		const { get, board, call } = withSession()
 		const long = `${"é".repeat(4000)}done`
