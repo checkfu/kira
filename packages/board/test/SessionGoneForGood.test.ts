@@ -176,6 +176,10 @@ describe("a coding session deleted for good", () => {
 				bot,
 			)
 		}
+		sql.run(
+			"INSERT INTO code_comments (id, session, path, side, from_line, to_line, quoted, text, by, created_at, updated_at) VALUES ('note_stays', 'stays', 'a.ts', 'after', 1, 1, '', 'Reworded', ?, 1, 1)",
+			ADA,
+		)
 		// as v0.0.2 left them: the row of one is gone, and every line of it still says its names
 		const line = (type: string, record: string, field: string, was: string, now: string) =>
 			sql.run(
@@ -194,6 +198,10 @@ describe("a coding session deleted for good", () => {
 			line("code_session", id, "title", '"Second name"', '"Third name"')
 			line("code_session", id, "archived", "false", "true")
 		}
+		for (const id of ["note_gone", "note_stays"]) {
+			line("code_comment", id, "created", "null", '{"text":"Rename this helper"}')
+			line("code_comment", id, "text", '"Rename this helper"', '"Reworded"')
+		}
 		// of another kind, with an id no session has: not this migration's to touch
 		line("issue", "gone", "title", '"An issue"', '"Renamed"')
 		const whole = Schema.Record(Schema.String, Schema.Unknown)
@@ -203,7 +211,8 @@ describe("a coding session deleted for good", () => {
 		assert.deepStrictEqual(
 			all(),
 			before.map((each) =>
-				each["type"] === "code_session" && each["record"] === "gone"
+				(each["type"] === "code_session" && each["record"] === "gone") ||
+				each["record"] === "note_gone"
 					? { ...each, was: null, now: null }
 					: each,
 			),

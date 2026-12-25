@@ -4557,5 +4557,9 @@ CREATE VIEW lake_spend AS
 UPDATE changes SET was = NULL, now = NULL
 WHERE type = 'code_session' AND (was IS NOT NULL OR now IS NOT NULL)
 	AND NOT EXISTS (SELECT 1 FROM code_sessions WHERE code_sessions.id = changes.record);
+-- and the words of the comments that went with one: a comment has no row only once its session is gone
+UPDATE changes SET was = NULL, now = NULL
+WHERE type = 'code_comment' AND (was IS NOT NULL OR now IS NOT NULL)
+	AND NOT EXISTS (SELECT 1 FROM code_comments WHERE code_comments.id = changes.record);
 `,
 ]
