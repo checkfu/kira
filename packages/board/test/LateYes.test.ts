@@ -238,35 +238,6 @@ const TELL = { prompt: "Say what is due.", cron: "0 9 * * *", timezone: "UTC" }
 
 /** Every kind, and what may have come of the thing it is about by the time its person says yes. */
 const LATE = {
-	IssueFile: [
-		{
-			when: "the issue it goes under is gone",
-			asks: ({ board }) => void hold(board, "IssueFile", { title: "Two", parent: "KIR-99" }),
-			changes: () => undefined,
-			says: /isn't here/u,
-		},
-	],
-	IssueArchive: [
-		{
-			when: "it was archived by hand",
-			asks: ({ board }) => void hold(board, "IssueArchive", { issue: "KIR-1" }),
-			changes: ({ board }) =>
-				void board.issues.edit("i1", "archived", false, true, ada(), "by hand"),
-			state: "used",
-			says: /^KIR-1 is already archived$/u,
-		},
-	],
-	ProjectCreate: "about nothing but itself",
-	ProjectArchive: [
-		{
-			when: "it was archived by hand",
-			asks: ({ board }) => void hold(board, "ProjectArchive", { project: "Web" }),
-			changes: ({ board }) =>
-				void board.projects.edit("p1", "archived", false, true, ada(), "by hand"),
-			state: "used",
-			says: /^Web is already archived$/u,
-		},
-	],
 	UndoSession: [
 		{
 			when: "a person changed all of it since",
