@@ -310,6 +310,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	InstructionsSet: OF_THE_AGENT,
 	SelfSet: OF_THE_AGENT,
 	SecretAsk: OF_THE_AGENT,
+	ConnectionOffer: OF_THE_AGENT,
 	Handoff: OF_THE_AGENT,
 	BotAsk: NEEDS_A_HOST_APP,
 	BotSay: NEEDS_A_HOST_APP,
@@ -809,6 +810,10 @@ const RESTRICTED = {
 	"packages/board/src/ProjectTools.ts": {
 		count: 3,
 		why: "a yes to a connection's use by a project's cloud sessions lends someone's sign-in: whoever signed in to it says it, or an admin; one on a person's own account is theirs alone (yoursAlone); ProjectTools.test.ts",
+	},
+	"packages/board/src/ConnectionOffers.ts": {
+		count: 2,
+		why: "a bot's offer to use an app is answered by its person; ConnectionOffers.test.ts",
 	},
 	"packages/board/src/Connections.ts": {
 		count: 15,
