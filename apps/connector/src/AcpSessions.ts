@@ -1140,7 +1140,7 @@ export const runAcpSession = (
 					}
 					const { ask, key, option, last, kind } = claimed
 					yield* publish(() => feed.answered(key, option, kind))
-					yield* connection.answerPermission(ask.id, option)
+					yield* connection.answerPermission(ask.id, ask.options[0]?.id ?? option)
 					if (last && !refused) {
 						yield* options.told("working")
 					}
