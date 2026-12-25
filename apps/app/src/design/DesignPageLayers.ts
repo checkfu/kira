@@ -1,5 +1,5 @@
 import { foldToggled, openedTo } from "./Folds.ts"
-import { readFile, alsoOf, anchors, nudged, comingOf } from "./DesignPageRead.ts"
+import { isLocked, alsoOf, anchors, nudged, comingOf } from "./DesignPageRead.ts"
 import { ownerOf } from "@kira/board/Instances"
 import { carriedOf } from "./Carried.ts"
 import { copiedTo, copiesOf, heldIn, after } from "./Copies.ts"
@@ -45,7 +45,7 @@ export const layersUpdates = {
 	ToggledFlag: DesignPageSpec.update("ToggledFlag", ($, { layer, slot }) => {
 		const { layers, edit } = scopeOf($)
 		const held = layers.find((each) => each.id === layer)
-		if (held === undefined || readFile($.queries)?.archived === true) {
+		if (held === undefined || isLocked($)) {
 			return $.model
 		}
 		if (held[slot] === undefined) {
@@ -75,7 +75,7 @@ export const layersUpdates = {
 		const own = layers.find((each) => each.id === layer)
 		if (drop.copy === true) {
 			const spot =
-				own === undefined || readFile($.queries)?.archived === true
+				own === undefined || isLocked($)
 					? undefined
 					: copiedTo(layers, own, ownerOf(drop.over), drop.where)
 			if (own === undefined || spot === undefined) {
@@ -107,10 +107,7 @@ export const layersUpdates = {
 				was === undefined || was.parent !== parent || was.page !== page || was.place !== move.place
 			)
 		})
-		return moves.length === 0 ||
-			over === layer ||
-			own?.locked !== false ||
-			readFile($.queries)?.archived === true
+		return moves.length === 0 || over === layer || own?.locked !== false || isLocked($)
 			? $.model
 			: edit(moves.map((move) => ({ _tag: "MoveLayer" as const, ...move })))
 	}),
@@ -126,7 +123,7 @@ export const layersUpdates = {
 	}),
 	CutLayer: DesignPageSpec.update("CutLayer", ($) => {
 		const { made, minted, layers, selected, edit } = scopeOf($)
-		if (selected === undefined || readFile($.queries)?.archived === true) {
+		if (selected === undefined || isLocked($)) {
 			return $.model
 		}
 		const gone = [selected.id, ...alsoOf($.model)].filter(
@@ -276,12 +273,7 @@ export const layersUpdates = {
 	Freed: DesignPageSpec.update("Freed", ($, { frame, spot }) => {
 		const { layers, edit } = scopeOf($)
 		const own = layers.find((each) => each.id === spot.layer)
-		if (
-			own === undefined ||
-			own.locked ||
-			readFile($.queries)?.archived === true ||
-			!canTake(layers, frame, own.id)
-		) {
+		if (own === undefined || own.locked || isLocked($) || !canTake(layers, frame, own.id)) {
 			return $.model
 		}
 		const last = arranged(layers, own.page ?? undefined)

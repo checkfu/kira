@@ -24,6 +24,11 @@ export const CodeChange = Schema.Struct({
 	whole: Schema.Boolean,
 	/** some text was longer than CHANGE_TEXT_MOST and is cut there */
 	cut: Schema.Boolean,
+	/**
+	 * Which telling of its call's changes this is a part of, where the agent said other changes than before:
+	 * the newest telling is all that the call changes (`toldChanges`). None is the first.
+	 */
+	telling: Schema.optional(Schema.Int),
 })
 export type CodeChange = typeof CodeChange.Type
 
@@ -38,10 +43,17 @@ export type CodeGate = typeof CodeGate.Type
 
 /** The most characters of either: more than a machine shows of an ask, and far under what a row takes. */
 const ASK_WHOLE_MOST = 40_000
+/** The most changes an ask carries, and the most characters of them, all together. */
+export const ASK_CHANGES_MOST = 50
+export const ASK_CHANGES_TEXT_MOST = 100_000
 /** An ask as its person reads it. */
 export const AskWhole = Schema.Struct({
 	title: Schema.String.check(Schema.isMaxLength(ASK_WHOLE_MOST)),
 	input: Schema.String.check(Schema.isMaxLength(ASK_WHOLE_MOST)),
+	/** all that a yes would change in files, as the agent last said it; none from a connector of before */
+	changes: Schema.optional(Schema.Array(CodeChange).check(Schema.isMaxLength(ASK_CHANGES_MOST))),
+	/** how many more changes there are than these */
+	moreChanges: Schema.optional(Schema.Int),
 })
 export type AskWhole = typeof AskWhole.Type
 
@@ -62,7 +74,7 @@ export const AgentAsk = Schema.Struct({
 	/** the folder the call names, where that isn't the one its session is in */
 	folder: Schema.optional(Schema.String),
 	/**
-	 * All that a yes would run, where the event's own words have something taken out that may be a secret.
+	 * All that a yes would run or change, where the event's own words do not say it all.
 	 * It is for the session's person, who answers it, and only until the ask is over: SessionEvents.ts
 	 * keeps it apart from the event, which everybody may read.
 	 */
@@ -242,9 +254,14 @@ const isAnswer = (event: CodeEvent) => event.type === "user.tool_confirmation"
 export const callStates = (events: ReadonlyArray<CodeEvent>) => {
 	const results = new Map<string, CodeEvent>()
 	const answers = new Map<string, CodeEvent>()
+	/** the calls asked about: an agent on a machine says a call and its change first, then asks */
+	const asked = new Set<string>()
 	for (const event of events) {
 		if (event.toolId === null) {
 			continue
+		}
+		if (event.gate === "asked") {
+			asked.add(event.toolId)
 		}
 		if (isResult(event)) {
 			results.set(event.toolId, event)
@@ -265,13 +282,26 @@ export const callStates = (events: ReadonlyArray<CodeEvent>) => {
 		if (result !== undefined) {
 			return result.isError ? { _tag: "Failed", result } : { _tag: "Succeeded", result }
 		}
-		return call.gate === "asked" && answer === undefined ? { _tag: "Waiting" } : { _tag: "Running" }
+		const waits = call.gate === "asked" || (call.toolId !== null && asked.has(call.toolId))
+		return waits && answer === undefined ? { _tag: "Waiting" } : { _tag: "Running" }
 	}
 }
 
 /** Whether a call that went so left its file as it was: it failed, was denied, or still waits on a yes. */
 export const changedNothing = (state: CallState) =>
 	state._tag === "Failed" || state._tag === "Denied" || state._tag === "Waiting"
+
+/** Reads whether an event's change still stands: not where its call's changes were told again after it. */
+export const toldChanges = (events: ReadonlyArray<CodeEvent>) => {
+	const newest = new Map<string, number>()
+	for (const { toolId, change } of events) {
+		if (toolId !== null && change) {
+			newest.set(toolId, Math.max(newest.get(toolId) ?? 0, change.telling ?? 0))
+		}
+	}
+	return ({ toolId, change }: CodeEvent): boolean =>
+		toolId === null || (change?.telling ?? 0) === (newest.get(toolId) ?? 0)
+}
 
 export const CodeFeedItem = Schema.Union([
 	Schema.TaggedStruct("Event", { event: CodeEvent }),
@@ -323,12 +353,18 @@ export const CHANGED_PATHS_TEXT_MOST = 200_000
  */
 export const changedFiles = (events: ReadonlyArray<CodeEvent>, root?: string) => {
 	const stateOf = callStates(events)
+	const stands = toldChanges(events)
 	const counts = new Map<string, number>()
 	let more = false
 	let size = 0
 	for (const event of events) {
 		const change = event.change
-		if (change === undefined || change === null || changedNothing(stateOf(event))) {
+		if (
+			change === undefined ||
+			change === null ||
+			!stands(event) ||
+			changedNothing(stateOf(event))
+		) {
 			continue
 		}
 		// a path is text an agent wrote: cut as any feed text is, and the whole kept within bounds

@@ -81,6 +81,8 @@ export * from "@kira/board/SessionTurns"
 export * from "@kira/board/RunWords"
 export * from "@kira/board/PickWords"
 export {
+	ASK_CHANGES_MOST,
+	ASK_CHANGES_TEXT_MOST,
 	CHANGE_TEXT_MOST,
 	CodeChange,
 	CodeEvent,

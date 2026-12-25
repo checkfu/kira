@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { folderIn, inputSaid } from "@kira/wire/ToolInput"
+import { folderIn, fromOwn, inputSaid } from "@kira/wire/ToolInput"
 
 // what a person reads when a coding agent asks to run a call on their machine
 
@@ -7,6 +7,9 @@ describe("a tool call's input, said whole", () => {
 	it("is the command or the path alone where that is all there is to it", () => {
 		assert.strictEqual(inputSaid({ command: "ls -la", cwd: "/w", timeout: 5 }, "/w"), "ls -la")
 		assert.strictEqual(inputSaid({ file_path: "/a/b.ts" }), "/a/b.ts")
+		assert.strictEqual(inputSaid({ file_path: "/w/src/b.ts" }, "/w/"), "src/b.ts")
+		assert.strictEqual(inputSaid({ file_path: "/w/../b.ts" }, "/w"), "../b.ts")
+		assert.strictEqual(inputSaid({ file_path: "/web/b.ts" }, "/w"), "/web/b.ts")
 		assert.strictEqual(inputSaid("npm test"), "npm test")
 		assert.strictEqual(inputSaid({}), "")
 		assert.strictEqual(inputSaid(undefined), "")
@@ -49,6 +52,14 @@ describe("a tool call's input, said whole", () => {
 		assert.strictEqual(inputSaid({ command: "ls", path: "/etc" }), 'ls {"path":"/etc"}')
 		assert.strictEqual(inputSaid({ command: 7, cwd: "/w" }), '{"command":7,"cwd":"/w"}')
 		assert.strictEqual(inputSaid([1, 2]), "[1,2]")
+	})
+
+	it("reads a file under the session's folder from its top, and never as one elsewhere", () => {
+		assert.strictEqual(fromOwn("/w/a.ts", "/w"), "a.ts")
+		assert.strictEqual(fromOwn("/w//etc/x", "/w"), "etc/x")
+		assert.strictEqual(fromOwn("/w///etc/x", "/w/"), "etc/x")
+		assert.strictEqual(fromOwn("/w//", "/w"), "/w//")
+		assert.strictEqual(fromOwn("/etc/x", "/w"), "/etc/x")
 	})
 
 	it("shows where each part of a command given in parts ends", () => {

@@ -1,7 +1,7 @@
 import { heightProp } from "./FramePresets.ts"
 import { toggled, shown, closed } from "./Side.ts"
 import { armedOf, Mode, pointsClosed } from "./Mode.ts"
-import { alsoOf, readFile } from "./DesignPageRead.ts"
+import { alsoOf, isLocked } from "./DesignPageRead.ts"
 import { sweptWith, inView } from "./Walk.ts"
 import { rulerGuidesIn, rulerGuidesText } from "@kira/board/RulerGuides"
 import { guidesAfter } from "./Rulers.ts"
@@ -108,9 +108,7 @@ export const guidesUpdates = {
 		const page = shownPage()
 		const held = rulerGuidesIn(page?.guides)
 		const next = guidesAfter(held, { axis, was, at })
-		return page === undefined ||
-			readFile($.queries)?.archived === true ||
-			rulerGuidesText(next) === rulerGuidesText(held)
+		return page === undefined || isLocked($) || rulerGuidesText(next) === rulerGuidesText(held)
 			? $.evolve({ guiding: null })
 			: edit([
 					{

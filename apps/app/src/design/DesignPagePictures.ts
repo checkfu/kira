@@ -2,7 +2,7 @@ import { Command } from "effect/ui"
 import { HtmlCommand } from "effect/ui/html"
 import { DesignPageMessage } from "./DesignPageMessages.ts"
 import { PictureSpot, missedWords, pictureLayers } from "./Pictures.ts"
-import { withComing, AROUND, anchors, readFile } from "./DesignPageRead.ts"
+import { withComing, AROUND, anchors, isLocked } from "./DesignPageRead.ts"
 import { arranged } from "./Stage.ts"
 import { ToastProvider, showToast } from "../ui/uicontext/components/Toast.ts"
 import { leftOut, PageRead, ResolveFiles } from "./StyledPage.ts"
@@ -16,7 +16,7 @@ const opened = (
 	files: ReadonlyArray<globalThis.File>,
 	at: PageSpot,
 ) =>
-	readFile($.queries)?.archived === true
+	isLocked($)
 		? $.model
 		: $.evolve({ error: null }).run(
 				ResolveFiles.make({ files, at }).pipe(

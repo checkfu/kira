@@ -1,3 +1,4 @@
+import { lookingOf } from "../Looking.ts"
 import { NOT_A_COLOUR } from "@kira/board/ColourText"
 import { shifted } from "./Constraints.ts"
 import type { CanvasChange, CanvasEdited, CanvasVersion, TextStyleValue } from "@kira/board/Designs"
@@ -804,6 +805,12 @@ export const REFUSED: ReadonlyMap<string, string> = new Map([
 export const readFile = (queries: {
 	readonly file: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>
 }) => Option.getOrUndefined(stillOpen(queries.file))?.doc
+
+/** Whether the design is looked at and not changed: it is archived, or its reader only looks. */
+export const isLocked = (page: {
+	readonly queries: Parameters<typeof readFile>[0]
+	readonly reads: Parameters<typeof lookingOf>[0]["reads"]
+}): boolean => readFile(page.queries)?.archived === true || lookingOf(page)
 
 export const readCanvas = (queries: {
 	readonly canvas: AsyncResult.AsyncResult<CanvasEdited, unknown>

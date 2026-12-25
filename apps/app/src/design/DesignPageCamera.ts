@@ -1,7 +1,7 @@
 import { penOf, disarmed, penAway, playEnded, Mode } from "./Mode.ts"
 import { scrolled, pinched } from "./StageReads.ts"
 import { zoomAt, stepZoom } from "../ui/uicontext/components/canvas/Camera.ts"
-import { readFile, alsoOf, nudged } from "./DesignPageRead.ts"
+import { isLocked, alsoOf, nudged } from "./DesignPageRead.ts"
 import { commentingAt, placeLeft } from "./CommentTool.ts"
 import { askedBy, lookedOn } from "./NumberZoom.ts"
 import { ungrouped, allBeside, byPlace } from "./Layers.ts"
@@ -95,9 +95,7 @@ export const cameraUpdates = {
 	}),
 	PressedTool: DesignPageSpec.update("PressedTool", ($, { kind }) => {
 		const { take } = scopeOf($)
-		return readFile($.queries)?.archived === true || $.model.mode._tag === "Typing"
-			? $.model
-			: take(kind)
+		return isLocked($) || $.model.mode._tag === "Typing" ? $.model : take(kind)
 	}),
 	PressedStageKey: DesignPageSpec.update("PressedStageKey", ($, pressed) => {
 		const {
@@ -212,9 +210,7 @@ export const cameraUpdates = {
 			case "copyPng":
 				return copyPng()
 			case "saveVersion":
-				return readFile($.queries)?.archived === true
-					? $.model
-					: $.evolve({ labelling: { was: "" } })
+				return isLocked($) ? $.model : $.evolve({ labelling: { was: "" } })
 			case "copyLink":
 				return copyLinkTo("layer")
 			// the inspector shows, and its Export button has the keys: Enter saves
@@ -279,9 +275,7 @@ export const cameraUpdates = {
 							]
 						: [],
 				)
-				return changes.length === 0 || readFile($.queries)?.archived === true
-					? $.model
-					: edit(changes)
+				return changes.length === 0 || isLocked($) ? $.model : edit(changes)
 			}
 			case "toggleAbsolute":
 				return toggleAbsolute()
@@ -295,7 +289,7 @@ export const cameraUpdates = {
 			// every layer of the page is let go of, the ones inside frames too
 			case "unlockAll": {
 				const locked = lockedOn(layers, shownPage()?.id)
-				return locked.length === 0 || readFile($.queries)?.archived === true
+				return locked.length === 0 || isLocked($)
 					? $.model
 					: atOnce(
 							locked.map((layer) => ({
@@ -330,9 +324,7 @@ export const cameraUpdates = {
 								},
 							]
 				})
-				return selected === undefined ||
-					changes.length === 0 ||
-					readFile($.queries)?.archived === true
+				return selected === undefined || changes.length === 0 || isLocked($)
 					? $.model
 					: edit(changes)
 			}
@@ -365,14 +357,13 @@ export const cameraUpdates = {
 				if (selected === undefined) {
 					return $.evolve({ camera: lookedOn($.model.camera, by, pressed.shift) })
 				}
-				const changes =
-					readFile($.queries)?.archived === true
-						? []
-						: [
-								...nudged(pickedLayers(), by),
-								// one in its frame's flow goes a place earlier or later in it
-								...steppedIn(by.x + by.y < 0 ? -1 : 1),
-							]
+				const changes = isLocked($)
+					? []
+					: [
+							...nudged(pickedLayers(), by),
+							// one in its frame's flow goes a place earlier or later in it
+							...steppedIn(by.x + by.y < 0 ? -1 : 1),
+						]
 				return changes.length === 0 ? $.model : edit(changes)
 			}
 			case "narrower":
@@ -382,16 +373,13 @@ export const cameraUpdates = {
 				const by =
 					(action === "wider" || action === "taller" ? 1 : -1) * (pressed.shift ? farNudge : 1)
 				const axis = action === "wider" || action === "narrower" ? "width" : "height"
-				const changes =
-					readFile($.queries)?.archived === true
-						? []
-						: changesOf(resizedBy(layers, pickedSizes(), axis, by))
+				const changes = isLocked($) ? [] : changesOf(resizedBy(layers, pickedSizes(), axis, by))
 				return changes.length === 0 ? $.model : edit(changes).evolve({ resizing: null })
 			}
 			case "foldAll":
 				return fold(allFolded(folds, layers))
 			case "rename":
-				return selected === undefined || readFile($.queries)?.archived === true
+				return selected === undefined || isLocked($)
 					? $.model
 					: fold(openedTo(folds, layers, selected.id)).evolve({
 							renaming: selected.id,
