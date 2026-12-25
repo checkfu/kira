@@ -94,6 +94,8 @@ export interface ActAnswer {
 	readonly change?: number
 	/** after MessagePost: the message's id, which MessageEdit and a reply's replyTo take */
 	readonly message?: string
+	/** after Recall of a note of its own: the base Remember takes to write over it */
+	readonly base?: string
 	/** after BotAsk and BotSay: the conversation's id, which BotSay and get's chat take */
 	readonly chat?: string
 	/** after PictureMake: the picture's id */
@@ -163,6 +165,8 @@ export const ActLine = Schema.Union([
 		table: Schema.optional(Schema.String),
 		/** after MessagePost: the message's id */
 		message: Schema.optional(Schema.String),
+		/** after Recall of a note of its own: the base Remember takes */
+		base: Schema.optional(Schema.String),
 		/** after BotAsk and BotSay: the conversation's id */
 		chat: Schema.optional(Schema.String),
 		/** after PictureMake: the picture's id */
@@ -524,6 +528,8 @@ export type Done = {
 	readonly copies?: Readonly<Record<string, string>>
 	/** after MessagePost: the message's id */
 	readonly message?: string
+	/** after Recall of a note of its own: names its text as it is, for Remember to write over */
+	readonly base?: string
 	/** after BotAsk and BotSay: the conversation's id */
 	readonly chat?: string
 	/** after PictureMake: the picture's id */

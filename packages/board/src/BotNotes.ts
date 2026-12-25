@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { digestOf } from "./Docs.ts"
 import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
-import { rows } from "./Sql.ts"
+import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { OutsideWhy } from "./Bots.ts"
 import type { Actor } from "./Values.ts"
@@ -27,6 +27,10 @@ export const NOTE_TEXT_MOST = 100_000
 const NOTE_PATH_MOST = 120
 /** HISTORY_SHOWN: the latest changes a person is shown of one note, or of all. */
 const HISTORY_SHOWN = 50
+/** CHANGE_TEXT_SHOWN: how much of each text a list of changes gives, in characters. */
+const CHANGE_TEXT_SHOWN = 1000
+/** LINE_FROM: where in a note its first line is looked for, so a list never reads a thousand whole. */
+const LINE_FROM = 2000
 /** WHOAMI_NOTES: the most notes a bot's whoami lists; the rest it finds with `Recall`. */
 const WHOAMI_NOTES = 100
 /** The note old connected agents' memory doc becomes, and the one whoami still gives whole as `memory`. */
@@ -104,6 +108,9 @@ const NoteRow = Schema.Struct({
 })
 /** What `NoteRow` is read from. */
 const NOTE = "path, text, by, updated_at AS at, until"
+/** A note as a list reads it: its beginning, and how long it is. */
+const BeginningRow = Schema.Struct({ ...NoteRow.fields, size: Schema.Int })
+const BEGINNING = `path, substr(text, 1, ${LINE_FROM}) AS text, length(text) AS size, by, updated_at AS at, until`
 /** Of a note, at a time: that it has not lapsed. */
 export const LIVE = "(until IS NULL OR until >= date(? / 1000, 'unixepoch'))"
 const ChangeRow = Schema.Struct({
@@ -127,10 +134,10 @@ export const firstLineOf = (text: string): string => {
 	return line.length > 120 ? `${line.slice(0, 119)}…` : line
 }
 
-const lineOf = (row: typeof NoteRow.Type): NoteLine => ({
+const lineOf = (row: typeof NoteRow.Type & { readonly size?: number }): NoteLine => ({
 	path: row.path,
 	first: firstLineOf(row.text),
-	size: row.text.length,
+	size: row.size ?? row.text.length,
 	at: row.at,
 	by: row.by,
 	until: row.until,
@@ -217,15 +224,34 @@ export const makeBotNotes = (
 			person,
 			...(at === undefined ? [] : [at]),
 		)[0]?.n ?? 0
-	const latestSeq = (bot: string, person: string, path: string) =>
+	const latestOf = (bot: string, person: string, path: string) =>
 		rows(
 			sql,
-			Schema.Struct({ seq: Schema.NullOr(Schema.Int) }),
-			"SELECT MAX(seq) AS seq FROM bot_note_history WHERE bot = ? AND person = ? AND path = ?",
+			Schema.Struct({ seq: Schema.Int, at: Schema.Int, kind: NoteChange.fields.kind }),
+			`SELECT seq, at, kind FROM bot_note_history WHERE bot = ? AND person = ? AND path = ?
+			ORDER BY seq DESC LIMIT 1`,
 			bot,
 			person,
 			path,
-		)[0]?.seq ?? null
+		)[0]
+	const latestSeq = (bot: string, person: string, path: string) =>
+		latestOf(bot, person, path)?.seq ?? null
+	/** When its person last changed or dropped the note at a path, where nothing changed it since. */
+	const personsAt = (bot: string, person: string, path: string): number | undefined => {
+		const latest = latestOf(bot, person, path)
+		return latest?.kind === "person" || latest?.kind === "undo" ? latest.at : undefined
+	}
+	/** Whether its person took these words out of a note, or dropped the note they were in. */
+	const tookOut = (bot: string, person: string, words: string): boolean =>
+		any(
+			sql,
+			`SELECT 1 FROM bot_note_history WHERE bot = ? AND person = ? AND kind IN ('person', 'undo')
+				AND instr(was, ?) > 0 AND instr(COALESCE(now, ''), ?) = 0 LIMIT 1`,
+			bot,
+			person,
+			words,
+			words,
+		)
 
 	/** Sets a note to a text, or none, in one step with its line of history. */
 	const set = (
@@ -379,8 +405,8 @@ export const makeBotNotes = (
 			const owner = ownerOnly(bot, person)
 			return rows(
 				sql,
-				NoteRow,
-				`SELECT ${NOTE} FROM bot_notes WHERE bot = ? AND person = ? ORDER BY path`,
+				BeginningRow,
+				`SELECT ${BEGINNING} FROM bot_notes WHERE bot = ? AND person = ? ORDER BY path`,
 				bot,
 				owner,
 			).map(lineOf)
@@ -437,8 +463,16 @@ export const makeBotNotes = (
 		/**
 		 * The bot keeps a note for its owner. Refused while it is outside (`notesRefused`), or for a
 		 * teammate. The same text again is nothing. `until` is its last day, none for one that stays.
+		 * What its person wrote or dropped last is replaced only over `base`, the note as it is now
+		 * ("" for none): a conversation that read it before would put the old words back.
 		 */
-		remember: (path: string, text: string, actor: Actor, until: string | null = null): void => {
+		remember: (
+			path: string,
+			text: string,
+			actor: Actor,
+			until: string | null = null,
+			base?: string,
+		): void => {
 			const { bot, person } = botFor(actor)
 			if (actor.outside === true) {
 				throw refusal("NotAllowedHere", notesRefused(outsideWhy(bot, person, actor.at), "kept"))
@@ -454,6 +488,19 @@ export const makeBotNotes = (
 				throw refusal("BadInput", `That day is past: today is ${dayAt(actor.at)}, in UTC.`)
 			}
 			sql.atomically(() => {
+				const had = rowOf(bot, person, path)
+				if (
+					had?.text !== text &&
+					base !== (had === undefined ? "" : digestOf(had.text)) &&
+					(base !== undefined || personsAt(bot, person, path) !== undefined)
+				) {
+					throw refusal(
+						"Changed",
+						had === undefined
+							? "Nothing was kept: there is no note there now, and your person may have dropped it. Keep it again only if they ask for it, with an empty base."
+							: "Nothing was kept: the note may not be as you read it, for your person can change it. Recall gives it whole, with its base: write it from there, with that base.",
+					)
+				}
 				kept(bot, person, path, text)
 				set(bot, person, path, text, bot, "bot", actor.at, null, until)
 			})
@@ -485,13 +532,16 @@ export const makeBotNotes = (
 		 * What was learned from a conversation (BotLearning.ts), kept as notes of the bot's. Nothing
 		 * there is lost: at the path of a note there is, the text is added at its end. What was learned
 		 * lasts, so where that note has a last day it goes to a path of its own. One that can't be
-		 * kept, or says what its note does already, is passed over. Answers how many were kept.
+		 * kept, or says what its note does already, is passed over; so is one of words from before its
+		 * person changed or dropped that note (`saidAt` is when the last of them were said), and one
+		 * that says again what they took out. Answers how many were kept.
 		 */
 		capture: (
 			bot: string,
 			person: string,
 			learned: ReadonlyArray<{ readonly path: string; readonly text: string }>,
 			at: number,
+			saidAt: number,
 		): number =>
 			sql.atomically(() => {
 				let many = 0
@@ -508,6 +558,8 @@ export const makeBotNotes = (
 						ends(path) ||
 						had?.text.includes(text) === true ||
 						now.length > NOTE_TEXT_MOST ||
+						(personsAt(bot, person, path) ?? 0) > saidAt ||
+						tookOut(bot, person, text) ||
 						(rowOf(bot, person, path) === undefined && count(bot, person) >= NOTES_MOST)
 					) {
 						continue
@@ -540,8 +592,8 @@ export const makeBotNotes = (
 			const { bot, person } = botFor(actor)
 			const notes = rows(
 				sql,
-				NoteRow,
-				`SELECT ${NOTE} FROM bot_notes WHERE bot = ? AND person = ? AND ${LIVE}
+				BeginningRow,
+				`SELECT ${BEGINNING} FROM bot_notes WHERE bot = ? AND person = ? AND ${LIVE}
 				ORDER BY updated_at DESC, path LIMIT ?`,
 				bot,
 				person,
@@ -573,7 +625,8 @@ export const makeBotNotes = (
 			return rows(
 				sql,
 				ChangeRow,
-				`SELECT seq, path, was, now, by, kind, at, undoes FROM bot_note_history
+				`SELECT seq, path, substr(was, 1, ${CHANGE_TEXT_SHOWN}) AS was, substr(now, 1, ${CHANGE_TEXT_SHOWN}) AS now,
+					by, kind, at, undoes FROM bot_note_history
 				WHERE bot = ? AND person = ? AND (?3 IS NULL OR path = ?3) ORDER BY seq DESC LIMIT ?4`,
 				bot,
 				person,

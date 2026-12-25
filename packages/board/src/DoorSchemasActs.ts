@@ -1559,7 +1559,7 @@ export const Acts = {
 		}),
 	},
 	Remember: {
-		does: `Keep a note for the person you act for, to read at the start of your next conversation: what they like, what they told you, how a job is done. whoami lists your notes (notes) and gives memory.md whole (memory); Recall reads another. A note is private to you and them: nobody else reads it, not their other bots, and not a teammate you talk to for a shared bot, for whom you keep and read none. The same path again replaces the note's text; at most ${NOTES_MOST.toLocaleString("en")} notes, ${NOTE_TEXT_MOST.toLocaleString("en")} characters each. Refused, and nothing kept, on a day you read words from outside the team: say so, don't tell them it was kept. Your person can read, correct and undo each note.`,
+		does: `Keep a note for the person you act for, to read at the start of your next conversation: what they like, what they told you, how a job is done. whoami lists your notes (notes) and gives memory.md whole (memory); Recall reads another. A note is private to you and them: nobody else reads it, not their other bots, and not a teammate you talk to for a shared bot, for whom you keep and read none. The same path again replaces the note's text; at most ${NOTES_MOST.toLocaleString("en")} notes, ${NOTE_TEXT_MOST.toLocaleString("en")} characters each. What your person wrote or dropped last is replaced only with its base. Refused, and nothing kept, on a day you read words from outside the team: say so, don't tell them it was kept. Your person can read, correct and undo each note.`,
 		input: Schema.Struct({
 			path: NotePath.annotate({
 				description: 'Where it goes, such as "people/ada.md" or "how-we-deploy.md"',
@@ -1570,6 +1570,10 @@ export const Acts = {
 			until: Schema.optional(DayText).annotate({
 				description:
 					"For what is true for a while only, such as a trip: the note's last day, such as 2027-03-31, in UTC. After it you are not given the note again. Leave it out for a note that stays",
+			}),
+			base: Schema.optional(Schema.String).annotate({
+				description:
+					"From Recall: the note you write over, as you read it. Empty for a path with no note",
 			}),
 		}),
 	},
