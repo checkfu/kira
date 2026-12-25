@@ -109,6 +109,7 @@ import { Kbd } from "../ui/uicontext/components/Kbd.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { ZoomControl } from "../ui/uicontext/components/canvas/Zoom.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { lookingOf } from "../Looking.ts"
 import { NoSuchPage } from "../NoSuchPage.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { designPlayHref } from "../routes.ts"
@@ -1928,6 +1929,7 @@ const DesignPageMade = DesignPageSpec.make({
 							mixed: inspected?.mixed ?? new Set(),
 							locked,
 							archived,
+							restores: !lookingOf(h),
 							picking: model.picking,
 							typing: model.typing ?? null,
 							page,
