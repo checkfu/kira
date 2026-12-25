@@ -520,6 +520,7 @@ describe("a backup", () => {
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
 			// whom a bot is shared with: told to its own person and not to the people chosen
 			hosted_bot_people: "bot, person, added_at",
+			hosted_bot_readers: "bot, person",
 			bot_folders: "bot, person, store, made_at",
 			// what a bot did on its person's computer: `act` and `said`, which hold the text of files, stay out
 			bot_machine_acts:

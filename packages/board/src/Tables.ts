@@ -4286,4 +4286,68 @@ CREATE INDEX docs_designs ON docs (archived) WHERE kind = 'design';
 	`
 ALTER TABLE machines ADD COLUMN for_bots TEXT;
 `,
+	// a teammate taken off a bot loses their key in the same write, and keeps the vault it was in: put
+	// back, they get a new key there, and the chats that began with that vault act for them again. It
+	// is dropped once the bot is retired or either person leaves. And as a bot is retired or its person
+	// leaves, who could use it then is written down: they alone go on reading their chats with it. Of
+	// one that went before this with no record of who had it, everyone who had a chat still does.
+	// key_vault is the vault a teammate's chat began with, which its session keeps: null for a person's
+	// own bot, and for a chat from before this that began before the key its person has now
+	`
+ALTER TABLE code_sessions ADD COLUMN key_vault TEXT;
+UPDATE code_sessions SET key_vault = (
+	SELECT k.vault FROM hosted_bot_keys k
+	WHERE k.bot = code_sessions.bot AND k.person = code_sessions.owner AND k.created_at <= code_sessions.created_at
+) WHERE bot IS NOT NULL AND checkfu IS NOT NULL;
+DROP TRIGGER hosted_bot_keys_unshared;
+CREATE TRIGGER hosted_bot_keys_unshared AFTER UPDATE OF shared ON hosted_bots
+WHEN new.shared = 0 BEGIN
+	UPDATE hosted_bot_keys SET key_digest = NULL, failure = NULL
+	WHERE bot = old.bot AND person NOT IN (SELECT person FROM hosted_bot_people WHERE bot = old.bot);
+END;
+DROP TRIGGER hosted_bot_people_off;
+CREATE TRIGGER hosted_bot_people_off AFTER DELETE ON hosted_bot_people
+WHEN NOT EXISTS (SELECT 1 FROM hosted_bots WHERE bot = old.bot AND shared = 1) BEGIN
+	UPDATE hosted_bot_keys SET key_digest = NULL, failure = NULL
+	WHERE bot = old.bot AND person = old.person;
+END;
+CREATE TABLE hosted_bot_readers (
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	PRIMARY KEY (bot, person)
+) STRICT, WITHOUT ROWID;
+INSERT INTO hosted_bot_readers (bot, person)
+SELECT DISTINCT c.bot, c.owner FROM code_sessions c
+JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = h.bot
+WHERE b.connected = 0 AND c.owner <> b.owner AND (
+	h.shared = 1
+	OR EXISTS (SELECT 1 FROM hosted_bot_people l WHERE l.bot = h.bot AND l.person = c.owner)
+	OR h.retired_at IS NULL
+	OR NOT EXISTS (SELECT 1 FROM people p WHERE p.email = b.owner AND p.state = 'active')
+);
+CREATE TRIGGER hosted_bot_readers_ended AFTER UPDATE OF connected ON bots
+WHEN old.connected = 1 AND new.connected = 0 BEGIN
+	INSERT OR IGNORE INTO hosted_bot_readers (bot, person)
+	SELECT DISTINCT c.bot, c.owner FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot
+	WHERE c.bot = new.id AND c.owner <> new.owner AND (
+		h.shared = 1
+		OR EXISTS (SELECT 1 FROM hosted_bot_people l WHERE l.bot = h.bot AND l.person = c.owner)
+	);
+END;
+-- before, as what a person shares is cleared in the write that says they left
+CREATE TRIGGER hosted_bot_readers_person_left BEFORE UPDATE OF state ON people
+WHEN old.state = 'active' AND new.state != 'active' BEGIN
+	INSERT OR IGNORE INTO hosted_bot_readers (bot, person)
+	SELECT DISTINCT c.bot, c.owner FROM code_sessions c
+	JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = h.bot
+	WHERE b.owner = old.email AND b.connected = 1 AND c.owner <> b.owner AND (
+		h.shared = 1
+		OR EXISTS (SELECT 1 FROM hosted_bot_people l WHERE l.bot = h.bot AND l.person = c.owner)
+	);
+END;
+CREATE TRIGGER hosted_bot_readers_back AFTER UPDATE OF connected ON bots
+WHEN old.connected = 0 AND new.connected = 1 BEGIN
+	DELETE FROM hosted_bot_readers WHERE bot = new.id;
+END;
+`,
 ]

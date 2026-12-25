@@ -3491,6 +3491,39 @@ export const makeCheckfu = (
 		 * door's. kira asks before each change the bot makes, so the host lets every call through.
 		 * Made again with the same bot, the host answers with the same vault and agent.
 		 */
+		/** Puts a key to a bot's door in a vault: a first one, or in place of the one it holds. */
+		const doorKeyIn = (vault: string, url: string, key: string) =>
+			Effect.gen(function* () {
+				// Made again (its person tried again after a failure further on), the vault already
+				// holds a door credential with the key of the try before. The host refuses a second
+				// for the same address, so making another would fail every time: the one it holds is
+				// given the new key instead. The board keeps only the newest key's digest.
+				const held = (yield* all(`/v1/vaults/${vault}/credentials`, HeldCredential)).find(
+					(credential) => credential.display_name === DOOR_CREDENTIAL,
+				)
+				yield* held === undefined
+					? making(
+							Created,
+							HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
+								HttpClientRequest.bodyJsonUnsafe({
+									display_name: DOOR_CREDENTIAL,
+									auth: {
+										type: "static_secret",
+										scope: { match: "exact", targets: [url] },
+										send: { type: "header", name: "Authorization", value: "Bearer {token}" },
+										token: key,
+									},
+								}),
+							),
+						)
+					: json(
+							Created,
+							HttpClientRequest.post(`/v1/vaults/${vault}/credentials/${held.id}`).pipe(
+								HttpClientRequest.bodyJsonUnsafe({ token: key }),
+							),
+						)
+			})
+
 		/**
 		 * A vault that keeps a key to a bot's door, sent only to the door's address: a bot's own, or
 		 * a teammate's for a bot its person shares. Made again under the same idempotency key, the
@@ -3515,34 +3548,7 @@ export const makeCheckfu = (
 						}),
 					),
 				)
-				// Made again (its person tried again after a failure further on), the vault already
-				// holds a door credential with the key of the try before. The host refuses a second
-				// for the same address, so making another would fail every time: the one it holds is
-				// given the new key instead. The board keeps only the newest key's digest.
-				const held = (yield* all(`/v1/vaults/${vault.id}/credentials`, HeldCredential)).find(
-					(credential) => credential.display_name === DOOR_CREDENTIAL,
-				)
-				yield* held === undefined
-					? making(
-							Created,
-							HttpClientRequest.post(`/v1/vaults/${vault.id}/credentials`).pipe(
-								HttpClientRequest.bodyJsonUnsafe({
-									display_name: DOOR_CREDENTIAL,
-									auth: {
-										type: "static_secret",
-										scope: { match: "exact", targets: [url] },
-										send: { type: "header", name: "Authorization", value: "Bearer {token}" },
-										token: key,
-									},
-								}),
-							),
-						)
-					: json(
-							Created,
-							HttpClientRequest.post(`/v1/vaults/${vault.id}/credentials/${held.id}`).pipe(
-								HttpClientRequest.bodyJsonUnsafe({ token: key }),
-							),
-						)
+				yield* doorKeyIn(vault.id, url, key)
 				return vault.id
 			})
 
@@ -3604,21 +3610,37 @@ export const makeCheckfu = (
 		 * it, so in them the bot acts for the teammate. The host's agent is the bot's, unchanged.
 		 * `life` names the board's key row for this life of it, and nothing of the teammate's
 		 * address: asked again for the same life, the host answers with the same vault; a new life,
-		 * a new one.
+		 * a new one. `kept` is the vault a key of theirs was in before: the new key goes there, so the
+		 * chats that began with it have it too. One the host no longer has is made anew.
 		 */
 		const makeTeammateKey = (
 			bot: { readonly kiraId: string; readonly name: string },
 			life: string,
 			door: string,
 			key: string,
-		) =>
-			doorVault({
-				idempotency: `kira-bot-teammate-vault-${bot.kiraId}-${life}`,
-				name: `Kira bot: ${bot.name}, a teammate's key`,
-				metadata: { kira_bot: bot.kiraId, kira_key: life },
-				url: `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
-				key,
-			})
+			kept: string | null,
+		) => {
+			const url = `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`
+			const inNew = (idempotency: string) =>
+				doorVault({
+					idempotency,
+					name: `Kira bot: ${bot.name}, a teammate's key`,
+					metadata: { kira_bot: bot.kiraId, kira_key: life },
+					url,
+					key,
+				})
+			const first = `kira-bot-teammate-vault-${bot.kiraId}-${life}`
+			return kept === null
+				? inNew(first)
+				: doorKeyIn(kept, url, key).pipe(
+						Effect.as(kept),
+						Effect.catchIf(
+							(error) => forgets(error, [kept]),
+							// under the first name the host would answer with the vault it no longer has
+							() => inNew(`${first}-after-${kept}`),
+						),
+					)
+		}
 
 		/**
 		 * The workspace's own vault on the host, at its door: where a connection owned by the
