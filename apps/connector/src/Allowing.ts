@@ -109,7 +109,8 @@ const wordsOf = (text: ProjectText): ReadonlyArray<string> => {
 				quoted(text.program),
 				"Only a session you give one as you start it has it. It runs on this machine without a window,",
 				"on an empty profile of its own that is deleted as the session ends, and never on yours. Its",
-				"agent opens web pages in it, also ones only this machine can reach.",
+				"agent opens web pages in it, also ones only this machine can reach. You alone can watch it, on",
+				"the session's page: the pictures pass through kira's server, which keeps none of them.",
 			]
 		}
 		case "Server": {

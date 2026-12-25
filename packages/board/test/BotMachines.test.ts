@@ -226,16 +226,28 @@ const NINE_DAILY = {
 	catchUp: false,
 }
 
-/** Where the chat step of a run of this flow goes, saved and turned on by Ada. */
-const stepOf = (board: Made, definition: Definition, outside = false) => {
+/** Where the chat step of a run of this flow goes, saved and turned on by Ada: the clock's run, or the one `press` makes after it. */
+const stepOf = (
+	board: Made,
+	definition: Definition,
+	{
+		outside = false,
+		press,
+	}: { readonly outside?: boolean; readonly press?: (clocks: string) => void } = {},
+) => {
 	board.automations.create({ id: "a1", title: "Look" }, ada(), "a1")
 	const saved = board.automations.saveDraft("a1", 0, definition, ada(), "a1:d")
 	assert.deepStrictEqual(saved.problems, [])
 	board.automations.turnOn("a1", 1, saved.digest, {}, ada(), "on")
-	board.automations.runNow("a1", ada(NINE), "run-1")
-	const [run] = board.automations.runs("a1")
-	if (run === undefined) {
+	board.automations.tendSchedules(NINE)
+	const [clocks] = board.automations.runs("a1")
+	if (clocks === undefined) {
 		return assert.fail("no run was made")
+	}
+	press?.(clocks.id)
+	const [run] = board.automations.runs("a1")
+	if (run === undefined || (press !== undefined && run.id === clocks.id)) {
+		return assert.fail("nothing was pressed")
 	}
 	const id = board.automations.chatOfStep(
 		{ ...run, forPerson: ADA, outside },
@@ -255,11 +267,48 @@ describe("what goes to a machine by itself", () => {
 
 		const outside = running()
 		outside.hosted.stood(CHAT, "idle", T0)
-		assert.isUndefined(stepOf(outside, flow(NINE_DAILY), true).due)
+		assert.isUndefined(stepOf(outside, flow(NINE_DAILY), { outside: true }).due)
 		assert.deepStrictEqual(
 			outside.botMachines.onMachine(MINI).map(({ id }) => id),
 			[CHAT],
 		)
+	})
+
+	it("is no run a person pressed for, whoever they are, and nothing filled in", () => {
+		const bob = person(BOB, NINE + 1)
+		const presses: ReadonlyArray<(board: Made, clocks: string) => void> = [
+			(board) => board.automations.runNow("a1", bob, "now"),
+			(board) => board.automations.runNow("a1", ada(NINE + 1), "now"),
+			(board, clocks) => {
+				board.automations.ended(clocks, "done", 0, NINE + 1)
+				board.automations.runAgain(clocks, bob, "again")
+			},
+			(board, clocks) => {
+				board.automations.ended(clocks, "failed", 0, NINE + 1)
+				board.automations.retry(clocks, bob, "retry")
+			},
+		]
+		for (const press of presses) {
+			const board = running()
+			board.hosted.stood(CHAT, "idle", T0)
+			const { due } = stepOf(board, flow(NINE_DAILY), { press: (clocks) => press(board, clocks) })
+			assert.isUndefined(due)
+			assert.deepStrictEqual(
+				board.botMachines.onMachine(MINI).map(({ id }) => id),
+				[CHAT],
+			)
+		}
+		const filled = running()
+		filled.hosted.stood(CHAT, "idle", T0)
+		assert.isUndefined(stepOf(filled, flow(NINE_DAILY, "Look at {{trigger.body}}")).due)
+	})
+
+	it("tells the machine no name another member gave the automation", () => {
+		const board = running()
+		board.hosted.stood(CHAT, "idle", T0)
+		const { due } = stepOf(board, flow(NINE_DAILY))
+		assert.notInclude(due?.run.text, "Look")
+		assert.include(due?.run.text, "Read my inbox")
 	})
 
 	it("waits an hour for a machine that is away, and is then skipped in words", () => {

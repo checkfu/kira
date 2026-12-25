@@ -1,5 +1,6 @@
 import { unseenWritten } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
+import { dollars } from "./BotBudgets.ts"
 import { siblingIdOf } from "./BotSiblings.ts"
 import { priceAsked } from "./DoorModels.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
@@ -56,7 +57,7 @@ const card = (
 
 /** What its person is asked; undefined where there is nothing to ask, as the command changes nothing more. */
 export const botAsked = (
-	board: Pick<Board, "siblings">,
+	board: Pick<Board, "siblings" | "botBudgets">,
 	command: BotCommand,
 	input: unknown,
 	{ actor, models }: Pick<DoorCall, "actor" | "models">,
@@ -68,7 +69,8 @@ export const botAsked = (
 				return undefined
 			}
 			const given = decode(Acts.BotMake.input, input)
-			board.siblings.planMake(actor)
+			const maker = board.siblings.planMake(actor)
+			const limit = board.botBudgets.limitOf(maker.id)
 			const price = priceAsked(
 				given.model === undefined ? [] : [given.model],
 				null,
@@ -84,6 +86,12 @@ export const botAsked = (
 						["Look", given.look],
 						["Model", given.model],
 						["Price", price],
+						[
+							"Limit",
+							limit === null
+								? `None, as ${maker.name} has none`
+								: `${dollars(limit)} a month of its own, as ${maker.name} has`,
+						],
 						["Starts with", "No apps, no changes in kira, and a yes from you before each step"],
 					],
 					unseenWritten(given.instructions),
@@ -106,8 +114,16 @@ export const botAsked = (
 				models,
 			)
 			return {
-				// the bot by its id: a name may be another's by the time they answer
-				input: JSON.stringify({ bot: to.id, ...given, look, base }),
+				// the bot by its id: a name may be another's by the time they answer. Of the rest, only what
+				// the card shows: a field given as it stands now would undo what they change before they answer
+				input: JSON.stringify({
+					bot: to.id,
+					name: now.name,
+					look: now.emoji,
+					model: now.model,
+					instructions: now.instructions,
+					base: now.instructions === undefined ? undefined : base,
+				}),
 				does: `change ${to.name}`,
 				shown: card(
 					[
@@ -116,6 +132,13 @@ export const botAsked = (
 						["Look", now.emoji],
 						["Model", now.model],
 						["Price", price],
+						[
+							"Shared",
+							to.shared &&
+							(now.name !== undefined || now.emoji !== undefined || now.model !== undefined)
+								? "Your teammates use it too: what it is called, looks like and runs on changes for them at once"
+								: null,
+						],
 						[
 							"What it should do",
 							now.instructions === undefined
@@ -136,6 +159,7 @@ export const botAsked = (
 				does: `retire ${to.name}`,
 				shown: card([
 					["Bot", to.name],
+					["Shared", to.shared ? "Your teammates use it too: it stops for them as well" : null],
 					["Then", "It does nothing more. You can bring it back from your bots"],
 				]),
 			}
