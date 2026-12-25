@@ -126,11 +126,11 @@ export const pushesTo = (repo: string): string => {
  * or agreed to. The host keeps what is in them, so it says how many, and that
  * with a repository a token among them lets the session open a pull request.
  */
-export const secretsFrom = (vaults: number, repo: string | null): string =>
+export const secretsFrom = (vaults: number, repos: ReadonlyArray<string>): string =>
 	`It gets the secrets saved in ${vaults === 1 ? "1 vault" : `${vaults} vaults`} on the agent service${
-		repo === null
+		repos.length === 0
 			? ""
-			: `, and with a GitHub token among them it can open a pull request on ${repo.slice("https://github.com/".length)}`
+			: `, and with a GitHub token among them it can open a pull request on ${repos.map((repo) => repo.slice("https://github.com/".length)).join(", ")}`
 	}.`
 
 /** The branch a session pushes its work to: its own, never the repository's default. */

@@ -60,7 +60,12 @@ export const givenOf = (
 		// a project with vaults: a yes gives the session their secrets
 		...(project === undefined || project.vaults === null
 			? []
-			: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
+			: [
+					secretsFrom(
+						vaultsOf(project.vaults).length,
+						repos.map(({ repo }) => repo),
+					),
+				]),
 	]
 }
 
