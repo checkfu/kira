@@ -16,6 +16,12 @@ const isOwnFolder = (named: unknown, own: string | undefined): boolean =>
 const readFields = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
 const isParts = Schema.is(Schema.Array(Schema.String))
 
+/** The folder a call names for itself, where that isn't its session's own; null where it names none. */
+export const folderIn = (input: unknown, own?: string): string | null => {
+	const named = Array.isArray(input) ? undefined : Option.getOrUndefined(readFields(input))?.["cwd"]
+	return typeof named !== "string" || isOwnFolder(named, own) ? null : named
+}
+
 /** A part of a command as a shell would need it written, so where it ends is seen. */
 const quoted = (part: string): string =>
 	/^[\w@%+=:,./-]+$/u.test(part) ? part : `'${part.replaceAll("'", String.raw`'\''`)}'`

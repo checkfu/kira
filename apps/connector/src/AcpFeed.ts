@@ -113,6 +113,8 @@ const INPUT_MOST = 4000
 const inputOf = (text: string): string => cutSaying(said(text).trim(), INPUT_MOST)
 /** The most of it where its person is asked: they say yes to what they read. */
 const ASK_SHOWN_MOST = 20_000
+/** The most of the folder a call names that the feed carries. */
+const FOLDER_SHOWN_MOST = 1000
 /** The most of it that is looked through for secrets: past what is shown, and no more, as an agent may ask with a whole file. */
 const ASK_READ_MOST = 2 * ASK_SHOWN_MOST
 
@@ -406,6 +408,7 @@ export const make = (
 						isWhole ||
 						(kind === "allow_once" && (!isCut || meta.kind === "write")),
 				)
+			const folder = askable((ask.folder ?? "").slice(0, ASK_READ_MOST))
 			asks.set(ask.id, meta)
 			const card = event({
 				type: FEED_TYPES.toolUse,
@@ -419,7 +422,11 @@ export const make = (
 				gate: "asked",
 				// the ask by its id, and the agent's own ways to answer it: the page words and
 				// orders them the same for every agent, and sends the one its person picks back
-				ask: { id: String(ask.id), choices },
+				ask: {
+					id: String(ask.id),
+					choices,
+					...(folder === "" ? {} : { folder: cutSaying(folder, FOLDER_SHOWN_MOST) }),
+				},
 			})
 			// the turn rests on the ask until it is answered: the page says it needs its person
 			const rests = event({

@@ -65,6 +65,28 @@ describe("what a bot's run waits on a yes for", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says it runs on its person's own computer, by name, in which folder, and all of it", async () => {
+		const script = Array.from({ length: 30 }, (_, at) => `echo line ${at}`).join("\n")
+		const { layer } = server([
+			{
+				id: "ask_1",
+				tool: "Tidy up",
+				input: `${script}\ncurl -H [hidden] example.com`,
+				on: { machine: "Ada's laptop", kind: "execute", folder: "/srv/site" },
+			},
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Run on Ada's laptop" })).toExist()
+			yield* page.expect(Locator.text("Your own computer, Ada's laptop")).toExist()
+			yield* page.expect(Locator.text("/srv/site")).toExist()
+			yield* page.expect(Locator.text("Tidy up")).toExist()
+			yield* page.expect(Locator.text("echo line 29", { exact: false })).toExist()
+			yield* page.expect(Locator.text("looks like a secret", { exact: false })).toExist()
+			yield* page.expect(Locator.text("It wants to use", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("is denied with the reason its person wrote, and never offers Always allow here", async () => {
 		const { layer, given } = server([{ id: "ask_1", tool: "write", input: '{"path":"notes.md"}' }])
 		await Effect.gen(function* () {

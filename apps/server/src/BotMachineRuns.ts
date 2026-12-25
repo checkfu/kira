@@ -221,7 +221,12 @@ export const withMachineRuns = <H extends Host>(board: Board, on: H, hand: Hand)
 		),
 		asks: either(host.asks, (chat) =>
 			Effect.sync((): ReadonlyArray<HostAsk> =>
-				board.botMachines.asks(chat).map(({ call, tool, input }) => ({ id: call, tool, input })),
+				board.botMachines.asks(chat).map(({ call, tool, input, on }) => ({
+					id: call,
+					tool,
+					input,
+					on,
+				})),
 			),
 		),
 		confirm: either(host.confirm, (chat, call, allow) =>

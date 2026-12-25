@@ -5,6 +5,7 @@ import { Option } from "effect"
 import type { AsyncResult } from "effect/reactivity"
 import type { GroupListed } from "@kira/board/BotGroups"
 import { askWords } from "./bots/Asks.ts"
+import { doingOn } from "./CallReading.ts"
 import { GroupsOf } from "./bots/GroupCalls.ts"
 import { BotChatsMine, HostedBots, HostedBotsShared } from "./kira/HostedBots.ts"
 import { waitingChats } from "./bots/NeedYou.ts"
@@ -125,8 +126,10 @@ const wantsOf = (
 ): string =>
 	ask === null || ask === undefined
 		? `${bot} needs you`
-		: // the card says "It wants to …": the row says who
-			`${bot} ${askWords(ask, connections).title.replace(/^It /u, "")}`
+		: ask.on !== undefined
+			? `${bot} wants to ${doingOn(ask.on).wants}`
+			: // the card says "It wants to …": the row says who
+				`${bot} ${askWords(ask, connections).title.replace(/^It /u, "")}`
 
 /** What is asked first of each conversation that waits, by the conversation; none where it is not read yet. */
 export type Wants = Readonly<Record<string, HeldCall | null>>

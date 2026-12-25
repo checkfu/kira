@@ -3,6 +3,7 @@ import { engineOf, machineRun } from "./BotEngine.ts"
 import type { BotEngine } from "./BotEngine.ts"
 import { USED_BY_OTHERS } from "./BotReach.ts"
 import { BotId } from "./Bots.ts"
+import type { AskOnMachine } from "./CodeFeed.ts"
 import { CodeEvent } from "./CodeFeed.ts"
 import { appliedOf } from "./HostedBotTypes.ts"
 import { noBotOn } from "./MachineArranging.ts"
@@ -77,6 +78,8 @@ export interface MachineAsk {
 	readonly ask: string
 	readonly tool: string
 	readonly input: string
+	/** where a yes would do it */
+	readonly on: AskOnMachine
 	/** the way that says yes to this once, and the one that says no; null where its agent has none */
 	readonly yes: string | null
 	readonly no: string | null
@@ -473,13 +476,14 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 
 		/** The calls its agent waits on its person for, the oldest first; none while it does not wait. */
 		asks: (chat: string): ReadonlyArray<MachineAsk> => {
-			if (
-				!any(
-					sql,
-					"SELECT 1 FROM code_sessions WHERE id = ? AND bot IS NOT NULL AND machine IS NOT NULL AND state = 'waiting'",
-					chat,
-				)
-			) {
+			const machine = rows(
+				sql,
+				Schema.Struct({ name: Schema.String }),
+				`SELECT m.name FROM code_sessions s JOIN machines m ON m.id = s.machine
+				WHERE s.id = ? AND s.bot IS NOT NULL AND s.state = 'waiting'`,
+				chat,
+			)[0]?.name
+			if (machine === undefined) {
 				return []
 			}
 			const answered = new Set<string>()
@@ -502,12 +506,13 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 				if (payload.type === "user.tool_confirmation") {
 					answered.add(payload.toolId)
 				} else if (payload.gate === "asked" && payload.ask && !answered.has(payload.toolId)) {
-					const { id, choices } = payload.ask
+					const { id, choices, folder } = payload.ask
 					found.push({
 						call: payload.toolId,
 						ask: id,
 						tool: payload.tool ?? "a tool",
 						input: payload.text,
+						on: { machine, kind: payload.kind ?? "other", folder: folder ?? null },
 						yes: choices.find(({ kind }) => kind === "allow_once")?.id ?? null,
 						no: choices.find(({ kind }) => kind.startsWith("reject"))?.id ?? null,
 					})
