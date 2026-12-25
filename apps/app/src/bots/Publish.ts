@@ -31,6 +31,7 @@ const styles = stylex.create({
 	draft: {
 		margin: 0,
 		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
 		fontSize: font.sm,
 		color: color.fg,
 		paddingInline: 12,
