@@ -754,6 +754,8 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						...linkAsked(given, design.id, call.actor.at),
 						id: call.newId("link"),
 						digest: guest.digest,
+						site: null,
+						confirmed: null,
 					},
 					{ ...call.actor, by: guest.by },
 				)

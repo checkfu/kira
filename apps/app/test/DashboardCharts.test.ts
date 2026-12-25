@@ -1,13 +1,7 @@
 import { assert, describe, it } from "vitest"
 import type { Question } from "@kira/board/Questions"
-import {
-	answerWords,
-	blankQuestion,
-	drawnOf,
-	leftOutWords,
-	measureWords,
-	numberOf,
-} from "../src/dashboard/Charts.ts"
+import { answerWords, leftOutWords, measureWords } from "@kira/board/ChartWords"
+import { blankQuestion, drawnOf, numberOf } from "../src/dashboard/Charts.ts"
 
 // A chart's numbers are its rows' own: each label an x in the rows' order, each series its points.
 

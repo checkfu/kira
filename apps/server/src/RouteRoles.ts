@@ -53,6 +53,7 @@ export const ROUTE_ROLES = {
 
 	"GET /api/links": "viewer",
 	"POST /api/links": "member",
+	"POST /api/links/:id/refresh": "member",
 	"DELETE /api/links/:id": "member",
 	"PUT /api/links": "admin",
 
