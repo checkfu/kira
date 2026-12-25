@@ -42,6 +42,7 @@
 		"bots:try": "node apps/server/tools/bots-try.ts",
 		"bots:save": "node apps/server/tools/bots-save.ts",
 		"ablate": "bun tools/ablate/ablate.ts",
+		"check:quick": "bun tools/quick.ts",
 		"check:changed": "node tools/changed.ts",
 		"check": "bun run format:check && bun run lint && bun run typecheck && bun run test",
 		"test": "bun run --cwd packages/board test && bun run --cwd apps/server test && bun run --cwd apps/door test && bun run --cwd apps/app test && bun run --cwd apps/connector test"
