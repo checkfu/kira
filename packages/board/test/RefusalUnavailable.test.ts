@@ -26,7 +26,7 @@ const SITES = {
 	"packages/board/src/CodeSessions.ts": 1,
 	// the board could not be read just now
 	"packages/board/src/DataTables.ts": 1,
-	"packages/board/src/Handlers.ts": 4,
+	"packages/board/src/Handlers.ts": 5,
 	// the agent service could not be reached just now
 	"packages/board/src/DoorModels.ts": 1,
 	"packages/board/src/DoorRead.ts": 1,
@@ -34,6 +34,8 @@ const SITES = {
 	"packages/board/src/DoorAsked.ts": 1,
 	"apps/server/src/Workspace.ts": 3,
 	"apps/server/src/AutomationRunner.ts": 1,
+	// a machine that is away, or did not answer in time, as a bot's program there was checked
+	"apps/server/src/MachineRoutes.ts": 2,
 	// no page or browser drew a design just now, or it drew all it may this minute
 	"apps/server/src/Looks.ts": 4,
 	"apps/server/src/LookBrowser.ts": 1,
