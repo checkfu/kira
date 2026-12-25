@@ -198,12 +198,15 @@ const askedWords = (what: string | null) =>
 const TOLD_ANSWERED = 1
 const TOLD_STOPPED = 2
 const TOLD_FAILED = 3
-const TOLD_SKIPPED = 4
 
-/** What the chat of a time that was skipped says, and why it was, out of that. */
+/**
+ * What the chat of a time that was skipped says, and why it was, out of that: null of one that failed,
+ * as a skipped one may that its person tried again.
+ */
 const SKIPPED = "Skipped: "
 const skippedWords = (why: string): string => `${SKIPPED}${why}.`
-const whySkipped = (words: string): string => words.slice(SKIPPED.length, -1)
+const whySkipped = (failure: string): string | null =>
+	failure.startsWith(SKIPPED) ? failure.slice(SKIPPED.length, -1) : null
 
 /** How a chat kira woke a bot in went, read off its row here and nowhere else. */
 export const wokenState = (chat: {
@@ -212,9 +215,9 @@ export const wokenState = (chat: {
 	readonly told: number
 }): TaskRunState =>
 	chat.failure !== null
-		? chat.told === TOLD_SKIPPED
-			? "skipped"
-			: "failed"
+		? whySkipped(chat.failure) === null
+			? "failed"
+			: "skipped"
 		: chat.wokenAt !== null
 			? "waiting"
 			: chat.told === TOLD_FAILED
@@ -828,13 +831,16 @@ export const makeBotTasks = (
 				WHERE task = ? ORDER BY created_at DESC, id LIMIT ?`,
 				id,
 				TASK_RUNS_SHOWN,
-			).map(({ chat, at, failure, wokenAt, told, updatedAt }): TaskRun => ({
-				chat,
-				at,
-				...(wokenAt === null && failure === null ? { took: Math.max(0, updatedAt - at) } : {}),
-				state: wokenState({ failure, wokenAt, told }),
-				...(failure !== null && told === TOLD_SKIPPED ? { why: whySkipped(failure) } : {}),
-			}))
+			).map(({ chat, at, failure, wokenAt, told, updatedAt }): TaskRun => {
+				const why = failure === null ? null : whySkipped(failure)
+				return {
+					chat,
+					at,
+					...(wokenAt === null && failure === null ? { took: Math.max(0, updatedAt - at) } : {}),
+					state: wokenState({ failure, wokenAt, told }),
+					...(why === null ? {} : { why }),
+				}
+			})
 			return [...inConversation, ...inChats]
 				.toSorted((a, b) => b.at - a.at)
 				.slice(0, TASK_RUNS_SHOWN)
@@ -1164,9 +1170,8 @@ export const makeBotTasks = (
 					return
 				}
 				sql.run(
-					"UPDATE code_sessions SET failure = ?, told = ?, woken_at = NULL, updated_at = ? WHERE id = ?",
+					"UPDATE code_sessions SET failure = ?, woken_at = NULL, updated_at = ? WHERE id = ?",
 					skippedWords(why),
-					TOLD_SKIPPED,
 					at,
 					chat,
 				)
