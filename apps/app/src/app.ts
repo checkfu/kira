@@ -333,7 +333,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Dashboard: "home",
 	Bots: "bots",
 	BotsChanges: "bots",
-	BotsConnectors: "bots",
+	BotsConnections: "bots",
 	BotsSkills: "bots",
 	BotsSharedNotes: "bots",
 	BotsActivity: "bots",
@@ -756,11 +756,11 @@ export const app = createApp({
 					fallback: arriving(h, LoadingShape.List()),
 					key: "bots-shared-notes",
 				})
-			case "BotsConnectors":
+			case "BotsConnections":
 				return BotsPage(h, {
 					fallback: arriving(h, LoadingShape.List()),
 					key: "bots",
-					props: { shows: { _tag: "Connectors" } },
+					props: { shows: { _tag: "Connections" } },
 				})
 			case "BotsImport":
 				return BotsPage(h, {
@@ -885,8 +885,8 @@ export const app = createApp({
 											? "activity"
 											: route._tag === "BotsLibrary"
 												? "files"
-												: route._tag === "BotsConnectors"
-													? "connectors"
+												: route._tag === "BotsConnections"
+													? "connections"
 													: null,
 							},
 						}),

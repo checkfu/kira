@@ -47,7 +47,7 @@ import { loading, part } from "./parts.ts"
 import { ConnectForm } from "./ConnectApp.ts"
 import { withAccount } from "./AccountNames.ts"
 
-// Connectors: the outside apps the workspace gives its bots. Connecting asks no bot: what is
+// Connections: the outside apps the workspace gives its bots. Connecting asks no bot: what is
 // connected here is the workspace's, and a bot takes the ones it uses on its page. A bot's own
 // connection from before is here to read, marked as its own, with a press that connects the same
 // server for the workspace. The wall lists the apps the agent service knows, with a tile for any
@@ -75,7 +75,7 @@ const Open = Schema.Union([
 ])
 
 export const Connections = Html.component({
-	name: "Connectors",
+	name: "Connections",
 	reads: { locale: localeSource, looking: lookingSource },
 	model: Schema.Struct({
 		/** what stands open: a sheet, a drawer or a question; null, the page alone */
@@ -100,7 +100,7 @@ export const Connections = Html.component({
 	},
 }).make({
 	init: () => ({ open: null, leftOut: {}, filter: {}, named: {}, asked: IDLE }),
-	head: () => [Head.title("Connectors")],
+	head: () => [Head.title("Connections")],
 	update: ($, message) =>
 		ConnectionsMessage.match(message, {
 			ClickedCard: ({ id }) =>
@@ -346,7 +346,7 @@ export const Connections = Html.component({
 		return Page(
 			h,
 			{
-				trail: [{ label: "Connectors" }],
+				trail: [{ label: "Connections" }],
 				// an app from the agent service's list; a server by its address is below, for anything else
 			},
 			PageColumn(
@@ -399,7 +399,7 @@ export const Connections = Html.component({
 							.attrs({ role: "status", ...sx(styles.note) })
 							.children(NO_HOST)
 					: AppWall(h, {
-							key: "connectors-wall",
+							key: "connections-wall",
 							onEmit: only({
 								PickedApp: ({ id }) => ConnectionsMessage.PickedAppWall({ id }),
 								ClickedCustom: () => ConnectionsMessage.ClickedCustomWall(),

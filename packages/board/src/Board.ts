@@ -36,7 +36,7 @@ import { actProblem } from "./AutomationActs.ts"
 import { toolProblem } from "./AutomationTools.ts"
 import { makeStanding, standingType } from "./Standing.ts"
 import { makeBridge } from "./Bridge.ts"
-import { connectionType, makeConnections, toolType } from "./Connections.ts"
+import { connectionType, makeConnections, system, toolType } from "./Connections.ts"
 import { makeOpened } from "./Opened.ts"
 import { Schema } from "effect"
 import { botsIn, makeBotMentions } from "./BotMentions.ts"
@@ -161,7 +161,7 @@ import type { Message, NewMessage } from "./Messages.ts"
 import { projectOfUpdate, updateType } from "./Updates.ts"
 import { periodOf, usageIn } from "./Usage.ts"
 import type { UsageBy, UsageLine, UsagePeriod, UsageRead } from "./Usage.ts"
-import { emailOf, makePeople, personOnly } from "./People.ts"
+import { emailOf, makePeople, personOnly, roleOnly } from "./People.ts"
 import type { Person, Role } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
@@ -1775,6 +1775,11 @@ export const makeBoard = (
 			}
 		}
 	}
+	/** Deletes all that the bots of a person who left could sign in to. */
+	const dropSignIns = (gone: string, actor: Actor): void => {
+		connections.endOf(gone, actor)
+		hosted.signInsGone(gone, actor.at)
+	}
 	return {
 		/** Issues that are filed again and again; see Repeats.ts. */
 		repeats,
@@ -2908,6 +2913,23 @@ export const makeBoard = (
 					gone,
 				)) {
 					records.edit("project", id, "lead", gone, null, actor, `${key}:lead:${id}`)
+				}
+			}),
+		/** An admin has what a person who left had their bots sign in to deleted now, not LEFT_RESTS after. */
+		endSignIns: (email: string, actor: Actor): void =>
+			sql.atomically(() => {
+				personOnly("ManagePeople", actor)
+				roleOnly(sql, "admin", actor)
+				if (people.life(email, actor.at)?._tag !== "Removed") {
+					throw refusal("NotAllowedHere", "They haven't left this workspace.")
+				}
+				dropSignIns(emailOf(email), actor)
+			}),
+		/** Deletes the same of everyone who left LEFT_RESTS ago or before; the server asks at each look. */
+		signInsLeft: (now: number): void =>
+			sql.atomically(() => {
+				for (const gone of people.signInsDue(now)) {
+					dropSignIns(gone, system(now))
 				}
 			}),
 		/**

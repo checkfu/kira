@@ -6,7 +6,7 @@ import { NO_APPS } from "../src/AutomationDefinition.ts"
 
 describe("the words for a workspace with no connected apps", () => {
 	it("say where to connect one and where kira's own actions are, and no longer send a person to a bot", () => {
-		assert.include(NO_APPS, "Connectors")
+		assert.include(NO_APPS, "Connections")
 		assert.include(NO_APPS, "step menu")
 		assert.notInclude(NO_APPS, "agent step")
 	})

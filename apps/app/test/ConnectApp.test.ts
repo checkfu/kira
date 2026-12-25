@@ -15,7 +15,7 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// The connectors page: the wall of apps the agent service knows, the tile for a server by its
+// The connections page: the wall of apps the agent service knows, the tile for a server by its
 // address, and what connecting one needs. The names are made up: the list is the service's, never
 // ours.
 
@@ -34,7 +34,7 @@ const Stage = Html.component({
 			view: () =>
 				ToastProvider(h, {
 					props: {},
-					view: () => Connections(h, { key: "connectors" }),
+					view: () => Connections(h, { key: "connections" }),
 				}),
 		}),
 })
@@ -120,7 +120,7 @@ const serving = <A, E>(
 
 const wallStage = HtmlLocator.role("list", { name: "Apps" })
 
-describe("the wall of apps on the connectors page", () => {
+describe("the wall of apps on the connections page", () => {
 	it("renders the catalogue's rows as tiles, saying how each signs in, and offers only what kira can connect", async () => {
 		const { layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {

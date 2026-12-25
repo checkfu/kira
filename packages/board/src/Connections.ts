@@ -397,7 +397,7 @@ export const toolType = (sql: Sql): RecordType => ({
 })
 
 /** What the board learns of a connection itself: a check's word, a clock's. */
-const system = (at: number): Actor => ({
+export const system = (at: number): Actor => ({
 	by: "connections",
 	kind: "system",
 	for: null,
@@ -480,6 +480,24 @@ export const makeConnections = (sql: Sql, records: Records) => {
 		for (const [field, value] of Object.entries(facts)) {
 			records.set("connection", id, field, value, actor, `${key}:${field}`)
 		}
+	}
+	/** Ends one: its tools are off, and its credential goes (a trigger of its table queues that). */
+	const end = (id: string, actor: Actor, key: string) => {
+		learn(id, { state: "disconnected", why: null, checked: null, checking_since: null }, actor, key)
+		// its standing approvals go with it
+		for (const { id: standing } of rows(
+			sql,
+			Schema.Struct({ id: Schema.String }),
+			"SELECT id FROM standing_approvals WHERE connection = ? AND state = 'active'",
+			id,
+		)) {
+			records.set("standing", standing, "state", "revoked", actor, `${key}:${standing}`)
+		}
+		sql.run(
+			"UPDATE connection_tools SET archived = 1, updated_at = ? WHERE connection = ?",
+			actor.at,
+			id,
+		)
 	}
 	/** A person may give a connection to the workspace, or to an agent of their own. */
 	const mayGive = (owner: string, actor: Actor) => {
@@ -1087,30 +1105,24 @@ export const makeConnections = (sql: Sql, records: Records) => {
 					records.once(key, () => {
 						personOnly("Connection", actor)
 						mine(id, actor)
-						learn(
-							id,
-							{ state: "disconnected", why: null, checked: null, checking_since: null },
-							actor,
-							key,
-						)
-						// its standing approvals go with it
-						for (const { id: standing } of rows(
-							sql,
-							Schema.Struct({ id: Schema.String }),
-							"SELECT id FROM standing_approvals WHERE connection = ? AND state = 'active'",
-							id,
-						)) {
-							records.set("standing", standing, "state", "revoked", actor, `${key}:${standing}`)
-						}
-						sql.run(
-							"UPDATE connection_tools SET archived = 1, updated_at = ? WHERE connection = ?",
-							actor.at,
-							id,
-						)
+						end(id, actor, key)
 						return id
 					}),
 				),
 			),
+
+		/** Ends every one the bots of a person who left still hold; whoever asks has made sure they left. */
+		endOf: (person: string, actor: Actor): void => {
+			for (const { id } of rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				`SELECT id FROM connections WHERE state != 'disconnected'
+					AND owner IN (SELECT id FROM bots WHERE owner = ?) ORDER BY id`,
+				person,
+			)) {
+				end(id, actor, `connection:${id}:left:${actor.at}`)
+			}
+		},
 	}
 }
 export type Connections = ReturnType<typeof makeConnections>

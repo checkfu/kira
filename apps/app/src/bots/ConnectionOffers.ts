@@ -257,10 +257,10 @@ export const ConnectionOfferCards = Html.component({
 						toggled: (tool, on) => OfferMessage.ToggledTool({ tool, on }),
 					}),
 				h.div.attrs(sx(styles.row)).children(
-					ButtonLink(h, AppRoute.BotsConnectors.href(), {
+					ButtonLink(h, AppRoute.BotsConnections.href(), {
 						size: "sm",
 						emphasis: "ghost",
-					}).children("See it with the other connectors"),
+					}).children("See it with the other connections"),
 				),
 			)
 		}

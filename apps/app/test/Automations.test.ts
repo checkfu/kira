@@ -2277,7 +2277,7 @@ describe("an automation's page", () => {
 					yield* page.expect(Locator.text("has nothing to call yet", { exact: false })).toExist()
 					const connect = HtmlLocator.role("link", { name: "Connect Tracker" })
 					yield* page.expect(connect).toExist()
-					yield* page.expect(connect).toHaveAttribute("href", "/bots/connectors")
+					yield* page.expect(connect).toHaveAttribute("href", "/bots/connections")
 				}),
 			)
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, app)), Effect.runPromise)
