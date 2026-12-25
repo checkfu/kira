@@ -75,6 +75,7 @@ import { UploadUnread } from "./WorkspaceExport.ts"
 import { Machine } from "./Machine.ts"
 import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
+import type { MachineHand } from "./MachineRoutes.ts"
 import { decodeSeat, freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
 import { ACT_PATH, actKeyOf, makeAutomationAct } from "./AutomationAct.ts"
@@ -307,6 +308,19 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					put: (key, bytes, how) => bucket.put(key, bytes, how),
 					get: (key, part) => bucket.get(key, part),
 				})
+				// the run of a project's script on a person's machine, for its routes and for the door
+				const scriptRuns: Pick<MachineHand, "runs" | "runLog"> = {
+					runs: (machine) =>
+						machines
+							.getByName(machine)
+							.runs()
+							.pipe(Effect.orElseSucceed(() => false)),
+					runLog: (machine, session, want) =>
+						machines
+							.getByName(machine)
+							.runLog(session, want)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+				}
 				const gate = makeMachineRoutes(
 					board,
 					{
@@ -379,11 +393,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.files(session, want)
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						runLog: (machine, session, want) =>
-							machines
-								.getByName(machine)
-								.runLog(session, want)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 						merge: (machine, session, pull) =>
 							machines
 								.getByName(machine)
@@ -410,11 +419,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.outdated()
 								.pipe(Effect.orElseSucceed(() => false)),
-						runs: (machine) =>
-							machines
-								.getByName(machine)
-								.runs()
-								.pipe(Effect.orElseSucceed(() => false)),
+						...scriptRuns,
 						forget: (machine, session) =>
 							machines
 								.getByName(machine)
@@ -902,6 +907,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.provideContext(runtime),
 							),
 						still === undefined ? undefined : makeCapturePage(webReads, still),
+						scriptRuns,
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
