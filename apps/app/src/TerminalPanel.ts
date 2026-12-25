@@ -30,6 +30,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Terminals in a session's folder, on its person's own machine and for them alone: a shell for what
 // they do themselves, beside the conversation. Its agent never sees one and never writes in one. The
@@ -209,7 +210,7 @@ export const TerminalPanel = Html.component({
 	update: ($, message) => {
 		const { model, props } = $
 		const { looked } = model
-		const shells = openOf(Option.getOrUndefined(AsyncResult.value($.queries.shells)))
+		const shells = openOf(Option.getOrUndefined(stillOpen($.queries.shells)))
 		const panes = panesOf(looked.panes, shells, model.fresh)
 		const inUse = inUseOf(model.at, panes)
 		const keep = (next: Looked) =>
@@ -348,7 +349,7 @@ export const TerminalPanel = Html.component({
 		const { id: session, machine, up } = h.props
 		const { asked, finding, fresh, looked, naming, standings } = model
 		const read = h.queries.shells
-		const told = Option.getOrUndefined(AsyncResult.value(read))
+		const told = Option.getOrUndefined(stillOpen(read))
 		if (told === undefined) {
 			return !up
 				? EmptyState(h, {

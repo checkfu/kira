@@ -178,6 +178,18 @@ export const makeMachineActs = (
 		return { folder, person }
 	}
 
+	/** The folder a bot means, as its person's card names it, and by the ids that are held. */
+	const where = (ask: MachineAsk, actor: Actor) => {
+		const { folder } = allowed(ask, actor)
+		return {
+			folder: folder.name,
+			project: folder.project,
+			machine: machineName(folder.machine),
+			machineId: folder.machine,
+			writes: folder.writes,
+		}
+	}
+
 	const insert = (
 		row: Pick<
 			Row,
@@ -229,33 +241,35 @@ export const makeMachineActs = (
 		/** Whether this was asked for already, under the same key. */
 		has: (key: string, ask: MachineAsk): boolean => get(idOf(key, ask)) !== undefined,
 
+		where,
+
 		/**
 		 * Whether the bot may ask for this now, before anybody is asked: where, and whether its person
 		 * says yes first. Refused in words where they are not there, or it read words from outside today.
 		 */
 		plan: (ask: MachineAsk, actor: Actor) => {
-			const { folder, person } = allowed(ask, actor)
+			const at = where(ask, actor)
 			if (bots.heardOutside(actor.by, actor.at)) {
 				throw refusal(
 					"NotAllowedHere",
 					"You read words from outside today, or have an app that brings them, so you can't use your person's computer. Tell them what you need there.",
 				)
 			}
-			if (actor.run !== undefined || !isAttended(actor.by, person, actor.at)) {
+			if (
+				actor.run !== undefined ||
+				!isAttended(actor.by, actor.for === null ? "" : emailOf(actor.for), actor.at)
+			) {
 				throw refusal(
 					"NotAllowedHere",
 					"You use your person's computer only while they are in a conversation with you and nothing else of yours is at work. Say in your answer what you need there.",
 				)
 			}
 			return {
-				folder: folder.name,
-				project: folder.project,
-				machine: machineName(folder.machine),
-				machineId: folder.machine,
+				...at,
 				asks:
 					ask.act._tag === "Run" ||
 					hosted.get(actor.by)?.mode === "careful" ||
-					(ask.act._tag === "Write" && folder.writes !== "always"),
+					(ask.act._tag === "Write" && at.writes !== "always"),
 			}
 		},
 

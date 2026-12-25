@@ -7,7 +7,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { keptDrawn } from "../Drawn.ts"
 import type { Described } from "../ActivityFeed.ts"
 import { AppCommand } from "../AppCommand.ts"
@@ -55,6 +55,7 @@ import { commandSaid } from "./CallWords.ts"
 import { changeSaid, homeName } from "./Changes.ts"
 import { loading, part } from "./parts.ts"
 import { BotTabs } from "./Tabs.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // Everything one bot did, or all of a person's bots, a day at a time, the newest first: what started it and how that went, each
 // change it made with its Undo, what kira refused it, and what it asked a yes for. For its person
@@ -315,10 +316,8 @@ const botsIn = (reads: {
 		unknown
 	>
 }) => {
-	const answered = Option.getOrUndefined(AsyncResult.value(reads.timeline))?.bots ?? []
-	return answered.length > 0
-		? answered
-		: Option.getOrElse(AsyncResult.value(reads.hosted), () => [])
+	const answered = Option.getOrUndefined(stillOpen(reads.timeline))?.bots ?? []
+	return answered.length > 0 ? answered : Option.getOrElse(stillOpen(reads.hosted), () => [])
 }
 
 /** What a read is narrowed to: a bot and a kind, each left out where it is all of them. */
@@ -552,7 +551,7 @@ export const BotActivity = Html.component({
 						.children(new Date(did.at).toLocaleTimeString(undefined, { timeStyle: "short" })),
 				)
 		}
-		const timeline = Option.getOrUndefined(AsyncResult.value(h.queries.timeline))
+		const timeline = Option.getOrUndefined(stillOpen(h.queries.timeline))
 		return Page(
 			h,
 			{

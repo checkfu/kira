@@ -1,7 +1,6 @@
 import type { BotVersion } from "@kira/board/HostedBots"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
@@ -15,6 +14,7 @@ import {
 	peopleOf,
 	settledAs,
 } from "../Kira.ts"
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { InlineDiff } from "../ui/uicontext/components/Diff.ts"
@@ -23,6 +23,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { notRead, part } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // Each text a bot was told to do before the one it has: whose it was, when, and what is different
 // now. Using one again is a change like any other, so it can be put back; on a shared bot it waits
@@ -84,7 +85,7 @@ const List = Html.component({
 		asked: Asked,
 	}),
 	message: ListMessage,
-	reads: { locale: localeSource, now: nowSource },
+	reads: { locale: localeSource, looking: lookingSource, now: nowSource },
 	queries: {
 		versions: { query: HostedBotVersions, args: ({ props: { bot } }) => ({ id: bot }) },
 		me: { query: GetMe, args: () => ({}) },
@@ -114,11 +115,11 @@ const List = Html.component({
 		if (unread !== null) {
 			return unread
 		}
-		const me = AsyncResult.value(h.queries.me)
+		const me = stillOpen(h.queries.me)
 		const people = peopleOf(h.queries.people)
 		const who = ({ by }: BotVersion) =>
 			by === bot ? name : me._tag === "Some" && me.value.email === by ? "You" : nameOf(people, by)
-		const [, ...earlier] = AsyncResult.getOrElse(h.queries.versions, () => [])
+		const [, ...earlier] = Option.getOrElse(stillOpen(h.queries.versions), () => [])
 		const failed = failureOf(model.asked)
 		return h.div.attrs(sx(styles.box)).children(
 			earlier.length === 0
@@ -147,13 +148,14 @@ const List = Html.component({
 											})
 											.on("click", ListMessage.ClickedCompare({ number: version.number }))
 											.children("What changed since"),
-										Button(h, { size: "sm", emphasis: "outline" })
-											.attrs({
-												"aria-label": `Use version ${version.number}${shared ? " as a draft" : ""}`,
-												disabled: isBusy(model.asked) ? "" : undefined,
-											})
-											.on("click", ListMessage.ClickedUse({ text: version.text }))
-											.children(shared ? "Use as a draft" : "Use this version"),
+										!lookingOf(h) &&
+											Button(h, { size: "sm", emphasis: "outline" })
+												.attrs({
+													"aria-label": `Use version ${version.number}${shared ? " as a draft" : ""}`,
+													disabled: isBusy(model.asked) ? "" : undefined,
+												})
+												.on("click", ListMessage.ClickedUse({ text: version.text }))
+												.children(shared ? "Use as a draft" : "Use this version"),
 									),
 									compared &&
 										(version.text === instructions

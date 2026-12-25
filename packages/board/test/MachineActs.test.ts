@@ -108,6 +108,15 @@ describe("a bot in a folder on its person's computer", () => {
 		assert.lengthOf(waiting(), 0)
 	})
 
+	it("shows a path as it is, and does nothing on a yes to a card that no longer says where", () => {
+		const { b, act, waiting, yes } = setUp()
+		refusedAs(() => act("MachineWrite", { folder: "App", path: "a  b.md ", text: "New" }))
+		assert.include(waiting()[0]?.shown, "File: a⟨U+0020⟩⟨U+0020⟩b.md⟨U+0020⟩")
+		b.machines.rename(MINI, "Studio", ada(T0))
+		assert.strictEqual(yes().state, "failed")
+		assert.deepStrictEqual(b.machineActs.wanted(), [])
+	})
+
 	it("writes without asking only where its person said so, and always asks before a command", () => {
 		const { b, write, run, waiting } = setUp("always")
 		assert.strictEqual(refusedAs(write), "none")

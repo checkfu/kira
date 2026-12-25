@@ -793,13 +793,14 @@ export const makeBoard = (
 			ownerOf: (id) => bots.get(id)?.owner,
 			actProblem: (command, input) =>
 				actProblem(command, input) ?? rowStepProblem(tables, command, input),
-			toolProblem: (bot, connection, action, input) =>
+			toolProblem: (bot, connection, action, input, person) =>
 				toolProblem(
 					connection === null ? undefined : connections.get(connection),
 					connection,
 					action,
 					bot,
 					Schema.is(Schema.Json)(input) ? input : null,
+					person,
 				),
 			bringsOutside: (connection) => connections.get(connection)?.bringsOutside !== false,
 			toolPolicy: (bot, connection, tool) => {
@@ -1454,12 +1455,14 @@ export const makeBoard = (
 		})
 	/**
 	 * Revokes a person's machine, and says its sessions are over: their agents go with its line, and it
-	 * never comes back under the same id. Their person did it, so they are told nothing.
+	 * never comes back under the same id. The apps it shared are members' to open no more. Their
+	 * person did it, so they are told nothing.
 	 */
 	const revokeMachine = (id: string, actor: Actor): Machine =>
 		sql.atomically(() => {
 			const machine = machines.revoke(id, actor)
 			botMachines.closeOn(id)
+			codeScriptRuns.unshareOn(id)
 			for (const session of code.unendedOn(id)) {
 				telling(session, actor.at, "owner", () => code.told(session, "ended", actor, actor.at))
 			}

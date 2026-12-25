@@ -48,6 +48,7 @@ import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx, visuallyHidden } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const styles = stylex.create({
 	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
@@ -309,7 +310,7 @@ export const DocsPage = Html.component({
 			PickedView: ({ view }) => $.evolve({ view, picked: true }),
 			RequestedAction: ({ action, items }) => {
 				const id = items[0]
-				const listed = Option.getOrUndefined(AsyncResult.value($.queries.docs))?.find(
+				const listed = Option.getOrUndefined(stillOpen($.queries.docs))?.find(
 					(doc) => doc.id === id,
 				)
 				if (id === undefined || listed === undefined) {
@@ -364,8 +365,8 @@ export const DocsPage = Html.component({
 				: null
 		// archived ones are not in the sidebar: not here either
 		const shown = entriesOf(
-			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => []),
-			Option.getOrElse(AsyncResult.value(h.queries.tables), (): ReadonlyArray<DataTable> => []),
+			Option.getOrElse(stillOpen(h.queries.docs), (): ReadonlyArray<DocListed> => []),
+			Option.getOrElse(stillOpen(h.queries.tables), (): ReadonlyArray<DataTable> => []),
 		)
 			.filter((entry) => !factsOf(entry).archived)
 			.toSorted((a, b) => factsOf(b).updatedAt - factsOf(a).updatedAt)

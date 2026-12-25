@@ -66,6 +66,29 @@ const Threaded = Schema.Struct({
 	in_reply_to_id: Schema.optional(Schema.NullOr(Schema.Int)),
 })
 
+/** Sent once, as them. What GitHub refuses is said in its words; no answer is not a refusal. */
+const sent = (token: Redacted.Redacted, method: "POST" | "PUT", path: string, body: Schema.Json) =>
+	Effect.gen(function* () {
+		const answer = yield* Effect.mapError(
+			sendAs(token)(method, path, body),
+			({ why }) =>
+				new Answered({
+					status: 502,
+					message: `${why} It may have been taken all the same: look on GitHub before you press again.`,
+				}),
+		)
+		if (answer._tag === "Refused") {
+			return yield* new Answered({
+				status: 409,
+				message:
+					answer.status === 401
+						? "GitHub no longer takes your sign-in. Sign in again in Settings under GitHub."
+						: `GitHub refused it: ${answer.why}`,
+			})
+		}
+		return answer.body
+	})
+
 export const makePullRoutes = (
 	board: Pick<Board, "bots" | "pullComments" | "pullRequests">,
 	people: Pick<GitHubPeople, "tokenOf">,
@@ -105,34 +128,6 @@ export const makePullRoutes = (
 				return yield* new Answered({ status: 409, message: SIGN_IN })
 			}
 			return { kept, token }
-		})
-
-	/** Sent once, as them. What GitHub refuses is said in its words; no answer is not a refusal. */
-	const sent = (
-		token: Redacted.Redacted,
-		method: "POST" | "PUT",
-		path: string,
-		body: Schema.Json,
-	) =>
-		Effect.gen(function* () {
-			const answer = yield* Effect.mapError(
-				sendAs(token)(method, path, body),
-				({ why }) =>
-					new Answered({
-						status: 502,
-						message: `${why} It may have been taken all the same: look on GitHub before you press again.`,
-					}),
-			)
-			if (answer._tag === "Refused") {
-				return yield* new Answered({
-					status: 409,
-					message:
-						answer.status === 401
-							? "GitHub no longer takes your sign-in. Sign in again in Settings under GitHub."
-							: `GitHub refused it: ${answer.why}`,
-				})
-			}
-			return answer.body
 		})
 
 	/** What they wrote shows at once: the delivery that tells of it adds nothing. */

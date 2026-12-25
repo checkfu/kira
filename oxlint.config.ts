@@ -156,6 +156,26 @@ export default defineConfig({
 			rules: { "effecttsgo/any-unknown-in-error-context": "off" },
 		},
 		{
+			// a failed read keeps its last answer, and a page would go on showing what its reader may not
+			// have any more. The one helper that says when it may be shown is StillOpen.ts
+			files: ["apps/app/src/**"],
+			rules: {
+				"no-restricted-properties": [
+					"error",
+					...["value", "getOrElse"].map((property) => ({
+						object: "AsyncResult",
+						property,
+						message: "Take what a read gave with `stillOpen` (apps/app/src/StillOpen.ts).",
+					})),
+				],
+			},
+		},
+		{
+			// the helper itself, and the kit, which knows none of kira's refusals
+			files: ["apps/app/src/StillOpen.ts", "apps/app/src/ui/uicontext/**"],
+			rules: { "no-restricted-properties": "off" },
+		},
+		{
 			files: ["packages/board/src/**"],
 			rules: {
 				"no-restricted-imports": ["error", { patterns: boardStandsAlone }],

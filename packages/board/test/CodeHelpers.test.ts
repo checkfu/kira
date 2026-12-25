@@ -74,7 +74,11 @@ const led = (mayStart = true) => {
 		link: (path) => path,
 		newId: (type) => `${type}_${String((ids += 1)).padStart(3, "0")}`,
 	})
-	const start = (key: string, input: object = {}, code: string | undefined = "lead") => {
+	const start = (
+		key: string,
+		input: Readonly<Record<string, string>> = {},
+		code: string | undefined = "lead",
+	) => {
 		const result = answering(() =>
 			door.act(
 				{ command: "CodeStart", input: { prompt: `Do ${key}`, ...input }, key },
@@ -237,6 +241,18 @@ describe("a session that starts another", () => {
 		assert.include(start("one"), "NeedsApproval")
 		board.code.told("lead", "ended", ada(AT), AT)
 		const [asked] = door.inbox(ada(AT))
+		assert.strictEqual(door.answer(asked?.id ?? "", true, ada(AT + 1)).state, "failed")
+		assert.strictEqual(helpers().length, 0)
+	})
+
+	it("starts none on a yes once it works another way than the card said", () => {
+		const { board, door, start, helpers } = led()
+		board.bots.mark(BOT, AT, "a page")
+		assert.include(start("one"), "NeedsApproval")
+		const [asked] = door.inbox(ada(AT))
+		assert.include(asked?.shown ?? "", "Works as: Plan")
+		const offered = WORKS.modes?.offered ?? []
+		board.code.offers("lead", { ...WORKS, modes: { current: "default", offered } }, ada(AT))
 		assert.strictEqual(door.answer(asked?.id ?? "", true, ada(AT + 1)).state, "failed")
 		assert.strictEqual(helpers().length, 0)
 	})

@@ -5,7 +5,6 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { fullDay } from "../Dates.ts"
 import { failureText, GrantStanding, RevokeStanding, StandingsOf } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
@@ -14,6 +13,7 @@ import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/F
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A connection's standing approvals: a bot may use one tool without a person's yes each time, only
 // with the fields a person fixed, for so many uses, up to thirty days. Each shows what it covers,
@@ -173,7 +173,7 @@ export const StandingList = Html.component({
 			Revoked: ({ error }) => $.evolve({ asked: ended(error) }),
 		}),
 	view: (h, model) => {
-		const standings = Option.getOrElse(AsyncResult.value(h.queries.standings), () => [])
+		const standings = Option.getOrElse(stillOpen(h.queries.standings), () => [])
 		const tool = model.tool === "" ? (h.props.tools[0] ?? "") : model.tool
 		const takers = h.props.takers
 		const taker = model.taker ?? takers?.[0]?.id ?? ""

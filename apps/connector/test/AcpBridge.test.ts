@@ -555,7 +555,8 @@ describe("the bridge over agent sessions", () => {
 					[
 						{
 							type: "http",
-							name: "kira",
+							// not "kira", which is what a person calls their own
+							name: "kira_session",
 							url: "https://door.example/bot/mcp",
 							headers: [{ name: "Authorization", value: "Bearer kbt_s1" }],
 						},
@@ -632,9 +633,7 @@ describe("the bridge over agent sessions", () => {
 				assert.isFalse(heard.told.some(([, state]) => state === "waiting"))
 				// no worktree and no folder of its person's: its own, beside the sign-in
 				assert.deepStrictEqual(heard.housed, [])
-				assert.isTrue(
-					existsSync(join(process.env["KIRA_CONFIG_DIR"] ?? "", "bots", bot.id, "ran-here")),
-				)
+				assert.isTrue(existsSync(join(root, "config", "bots", bot.id, "ran-here")))
 			}),
 		)
 	}, 60_000)

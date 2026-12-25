@@ -387,6 +387,12 @@ export const PROPOSE_PLAN_TOOL = "propose_plan"
 const ProposedPlan = Schema.Struct({ plan: Schema.String })
 const readProposed = Schema.decodeUnknownOption(Schema.fromJsonString(ProposedPlan))
 
+/** A text cut to a length, which then says how much is left out: a person answers by what they can read. */
+export const cutSaying = (text: string, most: number): string =>
+	text.length > most
+		? `${text.slice(0, most - 1)}…\n(${(text.length - most + 1).toLocaleString("en")} more characters are not shown)`
+		: text
+
 /** The most characters of a proposed plan that are drawn. */
 const PLAN_WORDS_MOST = 12_000
 
@@ -396,8 +402,7 @@ export const proposedPlanOf = (input: string): string | undefined => {
 	if (read._tag === "None" || read.value.plan.trim() === "") {
 		return undefined
 	}
-	const plan = read.value.plan.trim()
-	return plan.length > PLAN_WORDS_MOST ? `${plan.slice(0, PLAN_WORDS_MOST - 1)}…` : plan
+	return cutSaying(read.value.plan.trim(), PLAN_WORDS_MOST)
 }
 
 /** What an agent's question to its person says it was asked with. */
@@ -435,7 +440,7 @@ export const questionOf = (input: string): QuestionAsked | undefined => {
 		.slice(0, CHOICES_MOST)
 		.map((choice) => cut(choice, CHOICE_WORDS_MOST))
 	return {
-		question: cut(read.value.question.trim(), QUESTION_WORDS_MOST),
+		question: cutSaying(read.value.question.trim(), QUESTION_WORDS_MOST),
 		...(choices.length === 0 ? {} : { choices }),
 		...(read.value.many === true && choices.length > 0 ? { many: true } : {}),
 	}

@@ -6,6 +6,7 @@ import { Cause, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Actor, Person } from "../Issue.ts"
 import { isMember } from "../Members.ts"
+import { stillOpen } from "../StillOpen.ts"
 import type { Project as ShownProject } from "../Project.ts"
 import { SYSTEM_NAMES } from "@kira/board/Values"
 import type { Failure } from "./Client.ts"
@@ -14,7 +15,7 @@ import type { Failure } from "./Client.ts"
 export type Loaded<A> = AsyncResult.AsyncResult<A, unknown>
 
 export const valueOr = <A, B>(result: Loaded<A>, none: B, some: (value: A) => B): B =>
-	Option.match(AsyncResult.value(result), { onNone: () => none, onSome: some })
+	Option.match(stillOpen(result), { onNone: () => none, onSome: some })
 
 export type IssuePages = Loaded<{
 	readonly items: ReadonlyArray<IssueListed>
@@ -123,6 +124,13 @@ export const askAnAdmin = (me: MeResult, people: PeopleResult): string | null =>
 	const email = valueOr(me, null, (each) => each.email)
 	const role = everyone.find((person) => person.email === email)?.role
 	return role === undefined || hasRole(role, "admin") ? null : askWords("admin", everyone)
+}
+
+/** Whether who is looking is an admin; false until it is known. */
+export const isAdmin = (me: MeResult, people: PeopleResult): boolean => {
+	const email = valueOr(me, null, (each) => each.email)
+	const role = peopleOf(people).find((each) => each.email === email)?.role
+	return role !== undefined && hasRole(role, "admin")
 }
 
 /** A bot as screens offer it: its app's name, and whether it can still be given work. */
@@ -259,8 +267,7 @@ export const readFailed = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
  */
 export const nothingRead = (
 	...results: ReadonlyArray<AsyncResult.AsyncResult<unknown, unknown>>
-): boolean =>
-	results.some((result) => readFailed(result) && Option.isNone(AsyncResult.value(result)))
+): boolean => results.some((result) => readFailed(result) && Option.isNone(stillOpen(result)))
 
 /**
  * The words of a list that holds nothing: its own once it was read, and that it could not be
@@ -272,14 +279,6 @@ export const emptyWords = <E extends { readonly title: string; readonly hint?: s
 	empty: E,
 ): E | { readonly title: string; readonly hint: string } =>
 	nothingRead(result) ? { title: `Couldn't load ${what}`, hint: NOT_LOADED } : empty
-
-/** Whether a read failed because the board refused it with this tag: NotFound, NotYours. */
-export const refusedAs = (result: AsyncResult.AsyncResult<unknown, unknown>, tag: string) =>
-	AsyncResult.isFailure(result) &&
-	Option.match(Cause.findErrorOption(result.cause), {
-		onNone: () => false,
-		onSome: (error) => Schema.is(Refused)(error) && error.tag === tag,
-	})
 
 /** What the board said as it refused a read; nothing for one that failed another way. */
 export const refusalWords = (result: AsyncResult.AsyncResult<unknown, unknown>): string => {

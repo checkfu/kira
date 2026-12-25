@@ -175,7 +175,7 @@ describe("a page a bot watches", () => {
 		}
 		const act = {
 			command: "WatchAdd" as const,
-			input: { when: "page", page: PRICING, every: 30, prompt: "Tell me." },
+			input: { when: "page", page: PRICING, every: 30, pick: "Pro plan", prompt: "Tell me." },
 		}
 		const marked: DoorCall = { ...call, actor: { ...call.actor, outside: true } }
 		assert.strictEqual(
@@ -194,6 +194,7 @@ describe("a page a bot watches", () => {
 		}
 		const [asked] = b.approvals.list(T0, 5)
 		assert.include(asked?.shown, `Page: ${PRICING}`)
+		assert.include(asked?.shown, "Only: Its lines that say “Pro plan”")
 
 		// its person's list of websites holds for a page kira is to read for it too
 		const site = (says: "ask" | "block" | null) =>

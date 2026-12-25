@@ -154,7 +154,7 @@ import { CyclesOf } from "./kira/Cycles.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
 import { AutomationsOf, AutomationsPausedOf, hookAddress } from "./kira/Automations.ts"
-import { peopleOf, projectsOf, refusedAs } from "./kira/Selectors.ts"
+import { peopleOf, projectsOf } from "./kira/Selectors.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { GetDoor, sayDoor } from "./settings/Door.ts"
@@ -200,6 +200,7 @@ import {
 	testSpends,
 	wouldWords,
 } from "./AutomationPageWording.ts"
+import { refusedAs, stillOpen } from "./StillOpen.ts"
 
 // One automation: whether it is on, its newest version (the trigger, each step, and anything
 // that keeps it from being turned on), and turning that version on. A person turns on exactly
@@ -809,7 +810,7 @@ export const AutomationPage = Html.component({
 			args: ({ model, props }) =>
 				model.listen._tag === "Listening" ? { id: props.id } : undefined,
 			onChange: (result) => {
-				const heard = Option.getOrUndefined(AsyncResult.value(result))
+				const heard = Option.getOrUndefined(stillOpen(result))
 				const heardOne = heard?.samples[0]
 				return heardOne !== undefined
 					? AutomationPageMessage.SampleHeard({ sample: heardOne })
@@ -836,7 +837,7 @@ export const AutomationPage = Html.component({
 				docsNamed(
 					model.draft._tag === "Building"
 						? model.draft.form.trigger
-						: AsyncResult.getOrElse(queries.detail, () => undefined)?.versions[0]?.definition
+						: Option.getOrElse(stillOpen(queries.detail), () => undefined)?.versions[0]?.definition
 								.trigger,
 				),
 		},
@@ -866,7 +867,7 @@ export const AutomationPage = Html.component({
 				const made =
 					bot === null
 						? undefined
-						: AsyncResult.getOrElse(queries.hosted, () => []).find((each) => each.id === bot)
+						: Option.getOrElse(stillOpen(queries.hosted), () => []).find((each) => each.id === bot)
 				return made === undefined ? undefined : { model: made.model }
 			},
 		},
@@ -880,7 +881,7 @@ export const AutomationPage = Html.component({
 				const found =
 					connection === null
 						? undefined
-						: AsyncResult.getOrElse(queries.connections, () => []).find(
+						: Option.getOrElse(stillOpen(queries.connections), () => []).find(
 								(each) => each.id === connection,
 							)
 				return found !== undefined && found.kind === "api" && found.catalogId !== null
@@ -919,10 +920,9 @@ export const AutomationPage = Html.component({
 		}),
 		subscriptions: ($) => {
 			const naming = $.model.naming
-			const saved =
-				Option.getOrUndefined(AsyncResult.value($.queries.detail))?.automation.latest ?? 0
+			const saved = Option.getOrUndefined(stillOpen($.queries.detail))?.automation.latest ?? 0
 			const keptKey = unsavedKey($.queries.me, keptPlace($.props.id))
-			const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
+			const detail = Option.getOrUndefined(stillOpen($.queries.detail))
 			const drafting = $.model.draft._tag === "Building" ? $.model.draft.form.trigger.kind : null
 			// the webhook's draft of an automation that is off, with its address made
 			const standingOff =
@@ -1000,7 +1000,7 @@ export const AutomationPage = Html.component({
 			]
 		},
 		update: ($, message) => {
-			const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
+			const detail = Option.getOrUndefined(stillOpen($.queries.detail))
 			// where this tab keeps the person's open draft of this automation, and letting it go
 			const keptKey = unsavedKey($.queries.me, keptPlace($.props.id))
 			const forgetKept = keptKey === null ? [] : [KeepDraft.make({ key: keptKey, text: "" })]
@@ -1018,7 +1018,7 @@ export const AutomationPage = Html.component({
 				if (detail === undefined) {
 					return $.evolve({ askingHook: false })
 				}
-				const door = Option.getOrUndefined(AsyncResult.value($.queries.door))
+				const door = Option.getOrUndefined(stillOpen($.queries.door))
 				if (door === undefined) {
 					// its address is built on the door's: unread, it would be given the wrong one
 					return $.evolve({
@@ -1053,7 +1053,7 @@ export const AutomationPage = Html.component({
 			 * Turns on the version shown, with the policies picked; the state's picker closes. `thenRun`:
 			 * asked for by Run now, it is run once it is on.
 			 */
-			const me = Option.getOrUndefined(AsyncResult.value($.queries.me))?.email.toLowerCase()
+			const me = Option.getOrUndefined(stillOpen($.queries.me))?.email.toLowerCase()
 			const turnOn = (backlog: Backlog | null, thenRun: boolean) => {
 				const latest = detail?.automation
 				// someone else's until now: what it means is asked first, once
@@ -1623,7 +1623,7 @@ export const AutomationPage = Html.component({
 									? {}
 									: {
 											address: hookAddress(
-												Option.getOrUndefined(AsyncResult.value($.queries.door))?.url ?? null,
+												Option.getOrUndefined(stillOpen($.queries.door))?.url ?? null,
 												globalThis.location?.origin ?? "",
 												address,
 											),
@@ -1779,7 +1779,7 @@ export const AutomationPage = Html.component({
 		},
 		head: (h) => [
 			Head.title(
-				Option.match(AsyncResult.value(h.queries.detail), {
+				Option.match(stillOpen(h.queries.detail), {
 					onNone: () => "Automation",
 					onSome: ({ automation }) => automation.title.trim() || "Automation",
 				}),
@@ -1788,7 +1788,7 @@ export const AutomationPage = Html.component({
 		view: keptDrawn((h, model) => {
 			// an ask on its way holds every button until it is answered
 			const busy = model.asked._tag === "Busy"
-			const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+			const detail = Option.getOrUndefined(stillOpen(h.queries.detail))
 			// one that is not there is the page every missing address has; a read that failed is said as one
 			if (detail === undefined && refusedAs(h.queries.detail, "NotFound")) {
 				return NoSuchPage(h, { key: "no-such-automation", props: { what: "automation" } })
@@ -1809,7 +1809,7 @@ export const AutomationPage = Html.component({
 			const { automation, versions, outward, policies, runs, queueMatching: matching } = detail
 			// where it stands, read once: the version turned on, and whether it is put away
 			const turnedOn = onVersion(automation)
-			const pause = Option.getOrUndefined(AsyncResult.value(h.queries.paused))
+			const pause = Option.getOrUndefined(stillOpen(h.queries.paused))
 			const archived = archivedNow(automation)
 			const callers = detail.callers
 			const impact =
@@ -1828,23 +1828,23 @@ export const AutomationPage = Html.component({
 			const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 			// it acts and spends as one person, the one "Runs as" names, whoever runs it. Any member saves
 			// a draft, runs it, stops it or puts it away; turned on by someone else, it is theirs
-			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email.toLowerCase()
+			const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email.toLowerCase()
 			const mine = detail.runsAs !== null && me === detail.runsAs.toLowerCase()
 			// a draft runs as its owner, as the automation does
 			const drafts = mine
 			// archived, it is read: only Restore and Duplicate act on it
 			const writes = !archived
 			const takes = takingOf(detail, me)
-			const labels = Option.getOrElse(AsyncResult.value(h.queries.labels), () => [])
+			const labels = Option.getOrElse(stillOpen(h.queries.labels), () => [])
 			const names = namesFrom({
 				people: peopleOf(h.queries.people),
 				actors,
 				projects: projectsOf(h.queries.projects),
 				labels,
-				cycles: AsyncResult.getOrElse(h.queries.cycles, () => []),
-				channels: Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
-				tables: Option.getOrElse(AsyncResult.value(h.queries.tables), () => []),
-				docs: Option.getOrElse(AsyncResult.value(h.queries.docs), () => []),
+				cycles: Option.getOrElse(stillOpen(h.queries.cycles), () => []),
+				channels: Option.getOrElse(stillOpen(h.queries.channels), () => []),
+				tables: Option.getOrElse(stillOpen(h.queries.tables), () => []),
+				docs: Option.getOrElse(stillOpen(h.queries.docs), () => []),
 				issues: detail.issues,
 				prefix: prefixShown(h.queries.me),
 			})
@@ -1861,16 +1861,16 @@ export const AutomationPage = Html.component({
 			const needsHost = latest === undefined ? null : (needsHostAt(latest.definition) ?? null)
 			// its own address, once its newest version starts by one (made at the draft's first save,
 			// before it is turned on): an email's only where the workspace has a mail address
-			const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))
+			const door = Option.getOrUndefined(stillOpen(h.queries.door))
 			const mailless = door !== undefined && door.mail === undefined
 			const starts = latest?.definition.trigger.kind
 			const addressed =
 				starts === undefined || !isAddressed(starts) || (starts === "email" && mailless)
 					? undefined
 					: ADDRESSED[starts]
-			const hosted = Option.getOrElse(AsyncResult.value(h.queries.hosted), () => [])
+			const hosted = Option.getOrElse(stillOpen(h.queries.hosted), () => [])
 			const choices = runsAsChoices(
-				Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
+				Option.getOrElse(stillOpen(h.queries.bots), () => []),
 				hosted,
 			)
 			const firstBot = firstRunsAs(choices)
@@ -2213,9 +2213,10 @@ export const AutomationPage = Html.component({
 										names,
 										projects: projectsOf(h.queries.projects),
 										// never this one: a step that runs its own automation would run itself
-										automations: AsyncResult.getOrElse(h.queries.automations, () => []).filter(
-											(each) => each.id !== h.props.id,
-										),
+										automations: Option.getOrElse(
+											stillOpen(h.queries.automations),
+											() => [],
+										).filter((each) => each.id !== h.props.id),
 										people: queuePeople(h.queries.people, h.queries.bots),
 										bots: choices,
 										// a draft may keep the bot it runs as, whoever's it is
@@ -2227,14 +2228,11 @@ export const AutomationPage = Html.component({
 														name: runsAsWords(actors, latest.definition.bot),
 													},
 										channels: openChannels(
-											Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
+											Option.getOrElse(stillOpen(h.queries.channels), () => []),
 										),
 										botsHref: botsYoursHref(),
-										secrets: Option.getOrElse(AsyncResult.value(h.queries.secrets), () => []),
-										connections: Option.getOrElse(
-											AsyncResult.value(h.queries.connections),
-											() => [],
-										)
+										secrets: Option.getOrElse(stillOpen(h.queries.secrets), () => []),
+										connections: Option.getOrElse(stillOpen(h.queries.connections), () => [])
 											.filter((each) => each.owner === "workspace" && each.state === "working")
 											.map((each) => ({
 												id: each.id,
@@ -2247,13 +2245,13 @@ export const AutomationPage = Html.component({
 													inputSchema: tool.inputSchema ?? {},
 												})),
 											})),
-										otherModels: AsyncResult.getOrElse(h.queries.otherModels, () => []),
-										apiActions: Option.match(AsyncResult.value(h.queries.actions), {
+										otherModels: Option.getOrElse(stillOpen(h.queries.otherModels), () => []),
+										apiActions: Option.match(stillOpen(h.queries.actions), {
 											onSome: (said) => (said._tag === "Actions" ? said.actions : null),
 											// still on its way: the page says so where the step's settings are
 											onNone: () => (AsyncResult.isInitial(h.queries.actions) ? undefined : null),
 										}),
-										appName: Option.getOrUndefined(AsyncResult.value(h.queries.app))?.name ?? null,
+										appName: Option.getOrUndefined(stillOpen(h.queries.app))?.name ?? null,
 										problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 										nodes,
 										edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
@@ -2396,7 +2394,7 @@ export const AutomationPage = Html.component({
 									version: latest,
 									starts: capitalized(triggerWords(latest.definition.trigger, nameBy, columnsBy)),
 									titled: (id) =>
-										AsyncResult.getOrElse(h.queries.automations, () => []).find(
+										Option.getOrElse(stillOpen(h.queries.automations), () => []).find(
 											(each) => each.id === id,
 										)?.title,
 									face: (id) =>
@@ -2696,9 +2694,7 @@ export const AutomationPage = Html.component({
 						? [
 								RunsPart(h, {
 									form: written.form,
-									channels: openChannels(
-										Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
-									),
+									channels: openChannels(Option.getOrElse(stillOpen(h.queries.channels), () => [])),
 									edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
 								}),
 								h.div.attrs(sx(styles.actions)).children(
@@ -2792,7 +2788,7 @@ export const AutomationPage = Html.component({
 																triggerWords(unbuildable.definition.trigger, nameBy, columnsBy),
 															),
 															titled: (id: string) =>
-																AsyncResult.getOrElse(h.queries.automations, () => []).find(
+																Option.getOrElse(stillOpen(h.queries.automations), () => []).find(
 																	(each) => each.id === id,
 																)?.title,
 															face: (id: string) =>

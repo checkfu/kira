@@ -1,6 +1,6 @@
 import { PICTURE_SERVICE } from "@kira/board/Pictures"
 import { SecretValue } from "@kira/board/SecretRefs"
-import { Redacted, Schema } from "effect"
+import { Option, Redacted, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -14,6 +14,7 @@ import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { pictureKeyLabels } from "./locale/en/pictureKey.ts"
 import { failed, part, row } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf(pictureKeyLabels)
 const service = PICTURE_SERVICE
@@ -92,7 +93,7 @@ export const PictureKey = Html.component({
 				.attrs(sx(part.lede, part.afterHeading))
 				.children(say(h, "settings.pictureKey.lede", { service })),
 		]
-		const read = AsyncResult.getOrElse(h.queries.key, () => undefined)
+		const read = Option.getOrElse(stillOpen(h.queries.key), () => undefined)
 		if (read === undefined) {
 			return h.div
 				.attrs(sx(part.section))

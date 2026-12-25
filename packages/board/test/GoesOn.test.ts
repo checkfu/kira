@@ -75,7 +75,7 @@ const goOn = (board: Board, id: string, after: string, machine = MINI, actor: Ac
 		actor,
 		`go:${id}`,
 	)
-const refused = (act: () => unknown): string => {
+const refused = (act: () => void): string => {
 	try {
 		act()
 		return "none"

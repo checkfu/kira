@@ -35,6 +35,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Cycles: the periods the workspace plans its issues into, each with its days, where it stands and
 // how far along it is. New cycle offers the next two weeks. The sidebar names this page once there
@@ -104,7 +105,7 @@ export const CyclesPage = Html.component({
 	init: () => ({ draft: null }),
 	update: ($, message) => {
 		const { draft } = $.model
-		const cycles = Option.getOrElse(AsyncResult.value($.queries.cycles), () => [])
+		const cycles = Option.getOrElse(stillOpen($.queries.cycles), () => [])
 		return CyclesMessage.match(message, {
 			ToggledNew: ({ open }) =>
 				$.evolve({
@@ -150,7 +151,7 @@ export const CyclesPage = Html.component({
 		const failed = readFailed(h.queries.cycles)
 		const now = today()
 		// the open ones first, each lot in the order of its days
-		const cycles = AsyncResult.getOrElse(h.queries.cycles, () => []).toSorted(
+		const cycles = Option.getOrElse(stillOpen(h.queries.cycles), () => []).toSorted(
 			(a, b) => Number(a.closed) - Number(b.closed),
 		)
 		const dayField = (which: "start" | "end", label: string, day: Day) =>

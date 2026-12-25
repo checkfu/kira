@@ -1,7 +1,6 @@
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import {
 	AskNotifyPermission,
 	NotifySettingsOf,
@@ -26,6 +25,7 @@ import {
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { notificationsLabels } from "./locale/en/notifications.ts"
 import { failed, header, part, row } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf(notificationsLabels)
 
@@ -132,11 +132,11 @@ export const Notifications = Html.component({
 	},
 	view: (h, model) => {
 		// whether the person wants browser notices; undefined while it loads
-		const settings = Option.getOrUndefined(AsyncResult.value(h.queries.notify))
+		const settings = Option.getOrUndefined(stillOpen(h.queries.notify))
 		const notify = settings?.browser
 		// on here and allowed by this browser: a browser that blocks them can't show one, whatever is saved
 		const on = notify === true && model.permission === "granted"
-		const push = Option.getOrUndefined(AsyncResult.value(h.queries.push))
+		const push = Option.getOrUndefined(stillOpen(h.queries.push))
 		const publicKey = push?.publicKey ?? null
 		const { device } = model
 		const mine = push?.devices.find(({ id }) => id === device?.id)

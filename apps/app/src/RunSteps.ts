@@ -14,6 +14,7 @@ import { ToolCallRow } from "./ui/uicontext/components/ToolCall.ts"
 import type { ToolCall } from "./ui/uicontext/components/ToolCall.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { clockTime } from "./Dates.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A run's steps, read through kira: each with what it is, what it was given, what went wrong there
 // and what it gave back, with credentials hidden and long values cut. Each opens to read. Checkfu
@@ -432,7 +433,7 @@ export const RunSteps = Html.component({
 	update: ($) => $.model,
 	view: (h) => {
 		const trace = h.queries.trace
-		const read = Option.getOrUndefined(AsyncResult.value(trace))
+		const read = Option.getOrUndefined(stillOpen(trace))
 		const steps = read?.steps
 		const depths = depthsOf(steps ?? [])
 		// "Failed at …" only once the run has failed: while it goes, a failed step is tried again. Once
