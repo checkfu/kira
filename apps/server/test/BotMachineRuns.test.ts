@@ -145,8 +145,7 @@ describe("a machine that runs a bot", () => {
 			assert.strictEqual(told?.agent, "claude")
 			assert.strictEqual(told?.bot?.id, MAX)
 			assert.include(told?.bot?.about ?? "", "Be brief.")
-			// kira's tools by the name the connector gives them there: "kira" may be its person's own
-			assert.include(told?.bot?.about ?? "", "the tool server called kira_session")
+			// "kira" there may be its person's own server: which one is the bot's is the connector's to say
 			assert.notInclude(told?.bot?.about ?? "", "mcp__kira__")
 			assert.deepStrictEqual(told?.bot?.held, { toolsOff: [], sites: [] })
 			assert.strictEqual((yield* call("placed", { session: CHAT, terminal: "acp" })).status, 200)

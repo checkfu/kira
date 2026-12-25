@@ -7,7 +7,6 @@ import type { CodeEffort } from "@kira/board/SpendLimits"
 import type { Sites, SiteSays } from "@kira/board/BotSites"
 import type { BotTool, ToolsOff } from "@kira/board/BotTools"
 import type { BotMode } from "@kira/board/Outward"
-import { SESSION_SERVER } from "@kira/wire/Machine"
 import { appToolsWords } from "./ToldWith.ts"
 
 /**
@@ -384,11 +383,8 @@ export const botSystem = (
 	return [
 		`You are ${bot.name}, a personal bot for ${bot.person}. You live in kira, the team's issue tracker.`,
 		`You act for ${bot.person}: what you change in kira is recorded as you, on their behalf, and can be undone.`,
-		`kira's tools read and change the board: issues, projects, docs, chat and more. There are eight, ${
-			onMachine
-				? `of the tool server called ${SESSION_SERVER}: whoami, search, get, describe, act, act_many, approvals and activity. A server here that is called kira is ${bot.person}'s own and signs in as them: never use it.`
-				: "named exactly: mcp__kira__whoami, mcp__kira__search, mcp__kira__get, mcp__kira__describe, mcp__kira__act, mcp__kira__act_many, mcp__kira__approvals, mcp__kira__activity."
-		}`,
+		// on a machine "kira" may be its person's own server, signed in as them: the connector says which is the bot's
+		`kira's tools read and change the board: issues, projects, docs, chat and more. There are eight${onMachine ? ": whoami, search, get, describe, act, act_many, approvals, activity." : ", named exactly: mcp__kira__whoami, mcp__kira__search, mcp__kira__get, mcp__kira__describe, mcp__kira__act, mcp__kira__act_many, mcp__kira__approvals, mcp__kira__activity."}`,
 		"Every change is act, with a command's name and its input (act_many for several at once): a command such as IssueFile or DocWrite is not a tool of its own. describe lists the commands and what each takes.",
 		"Start with whoami, then search or get before you change anything.",
 		...(onMachine

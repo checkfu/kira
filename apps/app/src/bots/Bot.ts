@@ -111,6 +111,16 @@ import { stillOpen } from "../StillOpen.ts"
 const TEAMMATE_TRUST =
 	"In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set."
 
+/** What a bot goes without in a conversation with its person on their own computer, said where each is set. */
+const NOT_THERE = {
+	apps: "In a conversation with you on your computer it has none of these apps or secrets. They are for what runs on the agent service, such as a watch or a mention.",
+	skills:
+		"In a conversation with you on your computer it has none of these. They are for what runs on the agent service, such as a watch or a mention.",
+	files: "On your computer it takes words alone: files can't be sent to it there yet.",
+	costs:
+		"What it does on your computer is on your own plan there. It isn't counted here, and the limit doesn't stop it.",
+} as const
+
 /** What a bot's chats have used together, in tokens. */
 const usedIn = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): number =>
 	chats.reduce((sum, chat) => sum + chat.tokens, 0)
@@ -187,7 +197,6 @@ const styles = stylex.create({
 	avatar: { flexShrink: 0 },
 	title: { margin: 0, fontSize: font.xl, fontWeight: 600, color: color.fg },
 	words: { display: "flex", flexDirection: "column", gap: 2, flexGrow: 1, minWidth: 0 },
-	grow: { flexGrow: 1 },
 	section: { marginBlockStart: 24 },
 	// the pick, then in words whose it is
 	modelRow: { marginBlockEnd: 16, display: "flex", flexDirection: "column", gap: 4 },
@@ -216,8 +225,7 @@ const styles = stylex.create({
 		whiteSpace: "pre-wrap",
 		lineHeight: 1.5,
 	},
-	actions: { display: "flex", justifyContent: "flex-end", gap: 8, marginBlockStart: 8 },
-	// a form's row under what it holds: as far below as a row of actions
+	// a form's row under what it holds: a little below
 	below: { marginBlockStart: 8 },
 	composer: { marginBlockStart: 8 },
 	// what is looked at now and then, folded: the page is short until it is asked for more
@@ -809,10 +817,13 @@ const BotHomeShown = Html.component({
 		const choices = modelChoices(models)
 		const settled = model.picking ?? bot.model ?? ""
 		const running = settled === "" ? choices[0]?.id : settled
+		// on its person's own computer, their conversation needs no model, limit or answer of the service's
+		const onComputer = bot.engine !== null
 		const provider = running === undefined ? null : modelProvider(running)
 		// nothing can be said to it until there is one: said above the box, not in the section below
 		const nothingToRunOn =
 			mine &&
+			!onComputer &&
 			AsyncResult.isSuccess(h.queries.models) &&
 			running === undefined &&
 			models.length === 0 &&
@@ -851,12 +862,16 @@ const BotHomeShown = Html.component({
 				h.children.backups(),
 			)
 		const spend = Option.getOrUndefined(stillOpen(h.queries.spend))
-		const stopped = spend?.standing._tag === "Reached"
+		const stopped = !onComputer && spend?.standing._tag === "Reached"
 		const spending =
 			spend !== undefined &&
 			h.section
 				.attrs({ "aria-label": "What it costs", ...sx(styles.section) })
-				.children(h.h2.attrs(sx(styles.sectionTitle)).children("What it costs"), h.children.spend())
+				.children(
+					h.h2.attrs(sx(styles.sectionTitle)).children("What it costs"),
+					h.children.spend(),
+					onComputer && h.p.attrs(sx(part.hint)).children(NOT_THERE.costs),
+				)
 		// a bot with no conversation yet is a place to say something: what it costs, may do and does on its own waits behind the fold
 		// (and nothing spent or limited: a bot that has a limit or a bill shows it)
 		const nothingSpent =
@@ -878,7 +893,14 @@ const BotHomeShown = Html.component({
 			made !== undefined &&
 			made.length === 0 &&
 			!bot.paused &&
-			bot.mayWrite
+			bot.mayWrite &&
+			!onComputer &&
+			!bot.mayManage &&
+			!bot.pictures &&
+			bot.effort === null &&
+			[bot.toolsOff, bot.sites, bot.machineFolders, bot.skills, bot.backups].every(
+				(set) => set.length === 0,
+			)
 		const beginning =
 			conversation === undefined &&
 			nothingSpent &&
@@ -892,16 +914,30 @@ const BotHomeShown = Html.component({
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
 					h.children.choices(),
 					h.children.sites(),
-					h.children.folders(),
 				)
 		const mayUse =
 			mine &&
 			h.section.attrs({ "aria-label": "What it may use", ...sx(styles.section) }).children(
 				h.h2.attrs(sx(styles.sectionTitle)).children("What it may use"),
+				onComputer && h.p.attrs(sx(part.hint)).children(NOT_THERE.apps),
 				h.children.connections(),
-				// beside its apps, so there is one place to look: these are of its person's own machine
-				h.children.programs(),
 				h.children.secrets(),
+				// beside its apps, so there is one place to look: these are of its person's own computer
+				h.children.folders(),
+				onComputer
+					? h.children.programs()
+					: h.section
+							.attrs({ "aria-label": "Programs on your computer" })
+							.children(
+								h.h3.attrs(sx(styles.partTitle)).children("Programs on your computer"),
+								h.p
+									.attrs(sx(part.hint))
+									.children(
+										bot.shared
+											? "Only a bot that runs on your computer can use a program there, and a shared one runs on the agent service."
+											: "Only a bot that runs on your computer can use a program there. Where it runs is under What it runs on.",
+									),
+							),
 			)
 		const knows =
 			mine &&
@@ -909,6 +945,7 @@ const BotHomeShown = Html.component({
 				.attrs({ "aria-label": "What it knows how to do", ...sx(styles.section) })
 				.children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it knows how to do"),
+					onComputer && h.p.attrs(sx(part.hint)).children(NOT_THERE.skills),
 					h.children.skills(),
 				)
 		const onItsOwn =
@@ -955,17 +992,20 @@ const BotHomeShown = Html.component({
 						now: nowOf(h),
 						style: styles.avatar,
 					}),
-					h.div
-						.attrs(sx(styles.words))
-						.children(
-							h.h1.attrs(sx(styles.title)).children(bot.name),
-							h.span
-								.attrs(sx(part.hint))
-								.children(teammate ? `${person}'s · ${standingOf(bot)}` : standingOf(bot)),
-							!teammate &&
-								running !== undefined &&
-								h.span.attrs(sx(part.hint)).children(`Model: ${modelLabel(running)}`),
-						),
+					h.div.attrs(sx(styles.words)).children(
+						h.h1.attrs(sx(styles.title)).children(bot.name),
+						h.span
+							.attrs(sx(part.hint))
+							.children(teammate ? `${person}'s · ${standingOf(bot)}` : standingOf(bot)),
+						// one place says what answers its person: the service's model, or their own computer's tool
+						!teammate &&
+							(bot.engine !== null
+								? h.span
+										.attrs(sx(part.hint))
+										.children(`Runs on your computer, with ${bot.engine.name}`)
+								: running !== undefined &&
+									h.span.attrs(sx(part.hint)).children(`Model: ${modelLabel(running)}`)),
+					),
 					!looking && Look(h, { key: `look:${bot.id}`, props: { bot } }),
 					mine && Duplicate(h, { key: `duplicate:${bot.id}`, props: { bot: bot.id } }),
 					mine &&
@@ -1016,7 +1056,8 @@ const BotHomeShown = Html.component({
 					(nowOf(h) ?? 0) - bot.remadeAt < REMADE_SAID_FOR &&
 					InlineNotice(h, { tone: "info", text: remadeWords(bot.remadeAt, nowOf(h)) }),
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-				AsyncResult.isFailure(h.queries.models) &&
+				!onComputer &&
+					AsyncResult.isFailure(h.queries.models) &&
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
 				nothingToRunOn,
 				// stopped at its monthly limit, that is first: nothing else here goes until it is raised
@@ -1082,10 +1123,11 @@ const BotHomeShown = Html.component({
 												: null),
 									// arriving (the sidebar's "+" too), the caret is in the box: what is typed is asked
 									autoFocus: bot.state === "failed" || bot.paused ? false : "fine",
-									commands: skillCommands(h.queries.skills, bot.skills),
+									// it has no skills there to be asked for
+									commands: onComputer ? [] : skillCommands(h.queries.skills, bot.skills),
 									hints: false,
 									// files picked, pasted or dropped go ahead of the chat, for the bot to read
-									attachments: true,
+									attachments: !onComputer,
 									// a mic, where the browser can hear: what is said is written into the box
 									dictation: true,
 									// what was written stays until the chat has started: a start that failed can be sent again
@@ -1108,6 +1150,7 @@ const BotHomeShown = Html.component({
 													})
 												: undefined,
 							}),
+							onComputer && !looking && h.p.attrs(sx(part.hint)).children(NOT_THERE.files),
 							!ready &&
 								bot.state === "making" &&
 								h.p
@@ -1319,6 +1362,7 @@ const BotHomeShown = Html.component({
 											bot: bot.id,
 											name: bot.name,
 											shared: bot.shared,
+											onComputer,
 											people: bot.people,
 											members: teammates.filter(
 												({ email, viewer }, at) =>

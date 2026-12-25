@@ -24,7 +24,7 @@ import * as Stream from "effect/Stream"
 import type { AttachedItem } from "@kira/wire/Machine"
 import { withOneMore } from "./ToolServers.ts"
 import type { AgentServer } from "./ToolServers.ts"
-import { attachedBlock, SESSION_SERVER } from "@kira/wire/Machine"
+import { attachedBlock } from "@kira/wire/Machine"
 import type { ProbeResult } from "@kira/wire/MachineApi"
 import { inputSaid } from "@kira/wire/ToolInput"
 import { ChildProcess } from "effect/process"
@@ -162,27 +162,38 @@ export interface KiraKey {
 	readonly key: string
 }
 
+/** That door as the session's agent is given it, under a name. */
+export interface KiraTools extends KiraKey {
+	readonly name: string
+}
+
 /**
- * The tool servers a session is given at its start: kira's own, and its project's or its bot's. Kira's
- * keeps its name, which its tools are told and known by: another of that name goes by a second one.
+ * What a coding session's agent calls that door. Never "kira": that is what a person is told to call
+ * their own, signed in as them, and an agent keeps one of a name. Codex's keeps the person's, so the
+ * session would act as its person and not on its own key.
  */
-const mcpServersOf = (
-	tools: KiraKey | null,
-	servers: ReadonlyArray<AgentServer>,
-): ReadonlyArray<AgentServer> =>
+export const SESSION_SERVER = "kira_session"
+
+/**
+ * What a bot's agent calls that door: a name of the bot's own, which no agent here has for another
+ * server. Its person hears nothing of a call to it, so it is told apart from their own by more than "kira".
+ */
+export const botServer = (bot: string): string =>
+	`kira_bot_${bot
+		.toLowerCase()
+		.replace(/[^a-z0-9]/gu, "")
+		.slice(-12)}`
+
+/** The tool servers a session is given at its start: kira's own, and its project's. */
+const mcpServersOf = (tools: KiraTools | null, servers: ReadonlyArray<AgentServer>) =>
 	tools === null
 		? servers
-		: servers.reduce<ReadonlyArray<AgentServer>>(
-				(given, each) => withOneMore(given, each),
-				[
-					{
-						type: "http",
-						name: SESSION_SERVER,
-						url: tools.url,
-						headers: [{ name: "Authorization", value: `Bearer ${tools.key}` }],
-					},
-				],
-			)
+		: withOneMore(servers, {
+				type: "http",
+				name: tools.name,
+				url: tools.url,
+				headers: [{ name: "Authorization", value: `Bearer ${tools.key}` }],
+			})
 
 /** How long hello or a session may take. A turn itself takes as long as it takes: its
  * person sees it move, and the agent's death ends a hung one. */
@@ -701,7 +712,7 @@ interface AcpConnection {
 	/** A session in a folder, with kira's tools when it was given them. */
 	readonly newSession: (
 		cwd: string,
-		tools?: KiraKey | null,
+		tools?: KiraTools | null,
 		servers?: ReadonlyArray<AgentServer>,
 	) => Effect.Effect<Opened, AcpError>
 	/** A session again, with what it kept: what the agent replays of its history is not said again.
@@ -709,14 +720,14 @@ interface AcpConnection {
 	readonly loadSession: (
 		sessionId: string,
 		cwd: string,
-		tools?: KiraKey | null,
+		tools?: KiraTools | null,
 		servers?: ReadonlyArray<AgentServer>,
 	) => Effect.Effect<Opened | null, AcpError>
 	/** A conversation kira was not in, opened, with all that was said in it. Null where the agent refused. */
 	readonly openConversation: (
 		sessionId: string,
 		cwd: string,
-		tools?: KiraKey | null,
+		tools?: KiraTools | null,
 		servers?: ReadonlyArray<AgentServer>,
 	) => Effect.Effect<
 		{ readonly opened: Opened; readonly said: ReadonlyArray<Replayed> } | null,
@@ -1181,7 +1192,7 @@ export const makeAcp = Effect.gen(function* () {
 			const load = (
 				sessionId: string,
 				cwd: string,
-				tools: KiraKey | null,
+				tools: KiraTools | null,
 				servers: ReadonlyArray<AgentServer>,
 				takes?: Duration.Input,
 			) =>
@@ -1235,7 +1246,7 @@ export const makeAcp = Effect.gen(function* () {
 				),
 				newSession: (
 					cwd: string,
-					tools: KiraKey | null = null,
+					tools: KiraTools | null = null,
 					servers: ReadonlyArray<AgentServer> = [],
 				) =>
 					call(
@@ -1260,13 +1271,13 @@ export const makeAcp = Effect.gen(function* () {
 				loadSession: (
 					sessionId: string,
 					cwd: string,
-					tools: KiraKey | null = null,
+					tools: KiraTools | null = null,
 					servers: ReadonlyArray<AgentServer> = [],
 				) => load(sessionId, cwd, tools, servers),
 				openConversation: (
 					sessionId: string,
 					cwd: string,
-					tools: KiraKey | null = null,
+					tools: KiraTools | null = null,
 					servers: ReadonlyArray<AgentServer> = [],
 				) =>
 					Effect.gen(function* () {

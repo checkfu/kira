@@ -1440,7 +1440,8 @@ export const BotChatPage = Html.component({
 								...(chat.run === null || chat.asideOf !== null || chat.place
 									? []
 									: [ASIDE_COMMAND]),
-								...skillCommands(h.queries.skills, bot?.skills ?? []),
+								// on its person's computer it has none of them
+								...(chat.place ? [] : skillCommands(h.queries.skills, bot?.skills ?? [])),
 							],
 							hints: false,
 							// the caret is in the box as the page opens, or as soon as the box takes words: a

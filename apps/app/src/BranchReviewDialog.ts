@@ -45,7 +45,7 @@ const closed = {
 	selected: [],
 	text: "",
 	head: null,
-	words: NO_DRAFT,
+	words: null,
 }
 
 /** The title a pull request gets by itself: the first line of its first commit, without the commit's name. */
@@ -87,11 +87,12 @@ export const BranchReviewDialog = Html.component({
 		inRepo: Schema.NullOr(Schema.String),
 		text: Schema.String,
 		head: Schema.NullOr(Schema.String),
-		words: PullDraft,
+		/** what was typed of the pull request: kept until there is one, as its push may fail */
+		words: Schema.NullOr(PullDraft),
 		reads: Schema.NullOr(Schema.Array(RepoRead)),
 		error: Schema.NullOr(Schema.String),
 	}),
-	restore: () => closed,
+	restore: ({ words }) => ({ ...closed, words }),
 	message: Message,
 	events: Events,
 }).make({
@@ -99,7 +100,11 @@ export const BranchReviewDialog = Html.component({
 	update: ($, message) =>
 		Message.match(message, {
 			Open: () =>
-				$.evolve({ ...closed, open: true }).run(
+				$.evolve({
+					...closed,
+					open: true,
+					words: $.props.words === true ? $.model.words : null,
+				}).run(
 					ReadBranch.make({ id: $.props.session, repos: $.props.repos ?? [null] }).pipe(
 						Command.match({
 							onSuccess: (reads) => Message.Read({ reads }),
@@ -107,8 +112,7 @@ export const BranchReviewDialog = Html.component({
 						}),
 					),
 				),
-			Read: ({ reads }) =>
-				$.evolve({ reads, words: { ...NO_DRAFT, title: titleOf(reviewsIn(reads)) } }),
+			Read: ({ reads }) => $.evolve({ reads }),
 			Said: ({ words }) => $.evolve({ words }),
 			Failed: ({ error }) => $.evolve({ error, saving: false }),
 			Committed: ({ head }) => $.evolve({ ...closed, head, open: true }),
@@ -122,7 +126,7 @@ export const BranchReviewDialog = Html.component({
 				})
 			},
 			Typed: ({ text }) => $.evolve({ text }),
-			Close: () => ($.model.saving ? $.model : closed),
+			Close: () => ($.model.saving ? $.model : { ...closed, words: $.model.words }),
 			Confirm: () => {
 				const { selected, reads, inRepo, saving, text } = $.model
 				const reviews = reviewsIn(reads ?? [])
@@ -145,13 +149,16 @@ export const BranchReviewDialog = Html.component({
 					)
 				}
 				return $.props.publish && reads !== null
-					? $.evolve(closed).emit(
+					? $.evolve({ ...closed, words: $.model.words }).emit(
 							Events.Publish({
 								reviewed: toPublish(reviews).map(({ repo, review }) => ({
 									repo,
 									snapshot: review.snapshot,
 								})),
-								as: $.props.words ? pullWords($.model.words, titleOf(reviews)) : undefined,
+								as:
+									$.props.words && $.model.words !== null
+										? pullWords($.model.words, titleOf(reviews))
+										: undefined,
 							}),
 						)
 					: closed
@@ -270,7 +277,7 @@ export const BranchReviewDialog = Html.component({
 									h.props.words &&
 									!nothingToPush &&
 									pullFields(h, {
-										value: words,
+										value: words ?? { ...NO_DRAFT, title: titleOf(reviews) },
 										otherwise:
 											going.length > 1
 												? "Each repository's commits say it if this is empty"

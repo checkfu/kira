@@ -546,13 +546,6 @@ export const LANDS = "lands"
 export const ARRANGES = "arranges"
 /** What a connector says it can do, on every call and at its hello: run its owner's bots on an agent of the machine. */
 export const RUNS_BOTS = "runs_bots"
-
-/**
- * What the agent of a session on a machine calls kira's door, where it is given its own key to it.
- * Never "kira": that is what a person is told to call their own, signed in as them, and an agent keeps
- * one of a name. Codex's keeps the person's, so the session would act as its person.
- */
-export const SESSION_SERVER = "kira_session"
 /** What a connector says it can do: read, write and run in the folders its owner gave a bot of theirs. */
 export const ACTS_IN_FOLDERS = "acts_in_folders"
 /** What a connector says it can do: give its agents a project's tool servers, and try one. */

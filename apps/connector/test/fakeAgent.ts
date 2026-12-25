@@ -61,6 +61,8 @@ const readWire = Schema.decodeUnknownSync(Schema.fromJsonString(Wire))
 // in "ask" mode: the prompt id awaiting its end, and the ask id awaiting its answer
 let promptId: number | null = null
 let askId: number | null = null
+/** What it was told to call the kira it was given. */
+let givenKira = "kira"
 
 /**
  * Its ways of working, where it has any: it begins in the first, however it worked before. "new"
@@ -279,6 +281,9 @@ const onMessage = (message: Wire) => {
 			return
 		}
 		case "session/new": {
+			givenKira =
+				/"name":"(kira[^"]*)"/u.exec(JSON.stringify(message.params?.mcpServers ?? null))?.[1] ??
+				givenKira
 			if (serversFile !== undefined) {
 				appendFileSync(serversFile, `${JSON.stringify(message.params?.mcpServers ?? null)}\n`)
 			}
@@ -529,17 +534,17 @@ const onMessage = (message: Wire) => {
 				endTurn(id)
 				return
 			}
-			if (mode === "kira-ask" || mode === "kira-named" || mode === "persons-kira") {
-				// it asks before a tool of kira's, as an agent does before any server's; or before a command
-				// that its model described with such a tool's name, or a tool of the kira its person set up
-				const named = mode === "persons-kira" ? "kira: act" : "kira_session: whoami"
+			if (mode === "kira-ask" || mode === "kira-named" || mode === "kira-theirs") {
+				// it asks before a tool of the kira it was given, as an agent does before any server's; before a
+				// command that its model described with such a tool's name; or before a tool of its person's own
+				const title = `${mode === "kira-theirs" ? "kira" : givenKira}: whoami`
 				writeFileSync("ran-here", "")
 				promptId = id
 				askId = 9003
 				say(sessionId, {
 					sessionUpdate: "tool_call",
 					toolCallId: "call_kira",
-					title: named,
+					title,
 					kind: mode === "kira-named" ? "execute" : "other",
 					status: "pending",
 				})
@@ -549,7 +554,7 @@ const onMessage = (message: Wire) => {
 					method: "session/request_permission",
 					params: {
 						sessionId,
-						toolCall: { toolCallId: "call_kira", title: named },
+						toolCall: { toolCallId: "call_kira", title },
 						options: [
 							{ optionId: "allow_always", name: "Always", kind: "allow_always" },
 							{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },

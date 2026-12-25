@@ -43,7 +43,14 @@ export const membersLabels = {
 	"settings.members.removeAsk": "Remove this member?",
 	"settings.members.removeAskNamed": "Remove {name}?",
 	"settings.members.removeHint":
-		"Their bots and machines are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. The removal itself can't be undone: invite them again to bring them back. The changes it makes are yours in history, each to put back on its own, but for these: their automations' secrets are deleted at once, and the files bots kept for them, with those their own bots kept, after 30 days unless they are back by then.",
+		"Their bots and machines are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. The removal itself can't be undone: invite them again to bring them back. The changes it makes are yours in history, each to put back on its own, but for these: their automations' secrets are deleted at once, and what their bots can sign in to, the files bots kept for them and those their own bots kept, after 30 days unless they are back by then.",
+	"settings.members.left": "Left, with sign-ins still kept",
+	"settings.members.signInsUntil": "What their bots can sign in to is deleted on {when}",
+	"settings.members.endSignIns": "Delete now",
+	"settings.members.endSignInsNamed": "Delete the sign-ins of {name}'s bots now",
+	"settings.members.endSignInsAsk": "Delete the sign-ins of {name}'s bots?",
+	"settings.members.endSignInsHint":
+		"Their bots' connections end, and every key and password kept for those bots is deleted. This can't be undone. If {name} comes back, they sign in to each again.",
 	"settings.members.stopsOne":
 		"{title} runs as them and turns off. It stays off until someone takes it over with a bot of their own.",
 	"settings.members.stops":

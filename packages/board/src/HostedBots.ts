@@ -18,7 +18,7 @@ import {
 	machineFoldersText,
 } from "./MachineFolders.ts"
 import type { MachineFolderChange, MachineFolders } from "./MachineFolders.ts"
-import { DOES_WORK, emailOf, personOnly } from "./People.ts"
+import { DOES_WORK, emailOf, LEFT_RESTS, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { keepWith, KeptWithColumn } from "./SentWith.ts"
@@ -94,9 +94,6 @@ const leftBy = (table: "bot_folders" | "bot_kept_files") =>
 	`EXISTS (SELECT 1 FROM people AS p WHERE p.state = 'removed' AND p.removed_at <= ?1
 		AND p.email IN (${table}.person, (SELECT owner FROM bots WHERE id = ${table}.bot)))`
 
-/** How long what a bot keeps for someone outlives their removal, or its own person's. */
-const FOLDER_RESTS = 30 * 24 * 60 * 60_000
-
 /** Backup models as the record holds them. */
 const backupsKept = (backups: Backups | undefined) =>
 	backups === undefined ? undefined : backupsText(backups)
@@ -164,6 +161,11 @@ export const makeHostedBots = (
 		"engine",
 		"machineFolder",
 	]
+	/**
+	 * A bot as anyone else reads it. Why the host failed it is about its person's setup, theirs to read:
+	 * a teammate hears it failed. Which folders of its person's it works in is theirs alone.
+	 */
+	const toTeammate = (bot: HostedBot): HostedBot => ({ ...bot, failure: null, machineFolders: [] })
 	/** A bot as its own person reads it: with whom they chose to share it with. */
 	const toItsPerson = (bot: HostedBot): HostedBot => ({
 		...bot,
@@ -705,7 +707,7 @@ export const makeHostedBots = (
 					share(before, { _tag: edit.shared ? "Everyone" : "Mine" }, actor.at)
 				}
 				const now = get(id) ?? shownBot(before)
-				return before.owner === emailOf(actor.by) ? toItsPerson(now) : now
+				return before.owner === emailOf(actor.by) ? toItsPerson(now) : toTeammate(now)
 			}),
 
 		/**
@@ -829,6 +831,30 @@ export const makeHostedBots = (
 			)
 		},
 
+		/**
+		 * Lets go of what the host made for every bot of a person who left: the vaults hold all their
+		 * bots could sign in to, so they go whole, and an agent is no use without its own. One of them
+		 * retired, and brought back by a person who came back, is made again.
+		 */
+		signInsGone: (owner: string, at: number): void => {
+			for (const held of rows(
+				sql,
+				Schema.Struct({ agent: Schema.NullOr(Schema.String), vault: Schema.NullOr(Schema.String) }),
+				"SELECT agent, vault FROM hosted_bots WHERE vault IS NOT NULL AND bot IN (SELECT id FROM bots WHERE owner = ?)",
+				emailOf(owner),
+			)) {
+				goneOnHost(held)
+			}
+			sql.run(
+				`UPDATE hosted_bots SET agent = NULL, vault = NULL, key_digest = NULL, applied = NULL,
+					behind = 0, secrets = 0, updated_at = ?
+				WHERE vault IS NOT NULL AND bot IN (SELECT id FROM bots WHERE owner = ?)`,
+				at,
+				emailOf(owner),
+			)
+			beat()
+		},
+
 		/** Agents of bots deleted for good, for the server to archive on the host; `agentArchived` when done. */
 		agentsGone: (take: number): ReadonlyArray<string> =>
 			rows(
@@ -874,9 +900,7 @@ export const makeHostedBots = (
 				emailOf(person),
 			)
 				.map(shownBot)
-				// why the host failed it is about its person's setup, theirs to read: a teammate hears it failed
-				// and which folders of its person's it works in is theirs alone
-				.map((bot) => ({ ...bot, failure: null, machineFolders: [] })),
+				.map(toTeammate),
 
 		/**
 		 * The bot of a person who ever had one: the newest that is still theirs. One who retired every
@@ -1263,14 +1287,14 @@ export const makeHostedBots = (
 		},
 
 		/**
-		 * Lets go of what bots kept for people who are gone: a folder goes FOLDER_RESTS after its person,
+		 * Lets go of what bots kept for people who are gone: a folder goes LEFT_RESTS after its person,
 		 * or its bot's, was removed, as no conversation can begin with it again. One removed by mistake
 		 * and asked back by then finds it. A bot no longer shared keeps a teammate's, as it does their
 		 * conversations, which both come back when it is shared again.
 		 */
 		foldersLeft: (now: number) => {
 			sql.atomically(() => {
-				const before = now - FOLDER_RESTS
+				const before = now - LEFT_RESTS
 				sql.run(
 					`INSERT OR IGNORE INTO host_folders_gone (store) SELECT store FROM bot_folders WHERE ${leftBy("bot_folders")}`,
 					before,

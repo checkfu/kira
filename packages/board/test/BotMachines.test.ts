@@ -341,6 +341,30 @@ describe("what goes to a machine by itself", () => {
 		)
 	})
 
+	it("has a chat of its own once their conversation there ended by itself", () => {
+		const board = running()
+		board.hosted.stood(CHAT, "idle", T0)
+		const { due } = stepOf(board, flow(NINE_DAILY))
+		assert.strictEqual(due?.where._tag, "Rests")
+		// its agent stopped, as its machine says it
+		board.botMachines.stood(CHAT, "ended", NINE)
+		assert.strictEqual(board.conversationRuns.due()[0]?.where._tag, "Nowhere")
+
+		const after = running()
+		after.hosted.stood(CHAT, "idle", T0)
+		after.botMachines.stood(CHAT, "ended", T0)
+		assert.isUndefined(stepOf(after, flow(NINE_DAILY)).due)
+		const there = after.botMachines.onMachine(MINI).map(({ id }) => id)
+		assert.lengthOf(there, 1)
+		assert.notInclude(there, CHAT)
+
+		const outside = running()
+		outside.hosted.stood(CHAT, "idle", T0)
+		outside.botMachines.stood(CHAT, "ended", T0)
+		assert.isUndefined(stepOf(outside, flow(NINE_DAILY), { outside: true }).due)
+		assert.deepStrictEqual(outside.botMachines.onMachine(MINI), [])
+	})
+
 	it("is no run a person pressed for, whoever they are, and nothing filled in", () => {
 		const bob = person(BOB, NINE + 1)
 		const presses: ReadonlyArray<(board: Made, clocks: string) => void> = [

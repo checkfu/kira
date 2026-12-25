@@ -626,6 +626,9 @@ describe("the bridge over agent sessions", () => {
 					["hello", "again"],
 				)
 				assert.include(readFileSync(servers, "utf8"), "Bearer kbt_s1")
+				// a name no agent here has for its person's own, and the bot knows which is its
+				assert.include(readFileSync(servers, "utf8"), '"name":"kira_bot_bbbbbbbbbbbb"')
+				assert.include(first, "kira_bot_bbbbbbbbbbbb")
 				// left to itself it would have begun in a way that asks nothing
 				assert.deepStrictEqual(
 					[...new Set(readFileSync(ways, "utf8").trim().split("\n"))],
@@ -636,35 +639,6 @@ describe("the bridge over agent sessions", () => {
 				// no worktree and no folder of its person's: its own, beside the sign-in
 				assert.deepStrictEqual(heard.housed, [])
 				assert.isTrue(existsSync(join(root, "config", "bots", bot.id, "ran-here")))
-			}),
-		)
-	}, 60_000)
-
-	it("never lets a bot use the kira its person set up for themselves, and asks them nothing", async () => {
-		await run(
-			Effect.gen(function* () {
-				const replies = join(scratch(), "replies")
-				const heard = yield* setUpWith(
-					{
-						arranging: agentsOf(() => [
-							{
-								...FAKE_AGENT,
-								command: `FAKE_ACP_MODE=persons-kira FAKE_ACP_MODES=asks FAKE_ACP_HTTP=1 FAKE_ACP_REPLIES=${replies} bun ${FAKE}`,
-							},
-						]),
-					},
-					() => ({
-						tools: () => Effect.succeed({ url: "https://door.example/bot/mcp", key: "kbt_1" }),
-					}),
-				)
-				heard.change("s1", {
-					tools: true,
-					bot: { id: `agent_${"b".repeat(32)}`, about: "You are Scout." },
-				})
-				yield* heard.bridge.reconcile
-				yield* until(() => existsSync(replies), "the answer")
-				assert.notInclude(readFileSync(replies, "utf8"), "allow")
-				assert.isFalse(heard.told.some(([, state]) => state === "waiting"))
 			}),
 		)
 	}, 60_000)
@@ -707,6 +681,33 @@ describe("the bridge over agent sessions", () => {
 				heard.sessions.splice(0)
 				yield* heard.bridge.reconcile
 				yield* until(() => heard.told.at(-1)?.[1] === "ended", "the end")
+			}),
+		)
+	}, 60_000)
+
+	it("asks a bot's person before a tool of their own kira, which is signed in as them", async () => {
+		await run(
+			Effect.gen(function* () {
+				const heard = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{
+								...FAKE_AGENT,
+								command: `FAKE_ACP_MODE=kira-theirs FAKE_ACP_MODES=asks FAKE_ACP_HTTP=1 bun ${FAKE}`,
+							},
+						]),
+					},
+					() => ({
+						tools: () => Effect.succeed({ url: "https://door.example/bot/mcp", key: "kbt_1" }),
+					}),
+				)
+				heard.change("s1", {
+					tools: true,
+					bot: { id: `agent_${"b".repeat(32)}`, about: "You are Scout." },
+				})
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.at(-1)?.[1] === "waiting", "the ask")
+				assert.isTrue(heard.said.some(({ gate }) => gate === "asked"))
 			}),
 		)
 	}, 60_000)
@@ -764,8 +765,8 @@ describe("the bridge over agent sessions", () => {
 						Effect.sync(() => {
 							asked.push(all.map(({ id }) => id))
 							return {
-								given: [...all.map(({ server }) => server.name), "kira_session"].map((name) => ({
-									name,
+								given: all.map(({ server }) => ({
+									name: server.name,
 									command: "kira-connector",
 									args: ["program"],
 									env: [],
@@ -796,9 +797,6 @@ describe("the bridge over agent sessions", () => {
 				yield* heard.bridge.reconcile
 				yield* until(() => existsSync(opened), "the bot's conversation was opened")
 				assert.include(readFileSync(opened, "utf8"), '"notes"')
-				// one of the name kira's own door has goes by another: the bot is told of that name
-				assert.include(readFileSync(opened, "utf8"), '"name":"kira_session","url"')
-				assert.include(readFileSync(opened, "utf8"), '"kira_session_2"')
 				// what is confirmed is written before the agent that may ask for it is started
 				assert.deepStrictEqual(kept[0], [id])
 				assert.deepStrictEqual(asked, [[id]])

@@ -100,7 +100,7 @@ import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import { BrowserError } from "./BrowserPipe.ts"
 import type { Browsers } from "./Browsers.ts"
 import type { Arranging } from "./Arranging.ts"
-import { makeAcp } from "./Acp.ts"
+import { botServer, makeAcp, SESSION_SERVER } from "./Acp.ts"
 import type { AcpError, KiraKey } from "./Acp.ts"
 import type { Programs } from "./Programs.ts"
 import { serversFor, withOneMore } from "./ToolServers.ts"
@@ -650,6 +650,13 @@ export const makeBridge = (
 									tools:
 										session.tools === true && kira.tools !== undefined
 											? kira.tools(session.id).pipe(
+													Effect.map((given) => ({
+														...given,
+														name:
+															session.bot === undefined
+																? SESSION_SERVER
+																: botServer(session.bot.id),
+													})),
 													// a key kira would not make leaves the session without its tools, said here
 													Effect.catch((error) =>
 														Console.log(

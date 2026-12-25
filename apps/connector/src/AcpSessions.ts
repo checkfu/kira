@@ -1,5 +1,5 @@
 import type { Attempt } from "./Deliveries.ts"
-import { AttachedItem, KiraNote, SESSION_SERVER } from "@kira/wire/Machine"
+import { AttachedItem, KiraNote } from "@kira/wire/Machine"
 import type { ModeOutcome } from "@kira/wire/Machine"
 import type {
 	AgentOptions,
@@ -30,7 +30,7 @@ import * as Stream from "effect/Stream"
 import type { PlatformError } from "effect/PlatformError"
 import { dirname, join } from "node:path"
 import type { AgentServer } from "./ToolServers.ts"
-import type { AcpError, AcpFactory, KiraKey, PermissionAsk, Update } from "./Acp.ts"
+import type { AcpError, AcpFactory, KiraTools, PermissionAsk, Update } from "./Acp.ts"
 import { AcpRefused, PLAN_USED_UP, wantsSignIn } from "./Acp.ts"
 import { fromBefore, make as makeFeed } from "./AcpFeed.ts"
 import { withoutSecrets } from "./Secrets.ts"
@@ -234,7 +234,7 @@ interface AcpRunnerOptions {
 	/** how it is to work from its first word, or not run: another session, which works so, started it */
 	readonly begins?: MachineSession["begins"] | undefined
 	/** kira's tools, asked for once the agent says it takes them; left out for a session not given them */
-	readonly tools?: Effect.Effect<KiraKey | null> | undefined
+	readonly tools?: Effect.Effect<KiraTools | null> | undefined
 	/** the project's tool servers this agent is given, and why each other one is not; `http`: it takes those over HTTP */
 	readonly servers?: (http: boolean) => Effect.Effect<{
 		readonly given: ReadonlyArray<AgentServer>
@@ -359,21 +359,21 @@ interface Said {
 	readonly kira?: KiraNote
 }
 
-/** One of the tools of kira's door, by either name an agent titles it with: the whole title, so no command passes for one. */
-const KIRA_TOOL = new RegExp(`^(?:mcp__${SESSION_SERVER}__|${SESSION_SERVER}: )[a-z_]{1,40}$`, "u")
-
-/** A tool of the kira its person set up for their own agent, which signs in as them: what a bot did by it would be theirs. */
-const PERSONS_KIRA = /^(?:mcp__kira__|kira: )/u
-const isPersonsKira = ({ title, kind }: PermissionAsk): boolean =>
-	(kind === undefined || kind === "other") && PERSONS_KIRA.test(title)
+/** A tool of kira's door, by its own name: all that is left of the title, so no command passes for one. */
+const KIRA_TOOL = /^[a-z_]{1,40}$/u
 
 /**
- * The way to say yes, once, to an ask that is only for a tool of kira's; none for any other ask. The
- * title alone is not enough: a command's may be words the model wrote. A command, a file's change or a
- * fetch has a kind of its own in the protocol, and an ask with no kind goes to the person.
+ * The way to say yes, once, to an ask that is only for a tool of the bot's own door, by either title an
+ * agent gives one of that server's; none for any other ask, nor for another server of kira's: one its
+ * person set up is signed in as them. The title alone is not enough: a command's may be words the model
+ * wrote. A command, a file's change or a fetch has a kind of its own in the protocol, and an ask with no
+ * kind goes to the person.
  */
-const kiraToolYes = ({ title, kind, options }: PermissionAsk): string | undefined =>
-	kind === "other" && KIRA_TOOL.test(title)
+const kiraToolYes = (server: string, { title, kind, options }: PermissionAsk): string | undefined =>
+	kind === "other" &&
+	[`mcp__${server}__`, `${server}: `].some(
+		(own) => title.startsWith(own) && KIRA_TOOL.test(title.slice(own.length)),
+	)
 		? options.find(({ kind }) => kind === "allow_once")?.id
 		: undefined
 
@@ -639,8 +639,12 @@ export const runAcpSession = (
 				)
 			}
 		}
+		const itself =
+			options.about === undefined || tools === null
+				? options.about
+				: `${options.about}\n\nYour own tools of kira are the ones of the server "${tools.name}". Any other server of kira's here is your person's, signed in as them: never use it.`
 		/** what it is still to be told of itself, until a turn that said it was taken */
-		let untold = loaded !== null && kept?.knowsItself === true ? undefined : options.about
+		let untold = loaded !== null && kept?.knowsItself === true ? undefined : itself
 		const wasTurning = kept?.turning === true
 		let turning = wasTurning
 		// the words the session was started with are its first turn
@@ -956,12 +960,10 @@ export const runAcpSession = (
 			Stream.runForEach(connection.permissionAsks, (wanted) => {
 				const ask = options.about === undefined ? wanted : onceOnly(wanted)
 				// what a bot may do in kira is kira's to decide at its door, which asks its person where it must
-				const yes = options.about === undefined ? undefined : kiraToolYes(ask)
+				const yes =
+					options.about === undefined || tools === null ? undefined : kiraToolYes(tools.name, ask)
 				if (yes !== undefined) {
 					return connection.answerPermission(ask.id, yes)
-				}
-				if (options.about !== undefined && isPersonsKira(ask)) {
-					return connection.answerPermission(ask.id, noOnce(ask))
 				}
 				const held = options.held?.()
 				if (held !== undefined && isHeldBack(held, { kind: ask.kind, input: ask.rawInput ?? "" })) {
