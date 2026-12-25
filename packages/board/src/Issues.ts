@@ -1458,6 +1458,11 @@ export const makeIssues = (sql: Sql, records: Records) => {
 				named === undefined
 					? keysOf(page)
 					: [{ expr: `(issues.number = ${named})`, desc: true }, ...keysOf(page)]
+			if (filter.archived !== true && where.length === 1 && keys.length === 1) {
+				// all that are not archived, by number: read in that order up to the page's end, which the
+				// database does only when it is not offered the index of all that are not archived to sort
+				where[0] = "+issues.archived = 0"
+			}
 			if (page.after !== undefined) {
 				where.push(afterKeys(keys))
 				binds.push(...afterBinds(cursorAt(page.after, page.order, keys.length)))
