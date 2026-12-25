@@ -1273,6 +1273,7 @@ export const makeHostedBots = (
 					agent: Schema.String,
 					vault: Schema.String,
 					model: Schema.NullOr(Schema.String),
+					ownModel: Schema.NullOr(Schema.String),
 					mode: BotMode,
 					toolsOff: Schema.String,
 					teammate: Flag,
@@ -1282,7 +1283,7 @@ export const makeHostedBots = (
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
 					NULL AS madeWith, NULL AS applied, NULL AS askedBy, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, c.starting, h.agent,
-					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, h.mode, h.tools_off AS toolsOff,
+					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, c.model AS ownModel, h.mode, h.tools_off AS toolsOff,
 					c.owner <> b.owner AS teammate, h.door AS door, c.aside_of AS asideOf,
 					(SELECT p.checkfu FROM code_sessions p WHERE p.id = c.aside_of) AS "from"
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
@@ -1300,6 +1301,7 @@ export const makeHostedBots = (
 					agent,
 					vault,
 					model,
+					ownModel,
 					mode,
 					toolsOff,
 					teammate,
@@ -1324,6 +1326,7 @@ export const makeHostedBots = (
 					agent,
 					vault,
 					model,
+					ownModel,
 					mode,
 					toolsOff: toolsOffOf(toolsOff),
 				}),

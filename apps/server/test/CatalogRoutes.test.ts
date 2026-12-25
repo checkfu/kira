@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
-import { CATALOG_KEPT_FOR, detailOf, makeCatalogRoutes } from "../src/CatalogRoutes.ts"
+import { CATALOG_KEPT_FOR, detailOf, makeCatalog, makeCatalogRoutes } from "../src/CatalogRoutes.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
 
 // The apps a bot can be connected to are the agent service's own list, read live and kept an hour.
@@ -140,7 +140,7 @@ const setUp = (
 			),
 		)
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
-		const routes = builtOf(makeCatalogRoutes(board, checkfu, options.leading))
+		const routes = builtOf(makeCatalogRoutes(board, makeCatalog(checkfu, options.leading)))
 		const call = (who: string | null, target: string) => {
 			return Effect.flatMap(
 				answeredBy(
@@ -159,7 +159,7 @@ const setUp = (
 				}),
 			)
 		}
-		return { board, sent, call, none: builtOf(makeCatalogRoutes(board, undefined)) }
+		return { board, sent, call, none: builtOf(makeCatalogRoutes(board, makeCatalog(undefined))) }
 	})
 
 describe("the list of apps", () => {

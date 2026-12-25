@@ -113,8 +113,8 @@ const answering = (answer: Answer) =>
 		answeringFault("catalog: reading the catalogue failed", "kira couldn't read the catalogue."),
 	)
 
-export const makeCatalogRoutes = (
-	board: Board,
+/** The list as it is read and kept: one for a workspace, which its routes and its bots' door share. */
+export const makeCatalog = (
 	checkfu: Checkfu | undefined,
 	leading: ReadonlyArray<string> = POPULAR_APPS,
 ) => {
@@ -157,8 +157,6 @@ export const makeCatalogRoutes = (
 		message: "The agent service couldn't be read just now: try again.",
 	})
 
-	const signedIn = Effect.flatMap(memberCalling(board), () => HttpServerRequest)
-
 	/** One entry, read once an hour; null when it is not a server kira can connect or could not be read. */
 	const detail = (service: Checkfu, id: string) =>
 		Effect.gen(function* () {
@@ -184,11 +182,11 @@ export const makeCatalogRoutes = (
 			return made
 		})
 
-	const listRead = (asked: {
+	const list = (asked: {
 		readonly query?: string | undefined
 		readonly page?: string | undefined
 		readonly kind?: string | undefined
-	}) =>
+	}): Effect.Effect<CatalogList, Answered> =>
 		Effect.gen(function* () {
 			const service = checkfu
 			if (service === undefined) {
@@ -272,31 +270,40 @@ export const makeCatalogRoutes = (
 			return listed
 		})
 
-	const catalogGroup = HttpApiBuilder.group(CatalogApi, "catalog", (handlers) =>
-		handlers.handle("list", ({ query }) =>
-			Effect.andThen(
-				cachedAs("private, max-age=60"),
-				declared(
-					Effect.flatMap(signedIn, () => listRead(query)),
-					"catalog: a request failed",
-				),
-			),
-		),
-	)
-
-	const one = (id: string): Answer =>
+	/** One app, with what connecting it needs; refused when it can't be read or connected from here. */
+	const one = (id: string) =>
 		Effect.gen(function* () {
 			if (checkfu === undefined) {
 				return yield* new Answered({ status: 409, message: "This workspace has no agent service." })
 			}
-			const found = yield* detail(checkfu, id)
+			const found = Schema.is(ENTRY)(id) ? yield* detail(checkfu, id) : null
 			return found === null
 				? yield* new Answered({
 						status: 404,
 						message: "That app can't be read or can't be connected from here.",
 					})
-				: shown(found)
+				: found
 		})
+
+	return { list, one }
+}
+
+export type Catalog = ReturnType<typeof makeCatalog>
+
+export const makeCatalogRoutes = (board: Board, catalog: Catalog) => {
+	const signedIn = Effect.flatMap(memberCalling(board), () => HttpServerRequest)
+
+	const catalogGroup = HttpApiBuilder.group(CatalogApi, "catalog", (handlers) =>
+		handlers.handle("list", ({ query }) =>
+			Effect.andThen(
+				cachedAs("private, max-age=60"),
+				declared(
+					Effect.flatMap(signedIn, () => catalog.list(query)),
+					"catalog: a request failed",
+				),
+			),
+		),
+	)
 
 	/** One app: its id is what follows the catalogue's path, as a person's browser wrote it, and may hold slashes. */
 	const entry = Effect.flatMap(HttpServerRequest, (request) => {
@@ -307,7 +314,9 @@ export const makeCatalogRoutes = (
 		} catch {
 			return notOurs
 		}
-		return Schema.is(ENTRY)(id) ? answering(Effect.flatMap(signedIn, () => one(id))) : notOurs
+		return Schema.is(ENTRY)(id)
+			? answering(Effect.flatMap(signedIn, () => Effect.map(catalog.one(id), shown)))
+			: notOurs
 	})
 	const routes = Layer.mergeAll(
 		HttpApiBuilder.layer(CatalogApi).pipe(
