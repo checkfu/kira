@@ -768,7 +768,12 @@ export const makeBoard = (
 	})
 	const modelKeys = makeModelKeys(sql, records)
 	const secrets = makeAutomationSecrets(sql, records, (person) => automations.secretsMoved(person))
-	const secretAsks = makeSecretAsks(sql, hosted, (id) => connections.get(id))
+	const secretAsks = makeSecretAsks(
+		sql,
+		hosted,
+		(id) => connections.get(id),
+		() => records.beat(),
+	)
 	const automations = makeAutomations(
 		sql,
 		records,
@@ -842,7 +847,7 @@ export const makeBoard = (
 	const bridge = makeBridge(sql, records)
 	const connections = makeConnections(sql, records)
 	const hostKeys = makeHostKeys(sql)
-	const connectionOffers = makeConnectionOffers(sql, hosted, connections)
+	const connectionOffers = makeConnectionOffers(sql, hosted, connections, () => records.beat())
 	const botSites = makeBotSites(sql)
 	const botReviews = makeBotReviews(sql, {
 		bots,

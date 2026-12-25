@@ -347,6 +347,8 @@ describe("what a conversation's row says", () => {
 		assert.strictEqual(wordsOf({ failure: "The host answered 500" }), "Didn't start")
 		assert.strictEqual(wordsOf({ standing: "working" }), "Working")
 		assert.strictEqual(wordsOf({ standing: "waiting" }), "Needs you")
+		assert.strictEqual(wordsOf({ standing: "idle", needs: "answer" }), "Needs you")
+		assert.strictEqual(wordsOf({ standing: "idle", needs: "yes" }), "Needs you")
 		assert.strictEqual(wordsOf({ standing: "idle" }), null)
 		assert.strictEqual(wordsOf({ standing: null }), null)
 	})

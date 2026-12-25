@@ -313,6 +313,13 @@ export const ChatStanding = Schema.Literals(["working", "waiting", "idle"])
 
 export type ChatStanding = typeof ChatStanding.Type
 
+/**
+ * What a chat needs of its person: an `answer`, given in the chat alone (its host holds a question,
+ * or the bot asked for a secret or offered an app), or a `yes` to a command kira holds, which the
+ * inbox has a row of its own for.
+ */
+export const ChatNeeds = Schema.Literals(["answer", "yes"])
+
 /** A teammate's key the server has to make on the host: whose, and the bot's name and door. */
 export const KeyWanted = Schema.Struct({
 	bot: BotId,
@@ -337,6 +344,11 @@ export const BotChat = Schema.Struct({
 	run: Schema.NullOr(Schema.String),
 	failure: Schema.NullOr(Schema.String),
 	standing: Schema.NullOr(ChatStanding),
+	/**
+	 * What it needs of its person before its bot can go on, though its turn is over; null for
+	 * nothing. Absent from a server from before this was read.
+	 */
+	needs: Schema.optional(Schema.NullOr(ChatNeeds)),
 	/**
 	 * What it has used of its model so far, in tokens, as its host last counted them when a turn
 	 * of it ended: 0 before its first turn ends, and for a chat from before this was kept.
@@ -379,9 +391,10 @@ export const BotChatField = Schema.Literals(["title", "archived", "main"])
 export type BotChatField = typeof BotChatField.Type
 
 /**
- * Where a chat is, each state its own variant, read off its three columns here and nowhere else:
+ * Where a chat is, each state its own variant, read off its columns here and nowhere else:
  * it waits for its run; the host could not start it, and why in its words; or it has its run and
  * its bot is at work, waits for its person, or rests (it finished a turn, or nothing has said yet).
+ * One whose turn is over and that needs its person waits, as one its host holds does.
  */
 export type ChatLife =
 	| { readonly _tag: "Starting" }
@@ -390,7 +403,9 @@ export type ChatLife =
 	| { readonly _tag: "Waiting"; readonly run: string }
 	| { readonly _tag: "Resting"; readonly run: string }
 
-export const chatLifeOf = (chat: Pick<BotChat, "run" | "failure" | "standing">): ChatLife => {
+export const chatLifeOf = (
+	chat: Pick<BotChat, "run" | "failure" | "standing" | "needs">,
+): ChatLife => {
 	if (chat.failure !== null) {
 		return { _tag: "NotStarted", why: chat.failure }
 	}
@@ -406,7 +421,7 @@ export const chatLifeOf = (chat: Pick<BotChat, "run" | "failure" | "standing">):
 		}
 		case "idle":
 		case null: {
-			return { _tag: "Resting", run: chat.run }
+			return { _tag: (chat.needs ?? null) === null ? "Resting" : "Waiting", run: chat.run }
 		}
 	}
 }

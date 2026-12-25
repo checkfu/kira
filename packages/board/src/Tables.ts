@@ -4087,4 +4087,10 @@ ALTER TABLE hosted_bots ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE projects ADD COLUMN more_repos TEXT;
 ALTER TABLE code_sessions ADD COLUMN repos TEXT;
 `,
+	// the chat a bot was at work in when it asked for a secret, or for a yes: that one waits on its
+	// person (HostedBotRows.ts). Null for one asked before this, and for a bot in no chat
+	`
+ALTER TABLE secret_asks ADD COLUMN chat TEXT;
+ALTER TABLE approvals ADD COLUMN chat TEXT;
+`,
 ]
