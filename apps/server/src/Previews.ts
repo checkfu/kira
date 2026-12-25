@@ -58,7 +58,9 @@ export const makePreviews =
 		keys: PreviewKeys,
 		/** whether this person may look at that port of that run, and on which machine it is */
 		may: (grant: Grant) => Effect.Effect<Looks>,
-		/** passes a request on to the app, over the machine's data line */
+		/** has that machine's data line up, and says whether it had to be waited for */
+		reach: (machine: string) => Effect.Effect<"up" | "came" | "away">,
+		/** passes a request on to the app, over that line; refused where it went again since */
 		pass: (
 			machine: string,
 			open: Open,
@@ -117,13 +119,22 @@ export const makePreviews =
 			) {
 				return words(403, "That didn't come from this preview's own page.")
 			}
-			const looks = yield* may(grant)
-			if (!looks.ok) {
-				return words(looks.status, looks.error)
-			}
 			const path = `${url.pathname}${url.search}`
 			if (path.length > PATH_MOST) {
 				return words(414, "That address is too long to pass on.")
+			}
+			const first = yield* may(grant)
+			if (!first.ok) {
+				return words(first.status, first.error)
+			}
+			const line = yield* reach(first.machine)
+			if (line === "away") {
+				return words(503, "This machine can't be reached.")
+			}
+			// what let them look may have ended while the line was waited for
+			const looks = line === "came" ? yield* may(grant) : first
+			if (!looks.ok) {
+				return words(looks.status, looks.error)
 			}
 			const { session, port, picked } = grant
 			const app = { session, port, picked, path, headers: Object.entries(request.headers) }
