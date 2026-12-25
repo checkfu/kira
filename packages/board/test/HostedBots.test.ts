@@ -545,6 +545,17 @@ describe("a chat's life", () => {
 			{ _tag: "Waiting", run: "r1" },
 			"waiting for you",
 		],
+		// its turn is over, and it asked for what only its person can give
+		[
+			{ run: "r1", failure: null, standing: "idle", needs: "answer" },
+			{ _tag: "Waiting", run: "r1" },
+			"waiting for you",
+		],
+		[
+			{ run: "r1", failure: null, standing: "working", needs: "yes" },
+			{ _tag: "Working", run: "r1" },
+			"working",
+		],
 	] as const
 
 	it("is one state at a time, read off its columns in one place, each with its word", () => {
