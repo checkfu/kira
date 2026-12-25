@@ -14,7 +14,7 @@ import {
 	layoutNamed,
 	ReadDiffLayout,
 } from "./CodeDiffLayout.ts"
-import { openedOf, workFileWords, workKindWords, WorkLines, workTotal } from "./CodeWork.ts"
+import { openedOf, workKindWords, WorkLines, workTotal } from "./CodeWork.ts"
 import type { Opened } from "./CodeWork.ts"
 import { readFailed } from "./Kira.ts"
 import { plural } from "./Plural.ts"
@@ -216,10 +216,7 @@ export const PullFiles = Html.component({
 			const said = comments.filter(({ path }) => path === file.path).length
 			return h.li.key(file.path).children(
 				Button(h, { size: "sm", emphasis: "ghost", style: styles.row })
-					.attrs({
-						"aria-expanded": open ? "true" : "false",
-						"aria-label": `${workFileWords(file)}${said === 0 ? "" : `, ${plural(said, "comment")}`}`,
-					})
+					.attrs({ "aria-expanded": open ? "true" : "false" })
 					.on("click", Message.ToggledFile({ path: file.path }))
 					.children(
 						h.span
