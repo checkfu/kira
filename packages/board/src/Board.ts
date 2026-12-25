@@ -413,7 +413,7 @@ export const makeBoard = (
 		(chat, bot, person, at) => tasks.followCode(chat, bot, person, at),
 		() => records.beat(),
 	)
-	const helpers = makeBotHelpers(sql, hosted, handoffs, botBudgets.stopped, () => records.beat())
+	const botHelpers = makeBotHelpers(sql, hosted, handoffs, botBudgets.stopped, () => records.beat())
 	// what a bot keeps between conversations: its person's alone
 	const botReactions = makeBotReactions(sql, hosted)
 	const botRecall = makeBotRecall(sql)
@@ -2236,7 +2236,7 @@ export const makeBoard = (
 		skills,
 		sharedNotes,
 		handoffs,
-		helpers,
+		helpers: botHelpers,
 		botAsks,
 		scriptKeys,
 		botGroups,

@@ -239,6 +239,12 @@
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
+	"BotChatHelpers": {
+		"payload": "6fb9f2248248c0d4",
+		"success": "cfd86df82755299d",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
 	"BotChatMade": {
 		"payload": "8a73c3013c025f2b",
 		"success": "be39b7d67b35693c",
@@ -308,6 +314,12 @@
 	"BotFileLook": {
 		"payload": "a44ed35cb1865776",
 		"success": "f56d349bbb55a4d1",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"BotHelpersStop": {
+		"payload": "5a48ade9580139e8",
+		"success": "3eacb7e067800267",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
