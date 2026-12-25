@@ -1737,8 +1737,8 @@ export const makeHostedBots = (
 					over: Flag,
 				}),
 				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt, s.bot AS bot, s.owner AS person, (b.paused = 1 OR b.connected = 0) AS paused,
-					NOT ${DOES_WORK("s.owner")} AS over
-				FROM code_sessions s JOIN bots b ON b.id = s.bot
+					(NOT ${DOES_WORK("s.owner")} OR NOT ${reachedBy("s.owner")}) AS over
+				FROM code_sessions s JOIN bots b ON b.id = s.bot JOIN hosted_bots h ON h.bot = s.bot
 				WHERE s.bot IS NOT NULL AND s.standing = 'working' AND s.checkfu IS NOT NULL AND s.woken_at IS NULL
 				AND s.updated_at <= ? ORDER BY s.updated_at, s.id LIMIT ?`,
 				before,

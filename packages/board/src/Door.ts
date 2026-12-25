@@ -1682,6 +1682,18 @@ export const makeDoor = (board: Board, hosted = false) => {
 					actor.at,
 					"The agent is no longer connected.",
 				)
+			} else if (
+				board.hosted.get(approval.bot) !== undefined &&
+				!board.hosted.reaches(approval.bot, emailOf(approval.for))
+			) {
+				// asked in the chat of someone its person shared it with, and shares it with no longer
+				board.approvals.settle(
+					id,
+					"withdrawn",
+					actor.by,
+					actor.at,
+					"The bot is no longer shared with the person it asked for.",
+				)
 			} else {
 				const call: DoorCall = {
 					actor: {

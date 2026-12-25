@@ -427,6 +427,39 @@ describe("a bot shared with chosen people", () => {
 		)
 	})
 
+	it("does nothing more for someone taken off: what waited is not sent, what runs is stopped, and a yes runs nothing", () => {
+		const board = sharing()
+		addCy(board)
+		only(board, [BEN, CY], 7)
+		board.hosted.attach(CHAT, "run_ben", 8)
+		board.codeWaiting.add({ id: "w1", session: CHAT, text: "And then?" }, ben(9))
+		const door = makeDoor(board)
+		const call: DoorCall = {
+			actor: board.bots.admit(BEN, MAX, "mcp", 10),
+			link: (path) => path,
+			newId: (type) => `${type}_ben`,
+		}
+		const propose = { path: "ben.md", text: "Ben's" }
+		assert.strictEqual(
+			refusedAs(() => door.act({ command: "Propose", input: propose, key: "ask" }, call)),
+			"NeedsApproval",
+		)
+		const [asked] = board.approvals.list(10, 10)
+		assert.strictEqual(board.codeWaiting.next(CHAT)?.id, "w1")
+		assert.deepStrictEqual(
+			board.hosted.atWork(100).map(({ run, over }) => ({ run, over })),
+			[{ run: "run_ben", over: false }],
+		)
+		only(board, [CY], 11)
+		assert.isUndefined(board.codeWaiting.next(CHAT))
+		assert.deepStrictEqual(
+			board.hosted.atWork(100).map(({ run, over }) => ({ run, over })),
+			[{ run: "run_ben", over: true }],
+		)
+		assert.strictEqual(door.answer(asked?.id ?? "", true, ben(12)).state, "withdrawn")
+		assert.deepStrictEqual(board.noteProposals.of(MAX, ada(13)), [])
+	})
+
 	it("tells its person who has it, and nobody else", () => {
 		const sql = memory()
 		const board = sharing(true, sql)

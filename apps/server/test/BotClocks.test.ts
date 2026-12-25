@@ -1036,6 +1036,25 @@ describe("a bot's turn that ended at the service's cap", () => {
 			}),
 	)
 
+	it.effect("is not carried on for someone the bot is shared with no longer: it is stopped", () =>
+		Effect.gen(function* () {
+			const { board, rest, cap, carriedOn, stopped } = setUp(() => Effect.succeed(CAPPED))
+			const ben = "ben@example.com"
+			board.people.invite(ben, person(ADA, 2))
+			board.people.join(ben, "Ben", person(ben, 3))
+			const sharing = { _tag: "People" as const, people: [ben] }
+			board.hosted.edit(MAX, { sharing }, person(ADA, 4))
+			board.hosted.startChat({ id: "chat_0000000b", bot: MAX, text: "Hi" }, person(ben, NINE))
+			board.hosted.attach("chat_0000000b", "sess_b", NINE)
+			cap.read = { capped: true, carried: 0 }
+			board.hosted.edit(MAX, { sharing: { _tag: "Mine" } }, person(ADA, NINE + 1))
+			yield* rest.tend(NINE + 2 * ASK_EVERY)
+			assert.deepStrictEqual(stopped, ["sess_b"])
+			assert.deepStrictEqual(carriedOn, [])
+			assert.deepStrictEqual(board.hosted.atWork(NINE + 3 * ASK_EVERY), [])
+		}),
+	)
+
 	it.effect("that was not the cap (repeated errors) rests the chat, never leaving it at work", () =>
 		Effect.gen(function* () {
 			const { board, rest, cap, carriedOn } = setUp(() => Effect.succeed(CAPPED))
