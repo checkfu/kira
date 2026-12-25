@@ -260,6 +260,17 @@ describe("a bot in a folder on its person's computer", () => {
 		assert.deepStrictEqual(b.hosted.edit(MAX, { emoji: "X" }, person(BOB, T0)).machineFolders, [])
 	})
 
+	it("is nothing a teammate's conversation reaches, even once the bot is shared no more", () => {
+		const { door, call } = setUp("always")
+		const readFor = (who: string) =>
+			door.act(
+				{ command: "MachineRead", input: { folder: "App", path: "a.md" }, key: who },
+				call(T0, who),
+			)
+		assert.throws(() => readFor(BOB), "You have no folder on your person's computer")
+		assert.isDefined(readFor(ADA).machineAct)
+	})
+
 	it("stops at once: shared, its folder taken away or the computer disconnected", () => {
 		const ends: ReadonlyArray<(made: ReturnType<typeof setUp>) => void> = [
 			({ b }) => b.hosted.edit(MAX, { shared: true }, ada()),
