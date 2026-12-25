@@ -24,7 +24,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { touch } from "./ui/uicontext/components/Touch.ts"
 
-// What a project's coding sessions start with, on the project's page: put away behind one line that
+// What a project's coding sessions start with, on the project's page and on Code's own: put away behind one line that
 // says what is set, since a project is opened for its work far more often than to change these. What
 // waits for someone's yes is said while it is put away. The settings stay on the page, hidden, so what
 // was being written in one is there when it is opened again.
