@@ -52,6 +52,7 @@ import { CodeApi, CodeNotAllowed, CodeNotFound, HostThing } from "@kira/wire/Cod
 import { SecureRandom } from "effect/crypto"
 import { AppCommand } from "./AppCommand.ts"
 import { plural } from "./Plural.ts"
+import { waitToRetry } from "./RetryWait.ts"
 import { CodeClient, refusalWords } from "./CodeClient.ts"
 import { HttpApiClientError } from "effect/http-api"
 import { CodeStarted } from "./Code.ts"
@@ -1257,7 +1258,8 @@ export const feedSaid = (
 				})
 			const ask = Stream.unwrap(
 				Effect.gen(function* () {
-					yield* Effect.sleep(waitOf(yield* Ref.get(asking)))
+					const now = yield* Ref.get(asking)
+					yield* now._tag === "Backing" ? waitToRetry(now.wait) : Effect.sleep(waitOf(now))
 					const from = yield* Ref.get(after)
 					const response = yield* http.get(path, { urlParams: { after: String(from) } })
 					return response.stream.pipe(
