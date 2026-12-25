@@ -24,7 +24,7 @@ const NAMES = new Set(["Claude Code", "Codex", "Cursor", "VS Code", "Gemini CLI"
 /** Text a person would read: one capitalised word, or a sentence, which may start with kira's name. */
 const TEXT = /(["'`])([A-Z][a-z]+[.…]?|(?:[A-Z]|kira )(?:(?!\1).)*[ …](?:(?!\1).)*)\1/gu
 /** Where a capitalised word is a name in the code: a message's or a state's tag. */
-const CODE = /(?:_tag(?::| ===| !==) |TaggedStruct\()$/u
+const CODE = /(?:_tag(?::| ===| !==) |case |TaggedStruct\()$/u
 
 const wordsInPlace = (source: string): ReadonlyArray<string> => {
 	const code = source.replaceAll(/\/\*[\s\S]*?\*\//gu, "").replaceAll(/^\s*\/\/.*$/gmu, "")
@@ -71,6 +71,7 @@ describe("words on a screen", () => {
 				h.p.children("No labels yet."), h.button.children(on ? "Archive" : "Restore")
 				h.p.children("A label's name."), h.p.children('kira says "yes"'), h.span.children("SKILL.md")
 				h.p.children(\`Rename \${name}\`), { _tag: "Typing" }, x._tag === "Sending", "settings.copy"
+				switch (at._tag) { case "Reading": {} }
 			`),
 			[
 				"No labels yet.",

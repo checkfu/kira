@@ -2,7 +2,7 @@ import { CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { Component, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import * as stylex from "@stylexjs/stylex"
 import { CopyText } from "../Clipboard.ts"
@@ -206,16 +206,18 @@ const styles = stylex.create({
 export const ConnectClients = Html.component({
 	name: "SettingsConnectClients",
 	reads: { locale: localeSource },
-	model: Schema.Struct({ showing: Schema.Literals(["Common", "All"]) }),
+	model: Schema.Struct({
+		/** whether the less used apps are shown too; a page kept in the browser's history by an earlier build says nothing of it */
+		all: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	}),
 	message: McpClientsMessage,
 	queries: { door: { query: GetDoor, args: () => ({}) } },
 })
 	.make({
-		init: () => ({ showing: "Common" as const }),
+		init: () => ({ all: false }),
 		update: ($, message) =>
 			McpClientsMessage.match(message, {
-				ClickedOtherApps: () =>
-					$.evolve({ showing: $.model.showing === "Common" ? "All" : "Common" }),
+				ClickedOtherApps: () => $.evolve({ all: !$.model.all }),
 				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
 				CopySettled: ({ title, copied }) =>
 					$.send(
@@ -236,7 +238,7 @@ export const ConnectClients = Html.component({
 			const clients = clientsOf(h)
 			const blocks = (mcp: string | null) =>
 				card(
-					(model.showing === "All" ? clients : clients.slice(0, COMMON_CLIENTS)).map((client) => {
+					(model.all ? clients : clients.slice(0, COMMON_CLIENTS)).map((client) => {
 						const text = client.text(mcp ?? MCP_GAP)
 						return h.section
 							.key(client.name)
@@ -265,12 +267,7 @@ export const ConnectClients = Html.component({
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", McpClientsMessage.ClickedOtherApps())
 						.children(
-							say(
-								h,
-								model.showing === "All"
-									? "settings.mcpClients.fewer"
-									: "settings.mcpClients.others",
-							),
+							say(h, model.all ? "settings.mcpClients.fewer" : "settings.mcpClients.others"),
 						),
 				)
 			const at = addressOf(h.queries.door)
