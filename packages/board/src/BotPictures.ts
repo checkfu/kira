@@ -74,7 +74,7 @@ export const pictureSaid = (picture: BotPicture): string => {
 		case "refused":
 			return `Not made, and nothing was spent. ${picture.why ?? ""}`.trim()
 		case "unsure":
-			return `It isn't known whether "${picture.name}" was made: ${picture.why ?? "the image service's answer was lost."} ${dollars(picture.micros)} is counted as spent, the most it can have cost. Ask your person before you ask for it again.`
+			return `You don't have "${picture.name}": ${picture.why ?? "the image service's answer was lost."} What it cost isn't known, so ${dollars(picture.micros)} is counted, the most it can be. Ask your person before you ask for it again.`
 	}
 }
 
@@ -135,6 +135,25 @@ export const makeBotPictures = (
 				if (bot.toolsOff.includes("pictures")) {
 					throw refusal("NotAllowedHere", "Your person turned off making pictures for you.")
 				}
+				const session = workingIn(sql, actor.by, actor.for)
+				if (session === undefined) {
+					throw refusal("NotFound", "There is no conversation to keep the picture in.")
+				}
+				// a call that was cut and is sent again without its key: the one being made is the one it asks for
+				const going = rows(
+					sql,
+					PictureRow,
+					`SELECT ${COLUMNS} FROM bot_pictures
+					WHERE session = ? AND bot = ? AND prompt = ? AND shape = ? AND quality = ? AND state IN ('asked', 'making')`,
+					session,
+					actor.by,
+					asked.prompt,
+					asked.shape,
+					asked.quality,
+				)[0]
+				if (going !== undefined) {
+					return going
+				}
 				const today =
 					rows(
 						sql,
@@ -151,10 +170,6 @@ export const makeBotPictures = (
 				}
 				const most = AT_MOST[asked.quality]
 				affords(actor.by, most, actor.at)
-				const session = workingIn(sql, actor.by, actor.for)
-				if (session === undefined) {
-					throw refusal("NotFound", "There is no conversation to keep the picture in.")
-				}
 				sql.run(
 					`INSERT INTO bot_pictures (id, session, bot, person, name, prompt, shape, quality, model, state, micros, size, at)
 					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'asked', ?, 0, ?)`,

@@ -118,7 +118,7 @@ describe("a picture a bot asks for", () => {
 		limited(150_000, 0)
 		const id = asked("a")
 		assert.strictEqual(
-			refusedAs(() => ask("b")),
+			refusedAs(() => ask("b", DAY, { prompt: "Another" })),
 			"TooMany",
 		)
 		board.pictures.begin(id, DAY)
@@ -128,17 +128,27 @@ describe("a picture a bot asks for", () => {
 		assert.isFalse(board.botBudgets.stopped(MAX, monthOf(DAY).to))
 	})
 
+	it("is the one being made where the same words come again under another key", () => {
+		const { board, asked } = world()
+		const id = asked("a")
+		assert.strictEqual(asked("b"), id)
+		board.pictures.begin(id, DAY)
+		assert.strictEqual(asked("c"), id)
+		board.pictures.made(id, { blob: "pictures/1", size: 9, micros: 1 })
+		assert.notStrictEqual(asked("d"), id)
+	})
+
 	it("is refused past so many in a day, by a bot with no limit too", () => {
 		const { ask } = world()
 		for (let each = 0; each < PICTURES_A_DAY; each++) {
-			ask(`k${each}`)
+			ask(`k${each}`, DAY, { prompt: `Harbour ${each}` })
 		}
 		assert.strictEqual(
-			refusedAs(() => ask("over")),
+			refusedAs(() => ask("over", DAY, { prompt: "One more" })),
 			"TooMany",
 		)
 		assert.strictEqual(
-			refusedAs(() => ask("tomorrow", DAY + 86_400_000)),
+			refusedAs(() => ask("tomorrow", DAY + 86_400_000, { prompt: "One more" })),
 			"ran",
 		)
 	})
@@ -158,7 +168,7 @@ describe("a picture a bot asks for", () => {
 		assert.deepStrictEqual(board.pictures.wanted(), [])
 		assert.strictEqual(spent(), 100_000)
 		const told = board.pictures.get(id)
-		assert.include(told === undefined ? "" : pictureSaid(told), "$0.10 is counted as spent")
+		assert.include(told === undefined ? "" : pictureSaid(told), "$0.10 is counted")
 	})
 
 	it("is a file of its conversation alone, and its bytes go when that is deleted, but not its cost", () => {
