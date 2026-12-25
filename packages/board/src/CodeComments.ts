@@ -4,6 +4,8 @@ import type { CodeSession } from "./CodeSessions.ts"
 import { holdsSecret } from "./MachineWords.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
+import { noteOf } from "./SentWith.ts"
+import type { KnownNote } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Id, personFor } from "./Values.ts"
@@ -242,11 +244,17 @@ export const codeCommentType = (sql: Sql): RecordType => ({
 interface CommentBatch {
 	readonly batch: string
 	readonly text: string
+	/** what its conversation shows in place of them */
+	readonly note: KnownNote
 }
 
 const batchOf = (batch: string, taken: ReadonlyArray<CodeComment>): CommentBatch => ({
 	batch,
 	text: commentsMessage(taken),
+	note: noteOf(
+		"comments",
+		taken.length === 1 ? "A comment on its changes" : `${taken.length} comments on its changes`,
+	),
 })
 
 export const makeCodeComments = (

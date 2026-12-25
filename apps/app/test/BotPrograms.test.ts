@@ -74,7 +74,7 @@ describe("a bot's programs on its machine", () => {
 			yield* page.expect(words("The bot has read_notes.")).toExist()
 			assert.deepStrictEqual(board.botPrograms.givenTo(MAX)[0]?.tools, [read])
 			yield* page.click(button("Remove notes"))
-			yield* page.expect(HtmlLocator.role("listitem", { name: "notes" })).not.toExist()
+			yield* page.expect(HtmlLocator.role("listitem", { name: "notes" })).toBeAbsent()
 			assert.deepStrictEqual(board.botPrograms.list(MAX, bea), [])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

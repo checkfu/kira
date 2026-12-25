@@ -3,7 +3,8 @@ import type { makeCodeSessions } from "./CodeSessions.ts"
 import type { makeProjects } from "./Projects.ts"
 import type { Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
-import { RunStands } from "./RunWords.ts"
+import { LOOKS_ONLY } from "./People.ts"
+import { RUN_PORTS, RunStands } from "./RunWords.ts"
 import type { RunShown, RunState, RunWanted } from "./RunWords.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -30,6 +31,7 @@ const Row = Schema.Struct({
 	id: Schema.String,
 	state: Schema.String,
 	stopAskedAt: Schema.NullOr(Schema.Int),
+	shared: Schema.Int,
 })
 const readState = Schema.decodeUnknownOption(Schema.fromJsonString(RunStands))
 const SENT: RunStands = { _tag: "Sent" }
@@ -41,12 +43,14 @@ export const makeCodeScriptRuns = (
 	projects: Pick<ReturnType<typeof makeProjects>, "get">,
 	/** whether a person may type on a machine: its owner, and nobody else */
 	steers: (machine: string, actor: Actor) => boolean,
+	/** whether this address does work here now: a member, and no viewer */
+	works: (email: string) => boolean,
 ) => {
 	const of = (session: string) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, state, stop_asked_at AS stopAskedAt FROM code_script_runs WHERE session = ?",
+			"SELECT id, state, stop_asked_at AS stopAskedAt, shared FROM code_script_runs WHERE session = ?",
 			session,
 		)
 		return row === undefined
@@ -54,6 +58,7 @@ export const makeCodeScriptRuns = (
 			: {
 					id: row.id,
 					stopping: row.stopAskedAt !== null,
+					shared: row.shared === 1,
 					// of one that can't be read, the machine says again how it stands
 					state: Option.getOrElse(readState(row.state), () => SENT),
 				}
@@ -156,8 +161,67 @@ export const makeCodeScriptRuns = (
 		}
 	}
 
+	/** Whether a run in this session is this person's own: they started the session, on their machine. */
+	const isTheirs = (session: string, actor: Actor): boolean => {
+		const found = code.get(session)
+		return (
+			actor.kind === "person" &&
+			found !== undefined &&
+			found.machine !== null &&
+			found.owner === actor.by &&
+			steers(found.machine, actor)
+		)
+	}
+
 	return {
 		askable,
+
+		/**
+		 * The machine a run is on, for someone who may look at its app there: its owner, on any port the
+		 * run listens on; and, where its owner shares it, every member, on the ports kept for it alone.
+		 * Never a viewer, though it be their own: what is pressed in an app acts on its owner's computer.
+		 * `picked`: the port is another than those. The machine checks the port once more.
+		 */
+		viewable: (
+			session: string,
+			id: string,
+			{ port, picked }: { readonly port: number; readonly picked: boolean },
+			actor: Actor,
+		): string => {
+			if (actor.kind !== "person" || !works(actor.by)) {
+				throw refusal("NotYours", LOOKS_ONLY)
+			}
+			const found = code.get(session)
+			// its machine may not have heard yet that an archived session's run is to stop
+			const machine = found === undefined || found.archived ? null : found.machine
+			const run = of(session)
+			const mine = isTheirs(session, actor)
+			if (machine === null || run?.id !== id) {
+				throw refusal("NotFound", "That run is over. Open the preview from its session again.")
+			}
+			if (!mine && !run.shared) {
+				throw refusal("NotYours", "Whoever runs this has not shared it with members.")
+			}
+			if (run.state._tag !== "Going" || run.stopping) {
+				throw refusal("NotAllowedHere", "The app is not running now.")
+			}
+			const first = run.state.port
+			const kept = port >= first && port < first + RUN_PORTS
+			if (!kept && !(mine && picked)) {
+				throw refusal("NotAllowedHere", "Only a port kept for this session is shown.")
+			}
+			return machine
+		},
+
+		/** Its owner lets members open its app, or no more. */
+		share: (session: string, id: string, shared: boolean, actor: Actor): void => {
+			code.steered(session, actor)
+			if (of(session)?.id !== id) {
+				throw refusal("NotFound", "That run is over.")
+			}
+			records.beat()
+			sql.run("UPDATE code_script_runs SET shared = ? WHERE id = ?", shared ? 1 : 0, id)
+		},
 
 		/**
 		 * An agent has it started or stopped in a session of the person it acts for, and the session's
@@ -189,6 +253,16 @@ export const makeCodeScriptRuns = (
 					AND (json_extract(r.state, '$._tag') = 'Sent' OR r.stop_asked_at IS NOT NULL)`,
 			).map(({ machine, run, stopping }) => ({ machine, what: `${run}:${stopping}` })),
 
+		/** Every run on a machine, and whether members may open its app. */
+		sharing: () =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String, machine: Schema.String, shared: Schema.Int }),
+				`SELECT r.id, s.machine, r.shared
+				FROM code_script_runs r JOIN code_sessions s ON s.id = r.session
+				WHERE s.machine IS NOT NULL`,
+			),
+
 		/** What its machine is told of a session's run; null for a session with none. */
 		wanted: (session: string): RunWanted | null => {
 			const run = of(session)
@@ -197,7 +271,9 @@ export const makeCodeScriptRuns = (
 			}
 			const project = projectOf(session)
 			return {
-				...run,
+				id: run.id,
+				stopping: run.stopping,
+				state: run.state,
 				script: project?.run_script ?? null,
 				alone: project?.run_alone === "yes",
 			}
@@ -254,14 +330,15 @@ export const makeCodeScriptRuns = (
 		 * How it stands, for a page. What it wrote may quote a file of its person's computer, so once it
 		 * is kept here only they are answered it.
 		 */
-		shown: (session: string, actor: Actor): RunShown => {
+		shown: (session: string, actor: Actor, away: boolean): RunShown => {
 			const found = code.get(session)
 			if (found === undefined || found.machine === null) {
 				throw refusal("NotFound")
 			}
-			const yours =
-				actor.kind === "person" && found.owner === actor.by && steers(found.machine, actor)
-			const run = of(session)
+			const yours = isTheirs(session, actor)
+			const stands = of(session)
+			// a viewer opens no app, so to them none is shared
+			const run = stands && { ...stands, shared: stands.shared && works(actor.by) }
 			return {
 				script: projectOf(session)?.run_script ?? null,
 				run:
@@ -270,6 +347,7 @@ export const makeCodeScriptRuns = (
 						: { ...run, state: { ...run.state, output: "" } },
 				instead: insteadOf(session),
 				yours,
+				away,
 			}
 		},
 	}

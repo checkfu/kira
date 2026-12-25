@@ -159,6 +159,8 @@ export const PullPage = Html.component({
 		const acts = !looking && you !== null
 		const stands = host?.now.stands ?? pullRequest.state
 		const checks = pullRequest.checks?.runs ?? []
+		// as GitHub last told of them, until it is read, or where it can't be
+		const standing = host?.now.checks ?? pullRequest.checks?.state
 
 		const link = (href: string, words: string, label?: string) =>
 			h.a
@@ -205,10 +207,10 @@ export const PullPage = Html.component({
 							})
 							.children("Open it on GitHub"),
 					),
-					host !== undefined &&
+					standing !== undefined &&
 						h.p
-							.attrs(sx(styles.note, host.now.checks === "failing" && styles.failed))
-							.children(checksSentence(host.now.checks)),
+							.attrs(sx(styles.note, standing === "failing" && styles.failed))
+							.children(checksSentence(standing)),
 					checks.length > 0 &&
 						h.details.children(
 							h.summary.attrs(sx(styles.summary)).children("Each check"),

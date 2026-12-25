@@ -195,7 +195,9 @@ export const makeSaid = (sql: Sql) => {
 						turn = event.id
 					}
 					const text = event.text.trim().slice(0, SAID_MESSAGE_MOST)
-					if (text === "" || (person && (event.kira ?? null) !== null)) {
+					// comments on its changes are people's words, though kira put them together
+					const ofKira = (event.kira ?? null) !== null && event.kira?.kind !== "comments"
+					if (text === "" || (person && ofKira)) {
 						continue
 					}
 					if (due.after !== null && event.seq <= due.after) {

@@ -18,7 +18,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { FILES_FOUND_MOST, FOLDER_PAGE, MACHINE_FILE_MOST } from "@kira/wire/MachineApi"
 import type { FilesWant } from "@kira/wire/MachineApi"
-import { makePlaces } from "../src/Places.ts"
+import { makeSessionPlaces } from "../src/SessionPlaces.ts"
 import { here } from "./machine.ts"
 
 const AS = {
@@ -50,7 +50,7 @@ const going = Effect.gen(function* () {
 	sh(repo, "add", ".")
 	sh(repo, "commit", "-q", "-m", "first")
 	put(root, "outside/secret.txt", "needle outside\n")
-	const places = makePlaces(here)
+	const places = makeSessionPlaces(here)
 	const { cwd } = yield* places.house("code_a", repo)
 	const ask = (want: FilesWant) => places.files("code_a", want)
 	const file = (path: string) => ask({ _tag: "File", path })

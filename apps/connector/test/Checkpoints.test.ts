@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { makeCheckpoints } from "../src/Checkpoints.ts"
-import { makePlaces } from "../src/Places.ts"
+import { makeSessionPlaces } from "../src/SessionPlaces.ts"
 import { FILES_PUT_BACK } from "../src/TurnNotes.ts"
 import { git, here } from "./machine.ts"
 import type { TurnTold, TurnWant } from "@kira/wire/MachineApi"
@@ -51,7 +51,7 @@ const going = Effect.gen(function* () {
 	put(repo, ".gitignore", ".env\nbuilt\n")
 	sh(repo, "add", ".")
 	sh(repo, "commit", "-q", "-m", "first")
-	const places = makePlaces(here)
+	const places = makeSessionPlaces(here)
 	const { cwd } = yield* places.house("code_a", repo)
 	return { places, repo, cwd, at: { top: repo, path: cwd } }
 })
