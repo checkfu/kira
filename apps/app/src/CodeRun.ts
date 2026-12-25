@@ -955,7 +955,8 @@ export class ForkCode extends AppCommand.Service<ForkCode>()("kira/ForkCode", {
 				Effect.gen(function* () {
 					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
-					return yield* call(
+					// its id and key stay the same, so one that was made is given back, not made twice
+					return yield* callAgain(
 						http,
 						HttpClientRequest.post(`/api/code/sessions/${from}/fork`).pipe(
 							HttpClientRequest.bodyJsonUnsafe({
@@ -967,6 +968,7 @@ export class ForkCode extends AppCommand.Service<ForkCode>()("kira/ForkCode", {
 							}),
 						),
 						CodeStarted,
+						true,
 					)
 				})
 		}),
