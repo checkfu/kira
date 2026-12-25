@@ -162,6 +162,13 @@ const RESTORING = "restoring"
 export const pathOf = (url: string) =>
 	new URL(url, "http://localhost").pathname.replace(/(?<=.)\/$/u, "")
 
+/** Whose key was shown at the door: a bot, its person, and the session whose agent holds it, if one does. */
+interface Keyed {
+	readonly bot: string
+	readonly person: string
+	readonly session?: string
+}
+
 /** The clocks' ring, once the scheduler is made: the scheduled callback that runs it is made first. */
 interface Ringing {
 	ring?: Effect.Effect<void>
@@ -1124,7 +1131,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							// a session its person gave kira's tools on their machine comes the same way, with its own,
 							// and so does a script on a key its person made
 							const digest = key === undefined ? undefined : yield* digestOf(key)
-							const keyed =
+							const keyed: Keyed | undefined =
 								digest === undefined
 									? undefined
 									: (board.hosted.byKey(digest) ??
@@ -1154,9 +1161,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									HttpServerRequest,
 									request.modify({
 										headers:
-											keyed !== undefined && "session" in keyed
-												? Headers.set(trusted(headers), names.code, keyed.session)
-												: trusted(headers),
+											keyed?.session === undefined
+												? trusted(headers)
+												: Headers.set(trusted(headers), names.code, keyed.session),
 									}),
 								),
 							)
