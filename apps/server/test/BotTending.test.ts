@@ -1815,7 +1815,10 @@ describe("a bot's agent and its connections", () => {
 				person(BEN, 6),
 				"cben",
 			)
-			assert.throws(() => board.connections.attach("cben", MAX, true, person(ADA, 7), "take"))
+			assert.throws(
+				() => board.connections.attach("cben", MAX, true, person(ADA, 7), "take"),
+				"This is Ben's own account",
+			)
 			assert.deepStrictEqual(board.connections.listForBot(MAX), [])
 		}),
 	)
