@@ -1,9 +1,11 @@
 import { Query } from "effect/ui"
 import { Effect, Schedule, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
+import { doorLabels } from "./locale/en/door.ts"
 
-/** What a screen says where the door's address could not be read. */
-export const DOOR_UNREAD = "Couldn't read this workspace's address. Reload the page to try again."
+/** What any screen says of the door's address, and of not having it: `sayDoor(h, "settings.door.unread")`. */
+export const { t: sayDoor } = wordsOf(doorLabels)
 
 /** Where outside senders reach kira: the door's address, and the address automations are sent email at. */
 const DoorTold = Schema.Struct({
