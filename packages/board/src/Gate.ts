@@ -419,7 +419,6 @@ export const REACH = {
 	MachineRename: { person: "Machine" },
 	MachineRevoke: { person: "Machine" },
 	CodeStart: { act: ["CodeStart"] },
-	CodeTerminal: { person: "Machine" },
 	// a screen starts a session for its person; a bot asks the door, which may hold it for a yes
 	CodeHost: { act: ["CodeStart"] },
 	CodeRetry: {

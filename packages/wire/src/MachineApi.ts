@@ -16,8 +16,6 @@ import {
 	AgentOption,
 	AgentOptions,
 	ASKED_MOST,
-	ExtraState,
-	ExtraTerminal,
 	FilePatch,
 	FileRead,
 	FileSave,
@@ -87,8 +85,6 @@ export {
 	AgentOption,
 	AgentOptions,
 	ASKED_MOST,
-	ExtraState,
-	ExtraTerminal,
 	FilePatch,
 	FileRead,
 	FileSave,
@@ -212,8 +208,12 @@ export const MachineSession = Schema.Struct({
 	project: Schema.NullOr(MachineProject),
 	/** Its owner asked for it to end: the machine ends its terminal. A kira built before this says nothing. */
 	ending: Schema.optionalKey(Schema.Boolean),
-	/** The terminals wanted besides its agent's. A kira built before them says nothing, and none is closed. */
-	terminals: Schema.optionalKey(Schema.Array(ExtraTerminal)),
+	/**
+	 * Always empty: a connector that still opens terminals beside an agent's closes those of a session
+	 * whose list is empty, and leaves them open where nothing is said. It goes once CONNECTOR_OLDEST is
+	 * past 0.0.0. Read loosely, since an older kira may name some.
+	 */
+	terminals: Schema.optionalKey(Schema.Array(Schema.Unknown)),
 	/** What makes its worktree ready, only until its terminal has started. A kira built before it says nothing. */
 	setup: Schema.optionalKey(SetupWanted),
 	/** The run of its project's run script it is to have; null for none. A kira built before runs says nothing. */
@@ -453,21 +453,6 @@ class MachineCalls extends HttpApiGroup.make("machine")
 				text: Schema.String.check(Schema.isMaxLength(SHOWN_MOST)),
 			}),
 			success: Schema.Struct({ size: Schema.Int }),
-			error: MachineRefused,
-		}),
-		/**
-		 * Where a terminal a session has besides its agent's is, and how it stands: "ended" when it is
-		 * over, "failed" when it could not start. Said only of the ones kira named with the session, so
-		 * a machine built before them says nothing.
-		 */
-		HttpApiEndpoint.post("extra", "/extra", {
-			payload: Schema.Struct({
-				session: Schema.String,
-				id: Schema.String,
-				terminal: Schema.NullOr(TerminalAddress),
-				state: ExtraState,
-			}),
-			success: Schema.Struct({}),
 			error: MachineRefused,
 		}),
 		/** How a session's run of its project's run script stands. Said only of the one kira named. */

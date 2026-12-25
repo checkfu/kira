@@ -4055,4 +4055,9 @@ CREATE VIEW lake_spend AS
 		WHERE picture.state <> 'refused'
 	);
 `,
+	// the terminals beside an agent's (C16): a session's page has its own shells now, which are written
+	// nowhere, and a row left here held back the clearing of an archived session's worktree
+	`
+DROP TABLE code_terminals;
+`,
 ]

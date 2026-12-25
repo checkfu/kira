@@ -655,7 +655,7 @@
 	},
 	"CodeGet": {
 		"payload": "eeb724f98ae24fca",
-		"success": "4e98c4344f855951",
+		"success": "63a6c4997c2de0e2",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -667,7 +667,7 @@
 	},
 	"CodeList": {
 		"payload": "212ea909b8578bd4",
-		"success": "3ca71148e7e7696c",
+		"success": "9fa77a996af0e601",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -704,12 +704,6 @@
 	"CodeStart": {
 		"payload": "775f5b65bdd009cf",
 		"success": "3dd8081e71f302c4",
-		"error": "1b40248a0fbd890e",
-		"middlewares": ["kira/board/Gated"]
-	},
-	"CodeTerminal": {
-		"payload": "eeb724f98ae24fca",
-		"success": "82e21edfdeb36e5e",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
