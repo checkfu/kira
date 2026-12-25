@@ -84,10 +84,52 @@ describe("what an agent that is not in a terminal asks about its call", () => {
 				[["1", "2", "a.ts"]],
 			)
 			assert.deepStrictEqual(warnedOf(s), [["The change is too long to show whole here."]])
+			// and again between the change and the answers: a long one puts the card's head out of sight
+			s.expect(Locator.text("The change is too long to show whole here.")).toExist()
 		})
 		scene({ title: "Edit a.ts", input: "a.ts", moreChanges: 3 }, (s) => {
 			assert.deepStrictEqual(warnedOf(s), [["3 more changes are not shown here."]])
 		})
+	})
+
+	it("numbers the lines of a whole file, and never those of a piece of one", () => {
+		const change = { path: "a.ts", edits: [{ before: "1", after: "2" }], cut: false }
+		scene(
+			{
+				changes: [
+					{ ...change, whole: false },
+					{ ...change, path: "b.ts", whole: true },
+				],
+			},
+			(s) =>
+				assert.deepStrictEqual(
+					Scene.children(s.view, Diff).map(({ props: given }) =>
+						Schema.is(Schema.Struct({ piece: Schema.Literal(true) }))(given),
+					),
+					[true, false],
+				),
+		)
+		const drawn = {
+			id: "a",
+			before: "a\nb\nc\nd\ne\nf\ntea\n",
+			after: "a\nb\nc\nd\ne\nf\ncoffee\n",
+		}
+		for (const [piece, numbers] of [
+			[false, 2],
+			[true, 0],
+		] as const) {
+			Effect.runSync(
+				Effect.scoped(
+					Effect.map(HtmlScene.make(Diff, { ...drawn, piece }), (s) =>
+						s
+							.expect(Locator.text("coffee"))
+							.toExist()
+							.expect(Locator.text("7"))
+							.toHaveCount(numbers),
+					),
+				),
+			)
+		}
 	})
 
 	it("offers only the kinds the agent offered", () => {

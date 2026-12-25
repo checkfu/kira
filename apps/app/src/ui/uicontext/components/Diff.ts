@@ -774,6 +774,8 @@ export const DiffProps = Schema.Struct({
 	language: Schema.optional(Schema.NullOr(Language)),
 	/** code (monospace, line numbers) or text (prose, no numbers) */
 	kind: Schema.optional(Schema.Literals(["code", "text"])),
+	/** both texts are a piece of a file, from who knows where in it: no line is given a number */
+	piece: Schema.optional(Schema.Boolean),
 	/** `unified` shows one column, `split` shows before and after side by side (one column when the box is narrow); `unified` by default */
 	layout: Schema.optional(Schema.Literals(["unified", "split"])),
 	/** unchanged lines shown around each change; 3 by default */
@@ -1061,7 +1063,7 @@ const allRows = (props: DiffProps, model: DiffModel, split: boolean): ReadonlyAr
 	all.forEach((hunk, n) => {
 		const start = lineIndexOf(hunk.lines[0]) ?? 0
 		fold(n, lines.slice(cursor, start), n === 0, false)
-		if (props.perHunk === true || all.length > 1) {
+		if (props.perHunk === true || (all.length > 1 && props.piece !== true)) {
 			rows.push({ _tag: "Head", key: `head:${hunk.key}`, hunk })
 		}
 		rows.push(...lineRows(hunk.lines, decisions[hunk.key] === "rejected", hunk.key, split))
@@ -1457,6 +1459,7 @@ export const Diff = Html.component({
 	view: (h, model) => {
 		const p = h.props
 		const code = p.kind !== "text"
+		const numbered = code && p.piece !== true
 		const split = p.layout === "split" && !model.narrow
 		const noteEnd = newlineDiffers(p.before, p.after)
 		const pending = waiting(p, model)
@@ -1594,11 +1597,11 @@ export const Diff = Html.component({
 					),
 				)
 				.children(
-					code &&
+					numbered &&
 						h.td
 							.attrs(sx(styles.num))
 							.children(line.before === undefined ? "" : String(line.before)),
-					code &&
+					numbered &&
 						h.td.attrs(sx(styles.num)).children(line.after === undefined ? "" : String(line.after)),
 					h.td
 						.attrs(
@@ -1638,7 +1641,7 @@ export const Diff = Html.component({
 							? styles.empty
 							: null
 			return [
-				code &&
+				numbered &&
 					h.td
 						.attrs(sx(styles.num, tint, inPicked(which, n) && styles.picked))
 						.children(n === undefined ? "" : String(n)),
@@ -1718,7 +1721,9 @@ export const Diff = Html.component({
 							h.button
 								.attrs({
 									type: "button",
-									"aria-label": `Show ${EXPAND_STEP} more lines after line ${row.previous ?? 0}`,
+									"aria-label": numbered
+										? `Show ${EXPAND_STEP} more lines after line ${row.previous ?? 0}`
+										: `Show ${EXPAND_STEP} more lines below`,
 									...sx(styles.more),
 								})
 								.on("click", DiffMessage.ClickedExpandDown({ gap: row.gap }))
@@ -1728,7 +1733,9 @@ export const Diff = Html.component({
 							h.button
 								.attrs({
 									type: "button",
-									"aria-label": `Show ${EXPAND_STEP} more lines before line ${row.next ?? 1}`,
+									"aria-label": numbered
+										? `Show ${EXPAND_STEP} more lines before line ${row.next ?? 1}`
+										: `Show ${EXPAND_STEP} more lines above`,
 									...sx(styles.more),
 								})
 								.on("click", DiffMessage.ClickedExpandUp({ gap: row.gap }))
@@ -1747,7 +1754,7 @@ export const Diff = Html.component({
 		}
 
 		const table = (asSplit: boolean) => {
-			const cols = asSplit ? (code ? 6 : 4) : code ? 4 : 2
+			const cols = asSplit ? (numbered ? 6 : 4) : numbered ? 4 : 2
 			const { rows, rest } = visibleRows(p, model, asSplit)
 			const drawn = (row: (typeof rows)[number]) => {
 				switch (row._tag) {
@@ -1801,16 +1808,16 @@ export const Diff = Html.component({
 				h.colgroup.children(
 					...(asSplit
 						? [
-								code && h.col.attrs(sx(styles.colNum)),
+								numbered && h.col.attrs(sx(styles.colNum)),
 								h.col.attrs(sx(styles.colSign)),
 								h.col,
-								code && h.col.attrs(sx(styles.colNum)),
+								numbered && h.col.attrs(sx(styles.colNum)),
 								h.col.attrs(sx(styles.colSign)),
 								h.col,
 							]
 						: [
-								code && h.col.attrs(sx(styles.colNum)),
-								code && h.col.attrs(sx(styles.colNum)),
+								numbered && h.col.attrs(sx(styles.colNum)),
+								numbered && h.col.attrs(sx(styles.colNum)),
 								h.col.attrs(sx(styles.colSign)),
 								h.col,
 							]),
@@ -1922,6 +1929,8 @@ export const ChangedFile = Schema.Struct({
 	status: Schema.optional(Schema.Literals(["added", "removed", "modified", "renamed"])),
 	/** the path it had before a rename */
 	from: Schema.optional(Schema.String),
+	/** its texts are pieces of the file, from who knows where in it: no line is given a number */
+	piece: Schema.optional(Schema.Boolean),
 	/** discussions on its lines */
 	comments: Schema.optional(Schema.Array(DiffComment)),
 })
@@ -2383,6 +2392,7 @@ export const ChangedFiles = Html.component({
 														: file.path,
 												before: file.before,
 												after: file.after,
+												...(file.piece === true ? { piece: true } : {}),
 												language: languageOfPath(file.path),
 												layout,
 												context: p.context ?? 3,

@@ -124,6 +124,7 @@ export const changesOf = (
 				before: joined(state.before, looseBefore),
 				// a write does not say whether the file was there before: no status is claimed
 				after: joined(state.known, looseAfter),
+				...(state.loose.length === 0 ? {} : { piece: true }),
 			}
 		}),
 		more,

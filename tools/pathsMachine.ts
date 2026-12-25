@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url"
 import { stripVTControlCharacters } from "node:util"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Console, Effect, Schema } from "effect"
+import { ASK_CHANGES_MOST } from "@kira/board/CodeFeed"
 import type { Page } from "playwright-core"
 import * as pages from "../apps/app/scenes/pages.ts"
 import { browser, isRefused, SIZES } from "./Camera.ts"
@@ -144,11 +145,15 @@ const Noted = Schema.fromJsonString(
 )
 const readNoted = Schema.decodeUnknownSync(Noted)
 
+/** More places in one file than an ask carries the edits of (ASK_CHANGES_MOST). */
+const MANY = Array.from({ length: ASK_CHANGES_MOST + 10 }, (_, at) => `line ${at + 1}.`)
+
 const BEFORE = {
 	"note.txt": "red",
 	"left.txt": "west",
 	"right.txt": "east",
 	"list.txt": "bread\ntea\nmilk",
+	"many.txt": MANY.join("\n"),
 } as const
 type File = keyof typeof BEFORE
 
@@ -380,6 +385,7 @@ const STEPS: ReadonlyArray<Step> = [
 			for (const word of ["bread", "cake", "tea", "coffee"]) {
 				await seen(card(page, "list.txt").filter({ hasText: word }))
 			}
+			await seen(card(page, "list.txt").getByRole("button", { name: "Always allow", exact: true }))
 			holds(here, "list.txt", "bread\ntea\nmilk", "Before the answer")
 			await press(here, "list.txt", "Allow once")
 			holds(here, "list.txt", "cake\ncoffee\nmilk", "After Allow once")
@@ -397,6 +403,19 @@ const STEPS: ReadonlyArray<Step> = [
 			must(!says.includes("cream"), `The card still says the edit it gave up:\n${says}`)
 			await press(here, "list.txt", "Allow once")
 			holds(here, "list.txt", "cake\ncoffee\njuice", "After Allow once")
+		},
+	},
+	{
+		name: "a call of more edits than the card holds says how many it leaves out, and takes a yes for once alone",
+		walk: async (here) => {
+			const { page } = here
+			await tell(page, `Change many.txt in ${MANY.length} places.`)
+			await seen(answer(page, "many.txt", "Allow once"))
+			const asks = card(page, "many.txt")
+			await seen(asks.filter({ hasText: "10 more changes are not shown here." }))
+			await gone(asks.getByRole("button", { name: "Always allow", exact: true }))
+			await press(here, "many.txt", "Allow once")
+			holds(here, "many.txt", MANY.map((line) => `new ${line}`).join("\n"), "After Allow once")
 		},
 	},
 	{

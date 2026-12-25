@@ -15,6 +15,7 @@ import { Diff } from "./ui/uicontext/components/Diff.ts"
 import { languageOfPath } from "./ui/uicontext/components/domain/Syntax.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -160,6 +161,26 @@ export const AgentApproval = Html.component({
 				)
 		}
 		const mine = h.props.owner === null
+		/** what a yes is for that the card does not show */
+		const unsaid = [
+			...leftOutOf(
+				[
+					h.props.title,
+					h.props.input,
+					...h.props.changes.flatMap(({ path, edits }) => [
+						path,
+						...edits.flatMap(({ before, after }) => [before, after]),
+					]),
+				].join("\n"),
+				mine,
+			),
+			...(h.props.changes.some(({ cut }) => cut)
+				? ["The change is too long to show whole here."]
+				: []),
+			...(h.props.moreChanges > 0
+				? [`${plural(h.props.moreChanges, "more change is", "more changes are")} not shown here.`]
+				: []),
+		]
 		return h.div.attrs({ role: "group", "aria-label": `Approval for ${h.props.title}` }).children(
 			// anyone else reads on the card whose yes it is
 			mine && h.p.attrs(sx(styles.badge, styles.needs)).children("Needs you"),
@@ -180,27 +201,7 @@ export const AgentApproval = Html.component({
 								]),
 						...inFullOf(h.props),
 					],
-					warnings: [
-						...leftOutOf(
-							[
-								h.props.title,
-								h.props.input,
-								...h.props.changes.flatMap(({ path, edits }) => [
-									path,
-									...edits.flatMap(({ before, after }) => [before, after]),
-								]),
-							].join("\n"),
-							mine,
-						),
-						...(h.props.changes.some(({ cut }) => cut)
-							? ["The change is too long to show whole here."]
-							: []),
-						...(h.props.moreChanges > 0
-							? [
-									`${plural(h.props.moreChanges, "more change is", "more changes are")} not shown here.`,
-								]
-							: []),
-					],
+					warnings: unsaid,
 					digest: h.props.ask.id,
 					actor: { id: h.props.session, name: "The agent", kind: "agent" },
 					choices: choicesOf(h.props.ask),
@@ -225,6 +226,7 @@ export const AgentApproval = Html.component({
 											agentId: `ask-change:${h.props.ask.id}:${file}:${at}`,
 											before: edit.before,
 											after: edit.after,
+											...(change.whole ? {} : { piece: true }),
 											title: change.path,
 											language: languageOfPath(change.path),
 											layout: "unified",
@@ -232,6 +234,8 @@ export const AgentApproval = Html.component({
 									}),
 								),
 							),
+							// said again under the last of them: many changes put what heads the card out of sight
+							...unsaid.map((text) => InlineNotice(h, { tone: "warning", text })),
 						),
 				},
 				onEmit: only({
