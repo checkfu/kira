@@ -83,7 +83,7 @@ public struct SavedPages: Sendable {
 	/// Run in the page: the page as it stands, as one document that needs nothing else and runs nothing.
 	public static let copying = """
 		const css = [...document.styleSheets].flatMap((sheet) => {
-			try { return [...sheet.cssRules].map((rule) => rule.cssText) } catch { return [] }
+			try { return [...sheet.cssRules].filter((rule) => !(rule instanceof CSSFontFaceRule)).map((rule) => rule.cssText) } catch { return [] }
 		}).join("\\n")
 		const page = document.documentElement.cloneNode(true)
 		const live = [...document.documentElement.querySelectorAll("img, canvas, input, textarea")]
