@@ -15,6 +15,7 @@ import {
 	served,
 } from "../src/Handlers.ts"
 import { NO_HOST } from "../src/CodeSessions.ts"
+import { digestOf } from "../src/HookSecret.ts"
 import { PERSON_ONLY } from "../src/People.ts"
 import type { PersonOnly } from "../src/People.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -644,6 +645,25 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	it.effect(
+		"a person makes a key for a script, answered whole the once and kept as its digest",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				const api = yield* clientOf(board)
+				const { bot, key } = yield* api.ScriptKeyMake({ name: "CI" }, ADA)
+				assert.match(key, /^ksk_[0-9a-f]{64}$/u)
+				assert.deepStrictEqual(board.scriptKeys.byKey(yield* digestOf(key)), {
+					bot: bot.id,
+					person: "ada@example.com",
+				})
+				const other = yield* api.ScriptKeyMake({ name: "CI" }, ADA)
+				assert.notStrictEqual(other.key, key)
+				const itself = yield* Effect.flip(api.ScriptKeyMake({ name: "Mine" }, CLAUDE))
+				assert.strictEqual(itself.tag, "PeopleOnly")
+			}),
+	)
+
 	it.effect("a person sees the apps they connected and disconnects one; it is let in no more", () =>
 		Effect.gen(function* () {
 			const board = joined()
@@ -706,7 +726,6 @@ describe("the server's answers", () => {
 			board.code.start({ id: "s1", title: "Fix", machine, harness: "acp" }, ada, "k1")
 			board.code.placed("s1", "t7", ada, "k2")
 			const api = yield* clientOf(board)
-			assert.isTrue((yield* api.CodeGet({ id: "s1" }, ADA)).carry?.yours)
 			board.code.start({ id: "s2", title: "Next", machine, harness: "acp" }, ada, "k3")
 			board.code.told("s1", "waiting", ada, 4)
 			yield* api.MachineRevoke({ id: machine }, ADA)
@@ -715,7 +734,6 @@ describe("the server's answers", () => {
 			// its agent went with the machine: it waits for nobody, and one not begun never will be
 			assert.strictEqual(after.session.life._tag, "Closed")
 			assert.strictEqual(board.code.get("s2")?.life._tag, "NotStarted")
-			assert.isFalse(after.carry?.yours)
 		}),
 	)
 

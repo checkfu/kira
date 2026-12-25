@@ -141,6 +141,9 @@ const ROWS = {
 	SessionPulls: { none: "the pull requests of sessions' branches" },
 	PullsOpen: { none: "the pull requests of the projects' repositories" },
 	PullsToStart: { none: "the pull requests of a project's repository" },
+	CodePullComments: {
+		none: "what was written on a session's pull request: never a conversation's",
+	},
 	CodeNotes: { none: "comments on a session's lines: never a conversation's" },
 	Search: { ask: (api, as) => api.Search({ text: SECRET, take: 50 }, as), bobSees: true },
 	Refusals: { none: "the door's refusals" },
@@ -253,6 +256,7 @@ const ROWS = {
 	Join: { none: "joining" },
 	BotDisconnect: { none: "bots" },
 	BotSet: { none: "bots" },
+	ScriptKeyMake: { none: "bots" },
 	HostedBots: { none: "bots" },
 	HostedBotsShared: { none: "bots" },
 	HostedBotMake: { none: "bots" },

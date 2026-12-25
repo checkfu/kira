@@ -39,8 +39,8 @@ it("saves a bot of one's own as a file, and says what is not in it", async () =>
 			.toExist()
 		const [file] = yield* TestFiles.downloads
 		assert.strictEqual(file?.name, "Max.bots.json")
-		const text = yield* Effect.promise(async () => file?.text())
-		const read = Schema.decodeUnknownSync(Schema.fromJsonString(BotFile))(text)
+		const text = yield* Effect.promise(async () => (await file?.text()) ?? "")
+		const read = yield* Schema.decodeEffect(Schema.fromJsonString(BotFile))(text)
 		assert.strictEqual(read.bots[0]?.instructions, "Write to ….")
 	}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestFiles.layer)), Effect.runPromise)
 })

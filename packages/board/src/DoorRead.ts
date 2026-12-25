@@ -43,9 +43,13 @@ import type { DesignAsked } from "./DesignReads.ts"
 import { tokensOf } from "./Canvas.ts"
 import { labelIdsOf } from "./Labels.ts"
 import { dayText, dayWritten } from "./FieldWords.ts"
-import { THREAD_SHOWN, fieldSaid, linkWordOf } from "./DoorSchemas.ts"
+import { THREAD_SHOWN, fieldSaid, linkWordOf, runLinesOf, saidOf } from "./DoorSchemas.ts"
+import type { CodeRunRead } from "./DoorSchemas.ts"
+import type { RunWanted } from "./RunWords.ts"
 import { linksWhole, tablesNamed } from "./DocLinks.ts"
 import { makeDoorDashboards } from "./DoorDashboards.ts"
+import { askedAfter, askedInFull } from "./DoorAsked.ts"
+import type { AskedReading } from "./DoorAsked.ts"
 import { makeDoorRuns } from "./DoorRuns.ts"
 import type { StepsRead } from "./DoorRuns.ts"
 import type { QuestionAsked } from "./Questions.ts"
@@ -127,6 +131,7 @@ const LONG_FIELDS: ReadonlySet<string> = new Set([
 	"prompts",
 	"setup_script",
 	"copy_files",
+	"checkout_paths",
 	"archive_script",
 	"review_looks",
 	"run_script",
@@ -145,7 +150,7 @@ const CONVERSATION_PAGE = 12_000
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), conversation (an earlier conversation of yours), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), pulls: true (the open pull requests), library: true (the whiteboard library) or icons (words an icon is found by)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), conversation (an earlier conversation of yours), chat (a conversation you started with BotAsk), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), pulls: true (the open pull requests), library: true (the whiteboard library) or icons (words an icon is found by)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -164,6 +169,31 @@ export const projectSummaryOf = (project: ProjectListed, call: DoorCall): Projec
 const saidBy = (by: "person" | "agent") => (by === "agent" ? "you" : by)
 
 /** What the door answers when it is read: an issue, a project or a doc in full, with its thread, activity and links. */
+/** How a run stands, as the board knows it; its lines and ports are its machine's to tell. */
+const runRead = ({ state, stopping }: Pick<RunWanted, "state" | "stopping">): CodeRunRead => {
+	if (state._tag === "Over") {
+		return {
+			state: "over",
+			exit: state.code,
+			...(state.output === "" ? {} : { lines: runLinesOf(state.output.split("\n")) }),
+		}
+	}
+	if (stopping) {
+		return { state: "stopping" }
+	}
+	switch (state._tag) {
+		case "Sent": {
+			return { state: "starting" }
+		}
+		case "Asks": {
+			return { state: "asks" }
+		}
+		case "Going": {
+			return { state: "running" }
+		}
+	}
+}
+
 export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTables) => {
 	const runs = makeDoorRuns(board)
 	const dashboards = makeDoorDashboards(board)
@@ -911,6 +941,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			readonly table?: string | undefined
 			readonly code?: string | undefined
 			readonly conversation?: string | undefined
+			readonly chat?: string | undefined
+			readonly wait?: number | undefined
 			readonly automation?: string | undefined
 			readonly run?: string | undefined
 			readonly runs?: boolean | undefined
@@ -926,6 +958,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		steps?: StepsRead,
 		/** The icons its words find, from the set whoever holds the board has loaded. */
 		icons?: IconsRead,
+		/** For a conversation an app started: what the agent service says of it, undefined if it can't be read. */
+		asked?: AskedReading,
 	) => {
 		const subjects = [
 			given.template,
@@ -938,6 +972,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.doc,
 			given.code,
 			given.conversation,
+			given.chat,
 			given.automation,
 			given.run,
 			given.mentions === true ? "mentions" : undefined,
@@ -975,6 +1010,19 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.sort === undefined
 		) {
 			return { conversation: conversationOf(given.conversation, given.after, call) }
+		}
+		if (given.chat !== undefined && given.filter === undefined && given.sort === undefined) {
+			return {
+				chat: askedInFull(
+					board.botAsks.get(given.chat, call.actor),
+					asked,
+					askedAfter(given.after),
+					call.link,
+				),
+			}
+		}
+		if (given.wait !== undefined) {
+			throw refusal("BadInput", "wait is for a conversation you started: send its id as chat.")
 		}
 		if (
 			given.filter !== undefined ||
@@ -1201,6 +1249,17 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			}
 			const worksOn = session.issue === null ? undefined : board.issues.get(session.issue)
 			const pulls = board.pullRequests.ofSession(session.id)
+			// on a machine kira holds what its agent said, which may quote its person's computer: read by
+			// the agents that act for them alone, and as outside words, as a reply from the host is
+			const reply =
+				session.machine === null || personFor(call.actor) !== session.owner
+					? null
+					: board.code.lastReply(session.id)
+			// what the run of its project's script wrote may quote that computer too: the same readers alone
+			const run =
+				session.machine === null || personFor(call.actor) !== session.owner
+					? null
+					: board.codeScriptRuns.wanted(session.id)
 			const code: CodeInFull = {
 				id: session.id,
 				title: session.title,
@@ -1221,8 +1280,13 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 					: {
 							pullRequests: pulls.map(pullRequestLine),
 						}),
+				...(reply === null ? {} : { said: saidOf(reply) }),
+				...(run === null ? {} : { run: runRead(run) }),
 				// what GitHub says is from outside, as anything else that came from there
-				...(board.outside("code_session", session.id).length > 0 || pulls.length > 0
+				...(board.outside("code_session", session.id).length > 0 ||
+				pulls.length > 0 ||
+				reply !== null ||
+				run !== null
 					? { outside: true }
 					: {}),
 			}

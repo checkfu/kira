@@ -43,7 +43,10 @@ const styles = stylex.create({
 	},
 	words: { flexGrow: 1, flexBasis: 280, minWidth: 0 },
 	title: {
-		display: "block",
+		display: "flex",
+		alignItems: "center",
+		// a finger gets 44px to tap
+		minBlockSize: { default: 24, "@media (pointer: coarse)": density.control },
 		overflowWrap: "anywhere",
 		color: color.fg,
 		fontSize: font.base,
@@ -66,7 +69,7 @@ const styles = stylex.create({
 		display: "inline-flex",
 		alignItems: "center",
 		// a finger gets 44px to tap
-		minBlockSize: { default: null, "@media (pointer: coarse)": density.control },
+		minBlockSize: { default: 24, "@media (pointer: coarse)": density.control },
 		color: { default: color.muted, ":hover": color.fg },
 		textUnderlineOffset: "2px",
 	},
@@ -194,7 +197,7 @@ export const CodePullsPage = Html.component({
 					!lookingOf(h) &&
 						startsIn !== null &&
 						ButtonLink(h, codePullHref(startsIn, pull.number), { size: "sm" })
-							.attrs({ "aria-label": `Work on #${pull.number}` })
+							.attrs({ "aria-label": `Work on this, #${pull.number}` })
 							.children("Work on this"),
 				)
 		return Page(

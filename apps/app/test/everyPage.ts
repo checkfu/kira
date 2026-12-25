@@ -182,6 +182,7 @@ const clientOver = (
  */
 const SERVER = {
 	"/api/code/models": { models: ["model-one"] },
+	"/api/code/models/backups": { models: [] },
 	"/api/code/offers": { savedFiles: true },
 	"/api/code/environments": { environments: [] },
 	"/api/code/vaults": { vaults: [] },

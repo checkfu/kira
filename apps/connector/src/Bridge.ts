@@ -20,6 +20,8 @@ import type {
 	StartFailed,
 	StandingDetail,
 	TurnTold,
+	FilesTold,
+	FilesWant,
 	TurnWant,
 } from "@kira/wire/MachineApi"
 import { isSamePlan, NAMED_MOST, oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
@@ -37,9 +39,12 @@ import {
 	COMMITS,
 	COMMITS_AT_REST,
 	TAKES_SERVERS,
+	RUNS_BOTS,
 	PULL_WORDS,
 	KEEPS_TURNS,
 	READS_FILES,
+	RUN_LOGS,
+	WRITES_FILES,
 	SETS_MODE,
 	SETS_OPTIONS,
 	TAKES_FILES,
@@ -64,9 +69,10 @@ import * as Ref from "effect/Ref"
 import * as Schedule from "effect/Schedule"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
-import { ChildProcess } from "effect/process"
-import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import type { Scope } from "effect/Scope"
+import { dirname, join } from "node:path"
+import { keptPath } from "./SignIn.ts"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import type { Arranging } from "./Arranging.ts"
 import { makeAcp } from "./Acp.ts"
@@ -80,10 +86,12 @@ import type { Landing } from "./Landing.ts"
 import { deliverToAgent } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Places } from "./Places.ts"
+import { makeRunScripts } from "./RunScripts.ts"
 import { makeSetupScripts, setupFailedWords } from "./SetupScripts.ts"
 import { worktreesPath } from "./Places.ts"
 import type { Stays } from "./Archiving.ts"
 
+const noFiles = (why: string): FilesTold => ({ _tag: "Not", why })
 const noTurn = (why: NoTurn): TurnTold => ({ _tag: "Not", why })
 
 /**
@@ -291,6 +299,8 @@ export const makeBridge = (
 		const files = yield* FileSystem.FileSystem
 		const one = yield* Semaphore.make(1)
 		const publishing = yield* Semaphore.make(1)
+		/** Two saves of a file never both find what they began from. */
+		const saving = yield* Semaphore.make(1)
 		const publish = <A, E, R>(work: Effect.Effect<A, E, R>) =>
 			Effect.forkScoped(publishing.withPermits(1)(work))
 
@@ -434,7 +444,7 @@ export const makeBridge = (
 				}
 				const said = yield* kira.archiving ?? Effect.succeed([])
 				for (const session of archived) {
-					if (running.has(session) || runningOf(session)) {
+					if (running.has(session) || runScripts.isGoing(session)) {
 						continue
 					}
 					const how = said.find(({ sessions }) => sessions.includes(session))
@@ -542,6 +552,7 @@ export const makeBridge = (
 									prompt: session.prompt ?? null,
 									attached: session.attached,
 									soFar: session.fork?.soFar,
+									about: session.bot?.about,
 									lastSeq: session.lastSeq,
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
@@ -666,6 +677,20 @@ export const makeBridge = (
 						noTurn("working"),
 					)
 				}).pipe(Effect.orElseSucceed(() => noTurn("failed"))),
+			/** Reads its files at any time, and writes one only between two turns of its agent. */
+			files: (session: string, want: FilesWant): Effect.Effect<FilesTold> =>
+				Effect.gen(function* () {
+					if (places === undefined) {
+						return noFiles("This machine keeps no worktrees.")
+					}
+					const asked = places.files(session, want)
+					if (want._tag !== "Write") {
+						return yield* asked
+					}
+					return Option.getOrElse(yield* betweenTurns(session, saving.withPermits(1)(asked)), () =>
+						noFiles("Its agent is at work. Wait for it to finish, or stop it, then save."),
+					)
+				}).pipe(Effect.orElseSucceed(() => noFiles("Its machine could not do that."))),
 			/** Has its agent changed while it goes; one that is not running here is said to be so. */
 			setting: (
 				session: string,
@@ -695,14 +720,24 @@ export const makeBridge = (
 				}),
 		}
 
-		/** Run scripts: one child process a project, in the session's folder. */
-		const runChildren = new Map<
-			string,
-			{ id: string; session: string; kill(): Effect.Effect<void> }
-		>()
-		/** Whether a script of this session's project still goes. */
-		const runningOf = (session: string) =>
-			[...runChildren.values()].some((each) => each.session === session)
+		/** What a script of a session is told of it. */
+		const envOf = (session: MachineSession) =>
+			Effect.map(places?.made(session.id) ?? Effect.undefined, (place) => ({
+				KIRA_SESSION: session.id,
+				KIRA_PROJECT: session.project?.id ?? "",
+				...(place === undefined
+					? {}
+					: {
+							KIRA_WORKTREE: place.path,
+							KIRA_ROOT: place.root,
+							KIRA_BRANCH: place.branch,
+							KIRA_BASE: place.base,
+						}),
+			}))
+
+		const runScripts = yield* makeRunScripts((session, run, state) =>
+			toldRun(kira, session, run, state),
+		)
 
 		const runStart = (session: MachineSession, run: RunWanted, cwd: string) =>
 			Effect.gen(function* () {
@@ -716,8 +751,9 @@ export const makeBridge = (
 				}
 				// the script comes from kira, where anyone in the workspace may write it: it runs
 				// only once this machine's owner allowed that very text here (bun connector setup)
-				const project = session.project?.id ?? ""
+				const project = session.project?.id ?? null
 				if (
+					project === null ||
 					!(yield* (
 						options.agreed?.is(project, { _tag: "Run", script: run.script }) ??
 						Effect.succeed(false)
@@ -731,103 +767,30 @@ export const makeBridge = (
 					}
 					return
 				}
-				// a project has one run at a time on a machine: starting this one stops its other
-				const key = session.project?.id ?? session.id
-				const other = runChildren.get(key)
-				if (other !== undefined && other.id !== run.id) {
-					if (!run.alone) {
-						return
-					}
-					runChildren.delete(key)
-					yield* other.kill()
-					yield* toldRun(kira, other.session, other.id, {
-						_tag: "Over",
-						why: "replaced",
-						code: null,
-						output: "",
-					})
-				}
-				const spawner = yield* ChildProcessSpawner
-				const port = 39_400 + (runChildren.size % 20)
-				const place = yield* places?.made(session.id) ?? Effect.undefined
-				const child = yield* spawner
-					.spawn(
-						// the run script runs in the session's folder, told which session and port
-						// it serves, as the hosted ones are
-						// biome-ignore lint: the script is kira's own words
-						ChildProcess.make("/bin/sh", ["-c", run.script], {
-							cwd,
-							env: {
-								KIRA_SESSION: session.id,
-								KIRA_PORT: String(port),
-								KIRA_PROJECT: session.project?.id ?? "",
-								...(place === undefined
-									? {}
-									: {
-											KIRA_WORKTREE: place.path,
-											KIRA_ROOT: place.root,
-											KIRA_BRANCH: place.branch,
-											KIRA_BASE: place.base,
-										}),
-							},
-							extendEnv: true,
-							stdin: "ignore",
-						}),
-					)
-					.pipe(Effect.orElseSucceed(() => null))
-				if (child === null) {
-					return yield* toldRun(kira, session.id, run.id, {
-						_tag: "Over",
-						why: "not_started",
-						code: null,
-						output: "",
-					})
-				}
-				runChildren.set(session.project?.id ?? session.id, {
-					id: run.id,
-					session: session.id,
-					kill: () => child.kill({ killSignal: "SIGTERM" }).pipe(Effect.asVoid, Effect.ignore),
-				})
-				yield* toldRun(kira, session.id, run.id, {
-					_tag: "Going",
-					terminal: `run_${run.id}`,
-					port,
-					address: null,
-				})
-				yield* Effect.forkScoped(
-					Effect.flatMap(child.exitCode, (code) =>
-						Effect.gen(function* () {
-							// stopped or replaced on purpose, it was said then
-							if (runChildren.get(key)?.id !== run.id) {
-								return
-							}
-							runChildren.delete(key)
-							yield* toldRun(kira, session.id, run.id, {
+				if (run.alone) {
+					for (const other of runScripts.goingOf(project)) {
+						const replaced = runScripts.of(other)
+						if (other !== session.id && replaced !== undefined) {
+							yield* runScripts.stop(other, "replaced")
+							yield* toldRun(kira, other, replaced.id, {
 								_tag: "Over",
-								why: code === 0 ? "exited" : "stopped",
-								code: Number(code),
+								why: "replaced",
+								code: null,
 								output: "",
 							})
-						}).pipe(Effect.ignore),
-					),
-				)
-			})
-
-		const runStop = (session: MachineSession) =>
-			Effect.gen(function* () {
-				const key = session.project?.id ?? session.id
-				const held = runChildren.get(key)
-				if (held === undefined) {
-					return
+						}
+					}
 				}
-				runChildren.delete(key)
-				yield* held.kill()
-				yield* toldRun(kira, session.id, held.id, {
-					_tag: "Over",
-					why: "stopped",
-					code: null,
-					output: "",
+				// one this session still has here is of a run kira no longer knows
+				yield* runScripts.stop(session.id)
+				const state = yield* runScripts.start(session.id, {
+					id: run.id,
+					project,
+					script: run.script,
+					cwd,
+					env: yield* envOf(session),
 				})
+				yield* toldRun(kira, session.id, run.id, state)
 			})
 
 		/** Where each session's agent was started on this machine: its run script goes there too. */
@@ -836,24 +799,41 @@ export const makeBridge = (
 		/** Makes each session's run what kira wants of it, and says how it stands where kira has not heard. */
 		const runs = (sessions: ReadonlyArray<MachineSession>) =>
 			Effect.gen(function* () {
+				const wanted = new Set(
+					sessions.flatMap(({ id, run }) => (run === undefined || run === null ? [] : [id])),
+				)
+				for (const session of runScripts.sessions()) {
+					if (!wanted.has(session)) {
+						yield* runScripts.stop(session)
+						runScripts.forget(session)
+					}
+				}
 				for (const session of sessions) {
 					const { run } = session
 					if (run === undefined || run === null) {
 						continue
 					}
-					const held = runChildren.get(session.project?.id ?? session.id)
-					if (
-						session.state === "ended" ||
-						session.ending === true ||
-						run.stopping ||
-						run.state._tag === "Over"
-					) {
-						if (held?.id === run.id) {
-							yield* runStop(session).pipe(Effect.ignore)
+					if (session.state === "ended" || session.ending === true || run.stopping) {
+						yield* runScripts.stop(session.id)
+						if (run.state._tag !== "Over") {
+							yield* toldRun(kira, session.id, run.id, {
+								_tag: "Over",
+								why: "stopped",
+								code: null,
+								output: "",
+							})
 						}
 						continue
 					}
+					if (run.state._tag === "Over") {
+						continue
+					}
+					const held = runScripts.of(session.id)
 					if (held?.id === run.id) {
+						// kira did not hear it, or heard two words of it in the wrong order
+						if (held.state._tag !== run.state._tag) {
+							yield* toldRun(kira, session.id, run.id, held.state)
+						}
 						continue
 					}
 					if (run.state._tag === "Going") {
@@ -868,7 +848,7 @@ export const makeBridge = (
 					}
 					const cwd = cwds.get(session.id)
 					if (cwd !== undefined) {
-						yield* runStart(session, run, cwd).pipe(Effect.ignore)
+						yield* runStart(session, run, cwd)
 					}
 				}
 			})
@@ -949,23 +929,40 @@ export const makeBridge = (
 					cwd,
 					run,
 					copied,
-					env: {
-						KIRA_SESSION: session.id,
-						KIRA_PROJECT: project,
-						...(place === undefined
-							? {}
-							: {
-									KIRA_WORKTREE: place.path,
-									KIRA_ROOT: place.root,
-									KIRA_BRANCH: place.branch,
-									KIRA_BASE: place.base,
-								}),
-					},
+					env: yield* envOf(session),
 				})
 				yield* told({ _tag: "Running", run, copied, output: "" })
 				yield* log(`Running the setup of "${oneLine(session.title)}"`)
 				return NOT_YET
 			})
+
+		/** Where a bot's agent works: a folder of the bot's own beside the sign-in, the same for all its conversations. */
+		const botFolder = (bot: string) => {
+			const folder = join(dirname(keptPath()), "bots", bot)
+			return Effect.as(files.makeDirectory(folder, { recursive: true, mode: 0o700 }), folder)
+		}
+
+		/** The sessions running here that are a bot's. */
+		const bots = new Set<string>()
+		/**
+		 * Ends each bot's agent that kira no longer names: its person took the bot off this machine, or
+		 * put it away. What is not said is read as over here, unlike a coding session, whose work is kept.
+		 */
+		const endBotsBut = (sessions: ReadonlyArray<MachineSession>) => {
+			const wanted = new Set(
+				sessions.flatMap(({ id, bot, state }) =>
+					bot === undefined || state === "ended" ? [] : [id],
+				),
+			)
+			return Effect.forEach(
+				[...bots].filter((session) => !wanted.has(session)),
+				(session) => {
+					bots.delete(session)
+					return acpSessions.end(session)
+				},
+				{ discard: true },
+			)
+		}
 
 		/** Start an agent for every acp session that waits for one. One at a time, so none starts twice. */
 		const reconcile = one.withPermits(1)(
@@ -978,6 +975,7 @@ export const makeBridge = (
 				yield* setups.stopBut(
 					new Set(sessions.filter((s) => s.state !== "ended" && !s.ending).map((s) => s.id)),
 				)
+				yield* endBotsBut(sessions)
 				yield* bringBack(live)
 				// an archived session is not among them: the pictures sent to it go
 				yield* pictures?.clearBut(live) ?? Effect.void
@@ -986,7 +984,6 @@ export const makeBridge = (
 				for (const session of sessions) {
 					if (session.ending === true) {
 						if (session.state !== "ended") {
-							yield* runStop(session).pipe(Effect.ignore({ log: true }))
 							if (!(yield* acpSessions.end(session.id))) {
 								yield* kira.told(session.id, "ended").pipe(Effect.ignore({ log: true }))
 							}
@@ -1002,6 +999,22 @@ export const makeBridge = (
 						continue
 					}
 					if (session.state === "ended" || running.has(session.id)) {
+						continue
+					}
+					if (session.bot !== undefined) {
+						bots.add(session.id)
+						yield* botFolder(session.bot.id).pipe(
+							Effect.matchEffect({
+								onFailure: () =>
+									acpSessions.start(
+										session,
+										options.cwd,
+										agents,
+										"This machine could not make this bot's folder. Check that kira's config folder can be written.",
+									),
+								onSuccess: (folder) => acpSessions.start(session, folder, agents),
+							}),
+						)
 						continue
 					}
 					let kept: string | undefined
@@ -1104,7 +1117,7 @@ export const makeBridge = (
 						),
 					)
 					for (const session of yield* places.open) {
-						if (!going.has(session) && !waiting.has(session) && !runningOf(session)) {
+						if (!going.has(session) && !waiting.has(session) && !runScripts.isGoing(session)) {
 							const place = yield* places.settle(session)
 							if (place?._tag === "Worktree") {
 								yield* log(
@@ -1156,7 +1169,9 @@ export const makeBridge = (
 						ATTACHES,
 						SETS_MODE,
 						SETS_OPTIONS,
-						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES]),
+						RUNS_BOTS,
+						RUN_LOGS,
+						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined
 							? []
@@ -1202,6 +1217,8 @@ export const makeBridge = (
 								one.withPermits(1)(
 									Effect.gen(function* () {
 										yield* setups.stop(words.session)
+										yield* runScripts.stop(words.session)
+										runScripts.forget(words.session)
 										yield* acpSessions.end(words.session)
 										const left = yield* options.places?.forget(words.session) ?? Effect.succeed([])
 										yield* forgetKept(words.session).pipe(
@@ -1421,13 +1438,15 @@ export const makeBridge = (
 						}
 						case "files": {
 							return Effect.forkScoped(
-								Effect.flatMap(
-									places?.files(words.session, words.want) ??
-										Effect.succeed({
-											_tag: "Not",
-											why: "This machine keeps no worktrees.",
-										} as const),
-									(told) => say({ _tag: "filed", ask: words.ask, told }),
+								Effect.flatMap(acpSessions.files(words.session, words.want), (told) =>
+									say({ _tag: "filed", ask: words.ask, told }),
+								),
+							)
+						}
+						case "runLog": {
+							return Effect.forkScoped(
+								Effect.flatMap(runScripts.log(words.session, words.want), (told) =>
+									say({ _tag: "runLogged", ask: words.ask, told }),
 								),
 							)
 						}

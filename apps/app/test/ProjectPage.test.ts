@@ -258,6 +258,16 @@ describe("a project's page", () => {
 			yield* page.type(copies, ".env\nkeys/*.json")
 			yield* page.click(button("Save"))
 			yield* page.expect(copies).toBeAbsent()
+			const folders = HtmlLocator.role("textbox", { name: "Folders to check out" })
+			yield* page.click(button("Add folders to check out"))
+			yield* page.type(folders, "apps/*")
+			yield* page.click(button("Save"))
+			yield* page.expect(Locator.text("name folders from the top of the repository")).toExist()
+			assert.isNull(board.projects.get("p1")?.checkout_paths ?? null)
+			yield* page.type(folders, "apps/web\npackages/ui/")
+			yield* page.click(button("Save"))
+			yield* page.expect(folders).toBeAbsent()
+			assert.strictEqual(board.projects.get("p1")?.checkout_paths, "apps/web\npackages/ui/")
 			assert.deepStrictEqual(held(), ["bun install", ".env\nkeys/*.json"])
 			yield* page.click(button("Remove setup script"))
 			yield* page.expect(Locator.text("Setup script: none")).toExist()
@@ -320,8 +330,7 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	// KIR-746: no session starts a run script, so none is offered; one kept from before can go
-	it("offers no run script, and says a kept one is started by nothing, and removes it", async () => {
+	it("keeps the script that starts its app, and removes it", async () => {
 		const { board, layer } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")
 		})
@@ -329,16 +338,15 @@ describe("a project's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
 			yield* page.expect(button("Set up session folders")).toExist()
-			yield* page.expect(button("Add a run script")).toBeAbsent()
 			yield* page.expect(heading("Run the app")).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
-		board.projects.edit("p1", "run_script", null, "bun dev --port $KIRA_PORT", person(BEA, 3), "k2")
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheProject, {})
-			yield* page.expect(heading("Run the app")).toExist()
-			yield* page
-				.expect(Locator.text("no coding session starts it now", { exact: false }))
-				.toExist()
+			yield* page.click(button("Add a run script"))
+			yield* page.type(
+				HtmlLocator.role("textbox", { name: "Run script" }),
+				"bun dev --port $KIRA_PORT",
+			)
+			yield* page.click(button("Save"))
+			yield* page.expect(button("Remove run script")).toExist()
+			assert.strictEqual(board.projects.get("p1")?.run_script, "bun dev --port $KIRA_PORT")
 			yield* page.click(button("Remove run script"))
 			yield* page.expect(heading("Run the app")).toBeAbsent()
 			assert.isNull(board.projects.get("p1")?.run_script ?? null)

@@ -18,6 +18,7 @@ import {
 	ExtraTerminal,
 	FilePatch,
 	FileRead,
+	FileSave,
 	FILES_FOUND_MOST,
 	FilesFound,
 	FilesTold,
@@ -83,6 +84,7 @@ export {
 	ExtraTerminal,
 	FilePatch,
 	FileRead,
+	FileSave,
 	FILES_FOUND_MOST,
 	FilesFound,
 	FilesTold,
@@ -142,6 +144,8 @@ type MachineProject = typeof MachineProject.Type
 export const MachineStart = Schema.Struct({
 	base: Schema.NullOr(SessionBase),
 	baseBranch: Schema.NullOr(Schema.String),
+	/** the folders of its repository to check out; left out for all of it, and by a kira built before this */
+	folders: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 export type MachineStart = typeof MachineStart.Type
 
@@ -159,6 +163,14 @@ export const MachineFork = Schema.Struct({
 	soFar: Schema.String,
 })
 export type MachineFork = typeof MachineFork.Type
+
+/** A bot of this machine's owner that lives in kira, run here on the agent they picked for it. */
+const MachineBot = Schema.Struct({
+	/** its id: its folder on the machine is named by it, so nothing that could be a path is one */
+	id: Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/u)),
+	/** what it is told of itself before its person's first words, and never shown as said */
+	about: Schema.String,
+})
 
 /** A session as its machine is told of it. */
 export const MachineSession = Schema.Struct({
@@ -206,6 +218,11 @@ export const MachineSession = Schema.Struct({
 	tools: Schema.optionalKey(Schema.Literal(true)),
 	/** Its project's tool servers, each given to its agent only once this machine's owner allowed it here. Left out for none. */
 	servers: Schema.optionalKey(Schema.Array(MachineServer)),
+	/**
+	 * It is a conversation with this bot, and no coding session: it works in the bot's own folder, with
+	 * no worktree. Only on a machine that has said it `RUNS_BOTS`; left out for a coding session.
+	 */
+	bot: Schema.optionalKey(MachineBot),
 })
 export type MachineSession = typeof MachineSession.Type
 

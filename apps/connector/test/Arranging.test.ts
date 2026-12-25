@@ -94,7 +94,7 @@ describe("A machine's setup", () => {
 					"{",
 					"{}",
 					'{"archive_script":" "}',
-					'{"setup_script":"x","run_script":"y"}',
+					'{"setup_script":"x","other_script":"y"}',
 					JSON.stringify({ setup_script: "a".repeat(65_537) }),
 				]) {
 					writeFileSync(file, text)

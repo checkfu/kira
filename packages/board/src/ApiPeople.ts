@@ -11,7 +11,7 @@ import { BotLearning as Learning } from "./BotLearning.ts"
 import { BotSuggestion, BotCheckIn as CheckIn, SuggestionAnswer } from "./BotSuggestions.ts"
 import { Timeline, TimelineAsked } from "./BotTimeline.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
-import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
+import { Bot, BotChoice, BotId, BotName, ClientName } from "./Bots.ts"
 import { Made, MadeAsked } from "./ChatMade.ts"
 import { AccountLabel, Connection, NewConnection } from "./Connections.ts"
 import { RunsIn } from "./ConversationRuns.ts"
@@ -120,6 +120,13 @@ export class Bots extends Rpc.make("Bots", {
 export class BotDisconnect extends Rpc.make("BotDisconnect", {
 	payload: { id: BotId },
 	success: Bot,
+	error: Refused,
+}) {}
+
+/** Makes a key for the caller's scripts: a connected app of theirs, and its key, shown once and never kept. */
+export class ScriptKeyMake extends Rpc.make("ScriptKeyMake", {
+	payload: { name: ClientName },
+	success: Schema.Struct({ bot: Bot, key: Schema.String }),
 	error: Refused,
 }) {}
 
@@ -963,6 +970,7 @@ export const PeopleCalls = RpcGroup.make(
 	Bots,
 	BotNames,
 	BotDisconnect,
+	ScriptKeyMake,
 	HostedBots,
 	HostedBotsShared,
 	HostedBotMake,

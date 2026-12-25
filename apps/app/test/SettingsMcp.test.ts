@@ -9,6 +9,8 @@ import { designSkill } from "@kira/board/DesignSkill"
 import { DesignSkill, installCommand, SKILL_FOLDERS } from "../src/settings/DesignSkill.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { Mcp } from "../src/settings/Mcp.ts"
+import { ScriptKeys } from "../src/settings/ScriptKeys.ts"
+import { BEA, world } from "./world.ts"
 import {
 	ConnectClients,
 	DOOR_LOCAL_COMMAND,
@@ -32,6 +34,22 @@ describe("settings: connect an AI app", () => {
 				}),
 			),
 		)
+	})
+})
+
+describe("settings: keys for scripts", () => {
+	it("makes a key, shows it the once with where it goes, and lists it with the connected apps", async () => {
+		const { layer, board } = world(() => undefined)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ScriptKeys, {})
+			yield* page.type(HtmlLocator.label("New key's name"), "Nightly build")
+			yield* page.click(HtmlLocator.role("button", { name: "Make key" }))
+			yield* page.expect(HtmlLocator.label("The key for Nightly build")).toExist()
+			assert.deepStrictEqual(
+				board.bots.of(BEA).map((bot) => [bot.client, bot.script, bot.trusted]),
+				[["Nightly build", true, false]],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
 

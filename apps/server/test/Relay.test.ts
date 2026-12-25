@@ -544,6 +544,11 @@ describe("a changed file asked of a machine", () => {
 		const { relay, words } = setUp({ online: true, can: [READS_FILES] })
 		relay.askFiles("s1", want, (answer) => void heard.push(answer))
 		assert.deepStrictEqual(words(), [{ _tag: "files", ask: 1, session: "s1", want }])
+		// nor asked to write one by a connector that only reads
+		const write = { _tag: "Write", path: "/a.ts", was: "a".repeat(64), text: "x" } as const
+		const older: Array<LandAnswer<FilesTold>> = []
+		relay.askFiles("s1", write, (answer) => void older.push(answer))
+		assert.deepStrictEqual(older, [{ _tag: "Outdated" }])
 		const told = { _tag: "File", read: { _tag: "Gone", path: "/a.ts" } } as const
 		relay.machineSaid(JSON.stringify({ _tag: "filed", ask: 1, told }))
 		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", outcome: told }])

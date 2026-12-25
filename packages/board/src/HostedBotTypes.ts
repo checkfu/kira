@@ -1,4 +1,6 @@
+import { Backups } from "./BotBackups.ts"
 import { BotId, ClientName, cannotRun } from "./Bots.ts"
+import { ToolSwitch, ToolsOff } from "./BotTools.ts"
 import { BotMode } from "./Outward.ts"
 import type { Bot } from "./Bots.ts"
 import { SentFiles } from "./SentWith.ts"
@@ -84,14 +86,18 @@ export const HostedBotChanges = Schema.Struct({
 	limit: Schema.optional(Schema.NullOr(SpendLimit)),
 	/** How hard it thinks; null for the model's own. */
 	effort: Schema.optional(Schema.NullOr(CodeEffort)),
+	/** The models it goes over to when its own gives out, in the order they are tried. */
+	backups: Schema.optional(Backups),
 	/** How much it does without asking. */
 	mode: Schema.optional(BotMode),
+	/** The web, a browser and its computer, each turned on or off; one not named stays as it is. */
+	tools: Schema.optional(Schema.Array(ToolSwitch)),
 })
 
 export type HostedBotChanges = typeof HostedBotChanges.Type
 
 /** What a bot may change of itself. */
-export type BotSelf = Pick<HostedBotChanges, "name" | "emoji" | "model" | "effort">
+export type BotSelf = Pick<HostedBotChanges, "name" | "emoji" | "model" | "effort" | "backups">
 
 /**
  * How a bot stands on the host: waiting to be made there, ready, or refused (with why). A bot
@@ -139,8 +145,12 @@ export const HostedBot = Schema.Struct({
 	remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** How hard it thinks; null for the model's own. */
 	effort: Schema.NullOr(CodeEffort).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** The models it goes over to when its own gives out. */
+	backups: Backups.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** How much it does without asking, as its person chose. */
 	mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
+	/** What its person turned off, of the web, a browser and its computer. */
+	toolsOff: ToolsOff.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** The skills it has, by id (Skills.ts). */
 	skills: SkillIds.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
@@ -195,6 +205,8 @@ export interface HostedBotWork {
 	/** The host's agent and vault, once made. */
 	readonly agent: string | null
 	readonly vault: string | null
+	/** Whether its vault holds, or is about to hold, a secret its commands are sent with. */
+	readonly secrets: boolean
 	/** When it last changed: what the host hears is as of then. */
 	readonly asOf: number
 }
@@ -337,6 +349,8 @@ export const BotChat = Schema.Struct({
 	 * Absent from a server from before this was kept, where nothing is unread.
 	 */
 	unreadAt: Schema.optional(Schema.NullOr(Schema.Int)),
+	/** The connected app that started it for its person; null where nobody but they or kira did. */
+	askedBy: Schema.optional(Schema.NullOr(Schema.String)),
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })
@@ -477,11 +491,12 @@ export const ChatStart = Schema.Struct({
 	folder: Schema.NullOr(Schema.String),
 	files: Schema.Array(Schema.Struct({ file: Schema.String, path: Schema.String })),
 	recalled: Schema.Array(Recalled),
-	/** a teammate's conversation: the door its session holds alone, and how its bot asks */
+	/** a teammate's conversation: the door its session holds alone, how its bot asks and what that goes without */
 	teammate: Schema.NullOr(
 		Schema.Struct({
 			door: Schema.String,
 			mode: BotMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("free"))),
+			toolsOff: ToolsOff.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		}),
 	),
 	/** which credential on the service signs in each of its bot's apps */
@@ -509,6 +524,7 @@ export interface UnstartedChat {
 	readonly vault: string
 	readonly model: string | null
 	readonly mode: BotMode
+	readonly toolsOff: ToolsOff
 	/** a teammate's chat on a bot that is not theirs: it holds none of its owner's connections */
 	readonly teammate: boolean
 	/** where the bot's door is, as the screens knew when it was made */

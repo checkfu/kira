@@ -18,6 +18,8 @@ export const fellBackWords = (fellBack: NonNullable<FellBack>): string => {
 			return "Started from where its folder stands: what was asked for is not a branch name."
 		case "bad_number":
 			return "Started from where its folder stands: what was asked for is not a pull request's number."
+		case "folders_unset":
+			return "The whole repository is checked out: git on that machine could not check out only the folders asked for."
 		default:
 			return "Started from where its folder stands, not where it was asked to."
 	}

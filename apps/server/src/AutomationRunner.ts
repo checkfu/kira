@@ -70,7 +70,7 @@ const NEEDS = "its bot needs something it couldn't get by itself."
  * that ran out of steps with no end step: how the last of them ended says how the run did. SEEN on a
  * real deployment: a run whose every step was done was called stopped.
  */
-const endedHowOf = ({
+export const endedHowOf = ({
 	status,
 	steps,
 }: Pick<CheckfuRun, "status" | "steps">): EndedHow | undefined => {
@@ -206,7 +206,7 @@ const saidNo = (error: CheckfuError): string => {
  * Why the agent service will not have it, when asking again will not change the answer; undefined
  * when it might. A 429 says to wait, but for one: it is full, and only archiving makes room.
  */
-const refusedWhy = (error: CheckfuError): string | undefined =>
+export const refusedWhy = (error: CheckfuError): string | undefined =>
 	hostSaid(error)._tag === "Full"
 		? FULL
 		: error.status >= 400 && error.status < 500 && error.status !== 409 && error.status !== 429

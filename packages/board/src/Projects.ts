@@ -9,7 +9,7 @@ import { refusal } from "./Refused.ts"
 import { PromptsText } from "./SavedPrompts.ts"
 import { RefName as BaseBranch } from "./SessionBase.ts"
 import type { ScriptReview } from "./MachineArranging.ts"
-import { CopyFiles, SetupScript } from "./SetupWords.ts"
+import { CheckoutPaths, CopyFiles, SetupScript } from "./SetupWords.ts"
 import { CodeEffort, SpendLimit } from "./SpendLimits.ts"
 import { any, Flag, rows, whereAll } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
@@ -152,6 +152,8 @@ const ProjectFields = {
 	/** what makes a new worktree of its repository ready on a person's machine: see SetupWords.ts */
 	setup_script: Schema.NullOr(SetupScript),
 	copy_files: Schema.NullOr(CopyFiles),
+	/** the folders its sessions on a person's machine check out: none is the whole repository */
+	checkout_paths: Schema.NullOr(CheckoutPaths),
 	/** what starts its app where a session works on a person's machine: see RunWords.ts */
 	run_script: Schema.NullOr(SetupScript),
 	/** "yes": one run of it at a time on each machine. None: as many as there are sessions */
@@ -188,6 +190,7 @@ export const ProjectField = Schema.Literals([
 	"cloud",
 	"setup_script",
 	"copy_files",
+	"checkout_paths",
 	"run_script",
 	"run_alone",
 	"merge_method",
@@ -223,6 +226,7 @@ export const Project = Schema.Struct({
 	/** absent from a server from before they could be set: none */
 	setup_script: Schema.optional(Schema.NullOr(Schema.String)),
 	copy_files: Schema.optional(Schema.NullOr(Schema.String)),
+	checkout_paths: Schema.optional(Schema.NullOr(Schema.String)),
 	run_script: Schema.optional(Schema.NullOr(Schema.String)),
 	run_alone: Schema.optional(Schema.NullOr(RunAlone)),
 	/** absent from a server from before it was a setting: squash */
@@ -258,6 +262,7 @@ export const ProjectListed = Schema.Struct({
 			cloud: ___,
 			setup_script: ____,
 			copy_files: _____,
+			checkout_paths: ____________,
 			archive_script: ______,
 			delete_branch: _______,
 			review_looks: ________,
@@ -446,7 +451,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, tool_servers, tools_allowed, code, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, members, start, target, repo, environment, vaults, session_hours, prompts, cloud, setup_script, copy_files, checkout_paths, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, tool_servers, tools_allowed, code, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined
@@ -559,7 +564,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 				if (project.archived) {
 					throw refusal("Archived")
 				}
-				const fields = ["setup_script", "archive_script"] as const
+				const fields = ["setup_script", "archive_script", "run_script"] as const
 				if (fields.some((field) => (project[field] ?? null) !== before[field])) {
 					throw refusal("Changed", "The project scripts changed. Review them again.")
 				}

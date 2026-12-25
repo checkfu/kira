@@ -300,6 +300,8 @@ export const turnView = <M>(
 	limitHref?: string | null,
 	hit?: Hit,
 	pinned?: boolean,
+	/** the bot is on a call, which does the speaking: no answer is read aloud beside it */
+	calling = false,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
@@ -424,13 +426,17 @@ export const turnView = <M>(
 									edited: moves.edit(opened.words),
 								}
 							: {}),
-						listen: Listen(h, {
-							key: `listen:${chat}:${turn.id}`,
-							props: {
-								chat,
-								answer: turn.state === "done" && answer?._tag === "Text" ? answer.body : null,
-							},
-						}),
+						...(calling
+							? {}
+							: {
+									listen: Listen(h, {
+										key: `listen:${chat}:${turn.id}`,
+										props: {
+											chat,
+											answer: turn.state === "done" && answer?._tag === "Text" ? answer.body : null,
+										},
+									}),
+								}),
 						beside:
 							turn.state === "done" &&
 							answer?._tag === "Text" &&

@@ -186,6 +186,7 @@ export default Alchemy.Stack(
 				CALL_LIMIT: Cloudflare.RateLimit("CALL_LIMIT", LIMITS.CALL_LIMIT),
 				HOOK_LIMIT: Cloudflare.RateLimit("HOOK_LIMIT", LIMITS.HOOK_LIMIT),
 				GUEST_LIMIT: Cloudflare.RateLimit("GUEST_LIMIT", LIMITS.GUEST_LIMIT),
+				KEY_LIMIT: Cloudflare.RateLimit("KEY_LIMIT", LIMITS.KEY_LIMIT),
 			},
 			compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
 			// the door is outside Access: only the version deployed now answers, never an older one

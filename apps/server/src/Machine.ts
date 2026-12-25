@@ -19,6 +19,7 @@ import type {
 	PullPushOutcome,
 	PushOutcome,
 } from "@kira/wire/Machine"
+import type { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import type { FilesTold, FilesWant, StartBranches, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 import type {
 	ArrangeAnswer,
@@ -420,7 +421,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.timeoutOption(want._tag === "PutBack" ? TURN_BACK_WAIT : ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<TurnTold> => ({ _tag: "Unanswered" }))),
 					),
-				/** Reads the files in a session's worktree. Nothing of it is kept here. */
+				/** Reads the files in a session's worktree, or writes one. Nothing of it is kept here. */
 				files: (session: string, want: FilesWant): Effect.Effect<LandAnswer<FilesTold>> =>
 					asking<LandAnswer<FilesTold>>((resume) => {
 						const giveUp = relay.askFiles(session, want, (answer) => resume(Effect.succeed(answer)))
@@ -428,6 +429,17 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<FilesTold> => ({ _tag: "Unanswered" }))),
+					),
+				/** What a session's run wrote, and where it answers. Nothing of it is kept here. */
+				runLog: (session: string, want: RunLogWant): Effect.Effect<LandAnswer<RunLogTold>> =>
+					asking<LandAnswer<RunLogTold>>((resume) => {
+						const giveUp = relay.askRunLog(session, want, (answer) =>
+							resume(Effect.succeed(answer)),
+						)
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(ARRANGE_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<RunLogTold> => ({ _tag: "Unanswered" }))),
 					),
 				/** The branches a session of a project can start from there. Nothing of it is kept here. */
 				branches: (of: BranchesOf): Effect.Effect<LandAnswer<StartBranches>> =>

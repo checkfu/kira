@@ -163,6 +163,8 @@ export const WaitingOne = Schema.Struct({
 	why: Schema.optionalKey(Schema.String),
 	/** the files its person sent with it */
 	files: Schema.optionalKey(SentFiles),
+	/** the agent that wrote it, by its name; left out for its person's own words */
+	from: Schema.optionalKey(Schema.String),
 })
 export type WaitingOne = typeof WaitingOne.Type
 
@@ -183,6 +185,12 @@ export const CodeSessionId = Schema.String.check(Schema.isPattern(/^code_[0-9a-z
 const CodeModelsGroup = HttpApiGroup.make("models").add(
 	/** The models the host can run here; the first is the default. */
 	HttpApiEndpoint.get("list", "/api/code/models", {
+		success: ModelsListed,
+		error: CodeRefused,
+	}),
+	/** The models that can take over from one, on the same key; from the default where none is named. */
+	HttpApiEndpoint.get("backups", "/api/code/models/backups", {
+		query: { model: Schema.optional(Schema.String) },
 		success: ModelsListed,
 		error: CodeRefused,
 	}),

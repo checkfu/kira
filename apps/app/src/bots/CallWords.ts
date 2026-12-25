@@ -123,6 +123,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	UndoSession: ["Undoing today's changes", "Undid today's changes"],
 	CodeStart: ["Starting a coding session", "Started a coding session"],
 	CodeSay: ["Messaging a coding session", "Messaged a coding session"],
+	CodeRun: ["Running a project's script", "Ran a project's script"],
 	AutomationCreate: ["Making an automation", "Made an automation"],
 	AutomationSaveDraft: ["Saving an automation's draft", "Saved an automation's draft"],
 	AutomationTurnOff: ["Turning off an automation", "Turned off an automation"],
@@ -138,6 +139,8 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	InstructionsSet: ["Updating what it should do", "Updated what it should do"],
 	SelfSet: ["Changing its own settings", "Changed its own settings"],
 	Handoff: ["Handing work to another bot", "Handed work to another bot"],
+	BotAsk: ["Asking a bot", "Asked a bot"],
+	BotSay: ["Writing to a bot", "Wrote to a bot"],
 	Remember: ["Keeping a note", "Kept a note"],
 	Propose: ["Proposing a note", "Proposed a note"],
 	Forget: ["Deleting a note", "Deleted a note"],
@@ -235,6 +238,7 @@ const readInput = Schema.decodeUnknownOption(Schema.fromJsonString(Input))
  */
 const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["BotDisconnect", "Disconnecting an app"],
+	["ScriptKeyMake", "Making a key for a script"],
 	["HostedBotMake", "Making a bot"],
 	["HostedBotEdit", "Changing a bot"],
 	["HostedBotRemove", "Retiring a bot"],
@@ -258,7 +262,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["BotCheckInSet", "Changing a check-in"],
 	["BotLearningSet", "Changing whether a bot keeps what it learns"],
 	["BotWatchAdd", "Adding a watch"],
-	["BotWatchCheck", "Checking a page"],
+	["BotWatchCheck", "Checking a watch"],
 	["BotWatchPause", "Pausing a watch"],
 	["BotWatchRemove", "Removing a watch"],
 	["IssuePurge", "Erasing an issue"],

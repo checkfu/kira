@@ -2,7 +2,14 @@ import { Schema } from "effect"
 import { AttachedItems } from "./Attached.ts"
 import type { CodeSession } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
-import { keptJson, KeptWith, KeptWithColumn, SentFiles, withAttached } from "./SentWith.ts"
+import {
+	keptJson,
+	KeptWith,
+	KeptWithColumn,
+	KnownNote,
+	SentFiles,
+	withAttached,
+} from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Id, personFor } from "./Values.ts"
@@ -65,6 +72,8 @@ const NewWaiting = Schema.Struct({
 	attached: Schema.optional(SentFiles),
 	/** what kira read of what its words name, to go with it (Attached.ts) */
 	read: Schema.optional(AttachedItems),
+	/** set when its words are not its person's: a connected app's to a bot (BotAsks.ts) */
+	kira: Schema.optional(KnownNote),
 })
 type NewWaiting = typeof NewWaiting.Type
 
@@ -98,6 +107,10 @@ const checkedText = (text: string) => {
 		throw refusal("BadInput", `A message is one to ${WAITING_TEXT_MOST} characters long.`)
 	}
 }
+
+/** An agent's words as the agent that reads them is given them: they are never taken for its person's. */
+export const saidByAgent = (name: string, text: string): string =>
+	`[From ${name}, an agent, not from your person.]\n\n${text}`
 
 type Destination = Pick<CodeSession, "owner" | "archived"> &
 	Partial<Pick<CodeSession, "life" | "limitStop">>
@@ -175,6 +188,7 @@ export const makeCodeWaiting = (
 					session.life._tag === "Ended" ||
 					session.life._tag === "Closed" ||
 					!editableWaiting(found) ||
+					found.sentWith?.kira !== undefined ||
 					found.text !== edit.was
 				) {
 					throw refusal(
@@ -218,12 +232,15 @@ export const makeCodeWaiting = (
 					message.id,
 					message.session,
 					message.text,
-					personFor(actor),
+					actor.by,
 					actor.at,
 					message.held ?? null,
-					(message.attached ?? []).length === 0 && (message.read ?? []).length === 0
+					(message.attached ?? []).length === 0 &&
+						(message.read ?? []).length === 0 &&
+						message.kira === undefined
 						? null
 						: keptJson({
+								...(message.kira === undefined ? {} : { kira: message.kira }),
 								...(message.attached === undefined || message.attached.length === 0
 									? {}
 									: { files: message.attached }),
@@ -430,3 +447,4 @@ export const makeCodeWaiting = (
 			}),
 	}
 }
+export type CodeWaiting = ReturnType<typeof makeCodeWaiting>

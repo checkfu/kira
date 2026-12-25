@@ -181,6 +181,21 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			at: 5,
 		},
 	],
+	// an app outside kira asked one of its person's bots something (BotAsks.ts)
+	[
+		"bot_asks",
+		{
+			id: "chat_1q",
+			chat: "chat_1q",
+			app: "agent_3",
+			person: "ada@example.com",
+			digest: "d",
+			outside: 0,
+			at: 1,
+		},
+	],
+	// a key a person made for their scripts, whose digest stays out (ScriptKeys.ts)
+	["script_keys", { bot: "agent_3" }],
 	// what a bot suggested to its person, and the bot that checks in with them (BotSuggestions.ts)
 	[
 		"bot_suggestions",
@@ -400,7 +415,7 @@ describe("a backup", () => {
 			standing_uses: "standing, at, digest, summary",
 			// a bot's door keys are in vaults on the host: here only their digests
 			hosted_bots:
-				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied, effort, mode",
+				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied, effort, mode, tools_off, backups, secrets",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
 			bot_folders: "bot, person, store, made_at",
 			bot_kept_files: "bot, person, path, file, size, at",
