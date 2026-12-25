@@ -194,6 +194,27 @@ export class SetToolPolicy extends AppCommand.Service<SetToolPolicy>()("kira/Set
 	)
 }
 
+/** Whether what a connection reads may carry words from outside, from what the person saw. */
+export class SetBringsOutside extends AppCommand.Service<SetBringsOutside>()(
+	"kira/SetBringsOutside",
+	{
+		args: { id: Id, was: Schema.Boolean, to: Schema.Boolean },
+		success: Schema.Void,
+		error: Failure,
+		invalidates: () => [ConnectionsOf],
+	},
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, was, to }) =>
+					Effect.asVoid(
+						UiRpc.wrap(keyed((key) => client.ConnectionBringsOutside({ id, was, to, key }))),
+					),
+		),
+	)
+}
+
 /** Checks a broken connection again. */
 export class ReconnectTool extends AppCommand.Service<ReconnectTool>()("kira/ReconnectTool", {
 	args: { id: Id },
@@ -304,6 +325,7 @@ export const ConnectionsData = together(
 	held(ConfirmTools),
 	held(NameTool),
 	held(SetToolPolicy),
+	held(SetBringsOutside),
 	held(ReconnectTool),
 	held(DisconnectTool),
 	refreshed(StandingsOf, "StandingList"),

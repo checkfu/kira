@@ -55,6 +55,7 @@ import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { BOT_VERSIONS_SHOWN, titleOf } from "./HostedBotTypes.ts"
 import type { BotVersion } from "./HostedBotTypes.ts"
+import { makeBotReviews } from "./BotReviews.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -818,6 +819,12 @@ export const makeBoard = (
 	const connections = makeConnections(sql, records)
 	const hostKeys = makeHostKeys(sql)
 	const connectionOffers = makeConnectionOffers(sql, hosted, connections)
+	const botReviews = makeBotReviews(sql, {
+		bots,
+		connections,
+		stopped: botBudgets.stopped,
+		beat: () => records.beat(),
+	})
 	const projectTools = makeProjectTools(sql, records, projects, connections)
 	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
@@ -2232,6 +2239,7 @@ export const makeBoard = (
 		botGroups,
 		botFiles,
 		timeline,
+		botReviews,
 		conversationRuns,
 
 		/**

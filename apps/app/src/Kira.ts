@@ -347,6 +347,7 @@ export {
 	LabelConnection,
 	ConfirmTools,
 	NameTool,
+	SetBringsOutside,
 	SetToolPolicy,
 	ReconnectTool,
 	DisconnectTool,

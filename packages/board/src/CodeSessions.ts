@@ -125,6 +125,7 @@ const PURGED_WITH = [
 	"side_costs",
 	"bot_learned",
 	"bot_model_moves",
+	"bot_reviews",
 	"code_script_runs",
 	"chat_app_sessions",
 ] as const
