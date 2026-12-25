@@ -5,6 +5,11 @@ export const CONNECT_PATH = "/door/connect"
 
 /** What a key a person made for their scripts begins with (ScriptKeys.ts); 64 hex characters follow. */
 export const SCRIPT_KEY_STARTS = "ksk_"
+/**
+ * Where the door passes a script's calls to bots, which it takes under /api/bots: a path no page can
+ * call, since the screens' worker passes on /api alone.
+ */
+export const SCRIPT_BOTS_PATH = "/door/bots"
 
 /**
  * What the door sends there. One shape, read by both sides: the door writes it with `connectBody`
