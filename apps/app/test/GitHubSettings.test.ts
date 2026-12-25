@@ -137,6 +137,7 @@ describe("GitHub in Settings", () => {
 			yield* page.expect(says("No project is on it")).toExist()
 			yield* page.click(button("Disconnect"))
 			expect(asked).toEqual([])
+			yield* page.expect(says("already has can work for up to an hour more")).toExist()
 			yield* page.click(
 				button("Disconnect").pipe(
 					Locator.inside(HtmlLocator.role("dialog", { name: "Disconnect GitHub?" })),

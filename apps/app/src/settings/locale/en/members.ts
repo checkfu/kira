@@ -55,5 +55,9 @@ export const membersLabels = {
 		"{title} runs as them and turns off. It stays off until someone takes it over with a bot of their own.",
 	"settings.members.stops":
 		"{count} automations run as them and turn off: {titles}. Each stays off until someone takes it over with a bot of their own.",
+	"settings.members.linksSome": "Any public link they made stays open to anyone who has it.",
+	"settings.members.linksOne": "1 public link they made stays open to anyone who has it.",
+	"settings.members.links": "{count} public links they made stay open to anyone who has them.",
+	"settings.members.linksWhere": "See them in Workspace settings",
 	"settings.members.heir": "Ask to take them over",
 } as const

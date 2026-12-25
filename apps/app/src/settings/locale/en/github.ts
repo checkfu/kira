@@ -33,5 +33,5 @@ export const githubLabels = {
 		"Webhooks set up by hand with the deployment's own secret are heard as well.",
 	"settings.github.forget": "Disconnect GitHub?",
 	"settings.github.forgetHint":
-		"kira deletes the app's key and everyone's own sign-in, and stops hearing from its repositories. Pull requests it knows stay as they are. The app itself stays on GitHub until its owner deletes it there.",
+		"kira deletes the app's key and everyone's own sign-in, and stops hearing from its repositories. A key to its repository that a project already has can work for up to an hour more. Pull requests kira knows stay as they are. The app itself stays on GitHub until its owner deletes it there.",
 } as const
