@@ -95,6 +95,19 @@ bun connector folder "<project>" <folder>  # map a project
 bun connector mcp <door URL>               # give kira's tools to an agent that only starts local programs
 ```
 
+#### Scripts
+
+A script can talk to your bots. Make a key for it in **Settings → Connect an AI app**, then keep it on the machine the script runs on:
+
+```sh
+bun connector key <door URL>                 # asks for the key, or reads it from standard input
+bun connector bot list
+bun connector bot say Max "Is main green?"   # prints the conversation's id
+bun connector bot wait <conversation>        # prints the answer once the bot is done
+```
+
+Each `bot` command takes `--json`. Set `KIRA_DOOR` and `KIRA_KEY` to use a key without keeping it. Without the connector, call `<door URL>/api/bots` with the key as a bearer token.
+
 #### The Mac app
 
 The Mac app holds kira in a window and the connector in the menu bar, so running a session here needs no terminal. Build it on a Mac with Xcode:
