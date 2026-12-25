@@ -244,8 +244,8 @@ type PropRow =
 const DesignPageMade = DesignPageSpec.make({
 	// this page is on the design for as long as it shows it, and hears who else is
 	subscriptions: ($) => [
-		onToastAction(broughtBackEvent($.props.id), ([layer]) =>
-			layer === undefined ? undefined : DesignPageMessage.BroughtBack({ layer }),
+		onToastAction(broughtBackEvent($.props.id), (layers) =>
+			DesignPageMessage.BroughtBack({ layers }),
 		),
 		// the tools by their letters, as the page's keys: a field typed in keeps them
 		pageKeys([

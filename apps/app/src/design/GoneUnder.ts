@@ -12,15 +12,19 @@ type Change = typeof CanvasChange.Type
 export const Gone = Schema.Struct({ id: Schema.String, name: Schema.String })
 export type Gone = typeof Gone.Type
 
+/** The layer something was put in; none where it stands on the page. */
+const parentOf = (home: Extract<Change, { _tag: "AddLayer" }>["home"]): string | undefined =>
+	"parent" in home ? home.parent : undefined
+
 /** The layer a change was made on or put something in; none for one that deletes a layer. */
 const madeOn = (change: Change): string | undefined => {
 	switch (change._tag) {
 		case "AddLayer":
-			return change.home.parent
+			return parentOf(change.home)
 		case "SetLayer":
 			return change.slot === "deleted" ? undefined : change.layer
 		case "MoveLayer":
-			return change.home.parent ?? change.layer
+			return parentOf(change.home) ?? change.layer
 		case "SetStyle":
 			return change.layer
 		default:
