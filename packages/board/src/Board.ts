@@ -1129,8 +1129,10 @@ export const makeBoard = (
 	const nameOf = (author: string): string =>
 		people.everyone(0).find((each) => each.email === author)?.name || author
 	/** Who starts a session asked for in a message: marked outside where the message's words are. */
-	const asking = (actor: Actor, askedIn: string | null): Actor =>
-		askedIn !== null && records.outsideAmong("message", [askedIn]).has(askedIn)
+	const asking = (actor: Actor, askedIn: string | null, after?: string): Actor =>
+		(askedIn !== null && records.outsideAmong("message", [askedIn]).has(askedIn)) ||
+		// what the session it goes on from was told from outside is in what it is told
+		(after !== undefined && records.outsideAmong("code_session", [after]).has(after))
 			? { ...actor, outside: true }
 			: actor
 	/** The issue a new session works on is one that stands; a start sent again is the session there is. */
@@ -1155,10 +1157,11 @@ export const makeBoard = (
 		actor: Actor,
 		key: string,
 		askedIn: string | null = null,
+		hostWords: string | null = null,
 	): CodeSession =>
 		sql.atomically(() => {
 			worksOnStanding(session)
-			return code.start(session, asking(actor, askedIn), key, askedIn)
+			return code.start(session, asking(actor, askedIn, session.after), key, askedIn, hostWords)
 		})
 	/**
 	 * Starts a session a session asked for: one more of its person's, where and as that one works
@@ -1184,7 +1187,7 @@ export const makeBoard = (
 			worksOnStanding(made)
 			// what the one that started it holds of outside words may be in what it asks
 			const marked = records.outsideAmong("code_session", [lead]).has(lead)
-			return code.start(made, marked ? { ...actor, outside: true } : actor, key, null, led)
+			return code.start(made, marked ? { ...actor, outside: true } : actor, key, null, null, led)
 		})
 	/**
 	 * Starts a session on the agents' host. The issue it works on, if one is named, is only
@@ -1195,10 +1198,11 @@ export const makeBoard = (
 		actor: Actor,
 		key: string,
 		askedIn: string | null = null,
+		hostWords: string | null = null,
 	): CodeSession =>
 		sql.atomically(() => {
 			worksOnStanding(session)
-			return code.host(session, asking(actor, askedIn), key, askedIn)
+			return code.host(session, asking(actor, askedIn, session.after), key, askedIn, hostWords)
 		})
 	/**
 	 * Makes a session from a turn of another (see CodeSessions.ts). What the first was told from
@@ -1473,7 +1477,7 @@ export const makeBoard = (
 		moveIssue: (id, was, to, actor, key) => {
 			issues.edit(id, "status", was, to, actor, key)
 		},
-		sessionExists: (id) => code.get(id) !== undefined,
+		branchHeldBy: code.branchHeldBy,
 		ruleDoes: rules.does,
 		beat: () => records.beat(),
 		happened: (it) => hear(() => happenedBoth(it)),
