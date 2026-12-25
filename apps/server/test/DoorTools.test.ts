@@ -321,6 +321,85 @@ describe("the door's tools", () => {
 	)
 
 	it.effect(
+		"get reads the last a run wrote from its person's machine, and says when it can't",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				const machine = `machine_${"a".repeat(32)}`
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.bots.connect(AGENT, "Claude", person(ADA, 2))
+				board.machines.connect({ id: machine, name: "Studio" }, person(ADA, 2))
+				board.machines.saidAcp(machine, true)
+				board.projects.create({ id: "p1", title: "Web", code: true }, person(ADA, 2), "p")
+				board.projects.edit("p1", "run_script", null, "bun dev", person(ADA, 2), "p-run")
+				board.code.start(
+					{ id: "code_s", title: "Fix it", machine, harness: "acp", project: "p1" },
+					person(ADA, 3),
+					"s",
+				)
+				board.code.placed("code_s", "agent", person(ADA, 4), "a")
+				board.codeScriptRuns.start("code_s", "run_1", person(ADA, 5), 5, true)
+				board.codeScriptRuns.told("code_s", "run_1", { _tag: "Going", port: 39_400 })
+				let up = true
+				const runs = {
+					runs: () => Effect.succeed(up),
+					runLog: (_machine: string, _session: string, want: { readonly run: string }) =>
+						Effect.succeed(
+							up
+								? ({
+										_tag: "Answered",
+										outcome: {
+											_tag: "Log",
+											log: {
+												from: 0,
+												lines: [`${want.run} is ready`],
+												more: false,
+												going: true,
+												ports: [{ port: 39_400, kept: true }],
+											},
+										},
+									} as const)
+								: ({ _tag: "Unanswered" } as const),
+						),
+				}
+				const tools = yield* DoorTools.pipe(
+					Effect.provide(
+						doorHandlers(
+							board,
+							PLAIN_HEADERS,
+							false,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							runs,
+						),
+					),
+				)
+				const read = tools.handle("get", { code: "code_s" }).pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.map((results) => JSON.stringify([...results].at(-1)?.result)),
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request("http://kira/mcp", {
+								headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+							}),
+						),
+					),
+				)
+				const first = yield* read
+				assert.include(first, '"state":"running"')
+				assert.include(first, '"ports":[39400]')
+				assert.include(first, '"lines":"run_1 is ready"')
+				assert.include(first, '"outside":true')
+				up = false
+				assert.include(yield* read, '"unread":"Its machine didn\'t answer just now."')
+			}),
+	)
+
+	it.effect(
 		"get reads a hosted session's turn and latest reply from the host, at most once in ten seconds",
 		() =>
 			Effect.gen(function* () {
