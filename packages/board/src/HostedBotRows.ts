@@ -1,4 +1,5 @@
 import { BackupsText, backupsOf } from "./BotBackups.ts"
+import { reachedBy } from "./BotReach.ts"
 import { BotId, ClientName, MAY_ACT_NOW, trustOf } from "./Bots.ts"
 import { ToolsOffText, toolsOffOf } from "./BotTools.ts"
 import type { HostedBot, HostedState } from "./HostedBotTypes.ts"
@@ -199,13 +200,13 @@ export const HOST_FORGOT_AGAIN =
 /** Said of a change to a bot its person retired. */
 export const RETIRED_FIRST = "It is retired: restore it first."
 
-/** Whether a person who is a member acts on a bot its person has shared with every member. */
-const memberOfShared = (sql: Sql, bot: string, actor: Actor): boolean =>
+/** Whether a person who is a member acts on a bot they may use. */
+const memberReaches = (sql: Sql, bot: string, actor: Actor): boolean =>
 	actor.kind === "person" &&
 	any(
 		sql,
-		`SELECT 1 FROM hosted_bots h JOIN people p ON p.email = ?2
-		WHERE h.bot = ?1 AND h.shared = 1 AND p.state = 'active'`,
+		`SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot JOIN people p ON p.email = ?2
+		WHERE h.bot = ?1 AND ${reachedBy("p.email")} AND p.state = 'active'`,
 		bot,
 		emailOf(actor.by),
 	)
@@ -255,7 +256,7 @@ export const hostedBotType = (
 			owner !== undefined &&
 			(actor.kind === "person" ? emailOf(actor.by) === owner : actor.for === owner)
 		// what a shared bot is and is told is any member's to change, as everything in kira is
-		if (!own && !(MEMBERS_FIELDS.has(field) && memberOfShared(sql, String(record["bot"]), actor))) {
+		if (!own && !(MEMBERS_FIELDS.has(field) && memberReaches(sql, String(record["bot"]), actor))) {
 			throw refusal("NotYours")
 		}
 		if (owned?.stay === "gone") {
