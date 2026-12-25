@@ -322,6 +322,8 @@ const PATHS: ReadonlyArray<Path> = [
 		walk: async ({ page, open, checked }) => {
 			const role = page.getByLabel("Role of Ada")
 			await open("/settings/members", role)
+			// the words below are for a workspace whose members all are plain ones: Vera is one here too
+			await page.getByLabel("Role of Vera").selectOption("member")
 			await seen(page.getByText("Make someone an admin below", { exact: false }))
 			await checked("settings: members")
 			await role.selectOption("admin")

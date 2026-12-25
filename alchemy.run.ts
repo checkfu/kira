@@ -208,6 +208,7 @@ export default Alchemy.Stack(
 							KIRA: server,
 							OAUTH_KV: oauth,
 							PEOPLE: people,
+							BUILD: app.url.as<string>(),
 							...(doorUrl === "" ? {} : { DOOR_URL: doorUrl }),
 						},
 					})

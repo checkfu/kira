@@ -9,17 +9,25 @@ import { personAt } from "./StagePeople.ts"
 type Env = Parameters<typeof worker.fetch>[1] & {
 	/** Who the stage's people are (StagePeople.ts, `peopleSetting`). */
 	readonly PEOPLE?: string
+	/** Where the stage's own app is, whose build tells an open page that its code changed. */
+	readonly BUILD?: string
 }
 
 export default {
 	fetch: (request: Request, env: Env): Promise<Response> => {
-		const email = personAt(new URL(request.url).hostname, env.PEOPLE)
+		const { hostname, pathname, search } = new URL(request.url)
+		const email = personAt(hostname, env.PEOPLE)
 		return email === undefined
 			? Promise.resolve(
 					Response.json({ error: "No person of this stage is called that." }, { status: 403 }),
 				)
-			: worker.fetch(request, env, {
-					access: { getIdentity: () => Promise.resolve({ email }) },
-				})
+			: env.BUILD !== undefined &&
+				  request.headers.get("upgrade") !== null &&
+				  !pathname.startsWith("/api")
+				? // the build's own line is the build's: a binding to the app reaches its worker, which has none
+					fetch(new Request(`${env.BUILD}${pathname}${search}`, request))
+				: worker.fetch(request, env, {
+						access: { getIdentity: () => Promise.resolve({ email }) },
+					})
 	},
 }

@@ -51,6 +51,22 @@ jobs:
             exit 1
           fi
         shell: bash
+      # TRY-OUT, taken out before this merges: two stages at once, one stopped while the other answers
+      - run: |
+          node tools/stages.ts chat > one.json & node tools/stages.ts issues > two.json; wait
+          cat one.json two.json
+          ask() { echo '{"_tag":"Request","id":"1","tag":"Me","payload":null,"headers":[]}' | curl -s "$(jq -r ".people.$2.app" $1)/api/rpc" -H 'content-type: application/ndjson' --data-binary @- | cut -c1-240; echo; }
+          for who in owner admin member viewer removed; do ask one.json $who; ask two.json $who; done
+          node tools/stages.ts list | jq -c '[.name,.up]'
+          node tools/stages.ts stop "$(jq -r .name one.json)"
+          ask two.json viewer
+          grep ^FAILED "$(jq -r .log two.json)" | cut -c1-300 || true
+          kill -9 "$(jq .holder.pid .alchemy/stages/$(jq -r .name two.json)/stage.json)"; sleep 2
+          node tools/stages.ts stop "$(jq -r .name two.json)"
+          if pgrep -a workerd; then exit 1; fi
+          find .alchemy | grep stage_ && exit 1
+          ls -R .alchemy/local | head -40
+        shell: bash
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

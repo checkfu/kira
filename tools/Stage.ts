@@ -33,7 +33,7 @@ const CACHED = `${STORED}/cache`
  * Where a stage's starting backup is written for the stack to read, beside the stage's stores and
  * under its name: what takes away an earlier look takes it away too.
  */
-const startingFile = (stage: string) =>
+export const startingFile = (stage: string) =>
 	`${STORED}/${stage.replaceAll("_", "-")}-starting-backup.json`
 
 /** An address in what `dev` prints once it is up: `{ app: "http://…", door: … }`. */
@@ -85,6 +85,14 @@ export interface StageOptions {
 	/** hears everything its processes print, as it comes */
 	readonly heard?: (text: string) => Effect.Effect<void>
 }
+
+/** The word a line of a stage's log begins with when it says that something failed. */
+export const FAILED = "FAILED"
+const FAILS =
+	/"level":"(?:ERROR|FATAL)"|^\[[\d:.]+\] ERROR\b|\bUncaught\b|\(!\) Failed|Internal server error|The stage stopped/u
+
+/** A line of a stage's log, under one word when it says that something failed, whoever said it. */
+export const marked = (line: string): string => (FAILS.test(line) ? `${FAILED} ${line}` : line)
 
 /** A port of this machine's own that nothing listens on now. */
 const freePort = Effect.callback<number, LookFailed>((resume) => {
@@ -236,7 +244,10 @@ const started = (
 							address,
 							new LookFailed({ message: `The stage stopped.\n${all.slice(-4000)}` }),
 						)
-					: Console.error(`The stage stopped after it came up:\n${all.slice(-4000)}`),
+					: Effect.andThen(
+							heard("The stage stopped after it came up.\n"),
+							Console.error(`The stage stopped after it came up:\n${all.slice(-4000)}`),
+						),
 			),
 			// beside the wait for its address: read inline, it would end only with the stage, and the
 			// look would wait for that for ever (the gesture job sat at its 30 minutes)

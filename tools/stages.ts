@@ -8,7 +8,7 @@ import { Console, Effect, FileSystem, Option, Schema, Schedule, Stream } from "e
 import { ChildProcess } from "effect/process"
 import { SCENES } from "../apps/app/scenes/index.ts"
 import { EVERYONE, PEOPLE } from "../apps/app/scenes/people.ts"
-import { emptied, LookFailed, ROOT, stageNamed } from "./Stage.ts"
+import { emptied, FAILED, LookFailed, marked, ROOT, stageNamed, startingFile } from "./Stage.ts"
 
 // `bun run stage`: a whole kira of its own on this machine, for an agent (or a person) to drive. It
 // stays up after the command ends, held by a process of its own that `stop` ends with all it began.
@@ -21,9 +21,6 @@ Scenes: ${[...SCENES.keys()].join(", ")}`
 
 /** What is kept of each stage: how to reach it and stop it, its log, and the app's bundled packages. */
 const KEPT = `${ROOT}.alchemy/stages`
-
-/** The word a line of the log begins with when it says something failed. */
-const FAILED = "FAILED"
 
 /** A process, known by when it began too: a number is given again once its process is gone. */
 const Process = Schema.Struct({ pid: Schema.Int, began: Schema.String })
@@ -113,9 +110,6 @@ const kept = (name: string) =>
 			: Option.none()
 	})
 
-/** A line of a log that says something failed, whichever of the stage's processes said it. */
-const FAILS = /"level":"(?:ERROR|FATAL)"|\bUncaught\b|\[vite\].*error|✘|✗|\bbroke\b.*contract/iu
-
 /** Writes what is heard to the log a line at a time, each that says something failed under one word. */
 const logged = (file: string) => {
 	let rest = ""
@@ -123,10 +117,7 @@ const logged = (file: string) => {
 		Effect.sync(() => {
 			const lines = (rest + text).split("\n")
 			rest = lines.pop() ?? ""
-			appendFileSync(
-				file,
-				lines.map((line) => `${FAILS.test(line) ? `${FAILED} ` : ""}${line}\n`).join(""),
-			)
+			appendFileSync(file, lines.map((line) => `${marked(line)}\n`).join(""))
 		})
 }
 
@@ -250,8 +241,13 @@ const stop = (name: string) =>
 		const stores = [...new Set(ids.flat())].flatMap((id) =>
 			["kv", "r2"].map((kind) => `${ROOT}.alchemy/local/${kind}/dev_${id}`),
 		)
-		yield* Effect.forEach([...stores, state, folderOf(name)], (each) =>
-			files.remove(each, { recursive: true, force: true }),
+		const built = `${ROOT}.alchemy/bundles`
+		const bundles = ((yield* files.exists(built)) ? yield* files.readDirectory(built) : [])
+			.filter((each) => each.startsWith(`kira-${name}-`))
+			.map((each) => `${built}/${each}`)
+		yield* Effect.forEach(
+			[...stores, ...bundles, state, startingFile(name), folderOf(name)],
+			(each) => files.remove(each, { recursive: true, force: true }),
 		)
 		yield* Console.log(JSON.stringify({ stopped: name, killed: left.length }))
 	})
