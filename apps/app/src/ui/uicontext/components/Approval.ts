@@ -18,6 +18,7 @@ import type { ApprovalChoice, ApprovalModel, ApprovalProps } from "./Approval.co
 import { buttonStyle } from "./Button.ts"
 import { Avatar } from "./Glyph.ts"
 import { Kbd } from "./Kbd.ts"
+import { guarded, PressGuard } from "./PressGuard.ts"
 import { sx } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
 import {
@@ -243,6 +244,12 @@ const styles = stylex.create({
 	},
 	// the card is the page, and may be longer than the window: its answers stay in reach of a thumb
 	footerFull: { position: "sticky", insetBlockEnd: 0 },
+	// what goes with an answer, over the answers; nothing at all where the app gives none
+	beforeAnswer: {
+		display: { default: "block", ":empty": "none" },
+		paddingInline: space.xl,
+		paddingBlockEnd: space.md,
+	},
 	note: { fontSize: font.sm, color: color.faint },
 	refusal: {
 		flexBasis: "100%",
@@ -276,20 +283,6 @@ const styles = stylex.create({
 		gap: space.sm,
 		marginInlineStart: "auto",
 		width: { default: "auto", [narrow]: "100%" },
-		position: "relative",
-	},
-	// over the answers for the first moment they stand where they do: a press meant for what stood
-	// there before, or the second of two on the card above, never answers a card nobody has read. The
-	// keyboard has no such slip, and is let through
-	guard: {
-		position: "absolute",
-		inset: 0,
-		pointerEvents: "none",
-		animationName: stylex.keyframes({
-			from: { pointerEvents: "auto" },
-			to: { pointerEvents: "auto" },
-		}),
-		animationDuration: "500ms",
 	},
 	// each button its word's width, at every width: on a narrow card they take a line of their own, at
 	// its right, not a bar across it (SEEN: a full-width filled Approve read as a banner, not a button)
@@ -468,7 +461,7 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 		// secondary choices first, the main one last at the right edge
 		const buttons =
 			showButtons &&
-			h.div.attrs(sx(styles.buttons, row && styles.rowButtons)).children(
+			h.div.attrs(sx(styles.buttons, guarded, row && styles.rowButtons)).children(
 				orderedChoices(choices).map((c) => {
 					const shortcut = shortcutOf(c)
 					return h.button
@@ -505,10 +498,7 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 									.children(Kbd(h, shortcut, { size: "sm", mac, tone: "inherit" })),
 						)
 				}),
-				// made again, and so in force again, whenever the cards around it change
-				h.span
-					.key(`guard:${h.props.among ?? ""}`)
-					.attrs({ "aria-hidden": "true", ...sx(styles.guard) }),
+				PressGuard(h, h.props.among),
 			)
 		return h.section
 			.attrs({
@@ -627,6 +617,12 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 								})
 								.children(h.props.details),
 					),
+				showButtons &&
+					h.div
+						.attrs(sx(styles.beforeAnswer))
+						// the innermost handler takes the key: ⌘↵ in a field that says why not never says yes
+						.on("keydown", () => undefined)
+						.children(h.slots.beforeAnswer),
 				h.div
 					.attrs({
 						role: "status",
