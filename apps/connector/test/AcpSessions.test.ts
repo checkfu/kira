@@ -868,6 +868,22 @@ describe("a session's runner", () => {
 		assert.isFalse(back.written.at(-1)?.turning)
 	}, 60_000)
 
+	it("one a connector of v0.0.2 kept, which wrote down no turn, is over too where kira heard it was at work", async () => {
+		const interrupted = async (wasAtWork: boolean) => {
+			const back = world("load", { sessionId: "old_session", loadSession: true, lastSeq: 7 })
+			await run(
+				Effect.gen(function* () {
+					const runner = yield* runAcpSession({ ...(yield* back.make), wasAtWork })
+					yield* until(() => back.told.includes("idle"), "it is ready")
+					yield* runner.end
+				}),
+			)
+			return back.events.filter(({ text }) => text === "interrupted").length
+		}
+		assert.strictEqual(await interrupted(true), 1)
+		assert.strictEqual(await interrupted(false), 0)
+	}, 60_000)
+
 	it("words that waited as the connector stopped, and were said to be sent, are sent once it is back", async () => {
 		const cut = world("load", null, 500, `FAKE_ACP_MODE=ask bun ${FAKE}`)
 		await run(

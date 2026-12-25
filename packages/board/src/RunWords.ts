@@ -26,18 +26,20 @@ const RunOver = Schema.Literals([
 ])
 type RunOver = typeof RunOver.Type
 
+const Over = Schema.TaggedStruct("Over", {
+	why: RunOver,
+	code: Schema.NullOr(Schema.Int),
+	/** the end of what it wrote, with what looks like a secret taken out on the machine */
+	output: Schema.String.check(Schema.isMaxLength(OUTPUT_MOST)),
+})
+
 /** How a run stands, as its machine says. */
 export const RunState = Schema.Union([
 	/** The machine waits for its owner's yes to the script, said there. */
 	Schema.TaggedStruct("Asks", {}),
 	/** `port` is the first of the ten kept for it, told to the script as KIRA_PORT. */
 	Schema.TaggedStruct("Going", { port: Schema.Int }),
-	Schema.TaggedStruct("Over", {
-		why: RunOver,
-		code: Schema.NullOr(Schema.Int),
-		/** the end of what it wrote, with what looks like a secret taken out on the machine */
-		output: Schema.String.check(Schema.isMaxLength(OUTPUT_MOST)),
-	}),
+	Over,
 ])
 export type RunState = typeof RunState.Type
 
@@ -54,7 +56,20 @@ export const RunWanted = Schema.Struct({
 	alone: Schema.Boolean,
 	/** its owner asked for it to stop */
 	stopping: Schema.Boolean,
-	state: RunStands,
+	state: Schema.Union([
+		Schema.TaggedStruct("Sent", {}),
+		Schema.TaggedStruct("Asks", {}),
+		/**
+		 * A connector of v0.0.2 can read none of its sessions where a run goes without the other two. They
+		 * say nothing now: no run goes in a terminal.
+		 */
+		Schema.TaggedStruct("Going", {
+			port: Schema.Int,
+			terminal: Schema.optionalKey(Schema.String),
+			address: Schema.optionalKey(Schema.NullOr(Schema.String)),
+		}),
+		Over,
+	]),
 })
 export type RunWanted = typeof RunWanted.Type
 
