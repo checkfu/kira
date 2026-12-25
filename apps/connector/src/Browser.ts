@@ -39,21 +39,21 @@ export const Did = Schema.Struct({
 })
 export type Did = typeof Did.Type
 
-/** The browser as its person sees it. */
-export interface Looked {
-	/** they have it, and its agent does not */
-	readonly held: boolean
+/** The page a browser is at: both empty where none is open in it. */
+export interface PageAt {
 	readonly address: string
 	readonly title: string
-	/** a JPEG in base64; null where no page is open in it, or none small enough could be made */
-	readonly picture: string | null
 }
 
 export interface SessionBrowser {
 	/** Does what its agent asks, while its person does not have it. */
 	readonly act: (act: Act) => Effect.Effect<Did, BrowserError>
-	/** What it shows now; undefined where it is not running, which looking never changes. */
-	readonly look: Effect.Effect<Looked | undefined, BrowserError>
+	// looking never starts it: each of these is undefined where it is not running
+	/** Whether its person has it, and its agent does not. The browser itself is not asked. */
+	readonly held: Effect.Effect<boolean | undefined>
+	readonly page: Effect.Effect<PageAt | undefined, BrowserError>
+	/** What it shows: a JPEG in base64, or null where no page is open in it or none small enough could be made. */
+	readonly picture: Effect.Effect<string | null | undefined, BrowserError>
 	/** Its person has it, once what its agent is in the middle of is done, until they give it back. */
 	readonly take: Effect.Effect<void>
 	readonly giveBack: Effect.Effect<void>
@@ -497,15 +497,14 @@ export const makeSessionBrowser = (
 
 		const frontTab = (up: Up) => Effect.map(Ref.get(up.tabs), (tabs) => tabs.at(-1)?.tab)
 
-		const look = Effect.gen(function* () {
+		const page = Effect.gen(function* () {
 			const up = yield* Ref.get(running)
 			if (up === null) {
 				return undefined
 			}
-			const held = yield* Ref.get(up.held)
 			const tab = yield* frontTab(up)
 			if (tab === undefined) {
-				return { held, address: "", title: "", picture: null }
+				return { address: "", title: "" }
 			}
 			const { currentIndex, entries } = yield* up.line.ask(
 				tab,
@@ -514,7 +513,18 @@ export const makeSessionBrowser = (
 				History,
 			)
 			const { url = "", title = "" } = entries[currentIndex] ?? {}
-			const page = { held, address: url.slice(0, WORDS_MOST), title: title.slice(0, WORDS_MOST) }
+			return { address: url.slice(0, WORDS_MOST), title: title.slice(0, WORDS_MOST) }
+		})
+
+		const picture = Effect.gen(function* () {
+			const up = yield* Ref.get(running)
+			if (up === null) {
+				return undefined
+			}
+			const tab = yield* frontTab(up)
+			if (tab === undefined) {
+				return null
+			}
 			for (const quality of QUALITIES) {
 				const { data } = yield* up.line.ask(
 					tab,
@@ -523,10 +533,10 @@ export const makeSessionBrowser = (
 					Shot,
 				)
 				if (data.length <= PICTURE_MOST) {
-					return { ...page, picture: data }
+					return data
 				}
 			}
-			return { ...page, picture: null }
+			return null
 		})
 
 		const put = (input: BrowserInput) =>
@@ -617,7 +627,11 @@ export const makeSessionBrowser = (
 
 		return {
 			act: (act) => one.withPermits(1)(doing(act)),
-			look,
+			held: Effect.flatMap(Ref.get(running), (up) =>
+				up === null ? Effect.undefined : Ref.get(up.held),
+			),
+			page,
+			picture,
 			take: one.withPermits(1)(hold(true)),
 			giveBack: hold(false),
 			letGo: Effect.asVoid(Effect.forkIn(one.withPermits(1)(letGo), own)),
