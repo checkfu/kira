@@ -272,7 +272,14 @@ describe("a coding session's calls to kira", () => {
 
 	it("read in words by the name they have now and the one before, in both shapes", () => {
 		const filed = '{"command":"IssueFile","input":{"title":"Login fails"}}'
-		for (const door of ["mcp__kira_session__", "kira_session: ", "mcp__kira__", "kira: "]) {
+		for (const door of [
+			"mcp__kira_session__",
+			"kira_session: ",
+			"mcp__kira_bot_0a1b2c3d4e5f__",
+			"kira_bot_0a1b2c3d4e5f: ",
+			"mcp__kira__",
+			"kira: ",
+		]) {
 			assert.deepStrictEqual(shown(`${door}act`, filed), ["Filed an issue", ""])
 			assert.deepStrictEqual(shown(`${door}get`, '{"key":"KIR-12"}'), ["Read", "KIR-12"])
 			assert.deepStrictEqual(shown(`${door}whoami`, `${door}whoami`), [

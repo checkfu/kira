@@ -9,6 +9,7 @@ import { EditHostedBot, GetMe, liveProjectsOf, Machines, Projects, settledAs } f
 import { MachineSetupOf } from "../MachineSetup.ts"
 import { codeMachinesHref } from "../routes.ts"
 import { part as settings } from "../settings/parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -111,8 +112,8 @@ export const BotFolders = Html.component({
 	},
 	view: (h, model) => {
 		const { folders, shared } = h.props
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
-		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.machines))
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
+		const listed = Option.getOrUndefined(stillOpen(h.queries.machines))
 		if (listed === undefined || me === undefined) {
 			return h.div.attrs({ hidden: "" })
 		}
@@ -123,7 +124,7 @@ export const BotFolders = Html.component({
 		const named = (id: string) => mine.find((each) => each.id === id)
 		const picked = named(model.machine)
 		const projects = liveProjectsOf(h.queries.projects)
-		const setup = Option.getOrUndefined(AsyncResult.value(h.queries.setup))
+		const setup = Option.getOrUndefined(stillOpen(h.queries.setup))
 		// one kept for a project's further repository is under its address, and is no project's own
 		const offered =
 			picked === undefined || setup?._tag !== "Stands"

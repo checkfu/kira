@@ -18,7 +18,7 @@ import {
 	ChannelPages,
 	ChannelThreadOf,
 } from "./Kira.ts"
-import { Failure } from "./kira/Client.ts"
+import { Failure, madeOnce } from "./kira/Client.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 // Code's side of the screen: start a session on one of your machines, and see how
@@ -105,29 +105,33 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 					const key = yield* random.uuidV4()
 					const asked = prompt.trim()
 					// another than was asked for, where that conversation is open in a session already
-					const started = yield* client.CodeStart({
-						session: {
-							id,
-							title: title ?? titleOfPrompt(asked),
-							project,
-							machine,
-							harness: "acp",
-							...(agent === undefined ? {} : { agent }),
-							...(agentName === undefined ? {} : { agentName }),
-							...(asked === "" ? {} : { prompt: asked }),
-							...(after === undefined ? {} : { after }),
-							...(conversation === undefined ? {} : { conversation }),
-							...(issue === undefined ? {} : { issue }),
-							...(base === undefined ? {} : { base }),
-							...(tools === true ? { tools: true } : {}),
-							...(tools === true && mayStart === true ? { mayStart: true } : {}),
-							...(browser === true ? { browser: true } : {}),
-							...(without.length === 0 ? {} : { without }),
-							...(withoutRepos.length === 0 ? {} : { withoutRepos }),
-						},
-						key,
-						...(askedIn === null ? {} : { askedIn }),
-					})
+					const started = yield* madeOnce(
+						UiRpc.wrap(
+							client.CodeStart({
+								session: {
+									id,
+									title: title ?? titleOfPrompt(asked),
+									project,
+									machine,
+									harness: "acp",
+									...(agent === undefined ? {} : { agent }),
+									...(agentName === undefined ? {} : { agentName }),
+									...(asked === "" ? {} : { prompt: asked }),
+									...(after === undefined ? {} : { after }),
+									...(conversation === undefined ? {} : { conversation }),
+									...(issue === undefined ? {} : { issue }),
+									...(base === undefined ? {} : { base }),
+									...(tools === true ? { tools: true } : {}),
+									...(tools === true && mayStart === true ? { mayStart: true } : {}),
+									...(browser === true ? { browser: true } : {}),
+									...(without.length === 0 ? {} : { without }),
+									...(withoutRepos.length === 0 ? {} : { withoutRepos }),
+								},
+								key,
+								...(askedIn === null ? {} : { askedIn }),
+							}),
+						),
+					)
 					return { id: started.id }
 				}).pipe(UiRpc.wrap)
 		}),
