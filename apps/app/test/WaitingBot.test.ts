@@ -99,4 +99,38 @@ describe("what waits for a bot", () => {
 		await listing([{ ...held, id: "w1", text: "Hello?", state: "Waiting", note }])
 		await listing([{ ...held, id: "w1", text: "Hello?", state: "Offline", why: LEFT_OVER }])
 	})
+
+	it("says it waits for a machine that is offline, not for an agent at rest", async () => {
+		const Away = Html.component({
+			name: "WaitingAwayStage",
+			props: Schema.Struct({}),
+			model: Schema.Struct({}),
+			message: Schema.Never,
+		}).make({
+			init: () => ({}),
+			update: ($) => $.model,
+			view: (h) =>
+				WaitingMessages(h, {
+					key: "waiting",
+					props: { id: "code_1", tick: "0", ended: false, away: "studio" },
+				}),
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Away, {})
+			yield* page.expect(Locator.text("Waiting for studio to be back:")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				world().layer,
+				CodeWaitingList.toLayer(
+					Effect.succeed(() =>
+						Effect.succeed([
+							{ id: "w1", text: "Later", at: 5, state: "Waiting" as const, sendingAt: null },
+						]),
+					),
+				),
+			]),
+			Effect.runPromise,
+		)
+	})
 })
