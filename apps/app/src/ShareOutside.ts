@@ -1,3 +1,4 @@
+import { keysShown } from "@kira/board/DocGuest"
 import { LinkItem } from "@kira/board/PublicLinks"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
@@ -24,6 +25,7 @@ import { Select } from "./ui/uicontext/components/FormControls.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { siteOrigin } from "./SiteOrigin.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 // "Anyone with the link can view", opened from Share: makes a link to what is open here for someone
@@ -44,6 +46,7 @@ const Message = UiSchema.TaggedEnum({
 	PressedMake: {},
 	Made: { address: Schema.String },
 	ToldDoubt: { shown: Schema.Boolean },
+	ToldKeys: { shown: Schema.Boolean },
 	PressedRefresh: { id: Schema.String },
 	PressedTurnOff: { id: Schema.String },
 	/** a link was turned off, or brought up to date */
@@ -68,6 +71,26 @@ export const ShareVersion = Schema.Struct({ value: Schema.String, label: Schema.
  */
 export const ShareDoubt = Schema.Struct({ confirms: Schema.String, words: Schema.String })
 
+/** The words a guest would be given of a doc, and the digest of its text. */
+export const ShareWords = Schema.Struct({
+	title: Schema.String,
+	text: Schema.String,
+	digest: Schema.String,
+})
+
+const LINE_MOST = 60
+
+/** What a member is asked of a doc that holds what looks like a key: where it is, and never the key. */
+const keysAsked = ({ title, text }: typeof ShareWords.Type): string | null => {
+	const [first, ...more] = keysShown({ title, text }, siteOrigin() || null)
+	if (first === undefined) {
+		return null
+	}
+	const line = first.length > LINE_MOST ? `${first.slice(0, LINE_MOST)}…` : first
+	const rest = more.length === 0 ? "" : ` and ${more.length} more`
+	return `Share it with what looks like a key or a password in it: “${line}”${rest}.`
+}
+
 export const ShareOutside = Html.component({
 	name: "ShareOutside",
 	reads: { looking: lookingSource, now: nowSource },
@@ -79,6 +102,7 @@ export const ShareOutside = Html.component({
 		/** the versions of it that a link may stay at, by what they are labelled */
 		versions: Schema.Array(ShareVersion),
 		doubt: Schema.NullOr(ShareDoubt),
+		words: Schema.NullOr(ShareWords),
 	}),
 	events: ShareOutsideEvents,
 	model: Schema.Struct({
@@ -87,6 +111,8 @@ export const ShareOutside = Html.component({
 		version: Schema.String,
 		/** the digest of the text the member said may be shown whole */
 		confirmed: Schema.NullOr(Schema.String),
+		/** the digest of the text the member said may be shown with what looks like a key in it */
+		keys: Schema.NullOr(Schema.String),
 		/** the address just made: kira keeps none, so it is gone once this closes */
 		address: Schema.NullOr(Schema.String),
 		making: Schema.Boolean,
@@ -104,6 +130,7 @@ export const ShareOutside = Html.component({
 		ends: "never" as const,
 		version: "",
 		confirmed: null,
+		keys: null,
 		address: null,
 		making: false,
 		error: null,
@@ -117,6 +144,7 @@ export const ShareOutside = Html.component({
 							ends: "never",
 							version: "",
 							confirmed: null,
+							keys: null,
 							address: null,
 							making: false,
 							error: null,
@@ -134,6 +162,7 @@ export const ShareOutside = Html.component({
 						days: ENDS.find(({ value }) => value === $.model.ends)?.days ?? null,
 						version: $.model.version === "" ? null : $.model.version,
 						confirmed: $.model.confirmed,
+						keys: $.model.keys,
 					}).pipe(
 						Command.match({
 							onSuccess: (address) => Message.Made({ address }),
@@ -144,9 +173,14 @@ export const ShareOutside = Html.component({
 			Made: ({ address }) => $.evolve({ address, making: false }),
 			ToldDoubt: ({ shown }) =>
 				$.evolve({ confirmed: shown ? ($.props.doubt?.confirms ?? null) : null }),
+			ToldKeys: ({ shown }) => $.evolve({ keys: shown ? ($.props.words?.digest ?? null) : null }),
 			PressedRefresh: ({ id }) =>
 				$.evolve({ error: null }).run(
-					RefreshPublicLink.make({ id, confirmed: $.model.confirmed }).pipe(
+					RefreshPublicLink.make({
+						id,
+						confirmed: $.model.confirmed,
+						keys: $.model.keys,
+					}).pipe(
 						Command.match({
 							onSuccess: () => Message.Settled(),
 							onFailure: (reason) => Message.Failed({ reason }),
@@ -166,7 +200,7 @@ export const ShareOutside = Html.component({
 			Failed: ({ reason }) => $.evolve({ error: reason, making: false }),
 		}),
 	view: (h, model) => {
-		const { item, open, warning, versions, doubt } = h.props
+		const { item, open, warning, versions, doubt, words } = h.props
 		const labelled = new Map(versions.map(({ value, label }) => [value, label]))
 		const listed = Option.getOrUndefined(stillOpen(h.queries.links))
 		const links =
@@ -175,6 +209,7 @@ export const ShareOutside = Html.component({
 		const allowed = listed?.on !== false
 		const looking = lookingOf(h)
 		const kind = KIND_WORDS[item.kind]
+		const asked = open && allowed && !looking && words !== null ? keysAsked(words) : null
 		return Dialog(h, {
 			key: "share-outside",
 			size: "sm",
@@ -201,6 +236,14 @@ export const ShareOutside = Html.component({
 								checked: model.confirmed === doubt.confirms,
 								label: doubt.words,
 								onToggle: (shown) => Message.ToldDoubt({ shown }),
+							}),
+						words !== null &&
+							asked !== null &&
+							Checkbox(h, {
+								key: "keys",
+								checked: model.keys === words.digest,
+								label: asked,
+								onToggle: (shown) => Message.ToldKeys({ shown }),
 							}),
 						!allowed &&
 							h.p.attrs(sx(styles.words)).children(

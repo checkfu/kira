@@ -139,6 +139,7 @@ describe("the workspace's alarm", () => {
 					expiresAt: START + DAY,
 					site: null,
 					confirmed: null,
+					keys: null,
 				},
 				person(ADA, START),
 			)

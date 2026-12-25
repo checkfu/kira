@@ -1981,6 +1981,7 @@ export const DocBody = Html.component({
 					props: {
 						rows: [],
 						outside: { kind: "doc", id: props.id },
+						words: { title: props.title, text: props.text, digest: props.body },
 						...(charts.length === 0
 							? {}
 							: {

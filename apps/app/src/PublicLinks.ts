@@ -42,6 +42,8 @@ export class MakePublicLink extends AppCommand.Service<MakePublicLink>()("kira/M
 		version: Schema.NullOr(Schema.String),
 		/** the digest of the text whose charts the member lets guests see, though a bot chose them */
 		confirmed: Schema.NullOr(Schema.String),
+		/** the digest of the text the member lets guests see with what looks like a key in it */
+		keys: Schema.NullOr(Schema.String),
 	},
 	success: Schema.String,
 	error: Schema.String,
@@ -51,13 +53,14 @@ export class MakePublicLink extends AppCommand.Service<MakePublicLink>()("kira/M
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ item, days, version, confirmed }) =>
+				({ item, days, version, confirmed, keys }) =>
 					Effect.gen(function* () {
 						const now = yield* Clock.currentTimeMillis
 						const given: LinkGiven = {
 							item,
 							version,
 							confirmed,
+							keys,
 							expiresAt: days === null ? null : now + days * DAY,
 						}
 						const { address } = yield* call(
@@ -75,7 +78,11 @@ export class MakePublicLink extends AppCommand.Service<MakePublicLink>()("kira/M
 export class RefreshPublicLink extends AppCommand.Service<RefreshPublicLink>()(
 	"kira/RefreshPublicLink",
 	{
-		args: { id: Schema.String, confirmed: Schema.NullOr(Schema.String) },
+		args: {
+			id: Schema.String,
+			confirmed: Schema.NullOr(Schema.String),
+			keys: Schema.NullOr(Schema.String),
+		},
 		success: Schema.Unknown,
 		error: Schema.String,
 		invalidates: () => [PublicLinksOf],
@@ -85,11 +92,11 @@ export class RefreshPublicLink extends AppCommand.Service<RefreshPublicLink>()(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, confirmed }) =>
+				({ id, confirmed, keys }) =>
 					call(
 						http,
 						HttpClientRequest.post(`/api/links/${id}/refresh`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ confirmed }),
+							HttpClientRequest.bodyJsonUnsafe({ confirmed, keys }),
 						),
 						Schema.Unknown,
 					),

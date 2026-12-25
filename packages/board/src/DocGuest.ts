@@ -12,6 +12,7 @@ import {
 import { PRIORITY_WORDS, STATUS_WORDS } from "./FieldWords.ts"
 import { CHART_BLOCK, chartAsked } from "./Questions.ts"
 import type { Answer, Question } from "./Questions.ts"
+import { withoutKeys } from "./Scrubbed.ts"
 
 /**
  * A doc as someone outside the workspace is given it: a copy kept when a member shares it, or brings
@@ -301,6 +302,60 @@ export const guestCopy = (
 		at: copying.at,
 		blocks: blocksOf(doc.text, copying),
 	})
+
+/** A page of this workspace, after its address: the id in it is no key, and opens nothing for a guest. */
+const OWN_PAGE = /^\/(?:doc|row|table|design|whiteboard|project|code)\/[\w-]+/u
+
+/** A line as it reads, and where its links lead. */
+const saidIn = (line: ReadonlyArray<Words>): ReadonlyArray<string> => [
+	line.map(({ text }) => text).join(""),
+	...line.flatMap(({ href }) => (href === null ? [] : [href])),
+]
+
+const saidBy = (block: GuestBlock): ReadonlyArray<string> => {
+	switch (block._tag) {
+		case "Text":
+		case "Item":
+		case "Picture":
+			return saidIn(block.words)
+		case "Code":
+			return block.text.split("\n")
+		case "Table":
+			return block.rows.flatMap((row) => row.flatMap(saidIn))
+		// a chart's words are the workspace's own names and numbers
+		case "Chart":
+		case "NoChart":
+		case "Rule":
+			return []
+	}
+}
+
+/**
+ * The lines of a doc's copy that hold what looks like a key or a password, each with it put as "…".
+ * The page asks a member about them before they share it, and the board refuses until they say so:
+ * both ask here, of what a guest would be given.
+ */
+export const keysShown = (
+	doc: { readonly title: string; readonly text: string },
+	site: string | null,
+): ReadonlyArray<string> => {
+	const blocks = blocksOf(doc.text, {
+		site,
+		at: 0,
+		ask: () => [],
+		titleOf: () => undefined,
+		cycles: [],
+		charts: false,
+	})
+	const lines = [doc.title, ...blocks.flatMap(saidBy)].flatMap((line) => {
+		const [first = "", ...rest] = site === null ? [line] : line.split(site)
+		const { text, keys } = withoutKeys(
+			[first, ...rest.map((after) => after.replace(OWN_PAGE, ""))].join(site ?? ""),
+		)
+		return keys ? [text.trim()] : []
+	})
+	return [...new Set(lines)]
+}
 
 const read = Schema.decodeUnknownOption(KeptText)
 

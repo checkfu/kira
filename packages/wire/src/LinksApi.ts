@@ -28,8 +28,14 @@ export const LinkGiven = Schema.Struct({
 	version: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
 	expiresAt: Schema.NullOr(Schema.Int),
 	confirmed: LinkConfirmed,
+	/** the same, of a text with what looks like a key in it */
+	keys: LinkConfirmed,
 })
 export type LinkGiven = typeof LinkGiven.Type
+
+/** What a member lets guests see as a link is brought up to date, as in `LinkGiven`. */
+const LinkRefreshed = Schema.Struct({ confirmed: LinkConfirmed, keys: LinkConfirmed })
+export type LinkRefreshed = typeof LinkRefreshed.Type
 
 const LinksGroup = HttpApiGroup.make("links")
 	.add(HttpApiEndpoint.get("list", "/api/links", { success: LinksListed, error: CodeRefused }))
@@ -52,7 +58,7 @@ const LinksGroup = HttpApiGroup.make("links")
 		/** Makes the copy a link's guests see again, from what the item says now. */
 		HttpApiEndpoint.post("refresh", "/api/links/:id/refresh", {
 			params: { id: Schema.String },
-			payload: Schema.Struct({ confirmed: LinkConfirmed }),
+			payload: LinkRefreshed,
 			success: Schema.Void,
 			error: CodeRefused,
 		}),
