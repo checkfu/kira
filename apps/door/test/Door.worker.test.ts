@@ -247,6 +247,33 @@ describe("the door, to a bot that lives in kira", () => {
 		assert.notInclude(keys[0] ?? key, key.slice(4))
 	})
 
+	it("passes a script's calls to bots on to a path of the server's own, whole", async () => {
+		const { sent, ask } = setUp(limiters())
+		const key = `ksk_${"0c".repeat(32)}`
+		const answer = await ask("/api/bots/chats/chat_1?after=4&wait=50", {
+			headers: { authorization: `Bearer ${key}`, [ACTOR_HEADER]: "ada@example.com" },
+		})
+		assert.strictEqual(answer.status, 200)
+		const forwarded = sent.at(-1)
+		const { pathname, search } = new URL(forwarded?.url ?? "")
+		assert.strictEqual(`${pathname}${search}`, "/door/bots/chats/chat_1?after=4&wait=50")
+		assert.strictEqual(forwarded?.headers.get("x-kira-bot-key"), key)
+		assert.isNull(forwarded?.headers.get("authorization") ?? null)
+		assert.isNull(forwarded?.headers.get(ACTOR_HEADER) ?? null)
+		await ask("/api/bots/Max/messages", {
+			method: "POST",
+			headers: { authorization: `Bearer ${key}`, "idempotency-key": "one" },
+			body: '{"message":"hi"}',
+		})
+		assert.strictEqual(new URL(sent.at(-1)?.url ?? "").pathname, "/door/bots/Max/messages")
+		assert.strictEqual(sent.at(-1)?.headers.get("idempotency-key"), "one")
+		assert.strictEqual(await sent.at(-1)?.text(), '{"message":"hi"}')
+		// with no key the server hears nothing
+		const heard = sent.length
+		assert.strictEqual((await ask("/api/bots")).status, 401)
+		assert.lengthOf(sent, heard)
+	})
+
 	it("refuses a call with no key, or something else in its place, and the server hears nothing", async () => {
 		const { sent, ask } = setUp()
 		for (const authorization of [undefined, "Bearer nope", `Bearer ${KEY}x`]) {

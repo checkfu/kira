@@ -34,6 +34,8 @@ import { makeWrites } from "./AfterWrites.ts"
 import { sqlOf } from "./BoardSql.ts"
 import { mayOpen } from "./MayOpen.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
+import { SCRIPT_BOTS_PATH } from "@kira/board/Connect"
+import { makeScriptRoutes } from "./ScriptRoutes.ts"
 import { makeMachineTending } from "./MachineTending.ts"
 import { keepBookmark, warnOfSize } from "./Recovery.ts"
 import { roleLacking } from "./RouteRoles.ts"
@@ -909,6 +911,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
 				const connect = makeConnectRoute(board)
+				const scripts = yield* makeScriptRoutes(board, checkfu)
 				const seed = makeSeedRoute(
 					board,
 					{
@@ -1018,6 +1021,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									HttpServerRequest,
 									request.modify({ headers: trusted(headers) }),
 								),
+							)
+						}
+						if (path === SCRIPT_BOTS_PATH || path.startsWith(`${SCRIPT_BOTS_PATH}/`)) {
+							return Option.getOrElse(yield* Effect.ensuring(scripts, settled), () =>
+								HttpServerResponse.jsonUnsafe({ error: "Not found" }, { status: 404 }),
 							)
 						}
 						if (path === CONNECT_PATH && request.method === "POST") {
