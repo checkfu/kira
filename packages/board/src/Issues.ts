@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import { placeBetween } from "./Body.ts"
+import { termsWithin } from "./SearchTerms.ts"
 import { COPIED_STILL, wordsFromOutside } from "./CopiedWords.ts"
 import type { Carry } from "./Files.ts"
 import type { IssueGroup } from "./IssueGroups.ts"
@@ -521,25 +522,11 @@ const searchTerms = (text: string): ReadonlyArray<string> => {
 /** Letters as the word indexes are asked for them, side by side as they are written: three at least. */
 export const phraseOf = (letters: string): string => `"${letters.replaceAll('"', '""')}"`
 
-/**
- * How many letters of one word, and how many words, are looked for. The index looks at each letter from
- * every place a text could hold the word, so a word of a thousand, in a text of the same letter, would
- * take seconds.
- */
-const TERM_MOST = 100
-const TERMS_MOST = 200
-
-/** What is looked for, each once, and no half of a character where a long word is cut. */
-const termsAsked = (text: string): ReadonlyArray<string> =>
-	[
-		...new Set(searchTerms(text).map((term) => term.slice(0, TERM_MOST).replace(/\p{Cs}$/u, ""))),
-	].slice(0, TERMS_MOST)
-
 /** The words of a search, as SQL over a words table and the text it indexes. */
 export const containing = (text: string, words: string, title: string, rowid: string) => {
 	const where: Array<string> = []
 	const binds: Array<Bind> = []
-	const parts = termsAsked(text)
+	const parts = termsWithin(searchTerms(text))
 	const long = parts.filter((word) => word.length >= 3)
 	if (long.length > 0) {
 		where.push(`${rowid} IN (SELECT rowid FROM ${words} WHERE ${words} MATCH ?)`)

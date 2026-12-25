@@ -13,7 +13,7 @@ import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
-import { memory } from "./sqlite.ts"
+import { memory, unmigrated } from "./sqlite.ts"
 import { makeTrackerImport } from "../src/TrackerImport.ts"
 import type { TrackerDocument, TrackerIssue } from "../src/TrackerImport.ts"
 import { timedRead } from "./timed.ts"
@@ -226,7 +226,7 @@ describe("projects", () => {
 	})
 
 	it("a workspace from before projects had a repository keeps its projects, with none", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const at = MIGRATIONS.findIndex((migration) =>
 			migration.includes("ALTER TABLE projects ADD COLUMN repo"),
 		)
@@ -402,7 +402,7 @@ describe("projects", () => {
 	})
 
 	it("a workspace from before projects had an environment keeps its projects, with none", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const at = MIGRATIONS.findIndex((migration) =>
 			migration.includes("ALTER TABLE projects ADD COLUMN environment"),
 		)

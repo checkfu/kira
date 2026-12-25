@@ -1,3 +1,4 @@
+import { termsWithin } from "./SearchTerms.ts"
 import { Effect, Schema, SchemaTransformation } from "effect"
 import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
 import { batchKeys } from "./Imports.ts"
@@ -411,10 +412,12 @@ export type RowFound = typeof RowFound.Type
  * pattern: a deployed board refuses a pattern past 50 bytes, and a % or _ asked is a character.
  */
 const wordsOf = (asked: string): ReadonlyArray<string> =>
-	asked
-		.trim()
-		.split(/\s+/u)
-		.filter((word) => word !== "")
+	termsWithin(
+		asked
+			.trim()
+			.split(/\s+/u)
+			.filter((word) => word !== ""),
+	)
 
 /** The kinds whose cells keep an id or a yes, not words a person reads there: a search skips them. */
 const UNREAD_KINDS: ReadonlyArray<FieldKind> = ["person", "link", "checkbox"]

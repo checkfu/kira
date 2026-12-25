@@ -71,6 +71,17 @@ const setUp = () => {
 }
 
 describe("a public link an agent asks for", () => {
+	it("says on what a person is asked that a key in the design is hidden from guests", () => {
+		const { board, why, waiting } = setUp()
+		const key = "sk_test_madeup0123456789"
+		board.docs.edit("home", "title", "Home screen", `Home ${key}`, person(ADA, 3), "rename")
+		assert.strictEqual(why("DesignShare"), "NeedsApproval")
+		assert.include(
+			waiting()[0]?.shown ?? "",
+			"Hides: What looks like a key or a password in it, as “…”.",
+		)
+	})
+
 	it.live("waits for a yes though it is trusted, and only the person's answer holds the link", () =>
 		Effect.gen(function* () {
 			const { board, door, call, act, why, waiting, answered, opens, links } = setUp()

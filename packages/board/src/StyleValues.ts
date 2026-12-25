@@ -1,3 +1,4 @@
+import { nextAt } from "./NextAt.ts"
 import { readKey } from "./States.ts"
 import { isColourText, NOT_A_COLOUR } from "./ColourText.ts"
 import {
@@ -21,19 +22,19 @@ export const NOT_A_SIZE =
 	"A width or a height is a length of 0 or more, such as 240px, 50% or 12rem, or auto, fit-content or one of the design's tokens."
 
 /** A number of nothing or more, with no unit. */
-const NUMBER = /^(?:\d+\.?\d*|\.\d+)$/u
+const NUMBER = /^(?:\d+(?:\.\d*)?|\.\d+)$/u
 const UNITS =
 	"(?:px|%|r?em|r?lh|ex|ch|cap|ic|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|pt|pc|in|cm|mm|q)"
 /** A length of nothing or more: a number with a unit CSS has, or a percentage. */
-const LENGTH = new RegExp(String.raw`^(?:\d+\.?\d*|\.\d+)${UNITS}$`, "iu")
+const LENGTH = new RegExp(String.raw`^(?:\d+(?:\.\d*)?|\.\d+)${UNITS}$`, "iu")
 /** A length that may be below nothing. */
-const SIGNED_LENGTH = new RegExp(String.raw`^[-+]?(?:\d+\.?\d*|\.\d+)${UNITS}$`, "iu")
+const SIGNED_LENGTH = new RegExp(String.raw`^[-+]?(?:\d+(?:\.\d*)?|\.\d+)${UNITS}$`, "iu")
 /** An angle, either way round. */
-const ANGLE = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:deg|rad|grad|turn)$/iu
+const ANGLE = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:deg|rad|grad|turn)$/iu
 /** One of the functions a value is worked out with, or a token, and nothing after its closing bracket. */
 const FUNCTION = /^(?:var|calc|min|max|clamp|fit-content)\([^()]*(?:\([^()]*\)[^()]*)*\)$/iu
 /** A length of time. */
-const TIME = /^(?:\d+\.?\d*|\.\d+)m?s$/iu
+const TIME = /^(?:\d+(?:\.\d*)?|\.\d+)m?s$/iu
 const EASINGS = new Set([
 	"linear",
 	"ease",
@@ -49,7 +50,18 @@ const FILLS = new Set(["none", "forwards", "backwards", "both"])
 const CURVE = /^(?:cubic-bezier|steps|linear|var)\([^()]*(?:\([^()]*\)[^()]*)*\)$/iu
 
 /** The values of a list, one for each thing that moves: a comma in brackets is within one. */
-const listed = (text: string) => text.split(/,(?![^(]*\))/u).map((each) => each.trim())
+export const listed = (text: string): ReadonlyArray<string> => {
+	const parts: Array<string> = []
+	const nextBracket = nextAt(text, /[()]/gu)
+	let from = 0
+	for (const { index } of text.matchAll(/,/gu)) {
+		if (text[nextBracket(index)] !== ")") {
+			parts.push(text.slice(from, index).trim())
+			from = index + 1
+		}
+	}
+	return [...parts, text.slice(from).trim()]
+}
 
 /** Words every property takes. */
 const WIDE = new Set(["inherit", "initial", "unset", "revert", "revert-layer"])

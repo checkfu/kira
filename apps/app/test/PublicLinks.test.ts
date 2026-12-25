@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest"
 import { LookingProvider } from "../src/Looking.ts"
 import {
 	AllowPublicLinks,
+	LinkHidesOf,
 	MakePublicLink,
 	PublicLinksOf,
 	RefreshPublicLink,
@@ -31,11 +32,20 @@ const link = (id: string, item = "d1", title: string | null = "Landing") => ({
 	openedAt: null,
 	keptAt: null,
 })
-const kira = (listed: LinksListed, seed: Parameters<typeof world>[0] = () => undefined) => {
+const kira = (
+	listed: LinksListed,
+	seed: Parameters<typeof world>[0] = () => undefined,
+	hides: ReadonlyArray<string> = [],
+) => {
 	const asked: Array<string> = []
 	let there = listed
 	const layer = Layer.mergeAll(
 		PublicLinksOf.toLayer(Effect.succeed(() => Effect.sync(() => there))),
+		LinkHidesOf.toLayer(
+			Effect.succeed(({ version }) =>
+				Effect.succeed({ lines: hides, digest: `h${version ?? "now"}` }),
+			),
+		),
 		MakePublicLink.toLayer(
 			Effect.succeed(({ item, days, version, confirmed, keys }) =>
 				Effect.sync(() => {
@@ -186,6 +196,42 @@ describe("sharing with people who aren't members", () => {
 			)
 			yield* page.click(button("Make a link"))
 			expect(asked).toEqual(["make doc_a null keys d9"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says which line of a design guests see without its key, and shows it once told to", async () => {
+		const { asked, layer } = kira(
+			{ on: true, offers: ["design"], links: [link("one")] },
+			() => undefined,
+			["Payments: …", "Mail: …"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ShareMenu, {
+				...share,
+				versions: [{ value: "7", label: "Shown on Tuesday" }],
+			})
+			yield* page.click(button("Public"))
+			const show = HtmlLocator.role("checkbox", {
+				name: "Show what looks like a key or a password in it: “Payments: …” and 1 more. Guests see “…” there unless this is ticked when you make or update a link.",
+			})
+			yield* page.click(show)
+			yield* page.click(button("Update Public link"))
+			// a yes to the design as it is now is none to a version of it, nor is this link at that version
+			yield* page.change(HtmlLocator.role("combobox", { name: "Shows" }), "7")
+			yield* page.expect(button("Update Public link")).toBeAbsent()
+			yield* page.click(button("Make another link"))
+			expect(asked).toEqual(["refresh one keys hnow", "make d1 null at 7"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offers no update of a design's link where nothing is hidden: it shows the design as it is", async () => {
+		const { layer } = kira({ on: true, offers: ["design"], links: [link("one")] })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ShareMenu, share)
+			yield* page.click(button("Public"))
+			yield* page.expect(button("Turn off Public link")).toExist()
+			yield* page.expect(button("Update Public link")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("checkbox")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

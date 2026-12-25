@@ -1,4 +1,4 @@
-import { memory } from "./sqlite.ts"
+import { unmigrated } from "./sqlite.ts"
 import { assert, describe, it } from "vitest"
 import { Schema } from "effect"
 import { migrate, rows } from "../src/Sql.ts"
@@ -14,7 +14,7 @@ const OLD_WORDS =
 
 describe("the default bot made before it was named kira", () => {
 	it("is renamed and its default instructions reworded, and the host is to hear of it", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("You are kira, this workspace"))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))

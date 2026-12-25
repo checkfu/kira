@@ -10,6 +10,7 @@ import { lookingOf, lookingSource } from "./Looking.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import {
 	KIND_WORDS,
+	LinkHidesOf,
 	linkRow,
 	MakePublicLink,
 	PublicLinksOf,
@@ -46,7 +47,8 @@ const Message = UiSchema.TaggedEnum({
 	PressedMake: {},
 	Made: { address: Schema.String },
 	ToldDoubt: { shown: Schema.Boolean },
-	ToldKeys: { shown: Schema.Boolean },
+	/** the digest of what may be seen with what looks like a key in it; null once it is taken back */
+	ToldKeys: { digest: Schema.NullOr(Schema.String) },
 	PressedRefresh: { id: Schema.String },
 	PressedTurnOff: { id: Schema.String },
 	/** a link was turned off, or brought up to date */
@@ -80,15 +82,29 @@ export const ShareWords = Schema.Struct({
 
 const LINE_MOST = 60
 
-/** What a member is asked of a doc that holds what looks like a key: where it is, and never the key. */
-const keysAsked = ({ title, text }: typeof ShareWords.Type): string | null => {
-	const [first, ...more] = keysShown({ title, text }, siteOrigin() || null)
+/** Where what looks like a key is, and never the key: the first line, and how many more. */
+const linesNamed = ([first, ...more]: ReadonlyArray<string>): string | null => {
 	if (first === undefined) {
 		return null
 	}
 	const line = first.length > LINE_MOST ? `${first.slice(0, LINE_MOST)}…` : first
-	const rest = more.length === 0 ? "" : ` and ${more.length} more`
-	return `Share it with what looks like a key or a password in it: “${line}”${rest}.`
+	return `“${line}”${more.length === 0 ? "" : ` and ${more.length} more`}`
+}
+
+/** What a member is asked of a doc that holds what looks like a key: it is not shared until they say so. */
+const docAsked = ({ title, text }: typeof ShareWords.Type): string | null => {
+	const named = linesNamed(keysShown({ title, text }, siteOrigin() || null))
+	return named === null
+		? null
+		: `Share it with what looks like a key or a password in it: ${named}.`
+}
+
+/** The same of a design, which is shared without it. */
+const designAsked = (lines: ReadonlyArray<string>): string | null => {
+	const named = linesNamed(lines)
+	return named === null
+		? null
+		: `Show what looks like a key or a password in it: ${named}. Guests see “…” there unless this is ticked when you make or update a link.`
 }
 
 export const ShareOutside = Html.component({
@@ -122,6 +138,13 @@ export const ShareOutside = Html.component({
 	queries: {
 		links: { query: PublicLinksOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		hides: {
+			query: LinkHidesOf,
+			args: ({ props, model }) =>
+				props.open && props.item.kind === "design"
+					? { design: props.item.id, version: model.version === "" ? null : model.version }
+					: undefined,
+		},
 	},
 	// an address is never kept in the browser's history
 	restore: (model) => ({ ...model, address: null, making: false }),
@@ -154,7 +177,7 @@ export const ShareOutside = Html.component({
 					onNone: () => $.model,
 					onSome: (ends) => $.evolve({ ends }),
 				}),
-			PickedVersion: ({ value }) => $.evolve({ version: value }),
+			PickedVersion: ({ value }) => $.evolve({ version: value, keys: null }),
 			PressedMake: () =>
 				$.evolve({ making: true, error: null }).run(
 					MakePublicLink.make({
@@ -173,7 +196,7 @@ export const ShareOutside = Html.component({
 			Made: ({ address }) => $.evolve({ address, making: false }),
 			ToldDoubt: ({ shown }) =>
 				$.evolve({ confirmed: shown ? ($.props.doubt?.confirms ?? null) : null }),
-			ToldKeys: ({ shown }) => $.evolve({ keys: shown ? ($.props.words?.digest ?? null) : null }),
+			ToldKeys: ({ digest }) => $.evolve({ keys: digest }),
 			PressedRefresh: ({ id }) =>
 				$.evolve({ error: null }).run(
 					RefreshPublicLink.make({
@@ -209,7 +232,14 @@ export const ShareOutside = Html.component({
 		const allowed = listed?.on !== false
 		const looking = lookingOf(h)
 		const kind = KIND_WORDS[item.kind]
-		const asked = open && allowed && !looking && words !== null ? keysAsked(words) : null
+		const hides = Option.getOrUndefined(stillOpen(h.queries.hides))
+		const keys =
+			words !== null
+				? { asked: open && allowed && !looking ? docAsked(words) : null, digest: words.digest }
+				: {
+						asked: allowed && !looking ? designAsked(hides?.lines ?? []) : null,
+						digest: hides?.digest,
+					}
 		return Dialog(h, {
 			key: "share-outside",
 			size: "sm",
@@ -237,13 +267,14 @@ export const ShareOutside = Html.component({
 								label: doubt.words,
 								onToggle: (shown) => Message.ToldDoubt({ shown }),
 							}),
-						words !== null &&
-							asked !== null &&
+						keys.asked !== null &&
+							keys.digest !== undefined &&
 							Checkbox(h, {
 								key: "keys",
-								checked: model.keys === words.digest,
-								label: asked,
-								onToggle: (shown) => Message.ToldKeys({ shown }),
+								checked: model.keys === keys.digest,
+								label: keys.asked,
+								onToggle: (shown) =>
+									Message.ToldKeys({ digest: shown ? (keys.digest ?? null) : null }),
 							}),
 						!allowed &&
 							h.p.attrs(sx(styles.words)).children(
@@ -269,7 +300,13 @@ export const ShareOutside = Html.component({
 										people,
 										now: nowOf(h),
 										turnOff: looking ? null : Message.PressedTurnOff({ id: link.id }),
-										refresh: looking ? null : Message.PressedRefresh({ id: link.id }),
+										// a design's guests see it as it is: what waits is which of its hidden lines they are shown
+										refresh:
+											looking ||
+											(link.keptAt === null &&
+												(keys.asked === null || (link.version ?? "") !== model.version))
+												? null
+												: Message.PressedRefresh({ id: link.id }),
 									}),
 								),
 							),

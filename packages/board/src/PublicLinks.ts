@@ -1,5 +1,6 @@
 import { Effect, Option, Schema } from "effect"
 import { FONTS, SHOWN_PICTURES } from "./Files.ts"
+import type { Hidden } from "./GuestKeys.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -35,7 +36,7 @@ interface GuestView {
 	readonly script: string | null
 }
 
-/** What a link shows: an item, as it is now or at one version of it, or what was kept as it was shared. */
+/** What a link shows: an item, as it is now or at one version of it, or what was kept as it was shared: a copy, or what its guests may see. */
 interface SharedItem {
 	readonly id: string
 	readonly version: string | null
@@ -49,7 +50,7 @@ export interface Keeping {
 	readonly site: string | null
 	/** the digest of the text whose doubtful parts the member looked at and lets a guest see; null for none */
 	readonly confirmed: string | null
-	/** the digest of the text the member lets a guest see with what looks like a key in it; null for none */
+	/** the digest of the text, or of a design's lines, the member lets a guest see with what looks like a key */
 	readonly keys: string | null
 }
 
@@ -74,6 +75,8 @@ interface GuestKind {
 	 * like a key and `keys` is not that.
 	 */
 	readonly keep?: (id: string, how: Keeping) => string
+	/** What a guest isn't shown unless a member says so, for a kind whose guests see it as it is now. */
+	readonly hides?: (id: string, version: string | null) => Hidden | undefined
 }
 export type GuestKinds = Partial<Record<Kind, GuestKind>>
 
@@ -199,6 +202,22 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 		}
 	}
 
+	/** What a link keeps as it is made or brought up to date: its copy, or the hidden lines a member lets be seen. */
+	const keptFor = (item: LinkItem, version: string | null, how: Keeping): string | null => {
+		const kind = kinds[item.kind]
+		if (kind?.keep !== undefined) {
+			return kind.keep(item.id, how)
+		}
+		if (how.keys === null) {
+			return null
+		}
+		const hidden = kind?.hides?.(item.id, version)
+		if (hidden?.digest !== how.keys) {
+			throw refusal("Changed", "This changed since you looked at the key in it. Look again.")
+		}
+		return hidden.lets
+	}
+
 	/** Notes that a link is looked at: once a minute at most, however many look. */
 	const seen = ({ id, openedAt }: typeof Row.Type, now: number): void => {
 		if (openedAt === null || now - openedAt >= OPENED_EVERY) {
@@ -221,6 +240,12 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 		/** The kinds that can be shared here. */
 		offers: (): ReadonlyArray<Kind> =>
 			LinkItem.fields.kind.literals.filter((kind) => kinds[kind] !== undefined),
+
+		/** What guests of a link to this would not be shown unless a member says so; none for a kind that is copied. */
+		hides: ({ kind, id }: LinkItem, version: string | null): Pick<Hidden, "lines" | "digest"> => {
+			const hidden = kinds[kind]?.hides?.(id, version)
+			return { lines: hidden?.lines ?? [], digest: hidden?.digest ?? "" }
+		},
 
 		/** The links that open now, the newest first. */
 		list: (now: number): ReadonlyArray<PublicLink> =>
@@ -271,7 +296,7 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 
 		make: (link: NewPublicLink, actor: Actor): void => {
 			sharable(link, actor.at)
-			const kept = kinds[link.item.kind]?.keep?.(link.item.id, { ...link, at: actor.at }) ?? null
+			const kept = keptFor(link.item, link.version, { ...link, at: actor.at })
 			sql.atomically(() => {
 				const open = rows(
 					sql,
@@ -291,7 +316,7 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 					link.item.id,
 					link.version,
 					kept,
-					kept === null ? null : actor.at,
+					kinds[link.item.kind]?.keep === undefined ? null : actor.at,
 					actor.by,
 					actor.at,
 					link.expiresAt,
@@ -299,7 +324,7 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 			})
 		},
 
-		/** Brings what a link's guests see up to date, for a kind that keeps a copy. */
+		/** Brings what a link's guests see up to date: its copy, or which hidden lines they are let see. */
 		refresh: (id: string, how: Omit<Keeping, "at">, actor: Actor): void => {
 			const row = rows(
 				sql,
@@ -309,13 +334,17 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 				actor.at,
 			)[0]
 			const kind = row === undefined ? undefined : kinds[row.kind]
-			if (row === undefined || kind?.keep === undefined || kind.title(row.item) === undefined) {
+			if (
+				row === undefined ||
+				kind?.title(row.item) === undefined ||
+				(kind.keep === undefined && kind.hides === undefined)
+			) {
 				throw refusal("NotFound")
 			}
 			sql.run(
 				"UPDATE public_links SET kept = ?, kept_at = ? WHERE id = ?",
-				kind.keep(row.item, { ...how, at: actor.at }),
-				actor.at,
+				keptFor({ kind: row.kind, id: row.item }, row.version, { ...how, at: actor.at }),
+				kind.keep === undefined ? null : actor.at,
 				id,
 			)
 		},

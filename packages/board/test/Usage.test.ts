@@ -160,7 +160,7 @@ describe("what the workspace used", () => {
 						NOW,
 						offset,
 					)
-					.map(({ label, value }) => ({ day: label, amount: value })),
+					.map(({ label, value }) => ({ day: label ?? "", amount: value })),
 			)
 			assert.isAbove(days.length, 2)
 		}

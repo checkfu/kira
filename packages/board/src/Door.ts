@@ -655,6 +655,17 @@ export const makeDoor = (board: Board, hosted = false) => {
 								? "The design as it changes"
 								: `Only the version “${version}”`,
 						],
+						...(board.publicLinks.hides(
+							{ kind: "design", id: design.id },
+							given.version === undefined ? null : String(given.version),
+						).lines.length === 0
+							? []
+							: [
+									[
+										"Hides",
+										"What looks like a key or a password in it, as “…”. Share on its page can show it.",
+									] as const,
+								]),
 						[
 							"Stops working",
 							given.days === undefined

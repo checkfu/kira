@@ -54,6 +54,7 @@ import { BotSecretClient, ProjectClient } from "./ProjectClient.ts"
 import {
 	AllowPublicLinks,
 	MakePublicLink,
+	LinkHidesOf,
 	PublicLinksOf,
 	RefreshPublicLink,
 	TurnOffPublicLink,
@@ -223,6 +224,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		RemoveSecret.layer,
 		// links that open one thing without a sign-in
 		PublicLinksOf.layer,
+		LinkHidesOf.layer,
 		MakePublicLink.layer,
 		// a page of the web, for a design
 		ImportWebPage.layer,

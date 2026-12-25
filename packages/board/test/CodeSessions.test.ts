@@ -19,7 +19,7 @@ import { MIGRATIONS } from "../src/Tables.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
-import { memory } from "./sqlite.ts"
+import { memory, unmigrated } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 const BOB = "bob@example.com"
@@ -461,7 +461,7 @@ describe("code sessions", () => {
 	})
 
 	it("a workspace from before keeps its machine sessions and loses the hosted runner's", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		// as it stood before the step that dropped them: the runner's columns, and a session with
 		// no machine. The step is found by what it makes, so a later migration does not move it.
 		const step = MIGRATIONS.findIndex((migration) => migration.includes("code_sessions_kept"))
@@ -504,7 +504,7 @@ describe("code sessions", () => {
 	})
 
 	it("a machine session's row is the same after the table is made again for hosted sessions", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findLastIndex((migration) => migration.includes("code_sessions_kept"))
 		migrate(sql, MIGRATIONS.slice(0, step))
 		sql.run("INSERT INTO people (email, name, joined_at) VALUES (?, 'Ada', 1)", ADA)

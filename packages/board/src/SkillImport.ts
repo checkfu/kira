@@ -191,7 +191,9 @@ export const cautionsIn = (text: string): ReadonlyArray<string> => [
 	)
 		? ["runs what it downloads"]
 		: []),
-	...(/(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/=_-]{400,}/u.test(text) ? ["holds a long run of encoded text"] : []),
+	...(/(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/=_-]{400,}/u.test(text)
+		? ["holds a long run of encoded text"]
+		: []),
 	// not the joiner emoji are made with, nor the mark some editors begin a file with
 	...(/[\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u{E0000}-\u{E007F}]/u.test(
 		text,

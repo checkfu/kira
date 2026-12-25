@@ -1,6 +1,6 @@
 import { LinkItem } from "@kira/board/PublicLinks"
 import type { PublicLink } from "@kira/board/PublicLinks"
-import { LinksListed } from "@kira/wire/LinksApi"
+import { LinkHides, LinksListed } from "@kira/wire/LinksApi"
 import type { LinkGiven } from "@kira/wire/LinksApi"
 import { Clock, Effect, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -27,6 +27,30 @@ export class PublicLinksOf extends Query.Service<PublicLinksOf>()("kira/PublicLi
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) => () => readFrom(http, HttpClientRequest.get("/api/links"), LinksListed),
+		),
+	)
+}
+
+/** What guests of a design, or of one version of it, would see as "…" unless a member lets them. */
+export class LinkHidesOf extends Query.Service<LinkHidesOf>()("kira/LinkHidesOf", {
+	args: { design: Schema.String, version: Schema.NullOr(Schema.String) },
+	success: LinkHides,
+	error: Unread,
+	// it is asked of what is drawn now, each time someone is about to share it
+	staleTime: "0 millis",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ design, version }) =>
+					readFrom(
+						http,
+						HttpClientRequest.get("/api/links/hides").pipe(
+							HttpClientRequest.setUrlParams({ design, ...(version === null ? {} : { version }) }),
+						),
+						LinkHides,
+					),
 		),
 	)
 }
@@ -177,7 +201,7 @@ export const linkRow = <M>(
 		readonly people: ReadonlyArray<{ readonly email: string; readonly name: string }>
 		readonly now: number | null
 		readonly turnOff: M | null
-		/** brings what its guests see up to date, where they are shown a copy */
+		/** brings what its guests see up to date; null where nothing of it waits for that */
 		readonly refresh?: M | null
 	},
 ) =>
@@ -188,7 +212,6 @@ export const linkRow = <M>(
 		[
 			given.refresh !== undefined &&
 				given.refresh !== null &&
-				link.keptAt !== null &&
 				Button(h, { size: "sm", emphasis: "outline" })
 					.key(`refresh-${link.id}`)
 					.attrs({ "aria-label": `Update ${given.label}` })
