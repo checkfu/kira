@@ -4,7 +4,14 @@ import { Option, Schema } from "effect"
 const NAMED = ["command", "cmd", "path", "file_path", "pattern", "query", "url"]
 
 /** The fields that say how a command is run, not what it does. Beside anything else they may be what is sent. */
-const BESIDE_COMMAND = new Set(["cwd", "description", "timeout"])
+const BESIDE_COMMAND = new Set(["description", "timeout"])
+
+/** Whether a call names no folder but the one its session is in, by its whole path or as where it is. */
+const isOwnFolder = (named: unknown, own: string | undefined): boolean =>
+	named === null ||
+	(typeof named === "string" &&
+		(/^(\.?|\.\/+)$/u.test(named) ||
+			(own !== undefined && named.replace(/\/+$/u, "") === own.replace(/\/+$/u, ""))))
 
 const readFields = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
 const isParts = Schema.is(Schema.Array(Schema.String))
@@ -19,9 +26,10 @@ const wordOf = (value: unknown): string =>
 /**
  * All a tool call was given, as short as it can be said: the command or the path alone where that is
  * the whole of it, and whatever else it was given after it. A person allows a call by this line, so
- * nothing that changes what the call does is left out.
+ * nothing that changes what the call does is left out: a command in a folder that isn't `own`, the
+ * session's, says which. Where the session's isn't known, any it names is said.
  */
-export const inputSaid = (input: unknown): string => {
+export const inputSaid = (input: unknown, own?: string): string => {
 	if (typeof input === "string") {
 		return input
 	}
@@ -30,9 +38,11 @@ export const inputSaid = (input: unknown): string => {
 		return input === undefined || input === null ? "" : JSON.stringify(input)
 	}
 	const named = NAMED.find((name) => wordOf(fields[name]).trim() !== "")
+	const isCommand = named === "command" || named === "cmd"
 	const rest = Object.entries(fields).filter(
-		([name]) =>
-			name !== named && !((named === "command" || named === "cmd") && BESIDE_COMMAND.has(name)),
+		([name, value]) =>
+			name !== named &&
+			!(isCommand && (BESIDE_COMMAND.has(name) || (name === "cwd" && isOwnFolder(value, own)))),
 	)
 	return [
 		...(named === undefined ? [] : [wordOf(fields[named])]),

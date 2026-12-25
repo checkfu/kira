@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import type { Bots } from "./Bots.ts"
 import { MAY_ACT_NOW } from "./Bots.ts"
-import { isServerOf } from "./Connections.ts"
+import { isServerOf, mayBringOutside } from "./Connections.ts"
 import type { Connections } from "./Connections.ts"
 import { modeAnswer } from "./Outward.ts"
 import { any, rows } from "./Sql.ts"
@@ -79,8 +79,7 @@ export const makeBotReviews = (
 			return []
 		}
 		const apps = board.connections.listForBot(of.bot).filter(({ state }) => state === "working")
-		const marked =
-			board.bots.marked(of.bot, at) !== undefined || apps.some((app) => app.bringsOutside)
+		const marked = board.bots.marked(of.bot, at) !== undefined || apps.some(mayBringOutside)
 		return held.flatMap(({ id, tool, server }) => {
 			const app = server === undefined ? undefined : apps.find((each) => isServerOf(each, server))
 			const policy = app?.tools.find(({ name }) => name === tool)?.policy

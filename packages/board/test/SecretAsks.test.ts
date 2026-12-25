@@ -53,6 +53,43 @@ const setUp = () => {
 }
 
 describe("a bot asking for a secret", () => {
+	it("sent again with its key, is the card there is, and then the answer its person gave", () => {
+		const { b, door, callOf } = setUp()
+		const send = (key = "s1", name = ASK.name) =>
+			door.act({ command: "SecretAsk", input: { ...ASK, name }, key }, callOf()).done
+		const open = () => b.secretAsks.of(MAX, person(ADA, T0))
+		send()
+		assert.include(send(), "Asked your person")
+		assert.lengthOf(open(), 1)
+		b.secretAsks.declined(open()[0]?.id ?? "", person(ADA, T0 + 1))
+		assert.include(send(), "Your person said no")
+		assert.lengthOf(open(), 0)
+		// the key of one ask is no other's
+		refused("IdTaken", () => send("s1", "OTHER_KEY"))
+		// asked anew, once they brought it up, it is a card again
+		assert.include(send("s2"), "Asked your person")
+		b.secretAsks.saved(open()[0]?.id ?? "", person(ADA, T0 + 2))
+		assert.include(send("s2"), "Your person saved")
+		assert.lengthOf(open(), 0)
+	})
+
+	it("is one bot's alone: another of its person's, with the same key, has an ask of its own", () => {
+		const { b, door, callOf } = setUp()
+		b.hosted.make({ id: OTHER, name: "Owl", emoji: "🦉", instructions: "" }, person(ADA, 4), null)
+		b.hosted.made(OTHER, { agent: "agent_host_2", vault: "vlt_2", keyDigest: "d2" }, 5)
+		const of = (bot: string) => b.secretAsks.of(bot, person(ADA, T0))
+		const send = (bot: string) =>
+			door.act(
+				{ command: "SecretAsk", input: ASK, key: "s1" },
+				{ ...callOf(), actor: actorOf(ADA, bot, "mcp", T0) },
+			).done
+		send(MAX)
+		b.secretAsks.declined(of(MAX)[0]?.id ?? "", person(ADA, T0 + 1))
+		assert.include(send(OTHER), "Asked your person")
+		assert.lengthOf(of(OTHER), 1)
+		assert.include(send(MAX), "Your person said no")
+	})
+
 	it("shows its person a card of where the value would go, and no one else", () => {
 		const { b, door, callOf } = setUp()
 		const answer = door.act({ command: "SecretAsk", input: ASK }, callOf())

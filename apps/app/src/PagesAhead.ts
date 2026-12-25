@@ -60,6 +60,7 @@ const AHEAD = AppRoute.subset([
 	"BotsYours",
 	"BotGroup",
 	"HostedBot",
+	"HostedBotSettings",
 	"BotChat",
 ])
 
@@ -120,6 +121,7 @@ export const PagesAhead = Html.component({
 			BotsActivity: fileOf(Pages.BotActivity),
 			BotGroup: fileOf(Pages.BotGroupPage),
 			HostedBot: fileOf(Pages.BotHome),
+			HostedBotSettings: fileOf(Pages.BotSettings),
 			BotChat: fileOf(Pages.BotChatPage),
 		}),
 	],
