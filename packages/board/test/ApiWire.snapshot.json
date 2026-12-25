@@ -1086,7 +1086,7 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"HostedBotEdit": {
-		"payload": "3eccc1ab59b49657",
+		"payload": "b63ad26d93f76a41",
 		"success": "90e310e92266020a",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
