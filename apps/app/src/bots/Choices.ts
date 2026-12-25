@@ -19,6 +19,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Select } from "../ui/uicontext/components/FormControls.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { stillOpen } from "../StillOpen.ts"
 
 // What a person chooses about a bot they made here, on that bot's own page: pause it, let it
