@@ -50,6 +50,8 @@ const RUNS_KEPT = 30 * 86_400_000
 const REMOVED_AT_ONCE = 200
 /** What a run that waited past its interval says. */
 export const STILL_BUSY = "still busy"
+/** What one says that waited past its interval for its bot to be resumed. */
+export const BOT_PAUSED = "its bot was paused"
 /** How long a run is tried for, when the host won't take it, before it fails. */
 export const SEND_GIVE_UP = 10 * 60_000
 /** What a run says when the host was asked to take it and never said whether it did. */
@@ -298,8 +300,8 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 		/**
 		 * The runs that wait, oldest first, each with where its person's conversation with the bot
 		 * stands: `chat` and `host` when it has a run on the host and is at rest, `busy` while it
-		 * works, waits for a yes or still awaits an earlier run's answer, and none when there is
-		 * no conversation yet.
+		 * works, waits for a yes or still awaits an earlier run's answer, `paused` while its bot is,
+		 * and none when there is no conversation yet.
 		 */
 		due: (
 			take = 20,
@@ -308,6 +310,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 			readonly where:
 				| { readonly _tag: "Rests"; readonly chat: string; readonly host: string }
 				| { readonly _tag: "Busy" }
+				| { readonly _tag: "Paused" }
 				| { readonly _tag: "Nowhere" }
 		}> =>
 			rows(
@@ -326,12 +329,14 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 						failure: Schema.NullOr(Schema.String),
 						archived: Schema.Int,
 						barred: Schema.Int,
+						paused: Schema.Int,
 					}),
 					// on its person's machine only their own words go: a task's, or an automation's marked so.
 					// one that ended there takes nothing more
 					`SELECT id, checkfu AS host, standing, woken_at AS wokenAt, failure, archived,
 						(machine IS NOT NULL AND (state IS 'ended' OR NOT EXISTS (SELECT 1 FROM bot_conversation_runs r WHERE r.id = ?
-							AND r.outside = 0 AND (r.source = 'task' OR json_extract(r.automation_visit, '$.own') = 1)))) AS barred
+							AND r.outside = 0 AND (r.source = 'task' OR json_extract(r.automation_visit, '$.own') = 1)))) AS barred,
+						(SELECT b.paused FROM bots b WHERE b.id = code_sessions.bot) AS paused
 					FROM code_sessions
 					WHERE bot = ? AND owner = ? AND main = 1
 						-- a bot that is retired or gone has nowhere to run
@@ -347,6 +352,9 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 					chat.barred === 1
 				) {
 					return { run, where: { _tag: "Nowhere" } as const }
+				}
+				if (chat.paused === 1) {
+					return { run, where: { _tag: "Paused" } as const }
 				}
 				if (chat.host === null) {
 					return { run, where: { _tag: "Busy" } as const }

@@ -57,6 +57,7 @@ type Turn = {
 	readonly asks?: boolean
 	/** how the host said the turn ended, and the event that ended it: see HostTurn */
 	readonly stopped?: string
+	readonly interrupted?: true
 	readonly endedAt?: number
 }
 
@@ -903,6 +904,82 @@ describe("the clocks of bots that live in kira", () => {
 		}),
 	)
 
+	it.effect(
+		"stops a chat's turn as its bot is paused, at once, and again until it is stopped",
+		() =>
+			Effect.gen(function* () {
+				const { board, rest, stopped, failures } = setUp(() =>
+					Effect.succeed({ turn: "ready", said: "So far", interrupted: true }),
+				)
+				board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
+				board.hosted.attach("chat_00000009", "sess_9", NINE)
+				yield* rest.tend(NINE + 1)
+				assert.deepStrictEqual(stopped, [])
+				board.bots.set(MAX, "paused", true, person(ADA, NINE + 2))
+				assert.strictEqual(yield* rest.nextDue(NINE + 3), NINE + 3)
+				failures.add("interrupt")
+				yield* rest.tend(NINE + 3)
+				// not stopped yet: tried again, and no sooner than the clock asks
+				assert.strictEqual(yield* rest.nextDue(NINE + 4), NINE + 3 + ASK_EVERY)
+				// nor given up on, however long the host is away
+				yield* rest.tend(NINE + 3 + 2 * GIVE_UP_AFTER)
+				assert.strictEqual(board.hosted.chat("chat_00000009")?.standing, "working")
+				failures.delete("interrupt")
+				yield* rest.tend(NINE + 4 + 2 * GIVE_UP_AFTER)
+				assert.deepStrictEqual(stopped, ["sess_9", "sess_9", "sess_9"])
+				assert.strictEqual(board.hosted.chat("chat_00000009")?.standing, "idle")
+				// resumed, it is not set going
+				board.bots.set(MAX, "paused", false, person(ADA, NINE + 5 + 2 * GIVE_UP_AFTER))
+				assert.isNull(yield* rest.nextDue(NINE + 6 + 2 * GIVE_UP_AFTER))
+			}),
+	)
+
+	it.effect("stops a chat that waits for a yes as its bot is paused", () =>
+		Effect.gen(function* () {
+			const { board, rest, stopped } = setUp(() => Effect.succeed({ turn: "ready", said: null }))
+			board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
+			board.hosted.attach("chat_00000009", "sess_9", NINE)
+			board.hosted.stood("chat_00000009", "waiting", NINE + 1)
+			assert.isNull(yield* rest.nextDue(NINE + 2))
+			board.bots.set(MAX, "paused", true, person(ADA, NINE + 2))
+			yield* rest.tend(NINE + 3)
+			assert.deepStrictEqual(stopped, ["sess_9"])
+			assert.strictEqual(board.hosted.chat("chat_00000009")?.standing, "idle")
+		}),
+	)
+
+	for (const [what, pause, words] of [
+		["its bot is paused", true, "its bot was paused"],
+		["someone pressed Stop in its chat", false, "its turn was stopped"],
+	] as const) {
+		it.effect(`says that a task's run was stopped once ${what}, and counts no failure`, () =>
+			Effect.gen(function* () {
+				let turn: Turn = { turn: "working", said: null }
+				const { board, tasks, heard, stopped } = setUp(() => Effect.succeed(turn))
+				yield* tasks.tend(NINE)
+				const chat = board.tasks.of(MAX, ADA)[0]?.lastChat ?? ""
+				board.hosted.attach(chat, "sesn_1", NINE + 1)
+				yield* heard.tend(NINE + 2)
+				if (pause) {
+					board.bots.set(MAX, "paused", true, person(ADA, NINE + 3))
+					assert.strictEqual(yield* heard.nextDue(NINE + 4), NINE + 4)
+					yield* heard.tend(NINE + 4)
+				}
+				assert.deepStrictEqual(stopped, pause ? ["sesn_1"] : [])
+				turn = { turn: "ready", said: "Half of it", interrupted: true, at: NINE + 5 }
+				yield* heard.tend(NINE + 4 + ASK_EVERY)
+				assert.strictEqual(toldOf(board).length, 1)
+				assert.include(toldOf(board)[0] ?? "", words)
+				assert.strictEqual(board.tasks.history(TASK, person(ADA, NINE))[0]?.state, "stopped")
+				const failures = databases
+					.get(board)
+					?.all("SELECT failures FROM bot_tasks WHERE id = ?", TASK)
+				assert.deepStrictEqual(failures, [{ failures: 0 }])
+				assert.deepStrictEqual(board.tasks.unheard(), [])
+			}),
+		)
+	}
+
 	it.effect("stops the turn of a chat whose person was made a viewer", () =>
 		Effect.gen(function* () {
 			const { board, rest, stopped } = setUp(() => Effect.succeed({ turn: "working", said: null }))
@@ -1391,6 +1468,30 @@ describe("a task or a watch that runs in its person's conversation", () => {
 				assert.strictEqual(told.length, 1)
 				assert.strictEqual(board.conversationRuns.of("task", TASK, 5)[0]?.state, "sent")
 			}),
+	)
+
+	it.effect("is sent to no paused bot: it waits until it is resumed, or says why it was not", () =>
+		Effect.gen(function* () {
+			for (const resumed of [true, false]) {
+				const { board, tasks, delivering, told } = conversation()
+				board.hosted.stood(MAIN, "working", NINE - 1000)
+				yield* tasks.tend(NINE)
+				board.bots.set(MAX, "paused", true, person(ADA, NINE + 1))
+				board.hosted.stood(MAIN, "idle", NINE + 2)
+				yield* delivering.tend(NINE + ASK_EVERY)
+				assert.strictEqual(told.length, 0)
+				if (resumed) {
+					board.bots.set(MAX, "paused", false, person(ADA, NINE + ASK_EVERY + 1))
+				}
+				yield* delivering.tend(resumed ? NINE + 2 * ASK_EVERY : NINE + 24 * 3_600_000 + 1)
+				assert.strictEqual(told.length, resumed ? 1 : 0)
+				const [run] = board.conversationRuns.of("task", TASK, 5)
+				assert.deepStrictEqual(
+					[run?.state, run?.why ?? null],
+					resumed ? ["sent", null] : ["skipped", "its bot was paused"],
+				)
+			}
+		}),
 	)
 
 	it.effect(

@@ -125,6 +125,51 @@ describe("the notes a message is about", () => {
 		assert.lengthOf(board.botNotes.history(MAX, "trip.md", person(ADA, 1)), 1)
 	})
 
+	it("are told as changed once their person changes or drops them, to that person's conversations", () => {
+		const { board, note } = start()
+		const max = { by: MAX, kind: "agent", for: ADA, door: "mcp", at: 10 } as const
+		const changed = (chat = HERS) => {
+			const found = board.botRecall.changedFor(chat)
+			if (found !== null) {
+				board.botRecall.changedTold(chat, found)
+			}
+			return found?.notes.map(({ path, text }) => [path, text]) ?? []
+		}
+		board.botNotes.remember("jo.md", "Jo runs invoicing.", max)
+		board.botNotes.remember("tea.md", "Ada likes tea.", max)
+		// the bot's own changes are no news to it, nor is a note its person only added
+		const { base } = note("acme.md", "Acme pays late.", "", 11)
+		assert.deepStrictEqual(changed(), [])
+		note("acme.md", "Acme pays on time.", base, 12)
+		board.botNotes.drop(MAX, "tea.md", person(ADA, 13))
+		assert.deepStrictEqual(changed(HIS), [])
+		assert.deepStrictEqual(changed(), [
+			["acme.md", "Acme pays on time."],
+			["tea.md", null],
+		])
+		assert.deepStrictEqual(changed(), [])
+		// one the bot wrote since, and its person undid
+		board.botNotes.remember("dog.md", "Jo has a dog.", { ...max, at: 14 })
+		const [made] = board.botNotes.history(MAX, "dog.md", person(ADA, 15))
+		board.botNotes.undo(MAX, made?.seq ?? 0, person(ADA, 15))
+		assert.deepStrictEqual(changed(), [["dog.md", null]])
+		// more than go with one message: the rest go with the next
+		const many = Array.from(
+			{ length: 12 },
+			(_, index) => `many/${String(index).padStart(2, "0")}.md`,
+		)
+		for (const path of many) {
+			board.botNotes.remember(path, "Kept.", { ...max, at: 16 })
+		}
+		for (const path of many) {
+			board.botNotes.drop(MAX, path, person(ADA, 17))
+		}
+		assert.deepStrictEqual(
+			[changed(), changed(), changed()].map((notes) => notes.map(([path]) => path)),
+			[many.slice(0, 10), many.slice(10), []],
+		)
+	})
+
 	it("go with the note, and are found again in a restored workspace", () => {
 		const { sql, board, note, told } = start()
 		note("acme.md", "Acme pays late.")

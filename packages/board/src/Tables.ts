@@ -4434,4 +4434,8 @@ INSERT INTO side_costs (session, purpose, day, micros, unpriced, at)
 	SELECT session, purpose, at / 86400000, micros, unpriced, at FROM side_costs_before;
 DROP TABLE side_costs_before;
 `,
+	// up to which change of its bot's notes (bot_note_history.seq) a conversation has been told (BotRecall.ts)
+	`
+CREATE TABLE bot_note_tells (session TEXT PRIMARY KEY, seq INTEGER NOT NULL) STRICT;
+`,
 ]

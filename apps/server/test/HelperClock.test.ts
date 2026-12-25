@@ -127,6 +127,25 @@ describe("following the helpers a bot started", () => {
 		}),
 	)
 
+	it.effect("says a helper that was stopped was, and tells nothing to a bot that is paused", () =>
+		Effect.gen(function* () {
+			for (const paused of [false, true]) {
+				const { board, clock, told, over, begin } = setUp()
+				for (const index of [0, 1, 2]) {
+					begin(index)
+					over(index, { said: "Half", ...(index === 1 ? { interrupted: true } : {}) })
+				}
+				board.bots.set(MAX, "paused", paused, person(ADA, T0 + MINUTE))
+				yield* clock.tend(T0 + 2 * MINUTE)
+				assert.strictEqual(told.length, paused ? 0 : 1)
+				if (!paused) {
+					assert.include(told[0]?.text ?? "", "was stopped before it was done")
+				}
+				assert.isNull(yield* clock.nextDue(T0 + 3 * MINUTE))
+			}
+		}),
+	)
+
 	it.effect("tells it again under the same name when the host could not be told", () =>
 		Effect.gen(function* () {
 			const { clock, told, down, over, begin } = setUp()
