@@ -16,7 +16,7 @@ import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { Select } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
-import { botFileHref } from "./Chat.ts"
+import { botFileHref, madeWords } from "./Chat.ts"
 import { KeptFiles } from "./KeptFiles.ts"
 import { BotLibraryOf, BotsLibraryOf } from "./LibraryReads.ts"
 import { part } from "./parts.ts"
@@ -182,7 +182,9 @@ const LibraryPage = Html.component({
 								h.span
 									.attrs(sx(styles.from))
 									.children(
-										`Saved ${ago(file.at, now)}, run ${file.turn} of `,
+										file.made === undefined
+											? `Saved ${ago(file.at, now)}, run ${file.turn} of `
+											: `${madeWords(file.made)}, ${ago(file.at, now)} in `,
 										from(file),
 										byWhom(file),
 									),

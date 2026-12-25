@@ -71,7 +71,7 @@ Members and bots see everything except direct messages, which stay private to pa
 
 ## Agents and coding sessions
 
-Add model keys in **Settings → AI models** to enable built-in bots and hosted coding sessions.
+Add model keys in **Settings → AI models** to enable built-in bots and hosted coding sessions. An OpenAI key under **Pictures** there lets bots make pictures. kira keeps that one key itself, sealed, and each picture counts against the bot's monthly limit.
 
 ### Connect an AI app
 
