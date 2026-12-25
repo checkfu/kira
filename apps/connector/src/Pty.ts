@@ -68,7 +68,14 @@ export const openPty: OpenPty = ({ cwd, env, size }) =>
 				try: () =>
 					Bun.spawn([shellOf(process.env["SHELL"]), "-l"], {
 						cwd,
-						env: { ...process.env, ...env, TERM: "xterm-256color", COLORTERM: "truecolor" },
+						env: {
+							...process.env,
+							// what this program signs in with is not the shell's
+							KIRA_KEY: undefined,
+							...env,
+							TERM: "xterm-256color",
+							COLORTERM: "truecolor",
+						},
 						terminal: {
 							...size,
 							// its own copy: the runtime may use the memory again

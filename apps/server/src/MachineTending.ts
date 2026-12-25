@@ -22,7 +22,10 @@ const machineTendingOf = <E>(
 	board: TheBoard,
 	machines: { readonly getByName: (id: string) => MachineLine<E> },
 ) => {
-	/** Who may have a line to their machine (a viewer has none), and which sessions stand on which machines, as last looked. */
+	/**
+	 * Who may have a line to their machine (a viewer has none), and which sessions stand on which
+	 * machines, as last looked.
+	 */
 	const standing = () => ({
 		members: new Set(
 			board.people
