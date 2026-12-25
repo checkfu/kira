@@ -42,3 +42,18 @@ export const committedNote = (commits: ReadonlyArray<PersonsCommit>): string => 
 	const more = commits.length - named.length
 	return `[From kira, not your person: since your last turn they committed files on this branch themselves: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}. Those changes are committed already, so don't commit them again.]`
 }
+
+/** What its person did to a session's files from kira since its agent's last turn. */
+export interface SinceTurn {
+	/** they put files back, and those are not again as that turn left them */
+	readonly putBack: boolean
+	/** the files they wrote, by name */
+	readonly edited: ReadonlyArray<string>
+	readonly commits: ReadonlyArray<PersonsCommit>
+}
+
+export const turnNotes = ({ putBack, edited, commits }: SinceTurn): ReadonlyArray<string> => [
+	...(putBack ? [FILES_PUT_BACK] : []),
+	...(edited.length === 0 ? [] : [editedNote(edited)]),
+	...(commits.length === 0 ? [] : [committedNote(commits)]),
+]

@@ -180,6 +180,21 @@ describe("a page a bot watches", () => {
 		const [asked] = b.approvals.list(T0, 5)
 		assert.include(asked?.shown, `Page: ${PRICING}`)
 
+		// its person's list of websites holds for a page kira is to read for it too
+		const site = (says: "ask" | "block" | null) =>
+			b.hosted.edit(MAX, { sites: [{ host: new URL(PRICING).hostname, says }] }, person(ADA, T0))
+		for (const [says, tag] of [
+			["ask", "NeedsApproval"],
+			["block", "NotAllowedHere"],
+		] as const) {
+			site(says)
+			assert.strictEqual(
+				refusedTag(() => door.act(act, call)),
+				tag,
+			)
+		}
+		assert.isUndefined(watch())
+		site(null)
 		assert.include(door.act(act, call).done, `when ${PRICING} changes`)
 		assert.strictEqual(watch()?.page?.every, 30)
 	})

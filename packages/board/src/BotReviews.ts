@@ -43,13 +43,6 @@ export interface ToReview {
 	readonly model: string | null
 }
 
-/** A conversation that waits for its person, of a bot whose calls are reviewed. */
-interface WaitingChat {
-	readonly chat: string
-	readonly run: string
-	readonly movedAt: number
-}
-
 const Subject = Schema.Struct({
 	bot: Schema.String,
 	instructions: Schema.String,
@@ -120,15 +113,6 @@ export const makeBotReviews = (
 		board.beat()
 	}
 	return {
-		/** The conversations that wait and may hold a call to review, the last to come to it first. */
-		waiting: (): ReadonlyArray<WaitingChat> =>
-			rows(
-				sql,
-				Schema.Struct({ chat: Schema.String, run: Schema.String, movedAt: Schema.Int }),
-				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt FROM ${REVIEWED}
-				AND s.standing = 'waiting' ORDER BY s.updated_at DESC, s.id LIMIT 50`,
-			),
-
 		/** Takes the held calls that may be reviewed and were not yet: each is taken once, for good. */
 		take: (chat: string, held: ReadonlyArray<HeldCall>, at: number): ReadonlyArray<ToReview> =>
 			sql.atomically(() =>

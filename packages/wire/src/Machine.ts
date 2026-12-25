@@ -29,6 +29,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation"
 
 /** What a forget left behind on the machine, as the board names it: the connector says it with this. */
 export type { LeftBehind }
+export { LEFT_BEHIND_MOST }
 
 /**
  * What passes between kira and a person's machine, and between kira and a
@@ -561,6 +562,9 @@ export const GOES_ON = "goes_on"
 
 /** What a connector says it can do: write a file its owner changed in kira, between two turns. */
 export const WRITES_FILES = "writes_files"
+
+/** What a connector says it can do: give a session a worktree of each of several repositories, in one folder. */
+export const SEVERAL_REPOS = "several_repositories"
 
 /**
  * What a connector says it can do: run a project's run script in a session, stop it, and answer what
