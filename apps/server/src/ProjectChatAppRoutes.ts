@@ -18,7 +18,7 @@ import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { botTokenOf, heardBy, signingOf, UNHEARD } from "./ChatAppRoutes.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
-import { answeringWith, shown, unlinked } from "./RouteAnswers.ts"
+import { answeringWith, shown, stillLinked, unlinked } from "./RouteAnswers.ts"
 import type { Answer } from "./RouteAnswers.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
@@ -251,7 +251,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 			const service = yield* host
 			const link = board.projectChat.of(id, actor.by)
 			if (link !== undefined) {
-				yield* Effect.mapError(service.revokeChannel(link.id), unlinked)
+				yield* Effect.mapError(service.revokeChannel(link.id), stillLinked)
 				yield* askBoard(() => board.projectChat.revoked(link.id, actor.at))
 			}
 			return shown(linkOf(id, actor.by))

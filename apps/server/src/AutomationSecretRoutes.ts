@@ -10,10 +10,10 @@ import * as HttpRouter from "effect/http/HttpRouter"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
+import { answeringWith, serviceFailed } from "./RouteAnswers.ts"
 import type { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
-import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
+import type { makeCheckfu } from "./Checkfu.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
-import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
 
@@ -48,15 +48,11 @@ const Replaced = Schema.Struct({ value: SentSecret })
 const UNREAD =
 	"That can't be a secret. Its name is capital letters, digits and _, and its value is 8 characters or more with no spaces."
 
-/** What its person is told when the agent service didn't keep a value: its status, not its words. */
-const unkept = (failed: CheckfuError): Answered =>
-	new Answered({
-		status: 502,
-		message:
-			failed.status >= 400 && failed.status < 500
-				? `The agent service wouldn't keep it (${failed.status}): check the address and the header.`
-				: `The agent service couldn't be reached (${failed.status}), so nothing was saved: try again.`,
-	})
+/** The agent service didn't keep a value. Its words can repeat what it was sent, so they are not said. */
+const unkept = serviceFailed({
+	refused: "The agent service wouldn't keep it: check the address and the header.",
+	undone: "saved",
+})
 
 type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
 
@@ -75,16 +71,10 @@ const OfName = Schema.Struct({ name: SecretName })
 const OfAutomation = Schema.Struct({ automation: Schema.String })
 const WebhookKept = Schema.Struct({ name: SecretName, value: SentSecret })
 
-/** What a route answers with: a refusal in its words, any other fault plainly. */
-const answering = (answer: Answer) =>
-	answer.pipe(
-		Effect.catchTag("Answered", (refused) =>
-			Effect.succeed(
-				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-			),
-		),
-		answeringFault("automations: keeping a secret failed", "kira couldn't keep that secret."),
-	)
+const answering = answeringWith(
+	"automations: keeping a secret failed",
+	"kira couldn't keep that secret.",
+)
 const ofAsk = (answer: (id: string) => Answer) =>
 	partsOf(OfAsk).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
 const ofName = (answer: (name: string) => Answer) =>

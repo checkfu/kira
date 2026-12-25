@@ -433,7 +433,8 @@ export const DocsPage = Html.component({
 								},
 							}),
 			},
-			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			model.error !== null &&
+				InlineNotice(h, { tone: "danger", text: model.error, comesIntoView: true }),
 			// one of the two lists missing from what is shown
 			shown.length > 0 &&
 				(failedRead(h, kind.failed, h.queries.docs) ??

@@ -489,7 +489,7 @@ describe("what kira says when the agent service refuses a key's call", () => {
 		assert.strictEqual(refused.status, 502)
 		assert.strictEqual(
 			refused.message,
-			"The agent service refused it (404). It said: The vault was not found.",
+			"The agent service refused it. It said: The vault was not found.",
 		)
 		assert.include(
 			unkept(new CheckfuError({ status: 400, message: "x".repeat(900) })).message,
@@ -501,7 +501,7 @@ describe("what kira says when the agent service refuses a key's call", () => {
 		)
 		assert.include(
 			unkept(new CheckfuError({ status: 503, message: "down" })).message,
-			"couldn't be reached (503)",
+			"couldn't be reached, so nothing was saved",
 		)
 	})
 })

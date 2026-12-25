@@ -26,8 +26,8 @@ export const offerOf = (toast: ListedToast): ToastActionOffer | undefined =>
 	Schema.is(ToastActionOffer)(toast.action) ? toast.action : undefined
 
 /**
- * Milliseconds a toast that offers an action stays before it closes on its own: long enough to read
- * it and reach for Undo. A plain toast keeps the provider's time, 5000. Either holds while the
+ * Milliseconds a toast that offers an action, or says what went wrong, stays before it closes on its
+ * own: long enough to read it and reach for Undo. A plain toast keeps the provider's time, 5000. Either holds while the
  * pointer is on the stack or focus is in it, and counts again from its full time after.
  */
 export const ACTION_TOAST_TIMEOUT = 15_000
@@ -38,7 +38,7 @@ export interface ToastInput {
 	readonly title: string
 	readonly description?: string
 	readonly variant?: ToastVariant
-	/** milliseconds before it closes on its own, 5000 by default and `ACTION_TOAST_TIMEOUT` with an action; 0 keeps it until it's closed */
+	/** milliseconds before it closes on its own, 5000 by default and `ACTION_TOAST_TIMEOUT` with an action or as `danger`; 0 keeps it until it's closed */
 	readonly timeout?: number
 	/** the one press it offers, such as Undo, heard where `onToastAction(action.event)` listens */
 	readonly action?: ToastActionOffer
@@ -70,7 +70,7 @@ export const showToast = (input: ToastInput) => ({
 		...(input.description === undefined ? {} : { description: input.description }),
 		...(input.timeout !== undefined
 			? { timeout: input.timeout }
-			: input.action !== undefined
+			: input.action !== undefined || input.variant === "danger"
 				? { timeout: ACTION_TOAST_TIMEOUT }
 				: {}),
 		...(input.action === undefined ? {} : { action: input.action }),

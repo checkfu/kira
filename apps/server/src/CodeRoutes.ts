@@ -1,6 +1,13 @@
 import type { Board } from "@kira/board/Board"
 import { MessageText, editWaiting, originalText } from "./WaitingChange.ts"
-import { CodeModel, CodePrompt, CodeTitle, LeewayWhileGoing, runIn } from "@kira/board/CodeSessions"
+import {
+	CodeModel,
+	CodePrompt,
+	CodeTitle,
+	LeewayWhileGoing,
+	runIn,
+	SESSION_ENDED,
+} from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import * as Clock from "effect/Clock"
 import * as DateTime from "effect/DateTime"
@@ -735,7 +742,7 @@ export const makeCodeRoutes = (
 	const filesRunOf = (id: string) =>
 		Effect.flatMap(sessionOf(id), (session) =>
 			session.machine !== null || session.life._tag === "Ended"
-				? Effect.fail(new Answered({ status: 409, message: "This session has ended." }))
+				? Effect.fail(new Answered({ status: 409, message: SESSION_ENDED }))
 				: runOf(session),
 		)
 	/** The host's no to putting files back, in words for its person. */

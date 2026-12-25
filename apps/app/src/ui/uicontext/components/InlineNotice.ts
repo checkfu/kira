@@ -1,3 +1,5 @@
+import { Effect } from "effect"
+import { Component, Mount } from "effect/ui"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -63,15 +65,26 @@ export interface InlineNoticeOptions<M> {
 	readonly size?: "sm" | "md"
 	/** Keep it to one line: text with no room ends in "…" (whole on hover), the action beside it. */
 	readonly oneLine?: boolean
+	/** It answers a press that may be far down the page: it comes into view as it is drawn. */
+	readonly comesIntoView?: boolean
 	/** An id, for the field whose `aria-describedby` points here. */
 	readonly id?: string
 	readonly style?: Style
 }
 
+const ComeIntoView = Mount.make("InlineNotice.ComeIntoView", {}, (node: HTMLElement) =>
+	Effect.sync(() => {
+		// a page drawn where nothing scrolls (a test's) has no such method
+		node.scrollIntoView?.({ block: "nearest" })
+		return Component.noop
+	}),
+)
+
 /** One line that says what just happened or what's wrong, announced when it changes. */
 export const InlineNotice = <M>(h: Html.H<M>, options: InlineNoticeOptions<M>): View.Content<M> => {
 	const tone = options.tone ?? "neutral"
-	return h.p
+	const line = options.comesIntoView === true ? h.p.onMount(ComeIntoView()) : h.p
+	return line
 		.attrs({
 			...(options.id === undefined ? {} : { id: options.id }),
 			role: tone === "danger" ? "alert" : "status",

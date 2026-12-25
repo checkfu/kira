@@ -5,7 +5,16 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { AutomationOf, AutomationsOf } from "./Automations.ts"
-import { Failure, held, KiraClient, problemOf, refreshed, Settled, together } from "./Client.ts"
+import {
+	Failure,
+	held,
+	KiraClient,
+	problemOf,
+	refreshed,
+	Settled,
+	together,
+	UNREACHED,
+} from "./Client.ts"
 
 // The secrets a person's automations sign in with, as the screens read and change them. A value
 // goes one way: to the server, which hands it on to the agent service — but for a webhook's
@@ -29,7 +38,7 @@ const keeping = (http: HttpClient.HttpClient, path: string, body: unknown) =>
 				: Effect.map(problemOf(response), (said) => said ?? "That secret couldn't be saved."),
 		),
 		Effect.map((error) => ({ error })),
-		Effect.orElseSucceed(() => ({ error: "Couldn't reach the workspace. Try again." })),
+		Effect.orElseSucceed(() => ({ error: UNREACHED })),
 	)
 
 /** What a bot of the reader's has asked them for and they have not answered. */

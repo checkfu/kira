@@ -7,7 +7,7 @@ import { Effect, Schema } from "effect"
 import { HttpBody, HttpClient, HttpClientResponse } from "effect/http"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
-import { Failure, held, KiraClient, refreshed, together, withClient } from "./Client.ts"
+import { Failure, held, KiraClient, refreshed, together, withClient, UNREACHED } from "./Client.ts"
 import { bytesOf } from "./Messages.ts"
 import { HostedBots } from "./HostedBots.ts"
 
@@ -79,7 +79,7 @@ export class ImportSkills extends AppCommand.Service<ImportSkills>()("kira/Impor
 				}).pipe(
 					Effect.orElseSucceed(() => ({
 						found: null,
-						error: "Couldn't reach the workspace. Try again.",
+						error: UNREACHED,
 					})),
 				)
 		}),

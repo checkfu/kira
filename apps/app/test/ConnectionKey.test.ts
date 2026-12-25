@@ -93,7 +93,7 @@ describe("a connection's key", () => {
 	it("sends a header of its own beside the value, refuses a value too short without sending, and says why a send failed", async () => {
 		const { layer, kept } = server({
 			state: none,
-			error: "The agent service wouldn't keep it (400).",
+			error: "The agent service wouldn't keep it.",
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
@@ -107,7 +107,7 @@ describe("a connection's key", () => {
 			yield* page.submit(HtmlLocator.label("Key"))
 			assert.deepStrictEqual(kept, [{ value: TOKEN, header: "X-Api-Key" }])
 			// refused: the form stays as it was, with why
-			yield* page.expect(Locator.text("The agent service wouldn't keep it (400).")).toExist()
+			yield* page.expect(Locator.text("The agent service wouldn't keep it.")).toExist()
 			yield* page.expect(HtmlLocator.label("Key")).toExist()
 		}).pipe(
 			Effect.scoped,
@@ -139,7 +139,7 @@ describe("a connection's key the agent service refused to read", () => {
 				Effect.succeed(() =>
 					Effect.fail(
 						new CodeHostFailed({
-							error: "The agent service refused it (404). It said: The vault was not found.",
+							error: "The agent service refused it. It said: The vault was not found.",
 						}),
 					),
 				),
@@ -148,9 +148,7 @@ describe("a connection's key the agent service refused to read", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page
-				.expect(Locator.text("The agent service refused it (404)", { exact: false }))
-				.toExist()
+			yield* page.expect(Locator.text("The agent service refused it", { exact: false })).toExist()
 			yield* page.expect(Locator.text("The vault was not found", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

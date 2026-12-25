@@ -9,6 +9,7 @@ import { isMember } from "../Members.ts"
 import { stillOpen } from "../StillOpen.ts"
 import type { Project as ShownProject } from "../Project.ts"
 import { SYSTEM_NAMES } from "@kira/board/Values"
+import { UNREACHED } from "./Client.ts"
 import type { Failure } from "./Client.ts"
 
 /* What the screens read off their queries. */
@@ -290,6 +291,4 @@ export const refusalWords = (result: AsyncResult.AsyncResult<unknown, unknown>):
 
 /** Why a change failed, in the same words the door gives a bot for the same refusal. */
 export const failureText = (failure: typeof Failure.Type) =>
-	failure._tag === "Refused"
-		? failure.message
-		: "This change couldn't be saved. Check your connection and try again."
+	failure._tag === "Refused" ? failure.message : UNREACHED

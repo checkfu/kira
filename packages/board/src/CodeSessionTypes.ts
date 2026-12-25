@@ -101,6 +101,9 @@ export const HARNESS_LABELS: Readonly<Record<CodeHarness, string>> = {
 	other: "Other command",
 }
 
+/** Said to whoever asks something of a session that is over. */
+export const SESSION_ENDED = "This session has ended. Start a new one to go on."
+
 /**
  * What is said where a session or a bot is asked for and this workspace has no host: what is
  * missing and what to set, since on a new board whoever reads it is whoever runs it.
