@@ -212,6 +212,10 @@ const HOME_OF = {
  */
 const membersOnly = (alias: string) => `(${alias}.direct IS NOT NULL)`
 
+/** Whether a thread's home, as two SQL values, is a bot's old memory doc, which nobody opens (Docs.ts). */
+const onMemoryDoc = (type: string, id: string) =>
+	`(${type} = 'doc' AND EXISTS (SELECT 1 FROM docs AS old WHERE old.id = ${id} AND old.memory_of IS NOT NULL))`
+
 /**
  * The one rule for who reads a channel and what is said in it: anyone in the workspace, unless it
  * is a direct conversation; then only its members. Written once, as SQL, for
@@ -223,10 +227,11 @@ export const readable = {
 	channel: (alias = "channels", reader = "?") =>
 		`(NOT ${membersOnly(alias)} OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ${alias}.id AND member.person = ${reader}))`,
 	/**
-	 * A message row under `alias`, wherever it is said: only a direct conversation's are held back.
+	 * A message row under `alias`, wherever it is said: a direct conversation's are held back from
+	 * anyone not in it, and what was said on a bot's old memory doc from everyone, as the doc is.
 	 */
 	message: (alias = "messages", reader = "?") =>
-		`(${alias}.home_type <> 'channel' OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.id = ${alias}.home AND ${membersOnly("held")}) OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ${alias}.home AND member.person = ${reader}))`,
+		`(NOT ${onMemoryDoc(`${alias}.home_type`, `${alias}.home`)} AND (${alias}.home_type <> 'channel' OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.id = ${alias}.home AND ${membersOnly("held")}) OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ${alias}.home AND member.person = ${reader})))`,
 	/**
 	 * A comment on a session's lines, under `alias`: on a session of a person's machine only theirs
 	 * to read, as the files it is on are (CodeComments.ts).
@@ -236,11 +241,12 @@ export const readable = {
 	/**
 	 * A line of history under `alias`: a direct conversation's own lines, its messages' and the
 	 * files said in it are held back from anyone not in it, a comment's from who may not read
-	 * the comment, a bot's old memory doc's from all but its person, and a skill's draft's from all
-	 * but whom it is for and the bot that wrote it. The reader is named once, so it stays one bind however many rules ask for it.
+	 * the comment, a bot's old memory doc's, a chat's with a bot and a group of bots' from all but
+	 * their person, and a skill's draft's from all but whom it is for and the bot that wrote it. The
+	 * reader is named once, so it stays one bind however many rules ask for it.
 	 */
 	change: (alias = "changes", reader = "?") =>
-		`(${alias}.type NOT IN (${["code_comment", "doc", "skill", ...HELD_TYPES.map(({ type }) => type)].map((type) => `'${type}'`).join(", ")}) OR EXISTS (SELECT 1 FROM (SELECT ${reader} AS person) AS reading WHERE CASE WHEN ${alias}.type = 'code_comment' THEN EXISTS (SELECT 1 FROM code_comments AS said_there WHERE said_there.id = ${alias}.record AND ${readable.comment("said_there", "reading.person")}) WHEN ${alias}.type = 'doc' THEN ${readable.memoryDoc(`${alias}.record`, "reading.person")} WHEN ${alias}.type = 'skill' THEN NOT EXISTS (SELECT 1 FROM skills WHERE skills.id = ${alias}.record AND NOT ${SKILL_SEEN_BY("reading.person")}) OR EXISTS (SELECT 1 FROM changes AS wrote WHERE wrote.type = 'skill' AND wrote.record = ${alias}.record AND wrote.field = 'created' AND wrote.by = reading.person) ELSE NOT EXISTS (SELECT 1 FROM channels AS held WHERE ${membersOnly("held")} AND held.id = CASE ${alias}.type ${HELD_TYPES.map(({ type, holding }) => `WHEN '${type}' THEN ${HOME_OF[holding](alias)}`).join(" ")} END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = reading.person)) END))`,
+		`(${alias}.type NOT IN (${["code_comment", "doc", "skill", "code_session", "bot_group", ...HELD_TYPES.map(({ type }) => type)].map((type) => `'${type}'`).join(", ")}) OR EXISTS (SELECT 1 FROM (SELECT ${reader} AS person) AS reading WHERE CASE WHEN ${alias}.type = 'code_comment' THEN EXISTS (SELECT 1 FROM code_comments AS said_there WHERE said_there.id = ${alias}.record AND ${readable.comment("said_there", "reading.person")}) WHEN ${alias}.type = 'doc' THEN ${readable.memoryDoc(`${alias}.record`, "reading.person")} WHEN ${alias}.type = 'skill' THEN NOT EXISTS (SELECT 1 FROM skills WHERE skills.id = ${alias}.record AND NOT ${SKILL_SEEN_BY("reading.person")}) OR EXISTS (SELECT 1 FROM changes AS wrote WHERE wrote.type = 'skill' AND wrote.record = ${alias}.record AND wrote.field = 'created' AND wrote.by = reading.person) WHEN ${alias}.type = 'message' AND EXISTS (SELECT 1 FROM messages AS noted WHERE noted.id = ${alias}.record AND ${onMemoryDoc("noted.home_type", "noted.home")}) THEN 0 WHEN ${alias}.type = 'code_session' THEN NOT EXISTS (SELECT 1 FROM code_sessions AS chat WHERE chat.id = ${alias}.record AND chat.bot IS NOT NULL AND chat.owner <> reading.person) WHEN ${alias}.type = 'bot_group' THEN NOT EXISTS (SELECT 1 FROM bot_groups AS theirs WHERE theirs.id = ${alias}.record AND theirs.person <> reading.person) ELSE NOT EXISTS (SELECT 1 FROM channels AS held WHERE ${membersOnly("held")} AND held.id = CASE ${alias}.type ${HELD_TYPES.map(({ type, holding }) => `WHEN '${type}' THEN ${HOME_OF[holding](alias)}`).join(" ")} END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = reading.person)) END))`,
 	/**
 	 * A line of a doc's history, under the column naming the doc: a bot's old memory doc's are
 	 * its person's alone, as the doc is (Docs.ts). The reader is one bind.
@@ -249,7 +255,7 @@ export const readable = {
 		`(${record} NOT IN (SELECT id FROM docs WHERE memory_of IS NOT NULL AND memory_of NOT IN (SELECT id FROM bots WHERE owner = ${reader})))`,
 	/** A thread's home: a home type and an id, as two binds ahead of the reader. */
 	home: () =>
-		`(?1 <> 'channel' OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.id = ?2 AND ${membersOnly("held")}) OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ?2 AND member.person = ?3))`,
+		`(NOT ${onMemoryDoc("?1", "?2")} AND (?1 <> 'channel' OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.id = ?2 AND ${membersOnly("held")}) OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ?2 AND member.person = ?3)))`,
 }
 
 /** Whether a person may read what is said in a thread's home: the rule above, asked of one home. */
