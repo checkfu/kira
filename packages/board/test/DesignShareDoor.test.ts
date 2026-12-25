@@ -47,6 +47,8 @@ const setUp = () => {
 	}
 	const act = (command: "DesignShare" | "DesignUnshare" | "DesignNameVersion", input: Given) =>
 		answering(() => door.act({ command, input: { design: "home", ...input } }, call()))
+	const shareAgain = () =>
+		door.act({ command: "DesignShare", input: { design: "home" }, key: "share" }, call())
 	const why = (command: "DesignShare" | "DesignUnshare", input: Given = {}) => {
 		const said = act(command, input)
 		return said._tag === "Failure" ? said.failure.refused : said.success.done
@@ -65,7 +67,7 @@ const setUp = () => {
 			Option.isSome(board.publicLinks.view(digest, Date.now(), (file) => file)),
 		)
 	const links = () => board.publicLinks.list(Date.now())
-	return { sql, board, door, call, act, why, waiting, answered, opens, links }
+	return { sql, board, door, call, act, shareAgain, why, waiting, answered, opens, links }
 }
 
 describe("a public link an agent asks for", () => {
@@ -183,6 +185,18 @@ describe("a public link an agent asks for", () => {
 			assert.strictEqual(why("DesignShare"), "NotAllowedHere")
 			assert.deepStrictEqual([waiting(), links()], [[], []])
 		}),
+	)
+
+	it.live(
+		"is one link when the call is sent again with its key, and its person is asked once",
+		() =>
+			Effect.gen(function* () {
+				const { shareAgain, waiting, answered, links } = setUp()
+				assert.throws(shareAgain)
+				assert.strictEqual((yield* answered(true)).state, "used")
+				assert.include(shareAgain().done, "ran before")
+				assert.deepStrictEqual([waiting().length, links().length], [0, 1])
+			}),
 	)
 
 	it.live("still waits when this deployment has no address to open links at", () =>
