@@ -216,53 +216,53 @@ export const BotFolders = Html.component({
 												),
 									),
 									offered !== undefined &&
-										offered.length > 0 && [
-											FormField(
-												h,
-												{ id: `bot-folder-project-${h.props.bot}`, label: "Folder of" },
-												(attrs) =>
-													Select(h, { size: "sm" })
-														.attrs({ ...attrs, disabled: busy })
-														.value(chosen?.project.id ?? "")
-														.on("change", ({ value }) =>
-															FoldersMessage.PickedProject({ project: value }),
-														)
-														.children(
-															h.option.key("none").attrs({ value: "" }).children("Pick a project"),
-															offered.map(({ project, path }) =>
-																h.option
-																	.key(project.id)
-																	.attrs({
-																		value: project.id,
-																		selected: project.id === chosen?.project.id ? "" : undefined,
-																	})
-																	.children(`${project.title} (${path})`),
-															),
+										offered.length > 0 &&
+										FormField(
+											h,
+											{ id: `bot-folder-project-${h.props.bot}`, label: "Folder of" },
+											(attrs) =>
+												Select(h, { size: "sm" })
+													.attrs({ ...attrs, disabled: busy })
+													.value(chosen?.project.id ?? "")
+													.on("change", ({ value }) =>
+														FoldersMessage.PickedProject({ project: value }),
+													)
+													.children(
+														h.option.key("none").attrs({ value: "" }).children("Pick a project"),
+														offered.map(({ project, path }) =>
+															h.option
+																.key(project.id)
+																.attrs({
+																	value: project.id,
+																	selected: project.id === chosen?.project.id ? "" : undefined,
+																})
+																.children(`${project.title} (${path})`),
 														),
-											),
-											FormField(
-												h,
-												{ id: `bot-folder-writes-${h.props.bot}`, label: "What it may do" },
-												(attrs) =>
-													Select(h, { size: "sm" })
-														.attrs({ ...attrs, disabled: busy })
-														.value(model.writes)
-														.on("change", ({ value }) =>
-															FoldersMessage.PickedWrites({ writes: value }),
-														)
-														.children(
-															FolderWrites.literals.map((each) =>
-																h.option
-																	.key(each)
-																	.attrs({
-																		value: each,
-																		selected: each === model.writes ? "" : undefined,
-																	})
-																	.children(WRITES[each]),
-															),
+													),
+										),
+									chosen !== undefined &&
+										FormField(
+											h,
+											{ id: `bot-folder-writes-${h.props.bot}`, label: "What it may do" },
+											(attrs) =>
+												Select(h, { size: "sm" })
+													.attrs({ ...attrs, disabled: busy })
+													.value(model.writes)
+													.on("change", ({ value }) =>
+														FoldersMessage.PickedWrites({ writes: value }),
+													)
+													.children(
+														FolderWrites.literals.map((each) =>
+															h.option
+																.key(each)
+																.attrs({
+																	value: each,
+																	selected: each === model.writes ? "" : undefined,
+																})
+																.children(WRITES[each]),
 														),
-											),
-										],
+													),
+										),
 									picked !== undefined &&
 										chosen !== undefined &&
 										Button(h, { size: "sm" })
