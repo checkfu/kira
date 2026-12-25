@@ -868,8 +868,8 @@ export const handlers = (
 		HunkReject: ({ suggestion, i }) =>
 			acting((actor) => board.suggestions.reject(suggestion, i, actor)),
 		DesignGet: ({ id, since }) => acting(() => board.designs.read(id, since)),
-		DesignEdit: ({ id, since, ops }) =>
-			acting((actor) => board.designs.edit(id, since, ops, actor)),
+		DesignEdit: ({ id, since, ops, pasted }) =>
+			acting((actor) => board.designs.edit(id, since, ops, board.designs.pasting(pasted, actor))),
 		DesignPaste: ({ id, home, html, key }) =>
 			acting((actor) => board.designs.paste(id, home, html, actor, key)),
 		DesignCompare: ({ id, target }) => acting(() => board.designs.compare(id, target)),

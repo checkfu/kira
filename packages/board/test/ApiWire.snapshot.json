@@ -846,7 +846,7 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"DesignEdit": {
-		"payload": "5b6dfcfb79d2969a",
+		"payload": "69f4739da133af71",
 		"success": "c6f95c35a23498dd",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
@@ -1417,13 +1417,13 @@
 	},
 	"PreferencesGet": {
 		"payload": "3eacb7e067800267",
-		"success": "e683b8e22935b438",
+		"success": "80ef8e683adbacd6",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"PreferencesSet": {
-		"payload": "57eec3445b29bf04",
-		"success": "e683b8e22935b438",
+		"payload": "43f606b3c3a412d0",
+		"success": "80ef8e683adbacd6",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

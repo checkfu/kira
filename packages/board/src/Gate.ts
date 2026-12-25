@@ -221,6 +221,7 @@ export const REACH = {
 	DesignEdit: {
 		act: [
 			"DesignDraw",
+			"DesignCapture",
 			"DesignChange",
 			"DesignDuplicate",
 			"DesignRemove",

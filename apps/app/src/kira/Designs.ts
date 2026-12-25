@@ -1,4 +1,5 @@
 import { Api } from "@kira/board/Api"
+import { PastedFrom } from "@kira/board/CopiedWords"
 import {
 	CanvasChange,
 	CanvasEdited,
@@ -193,7 +194,12 @@ export class PasteCanvas extends AppCommand.Service<PasteCanvas>()("kira/PasteCa
 
 /** Draws what is too much for one call, a call after another; answers how many changes were refused. */
 export class DrawInParts extends AppCommand.Service<DrawInParts>()("kira/DrawInParts", {
-	args: { id: Id, calls: Schema.Array(Schema.Array(CanvasOp)) },
+	args: {
+		id: Id,
+		calls: Schema.Array(Schema.Array(CanvasOp)),
+		/** where what is drawn was copied from, when it was */
+		pasted: Schema.optional(PastedFrom),
+	},
 	success: Schema.Finite,
 	error: Failure,
 	invalidates: ({ id }) => edited(id),
@@ -202,12 +208,17 @@ export class DrawInParts extends AppCommand.Service<DrawInParts>()("kira/DrawInP
 		Effect.flatMap(InOrder, ({ landing }) =>
 			withClient(
 				(client) =>
-					({ id, calls }) =>
+					({ id, calls, pasted }) =>
 						landing(
 							[id],
 							Effect.map(
 								Effect.forEach(calls, (ops) =>
-									client.DesignEdit({ id, since: Number.MAX_SAFE_INTEGER, ops }),
+									client.DesignEdit({
+										id,
+										since: Number.MAX_SAFE_INTEGER,
+										ops,
+										...(pasted === undefined ? {} : { pasted }),
+									}),
 								),
 								(answers) =>
 									answers
