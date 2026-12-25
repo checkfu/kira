@@ -3679,7 +3679,7 @@ export const makeCheckfu = (
 		 * whole of the app's workspace, and one that isn't told who may write hears everyone in it, each
 		 * under this member's vaults: one the service doesn't say hears only them is taken away again.
 		 */
-		const bindFor = (sender: string, channel: Schema.JsonObject) =>
+		const bindFor = (sender: string, channel: Readonly<Record<string, Schema.Json | undefined>>) =>
 			json(
 				BoundChannel,
 				HttpClientRequest.post("/v1/inbound_channels").pipe(
@@ -3694,7 +3694,9 @@ export const makeCheckfu = (
 						? Effect.void
 						: Effect.andThen(
 								revokeChannel(id),
-								new CheckfuError({ status: 422, message: "The channel would hear everyone" }),
+								Effect.fail(
+									new CheckfuError({ status: 422, message: "The channel would hear everyone" }),
+								),
 							),
 				),
 			)
