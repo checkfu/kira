@@ -136,6 +136,7 @@ const NOT_MOVES = {
 	unstarted: "a read: the chats that wait for a run",
 	holdFile: "a file is kept for a chat about to begin: nothing of the bot",
 	startChat: "a chat with it begins: nothing of the bot",
+	openChat: "the same, from an app that asks it",
 	attach: "a chat's run started",
 	failChat: "a chat's run could not start: the chat failed, not the bot",
 	retryChat: "a chat is tried again",
