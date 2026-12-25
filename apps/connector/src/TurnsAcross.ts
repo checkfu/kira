@@ -114,16 +114,21 @@ interface Move {
 	readonly target: string
 }
 
-/** Brings one back that git stopped in on its way. What it had come to is kept first. */
+/**
+ * Brings one back that git stopped in on its way: `untouched` where none of it had moved. What it had
+ * come to is kept first.
+ */
 const mended = ({ repo, from }: Move) =>
 	Effect.gen(function* () {
 		const now = yield* repo.treeNow
-		if (now === undefined || now === from) {
-			return now === from
+		if (now === from) {
+			return "untouched"
 		}
-		return (yield* repo.keep(now)) === undefined
-			? false
-			: (yield* repo.move(from, now))._tag === "Moved"
+		return now !== undefined &&
+			(yield* repo.keep(now)) !== undefined &&
+			(yield* repo.move(from, now))._tag === "Moved"
+			? "back"
+			: "left"
 	})
 
 /** Not to be cut off: once files change, it goes on to all of them or to none. */
@@ -167,7 +172,8 @@ const putBack = (repos: ReadonlyArray<RepoTurns>, turn: number, now: string) =>
 				continue
 			}
 			const left: Array<string> = []
-			if (came._tag === "Broke" && !(yield* mended(move))) {
+			const stopped = came._tag === "Broke" ? yield* mended(move) : "untouched"
+			if (stopped === "left") {
 				left.push(move.repo.name)
 			}
 			for (const { repo, from, now: put } of moved) {
@@ -178,7 +184,7 @@ const putBack = (repos: ReadonlyArray<RepoTurns>, turn: number, now: string) =>
 			}
 			if (left.length === 0) {
 				// the one git stopped in keeps both: how it was, and what it had come to
-				yield* unkept(came._tag === "Broke" ? moves.filter((each) => each !== move) : moves)
+				yield* unkept(stopped === "back" ? moves.filter((each) => each !== move) : moves)
 			}
 			return not(came._tag === "Not" ? came.why : "failed", left)
 		}

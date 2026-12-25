@@ -336,6 +336,9 @@ describe("the turns of a session with several repositories", () => {
 				.pipe(Effect.ensuring(Effect.sync(() => chmodSync(join(cwd, "web/b"), 0o755))))
 			assert.deepStrictEqual(told, { _tag: "Not", why: "failed" })
 			assert.deepStrictEqual(texts(cwd), AFTER)
+			// no file of the first was put back in the end, so it keeps its turn alone
+			const refs = sh(join(cwd, "api"), "for-each-ref", "refs/kira/turns")
+			assert.lengthOf(refs.split("\n"), 1)
 		}),
 	)
 
