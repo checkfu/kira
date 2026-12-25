@@ -104,9 +104,6 @@ import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 import type { Whose } from "./AutomationRecord.ts"
 
-/** A place in a prompt that is filled with what another step gave back. */
-const GIVEN_BACK = /\{\{[^}]*\bnodes\b/u
-
 export const makeAutomations = (
 	sql: Sql,
 	records: Records,
@@ -123,9 +120,11 @@ export const makeAutomations = (
 	machines: Pick<BotMachines, "engine" | "cannot" | "begin">,
 ) => {
 	/**
-	 * Whether a chat step's words are the person's own, for their machine to be given: the first step of
-	 * a flow that a clock starts, in a version they or that bot of theirs wrote with nothing from outside.
-	 * What an event, a page, an earlier step or another member put in them never is.
+	 * Whether a chat step may run on its person's machine: the clock itself started the run, and its
+	 * words are their own, whole: the first step, with nothing filled in, of a version they or that bot
+	 * of theirs wrote with nothing from outside. Any member may press Run now, Run again and Retry,
+	 * change what a run is given and start one from an automation of their own, so none of those
+	 * reaches the machine, whoever pressed.
 	 */
 	const ownWords = (
 		run: { readonly id: string; readonly forPerson: string; readonly outside: boolean },
@@ -137,18 +136,15 @@ export const makeAutomations = (
 			Schema.Struct({ definition: Schema.fromJsonString(Definition) }),
 			`SELECT v.definition FROM automation_runs r
 			JOIN automation_versions v ON v.automation = r.automation AND v.number = r.version
-			WHERE r.id = ? AND v.outside = 0 AND v.by IN (?, ?)`,
+			WHERE r.id = ? AND v.outside = 0 AND v.by IN (?, ?)
+				AND json_extract(r.cause, '$.kind') = 'schedule' AND r.had_from IS NULL
+				AND r.input IS NULL AND r.dry = 0 AND r.only_step IS NULL`,
 			run.id,
 			run.forPerson,
 			step.bot,
-		).some(({ definition: { trigger, start, steps } }) => {
+		).some(({ definition: { start, steps } }) => {
 			const asked = steps[step.name]
-			return (
-				trigger.kind === "schedule" &&
-				start === step.name &&
-				asked?.kind === "chat" &&
-				!GIVEN_BACK.test(asked.prompt)
-			)
+			return start === step.name && asked?.kind === "chat" && !asked.prompt.includes("{{")
 		})
 	/** Where a bot's one conversation with a person is; none while they have none. */
 	const mainOf = (bot: string, person: string): "machine" | "service" | "none" => {
@@ -288,7 +284,13 @@ export const makeAutomations = (
 					// a machine is waited for longer: it may be asleep
 					patience: there ? MACHINE_AWAY_MOST : SEND_GIVE_UP,
 					title,
-					text: runMessage("automation", title, timeOf(at, zone), step.prompt),
+					text: runMessage(
+						"automation",
+						// any member may rename it, and their words don't go to the machine
+						there ? "On its schedule" : title,
+						timeOf(at, zone),
+						step.prompt,
+					),
 					// the automation's words are its person's own only while the run is: a webhook or
 					// an email that started it holds words from outside, and stays marked so
 					outside: run.outside,
