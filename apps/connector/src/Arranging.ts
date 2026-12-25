@@ -1,5 +1,7 @@
 import {
 	BRANCHES_MOST,
+	CONVERSATIONS_MOST,
+	ConversationId,
 	OFFERED_MOST,
 	Repo,
 	WorktreeScripts,
@@ -11,10 +13,9 @@ import type {
 	ArrangedFolder,
 	Arrangement,
 	FolderFault,
+	MachineConversations,
 	StartBranches,
 } from "@kira/wire/MachineApi"
-import { CONVERSATIONS_MOST, ConversationId } from "@kira/board/MachineConversations"
-import type { MachineConversations } from "@kira/board/MachineConversations"
 import { fileQuery } from "@kira/wire/Machine"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"

@@ -1,4 +1,3 @@
-import { goesOnNote } from "@kira/board/SoFar"
 import { makeDeliveries } from "./Deliveries.ts"
 import type { Attempt, Deliveries } from "./Deliveries.ts"
 import type {
@@ -25,7 +24,14 @@ import type {
 	FilesWant,
 	TurnWant,
 } from "@kira/wire/MachineApi"
-import { isSamePlan, NAMED_MOST, oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
+import {
+	goesOnNote,
+	isSamePlan,
+	NAMED_MOST,
+	oneLine,
+	scriptWords,
+	stayWords,
+} from "@kira/wire/MachineApi"
 import {
 	ACP_SESSIONS,
 	ATTACHES,
