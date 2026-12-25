@@ -3,7 +3,6 @@ import { isOver } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { codeSessionsOf } from "./Code.ts"
@@ -27,6 +26,7 @@ import { ownPresses } from "./ui/uicontext/components/OwnKeys.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Code's keys, on every page of Code: the next session, the one that needs you, and what to do with
 // the one that is open. The rows are PageActs.ts's. It draws nothing but what it has to ask first.
@@ -128,7 +128,7 @@ const CodeKeysShown = Html.component({
 					: go(AppRoute.CodeSession({ params: { id: session.id } }))
 		const says = (title: string, variant: "neutral" | "danger" = "neutral") =>
 			$.send(ToastProvider, showToast({ id: "code:key", title, variant }))
-		const me = Option.getOrUndefined(AsyncResult.value($.queries.me))?.email
+		const me = Option.getOrUndefined(stillOpen($.queries.me))?.email
 		const listed = () =>
 			inSidebarOrder(codeSessionsOf($.queries.sessions), liveProjectsOf($.queries.projects), me)
 		const editing = (id: string, field: "reviewed" | "archived", to: boolean, done: string) =>
@@ -142,7 +142,7 @@ const CodeKeysShown = Html.component({
 		const edit = (...asked: Parameters<typeof editing>) => $.run(editing(...asked))
 		/** one of the acts on the open session, which is there; its owner alone changes it */
 		const onOpen = (act: "stop" | "reviewed" | "changes" | "pull" | "archive", asked: boolean) => {
-			const detail = Option.getOrUndefined(AsyncResult.value($.queries.open))
+			const detail = Option.getOrUndefined(stillOpen($.queries.open))
 			if (detail === undefined) {
 				return $.model
 			}
@@ -227,12 +227,12 @@ const CodeKeysShown = Html.component({
 		})
 	},
 	view: (h, { archiving }) => {
-		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.open))
+		const detail = Option.getOrUndefined(stillOpen(h.queries.open))
 		return h.div.attrs(sx(styles.root)).children(
 			ArchiveConfirm(h, {
 				session:
 					detail?.session.id === archiving && detail !== undefined ? detail.session : undefined,
-				machines: Option.getOrElse(AsyncResult.value(h.queries.machines), () => []),
+				machines: Option.getOrElse(stillOpen(h.queries.machines), () => []),
 				onCancel: CodeKeysMessage.CanceledArchive(),
 				onConfirm: CodeKeysMessage.ConfirmedArchive(),
 			}),

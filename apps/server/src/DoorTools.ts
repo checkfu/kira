@@ -52,9 +52,10 @@ import {
 	TemplateHit,
 	TableInFull,
 	TableSummary,
+	RUN_LINES_TOLD,
+	runLinesOf,
 } from "@kira/board/Door"
 import { runIn, stateIn } from "@kira/board/CodeSessions"
-import { RUN_LINES_TOLD, runLinesOf } from "@kira/board/Door"
 import type { CodeRunRead, DoorCall } from "@kira/board/Door"
 import { stopRefused } from "./MachineRoutes.ts"
 import type { MachineHand } from "./MachineRoutes.ts"
@@ -1136,7 +1137,7 @@ export const doorHandlers = (
 		readonly chat?: string | undefined
 		readonly after?: string | undefined
 		readonly wait?: number | undefined
-	}): Effect.Effect<AskedReading | undefined, typeof DoorRefused.Type> => {
+	}): Effect.Effect<AskedReading | undefined, DoorRefused> => {
 		const { chat } = given
 		return chat === undefined || host?.askedSince === undefined
 			? Effect.undefined

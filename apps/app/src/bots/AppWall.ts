@@ -12,6 +12,7 @@ import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // The wall of apps the agent service knows: a search box with a link for a server by its address, a
 // few chips for the common kinds, the apps most teams use first, then the rest, each a tile of one
@@ -205,7 +206,7 @@ export const AppWall = Html.component({
 			PickedCategory: ({ value }) => $.evolve({ category: value }),
 		}),
 	view: (h, model) => {
-		const wall = Option.getOrUndefined(AsyncResult.value(h.queries.wall))
+		const wall = Option.getOrUndefined(stillOpen(h.queries.wall))
 		const listed = wall !== undefined && wall._tag === "Listed" ? wall : undefined
 		const kept = (rows: ReadonlyArray<CatalogRow>) =>
 			model.category === "" ? rows : rows.filter((row) => row.categories.includes(model.category))

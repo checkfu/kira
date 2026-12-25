@@ -37,6 +37,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // One pull request: what it is for, how its checks stand, the files it changes, and what was written
 // on it, with the reader's own review and merge. kira keeps its title, its checks and the
@@ -105,7 +106,7 @@ export const PullPage = Html.component({
 			query: PullAtHost,
 			args: ({ props, queries }) =>
 				Option.getOrUndefined(
-					Option.map(AsyncResult.value(queries.pull), ({ pull }) => ({
+					Option.map(stillOpen(queries.pull), ({ pull }) => ({
 						of: { owner: props.owner, name: props.name, number: props.number },
 						changed: changedIn(pull),
 					})),
@@ -119,7 +120,7 @@ export const PullPage = Html.component({
 	update: ($) => $.model,
 	head: ($) => [
 		Head.title(
-			Option.match(AsyncResult.value($.queries.pull), {
+			Option.match(stillOpen($.queries.pull), {
 				onNone: () => "Pull request",
 				onSome: ({ pull }) => pull.pullRequest.title || "Pull request",
 			}),
@@ -135,7 +136,7 @@ export const PullPage = Html.component({
 			{ label: "Pull requests", href: codePullsHref() },
 			{ label: `${owner}/${name}#${number}` },
 		]
-		const read = Option.getOrUndefined(AsyncResult.value(h.queries.pull))
+		const read = Option.getOrUndefined(stillOpen(h.queries.pull))
 		if (read === undefined) {
 			return Page(
 				h,
@@ -152,8 +153,8 @@ export const PullPage = Html.component({
 		const { pull, comments, method } = read
 		const { pullRequest, author, changedAt, from, fixes, startsIn, review } = pull
 		const prefix = prefixShown(h.queries.me)
-		const host = Option.getOrUndefined(AsyncResult.value(h.queries.host))
-		const connection = Option.getOrUndefined(AsyncResult.value(h.queries.github))
+		const host = Option.getOrUndefined(stillOpen(h.queries.host))
+		const connection = Option.getOrUndefined(stillOpen(h.queries.github))
 		const looking = lookingOf(h)
 		const you = connection?.you ?? null
 		const acts = !looking && you !== null

@@ -1,11 +1,11 @@
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { Given, WaitingEvents, waitingLook, waitingName } from "../WaitingMessages.ts"
 import { GroupOf, TakeBackFromGroup } from "./GroupCalls.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a person wrote to a group while one of its bots answered: listed above the box in the order
 // it goes, each with the bot it is for and a way to take it back.
@@ -43,7 +43,7 @@ export const GroupWaiting = Html.component({
 			Failed: ({ error }) => $.evolve({ error }),
 		}),
 	view: (h, model) => {
-		const group = Option.getOrUndefined(AsyncResult.value(h.queries.group))
+		const group = Option.getOrUndefined(stillOpen(h.queries.group))
 		const waiting = group?.waiting ?? []
 		if (waiting.length === 0 && model.error === null) {
 			return h.div.attrs({ hidden: "" })

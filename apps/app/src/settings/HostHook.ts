@@ -3,7 +3,6 @@ import type { HookHearing } from "@kira/board/HostHook"
 import { Effect, Option, Schema } from "effect"
 import { Command, Query, UiSchema } from "effect/ui"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "../AppCommand.ts"
 import { call } from "../CodeRun.ts"
@@ -14,6 +13,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { GetDoor } from "./Door.ts"
 import { hostHookLabels } from "./locale/en/hostHook.ts"
 import { failed, part, row } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 const { t: say } = wordsOf(hostHookLabels)
 
@@ -135,8 +135,8 @@ export const HearFromHost = Html.component({
 			Settled: ({ reason }) => $.evolve({ error: reason, busy: false }),
 		}),
 	view: (h, model) => {
-		const hook = Option.getOrUndefined(AsyncResult.value(h.queries.hook))
-		const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))?.url ?? null
+		const hook = Option.getOrUndefined(stillOpen(h.queries.hook))
+		const door = Option.getOrUndefined(stillOpen(h.queries.door))?.url ?? null
 		const state = hook?.state
 		const on = state !== undefined && state !== "off"
 		return h.div.attrs(sx(part.section)).children(

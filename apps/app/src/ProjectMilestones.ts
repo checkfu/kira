@@ -18,6 +18,7 @@ import { sx, visuallyHidden } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, stroke } from "./ui/uicontext/components/tokens.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { onToastAction, showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // A project's milestones, a short list on its page: each with how far along it is (its issues
 // done, of all in it), a name to rename, the day it is meant to be done by, and Delete. A new one
@@ -197,7 +198,7 @@ export const ProjectMilestones = Html.component({
 	],
 	update: ($, message) => {
 		const milestones = Option.getOrElse(
-			AsyncResult.value($.queries.milestones),
+			stillOpen($.queries.milestones),
 			(): ReadonlyArray<MilestoneListed> => [],
 		)
 		const saved = settledAs((reason) => MilestonesMessage.Saved({ reason }))
@@ -288,7 +289,7 @@ export const ProjectMilestones = Html.component({
 	},
 	view: (h, model) => {
 		const milestones = Option.getOrElse(
-			AsyncResult.value(h.queries.milestones),
+			stillOpen(h.queries.milestones),
 			(): ReadonlyArray<MilestoneListed> => [],
 		)
 		return h.section

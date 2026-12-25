@@ -1,6 +1,5 @@
 import { LinkItem } from "@kira/board/PublicLinks"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -24,6 +23,7 @@ import { Select } from "./ui/uicontext/components/FormControls.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // "Anyone with the link can view", opened from Share: makes a link to what is open here for someone
 // who isn't a member, shows it the once, and turns off those made before.
@@ -167,7 +167,7 @@ export const ShareOutside = Html.component({
 	view: (h, model) => {
 		const { item, open, warning, versions, doubt } = h.props
 		const labelled = new Map(versions.map(({ value, label }) => [value, label]))
-		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.links))
+		const listed = Option.getOrUndefined(stillOpen(h.queries.links))
 		const links =
 			listed?.links.filter((each) => each.item.kind === item.kind && each.item.id === item.id) ?? []
 		const people = peopleOf(h.queries.people)

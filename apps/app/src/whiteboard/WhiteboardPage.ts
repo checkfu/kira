@@ -1,6 +1,5 @@
 import { WhiteboardChange } from "@kira/board/Whiteboards"
 import { Effect, Option, Schema, Stream } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Mount, Subscription, UiSchema } from "effect/ui"
 import { keptDrawn } from "../Drawn.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -55,6 +54,7 @@ import {
 import { followed, heard, Mine, NOWHERE, Other, peerOf, sayingOf, Spot } from "./Peers.ts"
 import { threadOf } from "../thread/ChannelRead.ts"
 import { refusalOf, refusedOf, SaverKey, SaverMessage, saverSource, savingOf } from "./Saver.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A whiteboard: its canvas, and the board's shapes behind it. The canvas says each step as
 // changes; they are sent one call at a time, in the order they were made, and the board's
@@ -426,8 +426,7 @@ const WhiteboardPageShown = Html.component({
 					SaverKey,
 					SaverMessage.Stepped({
 						id: $.props.id,
-						title:
-							Option.getOrUndefined(AsyncResult.value($.queries.file))?.doc.title ?? "Whiteboard",
+						title: Option.getOrUndefined(stillOpen($.queries.file))?.doc.title ?? "Whiteboard",
 						changes: read.value,
 					}),
 				)
@@ -436,15 +435,15 @@ const WhiteboardPageShown = Html.component({
 	},
 	head: ({ queries }) => [
 		Head.title(
-			Option.match(AsyncResult.value(queries.file), {
+			Option.match(stillOpen(queries.file), {
 				onNone: () => "Whiteboard",
 				onSome: ({ doc }) => doc.title.trim() || "Untitled",
 			}),
 		),
 	],
 	view: keptDrawn((h, model) => {
-		const file = Option.getOrUndefined(AsyncResult.value(h.queries.file))?.doc
-		const board = Option.getOrUndefined(AsyncResult.value(h.queries.board))
+		const file = Option.getOrUndefined(stillOpen(h.queries.file))?.doc
+		const board = Option.getOrUndefined(stillOpen(h.queries.board))
 		const standing = unread(h.queries.file, h.queries.board)
 		if (board === undefined && standing === "none") {
 			return NoSuchPage(h, { key: "no-such-whiteboard", props: { what: "whiteboard" } })

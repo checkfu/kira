@@ -37,6 +37,7 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { fullMoment } from "./Dates.ts"
 import { plural } from "./Plural.ts"
 import type { Paged } from "@kira/board/TrackerImport"
+import { stillOpen } from "./StillOpen.ts"
 
 // Import from another tracker, or from GitHub's issues: paste its key (for GitHub, name the
 // repositories, and give a token only for a private one), say who is who, and watch it come in.
@@ -214,7 +215,7 @@ export const ImportTracker = Html.component({
 		review: null,
 	}),
 	update: ($, message) => {
-		const open = Option.getOrUndefined(AsyncResult.value($.queries.imports))?.find(isOpenImport)
+		const open = Option.getOrUndefined(stillOpen($.queries.imports))?.find(isOpenImport)
 		const settled = Command.match({
 			onSuccess: () => ImportTrackerMessage.Settled({ error: null }),
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
@@ -296,7 +297,7 @@ export const ImportTracker = Html.component({
 	view: (h, model) => {
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
-		const imports = Option.getOrUndefined(AsyncResult.value(h.queries.imports))
+		const imports = Option.getOrUndefined(stillOpen(h.queries.imports))
 		const members = activeMembers(h.queries.people)
 		const open = imports?.find(isOpenImport)
 		const past = (imports ?? []).filter((each) => !isOpenImport(each))

@@ -56,6 +56,7 @@ import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The workspace's automations, newest first: each a trigger and steps that run on Checkfu while
 // it is on. A person or a bot starts one; only a person turns a version of it on.
@@ -439,14 +440,14 @@ export const AutomationsPage = Html.component({
 	view: keptDrawn((h, model) => {
 		const failed = readFailed(h.queries.automations)
 		const glances = new Map(
-			AsyncResult.getOrElse(h.queries.glances, () => []).map((glance) => [glance.id, glance]),
+			Option.getOrElse(stillOpen(h.queries.glances), () => []).map((glance) => [glance.id, glance]),
 		)
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const now = nowOf(h)
 		const botName = (id: string) => runsAsWords(actors, id)
 		const view = h.props.view
 		const archived = view._tag === "Archived"
-		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
+		const all = Option.getOrElse(stillOpen(h.queries.automations), () => [])
 		const whomOf = (automation: Automation) => actorName(actors, { by: forWhom(automation) })
 		const people = peopleOf(h.queries.people)
 		// each such person shown, by the words its column says, with their face
@@ -481,7 +482,7 @@ export const AutomationsPage = Html.component({
 						emoji:
 							(h.queries.hosted === undefined
 								? []
-								: AsyncResult.getOrElse(h.queries.hosted, () => [])
+								: Option.getOrElse(stillOpen(h.queries.hosted), () => [])
 							).find((bot) => bot.id === face)?.emoji ?? "",
 					},
 				] as const,
@@ -491,11 +492,11 @@ export const AutomationsPage = Html.component({
 		const needing = all.filter(
 			(one) => onVersion(one) !== null && glances.get(one.id)?.local === false,
 		).length
-		const away = archived ? 0 : AsyncResult.getOrElse(h.queries.archivedOnes, () => []).length
+		const away = archived ? 0 : Option.getOrElse(stillOpen(h.queries.archivedOnes), () => []).length
 		// the rules kira comes with, after the ones people made; with none made, the list says how to
 		// make one, and the sidebar still names these
-		const rules = Option.getOrUndefined(AsyncResult.value(h.queries.rules))
-		const pause = Option.getOrUndefined(AsyncResult.value(h.queries.paused))
+		const rules = Option.getOrUndefined(stillOpen(h.queries.rules))
+		const pause = Option.getOrUndefined(stillOpen(h.queries.paused))
 		const builtIn =
 			// the ones a bot made lists those alone: a rule of the workspace's is not one of them
 			view._tag === "Archived" ||
@@ -505,7 +506,7 @@ export const AutomationsPage = Html.component({
 				? []
 				: [
 						...builtInItems(rules),
-						...staleItems(AsyncResult.getOrElse(h.queries.stale, () => [])),
+						...staleItems(Option.getOrElse(stillOpen(h.queries.stale), () => [])),
 					].filter((item) => view._tag !== "On" || item.values["state"] === "On")
 		// SEEN: "No automations yet" while Archived held one
 		const onlyArchived = !failed && view._tag === "Every" && all.length === 0 && away > 0

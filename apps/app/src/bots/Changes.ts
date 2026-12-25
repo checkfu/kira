@@ -5,7 +5,6 @@ import type { SessionLine, UndoGroup } from "@kira/board/Sessions"
 import { Option, Schema } from "effect"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AsyncResult } from "effect/reactivity"
 import { archiveSaid, saidOf } from "../ActivityFeed.ts"
 import type { Described } from "../ActivityFeed.ts"
 import { ago, DAY, HOUR } from "../Dates.ts"
@@ -50,6 +49,7 @@ import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { changes, loading, part, sinceText } from "./parts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // A list of changes that can be put back: everything one person or bot changed since a moment,
 // everything an import brought in, or everything one run of an automation changed. Every change is
@@ -551,7 +551,7 @@ export const Changes = Html.component({
 		const people = peopleOf(h.queries.people)
 		const actors = actorsOf(h.queries.people, h.queries.bots)
 		const who = shows._tag === "Changes" ? nameOf(actors, shows.by) : ""
-		const automation = Option.getOrUndefined(AsyncResult.value(h.queries.automation))?.automation
+		const automation = Option.getOrUndefined(stillOpen(h.queries.automation))?.automation
 		const title =
 			shows._tag === "Changes"
 				? `${who} since ${sinceText(shows.from)}`
@@ -560,7 +560,7 @@ export const Changes = Html.component({
 					: "What it changed"
 		const preview = previewOf(model.undo)
 		const running = model.undo._tag === "Running"
-		const lines = Option.getOrUndefined(AsyncResult.value(h.queries.group))
+		const lines = Option.getOrUndefined(stillOpen(h.queries.group))
 		const prefix = prefixShown(h.queries.me)
 		const issueRecord: Described = {
 			what: "issue",

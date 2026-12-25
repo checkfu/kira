@@ -89,6 +89,10 @@ const leftBy = (table: "bot_folders" | "bot_kept_files") =>
 /** How long what a bot keeps for someone outlives their removal, or its own person's. */
 const FOLDER_RESTS = 30 * 24 * 60 * 60_000
 
+/** Backup models as the record holds them. */
+const backupsKept = (backups: Backups | undefined) =>
+	backups === undefined ? undefined : backupsText(backups)
+
 /**
  * Bots that live in kira. A member makes one with a name and instructions; its brain runs on the
  * agents' host, and it reaches the board through the door like any connected bot: as itself,
@@ -97,7 +101,6 @@ const FOLDER_RESTS = 30 * 24 * 60 * 60_000
  *
  * A chat is one conversation between the member and their bot: one session on the host.
  */
-
 export const makeHostedBots = (
 	sql: Sql,
 	people: People,
@@ -307,10 +310,6 @@ export const makeHostedBots = (
 		}
 		return found
 	}
-
-	/** Backup models as the record holds them. */
-	const backupsKept = (backups: Backups | undefined) =>
-		backups === undefined ? undefined : backupsText(backups)
 
 	/**
 	 * Makes a bot for a person. One another of their bots asked for (`by`) starts with the least: it

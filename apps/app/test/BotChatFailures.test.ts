@@ -1,5 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
-import { Refused } from "@kira/board/Refused"
+import { refusal, Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { Command } from "effect/ui"
@@ -233,6 +233,39 @@ describe("a chat's feed", () => {
 						.expect(Locator.text(chatGone(false)))
 						.toExist()
 						.expect(Locator.text(CHAT_FEED_BROKEN))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+})
+
+describe("a chat its person can't read any more", () => {
+	it("goes from an open page once the board says so, as from one opened now", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(page(false), (s) => {
+					s.expect(Locator.text("Starting Max…"))
+						.toExist()
+						// the bot is shared with them no more: what was said is not theirs to read
+						.loadFailed("chat", refusal("NotFound"))
+						.expect(Locator.text("There's no such chat"))
+						.toExist()
+						.expect(Locator.text("Starting Max…"))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+
+	it("stays while kira only can't be reached", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(page(false), (s) => {
+					s.loadFailed("chat", refusal("Unavailable"))
+						.expect(Locator.text("Starting Max…"))
+						.toExist()
+						.expect(Locator.text("There's no such chat"))
 						.toBeAbsent()
 				}),
 			),
