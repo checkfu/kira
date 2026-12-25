@@ -5,6 +5,7 @@ import { Effect, Schema, Stream } from "effect"
 import { buttonStyle } from "./Button.ts"
 import { isHtmlElement } from "./Nodes.ts"
 import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { color, corner, font, space } from "./tokens.stylex.ts"
 
 // What another site holds, a picture or a page of its own, in something written here. To load it is to
@@ -87,7 +88,7 @@ const styles = stylex.create({
 	player: { maxBlockSize: 480 },
 })
 
-const classOf = (...of: Parameters<typeof sx>) => sx(...of).class ?? ""
+const classOf = (...of: ReadonlyArray<Style>) => sx(...of).class ?? ""
 
 /** The thing itself, asked for as soon as it is in the page. */
 const media = ({ kind, address, title }: Asked): HTMLElement => {

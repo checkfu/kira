@@ -1,4 +1,4 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, describe, it } from "vitest"
 import { asksMoreNote } from "../src/bots/Choices.ts"
 
 const NOON = new Date(2026, 11, 15, 12).getTime()

@@ -55,6 +55,7 @@ const NOT_MOVES = {
 	mayActNow: "a read: whether it is connected and not paused",
 	mark: "its session today was handed something from outside: what it writes is marked, it acts on",
 	marked: "a read",
+	heardOutside: "a read: whether words from outside may have reached it that day",
 	writesOutside: "a read: whether what it writes is marked as from outside",
 	outsideWhy: "a read: why a bot's words are marked as from outside, so a screen says it plainly",
 	names: "a read",
