@@ -2005,6 +2005,14 @@ export const makeHostedBots = (
 			)
 			beat()
 		},
+		/** The host lost the run a chat waited on: it rests, where it was in the list, and nothing in it is new. */
+		waitsForNothing: (id: string): void => {
+			sql.run(
+				"UPDATE code_sessions SET standing = 'idle' WHERE id = ? AND bot IS NOT NULL AND standing = 'waiting'",
+				id,
+			)
+			beat()
+		},
 		/**
 		 * Its person has the chat open, with the answer of `at` in it. Personal state: no history. This
 		 * only moves it forward, and never past the newest answer: a tab that saw less undoes no read,

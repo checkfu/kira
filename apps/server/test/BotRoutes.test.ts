@@ -194,7 +194,8 @@ const setUp = () => {
 					path: `/mnt/session/uploads/${folder}/${file.name}`,
 				}
 			}),
-		follow: () => Stream.fromIterable(feed),
+		follow: (run) =>
+			forgotten.has(run) ? Stream.fail(unknownRun(run)) : Stream.fromIterable(feed),
 		attachedFile: (run, path) =>
 			Effect.succeed(
 				run === "sesn_1" && path.startsWith("/mnt/session/uploads/a/")
@@ -1175,6 +1176,37 @@ describe("a held question the agent service can no longer show", () => {
 			assert.strictEqual((yield* answer(ADA, drop, {})).status, 204)
 			assert.strictEqual(board.hosted.chat(CHAT)?.standing, "idle")
 		}),
+	)
+
+	it.effect(
+		"is over once its person opens the chat and the host has lost its run, with nothing new in it",
+		() =>
+			Effect.gen(function* () {
+				const { board, forgotten, routes } = setUp()
+				board.hosted.stood(CHAT, "waiting", 6)
+				const open = Effect.gen(function* () {
+					const response = Option.getOrThrow(
+						yield* answeredBy(
+							routes,
+							new Request(`http://kira/api/bots/chats/${CHAT}/feed`, {
+								headers: { [ACTOR_HEADER]: ADA },
+							}),
+						),
+					)
+					const context = yield* Effect.context<never>()
+					yield* Effect.promise(() => HttpServerResponse.toWeb(response, { context }).text())
+				})
+				// the host has it: it still waits
+				yield* open
+				assert.strictEqual(board.hosted.chat(CHAT)?.standing, "waiting")
+				forgotten.add("sesn_1")
+				yield* open
+				const chat = board.hosted.chat(CHAT)
+				assert.deepStrictEqual(
+					[chat?.standing, chat?.needs, chat?.unreadAt, chat?.updatedAt],
+					["idle", null, null, 6],
+				)
+			}),
 	)
 
 	it.effect("is dropped when the host holds nothing at all on the run, as it says none", () =>
