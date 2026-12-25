@@ -15,12 +15,10 @@ import {
 	PromptWords,
 	PromptMatches,
 	CodeSessionListed,
-	CodeTerminal as CodeTerminalReach,
 	NewCodeSession,
 	NewHostedSession,
 	SessionLeft,
 } from "./CodeSessions.ts"
-import { SessionTerminal } from "./CodeTerminals.ts"
 import { Contact, SeenContact } from "./Contacts.ts"
 import { Cost } from "./Costs.ts"
 import { RowFound } from "./DataTables.ts"
@@ -317,8 +315,6 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		agentOptions: Schema.NullOr(AgentOptions).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
-		/** The terminals it has on its machine besides its agent's; left out by a kira before them. */
-		terminals: Schema.optionalKey(Schema.Array(SessionTerminal)),
 		/** The session it goes on from, and the last that went on from it (`here`: in its folder); null for none. */
 		wentOnFrom: Schema.NullOr(OtherSession).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
@@ -454,16 +450,6 @@ export class CodeStart extends Rpc.make("CodeStart", {
 		askedIn: Schema.optional(Id),
 	},
 	success: CodeSession,
-	error: Refused,
-}) {}
-
-/**
- * How to reach a session's terminal: anyone in the workspace may watch, and
- * `steer` says whether the caller may type. The only way to a terminal.
- */
-export class CodeTerminal extends Rpc.make("CodeTerminal", {
-	payload: { id: Id },
-	success: CodeTerminalReach,
 	error: Refused,
 }) {}
 
@@ -903,7 +889,6 @@ export const WorkCalls = RpcGroup.make(
 	CodeStart,
 	CodeHost,
 	CodeRetry,
-	CodeTerminal,
 	CodeEdit,
 	Search,
 	LinkSet,
