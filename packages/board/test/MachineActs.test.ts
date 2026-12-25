@@ -17,6 +17,7 @@ const MAX = `agent_${"a".repeat(32)}`
 const MINI = `machine_${"1".repeat(32)}`
 const BOBS = `machine_${"2".repeat(32)}`
 const CHAT = "chat_00000001"
+const OTHER = "chat_00000002"
 const T0 = Date.UTC(2026, 11, 14, 8, 0)
 const ada = (at = T0) => person(ADA, at)
 
@@ -199,7 +200,7 @@ describe("a bot in a folder on its person's computer", () => {
 	})
 
 	it("does nothing there unless its person spoke last, and nothing else of it is at work", () => {
-		const { b, read } = setUp()
+		const { sql, b, read } = setUp()
 		// kira's own words went to it: a task came round, or a watch
 		b.hosted.wordGoes("run_1")
 		assert.strictEqual(
@@ -211,21 +212,26 @@ describe("a bot in a folder on its person's computer", () => {
 			refusedAs(() => read("two")),
 			"none",
 		)
-		b.hosted.startChat({ id: "chat_2", bot: MAX, text: "A task" }, ada(T0))
-		b.hosted.attach("chat_2", "run_2", T0)
+		b.hosted.startChat({ id: OTHER, bot: MAX, text: "A task" }, ada(T0))
+		b.hosted.attach(OTHER, "run_2", T0)
 		b.hosted.wordGoes("run_2")
 		assert.strictEqual(
 			refusedAs(() => read("beside")),
 			"NotAllowedHere",
 		)
 		// kira woke it there, and it is yet to be heard at work
-		b.hosted.stood("chat_2", "idle", T0)
-		sql.run("UPDATE code_sessions SET woken_at = ? WHERE id = 'chat_2'", T0)
+		b.hosted.stood(OTHER, "idle", T0)
+		sql.run("UPDATE code_sessions SET woken_at = ? WHERE id = ?", T0, OTHER)
 		assert.strictEqual(
 			refusedAs(() => read("woken")),
 			"NotAllowedHere",
 		)
-		sql.run("UPDATE code_sessions SET woken_at = NULL WHERE id = 'chat_2'")
+		sql.run("UPDATE code_sessions SET woken_at = NULL WHERE id = ?", OTHER)
+		// only that kept it from the folder
+		assert.strictEqual(
+			refusedAs(() => read("alone")),
+			"none",
+		)
 		b.hosted.stood(CHAT, "idle", T0)
 		assert.strictEqual(
 			refusedAs(() => read("three", T0 + 3 * 60_000)),
