@@ -929,6 +929,7 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 			])
 			const checkfu = yield* client(layer)
 			const asked = {
+				toolsOff: [],
 				kiraId: "chat_aside",
 				attempt: "a1",
 				from: "sesn_1",
@@ -1391,6 +1392,13 @@ const Asking = Schema.Struct({
 	),
 })
 
+/** The same, as far as what is on goes. */
+const Switched = Schema.Struct({
+	configs: Schema.Array(
+		Schema.Struct({ name: Schema.String, enabled: Schema.optionalKey(Schema.Boolean) }),
+	),
+})
+
 /** What an update of an agent says, as far as these look. */
 const UpdateSent = Schema.Struct({
 	version: Schema.optionalKey(Schema.Int),
@@ -1533,6 +1541,35 @@ describe("an agent changed on the host", () => {
 						: [],
 					mode,
 				)
+			}
+		}),
+	)
+
+	it.effect("goes without what its person turned off, and is told so", () =>
+		Effect.gen(function* () {
+			const { updates, host } = holding({ pinned: null, keys: [] })
+			yield* (yield* client(host)).updateBot("agent_1", {
+				...BOT,
+				mode: "careful",
+				toolsOff: ["web", "browser", "computer"],
+			})
+			const tools = updates[0]?.tools ?? []
+			assert.isFalse(tools.some((tool) => tool["type"] === "browser_toolset"))
+			const own = tools.find((tool) => tool["type"] === "agent_toolset")
+			const configs = (yield* Schema.decodeUnknownEffect(Switched)(own)).configs
+			// nothing of the host's own is on but what reads files, which it leaves at its defaults
+			assert.isTrue(configs.every((each) => each.enabled === false))
+			assert.includeMembers(
+				configs.map((each) => each.name),
+				["web_search", "web_fetch", "bash", "codemode", "process_start", "write", "edit"],
+			)
+			for (const reads of ["read", "ls", "find", "grep"]) {
+				assert.isFalse(configs.some((each) => each.name === reads))
+			}
+			const said = updates[0]?.system ?? ""
+			assert.include(said, "Your person turned off")
+			for (const word of ["web_search", "request_browser_handoff", "/mnt/session/outputs"]) {
+				assert.notInclude(said, word)
 			}
 		}),
 	)
@@ -2631,6 +2668,33 @@ describe("a host that does not answer", () => {
 				assert.strictEqual(turn.current, reply === 8 ? "Answer" : null)
 				assert.strictEqual(turn.replySeq, reply === 8 ? 9 : undefined)
 			}
+		}),
+	)
+
+	it.effect("reads a conversation as at rest only once what was last said to it is answered", () =>
+		Effect.gen(function* () {
+			const stop = { id: "stop", seq: 9, type: "session.status_idle" }
+			const answer = { id: "answer", seq: 8, type: "agent.message", content: "Answer" }
+			const read = (data: ReadonlyArray<{ readonly seq: number }>, after: number) =>
+				Effect.flatMap(
+					client(
+						slow(() =>
+							Effect.succeed(
+								Response.json({ data: data.toSorted((a, b) => b.seq - a.seq), next_page: null }),
+							),
+						),
+					),
+					(checkfu) => checkfu.askedSince("sesn_1", after),
+				)
+			const said = [{ seq: 8, text: "Answer", at: null }]
+			assert.deepStrictEqual(yield* read([stop, answer], 0), { turn: "ready", asks: false, said })
+			assert.deepStrictEqual((yield* read([stop, answer], 8)).said, [])
+			// taken by the service, its turn not begun yet
+			const more = { id: "more", seq: 10, type: "user.message", content: "More" }
+			assert.strictEqual((yield* read([stop, answer, more], 0)).turn, "working")
+			// stopped for its person's yes
+			const asks = { ...stop, stop_reason: { type: "requires_action" } }
+			assert.deepStrictEqual(yield* read([asks, answer], 0), { turn: "ready", asks: true, said })
 		}),
 	)
 

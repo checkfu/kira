@@ -35,6 +35,9 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	"SecretAsk",
 	// a bot hands work on from its own chat, not from a run
 	"Handoff",
+	// for an app outside kira: a run has its own way to a bot, a chat step
+	"BotAsk",
+	"BotSay",
 	"Propose",
 	// a bot's notes are its own, kept in its conversations
 	"Remember",

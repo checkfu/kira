@@ -184,6 +184,7 @@ const tending = (
 		model: work.bot.model,
 		effort: work.bot.effort,
 		mode: work.bot.mode,
+		toolsOff: work.bot.toolsOff,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
@@ -719,7 +720,17 @@ const tending = (
 	}
 
 	/** What a conversation's own session starts with: what its bot keeps and knows for its person now. */
-	const startOf = ({ chat, files, first, agent, vault, mode, teammate, door }: UnstartedChat) =>
+	const startOf = ({
+		chat,
+		files,
+		first,
+		agent,
+		vault,
+		mode,
+		toolsOff,
+		teammate,
+		door,
+	}: UnstartedChat) =>
 		Effect.gen(function* () {
 			const kept = yield* gatherKept(board, checkfu, chat.bot, chat.person)
 			const folder = board.hosted.folderOf(chat.bot, chat.person) ?? (yield* newFolder(chat))
@@ -730,7 +741,7 @@ const tending = (
 				folder,
 				files: [...files, ...keptToGive(kept, files.length)],
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
-				teammate: teammate && door !== null ? { door, mode } : null,
+				teammate: teammate && door !== null ? { door, mode, toolsOff } : null,
 				signIns: teammate ? [] : yield* signInsNow(chat.bot, vault),
 			}
 			board.hosted.starting(chat.id, start)
@@ -745,6 +756,7 @@ const tending = (
 		Effect.gen(function* () {
 			const { chat, first, sentWith } = waiting
 			const { recalled, teammate, ...start } = waiting.starting ?? (yield* startOf(waiting))
+			board.botAsks.going(chat.id, yield* Clock.currentTimeMillis)
 			const run = yield* checkfu.startChat({
 				...start,
 				kiraId: chat.id,
@@ -799,6 +811,7 @@ const tending = (
 								from,
 								title: chat.title,
 								text: waiting.first,
+								toolsOff: waiting.toolsOff,
 							}),
 							(made) => ({ ...made, recalled: [] }),
 						)

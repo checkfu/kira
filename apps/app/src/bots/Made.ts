@@ -222,6 +222,7 @@ const BOT_FIELDS: ReadonlyMap<string, string> = new Map([
 	["model", "model"],
 	["effort", "thinking"],
 	["mode", "what it asks before"],
+	["tools_off", "tools"],
 	["instructions", "instructions"],
 ])
 
