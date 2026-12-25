@@ -201,7 +201,8 @@ describe.each(stages)("the New issue form, opened by $name", ({ list }) => {
 			line.is = "up"
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.label("Issue title")).toBeAbsent()
+			// closed, it stays in the page hidden and inert, where no role finds it
+			yield* page.expect(HtmlLocator.role("dialog")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.provideMerge(files, layer).pipe(Layer.provideMerge(TestClock.layer()))),

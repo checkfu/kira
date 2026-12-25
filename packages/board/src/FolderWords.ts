@@ -16,6 +16,21 @@ const SAID_MOST = 80_000
 /** A path inside a folder, from its top. The machine refuses one that leads out of it. */
 export const PathWithin = Schema.String.check(Schema.isMaxLength(1000))
 
+/**
+ * A file that something runs or obeys by itself later: a hidden one, which is where shells, editors, hooks
+ * and coding tools keep what they start with, and the usual ones of a project that say what to run. To
+ * write one is to run a command by another way. Capital letters do not matter, nor what a computer reads past
+ * in a path.
+ */
+export const runsLater = (path: string): boolean =>
+	/(^|\/)(\.[^/]|node_modules\/|(package(-lock)?|composer|turbo|deno)\.jsonc?$|[^/]*\.config\.[^/]+$|(pnpm-workspace|lefthook|taskfile|compose|docker-compose)\.ya?ml$|(gnu)?makefile$|[^/]*\.(mk|gradle|kts|sh|bash|zsh|fish|command|ps1|bat|cmd)$|justfile$|rakefile$|gemfile$|dockerfile$|procfile$|cmakelists\.txt$|build\.rs$|cargo\.toml$|pyproject\.toml$|setup\.(py|cfg)$|conftest\.py$|(agents|claude|gemini)\.md$|(pre|post)-[a-z-]+$|(prepare-)?commit-msg$|head$)/iu.test(
+		path
+			.replaceAll(/\p{Cf}/gu, "")
+			.split("/")
+			.filter((part) => part !== "")
+			.join("/"),
+	)
+
 export const FolderAct = Schema.Union([
 	/** a file's text from line `from` on, counted from 1, or the names in a folder */
 	Schema.TaggedStruct("Read", {

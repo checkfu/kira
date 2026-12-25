@@ -544,6 +544,13 @@ describe("what kira has not taken", () => {
 			"id_ecdsa",
 			"keys/id_dsa",
 			"keys/store.pfx",
+			".ssh/config",
+			"home/.aws/credentials",
+			".kube/config",
+			".docker/config.json",
+			".git-credentials",
+			"home/.pgpass",
+			"gcp/credentials.json",
 		]) {
 			expect(holdsSecret(path), path).toBe(true)
 		}
@@ -556,6 +563,9 @@ describe("what kira has not taken", () => {
 			"docs/dev-vars.md",
 			"npmrc.md",
 			"src/netrc.ts",
+			"src/credentials.ts",
+			"credentials/readme.md",
+			"docs/ssh/config",
 		]) {
 			expect(holdsSecret(path), path).toBe(false)
 		}

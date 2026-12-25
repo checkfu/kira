@@ -8,6 +8,7 @@ import {
 import type { Board } from "@kira/board/Board"
 import { NewRun } from "@kira/board/CodeScriptRuns"
 import { isKeptPort, RunLogWant, RunShared } from "@kira/board/RunWords"
+import type { RunWanted } from "@kira/board/RunWords"
 import type { RunLogTold, RunShown } from "@kira/board/RunWords"
 import { entering, shownAt } from "./Previews.ts"
 import type { Grant, PreviewKeys } from "./PreviewKeys.ts"
@@ -1021,6 +1022,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			})),
 		}
 	}
+	/** Its run, so that a connector from before runs left their terminals can read it too (RunWords.ts). */
+	const runOf = (session: string): RunWanted | null => {
+		const run = board.codeScriptRuns.wanted(session)
+		return run?.state._tag === "Going"
+			? { ...run, state: { ...run.state, terminal: "none", address: null } }
+			: run
+	}
 	/** The files its person gave a session that is about to start; nothing to say of one given none. */
 	const filesOf = (session: { readonly id: string; readonly owner: string }) => {
 		const given = board.code.heldFiles(session.id, session.owner, "kira")
@@ -1186,7 +1194,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											project: projectOf(session.project),
 											ending: session.endAskedAt !== null,
 											terminals: [],
-											run: board.codeScriptRuns.wanted(session.id),
+											run: runOf(session.id),
 											...toolsOf(session),
 											...openedOf(session.id),
 											...(board.codeKeys.given(session.id) ? { tools: true as const } : {}),
