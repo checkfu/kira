@@ -17,9 +17,11 @@ import type { RunLogTold } from "@kira/board/RunWords"
 import { ownOrigin } from "./RouteCalls.ts"
 import { botSystem } from "./CheckfuTools.ts"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
-import type { ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
+import type { CodeSession, ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
+import { repoName } from "@kira/board/Projects"
+import { Repo } from "@kira/board/RepoAddress"
 import { ArrangeChange } from "@kira/board/MachineArranging"
 import { machineServers, toolServersIn } from "@kira/board/ToolServers"
 import type { ServerTried } from "@kira/board/ToolServers"
@@ -940,6 +942,39 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					},
 				}
 	}
+	/** Its repositories, where it has several, each with where it begins until its agent has started. */
+	const reposIn = (
+		session: Pick<CodeSession, "base" | "life" | "project" | "repos">,
+	): Pick<MachineSession, "repos"> => {
+		const { repos } = session
+		if (repos === undefined) {
+			return {}
+		}
+		const starts = terminalIn(session.life) === null
+		const folders =
+			starts && session.project !== null
+				? foldersOf(board.projects.get(session.project)?.checkout_paths ?? "")
+				: []
+		return {
+			repos: repos.map(({ repo, name, base: baseBranch }, at) => ({
+				repo,
+				name,
+				...(starts
+					? {
+							start:
+								at > 0
+									? { base: null, baseBranch }
+									: {
+											// what was picked, and the folders to check out, are the first one's
+											base: session.base,
+											baseBranch,
+											...(folders.length === 0 ? {} : { folders }),
+										},
+						}
+					: {}),
+			})),
+		}
+	}
 	/** The files its person gave a session that is about to start; nothing to say of one given none. */
 	const filesOf = (session: { readonly id: string; readonly owner: string }) => {
 		const given = board.code.heldFiles(session.id, session.owner, "kira")
@@ -1111,6 +1146,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 												? { setup: board.codeSetup.wanted(session.id) }
 												: {}),
 											...(terminalIn(session.life) === null ? startOf(session) : {}),
+											...reposIn(session),
 											...(terminalIn(session.life) === null ? forkOf(session) : {}),
 											...(terminalIn(session.life) === null ? goesOnOf(session) : {}),
 											...(terminalIn(session.life) === null ? beginsOf(session.id) : {}),
@@ -1492,16 +1528,26 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					headers: { "cache-control": "private, no-store" },
 				})
 			}
-			// the machine is told of no project that is not here; a folder kept for one that went can still go
+			// the machine is told of no project that is not here; a folder kept for one that went can still go.
+			// One for a repository beside a project's first is kept under that one's own address
+			const repo =
+				change?._tag === "Folder" && Schema.is(Repo)(change.project) ? change.project : null
 			const title =
 				change?._tag === "Folder" && change.path !== null
-					? (board.projects.get(change.project)?.title ?? null)
+					? repo === null
+						? (board.projects.get(change.project)?.title ?? null)
+						: repoName(repo)
 					: null
 			if (change?._tag === "Folder" && change.path !== null && title === null) {
 				return yield* new Answered({ status: 404, message: "That project isn't here." })
 			}
 			return HttpServerResponse.jsonUnsafe(
-				yield* arrangedOf(yield* hand.arrange(id, { change, title })),
+				yield* arrangedOf(
+					yield* hand.arrange(id, {
+						change: change?._tag === "Folder" && repo !== null ? { ...change, repo } : change,
+						title,
+					}),
+				),
 				{ headers: { "cache-control": "private, no-store" } },
 			)
 		})
