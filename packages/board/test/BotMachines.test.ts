@@ -7,6 +7,7 @@ import type { CodeEvent } from "../src/CodeFeed.ts"
 import type { Definition } from "../src/Automations.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
+import type { Actor } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
 // A bot that runs on its person's own machine (BotMachines.ts): who may put one there, whose words go
@@ -15,6 +16,8 @@ import { memory } from "./sqlite.ts"
 const ADA = "ada@example.com"
 const BOB = "bob@example.com"
 const MAX = `agent_${"a".repeat(32)}`
+/** Another bot of Ada's. */
+const NOVA = `agent_${"c".repeat(32)}`
 const MINI = `machine_${"1".repeat(32)}`
 const BOBS = `machine_${"2".repeat(32)}`
 const CHAT = "chat_00000001"
@@ -24,8 +27,8 @@ const NINE = T0 + 3_600_000
 const ada = (at = T0) => person(ADA, at)
 const ENGINE = { machine: MINI, tool: "claude", name: "Claude" }
 
-const setUp = () => {
-	const board = makeBoard(memory())
+const setUp = (sql = memory()) => {
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", ada(1))
 	board.people.invite(BOB, ada(1))
 	board.people.join(BOB, "Bob", person(BOB, 1))
@@ -40,8 +43,8 @@ const setUp = () => {
 type Made = ReturnType<typeof setUp>
 
 /** Max on Ada's machine, in a conversation that has begun there and whose key is `k1`. */
-const running = () => {
-	const board = setUp()
+const running = (sql = memory()) => {
+	const board = setUp(sql)
 	board.hosted.edit(MAX, { engine: ENGINE }, ada())
 	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi", main: true }, ada())
 	board.botMachines.keyed(CHAT, MINI, "k1")
@@ -372,22 +375,27 @@ const NINE_DAILY = {
 	catchUp: false,
 }
 
-/** Where the chat step of a run of this flow goes, saved and turned on by Ada: the clock's run, or the one `press` makes after it. */
+/** Where the chat step of a run of this flow goes, turned on by Ada and saved by her or `writer`: the clock's run, or the one `press` makes after it. */
 const stepOf = (
 	board: Made,
 	definition: Definition,
 	{
 		outside = false,
 		press,
+		turnedOn,
+		writer = ada(),
 	}: {
 		readonly outside?: boolean
 		readonly press?: (clocks: string) => void
+		readonly turnedOn?: () => void
+		readonly writer?: Actor
 	} = {},
 ) => {
 	board.automations.create({ id: "a1", title: "Look" }, ada(), "a1")
-	const saved = board.automations.saveDraft("a1", 0, definition, ada(), "a1:d")
+	const saved = board.automations.saveDraft("a1", 0, definition, writer, "a1:d")
 	assert.deepStrictEqual(saved.problems, [])
 	board.automations.turnOn("a1", 1, saved.digest, {}, ada(), "on")
+	turnedOn?.()
 	board.automations.tendSchedules(NINE)
 	const [clocks] = board.automations.runs("a1")
 	if (clocks === undefined) {
@@ -525,6 +533,34 @@ describe("what goes to a machine by itself", () => {
 			board.botMachines.onMachine(MINI).map(({ id }) => id),
 			[CHAT],
 		)
+	})
+
+	it("is only what its person or that bot wrote, even in a flow that is on", () => {
+		const goesThere = (writer: Actor, by?: string): boolean => {
+			const sql = memory()
+			const board = running(sql)
+			board.hosted.make({ id: NOVA, name: "Nova", emoji: "N", instructions: "" }, ada(3), null)
+			board.hosted.stood(CHAT, "idle", T0)
+			const { due } = stepOf(board, flow(NINE_DAILY), {
+				writer,
+				// nobody can turn on another member's (above): a version that is on all the same is made here
+				turnedOn: () => {
+					if (by !== undefined) {
+						sql.run("UPDATE automation_versions SET by = ? WHERE automation = 'a1'", by)
+					}
+				},
+			})
+			assert.deepStrictEqual(
+				board.botMachines.onMachine(MINI).map(({ id }) => id),
+				[CHAT],
+			)
+			return due !== undefined
+		}
+		assert.isTrue(goesThere(ada()))
+		assert.isTrue(goesThere(actorOf(ADA, MAX, "mcp", T0)))
+		assert.isFalse(goesThere(ada(), BOB))
+		// nor another bot's of theirs, whose words may be anyone's
+		assert.isFalse(goesThere(actorOf(ADA, NOVA, "mcp", T0)))
 	})
 
 	it("tells the machine no name another member gave the automation", () => {
