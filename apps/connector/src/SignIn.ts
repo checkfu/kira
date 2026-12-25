@@ -75,14 +75,16 @@ export const readKept = (what: For = MACHINE) =>
 		return Option.flatMap(stored, Schema.decodeOption(KeptFile))
 	})
 
-const writeKept = (kept: Kept, what: For) =>
+/** Keeps something as JSON in a file only this account can read. */
+export const keepOwn = (path: string, value: Schema.Json) =>
 	Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
-		const path = keptPath(what)
 		yield* files.makeDirectory(dirname(path), { recursive: true, mode: 0o700 })
-		yield* files.writeFileString(path, `${JSON.stringify(kept, null, "\t")}\n`, { mode: 0o600 })
+		yield* files.writeFileString(path, `${JSON.stringify(value, null, "\t")}\n`, { mode: 0o600 })
 		yield* files.chmod(path, 0o600)
-	}).pipe(Effect.mapError(() => failed(`Could not write ${keptPath(what)}`)))
+	}).pipe(Effect.mapError(() => failed(`Could not write ${path}`)))
+
+const writeKept = (kept: Kept, what: For) => keepOwn(keptPath(what), kept)
 
 const Metadata = Schema.Struct({
 	authorization_endpoint: Schema.String,
