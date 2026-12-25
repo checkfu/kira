@@ -934,8 +934,34 @@ describe("words written while a session starts", () => {
 					KeepDraft.make({ key: `${BEA}:code:code_1`, text: "cat e2" }).pipe(Command.as("carried")),
 				)
 				.resolve(KeepDraft, Component.noop)
+				// and no more for the next start, whose box kept them as they were typed
+				.expectExact(KeepDraft.make({ key: `${BEA}:new-code:`, text: "" }).pipe(Command.asNoop))
+				.resolve(KeepDraft, Component.noop)
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 		})
+	})
+
+	it("leave what is half written for another start, when this one began from a message", () => {
+		const from = { id: "m1", body: "The login bug", words: "Bea in # general", path: null }
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(opened({ project: null, from }), (s) => {
+					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+						.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+						.loaded("projects", [])
+						.loaded("models", [])
+						.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+						.loaded("setup", SET_UP)
+						.childEmit(Composer, "start", sent)
+						.keepPending(StartCode)
+						.childEmit(Composer, "start", { _tag: "Drafted", text: "cat e2" })
+						.resolve(StartCode, { id: "code_1" })
+						.resolve(KeepDraft, Component.noop)
+						.emitted(StartSessionEvents.Started({ id: "code_1" }))
+						.expectNone()
+				}),
+			),
+		)
 	})
 
 	it("none written, the page is told at once and nothing is kept", () => {
