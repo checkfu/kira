@@ -1768,6 +1768,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 									"Only a bot that lives in kira does this, for the person it acts for. An app connected from outside kira can't.",
 								)
 							}
+							if (given.command === "PictureMake" && given.key === undefined) {
+								throw refusal(
+									"BadInput",
+									"Give act a key for this one, any words of your own: a picture costs money, and the same key sent again never pays for it twice.",
+								)
+							}
 							// the gate (Gate.ts): checks 2, 3 and 6, then what waits for a person's yes
 							admitCommand(given.command, call.actor, given.input, board, call.code)
 							hold(given.command, given.input, call, key)

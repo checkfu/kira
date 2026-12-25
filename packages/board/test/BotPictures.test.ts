@@ -36,7 +36,7 @@ const world = (keyed = true) => {
 		link: (path) => path,
 		newId: (type) => `${type}_${at}`,
 	})
-	const ask = (key: string, at = DAY, input: Record<string, string> = {}) =>
+	const ask = (key: string | undefined, at = DAY, input: Record<string, string> = {}) =>
 		door.act(
 			{ command: "PictureMake", input: { name: "Harbour", prompt: "A harbour", ...input }, key },
 			callOf(at),
@@ -64,7 +64,16 @@ const refusedAs = (work: () => void): string => {
 }
 
 describe("a picture a bot asks for", () => {
-	it("is refused without a key, or where its person turned pictures off", () => {
+	it("is refused without a key of its own to be told apart by, and nothing is asked for", () => {
+		const { board, ask } = world()
+		assert.strictEqual(
+			refusedAs(() => ask(undefined)),
+			"BadInput",
+		)
+		assert.deepStrictEqual(board.pictures.wanted(), [])
+	})
+
+	it("is refused where the workspace has no key to pay with, or where its person turned pictures off", () => {
 		assert.strictEqual(
 			refusedAs(() => world(false).ask("a")),
 			"NotAllowedHere",
@@ -96,7 +105,8 @@ describe("a picture a bot asks for", () => {
 		const { board, asked, limited, spent } = world()
 		limited(1_000_000, 200_000)
 		const id = asked("a")
-		assert.strictEqual(spent(), 300_000)
+		// the picture at its most, and nine letters at a token each
+		assert.strictEqual(spent(), 200_000 + 90_000 + 9 * 5)
 		board.pictures.begin(id, DAY)
 		board.pictures.made(id, { blob: "pictures/1", size: 9, micros: 43_000 })
 		assert.strictEqual(spent(), 243_000)
@@ -166,9 +176,9 @@ describe("a picture a bot asks for", () => {
 		assert.strictEqual(board.pictures.get(id)?.state, "unsure")
 		assert.isNull(board.pictures.nextDue(DAY + 10 * MINUTE))
 		assert.deepStrictEqual(board.pictures.wanted(), [])
-		assert.strictEqual(spent(), 100_000)
+		assert.strictEqual(spent(), 90_000 + 9 * 5)
 		const told = board.pictures.get(id)
-		assert.include(told === undefined ? "" : pictureSaid(told), "$0.10 is counted")
+		assert.include(told === undefined ? "" : pictureSaid(told), "$0.09 is counted")
 	})
 
 	it("is a file of its conversation alone, and its bytes go when that is deleted, but not its cost", () => {

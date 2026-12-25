@@ -21,12 +21,20 @@ import type { Actor } from "./Values.ts"
 
 /** How long the service may take before its answer is taken as lost. */
 const LOST_AFTER = 10 * 60_000
-/** More than one can cost at each quality, in millionths of a dollar: its longest words and widest shape. */
-const AT_MOST: Readonly<Record<PictureQuality, number>> = {
-	low: 60_000,
-	medium: 100_000,
-	high: 150_000,
+/**
+ * What is set aside for the picture itself at each quality, in millionths of a dollar: twice what the
+ * service lists for its dearest shape, a square, or more. It publishes no most.
+ */
+const PICTURE_MOST: Readonly<Record<PictureQuality, number>> = {
+	low: 50_000,
+	medium: 90_000,
+	high: 110_000,
 }
+/** What a token of the words costs, in millionths of a dollar. */
+const WORD_TOKEN = 5
+/** What is set aside for one: the picture, and its words at a token a byte, which no words come to. */
+const mostOf = ({ prompt, quality }: PictureAsk): number =>
+	PICTURE_MOST[quality] + new TextEncoder().encode(prompt).length * WORD_TOKEN
 
 /** The picture a key asks for: the same key is the same picture. */
 const pictureId = (key: string) => `picture_${shortOf(key)}`
@@ -139,7 +147,7 @@ export const makeBotPictures = (
 				if (session === undefined) {
 					throw refusal("NotFound", "There is no conversation to keep the picture in.")
 				}
-				// a call that was cut and is sent again without its key: the one being made is the one it asks for
+				// a call that was cut and is sent again under another key: the one being made is the one it asks for
 				const going = rows(
 					sql,
 					PictureRow,
@@ -168,7 +176,7 @@ export const makeBotPictures = (
 						`A bot makes ${PICTURES_A_DAY} pictures a day at most, and you asked for that many today.`,
 					)
 				}
-				const most = AT_MOST[asked.quality]
+				const most = mostOf(asked)
 				affords(actor.by, most, actor.at)
 				sql.run(
 					`INSERT INTO bot_pictures (id, session, bot, person, name, prompt, shape, quality, model, state, micros, size, at)
