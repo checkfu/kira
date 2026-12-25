@@ -21,7 +21,7 @@ import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
 import { trustOf } from "@kira/board/SessionBase"
 import type { SessionBase } from "@kira/board/SessionBase"
-import { SetupAnswer } from "@kira/board/SetupWords"
+import { foldersOf, SetupAnswer } from "@kira/board/SetupWords"
 import { onGitHub } from "@kira/board/PullRequests"
 import { person } from "@kira/board/Values"
 import type {
@@ -844,11 +844,18 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		readonly base: SessionBase | null
 		readonly project: string | null
 	}) => {
-		const baseBranch =
-			session.project === null ? null : (board.projects.get(session.project)?.base_branch ?? null)
-		return session.base === null && baseBranch === null
+		const project = session.project === null ? undefined : board.projects.get(session.project)
+		const baseBranch = project?.base_branch ?? null
+		const folders = foldersOf(project?.checkout_paths ?? "")
+		return session.base === null && baseBranch === null && folders.length === 0
 			? {}
-			: { start: { base: session.base, baseBranch } }
+			: {
+					start: {
+						base: session.base,
+						baseBranch,
+						...(folders.length === 0 ? {} : { folders }),
+					},
+				}
 	}
 	/** The files its person gave a session that is about to start; nothing to say of one given none. */
 	const filesOf = (session: { readonly id: string; readonly owner: string }) => {
@@ -1675,13 +1682,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				const outdated = listed.length > 0 && (yield* hand.outdated(machine))
 				return HttpServerResponse.jsonUnsafe(
 					{
-						waiting: listed.map(({ id: message, text, at: written, state, sendingAt }) => ({
+						waiting: listed.map(({ id: message, text, by, at: written, state, sendingAt }) => ({
 							id: message,
 							text,
 							at: written,
 							state,
 							sendingAt,
 							...(outdated ? { note: UPDATE_TO_SEND } : {}),
+							...(by === email ? {} : { from: board.botName(by) ?? "An agent" }),
 						})),
 					},
 					{ headers: { "cache-control": "private, no-store" } },

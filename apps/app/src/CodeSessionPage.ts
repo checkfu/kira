@@ -2036,6 +2036,21 @@ export const CodeSessionPage = Html.component({
 							h.span
 								.attrs({ role: "note", ...sx(...factLook()) })
 								.children(fellBackWords(card.place.fellBack)),
+						card !== undefined &&
+							onMachine &&
+							card.place?._tag === "Worktree" &&
+							card.place.folders !== undefined &&
+							h.span
+								.attrs({
+									role: "note",
+									title: card.place.folders.join("\n"),
+									...sx(...factLook()),
+								})
+								.children(
+									card.place.folders.length === 1
+										? `Only ${card.place.folders[0]} is checked out`
+										: `Only ${card.place.folders.length} folders are checked out`,
+								),
 						// what it opens beside it; on a phone, their own line, their words in line with the facts'
 						card !== undefined &&
 							h.div.attrs({ role: "group", "aria-label": "Panels", ...sx(styles.panels) }).children(
