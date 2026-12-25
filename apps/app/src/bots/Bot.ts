@@ -275,6 +275,10 @@ const IDLE: Mode = { _tag: "Idle" }
 /** What Discard let go of, the instructions being typed: until they are changed again, or brought back with Undo. */
 const LetGo = Schema.Union([Kept, Schema.TaggedStruct("Discarded", { text: Schema.String })])
 
+/** What a change to its instructions starts from: a shared bot's draft, which a teammate may have begun, else what it has. */
+const latest = (bot: { readonly draft: string | null; readonly instructions: string }): string =>
+	bot.draft ?? bot.instructions
+
 /** What its instructions are being changed to, while they are. */
 const draftOf = (mode: Mode): string | null => {
 	switch (mode._tag) {
@@ -529,7 +533,7 @@ const BotHomeShown = Html.component({
 			? []
 			: unsavedGuard(
 					`bot-instructions:${own.id}`,
-					unsavedOf(own.instructions, typedWords(draftOf($.model.mode))),
+					unsavedOf(latest(own), typedWords(draftOf($.model.mode))),
 					$.model.leaving,
 					(attempt) => BotMessage.Leaving({ attempt }),
 				)
@@ -619,9 +623,10 @@ const BotHomeShown = Html.component({
 			// changed and not saved, Discard lets the words go, and Undo brings them back
 			CanceledEdit: () => {
 				const draft = draftOf(mode)
-				const saved = Option.getOrElse(stillOpen($.queries.bots), () => []).find(
+				const own = Option.getOrElse(stillOpen($.queries.bots), () => []).find(
 					(each) => each.id === $.props.id,
-				)?.instructions
+				)
+				const saved = own === undefined ? undefined : latest(own)
 				return $.evolve({
 					mode: withDraft(mode, null),
 					letGo:
@@ -761,7 +766,7 @@ const BotHomeShown = Html.component({
 			bot.owner,
 		)
 		const draft = draftOf(model.mode)
-		const unsaved = unsavedOf(bot.instructions, typedWords(draft))
+		const unsaved = unsavedOf(latest(bot), typedWords(draft))
 		const models = Option.getOrElse(stillOpen(h.queries.models), () => [])
 		const picker = ModelPicker(h, {
 			id: "bot-model",
@@ -1078,7 +1083,7 @@ const BotHomeShown = Html.component({
 						key: `unsaved:instructions:${bot.id}`,
 						props: {
 							draftKey: unsavedKey(h.queries.me, `bot-instructions:${bot.id}`),
-							saved: bot.instructions,
+							saved: latest(bot),
 							typed: draft,
 							leaving: model.leaving,
 						},
@@ -1101,7 +1106,7 @@ const BotHomeShown = Html.component({
 								!looking &&
 									submitRow(h, {
 										submit: Button(h, { size: "sm", emphasis: "ghost" })
-											.on("click", BotMessage.ClickedEdit({ instructions: bot.instructions }))
+											.on("click", BotMessage.ClickedEdit({ instructions: latest(bot) }))
 											.children("Change"),
 										unsaved: CLEAN,
 										letGo: model.letGo,

@@ -156,9 +156,12 @@ export const fileType = (sql: Sql): RecordType => ({
 					id,
 				).map((row) => row.id)
 			: [],
-	// a picture that a copy of what was purged shows is the copy's from then on; one put away is shown by nothing
+	// a picture that a copy of what was purged shows is the copy's from then on. One put away is shown by
+	// nothing, and one of a message goes with it: whoever wrote its address elsewhere may not have read it
 	keptByAnother: (id) => {
-		if (!any(sql, "SELECT 1 FROM files WHERE id = ? AND archived = 0", id)) {
+		if (
+			!any(sql, "SELECT 1 FROM files WHERE id = ? AND archived = 0 AND home_type <> 'message'", id)
+		) {
 			return false
 		}
 		for (const [homeType, asked] of SHOWING) {
