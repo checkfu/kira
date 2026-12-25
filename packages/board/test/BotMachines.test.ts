@@ -261,7 +261,7 @@ describe("a conversation on a machine", () => {
 	it("ends at once with its key, whichever way it is turned off", () => {
 		const ways: ReadonlyArray<readonly [string, (board: Made) => void]> = [
 			["set back to the service", (board) => board.hosted.edit(MAX, { engine: null }, ada(T0 + 1))],
-			["the machine disconnected", (board) => void board.revokeMachine(MINI, ada())],
+			["the machine disconnected", (board) => void board.machines.revoke(MINI, ada())],
 			["its keys forgotten", (board) => board.botMachines.forgetKeys(MAX, ada())],
 			["retired", (board) => void board.disconnectBot(MAX, ada())],
 			["paused", (board) => void board.bots.set(MAX, "paused", true, ada())],
@@ -372,24 +372,21 @@ const NINE_DAILY = {
 	catchUp: false,
 }
 
-/** Where the chat step of a run of this flow goes, turned on by Ada and saved by her or `writer`: the clock's run, or the one `press` makes after it. */
+/** Where the chat step of a run of this flow goes, saved and turned on by Ada: the clock's run, or the one `press` makes after it. */
 const stepOf = (
 	board: Made,
 	definition: Definition,
 	{
 		outside = false,
 		press,
-		writer = ADA,
 	}: {
 		readonly outside?: boolean
 		readonly press?: (clocks: string) => void
-		readonly writer?: string
 	} = {},
 ) => {
 	board.automations.create({ id: "a1", title: "Look" }, ada(), "a1")
-	const saved = board.automations.saveDraft("a1", 0, definition, person(writer, T0), "a1:d")
-	// as another member's it can't run; its person turns it on as theirs all the same
-	assert.lengthOf(saved.problems, writer === ADA ? 0 : 1)
+	const saved = board.automations.saveDraft("a1", 0, definition, ada(), "a1:d")
+	assert.deepStrictEqual(saved.problems, [])
 	board.automations.turnOn("a1", 1, saved.digest, {}, ada(), "on")
 	board.automations.tendSchedules(NINE)
 	const [clocks] = board.automations.runs("a1")
@@ -506,10 +503,24 @@ describe("what goes to a machine by itself", () => {
 		assert.isUndefined(stepOf(filled, flow(NINE_DAILY, "Look at {{trigger.body}}")).due)
 	})
 
-	it("is nothing another member wrote, though its person turned it on", () => {
+	it("is nothing another member wrote: its person can't even turn that on", () => {
 		const board = running()
 		board.hosted.stood(CHAT, "idle", T0)
-		assert.isUndefined(stepOf(board, flow(NINE_DAILY), { writer: BOB }).due)
+		board.automations.create({ id: "a1", title: "Look" }, ada(), "a1")
+		const { digest, problems } = board.automations.saveDraft(
+			"a1",
+			0,
+			flow(NINE_DAILY),
+			person(BOB, T0),
+			"a1:d",
+		)
+		assert.lengthOf(problems, 1)
+		assert.strictEqual(
+			refusedAs(() => board.automations.turnOn("a1", 1, digest, {}, ada(), "on")),
+			"NotAllowedHere",
+		)
+		board.automations.tendSchedules(NINE)
+		assert.deepStrictEqual(board.automations.runs("a1"), [])
 		assert.deepStrictEqual(
 			board.botMachines.onMachine(MINI).map(({ id }) => id),
 			[CHAT],
@@ -591,7 +602,7 @@ describe("what goes to a machine by itself", () => {
 			event(1, "user.message", { text: "What's due?" }),
 			event(2, "agent.message", { text: "Looking now." }),
 		])
-		board.revokeMachine(MINI, ada(NINE + 2))
+		board.machines.revoke(MINI, ada(NINE + 2))
 		assert.deepStrictEqual(
 			board.tasks.unheard().map((each) => each.chat),
 			[chat],
