@@ -496,6 +496,7 @@ const YoursShown = Html.component({
 						.children(discardedUndo(h, model.letGo, YoursMessage.UndidDiscard())),
 				// said first, as on Automations: it decides whether anything below works
 				!canMake &&
+					!lookingOf(h) &&
 					h.p.attrs({ role: "status", ...sx(part.lede) }).children(
 						unreachable
 							? HOST_UNREACHABLE_BOTS
