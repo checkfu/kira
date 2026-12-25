@@ -21,7 +21,8 @@ import {
 } from "../Kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { nowOf, nowSource } from "../Now.ts"
-import { changesSinceHref } from "../routes.ts"
+import { PublicLinksOf } from "../PublicLinks.ts"
+import { AppRoute, changesSinceHref } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { Input, Select } from "../ui/uicontext/components/FormControls.ts"
@@ -83,6 +84,9 @@ const stoppingWords = (
 		: say(from, "settings.members.stops", { count: automations.length, titles })
 }
 
+/** What a confirmation says under its question, where there is anything. */
+const bodyOf = <C>(said: ReadonlyArray<C>) => (said.length === 0 ? {} : { body: said })
+
 const MembersShown = Html.component({
 	name: "SettingsMembers",
 	// the pieces' words: kira's, from the shell
@@ -108,6 +112,8 @@ const MembersShown = Html.component({
 		directory: { query: People, args: () => ({}) },
 		// those that run as a member stop when they are removed
 		automations: { query: AutomationsOf, args: () => ({}) },
+		// those a member made stay open
+		links: { query: PublicLinksOf, args: () => ({}) },
 	},
 }).make({
 	init: () => ({
@@ -226,6 +232,38 @@ const MembersShown = Html.component({
 				removing !== undefined &&
 				each.turnedOnBy?.toLowerCase() === removing.email.toLowerCase(),
 		)
+		/** What is said of the public links someone made, before they are removed or made a viewer. */
+		const linksOf = (email: string) => {
+			const listed = Option.getOrUndefined(stillOpen(h.queries.links))
+			// with links turned off none opens
+			const count =
+				listed === undefined
+					? undefined
+					: listed.on
+						? listed.links.filter((each) => each.madeBy.toLowerCase() === email.toLowerCase())
+								.length
+						: 0
+			return count === 0
+				? []
+				: [
+						h.p.attrs(sx(part.noteText)).children(
+							`${
+								count === undefined
+									? say(h, "settings.members.linksSome")
+									: count === 1
+										? say(h, "settings.members.linksOne")
+										: say(h, "settings.members.links", { count })
+							} `,
+							h.a
+								.attrs({
+									href: AppRoute.SettingsSection.href({ params: { section: "workspace" } }),
+									...sx(part.inlineLink),
+								})
+								.children(say(h, "settings.members.linksWhere")),
+							".",
+						),
+					]
+		}
 		const heirs = members.filter((person) => person.email !== removing?.email)
 		const roleOf = (person: (typeof everyone)[number]) => person.role ?? "member"
 		const roleOptions = (picked: Role) =>
@@ -428,6 +466,7 @@ const MembersShown = Html.component({
 					open: true,
 					title: say(h, "settings.members.lower", { name: lowering.name }),
 					description: say(h, "settings.members.lowerHint"),
+					...bodyOf(linksOf(lowering.email)),
 					confirmLabel: say(h, "settings.members.makeViewer"),
 					onCancel: MembersMessage.CanceledLowering(),
 					onConfirm: MembersMessage.ConfirmedLowering(),
@@ -440,10 +479,11 @@ const MembersShown = Html.component({
 						? say(h, "settings.members.removeAsk")
 						: say(h, "settings.members.removeAskNamed", { name: removing.name }),
 				description: say(h, "settings.members.removeHint"),
-				...(stopping.length === 0
-					? {}
-					: {
-							body: [
+				...bodyOf([
+					...(removing === undefined ? [] : linksOf(removing.email)),
+					...(stopping.length === 0
+						? []
+						: [
 								h.p.attrs(sx(part.noteText)).children(stoppingWords(h, stopping)),
 								PersonSelect(h, {
 									id: "automations-to",
@@ -452,8 +492,8 @@ const MembersShown = Html.component({
 									picked: model.heir ?? me?.email ?? "",
 									onPick: (email) => MembersMessage.PickedHeir({ email }),
 								}),
-							],
-						}),
+							]),
+				]),
 				confirmLabel: say(h, "settings.members.remove"),
 				onCancel: MembersMessage.CanceledRemove(),
 				onConfirm: MembersMessage.ConfirmedRemove(),

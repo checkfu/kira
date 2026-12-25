@@ -137,6 +137,7 @@ export const TABLES = [
 	"main_bots",
 	"bot_learning",
 	"bot_learned",
+	"bot_note_tells",
 	"bot_model_moves",
 	"bot_reviews",
 	"skills",
@@ -550,6 +551,7 @@ const OWN = {
 	main_bots: "person = ?1",
 	bot_learning: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	bot_learned: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
+	bot_note_tells: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
 	bot_model_moves: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
 	// what a second model said of a bot's calls: its person's alone, as the conversation is
 	bot_reviews: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",

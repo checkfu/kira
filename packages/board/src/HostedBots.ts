@@ -4,7 +4,7 @@ import { backupsText } from "./BotBackups.ts"
 import { engineOf, engineText } from "./BotEngine.ts"
 import type { Backups } from "./BotBackups.ts"
 import { confirmAgain, hasUnconfirmed } from "./BotPrograms.ts"
-import { isOver, reachedBy, readBy } from "./BotReach.ts"
+import { isHalted, isOver, reachedBy, readBy } from "./BotReach.ts"
 import { BotId, trustOf } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
@@ -1754,8 +1754,9 @@ export const makeHostedBots = (
 		/** What its agent holds of its connected apps' tools now, by their full names: kept with what it holds of the rest. */
 		toolsHeld: (bot: string, names: ReadonlyArray<string>): void => {
 			sql.run(
-				// a bot made with skills is told its apps before anything else is kept of it (`heard`)
-				"UPDATE hosted_bots SET applied = json_set(coalesce(applied, '{}'), '$.tools', ?) WHERE bot = ?",
+				// a bot made with skills is told its apps before anything else is kept of it (`heard`); one
+				// taken off the host while its agent was being told holds none, and is made anew
+				"UPDATE hosted_bots SET applied = json_set(coalesce(applied, '{}'), '$.tools', ?) WHERE bot = ? AND agent IS NOT NULL",
 				names.toSorted().join(","),
 				bot,
 			)
@@ -2016,7 +2017,8 @@ export const makeHostedBots = (
 		 * Chats left at work that nothing else looks after, oldest first: their run began, they
 		 * last moved at or before `before`, and kira did not wake them (one it woke is asked after
 		 * until its person is told). A chat's open page keeps its standing as it follows the run;
-		 * with the page closed, only asking the host can say its turn is over.
+		 * with the page closed, only asking the host can say its turn is over. One whose turn is to
+		 * be stopped is among them whenever it moved, and while it waits for a yes too.
 		 */
 		atWork: (before: number, take = 20): ReadonlyArray<ChatAtWork> =>
 			rows(
@@ -2033,8 +2035,9 @@ export const makeHostedBots = (
 				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt, s.bot AS bot, s.owner AS person, (b.paused = 1 OR b.connected = 0) AS paused,
 					${isOver("s.owner")} AS over
 				FROM code_sessions s JOIN bots b ON b.id = s.bot JOIN hosted_bots h ON h.bot = s.bot
-				WHERE s.bot IS NOT NULL AND s.standing = 'working' AND s.checkfu IS NOT NULL AND s.woken_at IS NULL
-				AND s.updated_at <= ? ORDER BY s.updated_at, s.id LIMIT ?`,
+				WHERE s.bot IS NOT NULL AND s.standing IN ('working', 'waiting') AND s.checkfu IS NOT NULL AND s.woken_at IS NULL
+				AND ((s.standing = 'working' AND s.updated_at <= ?) OR ${isHalted("s.owner")})
+				ORDER BY s.updated_at, s.id LIMIT ?`,
 				before,
 				take,
 			).map((row) => ({ ...row, paused: row.paused === 1, over: row.over === 1 })),

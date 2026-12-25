@@ -60,6 +60,7 @@ import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { WHY_IT_ASKS } from "./ApprovalWords.ts"
 import { asksMore, asksMoreWords } from "./AsksMore.ts"
+import { botLifeOf } from "./Bots.ts"
 import { botAsked, instructionsCard, isBotCommand } from "./DoorBots.ts"
 import { isMachineCommand, machineHeld } from "./DoorMachine.ts"
 import { isStandingCommand, standingAsked } from "./DoorStanding.ts"
@@ -1911,6 +1912,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 					board.people.list().find((each) => each.email === approval.for)?.name || approval.for
 				throw refusal("NotYours", notYoursWords(approval.command, whose))
 			}
+			const asker = board.bots.get(approval.bot)
+			if (yes && asker !== undefined && botLifeOf(asker)._tag === "Paused") {
+				// the question stays: its person may resume the bot, and it is answered then
+				throw refusal(
+					"Paused",
+					`${board.botName(approval.bot) ?? "This bot"} is paused, so nothing ran. Say yes once its person resumes it, or say no now.`,
+				)
+			}
 			if (held.command === STEP_HELD) {
 				if (yes && isRunStopping(held.input)) {
 					throw refusal(
@@ -1928,7 +1937,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				)
 			} else if (!yes) {
 				board.approvals.settle(id, "denied", actor.by, actor.at, null)
-			} else if (board.bots.get(approval.bot)?.connected !== true) {
+			} else if (asker?.connected !== true) {
 				board.approvals.settle(
 					id,
 					"withdrawn",
@@ -1947,12 +1956,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 					actor.by,
 					actor.at,
 					"The bot is no longer shared with the person it asked for.",
-				)
-			} else if (!board.bots.mayActNow(approval.bot)) {
-				// the question stays: its person may resume the bot, and it is answered then
-				throw refusal(
-					"Paused",
-					`${board.botName(approval.bot) ?? "This bot"} is paused, so nothing ran. Say yes once its person resumes it, or say no now.`,
 				)
 			} else {
 				const call: DoorCall = {
@@ -2110,6 +2113,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			return {
 				...answer,
 				...(result.message === undefined ? {} : { message: result.message }),
+				...(result.base === undefined ? {} : { base: result.base }),
 				...(result.chat === undefined ? {} : { chat: result.chat }),
 				...(result.picture === undefined ? {} : { picture: result.picture }),
 				...(result.machineAct === undefined ? {} : { machineAct: result.machineAct }),
@@ -2223,6 +2227,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					...(result.success.doc === undefined ? {} : { doc: result.success.doc.id }),
 					...(result.success.table === undefined ? {} : { table: result.success.table.id }),
 					...(result.success.message === undefined ? {} : { message: result.success.message }),
+					...(result.success.base === undefined ? {} : { base: result.success.base }),
 					...(result.success.chat === undefined ? {} : { chat: result.success.chat }),
 					...(result.success.picture === undefined ? {} : { picture: result.success.picture }),
 					...(result.success.code === undefined ? {} : { code: result.success.code }),

@@ -141,8 +141,7 @@ import { makeConnectionOffers } from "./ConnectionOffers.ts"
 import { makeSecretAsks } from "./SecretAsks.ts"
 import { makeHostKeys } from "./HostKeys.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
-import { ask } from "./Lake.ts"
-import { MOST_ROWS } from "./Questions.ts"
+import { ask, MOST_ROWS } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
 import { makeIssueTemplates, templateType } from "./IssueTemplates.ts"
 import { makeViews, viewType } from "./Views.ts"
@@ -652,6 +651,7 @@ export const makeBoard = (
 			: {
 					name: hosted.get(bot)?.name ?? "The bot",
 					limit: at.limit,
+					why: at.why,
 					raiser: at.owner === emailOf(reader) ? null : nameOf(at.owner),
 				}
 	}

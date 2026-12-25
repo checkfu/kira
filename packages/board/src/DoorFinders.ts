@@ -155,16 +155,17 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 	const machineFor = (owner: string, named: string | undefined) => {
 		const theirs = board.machines.of(owner)
 		const names = theirs.map((machine) => machine.name).join(", ")
+		const whose = board.people.list().find(({ email }) => email === owner)?.name || owner
 		if (theirs.length === 0) {
 			throw refusal(
 				"NotFound",
-				"The person you act for has no machine connected to kira. They connect one in Code, under Machines.",
+				`${whose} has no machine connected to kira. They connect one in Code, under Machines.`,
 			)
 		}
 		if (named === undefined) {
 			const [only] = theirs
 			if (only === undefined || theirs.length > 1) {
-				throw refusal("Ambiguous", `Name the machine. They have: ${names}.`)
+				throw refusal("Ambiguous", `The machine has to be named. ${whose} has: ${names}.`)
 			}
 			return only
 		}
@@ -176,11 +177,11 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		if (only === undefined) {
 			throw refusal(
 				"NotFound",
-				`That is not one of their machines; a session starts only on a machine of the person you act for. They have: ${names}.`,
+				`That is not one of ${whose}'s machines, and a session for them starts only on one of theirs. They have: ${names}.`,
 			)
 		}
 		if (found.length > 1) {
-			throw refusal("Ambiguous", `More than one of their machines is named ${named}.`)
+			throw refusal("Ambiguous", `More than one of ${whose}'s machines is named ${named}.`)
 		}
 		return only
 	}

@@ -3,6 +3,7 @@ import { shortOf } from "./BotTasks.ts"
 import { dollars } from "./BotBudgets.ts"
 import type { BotBudgets } from "./BotBudgets.ts"
 import type { HostedBots } from "./HostedBots.ts"
+import { botCalled } from "./HostedBotTypes.ts"
 import { emailOf } from "./People.ts"
 import { PICTURE_MODEL, PICTURES_A_DAY, PictureQuality, PictureShape } from "./Pictures.ts"
 import type { MadeBy, PictureAsk } from "./Pictures.ts"
@@ -90,7 +91,7 @@ export const pictureSaid = (picture: BotPicture): string => {
 	switch (picture.state) {
 		case "asked":
 		case "making":
-			return `"${picture.name}" is being made. Your person sees it in this conversation when it is ready. Don't ask for it again.`
+			return `"${picture.name}" is being made. It shows in the conversation when it is ready, so it isn't asked for again.`
 		case "made":
 			return `Made "${picture.name}" for ${dollars(picture.micros)}. Your person sees it in this conversation, marked as made by ${picture.model}. Tell them what it cost.`
 		case "refused":
@@ -116,16 +117,17 @@ export const makeBotPictures = (
 		if (stands._tag === "None" || stands.limit === null) {
 			return
 		}
+		const name = botCalled(hosted, bot)
 		if (stands._tag === "Setting") {
 			throw refusal(
 				"Unavailable",
-				"Your monthly limit was just changed, and what you have spent of it is being read. Ask again in a minute.",
+				`${name}'s monthly limit was just changed, and what it has spent of it is being read. It can ask again in a minute.`,
 			)
 		}
 		if (stands.spent + most > stands.limit) {
 			throw refusal(
 				"TooMany",
-				`A picture may cost ${dollars(most)}, and you have spent ${dollars(stands.spent)} of your monthly limit of ${dollars(stands.limit)}. Your person can raise it on your page.`,
+				`A picture may cost ${dollars(most)}, and ${name} has spent ${dollars(stands.spent)} of its monthly limit of ${dollars(stands.limit)}. Its person can raise it on ${name}'s page.`,
 			)
 		}
 	}
@@ -178,7 +180,7 @@ export const makeBotPictures = (
 		if (!bot.pictures) {
 			throw refusal(
 				"NotAllowedHere",
-				"Making pictures is off for you, as it is for every bot at first. Your bot's person turns it on on your page.",
+				`Making pictures is off for ${bot.name}, as it is for every bot at first. Its person turns it on on ${bot.name}'s page.`,
 			)
 		}
 		const session = workingIn(sql, actor.by, actor.for)
@@ -196,7 +198,7 @@ export const makeBotPictures = (
 		if (today >= PICTURES_A_DAY) {
 			throw refusal(
 				"TooMany",
-				`A bot makes ${PICTURES_A_DAY} pictures a day at most, and you asked for that many today.`,
+				`A bot makes ${PICTURES_A_DAY} pictures a day at most, and ${bot.name} asked for that many today.`,
 			)
 		}
 		const most = mostOf(asked)

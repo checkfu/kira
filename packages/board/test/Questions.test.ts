@@ -46,7 +46,7 @@ const board = () => {
 /** What compiling a value as a question refuses, or "ran". */
 const refusedFor = (given: unknown) =>
 	tagOf(() => {
-		compile(given, NOW, "lake_changes")
+		compile(given, NOW)
 	})
 
 const ada = (at: number): Actor => person(ADA, at)
@@ -130,7 +130,6 @@ describe("saved questions", () => {
 				group: "assignee",
 			}),
 			NOW,
-			"lake_changes",
 		)
 		assert.notInclude(query, "DROP")
 		assert.deepStrictEqual(binds, [
