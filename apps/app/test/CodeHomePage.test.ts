@@ -358,7 +358,7 @@ describe("Code's home", () => {
 		)
 	})
 
-	it("says in view, not only on hover, why Cloud is off when there is no agent service", async () => {
+	it("offers no Cloud when there is no agent service, and says the machine it runs on", async () => {
 		const { layer } = world(
 			(board) => {
 				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
@@ -370,11 +370,12 @@ describe("Code's home", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.expect(Locator.text("Cloud isn't set up")).toExist()
+			yield* page.expect(HtmlLocator.role("radio", { name: "Cloud" })).toBeAbsent()
+			yield* page.expect(Locator.text("On Studio")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.expect(Locator.text("Cloud isn't set up")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("radio", { name: "Cloud" })).toExist()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([world(undefined, ["sonnet"]).layer, door]),

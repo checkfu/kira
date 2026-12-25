@@ -68,7 +68,7 @@ const styles = stylex.create({
 
 /** What each place a session starts is: said once, where a person picks how to connect. */
 const WHICH_IS_WHICH =
-	"Cloud runs a session on the agent service, in a copy of the repository, with the workspace's model key. Local runs it on your own machine, on the coding tools signed in there: no keys go to kira."
+	"Cloud runs a session on the agent service, in a copy of the repository, with the workspace's model key. Local runs it on a machine of yours, this computer or any other, or a container, on the coding tools signed in there: no keys go to kira."
 
 /** What the connector runs from: a clone of this repository, with git and Bun on the machine. */
 const CLONE_STEP =
@@ -132,13 +132,7 @@ const standingWords = (standing: Standing): string => {
 export const ConnectMachine = Html.component({
 	name: "ConnectMachine",
 	reads: { locale: localeSource },
-	props: Schema.Struct({
-		/**
-		 * Set where the page also says how a machine keeps a folder for a project: a project's
-		 * name to show in the command, or null for a placeholder. Left out, that is not said.
-		 */
-		folderFor: Schema.optional(Schema.NullOr(Schema.String)),
-	}),
+	props: Schema.Struct({}),
 	model: Schema.Struct({}),
 	message: Schema.Never,
 	queries: {
@@ -151,7 +145,6 @@ export const ConnectMachine = Html.component({
 	update: ($) => $.model,
 	view: (h) => {
 		const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))
-		const folder = h.props.folderFor
 		const standing = standingOf(h.queries.machines, h.queries.me)
 		const step = (key: string | null, says: string, command: string) => [
 			h.p.attrs(sx(styles.note)).children(says),
@@ -193,13 +186,6 @@ export const ConnectMachine = Html.component({
 							`${CONNECTOR} connect http://localhost:8787`,
 						)
 					: step("copy-connect", CONNECT_STEP, `${CONNECTOR} connect ${shellWord(door.url)}`)),
-			...(folder === undefined
-				? []
-				: step(
-						null,
-						"To start sessions in a project folder, replace the example path and project name with your own.",
-						`${CONNECTOR} folder ${shellWord(folder ?? "Project name")} '/path/to/project'`,
-					)),
 			h.p
 				.attrs({
 					role: "status",

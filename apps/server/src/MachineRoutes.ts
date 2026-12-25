@@ -556,7 +556,7 @@ const modeRefused = (asked: ModeAsked): string | null => {
 		case "Offline":
 			return "Its machine is not connected right now, so nothing was changed."
 		case "Outdated":
-			return "The connector on its machine can't change this yet. Run the connect command there again to update it."
+			return `The connector on its machine is too old to change this. ${UPDATE_CONNECTOR}`
 		case "Unanswered":
 			return "Its machine did not answer. Look again in a moment to see how it works now."
 		case "Answered":

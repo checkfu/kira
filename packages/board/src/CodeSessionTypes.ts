@@ -252,7 +252,7 @@ export const startFailedWords = (
 			return `The folder this session was to start in is not there on ${on.machine}. ${there}`
 		}
 		case "machine_too_old": {
-			return `${on.machine} needs an update to run this. Run the connect command again.`
+			return `The connector on ${on.machine} is too old to run this. The Machines page says how to update it.`
 		}
 		case "other": {
 			return `${on.tool} could not start on ${on.machine}. ${there}`

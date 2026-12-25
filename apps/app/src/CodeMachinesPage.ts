@@ -7,18 +7,10 @@ import { keptDrawn } from "./Drawn.ts"
 import { ageOf, harnessLabel, RenameMachine, RevokeMachine } from "./Code.ts"
 import { bytesWords } from "./SizeWords.ts"
 import { ArchiveConfirm, closesWhenArchived } from "./ArchiveConfirm.ts"
-import {
-	EditCode,
-	failureText,
-	GetMe,
-	liveProjectsOf,
-	Machines,
-	People,
-	Projects,
-	TeamCodeSessions,
-} from "./Kira.ts"
+import { EditCode, failureText, GetMe, Machines, People, TeamCodeSessions } from "./Kira.ts"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import type { Failure } from "./kira/Client.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { codeSessionHref } from "./routes.ts"
 import { isBefore } from "@kira/board/Versions"
 import { CONNECTOR_VERSION, UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
@@ -84,7 +76,15 @@ const styles = stylex.create({
 	naming: { display: "flex", alignItems: "center", gap: space.xs, minWidth: 0 },
 	grow: { flexGrow: 1 },
 	end: { marginInlineStart: "auto" },
-	tools: { display: "inline-flex", alignItems: "center", gap: space.sm, marginInlineStart: "auto" },
+	tools: {
+		display: "inline-flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		gap: space.sm,
+		marginInlineStart: "auto",
+	},
+	// a sentence, not a fact beside a name: it goes on to a second line where there is no room
+	asked: { fontSize: font.meta, color: color.muted },
 	dot: {
 		inlineSize: 8,
 		blockSize: 8,
@@ -135,21 +135,6 @@ const styles = stylex.create({
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
 
-/**
- * The project a person last started a session in, by its name, while it is still here: what the
- * folder command shows. Null when they have none, and the command shows a placeholder.
- */
-const lastUsed = (
-	sessions: ReadonlyArray<Pick<CodeSessionListed, "owner" | "project" | "createdAt">>,
-	me: string | undefined,
-	projects: ReadonlyArray<{ readonly id: string; readonly title: string }>,
-): string | null =>
-	sessions
-		.filter((each) => each.owner === me && each.project !== null)
-		.toSorted((a, b) => b.createdAt - a.createdAt)
-		.map((each) => projects.find((project) => project.id === each.project)?.title)
-		.find((title) => title !== undefined) ?? null
-
 /** The field a machine is renamed in: one at a time, since one machine is renamed at a time. */
 const NameField = Html.ref("CodeMachines.name", "input")
 
@@ -184,13 +169,12 @@ export const CodeMachinesPage = Html.component({
 		),
 	}),
 	message: MachinesMessage,
-	reads: { now: nowSource },
+	reads: { looking: lookingSource, now: nowSource },
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		machines: { query: Machines, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
-		projects: { query: Projects, args: () => ({}) },
 	},
 })
 	.make({
@@ -264,10 +248,18 @@ export const CodeMachinesPage = Html.component({
 		head: () => [Head.title("Machines")],
 		view: keptDrawn((h, model) => {
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-			const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
+			const isMine = (machine: { readonly owner: string }) => machine.owner === me?.email
+			const read = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
+			// the reader's own first: those are the ones they start on and set up
+			const machines = [...read.filter(isMine), ...read.filter((each) => !isMine(each))]
 			const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 			const sessions = Option.getOrElse(AsyncResult.value(h.queries.sessions), () => [])
 			const now = nowOf(h)
+			// one who may only look connects none
+			const connect = !lookingOf(h) && ConnectMachine(h, { key: "connect", props: {} })
+			// on top for one with none of their own, once that is known: nothing moves while it loads
+			const connectFirst =
+				me !== undefined && AsyncResult.isSuccess(h.queries.machines) && !read.some(isMine)
 			return Page(
 				h,
 				{ trail: [{ label: "Machines" }] },
@@ -275,19 +267,17 @@ export const CodeMachinesPage = Html.component({
 					h,
 					{ style: styles.body },
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
-					h.p
-						.attrs(sx(styles.note))
-						.children(
-							"Everyone in this workspace can watch the sessions on a connected machine. Only its owner can message them.",
-						),
-					// said once the list is read, not while it loads
-					AsyncResult.isSuccess(h.queries.machines) &&
-						machines.length === 0 &&
+					machines.length > 0 &&
 						h.p
 							.attrs(sx(styles.note))
 							.children(
-								"No machine is connected yet. Connect this computer, or any machine or container that runs the kira connector (the small program that links a machine to kira), to run Code sessions there on the coding tools signed in on it.",
+								"Everyone in this workspace can read the sessions on a connected machine. Only its owner can message them.",
 							),
+					// said once the list is read, not while it loads
+					AsyncResult.isSuccess(h.queries.machines) &&
+						machines.length === 0 &&
+						h.p.attrs(sx(styles.note)).children("No machine is connected yet."),
+					connectFirst && connect,
 					machines.map((machine) => {
 						const up = machine.online
 						const owner = people.find((each) => each.email === machine.owner)
@@ -344,7 +334,7 @@ export const CodeMachinesPage = Html.component({
 											model.disconnecting === machine.id
 												? h.span.attrs(sx(styles.tools)).children(
 														h.span
-															.attrs({ role: "status", ...sx(styles.meta) })
+															.attrs({ role: "status", ...sx(styles.asked) })
 															.children(
 																"Its sessions end, and the machine must be connected again to run more.",
 															),
@@ -364,7 +354,9 @@ export const CodeMachinesPage = Html.component({
 									isBefore(machine.connector, CONNECTOR_VERSION) &&
 									h.p
 										.attrs(sx(styles.note))
-										.children(`Its connector is older than this kira. ${UPDATE_CONNECTOR}`),
+										.children(
+											`Its connector is older than this kira.${machine.owner === me?.email ? ` ${UPDATE_CONNECTOR}` : ""}`,
+										),
 								// its owner's alone, and read from the machine: only while it is there to answer
 								machine.owner === me?.email &&
 									up &&
@@ -413,12 +405,7 @@ export const CodeMachinesPage = Html.component({
 						onCancel: MachinesMessage.CanceledArchive(),
 						onConfirm: MachinesMessage.ConfirmedArchive(),
 					}),
-					ConnectMachine(h, {
-						key: "connect",
-						// the project the reader last started a session in, when it is still here; else a
-						// placeholder. Never just the newest project: that is anyone's, a test one say
-						props: { folderFor: lastUsed(sessions, me?.email, liveProjectsOf(h.queries.projects)) },
-					}),
+					!connectFirst && connect,
 				),
 			)
 		}),
