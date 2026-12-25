@@ -64,6 +64,15 @@ const gitHub = () => {
 		appRefused: false,
 		trades: [] as Array<typeof Traded.Type>,
 		scopes: [] as Array<typeof Asked.Type>,
+		/** what whoever installed the app allowed it */
+		granted: {
+			contents: "write",
+			pull_requests: "write",
+			checks: "read",
+			statuses: "read",
+			issues: "read",
+			metadata: "read",
+		} as Readonly<Record<string, string>>,
 	}
 	const signedByApp = (bearer: string) => {
 		const [head = "", body = "", signature = ""] = bearer.replace("Bearer ", "").split(".")
@@ -132,7 +141,14 @@ const gitHub = () => {
 			if (pathname === "/app/installations") {
 				return Response.json([{ id: 70, suspended_at: null }])
 			}
-			there.scopes.push(Schema.decodeSync(Asked)(await request.text()))
+			if (pathname === "/app/installations/70") {
+				return Response.json({ id: 70, permissions: there.granted })
+			}
+			const scope = Schema.decodeSync(Asked)(await request.text())
+			there.scopes.push(scope)
+			if (Object.keys(scope.permissions).some((right) => there.granted[right] === undefined)) {
+				return Response.json({ message: "Validation failed" }, { status: 422 })
+			}
 			return Response.json(
 				{ token: "ghs_made", expires_at: new Date(3_600_000).toISOString() },
 				{ status: 201 },
@@ -396,6 +412,23 @@ describe("connecting GitHub from Settings", () => {
 			yield* kira.calls.tokenFor("acme/web", { contents: "read" })
 			assert.lengthOf(kira.there.asked, asked)
 			assert.isUndefined(yield* kira.calls.tokenFor("other/repo", { contents: "read" }))
+		}),
+	)
+
+	it.effect("says what to grant when the app was not given a right, and works once it is", () =>
+		Effect.gen(function* () {
+			const kira = setUp()
+			yield* kira.connected
+			yield* kira.shown
+			const { contents: _, ...rest } = kira.there.granted
+			kira.there.granted = rest
+			// a right it does have still opens the pull requests
+			assert.isDefined(yield* kira.calls.readToken("pull_requests")("acme/web"))
+			const { why } = yield* Effect.flip(kira.calls.readToken("contents")("acme/web"))
+			assert.include(why, 'The app "kira acme" on GitHub')
+			assert.include(why, "sets Contents to Read-only under Permissions & events")
+			kira.there.granted = { ...rest, contents: "read" }
+			assert.isDefined(yield* kira.calls.readToken("contents")("acme/web"))
 		}),
 	)
 

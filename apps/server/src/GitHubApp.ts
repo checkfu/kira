@@ -7,6 +7,7 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
+import * as Struct from "effect/Struct"
 import { appNote } from "./GitHubAppAuth.ts"
 import { getWith, postWith } from "./GitHubApi.ts"
 import { PullSeen, seenOf } from "./GitHubHook.ts"
@@ -60,6 +61,29 @@ const Runs = Schema.Struct({
 type GitHubRights = Readonly<
 	Partial<Record<"contents" | "pull_requests" | "checks" | "statuses" | "issues", "read" | "write">>
 >
+
+/** What each is called where an app's owner gives it on GitHub. */
+const RIGHTS = {
+	contents: "Contents",
+	pull_requests: "Pull requests",
+	checks: "Checks",
+	statuses: "Commit statuses",
+	issues: "Issues",
+} as const satisfies Record<keyof GitHubRights, string>
+/** What an installation may do, as whoever installed the app allowed it. */
+const Granted = Schema.Struct({ permissions: Schema.Record(Schema.String, Schema.String) })
+
+/** The rights asked for that were never given, each as its owner sets it; none when all were. */
+const notGiven = (
+	asked: GitHubRights,
+	given: (typeof Granted.Type)["permissions"],
+): ReadonlyArray<string> =>
+	Struct.keys(asked).flatMap((right) => {
+		const has = given[right]
+		return has === undefined || (asked[right] === "write" && has === "read")
+			? [`${RIGHTS[right]} to ${asked[right] === "write" ? "Read and write" : "Read-only"}`]
+			: []
+	})
 
 /** GitHub's most for a page, and the most pages of repositories kira reads. */
 const PAGE = 100
@@ -132,6 +156,23 @@ export const makeGitHubApp = (
 		})
 
 	/**
+	 * Why GitHub gives no token with these rights, where it is that the app was not given them all:
+	 * what to set, and where. Null when it was, or GitHub does not say.
+	 */
+	const lacking = (installation: number, asked: GitHubRights) =>
+		Effect.gen(function* () {
+			const { permissions } = yield* read(
+				Granted,
+				yield* getWith(yield* asApp)(`/app/installations/${installation}`),
+			)
+			const app = board.github.app()
+			const missing = notGiven(asked, permissions)
+			return app === undefined || missing.length === 0
+				? null
+				: `The app "${app.name}" on GitHub was not given all it needs for this. Its owner opens the app's settings on GitHub, sets ${missing.join(" and ")} under Permissions & events, and saves. Then whoever installed the app accepts the new permissions there.`
+		}).pipe(Effect.orElseSucceed(() => null))
+
+	/**
 	 * A token for this repository (owner/name) alone, with these rights, good for `lasting` longer at
 	 * least; undefined where the app is not on it.
 	 */
@@ -141,7 +182,14 @@ export const makeGitHubApp = (
 			const [, name] = repo.split("/")
 			return installation === undefined || name === undefined
 				? Effect.undefined
-				: tokenOf(installation, { repositories: [name], permissions }, lasting)
+				: tokenOf(installation, { repositories: [name], permissions }, lasting).pipe(
+						Effect.catchTag("SourceError", (error) =>
+							Effect.flatMap(
+								error.declined === true ? lacking(installation, permissions) : Effect.succeed(null),
+								(why) => Effect.fail(why === null ? error : new SourceError({ why })),
+							),
+						),
+					)
 		})
 
 	const reposOf = (installation: number) =>
@@ -310,19 +358,15 @@ export const makeGitHubApp = (
 		opens: Effect.map(secrets, (kept) => kept !== undefined),
 		tokenFor,
 		/** to read a repository with, wherever kira would go with no token */
-		readToken: (rights: "issues" | "pull_requests" | "changes") => (repo: string) =>
+		readToken: (rights: "issues" | "pull_requests" | "contents") => (repo: string) =>
 			Effect.map(
 				tokenFor(
 					repo,
 					rights === "issues"
 						? { issues: "read" }
-						: {
-								pull_requests: "read",
-								checks: "read",
-								statuses: "read",
-								// the files a pull request changes are the repository's
-								...(rights === "changes" ? { contents: "read" } : {}),
-							},
+						: rights === "pull_requests"
+							? { pull_requests: "read", checks: "read", statuses: "read" }
+							: { contents: "read" },
 				),
 				(given) => given?.token,
 			),
