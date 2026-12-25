@@ -24,7 +24,7 @@ import { PageAsked } from "./WatchedPages.ts"
 // words from outside, whoever hands it over: this schema is all that is read of it.
 
 /** The most a file holds, in characters of its JSON. */
-export const BOT_FILE_MOST = 512 * 1024
+const BOT_FILE_MOST = 512 * 1024
 
 const Hosts = Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(253)))
 const none = Schema.withDecodingDefaultKey(Effect.succeed([]))
@@ -36,7 +36,6 @@ const FileTask = Schema.Struct({
 	through: Schema.optionalKey(DayText),
 	catchUp: Schema.optionalKey(Schema.Boolean),
 })
-export type FileTask = typeof FileTask.Type
 
 const FileWatch = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("phrase"), prompt: WatchPrompt, phrase: WatchPhrase }),
@@ -50,7 +49,7 @@ const FileWatch = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("hook"), prompt: WatchPrompt }),
 	Schema.Struct({ kind: Schema.Literal("page"), prompt: WatchPrompt, page: PageAsked }),
 ])
-export type FileWatch = typeof FileWatch.Type
+type FileWatch = typeof FileWatch.Type
 
 const FileBot = Schema.Struct({
 	name: ClientName,
@@ -66,7 +65,7 @@ const FileBot = Schema.Struct({
 	/** where the apps it was connected to are, to connect again */
 	apps: Hosts.check(Schema.isMaxLength(200)).pipe(none),
 })
-export type FileBot = typeof FileBot.Type
+type FileBot = typeof FileBot.Type
 
 const FileGroup = Schema.Struct({
 	title: GroupTitle,
