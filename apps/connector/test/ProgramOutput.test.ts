@@ -97,3 +97,22 @@ it.effect("interrupts both drains at the Git deadline", () =>
 		expect(closed).toBe(2)
 	}),
 )
+
+it.effect("gives git longer to write a checkout", () =>
+	Effect.gen(function* () {
+		let closed = 0
+		const pending = Stream.never.pipe(
+			Stream.ensuring(
+				Effect.sync(() => {
+					closed += 1
+				}),
+			),
+		)
+		const child = processFor(pending, pending)
+		const git = yield* Effect.forkScoped(makeGit(child)(".", ["worktree", "add", "x"]))
+		yield* TestClock.adjust("4 minutes")
+		expect(closed).toBe(0)
+		yield* TestClock.adjust("61 seconds")
+		expect(yield* Fiber.join(git)).toEqual({ code: -1, out: "" })
+	}),
+)
