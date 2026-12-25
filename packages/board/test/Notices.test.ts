@@ -75,13 +75,10 @@ describe("notices", () => {
 			browser: true,
 			sound: false,
 		})
-		let refused = false
-		try {
-			made.notices.setSettings({ browser: true }, adasClaude)
-		} catch (error) {
-			refused = isRefused(error)
-		}
-		assert.isTrue(refused)
+		assert.throws(
+			() => made.notices.setSettings({ browser: true }, adasClaude),
+			"Only a person can do this",
+		)
 		// a backup carries the choice
 		const into = memory()
 		const copy = makeBoard(into)
