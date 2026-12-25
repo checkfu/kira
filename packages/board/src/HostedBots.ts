@@ -1754,7 +1754,8 @@ export const makeHostedBots = (
 		/** What its agent holds of its connected apps' tools now, by their full names: kept with what it holds of the rest. */
 		toolsHeld: (bot: string, names: ReadonlyArray<string>): void => {
 			sql.run(
-				"UPDATE hosted_bots SET applied = json_set(applied, '$.tools', ?) WHERE bot = ? AND applied IS NOT NULL",
+				// a bot made with skills is told its apps before anything else is kept of it (`heard`)
+				"UPDATE hosted_bots SET applied = json_set(coalesce(applied, '{}'), '$.tools', ?) WHERE bot = ?",
 				names.toSorted().join(","),
 				bot,
 			)
