@@ -53,6 +53,7 @@ const goingOf = (typed: { readonly dir: Option.Option<string> }): Going => ({
 
 const json = Flag.Boolean("json").pipe(
 	Flag.withDescription("Answer in JSON, for a script to read."),
+	Flag.withDefault(false),
 )
 
 /** Runs the command these words name. `words` are what was typed after the program's name. */
