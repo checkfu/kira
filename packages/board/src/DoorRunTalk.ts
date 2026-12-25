@@ -18,6 +18,7 @@ type TalkCommand = Extract<
 	| "MessagePost"
 	| "CodeSay"
 	| "CodeRun"
+	| "CodeStop"
 	| "CodeStart"
 	| "MessageEdit"
 	| "MessagePin"
@@ -227,6 +228,23 @@ export const makeTalkActs = (core: DoorCore) => {
 						given.do === "start"
 							? `Asked its machine to run the project's script in "${title}": ${at}. Read it with get and code in a few seconds.`
 							: `Asked its machine to stop the run in "${title}": ${at}`,
+				}
+			}
+			case "CodeStop": {
+				const given = decode(Acts.CodeStop.input, input)
+				const { title } = board.code.stoppable(given.code, call.actor)
+				// whoever holds the board asked its machine or its host first, and this is what came of it
+				const why = call.stopped?.get(given.code)
+				if (why === undefined) {
+					throw refusal("NotAllowedHere", "A session can't be stopped from here.")
+				}
+				if (why !== null) {
+					throw refusal("Unavailable", why)
+				}
+				board.code.stopped(given.code, call.actor, key)
+				return {
+					done: `Stopped the agent in "${title}". It rests: ${call.link(`/code/${given.code}`)}`,
+					code: given.code,
 				}
 			}
 			case "CodeStart": {

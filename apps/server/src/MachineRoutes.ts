@@ -485,7 +485,7 @@ const turnedAway = (asked: SayAsked): boolean =>
 	(asked._tag === "Answered" && asked.outcome !== "failed")
 
 /** Why a stop did not stop it, in words; null when it did. */
-const stopRefused = (asked: StopAsked): string | null => {
+export const stopRefused = (asked: StopAsked): string | null => {
 	switch (asked._tag) {
 		case "Offline": {
 			return "Its machine is not connected right now, so nothing was stopped."

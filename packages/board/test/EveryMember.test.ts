@@ -295,6 +295,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	CodeStart: NEEDS_A_HOST,
 	CodeSay: "A session is its person's: ownedBy (CodeSessions.ts), CodeSessions.test.ts",
 	CodeRun: "Same, and on its person's machine alone: CodeRunDoor.test.ts",
+	CodeStop: "Only one the agent started itself: CodesDoor.test.ts",
 	AutomationCreate: "An automation runs as a person: Automations.ts, Automations.test.ts",
 	AutomationSaveDraft: "Same: Automations.test.ts",
 	AutomationTurnOff: "Same: Automations.test.ts",

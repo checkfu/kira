@@ -55,6 +55,7 @@ export interface Doing<E, R> {
 		readonly once: string | null
 		readonly json: boolean
 	}) => Effect.Effect<void, E, R>
+	readonly sessionStop: (session: string, json: boolean) => Effect.Effect<void, E, R>
 	readonly sessions: (json: boolean) => Effect.Effect<void, E, R>
 	readonly sessionShow: (
 		session: string,
@@ -295,6 +296,13 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 			"Say more to a session. Its agent reads it once it rests. Waits for your yes in kira as a start does.",
 		),
 	)
+	const stop = Command.make("stop", { session, json }, (typed) =>
+		doing.sessionStop(typed.session, typed.json),
+	).pipe(
+		Command.withDescription(
+			"Stop what a session's agent is doing. It keeps its work and can be told more. Only for a session this key started.",
+		),
+	)
 	const sessions = Command.make("list", { json }, (typed) => doing.sessions(typed.json)).pipe(
 		Command.withDescription("Your newest coding sessions, and how each stands."),
 	)
@@ -313,7 +321,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 	).pipe(Command.withDescription("How a session stands, and its agent's latest reply."))
 	const coding = Command.make("session").pipe(
 		Command.withDescription("Start and follow your coding sessions in kira, on a key for scripts."),
-		Command.withSubcommands([start, tell, sessions, show]),
+		Command.withSubcommands([start, tell, stop, sessions, show]),
 	)
 	const all = Command.make("connector").pipe(
 		Command.withDescription("Lets kira show and steer the coding sessions on this computer."),

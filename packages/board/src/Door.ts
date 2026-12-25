@@ -10,6 +10,7 @@ import { botsIn } from "./BotMentions.ts"
 import { MANY_HELD, personsOwn } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
+import type { CodeSession } from "./CodeSessionTypes.ts"
 import { digestOf } from "./Docs.ts"
 import type { Note } from "./BotNotes.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -1013,6 +1014,30 @@ export const makeDoor = (board: Board, hosted = false) => {
 				const input = readDesignOf(asked.input)
 				const doc = input._tag === "None" ? undefined : findDoc(input.value.design)
 				return doc?.kind === "design" && !doc.archived ? doc.id : undefined
+			})
+			return Result.isSuccess(allowed) ? allowed.success : undefined
+		},
+		/**
+		 * The session a CodeStop is to stop, for the server to ask its machine or its host first: none when
+		 * the command would be refused here, or has run before under this key.
+		 */
+		stops: (
+			asked: {
+				readonly command: string
+				readonly input: unknown
+				readonly key?: string | undefined
+			},
+			call: DoorCall,
+		): CodeSession | undefined => {
+			if (
+				asked.command !== "CodeStop" ||
+				(asked.key !== undefined && board.ran(`${callerOf(call)}:${asked.key}`) !== undefined)
+			) {
+				return undefined
+			}
+			const allowed = answering(() => {
+				admitCommand("CodeStop", call.actor, asked.input, board, call.code)
+				return board.code.stoppable(decode(Acts.CodeStop.input, asked.input).code, call.actor)
 			})
 			return Result.isSuccess(allowed) ? allowed.success : undefined
 		},
