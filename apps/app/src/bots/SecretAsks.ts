@@ -49,9 +49,20 @@ export const wherewords = (ask: Pick<SecretAskShown, "site" | "header" | "before
 		ask.before.trim() === "" ? "" : `, after "${ask.before.trim()}"`
 	}, with nothing else.`
 
+/** The same of one that is to be the bot's own: whose it is, who may have it, and from when. */
+export const ownWords = (
+	bot: string,
+	ask: Pick<SecretAskShown, "site" | "header" | "before">,
+): string =>
+	`${bot}'s commands would use it. It would be sent to any address on ${new URL(ask.site).host} and nowhere else, in the ${ask.header} header${
+		ask.before.trim() === "" ? "" : `, after "${ask.before.trim()}"`
+	}. ${bot} never reads it. It works in your conversations begun after you save it: reset this one to use it here. While ${bot} has a secret it asks before each command, unless it is set to Trust it. You can take it away on ${bot}'s page.`
+
 /** What the bot is told in its chat once its person has saved it. */
-export const savedWords = (name: string): string =>
-	`I saved ${name}. You can't read it: name it as {{secrets.${name}}} in a header of an automation's web step.`
+export const savedWords = ({ name, own }: Pick<SecretAskShown, "name" | "own">): string =>
+	own
+		? `I saved ${name} as a secret of your own. You can't read it, and this conversation doesn't have it: your commands do in conversations begun from now on.`
+		: `I saved ${name}. You can't read it: name it as {{secrets.${name}}} in a header of an automation's web step.`
 
 /** What the bot is told once its person has said no. */
 const declinedWords = (name: string): string =>
@@ -114,7 +125,7 @@ export const SecretAskCards = Html.component({
 							SecretAsksMessage.Settled({
 								ask,
 								error,
-								tell: error === null ? savedWords(found.name) : null,
+								tell: error === null ? savedWords(found) : null,
 							}),
 						),
 					),
@@ -160,7 +171,9 @@ export const SecretAskCards = Html.component({
 					.children(
 						h.p.attrs(sx(styles.title)).children(`${h.props.name} asks for ${ask.name}`),
 						h.p.attrs(sx(styles.note)).children(`${h.props.name} says: ${ask.why}`),
-						h.p.attrs(sx(styles.note)).children(wherewords(ask)),
+						h.p
+							.attrs(sx(styles.note))
+							.children(ask.own ? ownWords(h.props.name, ask) : wherewords(ask)),
 						// kira's own words, from the connection it holds: not the bot's
 						ask.connection !== null &&
 							h.p

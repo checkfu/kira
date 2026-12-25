@@ -499,8 +499,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.provide(FetchHttpClient.layer),
 					Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 				)
-				// where a person gives an automation's secret, which goes on to the agent service
-				const secretRoutes = yield* makeAutomationSecretRoutes(board, checkfu, web)
+				// where a person gives a bot of theirs its own secrets, which go on to the bot's vault
+				const botSecrets = makeBotSecretRoutes(board, checkfu)
+				const botSecretRoutes = yield* botSecrets.calls
+				// where a person gives an automation's secret, or what a bot asked for, which goes on to the agent service
+				const secretRoutes = yield* makeAutomationSecretRoutes(
+					board,
+					checkfu,
+					web,
+					botSecrets.keepFor,
+				)
 				// where a person gives a connection its key, which goes on to the bot's own vault
 				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu, web).calls
 				// where a member links their private conversation in the team's chat app to a bot
@@ -510,8 +518,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu, lends)
-				// and where a person gives a bot of theirs its own secrets, which go on to the bot's vault
-				const botSecretRoutes = yield* makeBotSecretRoutes(board, checkfu)
 				// where a member keeps the model keys that pay for hosted sessions and bots
 				const modelKeyRoutes = yield* makeModelKeyRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls

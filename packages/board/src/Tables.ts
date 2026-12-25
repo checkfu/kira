@@ -3873,4 +3873,8 @@ CREATE TABLE script_keys (
 	digest TEXT UNIQUE
 ) STRICT;
 `,
+	// whether a secret a bot asked for is to be its own, for its commands, not its person's automations
+	`
+ALTER TABLE secret_asks ADD COLUMN own INTEGER NOT NULL DEFAULT 0;
+`,
 ]
