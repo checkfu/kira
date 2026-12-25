@@ -3934,4 +3934,11 @@ ALTER TABLE code_sessions ADD COLUMN so_far TEXT;
 ALTER TABLE bot_chat_channels RENAME COLUMN space TO sender;
 ALTER TABLE project_chat_channels RENAME COLUMN space TO sender;
 `,
+	// the conversation its person had with its agent on its machine before, by the agent's own name for it,
+	// that a session opened; and whether it works in its project's folder as that is, with no worktree
+	`
+ALTER TABLE code_sessions ADD COLUMN conversation TEXT;
+ALTER TABLE code_sessions ADD COLUMN in_place INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX code_sessions_conversation ON code_sessions (machine, conversation) WHERE conversation IS NOT NULL;
+`,
 ]
