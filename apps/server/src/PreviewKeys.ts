@@ -21,6 +21,11 @@ const Grant = Schema.Struct({
 	port: Schema.Int,
 	/** the machine's owner opened this port, which is not one kept for the session */
 	picked: Schema.Boolean,
+	/**
+	 * its owner points at something in it: the port of that machine the app is shown at with the
+	 * picker in it. The app keeps its own address, so its person stays signed in to it.
+	 */
+	pick: Schema.optionalKey(Schema.Int),
 	/** when it ends */
 	until: Schema.Int,
 })
