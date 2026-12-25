@@ -663,7 +663,7 @@ describe("what goes to a machine by itself", () => {
 		)
 	})
 
-	it("is in a backup of its person's alone, with all they told the bot to do; a coding session is in everyone's", () => {
+	it("is in a backup of its person's alone, with all they told the bot and heard of it; a coding session is in everyone's", () => {
 		const sql = memory()
 		const board = running(sql)
 		board.botMachines.said(CHAT, MINI, [
@@ -706,8 +706,12 @@ describe("what goes to a machine by itself", () => {
 			T0,
 			T0,
 		)
+		board.notices.fromBot(
+			{ person: ADA, bot: MAX, chat: CHAT, said: "heron nine", key: "answered" },
+			T0,
+		)
 		const [own, others] = [ADA, BOB].map((reader) => JSON.stringify(backup(sql, reader)))
-		for (const words of ["one", "two", "three", "four", "five", "six", "seven", "eight"]) {
+		for (const words of ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]) {
 			assert.match(own ?? "", new RegExp(`heron.${words}`, "u"))
 		}
 		assert.notInclude(others ?? "", "heron")
