@@ -4,7 +4,6 @@ import { makeReadSources } from "./ReadSources.ts"
 import { makeActivity } from "./Activity.ts"
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
-import { makeCodeCarry } from "./CodeCarry.ts"
 import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
 import { makeCodeSessionKeys } from "./CodeSessionKeys.ts"
@@ -557,7 +556,6 @@ export const makeBoard = (
 	const code = makeCodeSessions(sql, records, machines, said)
 	const codeKeys = makeCodeSessionKeys(sql)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
-	const codeCarry = makeCodeCarry(sql, records, code, machines.steers)
 	const codeScriptRuns = makeCodeScriptRuns(sql, records, code, projects, machines.steers)
 	const codeSetup = makeCodeSetup(sql, records, code, projects, machines.steers, {
 		nameOf: (owner, machine) =>
@@ -1969,7 +1967,6 @@ export const makeBoard = (
 		},
 		codeTerminals,
 		codeScriptRuns,
-		codeCarry,
 		codeSetup,
 		codeKeys,
 		pins,

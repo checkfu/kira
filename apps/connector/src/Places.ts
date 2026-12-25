@@ -1024,27 +1024,6 @@ export const makePlaces = (machine: Machine) => {
 			}),
 
 		/**
-		 * The folder a session is carried on in, where its worktree is still there: it may be worked in
-		 * again. Nothing otherwise, and none is made.
-		 */
-		reopen: (session: string): Effect.Effect<string | undefined> =>
-			Effect.gen(function* () {
-				const record = isNameable(session) ? yield* read(session) : undefined
-				if (
-					record === undefined ||
-					(record.state !== "open" && record.state !== "kept") ||
-					record.saved !== undefined ||
-					!(yield* isThere(record.cwd))
-				) {
-					return undefined
-				}
-				// what was read of it once it was over is read again when it next is
-				const { settled: _, size: __, ...rest } = record
-				yield* write(session, { ...rest, state: "open" })
-				return record.cwd
-			}),
-
-		/**
 		 * The worktree made for a session, as its setup script is told of it, with a way to copy in the
 		 * files git ignores: the ones named, or the usual ones. Nothing for a session with no worktree.
 		 */

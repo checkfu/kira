@@ -940,7 +940,6 @@ export const handlers = (
 					context: board.costs.context(id),
 					agentOptions: board.code.agentOptions(id, personFor(actor)),
 					terminals: board.codeTerminals.of(id),
-					...(session.machine === null ? {} : { carry: board.codeCarry.shown(id, actor) }),
 					asked: door.asked(session.askedIn),
 					discussed: board.messages.naming(`/code/${id}`, 20, board.readerOf(actor)),
 					issue:
