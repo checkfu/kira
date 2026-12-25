@@ -75,6 +75,8 @@ const KIND = {
 	Run: "run",
 } as const satisfies Record<MachineAsk["act"]["_tag"], ActKind>
 const whatOf = (act: MachineAsk["act"]): string => (act._tag === "Run" ? act.command : act.path)
+const same = (one: string, other: string) => one.trim().toLowerCase() === other.trim().toLowerCase()
+
 /** An act's id: the machine takes letters and digits alone, and keeps what a write replaced under it. */
 const named = (words: string): string =>
 	`machineact_${digestOf(words).slice(0, 16)}${digestOf(`act:${words}`).slice(0, 16)}`
@@ -151,8 +153,6 @@ export const makeMachineActs = (
 				"You have no folder on your person's computer. They give a bot of theirs one on its page, and a bot shared with teammates uses none.",
 			)
 		}
-		const same = (one: string, other: string) =>
-			one.trim().toLowerCase() === other.trim().toLowerCase()
 		const [folder, ...more] = folders.filter(
 			(each) =>
 				(same(each.name, asked) || each.project === asked) &&

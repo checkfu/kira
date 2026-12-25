@@ -1,4 +1,5 @@
 import type { Picked, PickPost } from "@kira/wire/MachineApi"
+import type * as Schema from "effect/Schema"
 
 // What runs in the app's page while its person points at an element there. Both functions are sent as
 // their own text, so neither may use anything from outside itself: not an import, not a constant of
@@ -11,7 +12,22 @@ interface PageText {
 interface PageOther {
 	readonly nodeType: 8
 }
-export interface PageElement {
+/** Where frameworks keep what made an element, in development. None of it is theirs to promise. */
+interface Fiber {
+	readonly _debugSource?: {
+		readonly fileName?: Schema.Json
+		readonly lineNumber?: Schema.Json
+	} | null
+	readonly return?: Fiber | null
+}
+interface MadeBy {
+	readonly [fiber: `__reactFiber$${string}`]: Fiber | undefined
+	readonly __svelte_meta?: {
+		readonly loc?: { readonly file?: Schema.Json; readonly line?: Schema.Json }
+	}
+	readonly __vueParentComponent?: { readonly type?: { readonly __file?: Schema.Json } }
+}
+export interface PageElement extends MadeBy {
 	readonly nodeType: 1
 	readonly tagName: string
 	readonly attributes: ArrayLike<{ readonly name: string; readonly value: string }>
@@ -108,34 +124,38 @@ export const pickedFrom = (
 	}
 	tell(element, inEditor)
 
-	// where frameworks keep it in development; none of it is theirs to promise
-	const field = (of: unknown, name: string): unknown =>
-		typeof of === "object" && of !== null ? Reflect.get(of, name) : undefined
-	const lineOf = (file: unknown, line: unknown) =>
+	const lineOf = (file: Schema.Json | undefined, line?: Schema.Json) =>
 		typeof file !== "string" ? null : typeof line === "number" ? `${file}:${line}` : file
 	const sourceOf = (): string | null => {
-		let fiber = field(
-			element,
-			Object.keys(element).find((key) => key.startsWith("__reactFiber$")) ?? "",
+		const key = Object.keys(element).find((name): name is `__reactFiber$${string}` =>
+			name.startsWith("__reactFiber$"),
 		)
+		let fiber: Fiber | null | undefined = key === undefined ? undefined : element[key]
 		for (let up = 0; up < 20 && fiber !== undefined && fiber !== null; up += 1) {
-			const source = field(fiber, "_debugSource")
-			const line = lineOf(field(source, "fileName"), field(source, "lineNumber"))
+			const line = lineOf(fiber._debugSource?.fileName, fiber._debugSource?.lineNumber)
 			if (line !== null) {
 				return line
 			}
-			fiber = field(fiber, "return")
+			fiber = fiber.return
 		}
-		const loc = field(field(element, "__svelte_meta"), "loc")
-		return (
-			lineOf(field(loc, "file"), field(loc, "line")) ??
-			lineOf(field(field(field(element, "__vueParentComponent"), "type"), "__file"), undefined)
-		)
+		const loc = element.__svelte_meta?.loc
+		return lineOf(loc?.file, loc?.line) ?? lineOf(element.__vueParentComponent?.type?.__file)
 	}
 	const source = sourceOf()
 	const styles = [
-		...["width", "height", "display", "color", "background-color", "font-family", "font-size"],
-		...["font-weight", "line-height", "margin", "padding", "gap", "border-radius"],
+		"width",
+		"height",
+		"display",
+		"color",
+		"background-color",
+		"font-family",
+		"font-size",
+		"font-weight",
+		"line-height",
+		"margin",
+		"padding",
+		"gap",
+		"border-radius",
 	]
 	return {
 		selector: cut(steps.join(" > "), 1000),

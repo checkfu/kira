@@ -18,6 +18,13 @@ export const SIBLINGS_A_DAY = 3
 /** How much of what a bot should do whoami shows of each: get with bot reads it whole. */
 const GLANCE = 200
 
+/** What a change asked of another would come to. */
+interface SiblingPlan {
+	readonly to: HostedBot
+	/** what it is told to do as it stands */
+	readonly told: string
+	readonly now: BotSiblingChange
+}
 /** What a bot asks to change of another: `base` is of the instructions it read, which it must give to write them. */
 interface SiblingAsked extends BotSiblingChange {
 	readonly base?: string | undefined
@@ -121,11 +128,7 @@ export const makeBotSiblings = (
 	}
 
 	/** Which bot a change is of, and what of it would differ: refused where it is not what was read. */
-	const planChange = (
-		bot: string,
-		asked: SiblingAsked,
-		actor: Actor,
-	): { readonly to: HostedBot; readonly told: string; readonly now: BotSiblingChange } => {
+	const planChange = (bot: string, asked: SiblingAsked, actor: Actor): SiblingPlan => {
 		const to = named(managing(actor), bot)
 		const told = toldOf(to)
 		const words = asked.instructions?.trim()

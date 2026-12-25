@@ -23,6 +23,9 @@ interface BotAsked {
 	readonly shown: string
 }
 
+const marked = (mark: string, lines: ReadonlyArray<string>) =>
+	lines.map((line) => `${mark} ${line}`)
+
 /** Two texts as one, line by line: what goes, what comes in its place, and what stays around it. */
 const changedLines = (before: string, after: string): string => {
 	const [was, now] = [before.split("\n"), after.split("\n")]
@@ -35,8 +38,6 @@ const changedLines = (before: string, after: string): string => {
 	while (end < most - top && was[was.length - 1 - end] === now[now.length - 1 - end]) {
 		end += 1
 	}
-	const marked = (mark: string, lines: ReadonlyArray<string>) =>
-		lines.map((line) => `${mark} ${line}`)
 	return [
 		...marked(" ", now.slice(0, top)),
 		...marked("-", was.slice(top, was.length - end)),

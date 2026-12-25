@@ -33,7 +33,7 @@ const setUp = Effect.gen(function* () {
 	board.chatChannels.made({ ...link, id: "inc_ada", person: ADA, sender: "U0ADA" }, 6)
 	board.chatChannels.made({ ...link, id: "inc_ben", person: BEN, sender: "U0BEN" }, 7)
 	const heard: Array<readonly [channel: string, sender: string | null]> = []
-	const host: { refuses: number | null } = { refuses: null }
+	const host = { refuses: null as number | null }
 	const [clock] = yield* makeChatRestClock(Effect.void).pipe(
 		Effect.provide([
 			Layer.succeed(Board, board),

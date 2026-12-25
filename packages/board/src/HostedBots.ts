@@ -103,6 +103,12 @@ const backupsKept = (backups: Backups | undefined) =>
 	backups === undefined ? undefined : backupsText(backups)
 
 /**
+ * A bot as anyone else reads it. Why the host failed it is about its person's setup, theirs to read:
+ * a teammate hears it failed. Which folders of its person's it works in is theirs alone.
+ */
+const toTeammate = (bot: HostedBot): HostedBot => ({ ...bot, failure: null, machineFolders: [] })
+
+/**
  * Bots that live in kira. A member makes one with a name and instructions; its brain runs on the
  * agents' host, and it reaches the board through the door like any connected bot: as itself,
  * acting for the member who made it, with that member's choices about what it may do. Its row in
@@ -173,11 +179,6 @@ export const makeHostedBots = (
 		"engine",
 		"machineFolder",
 	]
-	/**
-	 * A bot as anyone else reads it. Why the host failed it is about its person's setup, theirs to read:
-	 * a teammate hears it failed. Which folders of its person's it works in is theirs alone.
-	 */
-	const toTeammate = (bot: HostedBot): HostedBot => ({ ...bot, failure: null, machineFolders: [] })
 	/** A bot as its own person reads it: with whom they chose to share it with. */
 	const toItsPerson = (bot: HostedBot): HostedBot => ({
 		...bot,

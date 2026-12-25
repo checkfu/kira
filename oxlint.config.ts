@@ -131,6 +131,11 @@ export default defineConfig({
 			rules: { "unicorn/consistent-function-scoping": "off" },
 		},
 		{
+			// a page runs these two functions from their own text alone, so what they use stands inside them
+			files: ["apps/connector/src/PickScript.ts"],
+			rules: { "unicorn/consistent-function-scoping": "off" },
+		},
+		{
 			// a test's database holds the platform's limits and takes back what a refused write began:
 			// one opened by hand does neither, and passes what fails once deployed
 			files: ["apps/*/test/**", "packages/board/test/**/*.test.ts"],

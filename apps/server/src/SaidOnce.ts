@@ -31,4 +31,4 @@ export const waitsAs = (to: string, said: string | undefined): Effect.Effect<str
  * is still one message.
  */
 export const saidOnce = (to: string, said: string | undefined): Effect.Effect<string | undefined> =>
-	said === undefined ? Effect.succeed(undefined) : Effect.map(waitsAs(to, said), waitingName)
+	said === undefined ? Effect.undefined : Effect.map(waitsAs(to, said), waitingName)

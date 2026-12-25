@@ -145,6 +145,9 @@ const logo = async (request: Request, env: Env, ctx: { readonly access?: Access 
 	)
 }
 
+const wayOut = (at: string, returnTo: string) =>
+	`${at}/cdn-cgi/access/logout?${new URLSearchParams({ returnTo }).toString()}`
+
 /**
  * Signs whoever asks out, and brings them back to sign in again. Access keeps a sign-in in two
  * places: a cookie at this address, and one at its team's own, which would sign the same person
@@ -153,8 +156,6 @@ const logo = async (request: Request, env: Env, ctx: { readonly access?: Access 
  */
 const signOut = (request: Request, env: Env): Response => {
 	const { origin } = new URL(request.url)
-	const wayOut = (at: string, returnTo: string) =>
-		`${at}/cdn-cgi/access/logout?${new URLSearchParams({ returnTo }).toString()}`
 	const home = `${origin}/`
 	const team = env.ACCESS_TEAM ?? ""
 	return new Response(null, {

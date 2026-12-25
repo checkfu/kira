@@ -132,7 +132,7 @@ describe("a project's run in a session", () => {
 	for (const [became, change] of [
 		["made a viewer", (made) => made.setRole(ADA, "viewer", ben(10))],
 		["removed", (made) => made.removePerson(ADA, ben(10), "gone")],
-	] satisfies ReadonlyArray<readonly [string, (made: ReturnType<typeof makeBoard>) => unknown]>) {
+	] satisfies ReadonlyArray<readonly [string, (made: ReturnType<typeof makeBoard>) => void]>) {
 		it(`is shared with members no more once whoever runs it is ${became}`, () => {
 			const { made, runs } = board()
 			made.setRole(BEN, "owner", ada(6))

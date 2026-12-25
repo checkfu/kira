@@ -21,7 +21,7 @@ const OTHER = "chat_00000002"
 const T0 = Date.UTC(2026, 11, 14, 8, 0)
 const ada = (at = T0) => person(ADA, at)
 
-const refusedAs = (work: () => unknown): string => {
+const refusedAs = (work: () => void): string => {
 	try {
 		work()
 		return "none"

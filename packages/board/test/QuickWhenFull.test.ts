@@ -49,7 +49,7 @@ const watched = () => {
 	}
 	const board = makeBoard(spy)
 	/** The steps of the plans of all that `ask` asks. */
-	const stepsOf = (ask: () => unknown): ReadonlyArray<string> => {
+	const stepsOf = (ask: () => void): ReadonlyArray<string> => {
 		asked = []
 		ask()
 		return asked.flatMap(({ query, binds }) =>
@@ -85,7 +85,7 @@ describe("a workspace that holds a lot", () => {
 		person(ADA, 4),
 	)
 
-	const asks: ReadonlyArray<readonly [string, () => unknown, ReadonlyArray<string>]> = [
+	const asks: ReadonlyArray<readonly [string, () => void, ReadonlyArray<string>]> = [
 		["what a change moved", () => board.moved(), []],
 		// (the last day's causes are walked from the newest, to the first line older than that)
 		["what a device is to be told", () => board.push.due(NOW, () => []), ["n", "c"]],

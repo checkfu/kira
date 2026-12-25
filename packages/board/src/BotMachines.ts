@@ -82,6 +82,25 @@ export interface MachineAsk {
 	readonly no: string | null
 }
 
+/** Whose a folder on a person's machine is: their bot's name, and whether it is still set to run there. */
+interface FolderOwner {
+	readonly name?: string
+	readonly here?: true
+}
+
+/** How a conversation's turn stands, by what its machine last said. */
+interface MachineTurn {
+	readonly state: SessionState | null
+	readonly at: number | null
+	readonly said: string | null
+	/** what it said since it was last spoken to */
+	readonly answer: string | null
+	/** why the turn ended short of its answer; null for one at work, or that came to its end */
+	readonly cut: string | null
+	/** the place of the end of its last turn */
+	readonly ended: number | null
+}
+
 /** What files sent to a bot on a machine are refused with: what a person uploads is on the agent service. */
 export const NO_FILES_THERE =
 	"Files can't be sent to a bot that runs on your own machine yet. Say it in words, or run the bot on the agent service."
@@ -174,11 +193,7 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 		},
 
 		/** Whose folder on a person's machine this is: their bot's name, and whether it is still set to run there. */
-		folderOf: (
-			bot: string,
-			machine: string,
-			person: string,
-		): { readonly name?: string; readonly here?: true } => {
+		folderOf: (bot: string, machine: string, person: string): FolderOwner => {
 			const [found] = rows(
 				sql,
 				Schema.Struct({
@@ -408,19 +423,7 @@ export const makeBotMachines = (sql: Sql, beat: () => void) => {
 			)[0]?.payload.text ?? "Its agent could not be started on that machine.",
 
 		/** How a conversation's turn stands, by what its machine last said. */
-		turn: (
-			chat: string,
-		): {
-			readonly state: SessionState | null
-			readonly at: number | null
-			readonly said: string | null
-			/** what it said since it was last spoken to */
-			readonly answer: string | null
-			/** why the turn ended short of its answer; null for one at work, or that came to its end */
-			readonly cut: string | null
-			/** the place of the end of its last turn */
-			readonly ended: number | null
-		} => {
+		turn: (chat: string): MachineTurn => {
 			const [found] = rows(
 				sql,
 				Schema.Struct({

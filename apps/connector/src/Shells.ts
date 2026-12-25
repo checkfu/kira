@@ -288,7 +288,7 @@ export const makeShells = (
 				const shown = new Set(
 					[...windows].flatMap(({ views }) => [...views.values()].map(({ shell }) => shell)),
 				)
-				for (const shell of [...shells.values()]) {
+				for (const shell of shells.values()) {
 					if (shown.has(shell)) {
 						shell.seenAt = now
 					}

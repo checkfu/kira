@@ -190,17 +190,19 @@ export const callAgain = <S extends Schema.Top & { readonly DecodingServices: ne
 ) =>
 	Effect.flatMap(Clock.currentTimeMillis, (since) => {
 		const send = (tries: number): Effect.Effect<S["Type"], Unanswered> =>
-			Effect.catch(answerOf(http, request, success), (why) => {
-				const wait = SENT_AGAIN_AFTER[tries]
-				return !again || why.lost !== true || wait === undefined
-					? Effect.fail(why)
-					: Effect.sleep(wait).pipe(
-							Effect.andThen(Clock.currentTimeMillis),
-							Effect.flatMap((now) =>
-								now - since > SENT_AGAIN_WITHIN ? Effect.fail(why) : send(tries + 1),
-							),
-						)
-			})
+			answerOf(http, request, success).pipe(
+				Effect.catch((error) => {
+					const wait = SENT_AGAIN_AFTER[tries]
+					return !again || error.lost !== true || wait === undefined
+						? Effect.fail(error)
+						: Effect.sleep(wait).pipe(
+								Effect.andThen(Clock.currentTimeMillis),
+								Effect.flatMap((now) =>
+									now - since > SENT_AGAIN_WITHIN ? Effect.fail(error) : send(tries + 1),
+								),
+							)
+				}),
+			)
 		return Effect.mapError(send(0), ({ words }) => words)
 	})
 
@@ -539,10 +541,10 @@ export class ReadBranch extends AppCommand.Service<ReadBranch>()("kira/ReadBranc
 								BranchReview,
 							).pipe(
 								Effect.map((review): RepoRead => ({ repo, review })),
-								Effect.catch((why) =>
+								Effect.catch((error) =>
 									repo === null
-										? Effect.fail(why)
-										: Effect.succeed<RepoRead>({ repo, unread: why }),
+										? Effect.fail(error)
+										: Effect.succeed<RepoRead>({ repo, unread: error }),
 								),
 							),
 						{ concurrency: "unbounded" },

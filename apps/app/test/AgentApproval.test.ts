@@ -18,13 +18,14 @@ const ask = {
 		{ id: "once", name: "Allow", kind: "allow_once" as const },
 	],
 }
-const props: {
+interface Asked {
 	readonly session: string
 	readonly ask: typeof ask
 	readonly title: string
 	readonly input: string
 	readonly owner: string | null
-} = {
+}
+const props: Asked = {
 	session: SESSION,
 	ask,
 	title: "Run rm -rf build",
@@ -35,7 +36,7 @@ const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed"
 const pick = (choice: string) => ({ _tag: "RequestedPick", choice }) as const
 
 const scene = (
-	more: Partial<typeof props & { standing: "Waiting" | "Allowed" | "Denied" | "Unanswered" }>,
+	more: Partial<Asked & { standing: "Waiting" | "Allowed" | "Denied" | "Unanswered" }>,
 	work: (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof AgentApproval>>>) => void,
 ) =>
 	Effect.runSync(

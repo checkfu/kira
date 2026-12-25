@@ -55,20 +55,21 @@ const browsersHere = Effect.gen(function* () {
 const envOf = (server: AgentServer) =>
 	Object.fromEntries("env" in server ? server.env.map(({ name, value }) => [name, value]) : [])
 
+const posted = async (server: AgentServer, act: Schema.JsonObject, key?: string) => {
+	const env = envOf(server)
+	const answer = await fetch(env["KIRA_BROWSER"] ?? "", {
+		method: "POST",
+		headers: {
+			authorization: `Bearer ${key ?? env["KIRA_BROWSER_KEY"]}`,
+			"content-type": "application/json",
+		},
+		body: JSON.stringify(act),
+	})
+	return { status: answer.status, said: await answer.text() }
+}
 /** Asks for something as the tool server does, with its key or another. */
 const asking = (server: AgentServer, act: Schema.JsonObject, key?: string) =>
-	Effect.promise(async () => {
-		const env = envOf(server)
-		const answer = await fetch(env["KIRA_BROWSER"] ?? "", {
-			method: "POST",
-			headers: {
-				authorization: `Bearer ${key ?? env["KIRA_BROWSER_KEY"]}`,
-				"content-type": "application/json",
-			},
-			body: JSON.stringify(act),
-		})
-		return { status: answer.status, said: await answer.text() }
-	})
+	Effect.promise(() => posted(server, act, key))
 
 describe("a browser of a session's own", () => {
 	it.live("is given only where this machine's owner allowed it", () =>

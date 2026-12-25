@@ -18,6 +18,11 @@ const AGAIN = "1 second"
 /** How long the owner's yes is taken as it was last read. */
 const YES_LASTS = "5 seconds"
 
+const withIt = <A, E>(
+	browser: Effect.Effect<SessionBrowser | undefined>,
+	ask: (its: SessionBrowser) => Effect.Effect<A, E>,
+) => Effect.flatMap(browser, (its) => (its === undefined ? Effect.undefined : ask(its)))
+
 export const showBrowser = (
 	/** the session's, while its agent runs here: another takes its place when its agent starts again */
 	browser: Effect.Effect<SessionBrowser | undefined>,
@@ -42,10 +47,8 @@ export const showBrowser = (
 				told = words
 				return channel.send(words)
 			})
-		const withIt = <A, E>(ask: (its: SessionBrowser) => Effect.Effect<A, E>) =>
-			Effect.flatMap(browser, (its) => (its === undefined ? Effect.undefined : ask(its)))
 		const look = Effect.gen(function* () {
-			const now = yield* Effect.option(withIt((its) => its.look))
+			const now = yield* Effect.option(withIt(browser, (its) => its.look))
 			if (Option.isNone(now)) {
 				return yield* Effect.sleep(AGAIN)
 			}
@@ -66,10 +69,10 @@ export const showBrowser = (
 		})
 
 		const ifMayType = (what: (its: SessionBrowser) => Effect.Effect<void>) =>
-			Effect.flatMap(typing, (may) => (may ? withIt(what) : Effect.void))
+			Effect.flatMap(typing, (may) => (may ? withIt(browser, what) : Effect.void))
 		// a button that is down when the page goes would stay so: nobody is left to let go of it. Said before
 		// the inputs are taken, so it is done once they no longer are
-		yield* Effect.addFinalizer(() => withIt((its) => its.letGo))
+		yield* Effect.addFinalizer(() => withIt(browser, (its) => its.letGo))
 		// in order, and beside what else is heard: the browser may take its time over each
 		const inputs = yield* Queue.unbounded<BrowserInput>()
 		yield* Effect.forkScoped(
@@ -92,7 +95,7 @@ export const showBrowser = (
 					// it waits for what its agent is in the middle of, and pictures go on meanwhile
 					return Effect.asVoid(Effect.forkScoped(ifMayType((its) => its.take)))
 				case "GiveBack":
-					return withIt((its) => its.giveBack)
+					return withIt(browser, (its) => its.giveBack)
 				case "Mouse":
 				case "Wheel":
 				case "Key":

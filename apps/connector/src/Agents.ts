@@ -229,6 +229,7 @@ export const writeAgents = (agents: ReadonlyArray<KeptAgent>) =>
 
 /** Why an agent was not added. */
 class AgentNotAdded extends Data.TaggedError("AgentNotAdded")<{ readonly message: string }> {}
+const no = (message: string) => new AgentNotAdded({ message })
 
 const VARIABLE = /^[A-Za-z_]\w*$/u
 
@@ -263,7 +264,6 @@ export interface Adding {
 /** Adds an agent beside those here, with what is set for it: a second account of one, for example. */
 export const addAgent = ({ name: typed, runs, env }: Adding) =>
 	Effect.gen(function* () {
-		const no = (message: string) => new AgentNotAdded({ message })
 		const here = yield* readAgents
 		const name = typed.trim()
 		if (name === "" || name.length > 80) {

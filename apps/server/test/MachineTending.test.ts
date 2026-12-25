@@ -28,7 +28,7 @@ const standing = () => {
 	const told: Array<string> = []
 	const answers = { drop: true }
 	/** The lines open on the machine, and what the gate says now of whoever has one to a session. */
-	const lines: { open: ReadonlyArray<HeldLine> } = { open: [] }
+	const lines = { open: [] as ReadonlyArray<HeldLine> }
 	const leaves = new Map<string, Leave>()
 	const mayHave = (session: string): Leave => leaves.get(session) ?? { ok: true, machine: MINI.id }
 	const heard = (words: string, work: () => void = () => {}) =>
@@ -76,7 +76,7 @@ describe("keeping the machines in step with the board", () => {
 		["made a viewer", (board, by) => board.setRole(ADA, "viewer", by)],
 		["removed", (board, by) => board.removePerson(ADA, by, "gone")],
 	] satisfies ReadonlyArray<
-		readonly [string, (board: ReturnType<typeof makeBoard>, by: Actor) => unknown]
+		readonly [string, (board: ReturnType<typeof makeBoard>, by: Actor) => void]
 	>) {
 		it.effect(`drops the lines of someone ${became}, and those open to an app they shared`, () =>
 			Effect.gen(function* () {

@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import type * as Schema from "effect/Schema"
 import { createServer, request as httpRequest } from "node:http"
 import type { IncomingHttpHeaders, RequestListener } from "node:http"
 import { connect } from "node:net"
@@ -20,7 +21,7 @@ const element = (
 	tag: string,
 	attributes: Record<string, string> = {},
 	children: ReadonlyArray<string | Made> = [],
-	more: Record<string, unknown> = {},
+	more: Readonly<Record<string, Schema.Json>> = {},
 ): Made => {
 	const elements = children.filter((child) => typeof child !== "string")
 	const made: Made = {
@@ -87,9 +88,17 @@ describe("what is told of a picked element", () => {
 	})
 })
 
+interface Happening {
+	readonly type: string
+	readonly isTrusted: boolean
+	readonly key?: string
+	readonly composedPath: () => ReadonlyArray<Made | { readonly nodeType: 9 }>
+	readonly preventDefault: () => void
+	readonly stopImmediatePropagation: () => void
+}
 /** What a page's window hears and says, as far as the picker uses one. */
 const running = (script: string) => {
-	type Heard = (event: Record<string, unknown>) => void
+	type Heard = (event: Happening) => void
 	const hearing = new Map<string, Heard>()
 	const posted: Array<{ readonly said: string; readonly to: string }> = []
 	const page = {
@@ -108,7 +117,7 @@ const running = (script: string) => {
 	}
 	// as a page runs it: from its text alone, with nothing of this file in reach
 	runInNewContext(script, { window: page })
-	const happens = (type: string, more: Record<string, unknown> = {}) => {
+	const happens = (type: string, more: Partial<Pick<Happening, "isTrusted" | "key">> = {}) => {
 		const stopped: Array<string> = []
 		hearing.get(type)?.({
 			type,

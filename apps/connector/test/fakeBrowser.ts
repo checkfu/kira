@@ -27,7 +27,12 @@ let typed = ""
 let clicks = 0
 let down = false
 
-const node = (nodeId: string, role: string, name: string, more: Schema.JsonObject = {}) => ({
+const node = (
+	nodeId: string,
+	role: string,
+	name: string,
+	more: Readonly<Record<string, Schema.Json>> = {},
+) => ({
 	nodeId,
 	role: { value: role },
 	name: { value: name },
