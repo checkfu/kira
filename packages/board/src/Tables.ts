@@ -3822,4 +3822,8 @@ CREATE TABLE bot_asks (
 ) STRICT;
 CREATE INDEX bot_asks_day ON bot_asks (app, at);
 `,
+	// which of the web, a browser and its computer a bot goes without, as JSON (BotTools.ts)
+	`
+ALTER TABLE hosted_bots ADD COLUMN tools_off TEXT NOT NULL DEFAULT '[]';
+`,
 ]

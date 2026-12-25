@@ -12,6 +12,7 @@ import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks, CodeSession, SessionMode } from "@kira/board/CodeSessions"
 import { nearAt } from "@kira/board/BotBudgets"
 import type { CodeEffort } from "@kira/board/SpendLimits"
+import type { ToolsOff } from "@kira/board/BotTools"
 import type { BotMode } from "@kira/board/Outward"
 import { CAP_ERRORS, CARRY_ON, CARRY_ON_NOTE, isCarryOn } from "@kira/board/CarryOn"
 import { isList, isRecord } from "@kira/board/JsonValues"
@@ -95,7 +96,7 @@ import {
 	PLAN_VERSION,
 	SYSTEM,
 	appsOfTools,
-	asideTools,
+	asideToolsFor,
 	askOnlyTools,
 	askingCodeTools,
 	botSystem,
@@ -3358,9 +3359,11 @@ export const makeCheckfu = (
 			})
 
 		/** All a bot's tools, or the door's alone where the release has no browser or web tools. */
-		const botToolsHere = (mode: BotMode = "free") =>
+		const botToolsHere = (mode: BotMode = "free", off: ToolsOff = []) =>
 			Effect.map(hostCan, ({ botTools: web }) =>
-				web ? { tools: botToolsFor(mode), doorOnly: false } : { tools: doorTools, doorOnly: true },
+				web
+					? { tools: botToolsFor(mode, off), doorOnly: false }
+					: { tools: doorTools, doorOnly: true },
 			)
 		const makeBot = (bot: BotOnHost, door: string, key: string) =>
 			Effect.gen(function* () {
@@ -3376,7 +3379,7 @@ export const makeCheckfu = (
 					url,
 					key,
 				})
-				const { tools, doorOnly } = yield* botToolsHere(bot.mode)
+				const { tools, doorOnly } = yield* botToolsHere(bot.mode, bot.toolsOff)
 				const effort = (yield* hostCan).botEffort ? (bot.effort ?? null) : null
 				const agent = yield* json(
 					Created,
@@ -3860,7 +3863,7 @@ export const makeCheckfu = (
 			)
 		}
 
-		/** Tells the host a bot's new name, instructions, model or mode: a new version of its agent. */
+		/** Tells the host a bot's new name, instructions, model, mode or tools: a new version of its agent. */
 		const updateBot = (
 			agent: string,
 			bot: BotOnHost,
@@ -3878,7 +3881,7 @@ export const makeCheckfu = (
 			},
 		) =>
 			Effect.gen(function* () {
-				const { tools, doorOnly } = yield* botToolsHere(bot.mode)
+				const { tools, doorOnly } = yield* botToolsHere(bot.mode, bot.toolsOff)
 				const change = (version: number, body: AgentChange) =>
 					send(
 						HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
@@ -3970,7 +3973,11 @@ export const makeCheckfu = (
 			 * the bot's agent holds of its owner's connections. Its vault is theirs, and has no keys of
 			 * the owner's either.
 			 */
-			readonly teammate?: { readonly door: string; readonly mode: BotMode }
+			readonly teammate?: {
+				readonly door: string
+				readonly mode: BotMode
+				readonly toolsOff: ToolsOff
+			}
 			/** the sign-ins of its connected apps, each named: the vaults they are in are not the session's */
 			readonly signIns?: ReadonlyArray<SignIn>
 		}) =>
@@ -4025,7 +4032,7 @@ export const makeCheckfu = (
 														url: `${options.teammate.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
 													},
 												],
-												tools: botToolsFor(options.teammate.mode),
+												tools: botToolsFor(options.teammate.mode, options.teammate.toolsOff),
 											},
 										},
 							environment_id,
@@ -4057,6 +4064,8 @@ export const makeCheckfu = (
 			readonly from: string
 			readonly title: string
 			readonly text: string
+			/** what its bot goes without */
+			readonly toolsOff: ToolsOff
 		}) =>
 			Effect.gen(function* () {
 				const { doorOnly } = yield* botToolsHere()
@@ -4071,7 +4080,7 @@ export const makeCheckfu = (
 					HttpClientRequest.post(`/v1/sessions/${made.id}`).pipe(
 						HttpClientRequest.bodyJsonUnsafe({
 							// a host that reads no web has the door alone
-							tools: doorOnly ? asideTools.slice(0, 1) : asideTools,
+							tools: asideToolsFor(options.toolsOff).slice(0, doorOnly ? 1 : undefined),
 							metadata: { kira_chat: options.kiraId },
 						}),
 					),
