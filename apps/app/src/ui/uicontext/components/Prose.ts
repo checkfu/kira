@@ -1,15 +1,20 @@
+import { isStoredFile } from "@kira/board/StoredFile"
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Markdown, MarkdownParser } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
 import { FencedText } from "./CodeText.ts"
+import { Elsewhere, siteOf } from "./Elsewhere.ts"
 import { sx } from "./Sx.ts"
 import type { Style } from "./Sx.ts"
 import { color, font, motion, space, corner } from "./tokens.stylex.ts"
 
 // Prose: Markdown from people and agents, rendered as elements (never as HTML). Text the parser
 // doesn't accept (raw HTML, unknown syntax) stays in its place as the words it is, so nothing an
-// agent writes can inject markup, and none of it goes missing.
+// agent writes can inject markup, and none of it goes missing. A picture loads by itself only when
+// it is a file kept here: one anywhere else would tell that site it was read, with whatever its address
+// was made to carry. It is a link to the picture, in its words, and a button that shows it (Elsewhere.ts).
 
 const styles = stylex.create({
 	// isolated: what a link in it lifts over its neighbours for a finger stays inside the text
@@ -172,6 +177,24 @@ export const codeBlockView = <M>(h: Html.H<M>, block: Markdown.CodeBlock) =>
 				.children(...FencedText(h, block.value, Option.getOrUndefined(block.language))),
 		)
 
+const pictureWords = (image: Markdown.Image) => image.alt || image.url
+
+/** A link to a picture another site holds, and after it the button that shows the picture here. */
+export const withPicture = <M, R>(
+	h: Html.H<M>,
+	link: View.Content<M, R>,
+	image: Pick<Markdown.Image, "alt" | "url">,
+): View.Content<M, R> => {
+	const site = siteOf(image.url)
+	return site === undefined
+		? link
+		: h.span.children(
+				link,
+				" ",
+				Elsewhere(h, { kind: "picture", address: image.url, title: image.alt }, site),
+			)
+}
+
 /** Prose's own views, which `options.views` are merged over. */
 // Text from people and agents can be in any language: each block takes the direction of its own first
 // letters (`dir="auto"`), so a Hebrew reply reads right to left inside an English page and back.
@@ -195,7 +218,14 @@ export const proseViews = <M, R = never>(): Partial<Markdown.Views<M, R>> => ({
 	Link: (h, link, content) =>
 		h.a
 			.attrs({ href: link.url, target: "_blank", rel: "noopener noreferrer", ...sx(styles.link) })
-			.children(...content),
+			// a picture from elsewhere is a link by itself: in another's it is its words, not a link in a link
+			.children(
+				...link.content.map((each, at) =>
+					each._tag === "Image" && !isStoredFile(each.url)
+						? pictureWords(each)
+						: (content[at] ?? ""),
+				),
+			),
 	// an ordered list keeps the number it starts from: "3. Deploy" stays 3
 	List: (h, list, items) =>
 		list.isOrdered
@@ -211,15 +241,28 @@ export const proseViews = <M, R = never>(): Partial<Markdown.Views<M, R>> => ({
 	Blockquote: (h, _q, content) =>
 		h.blockquote.attrs({ dir: "auto", ...sx(styles.quote) }).children(...content),
 	ThematicBreak: (h) => h.hr.attrs(sx(styles.rule)),
-	Image: (h, image) =>
-		h.img.attrs({
-			src: image.url,
-			alt: image.alt,
-			title: Option.getOrUndefined(image.title),
-			loading: "lazy",
-			decoding: "async",
-			...sx(styles.image),
-		}),
+	Image: (h, image) => {
+		if (isStoredFile(image.url)) {
+			return h.img.attrs({
+				src: image.url,
+				alt: image.alt,
+				title: Option.getOrUndefined(image.title),
+				loading: "lazy",
+				decoding: "async",
+				...sx(styles.image),
+			})
+		}
+		const link = h.a
+			.attrs({
+				href: image.url,
+				target: "_blank",
+				rel: "noopener noreferrer",
+				title: Option.getOrUndefined(image.title),
+				...sx(styles.link),
+			})
+			.children(pictureWords(image))
+		return withPicture(h, link, image)
+	},
 	Table: (h, _table, head, rows) =>
 		h.div
 			.attrs({ role: "region", "aria-label": "Table", tabindex: "0", ...sx(styles.tableFrame) })

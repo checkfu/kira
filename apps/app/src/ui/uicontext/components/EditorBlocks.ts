@@ -3,6 +3,7 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { touchArea } from "./touch.stylex.ts"
 import { FencedText } from "./CodeText.ts"
+import { Elsewhere, siteOf } from "./Elsewhere.ts"
 import { sx } from "./Sx.ts"
 import type { Style } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
@@ -691,8 +692,6 @@ export const blockStyles = stylex.create({
 		borderStyle: "solid",
 		borderColor: color.line,
 	},
-	/** a web page in a frame: 16:9, like a video */
-	mediaFrame: { aspectRatio: "16 / 9", height: "auto", maxHeight: "none", borderWidth: 0 },
 	// typeset math, laid out with plain elements (no font or script to load)
 	math: {
 		display: "block",
@@ -1223,10 +1222,9 @@ const TEX_STYLES = {
 	big: blockStyles.mathBig,
 } as const
 
-/** What a framed page may do: run, play and open in a window of its own, never reach the page around it. */
-export const FRAME_SANDBOX =
-	"allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox allow-forms"
-export const FRAME_ALLOW = "fullscreen; picture-in-picture; encrypted-media; autoplay"
+/** What a block's media is when another site holds it: a frame, and a PDF of theirs, are a page. */
+export const elsewhereKind = (media: "frame" | "pdf" | "video" | "audio") =>
+	media === "video" || media === "audio" ? media : ("page" as const)
 
 const EM = "\u2003"
 const EN = "\u2002"
@@ -1578,15 +1576,19 @@ export const BlocksView = <M>(
 					return h.div.attrs(attrs)
 				}
 				const caption = plainText(block.content)
+				const alt = picture.alt ?? caption
+				const site = siteOf(src)
 				return h.figure.attrs(attrs).children(
-					h.img.attrs({
-						src,
-						alt: picture.alt ?? caption,
-						loading: "lazy",
-						width: picture.width === undefined ? undefined : String(picture.width),
-						height: picture.height === undefined ? undefined : String(picture.height),
-						...sx(blockStyles.picture),
-					}),
+					site === undefined
+						? h.img.attrs({
+								src,
+								alt,
+								loading: "lazy",
+								width: picture.width === undefined ? undefined : String(picture.width),
+								height: picture.height === undefined ? undefined : String(picture.height),
+								...sx(blockStyles.picture),
+							})
+						: Elsewhere(h, { kind: "picture", address: src, title: alt }, site),
 					caption !== "" && h.figcaption.children(contentView(h, block)),
 				)
 			}
@@ -1634,42 +1636,36 @@ export const BlocksView = <M>(
 						: e.media === "frame"
 							? frameSrc(e.src ?? e.href)
 							: mediaSrc(e.src ?? e.href)
+				const site = media === undefined ? undefined : siteOf(media)
 				const player =
 					e.media === undefined || media === undefined
 						? false
-						: e.media === "frame"
-							? h.iframe.attrs({
-									src: media,
-									title: e.title,
-									loading: "lazy",
-									sandbox: FRAME_SANDBOX,
-									allow: FRAME_ALLOW,
-									referrerpolicy: "strict-origin-when-cross-origin",
-									allowfullscreen: "",
-									...sx(blockStyles.media, blockStyles.mediaFrame),
-								})
-							: e.media === "pdf"
-								? h.iframe.attrs({
-										src: media,
-										title: e.title,
-										loading: "lazy",
-										...sx(blockStyles.media, blockStyles.mediaPdf),
-									})
-								: e.media === "video"
-									? h.video.attrs({
+						: site !== undefined
+							? Elsewhere(h, { kind: elsewhereKind(e.media), address: media, title: e.title }, site)
+							: e.media === "frame"
+								? false
+								: e.media === "pdf"
+									? h.iframe.attrs({
 											src: media,
-											controls: "",
-											preload: "metadata",
-											"aria-label": e.title,
-											...sx(blockStyles.media),
+											title: e.title,
+											loading: "lazy",
+											...sx(blockStyles.media, blockStyles.mediaPdf),
 										})
-									: h.audio.attrs({
-											src: media,
-											controls: "",
-											preload: "metadata",
-											"aria-label": e.title,
-											...sx(blockStyles.media),
-										})
+									: e.media === "video"
+										? h.video.attrs({
+												src: media,
+												controls: "",
+												preload: "metadata",
+												"aria-label": e.title,
+												...sx(blockStyles.media),
+											})
+										: h.audio.attrs({
+												src: media,
+												controls: "",
+												preload: "metadata",
+												"aria-label": e.title,
+												...sx(blockStyles.media),
+											})
 				return h.div.attrs(attrs).children(
 					player,
 					href === undefined

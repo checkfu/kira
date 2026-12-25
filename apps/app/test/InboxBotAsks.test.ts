@@ -1,3 +1,4 @@
+import { actorOf } from "@kira/board/Bots"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -144,6 +145,33 @@ describe("the inbox and what a bot waits on", () => {
 			const after = yield* HtmlPlay.make(TheInbox, {})
 			yield* after.expect(HtmlLocator.role("link", { name: /^Check helper/u })).toBeAbsent()
 			yield* after.expect(Locator.text("Nothing is waiting on you")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("has a row for a conversation whose bot asked for a secret, though its turn is over, gone once declined", async () => {
+		const { board, layer } = seeded({ [FIRST]: "idle" }, {})
+		board.secretAsks.ask(
+			{
+				id: "ask_one1",
+				secret: {
+					name: "GITHUB_KEY",
+					site: "https://api.github.com",
+					header: "Authorization",
+					before: "Bearer ",
+				},
+				why: "To read your pull requests",
+			},
+			CHECK,
+			actorOf(BEA, CHECK, "mcp", 20),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			const row = HtmlLocator.role("link", { name: /Check helper needs you/u })
+			yield* page.expect(row).toHaveCount(1)
+			yield* page.expect(row).toHaveAttribute("href", `/bots/chats/${FIRST}`)
+			board.secretAsks.declined("ask_one1", person(BEA, 21))
+			const after = yield* HtmlPlay.make(TheInbox, {})
+			yield* after.expect(HtmlLocator.role("link", { name: /^Check helper/u })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

@@ -5,6 +5,7 @@ import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { LEFT_OVER, monthOf } from "@kira/board/BotBudgets"
 import { serverNameOf } from "@kira/board/Connections"
 import { FORM_TOOL, serverFormOf } from "@kira/board/ServerForms"
+import { waitingName } from "@kira/board/CodeWaiting"
 import { person } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import { assert, describe, it } from "@effect/vitest"
@@ -680,6 +681,26 @@ describe("a chat's messages", () => {
 			forgotten.add("sesn_1")
 			const { status, body } = yield* read(ADA, `/api/bots/chats/${CHAT}/files`)
 			assert.deepStrictEqual([status, body], [200, { files: [] }])
+		}),
+	)
+
+	it.effect("go under the page's own name for each, so one sent again is the one it was", () =>
+		Effect.gen(function* () {
+			const { board, sent, ask } = setUp()
+			for (const said of ["a1b2.0", "a1b2.0", "a1b2.1"]) {
+				assert.strictEqual(yield* ask(ADA, { text: "Hi", said }), 204)
+			}
+			const [first, again, other] = sent.map(({ once }) => once)
+			assert.isDefined(first)
+			assert.strictEqual(again, first)
+			assert.notStrictEqual(other, first)
+			// sent again to wait its turn, as the bot works on it already: under the name it went by
+			board.hosted.stood(CHAT, "working", 9)
+			assert.strictEqual(yield* ask(ADA, { text: "Hi", said: "a1b2.0", mode: "queue" }), 202)
+			assert.deepStrictEqual(
+				board.codeWaiting.list(CHAT, person(ADA, 10)).map(({ id }) => waitingName(id)),
+				[first],
+			)
 		}),
 	)
 

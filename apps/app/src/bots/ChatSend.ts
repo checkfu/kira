@@ -1,8 +1,9 @@
 import { Effect, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { HttpClientRequest } from "effect/http"
 import type { HttpClient } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
-import { call } from "../CodeRun.ts"
+import { call, callAgain } from "../CodeRun.ts"
 import { sentAs, wordsFor } from "../SentFiles.ts"
 import type { GivenFile } from "../SentFiles.ts"
 import { picturesOf } from "./Pictures.ts"
@@ -38,6 +39,12 @@ export const tooBig = (files: ReadonlyArray<globalThis.File>) => {
 	return big === undefined ? undefined : `${big.name} is too big: a chat takes files up to 20 MB.`
 }
 
+/** A name for a message no composer named: words said in a call, or an answer put again. */
+const newName = Effect.provide(
+	Effect.flatMap(SecureRandom.SecureRandom, (random) => random.uuidV4()),
+	SecureRandom.layerWebCrypto,
+)
+
 /** What a message to a bot is sent as: its words, each file given to the chat first, pictures too. */
 export const sendToBot =
 	(http: HttpClient.HttpClient) =>
@@ -47,12 +54,14 @@ export const sendToBot =
 		files = [],
 		interrupt = false,
 		how,
+		said,
 	}: {
 		readonly id: string
 		readonly text: string | null
 		readonly files?: ReadonlyArray<globalThis.File> | undefined
 		readonly interrupt?: boolean | undefined
 		readonly how?: "steer" | "queue" | "spoken" | undefined
+		readonly said?: string | undefined
 	}) =>
 		text === null
 			? call(http, HttpClientRequest.post(`/api/bots/chats/${id}/interrupt`), Schema.Unknown).pipe(
@@ -76,7 +85,11 @@ export const sendToBot =
 					// the conversation can show it again
 					const given = yield* Effect.forEach(files, (file) => give(http, id, file))
 					const { text: words, attached } = sentAs(wordsFor(text, others.length), given)
-					yield* call(
+					// a yes or a no may have answered an ask: again, with nothing asked, it is a message
+					const isAnswer = /^(yes|no)[.!]*$/iu.test(words.trim())
+					// one that stopped the run first has no name: sent again, it would be no new message
+					const name = said ?? (interrupt ? undefined : yield* newName)
+					yield* callAgain(
 						http,
 						HttpClientRequest.post(`/api/bots/chats/${id}/messages`).pipe(
 							HttpClientRequest.bodyJsonUnsafe({
@@ -84,8 +97,10 @@ export const sendToBot =
 								pictures,
 								...(attached.length === 0 ? {} : { attached }),
 								...(how === undefined ? {} : { mode: how }),
+								...(name === undefined ? {} : { said: name }),
 							}),
 						),
 						Schema.Unknown,
+						name !== undefined && !isAnswer,
 					)
 				})

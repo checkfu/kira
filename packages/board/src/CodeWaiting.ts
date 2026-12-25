@@ -327,11 +327,12 @@ export const makeCodeWaiting = (
 		 * behind it: what was written first is read first.
 		 */
 		next: (session: string): WaitingMessage | undefined => {
-			// a bot that is retired or gone is told nothing more
+			// a bot that is retired or gone is told nothing more, nor is one its person may no longer use
 			if (
 				any(
 					sql,
-					"SELECT 1 FROM code_sessions c JOIN bots b ON b.id = c.bot WHERE c.id = ? AND b.connected = 0",
+					`SELECT 1 FROM code_sessions c JOIN bots b ON b.id = c.bot JOIN hosted_bots h ON h.bot = c.bot
+					WHERE c.id = ? AND (b.connected = 0 OR NOT ${reachedBy("c.owner")})`,
 					session,
 				)
 			) {

@@ -111,6 +111,12 @@ describe("a member's chat app linked to a bot", () => {
 		assert.include(linkWords(linked, "Max"), "never shown again")
 		assert.include(linkWords(linked, "Max"), "Last message from the app: ")
 		assert.notInclude(linkWords(none, "Max"), "Last message")
+		assert.include(
+			linkWords({ ...linked, rests: "paused" }, "Max"),
+			"Max is paused, so what you write there isn't read",
+		)
+		assert.include(linkWords({ ...linked, rests: "limit" }, "Max"), "Max is at its monthly limit")
+		assert.notInclude(linkWords(linked, "Max"), "isn't read")
 	})
 
 	it("says no chat app is set up, and where to set one up, when the agent service lists none", async () => {
@@ -240,6 +246,9 @@ describe("a member's chat app linked to a bot", () => {
 			yield* TestHost.settle
 			yield* page.expect(button("Link my chat")).toBeAbsent()
 			yield* page.click(button("Take my link away"))
+			// asked first: the token can't be had back
+			assert.deepStrictEqual(removed, [])
+			yield* page.click(button("Take it away"))
 			yield* TestHost.settle
 			assert.deepStrictEqual(removed, [`/api/bots/${BOT}`])
 			yield* page.expect(button("Link my chat")).toExist()
@@ -256,6 +265,9 @@ describe("a member's chat app linked to a bot", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* TestHost.settle
 			yield* page.click(button("Take my link away"))
+			// asked first: the token can't be had back
+			assert.deepStrictEqual(removed, [])
+			yield* page.click(button("Take it away"))
 			yield* TestHost.settle
 			assert.deepStrictEqual(removed, [`/api/bots/${BOT}`])
 			yield* page.expect(Locator.text("Only an admin can do that. Ask Ada.")).toExist()

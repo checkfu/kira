@@ -14,6 +14,7 @@ import type { HostRunDiff } from "../src/HostWork.ts"
 export const nothingChanged = {
 	credentials: () => Effect.succeed([]),
 	fork: () => Effect.die("no session is forked here"),
+	startedFor: () => Effect.succeed(null),
 	hasRoute: () => Effect.succeed(true),
 	runs: () => Effect.succeed([]),
 	runDiff: () => Effect.succeed({ files: [], file_count: 0, patch: "", patch_truncated: false }),
@@ -67,6 +68,7 @@ export const scriptedHost = () => {
 		vaults: Effect.succeed([]),
 		credentials: () => Effect.succeed([]),
 		fork: () => Effect.die("no session is forked here"),
+		startedFor: () => Effect.succeed(null),
 		start: (options: StartAsked) =>
 			Effect.sync(() => {
 				// one run per attempt, however often it is asked

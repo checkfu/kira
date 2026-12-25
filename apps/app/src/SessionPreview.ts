@@ -135,7 +135,7 @@ const APP_SANDBOX =
 	"allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"
 
 /** Whether a run goes, so there may be an app to see. */
-export const appRuns = (shown: RunShown | undefined): boolean =>
+const appRuns = (shown: RunShown | undefined): boolean =>
 	shown?.run?.state._tag === "Going" && !shown.run.stopping
 
 export const PreviewPanel = Html.component({

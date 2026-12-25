@@ -199,6 +199,8 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 				yield* page.expect(card).toExist()
 				yield* page.expect(HtmlLocator.role("region", { name: /^Approval: /u })).toHaveCount(2)
 				yield* page.expect(press("Approve")).toHaveCount(1)
+				// said over them, as the last may be scrolled out of sight
+				yield* page.expect(Locator.text("15 requests wait for your yes")).toExist()
 				yield* page.click(Locator.inside(card, press("Details")))
 				yield* page
 					.expect(Locator.inside(card, Locator.text("Issue 14", { exact: false })))

@@ -32,6 +32,7 @@ import type { Failure } from "../kira/Client.ts"
 import { StandingList } from "./StandingList.ts"
 import { ConnectionKey } from "./ConnectionKey.ts"
 import { ConnectionSignIn } from "./ConnectionSignIn.ts"
+import { TakenBy, takenWords } from "./ConnectApp.ts"
 import { hostOf, logo } from "./AppWall.ts"
 import { stillOpen } from "../StillOpen.ts"
 
@@ -208,7 +209,7 @@ export const styles = stylex.create({
 })
 
 /** What a person says of an app others can write to, such as one that reads mail. */
-const BRINGS_OUTSIDE = "What it reads may carry words from outside"
+export const BRINGS_OUTSIDE = "What it reads may carry words from outside"
 
 /** How a connection stands, as its pill says it. */
 const STATE_PILL: Readonly<
@@ -222,6 +223,12 @@ const STATE_PILL: Readonly<
 	broken: { words: "Needs attention", tone: "warning" },
 	disconnected: { words: "Disconnected", tone: "neutral" },
 }
+
+/** How a connection stands: one whose check has passed waits for a person to confirm its tools. */
+export const pillOf = (connection: Pick<Connection, "state" | "foundDigest">) =>
+	connection.state === "checking" && connection.foundDigest !== null
+		? ({ words: "Tools to confirm", tone: "warning" } as const)
+		: STATE_PILL[connection.state]
 
 /** Whether a server can change things, said plainly where its tools are read: from what each tool says of itself. */
 const writeWords = (tools: ReadonlyArray<{ readonly readOnly: boolean }>): string => {
@@ -308,6 +315,8 @@ export type View = {
 	readonly me: { readonly email: string } | undefined
 	/** whether they are an admin: a bot's own connection is theirs to end once its person has gone */
 	readonly admin: boolean
+	/** whether they may only look: they read a connection and change none */
+	readonly looking: boolean
 	readonly bots: ReadonlyArray<{
 		readonly id: string
 		readonly client: string
@@ -334,7 +343,7 @@ export const connectionCard = (
 	connection: Connection,
 	ownWordsOf?: string,
 ) => {
-	const pill = STATE_PILL[connection.state]
+	const pill = pillOf(connection)
 	const host = hostOf(connection.server)
 	return h.li.key(connection.id).children(
 		h.button
@@ -386,9 +395,10 @@ export const connectionDetail = (
 ) => {
 	const out = new Set(view.model.leftOut[connection.id] ?? [])
 	// someone's own account, and a teammate's bot's own connection, are theirs to change: anyone else
-	// sees it, and changes nothing
+	// sees it, and changes nothing, as one who only looks does with every one
 	const theirAccount = connection.ownAccount !== null && connection.ownAccount !== view.me?.email
 	const theirs =
+		view.looking ||
 		theirAccount ||
 		(connection.owner !== WORKSPACE && !view.bots.some((each) => each.id === connection.owner))
 	/** Its bot's person has gone, and an admin is looking: theirs to end, and nothing else of it. */
@@ -573,7 +583,10 @@ export const connectionDetail = (
 			: h.div.attrs({ hidden: "" }),
 		// a bot's own connection connects again as the workspace's: the same server, its
 		// tools to read and confirm afresh
-		connection.owner === WORKSPACE || theirAccount || connection.state === "disconnected"
+		connection.owner === WORKSPACE ||
+			theirAccount ||
+			view.looking ||
+			connection.state === "disconnected"
 			? h.div.attrs({ hidden: "" })
 			: h.div.attrs(sx(styles.actions)).children(
 					Button(h, { size: "sm" })
@@ -645,6 +658,8 @@ export const CustomServerForm = Html.component({
 		/** the address it starts with, and the bot's offer it is connected for */
 		server: Schema.optional(Schema.String),
 		offer: Schema.optional(Schema.String),
+		/** the person's bot whose page the form is on: that bot takes it */
+		bot: Schema.optional(TakenBy),
 	}),
 	model: Schema.Struct({
 		server: Schema.String,
@@ -702,6 +717,7 @@ export const CustomServerForm = Html.component({
 						label: names.label,
 						other: names.other,
 						offer: $.props.offer,
+						bot: $.props.bot?.id,
 					}).pipe(
 						Command.match({
 							onSuccess: () => FormMessage.SucceededStartConnection(),
@@ -768,6 +784,8 @@ export const CustomServerForm = Html.component({
 							: "Anyone in the workspace can use this account through the bots you connect. ",
 						"Every workspace member can read results saved in bot sessions.",
 					),
+				h.props.bot !== undefined &&
+					h.p.attrs(sx(styles.warn)).children(takenWords(h.props.bot.name)),
 				failed === null
 					? h.div.attrs({ hidden: "" })
 					: InlineNotice(h, { tone: "danger", text: failed }),

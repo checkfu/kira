@@ -17,6 +17,7 @@ import {
 import { AppRoute } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { guarded, PressGuard } from "../ui/uicontext/components/PressGuard.ts"
 import { Sheet } from "../ui/uicontext/components/Sheet.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -37,6 +38,7 @@ const styles = stylex.create({
 		flexDirection: "column",
 		gap: space.sm,
 		margin: 0,
+		marginBlockEnd: space.sm,
 		padding: 0,
 		listStyle: "none",
 	},
@@ -296,7 +298,7 @@ export const ConnectionOfferCards = Html.component({
 								failure !== null &&
 								InlineNotice(h, { tone: "danger", text: failure }),
 							h.div
-								.attrs(sx(styles.row))
+								.attrs(sx(styles.row, guarded))
 								.children(
 									offer.connection !== null
 										? pressed("Finish connecting", OfferMessage.ClickedConnect({ id: offer.id }))
@@ -304,6 +306,7 @@ export const ConnectionOfferCards = Html.component({
 											? pressed(`Let ${name} use it`, OfferMessage.ClickedTake({ id: offer.id }))
 											: pressed("Connect", OfferMessage.ClickedConnect({ id: offer.id })),
 									pressed("Not now", OfferMessage.ClickedNotNow({ id: offer.id }), true),
+									PressGuard(h, offers.map(({ id }) => id).join(" ")),
 								),
 						),
 				),

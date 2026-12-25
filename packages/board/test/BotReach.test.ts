@@ -10,7 +10,8 @@ const OTHERS = new Set(["PublicLinks.ts", "Tables.ts"])
 
 const root = join(import.meta.dirname, "..", "..", "..")
 /** A query that reads the column, or code that compares it. */
-const READS = /\bh\.shared\b|\bhosted_bots\.shared\b|\b(?:bot|found|before)\.shared\b/gu
+const READS =
+	/\bh\.shared\b|\bhosted_bots\.shared\b|\bFROM hosted_bot_people\b|\b(?:bot|found|before)\.shared\b/gu
 
 it("is one rule: nothing else reads whether a bot is shared", () => {
 	const reads = ["packages/board/src", "apps/server/src"].flatMap((dir) =>
@@ -23,12 +24,13 @@ it("is one rule: nothing else reads whether a bot is shared", () => {
 		}),
 	)
 	assert.deepStrictEqual(reads.toSorted(), [
-		"BotReach.ts: h.shared",
+		"BotReach.ts: h.shared, FROM hosted_bot_people, h.shared, FROM hosted_bot_people",
 		// the row as a bot that sets up its person's others is told it
 		"BotSiblings.ts: found.shared",
-		// the row as a page is told it
-		"HostedBotRows.ts: h.shared",
-		// whether anyone else uses it, so a change of what it is told waits as a draft
-		"HostedBots.ts: before.shared",
+		// who may use it, as its person's own copy of it says
+		"HostedBotTypes.ts: bot.shared",
+		// the list as its person is told it, and as it is changed (`share`) or let go of with the bot;
+		// and whether anyone else uses it, so a change of what it is told waits as a draft
+		"HostedBots.ts: FROM hosted_bot_people, FROM hosted_bot_people, before.shared, FROM hosted_bot_people",
 	])
 })

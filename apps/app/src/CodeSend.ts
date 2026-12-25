@@ -16,6 +16,10 @@ export class SendCode extends AppCommand.Service<SendCode>()("kira/SendCode", {
 		files: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
 		/** while its agent works: steer the turn it is in, or wait for it to end; none: as the server has it */
 		how: Schema.optional(WhileRunning),
+		/** the composer's name for it (`Sent.id`): sent again after no answer, it is the same message */
+		said: Schema.optional(Schema.String),
+		/** whether it goes again by itself after no answer: to the host, which knows it by its name */
+		again: Schema.optional(Schema.Boolean),
 	},
 	/** what the server says of it besides taking it ("it could only wait its turn"), or null */
 	success: Schema.NullOr(Schema.String),

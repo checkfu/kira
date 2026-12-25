@@ -445,7 +445,7 @@ export const makeBoard = (
 		() => records.beat(),
 	)
 	// a member's private conversation in a team chat app, linked to a bot: a channel of their own
-	const chatChannels = makeBotChatChannels(sql)
+	const chatChannels = makeBotChatChannels(sql, botBudgets.stopped)
 	// the same for a project's code agent, and the sessions kira took up by such a channel
 	const projectChat = makeProjectChatApp(sql)
 	// a person's sign-in to an app, at the app's own page, for a connection of theirs
@@ -768,7 +768,12 @@ export const makeBoard = (
 	})
 	const modelKeys = makeModelKeys(sql, records)
 	const secrets = makeAutomationSecrets(sql, records, (person) => automations.secretsMoved(person))
-	const secretAsks = makeSecretAsks(sql, hosted, (id) => connections.get(id))
+	const secretAsks = makeSecretAsks(
+		sql,
+		hosted,
+		(id) => connections.get(id),
+		() => records.beat(),
+	)
 	const automations = makeAutomations(
 		sql,
 		records,
@@ -842,7 +847,7 @@ export const makeBoard = (
 	const bridge = makeBridge(sql, records)
 	const connections = makeConnections(sql, records)
 	const hostKeys = makeHostKeys(sql)
-	const connectionOffers = makeConnectionOffers(sql, hosted, connections)
+	const connectionOffers = makeConnectionOffers(sql, hosted, connections, () => records.beat())
 	const botSites = makeBotSites(sql)
 	const botReviews = makeBotReviews(sql, {
 		bots,

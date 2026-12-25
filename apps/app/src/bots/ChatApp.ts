@@ -144,6 +144,14 @@ const styles = stylex.create({
 	steps: { margin: 0, paddingInlineStart: "1.25rem", overflowWrap: "anywhere" },
 })
 
+/** What is said of a link while its bot rests: the service drops what is written, so none of it comes later. */
+const RESTS = {
+	paused: (name: string) =>
+		`${name} is paused, so what you write there isn't read, now or later. It reads you there again once it is resumed.`,
+	limit: (name: string) =>
+		`${name} is at its monthly limit, so what you write there isn't read, now or later. It reads you there again once the limit is raised, or next month.`,
+}
+
 /**
  * What the line says of a member's link: who it hears, when it last did, or what linking does.
  * A bot's chat reaches the bot; a project's starts a coding session in it.
@@ -172,6 +180,7 @@ export const linkWords = (
 		.at(0)
 	return [
 		`Your private conversation with the app is linked, as ${state.link.sender}: ${reaches}. The app's token and signing secret are never shown again.`,
+		state.rests === undefined ? null : RESTS[state.rests](name),
 		last === undefined ? null : `Last message from the app: ${fullMoment(last.getTime())}.`,
 	]
 		.filter((part) => part !== null)
@@ -190,6 +199,8 @@ const ChatAppMessage = UiSchema.TaggedEnum({
 	Typed: {},
 	Submitted: { fields: Schema.Redacted(Schema.Record(Schema.String, Schema.String)) },
 	ClickedRemove: {},
+	KeptLink: {},
+	ConfirmedRemove: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
 
@@ -201,7 +212,13 @@ export const ChatApp = Html.component({
 		name: Schema.String,
 		kind: Schema.Literals(["bot", "project"]),
 	}),
-	model: Schema.Struct({ open: Schema.Boolean, app: Schema.String, asked: Asked }),
+	model: Schema.Struct({
+		open: Schema.Boolean,
+		app: Schema.String,
+		asked: Asked,
+		/** asking whether to take the link away */
+		removing: Schema.Boolean,
+	}),
 	message: ChatAppMessage,
 	// what is being typed is the form's alone, and a form that was open starts again closed
 	restore: false,
@@ -212,7 +229,7 @@ export const ChatApp = Html.component({
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ open: false, app: "", asked: IDLE }),
+	init: () => ({ open: false, app: "", asked: IDLE, removing: false }),
 	update: ($, message) =>
 		ChatAppMessage.match(message, {
 			ClickedOpen: () => $.evolve({ open: true, asked: IDLE }),
@@ -255,9 +272,12 @@ export const ChatApp = Html.component({
 				)
 			},
 			ClickedRemove: () =>
+				isBusy($.model.asked) ? $.model : $.evolve({ removing: true, asked: IDLE }),
+			KeptLink: () => $.evolve({ removing: false }),
+			ConfirmedRemove: () =>
 				isBusy($.model.asked)
 					? $.model
-					: $.evolve({ asked: BUSY }).run(
+					: $.evolve({ asked: BUSY, removing: false }).run(
 							UnlinkChatApp.make({ where: $.props.where }).pipe(
 								Command.map(({ error }) => ChatAppMessage.Settled({ error })),
 							),
@@ -376,10 +396,24 @@ export const ChatApp = Html.component({
 											.attrs({ disabled: busy ? "" : undefined })
 											.on("click", ChatAppMessage.ClickedOpen())
 											.children("Link my chat")
-									: Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({ disabled: busy ? "" : undefined })
-											.on("click", ChatAppMessage.ClickedRemove())
-											.children("Take my link away"),
+									: model.removing
+										? [
+												h.p
+													.attrs({ role: "status", ...sx(part.hint) })
+													.children(
+														`What you write in the chat app no longer reaches ${h.props.name}, and the token goes: to link again, you give it anew.`,
+													),
+												Button(h, { size: "sm", emphasis: "ghost", tone: "danger" })
+													.on("click", ChatAppMessage.ConfirmedRemove())
+													.children("Take it away"),
+												Button(h, { size: "sm", emphasis: "ghost" })
+													.on("click", ChatAppMessage.KeptLink())
+													.children("Keep it"),
+											]
+										: Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({ disabled: busy ? "" : undefined })
+												.on("click", ChatAppMessage.ClickedRemove())
+												.children("Take my link away"),
 							failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 						),
 		)

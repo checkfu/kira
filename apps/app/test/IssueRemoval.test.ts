@@ -71,6 +71,25 @@ describe("an archived issue", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("says before it is erased what goes with it: how many docs, those inside them and put away too", async () => {
+		const { board, layer } = archived()
+		const doc = (id: string, kind: "doc" | "whiteboard", home: string) =>
+			board.docs.create({ id, kind, title: id, home }, person(BEA, 4), id)
+		board.issues.edit("issue_a", "archived", true, false, person(BEA, 4), "back")
+		doc("plan", "doc", "issue:issue_a")
+		doc("inside", "doc", "doc:plan")
+		doc("sketch", "whiteboard", "issue:issue_a")
+		board.docs.edit("sketch", "archived", false, true, person(BEA, 5), "away")
+		board.issues.edit("issue_a", "archived", false, true, person(BEA, 6), "again")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.click(forGood)
+			yield* page
+				.expect(Locator.text("so are the 3 docs, whiteboards and designs on it", { exact: false }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("is erased on the board when confirmed, and says so", async () => {
 		const { board, layer } = archived()
 		await Effect.gen(function* () {

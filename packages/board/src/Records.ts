@@ -78,6 +78,11 @@ export interface RecordType {
 	 * as an issue's messages: purging that record erases them with it.
 	 */
 	readonly belongingTo?: (typeName: string, id: string) => ReadonlyArray<string>
+	/**
+	 * Asked of what would go with a purged record, once all else that goes is gone: whether something
+	 * that stays still shows it. It then belongs to that, and is not erased.
+	 */
+	readonly keptByAnother?: (id: string) => boolean
 	/** What still points at the record, said as a refusal: a purge is refused while anything does. */
 	readonly heldBy?: (id: string) => string | undefined
 	/**
@@ -187,6 +192,7 @@ const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
 	"mayChange",
 	"archivedTakes",
 	"belongingTo",
+	"keptByAnother",
 	"heldBy",
 	"parts",
 ] satisfies ReadonlyArray<keyof RecordType>)
@@ -1369,17 +1375,35 @@ export const makeRecords = (
 			if (held !== undefined) {
 				throw refusal("HasChildren", held)
 			}
-			// what lives on it goes with it: its words stay nowhere
+			// what lives on it goes with it, and what lives on that: its words stay nowhere
 			// found first, erased after: one kind may find its own through another's rows
 			// (a file on a message of this issue), which must still be there to be found
-			const belongings = types.flatMap((other) =>
-				(other.belongingTo?.(type.name, id) ?? []).map((belonging) => [other, belonging] as const),
-			)
-			for (const [other, belonging] of belongings) {
-				erase(other, belonging)
+			const belongings = new Map<string, readonly [RecordType, string]>()
+			const find = (from: RecordType, home: string): void => {
+				for (const other of types) {
+					for (const belonging of other.belongingTo?.(from.name, home) ?? []) {
+						const named = `${other.name}:${belonging}`
+						if (!belongings.has(named)) {
+							belongings.set(named, [other, belonging])
+							find(other, belonging)
+						}
+					}
+				}
+			}
+			find(type, id)
+			const all = [...belongings.values()]
+			for (const [other, belonging] of all) {
+				if (other.keptByAnother === undefined) {
+					erase(other, belonging)
+				}
 			}
 			record(key, type, id, "purged", null, null, actor, null)
 			erase(type, id)
+			for (const [other, belonging] of all) {
+				if (other.keptByAnother?.(belonging) === false) {
+					erase(other, belonging)
+				}
+			}
 		},
 
 		/**

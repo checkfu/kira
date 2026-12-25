@@ -1,5 +1,6 @@
 import type { Attempt } from "./Deliveries.ts"
-import type { AttachedItem, KiraNote, ModeOutcome } from "@kira/wire/Machine"
+import { AttachedItem, KiraNote } from "@kira/wire/Machine"
+import type { ModeOutcome } from "@kira/wire/Machine"
 import type { AgentOptions, MachineSession, PlanLimit, SessionState } from "@kira/wire/MachineApi"
 import { CodeEvent, MACHINE_EVENTS_MOST, MACHINE_BODY_MOST } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
@@ -34,11 +35,27 @@ import { botNote } from "./TurnNotes.ts"
 // says is gathered and said on a short beat, and always before an ask, a turn's
 // end, or a death: nothing is discarded, and events are said in the order they
 // were counted. Where the agent's session went, and how far the feed counts,
-// are kept in the connector's config dir, never in the worktree.
+// are kept in the connector's config dir, never in the worktree. So are the words
+// that wait: they were answered "sent", and go on waiting when it is started again.
 
 /** The acp state beside the connector's sign-in, one file a session: where the agent's session
  * went, whether it can be asked for again, and how far the feed has counted. */
 export const SessionKept = Schema.Struct({
+	/**
+	 * the person's words that no turn has begun on, in order, the session's first among them. Those
+	 * with a name are kept by kira, which sends them again
+	 */
+	waits: Schema.optionalKey(
+		Schema.Array(
+			Schema.Struct({
+				text: Schema.String,
+				attached: Schema.Array(AttachedItem),
+				paths: Schema.optionalKey(Schema.Array(Schema.String)),
+				before: Schema.optionalKey(Schema.String),
+				kira: Schema.optionalKey(KiraNote),
+			}),
+		),
+	),
 	sessionId: Schema.NullOr(Schema.String),
 	loadSession: Schema.Boolean,
 	lastSeq: Schema.NullOr(Schema.Finite),
@@ -50,6 +67,8 @@ export const SessionKept = Schema.Struct({
 	set: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 	/** the agent's session was told which bot it is: told once, and again to a session begun anew */
 	knowsItself: Schema.optionalKey(Schema.Boolean),
+	/** the kira it is a session of: one computer may have been connected to more than one */
+	door: Schema.optionalKey(Schema.String),
 })
 export type SessionKept = typeof SessionKept.Type
 
@@ -97,6 +116,41 @@ export const forgetKept = (
 ): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
 	Effect.flatMap(FileSystem.FileSystem, (files) => files.remove(keptFile(session), { force: true }))
 
+/**
+ * Lets go the words that waited in sessions kira no longer names: archived, or taken off this machine.
+ * They are a person's, and nothing will ever begin on them. Where the agent's session is stays, for one
+ * that is restored. `gone` holds those looked at already, so each is read once.
+ */
+export const letWaitsGo = (
+	door: string | undefined,
+	named: ReadonlySet<string>,
+	gone: Set<string>,
+): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const names = yield* (
+			files
+				.readDirectory(dirname(keptFile("any")))
+				// none was ever kept
+				.pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+		)
+		for (const name of names) {
+			const session = name.endsWith(".json") ? name.slice(0, -".json".length) : undefined
+			if (session === undefined || gone.has(session) || named.has(session)) {
+				continue
+			}
+			const kept = yield* readKept(session)
+			if (kept?.waits !== undefined && kept.door === door) {
+				const { waits: _, ...rest } = kept
+				yield* writeKept(session, rest)
+			}
+			gone.add(session)
+		}
+		for (const session of named) {
+			gone.delete(session)
+		}
+	})
+
 /** How a session stands, as one case at a time; a session that has ended stays ended. */
 type Phase =
 	| { readonly _tag: "Idle" }
@@ -118,8 +172,8 @@ export interface AcpRunner {
 		/** set when kira put the words together: what its feed shows in their place */
 		kira?: KiraNote,
 	) => Effect.Effect<boolean | "asks" | "busy">
-	/** The person answered an ask of the agent: the gate goes on the call it belongs to. */
-	readonly pick: (askId: string, option: string | null) => Effect.Effect<void>
+	/** The person answered an ask of the agent: the gate goes on the call it belongs to. False for one it does not ask now. */
+	readonly pick: (askId: string, option: string | null) => Effect.Effect<boolean>
 	/** Stop the turn under way: the agent stays for the next words. */
 	readonly stop: Effect.Effect<void>
 	/** does something to its files between two turns: none while a turn goes, and none begins meanwhile */
@@ -374,13 +428,12 @@ export const runAcpSession = (
 					options.session,
 					makeFeed({ seq: last + 1, id: options.session }, now).died(words),
 					options.said,
-					(lastSeq) =>
-						options.keptWrite({
-							sessionId: options.kept?.sessionId ?? null,
-							loadSession: options.kept?.loadSession ?? false,
-							lastSeq,
-							...(options.kept?.mode === undefined ? {} : { mode: options.kept.mode }),
-						}),
+					(lastSeq) => {
+						// said to have stopped, so no turn is under way; all else is as it was, for the next try
+						const none: SessionKept = { sessionId: null, loadSession: false, lastSeq }
+						const { turning: _, ...was } = options.kept ?? none
+						return options.keptWrite({ ...was, lastSeq })
+					},
 				),
 			).pipe(Effect.catch((error) => log(error.message)))
 		// a session that may not start, or no command for the agent it names: it ends with why
@@ -394,7 +447,7 @@ export const runAcpSession = (
 			const none: AcpRunner = {
 				session: options.session,
 				say: () => Effect.succeed(false),
-				pick: () => Effect.void,
+				pick: () => Effect.succeed(false),
 				stop: Effect.void,
 				atRest: (work) => Effect.asSome(work),
 				setMode: () => Effect.succeed("not_running"),
@@ -405,12 +458,6 @@ export const runAcpSession = (
 			}
 			return none
 		}
-		const connection = yield* options.run.run({
-			command: options.command,
-			cwd: options.cwd,
-			env: { ...options.env, KIRA_SESSION: options.session },
-		})
-
 		/** the agent could not do what was asked: its person is told in words with one thing to do, and the runner fails */
 		const failed = (error: AcpError) =>
 			Effect.gen(function* () {
@@ -421,6 +468,14 @@ export const runAcpSession = (
 				yield* log(`${error._tag}: ${error.message}`)
 				return yield* error
 			})
+		// one whose folder is gone, say, is over, or kira would have it started again at each look
+		const connection = yield* options.run
+			.run({
+				command: options.command,
+				cwd: options.cwd,
+				env: { ...options.env, KIRA_SESSION: options.session },
+			})
+			.pipe(Effect.catch(failed))
 
 		const about = yield* connection.initialize.pipe(
 			Effect.tap((hello) => log(`the agent is ${hello.name ?? "unnamed"} ${hello.version ?? ""}`)),
@@ -430,6 +485,8 @@ export const runAcpSession = (
 		// where the agent's session is, before anything reads from it: a kept one is loaded where the
 		// agent can, and begun again where it refuses (its own word); a lost or dead agent is not a refusal
 		const kept = options.kept
+		/** no agent's session was ever made for it, though an earlier try may have kept that it failed */
+		const isNew = kept === null || kept.sessionId === null
 		const tools =
 			options.tools === undefined
 				? null
@@ -453,7 +510,7 @@ export const runAcpSession = (
 			options.servers?.(about.mcpHttp) ?? Effect.succeed({ given: [], left: [] })
 		)
 		/** said with the first turn, and not again as the agent is started again */
-		let left = kept === null ? servers.left : []
+		let left = isNew ? servers.left : []
 		const keptId = about.loadSession ? (kept?.sessionId ?? null) : null
 		const loaded =
 			keptId === null
@@ -518,7 +575,7 @@ export const runAcpSession = (
 		// started again, it stands as it begins anew: it is put back to how it last worked, or an agent
 		// that was only planning would go on to change files. An agent need not say its ways when it
 		// loads a session, so it is asked all the same, and one that refuses does not run
-		const begins = kept === null ? options.begins : undefined
+		const begins = isNew ? options.begins : undefined
 		const before = asksFirst ?? kept?.mode ?? begins?.mode
 		if (before !== undefined && opened.options.modes?.current !== before) {
 			yield* connection.setMode(sessionId, before).pipe(Effect.catch(failed))
@@ -559,18 +616,42 @@ export const runAcpSession = (
 		let untold = loaded !== null && kept?.knowsItself === true ? undefined : options.about
 		const wasTurning = kept?.turning === true
 		let turning = wasTurning
-		const checkpoint = (seq: number) =>
+		// the words the session was started with are its first turn
+		const first =
+			options.prompt !== null && options.prompt.trim() !== "" && isNew ? options.prompt : null
+		/** the words no turn has begun on: written down before they are answered for, gone as theirs begins */
+		let waits: ReadonlyArray<Said> =
+			first === null
+				? (kept?.waits ?? [])
+				: [
+						{
+							text: first,
+							attached: options.attached ?? [],
+							...(options.before === undefined ? {} : { before: options.before }),
+						},
+					]
+		let counted = seed
+		/** one at a time, each as things stand then, so an older one is never the last written */
+		const keeping = yield* Semaphore.make(1)
+		const keep = keeping.withPermits(1)(
 			Effect.flatMap(Ref.get(offered), ({ modes }) => {
 				const works = modes === null ? before : modes.current
 				return options.keptWrite({
 					sessionId,
 					loadSession: about.loadSession,
-					lastSeq: seq,
+					lastSeq: counted,
 					turning,
+					...(waits.length === 0 ? {} : { waits: waits.map(({ attempt: _, ...words }) => words) }),
 					...(works === undefined ? {} : { mode: works }),
 					...(set.size === 0 ? {} : { set: Object.fromEntries(set) }),
 					...(options.about === undefined ? {} : { knowsItself: untold === undefined }),
 				})
+			}),
+		)
+		const checkpoint = (seq: number) =>
+			Effect.suspend(() => {
+				counted = seq
+				return keep
 			})
 		yield* checkpoint(seed)
 		let refused = false
@@ -697,8 +778,9 @@ export const runAcpSession = (
 				),
 			)
 		/** the turn: asked for, read while it goes, said when it ends */
-		const turn = ({ text, attached, paths = [], attempt, before, kira }: Said) =>
+		const turn = (words: Said) =>
 			Effect.gen(function* () {
+				const { text, attached, paths = [], attempt, before, kira } = words
 				if ((yield* Ref.get(phase))._tag === "Ended") {
 					return
 				}
@@ -714,6 +796,8 @@ export const runAcpSession = (
 						kira,
 					)
 					opened = message.seq
+					// it begins: cut off from here on it is a turn that was interrupted, and is not begun again
+					waits = waits.filter((each) => each !== words)
 					// each is numbered as it is made: made in the order they are said, or the later is dropped
 					const events = [message, feed.running(), ...(left.length === 0 ? [] : feed.leftOut(left))]
 					left = []
@@ -811,18 +895,11 @@ export const runAcpSession = (
 				}
 			})
 
-		// the words the session was started with are its first turn
-		const first =
-			options.prompt !== null &&
-			options.prompt.trim() !== "" &&
-			(kept === null || kept.sessionId === null)
-				? options.prompt
-				: null
 		/** held for all of a turn, so nothing else changes its files meanwhile */
 		const resting = yield* Semaphore.make(1)
 		const turns = yield* Effect.forkScoped(
 			// with no turn to begin on it waits for its person, and kira is told so
-			(first === null ? options.told("idle") : Effect.void).pipe(
+			(waits.length === 0 ? options.told("idle") : Effect.void).pipe(
 				Effect.andThen(
 					Stream.runForEach(Stream.fromEffectRepeat(Queue.take(waiting)), (message) =>
 						resting
@@ -982,6 +1059,9 @@ export const runAcpSession = (
 					if (end) {
 						yield* markEnded()
 						yield* Queue.end(waiting)
+						// ended by its person, with what still waited: taken up again it does not begin on that
+						waits = []
+						yield* keep
 					} else {
 						const stopping: Phase = { _tag: "Stopping" }
 						yield* move(() => stopping)
@@ -999,13 +1079,9 @@ export const runAcpSession = (
 					}
 				}),
 			)
-		if (first !== null) {
+		if (waits.length > 0) {
 			yield* move(() => ({ _tag: "Turning" }))
-			yield* Queue.offer(waiting, {
-				text: first,
-				attached: options.attached ?? [],
-				...(options.before === undefined ? {} : { before: options.before }),
-			})
+			yield* Queue.offerAll(waiting, waits)
 		}
 
 		const runner: AcpRunner = {
@@ -1022,13 +1098,16 @@ export const runAcpSession = (
 							return answered
 						}
 					}
-					const message = {
+					const message: Said = {
 						text,
 						attached,
 						paths,
 						attempt,
 						...(before === undefined ? {} : { before }),
 						...(kira === undefined ? {} : { kira }),
+					}
+					if (attempt === undefined) {
+						waits = [...waits, message]
 					}
 					const admission = yield* Ref.modify(
 						phase,
@@ -1048,12 +1127,17 @@ export const runAcpSession = (
 							return ["queue", from]
 						},
 					)
-					if (admission !== "queue") {
-						return admission
+					const came = admission === "queue" ? yield* Queue.offer(waiting, message) : admission
+					if (attempt === undefined) {
+						if (came !== true) {
+							waits = waits.filter((each) => each !== message)
+							return came
+						}
+						yield* keep
 					}
-					return yield* Queue.offer(waiting, message)
+					return came
 				}),
-			pick: (key, option) => Effect.asVoid(answer({ key, option })),
+			pick: (key, option) => Effect.map(answer({ key, option }), (taken) => taken === true),
 			stop: cancel(false),
 			atRest: (work) => resting.withPermitsIfAvailable(1)(work),
 			setMode: (mode) =>

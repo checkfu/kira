@@ -52,6 +52,10 @@ const REMOVED_AT_ONCE = 200
 export const STILL_BUSY = "still busy"
 /** How long a run is tried for, when the host won't take it, before it fails. */
 export const SEND_GIVE_UP = 10 * 60_000
+/** What a run says when the host was asked to take it and never said whether it did. */
+export const SEND_NOT_KNOWN = "the agent service did not say whether it took it"
+/** How long the host surely knows a message it took by its name: it forgets one after a day. */
+export const NAME_KNOWN = 20 * 60 * 60_000
 /** How long a watch's run may wait for the conversation to rest before it is skipped. */
 export const WATCH_PATIENCE = 30 * 60_000
 
@@ -338,17 +342,47 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 					: { run, where: { _tag: "Rests", chat: chat.id, host: chat.host } as const }
 			}),
 
-		/** The host took it: the conversation now waits for its answer. */
+		/**
+		 * It is about to be asked of the host, in this conversation: written down first, so a send cut
+		 * off, or never answered, is known to have been tried. The first try's time stays. Words from
+		 * outside mark the bot's day from here, as the bot may read them before the host is heard.
+		 */
+		going: (id: string, chat: string, at: number): void => {
+			sql.atomically(() => {
+				const run = one(id)
+				if (run === undefined || run.state !== "due" || run.sentAt !== null) {
+					return
+				}
+				sql.run("UPDATE bot_conversation_runs SET chat = ?, sent_at = ? WHERE id = ?", chat, at, id)
+				if (run.outside === 1) {
+					handedOutside(run, at)
+				}
+			})
+		},
+
+		/** The host said it did not take it: nothing of it is anywhere. */
+		notTaken: (id: string): void => {
+			sql.run(
+				"UPDATE bot_conversation_runs SET chat = NULL, sent_at = NULL WHERE id = ? AND state = 'due'",
+				id,
+			)
+		},
+
+		/**
+		 * The host took it: the conversation now waits for its answer, from when it was first asked
+		 * for. An answer that came before the host was heard is its answer too.
+		 */
 		sent: (id: string, chat: string, at: number): void => {
 			sql.atomically(() => {
 				const run = one(id)
 				if (run === undefined || run.state !== "due") {
 					return
 				}
+				const since = run.sentAt ?? at
 				sql.run(
 					"UPDATE bot_conversation_runs SET state = 'sent', chat = ?, sent_at = ? WHERE id = ?",
 					chat,
-					at,
+					since,
 					id,
 				)
 				if (run.outside === 1) {
@@ -357,7 +391,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				// the conversation's answer is awaited as a chat kira woke its bot in is
 				sql.run(
 					"UPDATE code_sessions SET woken_at = ?, standing = 'working', updated_at = ? WHERE id = ?",
-					at,
+					since,
 					at,
 					chat,
 				)
@@ -368,7 +402,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 		/** It will not be sent, or was not: how it ended, in words. */
 		ended: (id: string, state: "skipped" | "failed", why: string, at: number): void => {
 			sql.run(
-				"UPDATE bot_conversation_runs SET state = ?, why = ?, ended_at = ? WHERE id = ? AND state = 'due'",
+				"UPDATE bot_conversation_runs SET state = ?, why = ?, ended_at = ?, chat = NULL, sent_at = NULL WHERE id = ? AND state = 'due'",
 				state,
 				why,
 				at,

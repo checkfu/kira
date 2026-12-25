@@ -4087,6 +4087,123 @@ ALTER TABLE hosted_bots ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE projects ADD COLUMN more_repos TEXT;
 ALTER TABLE code_sessions ADD COLUMN repos TEXT;
 `,
+	// whether the agent service was last told that a chat app's link rests, its bot paused or at its limit
+	`
+ALTER TABLE bot_chat_channels ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
+`,
+	// whom a bot's person chose to share it with, where it is not everyone's (hosted_bots.shared). Off
+	// the list, in the same write, goes the key the bot acted for them by, as when it is unshared; and
+	// someone who leaves is on no list, nor is anyone on a list of theirs
+	`
+CREATE TABLE hosted_bot_people (
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	added_at INTEGER NOT NULL,
+	PRIMARY KEY (bot, person)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX hosted_bot_people_person ON hosted_bot_people (person);
+CREATE TRIGGER hosted_bot_people_off AFTER DELETE ON hosted_bot_people
+WHEN NOT EXISTS (SELECT 1 FROM hosted_bots WHERE bot = old.bot AND shared = 1) BEGIN
+	DELETE FROM hosted_bot_keys WHERE bot = old.bot AND person = old.person;
+END;
+CREATE TRIGGER hosted_bot_people_bot_removed AFTER DELETE ON hosted_bots BEGIN
+	DELETE FROM hosted_bot_people WHERE bot = old.bot;
+END;
+CREATE TRIGGER hosted_bot_people_person_left AFTER UPDATE OF state ON people
+WHEN new.state != 'active' BEGIN
+	DELETE FROM hosted_bot_people
+	WHERE person = old.email OR bot IN (SELECT id FROM bots WHERE owner = old.email);
+END;
+DROP TRIGGER hosted_bot_keys_unshared;
+CREATE TRIGGER hosted_bot_keys_unshared AFTER UPDATE OF shared ON hosted_bots
+WHEN new.shared = 0 BEGIN
+	DELETE FROM hosted_bot_keys
+	WHERE bot = old.bot AND person NOT IN (SELECT person FROM hosted_bot_people WHERE bot = old.bot);
+END;
+`,
+	// the chat a bot was at work in when it asked for a secret, or for a yes: that one waits on its
+	// person (HostedBotRows.ts). Null for one asked before this, and for a bot in no chat
+	`
+ALTER TABLE secret_asks ADD COLUMN chat TEXT;
+ALTER TABLE approvals ADD COLUMN chat TEXT;
+`,
+	// a run from when a script went in a terminal: no connector shows those now, so it would stand as
+	// going for good. Told without its terminal, it also kept a connector of v0.0.2 from reading any session
+	`
+DELETE FROM code_script_runs
+WHERE CASE WHEN json_valid(state) THEN json_extract(state, '$.terminal') END IS NOT NULL;
+`,
+	// what deleted sessions cost, with none of their words, so a month's spend does not fall when one is
+	// deleted: `host` is the agent service's id of one a run worked in, whose spend is then not counted
+	// twice. And a doc erased for good leaves no copy of its words with its public links
+	`
+CREATE TABLE deleted_costs (
+	kind TEXT NOT NULL,
+	purpose TEXT,
+	project TEXT,
+	automation TEXT,
+	person TEXT,
+	model TEXT,
+	billed TEXT NOT NULL,
+	micros INTEGER,
+	unpriced INTEGER NOT NULL,
+	input INTEGER,
+	output INTEGER,
+	cached INTEGER,
+	at INTEGER NOT NULL,
+	host TEXT
+) STRICT;
+CREATE INDEX deleted_costs_host ON deleted_costs (host) WHERE host IS NOT NULL;
+DROP VIEW lake_spend;
+CREATE VIEW lake_spend AS
+	SELECT kind, purpose, project, automation, bot, person, model, billed, micros / 1000000.0 AS amount, unpriced,
+		input AS input_tokens, output AS output_tokens, cached AS cached_tokens, at
+	FROM (
+		SELECT CASE WHEN run.automation IS NOT NULL THEN 'automation' WHEN session.bot IS NOT NULL THEN 'bot'
+				ELSE 'session' END AS kind,
+			NULL AS purpose, session.project, run.automation, session.bot,
+			COALESCE(run.for_person, CASE WHEN session.bot IS NULL THEN session.owner ELSE bots.owner END) AS person,
+			turn.model, turn.billed, turn.micros,
+			turn.unpriced, turn.input, turn.output, turn.cached, turn.at
+		FROM code_turn_costs AS turn
+			LEFT JOIN code_sessions AS session ON session.id = turn.session
+			LEFT JOIN bots ON bots.id = session.bot
+			LEFT JOIN automation_runs AS run ON run.id = (
+				SELECT spend.run FROM automation_run_spends AS spend WHERE spend.session = session.checkfu
+				ORDER BY spend.run LIMIT 1
+			)
+		UNION ALL
+		SELECT 'kira', side.purpose, session.project, NULL, session.bot,
+			CASE WHEN session.bot IS NULL THEN session.owner ELSE bots.owner END,
+			NULL, 'workspace', side.micros, side.unpriced, NULL, NULL, NULL, side.at
+		FROM side_costs AS side LEFT JOIN code_sessions AS session ON session.id = side.session
+			LEFT JOIN bots ON bots.id = session.bot
+		UNION ALL
+		SELECT 'automation', NULL, automations.project, run.automation, NULL, run.for_person, NULL, 'workspace',
+			NULLIF(most.micros, 0), most.micros = 0, NULL, NULL, NULL,
+			COALESCE(run.ended_at, run.started_at, run.created_at)
+		FROM (SELECT session, run, MAX(micros) AS micros FROM automation_run_spends GROUP BY session) AS most
+			JOIN automation_runs AS run ON run.id = most.run
+			LEFT JOIN automations ON automations.id = run.automation
+		WHERE NOT EXISTS (
+			SELECT 1 FROM code_sessions AS session JOIN code_turn_costs AS turn ON turn.session = session.id
+			WHERE session.checkfu = most.session
+		) AND NOT EXISTS (SELECT 1 FROM deleted_costs AS gone WHERE gone.host = most.session AND gone.purpose IS NULL)
+		UNION ALL
+		SELECT 'bot', 'picture', session.project, NULL, picture.bot, bots.owner, picture.model, 'workspace',
+			picture.micros, 0, NULL, NULL, NULL, picture.at
+		FROM bot_pictures AS picture LEFT JOIN code_sessions AS session ON session.id = picture.session
+			LEFT JOIN bots ON bots.id = picture.bot
+		WHERE picture.state <> 'refused'
+		UNION ALL
+		SELECT kind, purpose, project, automation, NULL, person, model, billed, micros, unpriced, input, output, cached, at
+		FROM deleted_costs
+	);
+CREATE TRIGGER docs_removed_links AFTER DELETE ON docs BEGIN
+	UPDATE public_links SET kept = NULL WHERE item = old.id AND kept IS NOT NULL;
+END;
+UPDATE public_links SET kept = NULL WHERE kept IS NOT NULL AND item NOT IN (SELECT id FROM docs);
+`,
 	// what the clocks, the webhooks and the pages ask most, each read by the rows it is of and not by
 	// the whole table (test/QuickWhenFull.test.ts). A row written costs what a thousand read do, so none
 	// is moved by each reading of a session, whose updated_at only that of failed starts is on

@@ -9,6 +9,7 @@ import {
 } from "@kira/wire/DataLine"
 import type { Frame, Open, Opened } from "@kira/wire/DataLine"
 import * as Schema from "effect/Schema"
+import type { Holder } from "./LineHolder.ts"
 
 /**
  * What passes on a machine's data line (@kira/wire/DataLine), kira's side: each channel is one request
@@ -22,7 +23,7 @@ import * as Schema from "effect/Schema"
 type Message = string | Uint8Array
 
 /** The machine's data line. */
-export interface DataSocket {
+interface DataSocket {
 	readonly send: (message: Uint8Array) => void
 	readonly close: (reason: string) => void
 }
@@ -34,7 +35,7 @@ export interface ChannelSocket {
 	readonly close: (code: number, reason: string) => void
 }
 
-export interface DataLines {
+interface DataLines {
 	readonly data: () => DataSocket | undefined
 	readonly sockets: () => ReadonlyArray<ChannelSocket>
 }
@@ -54,11 +55,13 @@ const ENDED = 1000
 
 /** Who hears a channel that is known only here. */
 interface Hearing {
+	/** who it is open for */
+	readonly holder: Holder | null
 	readonly heard: (frame: Frame) => void
 }
 
 /** A channel whose WebSocket is open on the machine, and whose page's socket is still to be made. */
-export interface SocketOpened {
+interface SocketOpened {
 	readonly channel: number
 	readonly protocol: string
 	/** The page's socket is made, and has the number: what came before it goes to it first. */
@@ -84,7 +87,7 @@ export const makeChannels = (lines: DataLines, first: number) => {
 		return last
 	}
 
-	const start = (open: Open, heard: Hearing["heard"]): number => {
+	const start = (open: Open, holder: Holder | null, heard: Hearing["heard"]): number => {
 		if (lines.data() === undefined) {
 			throw notOpened(LINE_LEFT)
 		}
@@ -92,7 +95,7 @@ export const makeChannels = (lines: DataLines, first: number) => {
 		if (channel === undefined) {
 			throw notOpened("Too much is open on this machine at once")
 		}
-		hearing.set(channel, { heard })
+		hearing.set(channel, { holder, heard })
 		tell(channel, { _tag: "Open", open })
 		return channel
 	}
@@ -172,6 +175,7 @@ export const makeChannels = (lines: DataLines, first: number) => {
 		 */
 		request: (
 			open: Extract<Open, { readonly _tag: "Request" }>,
+			holder: Holder | null,
 			body: ReadableStream<Uint8Array> | null,
 			signal: AbortSignal,
 		): Promise<{
@@ -192,7 +196,7 @@ export const makeChannels = (lines: DataLines, first: number) => {
 						reject(error)
 					}
 				}
-				const channel = start(open, (frame) => {
+				const channel = start(open, holder, (frame) => {
 					switch (frame._tag) {
 						case "Opened": {
 							if (frame.opened._tag !== "Response" || answered) {
@@ -256,11 +260,11 @@ export const makeChannels = (lines: DataLines, first: number) => {
 			}),
 
 		/** Opens a WebSocket to the app. Rejects with why it was not opened. `signal` gives it up. */
-		socket: (open: Open, signal: AbortSignal): Promise<SocketOpened> =>
+		socket: (open: Open, holder: Holder | null, signal: AbortSignal): Promise<SocketOpened> =>
 			new Promise((resolve, reject) => {
 				/** what the app said before the page's socket was made; none before it was opened */
 				let early: Array<Frame> | undefined
-				const channel = start(open, (frame) => {
+				const channel = start(open, holder, (frame) => {
 					if (early !== undefined) {
 						early.push(frame)
 						return
@@ -335,6 +339,25 @@ export const makeChannels = (lines: DataLines, first: number) => {
 		},
 		/** A page's socket has gone. */
 		socketLeft: (socket: ChannelSocket) => tell(socket.channel, { _tag: "Close", reason: "" }),
+		/** Who holds each channel that is known only here. */
+		holding: () => [...hearing].map(([channel, { holder }]) => ({ channel, holder })),
+		/** What let these open no longer holds: they end, and nothing else does. */
+		end: (channels: ReadonlySet<number>, reason: string) => {
+			for (const channel of channels) {
+				const here = hearing.get(channel)
+				if (here !== undefined) {
+					leave(channel, reason)
+					here.heard({ _tag: "Close", reason })
+					continue
+				}
+				const socket = socketOf(channel)
+				if (socket !== undefined) {
+					// told now: the page's end of its socket may be slow to go
+					tell(channel, { _tag: "Close", reason })
+					socket.close(BROKE, reason)
+				}
+			}
+		},
 		/** What let these open may no longer hold: all of it ends. */
 		drop: (reason: string) => {
 			for (const { heard } of hearing.values()) {

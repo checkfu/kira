@@ -46,7 +46,6 @@ describe("a key typed in Import and not yet sent", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			const router = yield* Router.Router
-			yield* page.click(HtmlLocator.role("radio", { name: "GitHub" }))
 			yield* page.type(HtmlLocator.label("Repositories"), "acme/app")
 			yield* page.type(token, SECRET)
 			yield* router.push(AppRoute.Projects())
@@ -59,8 +58,6 @@ describe("a key typed in Import and not yet sent", () => {
 		history.go(-1)
 		await Effect.gen(function* () {
 			const page = yield* opened
-			yield* page.expect(HtmlLocator.label("API key")).toHaveValue("")
-			yield* page.click(HtmlLocator.role("radio", { name: "GitHub" }))
 			yield* page.expect(token).toHaveValue("")
 			yield* page.type(HtmlLocator.label("Repositories"), "acme/app")
 			yield* page.click(HtmlLocator.role("button", { name: "Start" }))

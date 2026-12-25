@@ -42,6 +42,8 @@ const DeviceVoice = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	language: Schema.String,
+	online: Schema.Boolean,
+	usual: Schema.Boolean,
 })
 
 const VoiceMessage = UiSchema.TaggedEnum({
@@ -119,6 +121,13 @@ export const VoiceSettings = Html.component({
 		const { voice, speed, aloud } = model.choosing ?? voiceOf(h.queries.voices, h.props.bot)
 		const missing =
 			voice !== null && model.device.length > 0 && !model.device.some((each) => each.id === voice)
+		const heard = model.device.find((each) =>
+			voice === null || missing ? each.usual : each.id === voice,
+		)
+		const whose =
+			heard?.online === true
+				? "This voice is made online: the words it reads are sent to its maker. Only you hear it."
+				: "One of this device's voices. Only you hear it."
 		const hint = (words: string) =>
 			h.span.attrs(sx(settings.hint, settings.hintWrap)).children(words)
 		return h.section.attrs({ "aria-label": "Voice", ...sx(styles.section) }).children(
@@ -128,9 +137,7 @@ export const VoiceSettings = Html.component({
 					h,
 					"Reads answers in",
 					hint(
-						missing
-							? "The voice you chose isn't on this device. It uses its own."
-							: "One of this device's voices. Only you hear it.",
+						missing ? `The voice you chose isn't on this device. It uses its own. ${whose}` : whose,
 					),
 					Select(h, { size: "sm", style: styles.voice })
 						.attrs({ "aria-label": "Voice" })
@@ -152,7 +159,7 @@ export const VoiceSettings = Html.component({
 								h.option
 									.key(each.id)
 									.attrs({ value: each.id, selected: each.id === voice ? "" : undefined })
-									.children(`${each.name} (${each.language})`),
+									.children(`${each.name} (${each.language}${each.online ? ", online" : ""})`),
 							),
 						),
 				),

@@ -1,11 +1,14 @@
 import type { Import } from "@kira/board/Imports"
+import type { Role } from "@kira/board/People"
 import { Effect, Schema } from "effect"
-import { Command, Component } from "effect/ui"
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Command, Component, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, Scene } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	remaining,
+	INVITED,
 	KeepOnboarding,
 	Onboarding,
 	ReadOnboarding,
@@ -13,6 +16,7 @@ import {
 } from "../src/Onboarding.ts"
 import { SetupConnect, SetupEvents, SetupKey, SetupMachine } from "../src/SetupScreens.ts"
 import { ForMembers, Welcome, WelcomeEvents } from "../src/Welcome.ts"
+import { StageMessage, world } from "./world.ts"
 
 const member = {
 	email: "bea@example.com",
@@ -21,9 +25,23 @@ const member = {
 	mayJoin: true,
 	claiming: false,
 	agentService: true,
+	tracker: false,
 	formerPrefixes: [],
 }
 const STARTED = started(true)
+/** The workspace's people, with the reader in this role. */
+const peopleAs = (role: Role) => [
+	{
+		email: member.email,
+		name: member.name,
+		joinedAt: 1,
+		state: "active" as const,
+		invitedBy: null,
+		invitedAt: null,
+		role,
+		owner: role === "owner",
+	},
+]
 const APP = "The app"
 const provider = (id: string, state: "key" | "service_key" | "none") => ({
 	id,
@@ -102,6 +120,7 @@ describe("who is shown the setup", () => {
 				.expectExact(KeepOnboarding.make({ stage: STARTED }).pipe(Command.asNoop))
 				.resolve(KeepOnboarding, Component.noop)
 				.loaded("whoami", member)
+				.loaded("people", peopleAs("owner"))
 				.loaded("imports", [])
 				.loaded("keys", NO_KEYS)
 				.loaded("machines", [])
@@ -149,6 +168,7 @@ describe("who is shown the setup", () => {
 		scene((s) => {
 			s.resolve(ReadOnboarding, STARTED)
 				.loaded("whoami", member)
+				.loaded("people", peopleAs("owner"))
 				.loaded("imports", [])
 				.loaded("keys", keysOf(provider("openai", "service_key")))
 				.loaded("machines", [machine("other", "Mac", true), machine(member.email, "Mine", false)])
@@ -170,8 +190,9 @@ describe("who is shown the setup", () => {
 	it("offers to bring work in first, until an import is done or the step is skipped", () => {
 		const opened = (s: Effect.Success<ReturnType<typeof start>>) =>
 			s
-				.resolve(ReadOnboarding, started(false))
+				.resolve(ReadOnboarding, { _tag: "Checklist", remaining: ["import"] })
 				.loaded("whoami", member)
+				.loaded("people", peopleAs("owner"))
 				.loaded("imports", [])
 				.expect(HtmlLocator.role("link", { name: "Bring your work in" }))
 				.toHaveAttribute("href", "/settings/import")
@@ -214,7 +235,49 @@ describe("who is shown the setup", () => {
 		})
 	})
 
-	it("never offers it to someone who joined: nothing was kept for them", () => {
+	it("offers a member who was invited their own two steps, and a viewer none", () => {
+		const joined = (s: Effect.Success<ReturnType<typeof start>>, role: Role) =>
+			s
+				.resolve(ReadOnboarding, INVITED)
+				.loaded("whoami", member)
+				.loaded("machines", [])
+				// nothing is offered before their role is read
+				.expect(Locator.text("Finish setting up"))
+				.toBeAbsent()
+				.loaded("people", peopleAs(role))
+		scene((s) => {
+			joined(s, "member")
+				.expect(HtmlLocator.role("button", { name: "Connect an AI app" }))
+				.toExist()
+				.expect(HtmlLocator.role("button", { name: "Connect a machine" }))
+				.toExist()
+				.expect(Locator.text("Add a model key"))
+				.toBeAbsent()
+				.expect(Locator.text("Bring your work in"))
+				.toBeAbsent()
+		})
+		scene((s) => {
+			joined(s, "viewer")
+				.expect(Locator.text("Finish setting up"))
+				.toBeAbsent()
+				.expect(Locator.text(APP))
+				.toExist()
+		})
+	})
+
+	it("offers a member no step only an admin can finish, whatever was kept", () => {
+		scene((s) => {
+			s.resolve(ReadOnboarding, { _tag: "Checklist", remaining: ["import", "key"] })
+				.loaded("whoami", member)
+				.loaded("people", peopleAs("member"))
+				.loaded("imports", [])
+				.loaded("keys", NO_KEYS)
+				.expect(Locator.text("Finish setting up"))
+				.toBeAbsent()
+		})
+	})
+
+	it("never offers it where nothing was kept", () => {
 		scene((s) => {
 			s.resolve(ReadOnboarding, null)
 				.loaded("whoami", { ...member, name: null })
@@ -223,6 +286,57 @@ describe("who is shown the setup", () => {
 				.toExist()
 			assert.deepStrictEqual(shows(s), { key: 0, connect: 0, machine: 0 })
 		})
+	})
+})
+
+const DraftMessage = UiSchema.TaggedEnum({ Typed: { value: Schema.String } })
+/** Something in the app that is being written, and is kept nowhere but there. */
+const Draft = Html.component({
+	name: "Draft",
+	model: Schema.Struct({ words: Schema.String }),
+	message: DraftMessage,
+}).make({
+	init: () => ({ words: "" }),
+	update: ($, message) =>
+		DraftMessage.match(message, { Typed: ({ value }) => $.evolve({ words: value }) }),
+	view: (h, model) =>
+		h.div.children(
+			h.input
+				.attrs({ "aria-label": "Draft" })
+				.on("input", ({ value }) => DraftMessage.Typed({ value })),
+			h.p.children(`Written: ${model.words}`),
+		),
+})
+const TheApp = Html.component({
+	name: "TheApp",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		ForMembers(h, { key: "for-members", slots: { content: Draft(h, { key: "draft" }) } }),
+})
+
+describe("the app beside its first steps", () => {
+	it("goes on as it was when they are let go of, with what is being written in it", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheApp, {})
+			yield* page.expect(Locator.text("Finish setting up")).toExist()
+			yield* page.type(HtmlLocator.label("Draft"), "Half a thought")
+			yield* page.click(HtmlLocator.role("button", { name: "Dismiss" }))
+			yield* page.expect(Locator.text("Finish setting up")).toBeAbsent()
+			yield* page.expect(Locator.text("Written: Half a thought")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				layer,
+				ReadOnboarding.toLayer(Effect.succeed(() => Effect.succeed(INVITED))),
+				KeepOnboarding.toLayer(Effect.succeed(() => Effect.void)),
+			]),
+			Effect.runPromise,
+		)
 	})
 })
 

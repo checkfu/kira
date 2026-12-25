@@ -14,7 +14,7 @@ export const membersLabels = {
 	"settings.members.whoNeeds":
 		"People on the Cloudflare account kira runs on join without an invitation. Anyone else needs one.",
 	"settings.members.onlyOwners":
-		"Members can't invite or remove people, connect an app for the workspace, import, or delete for good. Make someone an admin below to share that.",
+		"Only an admin can invite or remove people, add model keys, connect GitHub, import, or delete for good. Make someone an admin below to share that.",
 	"settings.members.invite": "Invite",
 	"settings.members.inviteSomeone": "Invite someone",
 	"settings.members.email": "Email to invite",
@@ -43,7 +43,7 @@ export const membersLabels = {
 	"settings.members.removeAsk": "Remove this member?",
 	"settings.members.removeAskNamed": "Remove {name}?",
 	"settings.members.removeHint":
-		"Their bots are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. The removal itself can't be undone: invite them again to bring them back. The changes it makes are yours in history, each to put back on its own.",
+		"Their bots and machines are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. The removal itself can't be undone: invite them again to bring them back. The changes it makes are yours in history, each to put back on its own, but for these: their automations' secrets are deleted at once, and the files bots kept for them, with those their own bots kept, after 30 days unless they are back by then.",
 	"settings.members.stopsOne":
 		"{title} runs as them and turns off. It stays off until someone takes it over with a bot of their own.",
 	"settings.members.stops":

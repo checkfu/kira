@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { SecureRandom } from "effect/crypto"
+import { SaidName, saidOnce, waitsAs } from "./SaidOnce.ts"
 import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServer from "effect/http/HttpServer"
@@ -115,6 +115,7 @@ const MessageRequest = Schema.Struct({
 	mode: Schema.optional(Schema.Literals(["steer", "queue", "spoken"])),
 	/** the files sent ahead of it, which it goes with */
 	attached: Schema.optional(SentFiles),
+	said: SaidName,
 })
 const DropRequest = Schema.Struct({ run: Schema.optional(Schema.String) })
 
@@ -251,17 +252,16 @@ export const makeBotRoutes = (
 	/** Keeps a message to send later: once its turn comes, or once the bot's limit is raised. */
 	const keepWaiting = (
 		id: string,
-		{ text, attached }: typeof MessageRequest.Type,
+		{ text, attached, said }: typeof MessageRequest.Type,
 		held?: WaitingHeld,
 	) =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
-			const key = (yield* Effect.provide(
-				SecureRandom.SecureRandom,
-				SecureRandom.layerWebCrypto,
-			).pipe(Effect.flatMap((random) => random.ulid))).toLowerCase()
-			const waitingId = `wait_${key}`
-			yield* askBoard(() =>
+			const waitingId = yield* waitsAs(id, said)
+			yield* askBoard(() => {
+				if (board.codeWaiting.list(id, actor).some((each) => each.id === waitingId)) {
+					return
+				}
 				board.codeWaiting.add(
 					{
 						id: waitingId,
@@ -271,8 +271,8 @@ export const makeBotRoutes = (
 						...(attached === undefined ? {} : { attached }),
 					},
 					actor,
-				),
-			)
+				)
+			})
 			return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
 		})
 
@@ -354,7 +354,7 @@ export const makeBotRoutes = (
 					run,
 					text,
 					pictures,
-					undefined,
+					yield* saidOnce(id, body.said),
 					body.mode === "spoken" ? "steer" : body.mode,
 					files.length === 0 ? undefined : { files },
 					along.notes,
