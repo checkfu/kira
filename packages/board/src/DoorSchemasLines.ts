@@ -198,6 +198,8 @@ export interface DoorCall {
 	readonly apps?: ReadonlyMap<string, CatalogDetail> | undefined
 	/** The machines, of those a CodeRun of this call is for, that can run a script now; left out where nobody looked. */
 	readonly runsOn?: ReadonlySet<string> | undefined
+	/** What came of asking to stop each session a CodeStop of this call is for: null where it was stopped, or why not. */
+	readonly stopped?: ReadonlyMap<string, string | null> | undefined
 	/** The yes that makes a public link: the digest of its secret, and who said it. Never an agent's. */
 	readonly guest?: { readonly digest: string; readonly by: string } | undefined
 	/** A new record's id. */

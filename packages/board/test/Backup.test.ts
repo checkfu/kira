@@ -181,6 +181,23 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			at: 5,
 		},
 	],
+	// a bot split work among helpers, one of which has ended (BotHelpers.ts)
+	[
+		"bot_helper_sets",
+		{
+			id: "helpers_1",
+			bot: "agent_1",
+			person: "ada@example.com",
+			chat: "chat_0",
+			asked_at: 5,
+			stop_at: null,
+			told_at: 9,
+		},
+	],
+	[
+		"bot_helpers",
+		{ session: "chat_1h", helper_set: "helpers_1", place: 0, state: "done", said: "Read it." },
+	],
 	// an app outside kira asked one of its person's bots something (BotAsks.ts)
 	[
 		"bot_asks",

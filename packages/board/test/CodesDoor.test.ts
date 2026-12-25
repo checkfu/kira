@@ -86,4 +86,39 @@ describe("an agent reads the coding sessions of its person", () => {
 		// never heard of again: its person sends it, and nobody waits for it for ever
 		assert.strictEqual(unread(callOf(CLAUDE, ADA, 103 + UNSURE_AFTER)), "held")
 	})
+
+	it("stops only one it started itself, once whoever holds the board has stopped it", () => {
+		const { act, board, call, callOf, stops } = door()
+		const id = act(START, call).code ?? ""
+		const stop = (code: string, key = "stop") => ({
+			command: "CodeStop" as const,
+			input: { code },
+			key,
+		})
+		// not begun, so there is nothing to stop yet
+		assert.isUndefined(stops(stop(id), call))
+		board.code.placed(id, "agent", person(ADA, 101), "placed")
+		assert.strictEqual(stops(stop(id), call)?.id, id)
+		// its person's own session, and one of another person's, are not its to stop
+		board.code.start(
+			{ id: "code_own", title: "Mine", machine: STUDIO, harness: "acp", project: "p1" },
+			person(ADA, 102),
+			"own",
+		)
+		board.code.placed("code_own", "agent", person(ADA, 103), "own-placed")
+		assert.isUndefined(stops(stop("code_own"), call))
+		assert.throws(() => act(stop("code_own"), call), /started yourself/u)
+		assert.isUndefined(stops(stop(id), callOf(BENS, BEN)))
+		assert.throws(() => act(stop(id), callOf(BENS, BEN)), /started yourself/u)
+		// nobody asked its machine, or its machine could not: nothing is said to have stopped
+		assert.throws(() => act(stop(id), call), /can't be stopped from here/u)
+		assert.throws(
+			() => act(stop(id), { ...call, stopped: new Map([[id, "Its machine is off."]]) }),
+			/machine is off/u,
+		)
+		assert.strictEqual(act(stop(id), { ...call, stopped: new Map([[id, null]]) }).code, id)
+		// sent again with the same key, it is not stopped a second time
+		assert.isUndefined(stops(stop(id), call))
+		assert.strictEqual(act(stop(id), call).code, id)
+	})
 })
