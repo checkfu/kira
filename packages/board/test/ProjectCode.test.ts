@@ -17,9 +17,13 @@ describe("a project's Code flag", () => {
 		const source = {
 			folder: "/work",
 			revision: "a".repeat(40),
-			scripts: { setup_script: "echo ready", archive_script: "echo done" },
+			scripts: {
+				setup_script: "echo ready",
+				archive_script: "echo done",
+				run_script: "echo run",
+			},
 		}
-		const before = { setup_script: null, archive_script: null }
+		const before = { setup_script: null, archive_script: null, run_script: null }
 		const change = (
 			at: number,
 			setup_script: string | null,
@@ -28,7 +32,10 @@ describe("a project's Code flag", () => {
 		) =>
 			board.projects.importScripts(
 				"p1",
-				{ source: { ...source, scripts }, before: { setup_script, archive_script } },
+				{
+					source: { ...source, scripts },
+					before: { setup_script, archive_script, run_script: "echo run" },
+				},
 				ada(at),
 				"test" + at,
 			)

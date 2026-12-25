@@ -2699,7 +2699,7 @@ describe("setting a machine up", () => {
 		Effect.gen(function* () {
 			const { ask, board } = setUpArranging()
 			const read = { _tag: "Defaults", project: "p1" }
-			const before = { setup_script: null, archive_script: null }
+			const before = { setup_script: null, archive_script: null, run_script: null }
 			const apply = { ...read, confirm: { source: defaults, before } }
 			assert.strictEqual(yield* ask(BEN, apply), 403)
 			assert.strictEqual(yield* ask(ADA, read), 200)
