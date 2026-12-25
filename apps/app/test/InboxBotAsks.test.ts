@@ -1,5 +1,6 @@
 import { actorOf } from "@kira/board/Bots"
 import { person } from "@kira/board/Values"
+import type { HeldCall } from "@kira/wire/BotApi"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -49,7 +50,7 @@ const FIRST = `chat_${"1".repeat(32)}`
 const SECOND = `chat_${"2".repeat(32)}`
 const THIRD = `chat_${"3".repeat(32)}`
 
-type Held = ReadonlyArray<{ readonly id: string; readonly tool: string; readonly input: string }>
+type Held = ReadonlyArray<HeldCall>
 
 /** Bea's bot "Check helper" with three conversations: the standings given, and the held calls each has. */
 const seeded = (
