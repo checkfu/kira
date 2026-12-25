@@ -201,4 +201,3 @@ export const makeCodeHelpers = (
 		},
 	}
 }
-export type CodeHelpers = ReturnType<typeof makeCodeHelpers>
