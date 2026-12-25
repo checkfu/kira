@@ -282,8 +282,11 @@ export const NewBotChat = Schema.Struct({
 
 export type NewBotChat = typeof NewBotChat.Type
 
-/** The most chats a person's list of all their bots' chats holds. */
+/** The most chats a person's list of all their bots' chats holds, but for older ones that wait for them. */
 export const CHATS_LISTED = 300
+
+/** The same of their chats with one bot. */
+export const CHATS_OF_BOT_LISTED = 200
 
 /** What a chat's agent was made with that the host cannot change in a conversation under way. */
 const ChatChange = Schema.Literals(["skills", "model", "effort"])

@@ -206,7 +206,7 @@ const waitsHere = (
 			ORDER BY (s.id IS w.chat) DESC, s.main DESC, s.updated_at DESC, s.id LIMIT 1))`
 
 /** What a chat needs of its person (`ChatNeeds`): of a bot that is live, for one that is gone hears no answer. */
-const NEEDS = `CASE
+export const NEEDS = `CASE
 	WHEN NOT EXISTS (SELECT 1 FROM bots b WHERE b.id = code_sessions.bot AND b.connected = 1) THEN NULL
 	WHEN standing = 'waiting' OR ${waitsHere("secret_asks", "person", "w.ended_at IS NULL")}
 		OR ${waitsHere("connection_offers", "person", "w.ended IS NULL")} THEN 'answer'

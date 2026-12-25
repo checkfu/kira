@@ -23,7 +23,7 @@ import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { keepWith, KeptWithColumn } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
-import type { Sql } from "./Sql.ts"
+import type { Bind, Sql } from "./Sql.ts"
 import { digestOf } from "./TextDigest.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -32,6 +32,7 @@ import {
 	BOT_INSTRUCTIONS_MOST,
 	BotVoice,
 	CHATS_LISTED,
+	CHATS_OF_BOT_LISTED,
 	HELD_FILES_MOST,
 	HeldFileInput,
 	HostedBotChanges,
@@ -68,6 +69,7 @@ import {
 	ChatRow,
 	HOST_FORGOT_AGAIN,
 	LIVE,
+	NEEDS,
 	REMADE_AGAIN_AFTER,
 	RETIRED_FIRST,
 	STAY,
@@ -322,6 +324,27 @@ export const makeHostedBots = (
 	const chat = (id: string): BotChat | undefined => {
 		const [found] = rows(sql, ChatRow, `${CHAT_SELECT} WHERE id = ? AND bot IS NOT NULL`, id)
 		return found === undefined ? undefined : shownChat(found)
+	}
+	/** Chats, newest first: the newest `most`, and any older one that waits for its person. */
+	const chatsListed = (
+		where: string,
+		most: number,
+		...binds: ReadonlyArray<Bind>
+	): ReadonlyArray<BotChat> => {
+		const read = (narrowed: string) =>
+			rows(
+				sql,
+				ChatRow,
+				`${CHAT_SELECT} WHERE ${narrowed} ORDER BY updated_at DESC, id LIMIT ${most}`,
+				...binds,
+			)
+		const newest = read(where)
+		if (newest.length < most) {
+			return newest.map(shownChat)
+		}
+		const listed = new Set(newest.map((each) => each.id))
+		const waiting = read(`${where} AND ${NEEDS} IS NOT NULL`)
+		return [...newest, ...waiting.filter((each) => !listed.has(each.id))].map(shownChat)
 	}
 	/**
 	 * A chat's row, once whoever asks for it may have it. A teammate's waits for a door key of their
@@ -1477,33 +1500,29 @@ export const makeHostedBots = (
 
 		/** A person's chats with one of their bots, newest first: not those they put away. */
 		chats: (bot: string, person: string): ReadonlyArray<BotChat> =>
-			rows(
-				sql,
-				ChatRow,
+			chatsListed(
 				// a teammate's chats with a bot no longer shared are not listed, as `chatsOf` has it
-				`${CHAT_SELECT} WHERE bot = ?1 AND owner = ?2 AND archived = 0 AND ${notALane("id")}
+				`bot = ?1 AND owner = ?2 AND archived = 0 AND ${notALane("id")}
 				-- and with one that is retired or gone, their own are still theirs to read
 				AND EXISTS (SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
-					WHERE h.bot = ?1 AND (b.connected = 0 OR ${reachedBy("?2")}))
-				ORDER BY updated_at DESC, id LIMIT 200`,
+					WHERE h.bot = ?1 AND (b.connected = 0 OR ${reachedBy("?2")}))`,
+				CHATS_OF_BOT_LISTED,
 				bot,
 				emailOf(person),
-			).map(shownChat),
+			),
 
 		/**
 		 * All a person's chats, with every bot of theirs that is still here, newest first: what a
-		 * list of their bots shows under each, but for those they put away and their side questions. The newest `CHATS_LISTED` in all.
+		 * list of their bots shows under each, but for those they put away and their side questions. The newest `CHATS_LISTED` in all, and any older one that waits for them.
 		 */
 		chatsOf: (person: string): ReadonlyArray<BotChat> =>
-			rows(
-				sql,
-				ChatRow,
-				`${CHAT_SELECT} WHERE bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot
+			chatsListed(
+				`bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot
 					WHERE b.connected = 1 AND ${reachedBy("?1")})
-				AND owner = ?1 AND archived = 0 AND aside_of IS NULL AND ${notALane("id")} ORDER BY updated_at DESC, id LIMIT ?2`,
-				emailOf(person),
+				AND owner = ?1 AND archived = 0 AND aside_of IS NULL AND ${notALane("id")}`,
 				CHATS_LISTED,
-			).map(shownChat),
+				emailOf(person),
+			),
 
 		/** A chat its person may talk in: theirs, with a bot that is live. */
 		ownChat: (id: string, actor: Actor): BotChat => {
