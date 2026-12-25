@@ -534,6 +534,12 @@ const WORDS_END = /(?<=(?<!\\)(?:\\\\)*)\]/gu
 /** A link's address, from the "]" that ends its words. */
 const LINK_TARGET = new RegExp(String.raw`\]\((${ADDRESS})\)`, "uy")
 
+/** What follows a "]": the address there, or null where there is none. */
+interface AfterWords {
+	readonly at: number
+	readonly address: string | null
+}
+
 /**
  * The marks between pairs of delimiters, for each part of a line: each closer pairs with the nearest
  * opener that may, and nothing between the two pairs across them after. An opener is looked at once
@@ -619,8 +625,8 @@ export const parseInline = (
 	const codeEnd = codeRuns(source)
 	const closingAt = closings(source, codeEnd)
 	const wordsEnd = nextAt(source, WORDS_END)
-	/** the address after the last "]" asked for, null where there is none: many "[" may come before one "]" */
-	let target: { readonly at: number; readonly address: string | null } = { at: -1, address: null }
+	/** the last "]" asked for: many "[" may come before one "]" */
+	let target: AfterWords = { at: -1, address: null }
 	const addressAt = (at: number) => {
 		if (target.at !== at) {
 			LINK_TARGET.lastIndex = at
