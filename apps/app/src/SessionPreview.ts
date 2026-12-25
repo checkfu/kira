@@ -291,14 +291,15 @@ export const PreviewPanel = Html.component({
 		})
 	},
 	view: (h, { looked, typed, elsewhere, loads, allowed, sharing, picking, picked, refused }) => {
-		const { id, machine, writes } = h.props
+		const { id, machine, up, writes } = h.props
 		const shown = Option.getOrUndefined(AsyncResult.value(h.queries.run))
 		const run = shown?.run ?? null
 		const yours = shown?.yours === true
-		// whether a machine is connected is its owner's to see
-		const up = h.props.up || shown?.yours === false
+		const log = Option.getOrUndefined(AsyncResult.value(h.queries.log))
+		// its log is read more often, so it says first that the script is over
+		const goes = appRuns(shown) && !(yours && log?.going === false)
 		const ports = yours
-			? (Option.getOrUndefined(AsyncResult.value(h.queries.log))?.ports ?? [])
+			? (log?.ports ?? [])
 			: run?.state._tag === "Going"
 				? [{ port: run.state.port, kept: true }]
 				: []
@@ -312,26 +313,27 @@ export const PreviewPanel = Html.component({
 				.attrs({ role: "status", ...sx(styles.words) })
 				.children(Option.getOrElse(AsyncResult.error(read), () => "Its run couldn't be read."))
 		}
-		if (shown !== undefined && !yours && run?.shared !== true) {
+		// only ever through kira: this reader's own localhost is not the app
+		if (shown !== undefined && !yours && !(run?.shared === true && shown.away)) {
 			return EmptyState(h, {
 				title: "This isn't shared with you",
-				hint: "Whoever runs it can share it with members from their preview.",
+				hint: "Whoever runs it can share it with members from their preview. Viewers cannot open it.",
 				density: "compact",
 			})
 		}
-		if (!up || !appRuns(shown) || run === null || port === undefined) {
+		if (!up || !goes || run === null || port === undefined) {
 			return EmptyState(h, {
 				title: !up
 					? `${machine} is offline`
-					: appRuns(shown)
+					: goes
 						? "It answers on no port yet"
 						: "The app isn't running",
 				hint: !up
 					? "What runs there can be seen when it is back."
-					: appRuns(shown)
+					: goes
 						? "It is shown here as soon as it does. Run log has what it wrote."
 						: shown?.yours === false
-							? "It is shown here once whoever runs it starts it again."
+							? "It is shown here once whoever runs it starts it again and shares it."
 							: "Run starts it, and it is shown here once it answers.",
 				density: "compact",
 			})
@@ -472,9 +474,11 @@ export const PreviewPanel = Html.component({
 					away
 						? !yours
 							? "This runs on the computer of whoever started it, and what you press in it acts there."
-							: run.shared
-								? "Members can open this while it runs, and use it as you can. It acts on your computer. Viewers cannot open it."
-								: "Only you can look at this. If it stays closed here, open it in a new tab: some browsers keep no cookies inside another page."
+							: run.shared && run.state._tag === "Going" && port !== run.state.port
+								? `Members are shown port ${run.state.port}, the first kept for this session, and not this one.`
+								: run.shared
+									? "Members can open this while it runs, and use it as you can. It acts on your computer. Viewers cannot open it."
+									: "Only you can look at this. If it stays closed here, open it in a new tab: some browsers keep no cookies inside another page."
 						: `This is localhost:${port} on the computer you are using now, so it is this app only on ${machine}. Your browser may ask before it opens a local address, and some never do inside another page: open it in a new tab there.${shown?.away === true ? "" : " To see it from other devices, give kira a domain for previews: kira's README says how."}`,
 				),
 		)

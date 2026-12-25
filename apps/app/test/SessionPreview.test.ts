@@ -20,6 +20,7 @@ const given: Array<string> = []
 
 const Stage = Html.component({
 	name: "Stage",
+	props: Schema.Struct({ up: Schema.optionalKey(Schema.Boolean) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -31,7 +32,12 @@ const Stage = Html.component({
 			view: () =>
 				PreviewPanel(h, {
 					key: "p",
-					props: { id: "code_one", machine: "Studio", up: true, writes: true },
+					props: {
+						id: "code_one",
+						machine: "Studio",
+						up: h.props.up ?? true,
+						writes: true,
+					},
 					onEmit: (event) =>
 						PreviewEvents.match(event, {
 							Picked: ({ text }) => {
@@ -147,6 +153,36 @@ describe("the app a session runs, beside its conversation", () => {
 			yield* play.expect(frame).toExist()
 			yield* play.expect(button("Stop sharing")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layerOf([], theirs(true))), Effect.runPromise)
+		// their own localhost is not the app, though it was shared while kira had a domain for it
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.expect(Locator.text("This isn't shared with you")).toExist()
+			yield* play.expect(frame).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(layerOf([], { ...theirs(true), away: false })),
+			Effect.runPromise,
+		)
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, { up: false })
+			yield* play.expect(Locator.text("Studio is offline")).toExist()
+			yield* play.expect(frame).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layerOf([], theirs(true))), Effect.runPromise)
+	})
+
+	it("tells its owner which port members are shown, where it is not the one they look at", async () => {
+		const shared = {
+			...GOING,
+			run: GOING.run === null ? null : { ...GOING.run, shared: true },
+			away: true,
+		}
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.expect(Locator.text(/^Members can open this while it runs/u)).toExist()
+			yield* play.click(HtmlLocator.role("radio", { name: "5173" }))
+			yield* play.expect(Locator.text(/^Members are shown port 39400/u)).toExist()
+			yield* play.expect(Locator.text(/^Members can open this while it runs/u)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layerOf([5173, 39_400], shared)), Effect.runPromise)
 	})
 
 	it("frames nothing until the app answers, or once it has stopped", async () => {
