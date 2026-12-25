@@ -41,7 +41,9 @@ describe("whose the rows of a table are", () => {
 	it("holds in a backup: a person's own rows are in theirs, and in no teammate's", () => {
 		const { sql, board } = workspace()
 		const before = { ada: counted(backup(sql, ADA).tables), ben: backup(sql, BEN).tables }
-		const filled = putOwnRows(sql, { person: ADA, bot: MAX })
+		// Ada's bot is there already: she has its row, and Ben only its name
+		assert.deepStrictEqual([before.ada["hosted_bots"], before.ben["hosted_bots"]], [1, []])
+		const filled = putOwnRows(sql, { person: ADA, bot: MAX }, ["hosted_bots"])
 		const ben = backup(sql, BEN).tables
 		// by table, so what fails says which
 		assert.deepStrictEqual(

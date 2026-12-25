@@ -155,7 +155,7 @@ const readPull = Schema.decodeOption(
 /** How long naming a session's pull requests in each other may take. */
 const LINK_WAIT = "20 seconds"
 
-const PULL = /https:\/\/\S+\/pull\/\d+/u
+const PULL = /https:\/\/[^\s/]+\/[^\s/]+\/[^\s/]+\/pull\/\d+/u
 /** The repository and the number in a pull request's address. */
 const PULL_IN = /^https:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/(\d+)$/u
 

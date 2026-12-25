@@ -25,11 +25,21 @@ const TAG = `<script src="${SCRIPT_PATH}"></script>`
 /** How far into a page its head is looked for. */
 const HEAD_WITHIN = 64 * 1024
 
+/**
+ * Where a page's first tag of a kind ends; 0 where it has none that does. The end is looked for once: if
+ * the first has none, neither has any after it.
+ */
+const afterTag = (page: string, begins: RegExp): number => {
+	const tag = begins.exec(page)
+	return tag === null ? 0 : page.indexOf(">", tag.index) + 1
+}
+const HEAD = /<head(?=[\s>])/iu
+
 /** Where the picker goes in a page: first in its head, before any script of the app's. */
 export const placeIn = (page: string): number => {
-	const opened = /<head(?:\s[^>]*)?>/iu.exec(page) ?? /<html(?:\s[^>]*)?>/iu.exec(page)
-	const after = opened ?? /^\s*<!doctype[^>]*>/iu.exec(page)
-	return after === null ? 0 : after.index + after[0].length
+	return (
+		afterTag(page, HEAD) || afterTag(page, /<html(?=[\s>])/iu) || afterTag(page, /^\s*<!doctype/iu)
+	)
 }
 
 const withPicker = (page: Buffer) => {
@@ -48,7 +58,7 @@ const adding = () => {
 				return
 			}
 			start = Buffer.concat([start, more])
-			if (start.length >= HEAD_WITHIN || /<head(?:\s[^>]*)?>/iu.test(start.toString("latin1"))) {
+			if (start.length >= HEAD_WITHIN || afterTag(start.toString("latin1"), HEAD) > 0) {
 				const page = withPicker(start)
 				start = undefined
 				done(null, page)

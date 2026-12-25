@@ -339,7 +339,7 @@ describe("what is one person's own", () => {
 			])
 		const before = taken()
 		assert.isNotEmpty(before)
-		putOwnRows(sql, { person: ADA, bot })
+		putOwnRows(sql, { person: ADA, bot }, ["hosted_bots"])
 		assert.deepStrictEqual(taken(), before)
 	})
 })

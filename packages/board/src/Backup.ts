@@ -1,5 +1,6 @@
 import { holdRestoredLinks } from "./PublicLinks.ts"
 import { Schema } from "effect"
+import { readBy } from "./BotReach.ts"
 import { readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
 import { SKILL_SEEN_BY } from "./Skills.ts"
@@ -373,6 +374,9 @@ const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE NOT ${readable.message("
 /** The notices of ?1, but for those of a direct conversation they are no longer in. */
 const OWN_NOTICES = `person = ?1 AND NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS})`
 
+/** The bots in kira that ?1 may open: theirs, and those shared with them. */
+const OPEN_BOTS = `(SELECT h.bot FROM hosted_bots AS h JOIN bots AS b ON b.id = h.bot WHERE ${readBy("?1")})`
+
 /** The conversations ?1 may read: a coding session's is everyone's, a chat with a bot its person's alone. */
 const READ_CONVERSATIONS = `(SELECT s.id FROM code_sessions AS s WHERE ${mayReadConversation("s", "?1")})`
 
@@ -427,9 +431,7 @@ export const EVERYONES = [
 	"imports",
 	// a bot named in a channel or on a record, never in a direct conversation
 	"bot_mentions",
-	"hosted_bots",
 	"model_keys",
-	"bot_budgets",
 	"shared_notes",
 	"connections",
 	"connection_tools",
@@ -501,6 +503,9 @@ const OWN = {
 	skill_files: `digest IN (SELECT json_extract(file.value, '$.digest') FROM skills, json_each(skills.files) AS file WHERE ${SKILL_SEEN_BY("?1")})`,
 	// a bot's notes are its person's alone, and so is the old memory doc they came from
 	bot_notes: "person = ?1",
+	// what a bot is told, and its limit: only for who may open it. Everyone reads its name in `bots`
+	hosted_bots: `bot IN ${OPEN_BOTS}`,
+	bot_budgets: `bot IN ${OPEN_BOTS}`,
 	// whom a person shares a bot of theirs with: theirs alone, and not told to the people chosen
 	hosted_bot_people: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// which bots that are gone they still read their chats with: theirs alone

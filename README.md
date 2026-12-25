@@ -82,7 +82,7 @@ A member can make a public link to a design or a doc, which opens that one thing
 
 ## Agents and coding sessions
 
-Add model keys in **Settings → AI models** to enable built-in bots and cloud coding sessions. With an OpenAI key under **Pictures** there, a bot can make pictures once its person turns that on, on its page. kira keeps that one key itself, sealed, and each picture counts against the bot's monthly limit.
+Add model keys in **Settings → AI models** to enable built-in bots and cloud coding sessions. With an OpenAI key under **Pictures** there, a bot can make pictures once its person turns that on, on the bot's **Settings** tab. kira keeps that one key itself, sealed, and each picture counts against the bot's monthly limit.
 
 ### Connect an AI app
 
@@ -118,13 +118,13 @@ A project's scripts are told where they run: `KIRA_WORKTREE` is the session's fo
 
 #### Bots on your own computer
 
-A bot runs on the agent service. One that you share with nobody can use your computer too, once it is connected as above. All of this is set on the bot's page.
+A bot runs on the agent service. One that you share with nobody can use your computer too, once it is connected as above. All of this is set on the **Settings** tab of the bot's page.
 
 **Folders.** Give the bot a folder that is mapped to a project, and choose whether it only reads there, asks before each change, or changes files without asking. It works there only while you are in a conversation with it, and not on a day it was handed words from outside kira. What it reads goes to its model.
 
 - It asks you before every command, whatever you chose. Commands also have to be turned on at the computer, with `bun connector setup`: each runs as you and can reach all that you can, not the folder alone.
 - Files that may hold secrets, and Git's own folder, are never read or written.
-- The bot's Activity lists what it did. A file it changed can be put back for 30 days.
+- The bot's **Activity** tab lists what it did. A file it changed can be put back for 30 days.
 
 **Running there.** Under **What it runs on**, pick your machine to run the bot's conversations with you, its check-ins and its schedules on Claude Code and the plan you are signed in to there. Other coding tools can't run a bot yet. It asks before each command and each change to a file, except what Claude Code is already set up there to do without asking. Whatever else starts it, such as a watch, a mention or a webhook, still runs on the agent service.
 
@@ -230,7 +230,7 @@ Set `TRACKER_API_URL` to the tracker's HTTPS GraphQL endpoint and deploy. **Sett
 
 ### Backups
 
-kira backs the whole workspace up every day, as `dump/backup-<time>.ndjson` in its files bucket in R2. Every backup and every uploaded file is copied to a second bucket too, and a deleted file stays there for as long as a kept backup may name it. kira keeps the ten newest backups, the first of each hour for 48 hours, and the first of each day for 30 days. Only whoever deployed kira can reach them.
+kira backs the whole workspace up every day, as `dump/backup-<time>.ndjson` in its files bucket in R2. Every backup and every uploaded file is copied to a second bucket too, and a deleted file stays there for as long as a kept backup may name it. kira keeps the ten newest backups, the first of each hour for 48 hours, and the first of each day for 30 days. Both buckets are private: only someone with access to them in your Cloudflare account can read a backup.
 
 Each person can download a backup of what they may read in **Settings → Backup**, without the uploaded files. To start an empty workspace from one, upload it to the files bucket as `seed/backup.ndjson` (one from an older kira, as `seed/backup.json`) and call `POST <door URL>/seed`.
 
@@ -247,7 +247,7 @@ A workspace is restored only into an empty deployment, of the release that took 
    bun run restore --files <new files bucket> --copies <new copies bucket> --door <new door URL> --from <old copies bucket>
    ```
 
-It checks the newest backup, copies the files, restores and names every file it could not find. Nobody can use the workspace until it finishes. If it fails, run it again. To use an older backup than the newest, add `--backup dump/backup-<time>.ndjson`. A backup over 300 MB is too large for `cf`: copy it to `seed/backup.ndjson` in the new files bucket another way and call `POST <door URL>/seed`.
+It checks the newest backup, copies the files, restores and names every file it could not find. People can use the workspace as soon as it is back, though a file may take longer to appear. If it fails, run it again. To use an older backup than the newest, add `--backup dump/backup-<time>.ndjson`. A backup over 300 MB is too large for `cf`: copy it to `seed/backup.ndjson` in the new files bucket another way and call `POST <door URL>/seed`.
 
 A restore doesn't bring back secrets, the agent service's keys, webhooks' signing secrets, the GitHub app or which devices get notices: set those up again. Public links stay off until an admin allows them again.
 
@@ -257,14 +257,14 @@ A new release upgrades the database by itself. Before it does, kira notes a book
 
 An older version of kira does not open a database that a newer one has upgraded, so a rollback deploys the older release first, then rewinds the database. You need Cloudflare's `cf` command, signed in to the account that holds the deployment.
 
-1. Find the bookmark from before the upgrade: the newest `bookmarks/<time>-before-step-<number>.txt`. The file holds the bookmark.
+1. Find the bookmark from before the upgrade: the newest `bookmarks/<time>-before-step-<number>.txt`. The file holds the bookmark. An upgrade goes ahead even if none could be noted: then give the time just before it in step 3, as `--at <time>` in place of `--bookmark`.
 
    ```sh
    cf r2 objects list --bucket-name <files bucket> --prefix bookmarks/
    cf r2 objects get bookmarks/<time>-before-step-<number>.txt --bucket-name <files bucket> --text
    ```
 
-2. Deploy the older release. The workspace stays closed until the next step. A release from before the second bucket leaves that bucket where it is; the next upgrade makes a new one and fills it again.
+2. Deploy the older release. The workspace stays closed until the next step. A release from before the second bucket leaves that bucket where it is; the next upgrade makes a new one, which gets every file and the backups taken from then on.
 
    ```sh
    bun run deploy --version <tag>
