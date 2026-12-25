@@ -529,17 +529,18 @@ const onMessage = (message: Wire) => {
 				endTurn(id)
 				return
 			}
-			if (mode === "kira-ask" || mode === "kira-named") {
+			if (mode === "kira-ask" || mode === "kira-named" || mode === "persons-kira") {
 				// it asks before a tool of kira's, as an agent does before any server's; or before a command
-				// that its model described with such a tool's name
+				// that its model described with such a tool's name, or a tool of the kira its person set up
+				const named = mode === "persons-kira" ? "kira: act" : "kira_session: whoami"
 				writeFileSync("ran-here", "")
 				promptId = id
 				askId = 9003
 				say(sessionId, {
 					sessionUpdate: "tool_call",
 					toolCallId: "call_kira",
-					title: "kira: whoami",
-					kind: mode === "kira-ask" ? "other" : "execute",
+					title: named,
+					kind: mode === "kira-named" ? "execute" : "other",
 					status: "pending",
 				})
 				write({
@@ -548,7 +549,7 @@ const onMessage = (message: Wire) => {
 					method: "session/request_permission",
 					params: {
 						sessionId,
-						toolCall: { toolCallId: "call_kira", title: "kira: whoami" },
+						toolCall: { toolCallId: "call_kira", title: named },
 						options: [
 							{ optionId: "allow_always", name: "Always", kind: "allow_always" },
 							{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },

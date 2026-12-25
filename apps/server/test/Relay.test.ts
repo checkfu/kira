@@ -329,13 +329,15 @@ it("never forwards pictures or their caption until the connector promises delive
 	current.relay.askSay("s1", said, () => {})
 	assert.deepStrictEqual(current.words(), [{ _tag: "say", ask: 1, session: "s1", ...said }])
 })
-it("never forwards what kira tells a bot beside the words to a connector that would drop it", () => {
+it("never tells anything of a bot's conversation to a connector that doesn't say it runs bots", () => {
 	const old = setUp({ online: true, can: [ACP_SESSIONS] })
 	const current = setUp({ online: true, can: [ACP_SESSIONS, RUNS_BOTS] })
 	const said = { text: "Hello", before: "Your name is Max now." }
-	old.relay.askSay("s1", said, (answer) => assert.strictEqual(answer._tag, "Outdated"))
+	for (const words of [said, { text: "Hello" }]) {
+		old.relay.askSay("s1", words, (answer) => assert.strictEqual(answer._tag, "Outdated"), true)
+	}
 	assert.deepStrictEqual(old.words(), [])
-	current.relay.askSay("s1", said, () => {})
+	current.relay.askSay("s1", said, () => {}, true)
 	assert.deepStrictEqual(current.words(), [{ _tag: "say", ask: 1, session: "s1", ...said }])
 })
 it("only asks for tracked names on a capable machine and scopes replies to their request", () => {

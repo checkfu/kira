@@ -70,6 +70,12 @@ const AGENT_PRESETS: ReadonlyArray<KeptAgent> = [
 	{ id: "omp", name: "omp", command: "omp acp" },
 ]
 
+/** The one whose "default" way of working asks before each command. Of the others none is known to have one. */
+const ASKS_BEFORE_EACH = /(?:^|[\s/])claude-(?:agent|code)-acp(?:@\S*)?(?:\s|$)/u
+
+/** Whether a bot may be offered an agent: one that can't be told to ask first turns every bot away as it starts. */
+export const canRunBots = ({ command }: KeptAgent): boolean => ASKS_BEFORE_EACH.test(command)
+
 /** The agents file as kept: a list of the machine's agents. */
 const Kept = Schema.fromJsonString(Schema.Array(KeptAgent))
 

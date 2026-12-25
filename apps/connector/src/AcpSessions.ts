@@ -1,5 +1,5 @@
 import type { Attempt } from "./Deliveries.ts"
-import { AttachedItem, KiraNote } from "@kira/wire/Machine"
+import { AttachedItem, KiraNote, SESSION_SERVER } from "@kira/wire/Machine"
 import type { ModeOutcome } from "@kira/wire/Machine"
 import type {
 	AgentOptions,
@@ -30,7 +30,7 @@ import * as Stream from "effect/Stream"
 import type { PlatformError } from "effect/PlatformError"
 import { dirname, join } from "node:path"
 import type { AgentServer } from "./ToolServers.ts"
-import type { AcpError, AcpFactory, KiraTools, PermissionAsk, Update } from "./Acp.ts"
+import type { AcpError, AcpFactory, KiraKey, PermissionAsk, Update } from "./Acp.ts"
 import { AcpRefused, PLAN_USED_UP, wantsSignIn } from "./Acp.ts"
 import { fromBefore, make as makeFeed } from "./AcpFeed.ts"
 import { withoutSecrets } from "./Secrets.ts"
@@ -67,6 +67,8 @@ export const SessionKept = Schema.Struct({
 			}),
 		),
 	),
+	/** the names of kira's messages a turn was begun on, the newest last: one sent again is not begun again */
+	took: Schema.optionalKey(Schema.Array(Schema.String)),
 	sessionId: Schema.NullOr(Schema.String),
 	loadSession: Schema.Boolean,
 	lastSeq: Schema.NullOr(Schema.Finite),
@@ -232,7 +234,7 @@ interface AcpRunnerOptions {
 	/** how it is to work from its first word, or not run: another session, which works so, started it */
 	readonly begins?: MachineSession["begins"] | undefined
 	/** kira's tools, asked for once the agent says it takes them; left out for a session not given them */
-	readonly tools?: Effect.Effect<KiraTools | null> | undefined
+	readonly tools?: Effect.Effect<KiraKey | null> | undefined
 	/** the project's tool servers this agent is given, and why each other one is not; `http`: it takes those over HTTP */
 	readonly servers?: (http: boolean) => Effect.Effect<{
 		readonly given: ReadonlyArray<AgentServer>
@@ -358,7 +360,12 @@ interface Said {
 }
 
 /** One of the tools of kira's door, by either name an agent titles it with: the whole title, so no command passes for one. */
-const KIRA_TOOL = /^(?:mcp__kira__|kira: )[a-z_]{1,40}$/u
+const KIRA_TOOL = new RegExp(`^(?:mcp__${SESSION_SERVER}__|${SESSION_SERVER}: )[a-z_]{1,40}$`, "u")
+
+/** A tool of the kira its person set up for their own agent, which signs in as them: what a bot did by it would be theirs. */
+const PERSONS_KIRA = /^(?:mcp__kira__|kira: )/u
+const isPersonsKira = ({ title, kind }: PermissionAsk): boolean =>
+	(kind === undefined || kind === "other") && PERSONS_KIRA.test(title)
 
 /**
  * The way to say yes, once, to an ask that is only for a tool of kira's; none for any other ask. The
@@ -387,6 +394,9 @@ const onceOnly = (ask: PermissionAsk): PermissionAsk => ({
 /** The way to say no, this once: a no the agent keeps would outlast what its person set. */
 const noOnce = ({ options }: PermissionAsk): string | null =>
 	options.find(({ kind }) => kind === "reject_once")?.id ?? null
+
+/** How many names of messages begun on are kept: kira asks again for one of its last, if for any. */
+const TOOK_MOST = 100
 
 /** The most of the person's words that wait for the turn under way. */
 const WAITING_MOST = 64
@@ -647,6 +657,7 @@ export const runAcpSession = (
 							...(options.before === undefined ? {} : { before: options.before }),
 						},
 					]
+		let took = kept?.took ?? []
 		let counted = seed
 		/** one at a time, each as things stand then, so an older one is never the last written */
 		const keeping = yield* Semaphore.make(1)
@@ -659,6 +670,7 @@ export const runAcpSession = (
 					lastSeq: counted,
 					turning,
 					...(waits.length === 0 ? {} : { waits: waits.map(({ attempt: _, ...words }) => words) }),
+					...(took.length === 0 ? {} : { took }),
 					...(works === undefined ? {} : { mode: works }),
 					...(set.size === 0 ? {} : { set: Object.fromEntries(set) }),
 					...(options.about === undefined ? {} : { knowsItself: untold === undefined }),
@@ -832,9 +844,14 @@ export const runAcpSession = (
 						: [text, "Attached pictures:", ...paths.map((path) => "- " + path)]
 								.filter(Boolean)
 								.join("\n")
-				if (attempt !== undefined && !(yield* attempt.dispatch)) {
-					yield* rest
-					return
+				if (attempt !== undefined) {
+					if (!(yield* attempt.dispatch)) {
+						yield* rest
+						return
+					}
+					// written down before the agent hears it: a connector that stops here leaves a turn cut off
+					took = [...took, attempt.id].slice(-TOOK_MOST)
+					yield* keep
 				}
 				// said ahead of every turn of a bot, as an agent may have moved and not told
 				if (asksFirst !== undefined) {
@@ -942,6 +959,9 @@ export const runAcpSession = (
 				const yes = options.about === undefined ? undefined : kiraToolYes(ask)
 				if (yes !== undefined) {
 					return connection.answerPermission(ask.id, yes)
+				}
+				if (options.about !== undefined && isPersonsKira(ask)) {
+					return connection.answerPermission(ask.id, noOnce(ask))
 				}
 				const held = options.held?.()
 				if (held !== undefined && isHeldBack(held, { kind: ask.kind, input: ask.rawInput ?? "" })) {
@@ -1109,6 +1129,12 @@ export const runAcpSession = (
 			session: options.session,
 			say: (text, attached = [], paths = [], attempt, before, kira) =>
 				Effect.gen(function* () {
+					// begun on before the connector was started again: it came, and is not begun on twice
+					if (attempt !== undefined && took.includes(attempt.id)) {
+						yield* attempt.dispatch
+						yield* attempt.confirm
+						return true
+					}
 					if (
 						attempt === undefined &&
 						paths.length === 0 &&

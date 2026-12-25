@@ -640,6 +640,35 @@ describe("the bridge over agent sessions", () => {
 		)
 	}, 60_000)
 
+	it("never lets a bot use the kira its person set up for themselves, and asks them nothing", async () => {
+		await run(
+			Effect.gen(function* () {
+				const replies = join(scratch(), "replies")
+				const heard = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{
+								...FAKE_AGENT,
+								command: `FAKE_ACP_MODE=persons-kira FAKE_ACP_MODES=asks FAKE_ACP_HTTP=1 FAKE_ACP_REPLIES=${replies} bun ${FAKE}`,
+							},
+						]),
+					},
+					() => ({
+						tools: () => Effect.succeed({ url: "https://door.example/bot/mcp", key: "kbt_1" }),
+					}),
+				)
+				heard.change("s1", {
+					tools: true,
+					bot: { id: `agent_${"b".repeat(32)}`, about: "You are Scout." },
+				})
+				yield* heard.bridge.reconcile
+				yield* until(() => existsSync(replies), "the answer")
+				assert.notInclude(readFileSync(replies, "utf8"), "allow")
+				assert.isFalse(heard.told.some(([, state]) => state === "waiting"))
+			}),
+		)
+	}, 60_000)
+
 	it("asks its person before a bot's command that is described with the name of one of kira's tools", async () => {
 		await run(
 			Effect.gen(function* () {
@@ -735,8 +764,8 @@ describe("the bridge over agent sessions", () => {
 						Effect.sync(() => {
 							asked.push(all.map(({ id }) => id))
 							return {
-								given: all.map(({ server }) => ({
-									name: server.name,
+								given: [...all.map(({ server }) => server.name), "kira_session"].map((name) => ({
+									name,
 									command: "kira-connector",
 									args: ["program"],
 									env: [],
@@ -767,6 +796,9 @@ describe("the bridge over agent sessions", () => {
 				yield* heard.bridge.reconcile
 				yield* until(() => existsSync(opened), "the bot's conversation was opened")
 				assert.include(readFileSync(opened, "utf8"), '"notes"')
+				// one of the name kira's own door has goes by another: the bot is told of that name
+				assert.include(readFileSync(opened, "utf8"), '"name":"kira_session","url"')
+				assert.include(readFileSync(opened, "utf8"), '"kira_session_2"')
 				// what is confirmed is written before the agent that may ask for it is started
 				assert.deepStrictEqual(kept[0], [id])
 				assert.deepStrictEqual(asked, [[id]])
