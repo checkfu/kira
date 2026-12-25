@@ -3,7 +3,7 @@ import { assert, describe, it } from "vitest"
 import { backup } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
-import { copyRefused, SetupAnswer } from "../src/SetupWords.ts"
+import { copyRefused, folderRefused, foldersOf, SetupAnswer } from "../src/SetupWords.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -216,6 +216,35 @@ describe("what makes a worktree ready", () => {
 			assert.strictEqual(
 				refusedAs(() =>
 					made.projects.edit("p1", "copy_files", PLAN.copy, `.env\n${name}`, ben(6), `b${at}`),
+				),
+				"BadInput",
+			)
+		}
+	})
+	it("checks out folders of the repository by plain paths only", () => {
+		const { made } = asked()
+		assert.isNull(made.projects.get("p1")?.checkout_paths ?? null)
+		made.projects.edit("p1", "checkout_paths", null, "apps/web/\n\npackages/ü i", ben(5), "c1")
+		const held = made.projects.get("p1")?.checkout_paths ?? ""
+		assert.deepStrictEqual(foldersOf(held), ["apps/web", "packages/ü i"])
+		for (const [at, name] of [
+			"../other",
+			"apps/../..",
+			"/etc",
+			"./apps",
+			"apps//web",
+			"~/code",
+			"--stdin",
+			"!apps",
+			"apps/*",
+			String.raw`apps\web`,
+			'"apps"',
+			"a".repeat(201),
+		].entries()) {
+			assert.isNotNull(folderRefused(name), name)
+			assert.strictEqual(
+				refusedAs(() =>
+					made.projects.edit("p1", "checkout_paths", held, `docs\n${name}`, ben(6), `f${at}`),
 				),
 				"BadInput",
 			)
