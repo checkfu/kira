@@ -5,7 +5,7 @@ import { Command, Query, UiSchema } from "effect/ui"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "../AppCommand.ts"
-import { call } from "../CodeRun.ts"
+import { call, readFrom, Unread } from "../CodeRun.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { localeSource } from "../ui/uicontext/components/locale/key.ts"
 import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
@@ -24,13 +24,13 @@ const { t: say } = wordsOf(hostHookLabels)
 /** How kira stands with the service's webhook. */
 export class HostHookOf extends Query.Service<HostHookOf>()("kira/HostHookOf", {
 	success: HostHookShown,
-	error: Schema.String,
+	error: Unread,
 	staleTime: "10 seconds",
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
-			(http) => () => call(http, HttpClientRequest.get("/api/code/host-hook"), HostHookShown),
+			(http) => () => readFrom(http, HttpClientRequest.get("/api/code/host-hook"), HostHookShown),
 		),
 	)
 }

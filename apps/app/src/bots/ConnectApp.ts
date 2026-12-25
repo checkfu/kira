@@ -25,7 +25,7 @@ import {
 	withoutFailure,
 } from "../Asked.ts"
 import { CatalogClient } from "../CatalogClient.ts"
-import { call } from "../CodeRun.ts"
+import { call, readFrom, Unread } from "../CodeRun.ts"
 import { ConnectionsOf, failureText, GetMe, StartConnection } from "../Kira.ts"
 import { nameFields, namesGiven, NO_NAMES, TypedNames } from "./AccountNames.ts"
 import { BeginSignIn } from "./ConnectionSignIn.ts"
@@ -74,7 +74,7 @@ export class CatalogOf extends UiHttpApi.QueryService<CatalogOf>()("kira/Catalog
 export class CatalogEntryOf extends Query.Service<CatalogEntryOf>()("kira/CatalogEntryOf", {
 	args: { id: Schema.String },
 	success: CatalogDetail,
-	error: Schema.String,
+	error: Unread,
 	staleTime: "1 minute",
 }) {
 	static readonly layer = this.toLayer(
@@ -82,7 +82,7 @@ export class CatalogEntryOf extends Query.Service<CatalogEntryOf>()("kira/Catalo
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id }) =>
-					call(
+					readFrom(
 						http,
 						HttpClientRequest.get(`/api/catalog/${encodeURIComponent(id)}`),
 						CatalogDetail,

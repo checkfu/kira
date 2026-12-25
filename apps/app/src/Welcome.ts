@@ -321,7 +321,7 @@ const ForMembersMessage = UiSchema.TaggedEnum({
 const choices = {
 	key: ["Add a model key", SKIP_KEY],
 	connect: ["Connect an AI app", SKIP_CONNECT],
-	machine: ["Connect a computer", SKIP_MACHINE],
+	machine: ["Connect a machine", SKIP_MACHINE],
 } as const
 
 /** The first step: a link to where imports are started, and its own way to skip it. */
@@ -420,7 +420,6 @@ export const ForMembers = Html.component({
 		}
 		const onEnd = {
 			Answered: () => ForMembersMessage.Finish(),
-			SkippedRest: () => ForMembersMessage.Dismiss(),
 		}
 		if (me === undefined) {
 			return h.slots.content

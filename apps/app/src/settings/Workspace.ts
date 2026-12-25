@@ -8,6 +8,7 @@ import {
 	AutomationsPausedOf,
 	failureText,
 	GetMe,
+	isAdmin,
 	PauseAutomations,
 	People,
 	prefixShown,
@@ -228,7 +229,9 @@ export const Workspace = Html.component({
 				),
 			),
 			failed(h, model.error),
-			h.div.attrs(sx(part.card)).children(HearFromHost(h, { key: "hear-from-host" })),
+			// how the deployment hears of its agents: an admin's to set, and nothing to anyone else
+			isAdmin(h.queries.me, h.queries.directory) &&
+				h.div.attrs(sx(part.card)).children(HearFromHost(h, { key: "hear-from-host" })),
 			PublicLinks(h, { key: "public-links" }),
 		)
 	},

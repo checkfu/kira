@@ -39,7 +39,14 @@ import { refusalWords } from "./CodeClient.ts"
 import { PullWords, ReviewKey } from "@kira/wire/Machine"
 import { PullCommentsOf } from "./kira/CodeNotes.ts"
 import { PullComments } from "./PullComments.ts"
-import { HostWork, PushToPull, PushWork, SendComments, SessionPatch } from "./CodeRun.ts"
+import {
+	HostWork,
+	PushToPull,
+	PushWork,
+	SendComments,
+	SessionPatch,
+	unreadWords,
+} from "./CodeRun.ts"
 import { openedOnMachine, pushableToPull, pushedToPull } from "./CodeSessionState.ts"
 import { CodeTurns, TurnWork } from "./CodeTurns.ts"
 import type { TurnWorked } from "./CodeTurns.ts"
@@ -148,7 +155,7 @@ const isAtWork = ({ life }: Pick<CodeSession, "life">): boolean =>
 
 /** The files a turn changed, once they are read: the answer held may still be another turn's. */
 const workOfTurn = (
-	read: AsyncResult.AsyncResult<TurnWorked, string>,
+	read: AsyncResult.AsyncResult<TurnWorked, unknown>,
 	turn: number,
 ): SessionWork | null =>
 	Option.getOrNull(
@@ -800,7 +807,7 @@ export const CodeChangesPage = Html.component({
 								_tag: "Failed",
 								path: file.path,
 								why: Option.getOrElse(
-									AsyncResult.error(h.queries.patch),
+									Option.map(AsyncResult.error(h.queries.patch), unreadWords),
 									() => "It could not be read. Try again in a moment.",
 								),
 							}
@@ -1041,7 +1048,7 @@ export const CodeChangesPage = Html.component({
 					tone: "danger",
 					style: styles.unread,
 					text: Option.getOrElse(
-						AsyncResult.error(h.queries.turnWork),
+						Option.map(AsyncResult.error(h.queries.turnWork), unreadWords),
 						() => "That turn could not be read. Try again in a moment.",
 					),
 				}),
