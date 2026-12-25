@@ -1455,9 +1455,12 @@ describe("automations", () => {
 				kind: "schedule",
 				slot: moment,
 			})
-			assert.isFalse(made.automations.get("a1")?.on)
+			// on till that run is over: a run of one that is off is never started
+			assert.isTrue(made.automations.get("a1")?.on)
 			assert.strictEqual(made.automations.nextScheduled(), null)
 			assert.deepStrictEqual(made.automations.tendSchedules(moment + 120_000), [])
+			made.automations.ended("a1.1", "done", 0, moment + 180_000)
+			assert.isFalse(made.automations.get("a1")?.on)
 		})
 
 		it("through the door: a bot runs one that is on, and none while it is off", () => {
