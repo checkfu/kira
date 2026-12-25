@@ -882,6 +882,12 @@ export const makeDesigns = (
 		}
 		return file
 	}
+	/** What a caller that held a design file's canvas at `since` lacks (0: it holds nothing). */
+	const read = (id: string, since: number): CanvasEdited =>
+		sql.atomically(() => {
+			designFile(id)
+			return { outcomes: [], ...told(id, since, opened(sql, id).seq) }
+		})
 
 	const designs = {
 		preview: <A>(work: () => A) => tryOut(sql, work),
@@ -891,6 +897,7 @@ export const makeDesigns = (
 			const head = rows(sql, HeadRow, "SELECT seq, kept FROM design_heads WHERE file = ?", id)[0]
 			return JSON.stringify([id, head?.seq ?? 1])
 		},
+		read,
 		/**
 		 * Changes a design file's canvas by ops, from a caller that held it at `since` (0: it
 		 * holds nothing), and answers what that caller lacks. Each op has its own outcome: one
@@ -905,11 +912,11 @@ export const makeDesigns = (
 			key?: string,
 		): CanvasEdited =>
 			sql.atomically(() => {
-				const file = designFile(id, ops.length === 0 ? undefined : actor)
-				const head = opened(sql, id)
 				if (ops.length === 0) {
-					return { outcomes: [], ...told(id, since, head.seq) }
+					return read(id, since)
 				}
+				const file = designFile(id, actor)
+				const head = opened(sql, id)
 				const before = canvasOf(sql, id)
 				let canvas = before
 				// a text style rewrites every text using it: no more of them than one call may draw,

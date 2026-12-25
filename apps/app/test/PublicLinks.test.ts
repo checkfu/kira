@@ -1,8 +1,12 @@
 import type { LinksListed } from "@kira/wire/LinksApi"
-import { Effect, Layer } from "effect"
+import { person } from "@kira/board/Values"
+import { Effect, Layer, Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, expect, it } from "vitest"
+import { LookingProvider } from "../src/Looking.ts"
 import {
 	AllowPublicLinks,
 	MakePublicLink,
@@ -14,6 +18,7 @@ import { ShareMenu } from "../src/ShareMenu.ts"
 import { PublicLinks } from "../src/settings/PublicLinks.ts"
 import { BEA, world } from "./world.ts"
 
+const CY = "cy@example.com"
 const ADDRESS = `https://door.example/s/${"a".repeat(64)}`
 const link = (id: string, item = "d1", title: string | null = "Landing") => ({
 	id,
@@ -26,7 +31,7 @@ const link = (id: string, item = "d1", title: string | null = "Landing") => ({
 	openedAt: null,
 	keptAt: null,
 })
-const kira = (listed: LinksListed) => {
+const kira = (listed: LinksListed, seed: Parameters<typeof world>[0] = () => undefined) => {
 	const asked: Array<string> = []
 	let there = listed
 	const layer = Layer.mergeAll(
@@ -65,7 +70,7 @@ const kira = (listed: LinksListed) => {
 				}),
 			),
 		),
-	).pipe(Layer.provideMerge(world(() => undefined).layer))
+	).pipe(Layer.provideMerge(world(seed).layer))
 	return { asked, layer }
 }
 const share = {
@@ -171,6 +176,41 @@ describe("sharing with people who aren't members", () => {
 			yield* page.click(OUTSIDE)
 			yield* page.expect(Locator.text("turned off for this workspace", { exact: false })).toExist()
 			yield* page.expect(button("Make a link")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+/** Share, where the page knows whether its reader may only look. */
+const Shared = Html.component({
+	name: "Shared",
+	model: Schema.Struct({}),
+	message: UiSchema.TaggedEnum({ None: {} }),
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LookingProvider(h, {
+			key: "looking",
+			view: () => ShareMenu(h, { key: "share", props: share }),
+		}),
+})
+
+describe("a viewer", () => {
+	it("sees that a design is public, and is offered nothing they would be refused", async () => {
+		const { layer } = kira({ on: true, offers: ["design"], links: [link("one")] }, (board) => {
+			board.people.join(CY, "Cy", person(CY, 2), true)
+			board.people.setRole(CY, "owner", person(BEA, 3))
+			board.people.setRole(BEA, "viewer", person(CY, 4))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Shared, {})
+			yield* page.click(button("Share"))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Copy link to file" })).toExist()
+			yield* page.expect(OUTSIDE).toBeAbsent()
+			yield* page.click(button("Public"))
+			yield* page.expect(Locator.text("Made by", { exact: false })).toExist()
+			yield* page.expect(button("Turn off Public link")).toBeAbsent()
+			yield* page.expect(button("Make another link")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

@@ -855,6 +855,7 @@ export const handlers = (
 			acting((actor) => board.docs.move(id, from, to, actor, key)),
 		DocSave: ({ id, was, text, key, back }) =>
 			acting((actor) => board.docs.save(id, was, text, actor, key, back === true)),
+		DocBodyGet: ({ id, since }) => acting(() => board.docs.readBody(id, since)),
 		DocBodyEdit: ({ id, since, opened, ops, key }) =>
 			acting((actor) => board.docs.editBody(id, since, ops, actor, key, opened)),
 		DocSuggestions: ({ doc }) => acting(() => board.suggestions.forDoc(doc)),
@@ -866,6 +867,7 @@ export const handlers = (
 			acting((actor) => board.suggestions.accept(suggestion, i, force === true, actor, key)),
 		HunkReject: ({ suggestion, i }) =>
 			acting((actor) => board.suggestions.reject(suggestion, i, actor)),
+		DesignGet: ({ id, since }) => acting(() => board.designs.read(id, since)),
 		DesignEdit: ({ id, since, ops, pasted }) =>
 			acting((actor) => board.designs.edit(id, since, ops, board.designs.pasting(pasted, actor))),
 		DesignPaste: ({ id, home, html, key }) =>
@@ -1076,6 +1078,8 @@ export const handlers = (
 							: Effect.fail(refusal("BadInput", problem)),
 					),
 			),
+		ConnectionLabel: ({ id, was, to, key }) =>
+			acting((actor) => board.connections.label(id, was, to, actor, key)),
 		ConnectionBringsOutside: ({ id, was, to, key }) =>
 			acting((actor) => board.connections.bringsOutside(id, was, to, actor, key)),
 		ToolPolicySet: ({ connection, tool, was, to, key }) =>

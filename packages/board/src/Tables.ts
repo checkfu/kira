@@ -3795,6 +3795,10 @@ UPDATE hosted_bots SET mode = 'usual' WHERE bot IN (SELECT id FROM bots WHERE tr
 -- the colors a person picked for the app, and whether it wears them, as JSON; null until they do
 ALTER TABLE person_settings ADD COLUMN theme TEXT;
 `,
+	// what a person calls an account, where one app is connected more than once (Connections.ts)
+	`
+ALTER TABLE connections ADD COLUMN label TEXT;
+`,
 	// when the copy a public link's guests see was made; null for a link that shows its item as it is
 	`
 ALTER TABLE public_links ADD COLUMN kept_at INTEGER;

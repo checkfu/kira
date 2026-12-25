@@ -11,7 +11,8 @@ import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 const at = (file: string) => `/f/${file}`
-const chart = (asked: object) => `\`\`\`kira-chart\n${JSON.stringify(asked)}\n\`\`\``
+const chart = (asked: Readonly<Record<string, string>>) =>
+	`\`\`\`kira-chart\n${JSON.stringify(asked)}\n\`\`\``
 const STATUS = chart({ title: "By status", view: "lake_issues", group: "status" })
 const digest = (id: string) => id.slice(-1).repeat(64)
 

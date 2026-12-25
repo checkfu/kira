@@ -259,7 +259,7 @@ export const titleWas = (typed: TitleTyped | null, sent: string | null, held: st
 export const DOC_TITLE_NOT_SAVED =
 	"Someone changed this title while you were typing, and theirs is kept. Yours is still in the field, not saved. To replace theirs, change yours and leave the field. To show theirs, empty the field and leave it."
 
-/** The longest wait between two tries of a save that keeps failing. */
+/** The longest wait between two tries of a save, or of the first read, that keeps failing. */
 const SAVE_AFTER_MOST = 60_000
 
 /** Whether a doc is as it was made: no name of its own, nothing written, and not put away. */
@@ -924,7 +924,12 @@ export const DocBody = Html.component({
 			unread &&
 				!onItsWay(sync) &&
 				Subscription.make("doc-read", `${$.model.held === null}:${$.props.edits}`, () =>
-					Stream.succeed(DocBodyMessage.ReadDue()),
+					$.model.held === null && $.model.wait > SAVE_AFTER
+						? // the first read failed: asked again after the wait, which grows with each failure
+							Stream.fromEffect(
+								Effect.as(Effect.sleep(`${$.model.wait} millis`), DocBodyMessage.ReadDue()),
+							)
+						: Stream.succeed(DocBodyMessage.ReadDue()),
 				),
 			// "Saved" fades a moment after the save it says landed; another save starts the moment over
 			$.model.said._tag === "Saved" &&

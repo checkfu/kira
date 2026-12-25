@@ -256,23 +256,6 @@ export const makeBlock = (
 	return block
 }
 
-let counter = 0
-
-// a phone's JavaScript engine may have no crypto
-const platformCrypto = () =>
-	(globalThis as { readonly crypto?: { readonly randomUUID?: () => string } }).crypto
-
-/** A fresh block id. Random, so two people's new blocks never collide. */
-export const newBlockId: MakeId = () => {
-	counter += 1
-	const crypto = platformCrypto()
-	const random =
-		crypto?.randomUUID === undefined
-			? Math.random().toString(36).slice(2, 10)
-			: crypto.randomUUID().slice(0, 8)
-	return `b${Date.now().toString(36)}${counter.toString(36)}${random}`
-}
-
 export const MAX_INDENT = 6
 
 export const inlineLength = (inline: Inline) =>
@@ -703,7 +686,7 @@ export const headingOf = (level: number): BlockType =>
 	HEADINGS[Math.min(3, level) - 1] ?? "heading3"
 
 /** Reads Markdown into blocks, line by line. It never fails: what it doesn't know stays text. */
-export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): ReadonlyArray<Block> => {
+export const fromMarkdown = (source: string, makeId: MakeId): ReadonlyArray<Block> => {
 	const lines = source.replaceAll("\r\n", "\n").split("\n")
 	const out: Array<Block> = []
 	let paragraphLines: Array<string> = []

@@ -189,78 +189,77 @@ const blocksOf = (text: string, copying: Copying): ReadonlyArray<GuestBlock> => 
 	let charts = 0
 	/** the number each depth of a numbered list has come to */
 	const counts: Array<number> = []
-	return fromMarkdown(text, () => String((made += 1))).flatMap(
-		(block): ReadonlyArray<GuestBlock> => {
-			const words = wordsOf(block.content, copying.site)
-			const indent = block.indent ?? 0
-			const color = block.color ?? null
-			counts.length = block.type === "numbered" ? Math.min(counts.length, indent + 1) : 0
-			switch (block.type) {
-				case "heading1":
-				case "heading2":
-				case "heading3":
-					return [{ _tag: "Text", as: HEADS[block.type], words, indent, color }]
-				case "paragraph":
-				case "quote":
-				case "callout":
-					return [
-						{
-							_tag: "Text",
-							as: block.type === "paragraph" ? "p" : block.type,
-							words,
-							indent,
-							color,
-						},
-					]
-				case "bulleted":
-				case "toggle":
-					return [{ _tag: "Item", mark: "•", words, indent, color }]
-				case "todo":
-					return [{ _tag: "Item", mark: block.checked === true ? "☑" : "☐", words, indent, color }]
-				case "numbered": {
-					const count = block.start ?? (counts[indent] ?? 0) + 1
-					counts[indent] = count
-					return [{ _tag: "Item", mark: `${count}.`, words, indent, color }]
-				}
-				case "code":
-					if (block.language !== CHART_BLOCK) {
-						return [
-							{
-								_tag: "Code",
-								text: block.content
-									.map((run) => run.text)
-									.join("")
-									.replaceAll(NAMED, "@someone"),
-							},
-						]
-					}
-					charts += 1
-					return charts > CHARTS_MOST ? [{ _tag: "NoChart" }] : [chartOf(block, copying)]
-				case "divider":
-					return [{ _tag: "Rule" }]
-				case "image": {
-					const file = STORED.exec(block.image?.src ?? "")?.[1]
-					return file === undefined ? [] : [{ _tag: "Picture", file, words }]
-				}
-				case "table":
-					return [
-						{
-							_tag: "Table",
-							header: block.table?.header === true,
-							rows: (block.table?.rows ?? []).map((row) =>
-								row.map((cell) => wordsOf(cell, copying.site)),
-							),
-						},
-					]
-				// a list of its headings, and what the app alone draws
-				case "toc":
-				case "embed":
-				case "database":
-				case "button":
-					return []
+	const guestBlocks = (block: Block): ReadonlyArray<GuestBlock> => {
+		const words = wordsOf(block.content, copying.site)
+		const indent = block.indent ?? 0
+		const color = block.color ?? null
+		counts.length = block.type === "numbered" ? Math.min(counts.length, indent + 1) : 0
+		switch (block.type) {
+			case "heading1":
+			case "heading2":
+			case "heading3":
+				return [{ _tag: "Text", as: HEADS[block.type], words, indent, color }]
+			case "paragraph":
+			case "quote":
+			case "callout":
+				return [
+					{
+						_tag: "Text",
+						as: block.type === "paragraph" ? "p" : block.type,
+						words,
+						indent,
+						color,
+					},
+				]
+			case "bulleted":
+			case "toggle":
+				return [{ _tag: "Item", mark: "•", words, indent, color }]
+			case "todo":
+				return [{ _tag: "Item", mark: block.checked === true ? "☑" : "☐", words, indent, color }]
+			case "numbered": {
+				const count = block.start ?? (counts[indent] ?? 0) + 1
+				counts[indent] = count
+				return [{ _tag: "Item", mark: `${count}.`, words, indent, color }]
 			}
-		},
-	)
+			case "code":
+				if (block.language !== CHART_BLOCK) {
+					return [
+						{
+							_tag: "Code",
+							text: block.content
+								.map((run) => run.text)
+								.join("")
+								.replaceAll(NAMED, "@someone"),
+						},
+					]
+				}
+				charts += 1
+				return charts > CHARTS_MOST ? [{ _tag: "NoChart" }] : [chartOf(block, copying)]
+			case "divider":
+				return [{ _tag: "Rule" }]
+			case "image": {
+				const file = STORED.exec(block.image?.src ?? "")?.[1]
+				return file === undefined ? [] : [{ _tag: "Picture", file, words }]
+			}
+			case "table":
+				return [
+					{
+						_tag: "Table",
+						header: block.table?.header === true,
+						rows: (block.table?.rows ?? []).map((row) =>
+							row.map((cell) => wordsOf(cell, copying.site)),
+						),
+					},
+				]
+			// a list of its headings, and what the app alone draws
+			case "toc":
+			case "embed":
+			case "database":
+			case "button":
+				return []
+		}
+	}
+	return fromMarkdown(text, () => String((made += 1))).flatMap(guestBlocks)
 }
 
 /** The copy of a doc its guests are shown, as it is kept with the link. */

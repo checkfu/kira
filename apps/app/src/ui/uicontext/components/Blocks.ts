@@ -5,7 +5,6 @@ import {
 	normalize,
 	slice,
 	isHeadingType,
-	newBlockId,
 	makeBlock,
 	MAX_INDENT,
 	safeHref,
@@ -13,7 +12,7 @@ import {
 	parseInline,
 	EMPTY_HEAD,
 	headingOf,
-	fromMarkdown,
+	fromMarkdown as readMarkdown,
 	NOTE,
 	webAddress,
 	delimiters,
@@ -33,7 +32,6 @@ import type {
 import { Schema } from "effect"
 import { readTsv } from "./Tsv.ts"
 import { BlockButton } from "./domain/BlockButton.ts"
-import { OptionTone } from "./domain/OptionTone.ts"
 import { formatBytes } from "./domain/Upload.ts"
 import type { Point, Range } from "./domain/TextRange.ts"
 
@@ -53,7 +51,6 @@ export {
 	BlockType,
 	Embed,
 	EmbedMedia,
-	fromMarkdown,
 	Inline,
 	inlineLength,
 	isHeadingType,
@@ -61,7 +58,6 @@ export {
 	Mark,
 	MAX_INDENT,
 	MentionRef,
-	newBlockId,
 	normalize,
 	parseInline,
 	run,
@@ -69,6 +65,27 @@ export {
 	slice,
 } from "@kira/board/Blocks"
 export type { BlockExtra, Draft, MakeId } from "@kira/board/Blocks"
+
+let counter = 0
+
+// a phone's JavaScript engine may have no crypto
+const platformCrypto = () =>
+	(globalThis as { readonly crypto?: { readonly randomUUID?: () => string } }).crypto
+
+/** A fresh block id. Random, so two people's new blocks never collide. */
+export const newBlockId: MakeId = () => {
+	counter += 1
+	const crypto = platformCrypto()
+	const random =
+		crypto?.randomUUID === undefined
+			? Math.random().toString(36).slice(2, 10)
+			: crypto.randomUUID().slice(0, 8)
+	return `b${Date.now().toString(36)}${counter.toString(36)}${random}`
+}
+
+/** Reads Markdown into blocks, line by line. It never fails: what it doesn't know stays text. */
+export const fromMarkdown = (source: string, makeId: MakeId = newBlockId) =>
+	readMarkdown(source, makeId)
 
 /** A block of the editor's: what markdown says of one, and a button's steps, which it can't. */
 export const Block = /* @__PURE__ */ Schema.Struct({
@@ -2026,17 +2043,18 @@ const readsAs = (written: string, pieces: ReadonlyArray<Piece>) => {
 	return markedChars(parseInline(written)).join("\n") === markedChars(wanted).join("\n")
 }
 
+const tagsOf = (inline: Inline) => [
+	...((inline.marks ?? []).includes("underline") ? [["<u>", "</u>"] as const] : []),
+	...(inline.color === undefined
+		? []
+		: [[`<span data-color="${inline.color}">`, "</span>"] as const]),
+	...(inline.highlight === undefined
+		? []
+		: [[`<mark data-color="${inline.highlight}">`, "</mark>"] as const]),
+]
+
 /** A line's runs as Markdown with nothing left out: each stretch alike in underline and colors, in its tags. */
 const taggedMarkdown = (line: ReadonlyArray<Inline>): string => {
-	const tagsOf = (inline: Inline) => [
-		...((inline.marks ?? []).includes("underline") ? [["<u>", "</u>"] as const] : []),
-		...(inline.color === undefined
-			? []
-			: [[`<span data-color="${inline.color}">`, "</span>"] as const]),
-		...(inline.highlight === undefined
-			? []
-			: [[`<mark data-color="${inline.highlight}">`, "</mark>"] as const]),
-	]
 	const stretches: Array<{
 		readonly tags: ReturnType<typeof tagsOf>
 		readonly runs: Array<Inline>

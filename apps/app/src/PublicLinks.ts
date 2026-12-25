@@ -161,7 +161,7 @@ const linkWords = (
 		...(link.expiresAt === null ? [] : [`ends ${new Date(link.expiresAt).toLocaleDateString()}`]),
 	].join(", ")
 
-/** One open link, with what turns it off. */
+/** One open link, with what turns it off; null for someone who may not. */
 export const linkRow = <M>(
 	h: Html.H<M>,
 	link: PublicLink,
@@ -169,9 +169,9 @@ export const linkRow = <M>(
 		readonly label: string
 		readonly people: ReadonlyArray<{ readonly email: string; readonly name: string }>
 		readonly now: number | null
-		readonly turnOff: M
+		readonly turnOff: M | null
 		/** brings what its guests see up to date, where they are shown a copy */
-		readonly refresh?: M
+		readonly refresh?: M | null
 	},
 ) =>
 	row(
@@ -179,17 +179,18 @@ export const linkRow = <M>(
 		given.label,
 		h.span.attrs(sx(part.hint, part.hintWrap)).children(linkWords(link, given.people, given.now)),
 		[
-			given.refresh !== undefined &&
+			(given.refresh ?? null) !== null &&
 				link.keptAt !== null &&
 				Button(h, { size: "sm", emphasis: "outline" })
 					.key(`refresh-${link.id}`)
 					.attrs({ "aria-label": `Update ${given.label}` })
 					.on("click", given.refresh)
 					.children("Update"),
-			Button(h, { size: "sm", emphasis: "outline" })
-				.key(`off-${link.id}`)
-				.attrs({ "aria-label": `Turn off ${given.label}` })
-				.on("click", given.turnOff)
-				.children("Turn off"),
+			given.turnOff !== null &&
+				Button(h, { size: "sm", emphasis: "outline" })
+					.key(`off-${link.id}`)
+					.attrs({ "aria-label": `Turn off ${given.label}` })
+					.on("click", given.turnOff)
+					.children("Turn off"),
 		],
 	)

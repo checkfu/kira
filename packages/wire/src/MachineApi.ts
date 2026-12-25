@@ -151,6 +151,17 @@ export type MachineStart = typeof MachineStart.Type
 export const MachineFile = Schema.Struct({ id: Schema.String, name: Schema.String })
 export type MachineFile = typeof MachineFile.Type
 
+/** What a session made from a turn of another on the same machine begins with. */
+export const MachineFork = Schema.Struct({
+	/** the session it was made from: its files are taken from that one's worktree */
+	session: Schema.String,
+	/** the message that began the turn after, by its place: the files are as they were before it; null for as they are */
+	next: Schema.NullOr(Schema.Int),
+	/** what was said there until then, for its agent, which was not in it */
+	soFar: Schema.String,
+})
+export type MachineFork = typeof MachineFork.Type
+
 /** A session as its machine is told of it. */
 export const MachineSession = Schema.Struct({
 	/** Last feed event the board stored, including uploads whose acknowledgements never reached the connector. */
@@ -180,6 +191,8 @@ export const MachineSession = Schema.Struct({
 	carry: Schema.optionalKey(CarryWanted),
 	/** Where it starts from, only until its terminal has started, and only when it is not the default. */
 	start: Schema.optionalKey(MachineStart),
+	/** It was made from a turn of another, only until its agent has started; left out for any other. */
+	fork: Schema.optionalKey(MachineFork),
 	/**
 	 * The files its person gave with its first words, only until its terminal has started: the machine
 	 * fetches each (`file`). Left out when there are none, and by a kira built before them.

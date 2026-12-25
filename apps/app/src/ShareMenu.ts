@@ -7,6 +7,7 @@ import * as stylex from "@stylexjs/stylex"
 import { PublicLinksOf } from "./PublicLinks.ts"
 import { ShareDoubt, ShareOutside, ShareVersion } from "./ShareOutside.ts"
 import { ago } from "./Dates.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -44,7 +45,7 @@ const ShareMenuEvents = UiSchema.TaggedEnum({
 
 export const ShareMenu = Html.component({
 	name: "ShareMenu",
-	reads: { now: nowSource },
+	reads: { looking: lookingSource, now: nowSource },
 	props: Schema.Struct({
 		rows: Schema.Array(ShareRow),
 		/** what is open here, when its kind has a view for people who aren't members */
@@ -90,7 +91,7 @@ export const ShareMenu = Html.component({
 				align: "end",
 				entries: [
 					...rows.map((each) => ({ _tag: "Item" as const, ...each })),
-					...(item === undefined
+					...(item === undefined || lookingOf(h)
 						? []
 						: [
 								{ _tag: "Separator" as const },
