@@ -280,6 +280,7 @@ describe("roles", () => {
 		board.bots.set(BOT, "mayWrite", false, person(BEN, 10))
 		const answered = makeDoor(board, false).answer("approval_1", true, person(BEN, 11))
 		assert.strictEqual(answered.state, "failed")
+		assert.include(answered.result ?? "", "This agent may read and post messages")
 	})
 
 	it("invites someone with a role, an owner by an owner, and withdraws an admin's invitations as they stop being one", () => {

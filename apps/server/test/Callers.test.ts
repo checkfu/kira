@@ -55,7 +55,10 @@ describe("the member calling", () => {
 				[401, "Signed out"],
 			)
 			const bare = yield* calling(signedInAs, {})
-			assert.isTrue(Result.isFailure(bare))
+			assert.deepStrictEqual(
+				Result.isFailure(bare) && [bare.failure.status, bare.failure.message],
+				[401, "Signed out"],
+			)
 		}),
 	)
 

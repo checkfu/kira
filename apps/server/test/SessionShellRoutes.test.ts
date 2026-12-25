@@ -115,7 +115,9 @@ describe("the shells of a session on a machine", () => {
 				const app = yield* ask(method, { ...how, headers: { [AGENT_HEADER]: "An app" } })
 				assert.strictEqual(app.status, 403)
 				assert.include(app.said, "Only a person")
-				assert.notStrictEqual((yield* ask(method, { ...how, as: "eve@example.com" })).status, 200)
+				const stranger = yield* ask(method, { ...how, as: "eve@example.com" })
+				assert.strictEqual(stranger.status, 403)
+				assert.include(stranger.said, "You aren't a member")
 			}
 			// its owner, once they may only look
 			board.people.setRole(BEN, "owner", person(ADA, 5))

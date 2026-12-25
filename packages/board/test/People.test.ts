@@ -50,11 +50,13 @@ describe("people", () => {
 		people.join(BOB, "Bob", person(BOB, 5))
 		people.everyone(6)
 		refused("NotYours", () => people.rename(BOB, "Other", person(ADA, 7)))
-		assert.throws(() =>
-			sql.atomically(() => {
-				people.rename(BOB, "Other", person(BOB, 8))
-				throw new Error("roll back")
-			}),
+		assert.throws(
+			() =>
+				sql.atomically(() => {
+					people.rename(BOB, "Other", person(BOB, 8))
+					throw new Error("roll back")
+				}),
+			"roll back",
 		)
 		assert.strictEqual(people.get(BOB)?.name, "Bob II")
 		assert.strictEqual(pulse(), start + 3)

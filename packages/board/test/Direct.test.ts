@@ -720,13 +720,20 @@ describe("direct conversations", () => {
 		assert.strictEqual(again.id, "dm1")
 		const mine = board.channels.start({ id: "own", with: [CY] }, person(CY, 31), "own")
 		assert.deepStrictEqual([mine.direct, mine.members], [true, [CY]])
-		assert.throws(() =>
-			board.channels.start({ id: "x", with: ["nobody@example.com"] }, person(ADA, 32), "x"),
+		assert.throws(
+			() => board.channels.start({ id: "x", with: ["nobody@example.com"] }, person(ADA, 32), "x"),
+			"nobody@example.com is not in the workspace.",
 		)
-		assert.throws(() => board.channels.edit("dm1", "title", "dm1", "renamed", person(ADA, 33), "r"))
+		assert.throws(
+			() => board.channels.edit("dm1", "title", "dm1", "renamed", person(ADA, 33), "r"),
+			"A direct conversation is named by its members",
+		)
 		// a bot is never in one, nor starts one
 		const agent: Actor = { by: AGENT_OF_CY, kind: "agent", for: CY, door: "mcp", at: 34 }
-		assert.throws(() => board.channels.start({ id: "y", with: [BOB] }, agent, "y"))
+		assert.throws(
+			() => board.channels.start({ id: "y", with: [BOB] }, agent, "y"),
+			"Only a person can do this",
+		)
 	})
 
 	it("someone removed from the workspace stays in it for the others, named as before", () => {
@@ -972,8 +979,9 @@ describe("a channel stored as private, from before every channel was open", () =
 
 	it("a direct conversation has fixed people: nobody is added to one, nor leaves", () => {
 		const { board } = world("direct")
-		assert.throws(() => board.channels.addMember("dm1", CY, person(ADA, 50), "k50"))
-		assert.throws(() => board.channels.leave("dm1", person(ADA, 50), "l50"))
+		const fixed = "A direct conversation's people are fixed"
+		assert.throws(() => board.channels.addMember("dm1", CY, person(ADA, 50), "k50"), fixed)
+		assert.throws(() => board.channels.leave("dm1", person(ADA, 50), "l50"), fixed)
 		assert.deepStrictEqual(board.channels.get("dm1")?.private, false)
 	})
 
@@ -998,8 +1006,9 @@ describe("a channel stored as private, from before every channel was open", () =
 			"o1",
 		)
 		assert.lengthOf(board.messages.find("open words", 50, ADA), 1)
-		assert.throws(() => board.channels.addMember("general", CY, person(ADA, 61), "k61"))
-		assert.throws(() => board.channels.leave("general", person(ADA, 61), "l61"))
+		const open = "Channels are open to everyone in the workspace"
+		assert.throws(() => board.channels.addMember("general", CY, person(ADA, 61), "k61"), open)
+		assert.throws(() => board.channels.leave("general", person(ADA, 61), "l61"), open)
 		assert.deepStrictEqual(
 			makeDoor(board).get({ channel: "general" }, cysDoorCall).channel?.name,
 			"general",
