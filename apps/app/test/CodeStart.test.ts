@@ -572,6 +572,37 @@ describe("starting a session", () => {
 		})
 	})
 
+	// SEEN: the machine picked went offline as its person typed, and Send would have started on their other one
+	it("keeps the machine picked when it goes offline, and starts nothing on another", () => {
+		scene((s) => {
+			const mine = (online: boolean) => [
+				machine(LAPTOP, "Laptop", BEA),
+				machine(STUDIO, "Studio", BEA, online),
+			]
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", mine(true))
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("keys", { service: { connected: false, canKeepKeys: false }, providers: [] })
+				.loaded("setup", SET_UP)
+				.childEmit(Menu, "machine", {
+					_tag: "RequestedPickRadio",
+					group: "machine",
+					value: STUDIO,
+				})
+				.loaded("setup", SET_UP)
+				.loaded("machines", mine(false))
+				.childEmit(Composer, "start", sent)
+				.expectNone()
+				.expect(
+					Locator.text(
+						"Studio is offline. Pick another place to run this, or send again once it is back.",
+					),
+				)
+				.toExist()
+		})
+	})
+
 	it("with no host and one machine, starts what was typed there with the tool picked, and warns of nothing", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })

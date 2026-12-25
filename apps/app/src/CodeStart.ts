@@ -123,11 +123,17 @@ const Where = Schema.Union([
 ])
 type Where = typeof Where.Type
 
-/** The machine a session starts on: the one picked while it is online, or your first online one. */
-const machineOf = (mine: ReadonlyArray<Mine>, where: Where) =>
-	(where._tag === "Machine"
-		? mine.find((machine) => machine.online && machine.id === where.id)
-		: undefined) ?? mine.find((machine) => machine.online)
+/**
+ * The machine a session starts on: the one picked, or your first online one. A pick stays though its
+ * machine goes offline, and Send says so: words meant for one computer never start on another. None
+ * while no machine of yours is online.
+ */
+const machineOf = (mine: ReadonlyArray<Mine>, where: Where) => {
+	const online = mine.find((machine) => machine.online)
+	return online === undefined || where._tag !== "Machine"
+		? online
+		: (mine.find((machine) => machine.id === where.id) ?? online)
+}
 
 /**
  * What a start carries of what it runs on: an agent session of the machine's, with the name its
@@ -414,7 +420,13 @@ const WhereToggle = <M>(
 			key: "machine",
 			title: "Runs on",
 			value: options.machine.id,
-			among: online,
+			among: options.machines.flatMap(({ id, name, online: here }) =>
+				here
+					? [{ id, name }]
+					: id === options.machine?.id
+						? [{ id, name: `${name} (offline)` }]
+						: [],
+			),
 			only: (name) => `On ${name}`,
 			picked: options.picked,
 		})
@@ -1251,6 +1263,14 @@ export const StartSession = Html.component({
 					if (machine === undefined) {
 						return $.evolve({
 							outcome: refused(request, "None of your machines is online to run this."),
+						})
+					}
+					if (!machine.online) {
+						return $.evolve({
+							outcome: refused(
+								request,
+								`${machine.name} is offline. Pick another place to run this, or send again once it is back.`,
+							),
 						})
 					}
 					// a session on a machine is an agent's: nothing is started on one that offers none
