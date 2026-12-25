@@ -89,7 +89,7 @@ import { Learning } from "./Learning.ts"
 import { Memory } from "./Memory.ts"
 import { BotPrograms } from "./Programs.ts"
 import { Publish } from "./Publish.ts"
-import { BotSharing, usedByWords } from "./Sharing.ts"
+import { BotSharing, TOLD_AT, usedByWords } from "./Sharing.ts"
 import { BotSkills } from "./Skills.ts"
 import { Versions } from "./Versions.ts"
 import { VoiceSettings } from "./Voice.ts"
@@ -492,6 +492,8 @@ const BotHomeShown = Html.component({
 						name: own.name,
 						shared: own.shared,
 						onComputer: own.engine !== null,
+						writesFiles: own.machineFolders.some(({ writes }) => writes !== "no"),
+						programsWait: own.programsWait === true,
 						people: own.people,
 						members: Option.getOrElse(people, () => []).flatMap((each) =>
 							each.email !== own.owner &&
@@ -1261,7 +1263,7 @@ const BotHomeShown = Html.component({
 									.children("It's still being made: a chat started now begins once it's ready."),
 						),
 				h.section.attrs({ "aria-label": "Instructions", ...sx(styles.section) }).children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("What it should do"),
+					h.h2.attrs({ id: TOLD_AT, ...sx(styles.sectionTitle) }).children("What it should do"),
 					// typed and not saved: kept for a reload, and asked about before leaving
 					UnsavedText(h, {
 						key: `unsaved:instructions:${bot.id}`,

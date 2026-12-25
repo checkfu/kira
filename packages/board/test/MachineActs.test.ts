@@ -245,6 +245,51 @@ describe("a bot in a folder on its person's computer", () => {
 		}
 	})
 
+	it("asks before each file again once it was shared, with everyone or with one person", () => {
+		const rule = (b: ReturnType<typeof setUp>["b"]) =>
+			b.hosted.of(ADA)[0]?.machineFolders.map(({ writes }) => writes)
+		for (const sharing of [{ _tag: "Everyone" }, { _tag: "People", people: [BOB] }] as const) {
+			const { b, give, write, waiting } = setUp("always")
+			b.hosted.edit(MAX, { sharing }, ada(T0 - 500))
+			// in the write that shares it, not the one that stops
+			assert.deepStrictEqual(rule(b), ["each"])
+			assert.strictEqual(
+				refusedAs(() => give("always")),
+				"BadInput",
+			)
+			b.hosted.edit(MAX, { sharing: { _tag: "Mine" } }, ada(T0 - 400))
+			assert.strictEqual(refusedAs(write), "NeedsApproval")
+			assert.lengthOf(waiting(), 1)
+			// its person may let it again, now that they can read what it is told
+			const machineFolder = { machine: MINI, project: "p_app", writes: "always" } as const
+			b.hosted.edit(MAX, { machineFolder }, ada())
+			assert.deepStrictEqual(rule(b), ["always"])
+		}
+	})
+
+	it("writes without asking still where it was never shared", () => {
+		const { b, write, waiting } = setUp("always")
+		b.hosted.edit(MAX, { sharing: { _tag: "Mine" } }, ada(T0 - 500))
+		assert.strictEqual(refusedAs(write), "none")
+		assert.lengthOf(waiting(), 0)
+	})
+
+	it("is let write without asking by no undo", () => {
+		const { b, give } = setUp("always")
+		b.hosted.edit(MAX, { shared: true }, ada(T0 - 500))
+		b.hosted.edit(MAX, { shared: false }, ada(T0 - 400))
+		const undoLast = (at: number) => {
+			const line = b.history("hosted_bot", MAX).findLast(({ field }) => field === "machine_folders")
+			return refusedAs(() => b.undo(line?.seq ?? 0, ada(T0 + at), `undo-${at}`))
+		}
+		assert.strictEqual(undoLast(1), "NotAllowedHere")
+		assert.strictEqual(b.hosted.get(MAX)?.machineFolders[0]?.writes, "each")
+		// one taken away comes back as it was, asking each time
+		give(null)
+		assert.strictEqual(undoLast(2), "none")
+		assert.strictEqual(b.hosted.get(MAX)?.machineFolders[0]?.writes, "each")
+	})
+
 	it("has its agent told again as it is shared, and as it is its person's alone again", () => {
 		const { b } = setUp()
 		const isTold = () => {

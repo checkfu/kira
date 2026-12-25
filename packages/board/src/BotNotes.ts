@@ -406,8 +406,12 @@ export const makeBotNotes = (
 			const person = ownerOnly(bot, actor.by)
 			Schema.decodeSync(NotePath)(path)
 			const had = rowOf(bot, person, path)
-			// one that says so already was saved before, and the answer lost: no one else's change
-			if (had?.text !== text && (had === undefined ? "" : digestOf(had.text)) !== base) {
+			if (had?.text === text && had.until === null) {
+				// it says so already: saved before, and the answer lost, it is no one else's change. One
+				// with a last day is saved: that is how its person makes it stay
+				return { ...lineOf(had), text, base: digestOf(text) }
+			}
+			if ((had === undefined ? "" : digestOf(had.text)) !== base) {
 				throw refusal("Changed")
 			}
 			kept(bot, person, path, text)
