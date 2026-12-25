@@ -1,3 +1,5 @@
+import { nextAt } from "./NextAt.ts"
+
 /** The most a text kept from outside holds, in bytes. */
 export const SAMPLE_BYTES = 4096
 
@@ -48,12 +50,33 @@ const SIGN_IN = /(https?:\/\/)[^\s/@:]+:[^\s/@]+@/giu
 const ADDRESS = /(?<![\w.+-])(?!git@)[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu
 /** What a key looks like in words a person wrote: narrower than `scrubbed`, which may take too much. */
 const KEYS: ReadonlyArray<RegExp> = [
-	/\beyJ[\w-]+\.[\w-]+\.[\w-]+/gu,
 	/\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|glpat|xapp|xox[abp])[-_][\w-]{8,}/giu,
 	/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/giu,
 	// twenty letters and digits together, both among them: no word, date or path is
 	/(?<![A-Za-z0-9])(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{20,}={0,2}/gu,
 ]
+
+/** A signed token, or only its first part: that is taken with it, so it is looked through once. */
+const SIGNED = /\beyJ[\w-]+(\.[\w-]+\.[\w-]+)?/gu
+
+/** Words with the value of each `token: …` and its kin put as "…", where a digit is in the value. */
+const withoutNamed = (text: string): string => {
+	const named = /\b(?:token|key|secret|password|passwd|pwd|apikey)\s*:\s*(?=\S{6})/giu
+	const digitAt = nextAt(text, /\d/gu)
+	const spaceAt = nextAt(text, /\s/gu)
+	const kept: Array<string> = []
+	let at = 0
+	while (named.exec(text) !== null) {
+		const value = named.lastIndex
+		const end = Math.min(spaceAt(value), text.length)
+		if (digitAt(value) < end) {
+			kept.push(text.slice(at, value), "…")
+			at = end
+			named.lastIndex = end
+		}
+	}
+	return `${kept.join("")}${text.slice(at)}`
+}
 
 /** Words with what was secret put as "…", and whether any were a key, or a person's address. */
 interface Unkeyed {
@@ -67,14 +90,12 @@ interface Unkeyed {
  * "…", and whether there were any: what leaves the workspace in a file. Never longer than it was.
  */
 export const withoutKeys = (text: string): Unkeyed => {
-	const signedOut = text
-		.replaceAll(SIGN_IN, "$1…@")
-		.replaceAll(/\b(bearer|basic)\s+(?=\S*\d)[\w.~+/=-]{8,}/giu, "$1 …")
-		.replaceAll(SECRET_PAIR, "$1=…")
-		.replaceAll(
-			/\b((?:token|key|secret|password|passwd|pwd|apikey)\s*:\s*)(?=\S*\d)\S{6,}/giu,
-			"$1…",
-		)
+	const signedOut = withoutNamed(
+		text
+			.replaceAll(SIGN_IN, "$1…@")
+			.replaceAll(/\b(bearer|basic)\s+(?=\S*\d)[\w.~+/=-]{8,}/giu, "$1 …")
+			.replaceAll(SECRET_PAIR, "$1=…"),
+	).replaceAll(SIGNED, (found, rest?: string) => (rest === undefined ? found : "…"))
 	const unkeyed = KEYS.reduce((left, key) => left.replaceAll(key, "…"), signedOut)
 	const unaddressed = unkeyed.replaceAll(ADDRESS, "…")
 	return { text: unaddressed, keys: unkeyed !== text, addresses: unaddressed !== unkeyed }
