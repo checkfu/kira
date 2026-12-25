@@ -748,6 +748,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 			// several of its person's bots at once, spending as they go: it waits for their yes unless each
 			// is trusted, nothing it read today came from outside, and no model costs more than the bot's own
 			const { helpers } = decode(Acts.HelpersStart.input, input)
+			// its answer was lost: it answers with the set there is
+			if (board.helpers.began(key)) {
+				return
+			}
 			const { to } = board.helpers.plan(actor.by, actor.for, helpers, actor.at)
 			const parts = to.map((bot, place) => {
 				const piece = helpers[place]
