@@ -3929,4 +3929,9 @@ ALTER TABLE code_sessions ADD COLUMN continues TEXT;
 ALTER TABLE code_sessions ADD COLUMN continues_here INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE code_sessions ADD COLUMN so_far TEXT;
 `,
+	// a chat app's link hears one person, by their own ID in the app, where it was to be one conversation
+	`
+ALTER TABLE bot_chat_channels RENAME COLUMN space TO sender;
+ALTER TABLE project_chat_channels RENAME COLUMN space TO sender;
+`,
 ]

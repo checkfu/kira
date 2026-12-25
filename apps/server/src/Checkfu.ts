@@ -526,6 +526,10 @@ const CatalogEntryRead = Schema.Struct({
 			),
 		}),
 	),
+	/** what a channel of a chat app asks for, and which of its tokens it answers with */
+	channel: Schema.optional(
+		Schema.Struct({ inputs: Schema.Array(Schema.String), credential: Schema.String }),
+	),
 	mcp: Schema.optional(
 		Schema.Struct({
 			url: Schema.String,
@@ -801,7 +805,20 @@ const SessionOwner = Schema.Struct({
 const BoundChannel = Schema.Struct({
 	id: Schema.String,
 	path: Schema.String,
-	receiver_url: Schema.optional(Schema.String),
+	/** who it hears, as the service kept it: it says nothing of it where it hears everyone */
+	senders: Schema.optional(
+		Schema.Struct({ type: Schema.String, ids: Schema.optional(Schema.Array(Schema.String)) }),
+	),
+})
+/**
+ * A bound channel as it is read: what is left to do in the app's own settings, in the service's words
+ * with its address in them, and where the app's token is. An older service doesn't say where.
+ */
+const ChannelRead = Schema.Struct({
+	setup: Schema.optional(Schema.Struct({ steps: Schema.Array(Schema.String) })),
+	credential: Schema.optional(
+		Schema.NullOr(Schema.Struct({ vault_id: Schema.String, credential_id: Schema.String })),
+	),
 })
 /** The one-time token that wakes a run waiting at a signal. */
 const SignalToken = Schema.Struct({ token: Schema.String })
@@ -3667,8 +3684,35 @@ export const makeCheckfu = (
 			).pipe(Effect.map(({ id }) => id))
 
 		/**
-		 * Binds an agent to one private conversation of a team chat app: messages there start the agent
-		 * with `vault`, its sender's own. `signing` is the app's signing secret, `credential` the app's
+		 * Makes a channel that hears one person, by their own ID in the chat app. A channel serves the
+		 * whole of the app's workspace, and one that isn't told who may write hears everyone in it, each
+		 * under this member's vaults: one the service doesn't say hears only them is taken away again.
+		 */
+		const bindFor = (sender: string, channel: Readonly<Record<string, Schema.Json | undefined>>) =>
+			json(
+				BoundChannel,
+				HttpClientRequest.post("/v1/inbound_channels").pipe(
+					HttpClientRequest.bodyJsonUnsafe({
+						...channel,
+						senders: { type: "listed", ids: [sender] },
+					}),
+				),
+			).pipe(
+				Effect.tap(({ id, senders }) =>
+					senders?.type === "listed" && senders.ids?.length === 1 && senders.ids[0] === sender
+						? Effect.void
+						: Effect.andThen(
+								revokeChannel(id),
+								Effect.fail(
+									new CheckfuError({ status: 422, message: "The channel would hear everyone" }),
+								),
+							),
+				),
+			)
+
+		/**
+		 * Binds an agent to one member of a team chat app: what they write to the app starts the agent
+		 * with `vault`, their own. `signing` is the app's signing secret, `credential` the app's
 		 * token in that vault; neither is kept here, and nothing the service answers is repeated, as it
 		 * can repeat what it was sent.
 		 */
@@ -3677,29 +3721,24 @@ export const makeCheckfu = (
 			readonly agent: string
 			readonly vault: string
 			readonly credential: string
-			readonly space: string
+			/** the member's own ID in the chat app: only what they write is heard */
+			readonly sender: string
 			readonly application: string
 			readonly team: string
 			readonly signing: Redacted.Redacted
 		}) =>
 			Effect.gen(function* () {
 				const environment_id = yield* botEnvironmentId
-				return yield* json(
-					BoundChannel,
-					HttpClientRequest.post("/v1/inbound_channels").pipe(
-						HttpClientRequest.bodyJsonUnsafe({
-							type: options.type,
-							agent_id: options.agent,
-							environment_id,
-							application_id: options.application,
-							team_id: options.team,
-							space: options.space,
-							credential: { vault_id: options.vault, credential_id: options.credential },
-							vault_ids: [options.vault],
-							signing_secret: Redacted.value(options.signing),
-						}),
-					),
-				)
+				return yield* bindFor(options.sender, {
+					type: options.type,
+					agent_id: options.agent,
+					environment_id,
+					application_id: options.application,
+					team_id: options.team,
+					credential: { vault_id: options.vault, credential_id: options.credential },
+					vault_ids: [options.vault],
+					signing_secret: Redacted.value(options.signing),
+				})
 			})
 
 		/** When a channel's conversations last had a message: what is shown of what came in by it. */
@@ -3711,8 +3750,18 @@ export const makeCheckfu = (
 				).pipe(HttpClientRequest.setUrlParams({ limit: "20" })),
 			).pipe(Effect.map(({ data }) => data))
 
+		const channelRead = (channel: string) =>
+			json(
+				ChannelRead,
+				HttpClientRequest.get(`/v1/inbound_channels/${encodeURIComponent(channel)}`),
+			)
+
+		/** What is left to do in the app's settings for a channel to hear anything: the service's steps. */
+		const channelSteps = (channel: string) =>
+			Effect.map(channelRead(channel), ({ setup }) => setup?.steps ?? [])
+
 		/**
-		 * Binds the project's code agent to one member's private conversation in a chat app: its
+		 * Binds the project's code agent to one member of a team chat app: its
 		 * environment, its repository, and the vaults a session of the project is given (its own and the
 		 * repository's access), with the member's own vault (which holds the app's token) beside them.
 		 * Nobody else's vault. A channel takes no machine credential: the repository is cloned with
@@ -3729,7 +3778,8 @@ export const makeCheckfu = (
 			/** the member's own vault, and the app's token in it */
 			readonly vault: string
 			readonly credential: string
-			readonly space: string
+			/** the member's own ID in the chat app: only what they write is heard */
+			readonly sender: string
 			readonly application: string
 			readonly team: string
 			readonly signing: Redacted.Redacted
@@ -3746,25 +3796,19 @@ export const makeCheckfu = (
 						...(access === undefined ? [] : [access.vault]),
 					]),
 				]
-				const bound = yield* json(
-					BoundChannel,
-					HttpClientRequest.post("/v1/inbound_channels").pipe(
-						HttpClientRequest.bodyJsonUnsafe({
-							type: options.type,
-							agent_id: agent,
-							environment_id,
-							application_id: options.application,
-							team_id: options.team,
-							space: options.space,
-							credential: { vault_id: options.vault, credential_id: options.credential },
-							vault_ids: vaultIds,
-							signing_secret: Redacted.value(options.signing),
-							...(options.repo === null
-								? {}
-								: { resources: [{ type: "github_repository", url: options.repo }] }),
-						}),
-					),
-				)
+				const bound = yield* bindFor(options.sender, {
+					type: options.type,
+					agent_id: agent,
+					environment_id,
+					application_id: options.application,
+					team_id: options.team,
+					credential: { vault_id: options.vault, credential_id: options.credential },
+					vault_ids: vaultIds,
+					signing_secret: Redacted.value(options.signing),
+					...(options.repo === null
+						? {}
+						: { resources: [{ type: "github_repository", url: options.repo }] }),
+				})
 				return { ...bound, agent }
 			})
 
@@ -3785,9 +3829,21 @@ export const makeCheckfu = (
 		const sessionOwner = (session: string) =>
 			json(SessionOwner, HttpClientRequest.get(`/v1/sessions/${encodeURIComponent(session)}`))
 
-		/** Ends a bound channel: no message in it starts the agent again. One already gone is done. */
+		/**
+		 * Ends a bound channel: no message in it starts the agent again, and the app's token leaves the
+		 * vault it was put in. The token goes first, so a try that failed between the two still finds it
+		 * by the channel. One already gone is done.
+		 */
 		const revokeChannel = (channel: string) =>
-			send(HttpClientRequest.delete(`/v1/inbound_channels/${encodeURIComponent(channel)}`)).pipe(
+			channelRead(channel).pipe(
+				Effect.flatMap(({ credential }) =>
+					credential === undefined || credential === null
+						? Effect.void
+						: removeKey(credential.vault_id, credential.credential_id),
+				),
+				Effect.andThen(
+					send(HttpClientRequest.delete(`/v1/inbound_channels/${encodeURIComponent(channel)}`)),
+				),
 				Effect.asVoid,
 				Effect.catchIf(
 					(error) => error.status === 404,
@@ -4644,6 +4700,7 @@ export const makeCheckfu = (
 			addOAuthCredential,
 			revokeChannel,
 			channelConversations,
+			channelSteps,
 			updateBot,
 			putSkill,
 			startChat,
