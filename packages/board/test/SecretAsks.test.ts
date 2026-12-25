@@ -209,6 +209,22 @@ describe("a bot asking for a secret of its own", () => {
 		}
 	})
 
+	it("is not taken for an open card of that name for its person's automations", () => {
+		const { b, door, callOf } = setUp()
+		door.act({ command: "SecretAsk", input: ASK }, callOf())
+		refused("NotAllowedHere", () => door.act({ command: "SecretAsk", input: OWN }, callOf()))
+		const [shown] = b.secretAsks.of(MAX, person(ADA, T0))
+		b.secretAsks.declined(shown?.id ?? "", person(ADA, T0 + 1))
+		door.act({ command: "SecretAsk", input: OWN }, callOf())
+		// the same ask again answers the open one, and the other use is refused the other way too
+		door.act({ command: "SecretAsk", input: OWN }, callOf())
+		refused("NotAllowedHere", () => door.act({ command: "SecretAsk", input: ASK }, callOf()))
+		assert.deepStrictEqual(
+			b.secretAsks.of(MAX, person(ADA, T0 + 2)).map((ask) => ask.own),
+			[true],
+		)
+	})
+
 	it("is answered alone: a secret kept for one bot is not another's, nor an automation's", () => {
 		const { b, door, callOf } = setUp()
 		b.hosted.make({ id: OTHER, name: "Bo", emoji: "🐻", instructions: "" }, person(ADA, 2), null)
