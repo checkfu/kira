@@ -152,6 +152,22 @@ export class BotChatHandoffs extends UiRpc.QueryService<BotChatHandoffs>()("kira
 	staleTime: "5 seconds",
 }) {}
 
+/** The helpers a chat's bot split its work among, and how each stands. */
+export class BotChatHelpers extends UiRpc.QueryService<BotChatHelpers>()("kira/BotChatHelpers", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotChatHelpers",
+	staleTime: "5 seconds",
+}) {}
+
+/** Stops every helper of a set that is still at work. */
+export class StopHelpers extends UiRpc.CommandService<StopHelpers>()("kira/StopHelpers", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotHelpersStop",
+	invalidates: () => [BotChatHelpers],
+}) {}
+
 /** Makes a bot of the caller's: its id made here, the host told by the server. */
 export class MakeHostedBot extends AppCommand.Service<MakeHostedBot>()("kira/MakeHostedBot", {
 	args: {
@@ -703,7 +719,11 @@ export const HostedBotsData = together(
 	refreshed(BotSpend, "BotSpend"),
 	refreshed(BotChatsMine, "BotChatsMine"),
 	refreshed(ConversationsOpenedOf, "ConversationsOpened"),
-	refreshed(BotChatHandoffs, "BotChatHandoffs"),
+	together(
+		refreshed(BotChatHandoffs, "BotChatHandoffs"),
+		refreshed(BotChatHelpers, "BotChatHelpers"),
+		held(StopHelpers),
+	),
 	held(MakeHostedBot),
 	held(EditHostedBot),
 	together(

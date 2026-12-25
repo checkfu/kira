@@ -1540,7 +1540,7 @@ describe("an agent changed on the host", () => {
 							),
 					}),
 				)
-			for (const mode of ["free", "usual", "careful"] as const) {
+			for (const mode of ["free", "usual", "reviewed", "careful"] as const) {
 				const { updates, host } = holding({ pinned: null, keys: [] })
 				yield* (yield* client(host)).updateBot("agent_1", { ...BOT, mode })
 				assert.deepStrictEqual(

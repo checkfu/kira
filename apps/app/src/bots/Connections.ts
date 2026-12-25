@@ -25,6 +25,7 @@ import {
 	NameTool,
 	People,
 	ReconnectTool,
+	SetBringsOutside,
 	SetToolPolicy,
 	LabelConnection,
 	StartConnection,
@@ -215,6 +216,19 @@ export const Connections = Html.component({
 								}),
 							),
 						),
+			ToggledOutside: ({ connection, to }) =>
+				isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							SetBringsOutside.make({ id: connection, was: !to, to }).pipe(
+								Command.match({
+									onSuccess: () => ConnectionsMessage.SettledOutside({ error: null }),
+									onFailure: (failure: typeof Failure.Type) =>
+										ConnectionsMessage.SettledOutside({ error: failureText(failure) }),
+								}),
+							),
+						),
+			SettledOutside: ({ error }) => $.evolve({ asked: ended(error) }),
 			ClickedReconnect: ({ connection }) =>
 				$.evolve({ asked: BUSY }).run(
 					ReconnectTool.make({ id: connection }).pipe(

@@ -165,6 +165,12 @@ const ASKED = {
 	withdrawn: "taken back",
 } satisfies Readonly<Record<ApprovalState, string>>
 
+const REVIEWED = {
+	asking: "being checked by a second model",
+	allowed: "a second model let it run",
+	referred: "left to you",
+} satisfies Readonly<Record<Extract<BotDid, { _tag: "Reviewed" }>["state"], string>>
+
 const capital = (words: string) => words.slice(0, 1).toUpperCase() + words.slice(1)
 
 /** The lines by the reader's day, in the order they came. */
@@ -264,6 +270,13 @@ const lineSaid = (
 				what: commandSaid(did.command),
 				on: "",
 				went: ASKED[did.state],
+			}
+		case "Reviewed":
+			return {
+				kind: "Checked",
+				what: did.tool,
+				on: did.app,
+				went: `${REVIEWED[did.state]}${did.why === "" ? "" : `: ${did.why}`}`,
 			}
 	}
 }
@@ -453,6 +466,8 @@ export const BotActivity = Html.component({
 				case "Refused":
 				case "Asked":
 					return [`${kind}: ${what} · ${went}`]
+				case "Reviewed":
+					return [`${kind}: ${what} on ${on} · ${went}`]
 			}
 		}
 		const lineView = (did: BotDid) => {
