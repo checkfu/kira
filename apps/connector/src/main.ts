@@ -31,7 +31,7 @@ import { passing } from "./Mcp.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
 import { tryServer } from "./ToolServers.ts"
-import { makePlaces } from "./Places.ts"
+import { makeSessionPlaces } from "./SessionPlaces.ts"
 import { AGENT, doorOf, keptPath, readKept, signedInAs, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
 
@@ -59,7 +59,7 @@ const { resolve } = paths
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
  * door and back (Mcp.ts), on a sign-in of its own.
  * Where that folder is a git repository, each session works in a worktree and
- * on a branch of its own (see Places.ts); otherwise in the folder itself.
+ * on a branch of its own (see Places.ts and SessionPlaces.ts); otherwise in the folder itself.
  *
  * The coding agents run here, as the person, on the sign-ins already on
  * this machine. kira is never given one. Each runs as a process of its own
@@ -120,7 +120,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 		const reach = yield* Effect.context<HttpClient | ChildProcessSpawner>()
 		const signedIn = yield* signedInAs(signed, now)
 		const kira = kiraOf(signedIn)
-		const places = makePlaces(yield* thisMachine)
+		const places = makeSessionPlaces(yield* thisMachine)
 		// one bridge over every line this program holds: the agents it runs go on while a line is
 		// away, and what they say waits for the next
 		const bridge = yield* makeBridge(kira, {

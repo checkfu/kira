@@ -204,8 +204,8 @@ export const MachineSession = Schema.Struct({
 	/** Where it starts from, only until its terminal has started, and only when it is not the default. */
 	start: Schema.optionalKey(MachineStart),
 	/**
-	 * Its repositories, only until its agent has started and only where it has more than one: `start` is
-	 * then each one's own. Sent only to a machine that has said it takes `several_repositories`.
+	 * Its repositories, where it has more than one: each has a `start` of its own, only until its agent
+	 * has started. Sent only to a machine that has said it takes `several_repositories`.
 	 */
 	repos: Schema.optionalKey(Schema.Array(MachineRepo).check(Schema.isMaxLength(REPOS_MOST))),
 	/** It was made from a turn of another, only until its agent has started; left out for any other. */

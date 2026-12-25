@@ -159,14 +159,17 @@ export const makeSessionPlaces = (machine: Machine) => {
 			const [one] = there
 			if (one === undefined) {
 				const cleared = each.flatMap(({ place }) => (place._tag === "Cleared" ? [place] : []))
+				const saved = cleared.filter((place) => place.saved === true)
 				const left: Stay | undefined =
 					(yield* loose(session, group)).length > 0 ? "loose_files" : undefined
 				const said = why ?? left
 				return {
 					_tag: "Cleared",
-					branch: cleared[0]?.branch ?? "",
-					...(cleared.some(({ saved }) => saved === true) ? { saved: true as const } : {}),
-					...(cleared.every(({ dropped }) => dropped === true) ? { dropped: true as const } : {}),
+					branch: (saved[0] ?? cleared[0])?.branch ?? "",
+					...(saved.length === 0 ? {} : { saved: true as const }),
+					...(saved.length > 0 && saved.every(({ dropped }) => dropped === true)
+						? { dropped: true as const }
+						: {}),
 					...(said === undefined ? {} : { stays: said }),
 					...script,
 				}
@@ -255,6 +258,9 @@ export const makeSessionPlaces = (machine: Machine) => {
 			if (before === undefined) {
 				// first, so one cut off on the way is found again by its session
 				yield* write(session, group)
+				if ((yield* groupOf(session)) === undefined) {
+					return { _tag: "Unmade", name: group.repos[0]?.name ?? "" } as const
+				}
 			}
 			const made: Array<string> = []
 			const notes: Array<string> = []

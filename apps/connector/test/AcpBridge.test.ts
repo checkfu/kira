@@ -48,7 +48,7 @@ import { fakePictures } from "./fakeBridge.ts"
 import { SessionKept, writeKept } from "../src/AcpSessions.ts"
 import { committedNote, editedNote, FILES_PUT_BACK } from "../src/TurnNotes.ts"
 import { makeLanding, runningHere } from "../src/Landing.ts"
-import { makePlaces } from "../src/Places.ts"
+import { makeSessionPlaces } from "../src/SessionPlaces.ts"
 import { isAgreed, keepAgreed } from "../src/Agreed.ts"
 import type { ProjectText } from "../src/Agreed.ts"
 import { here } from "./machine.ts"
@@ -978,7 +978,7 @@ describe("the bridge over agent sessions", () => {
 				writeFileSync(join(repo, "a.txt"), "one\n")
 				git("add", ".")
 				git("commit", "-q", "-m", "first")
-				const places = makePlaces(here)
+				const places = makeSessionPlaces(here)
 				const seen = yield* setUpWith({
 					places,
 					cwd: repo,
@@ -1031,7 +1031,7 @@ const writing = Effect.gen(function* () {
 	git(repo, "config", "user.name", "t")
 	git(repo, "config", "user.email", "t@example.com")
 	git(repo, "commit", "-q", "--allow-empty", "-m", "first")
-	const places = makePlaces(here)
+	const places = makeSessionPlaces(here)
 	const seen = yield* setUpWith({
 		places,
 		cwd: repo,
