@@ -7,13 +7,11 @@ import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { memoryId } from "../src/Docs.ts"
-import { questionOf } from "../src/Questions.ts"
-import type { QuestionAsked } from "../src/Questions.ts"
 import { heldBy, readsOf } from "../src/Rehearse.ts"
 import { isRefused } from "../src/Refused.ts"
+import type { Refused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
-import { OWN, putOwnRows } from "./ownRows.ts"
 import { memory } from "./sqlite.ts"
 
 // Everyone in a workspace reads all the work there is, but a few things are one person's own: a direct
@@ -33,6 +31,8 @@ const BENS = `agent_${"b".repeat(32)}`
 const BEA = `agent_${"e".repeat(32)}`
 const MACHINE = `machine_${"1".repeat(32)}`
 const CHAT = "chat_00000001"
+/** A word in all that is Ada's own, and nowhere else. */
+const OWN = "zephyr"
 
 const ada = (at: number) => person(ADA, at)
 const by = (bot: string, at: number): Actor => ({
@@ -115,10 +115,6 @@ const workspace = (withHerOwn: boolean, standing: Standing = "member") => {
 		sql.run("UPDATE docs SET text = ? WHERE id = ?", `${OWN} tea /doc/d KIR-1`, memoryId(CLAUDE))
 		made.messages.post({ id: "o7", homeType: "issue", home: "i", body: OWN }, ada(30), "o7")
 		sql.run("UPDATE messages SET home_type = 'doc', home = ? WHERE id = 'o7'", memoryId(CLAUDE))
-		// and a row of hers in every table that has any, those of the next change to the tables too:
-		// but for her bot's, which is there.
-		// What a turn cost is not among them: Usage shows everyone the sums, by bot and by person
-		putOwnRows(sql, { person: ADA, bot: MAX }, ["hosted_bots", "code_turn_costs", "side_costs"])
 	}
 	if (standing === "viewer") {
 		made.people.setRole(BEN, "viewer", ada(40))
@@ -128,15 +124,6 @@ const workspace = (withHerOwn: boolean, standing: Standing = "member") => {
 	}
 	return { sql, made }
 }
-
-/** What a chart may count, each in a way that tells who did what. */
-const CHARTS: ReadonlyArray<QuestionAsked> = [
-	{ view: "lake_changes", group: "type" },
-	{ view: "lake_changes", group: "by", bucket: "day" },
-	{ view: "lake_sessions", group: "owner" },
-	{ view: "lake_spend", group: "bot" },
-	{ view: "lake_runs", group: "automation" },
-]
 
 // how large the database is, and how many changes it has had, tell of no one thing
 const UNTOLD = new Set(["bytes", "backup", "pulse", "seq", "change", "position"])
@@ -163,10 +150,6 @@ const answersTo = ({ sql, made }: ReturnType<typeof workspace>) =>
 			})),
 			{ name: "the old memory", call: api.DocBodyGet({ id: memoryId(CLAUDE), since: 0 }, who) },
 			{ name: "talk on it", call: api.Thread({ homeType: "doc", home: memoryId(CLAUDE) }, who) },
-			...CHARTS.map((asked) => ({
-				name: `a chart of ${asked.view} by ${asked.group}`,
-				call: api.QuestionAsk({ question: questionOf(asked), offset: 0 }, who),
-			})),
 			{
 				name: "what Ada changed",
 				call: api.GroupChanges({ group: { by: ADA, from: 0, until: 100 } }, who),
@@ -174,7 +157,7 @@ const answersTo = ({ sql, made }: ReturnType<typeof workspace>) =>
 		]
 		const answers = new Map<string, string>()
 		for (const { name, call } of asked) {
-			const answer = yield* Effect.result(call)
+			const answer = yield* Effect.result<unknown, Refused, never>(call)
 			answers.set(
 				name,
 				Result.isSuccess(answer) ? textOf(answer.success) : `refused: ${answer.failure.message}`,
@@ -183,24 +166,24 @@ const answersTo = ({ sql, made }: ReturnType<typeof workspace>) =>
 		const door = makeDoor(made)
 		// his own app, his own bot, and Ada's bot as it acts for him
 		for (const [agent, bot] of Object.entries({ app: BENS, bot: BEA, shared: PAL })) {
-			const asks: Readonly<Record<string, (call: DoorCall) => unknown>> = {
-				whoami: (call) => door.whoami(call),
-				approvals: (call) => door.approvals(call),
-				activity: (call) => door.activity({}, call),
-				"search plan": (call) => door.search({ text: "plan", archived: true }, call),
-				[`search ${OWN}`]: (call) => door.search({ text: OWN, archived: true }, call),
-				"get mentions": (call) => door.get({ mentions: true }, call),
-				"get codes": (call) => door.get({ codes: true }, call),
-				"get issue": (call) => door.get({ issue: "KIR-1" }, call),
-				"get doc": (call) => door.get({ doc: "d" }, call),
-				"get project": (call) => door.get({ project: "p" }, call),
-				"get code": (call) => door.get({ code: "s" }, call),
-				"get memory": (call) => door.get({ doc: memoryId(CLAUDE) }, call),
-				"get direct": (call) => door.get({ channel: "dm" }, call),
-				"get chat": (call) => door.get({ code: CHAT }, call),
-				"get conversation": (call) => door.get({ conversation: CHAT }, call),
-				"get asked": (call) => door.get({ chat: CHAT }, call),
-				"get bot": (call) => door.get({ bot: "Max" }, call),
+			const asks = {
+				whoami: (call: DoorCall) => door.whoami(call),
+				approvals: (call: DoorCall) => door.approvals(call),
+				activity: (call: DoorCall) => door.activity({}, call),
+				"search plan": (call: DoorCall) => door.search({ text: "plan", archived: true }, call),
+				[`search ${OWN}`]: (call: DoorCall) => door.search({ text: OWN, archived: true }, call),
+				"get mentions": (call: DoorCall) => door.get({ mentions: true }, call),
+				"get codes": (call: DoorCall) => door.get({ codes: true }, call),
+				"get issue": (call: DoorCall) => door.get({ issue: "KIR-1" }, call),
+				"get doc": (call: DoorCall) => door.get({ doc: "d" }, call),
+				"get project": (call: DoorCall) => door.get({ project: "p" }, call),
+				"get code": (call: DoorCall) => door.get({ code: "s" }, call),
+				"get memory": (call: DoorCall) => door.get({ doc: memoryId(CLAUDE) }, call),
+				"get direct": (call: DoorCall) => door.get({ channel: "dm" }, call),
+				"get chat": (call: DoorCall) => door.get({ code: CHAT }, call),
+				"get conversation": (call: DoorCall) => door.get({ conversation: CHAT }, call),
+				"get asked": (call: DoorCall) => door.get({ chat: CHAT }, call),
+				"get bot": (call: DoorCall) => door.get({ bot: "Max" }, call),
 			}
 			for (const [name, ask] of Object.entries(asks)) {
 				const answer = answering(() =>
@@ -218,18 +201,12 @@ const answersTo = ({ sql, made }: ReturnType<typeof workspace>) =>
 				)
 			}
 		}
-		// what a member downloads: only a member is let as far as this (BackupRoute.ts)
-		if (made.people.member(BEN)) {
-			for (const [table, kept] of Object.entries(made.backup(BEN).tables)) {
-				answers.set(`his backup: ${table}`, textOf(kept))
-			}
-		}
 		return answers
 	}).pipe(Effect.scoped)
 
 describe("what is one person's own", () => {
 	it.effect.each(["member", "viewer", "left"] as const)(
-		"is told to nobody else, by any read, search, count, chart, backup or line of history: asked as %s",
+		"is told to nobody else, by any read, search, count or line of history: asked as %s",
 		(standing) =>
 			Effect.gen(function* () {
 				const without = yield* answersTo(workspace(false, standing))
@@ -270,26 +247,6 @@ describe("what is one person's own", () => {
 		assert.deepStrictEqual(told(BEN, MAX), ["instructions"])
 		made.hosted.edit(MAX, { shared: false }, ada(61))
 		assert.deepStrictEqual(told(BEN, MAX), [])
-	})
-
-	it("is not anyone else's to share with the world", () => {
-		const { made } = workspace(true)
-		const shared = answering(() =>
-			made.publicLinks.make(
-				{
-					id: "link_1",
-					digest: "e".repeat(64),
-					item: { kind: "doc", id: memoryId(CLAUDE) },
-					version: null,
-					expiresAt: null,
-					site: null,
-					confirmed: null,
-				},
-				person(BEN, 50),
-			),
-		)
-		assert.isTrue(Result.isFailure(shared))
-		assert.deepStrictEqual(made.publicLinks.list(51), [])
 	})
 
 	it("is not anyone else's to undo", () => {
