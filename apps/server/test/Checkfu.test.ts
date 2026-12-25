@@ -499,6 +499,12 @@ describe("a chat app's channel on the agent service", () => {
 									next_page: null,
 								})
 							}
+							if (path === "/v1/inbound_channels/inc_1") {
+								return Response.json({
+									id: "inc_1",
+									credential: { vault_id: "vlt_1", credential_id: "cred_1" },
+								})
+							}
 							if (path === "/v1/environments") {
 								return Response.json(page([]))
 							}
@@ -551,9 +557,12 @@ describe("a chat app's channel on the agent service", () => {
 					(yield* checkfu.channelConversations("inc_1")).map((each) => each.session_id),
 					["sess_1"],
 				)
-				// one already gone is done
+				// the app's token goes with the channel, and first; one already gone is done
 				yield* checkfu.revokeChannel("inc_1")
-				assert.include(seen.at(-1) ?? "", "DELETE /v1/inbound_channels/inc_1")
+				assert.deepStrictEqual(
+					seen.slice(-2).map((each) => each.trim()),
+					["POST /v1/vaults/vlt_1/credentials/cred_1/archive", "DELETE /v1/inbound_channels/inc_1"],
+				)
 			}),
 	)
 })

@@ -19,8 +19,10 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { vi } from "vitest"
 import { isAgreed, keepAgreed } from "../src/Agreed.ts"
+import { writeAgents } from "../src/Agents.ts"
 import { makeArranging } from "../src/Arranging.ts"
 import { makeGit } from "../src/Machine.ts"
 import type { Git } from "../src/Places.ts"
@@ -524,6 +526,38 @@ describe("The branches a session can start from", () => {
 					yield* arranging.branches("p1", "https://github.com/acme/other"),
 					none,
 				)
+			}).pipe(Effect.provide(NodeServices.layer)),
+		60_000,
+	)
+
+	it.effect(
+		"are beside the conversations its owner had there with an agent that can say them",
+		() =>
+			Effect.gen(function* () {
+				const { arranging, web } = yield* cloned
+				const fake = fileURLToPath(new URL("./fakeAgent.ts", import.meta.url))
+				const agent = (id: string, mode: string) => ({
+					id,
+					name: id,
+					command: `FAKE_ACP_MODE=${mode} bun ${fake}`,
+				})
+				yield* writeAgents([agent("lists", "load-history"), agent("loads", "load")])
+				assert.deepStrictEqual(yield* arranging.conversations("p1", REPO, "lists"), {
+					_tag: "Listed",
+					folder: web,
+					// last spoken in first, and none of another folder
+					conversations: [
+						{ id: "two", title: null, at: 1_797_847_200_000 },
+						{ id: "one", title: "Fix the login", at: 1_797_760_800_000 },
+					],
+				})
+				assert.deepStrictEqual(yield* arranging.conversations("p1", REPO, "loads"), {
+					_tag: "CantList",
+				})
+				assert.strictEqual((yield* arranging.conversations("p1", REPO, "nosuch"))._tag, "Failed")
+				assert.deepStrictEqual(yield* arranging.conversations("p2", REPO, "lists"), {
+					_tag: "NoFolder",
+				})
 			}).pipe(Effect.provide(NodeServices.layer)),
 		60_000,
 	)

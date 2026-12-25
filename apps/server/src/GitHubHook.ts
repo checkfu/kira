@@ -315,6 +315,26 @@ const writtenIn = (event: (typeof WRITTEN)[number], text: string): Written => {
 	}
 }
 
+const decodeAnswered = Schema.decodeUnknownOption(Comment)
+/**
+ * What a member just wrote there from kira, as the host answered it: kept at once, under the id its
+ * delivery will name, which then adds nothing. None when the answer is not one of these.
+ */
+export const answeredWith = (
+	kind: "review" | "line",
+	answer: Schema.Json,
+	on: { readonly repo: string; readonly number: number; readonly author: string | null },
+	verdict: PullVerdict | null,
+): PullCommentSeen | undefined => {
+	const comment = Option.getOrUndefined(decodeAnswered(answer))
+	if (comment === undefined) {
+		return undefined
+	}
+	const opened = { number: on.number, user: on.author === null ? null : { login: on.author } }
+	const written = seenIn(kind, "created", comment, opened, on.repo, verdict)
+	return written._tag === "Seen" ? written.seen : undefined
+}
+
 export { signedBy }
 
 export const makeGitHubHook = (

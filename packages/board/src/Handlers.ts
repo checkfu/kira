@@ -604,9 +604,10 @@ export const handlers = (
 			}),
 		BotSpend: ({ bot }) =>
 			acting((actor) => {
-				const { owner, shared } = found(board.hosted.get(bot))
-				const own = owner === emailOf(personFor(actor))
-				if (!own && !shared) {
+				const { owner } = found(board.hosted.get(bot))
+				const person = emailOf(personFor(actor))
+				const own = owner === person
+				if (!board.hosted.reaches(bot, person)) {
 					throw refusal("NotFound")
 				}
 				return {
@@ -1053,6 +1054,19 @@ export const handlers = (
 			})),
 		PullsOpen: (_) =>
 			acting(() => ({ ...board.pullRequests.listed(), seen: board.pullRequests.told() })),
+		PullGet: ({ id }) =>
+			acting(() => {
+				const pull = board.pullRequests.one(id)
+				if (pull === undefined) {
+					throw refusal("NotFound")
+				}
+				const { id: change, repo } = pull.pullRequest
+				return {
+					pull,
+					method: board.pullRequests.mergedBy(repo),
+					comments: board.pullComments.on(change),
+				}
+			}),
 		PullsToStart: ({ project }) => acting(() => board.pullRequests.toStartFrom(project)),
 		CodeStart: ({ session, key, askedIn }, { headers }) =>
 			Effect.flatMap(wordsBefore(session, session.machine), (words) =>

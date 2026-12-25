@@ -1,4 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
+import { Open } from "@kira/wire/DataLine"
 import { Size } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -7,7 +8,9 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { answerPings, lastPing } from "./MachinePing.ts"
+import { makeChannels, NotOpened } from "./Channels.ts"
+import type { ChannelSocket } from "./Channels.ts"
+import { answerPings, isSilent, lastPing } from "./MachinePing.ts"
 import { makeRelay } from "./Relay.ts"
 import type {
 	ReviewOutcome,
@@ -19,12 +22,14 @@ import type {
 	PullPushOutcome,
 	PushOutcome,
 } from "@kira/wire/Machine"
+import type { MachineConversations } from "@kira/board/MachineConversations"
 import type { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import type { FilesTold, FilesWant, StartBranches, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 import type {
 	ArrangeAnswer,
 	Arranging,
 	BranchesOf,
+	ConversationsOf,
 	ForgetAnswer,
 	LandAnswer,
 	MachineLine,
@@ -45,6 +50,17 @@ export const STEER_HEADER = "x-kira-steer"
 export const LINE_HEADER = "x-kira-line"
 export const MACHINE_LINE = "machine"
 export const PAGE_LINE = "page"
+/** The machine's data line, and what a gate let through to be opened on it (@kira/wire/DataLine). */
+export const DATA_LINE_UP = "data"
+export const CHANNEL_LINE = "channel"
+/** What a channel opens, as JSON, URI-encoded: a header takes no other letters. */
+export const OPEN_HEADER = "x-kira-open"
+
+/** What the server's gate asks of a machine's object, to open this on the machine's data line. */
+export const openHeaders = (open: Open): Readonly<Record<string, string>> => ({
+	[LINE_HEADER]: CHANNEL_LINE,
+	[OPEN_HEADER]: encodeURIComponent(writeOpen(open)),
+})
 
 /** What a socket is, kept with it so it is still known after the object has slept. */
 const Line = Schema.Union([
@@ -60,6 +76,9 @@ const Line = Schema.Union([
 		steer: Schema.Boolean,
 		size: Schema.NullOr(Size),
 	}),
+	/** the machine's data line, and a page's WebSocket passed on over it */
+	Schema.Struct({ role: Schema.Literal("data") }),
+	Schema.Struct({ role: Schema.Literal("channel"), channel: Schema.Finite }),
 ])
 type Line = typeof Line.Type
 const readLine = Schema.decodeUnknownOption(Line)
@@ -87,7 +106,7 @@ const LAND_WAIT = "150 seconds"
 
 /** How long a machine is given to read or change its setup: it asks git of each folder it keeps. */
 const ARRANGE_WAIT = "15 seconds"
-/** Longer than a connector tries a tool server for: a program may be fetched first. */
+/** Longer than a connector tries a tool server for, or starts an agent to ask it: a program may be fetched first. */
 const TRY_WAIT = "40 seconds"
 
 /** How long a machine is given to put a session's files back: it reads them all twice. */
@@ -107,6 +126,41 @@ export type ModeAsked = ModeAnswer | { readonly _tag: "Unanswered" }
 
 /** What having a machine say something to an agent came to. */
 export type SayAsked = SayAnswer | { readonly _tag: "Unanswered" }
+
+/** How long a machine is given to dial its data line, and what is asked over it to begin to answer. */
+const DIAL_WAIT = "10 seconds"
+const CHANNEL_WAIT = "60 seconds"
+
+const OpenText = Schema.fromJsonString(Open)
+const writeOpen = Schema.encodeSync(OpenText)
+const readOpen = (header: string) =>
+	Effect.try({ try: () => decodeURIComponent(header), catch: () => undefined }).pipe(
+		Effect.flatMap(Schema.decodeEffect(OpenText)),
+		Effect.option,
+	)
+
+const broke = (error: unknown) =>
+	error instanceof NotOpened ? error : new NotOpened({ message: "It could not be opened" })
+
+/** Statuses whose response has no body, and may be given none. */
+const BODILESS = new Set([101, 204, 205, 304])
+
+/** What a response is made of what a machine answered: a header may come twice, a cookie most of all. */
+const webResponse = (
+	status: number,
+	named: ReadonlyArray<readonly [string, string]>,
+	body: ReadableStream<Uint8Array>,
+) => {
+	const headers = new globalThis.Headers()
+	for (const [name, value] of named) {
+		try {
+			headers.append(name, value)
+		} catch {
+			// a header no response can carry is left out
+		}
+	}
+	return new Response(BODILESS.has(status) ? null : body, { status, headers })
+}
 
 const OPEN = 1
 /** The close code of a line dropped because access may have changed. */
@@ -195,10 +249,120 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				{ machine, pages: () => live("page").flatMap((socket) => pageOf(socket) ?? []) },
 				firstQuestion,
 			)
+			const channelOf = (socket: Socket): ChannelSocket | undefined => {
+				const line = lineOf(socket)
+				return line?.role !== "channel"
+					? undefined
+					: {
+							channel: line.channel,
+							send: send(socket),
+							close: (code, reason) => shut(socket, code, reason.slice(0, 100)),
+						}
+			}
+			const channels = makeChannels(
+				{
+					data: () => {
+						const socket = live("data").at(-1)
+						return socket === undefined
+							? undefined
+							: {
+									send: send(socket),
+									close: (reason) => shut(socket, DROPPED, reason.slice(0, 100)),
+								}
+					},
+					sockets: () => live("channel").flatMap((socket) => channelOf(socket) ?? []),
+				},
+				firstQuestion,
+			)
+			/** Closes the machine's data line, if one is up: what went on it is over. */
+			const letGoOfData = (reason: string) => {
+				const up = live("data")
+				for (const socket of up) {
+					shut(socket, DROPPED, reason)
+				}
+				if (up.length > 0) {
+					channels.lineLeft()
+				}
+			}
+			/** Who waits for the machine's data line to come up. */
+			const dialing = new Set<(up: boolean) => void>()
+			/** Whether the machine's data line is up: it is asked to dial where it is not. */
+			const dataUp = Effect.gen(function* () {
+				const now = yield* Clock.currentTimeMillis
+				const socket = live("data").at(-1)
+				if (socket !== undefined) {
+					if (!isSilent(lastPing(state.raw, socket), now)) {
+						return true
+					}
+					letGoOfData("Nothing was heard from this machine")
+				}
+				return yield* Effect.callback<boolean>((resume) => {
+					const up = (is: boolean) => resume(Effect.succeed(is))
+					// one asked to already is not asked again: a second line would take the first one's place
+					if (dialing.size === 0 && !relay.dial()) {
+						up(false)
+						return Effect.void
+					}
+					dialing.add(up)
+					return Effect.sync(() => void dialing.delete(up))
+				}).pipe(Effect.timeoutOrElse({ duration: DIAL_WAIT, orElse: () => Effect.succeed(false) }))
+			})
+			/** Opens on the machine what the server's gate let through, for the page or program that asked. */
+			const opening = (open: Open, request: HttpServerRequest) =>
+				Effect.gen(function* () {
+					yield* listen
+					if (!(yield* dataUp)) {
+						return HttpServerResponse.text("This machine can't be reached", { status: 503 })
+					}
+					if (open._tag === "Request") {
+						const body = request.source instanceof Request ? request.source.body : null
+						const answer = yield* Effect.tryPromise({
+							try: (signal) => channels.request(open, body, signal),
+							catch: broke,
+						}).pipe(Effect.timeout(CHANNEL_WAIT))
+						const { status, headers } = answer.response
+						return HttpServerResponse.raw(webResponse(status, headers, answer.body))
+					}
+					if (!upgrading(request)) {
+						return HttpServerResponse.text("Expected a WebSocket", { status: 426 })
+					}
+					const { channel, protocol, made } = yield* Effect.tryPromise({
+						try: (signal) => channels.socket(open, signal),
+						catch: broke,
+					}).pipe(Effect.timeout(CHANNEL_WAIT))
+					const [response, socket] = yield* Cloudflare.upgrade({ tags: ["channel"] })
+					socket.serializeAttachment({ role: "channel", channel } satisfies Line)
+					made()
+					return protocol === ""
+						? response
+						: HttpServerResponse.setHeader(response, "sec-websocket-protocol", protocol)
+				}).pipe(
+					Effect.catch((error) =>
+						Effect.succeed(
+							HttpServerResponse.text(
+								error._tag === "NotOpened" ? error.message : "The machine did not answer in time",
+								{ status: 502 },
+							),
+						),
+					),
+				)
 			/** A line has gone, whether it was closed or dropped: the other side of it is told. */
 			const left = (socket: Socket) => {
 				leaving = socket
 				try {
+					const role = lineOf(socket)?.role
+					if (role === "data") {
+						// one that another took the place of ended what it had when it was closed
+						if (live("data").length === 0) {
+							channels.lineLeft()
+						}
+						return
+					}
+					const passed = channelOf(socket)
+					if (passed !== undefined) {
+						channels.socketLeft(passed)
+						return
+					}
 					const page = pageOf(socket)
 					if (page === undefined) {
 						relay.machineLeft()
@@ -233,6 +397,14 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				fetch: Effect.gen(function* () {
 					const request = yield* HttpServerRequest
 					const line = Option.getOrUndefined(Headers.get(request.headers, LINE_HEADER))
+					if (line === CHANNEL_LINE) {
+						const open = yield* readOpen(
+							Option.getOrElse(Headers.get(request.headers, OPEN_HEADER), () => ""),
+						)
+						return Option.isNone(open)
+							? HttpServerResponse.text("Not Found", { status: 404 })
+							: yield* opening(open.value, request)
+					}
 					if (!upgrading(request)) {
 						return HttpServerResponse.text("Expected a WebSocket", { status: 426 })
 					}
@@ -241,9 +413,21 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						for (const older of live("machine")) {
 							shut(older, 4001, "Replaced by a newer line")
 						}
+						// its data line goes with the line that was asked to dial it
+						letGoOfData("Replaced by a newer line")
 						const [response, socket] = yield* Cloudflare.upgrade({ tags: ["machine"] })
 						socket.serializeAttachment({ role: "machine", can: [] } satisfies Line)
 						relay.machineJoined()
+						return response
+					}
+					if (line === DATA_LINE_UP) {
+						letGoOfData("Replaced by a newer line")
+						const [response, socket] = yield* Cloudflare.upgrade({ tags: ["data"] })
+						socket.serializeAttachment({ role: "data" } satisfies Line)
+						for (const up of dialing) {
+							up(true)
+						}
+						dialing.clear()
 						return response
 					}
 					if (line === PAGE_LINE) {
@@ -291,7 +475,11 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				/** Whether its line is up and its connector fetches the files given to a session. */
 				takesFiles: () => heard(() => relay.takesFiles()),
 				/** What let these lines open may no longer hold: close them all. */
-				drop: (reason: string) => Effect.sync(() => relay.drop(reason)),
+				drop: (reason: string) =>
+					Effect.sync(() => {
+						channels.drop(reason)
+						relay.drop(reason)
+					}),
 				/** The board has something new for the machine. */
 				poke: () => heard(() => relay.poke()),
 				names: (session: string, query: string) =>
@@ -452,6 +640,17 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						Effect.timeoutOption(ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<StartBranches> => ({ _tag: "Unanswered" }))),
 					),
+				/** The conversations its owner had with an agent there. Nothing of it is kept here. */
+				conversations: (of: ConversationsOf): Effect.Effect<LandAnswer<MachineConversations>> =>
+					asking<LandAnswer<MachineConversations>>((resume) => {
+						const giveUp = relay.askConversations(of, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(TRY_WAIT),
+						Effect.map(
+							Option.getOrElse((): LandAnswer<MachineConversations> => ({ _tag: "Unanswered" })),
+						),
+					),
 				/** Reads or changes how it is set up, for its owner. Nothing of it is kept here. */
 				arrange: (asked: Arranging): Effect.Effect<ArrangeAnswer> =>
 					asking<ArrangeAnswer>((resume) => {
@@ -464,8 +663,18 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
 					Effect.sync(() => {
 						const said = typeof message === "string" ? message : new Uint8Array(message)
-						if (lineOf(socket.ws)?.role === "machine") {
+						const role = lineOf(socket.ws)?.role
+						if (role === "machine") {
 							relay.machineSaid(said)
+							return
+						}
+						if (role === "data") {
+							channels.lineSaid(said)
+							return
+						}
+						const passed = channelOf(socket.ws)
+						if (passed !== undefined) {
+							channels.socketSaid(passed, said)
 							return
 						}
 						const page = pageOf(socket.ws)
