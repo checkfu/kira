@@ -540,6 +540,39 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("reads where its sessions run to someone who may not say it, and names who does", async () => {
+		const hosted = seeded(["sonnet"])
+		const ada = "ada@example.com"
+		hosted.board.people.invite(ada, person(BEA, 3))
+		hosted.board.people.join(ada, "Ada", person(ada, 3))
+		hosted.board.projects.edit(
+			"p1",
+			"repo",
+			null,
+			"https://github.com/acme/launch",
+			person(BEA, 4),
+			"r1",
+		)
+		hosted.board.projects.edit("p1", "lead", null, ada, person(BEA, 5), "l1")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page
+				.expect(
+					Locator.text("Only Ada, who leads this project, sets where its code runs", {
+						exact: false,
+					}),
+				)
+				.toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Code runs on: the standard set-up" }))
+				.toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Cloud environment: Not set" }))
+			yield* page.expect(HtmlLocator.label("Apt packages")).toBeDisabled()
+			// anyone's to say
+			yield* page.expect(HtmlLocator.role("button", { name: "Time limit: 1 hour" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(hosted.layer)), Effect.runPromise)
+	})
+
 	// SEEN in a bug bash: a plain project, no code to it, said "Runs on: kira's default" and
 	// "Secrets: none". Both are about its coding sessions, which work on its repository: they are
 	// there once it has one, in words a first-day reader follows

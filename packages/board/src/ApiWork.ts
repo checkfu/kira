@@ -229,6 +229,8 @@ export class ProjectGet extends Rpc.make("ProjectGet", {
 		moreHooks: Schema.optionalKey(
 			Schema.Array(Schema.Struct({ repo: Schema.String, hook: HookHeard })),
 		),
+		/** who alone sets where its sessions run and what they are given: its lead, or its maker; none from an older server */
+		answers: Schema.optionalKey(Schema.NullOr(Schema.String)),
 	}),
 	error: Refused,
 }) {}
