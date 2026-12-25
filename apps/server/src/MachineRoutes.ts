@@ -117,6 +117,7 @@ import type {
 	LandAnswer,
 	Said,
 } from "./Relay.ts"
+import { PICTURE_KINDS } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 import { makeSessionFiles } from "./SessionFileRoutes.ts"
 import { makeSessionShells } from "./SessionShellRoutes.ts"
