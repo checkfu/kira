@@ -109,6 +109,20 @@ describe("the workspace's skills", () => {
 })
 
 describe("a skill a bot writes", () => {
+	it("shows a draft's line of history to its person and the bot that wrote it, to others once saved", () => {
+		const { board, call } = world()
+		board.skills.propose({ id: "s_draft", ...REPORT }, undefined, call().actor, "d1")
+		const lines = (reader: string) =>
+			board.changesSince(0, 50, reader).filter((line) => line.type === "skill").length
+		const group = { by: MAX, from: 0, until: DAY * 2 }
+		const toUndo = (who: string) => board.undoGroups.changes(group, person(who, DAY + 1)).length
+		assert.deepStrictEqual([lines(ADA), lines(MAX), lines(BEN)], [1, 1, 0])
+		assert.deepStrictEqual([toUndo(ADA), toUndo(BEN)], [1, 0])
+		const [draft] = board.skills.list(false, ADA)
+		board.skills.save({ id: draft?.id ?? "", was: REPORT, to: REPORT }, person(ADA, DAY + 1), "k1")
+		assert.deepStrictEqual([lines(BEN), toUndo(BEN)], [2, 1])
+	})
+
 	it("is a draft that says where its words came from, and no bot has it until a person saves it", () => {
 		const { board, call, give } = world()
 		board.skills.propose(

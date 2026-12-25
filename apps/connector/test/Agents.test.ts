@@ -16,6 +16,7 @@ import { join } from "node:path"
 import {
 	addAgent,
 	canRunBots,
+	opensApart,
 	readAgents,
 	shownAgent,
 	withWhatIsSet,
@@ -131,6 +132,15 @@ describe("the agents a machine runs", () => {
 		assert.isTrue(runs("npx -y @agentclientprotocol/claude-agent-acp@0.4.1"))
 		assert.isFalse(runs("npx -y @agentclientprotocol/codex-acp"))
 		assert.isFalse(runs("my-claude-agent-acp-like"))
+	})
+
+	it("runs a bot on no adapter from before it heeds what a bot's session is opened with", () => {
+		for (const version of ["0.119.2", "0.119.10", "0.120.0", "1.0.0"]) {
+			assert.isTrue(opensApart(version), version)
+		}
+		for (const version of ["0.119.1", "0.9.99", "0.4.1", "0.119", "1.0.0-beta", "", null]) {
+			assert.isFalse(opensApart(version), String(version))
+		}
 	})
 
 	const WORK = {

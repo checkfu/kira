@@ -83,6 +83,14 @@ const UNANSWERED: Record<
 /** Who owns a bridge's connection: the workspace, not an agent. */
 export const WORKSPACE = "workspace"
 
+/** Whether what a bot has of it may bring the bot words from outside: it works, may carry them, and a tool of it is on. */
+export const mayBringOutside = ({
+	state,
+	bringsOutside,
+	tools,
+}: Pick<Connection, "state" | "bringsOutside" | "tools">): boolean =>
+	state === "working" && bringsOutside && tools.some(({ policy }) => policy !== "off")
+
 /** What a person calls the account a connection runs under: "Work", "The club". */
 export const AccountLabel = Schema.String.check(
 	Schema.isTrimmed(),

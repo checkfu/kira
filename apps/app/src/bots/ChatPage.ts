@@ -45,7 +45,7 @@ import { Given, WaitingMessages } from "../WaitingMessages.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { record } from "../RecordPage.ts"
 import { ConversationOpened } from "./ConversationOpened.ts"
-import { AppRoute, botsYoursHref, hostedBotHref } from "../routes.ts"
+import { AppRoute, botSettingsHref, botsYoursHref, hostedBotHref } from "../routes.ts"
 import { limitWords } from "../SpendWords.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
@@ -287,9 +287,9 @@ export const chatGone = (main: boolean) =>
 /** What the host says a turn ended with when it stopped at a spending limit. */
 const LIMIT_STOPS: ReadonlySet<string> = new Set(["budget_reached", "budget_unavailable"])
 
-/** Why a paused bot's box takes nothing, and where it goes on: its page, which only its person has. */
+/** Why a paused bot's box takes nothing, and where it goes on: its settings, which only its person changes. */
 export const pausedWords = (name: string, mine: boolean) =>
-	`${name} is paused. ${mine ? "Resume it on its page." : "Only its person can resume it."}`
+	`${name} is paused. ${mine ? "Resume it in its settings." : "Only its person can resume it."}`
 
 const FindInput = Html.ref("BotChat.find", "input")
 const FindButton = Html.ref("BotChat.openFind", "button")
@@ -911,7 +911,7 @@ export const BotChatPage = Html.component({
 						? `${limitWords(standing.spent)} of its monthly limit of ${limitWords(standing.limit)} is spent, counted since the limit was set. `
 						: ""
 				}${mine ? "" : "Only its person can raise the limit."}`
-		const limitTo = mine ? hostedBotHref(chat.bot) : null
+		const limitTo = mine ? botSettingsHref(chat.bot, "costs") : null
 		// a bot asked to join: this conversation grows into a group of theirs, words kept here
 		const joiners = Option.getOrElse(stillOpen(h.queries.bots), () => []).filter(
 			(each) => each.state !== "failed" && each.id !== chat.bot,
@@ -1061,7 +1061,7 @@ export const BotChatPage = Html.component({
 				case "archive":
 					return ChatMessage.ClickedArchive()
 				default:
-					return ChatMessage.Followed({ href: hostedBotHref(chat.bot) })
+					return ChatMessage.Followed({ href: botSettingsHref(chat.bot) })
 			}
 		}
 		// keyed: the notes above them come and go, and without a key these were made again when one
@@ -1158,7 +1158,7 @@ export const BotChatPage = Html.component({
 					!model.tight &&
 						chat.main === true &&
 						ended === undefined &&
-						ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
+						ButtonLink(h, botSettingsHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
 							"Settings",
 						),
 					// a put-away chat is put back at once, where it is read

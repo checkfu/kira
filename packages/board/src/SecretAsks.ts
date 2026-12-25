@@ -60,6 +60,14 @@ const Row = Schema.Struct({
 const SELECT = `SELECT id, bot, person, name, site, header, before, why, asked_at AS askedAt, outside, connection, own
 	FROM secret_asks`
 
+/** Whose an ask was, what for, and what its person said to it; null while it is open. */
+const Before = Schema.Struct({
+	bot: Schema.String,
+	person: Schema.String,
+	name: Schema.String,
+	ended: Schema.NullOr(Schema.Literals(["saved", "declined"])),
+})
+
 /** What a bot asks for. */
 export const NewSecretAsk = Schema.Struct({
 	id: AskId,
@@ -123,13 +131,16 @@ export const makeSecretAsks = (
 		/**
 		 * A bot asks its person for a secret. Answers the ask, or `saved` where they already have
 		 * one of that name (nothing to ask). Asked again while open, it answers the open one; asked for
-		 * another use while open, it is refused.
+		 * another use while open, it is refused. The same id again once its person answered is that answer.
 		 */
 		ask: (
 			given: NewSecretAsk,
 			bot: string,
 			actor: Actor,
-		): { readonly ask: SecretAskShown } | { readonly saved: true } => {
+		):
+			| { readonly ask: SecretAskShown }
+			| { readonly saved: true }
+			| { readonly answered: "saved" | "declined" } => {
 			const person = personOf(bot, actor)
 			if (!Schema.is(NewSecretAsk)(given)) {
 				throw refusal(
@@ -173,6 +184,21 @@ export const makeSecretAsks = (
 					)
 				) {
 					return { saved: true as const }
+				}
+				const [before] = rows(
+					sql,
+					Before,
+					"SELECT bot, person, name, ended FROM secret_asks WHERE id = ?",
+					given.id,
+				)
+				if (
+					before !== undefined &&
+					(before.bot !== bot || before.person !== person || before.name !== made.secret.name)
+				) {
+					throw refusal("IdTaken")
+				}
+				if (before !== undefined && before.ended !== null) {
+					return { answered: before.ended }
 				}
 				const standing = rows(
 					sql,

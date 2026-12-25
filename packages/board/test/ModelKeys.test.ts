@@ -37,6 +37,15 @@ describe("a workspace's model keys", () => {
 			board.history("model_key", "pcrd_1").map((line) => line.field),
 			["created", "replaced"],
 		)
+		// neither can be undone while the key stands
+		const [set, replaced] = board.history("model_key", "pcrd_1")
+		assert.deepStrictEqual(
+			[
+				undoSays(() => board.undo(set?.seq ?? 0, person(ADA, 4), "u-set")),
+				undoSays(() => board.undo(replaced?.seq ?? 0, person(ADA, 4), "u-replaced")),
+			],
+			["Changed", "CannotUndo"],
+		)
 		board.modelKeys.dropped("openai", "pcrd_1", person(ADA, 4), "k3")
 		assert.deepStrictEqual(
 			board.history("model_key", "pcrd_1").map((line) => line.field),
@@ -48,14 +57,14 @@ describe("a workspace's model keys", () => {
 			board.history("model_key", "pcrd_dash").map((line) => line.field),
 			["removed"],
 		)
-		// no line of it holds a value, and none can be undone
+		// no line of it holds a value, and a key taken away is not put back
 		const said = JSON.stringify(board.history("model_key", "pcrd_1"))
 		assert.ok(!said.includes("sk-"), "a value is in the history")
-		assert.notStrictEqual(
+		assert.strictEqual(
 			undoSays(() =>
-				board.undo(board.history("model_key", "pcrd_1")[0]?.seq ?? 0, person(ADA, 6), "u1"),
+				board.undo(board.history("model_key", "pcrd_1").at(-1)?.seq ?? 0, person(ADA, 6), "u1"),
 			),
-			"ran",
+			"CannotUndo",
 		)
 	})
 

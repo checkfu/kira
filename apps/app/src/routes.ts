@@ -243,6 +243,8 @@ export const AppRoute = Route.union(
 		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),
 		/** Everything one of them did, newest first. */
 		HostedBotActivity: Route.make("/bots/yours/:id/activity", { params: { id: Schema.String } }),
+		/** How one is set up: who can chat with it, what it may do and use, what it costs. */
+		HostedBotSettings: Route.make("/bots/yours/:id/settings", { params: { id: Schema.String } }),
 		// an address no chat could have matches nothing, and reads as a page not found
 		BotChat: Route.make("/bots/chats/:id", {
 			params: { id: ChatId },
@@ -662,6 +664,13 @@ export const botGroupHref = (id: string) => AppRoute.BotGroup.href({ params: { i
 
 /** Everything one of the caller's bots did, newest first. */
 export const botActivityHref = (id: string) => AppRoute.HostedBotActivity.href({ params: { id } })
+
+/** The places in a bot's settings that are linked to, by their ids there. The inbox links to two (Notices.ts). */
+export type BotSetting = "runs-on" | "may-do" | "may-use" | "costs" | "chat-app"
+
+/** How a bot is set up, at one place in it when given. */
+export const botSettingsHref = (id: string, at?: BotSetting) =>
+	`${AppRoute.HostedBotSettings.href({ params: { id } })}${at === undefined ? "" : `#${at}`}`
 
 /** A chat with a bot. */
 export const botChatHref = (id: string, reply?: number) =>

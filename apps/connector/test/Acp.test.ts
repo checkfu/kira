@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 import { assert, describe, it } from "vitest"
 import { makeAcp, probeWith } from "../src/Acp.ts"
 import type { PermissionAsk, Update } from "../src/Acp.ts"
-import { BOT_ASKS } from "../src/Agents.ts"
+import { BOT_SESSION } from "../src/Agents.ts"
 import { decodesAsCodeEvent, make as makeFeed } from "../src/AcpFeed.ts"
 
 // The ACP client against a real process: the handshake, a turn with its words
@@ -59,9 +59,9 @@ describe("the ACP client", () => {
 									process.cwd(),
 									null,
 									[],
-									BOT_ASKS,
+									BOT_SESSION,
 								)
-								yield* connection.loadSession(sessionId, process.cwd(), null, [], BOT_ASKS)
+								yield* connection.loadSession(sessionId, process.cwd(), null, [], BOT_SESSION)
 								yield* connection.loadSession(sessionId, process.cwd())
 								yield* connection.kill
 							}),
@@ -69,7 +69,7 @@ describe("the ACP client", () => {
 					),
 			).pipe(Effect.provide(NodeServices.layer)),
 		)
-		const asks = JSON.stringify(BOT_ASKS)
+		const asks = JSON.stringify(BOT_SESSION)
 		assert.strictEqual(readFileSync(told, "utf8"), `${asks}\n${asks}\nnull\n`)
 	})
 
@@ -108,7 +108,7 @@ describe("the ACP client", () => {
 								throw new Error("the second update was not the tool call")
 							}
 							// the command it runs with all it was given, not the JSON around it
-							assert.strictEqual(one.rawInput, 'patch {"args":["-f","client.ts"]}')
+							assert.strictEqual(one.rawInput, 'patch {"args":["-f","client.ts"],"cwd":"/work"}')
 							assert.strictEqual(one.diffs?.[0]?.path, "src/client.ts")
 							assert.strictEqual(one.diffs?.[0]?.oldText, "a\nb\n")
 							assert.strictEqual(one.diffs?.[0]?.newText, "a\nc\n")

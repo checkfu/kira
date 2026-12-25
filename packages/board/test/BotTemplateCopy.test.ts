@@ -189,7 +189,10 @@ describe("a template's copy", () => {
 		assert.isTrue(b.automations.ofBot(MAX, at + 3)[0]?.on)
 		assert.isFalse(b.watches.of(MAX, ADA)[0]?.paused)
 		// a teammate's that isn't offered is not theirs to copy
-		assert.throws(() => b.copyBot(MAX, other, "UTC", person(BOB, at + 3), "https://door.example"))
+		assert.throws(
+			() => b.copyBot(MAX, other, "UTC", person(BOB, at + 3), "https://door.example"),
+			"isn't offered as a template",
+		)
 	})
 
 	it("carries a bot's instructions, tasks and watches, and nothing of its person's chats, memory or answers", () =>

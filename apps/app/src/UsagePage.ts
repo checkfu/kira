@@ -22,7 +22,7 @@ import {
 	UsageOf,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { AppRoute, automationHref, hostedBotHref, projectHref } from "./routes.ts"
+import { AppRoute, automationHref, botSettingsHref, projectHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Chart } from "./ui/uicontext/components/charts/Chart.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
@@ -135,7 +135,7 @@ export const UsagePage = Html.component({
 			id === null || !opens
 				? undefined
 				: by === "bot"
-					? hostedBotHref(id)
+					? botSettingsHref(id, "costs")
 					: by === "project"
 						? projectHref(id)
 						: automationHref(id)
