@@ -281,6 +281,9 @@ describe("a session's browser, as its person watches it", () => {
 				yield* page.say(key("i"))
 				// a paste there would be this computer's own clipboard
 				yield* page.say(key("v", 2))
+				// and these a cut to it
+				yield* page.say(key("Cut"))
+				yield* page.say(key("Delete", 8))
 				for (const kind of ["Pressed", "Released"] as const) {
 					yield* page.say({ _tag: "Mouse", kind, ...CLICK, button: "left", buttons: 0 })
 				}

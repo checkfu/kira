@@ -62,6 +62,13 @@ const answer = (method: string, params: Schema.JsonObject): Schema.JsonObject =>
 			if (params["type"] === "keyDown" && String(params["commands"]) === "deleteWordBackward") {
 				typed = ""
 			}
+			// what would put it on this computer's clipboard
+			if (
+				["Copy", "Cut", "Paste"].includes(String(params["key"])) ||
+				(params["key"] === "Delete" && Number(params["modifiers"]) === 8)
+			) {
+				typed = "on the clipboard"
+			}
 			return {}
 		}
 		case "Input.insertText": {
@@ -72,9 +79,9 @@ const answer = (method: string, params: Schema.JsonObject): Schema.JsonObject =>
 			if (params["type"] !== "mouseMoved") {
 				down = params["type"] === "mousePressed"
 			}
-			// only in the middle of the button
-			if (params["type"] === "mouseReleased" && params["x"] === 20 && params["y"] === 15) {
-				clicks += 1
+			// one in the middle of the button; many anywhere else on the page, where none is meant
+			if (params["type"] === "mouseReleased" && Number(params["x"]) >= 0) {
+				clicks += params["x"] === 20 && params["y"] === 15 ? 1 : 100
 				say({
 					method: "Page.javascriptDialogOpening",
 					params: { message: "Sure?", type: "confirm" },

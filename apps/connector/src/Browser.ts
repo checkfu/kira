@@ -57,7 +57,10 @@ export interface SessionBrowser {
 	/** Its person has it, once what its agent is in the middle of is done, until they give it back. */
 	readonly take: Effect.Effect<void>
 	readonly giveBack: Effect.Effect<void>
-	/** Lets go of the mouse, where whoever pressed it can't any more. */
+	/**
+	 * Lets go of the mouse, where whoever pressed it can't any more. It is not waited for: an agent may
+	 * be in the middle of something, and the line that says a page went carries every other page's words.
+	 */
 	readonly letGo: Effect.Effect<void>
 	/** Does what its person did on their page. Nothing is, while they do not have it. */
 	readonly put: (input: BrowserInput) => Effect.Effect<void, BrowserError>
@@ -180,6 +183,12 @@ const KEY_CODES: Readonly<Record<string, number>> = {
 }
 const keyCodeOf = (key: string): number =>
 	KEY_CODES[key] ?? (/^[a-z0-9]$/iu.test(key) ? key.toUpperCase().charCodeAt(0) : 0)
+/**
+ * Whether a key is for the page alone. Others are not passed on: some keyboards have one that copies,
+ * cuts or pastes, and that would be with this computer's clipboard.
+ */
+const isForPage = (key: string): boolean =>
+	key.length === 1 || Object.hasOwn(KEY_CODES, key) || /^F\d{1,2}$/u.test(key)
 /** The keys held with another, as they are added up. */
 const ALT = 1
 const CONTROL = 2
@@ -375,12 +384,12 @@ export const makeSessionBrowser = (
 			const up = yield* Ref.get(running)
 			const down = up === null ? null : yield* Ref.getAndSet(up.down, null)
 			if (up !== null && down !== null) {
-				// in the corner, away from what it was pressed on, so it is not a click there
+				// off the page, so it is no click on what it was pressed on, though that fills the page
 				const { tab, button } = down
 				yield* up.line.ask(
 					tab,
 					"Input.dispatchMouseEvent",
-					{ type: "mouseReleased", x: 0, y: 0, button, buttons: 0, clickCount: 1 },
+					{ type: "mouseReleased", x: -1, y: -1, button, buttons: 0, clickCount: 1 },
 					Nothing,
 				)
 			}
@@ -547,7 +556,12 @@ export const makeSessionBrowser = (
 						return
 					}
 					case "Key": {
-						const { down, key, code, modifiers, repeat } = input
+						const { down, key, code, repeat } = input
+						if (!isForPage(key)) {
+							return
+						}
+						// Shift with Delete is Cut in a browser, to this computer's clipboard
+						const modifiers = key === "Delete" ? input.modifiers & ~SHIFT : input.modifiers
 						const edit = editOf(key, modifiers)
 						if (edit !== undefined) {
 							// whole at once: a Mac says nothing of a key let go of while Command is down
@@ -597,7 +611,7 @@ export const makeSessionBrowser = (
 			look,
 			take: one.withPermits(1)(hold(true)),
 			giveBack: hold(false),
-			letGo: one.withPermits(1)(letGo),
+			letGo: Effect.asVoid(Effect.forkIn(one.withPermits(1)(letGo), own)),
 			put: (input) => one.withPermits(1)(put(input)),
 		}
 	})
