@@ -261,6 +261,7 @@ export const ShareOutside = Html.component({
 							),
 						warning !== null && h.p.attrs(sx(styles.words)).children(warning),
 						allowed &&
+							!looking &&
 							doubt !== null &&
 							Checkbox(h, {
 								key: "doubt",
