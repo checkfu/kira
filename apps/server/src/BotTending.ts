@@ -292,11 +292,7 @@ const tending = (
 						(error) => forgets(error, [agent]),
 						() =>
 							Effect.flatMap(Clock.currentTimeMillis, (at) =>
-								Effect.sync(() => {
-									board.hosted.hostLost(id, agent, at)
-									// the agent made again holds none of the connections the first was told
-									pushed.delete(id)
-								}),
+								Effect.sync(() => board.hosted.hostLost(id, agent, at)),
 							),
 					),
 					// nor a skill of it: that is kept there again at the next look, and the bot told then
@@ -526,9 +522,10 @@ const tending = (
 		)
 
 	/**
-	 * What each bot's agent last held of its connections, as a value to tell a change by. Kept here,
-	 * not stored: after a restart the agents of bots that have connections are told again, once, and
-	 * so is one whose last connection went while nobody told it (`holdsApps`).
+	 * What each bot's agent last held of its connections, as a value to tell a change by, of that agent
+	 * alone: one made anew holds none of what the one before it was told. Kept here, not stored: after
+	 * a restart the agents of bots that have connections are told again, once, and so is one whose last
+	 * connection went while nobody told it (`holdsApps`).
 	 */
 	const pushed = new Map<string, string>()
 	/** Whether a bot's agent may hold connections: told of some here, or before a restart, as the board keeps it. */
@@ -771,8 +768,10 @@ const tending = (
 			}
 			const wanted = agentConnections(working, keyedIds, work.bot.mode)
 			const signIns = signInsIn(wanted, working, vaults)
-			const digest = digestOfConnections(wanted, signIns)
-			const last = pushed.get(id) ?? (holdsApps(id) ? undefined : digestOfConnections([], []))
+			const heldAs = (value: string) => `${agent} ${value}`
+			const digest = heldAs(digestOfConnections(wanted, signIns))
+			const last =
+				pushed.get(id) ?? (holdsApps(id) ? undefined : heldAs(digestOfConnections([], [])))
 			if (last === digest) {
 				return false
 			}

@@ -94,6 +94,13 @@ describe("what a bot changed since its conversation began", () => {
 		assert.deepStrictEqual(board.hosted.appsHeld(MAX), ["app_a"])
 	})
 
+	it("keeps no apps for a bot taken off the host while its agent was being told of them", () => {
+		const board = start()
+		board.hosted.signInsGone(ADA, 10)
+		board.hosted.toolsHeld(MAX, ["mcp__app_a__search"])
+		assert.deepStrictEqual(board.hosted.appsHeld(MAX), [])
+	})
+
 	it("tells a conversation the tools of its bot's connected apps when they change, once, and not one begun after", () => {
 		const board = start()
 		// nothing known of its tools: nothing to say
