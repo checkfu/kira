@@ -274,7 +274,7 @@ export const makePush = (
 			`SELECT n.id AS notice, n.subject_type AS subjectType, n.subject, c.reason, c.seq AS mark,
 				COALESCE(c.at, changes.at) AS at,
 				-- their own bot that needs them is said by its name, not as themselves
-				COALESCE(CASE WHEN changes.on_behalf = n.person THEN (SELECT name FROM bots WHERE id = changes.by) END,
+				COALESCE(CASE WHEN changes.on_behalf = n.person THEN (SELECT h.name FROM hosted_bots AS h WHERE h.bot = changes.by) END,
 					people.name, changes.on_behalf, changes.by) AS who,
 				COALESCE(sessions.title, hosted_bots.name, automations.title) AS named,
 				COALESCE(messages.body, c.why) AS words,
