@@ -710,7 +710,7 @@ describe("a doc's page", () => {
 		{ source: "the editor", mine: `file_${"a".repeat(32)}` },
 		{ source: "MCP", mine: `attachment_01${"a".repeat(24)}` },
 	])(
-		"draws the doc's own picture from $source and links to an external picture",
+		"draws the doc's own picture from $source, and an external one only on a press",
 		async ({ mine }) => {
 			const { board, layer } = world((board) => {
 				board.docs.create(
@@ -734,7 +734,9 @@ describe("a doc's page", () => {
 				const page = yield* HtmlPlay.make(TheDoc, {})
 				yield* page.expect(HtmlLocator.role("img", { name: "The screen" })).toExist()
 				yield* page.expect(HtmlLocator.role("img", { name: "Elsewhere" })).toBeAbsent()
-				yield* page.expect(HtmlLocator.role("link", { name: "Elsewhere" })).toExist()
+				yield* page
+					.expect(HtmlLocator.role("button", { name: "Show picture from example.com" }))
+					.toExist()
 				// read that way, the text is as it was
 				assert.include(board.docs.get("doc_a")?.text, "![Elsewhere](https://example.com/x.png)")
 			}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)

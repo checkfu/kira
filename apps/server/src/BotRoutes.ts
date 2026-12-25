@@ -358,7 +358,7 @@ export const makeBotRoutes = (
 					run,
 					text,
 					pictures,
-					saidOnce(id, body.said),
+					yield* saidOnce(id, body.said),
 					body.mode === "spoken" ? "steer" : body.mode,
 					files.length === 0 ? undefined : { files },
 					along.notes,

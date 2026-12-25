@@ -1,7 +1,8 @@
 import { person } from "@kira/board/Values"
-import { Effect } from "effect"
-import { HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	AS_LINK,
@@ -18,6 +19,7 @@ import { ReadWebPage } from "../src/Kira.ts"
 import { DocBodyMessage } from "../src/doc/Body.ts"
 import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
+import { BlocksView } from "../src/ui/uicontext/components/EditorBlocks.ts"
 import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
 import { withOutside } from "./outside.ts"
 import { heldOf, typing } from "./docCase.ts"
@@ -52,6 +54,25 @@ describe("an embedded page in a doc", () => {
 		)
 		assert.strictEqual(textOf(withoutCards(blocks)), textOf(fromMarkdown(SHOWN)))
 		assert.include(textOf(withoutCards(blocks)), `<!-- block: ${EMBED_NOTE} -->`)
+	})
+
+	it("loads nothing until its reader presses: the site's name and a button stand there", async () => {
+		const Read = Html.component({
+			name: "Read",
+			model: Schema.Struct({}),
+			message: Schema.TaggedUnion({ Never: {} }),
+		}).make({
+			init: () => ({}),
+			update: ($) => $.model,
+			view: (h) => h.div.children(BlocksView(h, { blocks: drawn(SHOWN) })),
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Read, {})
+			yield* page.expect(Locator.tag("iframe")).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Show page from maps.example" }))
+				.toHaveText("Show page")
+		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
 	})
 
 	it("is only ever another site's https page, on a line of its own", () => {
