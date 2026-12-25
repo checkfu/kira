@@ -58,6 +58,7 @@ import type { DesignAsked } from "./DesignReads.ts"
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { makeDoorRun } from "./DoorRun.ts"
 import { linkAsked } from "./DoorRunCanvases.ts"
+import type { AskedReading } from "./DoorAsked.ts"
 import type { StepsRead } from "./DoorRuns.ts"
 import type { QuestionAsked } from "./Questions.ts"
 import type { IconsRead } from "./DoorSchemasReads.ts"
@@ -1415,6 +1416,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly table?: string | undefined
 				readonly code?: string | undefined
 				readonly conversation?: string | undefined
+				/** A conversation the caller started with a bot; `wait` is the server's, which reads the agent service. */
+				readonly chat?: string | undefined
+				readonly wait?: number | undefined
 				readonly automation?: string | undefined
 				readonly run?: string | undefined
 				readonly runs?: boolean | undefined
@@ -1434,12 +1438,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 			steps?: StepsRead,
 			/** The icons its words find, from the set whoever holds the board has loaded. */
 			icons?: IconsRead,
+			/** For a conversation an app started: what the agent service says of it. */
+			asked?: AskedReading,
 		) => {
 			// the commands name an issue `issue`, and act's own `key` is the retry key: get takes the
 			// commands' word, and still `key`, for the clients that send it
 			const { issue: named, ...rest } = given
 			const given_ = { ...rest, key: named ?? rest.key }
-			const found = read(given_, call, steps, icons)
+			const found = read(given_, call, steps, icons, asked)
 			return handing(
 				call,
 				(given_.mentions === true ? "messages that name it" : undefined) ??
@@ -1453,6 +1459,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					found.table?.title ??
 					(given_.code === undefined ? undefined : `coding session ${given_.code}`) ??
 					(given_.conversation === undefined ? undefined : "an earlier conversation") ??
+					(found.chat === undefined ? undefined : `what ${found.chat.bot} said`) ??
 					(given_.automation === undefined ? undefined : `automation ${given_.automation}`) ??
 					(given_.run === undefined ? undefined : `automation run ${given_.run}`) ??
 					(given_.error === undefined ? undefined : `error ${given_.error}`) ??
@@ -1680,7 +1687,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 						: { issue: summaryOf(findIssue(String(result.issue)), call) }),
 				}
 			})()
-			return result.message === undefined ? answer : { ...answer, message: result.message }
+			return {
+				...answer,
+				...(result.message === undefined ? {} : { message: result.message }),
+				...(result.chat === undefined ? {} : { chat: result.chat }),
+			}
 		},
 	}
 	/**
@@ -1789,6 +1800,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					...(result.success.doc === undefined ? {} : { doc: result.success.doc.id }),
 					...(result.success.table === undefined ? {} : { table: result.success.table.id }),
 					...(result.success.message === undefined ? {} : { message: result.success.message }),
+					...(result.success.chat === undefined ? {} : { chat: result.success.chat }),
 					...(result.success.rows === undefined ? {} : { rows: result.success.rows }),
 					...(result.success.change === undefined ? {} : { change: result.success.change }),
 					...(result.success.drawn === undefined ? {} : { drawn: result.success.drawn }),

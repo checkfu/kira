@@ -57,6 +57,8 @@ import { asksForIcons, iconsIn, iconsRead, withIcons } from "@kira/board/Icons"
 import { DesignAsked } from "@kira/board/DesignReads"
 import { QuestionAsked } from "@kira/board/Questions"
 import type { HostReading } from "@kira/board/DoorSchemas"
+import { ASKED_WAIT_MOST, AskedInFull, askedAfter, askedSettled } from "@kira/board/DoorAsked"
+import type { AskedReading } from "@kira/board/DoorAsked"
 import type { StepsRead } from "@kira/board/DoorRuns"
 import type { TraceStep } from "@kira/board/Automations"
 import type { Checkfu } from "./Checkfu.ts"
@@ -440,7 +442,7 @@ const Get = Tool.make("get", {
 		after: Schema.optional(
 			Schema.String.annotate({
 				description:
-					"With table: the cursor an earlier answer gave, for its next page, with the same filter and sort. With conversation: its cursor, or the place search gave",
+					"With table: the cursor an earlier answer gave, for its next page, with the same filter and sort. With conversation: its cursor, or the place search gave. With chat: the position an earlier read gave",
 			}),
 		),
 		format: Schema.optional(
@@ -459,6 +461,17 @@ const Get = Tool.make("get", {
 			Schema.String.annotate({
 				description:
 					"An earlier conversation of yours with the person you act for, by its id, as search with conversations: true shows it: what was said, a page at a time (after takes its cursor, or a hit's place). The newest 100,000 characters of each are kept",
+			}),
+		),
+		chat: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"A conversation you started with a bot, by the id BotAsk answered: how it stands, and what the bot said",
+			}),
+		),
+		wait: Schema.optional(
+			Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: ASKED_WAIT_MOST })).annotate({
+				description: `With chat: the most seconds to wait for the bot to be done, up to ${ASKED_WAIT_MOST}. It answers sooner once the bot is; if the time runs out it says working: read again`,
 			}),
 		),
 		automation: Schema.optional(
@@ -517,6 +530,7 @@ const Get = Tool.make("get", {
 		table: Schema.optional(TableInFull),
 		code: Schema.optional(CodeInFull),
 		conversation: Schema.optional(ConversationInFull),
+		chat: Schema.optional(AskedInFull),
 		automation: Schema.optional(AutomationInFull),
 		run: Schema.optional(RunInFull),
 		template: Schema.optional(TemplateHit),
@@ -682,6 +696,12 @@ const Act = Tool.make("act", {
 					"After MessagePost: the message's id, which MessageEdit and a reply's replyTo take",
 			}),
 		),
+		chat: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"After BotAsk and BotSay: the conversation's id, which BotSay and get's chat take",
+			}),
+		),
 		...RowsMade,
 		...LayersMade,
 		waiting: Waiting,
@@ -793,9 +813,12 @@ const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
 
 const namesModel = Schema.is(Schema.Struct({ model: Schema.String }))
 
+/** ASKED_AGAIN_AFTER: how often a bot that is waited for is looked at again, in ms. */
+const ASKED_AGAIN_AFTER = 2000
+
 /** What the door reads of the agents' host: a hosted session's turn, and the steps of a run there. */
 type DoorHost = Pick<Checkfu, "latest" | "calls"> &
-	Partial<Pick<Checkfu, "prices">> & {
+	Partial<Pick<Checkfu, "prices" | "askedSince">> & {
 		readonly stepsOf?: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused>
 	}
 
@@ -934,6 +957,42 @@ export const doorHandlers = (
 					),
 			),
 		)
+
+	/**
+	 * A conversation the caller started, read until its bot is done or the wait is over. The caller is
+	 * admitted anew at each look, so one its person turns off meanwhile is answered no more.
+	 */
+	const askedReading = (given: {
+		readonly chat?: string | undefined
+		readonly after?: string | undefined
+		readonly wait?: number | undefined
+	}) =>
+		Effect.gen(function* () {
+			const { chat } = given
+			const read = host?.askedSince
+			if (chat === undefined || read === undefined) {
+				return undefined
+			}
+			const until = (yield* Clock.currentTimeMillis) + (given.wait ?? 0) * 1000
+			let reading: AskedReading | undefined
+			let going = true
+			while (going) {
+				const { life, after } = yield* answerRead("get", ({ actor }) => ({
+					life: board.botAsks.get(chat, actor).life,
+					after: askedAfter(given.after),
+				}))
+				reading =
+					life._tag === "Running"
+						? yield* Effect.orElseSucceed(read(life.run, after), () => undefined)
+						: undefined
+				const left = until - (yield* Clock.currentTimeMillis)
+				going = !askedSettled(life, reading) && left > 0
+				if (going) {
+					yield* Effect.sleep(Math.min(left, ASKED_AGAIN_AFTER))
+				}
+			}
+			return reading
+		})
 
 	/** An answer with the sentence that messages name the agent, when some do: said after the work, so a read of them counts. */
 	const told = <A extends object>(
@@ -1097,11 +1156,12 @@ export const doorHandlers = (
 			Effect.gen(function* () {
 				const reading = yield* readingOf(given.code)
 				const steps = yield* stepsRead(given.run)
+				const asked = yield* askedReading(given)
 				const words = given.icons
 				const icons =
 					words === undefined ? undefined : yield* Effect.map(ICONS, (set) => iconsRead(set, words))
 				const { answer, caller } = yield* answerRead("get", (asking) => ({
-					answer: told(asking, door.get(given, asking, reading, steps, icons)),
+					answer: told(asking, door.get(given, asking, reading, steps, icons, asked)),
 					caller: asking,
 				}))
 				if (answer.picture !== undefined) {

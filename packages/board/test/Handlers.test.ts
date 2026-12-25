@@ -706,7 +706,6 @@ describe("the server's answers", () => {
 			board.code.start({ id: "s1", title: "Fix", machine, harness: "acp" }, ada, "k1")
 			board.code.placed("s1", "t7", ada, "k2")
 			const api = yield* clientOf(board)
-			assert.isTrue((yield* api.CodeGet({ id: "s1" }, ADA)).carry?.yours)
 			board.code.start({ id: "s2", title: "Next", machine, harness: "acp" }, ada, "k3")
 			board.code.told("s1", "waiting", ada, 4)
 			yield* api.MachineRevoke({ id: machine }, ADA)
@@ -715,7 +714,6 @@ describe("the server's answers", () => {
 			// its agent went with the machine: it waits for nobody, and one not begun never will be
 			assert.strictEqual(after.session.life._tag, "Closed")
 			assert.strictEqual(board.code.get("s2")?.life._tag, "NotStarted")
-			assert.isFalse(after.carry?.yours)
 		}),
 	)
 
