@@ -1,3 +1,11 @@
+import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
+import * as Effect from "effect/Effect"
+import * as Headers from "effect/http/Headers"
+import type { HttpServerRequest } from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
+import { onItsLine } from "./OnItsLine.ts"
+import type { Leave, ReachLine } from "./OnItsLine.ts"
 import { openHeaders, LINE_HEADER, PAGE_LINE, SESSION_HEADER, SHELL_HEADER } from "./Machine.ts"
 import { PERSONS_SHELL } from "./SessionShellRoutes.ts"
 
@@ -21,6 +29,8 @@ export interface PageLine {
 	readonly persons: string
 	/** what its machine's object is asked with, in place of anything the caller sent by these names */
 	readonly headers: Readonly<Record<string, string>>
+	/** it is opened on the machine's data line, which has to be up first */
+	readonly onData: boolean
 }
 
 /** The line a path is of; undefined for any other path. */
@@ -31,10 +41,46 @@ export const pageLineOf = (path: string): PageLine | undefined => {
 			session: ofShell,
 			persons: PERSONS_SHELL,
 			headers: { [LINE_HEADER]: PAGE_LINE, [SESSION_HEADER]: ofShell, [SHELL_HEADER]: shell },
+			onData: false,
 		}
 	}
 	const [, session] = BROWSER_ROUTE.exec(path) ?? []
 	return session === undefined
 		? undefined
-		: { session, persons: PERSONS_BROWSER, headers: openHeaders({ _tag: "Browser", session }) }
+		: {
+				session,
+				persons: PERSONS_BROWSER,
+				headers: openHeaders({ _tag: "Browser", session }),
+				onData: true,
+			}
 }
+
+const refused = (status: number, error: string) =>
+	HttpServerResponse.jsonUnsafe({ error }, { status })
+
+export const makePageLines =
+	(
+		/** whether this person may, and on which machine: a session's owner, on their own */
+		may: (session: string, caller: string) => Effect.Effect<Leave>,
+		reach: ReachLine,
+		handOn: (
+			machine: string,
+			headers: PageLine["headers"],
+			request: HttpServerRequest,
+		) => Effect.Effect<HttpServerResponse.HttpServerResponse>,
+	) =>
+	({ session, persons, headers, onData }: PageLine, request: HttpServerRequest) =>
+		Effect.gen(function* () {
+			const caller = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
+			if (caller === undefined) {
+				return refused(401, "Signed out")
+			}
+			if (Option.isSome(Headers.get(request.headers, AGENT_HEADER))) {
+				return refused(403, persons)
+			}
+			const theirs = may(session, caller)
+			const leave = yield* onData ? onItsLine(theirs, reach) : theirs
+			return leave.ok
+				? yield* handOn(leave.machine, headers, request)
+				: refused(leave.status, leave.error)
+		})

@@ -138,12 +138,18 @@ describe("a machine's data line", () => {
 			const page: ChannelSocket = {
 				channel,
 				send: (message) => void Queue.offerUnsafe(heard, message),
-				close: () => {},
+				close: (_code, reason) => void Queue.offerUnsafe(heard, reason),
 			}
 			sockets.push(page)
 			made()
 			channels.socketSaid(page, "Take")
 			assert.strictEqual(yield* Queue.take(heard).pipe(Effect.timeout(SOON)), "heard Take")
+			// as when its session is archived, or its person may only look from now on (MachineTending.ts)
+			channels.drop("Access to this changed")
+			assert.strictEqual(
+				yield* Queue.take(heard).pipe(Effect.timeout(SOON)),
+				"Access to this changed",
+			)
 		}).pipe(tested),
 	)
 

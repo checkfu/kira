@@ -1,5 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
-import { ACTOR_HEADER, AGENT_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
+import { ACTOR_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import { VOUCH_KEY } from "@kira/board/Vouching"
 import { DATA_PATH } from "@kira/wire/DataLine"
 import { PREVIEW_DOMAIN_KEY, PREVIEW_HEADER } from "@kira/board/PreviewNames"
@@ -25,7 +25,7 @@ import { feedKinds, makeFeedRoutes } from "./FeedRoutes.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeGuestRoutes } from "./LinkRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
-import { pageLineOf } from "./PageLines.ts"
+import { makePageLines, pageLineOf } from "./PageLines.ts"
 import { SCRIPT_BOTS_PATH } from "@kira/board/Connect"
 import { KiraServer, SealingKeyText, StartingBackupText, VouchingText } from "./Server.ts"
 import { makePreviewKeys } from "./PreviewKeys.ts"
@@ -177,6 +177,17 @@ export default KiraServer.make(
 			Option.getOrElse(previewDomain, () => "") === ""
 				? undefined
 				: makePreviewKeys(Option.getOrUndefined(sealingKey))
+		const reachLine = (machine: string) => machines.getByName(machine).reach().pipe(Effect.orDie)
+		/** Hands a request to a machine's object, with what was let through here. */
+		const handOn = (
+			machine: string,
+			headers: Readonly<Record<string, string>>,
+			request: HttpServerRequest,
+		) =>
+			machines
+				.getByName(machine)
+				.fetch(request.modify({ headers: Headers.setAll(request.headers, headers) }))
+				.pipe(Effect.orDie)
 		/** A session's running app, for someone on another device: see Previews.ts. */
 		const previews =
 			previewKeys === undefined
@@ -184,15 +195,14 @@ export default KiraServer.make(
 				: makePreviews(
 						previewKeys,
 						(grant) => board().looks(grant).pipe(Effect.orDie),
-						(machine) => machines.getByName(machine).reach().pipe(Effect.orDie),
-						(machine, open, request) =>
-							machines
-								.getByName(machine)
-								.fetch(
-									request.modify({ headers: Headers.setAll(request.headers, openHeaders(open)) }),
-								)
-								.pipe(Effect.orDie),
+						reachLine,
+						(machine, open, request) => handOn(machine, openHeaders(open), request),
 					)
+		const pageLines = makePageLines(
+			(session, caller) => board().shellReach(session, caller).pipe(Effect.orDie),
+			reachLine,
+			handOn,
+		)
 		return {
 			// an email to an automation, for the workspace to take or send back
 			mailed: (mail: Mail) => board().mailed(mail).pipe(Effect.orDie),
@@ -209,22 +219,9 @@ export default KiraServer.make(
 				}
 				const path = pathOf(request.url)
 				const caller = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
-				const pages = pageLineOf(path)
-				if (pages !== undefined) {
-					if (caller === undefined) {
-						return refused(401, "Signed out")
-					}
-					if (Option.isSome(Headers.get(request.headers, AGENT_HEADER))) {
-						return refused(403, pages.persons)
-					}
-					const reach = yield* board().shellReach(pages.session, caller).pipe(Effect.orDie)
-					if (!reach.ok) {
-						return refused(reach.status, reach.error)
-					}
-					return yield* machines
-						.getByName(reach.machine)
-						.fetch(request.modify({ headers: Headers.setAll(request.headers, pages.headers) }))
-						.pipe(Effect.orDie)
+				const asked = pageLineOf(path)
+				if (asked !== undefined) {
+					return yield* pageLines(asked, request)
 				}
 				const dialed = LINES.get(path)
 				if (dialed !== undefined) {
