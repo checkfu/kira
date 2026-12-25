@@ -222,6 +222,14 @@ export const itemOf = (
 	}
 }
 
+/** What was typed in a cell whose row or column is gone: the cell by its names, the words, and why. */
+export const LostCell = Schema.Struct({
+	what: Schema.String,
+	words: Schema.NullOr(Schema.String),
+	reason: Schema.String,
+})
+export type LostCell = typeof LostCell.Type
+
 /** A cell's change as the grid asks for it, as the board takes it: what it saw there, and what goes. */
 export const writeOf = ({
 	table,
@@ -239,12 +247,15 @@ export const writeOf = ({
 	readonly prefix: string
 }):
 	| { readonly _tag: "Refused"; readonly reason: string }
+	| { readonly _tag: "Gone"; readonly lost: LostCell }
 	| {
 			readonly _tag: "Write"
 			readonly was: Cells
 			readonly now: Cells
 			/** the words typed, to give back when they are not kept */
 			readonly yours: unknown
+			/** the cell, by its column's and its row's names */
+			readonly what: string
 	  } => {
 	const field =
 		key === TITLE
@@ -252,8 +263,18 @@ export const writeOf = ({
 			: table?.fields.find((each) => each.id === key)
 	if (field === undefined || row === undefined) {
 		// the words typed are said too: the cell they were for is gone, and they are nowhere else
-		return { _tag: "Refused", reason: notKept("That cell is gone.", cellOf(value)) }
+		const words = cellOf(value)
+		return {
+			_tag: "Gone",
+			lost: {
+				what: field === undefined ? "a cell" : `a cell of ${field.name}`,
+				words: words === null ? null : String(words),
+				reason: field === undefined ? "Its column is gone." : "Its row is gone.",
+			},
+		}
 	}
+	const name = row.cells[titleFieldOf(table?.fields ?? [])?.id ?? ""]
+	const what = typeof name === "string" && name !== "" ? `${field.name} of “${name}”` : field.name
 	const now = { [field.id]: writtenOf(field, value, prefix) }
 	// words the board cannot hold are not sent: the write would not leave the page
 	return Schema.is(Cells)(now)
@@ -263,6 +284,7 @@ export const writeOf = ({
 				now,
 				// a link is its record's id, no words to give back
 				yours: field.kind === "link" ? null : value,
+				what,
 			}
 		: { _tag: "Refused", reason: TOO_LONG }
 }

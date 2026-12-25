@@ -702,7 +702,7 @@ const checkCells = (sql: Sql, fields: ReadonlyArray<TableField>, before: Cells, 
 			throw refusal("BadInput", "There is no field like that in this table.")
 		}
 		if (field.retired) {
-			throw refusal("BadInput", `${field.name} is retired: its values stay as they are.`)
+			throw refusal("Archived", `${field.name} is retired: its values stay as they are.`)
 		}
 		const why = misfit(sql, field, value, before[id])
 		if (why !== undefined) {
@@ -712,7 +712,7 @@ const checkCells = (sql: Sql, fields: ReadonlyArray<TableField>, before: Cells, 
 	for (const id of Object.keys(before)) {
 		if (!(id in after) && byId.get(id)?.retired === true) {
 			throw refusal(
-				"BadInput",
+				"Archived",
 				`${byId.get(id)?.name ?? "That field"} is retired: its values stay as they are.`,
 			)
 		}
