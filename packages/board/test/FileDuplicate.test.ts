@@ -127,6 +127,7 @@ describe("duplicating what has pictures", () => {
 			["paper", "f", "image/png"],
 			["letters", "f", "font/woff2"],
 			["away", "f", "image/png"],
+			["front", "f", "image/png"],
 			["pinned", "w", "image/png"],
 		] as const) {
 			made.files.begin(
@@ -175,6 +176,7 @@ describe("duplicating what has pictures", () => {
 			"draw",
 		)
 		made.files.edit("away", false, true, ada(21), "put-away")
+		made.docs.edit("f", "cover", null, "front", ada(22), "cover")
 		made.whiteboards.change(
 			"w",
 			[
@@ -199,6 +201,8 @@ describe("duplicating what has pictures", () => {
 		// erased, the first takes nothing the copy draws
 		made.docs.edit("f", "archived", false, true, ada(40), "x")
 		made.docs.purge("f", ada(41), "p")
+		const cover = made.docs.get("f2")?.cover ?? ""
+		assert.deepStrictEqual(blobOf(made, `/api/files/${cover}`), ["f2", "blob-front"])
 		const { layers, fonts } = made.designs.canvas("f2")
 		assert.deepStrictEqual(blobOf(made, layers.get("shown")?.content), ["f2", "blob-photo"])
 		assert.deepStrictEqual(blobOf(made, layers.get("behind")?.styles.get("background-image")), [
@@ -222,7 +226,7 @@ describe("duplicating what has pictures", () => {
 			made.docs.purge(id, ada(41), `p-${id}`)
 		}
 		assert.deepStrictEqual(made.files.sweep(42), [])
-		for (const id of ["photo", "paper", "letters", "pinned"]) {
+		for (const id of ["photo", "paper", "letters", "pinned", "front"]) {
 			assert.strictEqual(made.files.bytesOf(id, ada(50)).blob, `blob-${id}`)
 		}
 	})

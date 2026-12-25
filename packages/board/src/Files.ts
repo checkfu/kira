@@ -341,10 +341,15 @@ export const makeFiles = (sql: Sql, records: Records) => {
 		 */
 		carry: (text: string, homeType: "issue" | "doc", home: string, actor: Actor): Carried => {
 			const carried = new Map<string, string>()
+			let number = 1
 			for (const id of new Set([...text.matchAll(NAMED)].map(([, named = ""]) => named))) {
-				const own = `${home}-file-${carried.size + 1}`
+				// a design's cover is carried as the design is made, and what is drawn on it after
+				while (read(`${home}-file-${number}`) !== undefined) {
+					number += 1
+				}
+				const own = `${home}-file-${number}`
 				sql.run(
-					`INSERT OR IGNORE INTO files (id, blob, name, kind, size, digest, uploader, uploaded_for, uploaded_at, home_type, home, created_at, updated_at)
+					`INSERT INTO files (id, blob, name, kind, size, digest, uploader, uploaded_for, uploaded_at, home_type, home, created_at, updated_at)
 					SELECT ?1, blob, name, kind, size, digest, ?2, ?3, ?4, ?5, ?6, ?4, ?4 FROM files
 						WHERE id = ?7 AND archived = 0 AND home IS NOT NULL AND home_type <> 'message'`,
 					own,
