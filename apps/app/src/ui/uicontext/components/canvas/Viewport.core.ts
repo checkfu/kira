@@ -1021,22 +1021,20 @@ export const visiblePaints = (paints: Shape["fills"]) =>
 	(paints ?? []).filter((p) => p.visible !== false)
 
 /**
- * The frames whose name can be read: no other frame covers the middle of the name's line, `mid` screen
- * points above the frame. Frames packed closer than a name would otherwise wear the next one's name
+ * The frames whose name can be read: no other frame covers the middle of the name's line (`line`).
+ * Frames packed closer than a name would otherwise wear the next one's name
  * over their bottom edge; one that only grazes the top of the line leaves it. The ids in `keep` (the
  * selection) keep theirs.
  */
 export const namedFrames = (
-	frames: ReadonlyArray<Box & { readonly id: string }>,
-	zoom: number,
-	mid: number,
+	frames: ReadonlyArray<Box & { readonly id: string; readonly line: Box }>,
 	keep: ReadonlyArray<string> = [],
 ): ReadonlySet<string> => {
 	const named = new Set<string>()
 	for (const f of frames) {
-		const y = f.y - mid / zoom
+		const { x, y, w, h } = f.line
 		const covered = frames.some(
-			(o) => o !== f && f.x < o.x + o.w && o.x < f.x + f.w && o.y < y && y < o.y + o.h,
+			(o) => o !== f && x < o.x + o.w && o.x < x + w && o.y < y + h && y < o.y + o.h,
 		)
 		if (!covered || keep.includes(f.id)) {
 			named.add(f.id)

@@ -20,6 +20,7 @@ import {
 	isHidden,
 	isLocked,
 	boundsOf,
+	namedSide,
 	boxKept,
 	onBoard,
 	selectionBounds,
@@ -614,13 +615,15 @@ export const frameTitleAt = (index: SceneIndex, camera: Camera, screen: Point): 
 		if (!((f.kind === "frame" || f.kind === "component") && f.hidden !== true)) {
 			continue
 		}
-		// too narrow a frame writes its name nowhere, and a name as wide as the frame
-		const wide = Math.max(24, f.w * camera.zoom)
-		if (f.w * camera.zoom < 24) {
+		// too short a side writes its name nowhere, and a name is as long as the side
+		const side = namedSide(f)
+		const long = side.length * camera.zoom
+		if (long < 24) {
 			continue
 		}
-		const at = toScreen(camera, { x: f.x, y: f.y })
-		if (screen.x >= at.x && screen.x <= at.x + wide && screen.y >= at.y - 20 && screen.y <= at.y) {
+		const at = toScreen(camera, side.at)
+		const p = rotatePoint(screen, at, -side.turn)
+		if (p.x >= at.x && p.x <= at.x + long && p.y >= at.y - 20 && p.y <= at.y) {
 			return f.id
 		}
 	}

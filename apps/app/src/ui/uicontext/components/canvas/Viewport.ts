@@ -48,6 +48,8 @@ import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./L
 import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
 import {
 	boundsOf,
+	namedSide,
+	overSide,
 	connectorEnds,
 	connectorRoute,
 	handles,
@@ -59,7 +61,7 @@ import {
 	selectionBounds,
 	topmost,
 } from "./Scene.ts"
-import type { HandleName, PathNode, SceneIndex, Shape } from "./Scene.ts"
+import type { HandleName, NamedSide, PathNode, SceneIndex, Shape } from "./Scene.ts"
 import { hintOf } from "./Hints.ts"
 import { isMac } from "../Kbd.ts"
 import { linkAddress } from "./ShapeLink.ts"
@@ -919,6 +921,13 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 const DraftRef = /* @__PURE__ */ Html.ref("CanvasViewport.draft", "textarea")
 const silent = () => Component.noop
 
+/** Where a frame's name stands on screen: over the side it is written along, slanted with it. */
+const alongSide = (camera: Camera, { at, turn }: NamedSide) => {
+	const { x, y } = toScreen(camera, at)
+	const slant = turn === 0 ? "" : ` rotate(${round(turn, 2)}deg) translateY(-20px)`
+	return `translate(${round(x, 1)}px, ${round(turn === 0 ? y - 20 : y, 1)}px)${slant}`
+}
+
 const px = (n: number) => `${round(n, 3)}px`
 
 const pulse = stylex.keyframes({
@@ -1088,6 +1097,7 @@ export const styles = stylex.create({
 		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
+		transformOrigin: "0 0",
 		maxWidth: 400,
 		overflow: "hidden",
 		whiteSpace: "nowrap",
@@ -1330,6 +1340,7 @@ export const styles = stylex.create({
 	// canvas coordinates run left to right in every direction
 	textBar: { position: "absolute", left: 0, top: 0 },
 	editorTitle: {
+		transformOrigin: "0 0",
 		maxWidth: 400,
 		whiteSpace: "nowrap",
 		fontFamily: "inherit",
@@ -2762,16 +2773,21 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						}
 					})()
 
-		const framesInView = top.filter(
-			(s) =>
-				(s.kind === "frame" || s.kind === "component") &&
-				s.hidden !== true &&
-				intersects(boundsOf(live, s), view),
-		)
+		// each as it is right now: its name goes with it as it is dragged and turned
+		const framesInView = top
+			.map((s) => live.byId.get(s.id) ?? s)
+			.filter(
+				(s) =>
+					(s.kind === "frame" || s.kind === "component") &&
+					s.hidden !== true &&
+					intersects(boundsOf(live, s), view),
+			)
 		const roomy = namedFrames(
-			framesInView.map((f) => ({ id: f.id, ...boundsOf(live, f) })),
-			camera.zoom,
-			12,
+			framesInView.map((f) => ({
+				id: f.id,
+				...boundsOf(live, f),
+				line: overSide(namedSide(f), 12 / camera.zoom, 12 / camera.zoom),
+			})),
 			props.selection,
 		)
 		const frameLabels = framesInView.filter((f) => roomy.has(f.id))
@@ -3573,8 +3589,8 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						.attrs(sx(styles.layer))
 						.children(
 							frameLabels.map((f) => {
-								const at = toScreen(camera, { x: f.x, y: f.y })
-								const width = f.w * camera.zoom
+								const side = namedSide(f)
+								const width = side.length * camera.zoom
 								// its name being typed stands in the title's place
 								if (width < 24 || (model.editing === f.id && f.kind === "frame")) {
 									return null
@@ -3592,7 +3608,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 											selected && styles.labelSelected,
 											(f.kind === "component" || f.componentSet === true) && styles.labelComponent,
 											busy && styles.labelAgent,
-											dyn.at(`translate(${round(at.x, 1)}px, ${round(at.y - 20, 1)}px)`),
+											dyn.at(alongSide(camera, side)),
 											dyn.max(px(width)),
 										),
 									})
@@ -3889,7 +3905,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 									const s = isConnector(found) ? withWordsFont(props, found) : seen(live, found)
 									// a frame's name is typed where its title stands: one line, at the title's own size
 									if (s.kind === "frame") {
-										const title = toScreen(camera, { x: s.x, y: s.y })
+										const side = namedSide(s)
 										return h.textarea
 											.key(`editor-${s.id}`)
 											.ref(DraftRef)
@@ -3902,8 +3918,13 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 													styles.editor,
 													styles.editorTitle,
 													props.sketch !== undefined && styles.editorTitleBoard,
-													dyn.place("0px", "0px", px(Math.max(120, s.w * camera.zoom)), "18px"),
-													dyn.at(`translate(${round(title.x, 1)}px, ${round(title.y - 20, 1)}px)`),
+													dyn.place(
+														"0px",
+														"0px",
+														px(Math.max(120, side.length * camera.zoom)),
+														"18px",
+													),
+													dyn.at(alongSide(camera, side)),
 												),
 											})
 											.value(model.draft)
