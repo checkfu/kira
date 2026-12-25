@@ -14,15 +14,18 @@ export const lostWordsToast = (lost: {
 	/** the same words lost twice are said once */
 	readonly id: string
 	readonly what: string
-	readonly words: string
+	/** none where nothing was written: a cell emptied, or a link picked */
+	readonly words: string | null
 	readonly reason: string
 }) =>
 	showToast({
 		id: `words:lost:${lost.id}`,
 		title: `Couldn't save ${lost.what}. ${lost.reason}`,
-		description: `You wrote: “${lost.words}”`,
 		variant: "danger",
-		action: { label: "Copy", event: COPY_WORDS, detail: [lost.words] },
+		...(lost.words !== null && {
+			description: `You wrote: “${lost.words}”`,
+			action: { label: "Copy", event: COPY_WORDS, detail: [lost.words] },
+		}),
 	})
 
 const LostWordsMessage = UiSchema.TaggedEnum({

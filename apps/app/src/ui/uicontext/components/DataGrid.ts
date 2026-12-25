@@ -4143,7 +4143,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									.key(r.request)
 									.attrs(sx(styles.refusal))
 									.children(
-										`${row?.prefix ?? row?.title ?? r.item} · ${propertyOf(props, r.key)?.label ?? r.key}: ${r.message}`,
+										`${row?.prefix ?? row?.title ?? "A row no longer here"} · ${propertyOf(props, r.key)?.label ?? "a column no longer here"}: ${r.message}`,
 										h.button
 											.attrs({
 												type: "button",

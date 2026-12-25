@@ -40,7 +40,8 @@ import {
 	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
-import { CellWritten, sendCell } from "./table/CellWrite.ts"
+import type { LostCell } from "./table/Cells.ts"
+import { CellWritten, lostCellToast, sendCell } from "./table/CellWrite.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record, recordActions } from "./RecordPage.ts"
 import { recordMore } from "./RecordMore.ts"
@@ -235,6 +236,11 @@ export const RowPage = Html.component({
 						),
 					)
 		}
+		// no cell is left to hold it: its field lets the change go, and a toast says the words
+		const lostCell = (request: string, lost: LostCell) =>
+			$.evolve({ outcomes: settled($.model.outcomes, { _tag: "Accepted", request }) })
+				.run(RereadRow.make({ id: $.props.id }))
+				.send(ToastProvider, lostCellToast(request, lost))
 		return RowPageMessage.match(message, {
 			Edited: ({ request, key, value, before }) => {
 				const read = Option.getOrUndefined(stillOpen($.queries.row))
@@ -255,11 +261,14 @@ export const RowPage = Html.component({
 						outcomes: settled($.model.outcomes, { _tag: "Refused", request, reason: write.reason }),
 					})
 				}
-				const { was, now, yours } = write
+				if (write._tag === "Gone") {
+					return lostCell(request, write.lost)
+				}
+				const { was, now, yours, what } = write
 				return $.evolve({
 					outcomes: settled($.model.outcomes, { _tag: "Pending", request }),
 				}).run(
-					sendCell({ table: read.table.id, id: $.props.id, was, now, yours }, (written) =>
+					sendCell({ table: read.table.id, id: $.props.id, was, now, yours, what }, (written) =>
 						RowPageMessage.Written({ request, yours, written }),
 					),
 				)
@@ -278,6 +287,8 @@ export const RowPage = Html.component({
 								reason: written.reason,
 							}),
 						})
+					case "Gone":
+						return lostCell(request, written.lost)
 					// someone else's write landed first: the row is read again, and theirs is shown
 					case "Overtaken":
 						return $.evolve({

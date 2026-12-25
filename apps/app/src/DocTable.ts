@@ -37,6 +37,7 @@ import { docsNamed, issuesNamed } from "./Naming.ts"
 import { AppRoute } from "./routes.ts"
 import { linkOptions } from "./TableLinks.ts"
 import {
+	LostCell,
 	cellOf,
 	DROPPED_TYPING,
 	itemOf,
@@ -49,7 +50,7 @@ import {
 	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
-import { sendCell } from "./table/CellWrite.ts"
+import { lostCellToast, sendCell } from "./table/CellWrite.ts"
 import {
 	AddedKind,
 	AddingField,
@@ -156,6 +157,8 @@ const DocTableMessage = UiSchema.TaggedEnum({
 	Settled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	/** someone else's write to the cell landed first */
 	Overtaken: { request: Schema.String, yours: Schema.Unknown },
+	/** a cell's row or column went before what was typed in it was kept */
+	CellLost: { request: Schema.String, lost: LostCell },
 	AskedRow: { title: Schema.optional(Schema.String) },
 	/** lines pasted past the last row: each is a new row, its cells by column */
 	AskedRows: {
@@ -356,6 +359,11 @@ export const DocTable = Html.component({
 					Command.map((reply) => DocTableMessage.MadeRows(reply)),
 				),
 			)
+		// no cell is left to hold it: the grid lets its change go, and a toast says the words
+		const lostCell = (request: string, lost: LostCell) =>
+			$.evolve({ outcomes: settled($.model.outcomes, { _tag: "Accepted", request }) })
+				.run(RereadRows.make({ table: $.props.table }))
+				.send(ToastProvider, lostCellToast(request, lost))
 		return DocTableMessage.match(message, {
 			AskedMore: () => $.set($.model).loadMore("rows"),
 			AskedMoreShown: () => {
@@ -392,12 +400,15 @@ export const DocTable = Html.component({
 						}),
 					})
 				}
-				const { was, now, yours } = write
+				if (write._tag === "Gone") {
+					return lostCell(request, write.lost)
+				}
+				const { was, now, yours, what } = write
 				return $.evolve({
 					outcomes: settled($.model.outcomes, { _tag: "Pending", request }),
 					kept: keeping(item),
 				}).run(
-					sendCell({ table: $.props.table, id: item, was, now, yours }, (written) => {
+					sendCell({ table: $.props.table, id: item, was, now, yours, what }, (written) => {
 						switch (written._tag) {
 							case "Kept":
 								return DocTableMessage.Settled({ request, reason: null })
@@ -405,6 +416,8 @@ export const DocTable = Html.component({
 								return DocTableMessage.Settled({ request, reason: written.reason })
 							case "Overtaken":
 								return DocTableMessage.Overtaken({ request, yours })
+							case "Gone":
+								return DocTableMessage.CellLost({ request, lost: written.lost })
 						}
 					}),
 				)
@@ -417,6 +430,7 @@ export const DocTable = Html.component({
 						reason: overtaken(cellOf(yours)),
 					}),
 				}).run(RereadRows.make({ table: $.props.table })),
+			CellLost: ({ request, lost }) => lostCell(request, lost),
 			Settled: ({ request, reason }) =>
 				$.evolve({
 					outcomes: settled(

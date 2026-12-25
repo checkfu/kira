@@ -120,6 +120,7 @@ import { readingOf, readingWords, readsOn, rowsRead } from "./table/Reading.ts"
 import { viewRoute } from "./table/ViewAddress.ts"
 import { ViewTabs } from "./table/ViewTabs.ts"
 import {
+	LostCell,
 	cellOf,
 	DROPPED_TYPING,
 	itemOf,
@@ -132,7 +133,7 @@ import {
 	titleFieldOf,
 	writeOf,
 } from "./table/Cells.ts"
-import { sendCell } from "./table/CellWrite.ts"
+import { lostCellToast, sendCell } from "./table/CellWrite.ts"
 import {
 	AddedKind,
 	AddingField,
@@ -460,6 +461,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	Settled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	/** `yours`: what this person had written, which the board did not take */
 	Overtaken: { request: Schema.String, yours: Schema.Unknown },
+	/** a cell's row or column went before what was typed in it was kept */
+	CellLost: { request: Schema.String, lost: LostCell },
 	AskedRow: { title: Schema.optional(Schema.String) },
 	/** lines pasted past the last row: each is a new row, its cells by column */
 	AskedRows: {
@@ -977,6 +980,11 @@ export const TablePage = Html.component({
 					Command.map((reply) => TablePageMessage.MadeRows(reply)),
 				),
 			)
+		// no cell is left to hold it: the grid lets its change go, and a toast says the words
+		const lostCell = (request: string, lost: LostCell) =>
+			$.evolve({ outcomes: settled($.model.outcomes, { _tag: "Accepted", request }) })
+				.run(RereadRows.make({ table: $.props.id }))
+				.send(ToastProvider, lostCellToast(request, lost))
 		return TablePageMessage.match(message, {
 			AskedLinks: ({ query }) => $.evolve({ linking: query }),
 			Edited: ({ request, item, key, value, before }) => {
@@ -999,13 +1007,16 @@ export const TablePage = Html.component({
 						}),
 					})
 				}
-				const { was, now, yours } = write
+				if (write._tag === "Gone") {
+					return lostCell(request, write.lost)
+				}
+				const { was, now, yours, what } = write
 				// an edited row stays shown while what narrows the rows is as it was
 				return $.evolve({
 					outcomes: settled($.model.outcomes, { _tag: "Pending", request }),
 					filtering: keeping(item),
 				}).run(
-					sendCell({ table: $.props.id, id: item, was, now, yours }, (written) => {
+					sendCell({ table: $.props.id, id: item, was, now, yours, what }, (written) => {
 						switch (written._tag) {
 							case "Kept":
 								return TablePageMessage.Settled({ request, reason: null })
@@ -1013,6 +1024,8 @@ export const TablePage = Html.component({
 								return TablePageMessage.Settled({ request, reason: written.reason })
 							case "Overtaken":
 								return TablePageMessage.Overtaken({ request, yours })
+							case "Gone":
+								return TablePageMessage.CellLost({ request, lost: written.lost })
 						}
 					}),
 				)
@@ -1026,6 +1039,7 @@ export const TablePage = Html.component({
 						reason: overtaken(cellOf(yours)),
 					}),
 				}).run(RereadRows.make({ table: $.props.id })),
+			CellLost: ({ request, lost }) => lostCell(request, lost),
 			Settled: ({ request, reason }) =>
 				$.evolve({
 					outcomes: settled(

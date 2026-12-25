@@ -5,7 +5,7 @@ import { writeOf } from "../src/table/Cells.ts"
 // else) were refused with no words: "That cell is gone." and nothing to read or type again.
 
 describe("a write to a cell that is gone", () => {
-	it("is refused with the words that were typed", () => {
+	it("gives back the words that were typed", () => {
 		const write = writeOf({
 			table: undefined,
 			row: undefined,
@@ -14,14 +14,13 @@ describe("a write to a cell that is gone", () => {
 			before: null,
 			prefix: "KIR",
 		})
-		assert.strictEqual(write._tag, "Refused")
-		assert.strictEqual(
-			write._tag === "Refused" ? write.reason : "",
-			"That cell is gone. Yours was: A long note",
-		)
+		assert.deepStrictEqual(write, {
+			_tag: "Gone",
+			lost: { what: "a cell", words: "A long note", reason: "Its column is gone." },
+		})
 	})
 
-	it("says only that when nothing was typed", () => {
+	it("has none to give back when nothing was typed", () => {
 		const write = writeOf({
 			table: undefined,
 			row: undefined,
@@ -30,6 +29,6 @@ describe("a write to a cell that is gone", () => {
 			before: null,
 			prefix: "KIR",
 		})
-		assert.strictEqual(write._tag === "Refused" ? write.reason : "", "That cell is gone.")
+		assert.strictEqual(write._tag === "Gone" ? write.lost.words : "", null)
 	})
 })

@@ -450,7 +450,7 @@ describe("a table's fields", () => {
 		tables.editField("t1", "f_size", { retired: true }, person(ADA, 30), "k-r")
 		assert.strictEqual(tables.row("r1")?.cells["f_size"], 3)
 		refused(
-			"BadInput",
+			"Archived",
 			() => tables.setCells("r1", { f_size: 3 }, { f_size: 5 }, person(ADA, 31), "k-w"),
 			"retired",
 		)

@@ -188,6 +188,51 @@ describe("a cell someone else wrote first", () => {
 	})
 })
 
+// SEEN: these were said by ids ("look_row_1 · Name"), of "A record", and that "the old value is
+// back" in a row that was gone, with nothing to copy the words by
+describe("a cell whose row or column went before what was typed in it was kept", () => {
+	const typed = Effect.fnUntraced(function* (went: () => void) {
+		const page = yield* HtmlPlay.make(TheTable, {})
+		yield* page.click(HtmlLocator.role("gridcell", { name: /^Short$/u }))
+		yield* page.press("Enter")
+		const editor = HtmlLocator.role("textbox", { name: /Notes/u })
+		yield* page.type(editor, "Long words")
+		went()
+		yield* page.submit(editor)
+		yield* page.expect(Locator.text("You wrote: “Long words”")).toExist()
+		yield* page.expect(HtmlLocator.role("button", { name: "Copy" })).toExist()
+		yield* page.expect(Locator.text("The old value is back.", { exact: false })).toBeAbsent()
+		yield* page.expect(Locator.text("A record", { exact: false })).toBeAbsent()
+		return page
+	})
+
+	it("is said by its names, with the words to copy, when the row was archived", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* typed(() =>
+				board.tables.editRow("r1", "archived", false, true, person(BEA, 30), "k-away"),
+			)
+			yield* page
+				.expect(
+					Locator.text("Couldn't save Notes of “Write the post”. That row was archived.", {
+						exact: false,
+					}),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is said the same way when the column was retired", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* typed(() =>
+				board.tables.editField("t1", "f_notes", { retired: true }, person(BEA, 30), "k-retired"),
+			)
+			yield* page.expect(Locator.text("Notes is retired", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("a cell's write the board did not keep", () => {
 	it("says why with the words written, for when another cell's editor is open by then", () => {
 		assert.strictEqual(
