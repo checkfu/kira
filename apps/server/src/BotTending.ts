@@ -63,12 +63,8 @@ const failureOf = (error: HostFailure) =>
 	wasAway(error)
 		? "The agent service isn't answering. kira tries again by itself until it does."
 		: error._tag === "CheckfuError"
-			? error.unanswered === true && error.message !== undefined
-				? error.message
-				: `The agent service answered: ${error.message ?? "an error"}`
-			: error._tag === "TimeoutError"
-				? "The agent service didn't answer in time."
-				: "The agent service couldn't be reached."
+			? `The agent service answered: ${error.message ?? "an error"}`
+			: "The agent service couldn't be reached."
 
 /**
  * What the host answers a request it did nothing of. After any other failure a session may be there

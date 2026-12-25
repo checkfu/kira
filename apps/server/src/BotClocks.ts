@@ -55,8 +55,6 @@ const BEGIN_AGAIN_MOST = 2 * 60_000
 export const CODE_EVERY = 60_000
 /** How long a coding session is waited on: past this its bot stops waiting, untold. */
 export const CODE_WAIT_MOST = 24 * 60 * 60_000
-/** How long a session may go without a run on the host before its bot stops waiting. */
-const CODE_START_MOST = 60 * 60_000
 /** As much of a coding session's last words as its bot is told. */
 const CODE_SAID_MOST = 2000
 
@@ -784,7 +782,7 @@ const botClocksOf = (
 						return orGiveUp(tell({ _tag: "Failed", failure: follow.failure }))
 					}
 					if (follow.run === null) {
-						return waited > CODE_START_MOST ? stopWaiting : Effect.void
+						return waited > CODE_WAIT_MOST ? stopWaiting : Effect.void
 					}
 					const run = follow.run
 					return orGiveUp(
