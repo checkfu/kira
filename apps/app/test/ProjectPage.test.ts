@@ -330,6 +330,34 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("keeps the repositories its sessions work on beside its own, once each is an address", async () => {
+		const { board, layer } = world((made) => {
+			made.projects.create(
+				{ id: "p1", title: "Launch", code: true, repo: "https://github.com/acme/web" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		const others = HtmlLocator.role("textbox", { name: "Other repositories" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(Locator.text("Other repositories: none")).toExist()
+			yield* page.click(button("Add other repositories"))
+			yield* page.type(others, "acme/api")
+			yield* page.click(button("Save"))
+			yield* page.expect(Locator.text("acme/api is not a repository's address")).toExist()
+			assert.isNull(board.projects.get("p1")?.more_repos ?? null)
+			yield* page.type(others, "https://github.com/acme/api next")
+			yield* page.click(button("Save"))
+			yield* page.expect(others).toBeAbsent()
+			assert.strictEqual(board.projects.get("p1")?.more_repos, "https://github.com/acme/api next")
+			yield* page.expect(Locator.text("Other repositories: 1")).toExist()
+			yield* page.expect(Locator.text("acme/api from next")).toExist()
+			yield* page.expect(Locator.text("changed the other repositories")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("keeps the script that starts its app, and removes it", async () => {
 		const { board, layer } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch", code: true }, person(BEA, 2), "k1")

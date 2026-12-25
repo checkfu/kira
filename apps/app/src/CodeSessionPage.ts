@@ -51,7 +51,7 @@ import {
 	startFailedWords,
 	whereRuns,
 } from "@kira/board/CodeSessions"
-import { cloneRoot } from "@kira/board/Projects"
+import { workRoot } from "@kira/board/Projects"
 import { doubtOf, PullNow, STANDARD_MERGE } from "@kira/board/PullMerge"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
@@ -716,8 +716,7 @@ const rootIn = (
 	if (card === undefined || card.machine !== null) {
 		return undefined
 	}
-	const repo = projects.find((project) => project.id === card.project)?.repo
-	return repo === undefined || repo === null ? "/workspace" : cloneRoot(repo)
+	return workRoot(projects.find((project) => project.id === card.project)?.repo ?? null, card)
 }
 
 export const CodeSessionPage = Html.component({
@@ -1407,8 +1406,7 @@ export const CodeSessionPage = Html.component({
 				? undefined
 				: projectsHere.find((p) => p.id === card.project)
 		// with no repository its files are in the workspace itself: a path is said from its top
-		const root =
-			project?.repo === null || project === undefined ? "/workspace" : cloneRoot(project.repo)
+		const root = workRoot(project?.repo ?? null, card ?? {})
 		const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
 		// an agent's machine is away: while the session is not over and its machine is not up, how
 		// it last stood is not how it stands
