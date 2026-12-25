@@ -131,6 +131,12 @@ describe("a project's repository access, in its page", () => {
 			yield* page.expect(Locator.text("was set by Ada on 15 Dec 2026", { exact: false })).toExist()
 			yield* page.expect(HtmlLocator.label("New token")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Take it away" }))
+			// asked first, with what it means and a way back
+			yield* page.expect(Locator.text("can't be read back", { exact: false })).toExist()
+			assert.deepStrictEqual(sent, [])
+			yield* page.click(HtmlLocator.role("button", { name: "Keep it" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Take it away" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Take access away" }))
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(
@@ -218,6 +224,11 @@ describe("a project's secrets, in its page", () => {
 			yield* page.expect(Locator.text("registry.npmjs.org", { exact: false })).toExist()
 			yield* page.expect(Locator.text("outside the machine", { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Take NPM_TOKEN away" }))
+			yield* page.expect(Locator.text("can't be read back", { exact: false })).toExist()
+			assert.deepStrictEqual(sent, [])
+			yield* page.click(HtmlLocator.role("button", { name: "Keep" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Take NPM_TOKEN away" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Take NPM_TOKEN away for good" }))
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(

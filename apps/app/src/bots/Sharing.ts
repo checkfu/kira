@@ -17,7 +17,12 @@ import { part } from "./parts.ts"
 // Who may chat with a bot, for its person to choose: every member, some of them, or nobody else.
 // What is picked waits for Save, so nobody loses the bot while a list is being made.
 
-const Member = Schema.Struct({ email: Schema.String, name: Schema.String })
+const Member = Schema.Struct({
+	email: Schema.String,
+	name: Schema.String,
+	/** a viewer can chat with no bot: one is listed only where they were chosen before they became one */
+	viewer: Schema.optional(Schema.Boolean),
+})
 type Member = typeof Member.Type
 
 const Choice = Schema.Literals(["Everyone", "People", "Mine"])
@@ -46,20 +51,34 @@ const CHOICES: Readonly<Record<Choice, string>> = {
 	Mine: "Only me",
 }
 
+/** What stands where the people to choose from would. */
+const NOBODY = {
+	None: "There is nobody else here to choose yet.",
+	Loading: "Loading the people here…",
+	Failed: "The people here could not be loaded. Look again in a moment.",
+} as const
+
 const nameIn = (members: ReadonlyArray<Member>, email: string): string =>
 	members.find((each) => each.email === email)?.name ?? email
 
-/** Who may chat with a bot, said to its person. */
+/** Who may chat with a bot, said to its person; `members` null while they are not read. */
 export const usedByWords = (
 	name: string,
 	sharing: Sharing,
-	members: ReadonlyArray<Member>,
+	members: ReadonlyArray<Member> | null,
 ): string => {
 	switch (sharing._tag) {
 		case "Everyone":
 			return `Everyone in this workspace can chat with ${name}.`
-		case "People":
-			return `Only ${listed(["you", ...sharing.people.map((each) => nameIn(members, each))])} can chat with ${name}.`
+		case "People": {
+			if (members === null) {
+				return `Only you and the people you chose can chat with ${name}.`
+			}
+			const able = sharing.people.filter(
+				(email) => !members.some((each) => each.email === email && each.viewer === true),
+			)
+			return `Only ${listed(["you", ...able.map((each) => nameIn(members, each))])} can chat with ${name}.`
+		}
 		case "Mine":
 			return `Only you can chat with ${name}.`
 	}
@@ -100,6 +119,8 @@ export const BotSharing = Html.component({
 		people: Schema.Array(Schema.String),
 		/** the members it may be shared with, and any it is shared with already */
 		members: Schema.Array(Member),
+		/** why `members` is empty, where they are not read */
+		unread: Schema.optional(Schema.Literals(["Loading", "Failed"])),
 	}),
 	model: Schema.Struct({ draft: Schema.NullOr(Draft), asked: Asked }),
 	message: SharingMessage,
@@ -139,7 +160,7 @@ export const BotSharing = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const { name, members } = h.props
+		const { name, members, unread } = h.props
 		const saved = sharingOf(h.props)
 		const draft = model.draft ?? draftOf(saved)
 		const busy = isBusy(model.asked)
@@ -165,18 +186,20 @@ export const BotSharing = Html.component({
 					})
 					.children(
 						members.length === 0
-							? h.p.attrs(sx(part.hint)).children("There is nobody else here to choose yet.")
+							? h.p.attrs(sx(part.hint)).children(NOBODY[unread ?? "None"])
 							: members.map((each) =>
 									Checkbox(h, {
 										key: `share:${each.email}`,
 										checked: draft.chosen.includes(each.email),
 										disabled: busy,
 										// two of one name are told apart by their address
-										label: members.some(
-											(other) => other.email !== each.email && other.name === each.name,
-										)
-											? `${each.name} (${each.email})`
-											: each.name,
+										label: `${
+											members.some(
+												(other) => other.email !== each.email && other.name === each.name,
+											)
+												? `${each.name} (${each.email})`
+												: each.name
+										}${each.viewer === true ? ", a viewer: can't chat" : ""}`,
 										onToggle: (on) => SharingMessage.Ticked({ person: each.email, on }),
 									}),
 								),
