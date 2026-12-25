@@ -147,6 +147,7 @@ const NOT_MOVES = {
 	failChat: "a chat's run could not start: the chat failed, not the bot",
 	retryChat: "a chat is tried again",
 	stood: "how a chat's run stands",
+	waitsForNothing: "how a chat's run stands, once the host lost it",
 	touched: "a chat was looked at",
 	sharedWith: "a read: the bots teammates share",
 	keysWanted: "a read: teammates' keys the server has to make",

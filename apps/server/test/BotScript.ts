@@ -220,6 +220,7 @@ export const conversation = (
 				revokeChannel: () => Effect.void,
 				makeFolder: (attempt: string) => Effect.succeed(`memstore_${attempt}`),
 				keptOutputs: () => Effect.succeed([]),
+				keptFiles: () => Effect.succeed([]),
 				dropFolder: () => Effect.void,
 				archiveAgent: () => Effect.void,
 				archiveAutomation: () => Effect.void,
