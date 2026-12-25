@@ -11,7 +11,9 @@ import type { Failure } from "../kira/Client.ts"
 import { AppWall, hostOf, logo } from "./AppWall.ts"
 import { ConnectForm } from "./ConnectApp.ts"
 import { withAccount } from "./AccountNames.ts"
-import { CustomServerForm } from "./ConnectionsParts.ts"
+import { CustomServerForm, pillOf } from "./ConnectionsParts.ts"
+import { AppRoute } from "../routes.ts"
+import { part as settings } from "../settings/parts.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Sheet } from "../ui/uicontext/components/Sheet.ts"
@@ -34,7 +36,7 @@ export const BotConnectionsMessage = UiSchema.TaggedEnum({
 	ClickedCustomWall: {},
 	/** the sheet was shut: it keeps nothing */
 	ClosedSheet: {},
-	/** a form connected one: the sheet closes, and the connection is the workspace's to take */
+	/** a form connected one: it is the workspace's, and this bot has it */
 	ConnectedCustomServerForm: {},
 	ConnectedConnectForm: {},
 	SucceededConnectionAttach: {},
@@ -125,6 +127,7 @@ export const BotConnections = Html.component({
 		}),
 	view: (h, model) => {
 		const failed = failureOf(model.asked)
+		const bot = { id: h.props.bot, name: h.props.name }
 		// a disconnected one is gone, and its key with it: the list is what can still be used
 		const connections = Option.getOrUndefined(stillOpen(h.queries.connections))?.filter(
 			(each) => each.state !== "disconnected",
@@ -154,6 +157,14 @@ export const BotConnections = Html.component({
 				h.span.attrs(sx(styles.server)).children(withAccount(connection.server, connection.label)),
 				h.span.attrs(sx(styles.ownMark)).children(accountWords(connection.ownAccount)),
 				mark !== undefined && h.span.attrs(sx(styles.ownMark)).children(mark),
+				// its key, its sign-in and its tools are given on its card there
+				connection.state !== "working" &&
+					h.a
+						.attrs({
+							href: AppRoute.BotsConnectors.href(),
+							...sx(styles.ownMark, settings.inlineLink),
+						})
+						.children(`${pillOf(connection).words}, in Connectors`),
 				h.span.attrs(sx(styles.spread)).children(
 					// the workspace's are the ones to take and let go: one already this bot's
 					// own is only named here
@@ -185,9 +196,7 @@ export const BotConnections = Html.component({
 						.attrs({})
 						.children(
 							own.length === 0 && taken.length === 0
-								? h.p
-										.attrs(sx(styles.note))
-										.children("No app is taken yet. Connect one, or take one the workspace has.")
+								? h.p.attrs(sx(styles.note)).children("No app is taken yet.")
 								: h.ul
 										.attrs({ "aria-label": "Its apps", ...sx(styles.rows) })
 										.children([
@@ -220,21 +229,20 @@ export const BotConnections = Html.component({
 				side: "end",
 				size: "sm",
 				title: `Connect an app for ${h.props.name}`,
-				description:
-					"It is the workspace's: this bot takes it here, its person takes it for others where theirs are.",
+				description: "It is connected for the whole workspace.",
 				onOpenChange: (open) =>
 					open ? BotConnectionsMessage.ClickedConnect() : BotConnectionsMessage.ClosedSheet(),
 				children: [
 					model.shown?._tag === "App"
 						? ConnectForm(h, {
 								key: model.shown.id,
-								props: { id: model.shown.id, open: true },
+								props: { id: model.shown.id, open: true, bot },
 								onEmit: only({ Connected: () => BotConnectionsMessage.ConnectedConnectForm() }),
 							})
 						: model.shown?._tag === "Custom"
 							? CustomServerForm(h, {
 									key: "custom-server",
-									props: { me: me?.email ?? null },
+									props: { me: me?.email ?? null, bot },
 									onEmit: only({
 										Connected: () => BotConnectionsMessage.ConnectedCustomServerForm(),
 									}),

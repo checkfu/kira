@@ -30,6 +30,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { unreadWords } from "./CodeRun.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 // Terminals in a session's folder, on its person's own machine and for them alone: a shell for what
@@ -361,7 +362,10 @@ export const TerminalPanel = Html.component({
 						.attrs({ role: "status", ...sx(styles.words) })
 						.children(
 							AsyncResult.isFailure(read)
-								? Option.getOrElse(AsyncResult.error(read), () => "Its terminals couldn't be read.")
+								? Option.getOrElse(
+										Option.map(AsyncResult.error(read), unreadWords),
+										() => "Its terminals couldn't be read.",
+									)
 								: "Reading its terminals…",
 						)
 		}

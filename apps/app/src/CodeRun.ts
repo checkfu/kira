@@ -9,7 +9,7 @@ import {
 	isModelError,
 	MODEL_DID_NOT_ANSWER,
 } from "@kira/board/CarryOn"
-import { Data, Effect, Equal, identity, Layer, Option, Ref, Schema, Stream } from "effect"
+import { Data, Effect, Equal, identity, Layer, Option, Ref, Result, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -36,7 +36,7 @@ import { CodeEffort, SpendLimit } from "@kira/board/SpendLimits"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import type { Approval } from "@kira/board/Approvals"
 import { TrackedNames, FilePatch } from "@kira/board/MachineWords"
-import { CodeApi, HostThing } from "@kira/wire/CodeApi"
+import { CodeApi, CodeNotAllowed, CodeNotFound, HostThing } from "@kira/wire/CodeApi"
 import { SecureRandom } from "effect/crypto"
 import { AppCommand } from "./AppCommand.ts"
 import { plural } from "./Plural.ts"
@@ -53,7 +53,7 @@ import {
 	ChannelThreadOf,
 } from "./Kira.ts"
 import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
-import { Failure, problemOf } from "./kira/Client.ts"
+import { Failure, MAYBE_UPDATING, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
 import { Commit, Doubt, PullNow } from "@kira/board/PullMerge"
 import { CodeNotesOf, PullCommentsOf } from "./kira/CodeNotes.ts"
@@ -115,25 +115,71 @@ export class CodeHostSettings extends Query.Service<CodeHostSettings>()("kira/Co
 	)
 }
 
-/** Sends a request; a refusal becomes the server's words for it. */
-export const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
+/** Why a request came to nothing: the words for it, and the status the server refused it with. */
+interface Unanswered {
+	readonly words: string
+	/** null where that was not kira's own refusal: it was not heard, or does not know the address yet */
+	readonly status: number | null
+}
+
+const answerOf = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	http: HttpClient.HttpClient,
 	request: HttpClientRequest.HttpClientRequest,
 	success: S,
 ) =>
 	http.execute(request).pipe(
-		Effect.mapError(() => "Couldn't reach the server."),
+		Effect.mapError((): Unanswered => ({ words: "Couldn't reach the server.", status: null })),
 		Effect.flatMap((response) =>
 			response.status < 300
-				? Effect.mapError(
-						HttpClientResponse.schemaBodyJson(success)(response),
-						() => "The server answered something unexpected.",
-					)
+				? Effect.mapError(HttpClientResponse.schemaBodyJson(success)(response), (): Unanswered => ({
+						words: "The server answered something unexpected.",
+						status: null,
+					}))
 				: Effect.flatMap(problemOf(response), (said) =>
-						Effect.fail(said ?? `The server answered ${response.status}.`),
+						Effect.fail<Unanswered>({
+							words: said ?? `The server answered ${response.status}.`,
+							status: said === null || said === MAYBE_UPDATING ? null : response.status,
+						}),
 					),
 		),
 	)
+
+/** Sends a request a Command makes; a refusal becomes the server's words for it. */
+export const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
+	http: HttpClient.HttpClient,
+	request: HttpClientRequest.HttpClientRequest,
+	success: S,
+) => Effect.mapError(answerOf(http, request, success), ({ words }) => words)
+
+/**
+ * Why a query's read failed: the server's words, and by its kind whether it is not there for this
+ * reader, which takes what they had read off an open page (StillOpen.ts).
+ */
+export const Unread = Schema.Union([Schema.String, CodeNotAllowed, CodeNotFound])
+export type Unread = typeof Unread.Type
+
+/** The words of it, for the page that shows them. */
+export const unreadWords = (why: Unread): string => (typeof why === "string" ? why : why.error)
+
+/** Sends a request a query reads with. */
+export const readFrom = <S extends Schema.Top & { readonly DecodingServices: never }>(
+	http: HttpClient.HttpClient,
+	request: HttpClientRequest.HttpClientRequest,
+	success: S,
+) =>
+	Effect.mapError(answerOf(http, request, success), ({ words, status }): Unread => {
+		switch (status) {
+			case 403: {
+				return new CodeNotAllowed({ error: words })
+			}
+			case 404: {
+				return new CodeNotFound({ error: words })
+			}
+			default: {
+				return words
+			}
+		}
+	})
 
 /** Start a session on the agents' host: it is recorded as yours, then the server asks the host to run it. */
 export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
@@ -354,11 +400,48 @@ export class LookAtPull extends AppCommand.Service<LookAtPull>()("kira/LookAtPul
 	)
 }
 
-/** What a machine's push came to: where the pull request is, and the changed files left uncommitted. */
-export const Pushed = Schema.Struct({ url: Schema.NullOr(Schema.String), left: Schema.Int })
+/** One of a session's several repositories, by its folder; null for the only one. */
+const InRepo = Schema.NullOr(Schema.String)
+
+/** What one repository's push came to: where the pull request is, and the changed files left uncommitted. */
+const Pushed = Schema.Struct({ url: Schema.NullOr(Schema.String), left: Schema.Int })
+
+/** A repository as its person reviewed it. */
+export const RepoReviewed = Schema.Struct({ repo: InRepo, snapshot: ReviewKey })
+export type RepoReviewed = typeof RepoReviewed.Type
+
+/** One to push: onto the pull request its session started from, or into one of its own. */
+export const RepoPush = Schema.Struct({ ...RepoReviewed.fields, onto: Schema.Boolean })
+export type RepoPush = typeof RepoPush.Type
+
+/** What each push came to, in their order. */
+export const PushedWork = Schema.Struct({
+	pushed: Schema.Array(Schema.Struct({ ...Pushed.fields, repo: InRepo, onto: Schema.Boolean })),
+	/** why the next one was not pushed, nor any after it */
+	failed: Schema.NullOr(Schema.String),
+})
+export type PushedWork = typeof PushedWork.Type
+
+/** What is reviewed of one repository. */
+export const RepoReview = Schema.Struct({ repo: InRepo, review: BranchReview })
+export type RepoReview = typeof RepoReview.Type
+
+/** One of several repositories as it was read, or why it could not be: the others are landed all the same. */
+export const RepoRead = Schema.Union([
+	RepoReview,
+	Schema.Struct({ repo: Schema.String, unread: Schema.String }),
+])
+export type RepoRead = typeof RepoRead.Type
+
+const inRepo =
+	(repo: string | null) =>
+	(request: HttpClientRequest.HttpClientRequest): HttpClientRequest.HttpClientRequest =>
+		repo === null ? request : HttpClientRequest.setUrlParam(request, "repo", repo)
+/** Why something failed, with the repository it failed in where the session has several. */
+const saidOf = (repo: string | null, why: string) => (repo === null ? why : `In ${repo}: ${why}`)
 
 export class CommitFiles extends AppCommand.Service<CommitFiles>()("kira/CommitFiles", {
-	args: { id: Schema.String, request: LocalCommit },
+	args: { id: Schema.String, repo: InRepo, request: LocalCommit },
 	success: Committed,
 	error: Schema.String,
 }) {
@@ -366,10 +449,11 @@ export class CommitFiles extends AppCommand.Service<CommitFiles>()("kira/CommitF
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, request }) =>
+				({ id, repo, request }) =>
 					call(
 						http,
 						HttpClientRequest.post("/api/code/sessions/" + id + "/commit").pipe(
+							inRepo(repo),
 							HttpClientRequest.bodyJsonUnsafe(request),
 						),
 						Committed,
@@ -378,99 +462,110 @@ export class CommitFiles extends AppCommand.Service<CommitFiles>()("kira/CommitF
 	)
 }
 
+/** Read what a session's machine would commit and push, in each of these repositories of it. */
 export class ReadBranch extends AppCommand.Service<ReadBranch>()("kira/ReadBranch", {
-	args: { id: Schema.String },
-	success: BranchReview,
+	args: { id: Schema.String, repos: Schema.Array(InRepo) },
+	success: Schema.Array(RepoRead),
 	error: Schema.String,
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id }) =>
-					call(http, HttpClientRequest.get("/api/code/sessions/" + id + "/review"), BranchReview),
+				({ id, repos }) =>
+					Effect.forEach(
+						repos,
+						(repo) =>
+							call(
+								http,
+								HttpClientRequest.get("/api/code/sessions/" + id + "/review").pipe(inRepo(repo)),
+								BranchReview,
+							).pipe(
+								Effect.map((review): RepoRead => ({ repo, review })),
+								Effect.catch((why) =>
+									repo === null
+										? Effect.fail(why)
+										: Effect.succeed<RepoRead>({ repo, unread: why }),
+								),
+							),
+						{ concurrency: "unbounded" },
+					),
 		),
 	)
 }
-
-/** Have a session's machine push its branch and open its pull request. */
-export class PushWork extends AppCommand.Service<PushWork>()("kira/PushWork", {
-	args: { id: Schema.String, snapshot: ReviewKey, as: Schema.optional(PullWords) },
-	success: Pushed,
-	/** the server's words for why not */
-	error: Schema.String,
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, snapshot, as }) =>
-					http
-						.execute(
-							HttpClientRequest.post(`/api/code/sessions/${id}/push`).pipe(
-								HttpClientRequest.setUrlParam("review", snapshot),
-								as === undefined ? identity : HttpClientRequest.bodyJsonUnsafe(as),
-							),
-						)
-						.pipe(
-							Effect.mapError(
-								() => "Couldn't reach the server. Look on GitHub before you press again.",
-							),
-							Effect.flatMap((response) =>
-								response.status < 300
-									? Effect.mapError(
-											HttpClientResponse.schemaBodyJson(Pushed)(response),
-											() => "The server's answer could not be read. Look on GitHub.",
-										)
-									: Effect.flatMap(problemOf(response), (said) =>
-											Effect.fail(said ?? `The server answered ${response.status}.`),
-										),
-							),
-						),
-		),
-	)
-}
-
-/** What a machine's push onto a pull request's branch came to: the changed files left uncommitted. */
-const PushedToPull = Schema.Struct({ left: Schema.Int })
 
 /**
- * Have a session's machine push its commits onto the branch of the pull request it started from.
- * The server and the machine both check it is that pull request, in its own repository, never a fork's.
+ * Have a session's machine push its branch: into a pull request of its own, or onto the one it
+ * started from, which the server and the machine both check is in its own repository and no fork's.
+ * Several repositories go one after another, and stop at the first that can't.
  */
-export class PushToPull extends AppCommand.Service<PushToPull>()("kira/PushToPull", {
-	args: { id: Schema.String, snapshot: ReviewKey },
-	success: PushedToPull,
-	/** the server's words for why not */
+export class PushWork extends AppCommand.Service<PushWork>()("kira/PushWork", {
+	args: {
+		id: Schema.String,
+		pushes: Schema.Array(RepoPush),
+		/** its person's words for a new pull request */
+		as: Schema.optional(PullWords),
+	},
+	success: PushedWork,
+	/** the server's words for why nothing was pushed */
 	error: Schema.String,
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, snapshot }) =>
-					http
-						.execute(
-							HttpClientRequest.post(`/api/code/sessions/${id}/push-to-pull`).pipe(
-								HttpClientRequest.setUrlParam("review", snapshot),
-							),
-						)
-						.pipe(
-							Effect.mapError(
-								() => "Couldn't reach the server. Look on GitHub before you press again.",
-							),
-							Effect.flatMap((response) =>
-								response.status < 300
-									? Effect.mapError(
-											HttpClientResponse.schemaBodyJson(PushedToPull)(response),
-											() => "The server's answer could not be read. Look on GitHub.",
-										)
-									: Effect.flatMap(problemOf(response), (said) =>
-											Effect.fail(said ?? `The server answered ${response.status}.`),
-										),
-							),
+		Effect.map(Effect.service(HttpClient.HttpClient), (http) => {
+			const push = (
+				id: string,
+				{ repo, snapshot, onto }: RepoPush,
+				as: PullWords | undefined,
+			): Effect.Effect<typeof Pushed.Type, string> =>
+				http
+					.execute(
+						HttpClientRequest.post(
+							`/api/code/sessions/${id}/${onto ? "push-to-pull" : "push"}`,
+						).pipe(
+							HttpClientRequest.setUrlParam("review", snapshot),
+							// the pull request it started from is in its first repository, which is asked for by none
+							onto ? identity : inRepo(repo),
+							onto || as === undefined ? identity : HttpClientRequest.bodyJsonUnsafe(as),
 						),
-		),
+					)
+					.pipe(
+						Effect.mapError(
+							() => "Couldn't reach the server. Look on GitHub before you press again.",
+						),
+						Effect.flatMap((response) =>
+							response.status < 300
+								? Effect.mapError(
+										HttpClientResponse.schemaBodyJson(
+											Schema.Struct({
+												...Pushed.fields,
+												url: Pushed.fields.url.pipe(
+													Schema.withDecodingDefaultKey(Effect.succeed(null)),
+												),
+											}),
+										)(response),
+										() => "The server's answer could not be read. Look on GitHub.",
+									)
+								: Effect.flatMap(problemOf(response), (said) =>
+										Effect.fail(said ?? `The server answered ${response.status}.`),
+									),
+						),
+					)
+			return ({ id, pushes, as }) =>
+				Effect.gen(function* () {
+					const pushed: Array<PushedWork["pushed"][number]> = []
+					for (const each of pushes) {
+						const { repo, onto } = each
+						const came = yield* Effect.result(push(id, each, as))
+						if (Result.isSuccess(came)) {
+							pushed.push({ ...came.success, repo, onto })
+							continue
+						}
+						const failed = saidOf(repo, came.failure)
+						return pushed.length === 0 ? yield* Effect.fail(failed) : { pushed, failed }
+					}
+					return { pushed, failed: null }
+				})
+		}),
 	)
 }
 
@@ -708,7 +803,7 @@ export class ReadPatch extends AppCommand.Service<ReadPatch>()("kira/ReadPatch",
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id, path, hosted }) =>
-					readPatch(http, id, path, hosted === true),
+					Effect.mapError(readPatch(http, id, path, hosted === true), unreadWords),
 		),
 	)
 }
@@ -846,7 +941,7 @@ const Named = Schema.Struct({
 export class SessionNames extends Query.Service<SessionNames>()("kira/SessionNames", {
 	args: { id: Schema.String, machine: Schema.String, query: Schema.String },
 	success: Named,
-	error: Schema.String,
+	error: Unread,
 	staleTime: 0,
 }) {
 	static readonly layer = this.toLayer(
@@ -854,7 +949,7 @@ export class SessionNames extends Query.Service<SessionNames>()("kira/SessionNam
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id, query }) =>
-					call(
+					readFrom(
 						http,
 						HttpClientRequest.get(`/api/code/sessions/${id}/names`).pipe(
 							HttpClientRequest.setUrlParam("query", query),
@@ -869,7 +964,7 @@ export class SessionNames extends Query.Service<SessionNames>()("kira/SessionNam
 export class FolderNames extends Query.Service<FolderNames>()("kira/FolderNames", {
 	args: { project: Schema.String, machine: Schema.String, query: Schema.String },
 	success: Named,
-	error: Schema.String,
+	error: Unread,
 	staleTime: 0,
 }) {
 	static readonly layer = this.toLayer(
@@ -877,7 +972,7 @@ export class FolderNames extends Query.Service<FolderNames>()("kira/FolderNames"
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ project, machine, query }) =>
-					call(
+					readFrom(
 						http,
 						HttpClientRequest.get(`/api/code/machines/${machine}/names`).pipe(
 							HttpClientRequest.setUrlParams({ project, query }),
@@ -897,7 +992,7 @@ const readPatch = (
 	/** as that turn of a session on a machine changed it, and not all its work */
 	turn?: number,
 ) =>
-	call(
+	readFrom(
 		http,
 		HttpClientRequest.get(
 			hosted
@@ -931,7 +1026,7 @@ export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPat
 		patch: FilePatch,
 	}),
 	/** the server's words for why not */
-	error: Schema.String,
+	error: Unread,
 	// never shown from before: a machine's worktree moves without telling
 	staleTime: 0,
 }) {
@@ -961,7 +1056,6 @@ export const CodeCommands = Layer.mergeAll(
 	ReadBranch.layer,
 	CommitFiles.layer,
 	PushWork.layer,
-	PushToPull.layer,
 	EndCode.layer,
 	AnswerCodeAsk.layer,
 	PickCodeAsk.layer,

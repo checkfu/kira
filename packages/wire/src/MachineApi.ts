@@ -185,7 +185,7 @@ export const MachineFork = Schema.Struct({
 export type MachineFork = typeof MachineFork.Type
 
 /** What a session that goes on from another begins with. */
-export const MachineGoesOn = Schema.Struct({
+const MachineGoesOn = Schema.Struct({
 	/** the session it goes on from */
 	session: Schema.String,
 	/** that one was on this machine: its folder and its branch are taken over, as they are */
@@ -193,7 +193,6 @@ export const MachineGoesOn = Schema.Struct({
 	/** what was said and done there, for its agent, which was not in it */
 	told: Schema.String,
 })
-export type MachineGoesOn = typeof MachineGoesOn.Type
 
 /** A bot of this machine's owner that lives in kira, run here on the agent they picked for it. */
 const MachineBot = Schema.Struct({

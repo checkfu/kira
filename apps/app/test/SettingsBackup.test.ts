@@ -20,7 +20,7 @@ const seen = (
 				s.loaded("size", { bytes, backup, files: null })
 					.expect(Locator.text("direct conversations you’re not part of", { exact: false }))
 					.toExist()
-					.expect(Locator.text("Uploaded files stay in R2", { exact: false }))
+					.expect(Locator.text("Uploaded files are not in it", { exact: false }))
 					.toExist()
 					.expect(Locator.text("Everything the workspace holds", { exact: false }))
 					.toBeAbsent()

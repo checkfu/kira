@@ -443,6 +443,7 @@ const calls = (host: Checkfu) =>
 		memberVault: [host.memberVault("proj_1", "m1")],
 		sessionOwner: [host.sessionOwner(SESSION)],
 		revokeChannel: [host.revokeChannel("inc_0123456789abcdef01234567")],
+		hearing: ["U0BEN", null].map((sender) => host.hearing("inc_0123456789abcdef01234567", sender)),
 		channelConversations: [host.channelConversations("inc_0123456789abcdef01234567")],
 		channelSteps: [host.channelSteps("inc_0123456789abcdef01234567")],
 		updateBot: [

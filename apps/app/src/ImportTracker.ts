@@ -9,6 +9,7 @@ import { failedWhy, waitingOn } from "@kira/board/Imports"
 import {
 	ConfirmImport,
 	failureText,
+	GetMe,
 	ImportsOf,
 	People,
 	peopleOf,
@@ -204,10 +205,11 @@ export const ImportTracker = Html.component({
 		imports: { query: ImportsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({
-		source: "tracker" as const,
+		source: "github" as const,
 		repos: "",
 		project: NO_PROJECT,
 		key: NO_KEY,
@@ -359,17 +361,20 @@ export const ImportTracker = Html.component({
 						size: "sm",
 						value: model.source,
 						options: [
-							{ value: "tracker", label: "Tracker" },
 							{ value: "github", label: "GitHub" },
 							{ value: "workspace", label: "Docs (.zip)" },
 							{ value: "chat", label: "Chat (.zip)" },
+							// read from the address the deployment sets: with none, there is nothing to read
+							...(Option.getOrUndefined(stillOpen(h.queries.me))?.tracker === true
+								? [{ value: "tracker", label: "Tracker" }]
+								: []),
 						],
 						onChange: (value) =>
 							ImportTrackerMessage.ChoseSource({
 								source:
-									value === "github" || value === "workspace" || value === "chat"
+									value === "tracker" || value === "workspace" || value === "chat"
 										? value
-										: "tracker",
+										: "github",
 							}),
 					}),
 					...(exported ? exportView() : []),
@@ -378,7 +383,7 @@ export const ImportTracker = Html.component({
 							.attrs(sx(styles.hint))
 							.children(
 								github
-									? "Name the repositories, owner/name. A public one needs nothing more. For a private one, paste a token that can read its issues: kira keeps it only while the import runs, then forgets it. Issues come in with their comments and labels; pull requests stay behind."
+									? "Name the repositories, owner/name. A public one needs nothing more, nor does one connected in Settings → GitHub. For another private one, paste a token that can read its issues: kira keeps it only while the import runs, then forgets it. Issues come in with their comments and labels; pull requests stay behind."
 									: "Paste an API key from the tracker you're leaving. kira keeps it only while the import runs, then forgets it.",
 							),
 					!exported &&

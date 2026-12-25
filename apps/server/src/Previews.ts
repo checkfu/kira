@@ -69,6 +69,8 @@ export const makePreviews =
 			machine: string,
 			open: Open,
 			request: HttpServerRequest,
+			/** what let it through */
+			grant: Grant,
 		) => Effect.Effect<HttpServerResponse.HttpServerResponse>,
 	) =>
 	(label: string, request: HttpServerRequest) =>
@@ -154,5 +156,6 @@ export const makePreviews =
 						}
 					: { _tag: "Request", ...app, method: request.method },
 				request,
+				grant,
 			)
 		})

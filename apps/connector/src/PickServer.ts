@@ -233,7 +233,7 @@ export const makePickServer = (listens: Listens) =>
 					}),
 				)
 				const at = yield* Effect.callback<number | undefined>((resume) => {
-					server.once("error", () => resume(Effect.succeed(undefined)))
+					server.once("error", () => resume(Effect.undefined))
 					server.listen(0, "127.0.0.1", () => {
 						const address = server.address()
 						resume(

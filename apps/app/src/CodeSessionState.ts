@@ -1,6 +1,6 @@
 import { asking, standingOf, wordsOf } from "./CodeRows.ts"
 import type { Standing } from "./CodeRows.ts"
-import type { FeedRead, Turn } from "./CodeRun.ts"
+import type { FeedRead, PushedWork, RepoPush, RepoReviewed, Turn } from "./CodeRun.ts"
 import { whereRuns } from "@kira/board/CodeSessions"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { trustOf } from "@kira/board/SessionBase"
@@ -37,6 +37,10 @@ export const startOf = (
 	}
 }
 
+/** A link to a pull request its machine pushed to. */
+export const PushedLink = Schema.Struct({ url: Schema.String, label: Schema.String })
+export type PushedLink = typeof PushedLink.Type
+
 /**
  * What its person is doing with the session from this page: nothing, asking for another try at
  * its start, or being asked whether to end it. One at a time.
@@ -63,12 +67,13 @@ export const Action = Schema.Union([
 	Schema.TaggedStruct("Landing", { does: Schema.Literals(["push", "merge"]) }),
 	/**
 	 * The machine did it, and the code host has yet to tell kira: said until the page shows it.
-	 * `url` is the pull request, where it is known.
+	 * `links` are the pull requests it pushed to, where they are known, and `pull` the one it merged.
 	 */
 	Schema.TaggedStruct("Landed", {
 		does: Schema.Literals(["push", "merge"]),
 		words: Schema.String,
-		url: Schema.NullOr(Schema.String),
+		links: Schema.Array(PushedLink),
+		pull: Schema.NullOr(Schema.String),
 	}),
 	/**
 	 * Its person answered what its turn asks, and the answer is on its way. The card stays on the
@@ -112,20 +117,41 @@ export const isOnMachine = (
 	detail: AsyncResult.AsyncResult<{ readonly session: Pick<SessionRecord, "machine"> }, unknown>,
 ): boolean => (Option.getOrUndefined(stillOpen(detail))?.session.machine ?? null) !== null
 
-/** What is said once its machine has opened its pull request. */
-export const openedOnMachine = (left: number): string =>
-	left === 0
-		? "Its branch was pushed and its pull request is open."
-		: `Its branch was pushed and its pull request is open. ${
-				left === 1 ? "1 changed file was" : `${left} changed files were`
-			} not committed, so only its machine has ${left === 1 ? "it" : "them"}.`
-/** What is said once its machine has pushed its work onto the pull request it started from. */
-export const pushedToPull = (left: number): string =>
-	left === 0
-		? "Its work was pushed onto the pull request's branch."
-		: `Its work was pushed onto the pull request's branch. ${
-				left === 1 ? "1 changed file was" : `${left} changed files were`
-			} not committed, so only its machine has ${left === 1 ? "it" : "them"}.`
+/** What was reviewed, as it is pushed: the first repository onto the pull request the session started from, where `onto`. */
+export const pushesOf = (
+	reviewed: ReadonlyArray<RepoReviewed>,
+	session: Pick<SessionRecord, "repos"> | undefined,
+	onto: boolean,
+): ReadonlyArray<RepoPush> => {
+	const first = session?.repos?.[0]?.name ?? null
+	return reviewed.map((each) => ({ ...each, onto: onto && each.repo === first }))
+}
+
+/** What its machine's push came to, in words: each repository by its folder where there are several. */
+export const pushedWords = ({ pushed }: Pick<PushedWork, "pushed">): string => {
+	const left = pushed.reduce((sum, each) => sum + each.left, 0)
+	const names = pushed.flatMap(({ repo }) => (repo === null ? [] : [repo]))
+	return [
+		names.length > 0
+			? `Its branch was pushed in ${LISTED.format(names)}, to ${names.length === 1 ? "its pull request" : "a pull request in each"}.`
+			: pushed.some(({ onto }) => onto)
+				? "Its work was pushed onto the pull request's branch."
+				: "Its branch was pushed and its pull request is open.",
+		...(left === 0
+			? []
+			: [
+					`${left === 1 ? "1 changed file was" : `${left} changed files were`} not committed, so only its machine has ${left === 1 ? "it" : "them"}.`,
+				]),
+	].join(" ")
+}
+/** Where each pull request it pushed to is, where its machine said. */
+export const pushedLinks = ({ pushed }: Pick<PushedWork, "pushed">): ReadonlyArray<PushedLink> =>
+	pushed.flatMap(({ repo, url }) =>
+		url === null
+			? []
+			: [{ url, label: repo === null ? "Open it on GitHub" : `Open ${repo}'s on GitHub` }],
+	)
+const LISTED = new Intl.ListFormat("en")
 
 /**
  * The pull request of its own repository that a session started from, when its work can be pushed

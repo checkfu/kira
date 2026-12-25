@@ -697,13 +697,13 @@ describe("a bot's model", () => {
 })
 
 describe("a bot shared with teammates", () => {
-	it("is shared by its person, saying what a teammate's conversation does whatever its owner set, and that they read what it was told", () => {
+	it("is shared by its person, saying what a teammate's conversation does whatever its owner set, and that they read and change what it is told", () => {
 		scene((s) => {
 			s.click(more)
 				.resolve(HtmlCommand.ScrollIntoView, { found: true })
 				.expect(
 					Locator.text(
-						"In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. They can read what it was told.",
+						"In a teammate's conversation the bot acts for that teammate, and what it writes is marked as from outside, whatever its owner set. They can read and change what it is told, and name it.",
 					),
 				)
 				.toExist()

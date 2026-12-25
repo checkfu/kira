@@ -1,3 +1,4 @@
+import { APPROVAL_LASTS, isTheirsAlone } from "@kira/board/Approvals"
 import type { Approval as HeldCommand } from "@kira/board/Approvals"
 import {
 	askedTogether,
@@ -10,7 +11,8 @@ import {
 	waitingIn,
 	whyTogether,
 } from "@kira/board/ApprovalGroups"
-import { askedFor, isHoldable, linesOf } from "@kira/board/ApprovalWords"
+import { askedFor, batchOf, isHoldable, linesOf, WHY_IT_ASKS } from "@kira/board/ApprovalWords"
+import { LEEWAY_WORDS, SENT_TO_HOST } from "@kira/board/CodeSessions"
 import { Priority } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -31,6 +33,7 @@ import {
 } from "./Kira.ts"
 import type { ApprovalAnswered } from "./Kira.ts"
 import { linksMade } from "./LinkMade.ts"
+import { nowOf, nowSource } from "./Now.ts"
 import type { Actor } from "./Issue.ts"
 import { priorityLabel } from "./Issue.ts"
 import { changesSinceHref } from "./routes.ts"
@@ -108,9 +111,10 @@ const decodePriority = Schema.decodeUnknownOption(Priority)
 const priorityOf = (value: string | undefined) =>
 	Option.getOrUndefined(Option.map(decodePriority(value), (priority) => priorityLabel[priority]))
 
-/** The repository a session on the agent service works on, from the card's line that says it may push there. */
-const repositoryOf = (head: ReadonlyArray<string>) =>
-	head.flatMap((line) => /^It works on a copy of (\S+?),/u.exec(line)?.[1] ?? []).at(0)
+/** The repositories a session on the agent service works on, from the card's lines that say it may push there. */
+const PUSHES = /^It works on a copy of (\S+?),/u
+const repositoriesOf = (head: ReadonlyArray<string>) =>
+	head.flatMap((line) => PUSHES.exec(line)?.[1] ?? [])
 
 /**
  * What a held command is, as a title that begins with what is asked and the facts a person needs to
@@ -122,7 +126,8 @@ export const saidOf = (approval: HeldCommand): Said => {
 	const title = askedFor(approval)
 	const told = (more: ReadonlyArray<Fact> = [], warnings: ReadonlyArray<string> = []): Said => ({
 		title,
-		facts: more,
+		// last: what is asked comes before why it waits at all
+		facts: [...more, ...facts([WHY_IT_ASKS, fields.get(WHY_IT_ASKS)])],
 		warnings,
 	})
 	const { command } = approval
@@ -216,9 +221,11 @@ export const saidOf = (approval: HeldCommand): Said => {
 			const project = facts(["Project", fields.get("Project")], ["Issue", fields.get("Issue")])
 			if (machine !== undefined) {
 				return told([
-					...facts(["Machine", machine]),
+					...facts(["Machine", machine], ["Started by", fields.get("Started by")]),
 					...project,
 					...facts(
+						// it may be someone else's code: a fork's pull request says so
+						["Starts from", fields.get("Starts from")],
 						["Repositories", fields.get("Repositories")],
 						["Tool", fields.get("Tool")],
 						["Works as", fields.get("Works as")],
@@ -226,11 +233,16 @@ export const saidOf = (approval: HeldCommand): Said => {
 				])
 			}
 			const model = fields.get("Model")
+			const repositories = repositoriesOf(head)
 			return told(
 				[
+					...facts(["Runs on", fields.get("Runs on")]),
 					...project,
 					...facts(
-						["Repository", repositoryOf(head)],
+						["Starts from", fields.get("Starts from")],
+						[repositories.length > 1 ? "Repositories" : "Repository", repositories.join(", ")],
+						// whether it asks before it does a thing, by its own name
+						...Object.values(LEEWAY_WORDS).map(({ label }) => [label, fields.get(label)] as const),
 						// the service's own first model is no fact to decide by; one named is
 						["Model", model === undefined || model.endsWith("'s first") ? undefined : model],
 						["Spends", "Model time on this workspace's key"],
@@ -241,7 +253,13 @@ export const saidOf = (approval: HeldCommand): Said => {
 			)
 		}
 		case "CodeSay":
-			return told(facts(["Session", fields.get("Session")], ["Machine", fields.get("Machine")]))
+			return told(
+				facts(
+					["Session", fields.get("Session")],
+					["Said by", fields.get("Said by")],
+					["Machine", fields.get("Machine")],
+				),
+			)
 		case "CodeRun":
 			return told(
 				facts(
@@ -271,6 +289,82 @@ export const detailsOf = (approval: HeldCommand) => {
 	return first === approval.command ? rest.join("\n") : approval.shown
 }
 
+/** The fields each command's title gives in full (askedFor). */
+const IN_TITLE: Partial<Record<string, ReadonlyArray<string>>> = {
+	IssueFile: ["title"],
+	IssueArchive: ["issue"],
+	ProjectCreate: ["name"],
+	ProjectArchive: ["project"],
+	TableRemoveColumn: ["Takes", "Table"],
+	TableChangeColumn: ["Takes", "Table"],
+	DesignShare: ["Design"],
+	BotMake: ["Name"],
+	BotChange: ["Bot"],
+	BotRetire: ["Bot"],
+	Handoff: ["To"],
+	HelpersStart: ["Helpers"],
+}
+
+/** A line of a card's head that its face does not say, by name; undefined for one it does. */
+const nameOfLine = (
+	approval: HeldCommand,
+	line: string,
+	{ title, facts: told, warnings }: Said,
+) => {
+	const { command, shown } = approval
+	// the command's own name is no part of what it says
+	if (
+		line === command ||
+		warnings.includes(line) ||
+		(command === "UndoSession" && /^Undo \d+ /u.test(line)) ||
+		(command === "CodeRun" && line.startsWith("Run: "))
+	) {
+		return undefined
+	}
+	if (line === SENT_TO_HOST) {
+		return "what is sent to the agent service"
+	}
+	if (PUSHES.test(line)) {
+		return "what it may push"
+	}
+	const at = line.indexOf(": ")
+	if (at <= 0 || at > 30) {
+		return "other lines"
+	}
+	const label = line.slice(0, at)
+	const value = line.slice(at + 2)
+	// a second line of the same name is not the one the face gives
+	const said =
+		linesOf(shown).fields.get(label) === value &&
+		(told.some((fact) => fact.label.toLowerCase() === label.toLowerCase()) ||
+			(IN_TITLE[command]?.includes(label) === true && title.includes(value)))
+	return said ? undefined : label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+/**
+ * What a card holds that neither its title nor its facts say, by name: the yes is for all of it, so
+ * the card says what else is behind Details. Undefined where it says everything. An automation's
+ * step has what its title cut below it instead (moreOf).
+ */
+export const leftToDetails = (approval: HeldCommand): string | undefined => {
+	const { command, shown } = approval
+	if (command === "automation_step") {
+		return undefined
+	}
+	const count = command === "act_many" ? batchOf(shown).length : 0
+	if (count > 0) {
+		return count === 1 ? "its one change in full" : `each of its ${count} changes`
+	}
+	const face = saidOf(approval)
+	const { head, said } = linesOf(shown)
+	const left = new Set(head.flatMap((line) => nameOfLine(approval, line, face) ?? []))
+	const words = said.trim()
+	if (words !== "" && !face.title.endsWith(`\u201c${words}\u201d`)) {
+		left.add("the words in full")
+	}
+	return left.size === 0 ? undefined : [...left].join(", ")
+}
+
 interface More {
 	readonly details?: string
 }
@@ -290,12 +384,47 @@ export const moreOf = (approval: HeldCommand): More => {
 		: { details: said }
 }
 
-/** Who asks: "Ada via Claude", or "Ada via a bot" when the app gave no name. */
-export const askerOf = (approval: HeldCommand, actors: ReadonlyArray<Actor>) =>
-	`${nameOf(actors, approval.for)} via ${approval.client ?? "a bot"}`
+/**
+ * Who asks, to who is reading: their own bot by its name alone ("Claude"), as a narrow row that
+ * began with the reader's name cut the bot's; another's as "Ada via Claude".
+ */
+export const askerOf = (
+	approval: Pick<HeldCommand, "for" | "client" | "bot">,
+	actors: ReadonlyArray<Actor>,
+	me: string | null | undefined,
+) =>
+	approval.for === me
+		? (approval.client ?? nameOf(actors, approval.bot))
+		: `${nameOf(actors, approval.for)} via ${approval.client ?? "a bot"}`
 
-/** What a settled approval tells the person who answered. */
-export const settledText = (approval: HeldCommand) =>
+/** How long before an ask runs out its card says so. */
+const SOON = 6 * 3_600_000
+
+/** That an ask runs out soon, in whole hours, so what reads it aloud is not told every minute. */
+export const expiresWords = (askedAt: number, now: number | null): string | undefined => {
+	const left = now === null ? SOON : askedAt + APPROVAL_LASTS - now
+	const hours = Math.floor(left / 3_600_000)
+	return left >= SOON
+		? undefined
+		: hours < 1
+			? "Expires within the hour"
+			: `Expires in ${hours === 1 ? "an hour" : `${hours} hours`}`
+}
+
+/** Who asked the bot for it, read from their message as the card is read. */
+const promptedBy = ({ asked }: Pick<HeldCommand, "asked">): ReadonlyArray<Fact> =>
+	asked === undefined
+		? []
+		: [
+				{
+					label: "Prompted by",
+					value: asked.words,
+					...(asked.path === null ? {} : { href: asked.path }),
+				},
+			]
+
+/** What came of a settled approval, as its bot is told it: with the ids it goes on by. */
+export const settledFor = (approval: HeldCommand) =>
 	approval.state === "used"
 		? (approval.result ?? "Done.")
 		: approval.state === "failed"
@@ -305,6 +434,10 @@ export const settledText = (approval: HeldCommand) =>
 				: approval.state === "expired"
 					? "It expired before anyone answered: nothing ran."
 					: "Denied: nothing ran."
+
+/** What a settled approval tells the person who answered: the same, without the ids. */
+export const settledText = (approval: HeldCommand) =>
+	settledFor(approval).replace(/ \([a-z]+_[a-z0-9]{16,}\)/gu, "")
 
 /**
  * What a bot is told in its chat once its person answered there: what they said, and what came
@@ -400,9 +533,6 @@ const ApprovalCardsEvents = UiSchema.TaggedEnum({
  * the inbox. The card shows why it was held and the command word for
  * word, as it will run; any member may approve or deny it.
  */
-/** A start runs a person's own coding tool on their machine: only they answer it. */
-const theirsAlone = (approval: HeldCommand) => approval.command === "CodeStart"
-
 export const ApprovalCards = Html.component({
 	name: "ApprovalCards",
 	props: Schema.Struct({
@@ -428,6 +558,7 @@ export const ApprovalCards = Html.component({
 	}),
 	message: ApprovalCardsMessage,
 	events: ApprovalCardsEvents,
+	reads: { now: nowSource },
 	queries: {
 		approvals: { query: ApprovalsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
@@ -459,7 +590,7 @@ export const ApprovalCards = Html.component({
 									tell:
 										chat === undefined || asked === undefined
 											? null
-											: answerWords(asked, yes, settledText(settled)),
+											: answerWords(asked, yes, settledFor(settled)),
 								}),
 							onFailure: (failure) =>
 								ApprovalCardsMessage.Answered({
@@ -551,6 +682,7 @@ export const ApprovalCards = Html.component({
 		).filter((approval) => approval.state === "asked")
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
+		const now = nowOf(h)
 		const chat = h.props.chat
 		// a chat's: its bot's, for the person signed in, who answers them here
 		const { only: alone, together } = h.props
@@ -572,16 +704,7 @@ export const ApprovalCards = Html.component({
 					id: approval.id,
 					title: saidOf(approval).title,
 					fields: [
-						// who asked the bot for it, read from their message as this card is read
-						...(approval.asked === undefined
-							? []
-							: [
-									{
-										label: "Asked by",
-										value: approval.asked.words,
-										...(approval.asked.path === null ? {} : { href: approval.asked.path }),
-									},
-								]),
+						...promptedBy(approval),
 						...saidOf(approval).facts,
 						// what a batch of a group is of, a line each
 						...(!inGroup || namesIn(approval).length === 0
@@ -596,16 +719,18 @@ export const ApprovalCards = Html.component({
 					],
 					warnings: saidOf(approval).warnings,
 					...moreOf(approval),
+					also: leftToDetails(approval),
+					expires: expiresWords(approval.askedAt, now),
 					digest: approval.id,
-					actor: { id: approval.bot, name: askerOf(approval, actors), kind: "agent" },
+					actor: { id: approval.bot, name: askerOf(approval, actors, me), kind: "agent" },
 					askedAbove: inGroup,
 					choices: CHOICES,
-					can: !theirsAlone(approval) || approval.for === me ? ["answer"] : [],
+					can: !isTheirsAlone(approval) || approval.for === me ? ["answer"] : [],
 					whoMayAnswer:
 						chat !== undefined
 							? "You: it waits in your chat"
-							: theirsAlone(approval)
-								? `Only ${nameOf(actors, approval.for)}: it runs on their machine`
+							: isTheirsAlone(approval)
+								? `Only ${nameOf(actors, approval.for)}`
 								: "Any member",
 					state: { _tag: "Pending" },
 					listed: true,
@@ -636,20 +761,14 @@ export const ApprovalCards = Html.component({
 							id,
 							title: askedTogether(held),
 							fields: [
-								...(first.asked === undefined
-									? []
-									: [
-											{
-												label: "Asked by",
-												value: first.asked.words,
-												...(first.asked.path === null ? {} : { href: first.asked.path }),
-											},
-										]),
+								...promptedBy(first),
 								{ label: "Sent as", value: `${held.length} requests` },
+								...saidOf(first).facts.filter(({ label }) => label === WHY_IT_ASKS),
 							],
 							details: `${whyTogether(held).join("\n")}\n\n${names.join("\n")}`,
+							expires: expiresWords(first.askedAt, now),
 							digest: id,
-							actor: { id: first.bot, name: askerOf(first, actors), kind: "agent" },
+							actor: { id: first.bot, name: askerOf(first, actors, me), kind: "agent" },
 							choices: CHOICES_FOR_ALL,
 							can: forAll._tag === "None" ? ["answer"] : [],
 							whoMayAnswer: "You: it waits in your chat",

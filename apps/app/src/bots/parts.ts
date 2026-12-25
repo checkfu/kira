@@ -173,7 +173,7 @@ export const ModelPicker = <M>(h: Html.H<M>, options: ModelPickerOptions<M>) => 
  */
 export const CHOICE_HINTS = {
 	/** a bot made here: it answers chats and runs automations itself */
-	pausedHere: "Paused, it answers no chat, and its automations wait.",
+	pausedHere: "Paused, it answers no chat, in kira or a chat app, and its automations wait.",
 	/** a connected app: it calls kira */
 	pausedConnected: "Paused, its calls are refused until you resume it. It stays signed in.",
 	mayWrite: "Off, it only reads and posts messages, and runs no automation.",

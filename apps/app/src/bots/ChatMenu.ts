@@ -2,7 +2,7 @@ import type { MenuEntry } from "../ui/uicontext/components/Menu.ts"
 
 /** What decides what a chat's More menu holds. */
 export interface ChatMenuState {
-	/** a phone: the buttons the header has no room for are here too */
+	/** the header is short of room: the buttons the header has no room for are here too */
 	readonly narrow: boolean
 	/** the bot's one conversation with its person: it is reset, not archived, and has Earlier conversations */
 	readonly main: boolean
@@ -15,7 +15,7 @@ export interface ChatMenuState {
 	readonly browser: string | null
 	/** whether what the bot thinks is shown; null where there is no conversation to show it in */
 	readonly thinking?: boolean | null
-	/** a bot may be added to this conversation, and on a phone the header has no room for the button */
+	/** a bot may be added to this conversation, and the header may have no room for the button */
 	readonly addBot?: boolean
 	/** the words of the call button, where the bot can be called */
 	readonly call?: string | null
@@ -24,7 +24,7 @@ export interface ChatMenuState {
 const item = (value: string, label: string): MenuEntry => ({ _tag: "Item", value, label })
 
 /**
- * The header's menu: what is rarely wanted, and on a phone what has no room in the row. Groups
+ * The header's menu: what is rarely wanted, and what has no room in the row. Groups
  * are told apart by a line; an empty group leaves none.
  */
 export const chatMenu = (state: ChatMenuState): ReadonlyArray<MenuEntry> => {
