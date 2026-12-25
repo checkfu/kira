@@ -177,6 +177,7 @@ export const ROUTE_ROLES = {
 	// a terminal is a shell on someone's computer, though it is listed and opened with a GET
 	"GET /api/code/sessions/:id/shells": "member",
 	"GET /api/code/sessions/:id/shells/:shell/line": "member",
+	"GET /api/code/sessions/:id/browser/line": "member",
 	"GET /api/code/sessions/:id/work": "viewer",
 	"GET /api/code/sessions/:id/work/file": "viewer",
 	"GET /api/code/sessions/:id/waiting": "viewer",

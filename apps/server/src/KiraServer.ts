@@ -11,15 +11,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
-import {
-	DATA_LINE_UP,
-	LINE_HEADER,
-	Machine,
-	MACHINE_LINE,
-	PAGE_LINE,
-	SESSION_HEADER,
-	SHELL_HEADER,
-} from "./Machine.ts"
+import { DATA_LINE_UP, LINE_HEADER, Machine, MACHINE_LINE } from "./Machine.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import type { Mail } from "./AutomationMail.ts"
 import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
@@ -31,21 +23,13 @@ import { feedKinds, makeFeedRoutes } from "./FeedRoutes.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeGuestRoutes } from "./LinkRoutes.ts"
 import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
-import { PERSONS_SHELL } from "./SessionShellRoutes.ts"
+import { pageLineOf } from "./PageLines.ts"
 import { SCRIPT_BOTS_PATH } from "@kira/board/Connect"
 import { KiraServer, SealingKeyText, StartingBackupText, VouchingText } from "./Server.ts"
 import { SEALING_KEY } from "./Sealing.ts"
 import { STARTING_BACKUP_KEY } from "./StartingBackup.ts"
 import { CONNECT_PATH, Files, MCP_PATH, pathOf, RPC_PATH, workspace } from "./Workspace.ts"
 
-/**
- * A page's line to a shell in a session's folder (SessionShellRoutes.ts). It is matched by hand here,
- * not by HttpRouter (SRV-7): it is a socket the entry hands straight on to the machine's own object
- * once the board has said the caller may reach it, and never an HTTP answer built in the workspace,
- * which is all a router's routes are.
- */
-const SHELL_ROUTE =
-	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/shells\/(shell_[0-9a-z]{16,40})\/line$/u
 /** A machine's own lines, by the address its connector dials for each. */
 const LINES = new Map([
 	["/machine/socket", MACHINE_LINE],
@@ -62,7 +46,7 @@ const refused = (status: number, error: string) =>
  * headers.
  *
  * Everything about the board goes to the workspace, which holds it. A line
- * to a machine is asked of the board first: a page's line to a shell only for
+ * to a machine is asked of the board first: a page's line (PageLines.ts) only for
  * its session's owner, a machine's own line only while its sign-in stands.
  * Then the line is handed to that machine's object, which passes bytes and
  * keeps none.
@@ -191,29 +175,21 @@ export default KiraServer.make(
 				const request = yield* HttpServerRequest
 				const path = pathOf(request.url)
 				const caller = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
-				const [, session, shell] = SHELL_ROUTE.exec(path) ?? []
-				if (session !== undefined && shell !== undefined) {
+				const pages = pageLineOf(path)
+				if (pages !== undefined) {
 					if (caller === undefined) {
 						return refused(401, "Signed out")
 					}
 					if (Option.isSome(Headers.get(request.headers, AGENT_HEADER))) {
-						return refused(403, PERSONS_SHELL)
+						return refused(403, pages.persons)
 					}
-					const reach = yield* board().shellReach(session, caller).pipe(Effect.orDie)
+					const reach = yield* board().shellReach(pages.session, caller).pipe(Effect.orDie)
 					if (!reach.ok) {
 						return refused(reach.status, reach.error)
 					}
 					return yield* machines
 						.getByName(reach.machine)
-						.fetch(
-							request.modify({
-								headers: Headers.setAll(request.headers, {
-									[LINE_HEADER]: PAGE_LINE,
-									[SESSION_HEADER]: session,
-									[SHELL_HEADER]: shell,
-								}),
-							}),
-						)
+						.fetch(request.modify({ headers: Headers.setAll(request.headers, pages.headers) }))
 						.pipe(Effect.orDie)
 				}
 				const dialed = LINES.get(path)

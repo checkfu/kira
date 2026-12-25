@@ -8,10 +8,13 @@ import { randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { isAgreed } from "./Agreed.ts"
 import { makeSessionBrowser } from "./Browser.ts"
+import type { SessionBrowser } from "./Browser.ts"
 import { BrowserError, startBrowser } from "./BrowserPipe.ts"
 import { serveBrowsers } from "./BrowserTools.ts"
 import { paths } from "./Paths.ts"
 import { keptPath } from "./SignIn.ts"
+import { showBrowser } from "./BrowserShow.ts"
+import type { Broken, Channel } from "./DataLine.ts"
 import type { AgentServer } from "./ToolServers.ts"
 
 const { dirname, join } = paths
@@ -24,7 +27,9 @@ export interface Browsers {
 	/** Whether a session here can be given one. */
 	readonly offered: Effect.Effect<boolean>
 	/** The tool server a session's agent asks for its browser, or why it has none. All of it ends with the scope. */
-	readonly server: Effect.Effect<AgentServer, BrowserError, Scope.Scope>
+	readonly server: (session: string) => Effect.Effect<AgentServer, BrowserError, Scope.Scope>
+	/** Shows a session's browser on a channel, to its person alone: kira has checked who asks. */
+	readonly show: (session: string, channel: Channel) => Effect.Effect<void, Broken>
 }
 
 const MAC_APPS = ["Google Chrome", "Chromium", "Microsoft Edge", "Brave Browser"]
@@ -118,12 +123,16 @@ export const makeBrowsers = <E>(options: {
 	readonly listen: Effect.Effect<HttpServer.HttpServer["Service"], E, Scope.Scope>
 	/** how this program is started: the program, and what comes before its command */
 	readonly itself: ReadonlyArray<string>
+	/** whether this machine's owner lets kira type here (TerminalsSwitch.ts) */
+	readonly mayType: Effect.Effect<boolean>
 }): Effect.Effect<Browsers, never, FileSystem.FileSystem | ChildProcessSpawner | Scope.Scope> =>
 	Effect.gen(function* () {
 		const scope = yield* Effect.scope
 		const files = yield* FileSystem.FileSystem
 		const spawner = yield* ChildProcessSpawner
 		yield* sweep
+		/** each session's, while its agent runs here */
+		const held = new Map<string, SessionBrowser>()
 		const served = yield* Effect.cached(
 			options.listen.pipe(
 				Effect.flatMap(serveBrowsers),
@@ -148,14 +157,32 @@ export const makeBrowsers = <E>(options: {
 		}).pipe(Effect.provideService(FileSystem.FileSystem, files))
 		return {
 			offered: Effect.match(allowed, { onSuccess: () => true, onFailure: () => false }),
-			server: Effect.gen(function* () {
-				const program = yield* allowed
-				const door = yield* served
-				const profile = yield* newProfile
-				const browser = yield* makeSessionBrowser(
-					Effect.provideService(startBrowser(program, profile), ChildProcessSpawner, spawner),
-				)
-				return yield* door.serverFor(browser, options.itself)
-			}).pipe(Effect.provideService(FileSystem.FileSystem, files)),
+			server: (session) =>
+				Effect.gen(function* () {
+					const program = yield* allowed
+					const door = yield* served
+					const profile = yield* newProfile
+					const browser = yield* Effect.acquireRelease(
+						Effect.tap(
+							makeSessionBrowser(
+								Effect.provideService(startBrowser(program, profile), ChildProcessSpawner, spawner),
+							),
+							(made) => Effect.sync(() => held.set(session, made)),
+						),
+						(made) =>
+							Effect.sync(() => {
+								if (held.get(session) === made) {
+									held.delete(session)
+								}
+							}),
+					)
+					return yield* door.serverFor(browser, options.itself)
+				}).pipe(Effect.provideService(FileSystem.FileSystem, files)),
+			show: (session, channel) =>
+				showBrowser(
+					Effect.sync(() => held.get(session)),
+					options.mayType,
+					channel,
+				),
 		}
 	})

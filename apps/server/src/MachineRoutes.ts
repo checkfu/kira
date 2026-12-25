@@ -118,7 +118,7 @@ import { onScreen, signedInAs } from "./Callers.ts"
  * The gates, asked by the server before it hands a line to a machine's
  * object:
  *
- *   shellReach  may this person have a line to a shell of this session: its owner alone
+ *   shellReach  may this person have a line to a shell or the browser of this session: its owner alone
  *   admit    is this still the machine its sign-in was for
  *
  * The machine's own calls, declared in the wire package's `MachineApi` and
@@ -2061,7 +2061,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		poke: hand.poke,
 	})
 
-	/** The machine of a session whose shells this person may use: their own, on their own computer. */
+	/** The machine of a session whose shells and browser this person may use: their own, on their own computer. */
 	const shellMachine = (id: string, actor: Actor) => {
 		board.people.needs("member", actor)
 		return board.code.steered(id, actor, "Its agent has not started yet, so there is no terminal.")
@@ -2282,7 +2282,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				"Warn",
 			),
 		),
-		/** Which machine a page's line to a shell of this session goes to, for its owner alone. */
+		/** Which machine a page's lines of this session go to (PageLines.ts), for its owner alone. */
 		shellReach: (session: string, email: string, at: number) =>
 			gated(() => {
 				const { machine, over } = shellMachine(session, onScreen(board, email, at))

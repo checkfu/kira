@@ -13,7 +13,7 @@ import type { RequestListener } from "node:http"
 import { gzipSync } from "node:zlib"
 import { makeChannels } from "../../server/src/Channels.ts"
 import type { ChannelSocket } from "../../server/src/Channels.ts"
-import { serveChannels } from "../src/DataLine.ts"
+import { Broken, serveChannels } from "../src/DataLine.ts"
 import { answeredWith, askedWith, reaching } from "../src/Reach.ts"
 
 // A machine's data line from end to end: kira's side of it (apps/server/src/Channels.ts), this
@@ -78,6 +78,13 @@ const joined = (port: number) =>
 					(session, asked, picked) =>
 						Effect.succeed(session === "s1" && asked === port && !picked ? "127.0.0.1" : undefined),
 					connect,
+					(session, channel) =>
+						session === "s1"
+							? Effect.andThen(
+									channel.opened({ _tag: "Socket", protocol: "" }),
+									Stream.runForEach(channel.incoming, (words) => channel.send(`heard ${words}`)),
+								)
+							: Effect.fail(new Broken({ message: "This session has no browser here" })),
 				),
 			),
 		)
@@ -116,6 +123,30 @@ const tested = <E, R>(work: Effect.Effect<void, E, R>) =>
 	work.pipe(Effect.scoped, Effect.provide([NodeServices.layer, layerWebSocketConstructor]))
 
 describe("a machine's data line", () => {
+	it.live("shows the browser of the session kira names, and no other", () =>
+		Effect.gen(function* () {
+			const { channels, sockets } = yield* joined(1)
+			const signal = new AbortController().signal
+			assert.strictEqual(
+				yield* refusal(channels.socket({ _tag: "Browser", session: "s2" }, signal)),
+				"This session has no browser here",
+			)
+			const { channel, made } = yield* Effect.promise(() =>
+				channels.socket({ _tag: "Browser", session: "s1" }, signal),
+			).pipe(Effect.timeout(SOON))
+			const heard = yield* Queue.unbounded<string | Uint8Array>()
+			const page: ChannelSocket = {
+				channel,
+				send: (message) => void Queue.offerUnsafe(heard, message),
+				close: () => {},
+			}
+			sockets.push(page)
+			made()
+			channels.socketSaid(page, "Take")
+			assert.strictEqual(yield* Queue.take(heard).pipe(Effect.timeout(SOON)), "heard Take")
+		}).pipe(tested),
+	)
+
 	it.live("passes a request to the app a session runs, and its answer back", () =>
 		Effect.gen(function* () {
 			const { port } = yield* app((request, response) => {
