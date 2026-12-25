@@ -37,6 +37,7 @@ const SITE = new Map<string, () => Response>(
 		[`${SHOP}back.png`]: () => new Response(PNG),
 		[`${SHOP}mark.svg`]: () =>
 			new Response('<svg viewBox="0 0 8 8"><script>x()</script><path d="M0 0h8"/></svg>'),
+		[`${SHOP}behind.svg`]: () => new Response('<svg viewBox="0 0 8 8"><path d="M0 0h8"/></svg>'),
 		[`${SHOP}inside`]: () =>
 			new Response(null, { status: 302, headers: { location: "https://192.168.0.1/" } }),
 	}),
@@ -144,6 +145,28 @@ describe("a page of another site an agent brings into a design", () => {
 				layers().filter((layer) => !layer.deleted),
 				[],
 			)
+		}),
+	)
+
+	it.live("keeps a drawing that only a sheet names, and one written into it", () =>
+		Effect.gen(function* () {
+			const written = `data:image/svg+xml,${encodeURIComponent('<svg viewBox="0 0 4 4"><path d="M1 1h2"/></svg>')}`
+			const { bring, layers, read } = setUp({
+				_tag: "Laid",
+				left: [],
+				html: `<div data-name="Shop" style="position: relative"><img data-kind="image" src="${SHOP}behind.svg" style="position: absolute"><img data-kind="image" src="${written}" style="position: absolute"><img data-kind="image" src="https://10.0.0.1/no.svg"></div>`,
+			})
+			const { said } = yield* bring(SHOP)
+			assert.deepStrictEqual(
+				layers().flatMap((layer) => (layer.kind === "vector" ? [layer.content] : [])),
+				[
+					'<svg viewBox="0 0 8 8"><path d="M0 0h8"/></svg>',
+					'<svg viewBox="0 0 4 4"><path d="M1 1h2"/></svg>',
+				],
+			)
+			assert.include(read, `${SHOP}behind.svg`)
+			assert.notInclude(read.join(" "), "10.0.0.1")
+			assert.include(said, "a picture that couldn't be read")
 		}),
 	)
 

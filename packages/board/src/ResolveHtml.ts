@@ -358,6 +358,55 @@ const tidied = (kept: Look, look: CSSStyleDeclaration) => {
 	}
 }
 
+/** An address that is a drawing's, by its kind or its name. */
+const DRAWING_AT = /^data:image\/svg|^[^?#]*\.svg(?:[?#]|$)/iu
+const LENGTH = /^-?[\d.]+(?:px|%)$/u
+/**
+ * A background that is one drawing, as the place it is drawn at: a design's background is a file,
+ * and a drawing is none, so it is a layer behind what is in the box. Undefined for one that is cut
+ * to fill the box, or placed by a sum.
+ */
+const drawingBehind = (look: CSSStyleDeclaration) => {
+	const src = /^url\("((?:[^"\\]|\\.)*)"\)$/u
+		.exec(look.backgroundImage)?.[1]
+		?.replaceAll(/\\(.)/gu, "$1")
+	const size = look.backgroundSize === "contain" ? "100% 100%" : look.backgroundSize
+	const [width = "", height = "auto"] = size.split(" ")
+	const [left = "", top = "", ...more] = look.backgroundPosition.split(" ")
+	if (
+		src === undefined ||
+		!DRAWING_AT.test(src) ||
+		![width, height].every((each) => each === "auto" || LENGTH.test(each)) ||
+		![left, top].every((each) => LENGTH.test(each)) ||
+		more.length > 0
+	) {
+		return undefined
+	}
+	// so far across the box is so far across the drawing too
+	const back = (at: string) => (at.endsWith("%") ? `${-Number.parseFloat(at)}%` : "0px")
+	const place: Look = new Map([
+		["position", "absolute"],
+		["left", left],
+		["top", top],
+		["translate", `${back(left)} ${back(top)}`],
+	])
+	for (const [side, says] of [
+		["width", width],
+		["height", height],
+	] as const) {
+		if (says !== "auto") {
+			place.set(side, says)
+		}
+	}
+	// in an attribute that is read again: nothing in it may end the tag
+	const plain = src.replaceAll(/["'<>]/gu, (each) => `%${each.charCodeAt(0).toString(16)}`)
+	return {
+		src: plain,
+		place,
+		repeats: look.backgroundRepeat !== "no-repeat" && size !== "100% 100%",
+	}
+}
+
 /** An attribute that says a size, as a style would. */
 const sizedBy = (element: Element, look: Look) => {
 	for (const side of ["width", "height"]) {
@@ -679,6 +728,9 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 				kept.set(prop, tokenFor(prop, won.get(prop), come, look) ?? come)
 			}
 		}
+		if (look.getPropertyValue("mask-image").includes("url(")) {
+			left.add("the shape a mask cuts, so an icon made with one is a plain box")
+		}
 		tidied(kept, look)
 		return kept
 	}
@@ -960,6 +1012,35 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 						: ""
 			return `<${tag} data-kind="control"${attrs}${flags}${styleOf(look)}>${tag === "input" ? "" : `${inside}</${tag}>`}`
 		}
+		const behind = strange || display === "inline" ? undefined : drawingBehind(computed)
+		// a box that starts to place what is in it would move what another box places
+		const placed =
+			behind !== undefined &&
+			(place !== "static" ||
+				[...element.querySelectorAll("*")].every(
+					(each) => view.getComputedStyle(each).position !== "absolute",
+				))
+		let backing = ""
+		if (behind !== undefined && placed) {
+			for (const part of ["image", "size", "position", "repeat", "origin"]) {
+				look.delete(`background-${part}`)
+			}
+			if (!look.has("position")) {
+				look.set("position", "relative")
+			}
+			look.set("isolation", "isolate")
+			if (behind.repeats) {
+				left.add("a drawing repeated behind a box, which is there once")
+			}
+			// no more of it shows than the box has room for: it may be one part of a sheet of them
+			const cut = new Map([
+				["position", "absolute"],
+				...SIDES.map((side) => [side, "0px"] as const),
+				["overflow", "hidden"],
+				["z-index", "-1"],
+			])
+			backing = `<div data-kind="frame" data-name="Background"${styleOf(cut)}><img data-kind="image"${attr("src", behind.src)}${styleOf(behind.place)}></div>`
+		}
 		const laysOut = /flex|grid/u.test(display)
 		const nodes = [...element.childNodes].filter((each) =>
 			isElement(each) ? isDrawn(each) : each.nodeType === 3 && (each.textContent ?? "") !== "",
@@ -969,6 +1050,7 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 		const disabled = tag === "button" && element.hasAttribute("disabled") ? ' disabled=""' : ""
 		if (
 			hasWords &&
+			backing === "" &&
 			!laysOut &&
 			tag !== "button" &&
 			nodes.every((each) => !isElement(each) || inLine(each))
@@ -979,7 +1061,7 @@ export const resolveHtml = (page: Document, given: ResolveGiven): Resolved => {
 			}
 			return `<p data-kind="text"${attr("data-name", element.getAttribute("data-name"))}${styleOf(look)}>${wordsIn(element, computed)}</p>`
 		}
-		return `<${kindTag} data-kind="frame"${name}${disabled}${styleOf(look)}>${inside(element, computed, nodes, laysOut)}</${kindTag}>`
+		return `<${kindTag} data-kind="frame"${name}${disabled}${styleOf(look)}>${backing}${inside(element, computed, nodes, laysOut)}</${kindTag}>`
 	}
 	/** What is in a box, in order: runs of words a text of their own, the rest as they are. */
 	const inside = (
