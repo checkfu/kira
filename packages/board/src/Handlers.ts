@@ -1139,9 +1139,9 @@ export const handlers = (
 			acting((actor) =>
 				board.approvals.list(actor.at, take).filter((approval) => personsOwn(approval, actor)),
 			),
-		ApprovalAnswer: ({ id, yes }, { headers }) => {
+		ApprovalAnswer: ({ id, yes, spoken = false }, { headers }) => {
 			if (!yes || board.approvals.get(id)?.command !== "DesignShare") {
-				return acting((actor) => door.answer(id, yes, actor))
+				return acting((actor) => door.answer(id, yes, actor, { spoken }))
 			}
 			const at = Option.getOrUndefined(Headers.get(headers, DOOR_URL_HEADER))
 			return Effect.flatMap(newHookSecret, ({ secret, digest }) =>
@@ -1152,7 +1152,7 @@ export const handlers = (
 							"This deployment doesn't know its door's address, where public links open.",
 						)
 					}
-					const settled = door.answer(id, yes, actor, digest)
+					const settled = door.answer(id, yes, actor, { link: digest, spoken })
 					return settled.state === "used"
 						? { ...settled, link: `${at}${GUEST_PATH}${secret}` }
 						: settled

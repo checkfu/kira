@@ -145,6 +145,8 @@ export const saidOf = (approval: HeldCommand): Said => {
 			return told(facts(["Price", fields.get("Price")]))
 		case "Propose":
 			return told(facts(["Path", fields.get("Path")], ["Read by", fields.get("Read by")]))
+		case "PictureMake":
+			return told(facts(["Costs", fields.get("Costs")], ["Sent to", fields.get("Sent to")]))
 		case "WatchAdd":
 			return told(facts(["Page", fields.get("Page")], ["Read", fields.get("Read")]))
 		case "SelfSet":
@@ -265,7 +267,7 @@ export const askerOf = (approval: HeldCommand, actors: ReadonlyArray<Actor>) =>
 	`${nameOf(actors, approval.for)} via ${approval.client ?? "a bot"}`
 
 /** What a settled approval tells the person who answered. */
-const settledText = (approval: HeldCommand) =>
+export const settledText = (approval: HeldCommand) =>
 	approval.state === "used"
 		? (approval.result ?? "Done.")
 		: approval.state === "failed"
@@ -280,7 +282,11 @@ const settledText = (approval: HeldCommand) =>
  * What a bot is told in its chat once its person answered there: what they said, and what came
  * of it, so it goes on from there or goes another way.
  */
-export const answerWords = (approval: HeldCommand, yes: boolean, settled: string) => {
+export const answerWords = (
+	approval: Pick<HeldCommand, "command" | "shown">,
+	yes: boolean,
+	settled: string,
+) => {
 	const what = `your request (${askedFor(approval)})`
 	return yes
 		? `I approved ${what}. ${settled} Carry on from there.`

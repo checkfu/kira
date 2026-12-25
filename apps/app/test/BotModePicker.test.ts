@@ -73,6 +73,12 @@ describe("how a bot asks", () => {
 			yield* page.click(browser)
 			yield* page.expect(browser).toBeChecked()
 			assert.deepStrictEqual(board.hosted.get(MAX)?.toolsOff, ["computer"])
+			// what spends the workspace's money is off until its person turns it on
+			const pictures = HtmlLocator.role("switch", { name: "Make pictures" })
+			yield* page.expect(pictures).toHaveAttribute("aria-checked", "false")
+			yield* page.click(pictures)
+			yield* page.expect(pictures).toBeChecked()
+			assert.isTrue(board.hosted.get(MAX)?.pictures)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

@@ -44,6 +44,7 @@ export const HELD_WORDS: Readonly<
 		does: "change what it should do",
 		many: () => "change what it should do",
 	},
+	PictureMake: { does: "make a picture", many: (n) => `make ${n} pictures` },
 	WatchAdd: { does: "watch a page", many: (n) => `watch ${n} pages` },
 	DesignShare: {
 		does: "make a public link to a design",
@@ -230,6 +231,8 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 				many === undefined ? does : `split work among ${many} helpers that run at once`,
 			)
 		}
+		case "PictureMake":
+			return sentence(`${does}${askedQuote(said)}`)
 		case "InstructionsSet":
 		case "SelfSet":
 		case "WatchAdd":
