@@ -388,7 +388,12 @@ export type KeyWanted = typeof KeyWanted.Type
 export type ChatKey = "Ready" | "Making" | "Gone"
 
 /** Where a chat on its person's machine runs: the names of the machine and of the tool there. */
-const BotPlace = Schema.Struct({ machine: Schema.String, tool: Schema.String })
+const BotPlace = Schema.Struct({
+	machine: Schema.String,
+	tool: Schema.String,
+	/** it began there and is over: it is read, and not written to. Absent from a server from before this was told */
+	over: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+})
 
 export const BotChat = Schema.Struct({
 	id: ChatId,
@@ -579,7 +584,7 @@ export const ChatStart = Schema.Struct({
 	folder: Schema.NullOr(Schema.String),
 	files: Schema.Array(Schema.Struct({ file: Schema.String, path: Schema.String })),
 	recalled: Schema.Array(Recalled),
-	/** a teammate's conversation: the door its session holds alone, how its bot asks and what that goes without */
+	/** a teammate's conversation, or one somebody else woke: the door its session holds alone, how its bot asks and what that goes without */
 	teammate: Schema.NullOr(
 		Schema.Struct({
 			door: Schema.String,
@@ -623,6 +628,8 @@ export interface UnstartedChat {
 	readonly pagesHeld: boolean
 	/** a teammate's chat on a bot that is not theirs: it holds none of its owner's connections */
 	readonly teammate: boolean
+	/** one of its person's that somebody else woke: it has none of what is theirs alone */
+	readonly bare: boolean
 	/** where the bot's door is, as the screens knew when it was made */
 	readonly door: string | null
 	/** the session of the conversation it is a side question of, which it is made from; null for any other */

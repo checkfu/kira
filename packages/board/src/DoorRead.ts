@@ -220,10 +220,14 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 	} = finders
 	/**
 	 * Whose conversations a bot that lives in kira may look up: its own, with the person it acts for
-	 * now, and nobody else's. None in an automation's run, whose steps every member reads.
+	 * now, and nobody else's. None in an automation's run, whose steps every member reads, nor in a
+	 * chat that somebody else than its person woke.
 	 */
 	const ownTalk = ({ actor }: DoorCall) =>
-		actor.kind !== "agent" || actor.run !== undefined || board.hosted.get(actor.by) === undefined
+		actor.kind !== "agent" ||
+		actor.run !== undefined ||
+		actor.bare === true ||
+		board.hosted.get(actor.by) === undefined
 			? undefined
 			: { bot: actor.by, person: emailOf(personFor(actor)) }
 	const conversationsFound = (
@@ -1217,6 +1221,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}
 		if (given.doc !== undefined) {
 			const doc = findDoc(given.doc)
+			// what a bot kept in a doc before it had notes is its person's, as its notes are
+			if (board.docs.memoryBot(doc.id) !== null && board.hosted.isBare(call.actor)) {
+				throw refusal("NotFound")
+			}
 			return {
 				doc: {
 					...docSummaryOf(doc, call),

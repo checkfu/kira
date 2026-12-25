@@ -61,14 +61,15 @@ export interface HeldSecret extends NewSecret {
 /** Finds one of a person's secrets by its name. */
 export type SecretOf = (name: string) => HeldSecret | undefined
 
-const REF = /\{\{\s*secrets\.([A-Za-z0-9_]*)[^}]*\}\}/gu
+// one that is never closed is matched too, so that the words after it are looked through once
+const REF = /\{\{\s*secrets\.([A-Za-z0-9_]*)[^}]*(\}\})?/gu
 
 /** How a header names a secret. */
 export const secretRef = (name: string): string => `{{secrets.${name}}}`
 
 /** The secrets a text names, in order. */
 export const secretsIn = (text: string): ReadonlyArray<string> =>
-	[...text.matchAll(REF)].map((found) => found[1] ?? "")
+	[...text.matchAll(REF)].flatMap(([, name = "", closed]) => (closed === undefined ? [] : [name]))
 
 /** An address as a secret is bound to it: its host in lower case, no query, no slash at its end. */
 export const siteOf = (written: string): string | null => {

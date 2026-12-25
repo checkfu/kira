@@ -110,6 +110,10 @@ export const usedByWords = (
 	}
 }
 
+/** What a bot goes without when others' words start it, said to its person. */
+export const namedByOthersWords = (name: string): string =>
+	`When someone else names ${name} in chat or gives it an issue, it works without your notes, your chats with it, the files it keeps and your own apps.`
+
 const draftOf = (sharing: Sharing): Draft => ({
 	to: sharing._tag,
 	chosen: sharing._tag === "People" ? sharing.people : [],

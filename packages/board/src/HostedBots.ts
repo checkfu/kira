@@ -26,7 +26,7 @@ import { refusal } from "./Refused.ts"
 import { keepWith, KeptWithColumn } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql } from "./Sql.ts"
-import { Email } from "./Values.ts"
+import { Email, personFor } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import {
 	ASIDE_KEPT_MS,
@@ -407,17 +407,19 @@ export const makeHostedBots = (
 			)
 		}
 		sql.run(
-			`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at, main, aside_of)
-			VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
+			// a side question has what the conversation it is asked beside has
+			`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at, main, aside_of, personal)
+			VALUES (?1, ?2, ?3, ?4, ?5, 'pi', ?6, ?6, ?7, ?8,
+				COALESCE((SELECT p.personal FROM code_sessions p WHERE p.id = ?8), ?9))`,
 			made.id,
 			made.bot.id,
 			made.person,
 			made.title,
 			made.prompt,
 			made.at,
-			made.at,
 			made.main === true ? 1 : null,
 			made.asideOf ?? null,
+			made.bot.owner === made.person ? 1 : 0,
 		)
 	}
 	/** What the host holds for a bot that is gone, queued for the server to clear there. */
@@ -1163,17 +1165,20 @@ export const makeHostedBots = (
 
 		/**
 		 * The bot a door key belongs to, by the key's digest: a bot still connected, made on the
-		 * host. The door's way in for a bot that lives here; its person is whoever made it.
+		 * host. The door's way in for a bot that lives here; its person is whoever made it. `bare`
+		 * is the key of its chats that somebody else woke: for its person, without what is theirs alone.
 		 */
-		byKey: (keyDigest: string): { readonly bot: string; readonly person: string } | undefined => {
+		byKey: (
+			keyDigest: string,
+		): { readonly bot: string; readonly person: string; readonly bare?: true } | undefined => {
 			const [found] = rows(
 				sql,
-				Schema.Struct({ bot: BotId, person: Email }),
-				`SELECT h.bot, b.owner AS person FROM hosted_bots h JOIN bots b ON b.id = h.bot
+				Schema.Struct({ bot: BotId, person: Email, bare: Flag }),
+				`SELECT h.bot, b.owner AS person, 0 AS bare FROM hosted_bots h JOIN bots b ON b.id = h.bot
 				WHERE h.key_digest = ?1 AND b.connected = 1
 				UNION ALL
 				-- a teammate's key acts for that teammate, only while the bot is shared and both are members
-				SELECT k.bot, k.person FROM hosted_bot_keys k
+				SELECT k.bot, k.person, k.person = b.owner AS bare FROM hosted_bot_keys k
 				JOIN hosted_bots h ON h.bot = k.bot JOIN bots b ON b.id = k.bot
 				JOIN people p ON p.email = k.person JOIN people o ON o.email = b.owner
 				WHERE k.key_digest = ?1 AND ${reachedBy("k.person")} AND b.connected = 1
@@ -1181,7 +1186,11 @@ export const makeHostedBots = (
 				LIMIT 1`,
 				keyDigest,
 			)
-			return found
+			if (found === undefined) {
+				return undefined
+			}
+			const { bot, person } = found
+			return found.bare === 1 ? { bot, person, bare: true } : { bot, person }
 		},
 
 		/**
@@ -1221,6 +1230,20 @@ export const makeHostedBots = (
 		},
 
 		/**
+		 * Asks for the key that a bot's chats somebody else woke start on, where it has none yet. One
+		 * the host would not make is asked for again.
+		 */
+		wantBareKey: (bot: string, person: string, at: number): void => {
+			sql.run(
+				`INSERT INTO hosted_bot_keys (bot, person, created_at) VALUES (?, ?, ?)
+				ON CONFLICT (bot, person) DO UPDATE SET failure = NULL WHERE key_digest IS NULL`,
+				bot,
+				emailOf(person),
+				at,
+			)
+		},
+
+		/**
 		 * The host would not make a teammate's key: their waiting chats say why, and trying one
 		 * again (`retryChat`) asks for the key again.
 		 */
@@ -1232,10 +1255,10 @@ export const makeHostedBots = (
 					bot,
 					emailOf(person),
 				)
-				// only a teammate's chats, that wait on this key: never its person's own
+				// only the chats that wait on this key: never its person's own
 				sql.run(
 					`UPDATE code_sessions SET failure = ?1, updated_at = ?2
-					WHERE bot = ?3 AND owner = ?4 AND checkfu IS NULL AND failure IS NULL AND archived = 0
+					WHERE bot = ?3 AND owner = ?4 AND personal = 0 AND checkfu IS NULL AND failure IS NULL AND archived = 0
 						AND EXISTS (SELECT 1 FROM hosted_bot_keys k
 							WHERE k.bot = ?3 AND k.person = ?4 AND k.key_digest IS NULL)`,
 					why.slice(0, 500),
@@ -1256,9 +1279,9 @@ export const makeHostedBots = (
 			const [found] = rows(
 				sql,
 				Schema.Struct({ own: Flag, made: Flag, kept: Flag }),
-				`SELECT c.owner = b.owner AS own, k.key_digest IS NOT NULL AS made,
+				`SELECT c.personal AS own, k.key_digest IS NOT NULL AS made,
 					(k.person IS NOT NULL AND (c.key_vault IS NULL OR c.key_vault IS k.vault)) AS kept
-				FROM code_sessions c JOIN bots b ON b.id = c.bot
+				FROM code_sessions c
 				LEFT JOIN hosted_bot_keys k ON k.bot = c.bot AND k.person = c.owner
 				WHERE c.id = ?`,
 				id,
@@ -1314,13 +1337,17 @@ export const makeHostedBots = (
 			beat()
 		},
 
-		/** The sessions of a person's last conversations with a bot, for what it saved in them to keep. */
+		/**
+		 * The sessions of a person's last conversations with a bot, for what it saved in them to keep:
+		 * none that somebody else woke.
+		 */
 		runsWith: (bot: string, person: string): ReadonlyArray<string> =>
 			rows(
 				sql,
 				Schema.Struct({ run: Schema.String }),
 				`SELECT checkfu AS run FROM code_sessions
-				WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL AND machine IS NULL AND aside_of IS NULL
+				WHERE bot = ?1 AND owner = ?2 AND checkfu IS NOT NULL AND machine IS NULL AND aside_of IS NULL
+					AND (personal = 1 OR owner <> (SELECT b.owner FROM bots b WHERE b.id = ?1))
 				ORDER BY updated_at DESC, id LIMIT 10`,
 				bot,
 				emailOf(person),
@@ -1394,6 +1421,17 @@ export const makeHostedBots = (
 		teammate: (bot: string, person: string): boolean => {
 			const found = row(bot)
 			return found !== undefined && found.owner !== emailOf(person)
+		},
+
+		/**
+		 * Whether a bot is at work without what is its person's alone: in a teammate's chat with it, or
+		 * in one of its person's that somebody else woke.
+		 */
+		isBare: (actor: Actor): boolean => {
+			const found = row(actor.by)
+			return (
+				found !== undefined && (actor.bare === true || found.owner !== emailOf(personFor(actor)))
+			)
 		},
 
 		chat,
@@ -1636,20 +1674,22 @@ export const makeHostedBots = (
 					toolsOff: Schema.String,
 					sites: Schema.String,
 					teammate: Flag,
+					bare: Flag,
 					door: Schema.NullOr(Schema.String),
 					from: Schema.NullOr(Schema.String),
 				}),
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
-					NULL AS madeWith, NULL AS applied, NULL AS askedBy, NULL AS machine, NULL AS tool, c.created_at AS createdAt,
+					NULL AS madeWith, NULL AS applied, NULL AS askedBy, NULL AS machine, NULL AS tool, 0 AS over, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, c.starting, h.agent,
-					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, c.model AS ownModel, h.mode, h.tools_off AS toolsOff, h.sites,
-					c.owner <> b.owner AS teammate, h.door AS door, c.aside_of AS asideOf,
+					CASE WHEN c.personal = 1 THEN h.vault ELSE k.vault END AS vault, h.model, c.model AS ownModel, h.mode, h.tools_off AS toolsOff, h.sites,
+					c.owner <> b.owner AS teammate, c.owner = b.owner AND c.personal = 0 AS bare, h.door AS door, c.aside_of AS asideOf,
 					(SELECT p.checkfu FROM code_sessions p WHERE p.id = c.aside_of) AS "from"
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
 				LEFT JOIN hosted_bot_keys k ON k.bot = c.bot AND k.person = c.owner
 				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND c.machine IS NULL AND ${LIVE}
-					-- a teammate's chat starts on their own key, never its person's: once it is made
-					AND (c.owner = b.owner OR (${reachedBy("c.owner")} AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
+					-- a teammate's chat, and one somebody else woke, start on a key of their own, never the
+					-- one its person's chats have: once it is made
+					AND (c.personal = 1 OR (${reachedBy("c.owner")} AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
 				ORDER BY c.created_at, c.id LIMIT ?`,
 				take,
 			).map(
@@ -1665,6 +1705,7 @@ export const makeHostedBots = (
 					toolsOff,
 					sites,
 					teammate,
+					bare,
 					door,
 					from,
 					...found
@@ -1672,6 +1713,7 @@ export const makeHostedBots = (
 					starting: Option.getOrNull(startIn(starting)),
 					from,
 					teammate: teammate === 1,
+					bare: bare === 1,
 					door,
 					chat: shownChat(found),
 					files: rows(
@@ -1716,7 +1758,8 @@ export const makeHostedBots = (
 					made_with = (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot),
 					key_vault = COALESCE(
 						(SELECT p.key_vault FROM code_sessions p WHERE p.id = code_sessions.aside_of),
-						(SELECT k.vault FROM hosted_bot_keys k WHERE k.bot = code_sessions.bot AND k.person = code_sessions.owner))
+						(SELECT k.vault FROM hosted_bot_keys k WHERE k.bot = code_sessions.bot AND k.person = code_sessions.owner
+							AND code_sessions.personal = 0))
 				WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL`,
 				run,
 				after,
@@ -2065,19 +2108,24 @@ export const makeHostedBots = (
 					readonly bot: string
 					readonly person: string
 					readonly asideOf: string | null
+					/** it works with its person's own things (`code_sessions.personal`) */
+					readonly personal: boolean
 			  }
-			| undefined =>
-			rows(
+			| undefined => {
+			const [found] = rows(
 				sql,
 				Schema.Struct({
 					chat: Schema.String,
 					bot: Schema.String,
 					person: Schema.String,
 					asideOf: Schema.NullOr(Schema.String),
+					personal: Flag,
 				}),
-				"SELECT id AS chat, bot, owner AS person, aside_of AS asideOf FROM code_sessions WHERE checkfu = ? AND bot IS NOT NULL",
+				"SELECT id AS chat, bot, owner AS person, aside_of AS asideOf, personal FROM code_sessions WHERE checkfu = ? AND bot IS NOT NULL",
 				session,
-			)[0],
+			)
+			return found === undefined ? undefined : { ...found, personal: found.personal === 1 }
+		},
 		/**
 		 * The host sessions of a bot's chats, its person's and its teammates', newest first, as far back as
 		 * `since`: those a change to the bot's agent has still to reach. Archived ones too, for a link to one writes to it again.
