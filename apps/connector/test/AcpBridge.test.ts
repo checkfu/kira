@@ -1020,7 +1020,9 @@ describe("the bridge over agent sessions", () => {
 
 /** A session of an agent that writes a file each turn, in a worktree of its own, with a line to its bridge. */
 const writing = Effect.gen(function* () {
-	const repo = join(scratch(), "repo")
+	const around = scratch()
+	const prompts = join(around, "prompts")
+	const repo = join(around, "repo")
 	mkdirSync(repo)
 	const git = (cwd: string, ...args: ReadonlyArray<string>) =>
 		execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim()
@@ -1033,7 +1035,9 @@ const writing = Effect.gen(function* () {
 		places,
 		cwd: repo,
 		landing: makeLanding(places, yield* runningHere),
-		arranging: agentsOf(() => [{ ...FAKE_AGENT, command: `FAKE_ACP_MODE=write bun ${FAKE}` }]),
+		arranging: agentsOf(() => [
+			{ ...FAKE_AGENT, command: `FAKE_ACP_MODE=write FAKE_ACP_PROMPTS=${prompts} bun ${FAKE}` },
+		]),
 	})
 	const turned = (count: number) =>
 		until(
@@ -1048,6 +1052,8 @@ const writing = Effect.gen(function* () {
 	const made = () => readdirSync(cwd).filter((name) => name.startsWith("made"))
 	return {
 		seen,
+		places,
+		prompts,
 		turned,
 		cwd,
 		line,
@@ -1055,6 +1061,53 @@ const writing = Effect.gen(function* () {
 		made,
 		git: (...args: ReadonlyArray<string>) => git(cwd, ...args),
 	}
+})
+
+describe("a session made from a turn of another", () => {
+	it("begins with the files of then, tells its agent what was said, and says it did not", async () => {
+		await run(
+			Effect.gen(function* () {
+				const { seen, places, prompts, turned, say, made } = yield* writing
+				yield* say("again")
+				yield* turned(2)
+				const next = seen.said.filter(({ type }) => type === "user.message")[1]?.seq ?? 0
+				const fork = (id: string, from: number) => ({
+					id,
+					title: "Try tabs",
+					agent: "fake",
+					harness: "acp" as const,
+					terminal: null,
+					state: null,
+					prompt: "use tabs",
+					project: null,
+					fork: { session: "s1", next: from, soFar: "Person: hello" },
+				})
+				seen.sessions.push(fork("s2", next))
+				yield* seen.bridge.reconcile
+				yield* turned(3)
+				const at = (yield* places.landing("s2"))?.path ?? ""
+				// the first turn's file, and the one its own turn made; the first session's stay
+				assert.include(readdirSync(at), "made-1.txt")
+				assert.notInclude(readdirSync(at), "made-2.txt")
+				assert.deepStrictEqual(made(), ["made-1.txt", "made-2.txt"])
+				const [told = ""] = readFileSync(prompts, "utf8").trim().split("\n").slice(-1)
+				assert.match(told, /made from an earlier one.*Person: hello.*use tabs/u)
+				assert.deepStrictEqual(
+					seen.said.filter(({ type }) => type === "user.message").map(({ text }) => text),
+					["hello", "again", "use tabs"],
+				)
+
+				// files not kept any more: no agent is started in some other folder instead
+				seen.sessions.push(fork("s3", 9999))
+				yield* seen.bridge.reconcile
+				yield* until(
+					() => seen.told.some(([id, state]) => id === "s3" && state === "ended"),
+					"it ended",
+				)
+				assert.isTrue(seen.said.some(({ text }) => text.includes("could not begin from that turn")))
+			}),
+		)
+	}, 60_000)
 })
 
 describe("a session's files between its turns", () => {

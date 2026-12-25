@@ -64,6 +64,7 @@ const setUp = (answers: (want: TurnWant) => LandAnswer<TurnTold>) => {
 		person(ADA, 4),
 	)
 	const asked: Array<TurnWant> = []
+	const poked: Array<string> = []
 	const gate = makeMachineRoutes<string, never, never>(
 		board,
 		{
@@ -75,6 +76,10 @@ const setUp = (answers: (want: TurnWant) => LandAnswer<TurnTold>) => {
 		{
 			...NOT_CONNECTED,
 			online: () => Effect.succeed(true),
+			poke: (machine) =>
+				Effect.sync(() => {
+					poked.push(machine)
+				}),
 			turns: (_machine, _session, want) =>
 				Effect.sync(() => {
 					asked.push(want)
@@ -115,7 +120,7 @@ const setUp = (answers: (want: TurnWant) => LandAnswer<TurnTold>) => {
 			run,
 			was,
 		}))
-	return { board, asked, ask, lines }
+	return { board, asked, poked, ask, lines }
 }
 
 const machine = (want: TurnWant): LandAnswer<TurnTold> => {
@@ -168,6 +173,47 @@ describe("a machine session's turns", () => {
 			assert.strictEqual((yield* ask("GET", "/turns/2/file", ADA)).status, 400)
 			const old = yield* setUp(() => ({ _tag: "Outdated" })).ask("GET", "/turns", ADA)
 			assert.include(old.said, "Update the connector")
+		}),
+	)
+
+	it.effect("make a new session on the same machine, from a turn whose files it still keeps", () =>
+		Effect.gen(function* () {
+			const kept = (forks: boolean, said: number) =>
+				setUp(() => ({
+					_tag: "Answered",
+					outcome: {
+						_tag: "List",
+						turns: [{ number: 2, at: 20, why: "turn", said }],
+						...(forks ? { forks } : {}),
+					},
+				}))
+			const body = { id: "code_two", title: "Tabs", prompt: "Use tabs", at: 3, key: "f1" }
+			const { board, ask, poked } = kept(true, 4)
+			assert.strictEqual((yield* ask("POST", "/fork", BEN, { body })).status, 403)
+			assert.strictEqual((yield* ask("POST", "/fork", ADA, { body: { at: 3 } })).status, 400)
+			assert.isUndefined(board.code.get("code_two"))
+			assert.deepStrictEqual(jsonOf((yield* ask("POST", "/fork", ADA, { body })).said), {
+				id: "code_two",
+			})
+			const made = board.code.get("code_two")
+			assert.deepStrictEqual(
+				[made?.machine, made?.harness, made?.prompt, made?.forked],
+				[MINI, "acp", "Use tabs", { session: ID, at: 3 }],
+			)
+			assert.deepStrictEqual(poked, [MINI])
+
+			// the files from the end of the first turn are gone; the last turn's are the files now
+			const gone = kept(true, 9)
+			const not = yield* gone.ask("POST", "/fork", ADA, { body })
+			assert.deepStrictEqual([not.status, gone.board.code.get("code_two")], [409, undefined])
+			assert.include(not.said, "no longer keeps")
+			assert.strictEqual(
+				(yield* gone.ask("POST", "/fork", ADA, { body: { ...body, at: 6 } })).status,
+				200,
+			)
+			const old = kept(false, 4)
+			assert.include((yield* old.ask("POST", "/fork", ADA, { body })).said, "Update the connector")
+			assert.isUndefined(old.board.code.get("code_two"))
 		}),
 	)
 
