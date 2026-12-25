@@ -967,3 +967,55 @@ describe("edits by block", () => {
 		}
 	})
 })
+
+describe("two items at one place, as two people adding at one spot at once leave them", () => {
+	const { body } = applyAll(
+		empty,
+		[
+			["top", "5"],
+			["ada", "i"],
+			["bea", "i"],
+			["end", "k"],
+		].flatMap(([id = "", place = ""]): ReadonlyArray<Op> => [
+			{ ...add(id, place), item: id },
+			{ id: `${id}-words`, item: id, action: "set", slot: "content", before: "", after: id },
+		]),
+	)
+	const words = (now: Body) => shown(now).map((item) => item.content)
+
+	it("an edit by block puts new blocks under the one it names, and leaves the rest in order", () => {
+		const edited = (edit: Edit) =>
+			words(applyAll(body, editsToOps(body, [edit], ids("e")).ops).body)
+		assert.deepStrictEqual(edited({ _tag: "Insert", markdown: "x\n\ny", after: "ada" }), [
+			"top",
+			"ada",
+			"x",
+			"y",
+			"bea",
+			"end",
+		])
+		assert.deepStrictEqual(edited({ _tag: "Replace", block: "ada", markdown: "x\n\ny" }), [
+			"top",
+			"x",
+			"y",
+			"bea",
+			"end",
+		])
+		assert.deepStrictEqual(edited({ _tag: "Move", block: "top", after: "ada" }), [
+			"ada",
+			"top",
+			"bea",
+			"end",
+		])
+	})
+
+	it("a text saved whole is the text shown, and a block an undo brings back is where it was", () => {
+		const text = "top\n\nada\n\nx\n\nbea\n\nend\n"
+		const want = ["top", "ada", "x", "bea", "end"]
+		const written = applyAll(body, fromMarkdown(body, text, ids("w"))).body
+		assert.deepStrictEqual(words(written), want)
+		// the line of history that took "x" out, undone
+		const undone = applyAll(body, revertOps(body, text, toMarkdown(body), ids("u")).ops).body
+		assert.deepStrictEqual(words(undone), want)
+	})
+})
