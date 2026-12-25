@@ -575,7 +575,7 @@ describe("Code's home", () => {
 		)
 	})
 
-	it("before any session, says what it takes, each step ticking itself, then gives way", async () => {
+	it("before any session, says what it takes, and a machine of your own ticks its step", async () => {
 		// no host, no repository
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
@@ -632,6 +632,9 @@ describe("Code's home", () => {
 			]),
 			Effect.runPromise,
 		)
+	})
+
+	it("ticks the host's, the project's and GitHub's steps, then gives way to the first session", async () => {
 		// a host, and a project with its repository: both ticked
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})

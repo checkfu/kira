@@ -5,7 +5,7 @@ import { makeBoard } from "../src/Board.ts"
 import { migrate, NEWER_DATABASE, rows, stepsDone } from "../src/Sql.ts"
 import { RunFrom, RunYes } from "../src/AutomationRunTypes.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
-import { memory } from "./sqlite.ts"
+import { memory, unmigrated } from "./sqlite.ts"
 
 /** A definition as a row's JSON holds it, read as what a spread may take. */
 const stored = (definition: string): Record<string, Schema.Json> =>
@@ -394,12 +394,12 @@ describe("migrations", () => {
 			[["CREATE TABLE webhook_samples"], ["made_by_bot"], ["input_schema"]],
 		)
 		// a stage that ran that list as it stood, then this one: nothing of it runs again
-		const sql = memory()
+		const sql = unmigrated()
 		migrate(sql, ofMain)
 		assert.strictEqual(stepsDone(sql), MAIN)
 		migrate(sql, MIGRATIONS)
 		assert.strictEqual(stepsDone(sql), MIGRATIONS.length)
-		const fresh = memory()
+		const fresh = unmigrated()
 		migrate(fresh, MIGRATIONS)
 		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
 	})
@@ -416,19 +416,19 @@ describe("migrations", () => {
 			),
 			[["CREATE TABLE session_events"], ["can_acp"], ["ADD COLUMN agent "], ["agent_name"]],
 		)
-		const sql = memory()
+		const sql = unmigrated()
 		migrate(sql, ofMain)
 		assert.strictEqual(stepsDone(sql), SESSIONS)
 		migrate(sql, MIGRATIONS)
 		assert.strictEqual(stepsDone(sql), MIGRATIONS.length)
-		const fresh = memory()
+		const fresh = unmigrated()
 		migrate(fresh, MIGRATIONS)
 		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
 	})
 
 	// an older release deployed over it would read tables its later steps renamed
 	it("refuse a database that a newer version ran on, and leave it as it is", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		migrate(sql, MIGRATIONS)
 		sql.run("INSERT INTO migrations (step) VALUES (?)", MIGRATIONS.length)
 		assert.throws(() => makeBoard(sql), NEWER_DATABASE)
@@ -438,7 +438,7 @@ describe("migrations", () => {
 	// and the around column after them, so every stage takes each in turn
 	it("the around column comes after the agent sessions' entries", () => {
 		assert.isTrue(MIGRATIONS[AROUND]?.includes("ADD COLUMN around"))
-		const sql = memory()
+		const sql = unmigrated()
 		migrate(sql, MIGRATIONS.slice(0, AROUND))
 		assert.strictEqual(stepsDone(sql), AROUND)
 		migrate(sql, MIGRATIONS)
@@ -447,7 +447,7 @@ describe("migrations", () => {
 
 	// a frame a design made of its own about a layer put on empty canvas was named when it was made
 	it("mark the frames a design made about its layers before they were marked, by the name they were made with", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN around"))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))
@@ -480,7 +480,7 @@ describe("migrations", () => {
 	// KIR-1090: a run a filter stopped said so as "filtered:<step>" in its why; the step moves to its
 	// own column, and why says nothing of it
 	it("move the step a filter stopped a run at out of its why, and leave other runs as they were", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN filtered_at"))
 		migrate(sql, MIGRATIONS.slice(0, step))
 		for (const [number, id, how, why] of [
@@ -519,7 +519,7 @@ describe("migrations", () => {
 
 	// KIR-1089: the yes a run waits for was two columns and a ":sent" suffix; it is one value now
 	it("carry a run's yes over: one asked, with its approval and input, and one sent", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN yes"))
 		migrate(sql, MIGRATIONS.slice(0, step))
 		for (const [number, approval, approvalFor] of [
@@ -556,7 +556,7 @@ describe("migrations", () => {
 
 	// KIR-1092: the run a run was had from was read out of its trigger key; it is one value now
 	it("carry the run a run was had from out of its key: a retry, a run again, and one of its own", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN had_from"))
 		migrate(sql, MIGRATIONS.slice(0, step))
 		for (const [number, key] of [
@@ -586,17 +586,17 @@ describe("migrations", () => {
 	// #504 first put the hosted bots' tables inside the entry before the queue's, which stages
 	// had already run: those never made them, and their inbox could not be read.
 	it("give hosted bots their tables on a stage that ran the dry runs' entry before they were added", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const queue = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN queue_due"))
 		migrate(sql, MIGRATIONS.slice(0, queue))
 		migrate(sql, MIGRATIONS)
-		const fresh = memory()
+		const fresh = unmigrated()
 		migrate(fresh, MIGRATIONS)
 		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
 	})
 
 	it("and on one that ran that entry with them in it", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const queue = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN queue_due"))
 		const last =
 			MIGRATIONS.find((entry) => entry.includes("CREATE TABLE IF NOT EXISTS hosted_bots")) ?? ""
@@ -607,14 +607,14 @@ describe("migrations", () => {
 		)
 		migrate(sql, [...withBots, MIGRATIONS[queue] ?? ""])
 		migrate(sql, MIGRATIONS)
-		const fresh = memory()
+		const fresh = unmigrated()
 		migrate(fresh, MIGRATIONS)
 		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
 	})
 
 	// One table holds every session: a member's chats with their bot moved into code_sessions.
 	it("carry a chat with a bot over into the sessions, as a session with that bot", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const fold = MIGRATIONS.findIndex((entry) => entry.includes("DROP TABLE IF EXISTS bot_chats"))
 		assert.isAbove(fold, 0)
 		migrate(sql, MIGRATIONS.slice(0, fold))
@@ -656,14 +656,14 @@ describe("migrations", () => {
 				},
 			],
 		)
-		const fresh = memory()
+		const fresh = unmigrated()
 		migrate(fresh, MIGRATIONS)
 		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
 	})
 
 	// a session that ended before it could be looked over counts as looked over
 	it("count sessions that had ended as looked over, and those still going as not", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const entry = MIGRATIONS.findIndex((each) => each.includes("ADD COLUMN reviewed"))
 		assert.isAbove(entry, 0)
 		migrate(sql, MIGRATIONS.slice(0, entry))
@@ -695,7 +695,7 @@ describe("migrations", () => {
 
 	// docs gained the words a search finds beyond title and text, and the index holds all three
 	it("find a whiteboard drawn before by the words on its shapes, and docs and designs as before", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const entry = MIGRATIONS.findIndex((each) => each.includes("ADD COLUMN words"))
 		assert.isAbove(entry, 0)
 		migrate(sql, MIGRATIONS.slice(0, entry))
@@ -764,7 +764,7 @@ describe("migrations", () => {
 
 	// A bot's memory was a doc everyone read; it is notes now, private to its person (BotNotes.ts).
 	it("move each bot's memory doc into a note of its owner, copying it and leaving the doc as it was", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const move = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE bot_notes"))
 		assert.isAbove(move, 0)
 		migrate(sql, MIGRATIONS.slice(0, move))
@@ -855,7 +855,7 @@ describe("migrations", () => {
 
 	// A task or a watch runs where it ran until now: in a chat of its own. New ones run in the conversation.
 	it("keep every task and watch that was set running in a chat of its own", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) =>
 			entry.includes("CREATE TABLE bot_conversation_runs"),
 		)
@@ -892,7 +892,7 @@ describe("migrations", () => {
 	// A task set before becomes an automation with a schedule and one chat step saying its words;
 	// a run in the conversation from before is a run that came at its time, and stays.
 	it("move a task that is no check-in into an automation, and keep its run", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		// after every entry the move needs is in: the task's once and catch_up columns exist
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN credential_id"))
 		assert.isAbove(step, 0)
@@ -1006,7 +1006,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 	// A one-time task moves as one that runs at its moment, once, and turns itself off after; the
 	// moment it was due is not marked taken, so it still runs.
 	it("move a one-time task into an automation that runs at its moment once", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN credential_id"))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))
@@ -1052,7 +1052,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 
 	// A main bot's check-in stays a task: only the tasks nobody checks in with move over.
 	it("say the sessions of a machine disconnected before are over", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) =>
 			entry.includes("SELECT id FROM machines WHERE revoked_at IS NOT NULL"),
 		)
@@ -1114,7 +1114,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 	})
 
 	it("write down who still reads their chats with a bot that went before", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE hosted_bot_readers"))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))
@@ -1168,7 +1168,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 	})
 
 	it("keep every file as it was when one's bytes may be another's too", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("CREATE TABLE files_new"))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))
@@ -1185,7 +1185,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 	})
 
 	it("keep a main bot's check-in a task", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN credential_id"))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))
@@ -1245,7 +1245,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 	})
 
 	it("let go of a script's run that went in a terminal, and of no other", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("DELETE FROM code_script_runs"))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))
@@ -1275,7 +1275,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 	})
 
 	it("have a bot shared already ask again before it writes a file or uses a program, and no other", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes('\'"writes":"always"\''))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))
@@ -1330,7 +1330,7 @@ and say what waits', '0 9 * * 1-5', 'UTC', 0, 'conversation', 0, 1, 1800000, 4, 
 
 	// SEEN: undoing "Granted an approval ahead" said it was undone, and its bot went on using it
 	it("revoke the approvals given ahead that somebody undid, and no other", () => {
-		const sql = memory()
+		const sql = unmigrated()
 		const step = MIGRATIONS.findIndex((entry) => entry.includes("|| ':undone'"))
 		assert.isAbove(step, 0)
 		migrate(sql, MIGRATIONS.slice(0, step))
