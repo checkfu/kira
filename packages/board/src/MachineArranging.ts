@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import { SetupScript } from "./SetupWords.ts"
-import { MachineServer, ServerTried } from "./ToolServers.ts"
+import { MachineServer, OwnProgram, ServerTried } from "./ToolServers.ts"
 import { Repo } from "./RepoAddress.ts"
 import { RefName } from "./SessionBase.ts"
 
@@ -94,6 +94,10 @@ export const PlanLimit = Schema.Struct({
 })
 export type PlanLimit = typeof PlanLimit.Type
 
+/** Why a coding tool runs no bot: a bot reads words others wrote, so nothing it does there goes unasked. */
+export const noBotOn = (tool: string): string =>
+	`${tool} can't run a bot: the coding tool has to ask you before each command, and only Claude Code is known to.`
+
 export const Arrangement = Schema.Struct({
 	/** where the sessions of every other project start */
 	start: Schema.String,
@@ -108,6 +112,8 @@ export const Arrangement = Schema.Struct({
 	plans: Schema.Record(Schema.String, Schema.Array(PlanLimit).check(Schema.isMaxLength(20))).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed({})),
 	),
+	/** by id, the agents here that can run a bot: known to have a way of working that asks before each command */
+	forBots: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(50))),
 	/** a session here can be given a browser: one is installed, and the machine's owner allowed it there */
 	browser: Schema.optionalKey(Schema.Literal(true)),
 })
@@ -178,6 +184,8 @@ export const ArrangeChange = Schema.Union([
 		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 		server: MachineServer,
 	}),
+	/** the same for a program its owner gave a bot of theirs; only for a machine that `runs_programs` */
+	Schema.TaggedStruct("TestProgram", OwnProgram.fields),
 ])
 export type ArrangeChange = typeof ArrangeChange.Type
 

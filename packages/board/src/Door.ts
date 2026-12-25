@@ -62,6 +62,7 @@ import { makeDoorFinders } from "./DoorFinders.ts"
 import { WHY_IT_ASKS } from "./ApprovalWords.ts"
 import { asksMore, asksMoreWords } from "./AsksMore.ts"
 import { botAsked, instructionsCard, isBotCommand } from "./DoorBots.ts"
+import { isMachineCommand, machineHeld } from "./DoorMachine.ts"
 import { isStandingCommand, standingAsked } from "./DoorStanding.ts"
 import { priceAsked } from "./DoorModels.ts"
 import { makeDoorRun } from "./DoorRun.ts"
@@ -147,17 +148,19 @@ const notYoursWords = (command: string, whose: string): string =>
 		? `Only ${whose} can answer this: it ${command === "CodeSay" ? "speaks" : "runs their project's script"} in their coding session.`
 		: command === "InstructionsSet" || command === "SelfSet" || isStandingCommand(command)
 			? `Only ${whose} can answer this: it changes what their bot does.`
-			: command === "BotMake" || command === "BotChange" || command === "BotRetire"
-				? `Only ${whose} can answer this: it sets up their bots.`
-				: command === "CodeStart"
-					? `Only ${whose} can answer this: it starts a coding session for them.`
-					: command === "Handoff" || command === "HelpersStart"
-						? `Only ${whose} can answer this: it puts their bots to work.`
-						: command === "Propose"
-							? `Only ${whose} can answer this: it passes on what they told a bot.`
-							: command === "PictureMake"
-								? `Only ${whose} can answer this: it spends the workspace's money in their conversation.`
-								: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
+			: command === "MachineRead" || command === "MachineWrite" || command === "MachineRun"
+				? `Only ${whose} can answer this: it is done on their own computer.`
+				: command === "BotMake" || command === "BotChange" || command === "BotRetire"
+					? `Only ${whose} can answer this: it sets up their bots.`
+					: command === "CodeStart"
+						? `Only ${whose} can answer this: it starts a coding session for them.`
+						: command === "Handoff" || command === "HelpersStart"
+							? `Only ${whose} can answer this: it puts their bots to work.`
+							: command === "Propose"
+								? `Only ${whose} can answer this: it passes on what they told a bot.`
+								: command === "PictureMake"
+									? `Only ${whose} can answer this: it spends the workspace's money in their conversation.`
+									: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
 
 type SelfGiven = typeof Acts.SelfSet.input.Type
 
@@ -745,6 +748,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 			// several of its person's bots at once, spending as they go: it waits for their yes unless each
 			// is trusted, nothing it read today came from outside, and no model costs more than the bot's own
 			const { helpers } = decode(Acts.HelpersStart.input, input)
+			// its answer was lost: it answers with the set there is
+			if (board.helpers.began(key)) {
+				return
+			}
 			const { to } = board.helpers.plan(actor.by, actor.for, helpers, actor.at)
 			const parts = to.map((bot, place) => {
 				const piece = helpers[place]
@@ -1127,8 +1134,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 				`This waits for ${whose}'s yes in kira: ${outside ? "you have read words from outside, and a page's address is sent out each time it is read" : "you are to ask before you read this website"} ${whereYes(call, approval.id, "they")}`,
 			)
 		}
-		if (isBotCommand(command)) {
-			const asked = botAsked(board, command, input, call, key)
+		if (isBotCommand(command) || isMachineCommand(command)) {
+			const asked = isBotCommand(command)
+				? botAsked(board, command, input, call, key)
+				: machineHeld(board, command, input, call, key)
 			if (asked === undefined) {
 				return
 			}
@@ -1464,6 +1473,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			// a shared bot's notes are its person's: in a teammate's chat it brings none of them
 			const kept = board.hosted.teammate(call.actor.by, person) ? null : keptFor(call)
 			const siblings = board.siblings.glance(call.actor)
+			const machineFolders = board.machineActs.folders(call.actor.by, person)
 			return {
 				agent: call.actor.by,
 				for: {
@@ -1527,6 +1537,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 							instructions: board.hosted.get(call.actor.by)?.instructions ?? "",
 							// its person's other bots, where they let it set them up
 							...(siblings === undefined ? {} : { siblings }),
+							// its folders on their own computer, where they gave it any
+							...(machineFolders.length === 0 ? {} : { machineFolders }),
 							// what it costs, to its person alone: the limit is theirs to set
 							...(kept === null ? {} : { spend: spendOf(call.actor.by, call.actor.at) }),
 							// where its person's clock is, once kira knows: the zone to set tasks in
@@ -2023,6 +2035,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 									"Only a bot that lives in kira does this, for the person it acts for. An app connected from outside kira can't.",
 								)
 							}
+							if (isMachineCommand(given.command) && given.key === undefined) {
+								throw refusal(
+									"BadInput",
+									"Give act a key for this one, any words of your own: the same key sent again answers with what came of it, and never does it twice.",
+								)
+							}
 							if (given.command === "PictureMake" && given.key === undefined) {
 								throw refusal(
 									"BadInput",
@@ -2096,6 +2114,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				...(result.message === undefined ? {} : { message: result.message }),
 				...(result.chat === undefined ? {} : { chat: result.chat }),
 				...(result.picture === undefined ? {} : { picture: result.picture }),
+				...(result.machineAct === undefined ? {} : { machineAct: result.machineAct }),
 				...(result.code === undefined ? {} : { code: result.code }),
 			}
 		},

@@ -132,7 +132,16 @@ import { OpenPdf, showsPdfs } from "./PdfView.ts"
 import { SaveFile } from "./SaveFile.ts"
 import { storedFileOf } from "../DescriptionBlocks.ts"
 import { going, stopped, Upload, uploadAt } from "./Uploads.ts"
-import { fileLine, fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
+import {
+	fileLine,
+	fileSrc,
+	withBrought,
+	withLinks,
+	withoutLinks,
+	withoutUploads,
+} from "./Pictures.ts"
+import { bringWebPictures, filesBrought, webPicturesPut } from "../WebPictures.ts"
+import { Brought } from "../kira/DesignPictures.ts"
 import { docsAbove } from "./Above.ts"
 import { visitNoted } from "./Visits.ts"
 import { addressToTellApart } from "../Mentions.ts"
@@ -489,6 +498,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	},
 	/** the picture or file was stored with the doc's files */
 	StoredFile: { block: Schema.String, file: Schema.String },
+	/** the pictures of other sites the reader put in, each kept as a file of this doc's or not */
+	BroughtPictures: { brought: Schema.Array(Brought) },
 	/** or it could not be, with why */
 	StoppedFile: { block: Schema.String, reason: Schema.String },
 })
@@ -1176,17 +1187,29 @@ export const DocBody = Html.component({
 						next.find((block) => block.language === CHART_BLOCK && changed.includes(block.id))
 							?.id ?? chart,
 					sync: (sync) => moved(sync, { _tag: "Typed" }),
+					// a move held by a save that is long in coming is let go by typing on: it would take
+					// the reader away in the middle of a word, whenever the board is back
+					leaving: (leaving) => (changed.length > 0 && onItsWay($.model.sync) ? null : leaving),
 					wait: SAVE_AFTER,
 					stopped: false,
 					tick: (tick) => tick + 1,
 				})
 				const previewed = toTitle($.model.blocks, next)
-				const typed =
+				const titling =
 					previewed === undefined
 						? edited
 						: edited.run(
 								ReadWebPage.make({ url: previewed.href }).pipe(
 									Command.map(({ title }) => DocBodyMessage.TitledLink({ ...previewed, title })),
+								),
+							)
+				const put = webPicturesPut($.model.blocks, next)
+				const typed =
+					put.length === 0
+						? titling
+						: titling.run(
+								bringWebPictures("doc", $.props.id, put).pipe(
+									Command.map((brought) => DocBodyMessage.BroughtPictures({ brought })),
 								),
 							)
 				const items = foldedIn(blocks, $.model.owners)
@@ -1326,6 +1349,19 @@ export const DocBody = Html.component({
 									: fileLine(blocks, block, { id: file, name: upload.name }),
 							uploads: (uploads) => uploads.filter((each) => each.block !== block),
 							stored: (stored) => [...stored, file],
+							sync: (sync) => moved(sync, { _tag: "Typed" }),
+							wait: SAVE_AFTER,
+							stopped: false,
+							tick: (tick) => tick + 1,
+						})
+			},
+			BroughtPictures: ({ brought }) => {
+				const files = filesBrought(brought)
+				return !$.model.blocks.some((each) => files.has(each.image?.src ?? ""))
+					? $.model
+					: $.evolve({
+							blocks: (blocks) => withBrought(blocks, files),
+							stored: (stored) => [...stored, ...files.values()],
 							sync: (sync) => moved(sync, { _tag: "Typed" }),
 							wait: SAVE_AFTER,
 							stopped: false,

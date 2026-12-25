@@ -13,3 +13,10 @@ describe("the deploy stack's name", () => {
 		assert.match(source, /export default Alchemy\.Stack\(\n\t"kira",\n/u)
 	})
 })
+
+describe("the bucket every file and backup is copied to", () => {
+	it("is kept by a deploy of a release from before it", () => {
+		const source = readFileSync(new URL("../src/Workspace.ts", import.meta.url), "utf8")
+		assert.match(source, /R2\.Bucket\("Copies"\)\.pipe\(Alchemy\.RemovalPolicy\.retain\(\)\)/u)
+	})
+})

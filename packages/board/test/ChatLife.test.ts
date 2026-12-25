@@ -120,6 +120,7 @@ const NOT_MOVES = {
 	keptSeen: "what the host holds, written down",
 	keptGone: "what the host no longer holds",
 	foldersLeft: "folders of people long gone",
+	signInsGone: "what the host holds for bots whose person left",
 	starting: "what its session is asked for with",
 	startRefused: "what its session is asked for with",
 	teammate: "a read: whether a person is a teammate of a bot",

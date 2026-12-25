@@ -76,8 +76,12 @@ import { uploadBytes } from "./UploadBytes.ts"
 import { UploadUnread } from "./WorkspaceExport.ts"
 import { Machine } from "./Machine.ts"
 import type { PatchAsked, SayAsked, ModeAsked, StopAsked } from "./Machine.ts"
-import { makeMachineRoutes } from "./MachineRoutes.ts"
+import { makeMachineRoutes, programTriedOf } from "./MachineRoutes.ts"
 import type { MachineHand } from "./MachineRoutes.ts"
+import { withMachineRuns } from "./BotMachineRuns.ts"
+import { usedBy } from "./BotUse.ts"
+import { sendNext } from "./CodeWaitingSend.ts"
+import { machineRun } from "@kira/board/BotEngine"
 import { decodeSeat, freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
 import { ACT_PATH, actKeyOf, makeAutomationAct } from "./AutomationAct.ts"
@@ -102,6 +106,7 @@ import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotSecretRoutes } from "./BotSecretRoutes.ts"
 import { makeModelKeyRoutes } from "./ModelKeyRoutes.ts"
 import { makePictureKeyRoutes } from "./PictureKeyRoutes.ts"
+import { makeMachineActing } from "./MachineActing.ts"
 import { makePictureMaking } from "./PictureMaking.ts"
 import { makeGuestGate, makeLinkRoutes } from "./LinkRoutes.ts"
 import { makePushRoutes } from "./PushRoutes.ts"
@@ -141,9 +146,10 @@ export const Files = Cloudflare.R2.Bucket("Files")
 
 /**
  * Every file's bytes and every backup again, for when the first bucket is lost. Nothing is read from it
- * but to put back what the first no longer has.
+ * but to put back what the first no longer has. No deploy deletes it: a release from before it, put back
+ * over this one, would try to, and end in an error since the bucket is not empty.
  */
-export const Copies = Cloudflare.R2.Bucket("Copies")
+export const Copies = Cloudflare.R2.Bucket("Copies").pipe(Alchemy.RemovalPolicy.retain())
 
 export const RPC_PATH = "/api/rpc"
 export const MCP_PATH = "/mcp"
@@ -314,32 +320,151 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					hostChecked === undefined
 						? undefined
 						: withSessionTools(board, withLeeway(board, withLentTokens(hostChecked, lends.freshen)))
-				const checkfu = sessionTools?.host
+				// how a person's machine is asked for something, by the machine's own object
+				const hand: MachineHand = {
+					names: (machine, session, query) =>
+						machines
+							.getByName(machine)
+							.names(session, query)
+							.pipe(Effect.orElseSucceed(() => [])),
+					folderNames: (machine, of, query) =>
+						machines
+							.getByName(machine)
+							.folderNames(of, query)
+							.pipe(Effect.orElseSucceed(() => [])),
+					stop: (machine, session) =>
+						machines
+							.getByName(machine)
+							.stop(session)
+							.pipe(Effect.orElseSucceed((): StopAsked => ({ _tag: "Offline" }))),
+					// it may have been set before the way back failed
+					setting: (machine, session, asked) =>
+						machines
+							.getByName(machine)
+							.setting(session, asked)
+							.pipe(Effect.orElseSucceed((): ModeAsked => ({ _tag: "Unanswered" }))),
+					// one that failed on the way may have reached the machine: never read as not handed over
+					say: (machine, session, said, toBot) =>
+						machines
+							.getByName(machine)
+							.say(session, said, toBot)
+							.pipe(Effect.orElseSucceed((): SayAsked => ({ _tag: "Unanswered" }))),
+					// as with words: one that failed on the way may have been done
+					commit: (machine, session, request, atRest, repo) =>
+						machines
+							.getByName(machine)
+							.commit(session, request, atRest, repo)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					review: (machine, session, repo) =>
+						machines
+							.getByName(machine)
+							.review(session, repo)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					push: (machine, session, fixes, snapshot, as, repo) =>
+						machines
+							.getByName(machine)
+							.push(session, fixes, snapshot, as, repo)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					pushTo: (machine, session, number, branch, snapshot) =>
+						machines
+							.getByName(machine)
+							.pushTo(session, number, branch, snapshot)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					turns: (machine, session, want) =>
+						machines
+							.getByName(machine)
+							.turns(session, want)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					files: (machine, session, want) =>
+						machines
+							.getByName(machine)
+							.files(session, want)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					// one that failed on the way may have been opened: the page asks for it again by its id
+					shells: (machine, session, want) =>
+						machines
+							.getByName(machine)
+							.shells(session, want)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					// one that failed on the way may have been done
+					folderAct: (machine, asked) =>
+						machines
+							.getByName(machine)
+							.folderAct(asked)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					// one that could not be told looks by itself, or when it is back
+					pick: (machine, session, want) =>
+						machines
+							.getByName(machine)
+							.pick(session, want)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					runLog: (machine, session, want) =>
+						machines
+							.getByName(machine)
+							.runLog(session, want)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					merge: (machine, session, pull) =>
+						machines
+							.getByName(machine)
+							.merge(session, pull)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					branches: (machine, of) =>
+						machines
+							.getByName(machine)
+							.branches(of)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					conversations: (machine, of) =>
+						machines
+							.getByName(machine)
+							.conversations(of)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					// one that failed on the way may have been changed
+					arrange: (machine, asked) =>
+						machines
+							.getByName(machine)
+							.arrange(asked)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+					online: (machine) =>
+						machines
+							.getByName(machine)
+							.online()
+							.pipe(Effect.orElseSucceed(() => false)),
+					outdated: (machine) =>
+						machines
+							.getByName(machine)
+							.outdated()
+							.pipe(Effect.orElseSucceed(() => false)),
+					runs: (machine) =>
+						machines
+							.getByName(machine)
+							.runs()
+							.pipe(Effect.orElseSucceed(() => false)),
+					forget: (machine, session) =>
+						machines
+							.getByName(machine)
+							.forget(session)
+							.pipe(Effect.orElseSucceed(() => ({ _tag: "Offline" }) as const)),
+					takesFiles: (machine) =>
+						machines
+							.getByName(machine)
+							.takesFiles()
+							.pipe(Effect.orElseSucceed(() => false)),
+					// one that could not be told looks by itself, or when it is back
+					poke: (machine) =>
+						machines
+							.getByName(machine)
+							.poke()
+							.pipe(recovering("machines: a machine could not be told to look", undefined, "Warn")),
+				}
+				// a bot's conversation on its person's machine is answered there, and any other by the service
+				const checkfu =
+					sessionTools === undefined ? undefined : withMachineRuns(board, sessionTools.host, hand)
 				const fileGate = makeFileGate(board, (keys) => Effect.asVoid(bucket.delete(keys)))
 				// the server's Worker carries files' bytes itself; a Worker from before it did still asks here
 				const files = makeFileRoutes(fileGate, {
 					put: (key, bytes, how) => bucket.put(key, bytes, how),
 					get: (key, part) => bucket.get(key, part),
 				})
-				// asked of a person's machine by its routes and by the door alike: the run of a project's
-				// script there, and to stop an agent
-				const onMachines: Pick<MachineHand, "runs" | "runLog" | "stop"> = {
-					stop: (machine, session) =>
-						machines
-							.getByName(machine)
-							.stop(session)
-							.pipe(Effect.orElseSucceed((): StopAsked => ({ _tag: "Offline" }))),
-					runs: (machine) =>
-						machines
-							.getByName(machine)
-							.runs()
-							.pipe(Effect.orElseSucceed(() => false)),
-					runLog: (machine, session, want) =>
-						machines
-							.getByName(machine)
-							.runLog(session, want)
-							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-				}
 				const gate = makeMachineRoutes(
 					board,
 					{
@@ -353,122 +478,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							.getByName(machine)
 							.patch(session, path)
 							.pipe(Effect.orElseSucceed((): PatchAsked => ({ _tag: "Offline" }))),
-					{
-						names: (machine, session, query) =>
-							machines
-								.getByName(machine)
-								.names(session, query)
-								.pipe(Effect.orElseSucceed(() => [])),
-						folderNames: (machine, of, query) =>
-							machines
-								.getByName(machine)
-								.folderNames(of, query)
-								.pipe(Effect.orElseSucceed(() => [])),
-						// it may have been set before the way back failed
-						setting: (machine, session, asked) =>
-							machines
-								.getByName(machine)
-								.setting(session, asked)
-								.pipe(Effect.orElseSucceed((): ModeAsked => ({ _tag: "Unanswered" }))),
-						// one that failed on the way may have reached the machine: never read as not handed over
-						say: (machine, session, said) =>
-							machines
-								.getByName(machine)
-								.say(session, said)
-								.pipe(Effect.orElseSucceed((): SayAsked => ({ _tag: "Unanswered" }))),
-						// as with words: one that failed on the way may have been done
-						commit: (machine, session, request, atRest, repo) =>
-							machines
-								.getByName(machine)
-								.commit(session, request, atRest, repo)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						review: (machine, session, repo) =>
-							machines
-								.getByName(machine)
-								.review(session, repo)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						push: (machine, session, fixes, snapshot, as, repo) =>
-							machines
-								.getByName(machine)
-								.push(session, fixes, snapshot, as, repo)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						pushTo: (machine, session, number, branch, snapshot) =>
-							machines
-								.getByName(machine)
-								.pushTo(session, number, branch, snapshot)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						turns: (machine, session, want) =>
-							machines
-								.getByName(machine)
-								.turns(session, want)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						files: (machine, session, want) =>
-							machines
-								.getByName(machine)
-								.files(session, want)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						// one that failed on the way may have been opened: the page asks for it again by its id
-						shells: (machine, session, want) =>
-							machines
-								.getByName(machine)
-								.shells(session, want)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						merge: (machine, session, pull) =>
-							machines
-								.getByName(machine)
-								.merge(session, pull)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						branches: (machine, of) =>
-							machines
-								.getByName(machine)
-								.branches(of)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						conversations: (machine, of) =>
-							machines
-								.getByName(machine)
-								.conversations(of)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						// one that failed on the way may have been changed
-						arrange: (machine, asked) =>
-							machines
-								.getByName(machine)
-								.arrange(asked)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						online: (machine) =>
-							machines
-								.getByName(machine)
-								.online()
-								.pipe(Effect.orElseSucceed(() => false)),
-						outdated: (machine) =>
-							machines
-								.getByName(machine)
-								.outdated()
-								.pipe(Effect.orElseSucceed(() => false)),
-						...onMachines,
-						forget: (machine, session) =>
-							machines
-								.getByName(machine)
-								.forget(session)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Offline" }) as const)),
-						takesFiles: (machine) =>
-							machines
-								.getByName(machine)
-								.takesFiles()
-								.pipe(Effect.orElseSucceed(() => false)),
-						// one that could not be told looks by itself, or when it is back
-						pick: (machine, session, want) =>
-							machines
-								.getByName(machine)
-								.pick(session, want)
-								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-						poke: (machine) =>
-							machines
-								.getByName(machine)
-								.poke()
-								.pipe(
-									recovering("machines: a machine could not be told to look", undefined, "Warn"),
-								),
-					},
+					hand,
 					(work) =>
 						behind("machines: sending what waits behind an answer died")(
 							Effect.andThen(
@@ -494,6 +504,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					previewKeys === undefined || Option.isNone(previewDomain) || previewDomain.value === ""
 						? undefined
 						: { domain: previewDomain.value, keys: previewKeys },
+					(chat) =>
+						checkfu === undefined
+							? Effect.void
+							: Effect.flatMap(Clock.currentTimeMillis, (at) =>
+									Effect.andThen(
+										usedBy(checkfu, board, chat, machineRun(chat)),
+										Effect.asVoid(sendNext(board, checkfu, chat, machineRun(chat), at)),
+									),
+								),
 				)
 				const code =
 					checkfu === undefined
@@ -545,6 +564,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					sealing,
 					keepBytes,
 					behind("workspace: making a bot's picture behind an answer died"),
+					Effect.suspend(() => tell),
+				)
+				// and what bots do in their person's folders, which that person's computer is asked for
+				const machineActs = makeMachineActing(
+					board,
+					hand,
+					behind("workspace: asking a computer for a bot's act behind an answer died"),
 					Effect.suspend(() => tell),
 				)
 				// chats with bots that live in kira: their runs are on the same host
@@ -791,7 +817,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						machineTending.tend,
 						Effect.andThen(
 							tendRuns,
-							Effect.andThen(tendBots, Effect.andThen(pictures.tend, tendNames)),
+							Effect.andThen(
+								tendBots,
+								Effect.andThen(pictures.tend, Effect.andThen(machineActs.tend, tendNames)),
+							),
 						),
 					),
 				)
@@ -867,6 +896,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					gitHub: [gitHubApp.clock, lends.clock],
 					pictures: pictures.clock,
 					machines: machineTending.clock,
+					machineActs: machineActs.clock,
 					backups: backupClock(board, backupRecord, keepBackup, tell),
 					files: fileCopies.clock,
 					settle,
@@ -930,6 +960,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 										),
 									hosted: checkfu !== undefined,
 									tracker: Option.exists(trackerUrl, (url) => URL.canParse(url)),
+									botMachine: {
+										attempt: (machine, { id, server }) =>
+											Effect.flatMap(
+												hand.arrange(machine, {
+													change: { _tag: "TestProgram", id, server },
+													title: null,
+												}),
+												programTriedOf,
+											),
+										look: hand.poke,
+									},
 									goingOn: {
 										takesUp: (machine) =>
 											machines
@@ -995,8 +1036,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						looks,
 						keepBytes,
 						still === undefined ? undefined : makeCapturePage(webReads, still),
-						onMachines,
+						hand,
 						pictures,
+						machineActs,
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
@@ -1086,6 +1128,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								digest === undefined
 									? undefined
 									: (board.hosted.byKey(digest) ??
+										board.botMachines.byKey(digest) ??
 										board.codeKeys.byKey(digest) ??
 										board.scriptKeys.byKey(digest))
 							if (key !== undefined && keyed === undefined) {

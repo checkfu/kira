@@ -342,7 +342,7 @@ type Detail = AsyncResult.AsyncResult<
 	unknown
 >
 
-/** what coding sessions need (base branch, setup, spend, saved prompts) is for a Code workspace, or a project that already has a repository */
+/** what coding sessions need (base branch, setup, spend, saved prompts) is for a project of Code, or a project that already has a repository */
 const codes = (project: DetailedProject): boolean => project.code || project.repo !== null
 
 const projectOf = (detail: Detail): Option.Option<DetailedProject> =>

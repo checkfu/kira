@@ -5,6 +5,7 @@ import {
 	AUTOMATION_HOOK_MOST,
 	AUTOMATION_HOOK_PATH,
 	digestOf,
+	HOOK_SECRET_HEADER,
 	sameDigest,
 	WATCH_DELIVERY_MOST,
 } from "@kira/board/HookSecret"
@@ -14,7 +15,7 @@ import { Result } from "effect"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import type { HttpServerRequest } from "effect/http/HttpServerRequest"
+import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
 import { CHECKED, saidOf, signedDelivery, WHY_NO_KEY, WHY_NO_SECRET } from "./WebhookVerify.ts"
 import type { SignatureSaid, SigningKeyRefused } from "./WebhookVerify.ts"
@@ -23,6 +24,8 @@ import type { SignatureSaid, SigningKeyRefused } from "./WebhookVerify.ts"
  * An automation's webhook:
  *
  *   POST /api/hooks/automation/<automation>/<secret>     anything, up to 256 KB
+ *
+ * The door hands the secret on in a header of its own, out of the path (`handedHook`).
  *
  * The address is the secret: its digest is compared with the automation's kept ones in constant
  * time, before the body is read. An address that is wrong or retired more than ten minutes ago is
@@ -38,7 +41,7 @@ import type { SignatureSaid, SigningKeyRefused } from "./WebhookVerify.ts"
  */
 /*
  * This door keeps its own path matching, where the other route files use HttpRouter (SRV-7): it takes
- * calls from anyone on the web, and the secret is part of the path, so the address is compared by its
+ * calls from anyone on the web, and the secret is part of the address, so the address is compared by its
  * digest in constant time before anything else is read, and every wrong address is answered alike. A
  * router would answer a path that is not a route differently from one that is a wrong secret, and
  * would decode and match path parts before that check. It is left as it is on purpose.
@@ -107,7 +110,10 @@ const deliveryIdOf = (
 
 export const makeAutomationHook = (board: Board) => (path: string) =>
 	Effect.gen(function* () {
-		const parts = SHAPE.exec(path.slice(AUTOMATION_HOOK_PATH.length))
+		const handed = headerOf(yield* HttpServerRequest, HOOK_SECRET_HEADER)
+		const address = path.slice(AUTOMATION_HOOK_PATH.length)
+		// for minutes after a deploy the door may still be the one from before it: it leaves the secret in the path
+		const parts = SHAPE.exec(handed === undefined ? address : `${address}/${handed}`)
 		const id = parts?.[1] === undefined ? undefined : decoded(parts[1])
 		const secret = parts?.[2]
 		if (id === undefined || secret === undefined) {

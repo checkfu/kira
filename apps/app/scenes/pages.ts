@@ -315,10 +315,10 @@ export const suggestions: Scene = {
 	},
 }
 
-/** A Code workspace with sessions of its own and of a teammate's, and one archived. */
-export const workspace: Scene = {
+/** A Code project with sessions of its own and of a teammate's, and one archived. */
+export const codeProject: Scene = {
 	ready: "text=Fix login",
-	path: "/code/w/look_web",
+	path: "/code/p/look_web",
 	seed: (board) => {
 		const bea2 = bea(2)
 		board.projects.create(
@@ -351,7 +351,7 @@ export const workspace: Scene = {
 	},
 }
 
-/** Code's home with the sidebar: two workspaces, one with sessions, one new and empty. */
+/** Code's home with the sidebar: two projects, one with sessions, one new and empty. */
 export const code: Scene = {
 	ready: "text=Web",
 	path: "/code",

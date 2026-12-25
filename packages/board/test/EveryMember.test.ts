@@ -320,6 +320,9 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	BotAsk: NEEDS_A_HOST_APP,
 	BotSay: NEEDS_A_HOST_APP,
 	PictureMake: OF_THE_AGENT,
+	MachineRead: OF_THE_AGENT,
+	MachineWrite: OF_THE_AGENT,
+	MachineRun: OF_THE_AGENT,
 	Remember: OF_THE_AGENT,
 	Forget: OF_THE_AGENT,
 	Recall: OF_THE_AGENT,
@@ -767,6 +770,10 @@ const RESTRICTED = {
 		count: 1,
 		why: "how a person's Bots sidebar is arranged is theirs; BotPlaces.test.ts",
 	},
+	"packages/board/src/BotPrograms.ts": {
+		count: 1,
+		why: "a program on a person's own computer is given to their bot by that person, who alone reads which; BotPrograms.test.ts",
+	},
 	"packages/board/src/BotReactions.ts": {
 		count: 1,
 		why: "an emoji on a bot's answer is its person's own word to the bot",
@@ -785,8 +792,8 @@ const RESTRICTED = {
 		why: "a watch's hook is made by a person, and what is asked of an app on a schedule is chosen by one",
 	},
 	"packages/board/src/Board.ts": {
-		count: 4,
-		why: "a chat with a bot, disconnecting a connected bot, 'undo my last' and downloading a backup are a person's",
+		count: 7,
+		why: "a chat with a bot, disconnecting a connected bot, having one's keys on its machine forgotten, 'undo my last' and downloading a backup are a person's; deleting what the bots of somebody who left can sign in to is a person's, and an admin's",
 	},
 	"packages/board/src/Bots.ts": {
 		count: 7,
@@ -894,6 +901,10 @@ const RESTRICTED = {
 	"packages/board/src/Labels.ts": {
 		count: 1,
 		why: "an agent renames, recolours or archives no label (PERSON_ONLY Label)",
+	},
+	"packages/board/src/MachineActs.ts": {
+		count: 1,
+		why: "a file a bot wrote on a person's own computer is put back by that person; MachineActs.test.ts",
 	},
 	"packages/board/src/Machines.ts": { count: 4, why: "a machine is its owner's; Machines.test.ts" },
 	"packages/board/src/Messages.ts": {

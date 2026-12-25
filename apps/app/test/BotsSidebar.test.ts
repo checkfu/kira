@@ -27,7 +27,7 @@ const sidebarAt = (at: {
 	readonly bot: string | null
 	readonly chat: string | null
 	readonly group: string | null
-	readonly page: "new" | "connectors" | null
+	readonly page: "new" | "connections" | null
 }) =>
 	Html.component({
 		name: "TheBotsSidebar",
@@ -298,6 +298,8 @@ describe("what a conversation's row says", () => {
 		sites: [],
 		pictures: false,
 		mayManage: false,
+		engine: null,
+		machineFolders: [],
 		backups: [],
 		skills: [],
 	}
@@ -340,6 +342,11 @@ describe("what a conversation's row says", () => {
 		assert.strictEqual(
 			botsListed([BOT], [...resting, chat("old", { standing: "working" })])[0]?.preview,
 			"rest 0",
+		)
+		// but for one that waits for its person, which speaks from wherever it is
+		assert.strictEqual(
+			botsListed([BOT], [...resting, chat("old", { standing: "waiting" })])[0]?.preview,
+			"Needs you",
 		)
 	})
 	it("reads a conversation's standing: starting, didn't start, working, needs you, or at rest", () => {

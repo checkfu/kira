@@ -22,6 +22,7 @@ export const overLine = <
 		| "RowCells"
 		| "RowsPaste"
 		| "IssueEdit"
+		| "IssueFile"
 		| "DocEdit"
 		| "DocBodyEdit"
 		| "DocBodyGet",

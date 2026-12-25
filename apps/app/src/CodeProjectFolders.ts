@@ -15,10 +15,10 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { stillOpen } from "./StillOpen.ts"
 
-// A workspace's folder on each machine of its reader's, in the workspace's Settings. A Local
-// session runs in it, so it is shown where the workspace is, and changed there: cloned for them where
+// A project's folder on each machine of its reader's, in the project's Settings. A Local
+// session runs in it, so it is shown where the project is, and changed there: cloned for them where
 // there is none, or the folder of a clone they already have. The machine keeps it (folders.json) and
-// checks it is a clone of the workspace's repository; this only asks, and says what it answered.
+// checks it is a clone of the project's repository; this only asks, and says what it answered.
 
 const styles = stylex.create({
 	box: { display: "flex", flexDirection: "column", gap: space.sm, minWidth: 0 },
@@ -56,7 +56,7 @@ const FolderMessage = UiSchema.TaggedEnum({
 	Answered: { why: Schema.NullOr(Schema.String) },
 })
 
-/** One machine's folder for the workspace. */
+/** One machine's folder for the project. */
 const FolderOnMachine = Html.component({
 	name: "FolderOnMachine",
 	props: Schema.Struct({
@@ -66,7 +66,7 @@ const FolderOnMachine = Html.component({
 		/** what the machine keeps the folder under: the project, or a further repository's own address */
 		project: Schema.String,
 		repo: Schema.String,
-		/** the repository's name, where the workspace has several */
+		/** the repository's name, where the project has several */
 		of: Schema.NullOr(Schema.String),
 	}),
 	model: Schema.Struct({ editing: Editing, came: Came }),
@@ -207,9 +207,9 @@ const FolderOnMachine = Html.component({
 	},
 })
 
-/** The workspace's folder on each machine of the reader's: nothing for a workspace with no repository. */
-export const WorkspaceFolders = Html.component({
-	name: "WorkspaceFolders",
+/** The project's folder on each machine of the reader's: nothing for a project with no repository. */
+export const CodeProjectFolders = Html.component({
+	name: "CodeProjectFolders",
 	props: Schema.Struct({
 		project: Schema.String,
 		/** its repositories' addresses, its first first */
@@ -237,8 +237,8 @@ export const WorkspaceFolders = Html.component({
 							.attrs(sx(styles.note))
 							.children(
 								repos.length === 1
-									? "A Local session of this workspace runs in its folder on the machine it starts on, and only there."
-									: "A Local session of this workspace gets a copy of each repository, made from its folder on the machine it starts on.",
+									? "A Local session of this project runs in its folder on the machine it starts on, and only there."
+									: "A Local session of this project gets a copy of each repository, made from its folder on the machine it starts on.",
 							),
 						mine.flatMap((each) =>
 							repos.map((repo, at) =>

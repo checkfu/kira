@@ -36,7 +36,7 @@ import { actProblem } from "./AutomationActs.ts"
 import { toolProblem } from "./AutomationTools.ts"
 import { makeStanding, standingType } from "./Standing.ts"
 import { makeBridge } from "./Bridge.ts"
-import { connectionType, makeConnections, toolType } from "./Connections.ts"
+import { connectionType, makeConnections, system, toolType } from "./Connections.ts"
 import { makeOpened } from "./Opened.ts"
 import { Schema } from "effect"
 import { botsIn, makeBotMentions } from "./BotMentions.ts"
@@ -48,6 +48,8 @@ import type { TaskHappened } from "./BotTasks.ts"
 import { makeBotBackups } from "./BotBackups.ts"
 import { budgetNotice, HELD_REPLY, leftWords, makeBotBudgets, monthOf } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
+import { makeBotMachines, NO_FILES_THERE } from "./BotMachines.ts"
+import { makeBotPrograms } from "./BotPrograms.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
 import { makeBotFiles } from "./BotFile.ts"
@@ -56,10 +58,11 @@ import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { BOT_VERSIONS_SHOWN, titleOf } from "./HostedBotTypes.ts"
-import type { BotVersion } from "./HostedBotTypes.ts"
+import type { BotVersion, NewBotChat } from "./HostedBotTypes.ts"
 import { makeBotReviews } from "./BotReviews.ts"
 import { makeBotSites } from "./BotSiteAnswers.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
+import { makeMachineActs } from "./MachineActs.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
@@ -158,7 +161,7 @@ import type { Message, NewMessage } from "./Messages.ts"
 import { projectOfUpdate, updateType } from "./Updates.ts"
 import { periodOf, usageIn } from "./Usage.ts"
 import type { UsageBy, UsageLine, UsagePeriod, UsageRead } from "./Usage.ts"
-import { emailOf, makePeople, personOnly } from "./People.ts"
+import { emailOf, makePeople, personOnly, roleOnly } from "./People.ts"
 import type { Person, Role } from "./People.ts"
 import { backup, mustBeEmpty, restore } from "./Backup.ts"
 import { dropLogs, makeBackupReads, restoringLines } from "./BackupLines.ts"
@@ -326,6 +329,8 @@ export const makeBoard = (
 		openedEarly,
 	)
 	const botBudgets = makeBotBudgets(sql, () => records.beat())
+	const botMachines = makeBotMachines(sql, () => records.beat())
+	const botPrograms = makeBotPrograms(sql, bots.mark)
 	const botBackups = makeBotBackups(sql, botBudgets)
 	/**
 	 * Ends a bot's access, and leaves it no work: the open issues it was delegated lose it, each a
@@ -391,6 +396,7 @@ export const makeBoard = (
 		() => records.beat(),
 		taskHappened,
 		botBudgets.stopped,
+		botMachines,
 	)
 	const deliveries = makeDeliveries(sql)
 	const watches = makeBotWatches(
@@ -495,7 +501,11 @@ export const makeBoard = (
 			labelType(sql),
 			milestoneType(sql),
 			cycleType(sql),
-			hostedBotType(sql, { end: endAccess, giveBack: giveAccessBack }),
+			hostedBotType(sql, {
+				end: endAccess,
+				giveBack: giveAccessBack,
+				moved: (bot, to) => botMachines.moved(bot, to),
+			}),
 			skillType(sql),
 			sharedNoteType(sql),
 			botGroupType(sql),
@@ -665,6 +675,7 @@ export const makeBoard = (
 		() => sealed.read("picture_key") !== undefined,
 		() => records.beat(),
 	)
+	const machineActs = makeMachineActs(sql, hosted, bots, () => records.beat())
 	const github = makeGitHubApps(sql, (repo) => {
 		hookEvents.listed(repo, HookEvent.literals)
 	})
@@ -830,6 +841,7 @@ export const makeBoard = (
 		},
 		messages,
 		conversationRuns,
+		botMachines,
 	)
 	hearing.automations = automations
 	/** Something that happened, told to automations and to bots' watches alike. */
@@ -879,7 +891,7 @@ export const makeBoard = (
 		}
 	}
 	const undoGroups = makeUndoGroups({ all: sql.all, run: sql.run, atomically }, records, putsBack)
-	const timeline = makeBotTimeline(sql, records, (bot) => bots.get(bot)?.owner)
+	const timeline = makeBotTimeline(sql, records, (bot) => bots.get(bot)?.owner, machineActs)
 	/**
 	 * Whether the reader may read a thread's home and what is said there, a message's, or a
 	 * file's where it is attached: the one rule in Channels.ts, asked of one place. Only a direct
@@ -1456,6 +1468,7 @@ export const makeBoard = (
 	const revokeMachine = (id: string, actor: Actor): Machine =>
 		sql.atomically(() => {
 			const machine = machines.revoke(id, actor)
+			botMachines.closeOn(id)
 			codeScriptRuns.unshareOn(id)
 			for (const session of code.unendedOn(id)) {
 				telling(session, actor.at, "owner", () => code.told(session, "ended", actor, actor.at))
@@ -1761,6 +1774,11 @@ export const makeBoard = (
 				records.edit("channel", id, "listener", bot.id, null, actor, `${key}:unlisten:${id}`)
 			}
 		}
+	}
+	/** Deletes all that the bots of a person who left could sign in to. */
+	const dropSignIns = (gone: string, actor: Actor): void => {
+		connections.endOf(gone, actor)
+		hosted.signInsGone(gone, actor.at)
 	}
 	return {
 		/** Issues that are filed again and again; see Repeats.ts. */
@@ -2254,7 +2272,55 @@ export const makeBoard = (
 
 		people,
 		bots,
-		hosted,
+		hosted: {
+			...hosted,
+			/**
+			 * Starts a person's chat with a bot. Their own words to a bot of theirs go where they have it
+			 * run: every other chat of a bot's, a group's too, is made elsewhere and runs on the service.
+			 */
+			startChat: (input: NewBotChat, actor: Actor): BotChat =>
+				sql.atomically(() => {
+					const before = hosted.chat(input.id)
+					if (before !== undefined) {
+						return hosted.startChat(input, actor)
+					}
+					if (input.asideOf !== undefined && hosted.onMachine(input.asideOf)) {
+						throw refusal(
+							"BadInput",
+							"That conversation runs on your own machine, which takes no side questions. Ask in it, or start another.",
+						)
+					}
+					const made = hosted.startChat(input, actor)
+					if (made.asideOf === null && botMachines.engine(made.bot) !== null) {
+						if ((input.attached ?? []).length > 0) {
+							throw refusal("BadInput", NO_FILES_THERE)
+						}
+						botMachines.begin(made.id, made.bot, made.person)
+					}
+					return made
+				}),
+			/** Tries again to start a chat that could not: where its bot runs now, when it waited for a machine. */
+			retryChat: (id: string, actor: Actor): void =>
+				sql.atomically(() => {
+					hosted.retryChat(id, actor)
+					const found = hosted.chat(id)
+					if (found !== undefined && botMachines.unplaced(id)) {
+						botMachines.begin(id, found.bot, found.person)
+					}
+				}),
+		},
+		/** Bots that run on a machine of their person's; see BotMachines.ts. */
+		botMachines: {
+			...botMachines,
+			/** Has the keys of a bot on its person's machine forgotten, at once: its conversations there are over. */
+			forgetKeys: (bot: string, actor: Actor): void => {
+				personOnly("ChangeBot", actor)
+				hosted.own(bot, actor)
+				botMachines.closeOf(bot)
+			},
+		},
+		/** The programs of a person's own for a bot on their machine; see BotPrograms.ts. */
+		botPrograms,
 		tasks,
 		delegations,
 		watches,
@@ -2276,6 +2342,8 @@ export const makeBoard = (
 		botAsks,
 		/** The pictures bots make, each a file of the conversation it was asked for in. */
 		pictures,
+		/** What bots do in their person's folders on their own computers. */
+		machineActs,
 		scriptKeys,
 		botGroups,
 		botFiles,
@@ -2463,22 +2531,35 @@ export const makeBoard = (
 		/** What a bot was told to do, each text of it, the newest first: for whoever may change it. */
 		botVersions: (id: string, actor: Actor): ReadonlyArray<BotVersion> => {
 			const bot = hosted.mayTell(id, actor)
-			const lines = records
-				.history("hosted_bot", id)
-				.filter((line) => line.field === "instructions")
+			const history = records.history("hosted_bot", id)
+			const lines = history.filter((line) => line.field === "instructions")
+			// one on a machine is nobody else's, and its person read what it is told as they put it there
+			const read =
+				history.findLast((line) => line.field === "engine" && line.now !== null)?.seq ?? 0
 			const text = Schema.decodeUnknownSync(Schema.String)
 			const [first] = lines
-			return [
-				{
-					text: first === undefined ? bot.instructions : text(first.was),
-					by: bot.owner,
-					at: bot.createdAt,
-				},
-				...lines.map(({ now, by, at }) => ({ text: text(now), by, at })),
-			]
-				.map((version, i) => ({ number: i + 1, ...version }))
-				.toReversed()
-				.slice(0, BOT_VERSIONS_SHOWN)
+			return (
+				[
+					{
+						text: first === undefined ? bot.instructions : text(first.was),
+						by: bot.owner,
+						at: bot.createdAt,
+					},
+					...lines.map(({ seq, now, by, kind, at }) => ({
+						text: text(now),
+						by,
+						at,
+						// a bot writes this for its own person alone
+						...(seq > read && kind === "person" && emailOf(by) !== bot.owner
+							? { byAnother: true as const }
+							: {}),
+					})),
+				]
+					.map((version, i) => ({ number: i + 1, ...version }))
+					.toReversed()
+					// however many came after, one its person is still to read is never left out
+					.filter((version, i) => i < BOT_VERSIONS_SHOWN || "byAnother" in version)
+			)
 		},
 		/** A bot's one name (`connectionName`: "Claude", "Claude 2"), for "Ada via Claude". */
 		botName: (id: string): string | undefined => {
@@ -2776,6 +2857,7 @@ export const makeBoard = (
 					"bot_suggestions",
 					"main_bots",
 					"bot_learning",
+					"bot_programs",
 					"connection_offers",
 				]) {
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)
@@ -2831,6 +2913,23 @@ export const makeBoard = (
 					gone,
 				)) {
 					records.edit("project", id, "lead", gone, null, actor, `${key}:lead:${id}`)
+				}
+			}),
+		/** An admin has what a person who left had their bots sign in to deleted now, not LEFT_RESTS after. */
+		endSignIns: (email: string, actor: Actor): void =>
+			sql.atomically(() => {
+				personOnly("ManagePeople", actor)
+				roleOnly(sql, "admin", actor)
+				if (people.life(email, actor.at)?._tag !== "Removed") {
+					throw refusal("NotAllowedHere", "They haven't left this workspace.")
+				}
+				dropSignIns(emailOf(email), actor)
+			}),
+		/** Deletes the same of everyone who left LEFT_RESTS ago or before; the server asks at each look. */
+		signInsLeft: (now: number): void =>
+			sql.atomically(() => {
+				for (const gone of people.signInsDue(now)) {
+					dropSignIns(gone, system(now))
 				}
 			}),
 		/**

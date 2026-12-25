@@ -163,6 +163,8 @@ export class CheckfuError extends Data.TaggedError("CheckfuError")<{
 	readonly message: string
 	readonly note?: HostNote
 	readonly unanswered?: true
+	/** what is said is kira's own, of a run that is on its person's machine: the host was not asked */
+	readonly kiras?: true
 }> {}
 
 /** What the host's release can do could not be read, so whether it sets a machine's size is not known. */
@@ -315,15 +317,17 @@ export const forgets = (
 export const passedOn = (error: CheckfuError) =>
 	hostSaid(error)._tag === "NoRoute"
 		? { status: 501, body: { error: OLDER_HOST } }
-		: {
-				status: 502,
-				body: {
-					error:
-						error.unanswered === true
-							? error.message
-							: `The agent service answered ${error.status}: ${hostWords(error)}`,
-				},
-			}
+		: error.kiras === true
+			? { status: error.status === 422 ? 409 : 502, body: { error: error.message } }
+			: {
+					status: 502,
+					body: {
+						error:
+							error.unanswered === true
+								? error.message
+								: `The agent service answered ${error.status}: ${hostWords(error)}`,
+					},
+				}
 
 /** What a bot is told before a side question. */
 const ASIDE_CONTEXT =

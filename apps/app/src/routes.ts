@@ -175,11 +175,11 @@ export const AppRoute = Route.union(
 			search: { shape: Schema.optional(Schema.String) },
 		}),
 		Code: Route.make("/code"),
-		/** Code's start for a new workspace: a repository's address pasted in. */
+		/** Code's start for a new project: a repository's address pasted in. */
 		CodeNew: Route.make("/code/new"),
-		/** A Code workspace: its sessions and its settings. */
-		CodeWorkspace: Route.make("/code/w/:project", { params: { project: Schema.String } }),
-		/** Code's start in a workspace. pull: the number of the pull request it starts from */
+		/** A project of Code: its sessions and its settings. */
+		CodeProject: Route.make("/code/p/:project", { params: { project: Schema.String } }),
+		/** Code's start in a project. pull: the number of the pull request it starts from */
 		CodeInProject: Route.make("/code/project/:project", {
 			params: { project: Schema.String },
 			search: { pull: Schema.optional(Schema.String) },
@@ -230,7 +230,7 @@ export const AppRoute = Route.union(
 		}),
 		BotsImport: Route.make("/bots/import/:id", { params: { id: Schema.String } }),
 		// the outside servers a person gave their bots, and the tools on each
-		BotsConnectors: Route.make("/bots/connectors"),
+		BotsConnections: Route.make("/bots/connections"),
 		// how jobs are done, written once for any bot
 		BotsSkills: Route.make("/bots/skills"),
 		BotsSharedNotes: Route.make("/bots/shared-notes"),
@@ -258,6 +258,11 @@ export const AppRoute = Route.union(
 	Route.redirect("/tables", () => ({ _tag: "Docs" })),
 	// from when the open pull requests were a page of reviews
 	Route.redirect("/code/reviews", () => ({ _tag: "CodePulls", search: {} })),
+	// from when Code's projects were called workspaces
+	Route.redirect("/code/w/:project", ({ project }) => ({
+		_tag: "CodeProject",
+		params: { project },
+	})),
 	// the errors and the deploys are no pages of Code's: their addresses open Code
 	Route.redirect("/errors", () => ({ _tag: "Code" })),
 	Route.redirect("/deploys", () => ({ _tag: "Code" })),
@@ -286,9 +291,9 @@ export const AppRoute = Route.union(
 		_tag: "SettingsSection",
 		params: { section: "mcp" },
 	})),
-	// the connectors page has its own word now
-	Route.redirect("/bots/connections", () => ({ _tag: "BotsConnectors" })),
-	Route.redirect("/agents/connections", () => ({ _tag: "BotsConnectors" })),
+	// the page of connected apps had another word: a "connector" is the program on a machine
+	Route.redirect("/bots/connectors", () => ({ _tag: "BotsConnections" })),
+	Route.redirect("/agents/connections", () => ({ _tag: "BotsConnections" })),
 	Route.redirect("/agents/changes/:by/:from", ({ by, from }) => ({
 		_tag: "BotsChanges",
 		params: { by, from: Number(from) },
@@ -455,12 +460,12 @@ export const pullHref = (repo: string, number: number) => {
 	const [owner = "", name = ""] = repo.split("/")
 	return AppRoute.CodePull.href({ params: { owner, name, number } })
 }
-/** Code's start in a workspace, on a pull request of its repository. */
+/** Code's start in a project, on a pull request of its repository. */
 export const codePullHref = (project: string, pull: number) =>
 	AppRoute.CodeInProject.href({ params: { project }, search: { pull: String(pull) } })
 export const codeNewHref = () => AppRoute.CodeNew.href()
-export const codeWorkspaceHref = (project: string) =>
-	AppRoute.CodeWorkspace.href({ params: { project } })
+export const codeProjectHref = (project: string) =>
+	AppRoute.CodeProject.href({ params: { project } })
 export const dashboardsHref = (show?: "dashboards") =>
 	AppRoute.Dashboards.href(show === undefined ? {} : { search: { show } })
 /** What the models cost, split one way: a bot's spend and a project's link to theirs. */

@@ -687,16 +687,16 @@ describe("tending a bot its person shares", () => {
 
 	it.effect("marks a bot made again over a vault that holds its secret", () =>
 		Effect.gen(function* () {
-			const { board, creds, tend, land } = yield* setUp()
+			const { creds, updated, tend, land } = yield* setUp()
 			creds.push({
 				id: "cred_own",
 				auth: { type: "environment_variable" },
 				metadata: { kira_key: "bot_secret", kira_bot: MAX },
 			})
 			yield* tend
-			// made, and to be told again before any conversation of it starts
+			// made with no word of it, and told of it at once, before any conversation of it starts
 			yield* land
-			assert.isTrue(board.hosted.work().some((each) => each.bot.id === MAX && each.secrets))
+			assert.isTrue(updated.at(-1)?.[1].secrets)
 		}),
 	)
 

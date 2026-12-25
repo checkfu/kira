@@ -53,6 +53,8 @@ interface WorkspaceClocksGiven {
 	readonly pictures: Timed
 	/** ends the lines to machines that may not be open any more */
 	readonly machines: Timed
+	/** has done what bots asked of their person's computer, and lets go of what it answered */
+	readonly machineActs: Timed
 	/** has the small pictures of designs drawn */
 	readonly thumbs: Timed
 	/** tells the pages, and tends what a change may have left to do */
@@ -103,6 +105,7 @@ const clocksOf = ({
 	gitHub,
 	pictures,
 	machines,
+	machineActs,
 	thumbs,
 	made,
 }: Omit<WorkspaceClocksGiven, "later"> & {
@@ -243,6 +246,7 @@ const clocksOf = ({
 		...gitHub,
 		pictures,
 		machines,
+		machineActs,
 		thumbs,
 		...made,
 	])

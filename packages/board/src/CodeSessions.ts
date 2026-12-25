@@ -32,6 +32,7 @@ import { isBefore } from "./Versions.ts"
 import type { StartFrom } from "./StartFrom.ts"
 import { keepWith, withAttached } from "./SentWith.ts"
 import type { AttachedItem } from "./Attached.ts"
+import { keepEvents, lastSeqOf } from "./SessionEvents.ts"
 import { allOf, any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { personFor } from "./Values.ts"
@@ -104,11 +105,8 @@ import {
 
 export * from "./CodeSessionTypes.ts"
 export * from "./CodeSessionRows.ts"
+export { EVENT_TEXT_MOST, SESSION_EVENTS_MOST } from "./SessionEvents.ts"
 
-/** The longest text one stored event keeps: a row stays well under a Durable Object's 2 MB value limit. */
-export const EVENT_TEXT_MOST = 200_000
-/** The most events one session keeps; the oldest go as newer ones come. */
-export const SESSION_EVENTS_MOST = 20_000
 /** The most events one read of a session's feed gives: the next read goes on from the last. */
 export const EVENTS_PAGE = 500
 /** The first connector that gives a session a worktree of each of several repositories. */
@@ -181,7 +179,7 @@ export const LeftBehind = Schema.Union([
 ])
 export type LeftBehind = typeof LeftBehind.Type
 
-/** A deleted session whose machine said something of it stayed, as its workspace's page says so. */
+/** A deleted session whose machine said something of it stayed, as its project's page says so. */
 export const SessionLeft = Schema.Struct({
 	machine: MachineId,
 	session: Schema.String.check(Schema.isMaxLength(200)),
@@ -469,15 +467,7 @@ export const makeCodeSessions = (
 			}),
 		)
 
-	const lastSeq = (id: string) => {
-		const [row] = rows(
-			sql,
-			Schema.Struct({ seq: Schema.Finite }),
-			"SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events WHERE session = ?",
-			id,
-		)
-		return row?.seq ?? 0
-	}
+	const lastSeq = (id: string) => lastSeqOf(sql, id)
 
 	/** What a session was told, as it began, of the one it goes on from; null for any other. */
 	const toldOf = (id: string): string | null =>
@@ -517,7 +507,7 @@ export const makeCodeSessions = (
 				SELECT next.id, held.step + 1 FROM code_sessions AS next
 				JOIN held ON next.continues = held.id AND next.continues_here = 1
 			) SELECT held.id AS id FROM held
-			JOIN code_sessions AS kept ON kept.id = held.id AND kept.bot IS NULL
+			CROSS JOIN code_sessions AS kept ON kept.id = held.id AND kept.bot IS NULL
 			ORDER BY held.step DESC LIMIT 1`,
 			id,
 		)[0]?.id ?? null
@@ -565,7 +555,7 @@ export const makeCodeSessions = (
 			)
 		}
 		if ((session.project ?? null) !== first.project) {
-			throw refusal("BadInput", "It goes on in the workspace that session is in.")
+			throw refusal("BadInput", "It goes on in the project that session is in.")
 		}
 		const here = machine !== null && first.machine === machine
 		const said = hostWords ?? saidUntil(first.id, lastSeq(first.id))
@@ -630,7 +620,7 @@ export const makeCodeSessions = (
 		) {
 			throw refusal(
 				"BadInput",
-				"A conversation goes on with the agent it was had with, in its workspace's folder as that is.",
+				"A conversation goes on with the agent it was had with, in its project's folder as that is.",
 			)
 		}
 		const [held] = rows(
@@ -1943,8 +1933,7 @@ export const makeCodeSessions = (
 
 		/**
 		 * What an agent that is not in a terminal said, as feed events, oldest first: said by the
-		 * machine that runs it, in the machine's own words. Each takes the next place; a repeat is
-		 * read as nothing, so the machine may say a batch twice without doubling it.
+		 * machine that runs it (SessionEvents.ts).
 		 */
 		said: (id: string, events: ReadonlyArray<CodeEvent>, actor: Actor): void => {
 			const session = existing(id)
@@ -1953,36 +1942,7 @@ export const makeCodeSessions = (
 				throw refusal("NotFound")
 			}
 			sql.atomically(() => {
-				let seq = lastSeq(id)
-				for (const event of events) {
-					const said = Schema.is(CodeEvent)(event) ? event : null
-					if (said === null || said.seq <= seq) {
-						continue
-					}
-					seq = said.seq
-					// one row stays under the object's limit: a longer text is cut, not refused, or a
-					// batch would half go in and its feed would never move again
-					const kept =
-						said.text.length > EVENT_TEXT_MOST
-							? { ...said, text: `${said.text.slice(0, EVENT_TEXT_MOST)} [cut]` }
-							: said
-					sql.run(
-						"INSERT OR IGNORE INTO session_events (session, seq, type, payload) VALUES (?, ?, ?, ?)",
-						id,
-						seq,
-						kept.type,
-						JSON.stringify(kept),
-					)
-				}
-				// its words are read again for search, though its row may not have moved (Said.ts)
-				sql.run("UPDATE code_sessions SET said_at = 0 WHERE id = ? AND said_at <> 0", id)
-				// the oldest go past the most one session keeps: a feed that resumes from before them
-				// gets what is left
-				sql.run(
-					"DELETE FROM session_events WHERE session = ? AND seq <= ?",
-					id,
-					seq - SESSION_EVENTS_MOST,
-				)
+				keepEvents(sql, id, events)
 			})
 			// no beat: pages follow a session's feed through its own stream, and what changes the
 			// session's state beats where it changes it
@@ -2066,7 +2026,7 @@ export const makeCodeSessions = (
 			rows(
 				sql,
 				Schema.Struct({ id: Schema.String }),
-				"SELECT id FROM code_sessions WHERE machine = ? AND state IS NOT 'ended' ORDER BY id",
+				"SELECT id FROM code_sessions WHERE machine = ? AND bot IS NULL AND state IS NOT 'ended' ORDER BY id",
 				machine,
 			).map(({ id }) => id),
 
@@ -2281,7 +2241,7 @@ export const makeCodeSessions = (
 			).map(({ session }) => session),
 
 		/**
-		 * What machines said stayed of a workspace's deleted sessions, for its page. Nothing of a
+		 * What machines said stayed of a project's deleted sessions, for its page. Nothing of a
 		 * machine disconnected since: it can never be asked again.
 		 */
 		leftOn: (project: string): ReadonlyArray<SessionLeft> =>
@@ -2376,8 +2336,8 @@ export const makeCodeSessions = (
 					machine: Schema.String,
 					terminal: Schema.NullOr(Schema.String),
 				}),
-				`SELECT s.id AS session, s.machine, s.terminal FROM code_sessions s
-				JOIN machines m ON m.id = s.machine AND m.revoked_at IS NULL
+				`SELECT s.id AS session, s.machine, s.terminal FROM machines m
+				CROSS JOIN code_sessions s ON s.machine = m.id AND m.revoked_at IS NULL
 				WHERE s.archived = 0 AND s.bot IS NULL ORDER BY s.created_at, s.id`,
 			),
 

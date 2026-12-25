@@ -28,7 +28,7 @@ import * as Semaphore from "effect/Semaphore"
 import { homedir } from "node:os"
 import { paths } from "./Paths.ts"
 import { dropFolder, folderOf, keepFolder, keptFolders } from "./Folders.ts"
-import { readAgents, shownAgent, withWhatIsSet, writeAgents } from "./Agents.ts"
+import { canRunBots, readAgents, shownAgent, withWhatIsSet, writeAgents } from "./Agents.ts"
 import type { KeptAgent } from "./Agents.ts"
 import { makeAcp, probeWith } from "./Acp.ts"
 import type { FoldersError } from "./Folders.ts"
@@ -40,7 +40,7 @@ import type { Git } from "./Places.ts"
 import { namesIn } from "./TrackedNames.ts"
 
 /** A change of what is kept here; a tool server is tried by the bridge, which knows what was allowed. */
-type ArrangeChange = Exclude<AnyChange, { readonly _tag: "TestServer" }>
+type ArrangeChange = Exclude<AnyChange, { readonly _tag: "TestServer" | "TestProgram" }>
 
 const { join, resolve } = paths
 
@@ -193,12 +193,14 @@ export const makeArranging = (options: ArrangingOptions) =>
 			const used = folders.filter(({ fault }) => fault === null).map(({ path }) => path)
 			const start = (yield* faultOf(options.start)) === null ? [options.start] : []
 			const offered = new Set([...start, ...used, ...(yield* repositoriesIn(options.start))])
+			const agents = yield* here(readAgents)
 			return {
 				start: options.start,
 				folders,
 				offered: [...offered].slice(0, OFFERED_MOST),
 				tools: [],
-				agents: (yield* here(readAgents)).map(shownAgent),
+				agents: agents.map(shownAgent),
+				forBots: agents.flatMap((agent) => (canRunBots(agent) ? [agent.id] : [])).slice(0, 50),
 				// the line knows them, from the sessions it runs
 				plans: {},
 				...((yield* options.browser ?? Effect.succeed(false)) ? { browser: true as const } : {}),
@@ -268,7 +270,7 @@ export const makeArranging = (options: ArrangingOptions) =>
 				if (wanted._tag === "Clone") {
 					// cloned where this machine keeps what it clones, ~/kira-code/<owner>/<repo>, with the
 					// machine's own git: it is the person's machine, so their credentials are theirs to use
-					// what git is run on is an address the server sent: only a workspace's own kind of address,
+					// what git is run on is an address the server sent: only a project's own kind of address,
 					// and a place that stays inside the folder clones go in, are ever given to it
 					const root = join(homedir(), "kira-code")
 					const name = wanted.repo.slice("https://github.com/".length)
@@ -302,7 +304,7 @@ export const makeArranging = (options: ArrangingOptions) =>
 				if (fault !== null) {
 					return fault
 				}
-				// a folder for a workspace is a clone of its repository, not another project's
+				// a folder for a project is a clone of its repository, not another project's
 				if (wanted.repo !== undefined && !(yield* isCloneOf(path, wanted.repo))) {
 					return "other_repo" as const
 				}
@@ -327,8 +329,8 @@ export const makeArranging = (options: ArrangingOptions) =>
 					one.withPermits(1),
 				),
 			/**
-			 * Whether a folder kept for a workspace is fit to run a session in: it is there, it is a git
-			 * repository, and its origin is the workspace's repository. None when it is.
+			 * Whether a folder kept for a project is fit to run a session in: it is there, it is a git
+			 * repository, and its origin is the project's repository. None when it is.
 			 */
 			checkFolder: (path: string, repo: string) =>
 				Effect.gen(function* () {

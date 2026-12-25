@@ -420,7 +420,7 @@ describe("The Machines screen", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, door, ...machine.layers]), Effect.runPromise)
 	})
 
-	it("gives the workspace's repository with a folder, so the machine checks it is a clone of it, and says when it is another", async () => {
+	it("gives the project's repository with a folder, so the machine checks it is a clone of it, and says when it is another", async () => {
 		const machine = arranged()
 		const { layer } = world(
 			(board) => {

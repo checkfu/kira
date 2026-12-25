@@ -84,6 +84,9 @@ describe("the gate", () => {
 			"BotAsk",
 			"BotSay",
 			"PictureMake",
+			"MachineRead",
+			"MachineWrite",
+			"MachineRun",
 			"Recall",
 			"DesignShare",
 		]

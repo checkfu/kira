@@ -147,6 +147,9 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	BotAsk: ["Asking a bot", "Asked a bot"],
 	BotSay: ["Writing to a bot", "Wrote to a bot"],
 	PictureMake: ["Making a picture", "Made a picture"],
+	MachineRead: ["Reading a file on your computer", "Read a file on your computer"],
+	MachineWrite: ["Writing a file on your computer", "Wrote a file on your computer"],
+	MachineRun: ["Running a command on your computer", "Ran a command on your computer"],
 	Remember: ["Keeping a note", "Kept a note"],
 	Propose: ["Proposing a note", "Proposed a note"],
 	Forget: ["Deleting a note", "Deleted a note"],
@@ -187,7 +190,7 @@ const commandWords = (name: string): Said | undefined =>
  * The door's tools. The agent service names a call by the tool's own name ("act"), and its
  * server apart; a bot's only server is kira's door. An older name has the server in it, and so has
  * a coding tool's on a person's machine, in one of two shapes: there the door is "kira_session" in a
- * coding session, and was "kira" before.
+ * coding session, and was "kira" before; a bot's has a name of the bot's own.
  */
 const DOOR_NAMES = new Set([
 	"whoami",
@@ -199,7 +202,7 @@ const DOOR_NAMES = new Set([
 	"approvals",
 	"activity",
 ])
-const DOOR = /^(?:mcp__kira(?:_session)?__|kira(?:_session)?: )(.+)$/u
+const DOOR = /^(?:mcp__kira(?:_session|_bot_[a-z0-9]+)?__|kira(?:_session|_bot_[a-z0-9]+)?: )(.+)$/u
 
 /** Which of the door's tools a call is of, by any name it has; undefined for any other call. */
 export const doorTool = (tool: string): string | undefined => {
@@ -274,7 +277,13 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["BotVoiceSet", "Choosing a bot's voice"],
 	["BotChatRetry", "Retrying a chat"],
 	["BotSuggestionAnswer", "Answering a suggestion"],
+	["MachineActPutBack", "Putting a file back"],
 	["BotHelpersStop", "Stopping a bot's helpers"],
+	["BotKeysForget", "Forgetting a bot's key"],
+	["BotProgramAdd", "Giving a bot a program"],
+	["BotProgramCheck", "Checking a program"],
+	["BotProgramConfirm", "Confirming a program's tools"],
+	["BotProgramRemove", "Removing a program"],
 	["BotCheckInSet", "Changing a check-in"],
 	["BotLearningSet", "Changing whether a bot keeps what it learns"],
 	["BotWatchAdd", "Adding a watch"],
@@ -312,6 +321,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["PersonWithdraw", "Withdrawing an invitation"],
 	["PersonSetRole", "Changing what someone may do"],
 	["PersonRemove", "Removing someone from the workspace"],
+	["PersonEndSignIns", "Deleting the sign-ins of a removed person's bots"],
 	["BotSet", "Changing a bot's settings"],
 	["ApprovalAnswer", "Answering an approval"],
 	["MachineRename", "Renaming a machine"],

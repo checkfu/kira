@@ -173,7 +173,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		Picking.layer,
 		// terminals in a session's folder on its person's machine: listed, opened, closed
 		ShellLayers,
-		// whether a repository can be seen, asked as a workspace is made
+		// whether a repository can be seen, asked as a project of Code is made
 		CheckRepo.layer,
 		// sending to a session, ending it, starting it again: from its page or a thread
 		CodeCommands.pipe(Layer.provide(kira)),

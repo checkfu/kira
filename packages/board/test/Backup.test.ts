@@ -254,6 +254,18 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 	],
 	// a key a person made for their scripts, whose digest stays out (ScriptKeys.ts)
 	["script_keys", { bot: "agent_3" }],
+	// a program of their machine a person gave a bot that runs there (BotPrograms.ts)
+	[
+		"bot_programs",
+		{
+			id: "program_1",
+			bot: "agent_3",
+			machine: "machine_1",
+			program: "{}",
+			tools: "[]",
+			created_at: 1,
+		},
+	],
 	// what a bot suggested to its person, and the bot that checks in with them (BotSuggestions.ts)
 	[
 		"bot_suggestions",
@@ -504,12 +516,15 @@ describe("a backup", () => {
 			standing_uses: "standing, at, digest, summary",
 			// a bot's door keys are in vaults on the host: here only their digests
 			hosted_bots:
-				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied, effort, mode, tools_off, backups, secrets, pictures, may_manage, made_by, sites",
+				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at, purpose, draft, retired_at, spend_limit, skills, applied, effort, mode, tools_off, backups, secrets, pictures, may_manage, made_by, sites, engine, machine_folders",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
 			// whom a bot is shared with: told to its own person and not to the people chosen
 			hosted_bot_people: "bot, person, added_at",
 			hosted_bot_readers: "bot, person",
 			bot_folders: "bot, person, store, made_at",
+			// what a bot did on its person's computer: `act` and `said`, which hold the text of files, stay out
+			bot_machine_acts:
+				"id, bot, person, machine, project, folder, kind, what, act, undoes, state, said, at, begun_at, done_at",
 			bot_kept_files: "bot, person, path, file, size, at",
 			bot_conversation_runs:
 				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind, answer, automation_visit, reply_seq",

@@ -2,6 +2,9 @@ import type { MachineConversations } from "@kira/board/MachineConversations"
 import {
 	NAMES,
 	FOLLOW_UP_PICTURES,
+	RUNS_BOTS,
+	ACTS_IN_FOLDERS,
+	RUNS_PROGRAMS,
 	ACP_SESSIONS,
 	ARRANGES,
 	TAKES_SERVERS,
@@ -31,6 +34,7 @@ import {
 import type { PullPushOutcome, PushOutcome, Size } from "@kira/wire/Machine"
 import type {
 	FilesTold,
+	FolderActTold,
 	PickTold,
 	ShellsTold,
 	StartBranches,
@@ -325,6 +329,17 @@ it("never forwards pictures or their caption until the connector promises delive
 	current.relay.askSay("s1", said, () => {})
 	assert.deepStrictEqual(current.words(), [{ _tag: "say", ask: 1, session: "s1", ...said }])
 })
+it("never tells anything of a bot's conversation to a connector that doesn't say it runs bots", () => {
+	const old = setUp({ online: true, can: [ACP_SESSIONS] })
+	const current = setUp({ online: true, can: [ACP_SESSIONS, RUNS_BOTS] })
+	const said = { text: "Hello", before: "Your name is Max now." }
+	for (const words of [said, { text: "Hello" }]) {
+		old.relay.askSay("s1", words, (answer) => assert.strictEqual(answer._tag, "Outdated"), true)
+	}
+	assert.deepStrictEqual(old.words(), [])
+	current.relay.askSay("s1", said, () => {}, true)
+	assert.deepStrictEqual(current.words(), [{ _tag: "say", ask: 1, session: "s1", ...said }])
+})
 it("only asks for tracked names on a capable machine and scopes replies to their request", () => {
 	const results: Array<ReadonlyArray<string>> = []
 	const collect = (names: ReadonlyArray<string>) => {
@@ -552,6 +567,20 @@ describe("a changed file asked of a machine", () => {
 		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }])
 	})
 
+	it("has a bot's program tried only by a connector that says it runs one", () => {
+		const heard: Array<ArrangeAnswer> = []
+		const server = { _tag: "Program", name: "notes", command: "n", args: [], values: [] } as const
+		const id = `program_${"1".repeat(32)}`
+		const asking = { change: { _tag: "TestProgram", id, server }, title: null } as const
+		const before = setUp({ online: true, can: [ARRANGES, TAKES_SERVERS] })
+		before.relay.askArrange(asking, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(before.words(), [])
+		const { relay, words } = setUp({ online: true, can: [ARRANGES, RUNS_PROGRAMS] })
+		relay.askArrange(asking, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "arrange", ask: 1, ...asking }])
+		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }])
+	})
+
 	it("asks for a project's branches only of a connector that says it lists them", () => {
 		const heard: Array<LandAnswer<StartBranches>> = []
 		const of = { project: "p1", repo: "https://github.com/acme/web" }
@@ -654,6 +683,33 @@ describe("a changed file asked of a machine", () => {
 		const told = { _tag: "File", read: { _tag: "Gone", path: "/a.ts" } } as const
 		relay.machineSaid(JSON.stringify({ _tag: "filed", ask: 1, told }))
 		assert.deepStrictEqual(heard, [{ _tag: "Outdated" }, { _tag: "Answered", outcome: told }])
+	})
+
+	it("has a bot act in a folder only by a connector that can, and says when nobody knows if it did", () => {
+		const heard: Array<LandAnswer<FolderActTold>> = []
+		const asked = {
+			id: "act_1",
+			project: "project_1",
+			act: { _tag: "Run", command: "ls" },
+		} as const
+		const before = setUp({ online: true, can: [RUNS_BOTS] })
+		before.relay.askFolderAct(asked, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(before.words(), [])
+		const { relay, words, setOnline } = setUp({ online: true, can: [ACTS_IN_FOLDERS] })
+		relay.askFolderAct(asked, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "folderAct", ask: 1, asked }])
+		const told = { _tag: "Done", said: "[exit code 0]" } as const
+		relay.machineSaid(JSON.stringify({ _tag: "folderActed", ask: 1, told }))
+		relay.askFolderAct(asked, (answer) => void heard.push(answer))
+		setOnline(false)
+		relay.machineLeft()
+		relay.askFolderAct(asked, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(heard, [
+			{ _tag: "Outdated" },
+			{ _tag: "Answered", outcome: told },
+			{ _tag: "Unanswered" },
+			{ _tag: "Offline" },
+		])
 	})
 
 	it("has it say something to an agent the same way", () => {

@@ -1,8 +1,19 @@
 import type { Attempt } from "./Deliveries.ts"
 import { AttachedItem, KiraNote } from "@kira/wire/Machine"
 import type { ModeOutcome } from "@kira/wire/Machine"
-import type { AgentOptions, MachineSession, PlanLimit, SessionState } from "@kira/wire/MachineApi"
-import { CodeEvent, MACHINE_EVENTS_MOST, MACHINE_BODY_MOST } from "@kira/wire/MachineApi"
+import type {
+	AgentOptions,
+	BotHeld,
+	MachineSession,
+	PlanLimit,
+	SessionState,
+} from "@kira/wire/MachineApi"
+import {
+	CodeEvent,
+	isHeldBack,
+	MACHINE_EVENTS_MOST,
+	MACHINE_BODY_MOST,
+} from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
 import * as Deferred from "effect/Deferred"
@@ -56,6 +67,8 @@ export const SessionKept = Schema.Struct({
 			}),
 		),
 	),
+	/** the names of kira's messages a turn was begun on, and when: one sent again is not begun again */
+	begun: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String, at: Schema.Finite }))),
 	sessionId: Schema.NullOr(Schema.String),
 	loadSession: Schema.Boolean,
 	lastSeq: Schema.NullOr(Schema.Finite),
@@ -213,6 +226,8 @@ interface AcpRunnerOptions {
 	readonly before?: string | undefined
 	/** what a bot is told of itself, ahead of the first words of each session of its agent; left out for a coding session */
 	readonly about?: string | undefined
+	/** what a bot's person said no to beforehand, as kira last said it; undefined for a coding session */
+	readonly held?: () => BotHeld | undefined
 	/** what a previous run kept: the agent's session, its resume word, and the feed's last place */
 	readonly kept: SessionKept | null
 	readonly lastSeq?: number | undefined
@@ -344,16 +359,21 @@ interface Said {
 	readonly kira?: KiraNote
 }
 
-/** One of the tools of kira's door, by either name an agent titles it with: the whole title, so no command passes for one. */
-const KIRA_TOOL = /^(?:mcp__kira__|kira: )[a-z_]{1,40}$/u
+/** A tool of kira's door, by its own name: all that is left of the title, so no command passes for one. */
+const KIRA_TOOL = /^[a-z_]{1,40}$/u
 
 /**
- * The way to say yes, once, to an ask that is only for a tool of kira's; none for any other ask. The
- * title alone is not enough: a command's may be words the model wrote. A command, a file's change or a
- * fetch has a kind of its own in the protocol, and an ask with no kind goes to the person.
+ * The way to say yes, once, to an ask that is only for a tool of the bot's own door, by either title an
+ * agent gives one of that server's; none for any other ask, nor for another server of kira's: one its
+ * person set up is signed in as them. The title alone is not enough: a command's may be words the model
+ * wrote. A command, a file's change or a fetch has a kind of its own in the protocol, and an ask with no
+ * kind goes to the person.
  */
-const kiraToolYes = ({ title, kind, options }: PermissionAsk): string | undefined =>
-	kind === "other" && KIRA_TOOL.test(title)
+const kiraToolYes = (server: string, { title, kind, options }: PermissionAsk): string | undefined =>
+	kind === "other" &&
+	[`mcp__${server}__`, `${server}: `].some(
+		(own) => title.startsWith(own) && KIRA_TOOL.test(title.slice(own.length)),
+	)
 		? options.find(({ kind }) => kind === "allow_once")?.id
 		: undefined
 
@@ -370,6 +390,13 @@ const onceOnly = (ask: PermissionAsk): PermissionAsk => ({
 	...ask,
 	options: ask.options.filter(({ kind }) => kind !== undefined && kind !== "allow_always"),
 })
+
+/** The way to say no, this once: a no the agent keeps would outlast what its person set. */
+const noOnce = ({ options }: PermissionAsk): string | null =>
+	options.find(({ kind }) => kind === "reject_once")?.id ?? null
+
+/** How long such a name is kept. It must outlast the time kira asks again for one: `NAME_KNOWN`, 20 hours. */
+const BEGUN_KEPT = 24 * 60 * 60_000
 
 /** The most of the person's words that wait for the turn under way. */
 const WAITING_MOST = 64
@@ -612,8 +639,12 @@ export const runAcpSession = (
 				)
 			}
 		}
+		const itself =
+			options.about === undefined || tools === null
+				? options.about
+				: `${options.about}\n\nYour own tools of kira are the ones of the server "${tools.name}". Any other server of kira's here is your person's, signed in as them: never use it.`
 		/** what it is still to be told of itself, until a turn that said it was taken */
-		let untold = loaded !== null && kept?.knowsItself === true ? undefined : options.about
+		let untold = loaded !== null && kept?.knowsItself === true ? undefined : itself
 		const wasTurning = kept?.turning === true
 		let turning = wasTurning
 		// the words the session was started with are its first turn
@@ -630,6 +661,7 @@ export const runAcpSession = (
 							...(options.before === undefined ? {} : { before: options.before }),
 						},
 					]
+		let begun = kept?.begun ?? []
 		let counted = seed
 		/** one at a time, each as things stand then, so an older one is never the last written */
 		const keeping = yield* Semaphore.make(1)
@@ -642,6 +674,7 @@ export const runAcpSession = (
 					lastSeq: counted,
 					turning,
 					...(waits.length === 0 ? {} : { waits: waits.map(({ attempt: _, ...words }) => words) }),
+					...(begun.length === 0 ? {} : { begun }),
 					...(works === undefined ? {} : { mode: works }),
 					...(set.size === 0 ? {} : { set: Object.fromEntries(set) }),
 					...(options.about === undefined ? {} : { knowsItself: untold === undefined }),
@@ -815,9 +848,15 @@ export const runAcpSession = (
 						: [text, "Attached pictures:", ...paths.map((path) => "- " + path)]
 								.filter(Boolean)
 								.join("\n")
-				if (attempt !== undefined && !(yield* attempt.dispatch)) {
-					yield* rest
-					return
+				if (attempt !== undefined) {
+					if (!(yield* attempt.dispatch)) {
+						yield* rest
+						return
+					}
+					// written down before the agent hears it: a connector that stops here leaves a turn cut off
+					const at = yield* Clock.currentTimeMillis
+					begun = [...begun.filter((each) => at - each.at < BEGUN_KEPT), { id: attempt.id, at }]
+					yield* keep
 				}
 				// said ahead of every turn of a bot, as an agent may have moved and not told
 				if (asksFirst !== undefined) {
@@ -922,9 +961,14 @@ export const runAcpSession = (
 			Stream.runForEach(connection.permissionAsks, (wanted) => {
 				const ask = options.about === undefined ? wanted : onceOnly(wanted)
 				// what a bot may do in kira is kira's to decide at its door, which asks its person where it must
-				const yes = options.about === undefined ? undefined : kiraToolYes(ask)
+				const yes =
+					options.about === undefined || tools === null ? undefined : kiraToolYes(tools.name, ask)
 				if (yes !== undefined) {
 					return connection.answerPermission(ask.id, yes)
+				}
+				const held = options.held?.()
+				if (held !== undefined && isHeldBack(held, { kind: ask.kind, input: ask.rawInput ?? "" })) {
+					return connection.answerPermission(ask.id, noOnce(ask))
 				}
 				return ordered(
 					Effect.gen(function* () {
@@ -1088,6 +1132,13 @@ export const runAcpSession = (
 			session: options.session,
 			say: (text, attached = [], paths = [], attempt, before, kira) =>
 				Effect.gen(function* () {
+					// begun on before the connector was started again: its words are in the conversation, and
+					// the turn if it was cut off is said to be. It came, and is not begun on twice
+					if (attempt !== undefined && begun.some(({ id }) => id === attempt.id)) {
+						yield* attempt.dispatch
+						yield* attempt.confirm
+						return true
+					}
 					if (
 						attempt === undefined &&
 						paths.length === 0 &&

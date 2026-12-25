@@ -45,6 +45,7 @@ import { makePictures } from "../src/Pictures.ts"
 import { makeBridge } from "../src/Bridge.ts"
 import { BrowserError } from "../src/BrowserPipe.ts"
 import { repoOfAddress } from "../src/Origin.ts"
+import type { Programs } from "../src/Programs.ts"
 import type { Bridge, BridgeOptions, Kira, KiraError, MachineSession } from "../src/Bridge.ts"
 import { fakePictures } from "./fakeBridge.ts"
 import { readKept, SessionKept, writeKept } from "../src/AcpSessions.ts"
@@ -625,6 +626,9 @@ describe("the bridge over agent sessions", () => {
 					["hello", "again"],
 				)
 				assert.include(readFileSync(servers, "utf8"), "Bearer kbt_s1")
+				// a name no agent here has for its person's own, and the bot knows which is its
+				assert.include(readFileSync(servers, "utf8"), '"name":"kira_bot_bbbbbbbbbbbb"')
+				assert.include(first, "kira_bot_bbbbbbbbbbbb")
 				// left to itself it would have begun in a way that asks nothing
 				assert.deepStrictEqual(
 					[...new Set(readFileSync(ways, "utf8").trim().split("\n"))],
@@ -634,7 +638,7 @@ describe("the bridge over agent sessions", () => {
 				assert.isFalse(heard.told.some(([, state]) => state === "waiting"))
 				// no worktree and no folder of its person's: its own, beside the sign-in
 				assert.deepStrictEqual(heard.housed, [])
-				assert.isTrue(existsSync(join(root, "config", "bots", bot.id, "ran-here")))
+				assert.isTrue(existsSync(join(heard.root, "config", "bots", bot.id, "ran-here")))
 			}),
 		)
 	}, 60_000)
@@ -677,6 +681,133 @@ describe("the bridge over agent sessions", () => {
 				heard.sessions.splice(0)
 				yield* heard.bridge.reconcile
 				yield* until(() => heard.told.at(-1)?.[1] === "ended", "the end")
+			}),
+		)
+	}, 60_000)
+
+	it("asks a bot's person before a tool of their own kira, which is signed in as them", async () => {
+		await run(
+			Effect.gen(function* () {
+				const heard = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{
+								...FAKE_AGENT,
+								command: `FAKE_ACP_MODE=kira-theirs FAKE_ACP_MODES=asks FAKE_ACP_HTTP=1 bun ${FAKE}`,
+							},
+						]),
+					},
+					() => ({
+						tools: () => Effect.succeed({ url: "https://door.example/bot/mcp", key: "kbt_1" }),
+					}),
+				)
+				heard.change("s1", {
+					tools: true,
+					bot: { id: `agent_${"b".repeat(32)}`, about: "You are Scout." },
+				})
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.at(-1)?.[1] === "waiting", "the ask")
+				assert.isTrue(heard.said.some(({ gate }) => gate === "asked"))
+			}),
+		)
+	}, 60_000)
+
+	it("refuses a bot's command once its person turned its computer off, also while its agent runs, and asks them nothing", async () => {
+		await run(
+			Effect.gen(function* () {
+				const replies = join(scratch(), "replies")
+				const heard = yield* setUpWith(
+					{
+						arranging: agentsOf(() => [
+							{
+								...FAKE_AGENT,
+								command: `FAKE_ACP_MODE=kira-named FAKE_ACP_MODES=asks FAKE_ACP_HTTP=1 FAKE_ACP_REPLIES=${replies} bun ${FAKE}`,
+							},
+						]),
+					},
+					() => ({
+						tools: () => Effect.succeed({ url: "https://door.example/bot/mcp", key: "kbt_1" }),
+					}),
+				)
+				const bot = { id: `agent_${"b".repeat(32)}`, about: "You are Scout." }
+				const held = (...toolsOff: ReadonlyArray<"computer">) => ({
+					tools: true as const,
+					bot: { ...bot, held: { toolsOff, sites: [] } },
+				})
+				heard.change("s1", held("computer"))
+				yield* heard.bridge.reconcile
+				yield* until(() => heard.told.at(-1)?.[1] === "idle", "the first turn's end")
+				assert.include(readFileSync(replies, "utf8"), "reject_once")
+				assert.isFalse(heard.told.some(([, state]) => state === "waiting"))
+				// turned on again, the next one is its person's to answer, by the agent that runs already
+				heard.change("s1", held())
+				yield* heard.bridge.reconcile
+				const line = yield* overLine(heard.bridge)
+				yield* line.send(follow(2, "wait_2"))
+				yield* until(() => heard.told.at(-1)?.[1] === "waiting", "the ask")
+			}),
+		)
+	}, 60_000)
+
+	it("starts a bot with its person's programs, and a coding session with none", async () => {
+		await run(
+			Effect.gen(function* () {
+				const opened = join(scratch(), "servers")
+				const kept: Array<ReadonlyArray<string>> = []
+				const asked: Array<ReadonlyArray<string>> = []
+				const agent = {
+					...FAKE_AGENT,
+					command: `FAKE_ACP_MODE=ok FAKE_ACP_MODES=asks FAKE_ACP_SERVERS=${opened} FAKE_ACP_HTTP=1 bun ${FAKE}`,
+				}
+				const programs: Programs = {
+					keep: (all) => Effect.sync(() => void kept.push(all.map(({ id }) => id))),
+					given: (all) =>
+						Effect.sync(() => {
+							asked.push(all.map(({ id }) => id))
+							return {
+								given: all.map(({ server }) => ({
+									name: server.name,
+									command: "kira-connector",
+									args: ["program"],
+									env: [],
+								})),
+								left: [],
+							}
+						}),
+					attempt: () => Effect.succeed({ _tag: "NotAllowed" }),
+				}
+				const id = `program_${"1".repeat(32)}`
+				const heard = yield* setUpWith({ arranging: agentsOf(() => [agent]), programs }, () => ({
+					tools: () => Effect.succeed({ url: "https://door.example/bot/mcp", key: "kbt_1" }),
+				}))
+				heard.change("s1", {
+					tools: true,
+					bot: {
+						id: `agent_${"b".repeat(32)}`,
+						about: "You are Scout.",
+						programs: [
+							{
+								id,
+								server: { _tag: "Program", name: "notes", command: "npx", args: [], values: [] },
+								tools: [{ name: "read_notes", description: "Reads notes" }],
+							},
+						],
+					},
+				})
+				yield* heard.bridge.reconcile
+				yield* until(() => existsSync(opened), "the bot's conversation was opened")
+				assert.include(readFileSync(opened, "utf8"), '"notes"')
+				// what is confirmed is written before the agent that may ask for it is started
+				assert.deepStrictEqual(kept[0], [id])
+				assert.deepStrictEqual(asked, [[id]])
+
+				const coding = yield* setUpWith({ arranging: agentsOf(() => [agent]), programs })
+				yield* coding.bridge.reconcile
+				yield* until(
+					() => readFileSync(opened, "utf8").trim().split("\n").length === 2,
+					"the coding session was opened",
+				)
+				assert.deepStrictEqual(asked, [[id]])
 			}),
 		)
 	}, 60_000)
@@ -1736,7 +1867,7 @@ const inProject = (repo: string | null) => ({
 	repo,
 })
 
-describe("where a session of a workspace starts", () => {
+describe("where a session of a project starts", () => {
 	it("ends only the affected session when folder lookup fails and keeps paths local", async () => {
 		await run(
 			Effect.gen(function* () {
@@ -1770,9 +1901,9 @@ describe("where a session of a workspace starts", () => {
 		)
 	}, 30_000)
 
-	// SEEN (KIR-836): a workspace made from a repository address ran its Local session in the
+	// SEEN (KIR-836): a project made from a repository address ran its Local session in the
 	// folder the connector was launched from, an empty repository, and the agent had no code
-	it("never in the connector's launch folder for a workspace with a repository: it says there is no folder for it and does not start", async () => {
+	it("never in the connector's launch folder for a project with a repository: it says there is no folder for it and does not start", async () => {
 		await run(
 			Effect.gen(function* () {
 				const seen = yield* setUpWith({ arranging: keepingFolders({}) })
@@ -1793,7 +1924,7 @@ describe("where a session of a workspace starts", () => {
 		)
 	})
 
-	it("starts in the folder kept for the workspace on this machine, when it is a clone of the workspace's repository", async () => {
+	it("starts in the folder kept for the project on this machine, when it is a clone of the project's repository", async () => {
 		await run(
 			Effect.gen(function* () {
 				const root = scratch()
@@ -1809,7 +1940,7 @@ describe("where a session of a workspace starts", () => {
 		)
 	}, 30_000)
 
-	// KIR-749: a folder kept for a workspace is looked at before a session runs in it
+	// KIR-749: a folder kept for a project is looked at before a session runs in it
 	for (const [what, make, said] of [
 		[
 			"is gone",
@@ -1901,7 +2032,7 @@ describe("where a session of a workspace starts", () => {
 		)
 	}, 30_000)
 
-	it("starts in the launch folder with no workspace", async () => {
+	it("starts in the launch folder with no project", async () => {
 		await run(
 			Effect.gen(function* () {
 				const seen = yield* setUpWith({ arranging: keepingFolders({}) })
@@ -1912,7 +2043,7 @@ describe("where a session of a workspace starts", () => {
 		)
 	}, 30_000)
 
-	it("starts in the launch folder for a workspace that has no repository: nothing could be cloned for it", async () => {
+	it("starts in the launch folder for a project that has no repository: nothing could be cloned for it", async () => {
 		await run(
 			Effect.gen(function* () {
 				const seen = yield* setUpWith({ arranging: keepingFolders({}) })

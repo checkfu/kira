@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { FAULTS, PATH_WORDS } from "../src/MachineFolder.ts"
 
 // KIR-754: why a machine could not keep a folder or a clone, word for word, where a person starts
-// a session or names a workspace's folder
+// a session or names a project's folder
 
 describe("why a machine could not use a folder or a repository", () => {
 	it("says which, in words that name the next step", () => {

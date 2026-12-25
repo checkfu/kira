@@ -49,9 +49,9 @@ const Subject = Schema.Struct({
 	model: Schema.NullOr(Schema.String),
 })
 
-/** A conversation of a bot in this mode with its own person, the bot free to act: `s`, `h` and `b`. */
+/** A conversation of a bot in this mode with its own person, the bot free to act: `s`, `h` and `b`. Never one on its person's own machine, where only they say yes. */
 const REVIEWED = `code_sessions s JOIN hosted_bots h ON h.bot = s.bot JOIN bots b ON b.id = s.bot
-	WHERE h.mode = 'reviewed' AND s.owner = b.owner AND s.checkfu IS NOT NULL AND ${MAY_ACT_NOW("b")}`
+	WHERE h.mode = 'reviewed' AND s.owner = b.owner AND s.checkfu IS NOT NULL AND s.machine IS NULL AND ${MAY_ACT_NOW("b")}`
 
 export const makeBotReviews = (
 	sql: Sql,

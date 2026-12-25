@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 import { AT_LIMIT, monthOf } from "./BotBudgets.ts"
+import { MACHINE_AWAY } from "./BotMachines.ts"
+import type { BotMachines } from "./BotMachines.ts"
 import { MENTION_KEPT_MS } from "./BotMentions.ts"
 import { BotId } from "./Bots.ts"
 import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage } from "./ConversationRuns.ts"
@@ -428,7 +430,7 @@ export const taskChatId = (task: string, slot: number) =>
 
 export const makeBotTasks = (
 	sql: Sql,
-	hosted: Pick<HostedBots, "get" | "muted" | "stood">,
+	hosted: Pick<HostedBots, "get" | "muted" | "onMachine" | "stood">,
 	notices: Pick<
 		Notices,
 		"fromBot" | "fromBotTask" | "botWaits" | "botWaitsNoMore" | "botChatPast" | "botTaskPast"
@@ -439,7 +441,31 @@ export const makeBotTasks = (
 	happened: TaskHappened = () => undefined,
 	/** Whether the agent service starts no turn of a bot's now, for its monthly limit. */
 	atLimit: (bot: string, now: number) => boolean = () => false,
+	/** Which bots run on their person's machine (BotMachines.ts). */
+	machines: Pick<BotMachines, "engine" | "cannot" | "begin"> = {
+		engine: () => null,
+		cannot: () => null,
+		begin: () => undefined,
+	},
 ) => {
+	/**
+	 * Why a task of a person's own can't run now; null when it can. On their machine it waits for that;
+	 * on the agent service, for its bot's monthly limit, which says nothing of what runs on a machine.
+	 */
+	const stops = (
+		each: { readonly bot: string; readonly person: string },
+		conversation: string | undefined,
+		now: number,
+	): string | null =>
+		(
+			conversation === undefined
+				? machines.engine(each.bot) !== null
+				: hosted.onMachine(conversation)
+		)
+			? machines.cannot(each.bot, each.person)
+			: atLimit(each.bot, now)
+				? AT_LIMIT
+				: null
 	const task = (id: string) => rows(sql, TaskRow, `${TASK_SELECT} WHERE id = ?`, id)[0]
 	/**
 	 * How a run went, counted for its task: it stopped short, and that is one more in a row; it
@@ -492,7 +518,7 @@ export const makeBotTasks = (
 			sql,
 			Schema.Struct({ id: Schema.String }),
 			`SELECT id FROM code_sessions WHERE bot = ? AND owner = ? AND main = 1 AND archived = 0
-			AND checkfu IS NOT NULL AND failure IS NULL`,
+			AND checkfu IS NOT NULL AND failure IS NULL AND state IS NOT 'ended'`,
 			bot,
 			person,
 		)[0]?.id
@@ -506,9 +532,9 @@ export const makeBotTasks = (
 		rows(
 			sql,
 			Schema.Struct({ bot: BotId, latest: Schema.Int }),
-			`SELECT n.bot AS bot, MAX(n.at) AS latest FROM bot_mentions n
+			`SELECT n.bot AS bot, MAX(n.at) AS latest FROM hosted_bots h
+			CROSS JOIN bot_mentions n ON n.bot = h.bot
 			JOIN messages m ON m.id = n.message AND m.archived = 0
-			JOIN hosted_bots h ON h.bot = n.bot
 			WHERE n.seen_at IS NULL AND n.at > ? AND (n.held_at IS NULL OR n.held_at >= ?) GROUP BY n.bot`,
 			now - MENTION_KEPT_MS,
 			// held at its limit in a month that is over, it wakes nobody: its thread said to name it again
@@ -705,8 +731,12 @@ export const makeBotTasks = (
 				if (bot.paused) {
 					throw refusal("BadInput", `${bot.name} is paused: resume it to run its tasks.`)
 				}
-				if (atLimit(found.bot, actor.at)) {
-					throw refusal("BadInput", `${bot.name} can't run it: ${AT_LIMIT}. Raise the limit first.`)
+				const stopped = stops(found, undefined, actor.at)
+				if (stopped !== null) {
+					throw refusal(
+						"BadInput",
+						`${bot.name} can't run it: ${stopped}.${stopped === AT_LIMIT ? " Raise the limit first." : ""}`,
+					)
 				}
 				const chat = taskChatId(found.id, actor.at)
 				const before = rows(
@@ -730,6 +760,7 @@ export const makeBotTasks = (
 						actor.at,
 						actor.at,
 					)
+					machines.begin(chat, found.bot, found.person)
 					keepWith(sql, chat, { kira: noteOf("task", `Task: ${titleOf(found.prompt)}`) })
 					conversationRuns.tried(
 						{
@@ -879,8 +910,15 @@ export const makeBotTasks = (
 							: bot.paused
 								? "its bot was paused"
 								: "its bot was not ready"
+					// in its person's conversation, when they have one with a run on the host: a message
+					// queued under a name of the task and its minute; otherwise in a chat of its own
+					const conversation =
+						runs && each.runsIn === "conversation"
+							? conversationOf(each.bot, each.person)
+							: undefined
 					// nor does one run whose bot is stopped at its monthly limit: the host would end it at once
-					if (missed || idle !== null || (runs && atLimit(each.bot, now))) {
+					const stopped = runs ? stops(each, conversation, now) : null
+					if (missed || idle !== null || stopped !== null) {
 						conversationRuns.skipped(
 							{
 								id: `${runIdOf("task", each.id, slot)}-missed`,
@@ -891,7 +929,7 @@ export const makeBotTasks = (
 								slot,
 								title: titleOf(each.prompt),
 							},
-							missed ? "missed while kira was away" : (idle ?? AT_LIMIT),
+							missed ? "missed while kira was away" : (idle ?? stopped ?? AT_LIMIT),
 							now,
 						)
 						// one set for a time has no next time: its person is told it did not run
@@ -903,7 +941,7 @@ export const makeBotTasks = (
 									task: each.id,
 									said: missedOnceWords(
 										each,
-										missed ? "its time came while kira was away" : (idle ?? AT_LIMIT),
+										missed ? "its time came while kira was away" : (idle ?? stopped ?? AT_LIMIT),
 									),
 									key: `bot_task:${each.id}:missed:${slot}`,
 								},
@@ -918,12 +956,6 @@ export const makeBotTasks = (
 						)
 						continue
 					}
-					// in its person's conversation, when they have one with a run on the host: a message
-					// queued under a name of the task and its minute; otherwise in a chat of its own
-					const conversation =
-						runs && each.runsIn === "conversation"
-							? conversationOf(each.bot, each.person)
-							: undefined
 					if (conversation !== undefined) {
 						conversationRuns.queue(
 							{
@@ -971,6 +1003,7 @@ export const makeBotTasks = (
 							now,
 							now,
 						)
+						machines.begin(chat, each.bot, each.person)
 						keepWith(sql, chat, { kira: noteOf("task", `Task: ${titleOf(each.prompt)}`) })
 						started.push(chat)
 					}
@@ -1102,6 +1135,45 @@ export const makeBotTasks = (
 			)
 			beat()
 		},
+
+		/**
+		 * The machine a task's chat was to run on never came for it: that time is skipped and says so. It
+		 * is no failure of the task's, which a computer that sleeps at night would pause. One set for a
+		 * time has no next one: its person is told.
+		 */
+		away: (chat: string, at: number): void =>
+			sql.atomically(() => {
+				const [found] = rows(
+					sql,
+					Schema.Struct({ task: Schema.NullOr(Schema.String) }),
+					"SELECT task FROM code_sessions WHERE id = ? AND machine IS NOT NULL AND checkfu IS NULL AND failure IS NULL",
+					chat,
+				)
+				if (found === undefined) {
+					return
+				}
+				sql.run(
+					"UPDATE code_sessions SET failure = ?, woken_at = NULL, updated_at = ? WHERE id = ?",
+					`Skipped: ${MACHINE_AWAY}.`,
+					at,
+					chat,
+				)
+				conversationRuns.neverBegan(chat, MACHINE_AWAY, at)
+				const whose = found.task === null ? undefined : task(found.task)
+				if (whose?.once === 1) {
+					notices.fromBotTask(
+						{
+							person: whose.person,
+							bot: whose.bot,
+							task: whose.id,
+							said: missedOnceWords(whose, MACHINE_AWAY),
+							key: `bot_task:${whose.id}:away:${chat}`,
+						},
+						at,
+					)
+				}
+				beat()
+			}),
 
 		/**
 		 * A connected server asked for details in a chat kira woke its bot in, where nobody is to give

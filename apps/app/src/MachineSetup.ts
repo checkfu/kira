@@ -70,7 +70,7 @@ export class ArrangeMachine extends AppCommand.Service<ArrangeMachine>()("kira/A
 export const MachineSetupLayers = Layer.mergeAll(MachineSetupOf.layer, ArrangeMachine.layer)
 
 /** "5-hour limit: 62% used, begins again Dec 24, 2026, 4:00 PM". */
-const planWords = ({ name, percent, resets, reached }: PlanLimit): string => {
+export const planWords = ({ name, percent, resets, reached }: PlanLimit): string => {
 	const used = reached ? "reached" : percent === null ? null : `${Math.round(percent)}% used`
 	const again = resets === null ? null : `begins again ${fullMoment(resets)}`
 	return `${name}: ${[used, again].filter((each) => each !== null).join(", ")}`
@@ -122,13 +122,13 @@ const styles = stylex.create({
 	form: { display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: space.sm, minWidth: 0 },
 })
 
-/** The projects a folder may be kept for: those of Issues, and the workspaces of Code, each once. */
-const withWorkspaces = <P extends { readonly id: string }>(
+/** The projects a folder may be kept for: those of Issues and those of Code, each once. */
+const withCodeProjects = <P extends { readonly id: string }>(
 	projects: ReadonlyArray<P>,
-	workspaces: ReadonlyArray<P>,
+	codeProjects: ReadonlyArray<P>,
 ): ReadonlyArray<P> => [
 	...projects,
-	...workspaces.filter((each) => !projects.some((known) => known.id === each.id)),
+	...codeProjects.filter((each) => !projects.some((known) => known.id === each.id)),
 ]
 
 const AGENT_COMMAND_WORDS = "One line with no control characters"
@@ -239,17 +239,17 @@ export const MachineSetup = Html.component({
 	queries: {
 		setup: { query: MachineSetupOf, args: ({ props }) => ({ id: props.id }) },
 		projects: { query: Projects, args: () => ({}) },
-		// a workspace is a project the list above leaves out, and the one a folder is most kept for
-		workspaces: { query: CodeProjects, args: () => ({}) },
+		// Code's are left out of the list above, and are the ones a folder is most kept for
+		codeProjects: { query: CodeProjects, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ editing: NOTHING, came: NOTHING }),
 	update: ($, message) => {
 		const { editing, came } = $.model
 		const refused = (why: string) => $.evolve({ came: { _tag: "Refused", why } as const })
-		const projects = withWorkspaces(
+		const projects = withCodeProjects(
 			liveProjectsOf($.queries.projects),
-			liveProjectsOf($.queries.workspaces),
+			liveProjectsOf($.queries.codeProjects),
 		)
 		const arrangement = Option.getOrUndefined(
 			Option.flatMap(stillOpen($.queries.setup), (read) =>
@@ -346,16 +346,16 @@ export const MachineSetup = Html.component({
 					return refused("Pick a project first.")
 				}
 				const was = arrangement?.folders.find((each) => each.project.id === project)?.path ?? null
-				// an emptied path with a repository on the workspace: clone it here with this
+				// an emptied path with a repository on the project: clone it here with this
 				// machine's own git, and the folder is where it was cloned
 				const repo = path === "" ? (projects.find(({ id }) => id === project)?.repo ?? null) : null
 				if (repo !== null) {
 					return send({ _tag: "Clone", project, repo }, { _tag: "Folder", project, path: was })
 				}
-				const workspace = projects.find(({ id }) => id === project)?.repo ?? null
+				const origin = projects.find(({ id }) => id === project)?.repo ?? null
 				return isPath(path)
 					? send(
-							{ _tag: "Folder", project, path, ...(workspace === null ? {} : { repo: workspace }) },
+							{ _tag: "Folder", project, path, ...(origin === null ? {} : { repo: origin }) },
 							{ _tag: "Folder", project, path: was },
 						)
 					: refused(PATH_WORDS)
@@ -411,9 +411,9 @@ export const MachineSetup = Html.component({
 		}
 		const { arrangement } = read
 		const { editing, came } = model
-		const projects = withWorkspaces(
+		const projects = withCodeProjects(
 			liveProjectsOf(h.queries.projects),
-			liveProjectsOf(h.queries.workspaces),
+			liveProjectsOf(h.queries.codeProjects),
 		)
 		const busy = came._tag === "Sending"
 		const press = (label: string, named: string) =>

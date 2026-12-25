@@ -118,6 +118,8 @@ describe("taking a bot out of a conversation", () => {
 						sites: [],
 						pictures: false,
 						mayManage: false,
+						engine: null,
+						machineFolders: [],
 						backups: [],
 						skills: [],
 					}

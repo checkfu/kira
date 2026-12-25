@@ -45,6 +45,7 @@ import { ADDED_WITH } from "./Records.ts"
 import { RUNS_AT_ONCE } from "./RunList.ts"
 import { asking, isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
+import type { OwnProgram, ServerTried } from "./ToolServers.ts"
 import type { Message } from "./Messages.ts"
 import type { Actor, Change } from "./Values.ts"
 import type { CodeEvent } from "./CodeFeed.ts"
@@ -218,6 +219,15 @@ export interface HandlerOptions {
 	 */
 	readonly checkTool?: (connection: Connection, tool: string) => Effect.Effect<string | null>
 	/**
+	 * A machine that runs its owner's bots: asked to start a program they allowed there and list its
+	 * tools, and to look again now at what kira names. Whoever holds the board reaches the machines;
+	 * unsaid, none can be.
+	 */
+	readonly botMachine?: {
+		readonly attempt: (machine: string, program: OwnProgram) => Effect.Effect<ServerTried, Refused>
+		readonly look: (machine: string) => Effect.Effect<void>
+	}
+	/**
 	/**
 	 * An API app's operations, from the document its host keeps for its catalogue entry. Whoever
 	 * holds the board reads the agents' host; unsaid, there is none to ask.
@@ -253,6 +263,10 @@ export const handlers = (
 		testStep,
 		catalogActions,
 		checkTool = () => Effect.succeed("Tools can't be checked here: there is no agent service."),
+		botMachine = {
+			attempt: () => Effect.fail(refusal("Unavailable", "No machine can be reached here.")),
+			look: () => Effect.void,
+		},
 		vouching = ANYONE,
 	}: HandlerOptions = {},
 ) => {
@@ -532,6 +546,7 @@ export const handlers = (
 		PersonInvite: ({ email, role }) => acting((actor) => board.people.invite(email, actor, role)),
 		PersonWithdraw: ({ email }) => acting((actor) => board.people.withdraw(email, actor)),
 		PersonSetRole: ({ email, role }) => acting((actor) => board.setRole(email, role, actor)),
+		PersonEndSignIns: ({ email }) => acting((actor) => board.endSignIns(email, actor)),
 		PersonRemove: ({ email, key, automationsTo }) =>
 			acting((actor) => board.removePerson(email, actor, key, automationsTo)),
 		Bots: (_) =>
@@ -659,6 +674,28 @@ export const handlers = (
 				return board.helpers.ofChat(id)
 			}),
 		BotHelpersStop: ({ set }) => acting((actor) => board.helpers.stop(set, actor)),
+		BotKeysForget: ({ bot }) => acting((actor) => board.botMachines.forgetKeys(bot, actor)),
+		BotPrograms: ({ bot }) => acting((actor) => board.botPrograms.list(bot, actor)),
+		BotProgramAdd: ({ program }) => acting((actor) => board.botPrograms.add(program, actor)),
+		BotProgramCheck: ({ id }) =>
+			Effect.flatMap(
+				acting((actor) => board.botPrograms.toCheck(id, actor)),
+				({ machine, program }) =>
+					Effect.flatMap(botMachine.attempt(machine, program), (result) =>
+						acting((actor) => board.botPrograms.tried(id, result, actor)),
+					),
+			),
+		// its agents that run now have what was confirmed, and no more what was taken away, at once
+		BotProgramConfirm: ({ id, tools }) =>
+			Effect.tap(
+				acting((actor) => board.botPrograms.confirm(id, tools, actor)),
+				({ machine }) => botMachine.look(machine),
+			),
+		BotProgramRemove: ({ bot, id }) =>
+			Effect.flatMap(
+				acting((actor) => board.botPrograms.remove(id, bot, actor)),
+				(machine) => (machine === null ? Effect.void : botMachine.look(machine)),
+			),
 		BotChatStart: ({ chat }) =>
 			acting((actor) => {
 				personOnly("ChatWithBot", actor)
@@ -667,7 +704,9 @@ export const handlers = (
 					throw refusal("NotAllowedHere", NO_HOST)
 				}
 				const at =
-					board.hosted.chat(chat.id) === undefined
+					board.hosted.chat(chat.id) === undefined &&
+					// what runs on its person's own machine is on their own plan, and in no limit of kira's
+					(chat.asideOf !== undefined || board.botMachines.engine(chat.bot) === null)
 						? board.botBudgets.atLimit(chat.bot, actor.by, actor.at)
 						: null
 				if (at !== null) {
@@ -700,6 +739,7 @@ export const handlers = (
 		BotSuggestions: ({ bot }) => acting((actor) => board.botSuggestions.of(bot, actor)),
 		BotSuggestionAnswer: ({ id, answer }) =>
 			acting((actor) => board.botSuggestions.answer(id, answer, actor)),
+		MachineActPutBack: ({ act }) => acting((actor) => board.machineActs.putBack(act, actor)),
 		BotCheckIn: ({ bot }) => acting((actor) => board.botSuggestions.checkIn(bot, actor)),
 		BotCheckInSet: ({ bot, on, timezone }) =>
 			acting((actor) => board.botSuggestions.setCheckIn(bot, on, timezone, actor)),

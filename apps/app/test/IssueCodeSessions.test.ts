@@ -56,7 +56,7 @@ const FromIssue = Html.component({
 		}),
 })
 
-/** An issue in a project on a repository, the Code workspace of that repository, and an archived issue. */
+/** An issue in a project on a repository, the project of Code on that repository, and an archived issue. */
 const withIssue = (sessions = 0) =>
 	world(
 		(board) => {
@@ -117,7 +117,7 @@ describe("an issue's coding sessions", () => {
 })
 
 describe("a start from an issue", () => {
-	it("names the issue, in the workspace of its project's repository, and links the session to it", async () => {
+	it("names the issue, in Code's project on its project's repository, and links the session to it", async () => {
 		const { board, layer } = withIssue()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(FromIssue, { issue: "KIR-1" })

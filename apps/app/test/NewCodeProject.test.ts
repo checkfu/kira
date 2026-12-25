@@ -5,18 +5,18 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { afterEach, assert, describe, it, vi } from "vitest"
-import { NewWorkspace } from "../src/NewWorkspace.ts"
+import { NewCodeProject } from "../src/NewCodeProject.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// New workspace: a repository address pasted in makes a Code workspace. A wrong
+// New project: a repository address pasted in makes a Code project. A wrong
 // address is refused with what to do; an address another project already has
 // opens that project instead of making a second.
 
 const repoFromCase = (typed: string): string | undefined => repoFrom(typed)
 
-describe("a new workspace from a repository address", () => {
+describe("a new project from a repository address", () => {
 	it("reads addresses with a trailing slash or a .git ending, and shorthand is not an address", () => {
 		assert.strictEqual(repoFromCase("https://github.com/acme/web/"), "https://github.com/acme/web")
 		assert.strictEqual(
@@ -40,7 +40,7 @@ describe("a new workspace from a repository address", () => {
 			view: (h) =>
 				LocaleProvider(h, {
 					props: { locale: "en", labels: KIRA_WORDS },
-					view: () => NewWorkspace(h, { key: "page", props: {} }),
+					view: () => NewCodeProject(h, { key: "page", props: {} }),
 				}),
 		})
 		await Effect.gen(function* () {
@@ -67,17 +67,17 @@ describe("a new workspace from a repository address", () => {
 			view: (h) =>
 				LocaleProvider(h, {
 					props: { locale: "en", labels: KIRA_WORDS },
-					view: () => NewWorkspace(h, { key: "page", props: {} }),
+					view: () => NewCodeProject(h, { key: "page", props: {} }),
 				}),
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.submit(HtmlLocator.role("form", { name: "New workspace" }))
+			yield* page.submit(HtmlLocator.role("form", { name: "New project" }))
 			yield* page.expect(Locator.text("Paste the repository's address first.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("a workspace that has the address is opened, not made twice", async () => {
+	it("a project that has the address is opened, not made twice", async () => {
 		const { layer, board } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
 			made.projects.create({ id: "p1", title: "Web", code: true }, person(BEA, 2), "k1")
@@ -93,7 +93,7 @@ describe("a new workspace from a repository address", () => {
 			view: (h) =>
 				LocaleProvider(h, {
 					props: { locale: "en", labels: KIRA_WORDS },
-					view: () => NewWorkspace(h, { key: "page", props: {} }),
+					view: () => NewCodeProject(h, { key: "page", props: {} }),
 				}),
 		})
 		await Effect.gen(function* () {
@@ -109,7 +109,7 @@ describe("a new workspace from a repository address", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	/** The page, for a workspace with nothing yet. */
+	/** The page, in a kira with nothing yet. */
 	const Making = () =>
 		Html.component({
 			name: "StageCreate",
@@ -121,7 +121,7 @@ describe("a new workspace from a repository address", () => {
 			view: (h) =>
 				LocaleProvider(h, {
 					props: { locale: "en", labels: KIRA_WORDS },
-					view: () => NewWorkspace(h, { key: "page", props: {} }),
+					view: () => NewCodeProject(h, { key: "page", props: {} }),
 				}),
 		})
 
@@ -143,7 +143,7 @@ describe("a new workspace from a repository address", () => {
 
 	afterEach(() => vi.unstubAllGlobals())
 
-	it("makes a workspace on the repository of a project that has issues", async () => {
+	it("makes a project on the repository of a project that has issues", async () => {
 		const repo = "https://github.com/acme/web"
 		const { board, layer } = world((made) => {
 			made.projects.create({ id: "p1", title: "Web", repo }, person(BEA, 2), "k1")
@@ -158,7 +158,7 @@ describe("a new workspace from a repository address", () => {
 		assert.deepStrictEqual(made(board), [["acme/web", repo, true]])
 	})
 
-	it("creates a Code workspace named after the repository, once GitHub shows it", async () => {
+	it("creates a Code project named after the repository, once GitHub shows it", async () => {
 		const { board, layer } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
 		})
@@ -187,12 +187,12 @@ describe("a new workspace from a repository address", () => {
 				.expect(Locator.text("kira can't see https://github.com/acme/web", { exact: false }))
 				.toExist()
 			assert.deepStrictEqual(made(board), [])
-			yield* page.click(HtmlLocator.role("button", { name: "Make the workspace anyway" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make the project anyway" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(made(board), [["acme/web", "https://github.com/acme/web", true]])
 	})
 
-	it("makes the workspace where GitHub cannot be asked, as it did before", async () => {
+	it("makes the project where GitHub cannot be asked, as it did before", async () => {
 		const { board, layer } = world((made) => {
 			made.people.join(BEA, "Bea", person(BEA, 1))
 		})

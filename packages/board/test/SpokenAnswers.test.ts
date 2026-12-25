@@ -65,6 +65,7 @@ describe("an approval answered by voice", () => {
 			"TaskAdd",
 			"TaskChange",
 			"WatchAdd",
+			"MachineRun",
 			"automation_step",
 			"act_many",
 			"DesignShare",

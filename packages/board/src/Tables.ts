@@ -4204,6 +4204,88 @@ CREATE TRIGGER docs_removed_links AFTER DELETE ON docs BEGIN
 END;
 UPDATE public_links SET kept = NULL WHERE kept IS NOT NULL AND item NOT IN (SELECT id FROM docs);
 `,
+	// what runs a bot's conversations with its person: the coding tool on a machine of theirs it names
+	// (BotEngine.ts), or none, the agent service; whether a machine's connector said it can run one; and
+	// when the machine last said how the agent of such a conversation stands
+	`
+ALTER TABLE hosted_bots ADD COLUMN engine TEXT;
+ALTER TABLE machines ADD COLUMN runs_bots INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE code_sessions ADD COLUMN stood_at INTEGER;
+`,
+	// the folders on its person's own machines a bot may work in (MachineFolders.ts), and each thing it did
+	// there or was refused (MachineActs.ts); and when a conversation's person last spoke in it, none where
+	// other words came since, as a bot works there only while they are in one
+	`
+ALTER TABLE hosted_bots ADD COLUMN machine_folders TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE code_sessions ADD COLUMN person_spoke_at INTEGER;
+CREATE TABLE bot_machine_acts (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	machine TEXT NOT NULL,
+	project TEXT NOT NULL,
+	folder TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	what TEXT NOT NULL,
+	act TEXT,
+	undoes TEXT,
+	state TEXT NOT NULL,
+	said TEXT,
+	at INTEGER NOT NULL,
+	begun_at INTEGER,
+	done_at INTEGER
+);
+CREATE INDEX bot_machine_acts_bot ON bot_machine_acts (bot, at);
+CREATE INDEX bot_machine_acts_undoes ON bot_machine_acts (undoes) WHERE undoes IS NOT NULL;
+CREATE INDEX bot_machine_acts_open ON bot_machine_acts (state) WHERE state IN ('asked', 'sent');
+`,
+	// a program on its person's own machine that a bot running there has the confirmed tools of
+	// (BotPrograms.ts); what is confirmed and what was found last are JSON lists of each tool's words
+	`
+CREATE TABLE bot_programs (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	machine TEXT NOT NULL,
+	program TEXT NOT NULL,
+	found TEXT,
+	why TEXT,
+	tools TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	removed_at INTEGER
+);
+CREATE INDEX bot_programs_bot ON bot_programs (bot, created_at);
+`,
+	// what the clocks, the webhooks and the pages ask most, each read by the rows it is of and not by
+	// the whole table (test/QuickWhenFull.test.ts). A row written costs what a thousand read do, so none
+	// is moved by each reading of a session, whose updated_at only that of failed starts is on
+	`
+CREATE INDEX code_sessions_going ON code_sessions (checkfu)
+	WHERE bot IS NULL AND machine IS NULL AND checkfu IS NOT NULL AND state IS NOT 'ended';
+CREATE INDEX code_sessions_unreached ON code_sessions (updated_at)
+	WHERE failure = 'unreachable' AND checkfu IS NULL;
+CREATE INDEX code_sessions_standing ON code_sessions (standing) WHERE bot IS NOT NULL;
+CREATE INDEX code_sessions_machine ON code_sessions (machine, archived) WHERE machine IS NOT NULL;
+CREATE INDEX code_sessions_continues ON code_sessions (continues) WHERE continues IS NOT NULL;
+CREATE INDEX code_sessions_task ON code_sessions (task, created_at) WHERE task IS NOT NULL;
+CREATE INDEX code_sessions_shown ON code_sessions (id)
+	WHERE archived = 1 AND shown IS NOT NULL AND bot IS NULL;
+CREATE INDEX files_unattached ON files (uploaded_at) WHERE home IS NULL;
+CREATE INDEX said_session ON said (session);
+CREATE INDEX issues_delegated ON issues (delegate)
+	WHERE archived = 0 AND status NOT IN ('done', 'canceled', 'duplicate');
+CREATE INDEX notice_causes_seq ON notice_causes (seq);
+CREATE INDEX bot_mentions_held ON bot_mentions (held_at) WHERE held_at IS NOT NULL;
+CREATE INDEX bot_group_turns_waiting ON bot_group_turns (grp)
+	WHERE kind = 'said' AND state IN ('waiting', 'sending');
+CREATE INDEX bot_conversation_runs_ended ON bot_conversation_runs (ended_at) WHERE ended_at IS NOT NULL;
+CREATE INDEX code_changes_open ON code_changes (repo) WHERE state = 'open';
+CREATE INDEX code_changes_head ON code_changes (head);
+CREATE INDEX docs_designs ON docs (archived) WHERE kind = 'design';
+`,
+	// the coding tools a machine says can run a bot, a JSON list of their ids (BotMachines.ts)
+	`
+ALTER TABLE machines ADD COLUMN for_bots TEXT;
+`,
 	// a teammate taken off a bot loses their key in the same write, and keeps the vault it was in: put
 	// back, they get a new key there, and the chats that began with that vault act for them again. It
 	// is dropped once the bot is retired or either person leaves. And as a bot is retired or its person

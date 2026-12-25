@@ -72,7 +72,7 @@ const layerOf = (
 						from: 0,
 						lines: [],
 						going: true,
-						ports: open.map((port) => ({ port, kept: port < 39_410 })),
+						ports: open.map((port) => ({ port, kept: port >= 39_400 && port < 39_410 })),
 						gone: false,
 						trouble: null,
 					})),
@@ -197,12 +197,18 @@ describe("the app a session runs, beside its conversation", () => {
 		}
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})
-			yield* play.expect(Locator.text(/^Members can open this while it runs/u)).toExist()
+			yield* play
+				.expect(Locator.text("Members can open this while it runs", { exact: false }))
+				.toExist()
 			yield* play.click(HtmlLocator.role("radio", { name: "5173" }))
 			yield* play
-				.expect(Locator.text(/^Members are shown only the ports kept for this session/u))
+				.expect(
+					Locator.text("Members are shown only the ports kept for this session", { exact: false }),
+				)
 				.toExist()
-			yield* play.expect(Locator.text(/^Members can open this while it runs/u)).toBeAbsent()
+			yield* play
+				.expect(Locator.text("Members can open this while it runs", { exact: false }))
+				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layerOf([5173, 39_400], shared)), Effect.runPromise)
 	})
 
@@ -231,11 +237,7 @@ describe("the app a session runs, beside its conversation", () => {
 			const play = yield* HtmlPlay.make(Stage, {})
 			yield* play.expect(Locator.text("Its machine did not answer in time.")).toExist()
 			yield* play.expect(Locator.text("The app isn't running")).toBeAbsent()
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(Layer.mergeAll(layerOf([39_400]), unread)),
-			Effect.runPromise,
-		)
+		}).pipe(Effect.scoped, Effect.provide([layerOf([39_400]), unread]), Effect.runPromise)
 	})
 })
 
@@ -274,14 +276,12 @@ describe("pointing at an element of the app", () => {
 			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:50001/")
 			yield* says({ _tag: "Picked", picked: SAVE })
 			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:39400/")
-			yield* play.expect(Locator.text(/In the message box: button “Save”/u)).toExist()
+			yield* play
+				.expect(Locator.text("In the message box: button “Save”", { exact: false }))
+				.toExist()
 			assert.deepStrictEqual(asked, [39_400])
 			assert.deepStrictEqual(given, [pickedWords(SAVE, 39_400)])
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(Layer.mergeAll(layerOf([39_400]), picks)),
-			Effect.runPromise,
-		)
+		}).pipe(Effect.scoped, Effect.provide([layerOf([39_400]), picks]), Effect.runPromise)
 	})
 
 	it("frames it through kira where it is shown so, still at the app's own address", async () => {
@@ -306,7 +306,7 @@ describe("pointing at an element of the app", () => {
 			assert.deepStrictEqual(asked, [true])
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(Layer.mergeAll(layerOf([39_400], { ...GOING, away: true }), picks)),
+			Effect.provide([layerOf([39_400], { ...GOING, away: true }), picks]),
 			Effect.runPromise,
 		)
 	})
@@ -322,23 +322,30 @@ describe("pointing at an element of the app", () => {
 				)
 			},
 		})
+		// made as the page reads it: a play waits for what the page's own fibers do, and no other's
+		let moved: Queue.Queue<ReadonlyArray<number>> | undefined
+		const later = Stream.unwrap(
+			Effect.map(Queue.unbounded<ReadonlyArray<number>>(), (queue) => {
+				moved = queue
+				return Stream.fromQueue(queue)
+			}),
+		)
 		await Effect.gen(function* () {
-			const moved = yield* Queue.unbounded<ReadonlyArray<number>>()
-			yield* Effect.gen(function* () {
-				const play = yield* HtmlPlay.make(Stage, {})
-				yield* play.click(button("Pick"))
-				yield* play.expect(frame).toHaveAttribute("src", "http://localhost:49400/")
-				yield* play.expect(button("Pick")).toHaveAttribute("aria-pressed", "true")
-				Queue.offerUnsafe(moved, [39_401])
-				yield* play.expect(frame).toHaveAttribute("src", "http://localhost:39401/")
-				yield* play.expect(button("Pick")).toHaveAttribute("aria-pressed", "false")
-				yield* play.click(button("Pick"))
-				yield* play.expect(frame).toHaveAttribute("src", "http://localhost:49401/")
-				assert.deepStrictEqual(asked, [39_400, 39_401])
-			}).pipe(
-				Effect.provide(Layer.mergeAll(layerOf([39_400], GOING, Stream.fromQueue(moved)), picks)),
-			)
-		}).pipe(Effect.scoped, Effect.runPromise)
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.click(button("Pick"))
+			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:49400/")
+			yield* play.expect(button("Pick")).toHaveAttribute("aria-pressed", "true")
+			yield* Effect.sync(() => void (moved !== undefined && Queue.offerUnsafe(moved, [39_401])))
+			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:39401/")
+			yield* play.expect(button("Pick")).toHaveAttribute("aria-pressed", "false")
+			yield* play.click(button("Pick"))
+			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:49401/")
+			assert.deepStrictEqual(asked, [39_400, 39_401])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layerOf([39_400], GOING, later), picks]),
+			Effect.runPromise,
+		)
 	})
 
 	it("hears it only from where the app is shown, with the token of that press, and whole", () => {

@@ -85,16 +85,17 @@ export const AskForPullDialog = Html.component({
 	model: Schema.Struct({ open: Schema.Boolean, value: PullDraft }),
 	message: Message,
 	events: UiSchema.TaggedEnum({ Asked: { as: Schema.UndefinedOr(PullWords) } }),
-	restore: () => CLOSED,
+	restore: ({ value }) => ({ open: false, value }),
 }).make({
 	init: () => CLOSED,
 	update: ($, message) =>
 		Message.match(message, {
 			Open: () => $.evolve({ open: true }),
-			// what was typed is kept for the next time it is opened
+			// what was typed is kept for the next time it is opened: once asked too, as that may not arrive
 			Close: () => $.evolve({ open: false }),
 			Changed: ({ value }) => $.evolve({ value }),
-			Confirm: () => $.evolve(CLOSED).emit({ _tag: "Asked", as: pullWords($.model.value) }),
+			Confirm: () =>
+				$.evolve({ open: false }).emit({ _tag: "Asked", as: pullWords($.model.value) }),
 		}),
 	view: (h, { open, value }) =>
 		h.div.children(

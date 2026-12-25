@@ -128,7 +128,9 @@ export const TABLES = [
 	"bot_helpers",
 	"bot_asks",
 	"bot_pictures",
+	"bot_machine_acts",
 	"script_keys",
+	"bot_programs",
 	"bot_note_proposals",
 	"bot_suggestions",
 	"main_bots",
@@ -350,6 +352,8 @@ export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyA
 	],
 	// a script's key opens the door for whoever holds it: its app comes back, and a new key is made for it
 	script_keys: ["digest"],
+	// the text of files on a person's own computer, which kira holds a day at most
+	bot_machine_acts: ["act", "said"],
 	// the proof of a sign-in that is not finished: nothing to take back out of a backup
 	connection_signins: ["verifier", "redirect"],
 	// what the agent service holds of a watched app is this workspace's: one restored has its own made
@@ -420,8 +424,12 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_asks: "person = ?1",
 	// the pictures a bot made in a conversation, and the words they were asked for in: its person's alone
 	bot_pictures: "person = ?1",
+	// what a bot did in its person's folders on their own computer: theirs alone
+	bot_machine_acts: "person = ?1",
 	// which of a person's connected apps are keys for their scripts: theirs alone
 	script_keys: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
+	// the programs of a person's own machine they gave their bots: theirs alone
+	bot_programs: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// which of a person's bots take a workspace connection's tools: theirs alone
 	connection_bots: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// which apps a bot offered its person to use: theirs alone

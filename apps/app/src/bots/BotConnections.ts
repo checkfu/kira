@@ -23,9 +23,9 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { stillOpen } from "../StillOpen.ts"
 
-// The outside apps a bot takes its tools from. What is connected on the Connectors page is the
+// The outside apps a bot takes its tools from. What is connected on the Connections page is the
 // workspace's: here its person says which of it this bot takes, and connects an app the workspace
-// has none of yet, picking it from the same wall the Connectors page shows, or giving a server's
+// has none of yet, picking it from the same wall the Connections page shows, or giving a server's
 // address. A connection given to this bot from before is its own, and reads here with nothing to
 // change.
 
@@ -161,10 +161,10 @@ export const BotConnections = Html.component({
 				connection.state !== "working" &&
 					h.a
 						.attrs({
-							href: AppRoute.BotsConnectors.href(),
+							href: AppRoute.BotsConnections.href(),
 							...sx(styles.ownMark, settings.inlineLink),
 						})
-						.children(`${pillOf(connection).words}, in Connectors`),
+						.children(`${pillOf(connection).words}, in Connections`),
 				h.span.attrs(sx(styles.spread)).children(
 					// the workspace's are the ones to take and let go: one already this bot's
 					// own is only named here

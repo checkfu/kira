@@ -1,6 +1,6 @@
 import { makeKeyOf, personIn } from "@kira/board/AccessToken"
 import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
-import { AUTOMATION_HOOK_PATH } from "@kira/board/HookSecret"
+import { AUTOMATION_HOOK_PATH, handedHook, HOOK_SECRET_HEADER } from "@kira/board/HookSecret"
 import { askedInPath, LOGO_GATE_PATH, LOGO_PATH } from "@kira/board/Logos"
 import {
 	dropClaims,
@@ -186,9 +186,13 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 	// The code host's webhook, and automations' own: no person, no page. A signature over its bytes,
 	// or the secret its address holds, is its only gate, checked by the server; nobody is named on it.
 	if (path === GITHUB_HOOK_PATH || path.startsWith(AUTOMATION_HOOK_PATH)) {
-		const delivered = new Request(request)
+		const handed = handedHook(path)
+		const delivered = new Request(new URL(handed.path, request.url), request)
 		dropClaims(delivered.headers)
 		delivered.headers.delete(ACTOR_HEADER)
+		if (handed.secret !== undefined) {
+			delivered.headers.set(HOOK_SECRET_HEADER, handed.secret)
+		}
 		return env.KIRA.fetch(delivered)
 	}
 	// Another site's page cannot send a command, or read, as the person signed in here.

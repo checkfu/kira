@@ -219,6 +219,7 @@ const tending = (
 		sites: work.bot.sites,
 		secrets,
 		mayManage: work.bot.mayManage,
+		hasFolders: work.bot.machineFolders.length > 0,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
@@ -1032,7 +1033,9 @@ const tending = (
 	}).pipe(Effect.orElseSucceed(() => false))
 
 	const tend: Effect.Effect<void> = Effect.gen(function* () {
-		board.hosted.foldersLeft(yield* Clock.currentTimeMillis)
+		const now = yield* Clock.currentTimeMillis
+		board.hosted.foldersLeft(now)
+		board.signInsLeft(now)
 		const jobs = [
 			["workspace:vault", tendWorkspaceVault] as const,
 			...(board.connections.unlisted().length === 0

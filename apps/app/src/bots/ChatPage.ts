@@ -1076,6 +1076,15 @@ export const BotChatPage = Html.component({
 					),
 				// the conversation is the bot's one with this person: it has no title of its own, and a
 				// phone has the room for the bot's name and how it stands
+				chat.place &&
+					!model.narrow &&
+					h.span
+						.attrs({
+							title:
+								"Runs on your own computer. It takes no files there yet, and has none of its connected apps or skills.",
+							...sx(...factLook()),
+						})
+						.children(`${chat.place.tool} on ${chat.place.machine}`),
 				chat.main === true
 					? !model.narrow && h.span.attrs(sx(styles.title)).children("Your conversation")
 					: h.input
@@ -1311,7 +1320,9 @@ export const BotChatPage = Html.component({
 										starting
 											? bot?.state === "making"
 												? `${name} is being made…`
-												: `Starting ${name}…`
+												: chat.place
+													? `${name} starts here as soon as ${chat.place.machine} takes it up. It waits while that machine is offline.`
+													: `Starting ${name}…`
 											: "Reading the chat…",
 									),
 							// each drawn again only when it changed, or the bot's face did
@@ -1430,8 +1441,11 @@ export const BotChatPage = Html.component({
 										: null),
 							commands: [
 								// asked of a conversation that has begun, and never beside another side question
-								...(chat.run === null || chat.asideOf !== null ? [] : [ASIDE_COMMAND]),
-								...skillCommands(h.queries.skills, bot?.skills ?? []),
+								...(chat.run === null || chat.asideOf !== null || chat.place
+									? []
+									: [ASIDE_COMMAND]),
+								// on its person's computer it has none of them
+								...(chat.place ? [] : skillCommands(h.queries.skills, bot?.skills ?? [])),
 							],
 							hints: false,
 							// the caret is in the box as the page opens, or as soon as the box takes words: a
@@ -1442,8 +1456,9 @@ export const BotChatPage = Html.component({
 								life._tag === "Starting" || life._tag === "NotStarted" || bot?.paused === true
 									? false
 									: "fine",
-							// pictures picked, pasted or dropped anywhere on the page go with the next message
-							attachments: true,
+							// pictures picked, pasted or dropped anywhere on the page go with the next message; a
+							// machine is not sent them
+							attachments: !chat.place,
 							// a mic, where the browser can hear: what is said is written into the box. In a call
 							// the microphone is the call's
 							dictation: !calling,

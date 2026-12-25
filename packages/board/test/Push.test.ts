@@ -112,6 +112,67 @@ describe("what a person's devices are to be told", () => {
 		assert.deepStrictEqual(sent(board, START + 2 + DAY + 1), [])
 	})
 
+	it("is what is new, whatever older lines an import wrote since and however often it was told before", () => {
+		const { board } = opened()
+		board.push.turnOn(device("phone"), person(ADA, START))
+		board.projects.create({ id: "p", title: "Launch" }, person(BEA, START), "p")
+		// told many times with nothing else changed: each cause takes the next place in history
+		for (const time of [1, 2, 3, 4, 5]) {
+			board.notices.fromAutomation(
+				{
+					person: ADA,
+					automation: "auto_1",
+					reason: "run_failed",
+					why: `It failed ${time}`,
+					key: `told-${time}`,
+				},
+				START + time,
+			)
+		}
+		sent(board, START + 6)
+		const later = START + 2 * DAY
+		board.messages.post(
+			{ id: "message_1", homeType: "project", home: "p", body: "@Ada look" },
+			person(BEA, later),
+			"post",
+		)
+		board.messages.import(
+			{
+				id: "message_old",
+				homeType: "project",
+				home: "p",
+				author: BEA,
+				body: "From before",
+				postedAt: START - DAY,
+			},
+			{ ...person(ADA, later + 1), door: "import" },
+			"import",
+		)
+		assert.strictEqual(sent(board, later + 2)[0]?.show.length, 1)
+		assert.deepStrictEqual(sent(board, later + 3), [])
+	})
+
+	it("comes off a device once it is read, however long it stood there", () => {
+		const { board } = opened()
+		board.push.turnOn(device("phone"), person(ADA, START))
+		board.projects.create({ id: "p", title: "Launch" }, person(BEA, START), "p")
+		board.messages.post(
+			{ id: "message_1", homeType: "project", home: "p", body: "@Ada look" },
+			person(BEA, START + 1),
+			"post",
+		)
+		const [first] = sent(board, START + 2)
+		assert.strictEqual(first?.show.length, 1)
+		const later = START + 5 * DAY
+		assert.deepStrictEqual(sent(board, later), [])
+		for (const { id } of board.notices.inbox(ADA).entries) {
+			board.notices.mark(id, "read", person(ADA, later + 1))
+		}
+		assert.deepStrictEqual(sent(board, later + 2), [
+			{ id: "phone", show: [], close: first?.show ?? [] },
+		])
+	})
+
 	it("says no word anyone wrote unless its person asked for that, on that device", () => {
 		const { board } = opened()
 		board.push.turnOn(device("quiet"), person(ADA, START))

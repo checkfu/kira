@@ -406,6 +406,10 @@ export const makeBotNotes = (
 			const person = ownerOnly(bot, actor.by)
 			Schema.decodeSync(NotePath)(path)
 			const had = rowOf(bot, person, path)
+			if (had?.text === text) {
+				// it says so already: saved before, and the answer lost, it is no one else's change
+				return { ...lineOf(had), text, base: digestOf(text) }
+			}
 			if ((had === undefined ? "" : digestOf(had.text)) !== base) {
 				throw refusal("Changed")
 			}

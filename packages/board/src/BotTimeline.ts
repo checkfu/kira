@@ -4,6 +4,8 @@ import { BotId } from "./Bots.ts"
 import { REVIEW_WITHIN, ReviewState } from "./BotReviews.ts"
 import { TaskRunState, wokenState } from "./BotTasks.ts"
 import { AutomationVisit, RunSource, RunState } from "./ConversationRuns.ts"
+import { ActKind, ActState } from "./MachineActs.ts"
+import type { MachineActs } from "./MachineActs.ts"
 import { emailOf } from "./People.ts"
 import type { Records } from "./Records.ts"
 import { refusal, RefusalTag } from "./Refused.ts"
@@ -87,6 +89,22 @@ export const BotDid = Schema.Union([
 		state: ReviewState,
 		/** the reviewer's reason, or why it gave none */
 		why: Schema.String,
+	}),
+	/** what it read, wrote or ran in a folder on its person's computer, or they had put back there */
+	Schema.TaggedStruct("OnMachine", {
+		bot: OfBot,
+		id: Schema.String,
+		at: Schema.Int,
+		kind: ActKind,
+		/** the path, or the command */
+		what: Schema.String,
+		folder: Schema.String,
+		machine: Schema.String,
+		state: ActState,
+		/** why it was not done, where it was refused */
+		why: Schema.NullOr(Schema.String),
+		/** whether the file it wrote can be put back as it was */
+		undoable: Schema.Boolean,
 	}),
 ])
 export type BotDid = typeof BotDid.Type
@@ -193,6 +211,7 @@ export const makeBotTimeline = (
 	sql: Sql,
 	records: Pick<Records, "latestBy" | "present" | "canPutBack">,
 	ownerOf: (bot: string) => string | undefined,
+	machineActs: Pick<MachineActs, "did">,
 ) => {
 	/** The chats it was woken in: a task's or a watch's own, one a message named it in, an issue's. */
 	const woken = ({ bot, owner, from, until, take }: Span) =>
@@ -403,9 +422,14 @@ export const makeBotTimeline = (
 			}
 		})
 
+	const onMachine = (span: Span) =>
+		machineActs
+			.did(span.bot, span.owner, span)
+			.map((act): BotDid => ({ _tag: "OnMachine", bot: span.bot, ...act }))
+
 	const READS = {
 		runs,
-		changes,
+		changes: (span: Span) => [...changes(span), ...onMachine(span)],
 		refused,
 		asked: (span: Span) => [...asked(span), ...reviewed(span)],
 	} satisfies Readonly<Record<DidKind, (span: Span) => ReadonlyArray<BotDid>>>

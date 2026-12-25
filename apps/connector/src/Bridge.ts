@@ -7,9 +7,11 @@ import type {
 	CodeEvent,
 	FolderFault,
 	MachineArchiving,
+	MachineOwnProgram,
 	MachineProjectServers,
 	MachineRepo,
 	MachineServer,
+	OwnProgram,
 	ServerTried,
 	MachineSession,
 	NoTurn,
@@ -52,6 +54,8 @@ import {
 	TAKES_SERVERS,
 	RUNS_BOTS,
 	LANDS_EACH,
+	ACTS_IN_FOLDERS,
+	RUNS_PROGRAMS,
 	PULL_WORDS,
 	KEEPS_TURNS,
 	READS_FILES,
@@ -96,8 +100,9 @@ import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import { BrowserError } from "./BrowserPipe.ts"
 import type { Browsers } from "./Browsers.ts"
 import type { Arranging } from "./Arranging.ts"
-import { makeAcp, SESSION_SERVER } from "./Acp.ts"
+import { botServer, makeAcp, SESSION_SERVER } from "./Acp.ts"
 import type { AcpError, KiraKey } from "./Acp.ts"
+import type { Programs } from "./Programs.ts"
 import { serversFor, withOneMore } from "./ToolServers.ts"
 import type { Variables } from "./ToolServers.ts"
 import { forgetKept, letWaitsGo, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
@@ -107,6 +112,7 @@ import { Broken, serveChannels } from "./DataLine.ts"
 import type { Landing } from "./Landing.ts"
 import { deliverToAgent } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
+import type { FolderActs } from "./FolderActs.ts"
 import { makePickServer } from "./PickServer.ts"
 import { reaching } from "./Reach.ts"
 import { makeRunScripts } from "./RunScripts.ts"
@@ -171,6 +177,8 @@ export interface Kira {
 	readonly archiving?: Effect.Effect<ReadonlyArray<MachineArchiving>>
 	/** The projects with tool servers, as that reading said. */
 	readonly servers?: Effect.Effect<ReadonlyArray<MachineProjectServers>>
+	/** The programs this machine's owner gave their bots, as that reading said. */
+	readonly programs?: Effect.Effect<ReadonlyArray<MachineOwnProgram>>
 	/** The bytes of a file given to a session before it began. Left out, this machine takes none. */
 	readonly file?: (session: string, file: string) => Effect.Effect<Uint8Array, KiraError>
 	readonly placed: (session: string, terminal: string) => Effect.Effect<void, KiraError>
@@ -222,6 +230,8 @@ export interface BridgeOptions {
 	readonly agreed?: Agreements
 	/** This machine's environment, for the tool servers whose secrets it holds. Left out, none is set. */
 	readonly variables?: Variables
+	/** Runs the programs this machine's owner gave their bots. Left out, none is. */
+	readonly programs?: Programs
 	/** The browser a session's agent may be given. Left out, none is. */
 	readonly browsers?: Pick<Browsers, "server" | "show">
 	/** Tries a tool server its owner allowed. Left out, none can be tried here. */
@@ -240,6 +250,8 @@ export interface BridgeOptions {
 		readonly dial: Effect.Effect<{ readonly line: Line }, { readonly message: string }, Scope>
 		readonly connect: WebSocketConstructor["Service"]
 	}
+	/** Does what a bot of this machine's owner does in the folders they gave it here. Left out, none does. */
+	readonly folderActs?: FolderActs
 	readonly log?: (line: string) => Effect.Effect<void>
 }
 
@@ -287,7 +299,7 @@ const toldRun = (kira: Kira, session: string, id: string, state: RunState): Effe
 
 /** Whether kira may be asked again: it could not be reached or could not answer, not refused in words. */
 /**
- * What a person is told when a workspace made from a repository has no folder on this machine: the
+ * What a person is told when a project made from a repository has no folder on this machine: the
  * folder is theirs to give (`bun connector folder`), and the session is started again after.
  */
 const noFolderWords = (title: string, repo: string): string => {
@@ -315,7 +327,7 @@ const NO_FORK =
 const NO_FOLDER =
 	"This session could not go on in the folder of the earlier one: that folder is not on this machine any more, or could not be taken over, so its files would be missing. Look for it in the earlier session."
 
-/** What a person is told when the folder kept for their workspace on this machine will not do. */
+/** What a person is told when the folder kept for their project on this machine will not do. */
 const keptFolderWords = (repo: string, fault: FolderFault): string => {
 	const name = repo.replace(/^https:\/\/github\.com\//u, "")
 	const of = `The folder kept for ${name} on this machine`
@@ -376,6 +388,8 @@ export const makeBridge = (
 		const runners = yield* Ref.make<ReadonlyMap<string, Deferred.Deferred<AcpRunner, AcpError>>>(
 			new Map(),
 		)
+		/** The sessions here that are a bot's, each with the bot as kira last said it. */
+		const bots = new Map<string, NonNullable<MachineSession["bot"]>>()
 		/** The sessions whose agent runs here now, as of this reading. */
 		const runningNow = () => Ref.get(runners).pipe(Effect.map((all) => new Set(all.keys())))
 		/** The runner of a session, once its agent has started; none for a session that is not running here. */
@@ -570,6 +584,12 @@ export const makeBridge = (
 				return { _tag: "Tried", result } as const
 			})
 
+		const triedProgram = (program: OwnProgram) =>
+			(
+				options.programs?.attempt(program) ??
+				Effect.succeed({ _tag: "NotAllowed" } satisfies ServerTried)
+			).pipe(Effect.map((result) => ({ _tag: "Tried", result }) as const))
+
 		/** Does something to a session's files between two turns; none while one goes. */
 		const betweenTurns = <A>(session: string, work: Effect.Effect<A>) =>
 			Effect.flatMap(runnerOf(session), (ready) =>
@@ -621,6 +641,7 @@ export const makeBridge = (
 									attached: session.attached,
 									before,
 									about: session.bot?.about,
+									held: () => bots.get(session.id)?.held,
 									lastSeq: session.lastSeq,
 									kept: yield* readKept(session.id).pipe(
 										Effect.provideService(FileSystem.FileSystem, files),
@@ -631,7 +652,10 @@ export const makeBridge = (
 											? kira.tools(session.id).pipe(
 													Effect.map((given) => ({
 														...given,
-														name: session.bot === undefined ? SESSION_SERVER : "kira",
+														name:
+															session.bot === undefined
+																? SESSION_SERVER
+																: botServer(session.bot.id),
 													})),
 													// a key kira would not make leaves the session without its tools, said here
 													Effect.catch((error) =>
@@ -643,6 +667,12 @@ export const makeBridge = (
 											: undefined,
 									servers: (http) =>
 										Effect.gen(function* () {
+											if (session.bot !== undefined) {
+												return yield* (
+													options.programs?.given(session.bot.programs ?? []) ??
+													Effect.succeed({ given: [], left: [] })
+												)
+											}
 											const { given, left } = yield* serversFor({
 												servers: session.servers ?? [],
 												allowed: (server) => allowsServer(session.project?.id ?? null, server),
@@ -1111,10 +1141,10 @@ export const makeBridge = (
 				const repo = project?.repo ?? null
 				let folder = options.cwd
 				if (project !== null && repo !== null) {
-					// a workspace made from a repository never starts in the folder this program was
+					// a project made from a repository never starts in the folder this program was
 					// launched from: that is a folder of someone's, and not its code. SEEN (KIR-836):
 					// the agent had an empty repository and asked what to do. With no folder kept for
-					// it here, the session says so and does not start; only a session of no workspace,
+					// it here, the session says so and does not start; only a session of no project,
 					// or of one with no repository, starts in the launch folder
 					if (arranging === undefined) {
 						return noFolderWords(project.title, repo)
@@ -1209,8 +1239,6 @@ export const makeBridge = (
 
 		/** The sessions kira names no more whose waiting words were let go. */
 		const wordless = new Set<string>()
-		/** The sessions running here that are a bot's. */
-		const bots = new Set<string>()
 		/**
 		 * Ends each bot's agent that kira no longer names: its person took the bot off this machine, or
 		 * put it away. What is not said is read as over here, unlike a coding session, whose work is kept.
@@ -1222,7 +1250,7 @@ export const makeBridge = (
 				),
 			)
 			return Effect.forEach(
-				[...bots].filter((session) => !wanted.has(session)),
+				[...bots.keys()].filter((session) => !wanted.has(session)),
 				(session) => {
 					bots.delete(session)
 					return acpSessions.end(session)
@@ -1243,6 +1271,11 @@ export const makeBridge = (
 					new Set(sessions.filter((s) => s.state !== "ended" && !s.ending).map((s) => s.id)),
 				)
 				yield* endBotsBut(sessions)
+				yield* (
+					options.programs?.keep(
+						sessions.flatMap(({ bot, state }) => (state === "ended" ? [] : (bot?.programs ?? []))),
+					) ?? Effect.void
+				)
 				yield* bringBack(live)
 				// an archived session is not among them: the pictures sent to it go
 				yield* pictures?.clearBut(live) ?? Effect.void
@@ -1269,11 +1302,16 @@ export const makeBridge = (
 						}
 						continue
 					}
-					if (session.state === "ended" || running.has(session.id)) {
+					if (session.state === "ended") {
 						continue
 					}
 					if (session.bot !== undefined) {
-						bots.add(session.id)
+						bots.set(session.id, session.bot)
+					}
+					if (running.has(session.id)) {
+						continue
+					}
+					if (session.bot !== undefined) {
 						yield* botFolder(session.bot.id).pipe(
 							Effect.matchEffect({
 								onFailure: () =>
@@ -1404,7 +1442,9 @@ export const makeBridge = (
 						GOES_ON,
 						RUNS_BOTS,
 						RUN_LOGS,
+						...(options.folderActs === undefined ? [] : [ACTS_IN_FOLDERS]),
 						PICKS_ELEMENTS,
+						...(options.programs === undefined ? [] : [RUNS_PROGRAMS]),
 						...(options.data === undefined ? [] : [DATA_LINE]),
 						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
@@ -1635,7 +1675,9 @@ export const makeBridge = (
 									const arranged = yield* (
 										(words.change?._tag === "TestServer"
 											? triedServer(words.change.project, words.change.server)
-											: options.arranging?.arrange(words.change, words.title)) ??
+											: words.change?._tag === "TestProgram"
+												? triedProgram(words.change)
+												: options.arranging?.arrange(words.change, words.title)) ??
 										Effect.succeed({ _tag: "Refused", why: "not_kept" } as const)
 									).pipe(Effect.provideService(FileSystem.FileSystem, files))
 									yield* say({
@@ -1734,6 +1776,16 @@ export const makeBridge = (
 									say({ _tag: "filed", ask: words.ask, told }),
 								),
 							)
+						}
+						case "folderAct": {
+							// one still at work when the line goes ends with it: a command is stopped
+							return options.folderActs === undefined
+								? Effect.void
+								: Effect.forkScoped(
+										Effect.flatMap(options.folderActs(words.asked), (told) =>
+											say({ _tag: "folderActed", ask: words.ask, told }),
+										),
+									)
 						}
 						case "runLog": {
 							return Effect.forkScoped(

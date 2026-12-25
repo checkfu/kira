@@ -235,6 +235,9 @@ export const makeBotHelpers = (
 	return {
 		plan,
 		ended,
+		/** Whether the call with this key started its helpers: sent again, it starts and asks nothing. */
+		began: (key: string): boolean =>
+			any(sql, "SELECT 1 FROM bot_helper_sets WHERE id = ?", helperSetId(key)),
 
 		/**
 		 * Starts helpers side by side, each in a chat made as a hand-off's is. The same key again is

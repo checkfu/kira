@@ -394,13 +394,24 @@ const styles = stylex.create({
 	},
 	// on a phone the panels' buttons start a line of their own under the facts
 	// (their text, not their edge, lines up with the facts above: the button's own padding is let out)
+	// one row that scrolls sideways to both edges of the screen, as the facts do: wrapped, a second row
+	// of them took its height from the conversation
 	panels: {
-		display: { default: "contents", [NARROW_SHELL]: "flex" },
-		flexWrap: "wrap",
+		display: { default: "contents", [NARROW_SHELL]: "grid" },
+		gridAutoFlow: "column",
+		gridAutoColumns: "max-content",
+		justifyContent: "start",
 		alignItems: "center",
 		columnGap: space.sm,
 		flexBasis: "100%",
-		marginInlineStart: { default: 0, [NARROW_SHELL]: `calc(${space.md} * -1)` },
+		flexGrow: { default: 0, [NARROW_SHELL]: 1 },
+		minWidth: 0,
+		overflowX: { default: null, [NARROW_SHELL]: "auto" },
+		scrollbarWidth: "none",
+		marginInline: { default: 0, [NARROW_SHELL]: `calc(${space.lg} * -1)` },
+		paddingInline: { default: 0, [NARROW_SHELL]: `calc(${space.lg} - ${space.md})` },
+		// room for a focused button's ring, which the scrolling row would cut
+		paddingBlock: { default: 0, [NARROW_SHELL]: 3 },
 	},
 	// the next step: beside the title on a wide screen; on a phone, a line of its own, so the title's
 	// line keeps its room
@@ -840,7 +851,7 @@ export const CodeSessionPage = Html.component({
 		// whose bots said something to it: theirs, and everyone's connected ones
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
-		// a session's project is a workspace: a project the list of projects for Issues leaves out
+		// a session's project is one of Code's, which the list of projects for Issues leaves out
 		projects: { query: CodeProjects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		// what one on the agents' host changed in its workspace, by edit or command: read again each
@@ -2038,57 +2049,6 @@ export const CodeSessionPage = Html.component({
 									FrameIcon(h, "issues", 12),
 									h.span.attrs(sx(factWords)).children(issueKey(prefix, worksOn)),
 								),
-						// the session that started it, which is told how it stands
-						card !== undefined &&
-							(card.startedBy ?? null) !== null &&
-							h.a
-								.attrs({
-									href: codeSessionHref(card.startedBy ?? ""),
-									title: startedBy,
-									...sx(...factLink(styles.otherSession)),
-								})
-								.children(
-									FrameIcon(h, "code", 12),
-									h.span.attrs(sx(styles.whereWords)).children(startedBy),
-								),
-						// the session it was made from, and stays apart from
-						card !== undefined &&
-							card.forked !== null &&
-							h.a
-								.attrs({
-									href: codeSessionHref(card.forked.session),
-									title: forkedFrom,
-									...sx(...factLink(styles.otherSession)),
-								})
-								.children(
-									FrameIcon(h, "branch", 12),
-									h.span.attrs(sx(styles.whereWords)).children(forkedFrom),
-								),
-						// the session it goes on from
-						earlier !== null &&
-							h.a
-								.attrs({
-									href: codeSessionHref(earlier.id),
-									title: `Goes on from ${earlier.title}`,
-									...sx(...factLink(styles.otherSession)),
-								})
-								.children(
-									FrameIcon(h, "thread", 12),
-									h.span.attrs(sx(styles.whereWords)).children(`Goes on from ${earlier.title}`),
-								),
-						// the one that went on from it
-						later !== null &&
-							h.a
-								.key("later")
-								.attrs({
-									href: codeSessionHref(later.id),
-									title: `Went on in ${later.title}`,
-									...sx(...factLink(styles.otherSession)),
-								})
-								.children(
-									FrameIcon(h, "thread", 12),
-									h.span.attrs(sx(styles.whereWords)).children(`Went on in ${later.title}`),
-								),
 						// it was told words from outside: what it did is read with that in mind
 						detail !== undefined &&
 							detail.outside.length > 0 &&
@@ -2217,6 +2177,58 @@ export const CodeSessionPage = Html.component({
 									card.place.folders.length === 1
 										? `Only ${card.place.folders[0]} is checked out`
 										: `Only ${card.place.folders.length} folders are checked out`,
+								),
+						// the other sessions it came from or went on in, after all that is of itself
+						// the session that started it, which is told how it stands
+						card !== undefined &&
+							(card.startedBy ?? null) !== null &&
+							h.a
+								.attrs({
+									href: codeSessionHref(card.startedBy ?? ""),
+									title: startedBy,
+									...sx(...factLink(styles.otherSession)),
+								})
+								.children(
+									FrameIcon(h, "code", 12),
+									h.span.attrs(sx(styles.whereWords)).children(startedBy),
+								),
+						// the session it was made from, and stays apart from
+						card !== undefined &&
+							card.forked !== null &&
+							h.a
+								.attrs({
+									href: codeSessionHref(card.forked.session),
+									title: forkedFrom,
+									...sx(...factLink(styles.otherSession)),
+								})
+								.children(
+									FrameIcon(h, "branch", 12),
+									h.span.attrs(sx(styles.whereWords)).children(forkedFrom),
+								),
+						// the session it goes on from
+						earlier !== null &&
+							h.a
+								.attrs({
+									href: codeSessionHref(earlier.id),
+									title: `Goes on from ${earlier.title}`,
+									...sx(...factLink(styles.otherSession)),
+								})
+								.children(
+									FrameIcon(h, "thread", 12),
+									h.span.attrs(sx(styles.whereWords)).children(`Goes on from ${earlier.title}`),
+								),
+						// the one that went on from it
+						later !== null &&
+							h.a
+								.key("later")
+								.attrs({
+									href: codeSessionHref(later.id),
+									title: `Went on in ${later.title}`,
+									...sx(...factLink(styles.otherSession)),
+								})
+								.children(
+									FrameIcon(h, "thread", 12),
+									h.span.attrs(sx(styles.whereWords)).children(`Went on in ${later.title}`),
 								),
 					),
 					// what it opens beside it; on a phone, their own line, their words in line with the facts'
@@ -2720,13 +2732,13 @@ export const CodeSessionPage = Html.component({
 							),
 						),
 					// how its work lands: said once it rests or is over, never over an agent at work
-					// once, too: the open Changes panel says it over the files. And on a machine only
-					// there: its two commands would take the terminal's room, most of a phone's screen.
-					// No branch for its work is said in the conversation, once
+					// once, too: the open Changes panel says it over the files, and one over on a machine
+					// says it in its last line. No branch for its work is said in the conversation, once
 					card !== undefined &&
 						!working &&
 						!changesOpen &&
-						!onMachine &&
+						runs !== "terminal" &&
+						!(onMachine && ended && landing._tag === "BranchOnly") &&
 						landing._tag !== "NoRepository" &&
 						LandingLine(h, landing, "dock"),
 					// over for good: nothing more is said to it, and a new session is where to go on

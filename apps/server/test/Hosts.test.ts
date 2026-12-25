@@ -14,6 +14,7 @@ const WORKERS: ReadonlyArray<readonly [string, boolean]> = [
 	["apps/server/src/KiraServer.ts", true],
 	["apps/server/src/KiraMail.ts", false],
 	["apps/door/src/Door.worker.ts", false],
+	["apps/door/src/Preview.worker.ts", false],
 	["apps/app/worker.ts", false],
 ]
 

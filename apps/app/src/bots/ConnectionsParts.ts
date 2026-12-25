@@ -36,7 +36,7 @@ import { TakenBy, takenWords } from "./ConnectApp.ts"
 import { hostOf, logo } from "./AppWall.ts"
 import { stillOpen } from "../StillOpen.ts"
 
-// Connectors' parts: what one connection shows, and what a server by its address asks. The page
+// Connections' parts: what one connection shows, and what a server by its address asks. The page
 // (Connections.ts) holds the state and the calls; these are what its view is built of, each with
 // the words it says in one place.
 
@@ -647,7 +647,7 @@ const CustomServerFormEvents = UiSchema.TaggedEnum({ Connected: {} })
 
 /**
  * The form for a server by its address: the workspace's connection, made the usual way. Both the
- * Connectors page and a bot's page show it, so a server the agent service lists none of is
+ * Connections page and a bot's page show it, so a server the agent service lists none of is
  * connected from either.
  */
 export const CustomServerForm = Html.component({

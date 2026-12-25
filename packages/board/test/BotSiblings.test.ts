@@ -164,8 +164,8 @@ describe("a bot that sets up its person's other bots", () => {
 
 	it("always waits for a yes, whatever mode the bot that asks is in", () => {
 		const { b, door, call, waiting } = setUp()
-		for (const mode of ["careful", "usual", "reviewed", "free"] as const) {
-			b.hosted.edit(MAX, { mode }, person(ADA, 5))
+		for (const [at, mode] of (["careful", "usual", "reviewed", "free"] as const).entries()) {
+			b.hosted.edit(MAX, { mode }, person(ADA, 5 + at))
 			for (const ask of [
 				{ command: "BotMake", input: NOTES, key: `m-${mode}` },
 				{ command: "BotChange", input: { bot: "Owl", name: "Heron" }, key: `c-${mode}` },
@@ -296,6 +296,27 @@ describe("a bot that sets up its person's other bots", () => {
 		assert.strictEqual(change(door.get({ bot: OWL }, call()).bot?.base, "k3"), "NeedsApproval")
 		assert.strictEqual(yes(T0 + 2).state, "used")
 		assert.deepInclude(b.hosted.get(OWL), { name: "Heron", instructions: "Be Heron." })
+	})
+
+	it("says on the card when the bot to change runs on its person's own computer", () => {
+		const { b, door, call, waiting } = setUp()
+		const ask = (name: string) =>
+			refusedAs(() =>
+				door.act({ command: "BotChange", input: { bot: OWL, name }, key: name }, call()),
+			)
+		assert.strictEqual(ask("Heron"), "NeedsApproval")
+		assert.notInclude(waiting()[0]?.shown ?? "", "Runs on")
+		door.answer(waiting()[0]?.id ?? "", false, person(ADA, T0))
+		const MINI = `machine_${"1".repeat(32)}`
+		b.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 5))
+		b.machines.saidRunsBots(MINI, true)
+		b.hosted.edit(
+			OWL,
+			{ engine: { machine: MINI, tool: "claude", name: "Claude" } },
+			person(ADA, 6),
+		)
+		assert.strictEqual(ask("Egret"), "NeedsApproval")
+		assert.include(waiting()[0]?.shown ?? "", "Runs on: Your own computer, with Claude")
 	})
 
 	it("does on a yes only what the card shows, whatever else it was sent with", () => {

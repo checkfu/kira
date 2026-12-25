@@ -1,6 +1,6 @@
 import { ACT_RUN_HEADER, ACT_SECRET_HEADER, ACT_STEP_HEADER } from "@kira/board/AutomationActWire"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
-import { AUTOMATION_ACT_PATH, automationHookPath } from "@kira/board/HookSecret"
+import { AUTOMATION_ACT_PATH, automationHookPath, HOOK_SECRET_HEADER } from "@kira/board/HookSecret"
 import {
 	ACP_SESSIONS,
 	MACHINE_CAN_HEADER,
@@ -355,11 +355,16 @@ describe("a webhook from outside, at the door", () => {
 		assert.strictEqual(bare.status, 401)
 	})
 
-	it("hands on an automation's delivery at its address", async () => {
+	it("hands on an automation's delivery with its secret beside the path, which a trace holds", async () => {
 		const { sent, ask } = setUp()
 		const path = `/api/hooks/automation/a1/${SECRET}`
-		await ask(path, { method: "POST", headers: { "content-length": "2" }, body: "hi" })
-		assert.strictEqual(new URL(sent[0]?.url ?? "").pathname, path)
+		await ask(path, {
+			method: "POST",
+			headers: { "content-length": "2", [HOOK_SECRET_HEADER]: "f".repeat(64) },
+			body: "hi",
+		})
+		assert.strictEqual(new URL(sent[0]?.url ?? "").pathname, "/api/hooks/automation/a1")
+		assert.strictEqual(sent[0]?.headers.get(HOOK_SECRET_HEADER), SECRET)
 		assert.strictEqual(await sent[0]?.text(), "hi")
 	})
 
