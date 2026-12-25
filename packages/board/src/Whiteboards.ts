@@ -4,6 +4,7 @@ import type { Docs } from "./Docs.ts"
 import { docType } from "./Docs.ts"
 import type { Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
+import { takenOffAtDoor } from "./WhiteboardDoorTurn.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
@@ -62,6 +63,11 @@ export const WhiteboardChange = Schema.Union([
 	/** fields set on shapes: each named field replaces the shape's; one given as null is removed */
 	Schema.TaggedStruct("Patch", {
 		patches: Schema.Array(Schema.Struct({ id: Schema.String, patch: Shape })),
+		/**
+		 * the turned group these take the turn off, with all in it left where it is seen. Two people
+		 * may do so at once from the same board: it is done once, and passed over after
+		 */
+		whileTurned: Schema.optionalKey(Schema.String),
 	}),
 	/** shapes taken off, with everything inside them */
 	Schema.TaggedStruct("Remove", { ids: Schema.Array(Schema.String) }),
@@ -146,6 +152,57 @@ const StepRow = Schema.Struct({
 	touched: Schema.String,
 	was: Schema.NullOr(Schema.String),
 })
+
+/**
+ * What a step did, to be undone where a group it knew turned has had its turn taken off, then or
+ * since: the shapes in that group are kept another way now, so each goes back as it was seen, and
+ * the turn stays off.
+ */
+const withoutTurnsBack = (
+	now: ReadonlyArray<Shape>,
+	dids: ReadonlyArray<Did>,
+	later: ReadonlyArray<typeof StepRow.Type>,
+): ReadonlyArray<Did> => {
+	const steps = [dids, ...later.map((step) => (step.was === null ? [] : parseDids(step.was)))]
+	const here = new Map(now.map((shape) => [String(shape["id"]), shape]))
+	const level = new Set(
+		steps.flat().flatMap((did) => {
+			const at = here.get(did.id)
+			return did.did === "changed" &&
+				at?.["kind"] === "group" &&
+				!isTurned(at) &&
+				isTurned(parseShape(did.shape))
+				? [did.id]
+				: []
+		}),
+	)
+	if (level.size === 0) {
+		return dids
+	}
+	// the board as it stood before the step: each step since taken back, the newest first
+	const then = new Map(here)
+	for (const did of steps.toReversed().flatMap((step) => step.toReversed())) {
+		const at = then.get(did.id)
+		if (did.did === "made") {
+			then.delete(did.id)
+		} else if (did.did === "removed") {
+			then.set(did.id, { ...parseShape(did.shape), parent: did.parent })
+		} else if (did.did === "changed") {
+			then.set(did.id, parseShape(did.shape))
+		} else if (did.did === "moved" && at !== undefined) {
+			then.set(did.id, { ...at, parent: did.parent })
+		}
+	}
+	const places = new Map(
+		takenOffAtDoor([...then.values()], level).map(({ id, patch }) => [id, patch]),
+	)
+	return dids.map((did) => {
+		const place = places.get(did.id)
+		return place !== undefined && (did.did === "changed" || did.did === "removed")
+			? { ...did, shape: JSON.stringify({ ...parseShape(did.shape), ...place }) }
+			: did
+	})
+}
 
 /** What a shape a change names, and that is not here, does to it: refuses it, or is passed over. */
 type Missing = "refuses" | "passes"
@@ -246,6 +303,8 @@ const standing = (held: Held, change: WhiteboardChange): WhiteboardChange => {
 	}
 }
 
+const isTurned = (shape: Shape) => typeof shape["rotation"] === "number" && shape["rotation"] !== 0
+
 const apply = (held: Held, change: WhiteboardChange): void => {
 	switch (change._tag) {
 		case "Create": {
@@ -281,6 +340,10 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 			return
 		}
 		case "Patch": {
+			const group = change.whileTurned
+			if (group !== undefined && !(held.parents.has(group) && isTurned(shapeOf(held, group)))) {
+				return
+			}
 			for (const { id, patch } of change.patches) {
 				if (!held.parents.has(id)) {
 					throw refusal("NotFound", `There is no shape ${id} on this whiteboard.`)
@@ -516,7 +579,7 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 					)
 				}
 				const since = new Set(later.flatMap((each) => parseIds(each.touched)))
-				const dids = parseDids(undone.was)
+				const dids = withoutTurnsBack(whiteboards.read(id).shapes, parseDids(undone.was), later)
 				const now = placed(id)
 				const here = new Map(now.map((row) => [row.id, row]))
 				const madeThen = new Set(dids.filter((each) => each.did === "made").map((each) => each.id))

@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { ConnectorEnd as End } from "@kira/board/SketchBinding"
 import { box, boxFromPoints, rotatedBounds, rotatePoint, union } from "@kira/board/SketchGeometry"
 import type { Box, Point } from "@kira/board/SketchGeometry"
-import { keptOnMove, movedBy } from "@kira/board/SketchPlace"
+import { keptOnMove, movedBy, turnedGroupOver, turnsTakenOff } from "@kira/board/SketchPlace"
 import { seen, turned, turnIn, turnOver, wayUnturned } from "@kira/board/SketchTurn"
 import {
 	connectorEnds,
@@ -555,7 +555,71 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 export const applyChanges = (
 	shapes: ReadonlyArray<Shape>,
 	changes: ReadonlyArray<CanvasChange>,
-): ReadonlyArray<Shape> => settle(changes.reduce(applyOne, shapes))
+): ReadonlyArray<Shape> => edited(shapes, changes).now
+
+/** The turned groups something was changed in, or in what they hold: the outermost of each. */
+const turnsMet = (
+	before: ReadonlyArray<Shape>,
+	after: ReadonlyArray<Shape>,
+): ReadonlySet<string> => {
+	const met = new Set<string>()
+	if (!after.some((s) => s.kind === "group" && (s.rotation ?? 0) !== 0)) {
+		return met
+	}
+	const was = new Map(before.map((s) => [s.id, s]))
+	const { byId } = indexScene(after)
+	const meet = (id: string | null) => {
+		const group = turnedGroupOver(byId, id)
+		if (group !== undefined) {
+			met.add(group)
+		}
+	}
+	for (const s of after) {
+		const old = was.get(s.id)
+		if (old !== s) {
+			meet(s.id)
+			meet(old === undefined ? null : parentOf(old))
+		}
+	}
+	for (const s of before) {
+		if (!byId.has(s.id)) {
+			meet(parentOf(s))
+		}
+	}
+	return met
+}
+
+/** A scene with the turn taken off some groups, and all in them seen where it was. */
+export const withoutTurns = (
+	shapes: ReadonlyArray<Shape>,
+	groups: Iterable<string>,
+): ReadonlyArray<Shape> => {
+	const places = turnsTakenOff(indexScene(shapes).byId, groups)
+	return places.size === 0
+		? shapes
+		: shapes.map((s) => (places.has(s.id) ? { ...s, ...places.get(s.id) } : s))
+}
+
+/**
+ * A scene after changes, and the one to go back to. A group keeps no turn of its own: the first
+ * change in a turned one takes the turn off, and going back leaves it off. Both scenes show what
+ * they always showed.
+ */
+export const edited = (
+	shapes: ReadonlyArray<Shape>,
+	changes: ReadonlyArray<CanvasChange>,
+): {
+	readonly was: ReadonlyArray<Shape>
+	readonly now: ReadonlyArray<Shape>
+	/** the groups whose turn was taken off */
+	readonly level: ReadonlySet<string>
+} => {
+	const after = changes.reduce(applyOne, shapes)
+	const level = turnsMet(shapes, after)
+	return level.size === 0
+		? { was: shapes, now: settle(after), level }
+		: { was: settle(withoutTurns(shapes, level)), now: settle(withoutTurns(after, level)), level }
+}
 
 /** Fits each text to its words, each shape to the words it holds and each group around its children, and lays out each auto-layout frame. */
 export const settle = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> =>
@@ -582,7 +646,8 @@ const fitGroups = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 		const bounds = union(kids.map((k) => boxKept(live, k)))
 		if (bounds === null) {
 			now.delete(group.id)
-		} else {
+		} else if ((group.rotation ?? 0) === 0) {
+			// a turned one turns about the middle of its box: it stands until its turn is taken off
 			now.set(group.id, { ...(now.get(group.id) ?? group), ...bounds })
 		}
 	}

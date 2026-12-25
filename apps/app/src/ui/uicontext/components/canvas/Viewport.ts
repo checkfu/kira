@@ -98,6 +98,7 @@ import {
 	previewOf,
 	showsTextBar,
 	slantedAlone,
+	turnsTogether,
 	handlesShown,
 	visiblePaints,
 	wireOnScreen,
@@ -2582,17 +2583,17 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 		const selection = topmost(index, props.selection).filter((id) => index.byId.has(id))
 		const selectionShape = selection.length === 1 ? live.byId.get(selection[0] ?? "") : undefined
 		const slanted = slantedAlone(live, selectionShape)
-		// several layers turning together keep the box they started in, turned with them
+		// several layers turning together, and a group, keep the box they started in, turned with them
 		const picture = gesture._tag === "Cropping" ? live.byId.get(gesture.id) : undefined
 		const cropping = picture === undefined ? undefined : seen(live, picture)
-		const turning = gesture._tag === "Rotating" && gesture.ids.length > 1 ? gesture : null
+		const turning = gesture._tag === "Rotating" && turnsTogether(index, gesture) ? gesture : null
 		const selBox =
 			turning !== null
 				? turning.bounds
 				: slanted !== undefined
 					? box(slanted.x, slanted.y, slanted.w, slanted.h)
 					: selectionBounds(live, selection)
-		const selRotation = turning !== null ? turning.angle - turning.from : (slanted?.rotation ?? 0)
+		const selRotation = turning?.angle ?? slanted?.rotation ?? 0
 		const hover =
 			model.hover !== null && !props.selection.includes(model.hover) && gesture._tag === "Idle"
 				? live.byId.get(model.hover)

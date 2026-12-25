@@ -1,6 +1,13 @@
 import { Option, Schema } from "effect"
 import { ConnectorEnd, isConnector } from "./SketchBinding.ts"
-import { insideOf, keptInPlace, keptOnMove, lineMoved } from "./SketchPlace.ts"
+import {
+	insideOf,
+	keptInPlace,
+	keptOnMove,
+	lineMoved,
+	turnedGroupOver,
+	turnsTakenOff,
+} from "./SketchPlace.ts"
 import type { PlacePatch } from "./SketchPlace.ts"
 import { keptUnder, seenUnder, turned, turnIn, turnOver, unturned } from "./SketchTurn.ts"
 import type { Shape } from "./Whiteboards.ts"
@@ -118,3 +125,38 @@ export const keptAtDoor = (
 		id,
 		patch: written(patch),
 	}))
+
+/** What takes the turn off groups with all they hold left where it is seen, as a whiteboard keeps it. */
+export const takenOffAtDoor = (
+	all: ReadonlyArray<Shape>,
+	groups: Iterable<string>,
+): ReadonlyArray<{ readonly id: string; readonly patch: Shape }> =>
+	[...turnsTakenOff(sketchedById(all), groups)].map(([id, patch]) => ({
+		id,
+		patch: written(patch),
+	}))
+
+/**
+ * A whiteboard ready for a change in these shapes: the turned groups they are in have their turn
+ * taken off first, by `first`, and `all` is the shapes after that.
+ */
+export const levelled = (
+	all: ReadonlyArray<Shape>,
+	ids: ReadonlyArray<string | null | undefined>,
+): {
+	readonly all: ReadonlyArray<Shape>
+	readonly first: ReadonlyArray<{
+		readonly _tag: "Patch"
+		readonly patches: ReadonlyArray<{ readonly id: string; readonly patch: Shape }>
+	}>
+} => {
+	const byId = sketchedById(all)
+	const patches = takenOffAtDoor(all, new Set(ids.flatMap((id) => turnedGroupOver(byId, id) ?? [])))
+	const places = new Map(patches.map(({ id, patch }) => [id, patch]))
+	return patches.length === 0
+		? { all, first: [] }
+		: {
+				all: all.map((shape) => ({ ...shape, ...places.get(String(shape["id"])) })),
+				first: [{ _tag: "Patch", patches }],
+			}
+}

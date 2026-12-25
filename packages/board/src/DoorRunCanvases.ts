@@ -34,7 +34,7 @@ import {
 	shapesFromDoor,
 } from "./WhiteboardDoor.ts"
 import type { DoorShapeEdit } from "./WhiteboardDoor.ts"
-import { drawnInto, keptAtDoor, keptPatch } from "./WhiteboardDoorTurn.ts"
+import { drawnInto, keptAtDoor, keptPatch, levelled } from "./WhiteboardDoorTurn.ts"
 import { placedItem } from "./WhiteboardPlace.ts"
 import { captureKey } from "./WebPage.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
@@ -227,14 +227,13 @@ export const makeCanvasesActs = (core: DoorCore) => {
 						}
 					}
 				}
+				const { all, first } = levelled(
+					board.whiteboards.read(whiteboard.id).shapes,
+					given.shapes.map((shape) => shape.into),
+				)
 				board.whiteboards.change(
 					whiteboard.id,
-					[
-						{
-							_tag: "Create",
-							shapes: drawnInto(board.whiteboards.read(whiteboard.id).shapes, shapes),
-						},
-					],
+					[...first, { _tag: "Create", shapes: drawnInto(all, shapes) }],
 					call.actor,
 					key,
 				)
@@ -248,6 +247,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				const whiteboard = findWhiteboard(given.whiteboard)
 				intoAHolder(whiteboard, given.into)
 				const item = board.whiteboardItems.get(given.item)
+				const { all, first } = levelled(board.whiteboards.read(whiteboard.id).shapes, [given.into])
 				const { shapes, top } = placedItem(item.shapes, stemOf(key), given)
 				// what an item holds from outside is marked where it is put, read or not
 				const by = board.whiteboardItems.outside(item)
@@ -256,9 +256,17 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				board.whiteboards.change(
 					whiteboard.id,
 					[
+						...first,
+						// a group in the item keeps no turn of its own either
 						{
 							_tag: "Create",
-							shapes: drawnInto(board.whiteboards.read(whiteboard.id).shapes, shapes),
+							shapes: drawnInto(
+								all,
+								levelled(
+									shapes,
+									shapes.map((shape) => String(shape["id"])),
+								).all,
+							),
 						},
 					],
 					by,
@@ -284,19 +292,20 @@ export const makeCanvasesActs = (core: DoorCore) => {
 					)
 				}
 				checkEnds(whiteboard, given.shape, given.set)
-				const patch = keptPatch(
-					board.whiteboards.read(whiteboard.id).shapes,
-					shape,
-					patchFromDoor(given.shape, kind, given.set, shape),
-				)
+				const { all, first } = levelled(board.whiteboards.read(whiteboard.id).shapes, [given.shape])
+				const level = all.find((each) => each["id"] === given.shape) ?? shape
+				const patch = keptPatch(all, level, patchFromDoor(given.shape, kind, given.set, level))
 				if (Object.values(given.set).every((value) => value === undefined)) {
 					throw refusal("BadInput", "Name at least one field to set.")
 				}
 				board.whiteboards.change(
 					whiteboard.id,
-					holdsLabel(kind)
-						? labelChanges(whiteboard.id, shape, patch, given.set)
-						: [{ _tag: "Patch", patches: [{ id: given.shape, patch }] }],
+					[
+						...first,
+						...(holdsLabel(kind)
+							? labelChanges(whiteboard.id, level, patch, given.set)
+							: [{ _tag: "Patch" as const, patches: [{ id: given.shape, patch }] }]),
+					],
 					call.actor,
 					key,
 				)
@@ -308,8 +317,15 @@ export const makeCanvasesActs = (core: DoorCore) => {
 			case "WhiteboardRemove": {
 				const given = decode(Acts.WhiteboardRemove.input, input)
 				const whiteboard = findWhiteboard(given.whiteboard)
-				const all = board.whiteboards.read(whiteboard.id).shapes
+				const found = board.whiteboards.read(whiteboard.id).shapes
 				const shapes = [...new Set(given.shapes)]
+				// what is left of a turned group is level, as after any change in one
+				const { all, first } = levelled(
+					found,
+					found.flatMap(({ id: each, parent }) =>
+						shapes.includes(String(each)) && typeof parent === "string" ? [parent] : [],
+					),
+				)
 				const missing = shapes.filter((id) => !all.some((shape) => shape["id"] === id))
 				if (missing.length > 0) {
 					throw refusal(
@@ -321,6 +337,7 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				board.whiteboards.change(
 					whiteboard.id,
 					[
+						...first,
 						...(letGo.length === 0 ? [] : [{ _tag: "Patch" as const, patches: letGo }]),
 						{ _tag: "Remove", ids: shapes },
 					],
@@ -338,14 +355,15 @@ export const makeCanvasesActs = (core: DoorCore) => {
 				intoAHolder(whiteboard, given.into)
 				// a shape named twice is moved, and said, once
 				const shapes = [...new Set(given.shapes)]
-				const kept = keptAtDoor(
-					board.whiteboards.read(whiteboard.id).shapes,
-					shapes,
-					given.into ?? null,
-				)
+				const { all, first } = levelled(board.whiteboards.read(whiteboard.id).shapes, [
+					...shapes,
+					given.into,
+				])
+				const kept = keptAtDoor(all, shapes, given.into ?? null)
 				board.whiteboards.change(
 					whiteboard.id,
 					[
+						...first,
 						...(kept.length === 0 ? [] : [{ _tag: "Patch" as const, patches: kept }]),
 						{
 							_tag: "Reparent",
