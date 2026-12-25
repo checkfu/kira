@@ -1,11 +1,13 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { webAddress } from "./FromWeb.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import { Id } from "./Values.ts"
 
-// The web pages bots' watches look at. kira reads each on its own, with no model: its words are
-// compared with the ones read last, and only a change is something for the bot to start on. The
-// first reading is what later ones are compared with, and starts nothing.
+// What bots' watches look at: a web page, or what one tool of a connected app answers. kira reads
+// each on its own, with no model: its words are compared with the ones read last, and only a change
+// is something for the bot to start on. The first reading is what later ones are compared with, and
+// starts nothing.
 
 /** How often a page is read, in minutes: every five at the most, once a day at the least. */
 const EVERY_LEAST = 5
@@ -25,6 +27,35 @@ export const PageAsked = Schema.Struct({
 })
 export type PageAsked = typeof PageAsked.Type
 
+/** The most a watched tool may be asked with, as JSON. */
+const INPUT_MOST = 4000
+
+/** What a connected app is asked: one of its tools, with its arguments by name. */
+export const AppCall = Schema.Struct({
+	connection: Id,
+	tool: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+	input: Schema.Record(Schema.String, Schema.Json),
+})
+export type AppCall = typeof AppCall.Type
+
+export const AppAsked = Schema.Struct({
+	...AppCall.fields,
+	pick: PageAsked.fields.pick,
+	every: PageAsked.fields.every,
+})
+export type AppAsked = typeof AppAsked.Type
+
+/** Why a tool can't be asked with this, whatever tool it is; undefined when it can. */
+export const inputRefused = (input: AppCall["input"]): string | undefined => {
+	const text = JSON.stringify(input)
+	return text.length > INPUT_MOST
+		? `What a watched tool is asked with is ${INPUT_MOST} characters at most.`
+		: // the agent service fills these in, and a check has nothing to fill them with
+			text.includes("{{")
+			? "What a watched tool is asked with is the same each time: it can't hold {{ }}."
+			: undefined
+}
+
 /** The page a bot asks to watch, in the door's words: read every hour unless it says how often. */
 export const pageOf = ({
 	page = "",
@@ -36,9 +67,12 @@ export const pageOf = ({
 	readonly every?: number | undefined
 }): PageAsked => ({ url: page, every, ...(pick === undefined ? {} : { pick }) })
 
-/** A watched page as its person sees it. */
+/** What a watch looks at, as its person sees it. */
 export const WatchedPage = Schema.Struct({
+	/** the page's address; empty where it is an app that is asked */
 	url: Schema.String,
+	/** what a connected app is asked; null for a page */
+	call: Schema.NullOr(AppCall).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	pick: Schema.NullOr(Schema.String),
 	every: Schema.Int,
 	checkedAt: Schema.NullOr(Schema.Int),
@@ -50,12 +84,43 @@ export const WatchedPage = Schema.Struct({
 })
 export type WatchedPage = typeof WatchedPage.Type
 
-const { blank: _blank, ...ROW_FIELDS } = WatchedPage.fields
+const { blank: _blank, call: _call, ...ROW_FIELDS } = WatchedPage.fields
 const PageRow = Schema.Struct({
 	...ROW_FIELDS,
+	connection: Schema.NullOr(Schema.String),
+	tool: Schema.NullOr(Schema.String),
+	input: Schema.NullOr(Schema.fromJsonString(AppCall.fields.input)),
 	text: Schema.NullOr(Schema.String),
 	fails: Schema.Int,
 })
+const callOf = ({
+	connection,
+	tool,
+	input,
+}: Pick<typeof PageRow.Type, "connection" | "tool" | "input">): AppCall | null =>
+	connection === null || tool === null ? null : { connection, tool, input: input ?? {} }
+
+const TextPart = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })
+const isTextPart = Schema.is(TextPart)
+const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+
+/**
+ * What a tool answered, as lines to compare: its text, or its JSON laid out with a value to a line,
+ * so a change names the value that changed and a line can be picked by what it says.
+ */
+export const answerText = (answer: Schema.Json): string => {
+	if (typeof answer === "string") {
+		return Option.match(readJson(answer), {
+			onNone: () => answer,
+			onSome: (held) =>
+				typeof held === "object" && held !== null ? JSON.stringify(held, null, 1) : answer,
+		})
+	}
+	// the service hands on the parts of an answer that has no value of its own
+	return Array.isArray(answer) && answer.length > 0 && answer.every(isTextPart)
+		? answer.map((part) => answerText(part.text)).join("\n")
+		: JSON.stringify(answer, null, 1)
+}
 
 /** Elements whose insides are not words on the page. */
 const UNREAD = new Set(["script", "style", "noscript", "template", "svg", "head"])
@@ -139,14 +204,14 @@ const cut = (lines: ReadonlyArray<string>): string => {
 	return text.length > TOLD_MOST ? `${text.slice(0, TOLD_MOST - 1)}…` : text
 }
 
-/** What is different between two readings of a page, in words for the bot. */
-export const changeWords = (url: string, was: string, now: string): string => {
+/** What is different between two readings, in words for the bot, under what is said of them first. */
+export const changeWords = (first: string, was: string, now: string): string => {
 	const [before, after] = [was.split("\n"), now.split("\n")]
 	const [had, has] = [new Set(before), new Set(after)]
 	const added = after.filter((line) => line !== "" && !had.has(line))
 	const gone = before.filter((line) => line !== "" && !has.has(line))
 	return [
-		`The page ${url} changed.`,
+		first,
 		added.length === 0 ? "" : `New on it:\n${cut(added)}`,
 		gone.length === 0 ? "" : `No longer on it:\n${cut(gone)}`,
 		added.length === 0 && gone.length === 0 ? "The same lines are in another order." : "",
@@ -174,8 +239,8 @@ export const makeWatchedPages = (sql: Sql) => {
 		rows(
 			sql,
 			PageRow,
-			`SELECT url, pick, every, checked_at AS checkedAt, changed_at AS changedAt, fault, text, fails
-			FROM bot_watch_pages WHERE watch = ?`,
+			`SELECT url, connection, tool, input, pick, every, checked_at AS checkedAt, changed_at AS changedAt,
+				fault, text, fails FROM bot_watch_pages WHERE watch = ?`,
 			watch,
 		)[0]
 	return {
@@ -184,8 +249,8 @@ export const makeWatchedPages = (sql: Sql) => {
 			if (found === undefined) {
 				return null
 			}
-			const { text, fails: _fails, ...page } = found
-			return { ...page, blank: text === "" }
+			const { text, fails: _fails, connection, tool, input, ...page } = found
+			return { ...page, call: callOf({ connection, tool, input }), blank: text === "" }
 		},
 		add: (watch: string, { url, pick, every }: PageAsked, at: number) =>
 			sql.run(
@@ -196,14 +261,72 @@ export const makeWatchedPages = (sql: Sql) => {
 				every,
 				at,
 			),
-		remove: (watch: string) => sql.run("DELETE FROM bot_watch_pages WHERE watch = ?", watch),
+		addCall: (watch: string, { connection, tool, input, pick, every }: AppAsked, at: number) =>
+			sql.run(
+				`INSERT INTO bot_watch_pages (watch, url, connection, tool, input, pick, every, check_at)
+				VALUES (?, '', ?, ?, ?, ?, ?, ?)`,
+				watch,
+				connection,
+				tool,
+				JSON.stringify(input),
+				pick?.trim() || null,
+				every,
+				at,
+			),
+		/** The agent service holds this copy of what is asked, sent as the one with this digest. */
+		copied: (watch: string, copy: string, digest: string) =>
+			sql.atomically(() => {
+				sql.run(
+					"UPDATE bot_watch_pages SET copy = ?, sent = ? WHERE watch = ?",
+					copy,
+					digest,
+					watch,
+				)
+				// the watch went while its copy was being made: nothing else would say it is there
+				sql.run(
+					`INSERT OR IGNORE INTO bot_watch_copies_gone (copy)
+					SELECT ? WHERE NOT EXISTS (SELECT 1 FROM bot_watch_pages WHERE watch = ?)`,
+					copy,
+					watch,
+				)
+			}),
+		/** The app was asked, as this run there: its answer is looked for next at `again`. */
+		asked: (watch: string, run: string, at: number, again: number) =>
+			sql.run(
+				"UPDATE bot_watch_pages SET run = ?, run_at = ?, check_at = ? WHERE watch = ?",
+				run,
+				at,
+				again,
+				watch,
+			),
+		/** Its answer has not come: it is looked for again at `again`. */
+		waits: (watch: string, again: number) =>
+			sql.run("UPDATE bot_watch_pages SET check_at = ? WHERE watch = ?", again, watch),
+		/** Nothing could be asked, which says nothing of the app: it is asked at its next time. */
+		putOff: (watch: string, at: number) =>
+			sql.run(
+				"UPDATE bot_watch_pages SET run = NULL, check_at = ? + every * 60000 WHERE watch = ?",
+				at,
+				watch,
+			),
+		/** Copies on the agent service of watches that are gone: archived there, then let go of here. */
+		copiesGone: (most: number): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ copy: Schema.String }),
+				"SELECT copy FROM bot_watch_copies_gone ORDER BY copy LIMIT ?",
+				most,
+			).map(({ copy }) => copy),
+		copyDropped: (copy: string) =>
+			sql.run("DELETE FROM bot_watch_copies_gone WHERE copy = ?", copy),
 		/** Read next as soon as may be. */
 		soon: (watch: string, at: number) =>
 			sql.run("UPDATE bot_watch_pages SET check_at = ? WHERE watch = ?", at, watch),
 		/** Read as if for the first time: what it said before is not compared with. */
 		afresh: (watch: string, at: number) =>
 			sql.run(
-				"UPDATE bot_watch_pages SET check_at = ?, text = NULL, fails = 0, fault = NULL WHERE watch = ?",
+				`UPDATE bot_watch_pages SET check_at = ?, text = NULL, fails = 0, fault = NULL, run = NULL
+				WHERE watch = ?`,
 				at,
 				watch,
 			),
@@ -216,7 +339,8 @@ export const makeWatchedPages = (sql: Sql) => {
 			const changed = found.text !== null && found.text !== text
 			sql.run(
 				`UPDATE bot_watch_pages SET text = ?, checked_at = ?, check_at = ? + every * 60000,
-					changed_at = CASE WHEN ? THEN ? ELSE changed_at END, fails = 0, fault = NULL WHERE watch = ?`,
+					changed_at = CASE WHEN ? THEN ? ELSE changed_at END, fails = 0, fault = NULL, run = NULL
+				WHERE watch = ?`,
 				text,
 				at,
 				at,
@@ -225,7 +349,16 @@ export const makeWatchedPages = (sql: Sql) => {
 				watch,
 			)
 			return changed
-				? { _tag: "Changed", words: changeWords(found.url, found.text ?? "", text) }
+				? {
+						_tag: "Changed",
+						words: changeWords(
+							found.tool === null
+								? `The page ${found.url} changed.`
+								: `What ${found.tool} answers changed.`,
+							found.text ?? "",
+							text,
+						),
+					}
 				: { _tag: "Same" }
 		},
 		failed: (watch: string, why: string, at: number): Reading => {
@@ -234,7 +367,7 @@ export const makeWatchedPages = (sql: Sql) => {
 				return { _tag: "Same" }
 			}
 			sql.run(
-				`UPDATE bot_watch_pages SET fails = fails + 1, fault = ?, checked_at = ?,
+				`UPDATE bot_watch_pages SET fails = fails + 1, fault = ?, checked_at = ?, run = NULL,
 					check_at = ? + every * 60000 WHERE watch = ?`,
 				why.slice(0, 300),
 				at,

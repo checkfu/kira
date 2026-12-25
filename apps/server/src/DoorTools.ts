@@ -59,10 +59,11 @@ import { asksForIcons, iconsIn, iconsRead, withIcons } from "@kira/board/Icons"
 import { DesignAsked } from "@kira/board/DesignReads"
 import { QuestionAsked } from "@kira/board/Questions"
 import type { HostReading } from "@kira/board/DoorSchemas"
-import { ASKED_WAIT_MOST, AskedInFull, askedAfter, askedSettled } from "@kira/board/DoorAsked"
+import { ASKED_WAIT_MOST, AskedInFull, askedAfter } from "@kira/board/DoorAsked"
 import type { AskedReading } from "@kira/board/DoorAsked"
 import type { StepsRead } from "@kira/board/DoorRuns"
 import type { TraceStep } from "@kira/board/Automations"
+import { askedReading } from "./AskedReading.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { answerDesign } from "./DesignAnswers.ts"
 import type { CapturePage } from "./CapturePage.ts"
@@ -824,9 +825,6 @@ const namesModel = Schema.is(
 	]),
 )
 
-/** ASKED_AGAIN_AFTER: how often a bot that is waited for is looked at again, in ms. */
-const ASKED_AGAIN_AFTER = 2000
-
 /** What the door reads of the agents' host: a hosted session's turn, and the steps of a run there. */
 type DoorHost = Pick<Checkfu, "latest" | "calls"> &
 	Partial<Pick<Checkfu, "prices" | "askedSince">> & {
@@ -1014,41 +1012,24 @@ export const doorHandlers = (
 			),
 		)
 
-	/**
-	 * A conversation the caller started, read until its bot is done or the wait is over. The caller is
-	 * admitted anew at each look, so one its person turns off meanwhile is answered no more.
-	 */
-	const askedReading = (given: {
+	/** A conversation the caller started with a bot, waited for as they ask; nothing where they name none. */
+	const askedOf = (given: {
 		readonly chat?: string | undefined
 		readonly after?: string | undefined
 		readonly wait?: number | undefined
-	}) =>
-		Effect.gen(function* () {
-			const { chat } = given
-			const read = host?.askedSince
-			if (chat === undefined || read === undefined) {
-				return undefined
-			}
-			const until = (yield* Clock.currentTimeMillis) + (given.wait ?? 0) * 1000
-			let reading: AskedReading | undefined
-			let going = true
-			while (going) {
-				const { life, after } = yield* answerRead("get", ({ actor }) => ({
-					life: board.botAsks.get(chat, actor).life,
-					after: askedAfter(given.after),
-				}))
-				reading =
-					life._tag === "Running"
-						? yield* Effect.orElseSucceed(read(life.run, after), () => undefined)
-						: undefined
-				const left = until - (yield* Clock.currentTimeMillis)
-				going = !askedSettled(life, reading) && left > 0
-				if (going) {
-					yield* Effect.sleep(Math.min(left, ASKED_AGAIN_AFTER))
-				}
-			}
-			return reading
-		})
+	}): Effect.Effect<AskedReading | undefined, typeof DoorRefused.Type> => {
+		const { chat } = given
+		return chat === undefined || host?.askedSince === undefined
+			? Effect.undefined
+			: askedReading(
+					host.askedSince,
+					answerRead("get", ({ actor }) => ({
+						life: board.botAsks.get(chat, actor).life,
+						after: askedAfter(given.after),
+					})),
+					given.wait ?? 0,
+				)
+	}
 
 	/** An answer with the sentence that messages name the agent, when some do: said after the work, so a read of them counts. */
 	const told = <A extends object>(
@@ -1216,7 +1197,7 @@ export const doorHandlers = (
 			Effect.gen(function* () {
 				const reading = yield* readingOf(given.code)
 				const steps = yield* stepsRead(given.run)
-				const asked = yield* askedReading(given)
+				const asked = yield* askedOf(given)
 				const words = given.icons
 				const icons =
 					words === undefined ? undefined : yield* Effect.map(ICONS, (set) => iconsRead(set, words))

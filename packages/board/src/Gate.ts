@@ -295,6 +295,7 @@ export const REACH = {
 	Join: { person: "Join" },
 	BotDisconnect: { person: "DisconnectBot" },
 	BotSet: { person: "ChangeBot" },
+	ScriptKeyMake: { person: "ConnectBot" },
 	// a bot that lives in kira is its person's to make, change and talk to: never another bot's
 	HostedBots: "read",
 	HostedBotsShared: "read",

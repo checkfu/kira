@@ -205,6 +205,8 @@ export interface HostedBotWork {
 	/** The host's agent and vault, once made. */
 	readonly agent: string | null
 	readonly vault: string | null
+	/** Whether its vault holds, or is about to hold, a secret its commands are sent with. */
+	readonly secrets: boolean
 	/** When it last changed: what the host hears is as of then. */
 	readonly asOf: number
 }

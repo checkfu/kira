@@ -147,8 +147,10 @@ const webTools = (off: ToolsOff) =>
  * decides what a bot may do), the web, to search it and read its pages, and a question to its person. A careful
  * one asks before each command and each step in the browser; reading, and its own files, wait for nobody. What its
  * person turned off is not there at all.
+ * With a secret of its own (`secrets`) any command may send it to its hosts, so each is a call out: it
+ * asks first in every mode but free, as such a call of a marked bot does.
  */
-export const botToolsFor = (mode: BotMode, off: ToolsOff = []) => [
+export const botToolsFor = (mode: BotMode, off: ToolsOff = [], secrets = false) => [
 	doorToolset,
 	// a browser it drives itself; its person watches, or takes over, through the chat's live view, and
 	// it may ask them to take it over (the host holds that call until they answer)
@@ -168,7 +170,7 @@ export const botToolsFor = (mode: BotMode, off: ToolsOff = []) => [
 		configs: [
 			...(off.includes("computer")
 				? [...COMMANDS, ...WRITES].map((name) => ({ name, enabled: false }))
-				: mode === "careful"
+				: mode === "careful" || (secrets && mode === "usual")
 					? COMMANDS.map((name) => ({ name, permission_policy: ASKS }))
 					: []),
 			...webTools(off),
@@ -323,6 +325,8 @@ export interface BotOnHost {
 	readonly mode?: BotMode
 	/** What its person turned off. */
 	readonly toolsOff?: ToolsOff
+	/** Whether its vault holds a secret of its own, or is about to. */
+	readonly secrets?: boolean
 	/** Its person's name, as kira knows it. */
 	readonly person: string
 	/**
