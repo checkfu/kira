@@ -13,6 +13,7 @@ import { digestOf } from "./TextDigest.ts"
 import { personFor } from "./Values.ts"
 import { startsWith, titleOfPrompt } from "./CodeSessionTypes.ts"
 import { offeredOf } from "./ConnectionOffers.ts"
+import { botCalled } from "./HostedBotTypes.ts"
 import { shapeSaid } from "./DoorRunCore.ts"
 import type { DoorCore } from "./DoorRunCore.ts"
 
@@ -385,7 +386,7 @@ export const makeTalkActs = (core: DoorCore) => {
 					call.actor.at,
 				)
 				return {
-					done: "Proposed: it waits for the bot's person to read and add. Tell your teammate it is not kept until then.",
+					done: "Proposed: it waits for the bot's person to read and add, and is not kept until then.",
 				}
 			}
 			case "Handoff": {
@@ -410,7 +411,7 @@ export const makeTalkActs = (core: DoorCore) => {
 					call.actor.at,
 				)
 				return {
-					done: `Handed the work to ${handed.name}. It does it in a chat of its own, and you are told here when it stops: tell your person what came of it.`,
+					done: `Handed the work to ${handed.name}. It does it in a chat of its own. ${botCalled(board.hosted, call.actor.by)} is told in the conversation when it stops, and then says what came of it.`,
 				}
 			}
 			case "HelpersStart": {
@@ -420,7 +421,7 @@ export const makeTalkActs = (core: DoorCore) => {
 				}
 				board.helpers.start(key, call.actor.by, call.actor.for, helpers, call.actor.at)
 				return {
-					done: `Started ${helpers.length} helpers, each in a chat of its own. You are told here, once, what they all said when the last has stopped, or after thirty minutes. Leave their parts to them; end your turn if you have nothing else to do.`,
+					done: `Started ${helpers.length} helpers, each in a chat of its own. ${botCalled(board.hosted, call.actor.by)} is told in the conversation, once, what they all said when the last has stopped, or after thirty minutes. It leaves their parts to them, and ends its turn if it has nothing else to do.`,
 				}
 			}
 			case "BotAsk": {

@@ -8,7 +8,7 @@ import type { Command, Done, DoorCall } from "./DoorSchemas.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { personFor } from "./Values.ts"
 import { emailOf } from "./People.ts"
-import { titleOf } from "./HostedBotTypes.ts"
+import { botCalled, titleOf } from "./HostedBotTypes.ts"
 import type { Step } from "./AutomationDefinition.ts"
 import type { Definition, EventCondition } from "./Automations.ts"
 import { taskAsked, taskModel } from "./DoorStanding.ts"
@@ -250,7 +250,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 					board.automations.turnOnMadeByBot(id, person, call.actor, `${key}:on`)
 				})
 				return {
-					done: `Made the automation ${title} (${id}), on, ${when}. ${model === undefined ? "Each time it comes round you are asked in your conversation, as a card that names it, and your answer waits there, unread." : `Each time it comes round you are asked in a chat of its own, on ${model}, and your answer waits there, unread.`}`,
+					done: `Made the automation ${title} (${id}), on, ${when}. ${model === undefined ? `Each time it comes round ${itself.name} is asked in its conversation, as a card that names it, and its answer waits there, unread.` : `Each time it comes round ${itself.name} is asked in a chat of its own, on ${model}, and its answer waits there, unread.`}`,
 				}
 			}
 			case "TaskChange": {
@@ -403,7 +403,9 @@ export const makeAgentsActs = (core: DoorCore) => {
 			case "InstructionsSet": {
 				const given = decode(Acts.InstructionsSet.input, input)
 				board.hosted.setInstructions(call.actor.by, given.text, call.actor, key)
-				return { done: "Updated what you should do. The next chat starts from the new words." }
+				return {
+					done: `Updated what ${botCalled(board.hosted, call.actor.by)} should do. The next chat starts from the new words.`,
+				}
 			}
 			case "SelfSet": {
 				const { look, ...given } = decode(Acts.SelfSet.input, input)
@@ -414,7 +416,7 @@ export const makeAgentsActs = (core: DoorCore) => {
 					key,
 				)
 				return {
-					done: `Changed. You are ${bot.name} now${given.model === undefined && given.effort === undefined ? "" : ", and conversations begun from now on use the new model and effort"}.${given.backups === undefined ? "" : ` Your backup models: ${bot.backups.length === 0 ? "none" : bot.backups.join(", ")}.`}`,
+					done: `Changed. The bot is called ${bot.name} now${given.model === undefined && given.effort === undefined ? "" : ", and conversations begun from now on use the new model and effort"}.${given.backups === undefined ? "" : ` Its backup models: ${bot.backups.length === 0 ? "none" : bot.backups.join(", ")}.`}`,
 				}
 			}
 			case "BotMake": {
