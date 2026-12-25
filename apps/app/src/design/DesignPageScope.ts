@@ -45,6 +45,7 @@ import { arranged, FIRST_VIEW, loneFrame } from "./Stage.ts"
 import { fitBounds, zoomAt, stepZoom } from "../ui/uicontext/components/canvas/Camera.ts"
 import { placeBetween } from "@kira/board/Body"
 import { FAR_NUDGE } from "./Nudge.ts"
+import { goneUnder } from "./GoneUnder.ts"
 import type { PixelChoice } from "./Pixels.ts"
 import { KeepPixels } from "./Pixels.ts"
 import { atWidths, keyedAt, seenAt, triedOn, tryingOf } from "./LayerWidths.ts"
@@ -508,12 +509,19 @@ export const scopeOf = ($: PageUpdate) => {
 	const editing = (changes: ReadonlyArray<Change>, asked: ReadonlyArray<string>) => {
 		const added = asked.length === 0 ? {} : { added: asked }
 		const answered = {
-			onSuccess: (outcomes: ReadonlyArray<typeof CanvasOutcome.Type>) => {
+			onSuccess: ({
+				outcomes,
+				there,
+			}: {
+				readonly outcomes: ReadonlyArray<typeof CanvasOutcome.Type>
+				readonly there: ReadonlyArray<string>
+			}) => {
 				const refused = outcomes.find((outcome) => outcome !== "applied" && outcome !== "nothing")
 				return DesignPageMessage.Edited({
 					reason:
 						refused === undefined ? null : (REFUSED.get(refused) ?? "That could not be done."),
 					...added,
+					gone: goneUnder(changes, canvas?.layers ?? [], there),
 				})
 			},
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>

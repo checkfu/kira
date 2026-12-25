@@ -160,6 +160,31 @@ describe("the rows the panel shows", () => {
 		assert.strictEqual(styleOf(boardStyle, [line, { ...arrow, endHead: "bar" }]).endHead, "bar")
 	})
 
+	it("shows in each row the first picked shape's that has it, whatever was picked first", () => {
+		const note = shape("note", "sticky", {
+			fills: [{ id: "note-f", color: "#FFFFFF" }],
+			font: { ...font, size: 36 },
+		})
+		const red = { ...box, strokes: [{ id: "box-s", color: "#E03131" }], strokeWidth: 4, radius: 0 }
+		for (const picked of [
+			[red, note],
+			[note, red],
+		]) {
+			const { sticky, fontSize, stroke, fill, strokeWidth, edges } = styleOf(boardStyle, picked)
+			assert.deepStrictEqual(
+				{ sticky, fontSize, stroke, fill, strokeWidth, edges },
+				{
+					sticky: "#FFFFFF",
+					fontSize: 36,
+					stroke: "#E03131",
+					fill: red.fills?.[0]?.color ?? null,
+					strokeWidth: 4,
+					edges: "sharp",
+				},
+			)
+		}
+	})
+
 	it("offers each pick where it applies", () => {
 		assert.deepStrictEqual(rows([box]), [true, true, false])
 		assert.deepStrictEqual(rows([ring]), [true, false, false])

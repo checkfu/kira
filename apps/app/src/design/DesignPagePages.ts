@@ -61,7 +61,7 @@ export const pagesUpdates = {
 		return $.evolve({ error: null, steps: cleared, made }).run(
 			EditCanvas.make({ id: $.props.id, changes: [...copy.changes] }).pipe(
 				Command.match({
-					onSuccess: (outcomes) =>
+					onSuccess: ({ outcomes }) =>
 						DesignPageMessage.AddedPage(
 							outcomes[0] === "applied"
 								? { page: copy.page, reason: null }

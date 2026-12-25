@@ -1,6 +1,7 @@
 import { STATES } from "@kira/board/States"
 import { Labelling } from "./LabelVersion.ts"
 import { Trial } from "./PresentChoices.ts"
+import { Gone } from "./GoneUnder.ts"
 import { SIZINGS } from "./Layers.ts"
 import { Run } from "@kira/board/Runs"
 import { CONSTRAINTS } from "./Constraints.ts"
@@ -476,7 +477,11 @@ export const pageMessages = {
 	Edited: {
 		reason: Schema.NullOr(Schema.String),
 		added: Schema.optional(Schema.Array(Schema.String)),
+		/** layers someone deleted before it reached the board, which keep it out of sight */
+		gone: Schema.optional(Schema.Array(Gone)),
 	},
+	/** a layer deleted under this person's work is brought back, from the toast that says so */
+	BroughtBack: { layer: Schema.String },
 	/** typing in a text paused on these words: they are kept, and it stays open */
 	TypingPaused: {
 		layer: Schema.String,

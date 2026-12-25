@@ -1,3 +1,4 @@
+import { withScheme } from "@kira/board/Attachments"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -12,6 +13,13 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 
 // A shape's link: a small field for its address. Saving puts it on the shape, Remove takes it off,
 // and only a web address, http or https, is taken. The board puts the change on the shape.
+
+/** A site named as people say it: "example.com", with a path or none. */
+const SITE = /^[\p{L}\d-]+(\.[\p{L}\d-]+)+([:/?#]|$)/u
+
+/** The address someone typed: "example.com/a" is on the web, as it is where an issue takes a link. */
+export const typedAddress = (text: string): string | null =>
+	linkAddress(SITE.test(text.trim()) ? withScheme(text) : text)
 
 const LinkMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
@@ -49,14 +57,14 @@ export const LinkDialog = Html.component({
 		LinkMessage.match(message, {
 			Typed: ({ text }) => $.evolve({ draft: text }),
 			Submitted: () => {
-				const address = linkAddress($.model.draft)
+				const address = typedAddress($.model.draft)
 				return address === null ? $.model : $.emit(LinkEvents.Saved({ address }))
 			},
 			Removed: () => $.emit(LinkEvents.Removed()),
 			Closed: () => $.emit(LinkEvents.Closed()),
 		}),
 	view: (h, model) => {
-		const address = linkAddress(model.draft)
+		const address = typedAddress(model.draft)
 		// said once something is typed, not before: an empty field is not yet wrong
 		const wrong = model.draft.trim() !== "" && address === null
 		return Dialog(h, {

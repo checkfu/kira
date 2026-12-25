@@ -1052,7 +1052,7 @@ export const handlers = (
 			acting((actor) => ({ mark: board.designs.nameVersion(id, { label, mark }, actor) })),
 		WhiteboardGet: ({ id, since }) => acting(() => board.whiteboards.read(id, since)),
 		WhiteboardChange: ({ id, changes, key }) =>
-			acting((actor) => board.whiteboards.change(id, changes, actor, key)),
+			acting((actor) => board.whiteboards.change(id, changes, actor, key, "passes")),
 		WhiteboardItems: (_) => acting(() => board.whiteboardItems.list()),
 		WhiteboardItemAdd: ({ item }) => acting((actor) => board.whiteboardItems.add(item, actor)),
 		WhiteboardItemRename: ({ id, name }) =>
