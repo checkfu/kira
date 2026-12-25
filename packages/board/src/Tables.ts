@@ -4550,4 +4550,12 @@ CREATE VIEW lake_spend AS
 		FROM deleted_costs
 	);
 `,
+	`
+-- A coding session deleted for good before its history was erased with it: its lines hold nothing
+-- now, as an erased issue's do. The lines stay, with who did what and when. Only a session whose
+-- row is gone: a bot's chat is in the same table and is never deleted, so its lines are as they were.
+UPDATE changes SET was = NULL, now = NULL
+WHERE type = 'code_session' AND (was IS NOT NULL OR now IS NOT NULL)
+	AND NOT EXISTS (SELECT 1 FROM code_sessions WHERE code_sessions.id = changes.record);
+`,
 ]
