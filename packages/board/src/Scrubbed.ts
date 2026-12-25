@@ -55,13 +55,18 @@ const KEYS: ReadonlyArray<RegExp> = [
 	/(?<![A-Za-z0-9])(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{20,}={0,2}/gu,
 ]
 
+/** Words with what was secret put as "…", and whether any were a key, or a person's address. */
+interface Unkeyed {
+	readonly text: string
+	readonly keys: boolean
+	readonly addresses: boolean
+}
+
 /**
  * A person's own words with each address of a person's and each thing that looks like a key put as
  * "…", and whether there were any: what leaves the workspace in a file. Never longer than it was.
  */
-export const withoutKeys = (
-	text: string,
-): { readonly text: string; readonly keys: boolean; readonly addresses: boolean } => {
+export const withoutKeys = (text: string): Unkeyed => {
 	const signedOut = text
 		.replaceAll(SIGN_IN, "$1…@")
 		.replaceAll(/\b(bearer|basic)\s+(?=\S*\d)[\w.~+/=-]{8,}/giu, "$1 …")

@@ -4,6 +4,7 @@ import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
 import { makeBoard } from "../src/Board.ts"
 import { BotFile } from "../src/BotFile.ts"
+import type { NewBotWatch } from "../src/BotWatches.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
@@ -52,7 +53,7 @@ const adas = () => {
 	b.skills.give(MAX, [], [skill.id], person(ADA, 5), "give")
 	let n = 0
 	const door = makeDoor(b)
-	const asMax = (command: "TaskAdd" | "TaskRemove" | "Remember", input: object) =>
+	const asMax = (command: "TaskAdd" | "TaskRemove" | "Remember", input: Schema.Json) =>
 		door.act(
 			{ command, input },
 			{
@@ -68,7 +69,7 @@ const adas = () => {
 		catchUp: true,
 	})
 	asMax("Remember", { path: "private.md", text: "Ada's mother is called Ruth." })
-	const watch = (id: string, about: object) =>
+	const watch = (id: string, about: Omit<NewBotWatch, "id" | "bot" | "prompt">) =>
 		b.watches.add(
 			{ id: `watch_${id}`, bot: MAX, prompt: "Look into it.", ...about },
 			person(ADA, 6),
@@ -103,7 +104,7 @@ describe("a bot as a file", () => {
 	it("holds what the bot was told and does on its own, and survives being written and read", () => {
 		const { file } = adas().botFiles.of({ _tag: "Bot", id: MAX }, person(ADA, NOW))
 		assert.deepStrictEqual(
-			Schema.decodeUnknownSync(Schema.fromJsonString(BotFile))(JSON.stringify(file, null, "\t")),
+			Schema.decodeSync(Schema.fromJsonString(BotFile))(JSON.stringify(file, null, "\t")),
 			file,
 		)
 		assert.isUndefined(file.group)

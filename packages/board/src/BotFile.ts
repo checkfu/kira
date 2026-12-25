@@ -27,7 +27,6 @@ import { PageAsked } from "./WatchedPages.ts"
 const BOT_FILE_MOST = 512 * 1024
 
 const Hosts = Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(253)))
-const none = Schema.withDecodingDefaultKey(Effect.succeed([]))
 
 const FileTask = Schema.Struct({
 	prompt: WatchPrompt,
@@ -43,7 +42,7 @@ const FileWatch = Schema.Union([
 		kind: Schema.Literal("event"),
 		prompt: WatchPrompt,
 		event: Schema.String.check(Schema.isMaxLength(60)),
-		filters: WatchFilters.pipe(none),
+		filters: WatchFilters.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	/** its address is made where it is brought in, by its person */
 	Schema.Struct({ kind: Schema.Literal("hook"), prompt: WatchPrompt }),
@@ -59,11 +58,19 @@ const FileBot = Schema.Struct({
 	),
 	instructions: Instructions,
 	/** the skills it has, by name: each is among the file's */
-	skills: Schema.Array(Schema.String).check(Schema.isMaxLength(A_BOT_MOST)).pipe(none),
-	tasks: Schema.Array(FileTask).check(Schema.isMaxLength(TASKS_MOST)).pipe(none),
-	watches: Schema.Array(FileWatch).check(Schema.isMaxLength(WATCHES_MOST)).pipe(none),
+	skills: Schema.Array(Schema.String)
+		.check(Schema.isMaxLength(A_BOT_MOST))
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	tasks: Schema.Array(FileTask)
+		.check(Schema.isMaxLength(TASKS_MOST))
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	watches: Schema.Array(FileWatch)
+		.check(Schema.isMaxLength(WATCHES_MOST))
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** where the apps it was connected to are, to connect again */
-	apps: Hosts.check(Schema.isMaxLength(200)).pipe(none),
+	apps: Hosts.check(Schema.isMaxLength(200)).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed([])),
+	),
 })
 type FileBot = typeof FileBot.Type
 
@@ -81,7 +88,7 @@ export const BotFile = Schema.Struct({
 	bots: Schema.Array(FileBot).check(Schema.isMinLength(1), Schema.isMaxLength(GROUP_MEMBERS_MOST)),
 	skills: Schema.Array(SkillWords)
 		.check(Schema.isMaxLength(GROUP_MEMBERS_MOST * A_BOT_MOST))
-		.pipe(none),
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** the group they are in, all of them; absent for one bot */
 	group: Schema.optionalKey(FileGroup),
 }).check(
@@ -135,6 +142,34 @@ interface Parts {
 const isBotFile = Schema.is(BotFile)
 const fits = (file: BotFile): boolean => isBotFile(file)
 
+/** A watch as a file has it, its prompt already read for keys: none when what starts it is somebody's. */
+const fileWatch = (watch: BotWatch, prompt: string): ReadonlyArray<FileWatch> => {
+	switch (watch.kind) {
+		case "phrase":
+			return isWhole(watch.phrase) ? [{ kind: "phrase", prompt, phrase: watch.phrase }] : []
+		case "event":
+			return watch.event !== null && watch.filters.every(isWhole)
+				? [{ kind: "event", prompt, event: watch.event, filters: watch.filters }]
+				: []
+		case "hook":
+			return [{ kind: "hook", prompt }]
+		case "page":
+			return watch.page !== null && isWhole(watch.page.url) && isWhole(watch.page.pick ?? "")
+				? [
+						{
+							kind: "page",
+							prompt,
+							page: {
+								url: watch.page.url,
+								every: watch.page.every,
+								...(watch.page.pick === null ? {} : { pick: watch.page.pick }),
+							},
+						},
+					]
+				: []
+	}
+}
+
 /** Puts bots of a person's in a file. Only their own: a teammate's shared bot is not theirs to take away. */
 export const makeBotFiles = ({
 	hosted,
@@ -187,33 +222,9 @@ export const makeBotFiles = ({
 				left.push(`${over} of ${bot.name}'s tasks: set for one time, or past the last day`)
 			}
 			const theirs = watches.of(bot.id, bot.owner)
-			const fileWatches = theirs.flatMap((watch): ReadonlyArray<FileWatch> => {
-				const prompt = said(`a watch of ${bot.name}'s`, watch.prompt)
-				switch (watch.kind) {
-					case "phrase":
-						return isWhole(watch.phrase) ? [{ kind: "phrase", prompt, phrase: watch.phrase }] : []
-					case "event":
-						return watch.event !== null && watch.filters.every(isWhole)
-							? [{ kind: "event", prompt, event: watch.event, filters: watch.filters }]
-							: []
-					case "hook":
-						return [{ kind: "hook", prompt }]
-					case "page":
-						return watch.page !== null && isWhole(watch.page.url) && isWhole(watch.page.pick ?? "")
-							? [
-									{
-										kind: "page",
-										prompt,
-										page: {
-											url: watch.page.url,
-											every: watch.page.every,
-											...(watch.page.pick === null ? {} : { pick: watch.page.pick }),
-										},
-									},
-								]
-							: []
-				}
-			})
+			const fileWatches = theirs.flatMap((watch) =>
+				fileWatch(watch, said(`a watch of ${bot.name}'s`, watch.prompt)),
+			)
 			if (fileWatches.length < theirs.length) {
 				left.push(
 					`${theirs.length - fileWatches.length} of ${bot.name}'s watches: what starts it holds an email address or what looks like a key`,
