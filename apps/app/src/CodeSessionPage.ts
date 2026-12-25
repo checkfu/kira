@@ -81,6 +81,8 @@ import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
 import {
 	CodeFeedOf,
 	footerState,
+	helpersAtWork,
+	helpersWords,
 	heardIn,
 	isWorking,
 	RetryCode,
@@ -155,7 +157,7 @@ import { changesOf, firstChangedIn } from "./CodeChanges.ts"
 import { hostedWorkNote, WorkLines, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
 import type { WorkShown } from "./CodeWork.ts"
 import { WorkChanges } from "./CodeWorkChanges.ts"
-import { FilesButton, FilesPanel } from "./CodeFiles.ts"
+import { FilesButton, FilesPanel, NOT_YOUR_MACHINE } from "./CodeFiles.ts"
 import { FolderOf, FoundIn } from "./SavedFiles.ts"
 import { fileQuery } from "@kira/board/MachineWords"
 import { filesNamed, folderNamed, wordsNamed, localNames } from "./CodeNames.ts"
@@ -915,6 +917,7 @@ export const CodeSessionPage = Html.component({
 					!card ||
 					card.id !== props.id ||
 					whereRuns(card) !== "agent" ||
+					card.machine === null ||
 					card.place?._tag !== "Worktree" ||
 					card.archived ||
 					model.naming === null ||
@@ -1470,6 +1473,7 @@ export const CodeSessionPage = Html.component({
 			card !== undefined &&
 			now !== null &&
 			now - card.updatedAt > STALLED_AFTER
+		const helpers = helpersAtWork(turns)
 		const working = onMachine
 			? starting || (card !== undefined && !machineAway && standingIn(card.life) === "working")
 			: isWorking(turns) || starting
@@ -1555,7 +1559,7 @@ export const CodeSessionPage = Html.component({
 		const changesOffered = changed > 0 || work._tag === "unread" || hostUnread !== null
 		const changesOpen = model.panel === "changes" && changesOffered
 		// a session on the agents' host: the files its host saved of it, read beside the conversation
-		const filesOpen = model.panel === "files" && card !== undefined && !onMachine
+		const filesOpen = model.panel === "files" && card !== undefined
 		const shellOpen = model.panel === "shell" && card !== undefined && !onMachine
 		// what its agent set as its plan, read from the feed: shown for a session on the host
 		const agentPlan = onMachine ? null : planOf(events)
@@ -2032,12 +2036,16 @@ export const CodeSessionPage = Html.component({
 										.on("click", CodeSessionMessage.ToggledShell())
 										.children("Commands"),
 								card !== undefined &&
-									!onMachine &&
-									FilesButton(h, {
-										key: "files-button",
-										props: { open: filesOpen },
-										onEmit: () => CodeSessionMessage.ToggledFiles(),
-									}),
+									(onMachine
+										? Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({ "aria-pressed": filesOpen ? "true" : "false" })
+												.on("click", CodeSessionMessage.ToggledFiles())
+												.children("Files")
+										: FilesButton(h, {
+												key: "files-button",
+												props: { open: filesOpen },
+												onEmit: () => CodeSessionMessage.ToggledFiles(),
+											})),
 								changesOffered &&
 									Button(h, { size: "sm", emphasis: "ghost" })
 										.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
@@ -2320,10 +2328,12 @@ export const CodeSessionPage = Html.component({
 				filesOpen &&
 					h.aside.attrs({ "aria-label": "Files", ...sx(styles.changes) }).children(
 						changesHead(h, CodeSessionMessage.ToggledFiles(), "Files", "Close files"),
-						FilesPanel(h, {
-							key: `files:${h.props.id}`,
-							props: { kind: "code", session: h.props.id },
-						}),
+						onMachine && card.owner !== me?.email
+							? h.p.attrs(sx(styles.note)).children(NOT_YOUR_MACHINE)
+							: FilesPanel(h, {
+									key: `files:${h.props.id}`,
+									props: { kind: onMachine ? "machine" : "code", session: h.props.id },
+								}),
 					),
 				changesOpen &&
 					work._tag !== "none" &&
@@ -2560,6 +2570,7 @@ export const CodeSessionPage = Html.component({
 									? CodeSessionMessage.ToggledLimit({ open: false })
 									: CodeSessionMessage.SaidOnMachine(),
 						}),
+					helpers.length > 0 && h.p.attrs(sx(styles.waits)).children(helpersWords(helpers)),
 					// what was written while it worked and has not been read yet: above the box, in order
 					card !== undefined &&
 						runs !== "terminal" &&

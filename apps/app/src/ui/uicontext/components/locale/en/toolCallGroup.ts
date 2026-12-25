@@ -11,6 +11,7 @@ export const toolCallGroupLabels = {
 	"toolCallGroup.fetchedCount": "Fetched {count}",
 	"toolCallGroup.formatnumberCalls": "{formatNumber} calls",
 	"toolCallGroup.formatnumberFailed": "{formatNumber} failed",
+	"toolCallGroup.helperCount": "Had help from {count}",
 	"toolCallGroup.listedCount": "Listed {count}",
 	"toolCallGroup.next": "Next",
 	"toolCallGroup.openedCount": "Opened {count}",

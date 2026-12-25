@@ -8,6 +8,7 @@ import {
 	SETS_OPTIONS,
 	TAKES_FILES,
 	KEEPS_TURNS,
+	READS_FILES,
 	LISTS_BRANCHES,
 	LANDS,
 	LANDS_PULL,
@@ -46,7 +47,7 @@ import type {
 } from "@kira/wire/Machine"
 import type { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
 import type { LeftBehind } from "@kira/board/CodeSessions"
-import type { FilePatch, TurnTold, TurnWant } from "@kira/wire/MachineApi"
+import type { FilePatch, FilesTold, FilesWant, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 
 /**
  * The relay between one machine's line and the pages showing its terminals.
@@ -90,6 +91,7 @@ const attaches = ({ can }: MachineLine) => can.includes(ATTACHES)
 const lands = ({ can }: MachineLine) => can.includes(LANDS)
 const arranges = ({ can }: MachineLine) => can.includes(ARRANGES)
 const listsBranches = ({ can }: MachineLine) => can.includes(LISTS_BRANCHES)
+const readsFiles = ({ can }: MachineLine) => can.includes(READS_FILES)
 const keepsTurns = ({ can }: MachineLine) => can.includes(KEEPS_TURNS)
 const landsPull = ({ can }: MachineLine) => can.includes(LANDS_PULL)
 
@@ -659,6 +661,28 @@ export const makeRelay = (lines: Lines, first: number) => {
 					if (reply === null) {
 						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "turned") {
+						answer({ _tag: "Answered", outcome: reply.told })
+					}
+				},
+			)
+		},
+		/** Asks the machine for the files in a session's worktree (see `put`). */
+		askFiles: (
+			session: string,
+			want: FilesWant,
+			answer: (answer: LandAnswer<FilesTold>) => void,
+		) => {
+			const not = cannot(readsFiles)
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "files", ask, session, want }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "filed") {
 						answer({ _tag: "Answered", outcome: reply.told })
 					}
 				},

@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema"
+import { wholeAddress } from "./WholeAddress.ts"
 import { without } from "./Without.ts"
 
 /**
@@ -22,6 +23,26 @@ export const WebPage = Schema.Struct({
 })
 export type WebPage = typeof WebPage.Type
 
+/** How wide a page is laid out when nobody says, and the least and most it may be. */
+export const WIDTH = { usual: 1440, least: 320, most: 1920 }
+
+/** A page an agent brings into a design, laid out: or why it was not, in words. */
+export type Captured =
+	| {
+			readonly _tag: "Laid"
+			/** its layers, its pictures' addresses those of the design's own files */
+			readonly html: string
+			/** where it was read in the end */
+			readonly base: string
+			/** what of it a design can't draw, or was not read */
+			readonly left: ReadonlyArray<string>
+	  }
+	| { readonly _tag: "Not"; readonly why: string }
+
+/** Which capture of a call a command's is: the same page as wide is the same one. */
+export const captureKey = (address: string, width: number = WIDTH.usual): string =>
+	`${width} ${address}`
+
 /** The most bytes of a page, of one of its sheets and of them all, and the most sheets. */
 export const PAGE_BYTES = 5 * 1024 * 1024
 export const SHEET_BYTES = 2 * 1024 * 1024
@@ -43,10 +64,6 @@ const attribute = (tag: string, name: string): string | undefined => {
 	)
 	return found === null ? undefined : plain(found[1] ?? found[2] ?? found[3] ?? "")
 }
-
-/** An address told from another; undefined for one that is no address. */
-export const wholeAddress = (text: string, base: string): string | undefined =>
-	URL.canParse(text, base) ? new URL(text, base).href : undefined
 
 /** What a page's own addresses are told from: its own, unless it names another. */
 export const baseOf = (html: string, address: string): string => {
@@ -83,6 +100,25 @@ export const drawnOnly = (html: string): string => without(html, NEVER_DRAWN, en
 /** The addresses of the style sheets a page names, each once, in order. */
 export const sheetsNamed = (html: string, base: string): ReadonlyArray<string> => [
 	...new Set([...html.matchAll(LINK)].flatMap(([tag]) => sheetOf(tag, base)?.address ?? [])),
+]
+
+const IMAGE = /<img\b[^<>]*>/giu
+/**
+ * The addresses of the pictures a page shows as images, each once, in order: where one is put off
+ * until it is scrolled to, or offered in sizes, as the page made ready asks for it (WebPageLaid.ts).
+ */
+export const imagesNamed = (html: string, base: string): ReadonlyArray<string> => [
+	...new Set(
+		[...html.matchAll(IMAGE)].flatMap(([tag]) => {
+			const src = attribute(tag, "src") ?? ""
+			const [first = ""] = (attribute(tag, "srcset") ?? attribute(tag, "data-srcset") ?? "").split(
+				/[\s,]/u,
+			)
+			const later =
+				src === "" || src.startsWith("data:") ? attribute(tag, "data-src") || first : src
+			return wholeAddress(later || src, base)?.match(/^https:.*/u)?.[0] ?? []
+		}),
+	),
 ]
 
 /** A sheet as a style element holds it: nothing in it ends the element. */

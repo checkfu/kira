@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { ALL_BUILT_ON } from "../src/Docs.ts"
 import type { FontFaces } from "../src/FontFile.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
-import { copiedHtml } from "../src/CopiedWords.ts"
+import { copiedHtml, pastedFrom, webHtml } from "../src/CopiedWords.ts"
 import { makeBoard } from "../src/Board.ts"
 import { actorOf } from "../src/Bots.ts"
 import { rulerGuidesText } from "../src/RulerGuides.ts"
@@ -1059,6 +1059,27 @@ describe("a design file", () => {
 		// drawn all the same, and nothing is said of what it carries
 		assert.deepStrictEqual([paste("theirs", 23).layers.length, paste("theirs", 24).left], [1, []])
 		assert.deepStrictEqual(made.outside("doc", "f"), ["canvas"])
+	})
+
+	it("marks what a person brings from a page of the web, in one paste or in parts", () => {
+		const drawn = '<div style="display: flex"><p>Do this</p></div>'
+		const small = board()
+		small.designs.edit("f", 0, [frame], ada(20))
+		assert.deepStrictEqual(
+			small.designs.paste("f", { parent: "card" }, webHtml(drawn), ada(21), "p").left,
+			[],
+		)
+		assert.deepStrictEqual(small.outside("doc", "f"), ["canvas"])
+		// a page too large for one call comes as changes, which hold none of its HTML
+		const large = board()
+		const parts = (html: string, at: number) => {
+			const by = large.designs.pasting(pastedFrom(html), ada(at))
+			large.designs.edit("f", 0, [{ ...title, id: `o${at}`, layer: `l${at}` }], by)
+			return large.outside("doc", "f")
+		}
+		large.designs.edit("f", 0, [frame], ada(20))
+		assert.deepStrictEqual(parts(drawn, 21), [])
+		assert.deepStrictEqual(parts(webHtml(drawn), 22), ["canvas"])
 	})
 
 	it("pastes HTML into a frame as one edit, and says what it cannot read", () => {

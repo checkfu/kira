@@ -6,7 +6,8 @@ import { existsSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { assert, describe, it } from "vitest"
 import { makeAcp, probeWith } from "../src/Acp.ts"
-import type { PermissionAsk } from "../src/Acp.ts"
+import type { PermissionAsk, Update } from "../src/Acp.ts"
+import { decodesAsCodeEvent, make as makeFeed } from "../src/AcpFeed.ts"
 
 // The ACP client against a real process: the handshake, a turn with its words
 // and its diff, the ask to allow something and its answer, an agent that dies,
@@ -200,6 +201,82 @@ describe("decoding what the agent says", () => {
 					),
 			).pipe(Effect.provide(NodeServices.layer)),
 		)
+	}, 120_000)
+})
+
+describe("a helper the agent starts, and a command it leaves running", () => {
+	it("are told apart in the feed: whose a call is, and that it is in the background", async () => {
+		// as the adapter for the first of the known agents writes them (its sdk-to-acp.js)
+		const of = { _meta: { claudeCode: { parentToolUseId: "task_1" } } }
+		const lines = [
+			{ sessionUpdate: "tool_call", toolCallId: "task_1", title: "Map the routes", kind: "think" },
+			{
+				sessionUpdate: "tool_call",
+				toolCallId: "read_1",
+				title: "Read a.ts",
+				kind: "read",
+				rawInput: { file_path: "a.ts" },
+				...of,
+			},
+			{ sessionUpdate: "tool_call_update", toolCallId: "read_1", status: "completed" },
+			{
+				sessionUpdate: "agent_message_chunk",
+				content: { type: "text", text: "to the agent" },
+				...of,
+			},
+			{
+				sessionUpdate: "tool_call",
+				toolCallId: "serve",
+				title: "bun dev",
+				kind: "execute",
+				rawInput: { command: "bun dev", run_in_background: true },
+			},
+			{ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "to its person" } },
+		].map(
+			(update) =>
+				`'${JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { update } })}'`,
+		)
+		const make = await Effect.runPromise(makeAcp.pipe(Effect.provide(NodeServices.layer)))
+		const said = await Effect.runPromise(
+			Effect.scoped(
+				make
+					.run({ command: `printf '%s\\n' ${lines.join(" ")} ; sleep 2`, cwd: process.cwd() })
+					.pipe(
+						Effect.flatMap((connection) =>
+							Effect.gen(function* () {
+								const all: Array<Update> = []
+								while (all.at(-1)?._tag !== "message") {
+									all.push(...(yield* connection.updates))
+									yield* Effect.sleep("20 millis")
+								}
+								return all
+							}),
+						),
+					),
+			).pipe(Effect.provide(NodeServices.layer)),
+		)
+		const feed = makeFeed({ seq: 1, id: "e" })
+		const events = [
+			...said.flatMap((update) => feed.update(update)),
+			...feed.ended("end_turn", null),
+		]
+		assert.deepStrictEqual(
+			events.map(({ type, text, toolId, parent, background }) => [
+				type,
+				toolId ?? text,
+				parent,
+				background,
+			]),
+			[
+				["agent.tool_use", "task_1", undefined, undefined],
+				["agent.tool_use", "read_1", "task_1", undefined],
+				["agent.tool_result", "read_1", undefined, undefined],
+				["agent.tool_use", "serve", undefined, true],
+				["agent.message", "to its person", undefined, undefined],
+				["session.status_idle", "end_turn", undefined, undefined],
+			],
+		)
+		assert.isTrue(events.every(decodesAsCodeEvent))
 	}, 120_000)
 })
 
