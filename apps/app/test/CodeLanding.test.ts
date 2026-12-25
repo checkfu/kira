@@ -327,6 +327,11 @@ describe("How a session's work lands", () => {
 				at: { _tag: "Machine", paths: ["/w/code_one/api", "/w/code_one/web"] },
 			})
 			assert.match(landingWords(none) ?? "", /, in api and web\. .* in each from here/u)
+			// over the message box it says how it stands, and leaves the commands to the Changes panel
+			assert.strictEqual(
+				landingWords(none, "dock"),
+				"Its work is on branch kira/code_one on its machine, in api and web. No pull request is open for it there.",
+			)
 			assert.deepInclude(nextStep(none, { ...AT_REST, onMachine: true }, null), {
 				_tag: "Pull",
 				repos: ["api", "web"],

@@ -236,8 +236,13 @@ const pullsWords = ({ pull, beside = [] }: Pulls, several = beside.length > 0): 
 /**
  * How it lands, in a sentence; null where the page has nothing to add (nothing changed yet, no
  * project to give a repository, or a folder on a machine, which the page already says it works in).
+ * The commands to run on its machine stand in the Changes panel alone: over the message box they would
+ * take most of a phone's screen.
  */
-export const landingWords = (landing: Landing): string | null => {
+export const landingWords = (
+	landing: Landing,
+	place: "dock" | "panel" = "panel",
+): string | null => {
 	switch (landing._tag) {
 		case "NoRepository": {
 			return landing.why === "project"
@@ -252,6 +257,11 @@ export const landingWords = (landing: Landing): string | null => {
 			return "Its work is on its own branch, but its agent can't open a pull request: this project gives its sessions no access to its repository. Access given now is for sessions started after."
 		}
 		case "BranchOnly": {
+			if (place === "dock" && landing.at._tag === "Machine") {
+				return landing.without === undefined
+					? `Its work is on branch ${landing.branch} on its machine. No pull request is open for it.`
+					: `Its work is on branch ${landing.branch} on its machine, in ${LISTED.format(landing.without)}. No pull request is open for it there.`
+			}
 			if (landing.without !== undefined) {
 				const names = LISTED.format(landing.without)
 				return landing.at._tag === "Host"
@@ -501,13 +511,13 @@ const styles = stylex.create({
  * Nothing at all while there is nothing to say. `place` keys its copy buttons, since the
  * page says it in two places.
  */
-export const LandingLine = <M>(h: Html.H<M>, landing: Landing, place: string) => {
-	const words = landingWords(landing)
+export const LandingLine = <M>(h: Html.H<M>, landing: Landing, place: "dock" | "panel") => {
+	const words = landingWords(landing, place)
 	if (words === null) {
 		return false
 	}
 	const commands =
-		landing._tag === "BranchOnly" && landing.at._tag === "Machine"
+		place === "panel" && landing._tag === "BranchOnly" && landing.at._tag === "Machine"
 			? landing.at.paths.flatMap((path) => machineCommands(path, landing.branch))
 			: []
 	const pulls =
