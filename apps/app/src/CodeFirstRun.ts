@@ -167,7 +167,11 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					run.host ? 4 : 3,
 					run.github,
 					"Let GitHub tell kira about pull requests (optional)",
-					"Whoever runs kira here adds a webhook to the repository, for pull requests and their checks. A session then shows its pull request and how its checks stand.",
+					"A session then shows its pull request and how its checks stand. This is ticked once the first one reaches kira. Connect it in ",
+					{
+						href: AppRoute.SettingsSection.href({ params: { section: "github" } }),
+						label: "Settings → GitHub",
+					},
 				),
 				// the box to ask in is drawn only once something can run a session
 				step(

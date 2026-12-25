@@ -601,6 +601,9 @@ describe("Code's home", () => {
 			yield* page
 				.expect(steps("Let GitHub tell kira about pull requests (optional): to do"))
 				.toHaveText(/shows its pull request and how its checks stand/u)
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Settings → GitHub" }))
+				.toHaveAttribute("href", "/settings/github")
 			yield* page.expect(steps("Start your first session: to do")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([world(undefined).layer, door]), Effect.runPromise)
 		// no host, and a machine of the person's own: somewhere to run one, so that step is done

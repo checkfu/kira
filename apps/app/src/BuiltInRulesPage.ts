@@ -24,7 +24,7 @@ import {
 	settledAs,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { automationsHref, builtInRulesHref } from "./routes.ts"
+import { AppRoute, automationsHref, builtInRulesHref } from "./routes.ts"
 import { failed, header, part, row } from "./settings/parts.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -232,7 +232,13 @@ export const BuiltInRulesPage = Html.component({
 							!shown.heard &&
 								InlineNotice(h, {
 									tone: "info",
-									text: "No pull request has reached this workspace yet. These start once GitHub's webhook is set up, as the README says under “Webhooks from outside”.",
+									text: "No pull request has reached this workspace yet. These start with the first one, once GitHub is connected.",
+									action: h.a
+										.attrs({
+											href: AppRoute.SettingsSection.href({ params: { section: "github" } }),
+											...sx(part.inlineLink),
+										})
+										.children("Connect GitHub"),
 								}),
 							h.div
 								.attrs(sx(part.card))
