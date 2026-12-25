@@ -9,6 +9,7 @@ import { describe, it } from "vitest"
 import { BotChatPage, CONVERSATION_NOTE } from "../src/bots/ChatPage.ts"
 import { Menu } from "../src/ui/uicontext/components/Menu.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
+import { MoveDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
 import { EditBotChat } from "../src/Kira.ts"
 import { AppRoute } from "../src/routes.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -42,6 +43,12 @@ const made = (archived: boolean, main = false) => {
 	}
 	return { chat: board.hosted.ownChat(CHAT, person(BEA, 7)), bots: board.hosted.of(BEA) }
 }
+
+/** What was half written in the chat goes to its bot's page. */
+const moved = MoveDraft.make({
+	from: `${BEA}:bot-chat:${CHAT}`,
+	to: `${BEA}:new-chat:${MAX}`,
+}).pipe(Command.as("moved"))
 
 const pick = (value: string) => ({ _tag: "RequestedPick", value }) as const
 
@@ -134,6 +141,8 @@ describe("a chat archived from its page", () => {
 					EditBotChat.make({ id: CHAT, field: "archived", was: false, to: true }).pipe(asked),
 				)
 				.resolve(EditBotChat, { ...chat, archived: true })
+				.expectExact(moved)
+				.resolve(MoveDraft, undefined)
 				.expectExact(
 					Router.push(AppRoute, AppRoute.HostedBot({ params: { id: MAX } })).pipe(
 						Command.as("there"),
@@ -217,6 +226,8 @@ describe("a bot's one conversation, from its page", () => {
 						EditBotChat.make({ id: CHAT, field: "main", was: true, to: false }).pipe(asked),
 					)
 					.resolve(EditBotChat, { ...chat, main: false })
+					.expectExact(moved)
+					.resolve(MoveDraft, undefined)
 					.expectExact(
 						Router.push(AppRoute, AppRoute.HostedBot({ params: { id: MAX } })).pipe(
 							Command.as("there"),
