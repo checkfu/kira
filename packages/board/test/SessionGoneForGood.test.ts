@@ -86,7 +86,7 @@ const renamedTwice = () => {
 	const page = () =>
 		board.undoGroups.changes({ by: ADA, from: DAY, until: DAY + 86_400_000 }, bob(20))
 	const door = () =>
-		makeDoor(board).changes(
+		makeDoor(board).activity(
 			{ take: 100 },
 			{ actor: bob(20), link: (path) => path, newId: (type) => type },
 		)
@@ -98,7 +98,7 @@ describe("a coding session deleted for good", () => {
 		const { sql, board, page, door } = renamedTwice()
 		// each is there to be read until then
 		assert.include(JSON.stringify(page()), "Second name")
-		assert.include(JSON.stringify(door()), "Second name")
+		assert.include(JSON.stringify(door()), "archived a code session")
 		const others = linesOf(sql, "stays")
 		const before = linesOf(sql, "gone")
 		board.code.purge("gone", ada(10), "gone:purge")
@@ -123,6 +123,10 @@ describe("a coding session deleted for good", () => {
 		)
 		const last = after.at(-1)
 		assert.deepStrictEqual([last?.field, last?.by, last?.at], ["purged", ADA, DAY + 10])
+		// what a line no longer holds is not guessed at
+		assert.notInclude(JSON.stringify(door()), `"restored a code session`)
+		assert.include(JSON.stringify(door()), "archived or restored a code session")
+		assert.include(JSON.stringify(door()), "erased a code session for good")
 		// the other session's lines are as they were, and still read
 		assert.deepStrictEqual(linesOf(sql, "stays"), others)
 		assert.include(JSON.stringify(page()), "Second name")
