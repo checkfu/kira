@@ -1,5 +1,6 @@
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { REPOS_MOST } from "./MachineWords.ts"
 import { Repo } from "./RepoAddress.ts"
 import { RefName } from "./SessionBase.ts"
 
@@ -8,8 +9,6 @@ import { RefName } from "./SessionBase.ts"
 // there could be more reads the project as it did. The rest are one text, a line each: the address,
 // then the branch new sessions start from there, where that is not the repository's default.
 
-/** The most repositories a project has, its first among them: what the agents' host gives one session. */
-const REPOS_MOST = 8
 const MORE_MOST = REPOS_MOST - 1
 
 /** One line of the text, read: `why` where it is no repository to add. */

@@ -1,4 +1,4 @@
-import { yoursAlone } from "./Connections.ts"
+import { botsPersonAlone, yoursAlone } from "./Connections.ts"
 import { Schema } from "effect"
 import { digestOf } from "./Docs.ts"
 import { personOnly } from "./People.ts"
@@ -127,7 +127,7 @@ export const makeStanding = (sql: Sql, records: Records) => {
 				connection,
 			),
 
-		/** A person lets a bot use one tool without asking, within what they fix. */
+		/** A person lets a bot of theirs use one tool without asking, within what they fix. */
 		grant: (standing: NewStanding, actor: Actor, key: string): Standing =>
 			existing(
 				records.once(key, () => {
@@ -148,6 +148,7 @@ export const makeStanding = (sql: Sql, records: Records) => {
 						throw refusal("IdTaken")
 					}
 					yoursAlone(sql, ownAccountOf(standing.connection), actor)
+					botsPersonAlone(sql, standing.bot, actor)
 					if (
 						!any(
 							sql,

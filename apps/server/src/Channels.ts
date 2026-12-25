@@ -8,7 +8,7 @@ import {
 	sizeOf,
 } from "@kira/wire/DataLine"
 import type { Frame, Open, Opened } from "@kira/wire/DataLine"
-import * as Data from "effect/Data"
+import * as Schema from "effect/Schema"
 
 /**
  * What passes on a machine's data line (@kira/wire/DataLine), kira's side: each channel is one request
@@ -40,7 +40,11 @@ export interface DataLines {
 }
 
 /** Why a channel came to nothing, in words for whoever asked. */
-export class NotOpened extends Data.TaggedError("NotOpened")<{ readonly message: string }> {}
+export class NotOpened extends Schema.TaggedError<NotOpened, { readonly brand: unique symbol }>()(
+	"NotOpened",
+	{ message: Schema.String },
+) {}
+export const isNotOpened = Schema.is(NotOpened)
 const notOpened = (message: string) => new NotOpened({ message })
 
 const LINE_LEFT = "The machine's line went"
@@ -245,7 +249,7 @@ export const makeChannels = (lines: DataLines, first: number) => {
 					fail("It was given up")
 				})
 				carry(channel, body).catch((error: unknown) => {
-					const reason = error instanceof NotOpened ? error.message : "The request was cut short"
+					const reason = isNotOpened(error) ? error.message : "The request was cut short"
 					leave(channel, reason)
 					fail(reason)
 				})
@@ -305,7 +309,7 @@ export const makeChannels = (lines: DataLines, first: number) => {
 		},
 		/** The machine's data line is gone: nothing that was on it can go on. */
 		lineLeft: () => {
-			for (const { heard } of [...hearing.values()]) {
+			for (const { heard } of hearing.values()) {
 				heard({ _tag: "Close", reason: LINE_LEFT })
 			}
 			hearing.clear()
@@ -333,7 +337,7 @@ export const makeChannels = (lines: DataLines, first: number) => {
 		socketLeft: (socket: ChannelSocket) => tell(socket.channel, { _tag: "Close", reason: "" }),
 		/** What let these open may no longer hold: all of it ends. */
 		drop: (reason: string) => {
-			for (const { heard } of [...hearing.values()]) {
+			for (const { heard } of hearing.values()) {
 				heard({ _tag: "Close", reason })
 			}
 			hearing.clear()

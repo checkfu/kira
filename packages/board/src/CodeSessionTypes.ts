@@ -810,6 +810,8 @@ export const NewCodeSession = Schema.Struct({
 	browser: Schema.optionalKey(Schema.Boolean),
 	/** The project's tool servers its person left out of it (serverKey); left out, none. */
 	without: Schema.optionalKey(LeftOut),
+	/** The project's repositories its person left out of it; left out, none. Never the first. */
+	withoutRepos: Schema.optionalKey(ReposLeftOut),
 	/** The session of the caller's own it goes on from. */
 	after: Schema.optionalKey(Id),
 	/**
