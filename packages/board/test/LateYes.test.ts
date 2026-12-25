@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { HOLDABLE, MANY_HELD, STEP_HELD } from "../src/Approvals.ts"
+import { HOLDABLE, STEP_HELD } from "../src/Approvals.ts"
 import type { Holdable } from "../src/Approvals.ts"
 import type { Definition } from "../src/Automations.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -47,7 +47,7 @@ const people = (owner: string) => {
 }
 
 /** Holds a command as the door does, for the kinds and the changes that need no more than that. */
-const hold = (board: Board, command: Holdable, input: unknown, whose = ADA, by = MAX) =>
+const hold = (board: Board, command: Holdable | Command, input: unknown, whose = ADA, by = MAX) =>
 	board.approvals.ask(
 		{
 			id: `appr_${command}`,
@@ -238,35 +238,6 @@ const TELL = { prompt: "Say what is due.", cron: "0 9 * * *", timezone: "UTC" }
 
 /** Every kind, and what may have come of the thing it is about by the time its person says yes. */
 const LATE = {
-	IssueFile: [
-		{
-			when: "the issue it goes under is gone",
-			asks: ({ board }) => void hold(board, "IssueFile", { title: "Two", parent: "KIR-99" }),
-			changes: () => undefined,
-			says: /isn't here/u,
-		},
-	],
-	IssueArchive: [
-		{
-			when: "it was archived by hand",
-			asks: ({ board }) => void hold(board, "IssueArchive", { issue: "KIR-1" }),
-			changes: ({ board }) =>
-				void board.issues.edit("i1", "archived", false, true, ada(), "by hand"),
-			state: "used",
-			says: /^KIR-1 is already archived$/u,
-		},
-	],
-	ProjectCreate: "about nothing but itself",
-	ProjectArchive: [
-		{
-			when: "it was archived by hand",
-			asks: ({ board }) => void hold(board, "ProjectArchive", { project: "Web" }),
-			changes: ({ board }) =>
-				void board.projects.edit("p1", "archived", false, true, ada(), "by hand"),
-			state: "used",
-			says: /^Web is already archived$/u,
-		},
-	],
 	UndoSession: [
 		{
 			when: "a person changed all of it since",
@@ -556,18 +527,6 @@ const LATE = {
 				made.board.tables.editField(table, field.id, { choices }, ada(), "by hand")
 			},
 			says: /has no choice/u,
-		},
-	],
-	[MANY_HELD]: [
-		{
-			when: "all that it changes is gone",
-			asks: ({ board }) =>
-				void hold(board, MANY_HELD, [
-					{ command: "IssueRename", input: { issue: "KIR-98", title: "x" } },
-					{ command: "IssueRename", input: { issue: "KIR-99", title: "y" } },
-				]),
-			changes: () => undefined,
-			says: /isn't here/u,
 		},
 	],
 	[STEP_HELD]: [

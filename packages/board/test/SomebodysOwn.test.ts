@@ -9,6 +9,7 @@ import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.t
 import { memoryId } from "../src/Docs.ts"
 import { heldBy, readsOf } from "../src/Rehearse.ts"
 import { isRefused } from "../src/Refused.ts"
+import type { Refused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -156,7 +157,7 @@ const answersTo = ({ sql, made }: ReturnType<typeof workspace>) =>
 		]
 		const answers = new Map<string, string>()
 		for (const { name, call } of asked) {
-			const answer = yield* Effect.result(call)
+			const answer = yield* Effect.result<unknown, Refused, never>(call)
 			answers.set(
 				name,
 				Result.isSuccess(answer) ? textOf(answer.success) : `refused: ${answer.failure.message}`,
@@ -165,24 +166,24 @@ const answersTo = ({ sql, made }: ReturnType<typeof workspace>) =>
 		const door = makeDoor(made)
 		// his own app, his own bot, and Ada's bot as it acts for him
 		for (const [agent, bot] of Object.entries({ app: BENS, bot: BEA, shared: PAL })) {
-			const asks: Readonly<Record<string, (call: DoorCall) => unknown>> = {
-				whoami: (call) => door.whoami(call),
-				approvals: (call) => door.approvals(call),
-				activity: (call) => door.activity({}, call),
-				"search plan": (call) => door.search({ text: "plan", archived: true }, call),
-				[`search ${OWN}`]: (call) => door.search({ text: OWN, archived: true }, call),
-				"get mentions": (call) => door.get({ mentions: true }, call),
-				"get codes": (call) => door.get({ codes: true }, call),
-				"get issue": (call) => door.get({ issue: "KIR-1" }, call),
-				"get doc": (call) => door.get({ doc: "d" }, call),
-				"get project": (call) => door.get({ project: "p" }, call),
-				"get code": (call) => door.get({ code: "s" }, call),
-				"get memory": (call) => door.get({ doc: memoryId(CLAUDE) }, call),
-				"get direct": (call) => door.get({ channel: "dm" }, call),
-				"get chat": (call) => door.get({ code: CHAT }, call),
-				"get conversation": (call) => door.get({ conversation: CHAT }, call),
-				"get asked": (call) => door.get({ chat: CHAT }, call),
-				"get bot": (call) => door.get({ bot: "Max" }, call),
+			const asks = {
+				whoami: (call: DoorCall) => door.whoami(call),
+				approvals: (call: DoorCall) => door.approvals(call),
+				activity: (call: DoorCall) => door.activity({}, call),
+				"search plan": (call: DoorCall) => door.search({ text: "plan", archived: true }, call),
+				[`search ${OWN}`]: (call: DoorCall) => door.search({ text: OWN, archived: true }, call),
+				"get mentions": (call: DoorCall) => door.get({ mentions: true }, call),
+				"get codes": (call: DoorCall) => door.get({ codes: true }, call),
+				"get issue": (call: DoorCall) => door.get({ issue: "KIR-1" }, call),
+				"get doc": (call: DoorCall) => door.get({ doc: "d" }, call),
+				"get project": (call: DoorCall) => door.get({ project: "p" }, call),
+				"get code": (call: DoorCall) => door.get({ code: "s" }, call),
+				"get memory": (call: DoorCall) => door.get({ doc: memoryId(CLAUDE) }, call),
+				"get direct": (call: DoorCall) => door.get({ channel: "dm" }, call),
+				"get chat": (call: DoorCall) => door.get({ code: CHAT }, call),
+				"get conversation": (call: DoorCall) => door.get({ conversation: CHAT }, call),
+				"get asked": (call: DoorCall) => door.get({ chat: CHAT }, call),
+				"get bot": (call: DoorCall) => door.get({ bot: "Max" }, call),
 			}
 			for (const [name, ask] of Object.entries(asks)) {
 				const answer = answering(() =>

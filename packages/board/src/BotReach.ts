@@ -1,3 +1,5 @@
+import { DOES_WORK } from "./People.ts"
+
 /**
  * Whether a person may use a bot: it is theirs, its person shares it with everyone, or they are one
  * of the people its person chose. The one place this is decided, as a condition in a query that joins
@@ -6,6 +8,13 @@
  */
 export const reachedBy = (person: string): string =>
 	`(b.owner = ${person} OR h.shared = 1 OR EXISTS (SELECT 1 FROM hosted_bot_people AS chosen WHERE chosen.bot = h.bot AND chosen.person = ${person}))`
+
+/**
+ * Whether a run in a person's chat with a bot is to be stopped, in a query as `reachedBy` has it: they
+ * do no work here now, the bot is no longer here, or it is no longer theirs to use.
+ */
+export const isOver = (person: string): string =>
+	`(NOT ${DOES_WORK(person)} OR b.connected = 0 OR NOT ${reachedBy(person)})`
 
 /**
  * Whether a person may read their own chats with a bot, in a query as `reachedBy` has it: while it is

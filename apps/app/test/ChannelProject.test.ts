@@ -557,8 +557,9 @@ describe("a channel's listener, among teammates' bots", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheChannel, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
-			yield* page.expect(HtmlLocator.role("option", { name: "Max (Ada)" })).toExist()
-			yield* page.expect(ANSWERS).toHaveValue(bot("a"))
+			yield* page
+				.expect(HtmlLocator.role("option", { name: "Max (Ada)" }))
+				.toHaveAttribute("selected", "")
 			yield* page.change(ANSWERS, "")
 			assert.isNull(board.channels.get("c1")?.listener)
 			yield* page.expect(HtmlLocator.role("option", { name: "Max (Ada)" })).toBeAbsent()

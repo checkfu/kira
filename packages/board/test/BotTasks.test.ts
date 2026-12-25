@@ -890,12 +890,14 @@ describe("a bot setting its own tasks at the door", () => {
 				["admitted"],
 			)
 			assert.deepStrictEqual(b.automations.runs(id)[0]?.cause, { kind: "schedule", slot: moment })
-			assert.isFalse(b.automations.get(id)?.on)
+			assert.isTrue(b.automations.get(id)?.on)
 			assert.isNull(b.automations.nextScheduled())
 			assert.deepStrictEqual(b.automations.tendSchedules(moment + late), [])
 			const reopened = makeBoard(sql)
 			assert.deepStrictEqual(reopened.automations.tendSchedules(moment + late + 1), [])
 			assert.lengthOf(reopened.automations.runs(id), 1)
+			reopened.automations.ended(`${id}.1`, "done", 0, moment + late + 2)
+			assert.isFalse(reopened.automations.get(id)?.on)
 		})
 	}
 
@@ -1219,7 +1221,13 @@ describe("a bot following a coding session it started", () => {
 		b.tasks.codeHeard(waiting?.code ?? "", true, MONDAY_8 + 2 * HOUR)
 		assert.isFalse(b.tasks.following())
 		assert.deepStrictEqual(b.tasks.unheard(), [
-			{ chat: "chat_00000001", run: "sesn_chat", startedAt: MONDAY_8 + HOUR, paused: false },
+			{
+				chat: "chat_00000001",
+				run: "sesn_chat",
+				startedAt: MONDAY_8 + HOUR,
+				paused: false,
+				over: false,
+			},
 		])
 		b.tasks.told(
 			"chat_00000001",

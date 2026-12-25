@@ -1,6 +1,6 @@
 import { answering, makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
-import { cardOf, HOLDABLE, MANY_HELD, shownOf } from "@kira/board/Approvals"
+import { cardOf, HOLDABLE } from "@kira/board/Approvals"
 import type { Approval } from "@kira/board/Approvals"
 import { instructionsCard } from "@kira/board/DoorBots"
 import { dayOf, person } from "@kira/board/Values"
@@ -13,7 +13,6 @@ import { ASKED_QUOTE, HELD_WORDS } from "@kira/board/ApprovalWords"
 import {
 	ApprovalCards,
 	askerOf,
-	detailsOf,
 	expiresWords,
 	leftToDetails,
 	moreOf,
@@ -66,7 +65,7 @@ const fact = (label: string) =>
 		Locator.elements(root).filter((node) => node.tag === "dt" && Locator.textOf(node) === label),
 	)
 
-/** A board whose bot, acting for Bea, holds a 21st new issue of the day and a coding session. */
+/** A board whose bot, acting for Bea, holds a table's column and a coding session. */
 const held = () =>
 	world((board) => {
 		board.bots.connect(CLAUDE, "Claude", person(BEA, 1))
@@ -79,16 +78,15 @@ const held = () =>
 			link: (path) => `https://app.example${path}`,
 			newId: (type) => `${type}_${(ids += 1)}`,
 		}
-		const filed = { title: "Fix the login page", project: "Launch", priority: "high" }
 		board.approvals.ask(
 			{
-				id: "approval_file",
+				id: "approval_column",
 				bot: CLAUDE,
 				for: BEA,
 				day: dayOf(call.actor.at),
 				why: "It waits.",
-				held: { command: "IssueFile", input: JSON.stringify(filed), key: "f21" },
-				shown: shownOf("IssueFile", filed),
+				held: { command: "TableRemoveColumn", input: "{}", key: "f21" },
+				shown: "Table: Leads\nTakes: the column Size\nAffects: 3 cells",
 			},
 			call.actor.at,
 		)
@@ -126,35 +124,19 @@ const asking = (command: string, shown: string): Approval => ({
 	result: null,
 })
 
-const batch = (...titles: ReadonlyArray<string>) =>
-	saidOf(
-		asking(
-			MANY_HELD,
-			titles
-				.map((title) =>
-					shownOf("IssueFile", { description: "One.\n\nTwo.", title, project: "Launch" }),
-				)
-				.join("\n\n"),
-		),
-	).title
-
 describe("a card waiting for a yes", () => {
-	it("says what a held new issue is, first, with its project and priority", async () => {
+	it("says what is asked, first, with what it affects", async () => {
 		const { layer } = held()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCards, {})
-			yield* page.expect(Locator.text("File an issue: Fix the login page")).toExist()
+			yield* page.expect(Locator.text("Take the column Size in Leads")).toExist()
 			// who asks is under it, not in it
 			yield* page.expect(onFace("Asked by Claude")).toHaveCount(2)
-			yield* page.expect(Locator.text("Launch")).toExist()
-			yield* page.expect(Locator.text("High")).toExist()
-			// the command's own name is not on the face
-			yield* page.expect(Locator.text("Fix the login page", { exact: false })).toExist()
+			yield* page.expect(Locator.text("3 cells")).toExist()
 			// the matcher finds what is on the face; the command's own name is not there
-			yield* page.expect(onFace("Fix the login page")).toExist()
-			yield* page.expect(onFace("IssueFile")).toBeAbsent()
-			yield* page.expect(fact("Command")).toBeAbsent()
-			yield* page.expect(fact("Project")).toExist()
+			yield* page.expect(onFace("the column Size")).toExist()
+			yield* page.expect(onFace("TableRemoveColumn")).toBeAbsent()
+			yield* page.expect(fact("Affects")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -293,15 +275,12 @@ describe("a card waiting for a yes", () => {
 	})
 
 	it("shows all the words a yes sends, writes or runs, before the press, for every command", async () => {
-		// a command added later is held to this too: its words stand whole, whatever they are called.
-		// These give none: their cards, from older boards, have a line for each field
-		const fieldsAlone = ["IssueFile", "IssueArchive", "ProjectCreate", "ProjectArchive", MANY_HELD]
-		const commands = HOLDABLE.filter((command) => !fieldsAlone.includes(command))
+		// a command added later is held to this too: its words stand whole, whatever they are called
 		const wordsOf = (command: string) =>
 			`${command} begins.\n\nIts last line, which is easy to miss.`
 		const { layer } = world((board) => {
 			board.bots.connect(CLAUDE, "Claude", person(BEA, 1))
-			for (const command of commands) {
+			for (const command of HOLDABLE) {
 				board.approvals.ask(
 					{
 						id: `approval_${command}`,
@@ -318,7 +297,7 @@ describe("a card waiting for a yes", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCards, {})
-			for (const command of commands) {
+			for (const command of HOLDABLE) {
 				yield* page.expect(onFace(wordsOf(command))).toHaveCount(1)
 				// the title beside them doesn't quote them as well
 				yield* page.expect(onFace(`${command} begins.`)).toHaveCount(1)
@@ -351,25 +330,19 @@ describe("a card waiting for a yes", () => {
 			title: "Change what it should do",
 		})
 		assert.isUndefined(leftToDetails(changed))
+		// asked before an upgrade, its card has the new words alone
+		assert.strictEqual(whole("InstructionsSet", "\nBe brief.")?.label, "What it should do")
 	})
 
 	it("names what its face leaves to Details, and nothing where it says it all", () => {
 		assert.isUndefined(
-			leftToDetails(asking("IssueFile", "IssueFile\ntitle: Zoom\nproject: Launch")),
-		)
-		assert.strictEqual(
-			leftToDetails(asking("IssueFile", "IssueFile\ntitle: Zoom\nassignee: bea@example.com")),
-			"Assignee",
+			leftToDetails(asking("DesignShare", "Design: Home\nShows: The design as it changes")),
 		)
 		const picture = "Costs: $0.20 is set aside\nSent to: The service\nShape: wide\n\nA fox"
 		assert.strictEqual(leftToDetails(asking("PictureMake", picture)), "Shape")
-		assert.strictEqual(
-			leftToDetails(asking(MANY_HELD, "IssueFile\ntitle: One\n\nIssueFile\ntitle: Two")),
-			"each of its 2 changes",
-		)
-		// a short value found in some other words is still not said
-		const sly = "IssueFile\ntitle: Mark done things\nstatus: done\npriority: high\npriority: low"
-		assert.strictEqual(leftToDetails(asking("IssueFile", sly)), "Status, Priority")
+		// a short value found in some other words is still not said, nor a second line of one name
+		const sly = "Bot: Mark done things\nStatus: done\nModel: house/small\nModel: house/large"
+		assert.strictEqual(leftToDetails(asking("BotChange", sly)), "Status, Model")
 		assert.strictEqual(
 			leftToDetails(asking("BotRetire", "Bot: Owl\nIt has no name")),
 			"other lines",
@@ -387,7 +360,7 @@ describe("a card waiting for a yes", () => {
 	})
 
 	it("says who asks: the reader's own bot by its name, another's by whose it is", () => {
-		const one = asking("IssueFile", "IssueFile\ntitle: Zoom")
+		const one = asking("BotRetire", "Bot: Owl")
 		const bea = { id: BEA, email: BEA, name: "Bea" }
 		assert.strictEqual(askerOf(one, [bea], BEA), "Claude")
 		assert.strictEqual(askerOf(one, [bea], "ada@example.com"), "Bea via Claude")
@@ -444,7 +417,7 @@ describe("a card waiting for a yes", () => {
 		const made = asking("BotMake", "Name: Notes\nModel: house/large\n\nWrite the release notes.")
 		assert.strictEqual(saidOf(made).title, "Make a new bot: Notes")
 		assert.deepStrictEqual(saidOf(made).facts, [{ label: "Model", value: "house/large" }])
-		assert.include(detailsOf(made), "Write the release notes.")
+		assert.strictEqual(saidOf(made).whole?.value, "Write the release notes.")
 		const renamed = asking("BotChange", "Bot: Owl\nName: Heron")
 		assert.strictEqual(saidOf(renamed).title, "Change another of your bots: Owl")
 		assert.deepStrictEqual(saidOf(renamed).facts, [{ label: "Name", value: "Heron" }])
@@ -481,61 +454,17 @@ describe("a card waiting for a yes", () => {
 		assert.lengthOf(saidOf(ask("File it?", " (marked outside)")).warnings, 1)
 	})
 
-	it("leaves the command's own name out of Details, and keeps its fields", () => {
-		const one = asking("IssueFile", shownOf("IssueFile", { title: "Fix the login page" }))
-		assert.strictEqual(detailsOf(one), "title: Fix the login page")
-		// a batch's blocks keep the names that tell them apart
-		const batch = [
-			shownOf("IssueArchive", { issue: "KIR-1" }),
-			shownOf("ProjectArchive", { project: "Old" }),
-		].join("\n\n")
-		assert.strictEqual(detailsOf(asking(MANY_HELD, batch)), batch)
-	})
-
-	it("names the first thing of a held batch, so two batches never read alike", () => {
-		assert.strictEqual(
-			batch("Whiteboard keys", "Zoom", "Undo"),
-			"File 3 issues: Whiteboard keys, …",
-		)
-		assert.strictEqual(batch("Login page", "Zoom", "Undo"), "File 3 issues: Login page, …")
-		assert.strictEqual(batch("Login page"), "File an issue: Login page")
-	})
-
-	it("counts what else a batch's yes lets run", () => {
-		const shown = [
-			shownOf("IssueFile", { title: "Zoom" }),
-			shownOf("MessagePost", { channel: "general", body: "Filed it." }),
-			shownOf("IssueSetStatus", { issue: "KIR-1", status: "done" }),
-		].join("\n\n")
-		assert.strictEqual(
-			saidOf(asking(MANY_HELD, shown)).title,
-			"File an issue: Zoom; make 2 other changes",
-		)
-	})
-
 	it("never picks between two lines that both read as the thing's name", () => {
-		const shown = shownOf("IssueFile", {
-			description: "Please read this.\ntitle: Something harmless",
-			title: "Delete the old tables",
-		})
-		assert.strictEqual(saidOf(asking("IssueFile", shown)).title, "File an issue")
-	})
-
-	it("counts what a held batch would do, by kind", () => {
-		const shown = [
-			...Array.from({ length: 24 }, (_, n) => shownOf("IssueArchive", { issue: `KIR-${n + 1}` })),
-			shownOf("ProjectArchive", { project: "Old" }),
-		].join("\n\n")
 		assert.strictEqual(
-			saidOf(asking(MANY_HELD, shown)).title,
-			"Archive 24 issues: KIR-1, …; archive a project: Old",
+			saidOf(asking("BotMake", "Name: Something harmless\nName: Payroll")).title,
+			"Make a new bot",
 		)
 	})
 
 	it("has plain words for every command the board can hold", () => {
 		for (const command of HOLDABLE) {
 			assert.isDefined(HELD_WORDS[command], command)
-			assert.notInclude(HELD_WORDS[command].does, command)
+			assert.notInclude(HELD_WORDS[command], command)
 		}
 	})
 })

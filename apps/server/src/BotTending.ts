@@ -18,7 +18,7 @@ import { recovering } from "./Recover.ts"
 import { Board, Pulse } from "./Services.ts"
 import { leavingWith, signInsOf } from "./ToolCredentials.ts"
 import type { KeptCredential, SignIn } from "./ToolCredentials.ts"
-import { serverNameOf, WORKSPACE } from "@kira/board/Connections"
+import { isServerOf, serverNameOf, WORKSPACE } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import type { Listed, Refused } from "./McpTools.ts"
 
@@ -526,11 +526,13 @@ const tending = (
 		)
 
 	/**
-	 * What each bot's agent last held of its connections, as a value to tell a change by: nothing
-	 * is held until it is pushed, which is also what a bot with none has. Kept here, not stored:
-	 * after a restart the agents of bots that have connections are told again, once.
+	 * What each bot's agent last held of its connections, as a value to tell a change by. Kept here,
+	 * not stored: after a restart the agents of bots that have connections are told again, once, and
+	 * so is one whose last connection went while nobody told it (`holdsApps`).
 	 */
 	const pushed = new Map<string, string>()
+	/** Whether a bot's agent may hold connections: told of some here, or before a restart, as the board keeps it. */
+	const holdsApps = (bot: string) => pushed.has(bot) || board.hosted.appsHeld(bot).length > 0
 	/**
 	 * What the host held for a bot's connections, read a minute ago at most, unless its row moved since:
 	 * its own vault for its own, the workspace's for those of the workspace it takes.
@@ -711,6 +713,7 @@ const tending = (
 					asks.push({ connection, again: false })
 				}
 				// at most three at a time: a server that does not answer takes its whole time
+				const heldApps = board.hosted.appsHeld(id)
 				const answers = yield* Effect.forEach(asks, (ask) => lists(ask.connection.server), {
 					concurrency: LISTED_AT_ONCE,
 				})
@@ -745,10 +748,12 @@ const tending = (
 						heard = true
 						return
 					}
-					if (
-						answer !== undefined &&
-						confirmed.some((name) => answer.some((tool) => tool.name === name))
-					) {
+					const isHeld =
+						answer === undefined
+							? // down as this server looks for the first time: its agent keeps what it was given
+								heldApps.some((name) => isServerOf(connection, name))
+							: confirmed.some((name) => answer.some((tool) => tool.name === name))
+					if (isHeld) {
 						keyless.set(connection.id, { server: connection.server, at: now })
 						notKeyless.delete(connection.id)
 						keyedIds.add(connection.id)
@@ -767,7 +772,8 @@ const tending = (
 			const wanted = agentConnections(working, keyedIds, work.bot.mode)
 			const signIns = signInsIn(wanted, working, vaults)
 			const digest = digestOfConnections(wanted, signIns)
-			if ((pushed.get(id) ?? digestOfConnections([], [])) === digest) {
+			const last = pushed.get(id) ?? (holdsApps(id) ? undefined : digestOfConnections([], []))
+			if (last === digest) {
 				return false
 			}
 			const bot = yield* onHost(work)
@@ -1072,12 +1078,12 @@ const tending = (
 			...board.watches
 				.copiesGone(BOTS_A_TEND)
 				.map((copy) => [`watch:${copy}`, archiveCopy(copy)] as const),
-			// bots with connections (one being checked may be listed by its server), or that had some pushed: the rest have nothing to keep in step
+			// bots with connections (one being checked may be listed by its server), or whose agent may hold some: the rest have nothing to keep in step
 			...board.hosted
 				.onTheHost()
 				.filter(
 					(work) =>
-						pushed.has(work.bot.id) ||
+						holdsApps(work.bot.id) ||
 						board.connections
 							.listForBot(work.bot.id)
 							.some((each) => each.state === "working" || each.state === "checking"),

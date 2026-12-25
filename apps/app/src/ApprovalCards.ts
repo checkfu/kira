@@ -1,24 +1,11 @@
 import { APPROVAL_LASTS, isTheirsAlone } from "@kira/board/Approvals"
 import type { Approval as HeldCommand, Holdable } from "@kira/board/Approvals"
-import {
-	askedTogether,
-	cameOf,
-	countIn,
-	groupOf,
-	isGroup,
-	isOneAnswer,
-	kindOf,
-	namesIn,
-	waitingIn,
-	whyTogether,
-} from "@kira/board/ApprovalGroups"
-import { askedFor, batchOf, isHoldable, linesOf, WHY_IT_ASKS } from "@kira/board/ApprovalWords"
+import { groupOf } from "@kira/board/ApprovalGroups"
+import { askedFor, isHoldable, linesOf, WHY_IT_ASKS } from "@kira/board/ApprovalWords"
 import { LEEWAY_WORDS, SENT_TO_HOST } from "@kira/board/CodeSessions"
-import { Priority } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
-import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
 	nameOf,
@@ -26,7 +13,6 @@ import {
 	Bots,
 	BotNames,
 	AnswerApproval,
-	AnswerApprovals,
 	ApprovalsOf,
 	ConnectionOffersOf,
 	failureText,
@@ -35,14 +21,11 @@ import {
 	RefreshAll,
 	SecretAsksOf,
 } from "./Kira.ts"
-import type { ApprovalAnswered } from "./Kira.ts"
 import { linksMade } from "./LinkMade.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import type { Actor } from "./Issue.ts"
-import { priorityLabel } from "./Issue.ts"
 import { changesSinceHref } from "./routes.ts"
 import { Approval } from "./ui/uicontext/components/Approval.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -65,27 +48,12 @@ const styles = stylex.create({
 	count: { margin: 0, paddingBlockEnd: 8, fontSize: font.sm, color: color.muted },
 	// the inbox's: rows of the list the notices under them are, a hairline between
 	rows: { gap: 0, minWidth: 0 },
-	// several asked for together: their card, and under it what opens each with its own answer
-	together: {
-		display: "flex",
-		flexDirection: "column",
-		alignItems: "stretch",
-		gap: 4,
-		minWidth: 0,
-	},
-	each: { alignSelf: "flex-start" },
-	sent: { margin: 0, fontSize: font.base, color: color.fg },
 })
 
 const CHOICES = [
 	{ id: "yes", label: "Approve", answered: "Approved", primary: true },
 	{ id: "no", label: "Deny", answered: "Denied", dismiss: true },
 ] as const
-const CHOICES_FOR_ALL = [
-	{ id: "yes", label: "Approve all", answered: "Approved", primary: true },
-	{ id: "no", label: "Deny all", answered: "Denied", dismiss: true },
-] as const
-
 /** One fact a card gives to decide by: "Project: Launch". */
 interface Fact {
 	readonly label: string
@@ -124,23 +92,10 @@ const inWords = (id: string | undefined) => {
 	return words === undefined ? undefined : words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-const decodePriority = Schema.decodeUnknownOption(Priority)
-const priorityOf = (value: string | undefined) =>
-	Option.getOrUndefined(Option.map(decodePriority(value), (priority) => priorityLabel[priority]))
-
 /** The repositories a session on the agent service works on, from the card's lines that say it may push there. */
 const PUSHES = /^It works on a copy of (\S+?),/u
 const repositoriesOf = (head: ReadonlyArray<string>) =>
 	head.flatMap((line) => PUSHES.exec(line)?.[1] ?? [])
-
-/** Asked for by older boards, with a line for each of the command's fields and no words given whole. */
-const FIELDS_ALONE: ReadonlySet<string> = new Set([
-	"IssueFile",
-	"IssueArchive",
-	"ProjectCreate",
-	"ProjectArchive",
-	"act_many",
-])
 
 /** What the words a card gives whole are called; those of any command not here stand under "In full". */
 const WORDS_ARE: Partial<Record<Holdable, string>> = {
@@ -150,8 +105,7 @@ const WORDS_ARE: Partial<Record<Holdable, string>> = {
 	Handoff: "Work",
 	HelpersStart: "What each does",
 	Propose: "Note",
-	// the card's own line above the changes, which says how to read them
-	InstructionsSet: "What it should do: - goes, + comes",
+	InstructionsSet: "What it should do",
 	BotMake: "What it should do",
 	BotChange: "What it should do, line by line",
 	TaskAdd: "What to do",
@@ -165,19 +119,22 @@ const WORDS_ARE: Partial<Record<Holdable, string>> = {
 
 /**
  * The words a card gives whole, for its face: whoever says yes reads all of them before the press,
- * whatever the command. An automation's question that its title holds is not said twice.
+ * whatever the command. A line of the card with their name says how to read them ("- goes, + comes"),
+ * and stands over them. An automation's question that its title holds is not said twice.
  */
 const wholeOf = (approval: HeldCommand): Whole | undefined => {
 	const { command, shown } = approval
 	const { head, said } = linesOf(shown)
 	const step = command === "automation_step"
 	return !isHoldable(command) ||
-		FIELDS_ALONE.has(command) ||
 		said === "" ||
 		(step && askedFor(approval).endsWith(`\u201c${said.trim()}\u201d`))
 		? undefined
 		: {
-				label: WORDS_ARE[command] ?? "In full",
+				label:
+					head.find((line) => line.startsWith(`${WORDS_ARE[command]}: `)) ??
+					WORDS_ARE[command] ??
+					"In full",
 				value: said,
 				title: step ? "Answer an automation" : askedFor({ command, shown: head.join("\n") }),
 			}
@@ -204,16 +161,8 @@ export const saidOf = (approval: HeldCommand): Said => {
 		return told()
 	}
 	switch (command) {
-		case "IssueFile":
-			return told(
-				facts(["Project", fields.get("project")], ["Priority", priorityOf(fields.get("priority"))]),
-			)
-		case "IssueArchive":
-		case "ProjectCreate":
-		case "ProjectArchive":
 		case "InstructionsSet":
 		case "Handoff":
-		case "act_many":
 			return told()
 		case "HelpersStart":
 			return told(facts(["Price", fields.get("Price")]))
@@ -361,23 +310,8 @@ export const saidOf = (approval: HeldCommand): Said => {
 	}
 }
 
-/**
- * What a card's Details holds below why it waits: the fields of what will run, word for word. The
- * board heads them with the command's own name ("IssueFile"), which says nothing to a person and
- * is left off. A batch's blocks keep theirs: its first line is not its own name but its first
- * command's, and the names are what tell the blocks apart.
- */
-export const detailsOf = (approval: HeldCommand) => {
-	const [first, ...rest] = approval.shown.split("\n")
-	return first === approval.command ? rest.join("\n") : approval.shown
-}
-
 /** The fields each command's title gives in full (askedFor). */
 const IN_TITLE = new Map([
-	["IssueFile", ["title"]],
-	["IssueArchive", ["issue"]],
-	["ProjectCreate", ["name"]],
-	["ProjectArchive", ["project"]],
 	["TableRemoveColumn", ["Takes", "Table"]],
 	["TableChangeColumn", ["Takes", "Table"]],
 	["DesignShare", ["Design"]],
@@ -397,9 +331,7 @@ const nameOfLine = (
 	{ title, facts: told, warnings, whole }: Said,
 ) => {
 	const { command, shown } = approval
-	// the command's own name is no part of what it says
 	if (
-		line === command ||
 		line === whole?.label ||
 		warnings.includes(line) ||
 		(command === "UndoSession" && /^Undo \d+ /u.test(line)) ||
@@ -433,16 +365,11 @@ const nameOfLine = (
  * step does.
  */
 export const leftToDetails = (approval: HeldCommand): string | undefined => {
-	const { command, shown } = approval
-	if (command === "automation_step") {
+	if (approval.command === "automation_step") {
 		return undefined
 	}
-	const count = command === "act_many" ? batchOf(shown).length : 0
-	if (count > 0) {
-		return count === 1 ? "its one change in full" : `each of its ${count} changes`
-	}
 	const face = saidOf(approval)
-	const { head, said } = linesOf(shown)
+	const { head, said } = linesOf(approval.shown)
 	const left = new Set(head.flatMap((line) => nameOfLine(approval, line, face) ?? []))
 	if (said.trim() !== "" && face.whole === undefined) {
 		left.add("the words in full")
@@ -460,9 +387,7 @@ interface More {
  * SEEN: the run's page said each of the three twice.
  */
 export const moreOf = (approval: HeldCommand): More =>
-	approval.command === "automation_step"
-		? {}
-		: { details: `${approval.why}\n\n${detailsOf(approval)}` }
+	approval.command === "automation_step" ? {} : { details: `${approval.why}\n\n${approval.shown}` }
 
 /**
  * Who asks, to who is reading: their own bot by its name alone ("Claude"), as a narrow row that
@@ -534,47 +459,6 @@ export const answerWords = (
 		: `I said no to ${what}: nothing ran. Go another way, or ask me what I'd rather.`
 }
 
-/**
- * What came of one answer for requests read as one, in a line for its person; whether every one was
- * taken and ran; and the ids of those it settled.
- */
-export const cameTogether = (
-	asked: ReadonlyArray<HeldCommand>,
-	answers: ReadonlyArray<typeof ApprovalAnswered.Type>,
-) => {
-	const counts = new Map(asked.map((each) => [each.id, countIn(each)]))
-	const came = answers.map((each) => ({
-		count: counts.get(each.id) ?? 1,
-		...(each._tag === "Settled"
-			? { state: each.state, result: each.result }
-			: { state: "not answered" as const, result: each.why }),
-	}))
-	const [first] = asked
-	return {
-		said: cameOf(first === undefined ? undefined : kindOf(first), came),
-		well: came.every(({ state }) => state === "used" || state === "denied"),
-		settled: answers.flatMap((each) => (each._tag === "Settled" ? [each.id] : [])),
-		/** the public links those made, for the notice that shows them */
-		links: answers.flatMap((each) =>
-			each._tag === "Settled" && each.link !== undefined ? [each.link] : [],
-		),
-	}
-}
-
-/** What a bot is told once, when its person answered many of its requests together. */
-const answerAllWords = (asked: ReadonlyArray<HeldCommand>, yes: boolean, said: string) => {
-	const what = `all ${asked.length} requests (${askedTogether(asked)})`
-	return yes
-		? `I approved ${what}. ${said} Carry on from there.`
-		: `I said no to ${what}. ${said} Go another way, or ask me what I'd rather.`
-}
-
-/** One answer for several requests of a chat, while it is on its way for them. */
-const ForAll = Schema.Union([
-	Schema.TaggedStruct("None", {}),
-	Schema.TaggedStruct("Sent", { yes: Schema.Boolean, ids: Schema.Array(Schema.String) }),
-])
-
 const ApprovalCardsMessage = UiSchema.TaggedEnum({
 	Picked: { id: Schema.String, yes: Schema.Boolean },
 	Answered: {
@@ -586,19 +470,6 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
 		/** the public link the yes made */
 		link: Schema.optional(Schema.String),
 	},
-	/** one answer for the requests a card showed together, by their ids */
-	PickedAll: { ids: Schema.Array(Schema.String), yes: Schema.Boolean },
-	AnsweredAll: {
-		/** the oldest of them, which names their toast */
-		first: Schema.String,
-		said: Schema.String,
-		well: Schema.Boolean,
-		settled: Schema.Array(Schema.String),
-		links: Schema.Array(Schema.String),
-		tell: Schema.NullOr(Schema.String),
-	},
-	/** a group's requests are shown one by one under its card, or no longer */
-	ToggledEach: { group: Schema.String },
 })
 
 const ApprovalCardsEvents = UiSchema.TaggedEnum({
@@ -632,11 +503,6 @@ export const ApprovalCards = Html.component({
 	}),
 	model: Schema.Struct({
 		outcome: Schema.NullOr(Outcome),
-		forAll: ForAll,
-		/** what answers for several have settled: a list read before that still holds them */
-		settled: Schema.Array(Schema.String),
-		/** the groups whose requests are shown one by one */
-		opened: Schema.Array(Schema.String),
 	}),
 	message: ApprovalCardsMessage,
 	events: ApprovalCardsEvents,
@@ -659,7 +525,7 @@ export const ApprovalCards = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ outcome: null, forAll: { _tag: "None" as const }, settled: [], opened: [] }),
+	init: () => ({ outcome: null }),
 	update: ($, message) => {
 		const refresh = RefreshAll.make({}).pipe(Command.asNoop)
 		return ApprovalCardsMessage.match(message, {
@@ -714,56 +580,6 @@ export const ApprovalCards = Html.component({
 						).run(refresh)
 					: answered.emit(ApprovalCardsEvents.Answered({ tell })).run(refresh)
 			},
-			PickedAll: ({ ids, yes }) => {
-				const asked = Option.getOrElse(
-					stillOpen($.queries.approvals),
-					(): ReadonlyArray<HeldCommand> => [],
-				).filter((each) => each.state === "asked" && ids.includes(each.id))
-				const [first] = asked
-				return first === undefined || $.model.forAll._tag === "Sent"
-					? $.model
-					: $.evolve({
-							forAll: { _tag: "Sent", yes, ids: asked.map((each) => each.id) },
-						}).run(
-							AnswerApprovals.make({ ids: asked.map((each) => each.id), yes }).pipe(
-								Command.map((answers) => {
-									const { said, well, settled, links } = cameTogether(asked, answers)
-									return ApprovalCardsMessage.AnsweredAll({
-										first: first.id,
-										said,
-										well,
-										settled,
-										links,
-										tell: settled.length > 0 ? answerAllWords(asked, yes, said) : null,
-									})
-								}),
-							),
-						)
-			},
-			AnsweredAll: ({ first, said, well, settled, links, tell }) => {
-				const toasted = $.evolve({
-					forAll: { _tag: "None" },
-					settled: [...$.model.settled, ...settled],
-				}).send(
-					ToastProvider,
-					showToast({
-						id: `approval:${first}`,
-						title: said,
-						variant: well ? "success" : "danger",
-					}),
-				)
-				const answered =
-					links.length === 0 ? toasted : toasted.send(ToastProvider, linksMade(links))
-				return (
-					tell === null ? answered : answered.emit(ApprovalCardsEvents.Answered({ tell }))
-				).run(refresh)
-			},
-			ToggledEach: ({ group }) =>
-				$.evolve({
-					opened: $.model.opened.includes(group)
-						? $.model.opened.filter((each) => each !== group)
-						: [...$.model.opened, group],
-				}),
 		})
 	},
 	view: (h, model) => {
@@ -785,14 +601,9 @@ export const ApprovalCards = Html.component({
 					: chat === undefined
 						? open
 						: open.filter((approval) => approval.bot === chat.bot && approval.for === me)
-		const { forAll } = model
 		const inChat = chat !== undefined && alone === undefined && together === undefined
-		// those an answer is on its way for are said in a line, however the list is read meanwhile;
-		// those it settled are gone, though the list was last read before that
-		const sent = new Set([...model.settled, ...(forAll._tag === "Sent" ? forAll.ids : [])])
-		const waiting = inChat ? shown.filter((approval) => !sent.has(approval.id)) : shown
 		const among = [
-			...waiting,
+			...shown,
 			...Option.getOrElse(stillOpen(h.queries.secrets), none),
 			...Option.getOrElse(stillOpen(h.queries.offers), none),
 		]
@@ -815,16 +626,6 @@ export const ApprovalCards = Html.component({
 							: [{ label: whole.label, value: whole.value, kind: "code" as const }]),
 						...promptedBy(approval),
 						...told,
-						// what a batch of a group is of, a line each
-						...(!inGroup || namesIn(approval).length === 0
-							? []
-							: [
-									{
-										label: "Each",
-										value: namesIn(approval).join("\n"),
-										kind: "long" as const,
-									},
-								]),
 					],
 					warnings,
 					...more,
@@ -854,71 +655,11 @@ export const ApprovalCards = Html.component({
 				}),
 			})
 		}
-		/** Several a bot asked for at once: one card with one answer, and each with its own under it. */
-		const groupCard = (id: string, held: readonly [HeldCommand, ...ReadonlyArray<HeldCommand>]) => {
-			const [first] = held
-			const opened = model.opened.includes(id)
-			const names = held.flatMap((each) => {
-				const many = namesIn(each)
-				return many.length === 0 ? [saidOf(each).title] : many
-			})
-			return h.div
-				.key(`group:${id}`)
-				.attrs(sx(styles.together))
-				.children(
-					Approval(h, {
-						key: `approval:${id}`,
-						props: {
-							id,
-							title: askedTogether(held),
-							fields: [
-								...promptedBy(first),
-								{ label: "Sent as", value: `${held.length} requests` },
-								...saidOf(first).facts.filter(({ label }) => label === WHY_IT_ASKS),
-							],
-							details: `${whyTogether(held).join("\n")}\n\n${names.join("\n")}`,
-							expires: expiresWords(first.askedAt, now),
-							digest: id,
-							among,
-							actor: { id: first.bot, name: askerOf(first, actors, me), kind: "agent" },
-							choices: CHOICES_FOR_ALL,
-							can: forAll._tag === "None" ? ["answer"] : [],
-							whoMayAnswer: "You: it waits in your chat",
-							state: { _tag: "Pending" },
-							listed: true,
-							look: "card",
-							outcome: null,
-						},
-						onEmit: only({
-							RequestedPick: ({ choice }) =>
-								ApprovalCardsMessage.PickedAll({
-									ids: held.map((each) => each.id),
-									yes: choice === "yes",
-								}),
-						}),
-					}),
-					Button(h, { size: "sm", emphasis: "ghost", style: styles.each })
-						.attrs({ "aria-expanded": opened ? "true" : "false" })
-						.on("click", ApprovalCardsMessage.ToggledEach({ group: id }))
-						.children(opened ? "Hide each request" : "Answer each request"),
-					opened &&
-						h.div
-							.attrs(sx(styles.list, styles.rows))
-							.children(...held.map((each) => cardOf(each, "row", true))),
-				)
-		}
-		const cards = inChat
-			? waitingIn(waiting).flatMap(
-					({ id, approvals }): View.Children<typeof ApprovalCardsMessage.Type, never> =>
-						isGroup(id) && isOneAnswer(approvals[0])
-							? [groupCard(id, approvals)]
-							: approvals.map((approval) => cardOf(approval, "card", false)),
-				)
-			: // several together, rows of one list; open alone beside the inbox, a card
-				waiting.map((approval) =>
-					cardOf(approval, alone === undefined ? "row" : "card", together !== undefined),
-				)
-		return cards.length === 0 && forAll._tag === "None"
+		// several together, rows of one list; a chat's, and one open alone beside the inbox, cards
+		const cards = shown.map((approval) =>
+			cardOf(approval, inChat || alone !== undefined ? "card" : "row", together !== undefined),
+		)
+		return cards.length === 0
 			? h.props.whenNone === null
 				? h.div.attrs({ hidden: "" })
 				: h.p.attrs(sx(styles.none)).children(h.props.whenNone)
@@ -928,18 +669,13 @@ export const ApprovalCards = Html.component({
 						...sx(!inChat && styles.list, chat === undefined && alone === undefined && styles.rows),
 					})
 					.children(
-						forAll._tag === "Sent" &&
-							h.p
-								.key("sent")
-								.attrs({ role: "status", ...sx(styles.sent) })
-								.children(`${forAll.yes ? "Approving" : "Denying"} ${forAll.ids.length} requests…`),
 						// the last of several may be out of sight
 						inChat &&
 							cards.length > 1 &&
 							h.p
 								.key("count")
 								.attrs(sx(styles.count))
-								.children(`${waiting.length} requests wait for your yes`),
+								.children(`${shown.length} requests wait for your yes`),
 						...(inChat
 							? [
 									h.div

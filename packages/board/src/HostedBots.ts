@@ -4,7 +4,7 @@ import { backupsText } from "./BotBackups.ts"
 import { engineOf, engineText } from "./BotEngine.ts"
 import type { Backups } from "./BotBackups.ts"
 import { confirmAgain, hasUnconfirmed } from "./BotPrograms.ts"
-import { reachedBy, readBy } from "./BotReach.ts"
+import { isOver, reachedBy, readBy } from "./BotReach.ts"
 import { BotId, trustOf } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
@@ -20,7 +20,7 @@ import {
 	machineFoldersText,
 } from "./MachineFolders.ts"
 import type { MachineFolderChange, MachineFolders } from "./MachineFolders.ts"
-import { DOES_WORK, emailOf, LEFT_RESTS, personOnly } from "./People.ts"
+import { emailOf, LEFT_RESTS, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { keepWith, KeptWithColumn } from "./SentWith.ts"
@@ -1754,7 +1754,8 @@ export const makeHostedBots = (
 		/** What its agent holds of its connected apps' tools now, by their full names: kept with what it holds of the rest. */
 		toolsHeld: (bot: string, names: ReadonlyArray<string>): void => {
 			sql.run(
-				"UPDATE hosted_bots SET applied = json_set(applied, '$.tools', ?) WHERE bot = ? AND applied IS NOT NULL",
+				// a bot made with skills is told its apps before anything else is kept of it (`heard`)
+				"UPDATE hosted_bots SET applied = json_set(coalesce(applied, '{}'), '$.tools', ?) WHERE bot = ?",
 				names.toSorted().join(","),
 				bot,
 			)
@@ -2030,7 +2031,7 @@ export const makeHostedBots = (
 					over: Flag,
 				}),
 				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt, s.bot AS bot, s.owner AS person, (b.paused = 1 OR b.connected = 0) AS paused,
-					(NOT ${DOES_WORK("s.owner")} OR NOT ${reachedBy("s.owner")}) AS over
+					${isOver("s.owner")} AS over
 				FROM code_sessions s JOIN bots b ON b.id = s.bot JOIN hosted_bots h ON h.bot = s.bot
 				WHERE s.bot IS NOT NULL AND s.standing = 'working' AND s.checkfu IS NOT NULL AND s.woken_at IS NULL
 				AND s.updated_at <= ? ORDER BY s.updated_at, s.id LIMIT ?`,

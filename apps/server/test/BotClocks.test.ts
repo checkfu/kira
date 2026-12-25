@@ -918,6 +918,45 @@ describe("the clocks of bots that live in kira", () => {
 		}),
 	)
 
+	for (const [what, end] of [
+		[
+			"was removed",
+			(board: ReturnType<typeof makeBoard>) =>
+				board.removePerson(ADA, person("ben@example.com", NINE + 2), "remove"),
+		],
+		[
+			"was made a viewer",
+			(board: ReturnType<typeof makeBoard>) =>
+				board.setRole(ADA, "viewer", person("ben@example.com", NINE + 2)),
+		],
+		[
+			"retired its bot",
+			(board: ReturnType<typeof makeBoard>) => board.disconnectBot(MAX, person(ADA, NINE + 2)),
+		],
+	] as const) {
+		it.effect(`stops a task's run, and carries it on no more, once its person ${what}`, () =>
+			Effect.gen(function* () {
+				let turn: Turn = { turn: "working", said: null }
+				const { board, tasks, heard, stopped, cap, carriedOn } = setUp(() => Effect.succeed(turn))
+				board.people.invite("ben@example.com", person(ADA, 5), "owner")
+				board.people.join("ben@example.com", "Ben", person("ben@example.com", 6))
+				yield* tasks.tend(NINE)
+				const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
+				board.hosted.attach(chat ?? "", "sesn_1", NINE + 1)
+				yield* heard.tend(NINE + ASK_EVERY)
+				assert.deepStrictEqual(stopped, [])
+				end(board)
+				yield* heard.tend(NINE + 2 * ASK_EVERY)
+				assert.deepStrictEqual(stopped, ["sesn_1"])
+				turn = { turn: "ready", said: null, stopped: "retries_exhausted", endedAt: 7 }
+				cap.read = { capped: true, carried: 0 }
+				yield* heard.tend(NINE + 5 * ASK_EVERY)
+				assert.deepStrictEqual(carriedOn, [])
+				assert.deepStrictEqual(board.tasks.unheard(), [])
+			}),
+		)
+	}
+
 	// The agent service calls when a session moves: what kira asked it about on a 30-second timer is
 	// asked about at once, a chat that moved a moment ago too.
 	it.effect("asks at once after the host said a session moved, not at its timer", () =>

@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs"
-import { shownOf } from "@kira/board/Approvals"
 import { dayOf, person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -36,21 +35,20 @@ const TheCards = Html.component({
 		}),
 })
 
-/** A board whose bot, acting for Bea, holds a new issue for a person's yes. */
+/** A board whose bot, acting for Bea, holds a table's column for a person's yes. */
 const held = () =>
 	world((board) => {
 		board.bots.connect(CLAUDE, "Claude", person(BEA, 1))
 		const at = Date.now()
-		const filed = { title: "Fix the login page" }
 		board.approvals.ask(
 			{
-				id: "approval_file",
+				id: "approval_column",
 				bot: CLAUDE,
 				for: BEA,
 				day: dayOf(at),
 				why: "It waits.",
-				held: { command: "IssueFile", input: JSON.stringify(filed), key: "f21" },
-				shown: shownOf("IssueFile", filed),
+				held: { command: "TableRemoveColumn", input: "{}", key: "f21" },
+				shown: "Table: Leads\nTakes: the column Size",
 			},
 			at,
 		)
@@ -93,7 +91,7 @@ const GHOST = only(
 )
 
 const CARD = HtmlLocator.role("region", {
-	name: "Approval: File an issue: Fix the login page",
+	name: "Approval: Take the column Size in Leads",
 })
 
 describe("the inbox's approval cards", () => {
@@ -145,7 +143,7 @@ describe("the inbox's approval cards", () => {
 			yield* page.expect(details).toHaveAttribute("aria-expanded", "false")
 			yield* page.click(details)
 			yield* page.expect(details).toHaveAttribute("aria-expanded", "true")
-			yield* page.expect(Locator.text("title: Fix the login page", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Takes: the column Size", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const missing = (name: string, wanted: ReadonlyArray<string>) => {
 			const node = found.get(name)
@@ -187,7 +185,7 @@ describe("the inbox's approval cards", () => {
 		// several together are rows; a chat's, and one open alone beside the inbox, are cards
 		assert.match(
 			readFileSync(new URL("../src/ApprovalCards.ts", import.meta.url), "utf8"),
-			/cardOf\(approval, alone === undefined \? "row" : "card"/u,
+			/cardOf\(approval, inChat \|\| alone !== undefined \? "card" : "row"/u,
 		)
 	})
 
@@ -206,7 +204,7 @@ describe("the inbox's approval cards", () => {
 					day: dayOf(at),
 					why: "More than 20 at once waits.",
 					held: { command: "UndoSession", input: "{}", key: "u1" },
-					shown: shownOf("UndoSession", {}),
+					shown: "Undo 33 changes it made today",
 				},
 				at,
 			)

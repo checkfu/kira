@@ -66,15 +66,28 @@ const Row = Schema.Struct({
 const COLUMNS =
 	"id, bot, connection, tool, fixed, uses, remaining, expires_at AS expiresAt, state, granted_by AS grantedBy, created_at AS createdAt, updated_at AS updatedAt"
 
+/** Whose own account a connection is, if it is one person's. */
+const ownAccountOf = (sql: Sql, connection: string) =>
+	rows(
+		sql,
+		Schema.Struct({ own: Schema.NullOr(Schema.String) }),
+		"SELECT own_account AS own FROM connections WHERE id = ?",
+		connection,
+	)[0]?.own
+
 /** A grant is a person's; what it covers never changes after. */
-export const standingType = (): RecordType => ({
+export const standingType = (sql: Sql): RecordType => ({
 	name: "standing",
 	table: "standing_approvals",
 	fields: {},
 	facts: ["state"],
-	// it is revoked: put away it would go on standing
+	// it is revoked, by an undo of its granting too: put away it would go on standing
 	neverPutAway: true,
-	mayChange: (_, actor) => personOnly("Standing", actor),
+	undoEnds: { field: "state", from: "active", to: "revoked" },
+	mayChange: (record, actor) => {
+		personOnly("Standing", actor)
+		yoursAlone(sql, ownAccountOf(sql, String(record["connection"])), actor)
+	},
 })
 
 /** What a call was sent with: its fields, each a JSON value. */
@@ -106,13 +119,6 @@ export const makeStanding = (sql: Sql, records: Records) => {
 		}
 		return found
 	}
-	const ownAccountOf = (connection: string) =>
-		rows(
-			sql,
-			Schema.Struct({ own: Schema.NullOr(Schema.String) }),
-			"SELECT own_account AS own FROM connections WHERE id = ?",
-			connection,
-		)[0]?.own
 	const settle = (id: string, state: StandingState, actor: Actor, key: string) =>
 		records.set("standing", id, "state", state, actor, key)
 
@@ -149,7 +155,7 @@ export const makeStanding = (sql: Sql, records: Records) => {
 					if (read(standing.id) !== undefined) {
 						throw refusal("IdTaken")
 					}
-					yoursAlone(sql, ownAccountOf(standing.connection), actor)
+					yoursAlone(sql, ownAccountOf(sql, standing.connection), actor)
 					botsPersonAlone(sql, standing.bot, actor)
 					if (
 						!any(
@@ -279,7 +285,7 @@ export const makeStanding = (sql: Sql, records: Records) => {
 				records.once(key, () => {
 					personOnly("Standing", actor)
 					const found = existing(id)
-					yoursAlone(sql, ownAccountOf(found.connection), actor)
+					yoursAlone(sql, ownAccountOf(sql, found.connection), actor)
 					if (found.state !== "active") {
 						throw refusal("NotAllowedHere", "Only an active standing approval is revoked.")
 					}

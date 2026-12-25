@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { AT_LIMIT, monthOf } from "./BotBudgets.ts"
 import type { BotMachines } from "./BotMachines.ts"
 import { MENTION_KEPT_MS } from "./BotMentions.ts"
+import { isOver } from "./BotReach.ts"
 import { BotId } from "./Bots.ts"
 import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage } from "./ConversationRuns.ts"
 import type { ConversationRuns } from "./ConversationRuns.ts"
@@ -301,6 +302,8 @@ interface UnheardChat {
 	readonly startedAt: number
 	/** its bot is paused: nothing is carried on for it */
 	readonly paused: boolean
+	/** its person does no work here now, or can no longer use the bot, or it is not here: its turn is stopped */
+	readonly over: boolean
 }
 
 const TaskRow = Schema.Struct({
@@ -1111,12 +1114,14 @@ export const makeBotTasks = (
 					run: Schema.String,
 					startedAt: Schema.Int,
 					paused: Flag,
+					over: Flag,
 				}),
-				`SELECT s.id AS chat, s.checkfu AS run, s.woken_at AS startedAt, b.paused AS paused
-				FROM code_sessions s JOIN bots b ON b.id = s.bot
+				`SELECT s.id AS chat, s.checkfu AS run, s.woken_at AS startedAt, b.paused AS paused,
+					${isOver("s.owner")} AS over
+				FROM code_sessions s JOIN bots b ON b.id = s.bot JOIN hosted_bots h ON h.bot = s.bot
 				WHERE s.woken_at IS NOT NULL AND s.checkfu IS NOT NULL ORDER BY s.woken_at LIMIT ?`,
 				take,
-			).map((row) => ({ ...row, paused: row.paused === 1 })),
+			).map((row) => ({ ...row, paused: row.paused === 1, over: row.over === 1 })),
 
 		/**
 		 * A chat kira woke its bot in waits for its person's yes: they are told once each time it comes

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { backup } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
-import { UNSURE_AFTER, WAITING_MOST } from "../src/CodeWaiting.ts"
+import { saidByAgent, UNSURE_AFTER, WAITING_MOST, wordsOfAgent } from "../src/CodeWaiting.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -247,5 +247,12 @@ describe("what waits for a session's agent", () => {
 		assert.deepStrictEqual(texts(made), ["too late"])
 		const kept = backup(sql).tables["code_waiting"]
 		assert.strictEqual(kept?.length, 1)
+	})
+})
+
+describe("an agent's words to a session", () => {
+	it("tell their reader whose they are, and are read back as the agent wrote them", () => {
+		assert.strictEqual(wordsOfAgent(saidByAgent("Quinn", "Look\n\nat this")), "Look\n\nat this")
+		assert.strictEqual(wordsOfAgent("[From me] look"), "[From me] look")
 	})
 })

@@ -141,7 +141,8 @@ import { makeConnectionOffers } from "./ConnectionOffers.ts"
 import { makeSecretAsks } from "./SecretAsks.ts"
 import { makeHostKeys } from "./HostKeys.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
-import { ask, MOST_ROWS } from "./Questions.ts"
+import { ask } from "./Lake.ts"
+import { MOST_ROWS } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
 import { makeIssueTemplates, templateType } from "./IssueTemplates.ts"
 import { makeViews, viewType } from "./Views.ts"
@@ -512,7 +513,7 @@ export const makeBoard = (
 			pinType(sql),
 			connectionType(sql),
 			toolType(sql),
-			standingType(),
+			standingType(sql),
 			docType(sql),
 			viewType(sql),
 			templateType(sql),
