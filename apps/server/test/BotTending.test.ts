@@ -1005,6 +1005,7 @@ describe("the key of a connection that was disconnected", () => {
 		Effect.gen(function* () {
 			const all = yield* setUp(options)
 			const { board, creds, tend, land } = all
+			board.settings.sayWorkspaceVaultId("vlt_workspace")
 			yield* tend
 			yield* land
 			for (const [at, id] of ["c1", "c2"].entries()) {
