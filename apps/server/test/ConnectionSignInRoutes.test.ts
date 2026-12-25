@@ -420,8 +420,8 @@ describe("signing in to an app with an account", () => {
 				for (const refused of [another, unknown]) {
 					assert.include(refused.type, "text/html")
 					assert.include(refused.said, "That sign-in isn't waiting any more.")
-					assert.include(refused.said, 'href="/bots/connectors"')
-					assert.include(refused.said, "Connectors")
+					assert.include(refused.said, 'href="/bots/connections"')
+					assert.include(refused.said, "Connections")
 					assert.notInclude(refused.said, '{"error"')
 				}
 				// it came back after the app's page was waited for: the same state brings no tokens
