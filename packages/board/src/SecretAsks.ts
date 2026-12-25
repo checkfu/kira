@@ -119,7 +119,8 @@ export const makeSecretAsks = (
 	return {
 		/**
 		 * A bot asks its person for a secret. Answers the ask, or `saved` where they already have
-		 * one of that name (nothing to ask). Asked again while open, it answers the open one.
+		 * one of that name (nothing to ask). Asked again while open, it answers the open one; asked for
+		 * another use while open, it is refused.
 		 */
 		ask: (
 			given: NewSecretAsk,
@@ -179,6 +180,13 @@ export const makeSecretAsks = (
 					made.secret.name,
 				)[0]
 				if (standing !== undefined) {
+					// the open card would be saved as what it says, not as what is asked for now
+					if ((standing.own === 1) !== own || standing.connection !== (given.connection ?? null)) {
+						throw refusal(
+							"NotAllowedHere",
+							`Your person has an open card for ${made.secret.name} that is for something else: ${standing.own === 1 ? "a secret of your own" : standing.connection === null ? "their automations" : "one of your connections"}. Wait for their answer, or ask under another name.`,
+						)
+					}
 					return { ask: shown(standing) }
 				}
 				const count = rows(
