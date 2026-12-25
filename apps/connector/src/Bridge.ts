@@ -813,7 +813,7 @@ export const makeBridge = (
 		const runScripts = yield* makeRunScripts((session, run, state) =>
 			toldRun(kira, session, run, state),
 		)
-		const pick = yield* makePickServer(runScripts.listens)
+		const picks = yield* makePickServer(runScripts.listens)
 
 		const runStart = (session: MachineSession, run: RunWanted, cwd: string) =>
 			Effect.gen(function* () {
@@ -1432,7 +1432,7 @@ export const makeBridge = (
 											Effect.flatMap(data.dial, (dialed) =>
 												serveChannels(
 													dialed.line,
-													reaching(runScripts.listens, data.connect, browsers.show),
+													reaching(picks.listens, data.connect, browsers.show),
 												),
 											).pipe(
 												Effect.scoped,
@@ -1715,7 +1715,7 @@ export const makeBridge = (
 							return Effect.forkScoped(
 								Effect.flatMap(
 									goes
-										? pick(words.session, words.want)
+										? picks.pick(words.session, words.want)
 										: Effect.succeed({ _tag: "Gone" } as const),
 									(told) =>
 										Effect.andThen(

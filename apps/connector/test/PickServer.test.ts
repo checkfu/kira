@@ -228,7 +228,7 @@ describe("where an app is shown to pick from", () => {
 				}
 				response.end(packed ? gzipSync(PAGE) : PAGE)
 			})
-			const pick = yield* makePickServer((session, on) =>
+			const { pick } = yield* makePickServer((session, on) =>
 				Effect.succeed(session === "s1" && on === port ? "127.0.0.1" : undefined),
 			)
 			const shown = yield* pick("s1", { ...WANT, port })
@@ -261,7 +261,7 @@ describe("where an app is shown to pick from", () => {
 	it.live("is only for what the session runs, and one at a time", () =>
 		Effect.gen(function* () {
 			const { port } = yield* app((_, response) => void response.end("app"))
-			const pick = yield* makePickServer((session, on) =>
+			const { pick, listens } = yield* makePickServer((session, on) =>
 				Effect.succeed(session === "s1" && on === port ? "127.0.0.1" : undefined),
 			)
 			assert.deepStrictEqual(yield* pick("s2", { ...WANT, port }), { _tag: "Gone" })
@@ -278,6 +278,12 @@ describe("where an app is shown to pick from", () => {
 			assert.isTrue(closed)
 			const at = second._tag === "Picking" ? second.port : 0
 			assert.strictEqual((yield* ask(at, "/")).body, "app")
+			// kira reaches it for that session alone, by its owner's pick, and never the one before
+			assert.strictEqual(yield* listens("s1", at, true), "127.0.0.1")
+			assert.isUndefined(yield* listens("s1", at, false))
+			assert.isUndefined(yield* listens("s2", at, true))
+			assert.isUndefined(yield* listens("s1", first._tag === "Picking" ? first.port : 0, true))
+			assert.strictEqual(yield* listens("s1", port, false), "127.0.0.1")
 		}).pipe(Effect.scoped),
 	)
 
@@ -290,7 +296,7 @@ describe("where an app is shown to pick from", () => {
 				socket.write("HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\n\r\n")
 				socket.on("data", (said: Buffer) => void socket.write(`app heard ${said.toString()}`))
 			})
-			const pick = yield* makePickServer(() => Effect.succeed("127.0.0.1"))
+			const { pick } = yield* makePickServer(() => Effect.succeed("127.0.0.1"))
 			const shown = yield* pick("s1", { ...WANT, port })
 			const at = shown._tag === "Picking" ? shown.port : 0
 			const heard = yield* Effect.callback<string>((resume) => {

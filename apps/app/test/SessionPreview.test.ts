@@ -20,6 +20,7 @@ const given: Array<string> = []
 
 const Stage = Html.component({
 	name: "Stage",
+	props: Schema.Struct({ up: Schema.optionalKey(Schema.Boolean) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -31,7 +32,12 @@ const Stage = Html.component({
 			view: () =>
 				PreviewPanel(h, {
 					key: "p",
-					props: { id: "code_one", machine: "Studio", up: true, writes: true },
+					props: {
+						id: "code_one",
+						machine: "Studio",
+						up: h.props.up ?? true,
+						writes: true,
+					},
 					onEmit: (event) =>
 						PreviewEvents.match(event, {
 							Picked: ({ text }) => {
@@ -114,10 +120,9 @@ describe("the app a session runs, beside its conversation", () => {
 			yield* play.expect(frame).toHaveAttribute("src", `${through}39400&to=%2F`)
 			yield* play.click(HtmlLocator.role("radio", { name: "5173" }))
 			yield* play.expect(frame).toBeAbsent()
+			yield* play.expect(button("Pick")).toBeAbsent()
 			yield* play.click(button("Show port 5173"))
 			yield* play.expect(frame).toHaveAttribute("src", `${through}5173&to=%2F&picked=yes`)
-			// the picker is on the computer the app runs on
-			yield* play.expect(button("Pick")).toBeAbsent()
 			yield* play.click(HtmlLocator.role("radio", { name: "This computer" }))
 			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:5173/")
 			yield* play.expect(button("Pick")).toExist()
@@ -147,6 +152,36 @@ describe("the app a session runs, beside its conversation", () => {
 			yield* play.expect(frame).toExist()
 			yield* play.expect(button("Stop sharing")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layerOf([], theirs(true))), Effect.runPromise)
+		// their own localhost is not the app, though it was shared while kira had a domain for it
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.expect(Locator.text("This isn't shared with you")).toExist()
+			yield* play.expect(frame).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(layerOf([], { ...theirs(true), away: false })),
+			Effect.runPromise,
+		)
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, { up: false })
+			yield* play.expect(Locator.text("Studio is offline")).toExist()
+			yield* play.expect(frame).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layerOf([], theirs(true))), Effect.runPromise)
+	})
+
+	it("tells its owner which port members are shown, where it is not the one they look at", async () => {
+		const shared = {
+			...GOING,
+			run: GOING.run === null ? null : { ...GOING.run, shared: true },
+			away: true,
+		}
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.expect(Locator.text(/^Members can open this while it runs/u)).toExist()
+			yield* play.click(HtmlLocator.role("radio", { name: "5173" }))
+			yield* play.expect(Locator.text(/^Members are shown port 39400/u)).toExist()
+			yield* play.expect(Locator.text(/^Members can open this while it runs/u)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layerOf([5173, 39_400], shared)), Effect.runPromise)
 	})
 
 	it("frames nothing until the app answers, or once it has stopped", async () => {
@@ -227,6 +262,33 @@ describe("pointing at an element of the app", () => {
 		)
 	})
 
+	it("frames it through kira where it is shown so, still at the app's own address", async () => {
+		const asked: Array<boolean> = []
+		const picks = Layer.succeed(Picking, {
+			pick: ({ away }) => {
+				asked.push(away)
+				return Stream.concat(
+					Stream.succeed<PickHeard>({ _tag: "Shown", port: 50_001 }),
+					Stream.never,
+				)
+			},
+		})
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			const through = "/api/code/sessions/code_one/run/run_one/preview?port=39400&to=%2F"
+			yield* play.expect(frame).toHaveAttribute("src", through)
+			yield* play.click(button("Pick"))
+			yield* play.expect(frame).toHaveAttribute("src", `${through}&pick=50001`)
+			yield* play.click(HtmlLocator.role("radio", { name: "This computer" }))
+			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:39400/")
+			assert.deepStrictEqual(asked, [true])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.mergeAll(layerOf([39_400], { ...GOING, away: true }), picks)),
+			Effect.runPromise,
+		)
+	})
+
 	it("is off once the app it was pressed for is not the one shown, and one press turns it on again", async () => {
 		const asked: Array<number> = []
 		const picks = Layer.succeed(Picking, {
@@ -258,7 +320,7 @@ describe("pointing at an element of the app", () => {
 	})
 
 	it("hears it only from where the app is shown, with the token of that press, and whole", () => {
-		const from = { port: 50_001, token: "t1" }
+		const from = { port: 50_001, token: "t1", origin: null }
 		const data = { kira: "picked", token: "t1", picked: SAVE }
 		const origin = "http://localhost:50001"
 		assert.isTrue(Option.isSome(pickIn({ origin, data }, from)))
@@ -272,6 +334,10 @@ describe("pointing at an element of the app", () => {
 		] as const) {
 			assert.isTrue(Option.isNone(pickIn(other, from)), why)
 		}
+		// through kira it is the app's own address there, and nothing on this computer
+		const through = { ...from, origin: "https://39400-a.previews.example" }
+		assert.isTrue(Option.isSome(pickIn({ origin: through.origin, data }, through)))
+		assert.isTrue(Option.isNone(pickIn({ origin, data }, through)))
 	})
 })
 
