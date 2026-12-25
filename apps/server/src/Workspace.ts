@@ -55,6 +55,7 @@ import { workspaceRuntime } from "./WorkspaceRuntime.ts"
 import { doorMcp } from "./DoorTools.ts"
 import { makeLooks } from "./Looks.ts"
 import { makeDesignThumbRoute, makeDesignThumbsClock } from "./DesignThumbs.ts"
+import { makeCapturePage } from "./CapturePage.ts"
 import { browserAsked } from "./LookBrowser.ts"
 import { makeLookBrowserHere } from "./LookBrowserHere.ts"
 import { withOlderRevisions } from "./McpRevisions.ts"
@@ -64,7 +65,7 @@ import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeFontRoutes } from "./FontRoutes.ts"
 import { makeSkillImportRoutes } from "./SkillImportRoutes.ts"
 import { makePageTitleRoutes } from "./PageTitleRoutes.ts"
-import { makeWebPageRoutes } from "./WebPageRoutes.ts"
+import { makeWebPageRoutes, makeWebPages } from "./WebPageRoutes.ts"
 import { makeLogoRoutes } from "./LogoRoutes.ts"
 import type { JobStore } from "./ImportJob.ts"
 import { IMPORT_START_PATH } from "./ImportRoutes.ts"
@@ -373,6 +374,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.turns(session, want)
 								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
+						files: (machine, session, want) =>
+							machines
+								.getByName(machine)
+								.files(session, want)
+								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 						merge: (machine, session, pull) =>
 							machines
 								.getByName(machine)
@@ -582,18 +588,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					now: Date.now,
 				})
 				// an agent's look at a design is drawn by a page that has it open
-				const looks = makeLooks(
-					board,
-					room.ask,
-					Option.isNone(browser)
-						? undefined
-						: makeLookBrowserHere(browser.value, board, bucket, runtime),
-				)
+				const still = Option.isNone(browser)
+					? undefined
+					: makeLookBrowserHere(browser.value, board, bucket, runtime)
+				const looks = makeLooks(board, room.ask, still)
+				const webReads = makeWebPages()
 				const lookCalls = yield* looks.calls
 				const fonts = yield* makeFontRoutes(board)
 				const logos = yield* makeLogoRoutes(board)
 				const pageTitles = yield* makePageTitleRoutes(board)
-				const webPages = yield* makeWebPageRoutes(board)
+				const webPages = yield* makeWebPageRoutes(board, webReads)
 				const skillImports = yield* makeSkillImportRoutes(board)
 				const thumbRoute = yield* makeDesignThumbRoute(board)
 				/** Tells every open page the pulse, if it moved since they were last told. */
@@ -897,6 +901,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.orElseSucceed(() => false),
 								Effect.provideContext(runtime),
 							),
+						still === undefined ? undefined : makeCapturePage(webReads, still),
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
@@ -1188,6 +1193,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					fileArrived: fileGate.arrived,
 					/** What someone with a public link is shown: see LinkRoutes.ts. */
 					guestPage: guestGate.page,
+					guestMark: guestGate.mark,
 					guestFile: guestGate.file,
 					/** What the server's Worker asks of a session's feed before it carries it: see CodeFeedGate.ts. */
 					feedOpening: openingOfFeed,

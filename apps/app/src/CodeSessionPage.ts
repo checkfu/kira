@@ -47,6 +47,7 @@ import {
 	isOver,
 	standingIn,
 	startFailedWords,
+	whereRuns,
 } from "@kira/board/CodeSessions"
 import { cloneRoot } from "@kira/board/Projects"
 import {
@@ -80,6 +81,8 @@ import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
 import {
 	CodeFeedOf,
 	footerState,
+	helpersAtWork,
+	helpersWords,
 	heardIn,
 	isWorking,
 	RetryCode,
@@ -154,7 +157,7 @@ import { changesOf, firstChangedIn } from "./CodeChanges.ts"
 import { hostedWorkNote, WorkLines, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
 import type { WorkShown } from "./CodeWork.ts"
 import { WorkChanges } from "./CodeWorkChanges.ts"
-import { FilesButton, FilesPanel } from "./CodeFiles.ts"
+import { FilesButton, FilesPanel, NOT_YOUR_MACHINE } from "./CodeFiles.ts"
 import { FolderOf, FoundIn } from "./SavedFiles.ts"
 import { fileQuery } from "@kira/board/MachineWords"
 import { filesNamed, folderNamed, wordsNamed, localNames } from "./CodeNames.ts"
@@ -837,7 +840,7 @@ export const CodeSessionPage = Html.component({
 			args: ({ props, queries }) => {
 				const card = sessionOf(queries.detail)
 				const plan = feedPlan(card)
-				return card === undefined || (card.machine !== null && card.harness !== "acp")
+				return card === undefined || whereRuns(card) === "terminal"
 					? undefined
 					: { id: props.id, read: plan === "gone" ? "none" : plan }
 			},
@@ -914,7 +917,7 @@ export const CodeSessionPage = Html.component({
 					!card ||
 					card.id !== props.id ||
 					card.machine === null ||
-					card.harness !== "acp" ||
+					whereRuns(card) !== "agent" ||
 					card.place?._tag !== "Worktree" ||
 					card.archived ||
 					model.naming === null ||
@@ -1373,12 +1376,7 @@ export const CodeSessionPage = Html.component({
 		// where it runs: on the agents' host; as an agent on a machine, whose line is the
 		// conversation, read from its feed as a hosted one's is; or (legacy) in a terminal there, as
 		// sessions once did: kira no longer shows a terminal, so such a session is read only
-		const runs =
-			card === undefined || card.machine === null
-				? "host"
-				: card.harness === "acp"
-					? "agent"
-					: "legacy"
+		const runs = card === undefined ? "host" : whereRuns(card)
 		const onMachine = runs !== "host"
 		const onAgent = runs === "agent"
 		const itsMachine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
@@ -1475,6 +1473,7 @@ export const CodeSessionPage = Html.component({
 			card !== undefined &&
 			now !== null &&
 			now - card.updatedAt > STALLED_AFTER
+		const helpers = helpersAtWork(turns)
 		const working = onMachine
 			? starting || (card !== undefined && !machineAway && standingIn(card.life) === "working")
 			: isWorking(turns) || starting
@@ -1497,7 +1496,7 @@ export const CodeSessionPage = Html.component({
 		// as the server last heard. A machine's agent asks in its terminal, and is answered there.
 		const asking =
 			card !== undefined &&
-			runs !== "legacy" &&
+			runs !== "terminal" &&
 			!ended &&
 			run === "running" &&
 			(turns.length === 0 ? standingIn(card.life) === "waiting" : turns.at(-1)?.state === "asked")
@@ -1560,7 +1559,7 @@ export const CodeSessionPage = Html.component({
 		const changesOffered = changed > 0 || work._tag === "unread" || hostUnread !== null
 		const changesOpen = model.panel === "changes" && changesOffered
 		// a session on the agents' host: the files its host saved of it, read beside the conversation
-		const filesOpen = model.panel === "files" && card !== undefined && !onMachine
+		const filesOpen = model.panel === "files" && card !== undefined
 		const shellOpen = model.panel === "shell" && card !== undefined && !onMachine
 		// what its agent set as its plan, read from the feed: shown for a session on the host
 		const agentPlan = onMachine ? null : planOf(events)
@@ -2037,12 +2036,16 @@ export const CodeSessionPage = Html.component({
 										.on("click", CodeSessionMessage.ToggledShell())
 										.children("Commands"),
 								card !== undefined &&
-									!onMachine &&
-									FilesButton(h, {
-										key: "files-button",
-										props: { open: filesOpen },
-										onEmit: () => CodeSessionMessage.ToggledFiles(),
-									}),
+									(onMachine
+										? Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({ "aria-pressed": filesOpen ? "true" : "false" })
+												.on("click", CodeSessionMessage.ToggledFiles())
+												.children("Files")
+										: FilesButton(h, {
+												key: "files-button",
+												props: { open: filesOpen },
+												onEmit: () => CodeSessionMessage.ToggledFiles(),
+											})),
 								changesOffered &&
 									Button(h, { size: "sm", emphasis: "ghost" })
 										.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
@@ -2106,9 +2109,9 @@ export const CodeSessionPage = Html.component({
 							style: styles.offline,
 							text: `${machineName} is offline. The agent can't answer until it is back. A message you send now is kept here, for you to send once it is.`,
 						}),
-					runs === "legacy"
+					runs === "terminal"
 						? h.p
-								.key("legacy")
+								.key("terminal")
 								.attrs({ role: "status", ...sx(styles.legacy) })
 								.children(LEGACY_WORDS(machineName))
 						: ConversationViewport(h, {
@@ -2290,7 +2293,7 @@ export const CodeSessionPage = Html.component({
 					// only what they could send can be quoted into
 					card !== undefined &&
 						!ended &&
-						runs !== "legacy" &&
+						runs !== "terminal" &&
 						card.archived !== true &&
 						card.owner === me?.email &&
 						QuoteSelection(h, {
@@ -2325,10 +2328,12 @@ export const CodeSessionPage = Html.component({
 				filesOpen &&
 					h.aside.attrs({ "aria-label": "Files", ...sx(styles.changes) }).children(
 						changesHead(h, CodeSessionMessage.ToggledFiles(), "Files", "Close files"),
-						FilesPanel(h, {
-							key: `files:${h.props.id}`,
-							props: { kind: "code", session: h.props.id },
-						}),
+						onMachine && card.owner !== me?.email
+							? h.p.attrs(sx(styles.note)).children(NOT_YOUR_MACHINE)
+							: FilesPanel(h, {
+									key: `files:${h.props.id}`,
+									props: { kind: onMachine ? "machine" : "code", session: h.props.id },
+								}),
 					),
 				changesOpen &&
 					work._tag !== "none" &&
@@ -2565,9 +2570,10 @@ export const CodeSessionPage = Html.component({
 									? CodeSessionMessage.ToggledLimit({ open: false })
 									: CodeSessionMessage.SaidOnMachine(),
 						}),
+					helpers.length > 0 && h.p.attrs(sx(styles.waits)).children(helpersWords(helpers)),
 					// what was written while it worked and has not been read yet: above the box, in order
 					card !== undefined &&
-						runs !== "legacy" &&
+						runs !== "terminal" &&
 						card.owner === me?.email &&
 						WaitingMessages(h, {
 							key: `waiting:${h.props.id}`,
@@ -2576,7 +2582,7 @@ export const CodeSessionPage = Html.component({
 						}),
 					!ended &&
 						card !== undefined &&
-						runs !== "legacy" &&
+						runs !== "terminal" &&
 						Composer(h, {
 							key: h.props.id,
 							props: {
@@ -2690,7 +2696,7 @@ export const CodeSessionPage = Html.component({
 					// what became of the last message, and what Enter does while it works: this person's to swap
 					!ended &&
 						card !== undefined &&
-						runs !== "legacy" &&
+						runs !== "terminal" &&
 						card.owner === me?.email &&
 						(model.note !== null || (working && !starting)) &&
 						h.div

@@ -193,7 +193,7 @@ export class NotificationsSet extends Rpc.make("NotificationsSet", {
 	error: Refused,
 }) {}
 
-/** How the app is for the caller, on every device: the keys they changed. */
+/** How the app is for the caller, on every device: the keys they changed, the colors they picked. */
 export class PreferencesGet extends Rpc.make("PreferencesGet", {
 	success: Preferences,
 	error: Refused,

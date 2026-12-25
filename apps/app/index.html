@@ -16,6 +16,14 @@
 			try {
 				var s = localStorage.getItem("uicontext-scheme")
 				if (s === "light" || s === "dark") document.documentElement.dataset.scheme = s
+				// a theme of the person's own (src/OwnThemeHere.ts): "dark background #101418, ..."
+				var own = /^(light|dark) background (#[0-9a-f]{6}),/.exec(
+					localStorage.getItem("kira-own-theme") || "",
+				)
+				if (own) {
+					document.documentElement.dataset.own = own[1]
+					document.documentElement.style.setProperty("--own-background", own[2])
+				}
 			} catch (e) {}
 			// A file of the app that does not come, or one that fails as it starts: the app will not
 			// start. Just after a deploy that is usually a file not served everywhere yet, so the page
@@ -69,6 +77,15 @@
 			body {
 				margin: 0;
 				background: light-dark(#fafafa, #09090b);
+			}
+			:root[data-own="light"] {
+				color-scheme: light;
+			}
+			:root[data-own="dark"] {
+				color-scheme: dark;
+			}
+			:root[data-own] body {
+				background: var(--own-background);
 			}
 			.boot {
 				display: grid;

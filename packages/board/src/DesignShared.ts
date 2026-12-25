@@ -15,6 +15,7 @@ import { drawnCanvas } from "./Instances.ts"
 import { withStill } from "./Shader.ts"
 import { resolved } from "./TokenKinds.ts"
 import { atFrameWidth } from "./Widths.ts"
+import { without } from "./Without.ts"
 
 /**
  * What someone outside the workspace may see of a design: its pages as they are drawn, and nothing
@@ -56,12 +57,19 @@ const unseen = ({ hidden, styles }: Layer): boolean =>
 	hidden ||
 	(styles.get("display") === "none" && ![...styles.keys()].some((key) => key.endsWith(":display")))
 
+const UNDRAWN = /<!--|<(?:title|desc|metadata)(?=[\s/>])[^<>]*>/u
+const endOfUndrawn = (mark: string): RegExp =>
+	mark === "<!--"
+		? /-->/u
+		: mark.endsWith("/>")
+			? /(?:)/u
+			: new RegExp(`</${/[a-z]+/iu.exec(mark)?.[0] ?? ""}\\s*>`, "u")
 /** A drawing without what its maker wrote in it that is not drawn. */
 const drawnMarkup = (markup: string): string =>
-	markup
-		.replaceAll(/<!--[\s\S]*?(?:-->|$)/gu, "")
-		.replaceAll(/<(title|desc|metadata)\b[^>]*?(?:\/>|>[\s\S]*?<\/\1\s*>)/giu, "")
-		.replaceAll(/\sdata-[\w-]+\s*=\s*(?:"[^"]*"|'[^']*')/giu, "")
+	without(markup, UNDRAWN, endOfUndrawn).replaceAll(
+		/\sdata-[\w-]+\s*=\s*(?:"[^"]*"|'[^']*')/giu,
+		"",
+	)
 
 /** Styles with the tokens they name written out; one that names a token that is gone draws nothing. */
 const written = (

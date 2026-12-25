@@ -1,5 +1,6 @@
 import type { Canvas, Layer } from "./Canvas.ts"
 import { guestFaces, guestHtml, sharedDesign } from "./DesignShared.ts"
+import { GUEST_MARK_HEADER } from "./PublicLinks.ts"
 import { DRAWN_RULES, DRAWN_WORDS } from "./LookDocument.ts"
 
 /**
@@ -255,7 +256,7 @@ if (pages.length > 0) {
 const ask = async () => {
 	if (document.visibilityState !== "visible" || held.size > 0) return
 	const answer = await fetch(location.href.split("#")[0], { method: "HEAD", cache: "no-store" }).catch(() => undefined)
-	if (answer === undefined || answer.status >= 500 || answer.headers.get("etag") === document.documentElement.dataset.mark) return
+	if (answer === undefined || answer.status >= 500 || answer.headers.get("${GUEST_MARK_HEADER}") === document.documentElement.dataset.mark) return
 	const camera = cameras[page]
 	location.hash = new URLSearchParams({ page, ...camera, ...(shown === undefined ? {} : { show: shown }) }).toString()
 	location.reload()

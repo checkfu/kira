@@ -1,6 +1,7 @@
+import { Option, Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { KEYS_MOST } from "../src/Preferences.ts"
+import { KEYS_MOST, PreferencesChange } from "../src/Preferences.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -31,6 +32,30 @@ describe("the keys a person changed", () => {
 		assert.deepStrictEqual(preferences.set({ keys: { "issue.status": null } }, ada), {
 			keys: { "move.next": "n" },
 		})
+	})
+
+	it("keep beside them a theme of the person's own, each left as it is when the other changes", () => {
+		const { preferences } = board()
+		const theme = { on: true, background: "#101418", text: "#e6edf3", accent: "#8fb0ff" }
+		preferences.set({ keys: { "issue.status": "q" } }, ada)
+		assert.deepStrictEqual(preferences.set({ theme }, ada), {
+			keys: { "issue.status": "q" },
+			theme,
+		})
+		assert.deepStrictEqual(preferences.set({ keys: { "issue.status": null } }, ada), {
+			keys: {},
+			theme,
+		})
+		assert.deepStrictEqual(preferences.of(BEN), { keys: {} })
+	})
+
+	it("take a theme's colors as hex alone, since they are written into the page's styles", () => {
+		const change = Schema.decodeUnknownOption(PreferencesChange)
+		const theme = { on: true, background: "#101418", text: "#e6edf3", accent: "#8fb0ff" }
+		assert.isTrue(Option.isSome(change({ theme })))
+		for (const accent of ["red", "#fff", "#8fb0ff;}", "url(https://example.com)", "#8FB0FF\n"]) {
+			assert.isTrue(Option.isNone(change({ theme: { ...theme, accent } })), accent)
+		}
 	})
 
 	it("are a bounded number", () => {

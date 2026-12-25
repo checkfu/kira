@@ -1,3 +1,4 @@
+import type { Captured } from "./WebPage.ts"
 import type { Unread } from "./FromWeb.ts"
 import { isList, isRecord } from "./JsonValues.ts"
 import type { LinkShown } from "./Links.ts"
@@ -120,7 +121,8 @@ export const LayersMade = {
 	preview: Schema.optional(DesignPreview),
 	drawn: Schema.optional(
 		Schema.String.annotate({
-			description: "After DesignDraw: the layers it drew, a line a layer, each with its #id",
+			description:
+				"After DesignDraw or DesignCapture: the layers it drew, a line a layer, each with its #id",
 		}),
 	),
 	copies: Schema.optional(
@@ -173,11 +175,15 @@ export interface DoorCall {
 	readonly link: (path: string) => string
 	/** Why each web address this call's commands name was not brought in, by the address (FromWeb.ts). */
 	readonly unread?: Unread | undefined
+	/** The page each DesignCapture of this call names, by `captureKey`; none where nothing here lays one out. */
+	readonly captured?: ReadonlyMap<string, Captured> | undefined
 	/**
 	 * The models the agent service lists for a bot, each with what a million tokens of it cost, null
 	 * where that is not known; the first is the usual one. Read only for a command that names a model.
 	 */
 	readonly models?: ReadonlyMap<string, number | null> | undefined
+	/** The yes that makes a public link: the digest of its secret, and who said it. Never an agent's. */
+	readonly guest?: { readonly digest: string; readonly by: string } | undefined
 	/** A new record's id. */
 	readonly newId: (
 		type:
@@ -202,7 +208,8 @@ export interface DoorCall {
 			| "column"
 			| "view"
 			| "filter"
-			| "row",
+			| "row"
+			| "link",
 	) => string
 }
 

@@ -15,8 +15,9 @@ const standing = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.machines.connect(MINI, person(ADA, 2))
+	board.machines.saidAcp(MINI.id, true)
 	board.code.start(
-		{ id: "m1", title: "Fix login", machine: MINI.id, harness: "claude-code" },
+		{ id: "m1", title: "Fix login", machine: MINI.id, harness: "acp" },
 		person(ADA, 3),
 		"k1",
 	)

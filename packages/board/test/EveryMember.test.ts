@@ -263,6 +263,7 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	SuggestionWithdraw:
 		"Needs a suggestion made first: only whoever made it withdraws it (Suggestions.ts), listed in RESTRICTED",
 	DesignDraw: CANVAS,
+	DesignCapture: CANVAS,
 	DesignChange: CANVAS,
 	DesignDuplicate: CANVAS,
 	DesignRemove: CANVAS,
@@ -274,6 +275,8 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	DesignSetToken: CANVAS,
 	DesignSetFont: CANVAS,
 	DesignNameVersion: CANVAS,
+	DesignShare: CANVAS,
+	DesignUnshare: CANVAS,
 	DesignDone: CANVAS,
 	DesignSetTextStyle: CANVAS,
 	DesignSetMotion: CANVAS,

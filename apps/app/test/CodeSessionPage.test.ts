@@ -58,7 +58,7 @@ import { KIRA_WORDS } from "../src/words.ts"
 import type { Board } from "@kira/board/Board"
 import type { TurnCost } from "@kira/board/Costs"
 import type { CodeLife, EndedWhy } from "@kira/board/CodeSessions"
-import { BEA, StageMessage, world } from "./world.ts"
+import { BEA, inTerminal, StageMessage, world } from "./world.ts"
 import { hearing, serverOf } from "./Hearing.ts"
 
 // A hosted session's page on a real board in memory. The host is not here, so no feed
@@ -3233,13 +3233,21 @@ describe("a session the host cannot say more of", () => {
 	it("reads a feed by where its session is: one row for each", () => {
 		// on a machine, one board and four sessions: a terminal's line is its terminal; an agent's
 		// session says a feed kira keeps, followed while it goes and read once its machine says so
-		const machine = makeBoard(memory())
+		const sql = memory()
+		const machine = makeBoard(sql)
 		machine.people.join(BEA, "Bea", person(BEA, 1))
 		const studio = `machine_${"a".repeat(32)}`
 		machine.machines.connect({ id: studio, name: "Studio" }, person(BEA, 1))
 		machine.machines.saidAcp(studio, true)
 		const onMachine = (id: string, harness: "codex" | "acp", placed = false, over = false) => {
-			machine.code.start({ id, title: "Go", machine: studio, harness }, person(BEA, 2), `s-${id}`)
+			machine.code.start(
+				{ id, title: "Go", machine: studio, harness: "acp" },
+				person(BEA, 2),
+				`s-${id}`,
+			)
+			if (harness === "codex") {
+				inTerminal(sql, id)
+			}
 			if (placed) {
 				machine.code.placed(id, `t-${id}`, person(BEA, 3), `p-${id}`)
 			}

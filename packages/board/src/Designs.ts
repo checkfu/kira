@@ -40,7 +40,8 @@ import {
 	tokensOf,
 	versionOf,
 } from "./CanvasStore.ts"
-import { copiedFromIn, pasting } from "./CopiedWords.ts"
+import { pastedFrom, pasting } from "./CopiedWords.ts"
+import type { PastedFrom } from "./CopiedWords.ts"
 import { MotionStep } from "./Motion.ts"
 import { FontFaces, fontSources } from "./FontFile.ts"
 import { copyOps, placeAfter } from "./DesignWrites.ts"
@@ -1102,6 +1103,19 @@ export const makeDesigns = (
 		shared: (id: string, version: string | null): Canvas | undefined =>
 			version === null ? canvasOf(sql, id) : versionOf(sql, id, Number(version)),
 
+		/**
+		 * What moves whenever that canvas does: its count of edits, which every write of its layers,
+		 * pages, tokens, fonts and styles raises. A version never changes, so its own mark is enough;
+		 * undefined once it is no longer kept.
+		 */
+		sharedMark: (id: string, version: string | null): number | undefined =>
+			version !== null
+				? hasVersion(sql, id, Number(version))
+					? Number(version)
+					: undefined
+				: (rows(sql, HeadRow, "SELECT seq, kept FROM design_heads WHERE file = ?", id)[0]?.seq ??
+					0),
+
 		/** Whether a design draws this file now: in a layer, behind one, or as a font. */
 		shows: (id: string, address: string): boolean => {
 			const canvas = canvasOf(sql, id)
@@ -1169,6 +1183,8 @@ export const makeDesigns = (
 			theme: ReadonlyArray<Themed> = [],
 			/** and the motions it plays, the same way */
 			moved: ReadonlyArray<Moved> = [],
+			/** how many changes it may be */
+			most = CANVAS_OPS,
 		): ReadonlyArray<string> =>
 			sql.atomically(() => {
 				opened(sql, id)
@@ -1177,15 +1193,19 @@ export const makeDesigns = (
 					theme,
 					moved,
 				})
-				if (ops.length > CANVAS_OPS) {
+				if (ops.length > most) {
 					throw refusal(
 						"BadInput",
-						`That is ${ops.length} changes to the canvas, about one a layer: ${CANVAS_OPS} at most at a time. Draw it in parts.`,
+						`That is ${ops.length} changes to the canvas, about one a layer: ${most} at most at a time. Draw it in parts.`,
 					)
 				}
 				designs.change(id, ops, actor, key)
 				return tops
 			}),
+
+		/** Who draws what was pasted, marked where its words are from outside (CopiedWords.ts). */
+		pasting: (from: PastedFrom | undefined, actor: Actor): Actor =>
+			from === undefined ? actor : pasting(sql, from, actor),
 
 		/**
 		 * Draws HTML with inline styles at the end of a home, as one edit: what the door's
@@ -1199,6 +1219,8 @@ export const makeDesigns = (
 			actor: Actor,
 			key: string,
 			replace = false,
+			/** how many changes it may be */
+			most = CANVAS_OPS,
 		): CanvasPasted => {
 			const read = fromHtml(html, ownPictures(id))
 			if (typeof read === "string") {
@@ -1207,12 +1229,12 @@ export const makeDesigns = (
 			if (read.layers.length === 0) {
 				throw refusal("BadInput", "There is nothing to draw in that HTML.")
 			}
-			const by = pasting(sql, copiedFromIn(html), actor)
+			const by = pasting(sql, pastedFrom(html), actor)
 			const played = motionsPlayed(read.layers)
 			const moved = read.motions.filter(({ name }) => played.has(name))
 			const held = new Set([...moved.map(({ name }) => name), ...designs.canvas(id).motions.keys()])
 			return {
-				layers: designs.draw(id, home, read.layers, by, key, replace, read.tokens, moved),
+				layers: designs.draw(id, home, read.layers, by, key, replace, read.tokens, moved, most),
 				left: [
 					...read.left,
 					...[...played].flatMap((name) =>

@@ -10,7 +10,7 @@ import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { BEA, StageMessage, world } from "./world.ts"
+import { BEA, inTerminal, StageMessage, world } from "./world.ts"
 
 // Code's sidebar on a real board in memory: one group per workspace, the
 // sessions of no workspace under Other, Machines at the bottom. A row is a
@@ -57,10 +57,12 @@ describe("Code's sidebar", () => {
 	}, 30_000)
 	it("says how many terminals close before it archives a session open on a machine", async () => {
 		const machine = `machine_${"a".repeat(32)}`
-		const { board, layer } = world((board) => {
+		const { board, layer } = world((board, sql) => {
 			const bea = person(BEA, 3)
 			board.machines.connect({ id: machine, name: "Studio" }, bea)
-			board.code.start({ id: "s1", title: "Fix login", machine, harness: "codex" }, bea, "k1")
+			board.machines.saidAcp(machine, true)
+			board.code.start({ id: "s1", title: "Fix login", machine, harness: "acp" }, bea, "k1")
+			inTerminal(sql, "s1")
 			board.code.placed("s1", "t1", bea, "k2")
 			board.codeTerminals.add({ id: "x1", tool: null }, "s1", bea, 4)
 		})

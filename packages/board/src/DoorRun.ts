@@ -118,6 +118,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "WhiteboardRemove":
 			case "WhiteboardMove":
 			case "DesignDraw":
+			case "DesignCapture":
 			case "DesignChange":
 			case "DesignDuplicate":
 			case "DesignMovePage":
@@ -126,6 +127,8 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "DesignAddPage":
 			case "DesignSetToken":
 			case "DesignNameVersion":
+			case "DesignShare":
+			case "DesignUnshare":
 			case "DesignDone":
 			case "DesignSetFont":
 			case "DesignSetTextStyle":

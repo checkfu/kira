@@ -48,6 +48,7 @@ const seeded = () => {
 	board.bots.connect(CLAUDE, "Claude", person(ADA, 2))
 	board.bots.connect(CODEX, "Codex", person(BOB, 2))
 	board.machines.connect(MINI, person(ADA, 2))
+	board.machines.saidAcp(MINI.id, true)
 	board.projects.create({ id: "p", title: "Plan" }, person(ADA, 2), "p")
 	board.code.host(
 		{ id: "code_h", title: "Fix login", project: null, prompt: "Fix the login bug" },
@@ -65,7 +66,7 @@ const seeded = () => {
 	)
 	board.code.fail("code_f", "unreachable", person(ADA, 7), "ff")
 	board.code.start(
-		{ id: "code_m", title: "Docs", prompt: "Write docs", machine: MINI.id, harness: "claude-code" },
+		{ id: "code_m", title: "Docs", prompt: "Write docs", machine: MINI.id, harness: "acp" },
 		person(ADA, 8),
 		"m",
 	)
@@ -184,7 +185,7 @@ describe("another member's coding session", () => {
 									id: "code_m",
 									title: "Mine",
 									machine: MINI.id,
-									harness: "claude-code",
+									harness: "acp",
 								},
 								key: "st",
 							},
@@ -280,7 +281,7 @@ describe("another member's coding session", () => {
 				)
 				assert.deepStrictEqual(yield* api.CodeTerminal({ id: "code_m" }, AS_BOB), {
 					machine: MINI.id,
-					terminal: "t7",
+					terminal: "code_m",
 					steer: false,
 				})
 				assert.strictEqual(

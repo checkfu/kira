@@ -134,6 +134,7 @@ export const HOLDABLE = [
 	"InstructionsSet",
 	"SelfSet",
 	"WatchAdd",
+	"DesignShare",
 	"TableRemoveColumn",
 	"TableChangeColumn",
 	MANY_HELD,

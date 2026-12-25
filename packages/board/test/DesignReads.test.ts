@@ -98,6 +98,7 @@ describe("narrow reads of a design", () => {
 				{ name: "brand-soft", value: "#ddeeff" },
 			],
 			textStyles: [],
+			publicLinks: 0,
 			motions: [],
 			fonts: { carried: [], used: ["Inter"], missing: [] },
 		})

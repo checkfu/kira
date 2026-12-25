@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { formatNumber } from "./domain/Format.ts"
-import type { ToolCallKind } from "./domain/ToolCall.ts"
+import type { ToolCall, ToolCallKind } from "./domain/ToolCall.ts"
 import {
 	callWords,
 	isOpen,
@@ -174,6 +174,13 @@ const styles = stylex.create({
 		flexShrink: 0,
 		color: color.muted,
 	},
+	steps: { marginInlineStart: space.xl, fontSize: font.sm, color: color.muted },
+	stepsSummary: {
+		cursor: "pointer",
+		paddingBlock: space.xs,
+		minBlockSize: { default: null, "@media (pointer: coarse)": density.control },
+		overflowWrap: "anywhere",
+	},
 	output: {
 		margin: 0,
 		marginBlock: space.xs,
@@ -202,6 +209,7 @@ const kindIcons: Record<ToolCallKind, string> = {
 	run: "m3.5 5 3 3-3 3M8 11.5h4.5",
 	fetch: "M8 2.5v8m0 0L5 7.5m3 3 3-3M3 13.5h10",
 	browse: "M2.5 3.5h11v9h-11zM2.5 6h11",
+	helper: "M8 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM3.5 13.5a4.5 4.5 0 0 1 9 0",
 	think: "M8 2.5a4 4 0 0 0-2.5 7.1V11h5V9.6A4 4 0 0 0 8 2.5ZM6.5 13.5h3",
 	other: "M6 3 4 8l2 5M10 3l2 5-2 5",
 }
@@ -258,6 +266,86 @@ export const Spinner = <M>(h: Html.H<M>, label = "Working") =>
 			}),
 		)
 
+/** One call: what it did and to what, how it went, and what its helper did where it started one. */
+const callRow = <M>(h: Html.H<M>, call: ToolCall, locale: string | undefined): Html.Child<M> => {
+	const hasStat = call.additions !== undefined || call.deletions !== undefined
+	return h.li.key(call.id).children(
+		h.div.attrs(sx(styles.row)).children(
+			call.status === "running"
+				? Spinner(h, "Running")
+				: Icon(h, kindIcons[call.kind], styles.icon, call.status === "failed" && styles.failed),
+			h.span
+				.attrs(
+					sx(
+						styles.verb,
+						call.status === "failed" && styles.failed,
+						call.status === "queued" && styles.queued,
+					),
+				)
+				.children(callWords(call)),
+			call.target !== "" &&
+				h.code.attrs({ title: call.target, ...sx(styles.target) }).children(shortTarget(call)),
+			hasStat &&
+				DiffStat(h, {
+					additions: call.additions ?? 0,
+					deletions: call.deletions ?? 0,
+					hideZero: true,
+					...given("locale", locale),
+				}),
+			h.span
+				.attrs(sx(styles.meta))
+				.children(
+					call.status === "failed"
+						? t(h, "toolCallGroup.failed")
+						: call.status === "refused"
+							? t(h, "toolCallGroup.denied")
+							: call.status === "skipped"
+								? t(h, "toolCallGroup.notRun")
+								: call.status === "waiting"
+									? t(h, "toolCallGroup.waitingForYou")
+									: call.status === "held"
+										? t(h, "toolCallGroup.waitsForApproval")
+										: call.status === "queued"
+											? t(h, "toolCallGroup.next")
+											: call.status === "stopped"
+												? t(h, "toolCallGroup.stopped")
+												: call.note !== undefined
+													? call.note
+													: call.duration !== undefined
+														? formatElapsed(call.duration)
+														: "",
+				),
+		),
+		(call.status === "failed" || call.status === "refused") &&
+			call.output !== undefined &&
+			h.pre.attrs(sx(styles.output)).children(call.output),
+		call.steps !== undefined && stepsView(h, call.steps, locale),
+	)
+}
+
+/** What a helper did, folded to a line that says what it does now, or did in all. */
+const stepsView = <M>(
+	h: Html.H<M>,
+	steps: ReadonlyArray<ToolCall>,
+	locale: string | undefined,
+): Html.Child<M> => {
+	const current = steps.findLast((step) => live(step.status))
+	return h.details
+		.attrs(sx(styles.steps))
+		.children(
+			h.summary
+				.attrs(sx(styles.stepsSummary))
+				.children(
+					current === undefined
+						? toolCallSummary(steps, locale, h)
+						: `${callWords(current)} ${shortTarget(current)}`,
+				),
+			h.ol
+				.attrs({ "aria-label": t(h, "toolCallGroup.toolCalls"), ...sx(styles.list) })
+				.children(steps.map((step) => callRow(h, step, locale))),
+		)
+}
+
 export const ToolCallGroup = /* @__PURE__ */ Html.component(ToolCallGroupLogic).make({
 	subscriptions: ($) => [ToolCallGroupAgent($)],
 	view: (h, model) => {
@@ -311,67 +399,7 @@ export const ToolCallGroup = /* @__PURE__ */ Html.component(ToolCallGroupLogic).
 			open &&
 				h.ol
 					.attrs({ id: listId, "aria-label": t(h, "toolCallGroup.toolCalls"), ...sx(styles.list) })
-					.children(
-						props.calls.map((call) => {
-							const hasStat = call.additions !== undefined || call.deletions !== undefined
-							return h.li.key(call.id).children(
-								h.div.attrs(sx(styles.row)).children(
-									call.status === "running"
-										? Spinner(h, "Running")
-										: Icon(
-												h,
-												kindIcons[call.kind],
-												styles.icon,
-												call.status === "failed" && styles.failed,
-											),
-									h.span
-										.attrs(
-											sx(
-												styles.verb,
-												call.status === "failed" && styles.failed,
-												call.status === "queued" && styles.queued,
-											),
-										)
-										.children(callWords(call)),
-									call.target !== "" &&
-										h.code
-											.attrs({ title: call.target, ...sx(styles.target) })
-											.children(shortTarget(call)),
-									hasStat &&
-										DiffStat(h, {
-											additions: call.additions ?? 0,
-											deletions: call.deletions ?? 0,
-											hideZero: true,
-											...given("locale", localeOf(h, props.locale)),
-										}),
-									h.span
-										.attrs(sx(styles.meta))
-										.children(
-											call.status === "failed"
-												? t(h, "toolCallGroup.failed")
-												: call.status === "refused"
-													? t(h, "toolCallGroup.denied")
-													: call.status === "skipped"
-														? t(h, "toolCallGroup.notRun")
-														: call.status === "waiting"
-															? t(h, "toolCallGroup.waitingForYou")
-															: call.status === "held"
-																? t(h, "toolCallGroup.waitsForApproval")
-																: call.status === "queued"
-																	? t(h, "toolCallGroup.next")
-																	: call.status === "stopped"
-																		? t(h, "toolCallGroup.stopped")
-																		: call.duration !== undefined
-																			? formatElapsed(call.duration)
-																			: "",
-										),
-								),
-								(call.status === "failed" || call.status === "refused") &&
-									call.output !== undefined &&
-									h.pre.attrs(sx(styles.output)).children(call.output),
-							)
-						}),
-					),
+					.children(props.calls.map((call) => callRow(h, call, localeOf(h, props.locale)))),
 		)
 	},
 })

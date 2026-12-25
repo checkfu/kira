@@ -8,7 +8,7 @@
  * The one script written in the page itself (apps/app/index.html), by its hash: it is what tells a
  * person that the app's files did not come, so it cannot be a file that may not come either.
  */
-export const BOOT_SCRIPT = "sha256-6/vQ/BMSmLLnYd9CoHDxTaICJ7S+5y3Vq1aLKI+emeU="
+export const BOOT_SCRIPT = "sha256-bQNT0SJwUFbQU7SQwYHQk7mKPvW5oazsMBo3aFGDFFY="
 
 /**
  * What a page of kira's may run, load and talk to, should something in it ever be taken for markup:

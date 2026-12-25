@@ -2,8 +2,8 @@ import { rowOf } from "@kira/board/ModelProviders"
 import { UiRpc } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { MachineHarness, titleOfPrompt } from "@kira/board/CodeSessions"
-import type { CodeSessionListed } from "@kira/board/CodeSessions"
+import { HARNESS_LABELS, titleOfPrompt } from "@kira/board/CodeSessions"
+import type { CodeHarness, CodeSessionListed } from "@kira/board/CodeSessions"
 import { MachineId, MachineName } from "@kira/board/Machines"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import { SecureRandom } from "effect/crypto"
@@ -20,28 +20,16 @@ import {
 } from "./Kira.ts"
 import { Failure } from "./kira/Client.ts"
 
-// Code's side of the screen: start a session in a terminal on one of your machines, and see how
+// Code's side of the screen: start a session on one of your machines, and see how
 // the sessions on machines stand. kira starts nothing itself and holds none of a tool's sign-ins.
 
-/** The coding tools a person runs on their own machine, on their own sign-in there. */
-/** Every agent that can run a session: the host's, or a tool on a machine. */
-type SessionHarness = "pi" | MachineHarness
-
-const HARNESS_LABELS: Record<SessionHarness, string> = {
-	pi: "Pi",
-	"claude-code": "Claude Code",
-	codex: "Codex",
-	acp: "Agent",
-	other: "Other command",
-}
-
 /** A coding tool's name as people know it. */
-export const harnessLabel = (harness: SessionHarness) => HARNESS_LABELS[harness]
+export const harnessLabel = (harness: CodeHarness) => HARNESS_LABELS[harness]
 
 /** A session that was started: where to go to see it. */
 export const CodeStarted = Schema.Struct({ id: Schema.String })
 
-/** Start a session in a terminal on one of your machines. Its first words go to its coding agent. */
+/** Start a session on one of your machines, by one of its agents, which is asked its first words. */
 export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode", {
 	args: {
 		/** its id, where files went ahead of it; made here when left out */
@@ -49,8 +37,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 		prompt: Schema.String,
 		project: Schema.NullOr(Schema.String),
 		machine: MachineId,
-		harness: MachineHarness,
-		/** which of the machine's agents runs it, for an "acp" session */
+		/** which of the machine's agents runs it */
 		agent: Schema.optionalKey(Schema.String),
 		/** that agent's name, as its person knows it: kept on the session, to say while its machine is away */
 		agentName: Schema.optionalKey(Schema.String),
@@ -86,7 +73,6 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 				prompt,
 				project,
 				machine,
-				harness,
 				agent,
 				agentName,
 				askedIn,
@@ -106,7 +92,7 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 							prompt,
 							project,
 							machine,
-							harness,
+							harness: "acp",
 							...(agent === undefined ? {} : { agent }),
 							...(agentName === undefined ? {} : { agentName }),
 							...(asked === "" ? {} : { prompt: asked }),
