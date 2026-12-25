@@ -425,7 +425,9 @@ export const makeCodeWaiting = (
 			rows(
 				sql,
 				Schema.Struct({ chat: Id, run: Schema.String }),
-				`SELECT s.id AS chat, s.checkfu AS run FROM code_sessions s JOIN bots b ON b.id = s.bot
+				// from the few messages that wait, not from every chat at rest
+				`SELECT s.id AS chat, s.checkfu AS run FROM (SELECT DISTINCT session FROM code_waiting) AS waits
+				CROSS JOIN code_sessions s ON s.id = waits.session JOIN bots b ON b.id = s.bot
 				JOIN hosted_bots h ON h.bot = s.bot
 				LEFT JOIN hosted_bot_keys k ON k.bot = s.bot AND k.person = s.owner
 				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND s.archived = 0 AND b.connected = 1
@@ -455,7 +457,7 @@ export const makeCodeWaiting = (
 					count: Schema.Int,
 				}),
 				`SELECT s.id AS chat, s.bot, s.owner AS person, COUNT(*) AS count
-				FROM code_waiting w JOIN code_sessions s ON s.id = w.session AND s.archived = 0
+				FROM code_waiting w CROSS JOIN code_sessions s ON s.id = w.session AND s.archived = 0
 				JOIN bots b ON b.id = s.bot AND b.connected = 1
 				WHERE w.held = 'limit' AND w.at < ? GROUP BY s.id`,
 				month,

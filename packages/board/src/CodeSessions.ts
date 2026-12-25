@@ -500,7 +500,7 @@ export const makeCodeSessions = (
 				SELECT next.id, held.step + 1 FROM code_sessions AS next
 				JOIN held ON next.continues = held.id AND next.continues_here = 1
 			) SELECT held.id AS id FROM held
-			JOIN code_sessions AS kept ON kept.id = held.id AND kept.bot IS NULL
+			CROSS JOIN code_sessions AS kept ON kept.id = held.id AND kept.bot IS NULL
 			ORDER BY held.step DESC LIMIT 1`,
 			id,
 		)[0]?.id ?? null
@@ -2353,8 +2353,8 @@ export const makeCodeSessions = (
 					machine: Schema.String,
 					terminal: Schema.NullOr(Schema.String),
 				}),
-				`SELECT s.id AS session, s.machine, s.terminal FROM code_sessions s
-				JOIN machines m ON m.id = s.machine AND m.revoked_at IS NULL
+				`SELECT s.id AS session, s.machine, s.terminal FROM machines m
+				CROSS JOIN code_sessions s ON s.machine = m.id AND m.revoked_at IS NULL
 				WHERE s.archived = 0 AND s.bot IS NULL ORDER BY s.created_at, s.id`,
 			),
 

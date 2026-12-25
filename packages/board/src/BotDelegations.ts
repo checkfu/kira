@@ -79,9 +79,9 @@ export const makeBotDelegations = (
 			Delegated,
 			`SELECT i.id AS issue, i.number AS number, i.title AS title, i.delegate AS bot, c.seq AS seq,
 				COALESCE(c.on_behalf, c.by) AS by
-			FROM issues i
-			JOIN hosted_bots h ON h.bot = i.delegate
-			JOIN changes c ON c.seq = (
+			FROM hosted_bots h
+			CROSS JOIN issues i ON i.delegate = h.bot
+			CROSS JOIN changes c ON c.seq = (
 				SELECT MAX(seq) FROM changes WHERE type = 'issue' AND record = i.id AND field = 'delegate')
 			WHERE i.archived = 0 AND i.status NOT IN ('done', 'canceled', 'duplicate')
 				AND c.now = json_quote(i.delegate) AND c.undoes IS NULL AND c.kind = 'person' AND c.at > ?

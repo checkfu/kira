@@ -4087,4 +4087,28 @@ ALTER TABLE hosted_bots ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE projects ADD COLUMN more_repos TEXT;
 ALTER TABLE code_sessions ADD COLUMN repos TEXT;
 `,
+	// what the clocks, the webhooks and the pages ask most, each read by the rows it is of and not by
+	// the whole table (test/QuickWhenFull.test.ts). A row written costs what a thousand read do, so none
+	// is moved by each reading of a session, whose updated_at only that of failed starts is on
+	`
+CREATE INDEX code_sessions_going ON code_sessions (checkfu)
+	WHERE bot IS NULL AND machine IS NULL AND checkfu IS NOT NULL AND state IS NOT 'ended';
+CREATE INDEX code_sessions_unreached ON code_sessions (updated_at)
+	WHERE failure = 'unreachable' AND checkfu IS NULL;
+CREATE INDEX code_sessions_standing ON code_sessions (standing) WHERE bot IS NOT NULL;
+CREATE INDEX code_sessions_machine ON code_sessions (machine, archived) WHERE machine IS NOT NULL;
+CREATE INDEX code_sessions_continues ON code_sessions (continues) WHERE continues IS NOT NULL;
+CREATE INDEX code_sessions_task ON code_sessions (task, created_at) WHERE task IS NOT NULL;
+CREATE INDEX said_session ON said (session);
+CREATE INDEX issues_delegated ON issues (delegate)
+	WHERE archived = 0 AND status NOT IN ('done', 'canceled', 'duplicate');
+CREATE INDEX notice_causes_seq ON notice_causes (seq);
+CREATE INDEX bot_mentions_held ON bot_mentions (held_at) WHERE held_at IS NOT NULL;
+CREATE INDEX bot_group_turns_waiting ON bot_group_turns (grp)
+	WHERE kind = 'said' AND state IN ('waiting', 'sending');
+CREATE INDEX bot_conversation_runs_ended ON bot_conversation_runs (ended_at) WHERE ended_at IS NOT NULL;
+CREATE INDEX code_changes_open ON code_changes (repo) WHERE state = 'open';
+CREATE INDEX code_changes_head ON code_changes (head);
+CREATE INDEX docs_designs ON docs (archived) WHERE kind = 'design';
+`,
 ]

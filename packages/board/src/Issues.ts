@@ -517,6 +517,9 @@ const searchTerms = (text: string): ReadonlyArray<string> => {
 				.filter((word) => word !== "")
 }
 
+/** Letters as the word indexes are asked for them, side by side as they are written: three at least. */
+export const phraseOf = (letters: string): string => `"${letters.replaceAll('"', '""')}"`
+
 /** The words of a search, as SQL over a words table and the text it indexes. */
 export const containing = (text: string, words: string, title: string, rowid: string) => {
 	const where: Array<string> = []
@@ -525,7 +528,7 @@ export const containing = (text: string, words: string, title: string, rowid: st
 	const long = parts.filter((word) => word.length >= 3)
 	if (long.length > 0) {
 		where.push(`${rowid} IN (SELECT rowid FROM ${words} WHERE ${words} MATCH ?)`)
-		binds.push(long.map((word) => `"${word.replaceAll('"', '""')}"`).join(" AND "))
+		binds.push(long.map(phraseOf).join(" AND "))
 	}
 	// The index holds runs of three letters: a shorter word is looked for in the title itself. The
 	// words are bound as one value, none left out: a deployed board binds at most 100 values in one
@@ -1414,7 +1417,10 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			rows(
 				sql,
 				DescribedRow,
-				"SELECT id, number, title, description FROM issues WHERE archived = 0 AND instr(description, ?) > 0 ORDER BY number LIMIT 200",
+				`SELECT id, number, title, description FROM issues
+				WHERE number IN (SELECT rowid FROM issue_words WHERE issue_words MATCH ?)
+					AND +archived = 0 AND instr(description, ?) > 0 ORDER BY number LIMIT 200`,
+				phraseOf(path),
 				path,
 			).flatMap(({ description, ...issue }) => (namesPath(description, path) ? [issue] : [])),
 		/** The issues marked duplicates of this one, oldest first. */
@@ -1475,7 +1481,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 					sql,
 					Progress,
 					`SELECT parent, COUNT(*) AS total, COALESCE(SUM(status = 'done'), 0) AS done FROM issues
-					WHERE parent IN (SELECT value FROM json_each(?)) AND archived = 0 GROUP BY parent`,
+					WHERE parent IN (SELECT value FROM json_each(?)) AND +archived = 0 GROUP BY parent`,
 					JSON.stringify(held.map((row) => row.id)),
 				).map((row) => [row.parent, row]),
 			)
