@@ -62,9 +62,12 @@ const HOUR_MS = 60 * 60 * 1000
 
 export const WatchId = Schema.String.check(Schema.isPattern(/^watch_[0-9a-z]{8,64}$/u))
 
-const Prompt = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(BOT_MESSAGE_MOST))
+export const WatchPrompt = Schema.String.check(
+	Schema.isMinLength(1),
+	Schema.isMaxLength(BOT_MESSAGE_MOST),
+)
 /** The words a message must hold, in any case: long enough that not every message does. */
-const Phrase = Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(80))
+export const WatchPhrase = Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(80))
 
 /** What starts a watch: a phrase said in a channel, something that happens in kira, a webhook, a page that changed. */
 export const WatchKind = Schema.Literals(["phrase", "event", "hook", "page"])
@@ -74,6 +77,7 @@ export type WatchKind = typeof WatchKind.Type
 export const FILTERS_MOST = 5
 const FILTER_LINE = /^([a-z][a-z0-9_.]{0,39})\s*=\s*(.{1,100})$/u
 const Filter = Schema.String.check(Schema.isMaxLength(150))
+export const WatchFilters = Schema.Array(Filter).check(Schema.isMaxLength(FILTERS_MOST))
 
 /** The most a webhook's body may weigh, in bytes. */
 const WATCH_HOOK_MOST = 16 * 1024
@@ -92,15 +96,15 @@ export const NewBotWatch = Schema.Struct({
 	id: WatchId,
 	bot: BotId,
 	/** What the bot is asked each time. */
-	prompt: Prompt,
+	prompt: WatchPrompt,
 	/** What starts it: left out, a message that says its phrase. */
 	kind: Schema.optional(WatchKind),
 	/** What a message must say to start it, in any case (a phrase watch). */
-	phrase: Schema.optional(Phrase),
+	phrase: Schema.optional(WatchPhrase),
 	/** The event it starts on, by the automations' name for it ("issue.status") (an event watch). */
 	event: Schema.optional(Schema.String.check(Schema.isMaxLength(60))),
 	/** What the record must hold, as `field = value` lines (an event watch). */
-	filters: Schema.optional(Schema.Array(Filter).check(Schema.isMaxLength(FILTERS_MOST))),
+	filters: Schema.optional(WatchFilters),
 	/** The page it looks at (a page watch). */
 	page: Schema.optional(PageAsked),
 	/** Where it runs: left out, in its person's conversation with the bot. */
@@ -112,7 +116,7 @@ export const BotWatch = Schema.Struct({
 	id: WatchId,
 	bot: BotId,
 	person: Email,
-	prompt: Prompt,
+	prompt: WatchPrompt,
 	/** What it waits for, in words: the phrase, the event, or "a webhook is delivered". */
 	phrase: Schema.String,
 	kind: WatchKind,
