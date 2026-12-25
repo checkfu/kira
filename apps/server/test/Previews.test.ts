@@ -37,11 +37,11 @@ const setUp = (key = "ab".repeat(32)) => {
 			}),
 	)
 	/** Asks as a browser would, at an address and with what it holds. */
-	const ask = (url: string, headers: Record<string, string> = {}) =>
+	const ask = (url: string, headers: Record<string, string> = {}, method = "GET") =>
 		Effect.map(
 			previews(
 				labelIn(new URL(url).hostname, DOMAIN) ?? "",
-				HttpServerRequest.fromWeb(new Request(url, { headers })),
+				HttpServerRequest.fromWeb(new Request(url, { headers, method })),
 			),
 			(answer) => HttpServerResponse.toWeb(answer),
 		)
@@ -71,7 +71,7 @@ describe("a running app shown on another device", () => {
 			Effect.gen(function* () {
 				const { ask, come, enter, passed } = setUp()
 				const { at, cookie, to } = yield* come(yield* enter(LOOKS, "/login?next=1"))
-				assert.strictEqual(to, "/login?next=1")
+				assert.strictEqual(to, `${at}/login?next=1`)
 				assert.isTrue(cookie.startsWith(`${PREVIEW_COOKIE}=`))
 				const shown = yield* ask(`${at}/api/me?x=1`, { cookie })
 				assert.strictEqual(yield* Effect.promise(() => shown.text()), "app")
@@ -90,8 +90,11 @@ describe("a running app shown on another device", () => {
 					"/\\evil.example/",
 					"http://[",
 				]) {
-					assert.strictEqual((yield* come(yield* enter(LOOKS, to))).to, "/", to)
+					assert.strictEqual((yield* come(yield* enter(LOOKS, to))).to, `${at}/`, to)
 				}
+				// a path that reads as another address by itself stays at this one
+				const slashes = (yield* come(yield* enter(LOOKS, "/.//evil.example/"))).to ?? ""
+				assert.strictEqual(new URL(slashes, at).origin, at)
 			}),
 	)
 
@@ -145,11 +148,25 @@ describe("a running app shown on another device", () => {
 			assert.lengthOf(passed, 0)
 			yield* ask(`${at}/live`, { ...socket, origin: at })
 			assert.deepInclude(passed[0]?.open, { _tag: "Socket", protocols: ["a", "b"] })
+			// nor is anything sent to it from another page, which the app would take for its own
+			for (const from of [
+				{ origin: "https://evil.example", "sec-fetch-site": "cross-site" },
+				{ origin: "null", "sec-fetch-site": "cross-site" },
+				{ origin: `https://1-${"0".repeat(20)}.${DOMAIN}`, "sec-fetch-site": "same-site" },
+			]) {
+				assert.strictEqual((yield* ask(`${at}/pay`, { cookie, ...from }, "POST")).status, 403)
+			}
+			assert.lengthOf(passed, 1)
+			yield* ask(`${at}/pay`, { cookie, origin: at, "sec-fetch-site": "same-origin" }, "POST")
+			assert.deepInclude(passed[1]?.open, { _tag: "Request", method: "POST", path: "/pay" })
+			// a form of an app that sends no referrer
+			yield* ask(`${at}/pay`, { cookie, origin: "null", "sec-fetch-site": "same-origin" }, "POST")
+			assert.lengthOf(passed, 3)
 			now({ ok: false, status: 403, error: "The app is not running now." })
 			const refused = yield* ask(`${at}/`, { cookie })
 			assert.strictEqual(refused.status, 403)
 			assert.strictEqual(yield* Effect.promise(() => refused.text()), "The app is not running now.")
-			assert.lengthOf(passed, 1)
+			assert.lengthOf(passed, 3)
 		}),
 	)
 })
@@ -202,5 +219,14 @@ describe("who may look at the app a run started", () => {
 		made.codeScriptRuns.share("s1", "r1", true, person(ADA, 8))
 		made.codeScriptRuns.stop("s1", "r1", person(ADA, 9), 9)
 		assert.strictEqual(may(BEN, 39_400), "NotAllowedHere")
+	})
+
+	it("is nobody once its session is archived, though its machine may still run it", () => {
+		const { made, may } = board()
+		made.codeScriptRuns.told("s1", "r1", { _tag: "Going", port: 39_400 })
+		made.codeScriptRuns.share("s1", "r1", true, person(ADA, 6))
+		made.code.edit("s1", "archived", false, true, person(ADA, 7), "k6")
+		assert.strictEqual(may(ADA, 39_400), "NotFound")
+		assert.strictEqual(may(BEN, 39_400), "NotFound")
 	})
 })

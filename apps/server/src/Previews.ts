@@ -1,4 +1,5 @@
 import { ENTER_PATH } from "@kira/board/PreviewNames"
+import { fromAnotherSite } from "@kira/board/ScreensDoor"
 import { PREVIEW_COOKIE } from "@kira/wire/DataLine"
 import type { Open } from "@kira/wire/DataLine"
 import * as Clock from "effect/Clock"
@@ -84,7 +85,8 @@ export const makePreviews =
 				return HttpServerResponse.empty({
 					status: 302,
 					headers: {
-						location: to.origin === url.origin ? `${to.pathname}${to.search}${to.hash}` : "/",
+						// whole: a path alone that begins with two slashes is another address
+						location: to.origin === url.origin ? to.href : `${url.origin}/`,
 						// shown inside kira's page, which is another site: without the last two no browser keeps it
 						"set-cookie": `${PREVIEW_COOKIE}=${cookie}; Path=/; Max-Age=${Duration.toSeconds(TO_STAY)}; HttpOnly; Secure; SameSite=None; Partitioned`,
 						"cache-control": "no-store",
@@ -97,8 +99,22 @@ export const makePreviews =
 				return words(403, CLOSED)
 			}
 			const isSocket = request.headers["upgrade"]?.toLowerCase() === "websocket"
-			// no page but the app's own opens a line to it
-			if (isSocket && (request.headers["origin"] ?? url.origin) !== url.origin) {
+			// no page but the app's own opens a line to it, or sends it anything. The app can't tell by
+			// itself: the machine asks it as a page of its own would (Reach.ts)
+			const isRead = !isSocket && (request.method === "GET" || request.method === "HEAD")
+			const site = request.headers["sec-fetch-site"] ?? null
+			if (
+				!isRead &&
+				// an app that sends no referrer has its own forms' origin sent as "null"
+				site !== "same-origin" &&
+				fromAnotherSite({
+					method: request.method,
+					url: url.href,
+					origin: request.headers["origin"] ?? null,
+					site,
+					upgrade: isSocket,
+				})
+			) {
 				return words(403, "That didn't come from this preview's own page.")
 			}
 			const looks = yield* may(grant)

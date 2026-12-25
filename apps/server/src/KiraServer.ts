@@ -2,7 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import { ACTOR_HEADER, AGENT_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import { VOUCH_KEY } from "@kira/board/Vouching"
 import { DATA_PATH } from "@kira/wire/DataLine"
-import { PREVIEW_HEADER } from "@kira/board/PreviewNames"
+import { PREVIEW_DOMAIN_KEY, PREVIEW_HEADER } from "@kira/board/PreviewNames"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
 import * as Telemetry from "alchemy/Telemetry"
 import * as Config from "effect/Config"
@@ -187,9 +187,13 @@ export default KiraServer.make(
 			),
 			{ follow },
 		)
-		const previewKeys = makePreviewKeys(
-			Option.getOrUndefined(yield* Effect.orDie(Config.option(Config.Redacted(SEALING_KEY)))),
-		)
+		const previewDomain = yield* Effect.orDie(Config.option(Config.String(PREVIEW_DOMAIN_KEY)))
+		const sealingKey = yield* Effect.orDie(Config.option(Config.Redacted(SEALING_KEY)))
+		// with no domain to show an app at, nothing is shown, whatever is asked
+		const previewKeys =
+			Option.getOrElse(previewDomain, () => "") === ""
+				? undefined
+				: makePreviewKeys(Option.getOrUndefined(sealingKey))
 		/** A session's running app, for someone on another device: see Previews.ts. */
 		const previews =
 			previewKeys === undefined

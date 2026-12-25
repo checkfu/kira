@@ -50,6 +50,7 @@ describe("where running apps are shown", () => {
 			})
 			headers.append("set-cookie", "a=1; Domain=previews.example; Path=/; SameSite=Lax; HttpOnly")
 			headers.append("set-cookie", `${PREVIEW_COOKIE}=mine; Path=/; Secure`)
+			headers.append("set-cookie", `${PREVIEW_COOKIE} =mine; Path=/; Secure`)
 			return new Response("app", { headers })
 		})
 		const shown = await ask(`https://${LABEL}.previews.example/`)
@@ -62,6 +63,6 @@ describe("where running apps are shown", () => {
 			"a=1; Path=/; HttpOnly; Secure; SameSite=None; Partitioned",
 		])
 		const entered = await ask(`https://${LABEL}.previews.example${ENTER_PATH}?key=k`)
-		assert.lengthOf(entered.headers.getSetCookie(), 2)
+		assert.lengthOf(entered.headers.getSetCookie(), 3)
 	})
 })

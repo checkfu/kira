@@ -184,7 +184,9 @@ export const makeCodeScriptRuns = (
 			{ port, picked }: { readonly port: number; readonly picked: boolean },
 			actor: Actor,
 		): string => {
-			const machine = code.get(session)?.machine ?? null
+			const found = code.get(session)
+			// its machine may not have heard yet that an archived session's run is to stop
+			const machine = found === undefined || found.archived ? null : found.machine
 			const run = of(session)
 			const mine = isTheirs(session, actor)
 			if (machine === null || run?.id !== id || actor.kind !== "person") {

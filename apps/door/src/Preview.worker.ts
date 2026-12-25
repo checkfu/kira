@@ -26,7 +26,8 @@ export interface Env extends Limiters {
  */
 const cookieOf = (cookie: string): string | undefined => {
 	const [pair = "", ...rest] = cookie.split(";").map((each) => each.trim())
-	if (pair.startsWith(`${PREVIEW_COOKIE}=`)) {
+	// by its name as a browser reads it, which drops the spaces around it
+	if (pair.split("=")[0]?.trim() === PREVIEW_COOKIE) {
 		return undefined
 	}
 	const kept = rest.filter((each) => !/^(?:domain|samesite|secure|partitioned)(?:=|$)/iu.test(each))
