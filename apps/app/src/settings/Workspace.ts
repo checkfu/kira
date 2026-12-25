@@ -16,6 +16,7 @@ import {
 	settledAs,
 	WorkspacePrefixOf,
 } from "../Kira.ts"
+import { lookingOf, lookingSource } from "../Looking.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { localeSource } from "../ui/uicontext/components/locale/key.ts"
@@ -112,7 +113,7 @@ const WorkspaceMessage = UiSchema.TaggedEnum({
 /** The workspace everyone here works in: the prefix of its issues, and the automations switch. */
 export const Workspace = Html.component({
 	name: "SettingsWorkspace",
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, looking: lookingSource },
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
 		// a page kept in the browser's history by an earlier build has none
@@ -186,35 +187,50 @@ export const Workspace = Html.component({
 		const paused = pause === undefined ? undefined : pause._tag === "Paused"
 		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email
 		const people = Option.getOrUndefined(stillOpen(h.queries.directory)) ?? []
+		const admin = isAdmin(h.queries.me, h.queries.directory)
 		return h.div.attrs(sx(part.section)).children(
 			...header(h, say(h, "settings.general.title"), say(h, "settings.general.lede")),
 			h.div.attrs(sx(part.card)).children(
-				row(
-					h,
-					say(h, "settings.general.prefix"),
-					prefixing._tag === "Refused"
-						? h.span
-								.attrs({ role: "alert", ...sx(part.hint, part.hintWrap) })
-								.children(prefixing.reason)
-						: h.span
+				// every issue's key changes with it: an admin's to change, and a member's to read
+				!admin
+					? row(
+							h,
+							say(h, "settings.general.prefix"),
+							h.span
 								.attrs(sx(part.hint, part.hintWrap))
-								.children(prefixWords(h, prefix, shown, typed)),
-					h.form
-						.attrs(sx(part.named))
-						.on("submit", WorkspaceMessage.DonePrefix({ saved: prefix }), { preventDefault: true })
-						.children(
-							Input(h, { size: "sm" })
-								.attrs({
-									"aria-label": say(h, "settings.general.prefix"),
-									maxlength: "5",
-									autocomplete: "off",
-									spellcheck: "false",
+								.children(
+									say(h, "settings.general.before", { key: issueKey(prefix, { number: 12 }) }),
+								),
+							h.span.attrs(sx(part.value)).children(prefix),
+						)
+					: row(
+							h,
+							say(h, "settings.general.prefix"),
+							prefixing._tag === "Refused"
+								? h.span
+										.attrs({ role: "alert", ...sx(part.hint, part.hintWrap) })
+										.children(prefixing.reason)
+								: h.span
+										.attrs(sx(part.hint, part.hintWrap))
+										.children(prefixWords(h, prefix, shown, typed)),
+							h.form
+								.attrs(sx(part.named))
+								.on("submit", WorkspaceMessage.DonePrefix({ saved: prefix }), {
+									preventDefault: true,
 								})
-								.value(lettersOf(prefixing, prefix))
-								.on("input", ({ value }) => WorkspaceMessage.TypedPrefix({ letters: value }))
-								.on("blur", WorkspaceMessage.DonePrefix({ saved: prefix })),
+								.children(
+									Input(h, { size: "sm" })
+										.attrs({
+											"aria-label": say(h, "settings.general.prefix"),
+											maxlength: "5",
+											autocomplete: "off",
+											spellcheck: "false",
+										})
+										.value(lettersOf(prefixing, prefix))
+										.on("input", ({ value }) => WorkspaceMessage.TypedPrefix({ letters: value }))
+										.on("blur", WorkspaceMessage.DonePrefix({ saved: prefix })),
+								),
 						),
-				),
 				row(
 					h,
 					say(h, "settings.general.pause"),
@@ -222,7 +238,7 @@ export const Workspace = Html.component({
 					Switch(h, {
 						key: "pause-automations",
 						checked: paused === true,
-						disabled: paused === undefined,
+						disabled: paused === undefined || lookingOf(h),
 						ariaLabel: say(h, "settings.general.pause"),
 						onToggle: (to) => WorkspaceMessage.ToggledPause({ paused: to }),
 					}),
@@ -230,8 +246,7 @@ export const Workspace = Html.component({
 			),
 			failed(h, model.error),
 			// how the deployment hears of its agents: an admin's to set, and nothing to anyone else
-			isAdmin(h.queries.me, h.queries.directory) &&
-				h.div.attrs(sx(part.card)).children(HearFromHost(h, { key: "hear-from-host" })),
+			admin && h.div.attrs(sx(part.card)).children(HearFromHost(h, { key: "hear-from-host" })),
 			PublicLinks(h, { key: "public-links" }),
 		)
 	},
