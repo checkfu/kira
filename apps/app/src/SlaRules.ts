@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
 import { ConditionsPart } from "./AutomationConditions.ts"
 import { FormCondition, FormEdit, formConditions, writeCondition } from "./AutomationForm.ts"
@@ -164,6 +165,7 @@ export const SlaRules = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: SlaMessage,
+	reads: { looking: lookingSource },
 	queries: {
 		slas: { query: SlasOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
@@ -232,6 +234,7 @@ export const SlaRules = Html.component({
 	},
 	view: (h, model) => {
 		const slas = Option.getOrUndefined(stillOpen(h.queries.slas))
+		const looking = lookingOf(h)
 		const projects = projectsOf(h.queries.projects)
 		const names = namesFrom({
 			people: peopleOf(h.queries.people),
@@ -332,6 +335,7 @@ export const SlaRules = Html.component({
 			readFailed(h.queries.slas)
 				? NotLoaded(h, { key: "not-loaded", props: { what: "the SLAs" } })
 				: slas !== undefined && [
+						looking && slas.length === 0 && h.p.attrs(sx(part.hint)).children("There are none."),
 						slas.length > 0 &&
 							h.div.attrs(sx(part.card)).children(
 								slas.map((sla) => {
@@ -340,21 +344,23 @@ export const SlaRules = Html.component({
 										h,
 										words,
 										null,
-										h.div.attrs(sx(styles.acts)).children(
-											Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({ "aria-label": `Edit: ${words}` })
-												.on("click", SlaMessage.ClickedEdit({ form: slaForm(sla) }))
-												.children("Edit"),
-											Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({ "aria-label": `Remove: ${words}` })
-												.on("click", SlaMessage.ClickedRemove({ id: sla.id }))
-												.children("Remove"),
-										),
+										!looking &&
+											h.div.attrs(sx(styles.acts)).children(
+												Button(h, { size: "sm", emphasis: "ghost" })
+													.attrs({ "aria-label": `Edit: ${words}` })
+													.on("click", SlaMessage.ClickedEdit({ form: slaForm(sla) }))
+													.children("Edit"),
+												Button(h, { size: "sm", emphasis: "ghost" })
+													.attrs({ "aria-label": `Remove: ${words}` })
+													.on("click", SlaMessage.ClickedRemove({ id: sla.id }))
+													.children("Remove"),
+											),
 									)
 								}),
 							),
 						model.form === null
-							? h.div
+							? !looking &&
+								h.div
 									.attrs(sx(styles.add))
 									.children(
 										Button(h, { size: "sm" })

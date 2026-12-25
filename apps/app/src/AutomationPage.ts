@@ -10,7 +10,7 @@ import { atOnceWords } from "./AutomationPaceFields.ts"
 import { turnedAway, TurnedAwayList } from "./AutomationTurnedAway.ts"
 import { VersionFlow } from "./AutomationVersionFlow.ts"
 import { BotFace } from "./bots/Face.ts"
-import { lookingSource } from "./Looking.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
 import * as stylex from "@stylexjs/stylex"
 import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
@@ -1834,8 +1834,9 @@ export const AutomationPage = Html.component({
 			const mine = detail.runsAs !== null && me === detail.runsAs.toLowerCase()
 			// a draft runs as its owner, as the automation does
 			const drafts = mine
-			// archived, it is read: only Restore and Duplicate act on it
-			const writes = !archived
+			// archived, it is read: only Restore and Duplicate act on it. A viewer only ever reads it
+			const looking = lookingOf(h)
+			const writes = !archived && !looking
 			const takes = takingOf(detail, me)
 			const labels = Option.getOrElse(stillOpen(h.queries.labels), () => [])
 			const names = namesFrom({
@@ -1924,7 +1925,7 @@ export const AutomationPage = Html.component({
 				latest !== undefined &&
 				!stuck &&
 				latest.problems.length === 0 &&
-				!archived &&
+				writes &&
 				turnedOn !== latest.number
 			const nothingStarts =
 				latest === undefined ? undefined : startsNothing(latest.definition.trigger)
@@ -1933,7 +1934,7 @@ export const AutomationPage = Html.component({
 				latest !== undefined &&
 				(drafts || automation.live === latest.number) &&
 				latest.problems.length === 0 &&
-				!archived
+				writes
 			const spends = latest !== undefined && stepsSpend(latest.definition)
 			// a draft may be tried before it is turned on: one that is not live, with no problems
 			const draft =
@@ -1941,7 +1942,7 @@ export const AutomationPage = Html.component({
 				latest !== undefined &&
 				latest.problems.length === 0 &&
 				latest.number !== automation.live &&
-				!archived
+				writes
 					? latest
 					: undefined
 			// a try sends nothing outside, but an agent step in it still thinks, and that costs
@@ -1966,7 +1967,7 @@ export const AutomationPage = Html.component({
 							},
 						]
 					: []),
-				...(unbuildable === null && turnedOn !== null
+				...(unbuildable === null && writes && turnedOn !== null
 					? [
 							{
 								_tag: "Item" as const,
@@ -1981,7 +1982,7 @@ export const AutomationPage = Html.component({
 					? [{ _tag: "Item" as const, value: "edit", label: "Edit as a new draft" }]
 					: []),
 				// a new one begun from its newest draft, unsaved until its person saves it
-				...(latest === undefined
+				...(latest === undefined || looking
 					? []
 					: [{ _tag: "Item" as const, value: "duplicate", label: "Duplicate" }]),
 				...(unbuildable === null &&
@@ -2000,7 +2001,7 @@ export const AutomationPage = Html.component({
 							},
 						]
 					: []),
-				...(archived
+				...(!writes
 					? []
 					: [
 							{ _tag: "Separator" as const },
@@ -2069,7 +2070,17 @@ export const AutomationPage = Html.component({
 			// a try or a test to a step is not a run: the list names the newest real one
 			const newest = runs.find((run) => !run.dry && run.only === null)
 			const facts: ReadonlyArray<Fact> = [
-				...(archived ? [{ label: "State", words: "Archived", icon: "archive" as const }] : []),
+				...(archived
+					? [{ label: "State", words: "Archived", icon: "archive" as const }]
+					: looking
+						? [
+								{
+									label: "State",
+									words: turnedOn === null ? "Off" : standingIn(automation, pause),
+									icon: "flag" as const,
+								},
+							]
+						: []),
 				...(latest === undefined
 					? []
 					: [
@@ -2899,7 +2910,7 @@ export const AutomationPage = Html.component({
 							h.p
 								.attrs(sx(styles.note))
 								.children(
-									`Runs as ${nameOf(actors, detail.runsAs)}, whoever runs it: it acts and spends as them. Turn it on yourself to make it yours.`,
+									`Runs as ${nameOf(actors, detail.runsAs)}, whoever runs it: it acts and spends as them.${looking ? "" : " Turn it on yourself to make it yours."}`,
 								),
 						automation.description !== "" &&
 							h.p.attrs(sx(styles.note)).children(automation.description),
@@ -2994,7 +3005,7 @@ export const AutomationPage = Html.component({
 					// what it is, as an issue's properties are: where it stands acts, the rest is read
 					side: [
 						PropertyPickers(h, {
-							rows: archived ? [] : [stateRow],
+							rows: writes ? [stateRow] : [],
 							state: model.picker,
 							messages: {
 								opened: () => AutomationPageMessage.OpenedState(),

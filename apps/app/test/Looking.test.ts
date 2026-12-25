@@ -1,3 +1,4 @@
+import type { Definition } from "@kira/board/Automations"
 import { hasRole, LOOKS_ONLY, Role } from "@kira/board/People"
 import { person as by } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
@@ -10,6 +11,11 @@ import { LookingLine, LookingProvider } from "../src/Looking.ts"
 import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
 import { Skills } from "../src/bots/Skills.ts"
+import { AutomationNewPage } from "../src/AutomationNewPage.ts"
+import { AutomationPage } from "../src/AutomationPage.ts"
+import { AutomationRunPage } from "../src/AutomationRunPage.ts"
+import { AutomationVersionPage } from "../src/AutomationVersionPage.ts"
+import { BuiltInRulesPage } from "../src/BuiltInRulesPage.ts"
 import { CyclePage } from "../src/CyclePage.ts"
 import { CyclesPage } from "../src/CyclesPage.ts"
 import { DesignPage } from "../src/design/DesignPage.ts"
@@ -76,6 +82,19 @@ describe("what someone who may only look is shown", () => {
 	}
 })
 
+const BOT = `agent_${"c".repeat(32)}`
+
+/** An automation started by hand that files an issue. */
+const FILES: Definition = {
+	trigger: { kind: "manual" },
+	start: "file",
+	steps: {
+		file: { kind: "act", command: "IssueFile", input: { title: "Weekly review" }, next: null },
+	},
+	bot: BOT,
+	budget: 100,
+}
+
 const WAY_BACK = "Restore it to change it."
 
 /** Pages with controls that change something, and the names of some a member is offered there. */
@@ -105,6 +124,13 @@ const PAGES: Readonly<
 	archivedTable: { reads: "This table is archived.", offers: ["Restore"], says: WAY_BACK },
 	archivedRow: { reads: "This row is archived.", offers: ["Restore"] },
 	archivedDoc: { reads: "This doc is archived.", offers: ["Restore"] },
+	automation: { reads: "Morning summary", offers: ["More", "Edit", "Run now", "Turn off"] },
+	automationSettings: { reads: "Each run", offers: ["Change in a new draft"] },
+	automationRuns: { reads: "Run 1", offers: ["Stop run 1"] },
+	automationRun: { reads: "What started it", offers: ["Stop"] },
+	automationVersion: { reads: "An earlier version.", offers: ["Restore as a new draft"] },
+	automationNew: { reads: "utomation", offers: ["Save draft"] },
+	builtInRules: { reads: "SLAs", offers: ["Add an SLA"] },
 	labels: { reads: "Bug", offers: ["Create", "Archive Bug"] },
 	skills: { reads: "Skills", offers: ["New skill", "Import"] },
 }
@@ -122,6 +148,13 @@ const Which = Schema.Literals([
 	"archivedTable",
 	"archivedRow",
 	"archivedDoc",
+	"automation",
+	"automationSettings",
+	"automationRuns",
+	"automationRun",
+	"automationVersion",
+	"automationNew",
+	"builtInRules",
 	"labels",
 	"skills",
 ])
@@ -165,6 +198,23 @@ const Shown = Html.component({
 					return RowPage(h, { key: "page", props: { id: "r2" } })
 				case "archivedDoc":
 					return DocPage(h, { key: "page", props: { id: "d2", site: "https://kira.test" } })
+				case "automation":
+					return AutomationPage(h, { key: "page", props: { id: "a1" } })
+				case "automationSettings":
+					return AutomationPage(h, { key: "page", props: { id: "a1", tab: "settings" } })
+				case "automationRuns":
+					return AutomationPage(h, { key: "page", props: { id: "a1", tab: "runs" } })
+				case "automationRun":
+					return AutomationRunPage(h, { key: "page", props: { id: "a1", number: "1" } })
+				case "automationVersion":
+					return AutomationVersionPage(h, {
+						key: "page",
+						props: { id: "a1", number: "1", other: null },
+					})
+				case "automationNew":
+					return AutomationNewPage(h, { key: "page", props: {} })
+				case "builtInRules":
+					return BuiltInRulesPage(h, { key: "page" })
 				case "labels":
 					return Labels(h, { key: "page" })
 				case "skills":
@@ -234,6 +284,16 @@ describe("a page's own controls", () => {
 					made.tables.edit("t2", "archived", false, true, by(BEA, 6), "t2a")
 					made.docs.create({ id: "d2", title: "Old plan", text: "Words.\n" }, by(BEA, 6), "d2")
 					made.docs.edit("d2", "archived", false, true, by(BEA, 7), "d2a")
+					made.bots.connect(BOT, "Claude", by(BEA, 2))
+					made.automations.create({ id: "a1", title: "Morning summary" }, by(BEA, 3), "a1")
+					const first = made.automations.saveDraft("a1", 0, FILES, by(BEA, 4), "a1d")
+					made.automations.turnOn("a1", 1, first.digest, {}, by(BEA, 5), "a1on")
+					made.automations.admit(
+						"a1",
+						{ key: "by:1", cause: { kind: "manual" }, outside: false, input: null },
+						6,
+					)
+					made.automations.saveDraft("a1", 1, { ...FILES, budget: 200 }, by(BEA, 7), "a1e")
 					made.labels.create({ id: "l1", name: "Bug", color: "red" }, by(BEA, 8), "l1")
 				})
 				board.people.setRole(CY, "owner", by(BEA, 9))

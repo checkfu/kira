@@ -10,6 +10,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { statusLabel } from "./Issue.ts"
 import { SlaRules } from "./SlaRules.ts"
@@ -117,6 +118,7 @@ export const BuiltInRulesPage = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: RulesMessage,
+	reads: { looking: lookingSource },
 	queries: {
 		rules: { query: BuiltInRulesOf, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
@@ -147,6 +149,7 @@ export const BuiltInRulesPage = Html.component({
 			(project) => !project.archived,
 		)
 		const { project } = model
+		const looking = lookingOf(h)
 		const ruleRow = (rule: BuiltInRule, rules: RulesShown) => {
 			const does = ruleIn(rules.set, rule, project)
 			const own =
@@ -163,13 +166,17 @@ export const BuiltInRulesPage = Html.component({
 				h.span.attrs(sx(part.hint, part.hintWrap)).children(hint),
 				h.div.attrs(sx(styles.acts)).children(
 					own &&
+						!looking &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-label": `${RULE_WORDS[rule]}: do as everywhere` })
 							.on("click", RulesMessage.TookBack({ rule }))
 							.children("As everywhere"),
 					does._tag === "Move" &&
 						Select(h, { size: "sm", style: styles.fit })
-							.attrs({ "aria-label": `${RULE_WORDS[rule]}: move to` })
+							.attrs({
+								"aria-label": `${RULE_WORDS[rule]}: move to`,
+								disabled: looking ? "" : undefined,
+							})
 							.on("change", ({ value }) =>
 								RulesMessage.PickedStatus({
 									rule,
@@ -188,6 +195,7 @@ export const BuiltInRulesPage = Html.component({
 						key: `rule-${rule}`,
 						checked: does._tag === "Move",
 						ariaLabel: RULE_WORDS[rule],
+						readOnly: looking,
 						onToggle: (on) => RulesMessage.Toggled({ rule, on }),
 					}),
 				),
@@ -233,12 +241,14 @@ export const BuiltInRulesPage = Html.component({
 								InlineNotice(h, {
 									tone: "info",
 									text: "No pull request has reached this workspace yet. These start with the first one, once GitHub is connected.",
-									action: h.a
-										.attrs({
-											href: AppRoute.SettingsSection.href({ params: { section: "github" } }),
-											...sx(part.inlineLink),
-										})
-										.children("Connect GitHub"),
+									...(!looking && {
+										action: h.a
+											.attrs({
+												href: AppRoute.SettingsSection.href({ params: { section: "github" } }),
+												...sx(part.inlineLink),
+											})
+											.children("Connect GitHub"),
+									}),
 								}),
 							h.div
 								.attrs(sx(part.card))
