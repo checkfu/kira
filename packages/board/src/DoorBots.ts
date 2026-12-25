@@ -193,6 +193,7 @@ export const botAsked = (
 				shown: cardOf(
 					[
 						["Bot", to.name],
+						["Runs on", to.engine === null ? null : `Your own computer, with ${to.engine.name}`],
 						["Name", now.name],
 						["Look", now.emoji],
 						["Model", now.model],

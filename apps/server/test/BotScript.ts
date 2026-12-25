@@ -262,6 +262,7 @@ export const conversation = (
 			gitHub: [],
 			pictures: NO_PUSHES,
 			machines: NO_PUSHES,
+			machineActs: NO_PUSHES,
 			thumbs: NO_THUMBS,
 			erase: () => Effect.succeed(true),
 			storage: {

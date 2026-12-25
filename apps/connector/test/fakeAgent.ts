@@ -249,6 +249,9 @@ const onMessage = (message: Wire) => {
 	// an answer to the ask: the turn ends on whatever was picked
 	if (message.method === undefined && message.id !== undefined && askId !== null) {
 		if (message.id === askId) {
+			if (replies !== undefined) {
+				appendFileSync(replies, `${JSON.stringify(message.result?.outcome)}\n`)
+			}
 			endTurn(promptId ?? askId)
 		}
 		return
@@ -549,6 +552,7 @@ const onMessage = (message: Wire) => {
 						options: [
 							{ optionId: "allow_always", name: "Always", kind: "allow_always" },
 							{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+							{ optionId: "reject_once", name: "Deny", kind: "reject_once" },
 						],
 					},
 				})

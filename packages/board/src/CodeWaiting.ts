@@ -402,11 +402,11 @@ export const makeCodeWaiting = (
 			)
 		},
 
-		/** A bot reached its monthly limit: what waits in its conversations is held. */
+		/** A bot reached its monthly limit: what waits in its conversations is held, but for those on its person's machine, which are on their own plan. */
 		holdAtLimit: (bot: string): void => {
 			sql.run(
 				`UPDATE code_waiting SET held = 'limit' WHERE held IS NULL AND sending_at IS NULL
-				AND session IN (SELECT id FROM code_sessions WHERE bot = ?)`,
+				AND session IN (SELECT id FROM code_sessions WHERE bot = ? AND machine IS NULL)`,
 				bot,
 			)
 		},

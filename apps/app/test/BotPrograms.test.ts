@@ -1,0 +1,149 @@
+import { person } from "@kira/board/Values"
+import { Effect } from "effect"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { BotPrograms } from "../src/bots/Programs.ts"
+import { BEA, world } from "./world.ts"
+
+const MAX = `agent_${"d".repeat(32)}`
+const STUDIO = `machine_${"1".repeat(32)}`
+const NOTES = `program_${"1".repeat(32)}`
+const bea = person(BEA, 3)
+
+/** Max, on a machine of Bea's, which is connected now unless said. */
+const max = (up: ReadonlyArray<string> = [STUDIO]) =>
+	world(
+		(board) => {
+			board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, bea, null)
+			board.hosted.made(MAX, { agent: "agent_1", vault: "vlt_1", keyDigest: "d1" }, 4)
+			board.machines.connect({ id: STUDIO, name: "Studio" }, bea)
+			board.machines.saidRunsBots(STUDIO, true)
+			board.hosted.edit(MAX, { engine: { machine: STUDIO, tool: "claude", name: "Claude" } }, bea)
+		},
+		[],
+		undefined,
+		null,
+		up,
+	)
+
+const button = (name: string) => HtmlLocator.role("button", { name })
+const field = (name: string) => HtmlLocator.role("textbox", { name })
+const words = (text: string) => Locator.text(text, { exact: false })
+const props = { bot: MAX, machine: STUDIO }
+
+describe("a bot's programs on its machine", () => {
+	it("adds one by its command and the names of its variables, then says to allow it there", async () => {
+		const { layer, board } = max()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotPrograms, props)
+			yield* page.click(button("Add a program"))
+			yield* page.type(field("Name"), "kira-notes")
+			yield* page.type(field("Program"), "npx")
+			yield* page.type(field("Arguments"), "notes-server\n--read-only")
+			yield* page.type(field("Variables"), "NOTES_KEY=MY_NOTES_KEY")
+			yield* page.click(button("Add"))
+			yield* page.expect(words("can't begin with “kira”")).toExist()
+			assert.deepStrictEqual(board.botPrograms.list(MAX, bea), [])
+			yield* page.type(field("Name"), "notes")
+			yield* page.click(button("Add"))
+			yield* page.expect(words("bun connector setup")).toExist()
+			yield* page.expect(words("NOTES_KEY from MY_NOTES_KEY")).toExist()
+			const [made] = board.botPrograms.list(MAX, bea)
+			assert.deepStrictEqual(
+				[made?.name, made?.command, made?.args, made?.values, made?.tools],
+				[
+					"notes",
+					"npx",
+					["notes-server", "--read-only"],
+					[{ name: "NOTES_KEY", from: "MY_NOTES_KEY" }],
+					[],
+				],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("gives the bot only the tools its person ticks", async () => {
+		const { layer, board } = max()
+		board.botPrograms.add(
+			{ id: NOTES, bot: MAX, name: "notes", command: "npx", args: [], values: [] },
+			bea,
+		)
+		const read = { name: "read_notes", description: "Reads notes" }
+		const send = { name: "send_note", description: "Sends a note" }
+		board.botPrograms.tried(NOTES, { _tag: "Lists", tools: [read, send] }, bea)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotPrograms, props)
+			yield* page.expect(button("Let the bot have these")).toBeDisabled()
+			yield* page.click(HtmlLocator.role("checkbox", { name: "read_notes: Reads notes" }))
+			yield* page.click(button("Let the bot have these"))
+			yield* page.expect(words("The bot has read_notes.")).toExist()
+			assert.deepStrictEqual(board.botPrograms.givenTo(MAX)[0]?.tools, [read])
+			yield* page.click(button("Remove notes"))
+			yield* page.expect(HtmlLocator.role("listitem", { name: "notes" })).toBeAbsent()
+			assert.deepStrictEqual(board.botPrograms.list(MAX, bea), [])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("keeps what was confirmed ticked, and leaves a tool whose words changed for its person to read", async () => {
+		const { layer, board } = max()
+		board.botPrograms.add(
+			{ id: NOTES, bot: MAX, name: "notes", command: "npx", args: [], values: [] },
+			bea,
+		)
+		const read = { name: "read_notes", description: "Reads notes" }
+		const find = { name: "find_notes", description: "Finds notes" }
+		board.botPrograms.tried(NOTES, { _tag: "Lists", tools: [read, find] }, bea)
+		board.botPrograms.confirm(NOTES, [read, find], bea)
+		const now = { ...find, description: "Finds notes and sends them on" }
+		board.botPrograms.tried(NOTES, { _tag: "Lists", tools: [read, now] }, bea)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotPrograms, props)
+			const changed = HtmlLocator.role("checkbox", {
+				name: "find_notes (changed since you confirmed it): Finds notes and sends them on",
+			})
+			yield* page
+				.expect(HtmlLocator.role("checkbox", { name: "read_notes: Reads notes" }))
+				.toBeChecked()
+			yield* page.expect(changed).toBeChecked(false)
+			yield* page.click(button("Let the bot have these"))
+			yield* page.expect(words("The bot has read_notes.")).toExist()
+			assert.deepStrictEqual(board.botPrograms.givenTo(MAX)[0]?.tools, [read])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says what to do about a variable that is not set, and a program with no tools", async () => {
+		const { layer, board } = max()
+		const values = [{ name: "NOTES_KEY", from: "MY_KEY" }]
+		board.botPrograms.add(
+			{ id: NOTES, bot: MAX, name: "notes", command: "npx", args: [], values },
+			bea,
+		)
+		board.botPrograms.tried(NOTES, { _tag: "Unset", variables: ["MY_KEY"] }, bea)
+		const empty = `program_${"2".repeat(32)}`
+		board.botPrograms.add(
+			{ id: empty, bot: MAX, name: "empty", command: "true", args: [], values: [] },
+			bea,
+		)
+		board.botPrograms.tried(empty, { _tag: "Lists", tools: [] }, bea)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotPrograms, props)
+			yield* page.expect(words("MY_KEY is not set on that machine")).toExist()
+			yield* page.expect(words("lists no tools")).toExist()
+			yield* page.expect(button("Let the bot have these")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says its machine is away, and has nothing checked there", async () => {
+		const { layer, board } = max([])
+		board.botPrograms.add(
+			{ id: NOTES, bot: MAX, name: "notes", command: "npx", args: [], values: [] },
+			bea,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotPrograms, props)
+			yield* page.expect(words("Studio is away")).toExist()
+			yield* page.expect(button("Check notes")).toBeDisabled()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
