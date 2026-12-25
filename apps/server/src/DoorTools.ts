@@ -791,7 +791,12 @@ const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
 		),
 	)
 
-const namesModel = Schema.is(Schema.Struct({ model: Schema.String }))
+const namesModel = Schema.is(
+	Schema.Union([
+		Schema.Struct({ model: Schema.String }),
+		Schema.Struct({ backups: Schema.Array(Schema.String) }),
+	]),
+)
 
 /** What the door reads of the agents' host: a hosted session's turn, and the steps of a run there. */
 type DoorHost = Pick<Checkfu, "latest" | "calls"> &

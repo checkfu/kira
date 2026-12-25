@@ -591,6 +591,8 @@ const calls = (host: Checkfu) =>
 		dropBudget: [host.dropBudget("bdg_1")],
 		limitSpend: [host.limitSpend(SESSION, 5_000_000), host.limitSpend(SESSION, null)],
 		carryOn: [host.carryOn(SESSION, 2)],
+		goOnWith: [host.goOnWith(SESSION, 2, { was: "house/a", model: "house/b" })],
+		runsOn: [host.runsOn(SESSION)],
 		used: [host.used(SESSION)],
 		sessionSpend: [host.sessionSpend(SESSION)],
 		turnCosts: [host.turnCosts(SESSION, null)],

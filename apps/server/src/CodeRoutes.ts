@@ -63,6 +63,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  * What Code asks of a run on Checkfu, which is not the board's to answer:
  *
  *   GET  /api/code/models?harness=pi       the models that harness can run → { models }
+ *   GET  /api/code/models/backups?model=…  the models that can take over from that one → { models }
  *   GET  /api/code/offers                  what the host's release can answer that an older one can't → { savedFiles }
  *   GET  /api/code/environments            the host's environments → { environments: [{ id, name }] }
  *   GET  /api/code/vaults                  the host's vaults → { vaults: [{ id, name }] }
@@ -291,7 +292,18 @@ export const makeCodeRoutes = (
 
 	/** The calls `CodeApi` declares: each answers what the contract says, and refuses as it names. */
 	const modelsGroup = HttpApiBuilder.group(CodeApi, "models", (handlers) =>
-		handlers.handle("list", () => declared(Effect.flatMap(caller, () => checkfu.models))),
+		handlers
+			.handle("list", () => declared(Effect.flatMap(caller, () => checkfu.models)))
+			.handle("backups", ({ query: { model = null } }) =>
+				declared(
+					Effect.flatMap(caller, () =>
+						Effect.map(checkfu.modelsBeside(model), (models) => {
+							const runs = model ?? models[0]
+							return models.filter((each) => each !== runs)
+						}),
+					),
+				),
+			),
 	)
 	// what a project may pick, for members: ids and names, read from the host each time; what a
 	// page may offer: a screen the host's release can't fill is not shown, and is once it can

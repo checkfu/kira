@@ -131,11 +131,17 @@ const notYoursWords = (command: string, whose: string): string =>
 type SelfGiven = typeof Acts.SelfSet.input.Type
 
 /** What a bot asks to change of itself, a line each, as its person's card shows it. */
-const selfShown = ({ name, look, model, effort }: SelfGiven, price: string | null): string =>
+const selfShown = (
+	{ name, look, model, backups, effort }: SelfGiven,
+	price: string | null,
+): string =>
 	[
 		name === undefined ? "" : `Name: ${name.replaceAll(/\s+/gu, " ")}`,
 		look === undefined ? "" : `Look: ${look}`,
 		model === undefined ? "" : `Model: ${model}`,
+		backups === undefined
+			? ""
+			: `Backup models: ${backups.length === 0 ? "none" : backups.join(", ")}`,
 		price === null ? "" : `Price: ${price}`,
 		effort === undefined ? "" : `Thinking: ${effort}`,
 	]
@@ -143,36 +149,47 @@ const selfShown = ({ name, look, model, effort }: SelfGiven, price: string | nul
 		.join("\n")
 
 /**
- * What a bot asks to change of itself, and what its person is to be asked about the price: null for a
- * model known to cost no more. One whose price is not known asks too, or it would be a step on the way
+ * What a bot asks to change of itself, and what its person is to be asked about the price: null when
+ * each model it names is known to cost no more than the one it will run on. One whose price is not known asks too, or it would be a step on the way
  * to a dearer one that nobody was asked about.
  */
-const selfAsked = (input: unknown, now: string | null, { models }: DoorCall) => {
+const selfAsked = (
+	input: unknown,
+	now: { readonly model: string | null; readonly backups: ReadonlyArray<string> },
+	{ models }: DoorCall,
+) => {
 	const given = decode(Acts.SelfSet.input, input)
 	if (Object.values(given).every((value) => value === undefined)) {
-		throw refusal("BadInput", "Say what to change: name, look, model or effort.")
+		throw refusal("BadInput", "Say what to change: name, look, model, backups or effort.")
 	}
-	if (given.model === undefined || given.model === now) {
+	const named = [
+		...(given.model === undefined || given.model === now.model ? [] : [given.model]),
+		...(given.backups ?? []).filter((model) => !now.backups.includes(model)),
+	]
+	if (named.length === 0) {
 		return { given, price: null }
 	}
 	if (models === undefined) {
 		throw refusal("Unavailable", "The agent service couldn't say which models it has just now.")
 	}
-	const cost = models.get(given.model)
-	if (cost === undefined) {
-		throw refusal(
-			"BadInput",
-			`The agent service has no model ${given.model}. It has: ${[...models.keys()].slice(0, 50).join(", ")}.`,
-		)
-	}
 	const [usual] = models.values()
-	const costNow = now === null ? usual : models.get(now)
+	const costNow = now.model === null ? usual : models.get(now.model)
+	const prices = named.map((model) => {
+		const cost = models.get(model)
+		if (cost === undefined) {
+			throw refusal(
+				"BadInput",
+				`The agent service has no model ${model}. It has: ${[...models.keys()].slice(0, 50).join(", ")}.`,
+			)
+		}
+		return cost
+	})
 	return {
 		given,
 		price:
-			cost === null || costNow === undefined || costNow === null
+			costNow === undefined || costNow === null || prices.includes(null)
 				? "Not known, so it may cost more than the model it has"
-				: cost > costNow
+				: prices.some((cost) => cost !== null && cost > costNow)
 					? "Costs more than the model it has"
 					: null,
 	}
@@ -705,7 +722,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const held =
 				command === "InstructionsSet"
 					? { given: decode(Acts.InstructionsSet.input, input), price: null }
-					: selfAsked(input, board.hosted.get(actor.by)?.model ?? null, call)
+					: selfAsked(input, board.hosted.get(actor.by) ?? { model: null, backups: [] }, call)
 			if (
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&

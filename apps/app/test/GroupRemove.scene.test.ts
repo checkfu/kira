@@ -113,6 +113,7 @@ describe("taking a bot out of a conversation", () => {
 						draft: null,
 						effort: null,
 						mode: "free" as const,
+						backups: [],
 						skills: [],
 					}
 					s.loaded("group", board.botGroups.view(GROUP, person(BEA, 6)))

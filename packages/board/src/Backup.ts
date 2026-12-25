@@ -126,6 +126,7 @@ export const TABLES = [
 	"main_bots",
 	"bot_learning",
 	"bot_learned",
+	"bot_model_moves",
 	"skills",
 	"skill_files",
 	"shared_notes",
@@ -398,6 +399,7 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	main_bots: "person = ?1",
 	bot_learning: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	bot_learned: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
+	bot_model_moves: "session IN (SELECT id FROM code_sessions WHERE owner = ?1)",
 	// what a watch is waiting to start on, which may hold what was delivered to it: its person's alone
 	bot_watch_hits: "watch IN (SELECT id FROM bot_watches WHERE person = ?1)",
 	// what a page said when a watch last read it: its person's alone, as the watch is
