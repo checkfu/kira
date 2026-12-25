@@ -1,7 +1,7 @@
 import { PrefixShown } from "@kira/board/Prefixes"
 import { Api } from "@kira/board/Api"
 import { AppCommand } from "../AppCommand.ts"
-import { Effect, Schema } from "effect"
+import { Effect, Redacted, Schema } from "effect"
 import { Query, UiRpc } from "effect/ui"
 import {
 	KiraClient,
@@ -137,6 +137,22 @@ export class DisconnectBot extends UiRpc.CommandService<DisconnectBot>()("kira/D
 	invalidates: () => [Bots, BotNames],
 }) {}
 
+/** Makes a key for a script of the person's: a connected app of theirs, and the key, answered this once. */
+export class MakeScriptKey extends AppCommand.Service<MakeScriptKey>()("kira/MakeScriptKey", {
+	args: { name: Schema.String },
+	success: Schema.Redacted(Schema.String),
+	error: Failure,
+	invalidates: () => [Bots, BotNames],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ name }) =>
+					UiRpc.wrap(Effect.map(client.ScriptKeyMake({ name }), ({ key }) => Redacted.make(key))),
+		),
+	)
+}
+
 /**
  * The signed-in person names themselves anew. Who they are is read again, and the people with
  * them: the rail, Members and every author line show the new name at once.
@@ -247,6 +263,7 @@ export const WorkspaceData = together(
 	held(Whoami),
 	held(JoinWorkspace),
 	held(DisconnectBot),
+	held(MakeScriptKey),
 	held(RenameMe),
 	held(SetPrefix),
 	held(InvitePerson),

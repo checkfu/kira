@@ -3,6 +3,9 @@ import * as Schema from "effect/Schema"
 /** Where the door asks kira to connect an app its person allowed. */
 export const CONNECT_PATH = "/door/connect"
 
+/** What a key a person made for their scripts begins with (ScriptKeys.ts); 64 hex characters follow. */
+export const SCRIPT_KEY_STARTS = "ksk_"
+
 /**
  * What the door sends there. One shape, read by both sides: the door writes it with `connectBody`
  * and the server reads it with this schema, so the two cannot name a field differently again.

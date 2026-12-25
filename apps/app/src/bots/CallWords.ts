@@ -237,6 +237,7 @@ const readInput = Schema.decodeUnknownOption(Schema.fromJsonString(Input))
  */
 const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["BotDisconnect", "Disconnecting an app"],
+	["ScriptKeyMake", "Making a key for a script"],
 	["HostedBotMake", "Making a bot"],
 	["HostedBotEdit", "Changing a bot"],
 	["HostedBotRemove", "Retiring a bot"],

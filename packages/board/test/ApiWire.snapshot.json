@@ -289,7 +289,7 @@
 	},
 	"BotDisconnect": {
 		"payload": "fdcc00d2e025450e",
-		"success": "07d636468ed78345",
+		"success": "c28aa598e942c7a9",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -415,7 +415,7 @@
 	},
 	"BotSet": {
 		"payload": "2442230113643bc5",
-		"success": "07d636468ed78345",
+		"success": "c28aa598e942c7a9",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -511,7 +511,7 @@
 	},
 	"Bots": {
 		"payload": "3eacb7e067800267",
-		"success": "2d301210cdbb4199",
+		"success": "5d836c0de43ed2d7",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1105,7 +1105,7 @@
 	},
 	"HostedBotRemove": {
 		"payload": "fdcc00d2e025450e",
-		"success": "07d636468ed78345",
+		"success": "c28aa598e942c7a9",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1580,6 +1580,12 @@
 	"RowsPaste": {
 		"payload": "6a10e6ac605f41fb",
 		"success": "d8ed8230f85c19dd",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"ScriptKeyMake": {
+		"payload": "28d9e08fc08914ef",
+		"success": "9d4566433a7a2a31",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
