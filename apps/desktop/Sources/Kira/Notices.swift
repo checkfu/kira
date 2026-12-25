@@ -1,6 +1,6 @@
 import AppKit
 import KiraDesktop
-import UserNotifications
+@preconcurrency import UserNotifications
 
 /// The computer's own notices and the number on the icon.
 @MainActor final class Notices: NSObject, UNUserNotificationCenterDelegate {
