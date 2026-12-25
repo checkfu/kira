@@ -354,6 +354,30 @@ describe("the ACP feed mapping", () => {
 		expect([card?.tool, card?.text]).toEqual(["run [hidden]", "PASSWORD=[hidden] run [hidden]"])
 	})
 
+	it("hides a secret a call named earlier in its later titles, and in an ask about it", () => {
+		const feed = make(at)
+		const call = { _tag: "tool_call", id: "c1", kind: "edit" } as const
+		const diff = (path: string) => [{ path, oldText: "a", newText: "b" }]
+		feed.update({ ...call, title: "Run it", rawInput: "PASSWORD=hunter2 run" })
+		const [first] = feed.update({ ...call, title: "run hunter2", diffs: diff("a.ts") })
+		expect([first?.tool, first?.text]).toEqual(["run [hidden]", "run [hidden]"])
+		// also once its input is another, and where the ask says its own
+		feed.update({ ...call, rawInput: "TOKEN=walrus9 run" })
+		const [second] = feed.update({ ...call, title: "run hunter2 walrus9", diffs: diff("b.ts") })
+		expect(second?.tool).toBe("run [hidden] [hidden]")
+		const asking = { id: 1, sessionId: "s", toolCallId: "c1", options: [] }
+		const [card] = feed.ask({
+			...asking,
+			title: "run hunter2",
+			rawInput: "A_KEY=heron77 run walrus9",
+		})
+		expect([card?.tool, card?.text]).toEqual(["run [hidden]", "A_KEY=[hidden] run [hidden]"])
+		expect(card?.ask?.whole?.title).toBe("run hunter2")
+		// and what the ask named, in what the call says after it
+		const [third] = feed.update({ ...call, title: "run heron77", diffs: diff("c.ts") })
+		expect(third?.tool).toBe("run [hidden]")
+	})
+
 	it("says nothing beside an ask that hides nothing", () => {
 		const asking = { id: 1, sessionId: "s", toolCallId: null, title: "Terminal", options: [] }
 		expect(make(at).ask({ ...asking, rawInput: "make build" })[0]?.ask).toEqual({
