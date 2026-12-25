@@ -364,12 +364,12 @@ export const connectionDetail = (
 							}),
 						),
 				),
-		// a bot's key for its server: given here, kept on the agent service, never shown again
-		connection.owner === "workspace"
+		// its server's key: given here, kept on the agent service, never shown again
+		theirs || connection.state === "disconnected"
 			? h.div.attrs({ hidden: "" })
 			: ConnectionKey(h, { key: `key:${connection.id}`, props: { id: connection.id } }),
 		// or an account: signed in at the app's own page, and back here with the app connected
-		connection.owner === "workspace"
+		theirs || connection.state === "disconnected"
 			? h.div.attrs({ hidden: "" })
 			: ConnectionSignIn(h, {
 					key: `signin:${connection.id}`,
