@@ -112,6 +112,7 @@ import { makeCodeFeedGate, makeFeedOpening } from "./CodeFeedGate.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { pullFromHost } from "./PullFromHost.ts"
+import { makePullRoutes } from "./PullRoutes.ts"
 import { makeGitHubPeople } from "./GitHubPeople.ts"
 import { makeGitHubLends, withLentTokens } from "./GitHubLends.ts"
 import { makeGitHubApp } from "./GitHubApp.ts"
@@ -535,15 +536,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				// what the code host says of pull requests: signed, or nothing is read
 				const hook = makeGitHubHook(board, secret, gitHubApp)
-				const gitHubRoutes = yield* makeGitHubAppRoutes(
+				const gitHubPeople = makeGitHubPeople(board, sealing, gitHubApp)
+				// a pull request's own page: read by the app, and reviewed and merged as whoever presses
+				const pullRoutes = yield* makePullRoutes(
 					board,
-					gitHubApp,
-					makeGitHubPeople(board, sealing, gitHubApp),
-					{
-						sealing: sealing !== undefined,
-						byHand: Option.isSome(secret),
-					},
+					gitHubPeople,
+					gitHubApp.readToken("changes"),
 				)
+				const gitHubRoutes = yield* makeGitHubAppRoutes(board, gitHubApp, gitHubPeople, {
+					sealing: sealing !== undefined,
+					byHand: Option.isSome(secret),
+				})
 				// an automation's own address: its secret is its only gate
 				const automationHook = makeAutomationHook(board)
 				// an automation's email address: the same, by way of the mail worker
@@ -1124,6 +1127,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							// a repository found just now has pull requests to be read
 							yield* scheduler.wake
 							return onGitHub.value
+						}
+						const pulled = yield* pullRoutes
+						if (Option.isSome(pulled)) {
+							yield* settledIfWritten
+							return pulled.value
 						}
 						const linked = yield* linkRoutes
 						if (Option.isSome(linked)) {

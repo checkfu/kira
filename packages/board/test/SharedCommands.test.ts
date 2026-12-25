@@ -45,6 +45,9 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	CodeGet: { by: "get code" },
 	SessionPulls: { by: "get code" },
 	PullsOpen: { by: "get pulls" },
+	PullGet: {
+		none: "a pull request's own page: an agent lists them, and what is written on one is outside words",
+	},
 	PullsToStart: {
 		none: "what a person picks from; an agent gives CodeStart the number it was told",
 	},

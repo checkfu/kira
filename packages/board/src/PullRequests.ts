@@ -7,6 +7,8 @@ import { branchOf } from "./CodeSessions.ts"
 import { isRefName } from "./SessionBase.ts"
 import { IssueRef } from "./Issues.ts"
 import type { Issue, Status } from "./Issues.ts"
+import { STANDARD_MERGE } from "./PullMerge.ts"
+import type { MergeMethod } from "./PullMerge.ts"
 import { isRefused } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -75,7 +77,11 @@ export type PullRequest = typeof PullRequest.Type
 /** How many open pull requests one read lists: those that changed last. */
 const PULLS_SHOWN = 100
 
-/** An open pull request as the page of all of them lists it. */
+/** What its reviewers say of a pull request together: the last verdict of each who may merge there. */
+const PullReviewed = Schema.Literals(["approved", "changes_requested"])
+type PullReviewed = typeof PullReviewed.Type
+
+/** A pull request as the page of the open ones lists it, and as its own page is headed. */
 export const PullListed = Schema.Struct({
 	pullRequest: PullRequest,
 	/** who opened it, by the code host's name for them; null where it has not said */
@@ -90,6 +96,8 @@ export const PullListed = Schema.Struct({
 	fixes: Schema.Array(IssueRef),
 	/** a project a session can start in to work on it; null where none can */
 	startsIn: Schema.NullOr(Schema.String),
+	/** what its reviewers say of it, as far as kira was told; null while none approved it or asked for changes */
+	review: Schema.NullOr(PullReviewed).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type PullListed = typeof PullListed.Type
 
@@ -234,6 +242,8 @@ export const makePullRequests = (
 		readonly projectsOn: (repo: string) => ReadonlyArray<string>
 		/** a standing project set up for Code on a repository, as owner/name, when there is one */
 		readonly codeOn: (repo: string) => string | undefined
+		/** how a project's pull requests are merged; nothing where it never picked */
+		readonly mergesBy: (project: string) => MergeMethod | null | undefined
 		/** a standing project's repository, as owner/name; nothing where it has none */
 		readonly repoOf: (project: string) => string | undefined
 		/** Whether letters are a prefix the workspace has or had. */
@@ -332,6 +342,75 @@ export const makePullRequests = (
 					? { rule: "pr_ready", news: "ready" }
 					: { rule: "pr_opened", news: before === "closed" ? `open:${at}` : "open" }
 		}
+	}
+	/** What the members among its reviewers say of each of these: one who asks for changes outweighs the rest. */
+	const reviewsOf = (which: string, args: ReadonlyArray<string>) => {
+		const last = new Map<string, Map<string, PullReviewed>>()
+		for (const { change, author, verdict } of rows(
+			sql,
+			Schema.Struct({ change: Schema.String, author: Schema.String, verdict: PullReviewed }),
+			`SELECT r.change, r.author, r.verdict FROM code_change_comments r
+			JOIN code_changes c ON c.id = r.change
+			WHERE ${which} AND r.writer = 'member' AND r.verdict IN ('approved', 'changes_requested')
+			ORDER BY r.at, r.id`,
+			...args,
+		)) {
+			last.set(change, (last.get(change) ?? new Map<string, PullReviewed>()).set(author, verdict))
+		}
+		return (change: string): PullReviewed | null => {
+			const said = [...(last.get(change)?.values() ?? [])]
+			return said.includes("changes_requested") ? "changes_requested" : (said[0] ?? null)
+		}
+	}
+	/** Pull requests as a page shows them, the last changed first: those `which` picks of code_changes, called c. */
+	const listing = (which: string, args: ReadonlyArray<string>, most: number): Array<PullListed> => {
+		const found = rows(
+			sql,
+			Schema.Struct({
+				...Row.fields,
+				author: Schema.NullOr(Schema.String),
+				changedAt: Schema.Int,
+				branch: Schema.NullOr(Schema.String),
+				sessionTitle: Schema.NullOr(Schema.String),
+				sessionOwner: Schema.NullOr(Schema.String),
+			}),
+			`SELECT c.id, c.repo, c.number, c.title, c.url, c.state, c.session, c.opened_at AS openedAt,
+				c.told_at AS toldAt, c.author, coalesce(c.told_at, c.at) AS changedAt, c.head_branch AS branch,
+				s.title AS sessionTitle, s.owner AS sessionOwner
+			FROM code_changes c LEFT JOIN code_sessions s ON s.id = c.session
+			WHERE ${which} ORDER BY changedAt DESC, c.id DESC LIMIT ${most}`,
+			...args,
+		)
+		const fixes = Map.groupBy(
+			rows(
+				sql,
+				Schema.Struct({ change: Schema.String, ...IssueRef.fields }),
+				`SELECT f.change, i.id, i.number, i.title FROM code_change_fixes f
+				JOIN issues i ON i.id = f.issue JOIN code_changes c ON c.id = f.change
+				WHERE ${which} ORDER BY i.number`,
+				...args,
+			),
+			({ change }) => change,
+		)
+		const projects = new Map(
+			[...new Set(found.map(({ repo }) => repo))].map((repo) => [repo, board.codeOn(repo)]),
+		)
+		const reviewOf = reviewsOf(which, args)
+		return found.map(
+			({ author, changedAt, branch, sessionTitle, sessionOwner, ...row }) =>
+				({
+					pullRequest: shown(row),
+					author,
+					changedAt,
+					from:
+						row.session === null || sessionTitle === null || sessionOwner === null
+							? null
+							: { id: row.session, title: sessionTitle, owner: sessionOwner },
+					fixes: (fixes.get(row.id) ?? []).map(({ change: _, ...issue }) => issue),
+					startsIn: branch === null ? null : (projects.get(row.repo) ?? null),
+					review: reviewOf(row.id),
+				}) satisfies PullListed,
+		)
 	}
 	return {
 		/**
@@ -542,53 +621,17 @@ export const makePullRequests = (
 
 		/** The open pull requests on every project's repository, the last changed first, and whether there are more. */
 		listed: (): { readonly open: ReadonlyArray<PullListed>; readonly more: boolean } => {
-			const found = rows(
-				sql,
-				Schema.Struct({
-					...Row.fields,
-					author: Schema.NullOr(Schema.String),
-					changedAt: Schema.Int,
-					branch: Schema.NullOr(Schema.String),
-					sessionTitle: Schema.NullOr(Schema.String),
-					sessionOwner: Schema.NullOr(Schema.String),
-				}),
-				`SELECT c.id, c.repo, c.number, c.title, c.url, c.state, c.session, c.opened_at AS openedAt,
-					c.told_at AS toldAt, c.author, coalesce(c.told_at, c.at) AS changedAt, c.head_branch AS branch,
-					s.title AS sessionTitle, s.owner AS sessionOwner
-				FROM code_changes c LEFT JOIN code_sessions s ON s.id = c.session
-				WHERE c.state = 'open' ORDER BY changedAt DESC, c.id DESC LIMIT ${PULLS_SHOWN + 1}`,
-			)
-			const shownNow = found.slice(0, PULLS_SHOWN)
-			const fixes = Map.groupBy(
-				rows(
-					sql,
-					Schema.Struct({ change: Schema.String, ...IssueRef.fields }),
-					`SELECT f.change, i.id, i.number, i.title FROM code_change_fixes f
-					JOIN issues i ON i.id = f.issue JOIN code_changes c ON c.id = f.change
-					WHERE c.state = 'open' ORDER BY i.number`,
-				),
-				({ change }) => change,
-			)
-			const projects = new Map(
-				[...new Set(shownNow.map(({ repo }) => repo))].map((repo) => [repo, board.codeOn(repo)]),
-			)
-			return {
-				open: shownNow.map(
-					({ author, changedAt, branch, sessionTitle, sessionOwner, ...row }) =>
-						({
-							pullRequest: shown(row),
-							author,
-							changedAt,
-							from:
-								row.session === null || sessionTitle === null || sessionOwner === null
-									? null
-									: { id: row.session, title: sessionTitle, owner: sessionOwner },
-							fixes: (fixes.get(row.id) ?? []).map(({ change: _, ...issue }) => issue),
-							startsIn: branch === null ? null : (projects.get(row.repo) ?? null),
-						}) satisfies PullListed,
-				),
-				more: found.length > PULLS_SHOWN,
-			}
+			const found = listing("c.state = 'open'", [], PULLS_SHOWN + 1)
+			return { open: found.slice(0, PULLS_SHOWN), more: found.length > PULLS_SHOWN }
+		},
+
+		/** One pull request the code host told of, open or not, by its id: "owner/name#7". */
+		one: (id: string): PullListed | undefined => listing("c.id = ?", [id.toLowerCase()], 1)[0],
+
+		/** How a repository's pull requests are merged from their own page: as its project for Code says, or its first. */
+		mergedBy: (repo: string): MergeMethod => {
+			const project = board.codeOn(repo) ?? board.projectsOn(repo)[0]
+			return (project === undefined ? null : board.mergesBy(project)) ?? STANDARD_MERGE
 		},
 
 		/** The open pull requests on a project's repository that a session can start from, newest first (StartFrom.ts). */

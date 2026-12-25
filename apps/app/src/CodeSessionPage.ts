@@ -13,7 +13,7 @@ import {
 	openedBy,
 } from "./KiraSaid.ts"
 import { keptDrawn } from "./Drawn.ts"
-import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
 import { AgentModeMenu, LeewayMenu, MoveLeeway, PickAgentMode } from "./SessionLeeway.ts"
@@ -50,15 +50,7 @@ import {
 	whereRuns,
 } from "@kira/board/CodeSessions"
 import { cloneRoot } from "@kira/board/Projects"
-import {
-	checksSentence,
-	doubtOf,
-	PullNow,
-	STANDARD_MERGE,
-	unmergeable,
-} from "@kira/board/PullMerge"
-import type { MergeMethod } from "@kira/board/PullMerge"
-import type { PullRequest } from "@kira/board/PullRequests"
+import { doubtOf, PullNow, STANDARD_MERGE } from "@kira/board/PullMerge"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
@@ -171,15 +163,10 @@ import { onNarrow } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { AskForPullDialog } from "./PullForm.ts"
 import { PullWords } from "@kira/wire/Machine"
-import {
-	askForPull,
-	LandingLine,
-	landingOf,
-	mergeQuestion,
-	mergeWords,
-	nextStep,
-} from "./CodeLanding.ts"
+import { askForPull, LandingLine, landingOf, nextStep } from "./CodeLanding.ts"
 import type { Landing } from "./CodeLanding.ts"
+import { mergeDialog } from "./MergeDialog.ts"
+import { isAboutMerge, lookedToMerge } from "./MergeStep.ts"
 import { HostAsks } from "./HostAsks.ts"
 import { FilesBackDialog, FilesBackEvents, FilesBackSaid, filesBackUnder } from "./CodeFilesBack.ts"
 import { SessionTurns } from "./CodeTurns.ts"
@@ -207,7 +194,6 @@ import {
 	TAKEN_BY_HOST,
 	answerQuoted,
 	feedPlan,
-	isAboutMerge,
 	isOnMachine,
 	landingBy,
 	openedOnMachine,
@@ -715,69 +701,6 @@ const rootIn = (
 	return repo === undefined || repo === null ? "/workspace" : cloneRoot(repo)
 }
 
-/**
- * The question before merging, by what the code host says at this moment. Until it has, and when it
- * can't, there is nothing to press that merges: only the pull request's own page.
- */
-const mergeDialog = <M>(
-	h: Html.H<M>,
-	action: Action,
-	pull: PullRequest,
-	method: MergeMethod,
-	by: "agent" | "machine",
-	on: { readonly canceled: M; readonly confirmed: M },
-) => {
-	switch (action._tag) {
-		case "LookingToMerge":
-		case "CannotMerge": {
-			const looking = action._tag === "LookingToMerge"
-			return Dialog(h, {
-				key: "merge-look",
-				open: true,
-				size: "sm",
-				title: `Merge pull request #${pull.number}?`,
-				onOpenChange: (open) => (open ? undefined : on.canceled),
-				children: DialogBody(
-					h,
-					h.p
-						.attrs({ role: "status", ...sx(styles.note) })
-						.children(looking ? "Reading it from GitHub…" : action.reason),
-				),
-				footer: [
-					Button(h, { size: "sm" })
-						.on("click", on.canceled)
-						.children(looking ? "Cancel" : "Close"),
-					ButtonLink(h, pull.url, { size: "sm", emphasis: "outline" })
-						.attrs({ target: "_blank", rel: "noopener noreferrer", "data-outside": "" })
-						.children("Open it on GitHub"),
-				],
-			})
-		}
-		case "ConfirmingMerge": {
-			return ConfirmDialog(h, {
-				key: "merge",
-				open: true,
-				...(action.again
-					? {
-							title: `Merge #${action.now.number} anyway?`,
-							description: `${checksSentence(action.now.checks)} ${mergeQuestion(action.now)}`,
-							confirmLabel: "Merge anyway",
-						}
-					: {
-							title: mergeQuestion(action.now),
-							description: mergeWords(action.now, method, by),
-							confirmLabel: "Merge",
-						}),
-				onCancel: on.canceled,
-				onConfirm: on.confirmed,
-			})
-		}
-		default: {
-			return false
-		}
-	}
-}
-
 export const CodeSessionPage = Html.component({
 	name: "CodeSession",
 	// the pieces' words: kira's, from the shell
@@ -1248,13 +1171,7 @@ export const CodeSessionPage = Html.component({
 				if ($.model.action._tag !== "LookingToMerge") {
 					return $.model
 				}
-				const not = now === null ? reason : unmergeable(now)
-				return $.evolve({
-					action:
-						now === null || not !== null
-							? { _tag: "CannotMerge", reason: not ?? reason }
-							: { _tag: "ConfirmingMerge", now, again: false },
-				})
+				return $.evolve({ action: lookedToMerge(now, reason) })
 			},
 			CanceledMerge: () => (isAboutMerge($.model.action) ? $.evolve({ action: IDLE }) : $.model),
 			ConfirmedMerge: ({ pull }) => {
@@ -2169,6 +2086,7 @@ export const CodeSessionPage = Html.component({
 							}),
 					}),
 				landing._tag === "Open" &&
+					isAboutMerge(model.action) &&
 					mergeDialog(
 						h,
 						model.action,

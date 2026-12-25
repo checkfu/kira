@@ -12,6 +12,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import type { HttpClientError } from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
@@ -21,7 +22,8 @@ import type { SourcePage, TrackerSource } from "./ImportJob.ts"
 import { outside } from "./Outside.ts"
 
 // The one file that asks GitHub's public REST API for anything: `getWith`, which PullFromHost.ts
-// reads a pull request with too, and `postWith`, which the workspace's own app gets its tokens by. Here, issues are read for an import. A public repository is read
+// reads a pull request with too, `postWith`, which the workspace's own app gets its tokens by, and
+// `sendAs`, by which a person reviews and merges as themselves. Here, issues are read for an import. A public repository is read
 // with no token. For a private one the person pastes a token on the import screen; it goes only to api.github.com, over https, with redirects refused, and
 // is kept only while the import runs, like any import's key.
 //
@@ -213,6 +215,60 @@ export const postWith = (token: Redacted.Redacted | null) => (path: string, body
 			http.execute(HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body))),
 		),
 	)
+
+/** What GitHub did with what a person asked of it: its answer's body, or the status and its own words for why not. */
+type Sent =
+	| { readonly _tag: "Taken"; readonly body: Schema.Json }
+	| { readonly _tag: "Refused"; readonly status: number; readonly why: string }
+
+/** A refusal's words: what it says in general, and what it says of this request. */
+const Refusal = Schema.Struct({
+	message: Schema.String,
+	errors: Schema.optional(Schema.Array(Schema.Unknown)),
+})
+const saysWhy = Schema.is(Schema.Struct({ message: Schema.String }))
+const refusalOf = ({ message, errors = [] }: typeof Refusal.Type): string => {
+	const ofThis = errors.flatMap((error) =>
+		typeof error === "string" ? [error] : saysWhy(error) ? [error.message] : [],
+	)
+	return (ofThis.length === 0 ? message : ofThis.join(" ")).slice(0, 300)
+}
+
+/**
+ * One request a person made, sent once with their own token. Its refusal is an answer; a failure means
+ * it is not known whether GitHub took it.
+ */
+export const sendAs =
+	(token: Redacted.Redacted) =>
+	(method: "POST" | "PUT", path: string, body: Schema.Json): Effect.Effect<Sent, SourceError> =>
+		Effect.gen(function* () {
+			const http = yield* clientWith(token)
+			const response = yield* http.execute(
+				HttpClientRequest.make(method)(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
+			)
+			if (response.status >= 500) {
+				return yield* new SourceError({ why: `GitHub answered ${response.status}.` })
+			}
+			if (response.status >= 300) {
+				const said = yield* Effect.option(HttpClientResponse.schemaBodyJson(Refusal)(response))
+				return {
+					_tag: "Refused",
+					status: response.status,
+					why: Option.match(said, {
+						onNone: () => `It answered ${response.status}.`,
+						onSome: refusalOf,
+					}),
+				} satisfies Sent
+			}
+			// taken, whatever its answer says of it
+			const answer = yield* Effect.orElseSucceed(response.json, () => null)
+			return { _tag: "Taken", body: answer } satisfies Sent
+		}).pipe(
+			Effect.mapError((error) =>
+				error instanceof SourceError ? error : new SourceError({ why: "GitHub didn't answer." }),
+			),
+			inTime("GitHub"),
+		)
 
 /**
  * One request to where GitHub gives a person's own tokens. It says no with a 200 and an `error`, which

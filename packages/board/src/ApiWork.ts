@@ -51,7 +51,7 @@ import { PrefixShown } from "./Prefixes.ts"
 import { Cycle, CycleField, CycleLater, CycleListed, CycleMove, NewCycle } from "./Cycles.ts"
 import { Milestone, MilestoneField, MilestoneListed, NewMilestone } from "./Milestones.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
-import { PullCommentsRead } from "./PullComments.ts"
+import { PullCommentsRead, PullOpened } from "./PullComments.ts"
 import { PullListed, PullRequest, PullToStart, SessionPull } from "./PullRequests.ts"
 import { SaidFound } from "./Said.ts"
 import { Refused } from "./Refused.ts"
@@ -350,6 +350,16 @@ export class PullsOpen extends Rpc.make("PullsOpen", {
 		more: Schema.Boolean,
 		seen: Schema.Int,
 	}),
+	error: Refused,
+}) {}
+
+/**
+ * One pull request on a project's repository, open or not, by its id ("owner/name#7"), and what was
+ * written on it. Its description and its files are the code host's, which the server asks (PullApi).
+ */
+export class PullGet extends Rpc.make("PullGet", {
+	payload: { id: Schema.String.check(Schema.isMaxLength(300)) },
+	success: PullOpened,
 	error: Refused,
 }) {}
 
@@ -878,6 +888,7 @@ export const WorkCalls = RpcGroup.make(
 	CodeGet,
 	SessionPulls,
 	PullsOpen,
+	PullGet,
 	PullsToStart,
 	CodeStart,
 	CodeHost,
