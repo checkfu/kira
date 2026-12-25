@@ -4,12 +4,17 @@ import type { Query } from "effect/ui"
 // that is filtered, searched, sorted, grouped or drawn as a board answers about the whole table, so
 // the rest is read at once, and until it has been the page says how many rows it has looked through.
 
-/** The most rows a page reads on its own; past it, it says what it looked through, and reads on when asked. */
-export const READ_AT_ONCE = 5000
+/**
+ * How many pages of rows are read on without being asked for: 5,000 rows. Then it says what it looked
+ * through, and one more asked for reads as many again.
+ */
+export const PAGES_AT_ONCE = 25
 
 /** One list of rows as read: the live ones, or the archived. */
 interface RowsRead {
 	readonly read: number
+	/** the pages they came in: a row that leaves changes how many were read, and never this */
+	readonly pages: number
 	/** how many the table has, by its first page; null from a board that doesn't say */
 	readonly total: number | null
 	readonly more: Query.More<unknown>["_tag"]
@@ -22,6 +27,7 @@ export const rowsRead = (list: {
 	readonly more: { readonly _tag: RowsRead["more"] }
 }): RowsRead => ({
 	read: list.items.length,
+	pages: list.pages.length,
 	total: list.pages[0]?.total ?? null,
 	more: list.more._tag,
 })
@@ -38,8 +44,8 @@ export type Reading =
 	  }
 
 /** Whether the next page of this list is to be read without being asked for. */
-export const readsOn = ({ read, more }: RowsRead): boolean =>
-	more === "Available" && read < READ_AT_ONCE
+export const readsOn = ({ pages, more }: RowsRead): boolean =>
+	more === "Available" && pages % PAGES_AT_ONCE !== 0
 
 /** Where reading a view that answers for the whole table has got to. */
 export const readingOf = (lists: ReadonlyArray<RowsRead>): Reading => {
