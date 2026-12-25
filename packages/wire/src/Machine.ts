@@ -1,5 +1,4 @@
-import { AttachedItems } from "@kira/board/Attached"
-import type { AttachedItem } from "@kira/board/Attached"
+import { AttachedItem, AttachedItems } from "@kira/board/Attached"
 import { KiraNote, sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
 import { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
@@ -510,7 +509,7 @@ export const CHECKS_PROGRAM = "checks_program"
  */
 export const ATTACHES = "attaches"
 
-export type { AttachedItem, KiraNote }
+export { AttachedItem, KiraNote }
 
 /**
  * What a connector tells an agent besides a message's words, as a block of text of its own before
@@ -583,7 +582,8 @@ export const TAKES_FILES = "takes_files"
  * `origin`; which branch is its default could not be told, or it is this one, which is never pushed;
  * nothing is committed on the branch; `gh` is not on the machine, or not signed in; or git, or `gh`
  * for the pull request (its branch was pushed) or the merge, said no. `not_its_pull`: the pull
- * request to merge is not from the session's own branch, whatever kira says.
+ * request to merge is not from the session's own branch, whatever kira says. `not_known`: the
+ * program's end was not seen, and the code host would not say either: it may be done.
  */
 export const NotLanded = Schema.Literals([
 	"no_worktree",
@@ -597,6 +597,7 @@ export const NotLanded = Schema.Literals([
 	"pull_failed",
 	"not_its_pull",
 	"merge_failed",
+	"not_known",
 ])
 export type NotLanded = typeof NotLanded.Type
 /** `said` is git's or gh's own words, from outside: shown as text, and kept nowhere. */

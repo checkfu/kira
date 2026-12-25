@@ -120,6 +120,9 @@ interface NotSaid {
 const defaultIn = (symref: string): string | undefined =>
 	/^ref: refs\/heads\/(\S+)\tHEAD$/mu.exec(symref)?.[1]
 
+/** A program that ran out of time, or whose end nobody saw: what it was to do may be done all the same. */
+const UNSEEN = -1
+
 const PULL = /https:\/\/\S+\/pull\/\d+/u
 
 export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
@@ -130,6 +133,23 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 				? undefined
 				: refused(status.code === NOT_THERE ? "no_gh" : "signed_out", ""),
 		)
+
+	/**
+	 * What a push that failed came to. A connection lost after the last byte fails here and is done
+	 * there, so the remote is asked where the branch is: undefined where it is at the commit sent.
+	 */
+	const notPushed = (path: string, source: string, branch: string, failed: Ran) =>
+		Effect.gen(function* () {
+			const sent = yield* run("git", path, ["rev-parse", "--verify", "-q", `${source}^{commit}`])
+			const there = yield* run("git", path, ["ls-remote", "origin", `refs/heads/${branch}`])
+			const commit = sent.out.trim()
+			if (commit !== "" && there.code === 0 && there.out.startsWith(`${commit}\t`)) {
+				return undefined
+			}
+			return failed.code === UNSEEN && there.code !== 0
+				? refused("not_known")
+				: refused("push_failed", saidBy(failed))
+		})
 
 	const review = (session: string) => reviewBranch(places, run, session)
 	const reviewedHead = (session: string, branch: string, snapshot: string | undefined) =>
@@ -222,8 +242,10 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 					"origin",
 					`${source}:refs/heads/${branch}`,
 				)
-				if (pushed.code !== 0) {
-					return refused("push_failed", saidBy(pushed))
+				const unsent =
+					pushed.code === 0 ? undefined : yield* notPushed(path, source, branch, pushed)
+				if (unsent !== undefined) {
+					return unsent
 				}
 				const status = yield* git("status", "--porcelain")
 				const left = status.out.split("\n").filter((line) => line !== "").length
@@ -231,7 +253,7 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 					const url = PULL.exec(text)?.[0]
 					return url === undefined ? undefined : ({ _tag: "Opened", url, left } as const)
 				}
-				const before = yield* run("gh", path, [
+				const listed = run("gh", path, [
 					"pr",
 					"list",
 					"--head",
@@ -241,6 +263,7 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 					"--json",
 					"url",
 				])
+				const before = yield* listed
 				const standing = before.code === 0 ? opened(before.out) : undefined
 				if (standing !== undefined) {
 					return standing
@@ -265,9 +288,17 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 						.filter((part) => part !== "")
 						.join("\n\n"),
 				])
-				return made.code === 0
-					? (opened(made.out) ?? refused("pull_failed", saidBy(made)))
-					: refused("pull_failed", saidBy(made))
+				const said = made.code === 0 ? opened(made.out) : undefined
+				if (said !== undefined) {
+					return said
+				}
+				// it may be open though gh failed, or never got to say so: the code host is asked
+				const after = yield* listed
+				return after.code === 0
+					? (opened(after.out) ?? refused("pull_failed", saidBy(made)))
+					: made.code === UNSEEN
+						? refused("not_known")
+						: refused("pull_failed", saidBy(made))
 			}),
 
 		/**
@@ -331,8 +362,10 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 					"origin",
 					`${source}:refs/heads/${branch}`,
 				)
-				if (pushed.code !== 0) {
-					return refused("push_failed", saidBy(pushed))
+				const unsent =
+					pushed.code === 0 ? undefined : yield* notPushed(at.path, source, branch, pushed)
+				if (unsent !== undefined) {
+					return unsent
 				}
 				const status = yield* git("status", "--porcelain")
 				return {
@@ -383,9 +416,26 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run) => {
 					"--match-head-commit",
 					head,
 				])
-				return merged.code === 0
+				if (merged.code === 0) {
+					return { _tag: "Taken" } as const
+				}
+				// it may be merged though gh failed, or never got to say so: the code host is asked
+				const now = yield* run("gh", at.path, [
+					"pr",
+					"view",
+					`${number}`,
+					"--repo",
+					repo,
+					"--json",
+					"state",
+					"--jq",
+					".state",
+				])
+				return now.code === 0 && now.out.trim() === "MERGED"
 					? ({ _tag: "Taken" } as const)
-					: refused("merge_failed", saidBy(merged))
+					: now.code !== 0 && merged.code === UNSEEN
+						? refused("not_known")
+						: refused("merge_failed", saidBy(merged))
 			}),
 	}
 }

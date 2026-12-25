@@ -24,12 +24,19 @@ const sh = (cwd: string, ...args: ReadonlyArray<string>) =>
 const DONE: Ran = { code: 0, out: "", err: "" }
 const URL = "https://github.com/acme/web/pull/7"
 const HEAD = "b".repeat(40)
+/** A program that ran out of time. */
+const UNSEEN: Ran = { code: -1, out: "", err: "" }
 
 /** A session's worktree in a repository whose `origin` is a bare one, and a `gh` that answers as told. */
 const scratch = (
-	answers: Partial<Record<"auth" | "list" | "create" | "view" | "merge", Ran>> = {},
+	/** `after`: the pull requests listed once one was to be made; `state`: how it stands once it was to be merged */
+	answers: Partial<
+		Record<"auth" | "list" | "create" | "after" | "view" | "merge" | "state", Ran>
+	> = {},
 	/** the session starts from pull request 7, whose branch is `fix/login` (or `main`), from a fork or not */
 	pull?: { readonly fork: boolean; readonly branch?: string },
+	/** the connection is lost after a push arrived: git fails, and the branch is there */
+	lost?: "arrives",
 ) =>
 	Effect.gen(function* () {
 		const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-landing-")))
@@ -74,7 +81,9 @@ const scratch = (
 		const asked: Array<ReadonlyArray<string>> = []
 		const landing = makeLanding(places, (program, at, args) =>
 			program === "git"
-				? Effect.provide(runHere(program, at, args), NodeServices.layer)
+				? Effect.map(Effect.provide(runHere(program, at, args), NodeServices.layer), (ran) =>
+						lost !== undefined && args[0] === "push" ? { ...ran, code: 1 } : ran,
+					)
 				: Effect.sync(() => {
 						asked.push(args)
 						const [first, second] = args
@@ -82,11 +91,16 @@ const scratch = (
 						return of === "auth"
 							? (answers.auth ?? DONE)
 							: of === "list"
-								? (answers.list ?? { ...DONE, out: "[]\n" })
+								? ((asked.some((each) => each[1] === "create") ? answers.after : answers.list) ?? {
+										...DONE,
+										out: "[]\n",
+									})
 								: of === "create"
 									? (answers.create ?? { ...DONE, out: `${URL}\n` })
 									: of === "view"
-										? (answers.view ?? { ...DONE, out: "kira/code_a\n" })
+										? args.includes("state")
+											? (answers.state ?? { ...DONE, out: "OPEN\n" })
+											: (answers.view ?? { ...DONE, out: "kira/code_a\n" })
 										: (answers.merge ?? DONE)
 					}),
 		)
@@ -290,6 +304,43 @@ describe("pushing a session's branch and opening its pull request", () => {
 			commit("b.txt", "Fix the login")
 			expect(yield* landing.push("code_a", null)).toEqual({ _tag: "Opened", url: URL, left: 0 })
 			expect(asked.some((args) => args[1] === "create")).toBe(false)
+		}),
+	)
+
+	it.effect("finds the one that was opened though gh never said so, and opens no second", () =>
+		Effect.gen(function* () {
+			for (const create of [UNSEEN, { ...DONE, code: 1, err: "connection reset" }]) {
+				const { asked, commit, landing } = yield* scratch({
+					create,
+					after: { ...DONE, out: `[{"url":"${URL}"}]` },
+				})
+				commit("b.txt", "Fix the login")
+				expect(yield* landing.push("code_a", null)).toEqual({ _tag: "Opened", url: URL, left: 0 })
+				expect(asked.filter((args) => args[1] === "create")).toHaveLength(1)
+			}
+		}),
+	)
+
+	it.effect("says it is not known where neither gh nor the code host could say", () =>
+		Effect.gen(function* () {
+			const lost = yield* scratch({ create: UNSEEN, after: UNSEEN })
+			lost.commit("b.txt", "Fix the login")
+			expect(yield* lost.landing.push("code_a", null)).toMatchObject({ why: "not_known" })
+			const none = yield* scratch({ create: { ...DONE, code: 1, err: "no such scope" } })
+			none.commit("b.txt", "Fix the login")
+			expect(yield* none.landing.push("code_a", null)).toMatchObject({
+				why: "pull_failed",
+				said: "no such scope",
+			})
+		}),
+	)
+
+	it.effect("goes on from a push that arrived though git said it failed", () =>
+		Effect.gen(function* () {
+			const { commit, landing, cwd, remote } = yield* scratch({}, undefined, "arrives")
+			commit("b.txt", "Fix the login")
+			expect(yield* landing.push("code_a", null)).toEqual({ _tag: "Opened", url: URL, left: 0 })
+			expect(sh(remote, "rev-parse", "kira/code_a")).toBe(sh(cwd, "rev-parse", "HEAD"))
 		}),
 	)
 
@@ -506,6 +557,21 @@ describe("merging a session's pull request", () => {
 				why: "merge_failed",
 				said: "Head branch was modified. Review and try the merge again.",
 			})
+		}),
+	)
+
+	it.effect("asks how it stands where gh never said, and says so where that can't be told", () =>
+		Effect.gen(function* () {
+			const { asked, landing } = yield* scratch({
+				merge: UNSEEN,
+				state: { ...DONE, out: "MERGED\n" },
+			})
+			expect(yield* landing.merge("code_a", PULL)).toEqual({ _tag: "Taken" })
+			expect(asked.filter((args) => args[1] === "merge")).toHaveLength(1)
+			const lost = yield* scratch({ merge: UNSEEN, state: UNSEEN })
+			expect(yield* lost.landing.merge("code_a", PULL)).toMatchObject({ why: "not_known" })
+			const open = yield* scratch({ merge: UNSEEN })
+			expect(yield* open.landing.merge("code_a", PULL)).toMatchObject({ why: "merge_failed" })
 		}),
 	)
 })

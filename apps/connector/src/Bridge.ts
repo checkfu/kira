@@ -252,6 +252,9 @@ type Readied =
 const NOW: Readied = { _tag: "Now" }
 const NOT_YET: Readied = { _tag: "NotYet" }
 
+/** What kira answers to something it will never take as it is: the session is gone, say. Not said again. */
+const REFUSES_FOR_GOOD: ReadonlySet<number> = new Set([400, 403, 404, 409])
+
 const failed = (
 	{ project }: MachineSession,
 	{ code, output }: { readonly code: number | null; readonly output: string },
@@ -726,8 +729,10 @@ export const makeBridge = (
 						return "no_terminal" as const
 					}
 					if (words.pick !== undefined) {
-						yield* ready.value.pick(words.pick.ask, words.pick.option)
-						return "sent" as const
+						// one it no longer asks was answered, taken back, or cut off with this program
+						return (yield* ready.value.pick(words.pick.ask, words.pick.option))
+							? ("sent" as const)
+							: ("failed" as const)
 					}
 					const hand = deliverToAgent(ready.value, words, pictures, attempt)
 					if (attempt === undefined) {
@@ -993,17 +998,26 @@ export const makeBridge = (
 					return NOT_YET
 				}
 				if (came !== undefined) {
-					if (came.code === 0) {
-						yield* told({
-							_tag: "Ready",
-							script: "passed",
-							copied: came.copied,
-							output: came.output,
-						})
-						return NOW
+					const heard = yield* tell(
+						session.id,
+						came.code === 0
+							? { _tag: "Ready", script: "passed", copied: came.copied, output: came.output }
+							: { _tag: "Failed", ...came },
+					).pipe(
+						Effect.as(true),
+						// kira was not reached: it is said at the next look. What it refuses it will never take
+						Effect.catch((error) =>
+							Effect.as(
+								log(`Could not tell kira how a setup went. ${error.message}`),
+								REFUSES_FOR_GOOD.has(error.status ?? 0),
+							),
+						),
+					)
+					if (!heard) {
+						return NOT_YET
 					}
-					yield* told({ _tag: "Failed", ...came })
-					return failed(session, came)
+					yield* setups.heard(session.id)
+					return came.code === 0 ? NOW : failed(session, came)
 				}
 				// a run kira heard failed that this program did not see: it ended the start, and ends it again
 				if (state?._tag === "Failed") {

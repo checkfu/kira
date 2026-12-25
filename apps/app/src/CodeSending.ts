@@ -17,12 +17,14 @@ export const sendCode =
 		files = [],
 		local = false,
 		how,
+		said,
 	}: {
 		readonly id: string
 		readonly text: string | null
 		readonly local?: boolean | undefined
 		readonly files?: ReadonlyArray<globalThis.File> | undefined
 		readonly how?: "steer" | "queue" | undefined
+		readonly said?: string | undefined
 	}) =>
 		text === null
 			? call(
@@ -50,6 +52,7 @@ export const sendCode =
 								...(pictures.length === 0 ? {} : { pictures }),
 								...(attached.length === 0 ? {} : { attached }),
 								...(how === undefined ? {} : { mode: how }),
+								...(said === undefined ? {} : { said }),
 							}),
 						),
 						Schema.Unknown,
