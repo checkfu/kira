@@ -1,6 +1,6 @@
 import { CodeHostFailed, CodeNotFound } from "@kira/wire/CodeApi"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, Scene } from "effect/ui/testing"
 import { Checkbox as KitCheckbox, RadioGroup as KitRadioGroup } from "effect/ui/kit"
 import { Command, Component } from "effect/ui"
 import { Effect } from "effect"
@@ -594,12 +594,13 @@ describe("starting a session", () => {
 				.loaded("machines", mine(false))
 				.childEmit(Composer, "start", sent)
 				.expectNone()
-				.expect(
-					Locator.text(
-						"Studio is offline. Pick another place to run this, or send again once it is back.",
-					),
-				)
-				.toExist()
+			// the Composer says why, from the start's outcome
+			assert.deepStrictEqual(
+				Scene.children(s.view, Composer).map(({ props: { outcome } }) =>
+					outcome?._tag === "Refused" ? outcome.reason : outcome,
+				),
+				["Studio is offline. Pick another place to run this, or send again once it is back."],
+			)
 		})
 	})
 
