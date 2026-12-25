@@ -228,7 +228,7 @@ const watching = (browsers: Browsers, session: string) =>
 				for (;;) {
 					const message = yield* Queue.take(shown)
 					if (typeof message !== "string") {
-						assert.strictEqual(Buffer.from(message).toString(), "a picture")
+						assert.include(["", "a picture"], Buffer.from(message).toString())
 						yield* say({ _tag: "Drew" })
 						continue
 					}
@@ -275,6 +275,8 @@ describe("a session's browser, as its person watches it", () => {
 				]) {
 					assert.include(yield* asked(act), "taken this browser over")
 				}
+				yield* page.say(key("x"))
+				yield* page.say(key("Backspace", 2))
 				yield* page.say(key("h"))
 				yield* page.say(key("i"))
 				// a paste there would be this computer's own clipboard
@@ -288,6 +290,42 @@ describe("a session's browser, as its person watches it", () => {
 				const read = yield* asked({ _tag: "Read" })
 				assert.include(read, String.raw`holding \"hi\"`)
 				assert.notInclude(read, "too soon")
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		60_000,
+	)
+
+	it.live(
+		"has no button left down in it by a page that went, or gave it back",
+		() =>
+			Effect.gen(function* () {
+				const { browsers, allow } = yield* browsersHere
+				yield* allow
+				const server = yield* browsers.server("s1")
+				yield* asking(server, { _tag: "Open", address: "localhost:3000" })
+				const press = {
+					_tag: "Mouse",
+					kind: "Pressed",
+					...CLICK,
+					button: "left",
+					buttons: 1,
+				} as const
+				const life = yield* Scope.make()
+				const gone = yield* Effect.provideService(watching(browsers, "s1"), Scope.Scope, life)
+				yield* gone.say({ _tag: "Take" })
+				yield* gone.up(({ held }) => held)
+				yield* gone.say(press)
+				yield* gone.up(({ title }) => title === "Clicked 0, held")
+				yield* Scope.close(life, Exit.void)
+				const page = yield* watching(browsers, "s1")
+				// let go of, and not as a click
+				yield* page.up(({ title, held }) => title === "Clicked 0" && held)
+				yield* page.say(press)
+				yield* page.up(({ title }) => title === "Clicked 0, held")
+				yield* page.say({ _tag: "GiveBack" })
+				yield* page.up(({ held }) => !held)
+				const { said } = yield* asking(server, { _tag: "Read" })
+				assert.include(said, "Clicked 0")
+				assert.notInclude(said, ", held")
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 		60_000,
 	)

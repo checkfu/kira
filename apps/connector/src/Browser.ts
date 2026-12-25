@@ -57,6 +57,8 @@ export interface SessionBrowser {
 	/** Its person has it, once what its agent is in the middle of is done, until they give it back. */
 	readonly take: Effect.Effect<void>
 	readonly giveBack: Effect.Effect<void>
+	/** Lets go of the mouse, where whoever pressed it can't any more. */
+	readonly letGo: Effect.Effect<void>
 	/** Does what its person did on their page. Nothing is, while they do not have it. */
 	readonly put: (input: BrowserInput) => Effect.Effect<void, BrowserError>
 }
@@ -77,6 +79,8 @@ interface Up {
 	readonly asked: Ref.Ref<ReadonlyArray<string>>
 	/** its person has it */
 	readonly held: Ref.Ref<boolean>
+	/** the button its person has down, and on which page */
+	readonly down: Ref.Ref<{ readonly tab: string; readonly button: string } | null>
 }
 
 const Nothing = Schema.Json
@@ -176,8 +180,38 @@ const KEY_CODES: Readonly<Record<string, number>> = {
 }
 const keyCodeOf = (key: string): number =>
 	KEY_CODES[key] ?? (/^[a-z0-9]$/iu.test(key) ? key.toUpperCase().charCodeAt(0) : 0)
-/** Control and Command, as they are added up. */
-const SHORTCUT = 2 | 4
+/** The keys held with another, as they are added up. */
+const ALT = 1
+const CONTROL = 2
+const COMMAND = 4
+const SHIFT = 8
+
+/** What keys that move or delete do by the word, and by the line: a page is told, as no keyboard does it here. */
+const BY_WORD: Readonly<Record<string, string>> = {
+	ArrowLeft: "moveWordLeft",
+	ArrowRight: "moveWordRight",
+	Backspace: "deleteWordBackward",
+	Delete: "deleteWordForward",
+}
+const BY_LINE: Readonly<Record<string, string>> = {
+	ArrowLeft: "moveToLeftEndOfLine",
+	ArrowRight: "moveToRightEndOfLine",
+	ArrowUp: "moveToBeginningOfDocument",
+	ArrowDown: "moveToEndOfDocument",
+	Backspace: "deleteToBeginningOfLine",
+	Delete: "deleteToEndOfLine",
+}
+const editOf = (key: string, modifiers: number): string | undefined => {
+	const edit =
+		(modifiers & COMMAND) !== 0
+			? BY_LINE[key]
+			: (modifiers & (ALT | CONTROL)) !== 0
+				? BY_WORD[key]
+				: undefined
+	return edit?.startsWith("move") === true && (modifiers & SHIFT) !== 0
+		? `${edit}AndModifySelection`
+		: edit
+}
 const MOUSE = { Moved: "mouseMoved", Pressed: "mousePressed", Released: "mouseReleased" } as const
 
 /** How good its pictures are, the better first: the next is for a page whose picture is too large. */
@@ -263,6 +297,7 @@ export const makeSessionBrowser = (
 					tabs: yield* Ref.make<ReadonlyArray<Tab>>([]),
 					asked: yield* Ref.make<ReadonlyArray<string>>([]),
 					held: yield* Ref.make(false),
+					down: yield* Ref.make<{ readonly tab: string; readonly button: string } | null>(null),
 				}
 				// not in the browser's own scope, which this ends
 				yield* Stream.runForEach(up.line.events, hearing(up)).pipe(
@@ -336,12 +371,28 @@ export const makeSessionBrowser = (
 				line.ask(tab, "Input.dispatchKeyEvent", { type: "keyUp", ...key }, Nothing),
 			)
 
+		const letGo = Effect.gen(function* () {
+			const up = yield* Ref.get(running)
+			const down = up === null ? null : yield* Ref.getAndSet(up.down, null)
+			if (up !== null && down !== null) {
+				// in the corner, away from what it was pressed on, so it is not a click there
+				const { tab, button } = down
+				yield* up.line.ask(
+					tab,
+					"Input.dispatchMouseEvent",
+					{ type: "mouseReleased", x: 0, y: 0, button, buttons: 0, clickCount: 1 },
+					Nothing,
+				)
+			}
+		}).pipe(Effect.ignore)
+
 		const doing = (act: Act): Effect.Effect<Did, BrowserError> =>
 			Effect.gen(function* () {
 				const now = yield* Ref.get(running)
 				if (now !== null && (yield* Ref.get(now.held))) {
 					return yield* new BrowserError({ message: HELD })
 				}
+				yield* letGo
 				// one that can't be opened starts no browser
 				const address = act._tag === "Open" ? webAddress(act.address) : undefined
 				if (act._tag === "Open" && address === undefined) {
@@ -474,6 +525,9 @@ export const makeSessionBrowser = (
 				switch (input._tag) {
 					case "Mouse": {
 						const { kind, x, y, button, buttons, clicks, modifiers } = input
+						if (kind !== "Moved") {
+							yield* Ref.set(up.down, kind === "Pressed" ? { tab, button } : null)
+						}
 						yield* line.ask(
 							tab,
 							"Input.dispatchMouseEvent",
@@ -494,7 +548,17 @@ export const makeSessionBrowser = (
 					}
 					case "Key": {
 						const { down, key, code, modifiers, repeat } = input
-						if ((modifiers & SHORTCUT) !== 0) {
+						const edit = editOf(key, modifiers)
+						if (edit !== undefined) {
+							// whole at once: a Mac says nothing of a key let go of while Command is down
+							if (down) {
+								const windowsVirtualKeyCode = keyCodeOf(key)
+								const asked = { key, code, windowsVirtualKeyCode, modifiers, commands: [edit] }
+								yield* pressed(line, tab, asked)
+							}
+							return
+						}
+						if ((modifiers & (CONTROL | COMMAND)) !== 0) {
 							// never copy or paste: that would be this computer's clipboard, not the page's
 							if (down && key.toLowerCase() === "a") {
 								yield* pressed(line, tab, { ...SELECT_ALL, commands: ["selectAll"] })
@@ -533,6 +597,7 @@ export const makeSessionBrowser = (
 			look,
 			take: one.withPermits(1)(hold(true)),
 			giveBack: hold(false),
-			put,
+			letGo: one.withPermits(1)(letGo),
+			put: (input) => one.withPermits(1)(put(input)),
 		}
 	})

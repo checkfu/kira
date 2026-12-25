@@ -1,11 +1,12 @@
 import { person } from "@kira/board/Values"
 import type { BrowserStands } from "@kira/wire/BrowserView"
+import { TEXT_MOST } from "@kira/wire/BrowserView"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { BrowserSaid, keyIn, placeOf, ShowBrowser } from "../src/BrowserView.ts"
+import { BrowserSaid, keyIn, placeOf, ShowBrowser, textsOf } from "../src/BrowserView.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -139,6 +140,14 @@ describe("what a person does on the picture of a browser", () => {
 		assert.deepStrictEqual(placeOf({ clientX: 0, clientY: 900 }, box), { x: 0, y: 800 })
 	})
 
+	it("is a paste, all of it, with no letter cut in two", () => {
+		const text = `${"a".repeat(TEXT_MOST - 1)}\u{1F600}${"b".repeat(TEXT_MOST)}`
+		const pieces = textsOf(text)
+		assert.strictEqual(pieces.join(""), text)
+		assert.isTrue(pieces.every((piece) => piece.length <= TEXT_MOST && piece.isWellFormed()))
+		assert.deepStrictEqual(textsOf(""), [])
+	})
+
 	it("is a key there, a letter, or a shortcut of this page's own browser", () => {
 		const none = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false }
 		const press = (key: string, more: Partial<typeof none> = {}) =>
@@ -149,6 +158,8 @@ describe("what a person does on the picture of a browser", () => {
 		assert.deepInclude(press("x", { shiftKey: true }), { _tag: "Key", key: "x", modifiers: 8 })
 		assert.deepInclude(press("a", { metaKey: true }), { _tag: "Key", modifiers: 4 })
 		assert.deepStrictEqual(press("@", { altKey: true, ctrlKey: true }), { _tag: "Text", text: "@" })
+		// left here, it would be the way back out of this page
+		assert.deepInclude(press("ArrowLeft", { metaKey: true }), { _tag: "Key", modifiers: 4 })
 		assert.isUndefined(press("v", { ctrlKey: true }))
 		assert.isUndefined(press("r", { metaKey: true }))
 	})

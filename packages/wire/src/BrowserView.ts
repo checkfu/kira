@@ -3,8 +3,9 @@ import * as Schema from "effect/Schema"
 /**
  * What passes between a page and the browser an agent drives on its person's machine, on a channel of
  * the machine's data line: the page's own words and input one way, and how the browser stands the
- * other, with each picture of it as bytes of a JPEG. Only the session's owner has such a page. What
- * they type is in these messages, so none of them is ever logged or kept.
+ * other, with each picture of it as bytes of a JPEG, or none where there is nothing to show. Only the
+ * session's owner has such a page. What they type is in these messages, so none of them is ever logged
+ * or kept.
  */
 
 /** The size its pages are laid out and drawn in, in pixels: places in it are counted in these. */
