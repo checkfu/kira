@@ -440,9 +440,9 @@ describe("a backup", () => {
 			bot_conversation_runs:
 				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind, answer, automation_visit, reply_seq",
 			bot_chat_channels:
-				"id, bot, person, type, space, path, application, team, created_at, revoked_at",
+				"id, bot, person, type, sender, path, application, team, created_at, revoked_at",
 			project_chat_channels:
-				"id, project, person, type, space, path, agent, application, team, created_at, revoked_at",
+				"id, project, person, type, sender, path, agent, application, team, created_at, revoked_at",
 			chat_app_sessions: "session, channel, at",
 			connection_signins:
 				"id, connection, person, state, why, return_to, client_id, token_endpoint, resource, scope, started_at, ended_at, verifier, redirect",

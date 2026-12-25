@@ -31,7 +31,7 @@ const link = {
 	app: "chatapp",
 	application: "A0APP",
 	team: "T0TEAM",
-	space: "D0BEN",
+	sender: "U0BEN",
 	token: TOKEN,
 	signing: SIGNING,
 }
@@ -126,6 +126,7 @@ const setUp = () =>
 						return failChannel
 							? answer(400, { error: { message: `bad signing secret ${SIGNING}` } })
 							: answer(201, {
+									senders: JSON.parse(body).senders,
 									id: `inc_${"1".repeat(24)}`,
 									path: `/v1/incoming/inc_${"1".repeat(24)}`,
 								})
@@ -143,6 +144,9 @@ const setUp = () =>
 							})),
 							next_page: null,
 						})
+					}
+					if (request.method === "GET" && path.startsWith("/v1/inbound_channels/")) {
+						return answer(200, { id: path.split("/").at(-1) })
 					}
 					const owner = /^\/v1\/sessions\/([^/]+)$/u.exec(path)?.[1]
 					if (request.method === "GET" && owner !== undefined) {
@@ -230,7 +234,10 @@ describe("a member's chat app linked to a project", () => {
 			// the member's own vault first, then the project's: never the owner's or anyone else's
 			assert.deepStrictEqual(body.vault_ids, ["vlt_member", "vault_gh"])
 			assert.strictEqual(body.credential.vault_id, "vlt_member")
-			assert.strictEqual(board.projectChat.of("p", BEN)?.space, "D0BEN")
+			// it hears Ben alone, by their own ID
+			assert.deepStrictEqual(body.senders, { type: "listed", ids: ["U0BEN"] })
+			assert.isFalse("space" in body)
+			assert.strictEqual(board.projectChat.of("p", BEN)?.sender, "U0BEN")
 			assert.isUndefined(board.projectChat.of("p", ADA))
 		}),
 	)
@@ -270,7 +277,7 @@ describe("a member's chat app linked to a project", () => {
 			Effect.gen(function* () {
 				const { board, sent, call } = yield* setUp()
 				yield* call(BEN, "POST", link)
-				assert.strictEqual((yield* call(BEN, "POST", { ...link, space: "D0OTHER" })).status, 409)
+				assert.strictEqual((yield* call(BEN, "POST", { ...link, sender: "U0OTHER" })).status, 409)
 				const gone = yield* call(BEN, "DELETE")
 				assert.isNull(JSON.parse(gone.said).link)
 				assert.isTrue(sent.some((each) => each.line.startsWith("DELETE /v1/inbound_channels/inc_")))
@@ -290,7 +297,7 @@ describe("a member's chat app linked to a project", () => {
 						project: "p",
 						person: BEN,
 						type: "chatapp",
-						space: "D0BEN",
+						sender: "U0BEN",
 						path: "/other",
 						agent: "agent_other",
 						application: "A0APP",
@@ -329,6 +336,35 @@ describe("a member's chat app linked to a project", () => {
 						?.n,
 					1,
 				)
+			}),
+	)
+
+	it.effect(
+		"takes up a session the service says its channel made, and ends one of a channel taken away",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, sessions, call, adopt, listFailing } = yield* setUp()
+				yield* call(BEN, "POST", link)
+				const channel = board.projectChat.of("p", BEN)?.id ?? ""
+				// the session says its channel itself: the channel's conversations are not asked for
+				listFailing(true)
+				const made = { inbound_channel_id: channel, channel_conversation_id: "chc_1" }
+				sessions.set("sess_m", { agent: "agent_code", metadata: made, title: "chatapp · D0" })
+				assert.strictEqual(yield* adopt("sess_m", 100), "taken")
+				const taken = board.code.onRun("sess_m")
+				assert.deepStrictEqual([taken?.owner, taken?.title], [BEN, "From the chat app"])
+				// a try of the channel from the service's own pages is nobody's session, and is left to end
+				sessions.set("sess_t", {
+					agent: "agent_code",
+					metadata: { inbound_channel_id: channel, channel_test: "true" },
+					title: null,
+				})
+				assert.strictEqual(yield* adopt("sess_t", 101), "not ours")
+				yield* call(BEN, "DELETE")
+				sessions.set("sess_n", { agent: "agent_code", metadata: made, title: "chatapp · D0" })
+				assert.strictEqual(yield* adopt("sess_n", 102), "ended")
+				assert.isUndefined(board.code.onRun("sess_n"))
+				assert.isFalse(sent.some((each) => each.line === "POST /v1/sessions/sess_t/archive"))
 			}),
 	)
 

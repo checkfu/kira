@@ -634,7 +634,7 @@ describe("tending a bot its person shares", () => {
 					revoking: () =>
 						down ? Effect.fail(new CheckfuError({ status: 500, message: "down" })) : Effect.void,
 				})
-				const link = { type: "chatapp", space: "D0", path: "/p", application: "A0", team: "T0" }
+				const link = { type: "chatapp", sender: "U0", path: "/p", application: "A0", team: "T0" }
 				board.chatChannels.made({ ...link, id: "inc_bot", bot: MAX, person: BEN }, 6)
 				board.projectChat.made(
 					{ ...link, id: "inc_project", project: "p", agent: "agent_code", person: BEN },

@@ -3897,4 +3897,9 @@ CREATE INDEX connection_offers_bot ON connection_offers (bot, person, asked_at);
 	`
 ALTER TABLE secret_asks ADD COLUMN own INTEGER NOT NULL DEFAULT 0;
 `,
+	// a chat app's link hears one person, by their own ID in the app, where it was to be one conversation
+	`
+ALTER TABLE bot_chat_channels RENAME COLUMN space TO sender;
+ALTER TABLE project_chat_channels RENAME COLUMN space TO sender;
+`,
 ]

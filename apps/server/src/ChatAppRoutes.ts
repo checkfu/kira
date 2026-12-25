@@ -11,9 +11,10 @@ import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { ChatAppApi } from "@kira/wire/ChatAppApi"
+import type { LinkState } from "@kira/wire/ChatAppApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
-import type { makeCheckfu } from "./Checkfu.ts"
+import type { CatalogEntryRead, makeCheckfu } from "./Checkfu.ts"
 import { answeringWith, shown, unlinked } from "./RouteAnswers.ts"
 import type { Answer } from "./RouteAnswers.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
@@ -25,14 +26,15 @@ import { memberCalling } from "./Callers.ts"
  *
  *   GET    /api/chat-apps                             the chat apps the agent service can bind
  *   GET    /api/bots/:bot/chat-app                    their link, if they have one
- *   POST   /api/bots/:bot/chat-app { app, application, team, space, token, signing }   links it
+ *   POST   /api/bots/:bot/chat-app { app, application, team, sender, token, signing }   links it
  *   DELETE /api/bots/:bot/chat-app                    takes it away
  *
- * One channel on the agent service for each linked member, bound to their one private conversation: what
- * they write there starts the bot under their own vault, the app's token kept in that vault, and never
- * under anyone else's, the bot's person included. The token goes to the vault and the signing secret
+ * One channel on the agent service for each linked member, which hears that member alone, by their own
+ * ID in the app: what they write to it starts the bot under their own vault, the app's token kept in
+ * that vault, and never under anyone else's, the bot's person included. The token goes to the vault and the signing secret
  * to the service; neither is kept here, in a row, an answer or a log line, nor is what the service
- * said of a request that carried them. A group conversation in the app is not linked.
+ * said of a request that carried them. A group conversation in the app is not linked. That the ID is the
+ * member's own is their word: nothing here can check it.
  */
 
 type Checkfu = Pick<
@@ -42,6 +44,7 @@ type Checkfu = Pick<
 	| "bindChannel"
 	| "revokeChannel"
 	| "channelConversations"
+	| "channelSteps"
 	| "catalogEntries"
 	| "catalogEntry"
 >
@@ -52,21 +55,59 @@ const Given = Schema.Struct({
 	app: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_-]{0,79}$/u)),
 	application: Id,
 	team: Id,
-	/** their own private conversation with the app's bot */
-	space: Id,
+	/** their own ID in the app: what it writes to the app's bot is all that is heard */
+	sender: Id,
 	token: SecretValue,
 	/** read by `signingOf`, which says what is wrong with one */
 	signing: Schema.String,
 })
 
 const UNREAD =
-	"That isn't a link. Give the app's ID, the workspace's ID, your own private conversation's ID, the bot's token and the app's signing secret."
+	"That isn't a link. Give the app's ID, the workspace's ID, your own user ID in the app, the bot's token and the app's signing secret."
 
 /** The app's signing secret as it was sent, or what is wrong with it: the service's own rule. */
 export const signingOf = (sent: string): Effect.Effect<Redacted.Redacted, Answered> =>
 	Schema.is(SigningSecret)(sent)
 		? Effect.succeed(Redacted.make(sent))
 		: Effect.fail(new Answered({ status: 400, message: WRONG_SIGNING }))
+
+/** What a chat app linked here is asked for beside its token: another asks for what the form has not. */
+const ASKED = new Set(["application_id", "signing_secret"])
+/** The token a chat app answers with, when it is one that can be linked from here. */
+export const botTokenOf = ({ kinds, api, channel }: CatalogEntryRead) =>
+	!kinds.includes("channel") ||
+	(channel !== undefined &&
+		(channel.inputs.length !== ASKED.size || !channel.inputs.every((each) => ASKED.has(each))))
+		? undefined
+		: api?.credentials.find(
+				({ id, checkable }) => checkable && (channel === undefined || id === channel.credential),
+			)
+
+/** What a link is said to have heard before the service is asked. */
+export const UNHEARD: Pick<LinkState, "conversations" | "steps" | "groups"> = {
+	conversations: [],
+	steps: [],
+	groups: false,
+}
+/**
+ * When messages last came in by a link, and until one has, what is left to do in the app's settings
+ * for any to: nothing where the service can't say.
+ */
+export const heardBy = (
+	service: Pick<Checkfu, "channelConversations" | "channelSteps">,
+	channel: string,
+) =>
+	service.channelConversations(channel).pipe(
+		Effect.flatMap((all) =>
+			all.length > 0
+				? Effect.succeed({
+						...UNHEARD,
+						conversations: all.map((each) => ({ at: each.last_activity_at })),
+					})
+				: Effect.map(service.channelSteps(channel), (steps) => ({ ...UNHEARD, steps })),
+		),
+		Effect.orElseSucceed(() => UNHEARD),
+	)
 
 /** What the part of a route's path must look like: a path that does not is not this file's. */
 const OfBot = Schema.Struct({
@@ -87,9 +128,8 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			link:
 				link === undefined
 					? null
-					: { type: link.type, space: link.space, path: link.path, at: link.createdAt },
-			conversations: [] as ReadonlyArray<{ readonly at: string }>,
-			groups: false,
+					: { type: link.type, sender: link.sender, path: link.path, at: link.createdAt },
+			...UNHEARD,
 		}
 	}
 
@@ -126,15 +166,9 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			const actor = yield* actorOf
 			const state = linkOf(bot, actor.by)
 			const link = board.chatChannels.of(bot, actor.by)
-			// when messages last came in by the app: not read where the service can't say
-			const said =
-				link === undefined || checkfu === undefined
-					? []
-					: yield* checkfu.channelConversations(link.id).pipe(
-							Effect.map((all) => all.map((each) => ({ at: each.last_activity_at }))),
-							Effect.orElseSucceed(() => []),
-						)
-			return { ...state, conversations: said }
+			return link === undefined || checkfu === undefined
+				? state
+				: { ...state, ...(yield* heardBy(checkfu, link.id)) }
 		})
 
 	const give = (bot: string): Answer =>
@@ -156,9 +190,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			}
 			// the app is one the agent service lists as a chat app, and takes a token it can keep itself
 			const entry = yield* Effect.mapError(service.catalogEntry(body.app), unlinked)
-			const credential = entry.kinds.includes("channel")
-				? entry.api?.credentials.find((each) => each.checkable)
-				: undefined
+			const credential = botTokenOf(entry)
 			if (credential === undefined) {
 				return yield* new Answered({
 					status: 409,
@@ -187,7 +219,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 					agent: found.agent,
 					vault: found.vault,
 					credential: kept,
-					space: body.space,
+					sender: body.sender,
 					application: body.application,
 					team: body.team,
 					signing,
@@ -205,7 +237,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 						bot,
 						person: actor.by,
 						type: body.app,
-						space: body.space,
+						sender: body.sender,
 						path: bound.path,
 						application: body.application,
 						team: body.team,
