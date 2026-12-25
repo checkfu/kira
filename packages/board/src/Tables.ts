@@ -4453,4 +4453,9 @@ WHEN new.revoked_at IS NOT NULL BEGIN
 	WHERE whole IS NOT NULL AND session IN (SELECT id FROM code_sessions WHERE machine = new.id);
 END;
 `,
+	// when what a session's turns cost is to be read again (CostClock.ts)
+	`
+ALTER TABLE code_sessions ADD COLUMN costs_due INTEGER;
+CREATE INDEX code_sessions_costs_due ON code_sessions (costs_due) WHERE costs_due IS NOT NULL;
+`,
 ]

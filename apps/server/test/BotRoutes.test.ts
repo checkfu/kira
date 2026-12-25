@@ -26,7 +26,7 @@ import { QUESTION_SKIPPED } from "@kira/board/CodeFeed"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import type { SentWith } from "@kira/board/SentWith"
 import type { TurnCost } from "@kira/board/Costs"
-import { SETTLED_AFTER } from "../src/BotUse.ts"
+import { SETTLED_AFTER } from "../src/SessionCosts.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import type { HostAsk, Picture, SavedOutputs } from "../src/Checkfu.ts"
 

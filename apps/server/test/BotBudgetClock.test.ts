@@ -10,9 +10,10 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { toldTo } from "../../../packages/board/test/Told.ts"
 import { TOLD_AFTER } from "../src/Backoff.ts"
 import { BUDGET_AGAIN_AFTER, makeBotBudgetClock, SEND_AGAIN_AFTER } from "../src/BotBudgetClock.ts"
-import { SETTLED_AFTER, usedBy } from "../src/BotUse.ts"
+import { usedBy } from "../src/BotUse.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import { Board, Host as HostService } from "../src/Services.ts"
+import { SETTLED_AFTER } from "../src/SessionCosts.ts"
 import type { AgentBudget } from "../src/Checkfu.ts"
 
 // A bot's monthly limit is carried to the agent service, read there once its turns end, and taken
