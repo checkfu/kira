@@ -1,0 +1,117 @@
+import { person } from "@kira/board/Values"
+import { Effect } from "effect"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { BotRunsOn } from "../src/bots/Engine.ts"
+import { MachineSetupOf } from "../src/MachineSetup.ts"
+import { BEA, world } from "./world.ts"
+
+const MAX = `agent_${"d".repeat(32)}`
+const STUDIO = `machine_${"1".repeat(32)}`
+const OLD = `machine_${"2".repeat(32)}`
+const CLAUDE = { machine: STUDIO, tool: "claude", name: "Claude" }
+
+const bea = person(BEA, 3)
+
+/** Max, and two machines of Bea's: one that runs bots, and one whose connector is from before. */
+const max = () =>
+	world(
+		(board) => {
+			board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, bea, null)
+			board.hosted.made(MAX, { agent: "agent_1", vault: "vlt_1", keyDigest: "d1" }, 4)
+			board.machines.connect({ id: STUDIO, name: "Studio" }, bea)
+			board.machines.saidRunsBots(STUDIO, true)
+			board.machines.connect({ id: OLD, name: "Attic" }, bea)
+		},
+		[],
+		undefined,
+		null,
+		[STUDIO],
+	)
+
+const setup = MachineSetupOf.toLayer(
+	Effect.succeed(() =>
+		Effect.succeed({
+			_tag: "Stands",
+			arrangement: {
+				start: "/Users/bea",
+				folders: [],
+				offered: [],
+				tools: [],
+				agents: [
+					{ id: "omp", name: "omp", command: "omp acp" },
+					{ id: "claude", name: "Claude", command: "claude-acp" },
+				],
+				plans: { claude: [{ name: "5-hour limit", percent: 62, resets: null, reached: false }] },
+			},
+		} as const),
+	),
+)
+
+const runsOn = HtmlLocator.role("combobox", { name: "Runs on" })
+const withTool = HtmlLocator.role("combobox", { name: "With" })
+const button = (name: string) => HtmlLocator.role("button", { name })
+const words = (text: string) => Locator.text(text, { exact: false })
+
+describe("where a bot runs", () => {
+	it("changes only once its person has read what it means and said so", async () => {
+		const { layer, board } = max()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotRunsOn, {
+				bot: MAX,
+				name: "Max",
+				shared: false,
+				engine: null,
+			})
+			yield* page.expect(runsOn).toHaveValue("")
+			yield* page
+				.expect(HtmlLocator.role("option", { name: "Attic (its connector is too old)" }))
+				.toBeDisabled()
+			yield* page.change(runsOn, STUDIO)
+			yield* page.change(withTool, "claude")
+			yield* page.expect(words("Claude's own sign-in and plan")).toExist()
+			assert.isNull(board.hosted.get(MAX)?.engine)
+			yield* page.click(button("Run it on Studio"))
+			assert.deepStrictEqual(board.hosted.get(MAX)?.engine, CLAUDE)
+		}).pipe(Effect.scoped, Effect.provide([layer, setup]), Effect.runPromise)
+	})
+
+	it("says the plan's limits there, forgets its key, and goes back to the agent service", async () => {
+		const { layer, board } = max()
+		board.hosted.edit(MAX, { engine: CLAUDE }, bea)
+		board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, bea)
+		board.botMachines.keyed("chat_00000001", STUDIO, "k1")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotRunsOn, {
+				bot: MAX,
+				name: "Max",
+				shared: false,
+				engine: CLAUDE,
+			})
+			yield* page.expect(runsOn).toHaveValue(STUDIO)
+			yield* page.expect(withTool).toHaveValue("claude")
+			yield* page.expect(words("5-hour limit: 62% used")).toExist()
+			assert.isDefined(board.botMachines.byKey("k1"))
+			yield* page.click(button("Forget its key"))
+			yield* page.expect(words("is forgotten")).toExist()
+			assert.isUndefined(board.botMachines.byKey("k1"))
+			yield* page.change(runsOn, "")
+			yield* page.click(button("Run it on the agent service"))
+			assert.isNull(board.hosted.get(MAX)?.engine)
+		}).pipe(Effect.scoped, Effect.provide([layer, setup]), Effect.runPromise)
+	})
+
+	it("is the agent service for a shared bot, and says why", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotRunsOn, {
+				bot: MAX,
+				name: "Max",
+				shared: true,
+				engine: null,
+			})
+			yield* page.expect(runsOn).toBeDisabled()
+			yield* page.expect(words("no teammate's words go to your computer")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([max().layer, setup]), Effect.runPromise)
+	})
+})

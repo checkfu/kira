@@ -168,6 +168,8 @@ export const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 
 export const ChatRow = Schema.Struct({
 	...BotChat.fields,
+	machine: Schema.NullOr(Schema.String),
+	tool: Schema.NullOr(Schema.String),
 	standing: Schema.NullOr(Schema.String),
 	archived: Schema.Int,
 	main: Schema.NullOr(Schema.Int),
@@ -182,11 +184,19 @@ export const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS r
 	CASE WHEN answered_at > COALESCE(read_at, 0)
 		AND (read_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM bot_asks a WHERE a.id = code_sessions.id))
 		THEN answered_at END AS unreadAt,
-	made_with AS madeWith, (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot) AS applied,
+	CASE WHEN machine IS NOT NULL THEN COALESCE((SELECT m.name FROM machines m WHERE m.id = code_sessions.machine), 'your machine') END AS machine,
+	agent_name AS tool, made_with AS madeWith, (SELECT applied FROM hosted_bots WHERE bot = code_sessions.bot) AS applied,
 	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
 
-export const shownChat = ({ madeWith, applied, ...row }: typeof ChatRow.Type): BotChat => ({
+export const shownChat = ({
+	madeWith,
+	applied,
+	machine,
+	tool,
+	...row
+}: typeof ChatRow.Type): BotChat => ({
 	...row,
+	place: machine === null ? null : { machine, tool: tool ?? "a coding tool" },
 	standing: Schema.is(ChatStanding)(row.standing) ? row.standing : null,
 	archived: row.archived === 1,
 	main: row.main === 1,

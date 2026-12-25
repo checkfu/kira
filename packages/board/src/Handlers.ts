@@ -647,6 +647,7 @@ export const handlers = (
 				return board.helpers.ofChat(id)
 			}),
 		BotHelpersStop: ({ set }) => acting((actor) => board.helpers.stop(set, actor)),
+		BotKeysForget: ({ bot }) => acting((actor) => board.botMachines.forgetKeys(bot, actor)),
 		BotChatStart: ({ chat }) =>
 			acting((actor) => {
 				personOnly("ChatWithBot", actor)

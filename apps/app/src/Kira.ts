@@ -452,6 +452,7 @@ export {
 	BotSpend,
 	MakeHostedBot,
 	EditHostedBot,
+	ForgetBotKeys,
 	HostedBotsRetired,
 	HostedBotVersions,
 	RestoreHostedBot,

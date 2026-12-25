@@ -68,7 +68,7 @@ export class ArrangeMachine extends AppCommand.Service<ArrangeMachine>()("kira/A
 export const MachineSetupLayers = Layer.mergeAll(MachineSetupOf.layer, ArrangeMachine.layer)
 
 /** "5-hour limit: 62% used, begins again Dec 24, 2026, 4:00 PM". */
-const planWords = ({ name, percent, resets, reached }: PlanLimit): string => {
+export const planWords = ({ name, percent, resets, reached }: PlanLimit): string => {
 	const used = reached ? "reached" : percent === null ? null : `${Math.round(percent)}% used`
 	const again = resets === null ? null : `begins again ${fullMoment(resets)}`
 	return `${name}: ${[used, again].filter((each) => each !== null).join(", ")}`

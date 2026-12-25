@@ -254,6 +254,14 @@ export class EditHostedBot extends UiRpc.CommandService<EditHostedBot>()("kira/E
 	invalidates: () => [...MADE_BOTS, Bots, BotNames, BotSpend, HostedBotVersions],
 }) {}
 
+/** Has the key of a bot on its person's machine forgotten: its conversations there end at once. */
+export class ForgetBotKeys extends UiRpc.CommandService<ForgetBotKeys>()("kira/ForgetBotKeys", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotKeysForget",
+	invalidates: () => [BotChats, BotChatsMine, BotChatGet],
+}) {}
+
 /** Each text a bot was told to do, the newest first. */
 export class HostedBotVersions extends UiRpc.QueryService<HostedBotVersions>()(
 	"kira/HostedBotVersions",
@@ -730,7 +738,7 @@ export const HostedBotsData = together(
 		refreshed(HostedBotsRetired, "HostedBotsRetired"),
 		refreshed(HostedBotVersions, "HostedBotVersions"),
 	),
-	held(RestoreHostedBot),
+	together(held(RestoreHostedBot), held(ForgetBotKeys)),
 	held(DeleteHostedBot),
 	held(RetryHostedBot),
 	held(StartBotChat),

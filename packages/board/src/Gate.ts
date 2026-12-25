@@ -331,6 +331,7 @@ export const REACH = {
 	BotChatHandoffs: "read",
 	BotChatHelpers: "read",
 	BotHelpersStop: { person: "ChatWithBot" },
+	BotKeysForget: { person: "ChangeBot" },
 	BotChatCosts: "read",
 	BotSpend: "read",
 	BotChatStart: { person: "ChatWithBot" },

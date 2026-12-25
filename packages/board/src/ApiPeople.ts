@@ -352,6 +352,13 @@ export class BotHelpersStop extends Rpc.make("BotHelpersStop", {
 	error: Refused,
 }) {}
 
+/** Has the key of the caller's bot on their own machine forgotten: its conversations there are over at once. Only its person. */
+export class BotKeysForget extends Rpc.make("BotKeysForget", {
+	payload: { bot: BotId },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** What a copy of a teammate's bot is: the bot, and what did not come with it, each said. */
 export const HostedBotCopied = Schema.Struct({ bot: HostedBot, left: Schema.Array(Schema.String) })
 
@@ -1039,6 +1046,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatHandoffs,
 	BotChatHelpers,
 	BotHelpersStop,
+	BotKeysForget,
 	BotChatStart,
 	BotChatEdit,
 	BotChatSeen,
