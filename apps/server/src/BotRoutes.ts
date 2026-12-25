@@ -231,6 +231,8 @@ export const makeBotRoutes = (
 	board: Board,
 	checkfu: Checkfu,
 	told: Effect.Effect<void> = Effect.void,
+	/** the bytes kira keeps under a key, for the pictures it had made; null where there are none */
+	bytesKept: (blob: string) => Effect.Effect<Uint8Array | null> = () => Effect.succeed(null),
 ) => {
 	/** The member calling, on a screen. */
 	const actorOf = memberCalling(board)
@@ -575,18 +577,22 @@ export const makeBotRoutes = (
 		})
 
 	/**
-	 * The files the chat's bot left for its person: what it saved under its outputs. A conversation
-	 * the host no longer has holds none: its page says it is gone.
+	 * The files the chat's bot left for its person: what it saved under its outputs, and the pictures
+	 * kira had made for it. A conversation the host no longer has holds none of the first: its page says
+	 * it is gone.
 	 */
 	const madeRead = (id: string) =>
-		Effect.flatMap(Effect.flatMap(readOf(id), runOf), (run) =>
-			checkfu.outputs(run).pipe(
+		Effect.gen(function* () {
+			const chat = yield* readOf(id)
+			const run = yield* runOf(chat)
+			const saved = yield* checkfu.outputs(run).pipe(
 				Effect.catchIf(
 					(error) => forgets(error, [run]),
 					() => Effect.succeed([]),
 				),
-			),
-		)
+			)
+			return [...saved, ...board.pictures.of(chat.id)]
+		})
 
 	/**
 	 * Every file the chat's bot saved for this person, over their conversations with it. Theirs
@@ -599,7 +605,7 @@ export const makeBotRoutes = (
 			const others = board.hosted.chats(chat.bot, chat.person)
 			// one put away is not among them, and is read from its own page all the same
 			const chats = others.some((each) => each.id === chat.id) ? others : [chat, ...others]
-			return yield* libraryFrom(checkfu, chats, from)
+			return yield* libraryFrom(checkfu, board.pictures.of, chats, from)
 		})
 	/** Every bot's, or one's: the caller's own conversations alone, as their list of them holds. */
 	const everyLibraryRead = (bot: string | undefined, asked: number | undefined) =>
@@ -609,6 +615,7 @@ export const makeBotRoutes = (
 			const chats = yield* askBoard(() => board.hosted.chatsOf(actor.by))
 			return yield* libraryFrom(
 				checkfu,
+				board.pictures.of,
 				bot === undefined ? chats : chats.filter((chat) => chat.bot === bot),
 				from,
 			)
@@ -696,7 +703,19 @@ export const makeBotRoutes = (
 	 */
 	const download = (id: string, file: string): Answer =>
 		Effect.gen(function* () {
-			const run = yield* Effect.flatMap(readOf(id), runOf)
+			const chat = yield* readOf(id)
+			const picture = board.pictures.bytesOf(chat.id, file)
+			if (picture !== undefined) {
+				const bytes = yield* bytesKept(picture.blob)
+				return bytes === null
+					? yield* NO_FILE
+					: // its bytes were checked to be a picture's as they were kept, so the page may draw it
+						HttpServerResponse.uint8Array(bytes, {
+							contentType: "image/png",
+							headers: savedAs(picture.name),
+						})
+			}
+			const run = yield* runOf(chat)
 			// the last run's, or one an earlier run saved, which the Library lists
 			const found =
 				(yield* checkfu.outputs(run)).find((each) => each.id === file) ??

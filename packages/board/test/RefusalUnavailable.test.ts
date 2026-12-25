@@ -13,6 +13,8 @@ const SITES = {
 	"packages/board/src/BotGroups.ts": 2,
 	"packages/board/src/BotHandoffs.ts": 1,
 	"packages/board/src/BotAsks.ts": 1,
+	// a bot whose monthly limit is being set
+	"packages/board/src/BotPictures.ts": 1,
 	// a side question of a conversation still starting
 	"packages/board/src/HostedBots.ts": 1,
 	// another backup is being read

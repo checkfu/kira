@@ -3983,6 +3983,78 @@ CREATE INDEX code_sessions_conversation ON code_sessions (machine, conversation)
 	`
 ALTER TABLE code_changes ADD COLUMN talk_due INTEGER DEFAULT 0;
 `,
+	// the pictures bots make (BotPictures.ts), each kept in the conversation it was asked for in and paid
+	// for by the workspace's own key: `micros` is the most it can cost until what it did cost is known.
+	// One whose conversation is deleted leaves what it cost, and its bytes are deleted with the files'
+	`
+CREATE TABLE bot_pictures (
+	id TEXT PRIMARY KEY,
+	session TEXT,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	name TEXT NOT NULL,
+	prompt TEXT NOT NULL,
+	shape TEXT NOT NULL,
+	quality TEXT NOT NULL,
+	model TEXT NOT NULL,
+	state TEXT NOT NULL,
+	micros INTEGER NOT NULL,
+	why TEXT,
+	blob TEXT,
+	size INTEGER NOT NULL,
+	at INTEGER NOT NULL,
+	begun_at INTEGER
+) STRICT;
+CREATE INDEX bot_pictures_session ON bot_pictures (session, at) WHERE session IS NOT NULL;
+CREATE INDEX bot_pictures_bot ON bot_pictures (bot, at);
+CREATE INDEX bot_pictures_open ON bot_pictures (state) WHERE state IN ('asked', 'making');
+CREATE TRIGGER bot_pictures_gone AFTER UPDATE OF blob ON bot_pictures
+WHEN old.blob IS NOT NULL AND new.blob IS NULL BEGIN
+	INSERT OR IGNORE INTO blobs_gone (blob) VALUES (old.blob);
+END;
+DROP VIEW lake_spend;
+CREATE VIEW lake_spend AS
+	SELECT kind, purpose, project, automation, bot, person, model, billed, micros / 1000000.0 AS amount, unpriced,
+		input AS input_tokens, output AS output_tokens, cached AS cached_tokens, at
+	FROM (
+		SELECT CASE WHEN run.automation IS NOT NULL THEN 'automation' WHEN session.bot IS NOT NULL THEN 'bot'
+				ELSE 'session' END AS kind,
+			NULL AS purpose, session.project, run.automation, session.bot,
+			COALESCE(run.for_person, CASE WHEN session.bot IS NULL THEN session.owner ELSE bots.owner END) AS person,
+			turn.model, turn.billed, turn.micros,
+			turn.unpriced, turn.input, turn.output, turn.cached, turn.at
+		FROM code_turn_costs AS turn
+			LEFT JOIN code_sessions AS session ON session.id = turn.session
+			LEFT JOIN bots ON bots.id = session.bot
+			LEFT JOIN automation_runs AS run ON run.id = (
+				SELECT spend.run FROM automation_run_spends AS spend WHERE spend.session = session.checkfu
+				ORDER BY spend.run LIMIT 1
+			)
+		UNION ALL
+		SELECT 'kira', side.purpose, session.project, NULL, session.bot,
+			CASE WHEN session.bot IS NULL THEN session.owner ELSE bots.owner END,
+			NULL, 'workspace', side.micros, side.unpriced, NULL, NULL, NULL, side.at
+		FROM side_costs AS side LEFT JOIN code_sessions AS session ON session.id = side.session
+			LEFT JOIN bots ON bots.id = session.bot
+		UNION ALL
+		SELECT 'automation', NULL, automations.project, run.automation, NULL, run.for_person, NULL, 'workspace',
+			NULLIF(most.micros, 0), most.micros = 0, NULL, NULL, NULL,
+			COALESCE(run.ended_at, run.started_at, run.created_at)
+		FROM (SELECT session, run, MAX(micros) AS micros FROM automation_run_spends GROUP BY session) AS most
+			JOIN automation_runs AS run ON run.id = most.run
+			LEFT JOIN automations ON automations.id = run.automation
+		WHERE NOT EXISTS (
+			SELECT 1 FROM code_sessions AS session JOIN code_turn_costs AS turn ON turn.session = session.id
+			WHERE session.checkfu = most.session
+		)
+		UNION ALL
+		SELECT 'bot', 'picture', session.project, NULL, picture.bot, bots.owner, picture.model, 'workspace',
+			picture.micros, 0, NULL, NULL, NULL, picture.at
+		FROM bot_pictures AS picture LEFT JOIN code_sessions AS session ON session.id = picture.session
+			LEFT JOIN bots ON bots.id = picture.bot
+		WHERE picture.state <> 'refused'
+	);
+`,
 	// what runs a bot's conversations with its person: the coding tool on a machine of theirs it names
 	// (BotEngine.ts), or none, the agent service; whether a machine's connector said it can run one; and
 	// when the machine last said how the agent of such a conversation stands

@@ -6,9 +6,11 @@ import { Schema } from "effect"
  * - "web": searching the web and reading its pages;
  * - "browser": a browser it drives;
  * - "computer": running commands and programs, and writing files. Reading files stays: its skills, its
- *   saved files and what is attached for it are files.
+ *   saved files and what is attached for it are files;
+ * - "pictures": asking for pictures, which the workspace's own key pays for. Without that key no bot
+ *   makes any, whatever is turned on (BotPictures.ts).
  */
-export const BotTool = Schema.Literals(["web", "browser", "computer"])
+export const BotTool = Schema.Literals(["web", "browser", "computer", "pictures"])
 export type BotTool = typeof BotTool.Type
 
 /** The ones turned off, each once. */

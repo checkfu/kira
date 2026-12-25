@@ -41,7 +41,7 @@ const Kept = Schema.Struct({ value: Schema.String, by: Schema.String, at: Schema
 const KeptText = Schema.fromJsonString(Kept)
 
 /** The key as it is kept: undefined where there is none, or this deployment can't open it. */
-const pictureKey = (sealing: Sealing | undefined) =>
+export const pictureKey = (sealing: Sealing | undefined) =>
 	sealing === undefined
 		? Effect.undefined
 		: Effect.map(sealing.read(NAME), (text) =>

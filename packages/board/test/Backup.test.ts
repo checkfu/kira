@@ -211,6 +211,26 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			at: 1,
 		},
 	],
+	// a picture a bot made in a conversation of its person's (BotPictures.ts)
+	[
+		"bot_pictures",
+		{
+			id: "picture_1",
+			session: "chat_1q",
+			bot: "agent_3",
+			person: "ada@example.com",
+			name: "Harbour.png",
+			prompt: "A harbour",
+			shape: "square",
+			quality: "medium",
+			model: "a-model",
+			state: "made",
+			micros: 43_000,
+			blob: "pictures/1",
+			size: 9,
+			at: 1,
+		},
+	],
 	// a key a person made for their scripts, whose digest stays out (ScriptKeys.ts)
 	["script_keys", { bot: "agent_3" }],
 	// what a bot suggested to its person, and the bot that checks in with them (BotSuggestions.ts)
