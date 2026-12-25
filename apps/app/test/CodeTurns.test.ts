@@ -53,8 +53,9 @@ const page = (owner = BEA) => {
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		const who = person(owner, Date.now())
 		board.machines.connect({ id: STUDIO, name: "Studio" }, who)
+		board.machines.saidAcp(STUDIO, true)
 		board.code.start(
-			{ id: "code_one", title: "Fix the login", machine: STUDIO, harness: "codex" },
+			{ id: "code_one", title: "Fix the login", machine: STUDIO, harness: "acp" },
 			who,
 			"s1",
 		)

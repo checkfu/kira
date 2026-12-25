@@ -121,7 +121,7 @@ export const makeCodeScriptRuns = (
 			if (!can) {
 				throw refusal(
 					"Unavailable",
-					"Its machine isn't connected, or its connector is too old to run this. Start or update the connector there.",
+					"Its machine isn't connected, or its connector doesn't run scripts.",
 				)
 			}
 			if (

@@ -53,6 +53,8 @@ interface ToolSaid {
 	/** the result is said: nothing says it twice */
 	readonly resultSaid: boolean
 	readonly output: string | null
+	/** the call that started the helper which made it; none for the agent's own */
+	readonly parent: string | undefined
 }
 
 /** The asks left open, by their wire id: the answer lands on the call it belongs to. */
@@ -274,8 +276,10 @@ export const make = (
 						saidPaths: known?.saidPaths ?? new Set(),
 						resultSaid,
 						output: resultSaid ? null : output,
+						parent: update.parent ?? known?.parent,
 					}
 					tools.set(update.id, held)
+					const helped = held.parent === undefined ? {} : { parent: held.parent }
 					// a call that came with its diffs says them, not a card for the call besides
 					if (known === undefined && (update.diffs?.length ?? 0) === 0) {
 						events.push(
@@ -288,6 +292,8 @@ export const make = (
 								kind,
 								isError: false,
 								tokens: 0,
+								...helped,
+								...(update.background === undefined ? {} : { background: update.background }),
 							}),
 						)
 					}
@@ -307,6 +313,7 @@ export const make = (
 								isError: false,
 								tokens: 0,
 								change: changeOf(diff),
+								...helped,
 							}),
 						)
 					}

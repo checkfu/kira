@@ -10,6 +10,8 @@ import type {
 	SessionWork,
 	Stay,
 	TurnTold,
+	FilesTold,
+	FilesWant,
 	TurnWant,
 } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
@@ -37,6 +39,7 @@ import type { Stays } from "./Archiving.ts"
 import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
 import { makeCheckpoints } from "./Checkpoints.ts"
 import { committedNote, FILES_PUT_BACK } from "./TurnNotes.ts"
+import { makeSessionFiles } from "./SessionFiles.ts"
 import { makeTurnReading } from "./TurnReading.ts"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
@@ -427,6 +430,7 @@ export const makePlaces = (machine: Machine) => {
 	} = recordsOn(machine.files)
 	const run = machine.git
 	const checkpoints = makeCheckpoints(run, machine.files)
+	const readFiles = makeSessionFiles(run, machine.files)
 	const readTurns = makeTurnReading(run, checkpoints)
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
@@ -1191,6 +1195,19 @@ export const makePlaces = (machine: Machine) => {
 					(yield* isThere(record.path))
 					? yield* readTurns(record, session, want)
 					: { _tag: "Not", why: "no_worktree" }
+			}),
+
+		/** Reads the files in a session's worktree for its owner, as they are now. */
+		files: (session: string, want: FilesWant): Effect.Effect<FilesTold> =>
+			Effect.gen(function* () {
+				const record = isNameable(session) ? yield* read(session) : undefined
+				return (record?.state === "open" || record?.state === "kept") &&
+					(yield* isThere(record.path))
+					? yield* readFiles(record.path, want)
+					: {
+							_tag: "Not",
+							why: "This session has no folder of its own on its machine now, so there are no files to read.",
+						}
 			}),
 
 		/**

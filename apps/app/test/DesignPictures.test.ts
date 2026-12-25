@@ -472,6 +472,23 @@ describe("the pictures of a pasted page", () => {
 		])
 	})
 
+	it("is gone through once, however much of it is left open", () => {
+		const many = 100_000
+		const before = performance.now()
+		for (const open of [
+			"<a".repeat(many),
+			`<a ${'"'}`.repeat(many),
+			"<a '\"".repeat(many),
+			...["url(", "url(&quot;", "url(&#39;", "url('", `url(${" ".repeat(many)}x x`].map(
+				(said) => `<p style="${said.startsWith("url( ") ? said : said.repeat(many)}">`,
+			),
+		]) {
+			assert.deepStrictEqual(picturesElsewhere(open), [])
+		}
+		// read again from each mark, one of these alone is minutes
+		assert.isBelow(performance.now() - before, 20_000)
+	})
+
 	it("changes only those kept", () => {
 		const kept = withKept(html, [
 			Brought.Stored({ uri: "https://a.test/a.png", name: "a", file: "one", size: null }),

@@ -60,6 +60,7 @@ import type { StepsRead } from "@kira/board/DoorRuns"
 import type { TraceStep } from "@kira/board/Automations"
 import type { Checkfu } from "./Checkfu.ts"
 import { answerDesign } from "./DesignAnswers.ts"
+import type { CapturePage } from "./CapturePage.ts"
 import { makeFromWeb } from "./FromWeb.ts"
 import type { Keep } from "./FromWeb.ts"
 import type { Looks } from "./Looks.ts"
@@ -804,6 +805,8 @@ export const doorHandlers = (
 	looks?: Pick<Looks, "look" | "save" | "measure" | "selections">,
 	/** keeps the bytes of what a command names by web address; without it, none is read */
 	keep?: Keep,
+	/** lays a page of another site out; without it, DesignCapture is refused */
+	capture?: CapturePage,
 ) => {
 	const door = makeDoor(board, hosted)
 	const eyes = looks ?? { look: unseen, save: unseen, measure: unseen, selections: unseen }
@@ -995,7 +998,9 @@ export const doorHandlers = (
 			return { bytes, name: `${name === "" ? "Layer" : name}.${as}` }
 		})
 	const web =
-		keep === undefined ? undefined : makeFromWeb(board, keep, door.brings, door.attaches, drawnFile)
+		keep === undefined
+			? undefined
+			: makeFromWeb(board, keep, door.brings, door.attaches, drawnFile, capture)
 	/** The models a bot may change to, read only when one of these commands names one. */
 	const modelsFor = (asked: ReadonlyArray<OneAct>) =>
 		host?.prices !== undefined &&
@@ -1020,7 +1025,9 @@ export const doorHandlers = (
 			}
 			const brought = yield* web.bringIn(commands, caller)
 			const ready = commands.map((one, at) => ({ ...one, input: brought.inputs[at] }))
-			const done = answering(() => work(ready, { ...caller, unread: brought.unread }))
+			const done = answering(() =>
+				work(ready, { ...caller, unread: brought.unread, captured: brought.captured }),
+			)
 			if (Result.isSuccess(done) || done.failure.refused !== "NeedsApproval") {
 				yield* web.putAway(brought.files, caller)
 			}
@@ -1157,8 +1164,10 @@ export const doorMcp = (
 	looks?: Pick<Looks, "look" | "save" | "measure" | "selections">,
 	/** keeps the bytes of what a command names by web address; without it, none is read */
 	keep?: Keep,
+	/** lays a page of another site out; without it, DesignCapture is refused */
+	capture?: CapturePage,
 ) => {
-	const handlers = doorHandlers(board, names, hosted, host, bytesOf, looks, keep)
+	const handlers = doorHandlers(board, names, hosted, host, bytesOf, looks, keep, capture)
 	return McpServer.toolkit(DoorTools).pipe(
 		Layer.provide(handlers),
 		Layer.provideMerge(

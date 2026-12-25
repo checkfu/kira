@@ -33,6 +33,7 @@ import {
 	CodeState,
 	FileKept,
 	HARNESS_LABELS,
+	whereRuns,
 	HELD_OVER,
 	HOSTED_HARNESS,
 	NewCodeSession,
@@ -408,9 +409,9 @@ export const makeCodeSessions = (
 		startsFrom: (project: string | null, picked: StartFrom | undefined) =>
 			startFrom(sql, project, picked),
 		/**
-		 * Starts a session in a terminal on one of the person's own machines.
+		 * Starts a session on one of the person's own machines, by one of its agents.
 		 * Only a person, and only on a machine that is theirs and still stands.
-		 * The machine then starts its terminal and says which (see `placed`).
+		 * The machine then starts the agent and says so (see `placed`).
 		 */
 		start: (
 			session: NewCodeSession,
@@ -432,12 +433,8 @@ export const makeCodeSessions = (
 					if (!mine) {
 						throw refusal("NotYours", "A session runs on your own machine, not someone else's.")
 					}
-					// an agent session that is not a terminal runs on a machine that has said it can
-					if (
-						session.harness === "acp" &&
-						session.machine !== null &&
-						!machines.saidAcpOf(session.machine)
-					) {
+					// it runs on a machine that has said it can
+					if (!machines.saidAcpOf(session.machine)) {
 						// said in words its person can act on, as a start the machine reports is: the machine, and what to do
 						throw refusal(
 							"BadInput",
@@ -449,19 +446,11 @@ export const makeCodeSessions = (
 							}),
 						)
 					}
-					// a terminal's tool is its harness: only an agent that is not in one has one of the machine's to name
-					if (session.agent !== undefined && session.harness !== "acp") {
-						throw refusal("BadInput", "An agent is named only for an agent session.")
-					}
 					if (session.agentName !== undefined && session.agent === undefined) {
 						throw refusal("BadInput", "An agent's name is given only with the agent it names.")
 					}
 					if (session.tools === true && actor.kind !== "person") {
 						throw refusal("PeopleOnly", "Only its person gives a session kira's tools.")
-					}
-					// a terminal's tool is given no server by kira: only an agent kira talks to is
-					if (session.tools === true && session.harness !== "acp") {
-						throw refusal("BadInput", "Only an agent session can be given kira's tools.")
 					}
 					const before = read(session.id)
 					if (before !== undefined) {
@@ -1302,7 +1291,7 @@ export const makeCodeSessions = (
 					}
 					// an agent session has no terminal, and its machine says one word for them all: a machine's
 					// addresses are each one session's, so it is kept as started under its own id
-					const agent = session.harness === "acp"
+					const agent = whereRuns(session) === "agent"
 					const terminal = agent ? id : address
 					switch (session.life._tag) {
 						case "Starting":

@@ -1,4 +1,4 @@
-import { branchOf, isAsleep, isGoing, isOver } from "@kira/board/CodeSessions"
+import { branchOf, isAsleep, isGoing, isOver, whereRuns } from "@kira/board/CodeSessions"
 import { repoName } from "@kira/board/Projects"
 import type { SessionPull } from "@kira/board/PullRequests"
 import type { CodeLife, CodeSessionListed, CodeStanding, EndedWhy } from "@kira/board/CodeSessions"
@@ -343,9 +343,8 @@ export const standingOf = (
 	if (
 		life._tag === "Terminal" &&
 		session.machine !== undefined &&
-		session.machine !== null &&
 		session.harness !== undefined &&
-		session.harness !== "acp"
+		whereRuns({ machine: session.machine, harness: session.harness }) === "terminal"
 	) {
 		return quiet(session.endedWhy === "stopped" ? "stopped" : "ended")
 	}

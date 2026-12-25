@@ -3791,6 +3791,10 @@ ALTER TABLE person_settings ADD COLUMN keys TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE hosted_bots ADD COLUMN mode TEXT NOT NULL DEFAULT 'free';
 UPDATE hosted_bots SET mode = 'usual' WHERE bot IN (SELECT id FROM bots WHERE trusted = 2);
 `,
+	`
+-- the colors a person picked for the app, and whether it wears them, as JSON; null until they do
+ALTER TABLE person_settings ADD COLUMN theme TEXT;
+`,
 	// when the copy a public link's guests see was made; null for a link that shows its item as it is
 	`
 ALTER TABLE public_links ADD COLUMN kept_at INTEGER;
