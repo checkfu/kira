@@ -24,6 +24,7 @@ import type { MachineConversations } from "@kira/board/MachineConversations"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import { fileQuery, trackedName, holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
+import type { SentWith } from "@kira/board/SentWith"
 import { isRefused, refusal } from "@kira/board/Refused"
 import { trustOf } from "@kira/board/SessionBase"
 import type { SessionBase } from "@kira/board/SessionBase"
@@ -1939,16 +1940,21 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (over) {
 				return yield* new Answered({ status: 409, message: "This session has ended." })
 			}
-			const say = (text: string, name: string) =>
-				Effect.map(hand.say(machine, id, { text, mode: "rest", id: name }), (asked) => {
-					const why = sayRefused(asked)
-					return why === null
-						? { _tag: "Taken" as const }
-						: {
-								_tag: turnedAway(asked) ? ("TurnedAway" as const) : ("NotKnown" as const),
-								failed: new Answered({ status: 409, message: why }),
-							}
-				})
+			const say = (text: string, name: string, { kira }: SentWith) => {
+				const note = kira === undefined ? {} : { kira }
+				return Effect.map(
+					hand.say(machine, id, { text, mode: "rest", id: name, ...note }),
+					(asked) => {
+						const why = sayRefused(asked)
+						return why === null
+							? { _tag: "Taken" as const }
+							: {
+									_tag: turnedAway(asked) ? ("TurnedAway" as const) : ("NotKnown" as const),
+									failed: new Answered({ status: 409, message: why }),
+								}
+					},
+				)
+			}
 			return yield* from === "kira"
 				? sendComments(board, id, say)
 				: sendPullComments(board, id, actor(), say)
