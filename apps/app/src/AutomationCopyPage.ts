@@ -4,6 +4,7 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { keptDrawn } from "./Drawn.ts"
 import { AutomationNewPage } from "./AutomationNewPage.ts"
+import { lookingOf, lookingSource, membersOnly } from "./Looking.ts"
 import { AutomationOf, RefreshAll, refusedAs } from "./Kira.ts"
 import { automationNewHref, automationsHref } from "./routes.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
@@ -17,6 +18,7 @@ export const AutomationCopyPage = Html.component({
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({ retrying: Schema.Boolean }),
 	message: Message,
+	reads: { looking: lookingSource },
 	queries: { detail: { query: AutomationOf, args: ({ props }) => ({ id: props.id }) } },
 }).make({
 	init: () => ({ retrying: false }),
@@ -29,6 +31,12 @@ export const AutomationCopyPage = Html.component({
 			Retried: () => ({ retrying: false }),
 		}),
 	view: keptDrawn((h, model) => {
+		if (lookingOf(h)) {
+			return membersOnly(h, "make an automation", {
+				href: automationsHref(),
+				label: "Back to Automations",
+			})
+		}
 		const detail = h.queries.detail
 		if (AsyncResult.isInitial(detail)) {
 			return SkeletonList(h, { label: "Loading the automation to copy", count: 4 })

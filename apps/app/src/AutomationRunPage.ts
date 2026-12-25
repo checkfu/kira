@@ -1,5 +1,6 @@
 import { needsHostAt } from "@kira/board/AutomationLocal"
 import type { AutomationRun, Definition } from "@kira/board/Automations"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { LoadingShape, PageLoading } from "./PageLoading.ts"
 import { stepAskPrefix } from "@kira/board/Approvals"
@@ -137,7 +138,7 @@ const refusedWith = (failure: typeof Failure.Type) =>
 
 export const AutomationRunPage = Html.component({
 	name: "AutomationRunPage",
-	reads: { locale: localeSource, now: nowSource },
+	reads: { looking: lookingSource, locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		/** the automation's id */
 		id: Schema.String,
@@ -290,7 +291,8 @@ export const AutomationRunPage = Html.component({
 		const now = nowOf(h)
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const me = Option.getOrUndefined(stillOpen(h.queries.me))?.email.toLowerCase()
-		const onward = detail.automation.archived ? "none" : goesOn(run, me, detail)
+		const writes = !detail.automation.archived && !lookingOf(h)
+		const onward = writes ? goesOn(run, me, detail) : "none"
 		const acts = onward !== "none"
 		const busy = isBusy(model.asked)
 		const version = detail.versions.find((each) => each.number === run.version)
@@ -329,7 +331,7 @@ export const AutomationRunPage = Html.component({
 		const retries = onward === "retry" && run.endedHow === "failed" && stepsKept
 		const sendsAgain = retries ? retrySendsAgain(definition?.steps) : null
 		const small = { size: "sm", emphasis: "outline" } as const
-		const actions = detail.automation.archived
+		const actions = !writes
 			? []
 			: run.state !== "ended"
 				? [
@@ -444,7 +446,7 @@ export const AutomationRunPage = Html.component({
 								ButtonLink(h, runChangesHref(props.id, props.number), {
 									size: "sm",
 									emphasis: "ghost",
-								}).children("See or undo what it changed"),
+								}).children(lookingOf(h) ? "See what it changed" : "See or undo what it changed"),
 						),
 						sendsAgain !== null &&
 							h.p.attrs({ id: "run-retry-note", ...sx(styles.note) }).children(sendsAgain),

@@ -12,6 +12,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { statusLabel } from "./Issue.ts"
 import { readFailed, SetStaleRule, settledAs, StaleRuleCountOf, StaleRulesOf } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -147,6 +148,7 @@ export const StaleRuleRows = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: StaleMessage,
+	reads: { looking: lookingSource },
 	queries: { rules: { query: StaleRulesOf, args: () => ({}) } },
 }).make({
 	init: () => ({ drafts: [], confirming: null, error: null }),
@@ -189,6 +191,7 @@ export const StaleRuleRows = Html.component({
 	},
 	view: (h, model) => {
 		const { project } = h.props
+		const looking = lookingOf(h)
 		const set = Option.getOrElse(
 			stillOpen(h.queries.rules),
 			(): ReadonlyArray<StaleSet> | null => null,
@@ -210,6 +213,7 @@ export const StaleRuleRows = Html.component({
 					h.div.attrs(sx(styles.line)).children(
 						h.span.attrs(sx(part.label, styles.name)).children(name),
 						own &&
+							!looking &&
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ "aria-label": `${name}: do as everywhere` })
 								.on("click", StaleMessage.TookBack({ rule }))
@@ -223,6 +227,7 @@ export const StaleRuleRows = Html.component({
 							key: `stale-${rule}`,
 							checked: on,
 							ariaLabel: name,
+							readOnly: looking,
 							onToggle: (to) =>
 								to ? StaleMessage.Asked({ rule, does }) : StaleMessage.TurnedOff({ rule }),
 						}),
@@ -230,7 +235,10 @@ export const StaleRuleRows = Html.component({
 					h.div.attrs(sx(styles.line)).children(
 						h.span.attrs(sx(part.hint)).children("Untouched for"),
 						Select(h, { size: "sm", style: styles.fit })
-							.attrs({ "aria-label": `${name}: untouched for` })
+							.attrs({
+								"aria-label": `${name}: untouched for`,
+								disabled: looking ? "" : undefined,
+							})
 							.on("change", ({ value }) =>
 								StaleMessage.PickedMonths({
 									rule,
@@ -257,7 +265,10 @@ export const StaleRuleRows = Html.component({
 							const picked = does.statuses.includes(status)
 							return Button(h, { size: "sm", ...(picked ? {} : { emphasis: "ghost" as const }) })
 								.key(status)
-								.attrs({ "aria-pressed": picked ? "true" : "false" })
+								.attrs({
+									"aria-pressed": picked ? "true" : "false",
+									disabled: looking ? "" : undefined,
+								})
 								.on("click", StaleMessage.ToggledStatus({ rule, does, status }))
 								.children(statusLabel[status])
 						}),

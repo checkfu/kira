@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { lookingOf, lookingSource, membersOnly } from "./Looking.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
 import type { RunsAsChoice } from "./RunsAs.ts"
@@ -173,6 +174,8 @@ const PickedRecipe = Schema.Struct({
 	filled: Schema.Record(Schema.String, Schema.String),
 })
 
+const BACK = { href: automationsHref(), label: "Back to Automations" }
+
 const NewAutomationMessage = UiSchema.TaggedEnum({
 	PickedTemplate: { file: Schema.instanceOf(globalThis.File) },
 	ReadTemplate: { text: Schema.NullOr(Schema.String) },
@@ -337,7 +340,7 @@ export const AutomationNewPage = Html.component({
 			},
 		},
 	},
-	reads: { locale: localeSource, made: madeAddressSource },
+	reads: { looking: lookingSource, locale: localeSource, made: madeAddressSource },
 }).make({
 	init: ($) => {
 		const recipe = $.props.from === undefined ? undefined : recipeOf($.props.from)
@@ -621,6 +624,9 @@ export const AutomationNewPage = Html.component({
 	},
 	head: () => [Head.title("New automation")],
 	view: keptDrawn((h, model) => {
+		if (lookingOf(h)) {
+			return membersOnly(h, "make an automation", BACK)
+		}
 		const bots = Option.getOrElse(stillOpen(h.queries.bots), () => [])
 		const labels = Option.getOrElse(stillOpen(h.queries.labels), () => [])
 		const choices = runsAsChoices(
