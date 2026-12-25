@@ -18,7 +18,7 @@ import {
 	startsWith,
 } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
-import { filesNamed, folderNamed, localNames, wordsNamed } from "./CodeNames.ts"
+import { askedIn, filesNamed, folderNamed, localNames, wordsNamed } from "./CodeNames.ts"
 import { FolderOf, FoundIn } from "./SavedFiles.ts"
 import { repoName, vaultsOf, workRoot } from "@kira/board/Projects"
 import { fileQuery } from "@kira/board/MachineWords"
@@ -800,6 +800,33 @@ const otherRepos = (detail: AsyncResult.AsyncResult<typeof ProjectGet.success.Ty
 }
 
 /**
+ * The folder the files of a project's first repository are in, for a session given others beside it;
+ * null where it is given that one alone.
+ */
+const firstFolder = (
+	after: StartAfter | null,
+	model: {
+		readonly fork: boolean | null
+		readonly startFrom: string
+		readonly withoutRepos: ReadonlyArray<string>
+	},
+	queries: {
+		readonly detail: Parameters<typeof otherRepos>[0]
+		readonly pulls: Parameters<typeof forkOf>[1]
+	},
+	machine: Mine,
+): string | null => {
+	const project = projectIn(queries.detail)
+	const [first, ...others] = project === undefined ? [] : reposOf(project)
+	return first === undefined ||
+		inItsFolder(after, machine) ||
+		(pullTyped(model.startFrom) && forkOf(model, queries.pulls) !== false) ||
+		others.every(({ repo }) => model.withoutRepos.includes(repo))
+		? null
+		: first.name
+}
+
+/**
  * The project's tool servers a session started here could have, each with why it would not get it as
  * things stand; null where it would. One nobody can give there (a program, in the cloud) is not offered.
  */
@@ -949,13 +976,21 @@ export const StartSession = Html.component({
 			restore: false,
 			args: ({ props, model, queries }) => {
 				const machine = startsOn(model, queries)
-				return machine === null ||
+				if (
+					machine === null ||
 					machine === undefined ||
 					model.naming === null ||
-					!fileQuery(model.naming) ||
 					repoOf(props.project, queries.projects) === null
-					? undefined
-					: { project: props.project ?? "", machine: machine.id, query: model.naming }
+				) {
+					return undefined
+				}
+				const query = askedIn(
+					firstFolder(props.after ?? null, model, queries, machine),
+					model.naming,
+				)
+				return fileQuery(query)
+					? { project: props.project ?? "", machine: machine.id, query }
+					: undefined
 			},
 		},
 		sessions: {
@@ -1387,7 +1422,14 @@ export const StartSession = Html.component({
 								saved.root,
 								model.naming,
 							)
-					: localNames([], model.naming, h.props.project ?? "", machine.id, h.queries.tracked)
+					: localNames(
+							[],
+							model.naming,
+							h.props.project ?? "",
+							machine.id,
+							h.queries.tracked,
+							firstFolder(h.props.after ?? null, model, h.queries, machine),
+						)
 			const from = h.props.from
 			const issue = model.offIssue ? null : (h.props.issue ?? null)
 			// on someone else's code it is given nothing of the project's
@@ -1397,6 +1439,9 @@ export const StartSession = Html.component({
 			const keptRepos = others.flatMap(({ repo }) =>
 				model.withoutRepos.includes(repo) ? [] : [repo],
 			)
+			// the repositories a session started now is given, the first of them its project's own
+			const first = repoOf(h.props.project, h.queries.projects)
+			const given = first === null ? [] : [first, ...keptRepos]
 			const cloned = machine === null ? [] : reposNotOn(keptRepos, h.queries.setup)
 			const servers =
 				(onHost && model.leeway === "only_asks") || notOurs
@@ -1404,7 +1449,7 @@ export const StartSession = Html.component({
 					: offeredTools(h.queries, machine === null ? "cloud" : "machine")
 			const browser = machine !== null && givesBrowser(h.queries.setup)
 			const waiting = servers.flatMap(({ name, waits }) => (waits ? [name] : []))
-			const given = [
+			const also = [
 				...keptRepos.map(repoName),
 				...servers.flatMap(({ key, name, waits }) =>
 					waits || model.without.includes(key) ? [] : [name],
@@ -1608,9 +1653,9 @@ export const StartSession = Html.component({
 							.children(
 								h.div.attrs(sx(styles.note, styles.givenLine)).children(
 									h.span.children(
-										given.length === 0
+										also.length === 0
 											? "It is given nothing from kira."
-											: `It is also given ${given.join(", ")}.`,
+											: `It is also given ${also.join(", ")}.`,
 									),
 									waiting.length > 0 && h.span.children(`Not yet: ${waiting.join(", ")}.`),
 									Button(h, { size: "sm", emphasis: "ghost" })
@@ -1735,15 +1780,10 @@ export const StartSession = Html.component({
 											...liveProjectsOf(h.queries.projects).flatMap((project) =>
 												project.id === h.props.project
 													? [
-															...(project.repo === null ? [] : [pushesTo(project.repo)]),
-															...(notOurs
-																? []
-																: otherRepos(h.queries.detail).flatMap(({ repo }) =>
-																		model.withoutRepos.includes(repo) ? [] : [pushesTo(repo)],
-																	)),
+															...given.map(pushesTo),
 															...(project.vaults === null
 																? []
-																: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
+																: [secretsFrom(vaultsOf(project.vaults).length, given)]),
 														]
 													: [],
 											),
