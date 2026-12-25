@@ -4073,6 +4073,14 @@ ALTER TABLE hosted_bots ADD COLUMN made_by TEXT;
 	`
 DROP TABLE code_terminals;
 `,
+	// whether members may open the app a run started
+	`
+ALTER TABLE code_script_runs ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
+`,
+	// which websites a bot may read, ask about or never read, as JSON (BotSites.ts)
+	`
+ALTER TABLE hosted_bots ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
+`,
 	// what runs a bot's conversations with its person: the coding tool on a machine of theirs it names
 	// (BotEngine.ts), or none, the agent service; whether a machine's connector said it can run one; and
 	// when the machine last said how the agent of such a conversation stands
@@ -4082,11 +4090,11 @@ ALTER TABLE machines ADD COLUMN runs_bots INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE code_sessions ADD COLUMN stood_at INTEGER;
 `,
 	// the folders on its person's own machines a bot may work in (MachineFolders.ts), and each thing it did
-	// there or was refused (MachineActs.ts); and whether a conversation's last word was its person's own,
-	// as a bot works there only while they are in one
+	// there or was refused (MachineActs.ts); and when a conversation's person last spoke in it, none where
+	// other words came since, as a bot works there only while they are in one
 	`
 ALTER TABLE hosted_bots ADD COLUMN machine_folders TEXT NOT NULL DEFAULT '[]';
-ALTER TABLE code_sessions ADD COLUMN by_person INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE code_sessions ADD COLUMN person_spoke_at INTEGER;
 CREATE TABLE bot_machine_acts (
 	id TEXT PRIMARY KEY,
 	bot TEXT NOT NULL,

@@ -8,6 +8,7 @@ import { BotId, trustOf } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import type { Bot } from "./Bots.ts"
+import { Sites, SITES_MOST, sitesAfter, sitesOf, sitesText } from "./BotSites.ts"
 import { switched, toolsOffOf, toolsOffText } from "./BotTools.ts"
 import { BotMode } from "./Outward.ts"
 import {
@@ -18,12 +19,12 @@ import {
 } from "./MachineFolders.ts"
 import type { MachineFolderChange, MachineFolders } from "./MachineFolders.ts"
 import { DOES_WORK, emailOf, personOnly } from "./People.ts"
-import { digestOf } from "./TextDigest.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { keepWith, KeptWithColumn } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import { digestOf } from "./TextDigest.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import {
@@ -143,7 +144,7 @@ export const makeHostedBots = (
 			Schema.Struct({ value: Schema.String }),
 			"SELECT value FROM settings WHERE name = 'door_url'",
 		)[0]?.value ?? null
-	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before, what it goes without, whether it sets up others, where it runs and which of their own folders it works in. */
+	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before, what it goes without, which websites it may read, whether it sets up others, where it runs and which of their own folders it works in. */
 	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = [
 		"shared",
 		"offered",
@@ -152,13 +153,18 @@ export const makeHostedBots = (
 		"backups",
 		"mode",
 		"tools",
+		"sites",
 		"pictures",
 		"mayManage",
 		"engine",
 		"machineFolder",
 	]
-	const spoke = (chat: string): void => {
-		sql.run("UPDATE code_sessions SET by_person = 1 WHERE id = ? AND bot IS NOT NULL", chat)
+	const spoke = (chat: string, at: number): void => {
+		sql.run(
+			"UPDATE code_sessions SET person_spoke_at = ? WHERE id = ? AND bot IS NOT NULL",
+			at,
+			chat,
+		)
 	}
 	/** A bot's folders with one given, changed or taken away: only on a machine its person has linked. */
 	const withFolder = (
@@ -365,7 +371,8 @@ export const makeHostedBots = (
 	/**
 	 * Makes a bot for a person. One another of their bots asked for (`by`) starts with the least: it
 	 * changes nothing in kira, asks before each step, and its person doesn't trust it yet. What its
-	 * person turned off for the one that asked, and the most that one may spend, hold for it too.
+	 * person turned off for the one that asked, the websites they hold it to, and the most it may
+	 * spend, hold for the new one too.
 	 */
 	const insertBot = (
 		input: NewHostedBot,
@@ -405,8 +412,8 @@ export const makeHostedBots = (
 				trustOf(!least),
 			)
 			sql.run(
-				`INSERT INTO hosted_bots (bot, name, emoji, instructions, model, effort, door, mode, tools_off, spend_limit, made_by, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO hosted_bots (bot, name, emoji, instructions, model, effort, door, mode, tools_off, sites, spend_limit, made_by, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				input.id,
 				input.name,
 				input.emoji,
@@ -416,6 +423,7 @@ export const makeHostedBots = (
 				made.door,
 				least ? "careful" : "free",
 				toolsOffText(by === undefined ? [] : toolsOffOf(by.toolsOff)),
+				by?.sites ?? sitesText([]),
 				by?.limit ?? null,
 				made.by,
 				made.at,
@@ -535,6 +543,24 @@ export const makeHostedBots = (
 						actor,
 						`${actor.by}:bot-pictures:${actor.at}:${id}`,
 					)
+				}
+				if (edit.sites !== undefined) {
+					const sites = sitesAfter(sitesOf(before.sites), edit.sites)
+					if (!Schema.is(Sites)(sites)) {
+						throw refusal("BadInput", `A bot's list holds ${SITES_MOST} websites at most.`)
+					}
+					const text = sitesText(sites)
+					if (text !== before.sites) {
+						// named by the list too: two of its websites may be changed in one moment
+						changed(
+							id,
+							"sites",
+							before.sites,
+							text,
+							actor,
+							`${actor.by}:bot-sites:${actor.at}:${id}:${digestOf(text)}`,
+						)
+					}
 				}
 				set("backups", before.backups, backupsKept(edit.backups))
 				if (
@@ -1342,7 +1368,7 @@ export const makeHostedBots = (
 				if (input.attached !== undefined && input.attached.length > 0) {
 					keepWith(sql, input.id, { files: input.attached })
 				}
-				spoke(input.id)
+				spoke(input.id, actor.at)
 				const started = chat(input.id)
 				if (started === undefined) {
 					throw refusal("NotFound")
@@ -1455,6 +1481,7 @@ export const makeHostedBots = (
 					ownModel: Schema.NullOr(Schema.String),
 					mode: BotMode,
 					toolsOff: Schema.String,
+					sites: Schema.String,
 					teammate: Flag,
 					door: Schema.NullOr(Schema.String),
 					from: Schema.NullOr(Schema.String),
@@ -1462,7 +1489,7 @@ export const makeHostedBots = (
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
 					NULL AS madeWith, NULL AS applied, NULL AS askedBy, NULL AS machine, NULL AS tool, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, c.sent_with AS sentWith, c.starting, h.agent,
-					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, c.model AS ownModel, h.mode, h.tools_off AS toolsOff,
+					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model, c.model AS ownModel, h.mode, h.tools_off AS toolsOff, h.sites,
 					c.owner <> b.owner AS teammate, h.door AS door, c.aside_of AS asideOf,
 					(SELECT p.checkfu FROM code_sessions p WHERE p.id = c.aside_of) AS "from"
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
@@ -1483,6 +1510,7 @@ export const makeHostedBots = (
 					ownModel,
 					mode,
 					toolsOff,
+					sites,
 					teammate,
 					door,
 					from,
@@ -1508,6 +1536,7 @@ export const makeHostedBots = (
 					ownModel,
 					mode,
 					toolsOff: toolsOffOf(toolsOff),
+					pagesHeld: sitesOf(sites).length > 0,
 				}),
 			),
 
@@ -1979,7 +2008,7 @@ export const makeHostedBots = (
 		/** Words are on their way to a run, whoever's: they are not its person's until `spoke` says so. */
 		wordGoes: (run: string): void => {
 			sql.run(
-				"UPDATE code_sessions SET by_person = 0 WHERE checkfu = ? AND bot IS NOT NULL AND by_person = 1",
+				"UPDATE code_sessions SET person_spoke_at = NULL WHERE checkfu = ? AND person_spoke_at IS NOT NULL",
 				run,
 			)
 		},

@@ -8,6 +8,7 @@ import type {
 	FolderFault,
 	MachineArchiving,
 	MachineProjectServers,
+	MachineRepo,
 	MachineServer,
 	ServerTried,
 	MachineSession,
@@ -53,6 +54,7 @@ import {
 	ACTS_IN_FOLDERS,
 	PULL_WORDS,
 	KEEPS_TURNS,
+	SEVERAL_REPOS,
 	READS_FILES,
 	PICKS_ELEMENTS,
 	RUN_LOGS,
@@ -107,7 +109,6 @@ import type { Landing } from "./Landing.ts"
 import { deliverToAgent } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { FolderActs } from "./FolderActs.ts"
-import type { Places } from "./Places.ts"
 import { makePickServer } from "./PickServer.ts"
 import { reaching } from "./Reach.ts"
 import { makeRunScripts } from "./RunScripts.ts"
@@ -115,6 +116,7 @@ import { makeSetupScripts, setupFailedWords } from "./SetupScripts.ts"
 import { makeShells } from "./Shells.ts"
 import type { Shells, ShellsNeed } from "./Shells.ts"
 import { worktreesPath } from "./Places.ts"
+import type { RepoStart, SessionPlaces } from "./SessionPlaces.ts"
 import { forkedNote } from "./TurnNotes.ts"
 import type { Stays } from "./Archiving.ts"
 
@@ -215,7 +217,7 @@ export interface BridgeOptions {
 	 * out, every session starts in `cwd`. */
 	readonly arranging?: Arranging
 	/** Gives each session a worktree of its own where its folder is a repository. Left out, each works in its folder. */
-	readonly places?: Places
+	readonly places?: SessionPlaces
 	/** Pushes a session's branch, opens its pull request and merges it, at its owner's press. Left out, none is. */
 	readonly landing?: Landing
 	/** What this machine's owner agreed may make a worktree ready. Left out, nothing is agreed to. */
@@ -291,6 +293,18 @@ const noFolderWords = (title: string, repo: string): string => {
 	const name = repo.replace(/^https:\/\/github\.com\//u, "")
 	return `No folder for ${name} on this machine yet. Keep one for it here with: bun connector folder "${title}" <its folder>. Then start a new session.`
 }
+
+/** What a person is told where one of a session's several repositories has no folder here. */
+const noRepoFolderWords = (repo: string): string =>
+	`No folder for ${repo.replace(/^https:\/\/github\.com\//u, "")} on this machine yet. Choose one on this machine's page, then start a new session.`
+
+/** What a person is told where one of them could not be given a folder in the session's. */
+const noneOfItWords = (name: string): string =>
+	`git could not make a folder of ${name} for this session, so none was kept of its other repositories either. Check that repository's folder on this machine, then start a new session.`
+
+/** What a person is told where this machine's own list of folders can't be read. */
+const FOLDERS_UNREAD =
+	"This machine could not read its project folder settings. Check the connector log for repair instructions."
 
 /** What a person is told where a session made from a turn of another has nothing to begin from. */
 const NO_FORK =
@@ -526,7 +540,7 @@ export const makeBridge = (
 						yield* log(
 							back.whole
 								? `Brought back the worktree of a restored session (${session})`
-								: `Brought back the worktree of a restored session, but not all of it. The rest is still saved, in its repository under refs/kira/saved/${session} and in ${worktreesPath()}/${session}.saved`,
+								: `Brought back the worktree of a restored session, but not all of it. The rest is still saved, in its repository under refs/kira/saved/${session} and beside its folder in ${worktreesPath()}`,
 						)
 					}
 				}
@@ -794,14 +808,7 @@ export const makeBridge = (
 				(place): Readonly<Record<string, string>> => ({
 					KIRA_SESSION: session,
 					KIRA_PROJECT: project,
-					...(place === undefined
-						? {}
-						: {
-								KIRA_WORKTREE: place.path,
-								KIRA_ROOT: place.root,
-								KIRA_BRANCH: place.branch,
-								KIRA_BASE: place.base,
-							}),
+					...place?.env,
 				}),
 			)
 
@@ -1022,6 +1029,157 @@ export const makeBridge = (
 				return NOT_YET
 			})
 
+		/**
+		 * The folder here that is a clone of a repository, looked at now since it may have been moved,
+		 * emptied or replaced since it was kept: the one kept under the repository's own address, or the
+		 * project's. Or what is wrong with the last of them, null where none is kept.
+		 */
+		const cloneHere = (arranging: Arranging, repo: string, project: string | undefined) =>
+			Effect.gen(function* () {
+				let fault: FolderFault | null = null
+				for (const key of [repo, ...(project === undefined ? [] : [project])]) {
+					const folder = yield* arranging.folderOf(key)
+					if (folder === undefined) {
+						continue
+					}
+					fault = yield* arranging.checkFolder(folder, repo)
+					if (fault === null) {
+						return { _tag: "Found", folder } as const
+					}
+				}
+				return { _tag: "Not", fault } as const
+			}).pipe(
+				Effect.catch((error) =>
+					Effect.as(
+						log(
+							`${error.message}. Check file permissions and repair the JSON, then start a new session.`,
+						),
+						{ _tag: "Unread" } as const,
+					),
+				),
+			)
+
+		/**
+		 * The folder of the session one goes on from, once that one's agent is over; or that it can't be
+		 * worked in, in words. Nothing where it is to have a folder of its own.
+		 */
+		const takenUp = ({ id, goesOn }: MachineSession) =>
+			Effect.gen(function* () {
+				if (goesOn?.here !== true) {
+					return undefined
+				}
+				if (yield* acpSessions.has(goesOn.session)) {
+					yield* acpSessions.end(goesOn.session)
+				}
+				const taken = places === undefined ? "none" : yield* places.takeUp(id, goesOn.session)
+				return taken === "gone"
+					? NO_FOLDER
+					: taken === "none"
+						? undefined
+						: { ...taken, takenUp: true as const }
+			})
+
+		/**
+		 * Houses a session in the folder kept for its project, in a worktree and on a branch of its own
+		 * where that is a repository, or says why it can't start.
+		 */
+		const housedAlone = (session: MachineSession) =>
+			Effect.gen(function* () {
+				const { arranging } = options
+				const project = session.project ?? null
+				const repo = project?.repo ?? null
+				let folder = options.cwd
+				if (project !== null && repo !== null) {
+					// a workspace made from a repository never starts in the folder this program was
+					// launched from: that is a folder of someone's, and not its code. SEEN (KIR-836):
+					// the agent had an empty repository and asked what to do. With no folder kept for
+					// it here, the session says so and does not start; only a session of no workspace,
+					// or of one with no repository, starts in the launch folder
+					if (arranging === undefined) {
+						return noFolderWords(project.title, repo)
+					}
+					const clone = yield* cloneHere(arranging, repo, project.id)
+					if (clone._tag !== "Found") {
+						return clone._tag === "Unread"
+							? FOLDERS_UNREAD
+							: clone.fault === null
+								? noFolderWords(project.title, repo)
+								: keptFolderWords(repo, clone.fault)
+					}
+					folder = clone.folder
+				} else if (project !== null && arranging !== undefined) {
+					const kept = yield* Effect.result(arranging.folderOf(project.id))
+					if (kept._tag === "Failure") {
+						yield* log(
+							`${kept.failure.message}. Check file permissions and repair the JSON, then start a new session.`,
+						)
+						return FOLDERS_UNREAD
+					}
+					folder = kept.success ?? options.cwd
+				}
+				const taken = yield* takenUp(session)
+				if (taken !== undefined) {
+					return taken
+				}
+				// one its person has work in, as in a conversation from before, is worked in as it is
+				if (places === undefined || session.inPlace === true) {
+					return { place: { _tag: "Folder", path: folder } as const, cwd: folder }
+				}
+				return session.fork === undefined
+					? yield* places.house(session.id, folder, session.start)
+					: ((yield* places.fork(session.id, session.fork)) ?? NO_FORK)
+			})
+
+		/** The folder here of each of a session's several repositories, or why it can't start, in words. */
+		const repoFolders = (session: MachineSession, repos: ReadonlyArray<MachineRepo>) =>
+			Effect.gen(function* () {
+				const { arranging } = options
+				const found: Array<RepoStart> = []
+				for (const [at, { repo, name, start }] of repos.entries()) {
+					if (arranging === undefined) {
+						return noRepoFolderWords(repo)
+					}
+					const clone = yield* cloneHere(arranging, repo, session.project?.id)
+					if (clone._tag === "Unread") {
+						return FOLDERS_UNREAD
+					}
+					if (clone._tag === "Not") {
+						// the project's folder is of its first repository: that it is not of another is no fault
+						return clone.fault === null || (at > 0 && clone.fault === "other_repo")
+							? noRepoFolderWords(repo)
+							: keptFolderWords(repo, clone.fault)
+					}
+					found.push({
+						name,
+						folder: clone.folder,
+						start: start ?? { base: null, baseBranch: null },
+					})
+				}
+				return found
+			})
+
+		/** Houses a session with several repositories, or says why it can't start. */
+		const housedEach = (
+			session: MachineSession,
+			repos: ReadonlyArray<MachineRepo>,
+			at: SessionPlaces,
+		) =>
+			Effect.gen(function* () {
+				if (session.fork !== undefined) {
+					return (yield* at.fork(session.id, session.fork)) ?? NO_FORK
+				}
+				const folders = yield* repoFolders(session, repos)
+				if (typeof folders === "string") {
+					return folders
+				}
+				const taken = yield* takenUp(session)
+				if (taken !== undefined) {
+					return taken
+				}
+				const made = yield* at.houseEach(session.id, folders)
+				return made._tag === "Unmade" ? noneOfItWords(made.name) : made
+			})
+
 		/** Where a bot's agent works: a folder of the bot's own beside the sign-in, the same for all its conversations. */
 		const botFolder = (bot: string) => {
 			const folder = join(dirname(keptPath()), "bots", bot)
@@ -1103,95 +1261,22 @@ export const makeBridge = (
 						)
 						continue
 					}
-					let kept: string | undefined
-					if (
-						session.project !== null &&
-						session.project !== undefined &&
-						options.arranging !== undefined
-					) {
-						const lookup = yield* Effect.result(options.arranging.folderOf(session.project.id))
-						if (lookup._tag === "Failure") {
-							yield* log(
-								lookup.failure.message +
-									". Check file permissions and repair the JSON, then start a new session.",
-							)
-							yield* acpSessions.start(
-								session,
-								options.cwd,
-								agents,
-								"This machine could not read its project folder settings. Check the connector log for repair instructions.",
-							)
-							continue
-						}
-						kept = lookup.success
-					}
-					// a workspace made from a repository never starts in the folder this program was
-					// launched from: that is a folder of someone's, and not its code. SEEN (KIR-836):
-					// the agent had an empty repository and asked what to do. With no folder kept for
-					// it here, the session says so and does not start; only a session of no workspace,
-					// or of one with no repository, starts in the launch folder
-					if (
-						kept === undefined &&
-						session.project !== null &&
-						session.project !== undefined &&
-						session.project.repo !== null &&
-						session.project.repo !== undefined
-					) {
-						const words = noFolderWords(session.project.title, session.project.repo)
-						yield* log(`"${session.title}": ${words}`)
-						yield* acpSessions.start(session, options.cwd, agents, words)
-						continue
-					}
-					// a folder kept for a workspace is looked at before a session runs in it: it may have been
-					// moved, emptied or replaced since it was kept
-					if (
-						kept !== undefined &&
-						options.arranging !== undefined &&
-						session.project !== null &&
-						session.project !== undefined &&
-						session.project.repo !== null &&
-						session.project.repo !== undefined
-					) {
-						const fault = yield* options.arranging.checkFolder(kept, session.project.repo)
-						if (fault !== null) {
-							const words = keptFolderWords(session.project.repo, fault)
-							yield* log(`"${session.title}": ${words}`)
-							yield* acpSessions.start(session, options.cwd, agents, words)
-							continue
-						}
-					}
-					const folder = kept ?? options.cwd
+					const several = session.repos ?? []
 					const goesOn = session.goesOn
-					// the folder of the session it goes on from, once that one's agent is over
-					if (goesOn?.here === true && (yield* acpSessions.has(goesOn.session))) {
-						yield* acpSessions.end(goesOn.session)
-					}
-					const taken =
-						goesOn?.here === true && places !== undefined
-							? yield* places.takeUp(session.id, goesOn.session)
-							: "none"
-					// in a worktree and on a branch of its own, where the folder is a repository
-					const housed =
-						taken === "gone"
-							? undefined
-							: taken !== "none"
-								? taken
-								: // one its person has work in, as in a conversation from before, is worked in as it is
-									places === undefined || session.inPlace === true
-									? { place: { _tag: "Folder", path: folder } as const, cwd: folder }
-									: session.fork === undefined
-										? yield* places.house(session.id, folder, session.start)
-										: yield* places.fork(session.id, session.fork)
-					if (housed === undefined) {
-						const words = taken === "gone" ? NO_FOLDER : NO_FORK
-						yield* log(`"${oneLine(session.title)}": ${words}`)
-						yield* acpSessions.start(session, options.cwd, agents, words)
+					const housed = yield* places !== undefined &&
+					several.length > 1 &&
+					session.inPlace !== true
+						? housedEach(session, several, places)
+						: housedAlone(session)
+					if (typeof housed === "string") {
+						yield* log(`"${oneLine(session.title)}": ${housed}`)
+						yield* acpSessions.start(session, options.cwd, agents, housed)
 						continue
 					}
 					cwds.set(session.id, { cwd: housed.cwd, project: session.project?.id ?? "" })
 					// a folder taken over was made ready for the session before, and no setup is run in a person's own
 					const ready =
-						typeof taken === "string" && session.inPlace !== true
+						!("takenUp" in housed) && session.inPlace !== true
 							? yield* readied(session, housed.cwd)
 							: NOW
 					if (ready._tag === "NotYet") {
@@ -1216,7 +1301,7 @@ export const makeBridge = (
 								: goesOnNote(
 										goesOn.told,
 										// one worked in as it is, with no worktree, is that one's too
-										typeof taken !== "string" || (goesOn.here && housed.place._tag === "Folder"),
+										"takenUp" in housed || (goesOn.here && housed.place._tag === "Folder"),
 									),
 					)
 					yield* house(session.id, housed.place)
@@ -1295,7 +1380,9 @@ export const makeBridge = (
 						...(options.folderActs === undefined ? [] : [ACTS_IN_FOLDERS]),
 						PICKS_ELEMENTS,
 						...(options.data === undefined ? [] : [DATA_LINE]),
-						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
+						...(places === undefined
+							? []
+							: [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES, SEVERAL_REPOS]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined
 							? []

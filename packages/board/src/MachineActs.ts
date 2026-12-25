@@ -21,6 +21,8 @@ import { Email } from "./Values.ts"
 // A bot acts there only for its own person, while they are in a conversation with it, and not on a day
 // it read words from outside. While it is shared it never does.
 
+/** How long kira may take to hear that a bot is at work on what its person said. */
+const JUST_SPOKE = 2 * 60_000
 /** How long an act waits to be sent. Past that it is dropped, as nobody expects it any more. */
 const SENT_WITHIN = 2 * 60_000
 /** How long before a computer's answer is taken as lost: longer than the server waits for one. */
@@ -56,7 +58,8 @@ const Row = Schema.Struct({
 	at: Schema.Int,
 })
 type Row = typeof Row.Type
-const COLUMNS = "id, bot, person, machine, project, folder, kind, what, act, undoes, state, said, at"
+const COLUMNS =
+	"id, bot, person, machine, project, folder, kind, what, act, undoes, state, said, at"
 const actText = Schema.encodeSync(Schema.fromJsonString(FolderAct))
 
 /** What a bot asks for, and where: a folder by its name, and its machine's where two are called the same. */
@@ -80,7 +83,7 @@ const idOf = (key: string, { act }: MachineAsk): string => named(`${key}\n${actT
 
 export const makeMachineActs = (
 	sql: Sql,
-	hosted: Pick<HostedBots, "get" | "own">,
+	hosted: Pick<HostedBots, "get">,
 	bots: Pick<Bots, "heardOutside">,
 	beat: () => void,
 ) => {
@@ -114,17 +117,18 @@ export const makeMachineActs = (
 	 * work. The bot's key does not say which conversation a call came from, so while anything else of it
 	 * is at work too (a task, a watch, a group, an automation) nobody is taken to be.
 	 */
-	const isAttended = (bot: string, person: string): boolean =>
+	const isAttended = (bot: string, person: string, at: number): boolean =>
 		any(
 			sql,
-			`SELECT 1 FROM code_sessions WHERE bot = ? AND owner = ? AND by_person = 1 AND grp IS NULL
-				AND standing IN ('working', 'waiting')`,
+			`SELECT 1 FROM code_sessions WHERE bot = ? AND owner = ? AND grp IS NULL AND person_spoke_at IS NOT NULL
+				AND (standing IN ('working', 'waiting') OR person_spoke_at >= ?)`,
 			bot,
 			person,
+			at - JUST_SPOKE,
 		) &&
 		!any(
 			sql,
-			`SELECT 1 FROM code_sessions WHERE bot = ? AND (by_person = 0 OR grp IS NOT NULL) AND standing = 'working'`,
+			`SELECT 1 FROM code_sessions WHERE bot = ? AND (person_spoke_at IS NULL OR grp IS NOT NULL) AND standing = 'working'`,
 			bot,
 		) &&
 		!any(
@@ -204,7 +208,7 @@ export const makeMachineActs = (
 	/** Whether its person may have a file it wrote put back: not asked for already, or asked in vain. */
 	const isUndoable = (row: Pick<Row, "id" | "kind" | "state" | "machine" | "person">): boolean =>
 		row.kind === "write" &&
-		row.state === "done" &&
+		(row.state === "done" || row.state === "unsure") &&
 		isTheirs(row.machine, row.person) &&
 		!any(
 			sql,
@@ -237,7 +241,7 @@ export const makeMachineActs = (
 					"You read words from outside today, or have an app that brings them, so you can't use your person's computer. Tell them what you need there.",
 				)
 			}
-			if (actor.run !== undefined || !isAttended(actor.by, person)) {
+			if (actor.run !== undefined || !isAttended(actor.by, person, actor.at)) {
 				throw refusal(
 					"NotAllowedHere",
 					"You use your person's computer only while they are in a conversation with you and nothing else of yours is at work. Say in your answer what you need there.",
@@ -395,7 +399,11 @@ export const makeMachineActs = (
 		did: (
 			bot: string,
 			person: string,
-			{ from, until, take }: { readonly from: number; readonly until: number; readonly take: number },
+			{
+				from,
+				until,
+				take,
+			}: { readonly from: number; readonly until: number; readonly take: number },
 		) =>
 			rows(
 				sql,

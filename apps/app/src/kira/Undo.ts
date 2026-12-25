@@ -122,6 +122,17 @@ export class BotTimelineOf extends UiRpc.QueryService<BotTimelineOf>()("kira/Bot
 	staleTime: "10 seconds",
 }) {}
 
+/** Has a file a bot wrote on its person's computer put back as it was. */
+export class PutBackOnMachine extends UiRpc.CommandService<PutBackOnMachine>()(
+	"kira/PutBackOnMachine",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "MachineActPutBack",
+		invalidates: () => [BotTimelineOf],
+	},
+) {}
+
 /** Every line of a span of time, however many reads it takes: what a file of it holds. */
 export class ReadTimeline extends AppCommand.Service<ReadTimeline>()("kira/ReadTimeline", {
 	args: {

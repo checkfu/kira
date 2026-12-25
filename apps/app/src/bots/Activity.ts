@@ -27,6 +27,7 @@ import {
 	prefixShown,
 	Projects,
 	projectsOf,
+	PutBackOnMachine,
 	ReadTimeline,
 	UndoChange,
 } from "../Kira.ts"
@@ -73,7 +74,10 @@ const ActivityMessage = UiSchema.TaggedEnum({
 	ReadForFile: { as: FileKind, did: Schema.Array(BotDid) },
 	FailedFile: { why: Schema.String },
 	ClickedUndo: { seq: Schema.Int },
+	/** a file a bot wrote on the reader's computer */
+	ClickedPutBack: { act: Schema.String },
 	Undid: { failed: Schema.NullOr(Schema.String) },
+	AskedToPutBack: { failed: Schema.NullOr(Schema.String) },
 })
 
 const styles = stylex.create({
@@ -170,6 +174,21 @@ const REVIEWED = {
 	allowed: "a second model let it run",
 	referred: "left to you",
 } satisfies Readonly<Record<Extract<BotDid, { _tag: "Reviewed" }>["state"], string>>
+
+const ON_MACHINE = {
+	read: "Read",
+	write: "Wrote",
+	run: "Ran",
+	put_back: "Put back",
+} satisfies Readonly<Record<Extract<BotDid, { _tag: "OnMachine" }>["kind"], string>>
+
+const WENT_THERE = {
+	asked: "not begun yet",
+	sent: "not answered yet",
+	done: "done",
+	refused: "not done",
+	unsure: "no answer came, so it may have been done",
+} satisfies Readonly<Record<Extract<BotDid, { _tag: "OnMachine" }>["state"], string>>
 
 const capital = (words: string) => words.slice(0, 1).toUpperCase() + words.slice(1)
 
@@ -277,6 +296,13 @@ const lineSaid = (
 				what: did.tool,
 				on: did.app,
 				went: `${REVIEWED[did.state]}${did.why === "" ? "" : `: ${did.why}`}`,
+			}
+		case "OnMachine":
+			return {
+				kind: "On your computer",
+				what: `${ON_MACHINE[did.kind]} ${did.what === "" ? "the list of files" : did.what}`,
+				on: `${did.folder} on ${did.machine}`,
+				went: `${WENT_THERE[did.state]}${did.why === null ? "" : `: ${did.why}`}`,
 			}
 	}
 }
@@ -418,6 +444,25 @@ export const BotActivity = Html.component({
 						}),
 					),
 				),
+			ClickedPutBack: ({ act }) =>
+				$.run(
+					PutBackOnMachine.make({ act }).pipe(
+						Command.match({
+							onSuccess: () => ActivityMessage.AskedToPutBack({ failed: null }),
+							onFailure: (failure) =>
+								ActivityMessage.AskedToPutBack({ failed: failureText(failure) }),
+						}),
+					),
+				),
+			AskedToPutBack: ({ failed }) =>
+				$.send(
+					ToastProvider,
+					showToast({
+						id: "bot-activity:put-back",
+						title: failed ?? "Your computer was asked to put it back. This list says how it went.",
+						variant: failed === null ? "success" : "danger",
+					}),
+				),
 			Undid: ({ failed }) =>
 				$.send(
 					ToastProvider,
@@ -468,6 +513,8 @@ export const BotActivity = Html.component({
 					return [`${kind}: ${what} · ${went}`]
 				case "Reviewed":
 					return [`${kind}: ${what} on ${on} · ${went}`]
+				case "OnMachine":
+					return [`${kind}: ${what} · ${on} · ${went}`]
 			}
 		}
 		const lineView = (did: BotDid) => {
@@ -490,6 +537,15 @@ export const BotActivity = Html.component({
 								title: "Undo this change",
 							})
 							.on("click", ActivityMessage.ClickedUndo({ seq: did.line.seq }))
+							.children("Undo"),
+					did._tag === "OnMachine" &&
+						did.undoable &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({
+								"aria-label": `Undo: wrote ${did.what}`,
+								title: "Have your computer put the file back as it was before",
+							})
+							.on("click", ActivityMessage.ClickedPutBack({ act: did.id }))
 							.children("Undo"),
 					h.span
 						.attrs(sx(styles.time))

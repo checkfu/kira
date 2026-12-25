@@ -41,8 +41,8 @@ import { makeFolderActs } from "./FolderActs.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
 import { thisMachine } from "./Machine.ts"
 import { tryServer } from "./ToolServers.ts"
-import { makePlaces } from "./Places.ts"
 import { openPty } from "./Pty.ts"
+import { makeSessionPlaces } from "./SessionPlaces.ts"
 import { keepScriptKey, scriptKey, scriptKeyOf, scriptKeyPath } from "./ScriptKey.ts"
 import {
 	followSession,
@@ -96,7 +96,7 @@ const { resolve } = paths
  * and `session` starts and follows coding sessions (Sessions.ts). What
  * a script reads goes to standard output alone, and what is said beside it to standard error.
  * Where that folder is a git repository, each session works in a worktree and
- * on a branch of its own (see Places.ts); otherwise in the folder itself.
+ * on a branch of its own (see Places.ts and SessionPlaces.ts); otherwise in the folder itself.
  *
  * The coding agents run here, as the person, on the sign-ins already on
  * this machine. kira is never given one. Each runs as a process of its own
@@ -189,7 +189,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 		const connect = yield* WebSocketConstructor
 		const signedIn = yield* signedInAs(signed, now)
 		const kira = kiraOf(signedIn)
-		const places = makePlaces(yield* thisMachine)
+		const places = makeSessionPlaces(yield* thisMachine)
 		const browsers = yield* makeBrowsers({
 			find: findBrowser,
 			listen: BunHttpServer.make({ hostname: "127.0.0.1", port: 0 }),

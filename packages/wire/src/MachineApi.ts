@@ -29,6 +29,7 @@ import {
 	MACHINE_FILE_MOST,
 	MachineTool,
 	PATCH_MOST,
+	REPOS_MOST,
 	SECRET_HIDDEN,
 	SessionPlace,
 	SessionState,
@@ -100,6 +101,7 @@ export {
 	MACHINE_FILE_MOST,
 	MachineTool,
 	PATCH_MOST,
+	REPOS_MOST,
 	SECRET_HIDDEN,
 	SessionPlace,
 	SessionState,
@@ -156,6 +158,16 @@ export const MachineStart = Schema.Struct({
 	folders: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 export type MachineStart = typeof MachineStart.Type
+
+/** One repository of a session that has several, in their order: the first is its project's own. */
+export const MachineRepo = Schema.Struct({
+	repo: Schema.String,
+	/** its folder in the session's */
+	name: Schema.String,
+	/** where it starts from; left out for the default */
+	start: Schema.optionalKey(MachineStart),
+})
+export type MachineRepo = typeof MachineRepo.Type
 
 /** A file given with a session's first words: what to fetch it by, and its name, cleaned. */
 export const MachineFile = Schema.Struct({ id: Schema.String, name: Schema.String })
@@ -222,6 +234,11 @@ export const MachineSession = Schema.Struct({
 	run: Schema.optionalKey(Schema.NullOr(RunWanted)),
 	/** Where it starts from, only until its terminal has started, and only when it is not the default. */
 	start: Schema.optionalKey(MachineStart),
+	/**
+	 * Its repositories, where it has more than one: each has a `start` of its own, only until its agent
+	 * has started. Sent only to a machine that has said it takes `several_repositories`.
+	 */
+	repos: Schema.optionalKey(Schema.Array(MachineRepo).check(Schema.isMaxLength(REPOS_MOST))),
 	/** It was made from a turn of another, only until its agent has started; left out for any other. */
 	fork: Schema.optionalKey(MachineFork),
 	/** It goes on from another, only until its agent has started; left out for any other. */

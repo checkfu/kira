@@ -2,8 +2,10 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import { ACTOR_HEADER, AGENT_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import { VOUCH_KEY } from "@kira/board/Vouching"
 import { DATA_PATH } from "@kira/wire/DataLine"
+import { PREVIEW_DOMAIN_KEY, PREVIEW_HEADER } from "@kira/board/PreviewNames"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
 import * as Telemetry from "alchemy/Telemetry"
+import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -16,6 +18,7 @@ import {
 	LINE_HEADER,
 	Machine,
 	MACHINE_LINE,
+	openHeaders,
 	PAGE_LINE,
 	SESSION_HEADER,
 	SHELL_HEADER,
@@ -34,6 +37,8 @@ import { nameIn, UNCLAIMED } from "./MachineRoutes.ts"
 import { PERSONS_SHELL } from "./SessionShellRoutes.ts"
 import { SCRIPT_BOTS_PATH } from "@kira/board/Connect"
 import { KiraServer, SealingKeyText, StartingBackupText, VouchingText } from "./Server.ts"
+import { makePreviewKeys } from "./PreviewKeys.ts"
+import { makePreviews } from "./Previews.ts"
 import { SEALING_KEY } from "./Sealing.ts"
 import { STARTING_BACKUP_KEY } from "./StartingBackup.ts"
 import { CONNECT_PATH, Files, MCP_PATH, pathOf, RPC_PATH, workspace } from "./Workspace.ts"
@@ -182,6 +187,28 @@ export default KiraServer.make(
 			),
 			{ follow },
 		)
+		const previewDomain = yield* Effect.orDie(Config.option(Config.String(PREVIEW_DOMAIN_KEY)))
+		const sealingKey = yield* Effect.orDie(Config.option(Config.Redacted(SEALING_KEY)))
+		// with no domain to show an app at, nothing is shown, whatever is asked
+		const previewKeys =
+			Option.getOrElse(previewDomain, () => "") === ""
+				? undefined
+				: makePreviewKeys(Option.getOrUndefined(sealingKey))
+		/** A session's running app, for someone on another device: see Previews.ts. */
+		const previews =
+			previewKeys === undefined
+				? undefined
+				: makePreviews(
+						previewKeys,
+						(grant) => board().looks(grant).pipe(Effect.orDie),
+						(machine, open, request) =>
+							machines
+								.getByName(machine)
+								.fetch(
+									request.modify({ headers: Headers.setAll(request.headers, openHeaders(open)) }),
+								)
+								.pipe(Effect.orDie),
+					)
 		return {
 			// an email to an automation, for the workspace to take or send back
 			mailed: (mail: Mail) => board().mailed(mail).pipe(Effect.orDie),
@@ -189,6 +216,13 @@ export default KiraServer.make(
 			knows: (to: string) => board().knows(to).pipe(Effect.orDie),
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest
+				// first of all: whatever its path, it is the app's, and nothing of kira's answers it
+				const shown = Option.getOrUndefined(Headers.get(request.headers, PREVIEW_HEADER))
+				if (shown !== undefined) {
+					return previews === undefined
+						? HttpServerResponse.text("Not Found", { status: 404 })
+						: yield* previews(shown, request)
+				}
 				const path = pathOf(request.url)
 				const caller = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
 				const [, session, shell] = SHELL_ROUTE.exec(path) ?? []

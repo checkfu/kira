@@ -1,4 +1,4 @@
-import type { AttachedItem } from "@kira/wire/Machine"
+import type { AttachedItem, KiraNote } from "@kira/wire/Machine"
 import {
 	CHANGE_TEXT_MOST,
 	CodeChange,
@@ -69,8 +69,12 @@ interface AskSaid {
 export interface AcpFeed {
 	/** the next place any event will take */
 	readonly nextSeq: () => number
-	/** the person's words: where every turn opens */
-	readonly userSaid: (text: string, attached?: ReadonlyArray<AttachedItem>) => FeedEvent
+	/** the person's words, or kira's with its note: where every turn opens */
+	readonly userSaid: (
+		text: string,
+		attached?: ReadonlyArray<AttachedItem>,
+		kira?: KiraNote,
+	) => FeedEvent
 	/** the turn under way */
 	readonly running: () => FeedEvent
 	/** one saying or change of the agent, as feed events (none where there is nothing to say) */
@@ -234,13 +238,14 @@ export const make = (
 
 	return {
 		nextSeq: () => seq,
-		userSaid: (text, attached = []) =>
+		userSaid: (text, attached = [], kira) =>
 			event({
 				type: FEED_TYPES.userMessage,
 				text: said(text),
 				...(attached.length === 0
 					? {}
 					: { attached: attached.map(({ name, title }) => ({ name, title })) }),
+				...(kira === undefined ? {} : { kira }),
 				tool: null,
 				toolId: null,
 				kind: null,

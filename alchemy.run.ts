@@ -10,6 +10,7 @@ import KiraMail from "@kira/server/KiraMail"
 import KiraServerLive from "@kira/server/KiraServer"
 import { KiraServer, SealingKeyText, StartingBackupText, VouchingText } from "@kira/server/Server"
 import { startingBackupText } from "@kira/server/StartingBackup"
+import { PREVIEW_DOMAIN, PREVIEW_DOMAIN_KEY } from "@kira/board/PreviewNames"
 import * as Alchemy from "alchemy"
 import * as accounts from "@distilled.cloud/cloudflare/accounts"
 import * as zeroTrust from "@distilled.cloud/cloudflare/zero-trust"
@@ -66,6 +67,23 @@ const accountTeam = CloudflareEnvironment.current.pipe(
 			: Effect.succeed(team)
 	}),
 )
+
+/** The domain running apps are shown at, in this account. A deploy that names another stops, in words. */
+const previewZone = (domain: string) =>
+	CloudflareEnvironment.current.pipe(
+		Effect.flatMap(({ accountId }) => Cloudflare.Zone.findZoneByName({ accountId, name: domain })),
+		Effect.mapError((cause) => noPreviews(domain, cause)),
+		Effect.flatMap((zone) =>
+			zone === undefined ? Effect.fail(noPreviews(domain)) : Effect.succeed({ zoneId: zone.id }),
+		),
+	)
+const noPreviews = (domain: string, cause?: unknown) =>
+	new Config.ConfigError(
+		new ConfigProvider.SourceError({
+			message: `Could not find ${domain} among this Cloudflare account's domains, to show running apps at (${PREVIEW_DOMAIN_KEY}; needs "Zone: Read")`,
+			cause,
+		}),
+	)
 
 // The stack's name is the identity of every resource it holds, and a deployment is updated only by a
 // deploy under the name it was made under: another spelling makes a second, empty deployment beside
@@ -193,6 +211,36 @@ export default Alchemy.Stack(
 			// at its preview address
 			workersDev: { enabled: true, previewsEnabled: false },
 		})
+		// Sessions' running apps, shown on other devices: a Worker on every name under a domain of this
+		// account that serves nothing else, never the app's or the door's. Without one there is none. A
+		// name under the domain itself is all its certificate covers, so it is a whole domain here.
+		const previewDomain = yield* Config.schema(
+			Schema.String.check(Schema.isPattern(PREVIEW_DOMAIN)),
+			PREVIEW_DOMAIN_KEY,
+		).pipe(Config.withDefault(""))
+		if (previewDomain !== "" && !dev) {
+			const { zoneId } = yield* previewZone(previewDomain)
+			// nothing is at the address: the Worker answers before it is ever asked
+			yield* Cloudflare.DNS.Record("PreviewNames", {
+				zoneId,
+				type: "AAAA",
+				name: `*.${previewDomain}`,
+				content: "100::",
+				proxied: true,
+			})
+			yield* Cloudflare.Worker("Preview", {
+				main: "apps/door/src/Preview.worker.ts",
+				env: {
+					KIRA: server,
+					APP_URL: app.url.as<string>(),
+					PREVIEW_DOMAIN: previewDomain,
+					PREVIEW_LIMIT: Cloudflare.RateLimit("PREVIEW_LIMIT", LIMITS.PREVIEW_LIMIT),
+				},
+				compatibility: { date: COMPATIBILITY_DATE, flags: ["global_fetch_strictly_public"] },
+				routes: [{ pattern: `*.${previewDomain}/*`, zoneId }],
+				workersDev: false,
+			})
+		}
 		return {
 			app: app.url.as<string>(),
 			door: door.url.as<string>(),

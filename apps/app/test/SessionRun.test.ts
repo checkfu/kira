@@ -50,10 +50,10 @@ const Stage = Html.component({
 		}),
 })
 
-const NONE: RunShown = { script: "bun dev", run: null, instead: null, yours: true }
+const NONE: RunShown = { script: "bun dev", run: null, instead: null, yours: true, away: false }
 const going = (id: string): RunShown => ({
 	...NONE,
-	run: { id, stopping: false, state: { _tag: "Going", port: 39_400 } },
+	run: { id, stopping: false, state: { _tag: "Going", port: 39_400 }, shared: false },
 })
 
 /** Bea reads a session on `owner`'s machine, whose run stands as `first` says until it is started or stopped. */
