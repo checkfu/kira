@@ -60,7 +60,11 @@ describe("a turn that ended at the service's limit", () => {
 				capped(1 + index * 3, index === 0 ? "Check them all" : CARRY_ON),
 			).flat()
 			const all = shown(turns, yes)
-			assert.deepStrictEqual(all.at(-1), ["failed", undefined, 1])
+			assert.deepStrictEqual(all.at(-1), [
+				"failed",
+				`Reached the service's limit of 64 steps, after it went on by itself ${most} times.`,
+				0,
+			])
 			assert.deepStrictEqual(
 				all.slice(0, -1).map(([state]) => state),
 				Array.from({ length: most }, () => "done"),

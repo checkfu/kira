@@ -1846,9 +1846,12 @@ export const saidBy = (
 const isCarriedOn = (turn: { readonly prompt: string; readonly kira?: KiraNote }) =>
 	isCarryOn({ text: turn.prompt, kira: turn.kira })
 
-/** What is said of a turn that ended at the service's limit: which, and that it went on, once it has. */
-const cappedWords = (kind: string | null, wentOn: boolean) =>
-	`Reached the service's ${kind === "tool_limit" ? "limit of 64 steps" : "time limit"}${wentOn ? ", so it went on in a new turn" : ""}.`
+/**
+ * What is said of a turn that ended at the service's limit: which, and that it went on, once it has. Or
+ * that it did not again, after the turns it went on by itself (`after`) were all it takes.
+ */
+const cappedWords = (kind: string | null, wentOn: boolean, after: number) =>
+	`Reached the service's ${kind === "tool_limit" ? "limit of 64 steps" : "time limit"}${wentOn ? ", so it went on in a new turn" : after > 0 ? `, after it went on by itself ${plural(after, "time")}` : ""}.`
 
 /** A call that started a helper, as the helper's row: what it was started for, and what it did. */
 const asHelper = (
@@ -1922,17 +1925,7 @@ export const turnsOf = (
 			| { _tag: "Text"; id: string; body: string }
 			| { _tag: "Thinking"; id: string; body: string }
 			| { _tag: "Tools"; id: string; calls: Array<ToolCall> }
-			| {
-					_tag: "Approval"
-					id: string
-					call: string
-					title: string
-					input: string
-					said: string
-					ask: AgentAsk
-					changes: ReadonlyArray<CodeChange>
-					standing: ApprovalStanding
-			  }
+			| Extract<TurnItem, { readonly _tag: "Approval" }>
 		>
 		tokens: number
 		waited: number
@@ -2264,11 +2257,13 @@ export const turnsOf = (
 			turn.failure = { ...turn.failure, said: "The model service didn't answer." }
 		}
 		const cap = caps.get(turn.id)
-		// carried on as often as it is, it needs its person: then it did fail, and says so
-		if (cap !== undefined && turn.state === "failed" && (wentOn || carried < most)) {
-			turn.state = "done"
+		if (cap !== undefined && turn.state === "failed") {
 			turn.items = turn.items.filter((item) => item.id !== cap.id)
-			turn.capped = cappedWords(cap.kind, wentOn)
+			turn.capped = cappedWords(cap.kind, wentOn, carried < most ? 0 : carried)
+			// carried on as often as it is, it needs its person: then it did fail
+			if (wentOn || carried < most) {
+				turn.state = "done"
+			}
 		}
 		if (turn.state === "running") {
 			continue
