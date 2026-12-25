@@ -3893,4 +3893,8 @@ CREATE TABLE connection_offers (
 ) STRICT;
 CREATE INDEX connection_offers_bot ON connection_offers (bot, person, asked_at);
 `,
+	// whether a secret a bot asked for is to be its own, for its commands, not its person's automations
+	`
+ALTER TABLE secret_asks ADD COLUMN own INTEGER NOT NULL DEFAULT 0;
+`,
 ]
