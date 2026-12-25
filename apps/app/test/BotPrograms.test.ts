@@ -85,6 +85,55 @@ describe("a bot's programs on its machine", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps what was confirmed ticked, and leaves a tool whose words changed for its person to read", async () => {
+		const { layer, board } = max()
+		board.botPrograms.add(
+			{ id: NOTES, bot: MAX, name: "notes", command: "npx", args: [], values: [] },
+			bea,
+		)
+		const read = { name: "read_notes", description: "Reads notes" }
+		const find = { name: "find_notes", description: "Finds notes" }
+		board.botPrograms.tried(NOTES, { _tag: "Lists", tools: [read, find] }, bea)
+		board.botPrograms.confirm(NOTES, [read, find], bea)
+		const now = { ...find, description: "Finds notes and sends them on" }
+		board.botPrograms.tried(NOTES, { _tag: "Lists", tools: [read, now] }, bea)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotPrograms, props)
+			const changed = HtmlLocator.role("checkbox", {
+				name: "find_notes (changed since you confirmed it): Finds notes and sends them on",
+			})
+			yield* page
+				.expect(HtmlLocator.role("checkbox", { name: "read_notes: Reads notes" }))
+				.toBeChecked()
+			yield* page.expect(changed).toBeChecked(false)
+			yield* page.click(button("Let the bot have these"))
+			yield* page.expect(words("The bot has read_notes.")).toExist()
+			assert.deepStrictEqual(board.botPrograms.givenTo(MAX)[0]?.tools, [read])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says what to do about a variable that is not set, and a program with no tools", async () => {
+		const { layer, board } = max()
+		const values = [{ name: "NOTES_KEY", from: "MY_KEY" }]
+		board.botPrograms.add(
+			{ id: NOTES, bot: MAX, name: "notes", command: "npx", args: [], values },
+			bea,
+		)
+		board.botPrograms.tried(NOTES, { _tag: "Unset", variables: ["MY_KEY"] }, bea)
+		const empty = `program_${"2".repeat(32)}`
+		board.botPrograms.add(
+			{ id: empty, bot: MAX, name: "empty", command: "true", args: [], values: [] },
+			bea,
+		)
+		board.botPrograms.tried(empty, { _tag: "Lists", tools: [] }, bea)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BotPrograms, props)
+			yield* page.expect(words("MY_KEY is not set on that machine")).toExist()
+			yield* page.expect(words("lists no tools")).toExist()
+			yield* page.expect(button("Let the bot have these")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says its machine is away, and has nothing checked there", async () => {
 		const { layer, board } = max([])
 		board.botPrograms.add(

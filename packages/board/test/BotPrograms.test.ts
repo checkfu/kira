@@ -177,6 +177,26 @@ describe("a program for a bot", () => {
 		assert.isTrue(given().bots.readsOutside(MAX))
 	})
 
+	it("leaves its bot marked for the day when its confirmed tools are taken away", () => {
+		for (const take of [
+			(board: ReturnType<typeof setUp>) => board.botPrograms.remove(NOTES, MAX, ada()),
+			(board: ReturnType<typeof setUp>) => board.botPrograms.confirm(NOTES, [], ada()),
+		]) {
+			const board = given()
+			assert.isUndefined(board.bots.marked(MAX, T0))
+			take(board)
+			assert.isFalse(board.bots.readsOutside(MAX))
+			assert.isDefined(board.bots.marked(MAX, T0))
+		}
+		// one whose tools were never confirmed said nothing to the bot
+		const board = setUp()
+		board.hosted.edit(MAX, { engine: ENGINE }, ada())
+		board.botPrograms.add(notes, ada())
+		board.botPrograms.tried(NOTES, lists(READ), ada())
+		board.botPrograms.remove(NOTES, MAX, ada())
+		assert.isUndefined(board.bots.marked(MAX, T0))
+	})
+
 	it("is gone once taken away, once its bot runs elsewhere, and once its machine is taken off", () => {
 		const taken = given()
 		assert.strictEqual(taken.botPrograms.remove(NOTES, MAX, ada()), MINI)

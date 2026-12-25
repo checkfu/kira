@@ -185,6 +185,9 @@ export const machineServers = (
 /** A tool a server listed, in its own words: outside text, on one line and cut short. */
 export const ServerTool = Schema.Struct({ name: Schema.String, description: Schema.String })
 export type ServerTool = typeof ServerTool.Type
+/** Whether two are one tool in the same words: what its person read is all that a yes to it covers. */
+export const isSameTool = (one: ServerTool, other: ServerTool): boolean =>
+	one.name === other.name && one.description === other.description
 export const ServerTools = Schema.Array(ServerTool).check(Schema.isMaxLength(200))
 
 /** What trying a server on a machine came to. */

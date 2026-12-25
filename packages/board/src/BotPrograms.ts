@@ -4,9 +4,9 @@ import { BotId } from "./Bots.ts"
 import { MachineId } from "./Machines.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
-import { any, rows } from "./Sql.ts"
+import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { BotProgramRuns, ProgramId, ServerTools } from "./ToolServers.ts"
+import { BotProgramRuns, isSameTool, ProgramId, ServerTools } from "./ToolServers.ts"
 import type {
 	GivenProgram,
 	NewBotProgram,
@@ -68,21 +68,22 @@ const own = ({ id, program }: typeof Row.Type): OwnProgram => ({
 	server: { _tag: "Program", ...program },
 })
 
-const isSame = (one: ServerTool, other: ServerTool): boolean =>
-	one.name === other.name && one.description === other.description
 const areSame = (some: ReadonlyArray<ServerTool>, others: ReadonlyArray<ServerTool>): boolean =>
-	some.length === others.length && some.every((one) => others.some((other) => isSame(one, other)))
+	some.length === others.length &&
+	some.every((one) => others.some((other) => isSameTool(one, other)))
 
 const unsetWords = (names: ReadonlyArray<string>): string =>
-	`${names.join(", ")} ${names.length === 1 ? "is" : "are"} not set there, where the connector runs. Set ${
+	`${names.join(", ")} ${names.length === 1 ? "is" : "are"} not set on that machine, so it was not started. Set ${
 		names.length === 1 ? "it" : "them"
-	} and start the connector again, then check again.`
+	} there in the terminal you start the connector from, start the connector again, then check again.`
 
 /** Why a program that was checked can't be used, for its person; null when it listed its tools. */
 const whyNot = (tried: ServerTried): string | null => {
 	switch (tried._tag) {
 		case "Lists":
-			return tried.tools.length === 0 ? "It answered, and has no tools." : null
+			return tried.tools.length === 0
+				? "It started and lists no tools, so there is nothing to give the bot. If its command is wrong, remove it and add it again."
+				: null
 		case "NotAllowed":
 			return "It is not allowed on that machine yet. Run `bun connector setup` there, read what it would run, and type yes. Then check again."
 		case "Unset":
@@ -92,7 +93,14 @@ const whyNot = (tried: ServerTried): string | null => {
 	}
 }
 
-export const makeBotPrograms = (sql: Sql) => {
+export const makeBotPrograms = (
+	sql: Sql,
+	/** marks a bot's day as one that read words from outside, and why (Bots.ts) */
+	mark: (bot: string, at: number, why: string) => void,
+) => {
+	/** Its confirmed tools are taken away: a conversation that is open may still hold what they said. */
+	const emptied = (bot: string, at: number): void =>
+		mark(bot, at, "words from outside, of a program on its person's machine")
 	const of = (bot: string): ReadonlyArray<typeof Row.Type> =>
 		rows(sql, Row, `${FROM} AND p.bot = ? ORDER BY p.created_at, p.id`, bot)
 
@@ -207,8 +215,11 @@ export const makeBotPrograms = (sql: Sql) => {
 				if (kept.found === null && areSame(tools, kept.tools)) {
 					return shown(kept)
 				}
-				if (!tools.every((tool) => kept.found?.some((found) => isSame(tool, found)) === true)) {
+				if (!tools.every((tool) => kept.found?.some((found) => isSameTool(tool, found)) === true)) {
 					throw refusal("Changed", "Its tools changed since you looked: read them again.")
+				}
+				if (kept.tools.length > 0 && tools.length === 0) {
+					emptied(kept.bot, actor.at)
 				}
 				sql.run(
 					"UPDATE bot_programs SET found = NULL, tools = ? WHERE id = ?",
@@ -219,25 +230,30 @@ export const makeBotPrograms = (sql: Sql) => {
 			}),
 
 		/** Its person takes it away, and with it its tools. Answers the machine it was on; null where it was gone. */
-		remove: (id: string, bot: string, actor: Actor): string | null => {
-			theirs(bot, actor)
-			const machine =
-				rows(
+		remove: (id: string, bot: string, actor: Actor): string | null =>
+			sql.atomically(() => {
+				theirs(bot, actor)
+				const [kept] = rows(
 					sql,
-					Schema.Struct({ machine: MachineId }),
-					"SELECT machine FROM bot_programs WHERE id = ? AND bot = ? AND removed_at IS NULL",
+					Schema.Struct({ machine: MachineId, had: Flag }),
+					"SELECT machine, tools <> '[]' AS had FROM bot_programs WHERE id = ? AND bot = ? AND removed_at IS NULL",
 					id,
 					bot,
-				)[0]?.machine ?? null
-			// the row stays, without the command: a conversation that held its tools may hold words from outside
-			sql.run(
-				"UPDATE bot_programs SET removed_at = ?, program = '{}', found = NULL, why = NULL, tools = '[]' WHERE id = ? AND bot = ? AND removed_at IS NULL",
-				actor.at,
-				id,
-				bot,
-			)
-			return machine
-		},
+				)
+				if (kept === undefined) {
+					return null
+				}
+				if (kept.had === 1) {
+					emptied(bot, actor.at)
+				}
+				// the row stays, without the command: a conversation that held its tools may hold words from outside
+				sql.run(
+					"UPDATE bot_programs SET removed_at = ?, program = '{}', found = NULL, why = NULL, tools = '[]' WHERE id = ?",
+					actor.at,
+					id,
+				)
+				return kept.machine
+			}),
 
 		/** What a bot's conversations on its machine are given: the programs with tools confirmed. */
 		givenTo: (bot: string): ReadonlyArray<GivenProgram> =>

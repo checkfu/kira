@@ -329,7 +329,7 @@ export const makeBoard = (
 	)
 	const botBudgets = makeBotBudgets(sql, () => records.beat())
 	const botMachines = makeBotMachines(sql, () => records.beat())
-	const botPrograms = makeBotPrograms(sql)
+	const botPrograms = makeBotPrograms(sql, bots.mark)
 	const botBackups = makeBotBackups(sql, botBudgets)
 	/**
 	 * Ends a bot's access, and leaves it no work: the open issues it was delegated lose it, each a

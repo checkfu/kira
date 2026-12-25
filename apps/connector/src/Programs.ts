@@ -47,21 +47,40 @@ const isMessage = Schema.is(Message)
 const isList = Schema.is(Schema.Array(Schema.Json))
 const readLine = Schema.decodeOption(Schema.fromJsonString(Message))
 
-/** What an agent may ask such a program, and what the program may say of itself. */
+/** What an agent may ask such a program and tell it, and what the program may say of itself. */
 const ASKS = new Set(["initialize", "ping", "tools/list", "tools/call"])
-const NOTICES = new Set([
+const TOLD_BY_AGENT = new Set([
+	"notifications/initialized",
+	"notifications/cancelled",
+	"notifications/progress",
+])
+const TOLD_BY_PROGRAM = new Set([
 	"notifications/progress",
 	"notifications/cancelled",
 	"notifications/tools/list_changed",
 ])
 const NOT_JSON = -32_700
+const NOT_ASKED = -32_600
 const NOT_TAKEN = -32_601
 const NOT_CONFIRMED = -32_602
+const NO_ANSWER = { code: -32_603, message: "The program gave no answer." }
+
+/**
+ * What goes on is written anew, of the fields that were read here and no others: a line that names one
+ * twice, or in other capitals, may be read here one way and by the other side another.
+ */
+const written = (message: {
+	readonly id?: Schema.Json | undefined
+	readonly method?: string
+	readonly params?: unknown
+	readonly result?: unknown
+	readonly error?: unknown
+}): string => JSON.stringify({ jsonrpc: "2.0", ...message })
 
 const refusal = (id: Schema.Json, code: number, message: string) =>
-	JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } })
+	written({ id, error: { code, message } })
 
-/** What becomes of a line: it goes on to the other side, as it is or changed, or whoever wrote it is answered. */
+/** What becomes of a line: something goes on to the other side, or whoever wrote it is answered, or neither. */
 interface Passed {
 	readonly on?: string
 	readonly back?: string
@@ -71,33 +90,32 @@ interface Passed {
 export const makeBetween = () => {
 	/** what the agent asked and has no answer to, by the call's id */
 	const asked = new Map<string, string>()
+	/** the pings of the program's own that have no answer */
+	const pinged = new Set<string>()
 	/** each tool's words as the program last listed it */
 	const listed = new Map<string, string>()
 
-	const answered = (message: Message, line: string, allowed: Allowed): Passed => {
-		const key = JSON.stringify(message["id"])
+	const answered = (message: Message, id: Schema.Json, allowed: Allowed): Passed => {
+		const key = JSON.stringify(id)
 		const method = asked.get(key)
-		asked.delete(key)
-		const result = message["result"]
 		if (method === undefined) {
 			return {}
 		}
+		asked.delete(key)
+		const { result, error = NO_ANSWER } = message
 		if (!isMessage(result)) {
-			return { on: line }
+			return { on: written({ id, error }) }
 		}
 		if (method === "initialize") {
 			// not its instructions: they are words to the agent that nobody read
 			const { protocolVersion = null, serverInfo = null, capabilities = null } = result
 			const tools = isMessage(capabilities) ? (capabilities["tools"] ?? {}) : {}
 			return {
-				on: JSON.stringify({
-					...message,
-					result: { protocolVersion, serverInfo, capabilities: { tools } },
-				}),
+				on: written({ id, result: { protocolVersion, serverInfo, capabilities: { tools } } }),
 			}
 		}
 		if (method !== "tools/list") {
-			return { on: line }
+			return { on: written({ id, result }) }
 		}
 		const found = result["tools"]
 		const tools = (isList(found) ? found : []).flatMap((tool) => {
@@ -121,9 +139,33 @@ export const makeBetween = () => {
 		})
 		const { nextCursor } = result
 		return {
-			on: JSON.stringify({
-				...message,
-				result: { tools, ...(nextCursor === undefined ? {} : { nextCursor }) },
+			on: written({ id, result: { tools, ...(nextCursor === undefined ? {} : { nextCursor }) } }),
+		}
+	}
+
+	/** A call goes on only for a tool that was confirmed, in the words it has now. */
+	const called = (id: Schema.Json, params: Schema.Json | undefined, allowed: Allowed): Passed => {
+		const read: Message = isMessage(params) ? params : {}
+		const { name, arguments: given, _meta } = read
+		const words = typeof name === "string" ? allowed.get(name) : undefined
+		if (typeof name !== "string" || words === undefined || (listed.get(name) ?? words) !== words) {
+			return {
+				back: refusal(
+					id,
+					NOT_CONFIRMED,
+					"Your person has not confirmed that tool, or it changed since they did. They check the program again on this bot's page in kira.",
+				),
+			}
+		}
+		return {
+			on: written({
+				id,
+				method: "tools/call",
+				params: {
+					name,
+					...(given === undefined ? {} : { arguments: given }),
+					...(_meta === undefined ? {} : { _meta }),
+				},
 			}),
 		}
 	}
@@ -135,49 +177,49 @@ export const makeBetween = () => {
 				return { back: refusal(null, NOT_JSON, "That line is not one JSON-RPC message.") }
 			}
 			const { id, method, params } = message
-			// an answer to the program, or a notice
-			if (typeof method !== "string" || id === undefined) {
-				return { on: line }
+			if (typeof method !== "string") {
+				// an answer: the program asks for none but to its pings
+				return id !== undefined && pinged.delete(JSON.stringify(id))
+					? { on: written({ id, result: {} }) }
+					: {}
+			}
+			if (id === undefined) {
+				return TOLD_BY_AGENT.has(method) ? { on: written({ method, params }) } : {}
 			}
 			if (!ASKS.has(method)) {
 				return { back: refusal(id, NOT_TAKEN, "Only tools are taken from this program.") }
 			}
-			if (method === "tools/call") {
-				const name = isMessage(params) ? params["name"] : undefined
-				const words = typeof name === "string" ? allowed.get(name) : undefined
-				if (
-					typeof name !== "string" ||
-					words === undefined ||
-					(listed.get(name) ?? words) !== words
-				) {
-					return {
-						back: refusal(
-							id,
-							NOT_CONFIRMED,
-							"Your person has not confirmed that tool, or it changed since they did. They check the program again on this bot's page in kira.",
-						),
-					}
-				}
+			const key = JSON.stringify(id)
+			if (asked.has(key)) {
+				return { back: refusal(id, NOT_ASKED, "That id is of a call with no answer yet.") }
 			}
-			asked.set(JSON.stringify(id), method)
-			return { on: line }
+			const passed =
+				method === "tools/call"
+					? called(id, params, allowed)
+					: { on: written({ id, method, params }) }
+			if (passed.on !== undefined) {
+				asked.set(key, method)
+			}
+			return passed
 		},
 		fromProgram: (line: string, allowed: Allowed): Passed => {
 			const message = Option.getOrUndefined(readLine(line))
 			if (message === undefined) {
 				return {}
 			}
-			const { id, method } = message
+			const { id, method, params } = message
 			if (typeof method !== "string") {
-				return answered(message, line, allowed)
+				return id === undefined ? {} : answered(message, id, allowed)
 			}
 			if (id === undefined) {
-				return NOTICES.has(method) ? { on: line } : {}
+				return TOLD_BY_PROGRAM.has(method) ? { on: written({ method, params }) } : {}
 			}
 			// it asks the agent nothing: not for its model's words, nor for its person's
-			return method === "ping"
-				? { on: line }
-				: { back: refusal(id, NOT_TAKEN, "This is not taken here.") }
+			if (method !== "ping") {
+				return { back: refusal(id, NOT_TAKEN, "This is not taken here.") }
+			}
+			pinged.add(JSON.stringify(id))
+			return { on: written({ id, method }) }
 		},
 	}
 }
@@ -221,7 +263,7 @@ export const programTools = (variables: Variables) =>
 		const toAgent = yield* Queue.bounded<string, Cause.Done>(WAITS_MOST)
 		const toProgram = yield* Queue.bounded<string, Cause.Done>(WAITS_MOST)
 		const between = makeBetween()
-		const written = (from: typeof toAgent) =>
+		const linesOf = (from: typeof toAgent) =>
 			Stream.fromQueue(from).pipe(Stream.map((line) => `${line}\n`))
 		const reading = <E, R>(
 			from: Stream.Stream<Uint8Array, E, R>,
@@ -248,10 +290,10 @@ export const programTools = (variables: Variables) =>
 				Effect.ignore,
 			)
 		yield* Effect.forkScoped(
-			written(toProgram).pipe(Stream.encodeText, Stream.run(child.stdin), Effect.ignore),
+			linesOf(toProgram).pipe(Stream.encodeText, Stream.run(child.stdin), Effect.ignore),
 		)
 		const writing = yield* Effect.forkScoped(
-			written(toAgent).pipe(Stream.run(stdio.stdout()), Effect.ignore),
+			linesOf(toAgent).pipe(Stream.run(stdio.stdout()), Effect.ignore),
 		)
 		const agentGone = yield* Effect.forkScoped(
 			reading(stdio.stdin, between.fromAgent, toProgram, toAgent).pipe(

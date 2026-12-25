@@ -1,5 +1,5 @@
 import type { BotProgram } from "@kira/board/BotPrograms"
-import { ServerTools } from "@kira/board/ToolServers"
+import { isSameTool, ServerTools } from "@kira/board/ToolServers"
 import type { ServerTool } from "@kira/board/ToolServers"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -49,21 +49,29 @@ const styles = stylex.create({
 
 /** How a program stands, for its person: what to do next, or what the bot has of it. */
 const standsOf = ({ why, found, tools }: BotProgram, machine: string, online: boolean): string => {
-	const has = tools.length === 0 ? "" : `The bot has ${tools.map(({ name }) => name).join(", ")}.`
 	if (!online) {
-		return `${machine} is away, so it can't be used now. ${has}`.trim()
+		return `${machine} is away, so it can't be used or checked now.`
 	}
 	if (why !== null) {
-		return `${why} ${has}`.trim()
+		return tools.length === 0 ? why : `${why} The bot may have to go without it until then.`
 	}
 	if (found !== null) {
 		return tools.length === 0
-			? "It has these tools. Read them and pick the ones the bot may have."
-			: `These are not the tools you confirmed. The bot keeps those that are the same until you pick again. ${has}`
+			? "It lists these tools. Read them and tick the ones the bot may have."
+			: "It lists these tools now. The ones you confirmed are ticked. A tool whose words changed since is not, and the bot goes without it until you tick it."
 	}
 	return tools.length === 0
 		? `Run \`bun connector setup\` on ${machine}, read what it would run, and type yes. Then check it here.`
-		: has
+		: `The bot has ${tools.map(({ name }) => name).join(", ")}. Check it again to see all its tools or to change this.`
+}
+
+/** A tool its program lists, as its person reads it: and that they confirmed it in other words, if they did. */
+const labelOf = (
+	{ name, description }: ServerTool,
+	confirmed: ReadonlyArray<ServerTool>,
+): string => {
+	const changed = confirmed.some((had) => had.name === name && had.description !== description)
+	return `${name}${changed ? " (changed since you confirmed it)" : ""}${description === "" ? "" : `: ${description}`}`
 }
 
 const Message = UiSchema.TaggedEnum({
@@ -74,7 +82,7 @@ const Message = UiSchema.TaggedEnum({
 	Added: { reason: Schema.NullOr(Schema.String) },
 	ClickedCheck: { id: Schema.String },
 	ClickedRemove: { id: Schema.String },
-	Ticked: { tool: Schema.String, on: Schema.Boolean },
+	Chose: { tool: Schema.String, on: Schema.Boolean },
 	ClickedConfirm: { id: Schema.String, tools: ServerTools },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
@@ -90,8 +98,11 @@ export const BotPrograms = Html.component({
 		draft: Schema.NullOr(TypedProgram),
 		/** the program something is being done to, or "" for one being added */
 		busy: Schema.NullOr(Schema.String),
-		/** the tools ticked, by program, name and words: none is until its person ticks it, as it reads then */
-		ticked: Schema.Array(Schema.String),
+		/**
+		 * the tools their person ticked or unticked here, by program, name and words. Before that only
+		 * one they confirmed in these very words is ticked
+		 */
+		chosen: Schema.Record(Schema.String, Schema.Boolean),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: Message,
@@ -101,7 +112,7 @@ export const BotPrograms = Html.component({
 		machines: { query: Machines, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ draft: null, busy: null, ticked: [], error: null }),
+	init: () => ({ draft: null, busy: null, chosen: {}, error: null }),
 	update: ($, message) =>
 		Message.match(message, {
 			ClickedAdd: () => $.evolve({ draft: EMPTY, error: null }),
@@ -132,7 +143,7 @@ export const BotPrograms = Html.component({
 					: $.evolve({ busy: null, error: reason }),
 			ClickedCheck: ({ id }) =>
 				$.model.busy === null
-					? $.evolve({ busy: id, ticked: [], error: null }).run(
+					? $.evolve({ busy: id, chosen: {}, error: null }).run(
 							CheckBotProgram.make({ id }).pipe(settledAs((reason) => Message.Settled({ reason }))),
 						)
 					: $.model,
@@ -144,10 +155,7 @@ export const BotPrograms = Html.component({
 							),
 						)
 					: $.model,
-			Ticked: ({ tool, on }) => {
-				const others = $.model.ticked.filter((each) => each !== tool)
-				return $.evolve({ ticked: on ? [...others, tool] : others })
-			},
+			Chose: ({ tool, on }) => $.evolve({ chosen: { ...$.model.chosen, [tool]: on } }),
 			ClickedConfirm: ({ id, tools }) =>
 				$.model.busy === null
 					? $.evolve({ busy: id, error: null }).run(
@@ -158,7 +166,7 @@ export const BotPrograms = Html.component({
 					: $.model,
 			Settled: ({ reason }) => $.evolve({ busy: null, error: reason }),
 		}),
-	view: (h, { draft, busy, ticked, error }) => {
+	view: (h, { draft, busy, chosen, error }) => {
 		const programs = Option.getOrUndefined(AsyncResult.value(h.queries.programs))
 		const on = Option.getOrUndefined(AsyncResult.value(h.queries.machines))?.find(
 			(each) => each.id === h.props.machine && each.revokedAt === null,
@@ -178,9 +186,11 @@ export const BotPrograms = Html.component({
 			programs.length > 0 &&
 				h.ul.attrs(sx(styles.list)).children(
 					programs.map((program) => {
-						const { id, name, command, args, values, found } = program
+						const { id, name, command, args, values, found, tools } = program
 						const keyOf = (tool: ServerTool) => JSON.stringify([id, tool.name, tool.description])
-						const picked = (found ?? []).filter((tool) => ticked.includes(keyOf(tool)))
+						const isTicked = (tool: ServerTool) =>
+							chosen[keyOf(tool)] ?? tools.some((had) => isSameTool(had, tool))
+						const picked = (found ?? []).filter(isTicked)
 						return h.li
 							.key(id)
 							.attrs({ "aria-label": name, ...sx(styles.row) })
@@ -218,10 +228,9 @@ export const BotPrograms = Html.component({
 									...found.map((tool, at) =>
 										Checkbox(h, {
 											key: `${at}:${tool.name}`,
-											checked: ticked.includes(keyOf(tool)),
-											label:
-												tool.description === "" ? tool.name : `${tool.name}: ${tool.description}`,
-											onToggle: (on) => Message.Ticked({ tool: keyOf(tool), on }),
+											checked: isTicked(tool),
+											label: labelOf(tool, tools),
+											onToggle: (on) => Message.Chose({ tool: keyOf(tool), on }),
 										}),
 									),
 									h.div
