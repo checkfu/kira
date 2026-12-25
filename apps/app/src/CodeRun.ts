@@ -1630,6 +1630,9 @@ const stopOf = (reason: string) => STOPPED.get(reason) ?? DONE
  */
 type TurnsFor = "a coding session" | "a bot's chat"
 
+/** A tool's name, not the words of a call. */
+const TOOL_NAME = /^\w[\w .:/-]{0,39}$/u
+
 /**
  * What a turn that stopped to ask for a yes says in its place: what it wanted the yes for, when
  * the host named it. Where its person gives the yes it says only that it stopped to ask, while it
@@ -1637,7 +1640,9 @@ type TurnsFor = "a coding session" | "a bot's chat"
  * own line says how it went.
  */
 const askedWords = (tool: string | undefined) => {
-	const what = tool === undefined ? "" : ` (to use ${tool.slice(0, 40)})`
+	// an agent on a person's machine may name its call by the whole command: the card shows that, and
+	// it is never set here as markdown
+	const what = tool !== undefined && TOOL_NAME.test(tool) ? ` (to use ${tool})` : ""
 	// what it asks is not always a tool to allow: a question, a plan, or a server's form
 	return tool === ASK_TOOL
 		? "**It has a question for you.**"

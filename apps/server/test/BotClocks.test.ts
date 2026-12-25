@@ -940,11 +940,28 @@ describe("the clocks of bots that live in kira", () => {
 			board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
 			board.hosted.attach("chat_00000009", "sess_9", NINE)
 			board.hosted.stood("chat_00000009", "waiting", NINE + 1)
+			// what its turn asked of its person is still theirs to answer once it is resumed
+			board.approvals.ask(
+				{
+					id: "asked_1",
+					bot: MAX,
+					for: ADA,
+					day: "2026-01-01",
+					why: "A yes first.",
+					held: { command: "IssueNew", input: "{}", key: "k1" },
+					shown: "Make an issue",
+				},
+				NINE + 1,
+			)
 			assert.isNull(yield* rest.nextDue(NINE + 2))
 			board.bots.set(MAX, "paused", true, person(ADA, NINE + 2))
 			yield* rest.tend(NINE + 3)
 			assert.deepStrictEqual(stopped, ["sess_9"])
 			assert.strictEqual(board.hosted.chat("chat_00000009")?.standing, "idle")
+			assert.deepStrictEqual(
+				board.approvals.open(NINE + 3).map(({ id }) => id),
+				["asked_1"],
+			)
 		}),
 	)
 

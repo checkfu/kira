@@ -172,6 +172,8 @@ const codeStandingsOf = (
 		return []
 	}
 	const asked = new Map<string, number>()
+	/** When the host last took no stop of one kira is to stop: it is asked again a while after, not at once. */
+	const unstopped = new Map<string, number>()
 	/** Whether kira itself is to stop it: due at once, and no news of the host's when it is. */
 	const toStop = (session: CodeSession): boolean =>
 		!board.people.works(session.owner) || isPutAway(session)
@@ -179,13 +181,18 @@ const codeStandingsOf = (
 	const dues = (now: number) => {
 		const soon = board.codeWaiting.goingSoon(now)
 		const hearing = board.hostHook.hearing()
-		return (session: CodeSession): number =>
-			toStop(session)
-				? now
-				: Math.max(asked.get(session.id) ?? 0, session.updatedAt) +
-					(hearing !== "hearing" && soon.has(session.id)
-						? LOOK_FOR_REST_EVERY
-						: every(session.life, hearing))
+		return (session: CodeSession): number => {
+			if (toStop(session)) {
+				const tried = unstopped.get(session.id)
+				return tried === undefined ? now : tried + LOOK_AT_WORK_EVERY
+			}
+			return (
+				Math.max(asked.get(session.id) ?? 0, session.updatedAt) +
+				(hearing !== "hearing" && soon.has(session.id)
+					? LOOK_FOR_REST_EVERY
+					: every(session.life, hearing))
+			)
+		}
 	}
 	const live = () => {
 		const sessions = board.code.live(LIVE_READ)
@@ -194,6 +201,13 @@ const codeStandingsOf = (
 		for (const id of asked.keys()) {
 			if (!ids.has(id)) {
 				asked.delete(id)
+			}
+		}
+		// one no longer to be stopped is due at once if it is to be stopped again
+		const stopping = new Set(sessions.filter(toStop).map((session) => session.id))
+		for (const id of unstopped.keys()) {
+			if (!stopping.has(id)) {
+				unstopped.delete(id)
 			}
 		}
 		return sessions
@@ -220,6 +234,9 @@ const codeStandingsOf = (
 						Effect.map((looked) => {
 							// a host that could not be asked is asked again when the clock next rings
 							if (looked === "down") {
+								if (toStop(session)) {
+									unstopped.set(session.id, now)
+								}
 								return looked
 							}
 							asked.set(session.id, now)
