@@ -151,17 +151,16 @@ small_packages() {
 case "$part" in
 "test app "*) tests apps/app "${part#test app }" test ;;
 "changed app "*) tests apps/app "${part#changed app }" changed ;;
-"test board "*)
+"test board")
 	status=0
-	tests packages/board "${part#test board }" test || status=1
-	# each life the board's tests check, drawn from its table, on the run's page: it reads the
-	# board's test sources and not their results, so one of the two board shares is enough
-	if [ "$part" = "test board 1/2" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+	tests packages/board 1/1 test || status=1
+	# each life the board's tests check, drawn from its table, on the run's page
+	if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
 		node tools/lives.ts >>"$GITHUB_STEP_SUMMARY"
 	fi
 	exit "$status"
 	;;
-"changed board "*) tests packages/board "${part#changed board }" changed ;;
+"changed board") tests packages/board 1/1 changed ;;
 "test server, door, connector") small_packages test ;;
 "changed server, door, connector") small_packages changed ;;
 "types and app lint") together lane_types lane_app_lint ;;

@@ -35,11 +35,12 @@ permissions:
 jobs:
   # GitHub gives a repository 20 machines at once. A run that takes 15 of them makes the runs beside
   # it wait, and that wait was more than the checks' own time, so a run takes few machines, each
-  # full: nine for the whole run, eight for a pull request. What each one does, and what runs
+  # full: seven for the whole run, six for a pull request. What each one does, and what runs
   # beside what on it, is in tools/ci.sh; this list is only their names. The tests are cut so that
-  # no machine is much over three minutes: the app's in four shares, the board's in two, the
-  # server's with the door's and the connector's. A pull request runs the tests its change reaches
-  # (tools/changed-tests.sh), so it cannot break a test it did not touch, cut the same way.
+  # no machine with tests takes longer than the type check or the lint, five to six minutes: the
+  # app's in three shares, the board's whole, the server's with the door's and the connector's. A
+  # pull request runs the tests its change reaches (tools/changed-tests.sh), so it cannot break a
+  # test it did not touch, cut the same way.
   # The type check and the lint use one core and up to 6 GB each, so each machine that holds them
   # runs two at once; the lint on the machine of the tests was shut down part way, and took the
   # parts after it along.
@@ -52,8 +53,8 @@ jobs:
       matrix:
         part: >-
           ${{ fromJSON(github.event_name == 'pull_request'
-          && '["changed app 1/4", "changed app 2/4", "changed app 3/4", "changed app 4/4", "changed board 1/2", "changed board 2/2", "changed server, door, connector", "types, lint, conformance"]'
-          || '["test app 1/4", "test app 2/4", "test app 3/4", "test app 4/4", "test board 1/2", "test board 2/2", "test server, door, connector", "types and app lint", "lint rest, specs, conformance"]') }}
+          && '["changed app 1/3", "changed app 2/3", "changed app 3/3", "changed board", "changed server, door, connector", "types, lint, conformance"]'
+          || '["test app 1/3", "test app 2/3", "test app 3/3", "test board", "test server, door, connector", "types and app lint", "lint rest, specs, conformance"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
