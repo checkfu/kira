@@ -249,10 +249,15 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 				"Another of your machines, by its name in kira. Left out, this one.",
 			),
 			host: Flag.Boolean("host").pipe(
-				Flag.withDescription("Run it on kira's host, on the workspace's model keys."),
+				Flag.withDescription(
+					"Run it in the cloud, on the agent service and the workspace's model keys.",
+				),
 				Flag.withDefault(false),
 			),
-			model: words("model", "With --host: the model it runs on. Left out, the host's first."),
+			model: words(
+				"model",
+				"With --host: the model it runs on. Left out, the agent service's first.",
+			),
 			branch: words("branch", "The branch it starts from. Left out, the project's own."),
 			pull: Flag.Int("pull").pipe(
 				Flag.withDescription("The open pull request it starts from, by its number."),
@@ -274,7 +279,7 @@ export const runCli = <E, R>(doing: Doing<E, R>) => {
 			const onMachine = Option.isSome(machine) || Option.isSome(tool)
 			const wrong =
 				host && onMachine
-					? "--host is kira's host: leave --machine and --tool out."
+					? "--host runs it in the cloud: leave --machine and --tool out."
 					: !host && Option.isSome(model)
 						? "--model is for --host: on a machine its coding tool picks its own."
 						: Option.isSome(branch) && Option.isSome(pull)
