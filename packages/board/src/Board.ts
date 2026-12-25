@@ -22,6 +22,7 @@ import { makeProjectChatApp } from "./ProjectChatApp.ts"
 import { makeBotAsks } from "./BotAsks.ts"
 import { makeBotPictures } from "./BotPictures.ts"
 import { makeScriptKeys } from "./ScriptKeys.ts"
+import { makeBotSiblings } from "./BotSiblings.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotHelpers } from "./BotHelpers.ts"
 import { makeBotNotes } from "./BotNotes.ts"
@@ -413,6 +414,11 @@ export const makeBoard = (
 		(chat, bot, person, at) => tasks.followCode(chat, bot, person, at),
 		() => records.beat(),
 	)
+	/** Retires a bot that lives in kira: a line of history, which its person can undo. */
+	const retireBot = (id: string, actor: Actor, key: string): void => {
+		records.edit("hosted_bot", id, "retired_at", null, actor.at, actor, key)
+	}
+	const siblings = makeBotSiblings(sql, hosted, retireBot)
 	const botHelpers = makeBotHelpers(sql, hosted, handoffs, botBudgets.stopped, () => records.beat())
 	// what a bot keeps between conversations: its person's alone
 	const botReactions = makeBotReactions(sql, hosted)
@@ -2241,6 +2247,7 @@ export const makeBoard = (
 		skills,
 		sharedNotes,
 		handoffs,
+		siblings,
 		helpers: botHelpers,
 		botAsks,
 		/** The pictures bots make, each a file of the conversation it was asked for in. */
@@ -2681,15 +2688,7 @@ export const makeBoard = (
 					hosted.dropChoicesOf({ bot: id })
 				} else if (bots.get(id)?.connected === true) {
 					personOnly("DisconnectBot", actor)
-					records.edit(
-						"hosted_bot",
-						id,
-						"retired_at",
-						null,
-						actor.at,
-						actor,
-						`${id}:retire:${actor.at}`,
-					)
+					retireBot(id, actor, `${id}:retire:${actor.at}`)
 				}
 				const ended = bots.get(id)
 				if (ended === undefined) {

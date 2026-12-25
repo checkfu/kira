@@ -295,6 +295,7 @@ describe("what a conversation's row says", () => {
 		mode: "free",
 		toolsOff: [],
 		pictures: false,
+		mayManage: false,
 		backups: [],
 		skills: [],
 	}

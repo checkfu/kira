@@ -1,6 +1,7 @@
 import { skillWrong } from "./Skills.ts"
 import { pageOf } from "./WatchedPages.ts"
 import { nextOf, onceCronOf, ONCE_WITHIN, shortOf, TASKS_MOST } from "./BotTasks.ts"
+import { siblingIdOf } from "./BotSiblings.ts"
 import { suggestionId } from "./BotSuggestions.ts"
 import { isZone } from "./Cron.ts"
 import { Acts, decode } from "./DoorSchemas.ts"
@@ -30,6 +31,9 @@ type AgentsCommand = Extract<
 	| "WatchAdd"
 	| "InstructionsSet"
 	| "SelfSet"
+	| "BotMake"
+	| "BotChange"
+	| "BotRetire"
 	| "WatchRemove"
 	| "AutomationCreate"
 	| "AutomationSaveDraft"
@@ -437,6 +441,36 @@ export const makeAgentsActs = (core: DoorCore) => {
 				return {
 					done: `Changed. You are ${bot.name} now${given.model === undefined && given.effort === undefined ? "" : ", and conversations begun from now on use the new model and effort"}.${given.backups === undefined ? "" : ` Your backup models: ${bot.backups.length === 0 ? "none" : bot.backups.join(", ")}.`}`,
 				}
+			}
+			case "BotMake": {
+				const { look, ...given } = decode(Acts.BotMake.input, input)
+				const made = board.siblings.make(
+					{ ...given, id: siblingIdOf(key), emoji: look },
+					call.actor,
+				)
+				return {
+					done: `Made ${made.name} (${made.id}), another of your person's bots. It has no apps, changes nothing in kira and asks before each step until they raise that on its page. Once it is ready, Handoff gives it work.`,
+				}
+			}
+			case "BotChange": {
+				const { bot, look, ...given } = decode(Acts.BotChange.input, input)
+				const { name, shared } = board.siblings.change(
+					bot,
+					{ ...given, emoji: look },
+					call.actor,
+					key,
+				)
+				return {
+					done: `Changed ${name}. Conversations begun from now on have it.${shared && given.instructions !== undefined ? " It is shared, so what it should do waits as a draft until your person publishes it." : ""}`,
+				}
+			}
+			case "BotRetire": {
+				const { name } = board.siblings.retire(
+					decode(Acts.BotRetire.input, input).bot,
+					call.actor,
+					key,
+				)
+				return { done: `Retired ${name}. Your person can bring it back from their bots.` }
 			}
 			case "WatchRemove": {
 				const given = decode(Acts.WatchRemove.input, input)
