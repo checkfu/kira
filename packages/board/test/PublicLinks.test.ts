@@ -21,6 +21,7 @@ const link = (id: string, given: Partial<NewPublicLink> = {}): NewPublicLink => 
 	expiresAt: null,
 	site: null,
 	confirmed: null,
+	keys: null,
 	...given,
 })
 
@@ -194,7 +195,7 @@ describe("a public link", () => {
 		)
 		// there is no way to make an ended one good again, which would show guests nothing
 		refusedWith("NotFound", () => {
-			links.refresh("link_b", { site: null, confirmed: null }, person(ADA, 9 * DAY))
+			links.refresh("link_b", { site: null, confirmed: null, keys: null }, person(ADA, 9 * DAY))
 		})
 	})
 

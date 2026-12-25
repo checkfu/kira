@@ -76,16 +76,17 @@ export const doingOn = ({ kind, machine }: AskOnMachine): Doing & { readonly tit
 
 /**
  * What a card warns of where its machine left something out of what a yes would run: what looks like a
- * secret, by names the agent picks, or the end of a long call. A yes is for that part too.
+ * secret, by names the agent picks, or the end of a long call. A yes is for that part too: whoever gives
+ * it (`answers`) is told so, and a reader who can't only that it is left out.
  */
-export const leftOutOf = (shown: string): ReadonlyArray<string> => [
+export const leftOutOf = (shown: string, answers = true): ReadonlyArray<string> => [
 	...(shown.includes("[hidden]")
 		? [
-				"Part of this looks like a secret, so it is not shown. Allow it only if you know what is there.",
+				`Part of this looks like a secret, so it is not shown.${answers ? " Allow it only if you know what is there." : ""}`,
 			]
 		: []),
 	...(/\([\d,]+ more characters are not shown\)/u.test(shown)
-		? ["This is too long to show whole. Allow it only if you know how it ends."]
+		? [`This is too long to show whole.${answers ? " Allow it only if you know how it ends." : ""}`]
 		: []),
 ]
 

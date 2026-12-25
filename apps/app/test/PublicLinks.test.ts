@@ -37,10 +37,10 @@ const kira = (listed: LinksListed, seed: Parameters<typeof world>[0] = () => und
 	const layer = Layer.mergeAll(
 		PublicLinksOf.toLayer(Effect.succeed(() => Effect.sync(() => there))),
 		MakePublicLink.toLayer(
-			Effect.succeed(({ item, days, version, confirmed }) =>
+			Effect.succeed(({ item, days, version, confirmed, keys }) =>
 				Effect.sync(() => {
 					asked.push(
-						`make ${item.id} ${days}${version === null ? "" : ` at ${version}`}${confirmed === null ? "" : ` with ${confirmed}`}`,
+						`make ${item.id} ${days}${version === null ? "" : ` at ${version}`}${confirmed === null ? "" : ` with ${confirmed}`}${keys === null ? "" : ` keys ${keys}`}`,
 					)
 					there = { ...there, links: [{ ...link("new", item.id), version }, ...there.links] }
 					return ADDRESS
@@ -48,9 +48,11 @@ const kira = (listed: LinksListed, seed: Parameters<typeof world>[0] = () => und
 			),
 		),
 		RefreshPublicLink.toLayer(
-			Effect.succeed(({ id, confirmed }) =>
+			Effect.succeed(({ id, confirmed, keys }) =>
 				Effect.sync(() => {
-					asked.push(`refresh ${id}${confirmed === null ? "" : ` with ${confirmed}`}`)
+					asked.push(
+						`refresh ${id}${confirmed === null ? "" : ` with ${confirmed}`}${keys === null ? "" : ` keys ${keys}`}`,
+					)
 				}),
 			),
 		),
@@ -165,6 +167,39 @@ describe("sharing with people who aren't members", () => {
 			yield* page.click(button("Update Public link"))
 			yield* page.click(button("Make another link"))
 			expect(asked).toEqual(["refresh copy", "refresh copy with d9", "make doc_a null with d9"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("asks before it shares a doc with what looks like a key, and doesn't repeat the key", async () => {
+		const { asked, layer } = kira({ on: true, offers: ["doc"], links: [] })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ShareMenu, {
+				rows: [],
+				outside: { kind: "doc" as const, id: "doc_a" },
+				words: { title: "Status", text: "Payments: sk_test_madeup0123456789", digest: "d9" },
+			})
+			yield* page.click(button("Share"))
+			yield* page.click(
+				HtmlLocator.role("checkbox", {
+					name: "Share it with what looks like a key or a password in it: “Payments: …”.",
+				}),
+			)
+			yield* page.click(button("Make a link"))
+			expect(asked).toEqual(["make doc_a null keys d9"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("asks nothing of a doc with no key in it", async () => {
+		const { layer } = kira({ on: true, offers: ["doc"], links: [] })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ShareMenu, {
+				rows: [],
+				outside: { kind: "doc" as const, id: "doc_a" },
+				words: { title: "Status", text: "Shipped 3 of 4 on 2026-12-25.", digest: "d9" },
+			})
+			yield* page.click(button("Share"))
+			yield* page.expect(button("Make a link")).toExist()
+			yield* page.expect(HtmlLocator.role("checkbox")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

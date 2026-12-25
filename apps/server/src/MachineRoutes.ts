@@ -1327,7 +1327,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									person(owner, at),
 									at,
 									why,
-									"host",
+									"machine",
 									detail,
 								)
 								return { state: stateIn(life) }

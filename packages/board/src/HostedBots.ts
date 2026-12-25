@@ -2005,6 +2005,14 @@ export const makeHostedBots = (
 			)
 			beat()
 		},
+		/** The host lost the run a chat waited on: it rests, where it was in the list, and nothing in it is new. */
+		waitsForNothing: (id: string): void => {
+			sql.run(
+				"UPDATE code_sessions SET standing = 'idle' WHERE id = ? AND bot IS NOT NULL AND standing = 'waiting'",
+				id,
+			)
+			beat()
+		},
 		/**
 		 * Its person has the chat open, with the answer of `at` in it. Personal state: no history. This
 		 * only moves it forward, and never past the newest answer: a tab that saw less undoes no read,
@@ -2157,6 +2165,20 @@ export const makeHostedBots = (
 				before,
 				take,
 			).map((row) => ({ ...row, paused: row.paused === 1, over: row.over === 1 })),
+		/**
+		 * Chats that wait on their person for what only the host holds, the longest first. One on a
+		 * machine of its person's is kept by the machine, and what is to be stopped by `atWork`.
+		 */
+		waitingThere: () =>
+			rows(
+				sql,
+				Schema.Struct({ chat: Schema.String, run: Schema.String, movedAt: Schema.Int }),
+				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt
+				FROM code_sessions s JOIN bots b ON b.id = s.bot JOIN hosted_bots h ON h.bot = s.bot
+				WHERE s.bot IS NOT NULL AND s.standing = 'waiting' AND s.checkfu IS NOT NULL AND s.machine IS NULL
+				AND b.connected = 1 AND NOT ${isHalted("s.owner")}
+				ORDER BY s.updated_at, s.id`,
+			),
 		/**
 		 * The agent and vault on the host a bot runs as, once the host made it: what an automation of
 		 * its runs its agent steps as, so they work in kira with its door key. Null for a bot that

@@ -27,6 +27,13 @@ describe("a tool call's input, said whole", () => {
 		assert.strictEqual(inputSaid({ cmd: build, cwd: "/w" }), `${build} {"cwd":"/w"}`)
 	})
 
+	it("says what else a script was given on a line of its own", () => {
+		assert.strictEqual(
+			inputSaid({ command: "cd build\nrm -rf old", cwd: "/srv" }, "/w"),
+			'cd build\nrm -rf old\n{"cwd":"/srv"}',
+		)
+	})
+
 	it("keeps whatever else the call was given", () => {
 		assert.strictEqual(inputSaid({ command: "rm", args: ["-rf", "/"] }), 'rm {"args":["-rf","/"]}')
 		assert.strictEqual(inputSaid({ path: "a.ts", content: "x" }), 'a.ts {"content":"x"}')

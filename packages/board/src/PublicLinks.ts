@@ -49,6 +49,8 @@ export interface Keeping {
 	readonly site: string | null
 	/** the digest of the text whose doubtful parts the member looked at and lets a guest see; null for none */
 	readonly confirmed: string | null
+	/** the digest of the text the member lets a guest see with what looks like a key in it; null for none */
+	readonly keys: string | null
 }
 
 /** How one kind is shown to a guest. A kind with none cannot be shared. */
@@ -68,7 +70,8 @@ interface GuestKind {
 	readonly pins?: (id: string, version: string) => boolean
 	/**
 	 * What is kept at the moment of sharing, for a kind whose guests see that and not what it is now.
-	 * It refuses (Changed) when `confirmed` is not what the item says now.
+	 * It refuses (Changed) when `confirmed` is not what the item says now, and when it holds what looks
+	 * like a key and `keys` is not that.
 	 */
 	readonly keep?: (id: string, how: Keeping) => string
 }
@@ -100,6 +103,7 @@ export interface NewPublicLink {
 	readonly expiresAt: number | null
 	readonly site: string | null
 	readonly confirmed: string | null
+	readonly keys: string | null
 }
 
 /** The most links that are open at once: past it, some are to be turned off. */
@@ -296,7 +300,7 @@ export const makePublicLinks = (sql: Sql, kinds: GuestKinds) => {
 		},
 
 		/** Brings what a link's guests see up to date, for a kind that keeps a copy. */
-		refresh: (id: string, how: Pick<Keeping, "site" | "confirmed">, actor: Actor): void => {
+		refresh: (id: string, how: Omit<Keeping, "at">, actor: Actor): void => {
 			const row = rows(
 				sql,
 				Row,

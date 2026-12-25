@@ -382,6 +382,15 @@ describe("a session tells its person", () => {
 			"Ended: its terminal closed while it waited on you.",
 		)
 		assert.deepStrictEqual(toldTo(made), [])
+		// its turn ended there with nobody's answer: the ask went with it
+		const over = board()
+		over.code.start(ON_MINI, ada(3), "k1")
+		over.code.placed("m1", "t7", ada(4), "k2")
+		over.code.told("m1", "working", ada(5), 5)
+		over.code.told("m1", "waiting", ada(6), 6)
+		assert.deepStrictEqual(toldTo(over), [["m1", TOLD_WORDS.needs_you, 1, "unread"]])
+		over.code.told("m1", "idle", ada(7), 7)
+		assert.deepStrictEqual(toldTo(over), [])
 		// they answered it: it works again, and what said it needs them is withdrawn
 		const answered = hosted()
 		answered.code.stood("h1", "working", 100)

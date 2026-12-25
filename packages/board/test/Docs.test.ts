@@ -544,6 +544,7 @@ describe("docs", () => {
 				expiresAt: null,
 				site: null,
 				confirmed: null,
+				keys: null,
 			},
 			ada(21 * MINUTE),
 		)

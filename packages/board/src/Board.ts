@@ -69,7 +69,7 @@ import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
 import { guestFiles, guestPage } from "./DesignGuest.ts"
 import { wordsFromOutside } from "./CopiedWords.ts"
-import { copyFiles, guestCopy, guestDoc } from "./DocGuest.ts"
+import { copyFiles, guestCopy, guestDoc, keysShown } from "./DocGuest.ts"
 import { makePublicLinks } from "./PublicLinks.ts"
 import { makePush } from "./Push.ts"
 import { makeGitHubApps } from "./GitHubApps.ts"
@@ -758,13 +758,21 @@ export const makeBoard = (
 		// a copy, made when it is shared: a guest's look never asks the workspace a chart's question
 		doc: {
 			title: (id) => openDoc(id)?.title,
-			keep: (id, { at, site, confirmed }) => {
+			keep: (id, { at, site, confirmed, keys }) => {
 				const doc = openDoc(id)
 				if (doc === undefined) {
 					throw refusal("NotFound")
 				}
 				if (confirmed !== null && confirmed !== doc.body) {
 					throw refusal("Changed", "This doc changed since you looked at its charts. Look again.")
+				}
+				if (keys !== doc.body && keysShown(doc, site).length > 0) {
+					throw keys === null
+						? refusal(
+								"NotAllowedHere",
+								"This doc holds what looks like a key or a password. Take it out, or tick that it may be seen. If there is nothing to tick, load this page again.",
+							)
+						: refusal("Changed", "This doc changed since you looked at the key in it. Look again.")
 				}
 				return guestCopy(doc, {
 					at,
@@ -1417,7 +1425,7 @@ export const makeBoard = (
 		if (
 			lead !== null &&
 			speaker !== undefined &&
-			by === "host" &&
+			by !== "owner" &&
 			events.length > 0 &&
 			helpers.hears(lead)
 		) {
@@ -1920,7 +1928,7 @@ export const makeBoard = (
 				at: number,
 				why?: CodeStartFailed,
 				/** whose doing it was, where the server knows: one its owner stopped rests by their own hand */
-				by: Doer = "host",
+				by: Doer = "machine",
 				detail?: StandingDetail,
 			): CodeSession =>
 				telling(

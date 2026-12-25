@@ -88,6 +88,8 @@ export const AgentApproval = Html.component({
 					kind: Schema.Literals(["allow_once", "allow_always", "reject_once", "reject_always"]),
 				}),
 			),
+			/** the folder the call names, where that isn't the session's own */
+			folder: Schema.optional(Schema.String),
 		}),
 		/** the call it is about, as its row says it */
 		title: Schema.String,
@@ -146,8 +148,19 @@ export const AgentApproval = Html.component({
 				props: {
 					id: h.props.ask.id,
 					title: runWritten(h.props.title),
-					fields: inFullOf(h.props),
-					warnings: leftOutOf(`${h.props.title}\n${h.props.input}`),
+					fields: [
+						...(h.props.ask.folder === undefined
+							? []
+							: [
+									{
+										label: "In the folder",
+										value: runWritten(h.props.ask.folder),
+										kind: "code" as const,
+									},
+								]),
+						...inFullOf(h.props),
+					],
+					warnings: leftOutOf(`${h.props.title}\n${h.props.input}`, mine),
 					digest: h.props.ask.id,
 					actor: { id: h.props.session, name: "The agent", kind: "agent" },
 					choices: choicesOf(h.props.ask),

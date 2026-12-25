@@ -169,8 +169,8 @@ export const writing = (body: Body) => {
 			})
 			return "applied"
 		},
-		/** The body as written; nothing more goes in once it is taken. */
-		body: (): Body => ({ items, log }),
+		/** The body as written, or the one it began as where nothing was; nothing more goes in once it is taken. */
+		body: (): Body => (log.length === body.log.length ? body : { items, log }),
 	}
 }
 
@@ -178,14 +178,14 @@ export const writing = (body: Body) => {
 export const apply = (body: Body, op: Op): Result => {
 	const now = writing(body)
 	const outcome = now.apply(op)
-	return { body: outcome === "applied" ? now.body() : body, outcome }
+	return { body: now.body(), outcome }
 }
 
-/** Applies ops in order; the outcomes line up with the ops. */
+/** Applies ops in order; the outcomes line up with the ops. A body none of them changed is given back itself. */
 export const applyAll = (body: Body, ops: ReadonlyArray<Op>) => {
 	const now = writing(body)
 	const outcomes = ops.map(now.apply)
-	return { body: now.body(), outcomes }
+	return { body: outcomes.includes("applied") ? now.body() : body, outcomes }
 }
 
 // two items at one place are ordered by their ids: an order no later op changes, so putting
@@ -342,6 +342,31 @@ const placesBetween = (
 	}
 	spread(0, count, after, before)
 	return places
+}
+
+/**
+ * That many places under the item at `at` of a line of items (above them all for -1), and above the
+ * next. Two people adding at one spot at once give their items one place: any that shares the place
+ * of the item at `at` is moved under the new ones, which could not be put between them otherwise.
+ */
+const roomUnder = (
+	itemAt: (index: number) => Item | undefined,
+	at: number,
+	count: number,
+	move: (item: Item, place: string, index: number) => void,
+): ReadonlyArray<string> => {
+	const above = itemAt(at)?.place ?? ""
+	const sharing: Array<Item> = []
+	let next = itemAt(at + 1)
+	while (next !== undefined && next.place <= above) {
+		sharing.push(next)
+		next = itemAt(at + 1 + sharing.length)
+	}
+	const places = placesBetween(above, next?.place ?? null, count + sharing.length)
+	sharing.forEach((item, index) => {
+		move(item, places[count + index] ?? item.place, at + 1 + index)
+	})
+	return places.slice(0, count)
 }
 
 // ---- Markdown -------------------------------------------------------------------------------
@@ -638,29 +663,39 @@ export const fromMarkdown = (body: Body, text: string, makeId: () => string): Re
 		const item = old[index]
 		return item !== undefined && item.kind === next[index]?.kind ? item : undefined
 	}
-	const after = had[had.length - tail]?.place ?? null
-	let place = had[head - 1]?.place ?? ""
+	/** the items that stay, in order, and how many of them are above the block being read */
+	const line = had.filter(
+		(_, index) => index < head || index >= had.length - tail || keeps(index - head) !== undefined,
+	)
+	let passed = head
 	let made: ReadonlyArray<string> = []
 	let used = 0
 	next.forEach((block, index) => {
 		const item = keeps(index)
 		if (item !== undefined) {
-			place = item.place
+			passed += 1
 			set(item.id, "content", item.content, block.content)
 			set(item.id, "gap", item.gap, block.gap)
 			return
 		}
-		// no item to keep here: a new one, and one for each block up to the next that keeps its own,
-		// all before that one
+		// no item to keep here: a new one, and one for each block up to the next that keeps its own
 		if (used === made.length) {
 			let ahead = index + 1
 			while (ahead < next.length && keeps(ahead) === undefined) {
 				ahead += 1
 			}
-			made = placesBetween(place, keeps(ahead)?.place ?? after, ahead - index)
+			made = roomUnder(
+				(at) => line[at],
+				passed - 1,
+				ahead - index,
+				(moving, place, at) => {
+					set(moving.id, "place", moving.place, place)
+					line[at] = { ...moving, place }
+				},
+			)
 			used = 0
 		}
-		place = made[used] ?? placeBetween(place, after)
+		const place = made[used] ?? ""
 		used += 1
 		const id = makeId()
 		ops.push({
@@ -825,18 +860,24 @@ export const revertOps = (body: Body, was: string, now: string, makeId: () => st
 	const next = after.slice(head, after.length - tail)
 	// the item a block that comes back goes after: the nearest block before it that is still here
 	let anchor = found.slice(0, head).findLast((each) => each !== undefined)
-	let place = anchor?.item.place ?? ""
+	const line = [...items]
 	/** the blocks that come back there, not yet put in: their places are shared out together */
 	let coming: Array<Block> = []
 	const comeBack = () => {
-		const ahead = items[(anchor?.index ?? -1) + 1]
-		const places = placesBetween(
-			place,
-			ahead !== undefined && ahead.place > place ? ahead.place : null,
+		if (coming.length === 0) {
+			return
+		}
+		const places = roomUnder(
+			(at) => line[at],
+			anchor?.index ?? -1,
 			coming.length,
+			(moving, place, at) => {
+				set(moving, "place", moving.place, place)
+				line[at] = { ...moving, place }
+			},
 		)
 		coming.forEach((block, index) => {
-			place = places[index] ?? place
+			const place = places[index] ?? ""
 			const id = makeId()
 			ops.push(
 				{
@@ -873,7 +914,6 @@ export const revertOps = (body: Body, was: string, now: string, makeId: () => st
 	const goOnFrom = (here: { readonly item: Item; readonly index: number }) => {
 		comeBack()
 		anchor = here
-		place = here.item.place
 	}
 	// a stretch the line changed, between two blocks it kept: blocks in the same position of the
 	// same kind were reworded, the rest were added or deleted
@@ -995,16 +1035,16 @@ export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () =>
 		const item = now.item(id)
 		return item === undefined || item.deleted !== "" ? undefined : item
 	}
-	/** Where what goes under `after` (the top for null) is put in, and the place it stays above. */
-	const roomUnder = (after: Item | null) => {
-		let at = after === null ? 0 : order.indexOf(after.id) + 1
-		let next = now.item(order[at] ?? "")
-		// two items may share a place: what goes under the first goes under both
-		while (next !== undefined && after !== null && next.place <= after.place) {
-			at += 1
-			next = now.item(order[at] ?? "")
-		}
-		return { at, before: next?.place ?? null }
+	/** Where what goes under `after` (the top for null) is put in, and that many places there. */
+	const roomFor = (after: Item | null, count: number) => {
+		const at = after === null ? 0 : order.indexOf(after.id) + 1
+		const places = roomUnder(
+			(index) => now.item(order[index] ?? ""),
+			at - 1,
+			count,
+			(item, place) => set(item, "place", place),
+		)
+		return { at, places }
 	}
 	const putIn = (at: number, ids: ReadonlyArray<string>) => {
 		order = [...order.slice(0, at), ...ids, ...order.slice(at)]
@@ -1014,8 +1054,7 @@ export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () =>
 	}
 	/** Adds blocks one under another, the first under `after`; the first keeps `gap` if given. */
 	const add = (blocks: ReadonlyArray<Block>, after: Item | null, gap?: string) => {
-		const { at, before } = roomUnder(after)
-		const places = placesBetween(after?.place ?? "", before, blocks.length)
+		const { at, places } = roomFor(after, blocks.length)
 		const ids = blocks.map((block, index) => {
 			const id = makeId()
 			put({
@@ -1072,8 +1111,8 @@ export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () =>
 			// already there: under that block, or first
 			if (after?.id !== order[order.indexOf(item.id) - 1]) {
 				takeOut(item.id)
-				const { at, before } = roomUnder(after)
-				set(item, "place", placeBetween(after?.place ?? "", before))
+				const { at, places } = roomFor(after, 1)
+				set(item, "place", places[0] ?? item.place)
 				putIn(at, [item.id])
 			}
 			continue

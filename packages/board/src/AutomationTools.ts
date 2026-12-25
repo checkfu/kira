@@ -199,7 +199,7 @@ const parsed = (address: string): URL | undefined => {
 }
 
 /** A path without its trailing slashes: "/" is nothing. */
-const pathOf = (url: URL): string => url.pathname.replace(/\/+$/u, "")
+const pathOf = (url: URL): string => url.pathname.replace(/(?<!\/)\/+$/u, "")
 
 /**
  * Whether a credential's target covers a server's address. Parsed, never compared as text: the same
