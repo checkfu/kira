@@ -208,8 +208,6 @@ export const automationsHosting = (core: AutomationsCore) => {
 				if (known === undefined || life === undefined || !isGoing(life)) {
 					return
 				}
-				// each key says what is written too: the clock stands still while kira works, so a run may go
-				// from one wait to the next within one reading of it
 				const actor = automationsActor(at)
 				const state = seen.waitingOn === null ? "running" : "waiting"
 				if (known.state !== state) {
@@ -223,7 +221,8 @@ export const automationsHosting = (core: AutomationsCore) => {
 						"waiting_on",
 						seen.waitingOn,
 						actor,
-						`mirror:${run}:on:${at}:${seen.waitingOn ?? ""}`,
+						// what it waits on may move from one step to the next within one moment
+						`mirror:${run}:on:${seen.waitingOn ?? ""}:${at}`,
 					)
 				}
 				if (seen.spent > known.spent) {
@@ -233,7 +232,7 @@ export const automationsHosting = (core: AutomationsCore) => {
 						"spent",
 						seen.spent,
 						actor,
-						`mirror:${run}:spent:${at}:${seen.spent}`,
+						`mirror:${run}:spent:${seen.spent}:${at}`,
 					)
 				}
 			}),

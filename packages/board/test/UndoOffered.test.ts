@@ -645,7 +645,7 @@ describe("what has happened since", () => {
 		)
 	})
 
-	it("a design goes back whole, from the newest back, while the version before is kept", () => {
+	it("a design's edit is undone and what was drawn since stays, while its versions are kept", () => {
 		const made = oneOfEach()
 		const { sql, board } = made
 		const draw = (layer: string, at: number) =>
@@ -670,9 +670,14 @@ describe("what has happened since", () => {
 		const first = newest(made, "doc", "canvas")?.seq ?? 0
 		draw("i", 22)
 		const second = newest(made, "doc", "canvas")?.seq ?? 0
+		assert.isTrue(read(made, first)?.undo)
+		board.undo(first, ada(23), "early")
 		assert.deepStrictEqual(
-			[read(made, first)?.undo, tagOf(() => board.undo(first, ada(23), "early"))],
-			[false, "Changed"],
+			board.designs
+				.edit("design", 0, [], ada(24))
+				.layers.filter((layer) => !layer.deleted)
+				.map((layer) => layer.id),
+			["i"],
 		)
 		assert.isTrue(read(made, second)?.undo)
 		sql.run(
@@ -680,8 +685,8 @@ describe("what has happened since", () => {
 			Number(read(made, second)?.was),
 		)
 		assert.deepStrictEqual(
-			[read(made, second)?.undo, tagOf(() => board.undo(second, ada(24), "late"))],
-			[false, "CannotUndo"],
+			[read(made, second)?.undo, tagOf(() => board.undo(second, ada(25), "late"))],
+			[false, "Changed"],
 		)
 	})
 
