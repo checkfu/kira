@@ -146,16 +146,20 @@ export const makeAutomations = (
 			const asked = steps[step.name]
 			return start === step.name && asked?.kind === "chat" && !asked.prompt.includes("{{")
 		})
-	/** Where a bot's one conversation with a person is; none while they have none. */
-	const mainOf = (bot: string, person: string): "machine" | "service" | "none" => {
+	/**
+	 * Where a bot's one conversation with a person is; none while they have none, and over where its
+	 * agent on their machine ended: that one takes nothing more, until its person resets it.
+	 */
+	const mainOf = (bot: string, person: string): "machine" | "over" | "service" | "none" => {
 		const [main] = rows(
 			sql,
-			Schema.Struct({ there: Schema.Int }),
-			"SELECT machine IS NOT NULL AS there FROM code_sessions WHERE bot = ? AND owner = ? AND main = 1",
+			Schema.Struct({ main: Schema.Literals(["machine", "over", "service"]) }),
+			`SELECT CASE WHEN machine IS NULL THEN 'service' WHEN state IS 'ended' THEN 'over' ELSE 'machine' END AS main
+			FROM code_sessions WHERE bot = ? AND owner = ? AND main = 1`,
 			bot,
 			person,
 		)
-		return main === undefined ? "none" : main.there === 1 ? "machine" : "service"
+		return main?.main ?? "none"
 	}
 	const core = makeAutomationsCore(sql, records, approvals, notices, botCannot, whose, messages)
 	const { existing } = core
@@ -209,6 +213,7 @@ export const makeAutomations = (
 			// to go to before they began it: each has a chat of its own then
 			const alone =
 				step.runsIn === "local" ||
+				main === "over" ||
 				(main === "machine" && !own) ||
 				(main === "none" && own && machines.engine(step.bot) !== null)
 			const there = own && (alone ? machines.engine(step.bot) !== null : main === "machine")
