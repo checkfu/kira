@@ -67,7 +67,14 @@ import { ModelKeysClient } from "./ModelKeysClient.ts"
 import { ModelKeysOf, RemoveModelKey, SetModelKey } from "./ModelKeys.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { SendCode } from "./CodeSend.ts"
-import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from "./CodeRun.ts"
+import {
+	BackupModels,
+	CodeAsks,
+	CodeCommands,
+	CodeFeedOf,
+	CodeHostSettings,
+	CodeModels,
+} from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
 import { MachineBranches } from "./MachineBranches.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
@@ -134,6 +141,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		filePickerLayer({}),
 		// the models the agents' host can run; asked of the server, which answers none where no host is set up
 		CodeModels.layer.pipe(Layer.provide(CodeClient.layer)),
+		BackupModels.layer.pipe(Layer.provide(CodeClient.layer)),
 		CodeHostSettings.layer.pipe(Layer.provide(CodeClient.layer)),
 		CodeAsks.layer.pipe(Layer.provide(CodeClient.layer)),
 		// what was written while an agent worked, kept until it is read: listed, taken back, sent again
