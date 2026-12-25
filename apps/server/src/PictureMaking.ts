@@ -7,12 +7,11 @@ import * as Clock from "effect/Clock"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
 import { Base64 } from "effect/encoding"
-import * as FetchHttpClient from "effect/http/FetchHttpClient"
-import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Redacted from "effect/Redacted"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
+import { outside } from "./Outside.ts"
 import { pictureKey } from "./PictureKeyRoutes.ts"
 import { recovering } from "./Recover.ts"
 import type { Clock as Timed } from "./Scheduler.ts"
@@ -71,7 +70,8 @@ const LOST: Asked = { _tag: "Unsure", why: "the image service's answer was lost.
 
 const askFor = (picture: BotPicture, key: string) =>
 	Effect.gen(function* () {
-		const http = yield* HttpClient.HttpClient
+		// follows no redirect: the key goes to its own address only
+		const http = yield* outside
 		const response = yield* http.execute(
 			HttpClientRequest.post(ADDRESS).pipe(
 				HttpClientRequest.bearerToken(Redacted.make(key)),
@@ -127,7 +127,6 @@ const askFor = (picture: BotPicture, key: string) =>
 		Effect.catch((error) =>
 			Effect.as(Effect.logWarning("pictures: an answer was lost", { tag: error._tag }), LOST),
 		),
-		Effect.provide(FetchHttpClient.layer),
 	)
 
 export const makePictureMaking = (

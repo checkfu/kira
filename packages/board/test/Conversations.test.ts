@@ -53,6 +53,15 @@ const refused = (act: () => unknown): string => {
 		return isRefused(error) ? error.tag : String(error)
 	}
 }
+/** The words of a refusal; "" where there was none. */
+const refusedWith = (act: () => unknown): string => {
+	try {
+		act()
+		return ""
+	} catch (error) {
+		return isRefused(error) ? error.message : String(error)
+	}
+}
 
 describe("a conversation from before kira", () => {
 	it("is opened in the project's own folder, and beginning from no branch", () => {
@@ -102,6 +111,19 @@ describe("a conversation from before kira", () => {
 		board.code.placed("s1", "t1", ada(21), "s1p")
 		board.code.told("s1", "ended", ada(22), 22)
 		assert.strictEqual(open("s4", {}, ada(23)).id, "s4")
+	})
+
+	it("is gone on with in the session that was archived before its machine began it", () => {
+		const { board, open } = setUp()
+		open("s1")
+		board.code.edit("s1", "archived", false, true, ada(21), "s1a")
+		// its machine is never told of it, so nothing would ever end it
+		assert.deepStrictEqual(board.code.onMachine(MINI), [])
+		const why = refusedWith(() => open("s2", {}, ada(22)))
+		assert.include(why, "Fix the login")
+		assert.include(why, "Restore")
+		board.code.edit("s1", "archived", true, false, ada(23), "s1r")
+		assert.strictEqual(open("s3", {}, ada(24)).id, "s1")
 	})
 
 	it("is not opened a second time while the first session is still ending", () => {

@@ -1024,16 +1024,9 @@ export const handlers = (
 					{ take, ...(after === undefined ? {} : { after }) },
 					actor.at,
 				)
-				const others = board.codeTerminals.counts(page.entries.map(({ id }) => id))
 				return {
 					...page,
-					entries: page.entries.map((session) => {
-						const otherTerminals = others.get(session.id)
-						return {
-							...board.code.asksTo(session, actor),
-							...(otherTerminals === undefined ? {} : { otherTerminals }),
-						}
-					}),
+					entries: page.entries.map((session) => board.code.asksTo(session, actor)),
 				}
 			}),
 		CodeGet: ({ id }) =>
@@ -1049,7 +1042,6 @@ export const handlers = (
 					cost: board.costs.of(id),
 					context: board.costs.context(id),
 					agentOptions: board.code.agentOptions(id, personFor(actor)),
-					terminals: board.codeTerminals.of(id),
 					wentOnFrom: from === undefined ? null : { id: from.id, title: from.title },
 					wentOnIn: board.code.wentOnIn(id),
 					asked: door.asked(session.askedIn),
@@ -1129,7 +1121,6 @@ export const handlers = (
 				hosting,
 				acting((actor) => board.code.retry(id, actor, key)),
 			),
-		CodeTerminal: ({ id }) => acting((actor) => board.code.terminalOf(id, actor)),
 		CodeEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.code.edit(id, field, was, to, actor, key)),
 

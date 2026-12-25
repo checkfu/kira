@@ -3,7 +3,7 @@ import { assert, describe, it } from "vitest"
 import { AppRoute } from "../src/routes.ts"
 
 // Pages of Code's that are gone, and the addresses a person may still have
-// saved of them: each opens Code.
+// saved of them: each opens Code, or the page that took its place.
 
 const landsOn = (url: string) =>
 	Option.match(AppRoute.resolve(url), {
@@ -12,8 +12,8 @@ const landsOn = (url: string) =>
 	})
 
 describe("the old addresses of pages Code no longer has", () => {
-	it("the reviews page's address opens Code", () => {
-		assert.strictEqual(landsOn("/code/reviews"), "/code (redirected)")
+	it("the reviews page's address opens the open pull requests", () => {
+		assert.strictEqual(landsOn("/code/reviews"), "/code/pulls (redirected)")
 		assert.strictEqual(landsOn("/code"), "/code")
 	})
 

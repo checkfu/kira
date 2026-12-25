@@ -149,6 +149,45 @@ describe("terminals in a session's folder", () => {
 		}).pipe(Effect.scoped, Effect.provide(page()), Effect.runPromise)
 	})
 
+	it("leaves the keys with the tabs as they are gone through, and offers no selection that is gone", async () => {
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.click(button("Terminal"))
+			yield* play.click(button("New terminal"))
+			yield* play.mounted(ShowTerminal, TerminalSaid.Picked({ some: true }))
+			yield* play.expect(button("Add selection to message")).toExist()
+			yield* play.click(button("New terminal"))
+			yield* play.click(tab("Terminal 1"))
+			yield* play.mounted(ShowTerminal, TerminalSaid.Stood({ standing: { _tag: "Joining" } }))
+			yield* play.expect(button("Add selection to message")).toBeAbsent()
+			yield* play.click(tab("Terminal 2"))
+			yield* play.expectMount(
+				ShowTerminal({ session: "code_one", shell: shellId(2), focus: false }),
+			)
+		}).pipe(Effect.scoped, Effect.provide(page()), Effect.runPromise)
+	})
+
+	it("lists more than a few by name, and Escape leaves a name as it was", async () => {
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.click(button("Terminal"))
+			for (let opened = 0; opened < 5; opened += 1) {
+				yield* play.click(button("New terminal"))
+			}
+			yield* play.expect(tab("Terminal 1")).toBeAbsent()
+			yield* play.change(HtmlLocator.role("combobox", { name: "Terminal" }), shellId(1))
+			yield* play.expectMount(
+				ShowTerminal({ session: "code_one", shell: shellId(1), focus: false }),
+			)
+			const name = HtmlLocator.role("textbox", { name: "Name" })
+			yield* play.click(button("Rename"))
+			yield* play.type(name, "Dev server")
+			yield* play.keydown(name, "Escape")
+			yield* play.expect(name).toBeAbsent()
+			yield* play.expect(HtmlLocator.role("group", { name: "Terminal 1" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(page()), Effect.runPromise)
+	})
+
 	it("is offered to nobody but the session's person", async () => {
 		await Effect.gen(function* () {
 			const play = yield* HtmlPlay.make(Stage, {})

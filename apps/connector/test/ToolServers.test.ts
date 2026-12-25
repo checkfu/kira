@@ -5,7 +5,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import { createServer } from "node:http"
 import { assert, describe, it } from "vitest"
 import { allowing } from "../src/Allowing.ts"
-import { tryServer } from "../src/ToolServers.ts"
+import { tryServer, withOneMore } from "../src/ToolServers.ts"
 
 // A project's tool server on this machine: read by its owner before a yes, and tried as an agent would
 // use it. The servers here are real ones, over HTTP and as a program.
@@ -110,5 +110,37 @@ describe("a tool server, before it is allowed", () => {
 			assert.include(all, shown)
 		}
 		assert.lengthOf(kept, 2)
+	})
+})
+
+describe("a browser for agents here, before it is allowed", () => {
+	it("is asked about by its program, of no project, and not again once it was", async () => {
+		const said: Array<string> = []
+		const kept: Array<unknown> = []
+		const setup = (is: boolean) =>
+			allowing({
+				sessions: [],
+				is: () => Effect.succeed(is),
+				keep: (project, text) => Effect.sync(() => void kept.push([project, text])),
+				browser: "/opt/browser",
+				say: (line) => Effect.sync(() => void said.push(line)),
+				ask: () => Effect.succeed("yes"),
+			})
+		await Effect.runPromise(setup(false))
+		assert.include(said.join("\n"), "  | /opt/browser")
+		assert.notInclude(said.join("\n"), "Project:")
+		assert.deepStrictEqual(kept, [["", { _tag: "Browser", program: "/opt/browser" }]])
+		await Effect.runPromise(setup(true))
+		assert.lengthOf(kept, 1)
+	})
+})
+
+describe("the browser beside a project's tool servers", () => {
+	it("keeps its own name, or takes the next where a project has a server of that name", () => {
+		const named = (name: string) => ({ name, command: "bun", args: [], env: [] })
+		const names = (given: ReadonlyArray<string>) =>
+			withOneMore(given.map(named), named("browser")).map(({ name }) => name)
+		assert.deepStrictEqual(names(["notes"]), ["notes", "browser"])
+		assert.deepStrictEqual(names(["browser", "browser_2"]), ["browser", "browser_2", "browser_3"])
 	})
 })
