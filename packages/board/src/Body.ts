@@ -323,9 +323,10 @@ export const placeBetween = (after: string, before: string | null): string => {
 
 /**
  * That many places in order, all after `after` and before `before`: spread between the two, so that a
- * place of a long doc is a few digits. One put after another, each would be longer than the last.
+ * place of a long doc is a few digits. One put after another, each would be longer than the last,
+ * and a design takes none over 64: a frame would be full at some 380 layers.
  */
-const placesBetween = (
+export const placesBetween = (
 	after: string,
 	before: string | null,
 	count: number,

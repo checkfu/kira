@@ -1,4 +1,4 @@
-import { placeBetween } from "./Body.ts"
+import { placesBetween } from "./Body.ts"
 import {
 	apply,
 	DRAWN_APART,
@@ -45,6 +45,14 @@ const givenOps = (
 					},
 				]
 	})
+
+const nameOf = (home: Home) => ("page" in home ? `page ${home.page}` : `in ${home.parent}`)
+
+/** Layers in one frame with nothing else in it, each with its place there. */
+const placed = (inside: ReadonlyArray<Drawn>): ReadonlyArray<readonly [Drawn, string]> => {
+	const places = placesBetween("", null, inside.length)
+	return inside.map((each, at) => [each, places[at] ?? ""])
+}
 
 /**
  * Drawn layers (CanvasHtml) as the ops that add them, each at the end of its home. Pure: the board
@@ -260,10 +268,8 @@ export const drawnOps = (
 				for (const { slot, inside } of slots ?? []) {
 					holding.push(() => {
 						const frame = `${name}${DRAWN_APART}${partIn(drawnAs, slot, {})}`
-						let last = ""
-						for (const kid of inside) {
-							last = placeBetween(last, null)
-							add(kid, { parent: frame }, last)
+						for (const [kid, place] of placed(inside)) {
+							add(kid, { parent: frame }, place)
 						}
 					})
 				}
@@ -329,10 +335,8 @@ export const drawnOps = (
 					...(kid.runs !== undefined && { runs: kid.runs }),
 					styles: Object.fromEntries(kid.styles),
 				})
-				let kidLast = ""
-				for (const each of kid.inside) {
-					kidLast = placeBetween(kidLast, null)
-					addSlot(each, `${drawnParent}${DRAWN_APART}${kidName}`, kidLast)
+				for (const [each, at] of placed(kid.inside)) {
+					addSlot(each, `${drawnParent}${DRAWN_APART}${kidName}`, at)
 				}
 			}
 			for (const group of layer.instance.slots ?? []) {
@@ -340,10 +344,8 @@ export const drawnOps = (
 				if (frame === undefined) {
 					continue
 				}
-				let slotLast = ""
-				for (const kid of group.inside) {
-					slotLast = placeBetween(slotLast, null)
-					addSlot(kid, `${name}~${frame.id}`, slotLast)
+				for (const [kid, at] of placed(group.inside)) {
+					addSlot(kid, `${name}~${frame.id}`, at)
 				}
 			}
 			return name
@@ -408,23 +410,26 @@ export const drawnOps = (
 				value: target.id,
 			})
 		}
-		let last = ""
-		for (const each of layer.inside) {
-			last = placeBetween(last, null)
-			add(each, { parent: name }, last, own.get(layer.component ?? "") ?? component)
+		for (const [each, at] of placed(layer.inside)) {
+			add(each, { parent: name }, at, own.get(layer.component ?? "") ?? component)
 		}
 		return name
 	}
-	/** the last place taken in each home drawn in */
-	const lasts = new Map<string, string>()
-	const tops = layers.map((layer, at) => {
-		const home = homeAt(at)
-		const where = "page" in home ? `page ${home.page}` : `in ${home.parent}`
-		const last = lasts.get(where) ?? layersIn(canvas, home).at(-1)?.place ?? ""
-		const place = placeBetween(last, null)
-		lasts.set(where, place)
-		return add(layer, home, place)
-	})
+	const going = layers.map((layer, at) => ({ layer, home: homeAt(at) }))
+	/** the places for what is drawn in each home, after what it holds */
+	const free = new Map(
+		[...new Map(going.map(({ home }) => [nameOf(home), home]))].map(([name, home]) => [
+			name,
+			placesBetween(
+				layersIn(canvas, home).at(-1)?.place ?? "",
+				null,
+				going.filter((each) => nameOf(each.home) === name).length,
+			).values(),
+		]),
+	)
+	const tops = going.map(({ layer, home }) =>
+		add(layer, home, free.get(nameOf(home))?.next().value ?? ""),
+	)
 	// what an instance holds may be instances itself, that hold more
 	for (;;) {
 		const now = [flags, setups, later, changes].flatMap((each) => each.splice(0))
