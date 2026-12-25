@@ -1427,7 +1427,7 @@ export const makePlaces = (machine: Machine) => {
 
 		/** The turns of a worktree that is one of its session's several, to be answered with the others'. */
 		turnsIn: (session: string): Effect.Effect<Omit<RepoTurns, "name"> | undefined> =>
-			Effect.map(standingAt(session), (record) =>
+			Effect.map(standingAt(session), (record): Omit<RepoTurns, "name"> | undefined =>
 				record === undefined
 					? undefined
 					: {

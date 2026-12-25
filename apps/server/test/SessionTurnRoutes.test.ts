@@ -266,10 +266,8 @@ describe("a machine session's turns", () => {
 					? { _tag: "Answered", outcome: { _tag: "Not", why: "failed", left: ["api", "web"] } }
 					: machine(want),
 			)
-			const { status, said } = yield* ask("POST", "/files-back", ADA, {
-				body: BODY,
-				headers: PRESS,
-			})
+			const body = { turn: 6, asked: "Add a test", key: "b1", now: NOW }
+			const { status, said } = yield* ask("POST", "/files-back", ADA, { body })
 			assert.strictEqual(status, 409)
 			assert.include(said, "api, web")
 			assert.deepStrictEqual(lines(), [])
