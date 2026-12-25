@@ -323,16 +323,14 @@ const TABLE = {
 } satisfies { readonly [S in State]: { readonly [M in Move]: State | `refused: ${string}` } }
 
 describe("a session's life", () => {
-	it("moves as the table says: every state, every move", () => {
-		assert.isTrue(EVERY_METHOD)
-		const found = Object.fromEntries(
-			STATES.map((state) => [
-				state,
-				Object.fromEntries(MOVE_NAMES.map((move) => [move, after(state, move)])),
-			]),
-		)
-		assert.deepStrictEqual(found, TABLE)
-	})
+	it("has a place in the table for every method", () => assert.isTrue(EVERY_METHOD))
+	// a test for each: every move is made on a board of its own, too many for one test's time
+	for (const state of STATES) {
+		it(`moves as the table says, by every move: ${state}`, () => {
+			const found = Object.fromEntries(MOVE_NAMES.map((move) => [move, after(state, move)]))
+			assert.deepStrictEqual(found, TABLE[state])
+		})
+	}
 })
 
 // A session on a person's own machine: the same table for the moves its machine makes.

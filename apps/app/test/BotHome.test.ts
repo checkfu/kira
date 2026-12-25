@@ -586,7 +586,7 @@ describe("what of its settings waits for its person", () => {
 	said(
 		"that it is paused",
 		(made) => made.bots.set(MAX, "paused", true, person(BEA, 5)),
-		"Paused, it answers no chat",
+		"Paused, it stops in the middle of a chat or a task",
 		"Resume it",
 		`/bots/yours/${MAX}/settings#may-do`,
 	)

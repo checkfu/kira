@@ -1,10 +1,12 @@
 import { makeBoard } from "@kira/board/Board"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
-import { Effect } from "effect"
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
-import { describe, it } from "vitest"
+import { Effect, Schema } from "effect"
+import { HtmlScene } from "effect/ui/html/testing"
+import { Scene } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
+import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 import { hearing } from "./Hearing.ts"
@@ -69,16 +71,24 @@ const page = (paused: boolean) => {
 			.loaded("bots", bots)
 			.loaded("shared", [])
 			.loaded("approvals", [])
+			.loaded("files", [])
 			.loaded("me", ME)
 			.loaded("feed", hears(said(1, "user.message", "Hi"), said(2, "agent.message", "Looking"))),
 	)
 }
 
-const stop = HtmlLocator.role("button", { name: "Stop now" })
+const Runs = Schema.Struct({ running: Schema.Boolean })
+/** Whether the box to write in offers to stop it: a scene draws nothing of a child, so it is read from what the child is given. */
+const running = (s: { readonly view: Parameters<typeof Scene.children>[0] }) =>
+	Scene.children(s.view, Composer).map(({ props: given }) =>
+		Schema.is(Runs)(given) ? given.running : null,
+	)
 
 describe("a conversation on a person's machine", () => {
 	it("is at work while its turn goes on, and not once its bot is paused", () => {
-		Effect.runSync(Effect.scoped(Effect.map(page(false), (s) => void s.expect(stop).toExist())))
-		Effect.runSync(Effect.scoped(Effect.map(page(true), (s) => void s.expect(stop).toBeAbsent())))
+		const shown = (paused: boolean) =>
+			Effect.runSync(Effect.scoped(Effect.map(page(paused), running)))
+		assert.deepStrictEqual(shown(false), [true])
+		assert.deepStrictEqual(shown(true), [false])
 	})
 })

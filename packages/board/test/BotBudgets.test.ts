@@ -5,6 +5,7 @@ import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
+import { toldTo } from "./Told.ts"
 
 // What a bot costs, and its monthly limit: its person's to set, everyone's to see, and held by the
 // agent service, whose last word on it is kept here.
@@ -22,7 +23,8 @@ const DAY = 86_400_000
 const ada = (at: number) => person(ADA, at)
 
 const setUp = () => {
-	const b = makeBoard(memory())
+	const sql = memory()
+	const b = makeBoard(sql)
 	b.people.join(ADA, "Ada", ada(1))
 	b.people.invite(BOB, ada(1))
 	b.people.join(BOB, "Bob", person(BOB, 1))
@@ -36,7 +38,7 @@ const setUp = () => {
 	/** what Ada's inbox says of it: how many times she was told, and the latest in words */
 	const told = () =>
 		b.notices.inbox(ADA).entries.map(({ count, excerpt, path }) => ({ count, excerpt, path }))
-	return { b, limited, told }
+	return { b, limited, sql, told }
 }
 
 const tagOf = (work: () => void) => {
@@ -198,7 +200,7 @@ describe("a bot's monthly limit", () => {
 
 	for (const known of [false, true]) {
 		it(`a run stopped for a request with no price is told of ${known ? "by its bot alone, which is stopped too" : "though its bot is not stopped"}`, () => {
-			const { b, limited, told } = setUp()
+			const { b, limited, sql } = setUp()
 			b.tasks.add(
 				{ id: TASK, bot: MAX, prompt: "What's due?", cron: "0 9 * * 1-5", timezone: "UTC" },
 				ada(MONDAY_8),
@@ -214,7 +216,8 @@ describe("a bot's monthly limit", () => {
 				)
 			}
 			b.tasks.told(chat ?? "", { _tag: "Limited", stop: "unpriced" }, NINE + 2)
-			const said = told().map(({ excerpt }) => excerpt ?? "")
+			// what a run says is heard in its conversation, and is no row of the inbox
+			const said = toldTo(sql, ADA, "bot")
 			assert.strictEqual(said.length, 1)
 			assert.match(said[0] ?? "", known ? /^It stopped: a request/ : /^Stopped: a request/)
 		})

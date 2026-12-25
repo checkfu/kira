@@ -5,7 +5,7 @@ import { Component } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, Scene } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "@kira/board/Board"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -13,6 +13,7 @@ import { BotHome } from "../src/bots/Bot.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { DELETE_MEANS, unstoppedWords } from "../src/bots/Retired.ts"
 import { NowProvider } from "../src/Now.ts"
+import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -55,6 +56,24 @@ const withMax = (board: ReturnType<typeof makeBoard>) => {
 
 const button = (name: string) => HtmlLocator.role("button", { name })
 const question = HtmlLocator.role("dialog", { name: "Delete Max for good?" })
+
+const said = (seq: number, type: string, text: string): CodeEvent => ({
+	seq,
+	id: `e${seq}`,
+	type,
+	at: "2026-01-01T09:30:00Z",
+	text,
+	tool: null,
+	toolId: null,
+	kind: null,
+	isError: false,
+	tokens: 0,
+	change: null,
+})
+
+/** How many boxes to write in it has: a scene draws nothing of a child, so they are counted. */
+const boxes = (s: { readonly view: Parameters<typeof Scene.children>[0] }) =>
+	Scene.children(s.view, Composer).length
 
 describe("a retired bot's page", () => {
 	it("lists its conversations, restores it, and deletes it only after saying what is lost", async () => {
@@ -106,19 +125,6 @@ describe("a retired bot's conversation", () => {
 		board.people.join(BEA, "Bea", person(BEA, 1))
 		withMax(board)
 		board.disconnectBot(MAX, person(BEA, 7))
-		const said = (seq: number, type: string, text: string): CodeEvent => ({
-			seq,
-			id: `e${seq}`,
-			type,
-			at: "2026-01-01T09:30:00Z",
-			text,
-			tool: null,
-			toolId: null,
-			kind: null,
-			isError: false,
-			tokens: 0,
-			change: null,
-		})
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
@@ -146,10 +152,9 @@ describe("a retired bot's conversation", () => {
 						.toExist()
 						.expect(Locator.text("Max is retired. You can read this conversation and export it."))
 						.toExist()
-						.expect(HtmlLocator.role("textbox", { name: "Message Max" }))
-						.toBeAbsent()
 						.expect(HtmlLocator.role("textbox", { name: "Title" }))
 						.toHaveAttribute("readonly", "")
+					assert.strictEqual(boxes(s), 0)
 				}),
 			),
 		)
@@ -182,26 +187,26 @@ describe("a conversation on a machine its bot was moved from", () => {
 				.loaded("costs", [])
 				.loaded("bots", board.hosted.of(BEA))
 				.loaded("shared", [])
-				.loaded("retired", [])
 				.loaded("approvals", [])
 				.loaded("files", [])
 				.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("feed", hearing()({ _tag: "Event", event: said(1, "user.message", "Sort it") }))
 		const shows = (check: (s: ReturnType<typeof loaded>) => void) =>
 			Effect.runSync(Effect.scoped(Effect.map(scene(), (s) => check(loaded(s)))))
-		const box = HtmlLocator.role("textbox", { name: "Message Max" })
 		const over = Locator.text(
 			"This conversation on Studio is over. You can still read it and export it.",
 		)
-		shows((s) => s.expect(box).toExist().expect(over).toBeAbsent())
+		shows((s) => {
+			s.expect(over).toBeAbsent()
+			assert.strictEqual(boxes(s), 1)
+		})
 		board.hosted.edit(MAX, { engine: null }, person(BEA, 8))
-		shows((s) =>
-			s
-				.expect(over)
+		shows((s) => {
+			s.expect(over)
 				.toExist()
-				.expect(box)
-				.toBeAbsent()
 				.expect(HtmlLocator.role("link", { name: "Write to Max" }))
-				.toExist(),
-		)
+				.toExist()
+			assert.strictEqual(boxes(s), 0)
+		})
 	})
 })
