@@ -213,6 +213,7 @@ export const makeTalkActs = (core: DoorCore) => {
 						session.machine === null
 							? `Said it to "${session.title}" on kira's host: ${call.link(`/code/${session.id}`)}`
 							: `Kept for "${session.title}", which reads it once its agent rests: ${call.link(`/code/${session.id}`)}`,
+					code: session.id,
 				}
 			}
 			case "CodeRun": {
@@ -263,6 +264,7 @@ export const makeTalkActs = (core: DoorCore) => {
 				if (sitting !== undefined) {
 					return {
 						done: `Already working on this thread's ask in "${sitting.title}": ${call.link(`/code/${sitting.id}`)}. Say more to it with CodeSay; once it ends, asking here starts another.`,
+						code: sitting.id,
 					}
 				}
 				// asked of the finders, which refuse what does not go together: the host, or a machine's tool
@@ -290,6 +292,7 @@ export const makeTalkActs = (core: DoorCore) => {
 					}
 					return {
 						done: `Started "${hostedSession.title}" on kira's host: ${call.link(`/code/${hostedSession.id}`)}`,
+						code: hostedSession.id,
 					}
 				}
 				const machine = machineFor(personFor(call.actor), given.machine)
@@ -312,6 +315,7 @@ export const makeTalkActs = (core: DoorCore) => {
 				)
 				return {
 					done: `Started "${session.title}" on ${machine.name}: ${call.link(`/code/${session.id}`)}`,
+					code: session.id,
 				}
 			}
 			case "MessagePin": {

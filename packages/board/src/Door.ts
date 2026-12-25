@@ -1437,6 +1437,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly mentions?: boolean | undefined
 				readonly cycles?: boolean | undefined
 				readonly pulls?: boolean | undefined
+				readonly codes?: boolean | undefined
 				readonly library?: boolean | undefined
 				readonly icons?: string | undefined
 				/** Words of an app's name, to find it in the agent service's list. */
@@ -1487,6 +1488,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				(given_.mentions === true ? "messages that name it" : undefined) ??
 					(given_.cycles === true ? "the workspace's cycles" : undefined) ??
 					(given_.pulls === true ? "the open pull requests" : undefined) ??
+					(given_.codes === true ? "your person's coding sessions" : undefined) ??
 					(given_.library === true ? "the whiteboard library" : undefined) ??
 					(given_.icons === undefined ? undefined : "icons") ??
 					(given_.catalog === undefined ? undefined : "the list of apps") ??
@@ -1683,6 +1685,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					: ran.type === "code_session"
 						? {
 								done: `This key ran before, so nothing new ran. The session: ${call.link(`/code/${ran.record}`)}`,
+								code: ran.record,
 							}
 						: again(whereItIs(ran.type, ran.record, key))
 			const answer = ((): ActAnswer => {
@@ -1728,6 +1731,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				...answer,
 				...(result.message === undefined ? {} : { message: result.message }),
 				...(result.chat === undefined ? {} : { chat: result.chat }),
+				...(result.code === undefined ? {} : { code: result.code }),
 			}
 		},
 	}
@@ -1838,6 +1842,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					...(result.success.table === undefined ? {} : { table: result.success.table.id }),
 					...(result.success.message === undefined ? {} : { message: result.success.message }),
 					...(result.success.chat === undefined ? {} : { chat: result.success.chat }),
+					...(result.success.code === undefined ? {} : { code: result.success.code }),
 					...(result.success.rows === undefined ? {} : { rows: result.success.rows }),
 					...(result.success.change === undefined ? {} : { change: result.success.change }),
 					...(result.success.drawn === undefined ? {} : { drawn: result.success.drawn }),

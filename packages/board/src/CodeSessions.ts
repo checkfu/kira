@@ -1265,6 +1265,10 @@ export const makeCodeSessions = (
 				take,
 			),
 
+		/** Whether something said to a session still waits to be sent to the host. */
+		isUnsaid: (session: string): boolean =>
+			any(sql, "SELECT 1 FROM code_says WHERE session = ?", session),
+
 		/** The host took it: it is gone from the board. */
 		sent: (say: string): void => {
 			sql.run("DELETE FROM code_says WHERE id = ?", say)
