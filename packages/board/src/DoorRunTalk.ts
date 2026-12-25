@@ -252,6 +252,7 @@ export const makeTalkActs = (core: DoorCore) => {
 					)
 					return {
 						done: `Started "${helper.title}": ${call.link(`/code/${helper.id}`)}`,
+						code: helper.id,
 					}
 				}
 				// checked when it was asked (Door.ts); a message retracted since still asked it, a purged one did not

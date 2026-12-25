@@ -73,6 +73,9 @@ export const ROUTE_ROLES = {
 	"GET /api/models/keys": "viewer",
 	"PUT /api/models/keys/:provider": "admin",
 	"DELETE /api/models/keys/:provider/:id": "admin",
+	"GET /api/pictures/key": "viewer",
+	"PUT /api/pictures/key": "admin",
+	"DELETE /api/pictures/key": "admin",
 
 	// the workspace's own connection is an admin's: said where the connection is read
 	"GET /api/connections/:id/key": "viewer",

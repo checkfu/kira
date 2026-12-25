@@ -165,6 +165,17 @@ export const MachineFork = Schema.Struct({
 })
 export type MachineFork = typeof MachineFork.Type
 
+/** What a session that goes on from another begins with. */
+export const MachineGoesOn = Schema.Struct({
+	/** the session it goes on from */
+	session: Schema.String,
+	/** that one was on this machine: its folder and its branch are taken over, as they are */
+	here: Schema.Boolean,
+	/** what was said and done there, for its agent, which was not in it */
+	told: Schema.String,
+})
+export type MachineGoesOn = typeof MachineGoesOn.Type
+
 /** A bot of this machine's owner that lives in kira, run here on the agent they picked for it. */
 const MachineBot = Schema.Struct({
 	/** its id: its folder on the machine is named by it, so nothing that could be a path is one */
@@ -202,6 +213,8 @@ export const MachineSession = Schema.Struct({
 	start: Schema.optionalKey(MachineStart),
 	/** It was made from a turn of another, only until its agent has started; left out for any other. */
 	fork: Schema.optionalKey(MachineFork),
+	/** It goes on from another, only until its agent has started; left out for any other. */
+	goesOn: Schema.optionalKey(MachineGoesOn),
 	/**
 	 * The files its person gave with its first words, only until its terminal has started: the machine
 	 * fetches each (`file`). Left out when there are none, and by a kira built before them.

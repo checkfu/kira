@@ -3922,4 +3922,11 @@ ALTER TABLE code_sessions ADD COLUMN begins TEXT;
 CREATE INDEX code_sessions_started_by ON code_sessions (started_by) WHERE started_by IS NOT NULL;
 ALTER TABLE approvals ADD COLUMN session TEXT;
 `,
+	// the session one goes on from, whether in that one's folder on its machine, and what its agent is
+	// told of it as it begins: the conversation in words
+	`
+ALTER TABLE code_sessions ADD COLUMN continues TEXT;
+ALTER TABLE code_sessions ADD COLUMN continues_here INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE code_sessions ADD COLUMN so_far TEXT;
+`,
 ]
