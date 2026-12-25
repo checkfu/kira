@@ -282,8 +282,6 @@ export type WorkFile = typeof WorkFile.Type
 export const SessionWork = Schema.Struct({
 	files: Schema.Array(WorkFile).check(Schema.isMaxLength(WORK_FILES_MOST)),
 	more: WorkCount,
-	/** its repositories, where it has several: each file's path begins with one of these names */
-	repos: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(REPOS_MOST))),
 })
 export type SessionWork = typeof SessionWork.Type
 

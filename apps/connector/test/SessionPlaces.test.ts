@@ -164,7 +164,6 @@ describe("what several repositories hold of a session", () => {
 			put(cwd, "web/new.txt", "one\n")
 			const [unworked] = yield* places.unworked()
 			assert.strictEqual(unworked?.session, "code_a")
-			assert.deepStrictEqual(unworked?.work.repos, ["api", "web"])
 			assert.deepStrictEqual(
 				unworked?.work.files.map(({ path, kind }) => [path, kind]),
 				[
