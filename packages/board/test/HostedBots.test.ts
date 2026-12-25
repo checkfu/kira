@@ -1,7 +1,15 @@
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
-import { chatLifeOf, chatLifeSeen, chatWord, HELD_FILES_MOST, titleOf } from "../src/HostedBots.ts"
+import {
+	CHATS_LISTED,
+	CHATS_OF_BOT_LISTED,
+	chatLifeOf,
+	chatLifeSeen,
+	chatWord,
+	HELD_FILES_MOST,
+	titleOf,
+} from "../src/HostedBots.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
@@ -395,6 +403,29 @@ describe("bots that live in kira", () => {
 		)
 		assert.isUndefined(b.code.get("chat_00000001"))
 		assert.deepStrictEqual(b.code.unstarted(5), [])
+	})
+
+	it("lists a chat that waits for its person however many newer ones there are", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		madeOnHost(b)
+		const started = (id: string, at: number) => {
+			b.hosted.startChat({ id, bot: MAX, text: "Plan my week" }, person(ADA, at))
+			b.hosted.attach(id, `run_${id}`, at)
+		}
+		started("chat_waiting1", 10)
+		b.hosted.stood("chat_waiting1", "waiting", 11)
+		started("chat_resting1", 12)
+		for (let n = 0; n < CHATS_LISTED; n++) {
+			started(`chat_${String(n).padStart(8, "0")}`, 20 + n)
+		}
+		for (const [listed, most] of [
+			[b.hosted.chats(MAX, ADA), CHATS_OF_BOT_LISTED],
+			[b.hosted.chatsOf(ADA), CHATS_LISTED],
+		] as const) {
+			assert.strictEqual(listed.length, most + 1)
+			assert.strictEqual(listed.at(-1)?.id, "chat_waiting1")
+		}
 	})
 
 	it("is renamed and put away by its person alone, and put away it leaves their lists", () => {

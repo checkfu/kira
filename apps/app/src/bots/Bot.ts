@@ -67,7 +67,7 @@ import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { part as settings, row } from "../settings/parts.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
-import { botDoing, CHATS_SPEAKING } from "./Doing.ts"
+import { botDoing, speakingOf } from "./Doing.ts"
 import { Duplicate } from "./Duplicate.ts"
 import { SaveFile } from "./SaveFile.ts"
 import { BotFace } from "./Face.ts"
@@ -1009,7 +1009,7 @@ const BotHomeShown = Html.component({
 						),
 				)
 		// what it is at, or waits for its person in: the same conversations its face speaks for
-		const atNow = chats.slice(0, CHATS_SPEAKING).flatMap((chat) => {
+		const atNow = speakingOf(chats).flatMap((chat) => {
 			const life = chatLifeOf(chat)
 			return life._tag === "Waiting" || life._tag === "Working" ? [{ chat, life }] : []
 		})
