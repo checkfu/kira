@@ -106,6 +106,33 @@ const HOME_TABLE = {
 } as const
 const Blob = Schema.Struct({ blob: Schema.String })
 
+/**
+ * What may show a file whatever it is on, each asked for one that shows ?1: a text by its address, a
+ * cover, what is drawn on a design or a whiteboard, a version that can be brought back, and the copy
+ * a public link shows. A copy of an issue, a doc or a whiteboard names the first one's files.
+ */
+const SHOWING: ReadonlyArray<readonly [FileHome, string]> = [
+	["issue", "SELECT id FROM issues WHERE instr(description, '/api/files/' || ?1) > 0"],
+	["project", "SELECT id FROM projects WHERE instr(description, '/api/files/' || ?1) > 0"],
+	["doc", "SELECT id FROM docs WHERE cover = ?1 OR instr(text, '/api/files/' || ?1) > 0"],
+	["doc", "SELECT doc AS id FROM whiteboard_shapes WHERE instr(shape, '/api/files/' || ?1) > 0"],
+	[
+		"doc",
+		`SELECT file AS id FROM design_layers WHERE instr(content, '/api/files/' || ?1) > 0
+			OR instr(styles, '/api/files/' || ?1) > 0`,
+	],
+	["doc", "SELECT file AS id FROM design_fonts WHERE instr(address, '/api/files/' || ?1) > 0"],
+	["message", "SELECT id FROM messages WHERE instr(body, '/api/files/' || ?1) > 0"],
+	[
+		"doc",
+		`SELECT docs.id FROM public_links AS link JOIN docs ON docs.id = link.item
+			WHERE link.revoked_at IS NULL AND instr(link.kept, '"' || ?1 || '"') > 0`,
+	],
+	["doc", "SELECT doc AS id FROM doc_versions WHERE instr(body, '/api/files/' || ?1) > 0"],
+	["doc", "SELECT file AS id FROM design_versions WHERE instr(canvas, '/api/files/' || ?1) > 0"],
+]
+const Showing = Schema.Struct({ id: Schema.String })
+
 export const fileType = (sql: Sql): RecordType => ({
 	name: "file",
 	table: "files",
@@ -129,6 +156,23 @@ export const fileType = (sql: Sql): RecordType => ({
 					id,
 				).map((row) => row.id)
 			: [],
+	// a picture that a copy of what was purged shows is the copy's from then on. One put away is shown by
+	// nothing, and one of a message goes with it: whoever wrote its address elsewhere may not have read it
+	keptByAnother: (id) => {
+		if (
+			!any(sql, "SELECT 1 FROM files WHERE id = ? AND archived = 0 AND home_type <> 'message'", id)
+		) {
+			return false
+		}
+		for (const [homeType, asked] of SHOWING) {
+			const [home] = rows(sql, Showing, `${asked} LIMIT 1`, id)
+			if (home !== undefined) {
+				sql.run("UPDATE files SET home_type = ?, home = ? WHERE id = ?", homeType, home.id, id)
+				return true
+			}
+		}
+		return false
+	},
 })
 
 const shown = (row: typeof FileRow.Type): File => {

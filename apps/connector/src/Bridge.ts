@@ -101,7 +101,7 @@ import { makeAcp, SESSION_SERVER } from "./Acp.ts"
 import type { AcpError, KiraKey } from "./Acp.ts"
 import { serversFor, withOneMore } from "./ToolServers.ts"
 import type { Variables } from "./ToolServers.ts"
-import { forgetKept, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
+import { forgetKept, letWaitsGo, readKept, runAcpSession, writeKept } from "./AcpSessions.ts"
 import type { AcpRunner } from "./AcpSessions.ts"
 import type { Agreements } from "./Allowing.ts"
 import { Broken, serveChannels } from "./DataLine.ts"
@@ -230,6 +230,8 @@ export interface BridgeOptions {
 	readonly tryServer?: (server: MachineServer) => Effect.Effect<ServerTried>
 	/** Runs projects' archive scripts, the ones this machine's owner allowed. Left out, none is run. */
 	readonly scripts?: ArchiveScripts
+	/** The kira this is the bridge to, said with what is kept of each session. */
+	readonly door?: string
 	/** Keeps the pictures sent to each session. Left out, a message with pictures is refused. */
 	readonly pictures?: Pictures
 	/** Opens shells for this machine's owner, where they allow them. Left out, there are none here. */
@@ -692,7 +694,10 @@ export const makeBridge = (
 									// one kept nowhere is a turn that can't be taken back, and never one that can't begin
 									turnBegins: (said) => places?.turnBegins(session.id, said) ?? Effect.succeed([]),
 									keptWrite: (kept) =>
-										writeKept(session.id, kept).pipe(
+										writeKept(session.id, {
+											...kept,
+											...(options.door === undefined ? {} : { door: options.door }),
+										}).pipe(
 											Effect.provideService(FileSystem.FileSystem, files),
 											Effect.ignore({ log: true }),
 										),
@@ -1206,6 +1211,8 @@ export const makeBridge = (
 			return Effect.as(files.makeDirectory(folder, { recursive: true, mode: 0o700 }), folder)
 		}
 
+		/** The sessions kira names no more whose waiting words were let go. */
+		const wordless = new Set<string>()
 		/** The sessions running here that are a bot's. */
 		const bots = new Set<string>()
 		/**
@@ -1245,6 +1252,10 @@ export const makeBridge = (
 				yield* pictures?.clearBut(live) ?? Effect.void
 				// the sessions whose agent runs here now, read before any is ended or started
 				const running = yield* runningNow()
+				yield* letWaitsGo(options.door, new Set([...live, ...running]), wordless).pipe(
+					Effect.provideService(FileSystem.FileSystem, files),
+					Effect.ignore({ log: true }),
+				)
 				for (const session of sessions) {
 					if (session.ending === true) {
 						if (session.state !== "ended") {

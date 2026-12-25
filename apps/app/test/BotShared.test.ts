@@ -3,6 +3,7 @@ import type { Board } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
@@ -53,6 +54,8 @@ const SharedMemoryStage = Html.component({
 	update: ($) => $.model,
 	view: (h) => Memory(h, { key: "memory", props: { bot: MAX, name: "Max", shared: true } }),
 })
+
+const DraftMessage = UiSchema.TaggedEnum({ Reread: {} })
 
 const PublishStage = Html.component({
 	name: "PublishStage",
@@ -126,6 +129,47 @@ describe("a bot a person shares", () => {
 			[held?.hosted.get(MAX)?.instructions, held?.hosted.get(MAX)?.draft],
 			[DRAFT, null],
 		)
+	})
+
+	it("says a teammate may have written the draft, and puts back one discarded", async () => {
+		let held: Board | undefined
+		const { layer } = world(
+			(made) => {
+				held = made
+				seed(made, BEA)
+				made.hosted.edit(MAX, { instructions: DRAFT }, person(BEA, 6))
+			},
+			["anthropic/model-1"],
+		)
+		const DraftStage = Html.component({
+			name: "DraftStage",
+			model: Schema.Struct({ draft: Schema.NullOr(Schema.String) }),
+			message: DraftMessage,
+		}).make({
+			init: () => ({ draft: DRAFT }),
+			update: ($) => $.evolve({ draft: held?.hosted.get(MAX)?.draft ?? null }),
+			view: (h, model) =>
+				h.div.children(
+					Publish(h, {
+						key: "publish",
+						props: { bot: MAX, name: "Max", purpose: "", draft: model.draft },
+					}),
+					h.button.on("click", DraftMessage.Reread()).children("Read again"),
+				),
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(DraftStage, {})
+			yield* page.expect(Locator.text("A teammate may have written it", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Discard draft" }))
+			assert.isNull(held?.hosted.get(MAX)?.draft)
+			yield* page.click(HtmlLocator.role("button", { name: "Read again" }))
+			yield* page.expect(Locator.text("Draft discarded.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			assert.strictEqual(held?.hosted.get(MAX)?.draft, DRAFT)
+			yield* page.click(HtmlLocator.role("button", { name: "Read again" }))
+			yield* page.expect(Locator.text(DRAFT)).toExist()
+			yield* page.expect(Locator.text("Draft discarded.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("shows a note it proposes whole, with whose conversation it came from, and adds it or not", async () => {

@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import type { HttpClient } from "effect/http"
-import { call } from "./CodeRun.ts"
+import { call, callAgain } from "./CodeRun.ts"
 import { give } from "./CodeStartFiles.ts"
 import { picturesOf } from "./bots/Pictures.ts"
 
@@ -18,6 +18,7 @@ export const sendCode =
 		local = false,
 		how,
 		said,
+		again = false,
 	}: {
 		readonly id: string
 		readonly text: string | null
@@ -25,6 +26,7 @@ export const sendCode =
 		readonly files?: ReadonlyArray<globalThis.File> | undefined
 		readonly how?: "steer" | "queue" | undefined
 		readonly said?: string | undefined
+		readonly again?: boolean | undefined
 	}) =>
 		text === null
 			? call(
@@ -44,7 +46,7 @@ export const sendCode =
 							? []
 							: [{ name: one.name, path: one.path, size: one.size }],
 					)
-					const answered = yield* call(
+					const answered = yield* callAgain(
 						http,
 						HttpClientRequest.post(`/api/code/sessions/${id}/messages`).pipe(
 							HttpClientRequest.bodyJsonUnsafe({
@@ -56,6 +58,7 @@ export const sendCode =
 							}),
 						),
 						Schema.Unknown,
+						again && said !== undefined,
 					)
 					return Schema.is(Schema.Struct({ note: Schema.String }))(answered) ? answered.note : null
 				})

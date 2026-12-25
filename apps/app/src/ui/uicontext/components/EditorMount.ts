@@ -101,8 +101,7 @@ import {
 	codeLanguages,
 	blockTag,
 	classOf,
-	FRAME_ALLOW,
-	FRAME_SANDBOX,
+	elsewhereKind,
 	isPerson,
 	isTime,
 	layTex,
@@ -119,6 +118,7 @@ import {
 import type { TexKit } from "./EditorBlocks.ts"
 import type { EarlyGlobal } from "./EditorEarly.ts"
 import { replayEarly } from "./EditorEarly.core.ts"
+import { elsewhereNode, siteOf } from "./Elsewhere.ts"
 import { parseTex } from "./Tex.ts"
 import { iconPaths } from "./icons/paths.ts"
 import { isHtmlElement, isNode, isTag } from "./Nodes.ts"
@@ -1051,16 +1051,10 @@ const drawBlock = (
 						? frameSrc(e.src ?? e.href)
 						: mediaSrc(e.src ?? e.href)
 			if (e.media !== undefined && media !== undefined) {
-				if (e.media === "frame") {
-					const page = el("iframe", classOf(blockStyles.media, blockStyles.mediaFrame))
-					page.src = media
-					page.title = e.title
-					page.loading = "lazy"
-					page.setAttribute("sandbox", FRAME_SANDBOX)
-					page.setAttribute("allow", FRAME_ALLOW)
-					page.referrerPolicy = "strict-origin-when-cross-origin"
-					page.allowFullscreen = true
-					node.append(page)
+				const site = siteOf(media)
+				if (site !== undefined) {
+					const asked = { kind: elsewhereKind(e.media), address: media, title: e.title }
+					node.append(elsewhereNode(asked, site))
 				} else if (e.media === "pdf") {
 					// the app serves the file as a PDF (and nothing else at that address), so the browser's viewer opens it
 					const doc = el("iframe", classOf(blockStyles.media, blockStyles.mediaPdf))
@@ -1068,7 +1062,7 @@ const drawBlock = (
 					doc.title = e.title
 					doc.loading = "lazy"
 					node.append(doc)
-				} else {
+				} else if (e.media !== "frame") {
 					const player = el(e.media, classOf(blockStyles.media))
 					player.src = media
 					player.controls = true
@@ -1160,7 +1154,11 @@ const drawBlock = (
 			const frame = el("span", classOf(blockStyles.pictureFrame))
 			frame.contentEditable = "false"
 			const src = block.image === undefined ? undefined : imageSrc(block.image.src)
-			if (block.image === undefined || src === undefined) {
+			const site = src === undefined ? undefined : siteOf(src)
+			if (block.image !== undefined && src !== undefined && site !== undefined) {
+				const title = block.image.alt ?? plainText(block.content)
+				frame.append(elsewhereNode({ kind: "picture", address: src, title }, site))
+			} else if (block.image === undefined || src === undefined) {
 				// no picture yet: choose a file, or paste or drop one here
 				const pick = el("span", classOf(blockStyles.picturePick))
 				const button = el("label", classOf(blockStyles.pickButton))

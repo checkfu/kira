@@ -1,5 +1,6 @@
 import type { Block } from "./ui/uicontext/components/Blocks.ts"
 import { fromMarkdown } from "./ui/uicontext/components/Blocks.ts"
+import { siteOf } from "./ui/uicontext/components/Elsewhere.ts"
 
 // An issue's description is kept as the text its writer typed: people and bots write markdown
 // into it, bots read it raw, and search matches it. So it is never run through the editor and
@@ -28,26 +29,23 @@ export const asLink = (block: Block): Block => {
 }
 
 /**
- * A description's text as blocks to read. A picture is drawn only when its address is a stored
- * file in `pictures` (the pictures attached to this issue); any other picture in the text, a web
- * address or another record's file, becomes a link with its words, so reading an issue fetches
- * nothing from elsewhere.
+ * Whether a picture may be drawn as one: a stored file in `pictures`, those of the record it is
+ * written in, or another site's, which the page shows only on a press (Elsewhere.ts). Any other (the
+ * file of another record, a path of ours) is a link with its words.
  */
+export const isDrawn = (src: string, pictures: ReadonlySet<string>): boolean => {
+	const stored = storedFileOf(src)
+	return stored === undefined ? siteOf(src) !== undefined : pictures.has(stored)
+}
+
+/** A description's text as blocks to read: reading an issue fetches nothing from elsewhere. */
 export const descriptionBlocks = (
 	text: string,
 	pictures: ReadonlySet<string>,
 ): ReadonlyArray<Block> =>
-	fromMarkdown(text).map((block): Block => {
-		if (block.type !== "image") {
-			return block
-		}
-		const src = block.image?.src ?? ""
-		const stored = storedFileOf(src)
-		if (stored !== undefined && pictures.has(stored)) {
-			return block
-		}
-		return asLink(block)
-	})
+	fromMarkdown(text).map((block) =>
+		block.type !== "image" || isDrawn(block.image?.src ?? "", pictures) ? block : asLink(block),
+	)
 
 /** A to-do's box in a description's line: "- [ ] ", with what is in it. */
 const BOX = /^(\s*[-*+]\s+\[)([ xX])(\])/u

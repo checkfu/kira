@@ -147,6 +147,81 @@ describe("files", () => {
 		assert.strictEqual(files.get("kept")?.home, "t")
 	})
 
+	it("all that is on an issue's docs goes with the issue: files, comments, and tables with their rows", () => {
+		const made = board()
+		made.docs.create({ id: "d", title: "Plan", text: "", home: "issue:t" }, at(ADA, 3), "kd")
+		made.docs.create({ id: "under", title: "Under", text: "", home: "doc:d" }, at(ADA, 3), "ku")
+		made.messages.post({ id: "m", homeType: "doc", home: "under", body: "Hm" }, at(ADA, 4), "km")
+		made.tables.create({ id: "tb", title: "Costs", doc: "d" }, at(ADA, 4), "kt")
+		made.tables.addRow({ id: "row", table: "tb", cells: {} }, at(ADA, 5), "kr")
+		made.docs.create({ id: "deep", title: "Deep", text: "", home: "row:row" }, at(ADA, 6), "kp")
+		for (const [file, home, id] of [
+			["f1", "doc", "under"],
+			["f2", "message", "m"],
+			["f3", "doc", "deep"],
+		] as const) {
+			made.files.begin(png(file), `blob-${file}`, at(ADA, 10))
+			made.files.attach(file, home, id, at(ADA, 11), `a-${file}`)
+		}
+		made.issues.edit("t", "archived", false, true, at(ADA, 20), "x")
+		made.issues.purge("t", at(ADA, 21), "p")
+		const { tables } = made.backup()
+		for (const table of ["docs", "messages", "data_tables", "data_rows", "files"]) {
+			assert.deepStrictEqual(tables[table], [], table)
+		}
+		assert.deepStrictEqual(made.files.sweep(22).toSorted(), ["blob-f1", "blob-f2", "blob-f3"])
+	})
+
+	it("a picture that a copy still shows is the copy's when the first is erased; what no copy shows goes", () => {
+		const made = board()
+		const { files, issues, docs } = made
+		const put = (file: string, home: "issue" | "doc", id: string) => {
+			files.begin(png(file), `blob-${file}`, at(ADA, 10))
+			files.attach(file, home, id, at(ADA, 11), `a-${file}`)
+		}
+		put("shot", "issue", "t")
+		put("loose", "issue", "t")
+		issues.edit("t", "description", "", "![shot](/api/files/shot)", at(ADA, 12), "d")
+		issues.copy("t", "t2", at(ADA, 13), "c")
+		issues.edit("t", "archived", false, true, at(ADA, 20), "x")
+		issues.purge("t", at(ADA, 21), "p")
+		assert.deepStrictEqual([files.get("shot")?.homeType, files.get("shot")?.home], ["issue", "t2"])
+		assert.strictEqual(files.bytesOf("shot", at(BEN, 22)).blob, "blob-shot")
+		assert.isUndefined(files.get("loose"))
+		assert.deepStrictEqual(files.sweep(23), ["blob-loose"])
+		// a doc's too, and it goes with the last that shows it
+		docs.create({ id: "d", title: "Plan", text: "" }, at(ADA, 30), "kd")
+		put("chart", "doc", "d")
+		docs.create(
+			{ id: "d2", title: "Plan copy", text: "![chart](/api/files/chart)" },
+			at(ADA, 31),
+			"kd2",
+		)
+		for (const [id, holder] of [
+			["d", "d2"],
+			["d2", undefined],
+		] as const) {
+			docs.edit(id, "archived", false, true, at(ADA, 40), `x-${id}`)
+			docs.purge(id, at(ADA, 41), `p-${id}`)
+			assert.strictEqual(files.get("chart")?.home, holder)
+		}
+	})
+
+	it("a message's file goes with it, whoever else wrote its address", () => {
+		const { files, issues, messages } = board()
+		messages.post({ id: "m", homeType: "issue", home: "t", body: "See" }, at(ADA, 5), "m")
+		files.begin(png("said"), "blob-said", at(ADA, 10))
+		files.attach("said", "message", "m", at(ADA, 11), "a")
+		issues.file(
+			{ id: "o", title: "Other", description: "![said](/api/files/said)" },
+			at(BEN, 12),
+			"o",
+		)
+		issues.edit("t", "archived", false, true, at(ADA, 20), "x")
+		issues.purge("t", at(ADA, 21), "p")
+		assert.isUndefined(files.get("said"))
+	})
+
 	it("a message carries at most ten, and purging the issue takes its files and its messages' files", () => {
 		const made = board()
 		const { files, messages, issues } = made

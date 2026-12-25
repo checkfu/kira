@@ -203,6 +203,7 @@ const hold = (signed: Kept, { dir }: Going) =>
 			// a message cut off with a line is not typed again over the next
 			deliveries: yield* makeDeliveries,
 			cwd,
+			door: signedIn.door,
 			arranging: yield* makeArranging({ start: cwd, browser: browsers.offered }),
 			browsers,
 			places,
