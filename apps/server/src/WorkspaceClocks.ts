@@ -173,6 +173,12 @@ const clocksOf = ({
 		nextDue: (now) => Effect.sync(() => board.automations.history.nextDue(now)),
 		tend: (now) => Effect.sync(() => board.automations.history.tend(now)),
 	}
+	/** The copies of docs that public links showed their guests: gone as each link ends. */
+	const linksClock: Timed = {
+		name: "ended public links",
+		nextDue: () => Effect.sync(() => board.publicLinks.nextDue()),
+		tend: (now) => Effect.sync(() => board.publicLinks.tend(now)),
+	}
 	/** Issues nearly past the time a rule gives them, or past it: told of as each comes. */
 	const slaClock: Timed = {
 		name: "SLAs",
@@ -236,6 +242,7 @@ const clocksOf = ({
 		queuesClock,
 		staleClock,
 		historyClock,
+		linksClock,
 		slaClock,
 		startFilesClock,
 		runsClock,

@@ -125,6 +125,32 @@ describe("the workspace's alarm", () => {
 		}),
 	)
 
+	it.effect("lets go of a doc's words, kept for a public link, as the link ends", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(START)
+			const { sql, board, alarm, scheduler, ringWhenDue } = workspace()
+			board.docs.create({ id: "d", title: "Plan", text: "Secret words." }, person(ADA, START), "d")
+			board.publicLinks.make(
+				{
+					id: "link_a",
+					digest: "a".repeat(64),
+					item: { kind: "doc", id: "d" },
+					version: null,
+					expiresAt: START + DAY,
+					site: null,
+					confirmed: null,
+				},
+				person(ADA, START),
+			)
+			const kept = () => JSON.stringify(sql.all("SELECT kept FROM public_links"))
+			assert.include(kept(), "Secret words.")
+			yield* scheduler.wake
+			assert.strictEqual(yield* ringWhenDue, START + DAY)
+			assert.strictEqual(kept(), '[{"kept":null}]')
+			assert.isNull(alarm.at)
+		}),
+	)
+
 	it.effect("wakes an idle workspace for an admitted run in a restored backup", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(START)

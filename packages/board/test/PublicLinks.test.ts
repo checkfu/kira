@@ -160,6 +160,44 @@ describe("a public link", () => {
 		)
 	})
 
+	it("keeps its copy until it ends and no longer, in a restored workspace too", () => {
+		const { sql, links } = setUp({ keep: (id) => `<p>${id} as it was</p>` })
+		assert.isNull(links.nextDue())
+		links.make(link("link_a"), person(ADA, 10))
+		assert.isNull(links.nextDue())
+		links.make(link("link_b", { expiresAt: 2 * DAY }), person(ADA, 10))
+		links.make(link("link_c", { expiresAt: DAY }), person(ADA, 10))
+		assert.strictEqual(links.nextDue(), DAY)
+		const restored = memory()
+		const there = makeBoard(restored).publicLinks
+		restore(restored, backup(sql))
+		for (const [db, each] of [
+			[sql, links],
+			[restored, there],
+		] as const) {
+			const kept = () =>
+				JSON.stringify(db.all("SELECT id FROM public_links WHERE kept IS NOT NULL ORDER BY id"))
+			const all = kept()
+			each.tend(DAY - 1)
+			assert.strictEqual(kept(), all)
+			each.tend(DAY)
+			assert.strictEqual(kept(), '[{"id":"link_a"},{"id":"link_b"}]')
+			assert.strictEqual(each.nextDue(), 2 * DAY)
+			each.tend(9 * DAY)
+			assert.strictEqual(kept(), '[{"id":"link_a"}]')
+			assert.isNull(each.nextDue())
+			assert.lengthOf(db.all("SELECT id FROM public_links"), 3)
+		}
+		assert.strictEqual(
+			Option.getOrThrow(links.view(digest("a"), 9 * DAY, at)).body,
+			"<p>one as it was</p>",
+		)
+		// there is no way to make an ended one good again, which would show guests nothing
+		refusedWith("NotFound", () => {
+			links.refresh("link_b", { site: null, confirmed: null }, person(ADA, 9 * DAY))
+		})
+	})
+
 	it("is not made for what is not there, a kind nobody can share, or an end that has passed", () => {
 		const { sql, board, links } = setUp()
 		refusedWith("NotFound", () => {
