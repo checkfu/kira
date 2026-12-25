@@ -1,13 +1,10 @@
 import {
+	OUTPUT_MOST,
 	RUN_LINE_MOST,
 	RUN_LINES_AT_ONCE,
 	RUN_LINES_KEPT,
-	type RunLog,
-	type RunLogTold,
-	type RunLogWant,
-} from "@kira/board/RunWords"
-import { OUTPUT_MOST } from "@kira/board/SetupWords"
-import type { RunState } from "@kira/wire/MachineApi"
+} from "@kira/wire/MachineApi"
+import type { RunLog, RunLogTold, RunLogWant, RunState } from "@kira/wire/MachineApi"
 import * as Clock from "effect/Clock"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -277,8 +274,11 @@ export const makeRunScripts = (
 				}),
 			).pipe(Effect.ensuring(Deferred.succeed(started, null)))
 
-		const over = (why: "exited" | "not_started" | "no_ports", code: number | null, output = "") =>
-			({ _tag: "Over", why, code, output }) as const satisfies RunState
+		const over = (
+			why: Extract<RunState, { _tag: "Over" }>["why"],
+			code: number | null,
+			output = "",
+		) => ({ _tag: "Over", why, code, output }) as const satisfies RunState
 
 		/** Where a run answers: what its processes listen on, or the ports kept for it that answer. */
 		const portsOf = (run: Held) =>
@@ -308,12 +308,8 @@ export const makeRunScripts = (
 
 		return {
 			/** A session's run, as it stands or as it ended. */
-			of: (
-				session: string,
-			): { readonly id: string; readonly state: RunState; readonly going: boolean } | undefined => {
-				const run = held.get(session)
-				return run && { id: run.id, state: run.state, going: run.going !== undefined }
-			},
+			of: (session: string): { readonly id: string; readonly state: RunState } | undefined =>
+				held.get(session),
 			isGoing: (session: string): boolean => held.get(session)?.going !== undefined,
 			/** The sessions with a run that goes, of this project. */
 			goingOf: (project: string): ReadonlyArray<string> =>
@@ -378,7 +374,7 @@ export const makeRunScripts = (
 				}),
 
 			/** Stops a session's run and everything it started. Answers once none of it is left. */
-			stop: (session: string): Effect.Effect<void> =>
+			stop: (session: string, why: "stopped" | "replaced" = "stopped"): Effect.Effect<void> =>
 				Effect.suspend(() => {
 					const run = held.get(session)
 					const going = run?.going
@@ -386,7 +382,7 @@ export const makeRunScripts = (
 						return Effect.void
 					}
 					run.going = undefined
-					run.state = { _tag: "Over", why: "stopped", code: null, output: "" }
+					run.state = over(why, null)
 					return Effect.andThen(Fiber.interrupt(going.fiber), unnoted(session))
 				}),
 			/** Lets go of what is kept of a session's run that is over. */
