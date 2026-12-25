@@ -168,7 +168,6 @@ export const projectSummaryOf = (project: ProjectListed, call: DoorCall): Projec
 /** Who said it, as the bot reading it hears: its own words are "you". */
 const saidBy = (by: "person" | "agent") => (by === "agent" ? "you" : by)
 
-/** What the door answers when it is read: an issue, a project or a doc in full, with its thread, activity and links. */
 /** How a run stands, as the board knows it; its lines and ports are its machine's to tell. */
 const runRead = ({ state, stopping }: Pick<RunWanted, "state" | "stopping">): CodeRunRead => {
 	if (state._tag === "Over") {
@@ -194,6 +193,7 @@ const runRead = ({ state, stopping }: Pick<RunWanted, "state" | "stopping">): Co
 	}
 }
 
+/** What the door answers when it is read: an issue, a project or a doc in full, with its thread, activity and links. */
 export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTables) => {
 	const runs = makeDoorRuns(board)
 	const dashboards = makeDoorDashboards(board)
