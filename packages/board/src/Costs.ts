@@ -61,6 +61,8 @@ export type TurnSpent = typeof TurnSpent.Type
 export const TaskSpent = Schema.Struct({ task: Schema.String, runs: Schema.Int, each: Cost })
 export type TaskSpent = typeof TaskSpent.Type
 
+const DAY_MS = 86_400_000
+
 const PricedRow = Schema.Struct({ micros: Schema.NullOr(Schema.Int), unpriced: Schema.Int })
 const TurnRow = Schema.Struct({ turn: Schema.Int, ...PricedRow.fields })
 const KeptRow = Schema.Struct({
@@ -167,19 +169,20 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 	/** How much of its model's context a session fills; null until its agent, or the service, has said. */
 	context: (session: string): ContextUse | null => contextIn(sql, session),
 
-	/** What a question of kira's own to a model cost, asked for a session: it is part of what the session cost, and one asked again adds to it. */
+	/** What a question of kira's own to a model cost, asked for a session: it is part of what the session cost. One asked again adds to its day's, so each day keeps its own. */
 	keepSide: (
 		session: string,
 		purpose: SidePurpose,
 		{ micros, unpriced, at }: Omit<TurnCost, "turn">,
 	): void => {
 		sql.run(
-			`INSERT INTO side_costs (session, purpose, micros, unpriced, at) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (session, purpose) DO UPDATE SET
+			`INSERT INTO side_costs (session, purpose, day, micros, unpriced, at) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (session, purpose, day) DO UPDATE SET
 				micros = CASE WHEN micros IS NULL THEN excluded.micros ELSE micros + COALESCE(excluded.micros, 0) END,
 				unpriced = unpriced + excluded.unpriced, at = excluded.at`,
 			session,
 			purpose,
+			Math.floor(at / DAY_MS),
 			micros,
 			unpriced,
 			at,
@@ -187,7 +190,7 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 		beat()
 	},
 
-	/** What a bot's conversations cost in such questions, those last asked from a moment on; null for none. */
+	/** What a bot's conversations cost in such questions from a moment on; null for none. */
 	ofSide: (bot: string, purpose: SidePurpose, from: number): Cost | null => {
 		const [sum] = rows(
 			sql,
@@ -236,22 +239,24 @@ export const makeCosts = (sql: Sql, beat: () => void) => ({
 		).map(({ turn, at, ...priced }) => ({ turn, at, cost: costOf(priced) })),
 
 	/**
-	 * What a bot's conversations cost from a moment on, whoever each is with, and the pictures it made;
-	 * null when no turn's cost was read since and it made none.
+	 * What a bot's conversations cost from a moment on, whoever each is with: their turns, what kira asked
+	 * a model for them, and the pictures it made. Null when there was none of these since.
 	 */
 	ofBot: (bot: string, from: number): Cost | null => {
 		const [sum] = rows(
 			sql,
-			Schema.Struct({ ...PricedRow.fields, turns: Schema.Int }),
-			`SELECT SUM(micros) AS micros, COALESCE(SUM(unpriced), 0) AS unpriced, COUNT(*) AS turns FROM (
+			Schema.Struct({ ...PricedRow.fields, counted: Schema.Int }),
+			`SELECT SUM(micros) AS micros, COALESCE(SUM(unpriced), 0) AS unpriced, COUNT(*) AS counted FROM (
 				SELECT t.micros, t.unpriced
 				FROM code_turn_costs t JOIN code_sessions s ON s.id = t.session WHERE s.bot = ?1 AND t.at >= ?2
+				UNION ALL SELECT c.micros, c.unpriced
+				FROM side_costs c JOIN code_sessions s ON s.id = c.session WHERE s.bot = ?1 AND c.at >= ?2
 				UNION ALL SELECT micros, 0 FROM bot_pictures WHERE bot = ?1 AND at >= ?2 AND state <> 'refused'
 			)`,
 			bot,
 			from,
 		)
-		return sum === undefined || sum.turns === 0 ? null : costOf(sum)
+		return sum === undefined || sum.counted === 0 ? null : costOf(sum)
 	},
 
 	/**
