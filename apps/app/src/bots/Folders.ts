@@ -13,12 +13,14 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part } from "./parts.ts"
 
 // The folders on its person's own computers a bot may work in, for them to give and take away: a row
 // for each, and a form that gives one of those a computer keeps for the workspace's projects.
 
 const styles = stylex.create({
+	title: { margin: 0, fontSize: font.base, fontWeight: 500 },
 	box: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 8 },
 	means: { margin: 0, paddingInlineStart: 18, display: "flex", flexDirection: "column", gap: 4 },
 	add: { display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 8 },
@@ -134,6 +136,7 @@ export const BotFolders = Html.component({
 		return h.section
 			.attrs({ "aria-label": "Folders on your computer", ...sx(styles.box) })
 			.children(
+				h.h3.attrs(sx(styles.title)).children("Folders on your computer"),
 				h.p
 					.attrs(sx(part.hint))
 					.children(

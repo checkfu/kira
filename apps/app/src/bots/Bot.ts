@@ -879,7 +879,6 @@ const BotHomeShown = Html.component({
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
 					h.children.choices(),
 					h.children.sites(),
-					h.h3.attrs(sx(styles.sectionTitle)).children("Folders on your computer"),
 					h.children.folders(),
 				)
 		const mayUse =

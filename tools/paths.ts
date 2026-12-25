@@ -568,7 +568,9 @@ const PATHS: ReadonlyArray<Path> = [
 		walk: async ({ page, open, seen }) => {
 			const folders = page.getByRole("region", { name: "Folders on your computer" })
 			const connect = folders.getByRole("link", { name: "connect your computer" })
-			await open(`/bots/yours/${BOT}`, connect)
+			const more = page.getByText(/^More about Ivy/u)
+			await open(`/bots/yours/${BOT}`, more)
+			await more.click()
 			await seen(folders.getByText("It has none until you give it one."))
 			await connect.click()
 			await page.waitForURL(/\/code\/machines/u)
