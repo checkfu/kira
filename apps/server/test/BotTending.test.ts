@@ -267,7 +267,7 @@ describe("tending bots that live in kira", () => {
 					attempt: "kira-chat-chat_00000002",
 					from: "sesn_1",
 					title: "What day is it?",
-						toolsOff: [],
+					toolsOff: [],
 					text: "What day is it?",
 				},
 			])
