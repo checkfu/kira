@@ -697,11 +697,14 @@ export const makeBridge = (
 											Effect.ignore({ log: true }),
 										),
 									told: (state) =>
-										Effect.andThen(
-											// one that never started has no place: it says only that it is over
-											state === "ended" ? Effect.void : Deferred.await(placed),
-											tell(kira.told(session.id, state)),
-										),
+										// kira stopped naming it, so it knows: said now, it could end one named again since
+										state === "ended" && session.bot !== undefined && !bots.has(session.id)
+											? Effect.void
+											: Effect.andThen(
+													// one that never started has no place: it says only that it is over
+													state === "ended" ? Effect.void : Deferred.await(placed),
+													tell(kira.told(session.id, state)),
+												),
 									offers: (choices) =>
 										Effect.andThen(
 											Deferred.await(placed),

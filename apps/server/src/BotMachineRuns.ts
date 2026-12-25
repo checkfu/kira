@@ -201,7 +201,7 @@ export const withMachineRuns = <H extends Host>(board: Board, on: H, hand: Hand)
 		),
 		latest: either(host.latest, (chat) =>
 			Effect.sync((): HostTurn => {
-				const { state, at: stood, said, answer, ended } = board.botMachines.turn(chat)
+				const { state, at: stood, said, answer, cut, ended } = board.botMachines.turn(chat)
 				return {
 					turn:
 						state === "ended"
@@ -212,6 +212,7 @@ export const withMachineRuns = <H extends Host>(board: Board, on: H, hand: Hand)
 					said,
 					current: answer,
 					asks: state === "waiting",
+					...(cut === null ? {} : { cut }),
 					...(stood === null ? {} : { at: stood }),
 					...(ended === null ? {} : { replySeq: ended, endedAt: ended }),
 				}
