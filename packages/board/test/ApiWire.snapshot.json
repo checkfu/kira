@@ -1429,13 +1429,19 @@
 	},
 	"People": {
 		"payload": "3eacb7e067800267",
-		"success": "63130d977418e80d",
+		"success": "c2ea02e19297646b",
+		"error": "1b40248a0fbd890e",
+		"middlewares": ["kira/board/Gated"]
+	},
+	"PersonEndSignIns": {
+		"payload": "53321e8b484297c0",
+		"success": "3eacb7e067800267",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"PersonInvite": {
 		"payload": "895e138b61fdd810",
-		"success": "af0bf40f649bbdc0",
+		"success": "fc6b2cbba8096bed",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1447,13 +1453,13 @@
 	},
 	"PersonRename": {
 		"payload": "8ed8681898757252",
-		"success": "af0bf40f649bbdc0",
+		"success": "fc6b2cbba8096bed",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"PersonSetRole": {
 		"payload": "0cb064186c722d60",
-		"success": "af0bf40f649bbdc0",
+		"success": "fc6b2cbba8096bed",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

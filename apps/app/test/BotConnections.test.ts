@@ -11,7 +11,7 @@ import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // What a bot takes of the workspace's connections: its person takes one here, lets it go here,
-// and connects an app the workspace has none of yet from the same wall the Connectors page shows.
+// and connects an app the workspace has none of yet from the same wall the Connections page shows.
 
 const BOT = `agent_${"c".repeat(32)}`
 
@@ -48,8 +48,8 @@ describe("what a bot may use", () => {
 			yield* page.expect(Locator.text("No app is taken yet", { exact: false })).toExist()
 			// not working yet: its row says so, and leads to where it is set up
 			yield* page
-				.expect(HtmlLocator.role("link", { name: "Checking, in Connectors" }))
-				.toHaveAttribute("href", "/bots/connectors")
+				.expect(HtmlLocator.role("link", { name: "Checking, in Connections" }))
+				.toHaveAttribute("href", "/bots/connections")
 			yield* page.click(HtmlLocator.role("switch", { name: "Take https://tools.example.com/mcp" }))
 			// taken: the board has it, and the row moved under what it takes
 			assert.deepStrictEqual(board.connections.get("c1")?.attached, [BOT])
@@ -135,7 +135,7 @@ describe("what a bot may use", () => {
 			// its own one reads with nothing to take: the switch is on the workspace's alone
 			yield* page.expect(Locator.text("this bot's own")).toExist()
 			assert.strictEqual(board.connections.get("c-own")?.attached.length, 0)
-			// the wall opens in the sheet, with the tile for a server by its address as the Connectors
+			// the wall opens in the sheet, with the tile for a server by its address as the Connections
 			// page has it: the form it opens is the same one, so no page dead-ends
 			yield* page.click(HtmlLocator.role("button", { name: "Connect an app" }))
 			yield* page.expect(Locator.text("Connect an app for Max")).toExist()

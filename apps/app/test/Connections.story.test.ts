@@ -10,7 +10,7 @@ import { ConnectionAttach, DisconnectTool } from "../src/Kira.ts"
 import { failureOf, IDLE } from "../src/Asked.ts"
 import { showToast } from "../src/ui/uicontext/components/Toast.ts"
 
-// What stands open on the Connectors page, and on a bot's page: one union each, every path of it
+// What stands open on the Connections page, and on a bot's page: one union each, every path of it
 // taken here by a message. The forms and drawers as a person sees them are the Plays'
 // (Connections.test.ts, BotConnections.test.ts).
 
@@ -21,7 +21,7 @@ const APP = "app-made-up"
 /** One Story, its scope closed when the test ends. */
 const story = (name: string, run: () => Promise<void>) => it(name, run)
 
-describe("what stands open on the Connectors page", () => {
+describe("what stands open on the Connections page", () => {
 	story(
 		"is one thing at a time: an app's form, the form for a server by its address, or a connection's drawer",
 		() =>

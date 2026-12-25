@@ -31,13 +31,13 @@ describe("an old address", () => {
 		// the apps connected as bots live in Settings now
 		assert.strictEqual(landsOn("/bots/connected"), "/settings/mcp (redirected)")
 		assert.strictEqual(landsOn("/agents/connected"), "/settings/mcp (redirected)")
-		// the connectors page has its own word
-		assert.strictEqual(landsOn("/bots/connections"), "/bots/connectors (redirected)")
-		assert.strictEqual(landsOn("/agents/connections"), "/bots/connectors (redirected)")
+		// the page of connected apps had another word
+		assert.strictEqual(landsOn("/bots/connectors"), "/bots/connections (redirected)")
+		assert.strictEqual(landsOn("/agents/connections"), "/bots/connections (redirected)")
 	})
 
 	it("and the new addresses are their own", () => {
 		assert.strictEqual(landsOn("/bots"), "/bots")
-		assert.strictEqual(landsOn("/bots/connectors"), "/bots/connectors")
+		assert.strictEqual(landsOn("/bots/connections"), "/bots/connections")
 	})
 })
