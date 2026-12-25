@@ -3893,4 +3893,18 @@ CREATE TABLE connection_offers (
 ) STRICT;
 CREATE INDEX connection_offers_bot ON connection_offers (bot, person, asked_at);
 `,
+	// what a second model said of the calls it looked at before a bot's person was asked (BotReviews.ts):
+	// the app and the tool, never what the call held
+	`
+CREATE TABLE bot_reviews (
+	session TEXT NOT NULL,
+	call TEXT NOT NULL,
+	address TEXT NOT NULL,
+	tool TEXT NOT NULL,
+	state TEXT NOT NULL,
+	why TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (session, call)
+) STRICT, WITHOUT ROWID;
+`,
 ]

@@ -248,6 +248,7 @@ describe("a bot's own secrets", () => {
 		assert.isFalse(asks("usual"))
 		assert.isTrue(asks("usual", [], true))
 		assert.isTrue(asks("careful", [], true))
+		assert.isTrue(asks("reviewed", [], true))
 		assert.isFalse(asks("free", [], true))
 		// one whose computer is off has no command to ask about
 		assert.isFalse(asks("usual", ["computer"], true))

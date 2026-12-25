@@ -53,6 +53,7 @@ import { makeBotSuggestions } from "./BotSuggestions.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { BOT_VERSIONS_SHOWN, titleOf } from "./HostedBotTypes.ts"
 import type { BotVersion } from "./HostedBotTypes.ts"
+import { makeBotReviews } from "./BotReviews.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -813,6 +814,12 @@ export const makeBoard = (
 	const bridge = makeBridge(sql, records)
 	const connections = makeConnections(sql, records)
 	const connectionOffers = makeConnectionOffers(sql, hosted, connections)
+	const botReviews = makeBotReviews(sql, {
+		bots,
+		connections,
+		stopped: botBudgets.stopped,
+		beat: () => records.beat(),
+	})
 	const botFiles = makeBotFiles({
 		hosted,
 		automations,
@@ -2148,6 +2155,7 @@ export const makeBoard = (
 		botGroups,
 		botFiles,
 		timeline,
+		botReviews,
 		conversationRuns,
 
 		/**
