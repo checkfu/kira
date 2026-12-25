@@ -3,7 +3,7 @@ import { motionRenamed, motionUsed, playingOf, PlayMotion, stepMoved } from "./M
 import { drawnIn, keyedIn, stateOf } from "./LayerStates.ts"
 import {
 	motionsOf,
-	readFile,
+	isLocked,
 	tokensOf,
 	textStylesOf,
 	PLAIN_TYPE,
@@ -33,7 +33,7 @@ export const themeUpdates = {
 	}),
 	SetToken: DesignPageSpec.update("SetToken", ($, { name, value }) => {
 		const { canvas, edit, atOnce, said } = scopeOf($)
-		if (canvas === undefined || readFile($.queries)?.archived === true) {
+		if (canvas === undefined || isLocked($)) {
 			return $.model
 		}
 		if (value !== null) {
@@ -46,7 +46,7 @@ export const themeUpdates = {
 		const { canvas, edit } = scopeOf($)
 		const token = tokensOf(canvas).find((each) => each.name === name)
 		const mode = $.model.themeMode ?? null
-		return token === undefined || mode === null || readFile($.queries)?.archived === true
+		return token === undefined || mode === null || isLocked($)
 			? $.model
 			: edit([
 					{
@@ -92,13 +92,11 @@ export const themeUpdates = {
 	}),
 	AddedToken: DesignPageSpec.update("AddedToken", ($, { kind }) => {
 		const { taken, naming } = scopeOf($)
-		return readFile($.queries)?.archived === true ? $.model : naming(tokenAdded(taken(), kind))
+		return isLocked($) ? $.model : naming(tokenAdded(taken(), kind))
 	}),
 	CopiedToken: DesignPageSpec.update("CopiedToken", ($, { name }) => {
 		const { canvas, taken, naming } = scopeOf($)
-		return readFile($.queries)?.archived === true
-			? $.model
-			: naming(tokenCopied(tokensOf(canvas), name, taken()))
+		return isLocked($) ? $.model : naming(tokenCopied(tokensOf(canvas), name, taken()))
 	}),
 	CopiedTheme: DesignPageSpec.update("CopiedTheme", ($) => {
 		const { canvas } = scopeOf($)
@@ -119,7 +117,7 @@ export const themeUpdates = {
 		if (css === null) {
 			return said("Couldn't paste: the browser didn't allow the clipboard.")
 		}
-		if (readFile($.queries)?.archived === true) {
+		if (isLocked($)) {
 			return $.model
 		}
 		const { tokens, styles, skipped } = readTheme(css)
@@ -176,7 +174,7 @@ export const themeUpdates = {
 	}),
 	UsedMotion: DesignPageSpec.update("UsedMotion", ($, { name }) => {
 		const { canvas, selected, restyledAll, edit } = scopeOf($)
-		if (selected === undefined || readFile($.queries)?.archived === true) {
+		if (selected === undefined || isLocked($)) {
 			return $.model
 		}
 		const state = stateOf($.model.showing, selected.id)
@@ -189,14 +187,12 @@ export const themeUpdates = {
 	}),
 	SetMotion: DesignPageSpec.update("SetMotion", ($, { name, steps }) => {
 		const { edit } = scopeOf($)
-		return readFile($.queries)?.archived === true
-			? $.model
-			: edit([{ _tag: "SetMotion", motion: name, steps }])
+		return isLocked($) ? $.model : edit([{ _tag: "SetMotion", motion: name, steps }])
 	}),
 	MovedMotionStep: DesignPageSpec.update("MovedMotionStep", ($, { name, index, to }) => {
 		const { canvas, edit, turnedAway } = scopeOf($)
 		const motion = motionsOf(canvas).find((each) => each.name === name)
-		if (motion === undefined || readFile($.queries)?.archived === true) {
+		if (motion === undefined || isLocked($)) {
 			return $.model
 		}
 		const steps = stepMoved(motion.steps, index, to)
@@ -206,7 +202,7 @@ export const themeUpdates = {
 	}),
 	RenamedMotion: DesignPageSpec.update("RenamedMotion", ($, { from, to }) => {
 		const { canvas, turnedAway, atOnce } = scopeOf($)
-		if (to === from || canvas === undefined || readFile($.queries)?.archived === true) {
+		if (to === from || canvas === undefined || isLocked($)) {
 			return $.model
 		}
 		if (!isMotionName(to)) {
@@ -235,13 +231,11 @@ export const themeUpdates = {
 	),
 	SetTextStyle: DesignPageSpec.update("SetTextStyle", ($, { name, value }) => {
 		const { edit } = scopeOf($)
-		return readFile($.queries)?.archived === true
-			? $.model
-			: edit([{ _tag: "SetTextStyle", style: name, value }])
+		return isLocked($) ? $.model : edit([{ _tag: "SetTextStyle", style: name, value }])
 	}),
 	AddedTextStyle: DesignPageSpec.update("AddedTextStyle", ($) => {
 		const { canvas, given, naming } = scopeOf($)
-		return readFile($.queries)?.archived === true
+		return isLocked($)
 			? $.model
 			: naming([
 					{

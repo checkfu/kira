@@ -14,7 +14,7 @@ import {
 	tokensOf,
 	comingFrameAt,
 	comingOf,
-	readFile,
+	isLocked,
 	alsoOf,
 	holderFor,
 	pageTakes,
@@ -533,6 +533,10 @@ export const scopeOf = ($: PageUpdate) => {
 	// a variant is being edited, the edits go into that option instead of the component's layers
 	/** `as` kept: what is said is of the styles as the design keeps them, whatever width is shown. */
 	const edit = (said_: ReadonlyArray<Change>, as: "shown" | "kept" = "shown") => {
+		// whatever asked for it: a key, a drag or a field
+		if (isLocked($)) {
+			return $.evolve({})
+		}
 		const changes =
 			as === "kept" || (typedNow()?.part ?? null) !== null
 				? said_
@@ -757,6 +761,9 @@ export const scopeOf = ($: PageUpdate) => {
 	}
 	// layers added: on their way until the answer, which waits for the canvas read to hold them
 	const adding = (changes: ReadonlyArray<Change>) => {
+		if (isLocked($)) {
+			return $.evolve({})
+		}
 		const coming = comingOf(changes)
 		const unread = ($.model.coming ?? []).filter(
 			(each) => !layers.some((layer) => layer.id === each.id),
@@ -777,7 +784,7 @@ export const scopeOf = ($: PageUpdate) => {
 			layer === undefined || layer.kind !== "vector" || layer.locked
 				? undefined
 				: pathIn(layer.content)
-		return read === undefined || readFile($.queries)?.archived === true
+		return read === undefined || isLocked($)
 			? $.model
 			: enter(
 					Mode.Editing({
@@ -904,7 +911,7 @@ export const scopeOf = ($: PageUpdate) => {
 	}
 	/** A text opened to be written in, its caret where it was pressed; an archived one is picked. */
 	const openText = (layer: string, at?: { readonly x: number; readonly y: number }) =>
-		readFile($.queries)?.archived === true || !typable(layer)
+		isLocked($) || !typable(layer)
 			? $.evolve({ selected: ownerOf(layer), refused: refusals })
 			: enter(Mode.Typing(at === undefined ? { layer } : { layer, at })).evolve({
 					selected: ownerOf(layer),
@@ -992,13 +999,11 @@ export const scopeOf = ($: PageUpdate) => {
 						),
 					)
 		})
-		return changes.length === 0 || readFile($.queries)?.archived === true
-			? $.evolve({})
-			: edit(changes)
+		return changes.length === 0 || isLocked($) ? $.evolve({}) : edit(changes)
 	}
 	const toggleAbsolute = () => {
 		const held = pickedLayers().filter((each) => each.parent !== null && !each.locked)
-		if (held.length === 0 || readFile($.queries)?.archived === true) {
+		if (held.length === 0 || isLocked($)) {
 			return $.model
 		}
 		const { spots } = $.model
@@ -1042,7 +1047,7 @@ export const scopeOf = ($: PageUpdate) => {
 	const frameOf = () => holderFor(layers, selected)
 	/** Keeps pictures with the design, and puts those kept at the spot once they are. */
 	const bring = (pictures: ReadonlyArray<GivenFile>, spot: PictureSpot) =>
-		readFile($.queries)?.archived === true
+		isLocked($)
 			? $.model
 			: pictures.length === 0
 				? $.evolve({ error: "Only a picture can be put on a canvas." })
@@ -1100,25 +1105,21 @@ export const scopeOf = ($: PageUpdate) => {
 	const pasted = (html: string, near: string | null) => {
 		const picked = frameOf()
 		const page = shownPage()
-		if (isCode(html) && readFile($.queries)?.archived !== true) {
+		if (isCode(html) && !isLocked($)) {
 			return $.evolve({ error: null }).run(
 				ReadCode.make({ code: html, tokens: [...engineCanvas(canvas).tokens.keys()] }).pipe(
 					Command.map((read) => DesignPageMessage.ReadHtml({ read, near })),
 				),
 			)
 		}
-		if (hasSheets(html) && !mayHoldLayers(html) && readFile($.queries)?.archived !== true) {
+		if (hasSheets(html) && !mayHoldLayers(html) && !isLocked($)) {
 			return $.evolve({ error: null }).run(
 				ResolvePasted.make({ html }).pipe(
 					Command.map((read) => DesignPageMessage.ReadHtml({ read, near })),
 				),
 			)
 		}
-		if (
-			!mayHoldLayers(html) ||
-			readFile($.queries)?.archived === true ||
-			(picked === undefined && page === undefined)
-		) {
+		if (!mayHoldLayers(html) || isLocked($) || (picked === undefined && page === undefined)) {
 			return pastedHtml(html, near)
 		}
 		const home = picked === undefined ? { page: page?.id ?? "" } : { parent: picked }
@@ -1137,7 +1138,7 @@ export const scopeOf = ($: PageUpdate) => {
 		)
 		const frame = frameOf() ?? inView?.id
 		const page = shownPage()
-		if (readFile($.queries)?.archived === true || (frame === undefined && page === undefined)) {
+		if (isLocked($) || (frame === undefined && page === undefined)) {
 			return $.set($.model)
 		}
 		// no frame to take it: the page takes frames, and for anything else its person is
@@ -1150,9 +1151,7 @@ export const scopeOf = ($: PageUpdate) => {
 	/** A page brought in: a frame of its own on the page shown, whatever is picked. */
 	const onThePage = (html: string) => {
 		const page = shownPage()
-		return readFile($.queries)?.archived === true || page === undefined
-			? $.set($.model)
-			: drawnIn({ page: page.id }, html)
+		return isLocked($) || page === undefined ? $.set($.model) : drawnIn({ page: page.id }, html)
 	}
 	const drawnIn = (home: { readonly parent: string } | { readonly page: string }, html: string) => {
 		// its pictures on other sites are kept with the design first: a canvas shows only its own
@@ -1181,7 +1180,7 @@ export const scopeOf = ($: PageUpdate) => {
 	}
 	/** Layers copied here, over themselves or in place of those picked. From elsewhere: as any paste. */
 	const pastedOn = (html: string, near: string | null, way: PasteWay) => {
-		if (readFile($.queries)?.archived === true) {
+		if (isLocked($)) {
 			return $.model
 		}
 		const copied = copiedHere(html, $.props.id, stored)
@@ -1379,7 +1378,7 @@ export const scopeOf = ($: PageUpdate) => {
 					each.page === selected.page,
 			)
 			.toSorted(byPlace)
-		if (beside.length === 0 || readFile($.queries)?.archived === true) {
+		if (beside.length === 0 || isLocked($)) {
 			return $.model
 		}
 		const { changes, made: copies } = duplicatesOf(stored, beside, `copy-${minted}`)
@@ -1402,7 +1401,7 @@ export const scopeOf = ($: PageUpdate) => {
 	/** The picked layers lined up by their edges or middles, or spread evenly. */
 	const alignTo = (how: Alignment | Spread | typeof TIDY) => {
 		const box = $.model.box
-		if (selected === undefined || box === null || readFile($.queries)?.archived === true) {
+		if (selected === undefined || box === null || isLocked($)) {
 			return $.model
 		}
 		const drawnAt = new Map([
@@ -1443,7 +1442,7 @@ export const scopeOf = ($: PageUpdate) => {
 		selected.kind === "frame" &&
 		selected.master === null &&
 		!selected.locked &&
-		readFile($.queries)?.archived !== true
+		!isLocked($)
 			? {
 					frame: selected,
 					held: arranged(layers, selected.page ?? undefined).inside(selected.id),
@@ -1495,7 +1494,7 @@ export const scopeOf = ($: PageUpdate) => {
 	}
 	/** The selected frame becomes a component to use again, or stops being one. */
 	const toggleComponent = () =>
-		selected === undefined || selected.kind !== "frame" || readFile($.queries)?.archived === true
+		selected === undefined || selected.kind !== "frame" || isLocked($)
 			? $.model
 			: edit([
 					{
@@ -1507,7 +1506,7 @@ export const scopeOf = ($: PageUpdate) => {
 				])
 	/** A frame is put around what is picked: laying it out, or leaving each layer where it is. */
 	const wrap = (flex: boolean) => {
-		if (selected === undefined || readFile($.queries)?.archived === true) {
+		if (selected === undefined || isLocked($)) {
 			return $.model
 		}
 		const id = `frame-${minted}`
@@ -1532,7 +1531,7 @@ export const scopeOf = ($: PageUpdate) => {
 	}
 	/** The picked shapes combined into one drawing, or a toast that says why they can't be. */
 	const combineShapes = (how: Operation) => {
-		if (selected === undefined || readFile($.queries)?.archived === true) {
+		if (selected === undefined || isLocked($)) {
 			return $.model
 		}
 		const id = `shape-${minted}`

@@ -476,7 +476,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly snapGuides?: { readonly xs: ReadonlyArray<number>; readonly ys: ReadonlyArray<number> }
 		/** the layout guides are hidden: no frame offers them to what is carried */
 		readonly guidesHidden?: boolean
-		/** the design is archived: it is looked at, and no text of it opens */
+		/** the design is only looked at: no text of it opens, and nothing on it is carried */
 		readonly archived?: boolean
 		/** the text whose words are being typed in place */
 		readonly typing: string | null

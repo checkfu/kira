@@ -1,6 +1,6 @@
 import { heard, waited } from "./AtWork.ts"
 import { DrawLook } from "../Kira.ts"
-import { alsoOf, readFile } from "./DesignPageRead.ts"
+import { alsoOf, isLocked } from "./DesignPageRead.ts"
 import { Command } from "effect/ui"
 import { DesignPageMessage, CanvasPoint } from "./DesignPageMessages.ts"
 import { saidOf } from "./Drag.ts"
@@ -164,7 +164,7 @@ export const presenceUpdates = {
 		const { enter } = scopeOf($)
 		return $.model.mode._tag === "Commenting"
 			? $.evolve({ mode: disarmed })
-			: $.model.mode._tag === "Typing" || readFile($.queries)?.archived === true
+			: $.model.mode._tag === "Typing" || isLocked($)
 				? $.model
 				: enter(Mode.Commenting({ at: null })).evolve({
 						side: shown,
