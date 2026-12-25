@@ -66,7 +66,7 @@ const meansOf = (machine: string, tool: string): ReadonlyArray<string> => [
 	"What anything else starts (a watch, a mention, another bot, a webhook) runs on the agent service, not there.",
 	`It asks you before each command and each change to a file, except what ${tool} is already set up there to do without asking. The tool servers you set up there are its to use too.`,
 	`Its key to kira is kept on ${machine} while a conversation is open there.`,
-	"It goes without what the agent service gives it: connected apps, skills, the browser, files you attach and side questions. Once it runs there, you can give it programs of that machine for their tools, beside its connected apps.",
+	"It goes without what the agent service gives it: connected apps, skills, the browser, files you attach and side questions. Once it runs there, you can give it programs of that machine to use.",
 	"A time that comes while the machine is away waits an hour, and is then skipped.",
 	"It follows the workspace's rules there too, which its admins write.",
 ]
@@ -442,7 +442,7 @@ export const BotRunsOn = Html.component({
 											: machine.online
 												? "The machine is online."
 												: "The machine is offline: what you say waits for it."
-									} The model picked here is only for what runs on the agent service.`,
+									} The model, how hard it thinks and the backup models picked here are only for what runs on the agent service.`,
 						),
 					machine !== undefined &&
 						held.length > 0 &&

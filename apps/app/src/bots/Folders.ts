@@ -118,6 +118,8 @@ export const BotFolders = Html.component({
 		}
 		const mine = listed.filter((each) => each.owner === me && each.revokedAt === null)
 		const busy = model.saving ? "" : undefined
+		// shared, it works in none: one it has can be taken away, and none is given
+		const closed = model.saving || shared ? "" : undefined
 		const named = (id: string) => mine.find((each) => each.id === id)
 		const picked = named(model.machine)
 		const projects = liveProjectsOf(h.queries.projects)
@@ -149,7 +151,9 @@ export const BotFolders = Html.component({
 				shared &&
 					h.p
 						.attrs(sx(part.hint))
-						.children("While it is shared with teammates it works in none, for you either."),
+						.children(
+							"While it is shared with teammates it works in none, for you either. Stop sharing it to give it one.",
+						),
 				folders.length > 0 &&
 					h.div.attrs(sx(settings.card, settings.afterHeading)).children(
 						folders.map(({ machine, project, name, writes }) => {
@@ -200,7 +204,7 @@ export const BotFolders = Html.component({
 										{ id: `bot-folder-machine-${h.props.bot}`, label: "Computer" },
 										(attrs) =>
 											Select(h, { size: "sm" })
-												.attrs({ ...attrs, disabled: busy })
+												.attrs({ ...attrs, disabled: closed })
 												.value(model.machine)
 												.on("change", ({ value }) =>
 													FoldersMessage.PickedMachine({ machine: value }),
@@ -225,7 +229,7 @@ export const BotFolders = Html.component({
 											{ id: `bot-folder-project-${h.props.bot}`, label: "Folder of" },
 											(attrs) =>
 												Select(h, { size: "sm" })
-													.attrs({ ...attrs, disabled: busy })
+													.attrs({ ...attrs, disabled: closed })
 													.value(chosen?.project.id ?? "")
 													.on("change", ({ value }) =>
 														FoldersMessage.PickedProject({ project: value }),
@@ -249,7 +253,7 @@ export const BotFolders = Html.component({
 											{ id: `bot-folder-writes-${h.props.bot}`, label: "What it may do" },
 											(attrs) =>
 												Select(h, { size: "sm" })
-													.attrs({ ...attrs, disabled: busy })
+													.attrs({ ...attrs, disabled: closed })
 													.value(model.writes)
 													.on("change", ({ value }) =>
 														FoldersMessage.PickedWrites({ writes: value }),
@@ -269,7 +273,7 @@ export const BotFolders = Html.component({
 									picked !== undefined &&
 										chosen !== undefined &&
 										Button(h, { size: "sm" })
-											.attrs({ disabled: busy })
+											.attrs({ disabled: closed })
 											.on(
 												"click",
 												FoldersMessage.Given({ machine: picked.id, project: chosen.project.id }),

@@ -102,6 +102,15 @@ const TOOLS: Readonly<Record<BotTool, { readonly name: string; readonly means: s
 	},
 }
 
+/** The same for a bot that runs on its person's own computer, where these are that computer's, not kira's. */
+const TOOLS_THERE: Readonly<Record<BotTool, string>> = {
+	web: "It looks things up with what its coding tool on your computer has for that.",
+	browser:
+		"It has none on your computer. What runs on the agent service, such as a watch or a mention, still has one.",
+	computer:
+		"In a conversation with you it works on your own computer, and asks you before each command and change that its coding tool there isn't set up to allow.",
+}
+
 /** What letting it make pictures comes to. */
 const PICTURES = `An image model makes them, ${PICTURES_A_DAY} a day at most, with the workspace's ${PICTURE_SERVICE} key, which an admin gives in Settings → AI models. Each counts against this bot's monthly limit. What it asks for is sent to ${PICTURE_SERVICE}: that waits for a yes where kira knows its words may be from outside, which it can't tell of what the bot read with its own web search or browser.`
 /** What letting it set up its person's other bots comes to, and when it can't, whatever the switch says. */
@@ -234,7 +243,7 @@ export const BotChoices = Html.component({
 						choice(
 							tool,
 							TOOLS[tool].name,
-							TOOLS[tool].means,
+							hosted.engine === null ? TOOLS[tool].means : TOOLS_THERE[tool],
 							!hosted.toolsOff.includes(tool),
 							(to) => ChoicesMessage.SwitchedTool({ tool, to }),
 						),
@@ -244,8 +253,14 @@ export const BotChoices = Html.component({
 						ChoicesMessage.SwitchedPictures({ to }),
 					),
 				hosted !== undefined &&
-					choice("mayManage", "Let it set up your other bots", MANAGES, hosted.mayManage, (to) =>
-						ChoicesMessage.SwitchedManage({ to }),
+					choice(
+						"mayManage",
+						"Let it set up your other bots",
+						mode === undefined || mode === "free"
+							? MANAGES
+							: `It can't now: How it asks is "${MODES[mode].name}". ${MANAGES}`,
+						hosted.mayManage,
+						(to) => ChoicesMessage.SwitchedManage({ to }),
 					),
 			),
 		)
