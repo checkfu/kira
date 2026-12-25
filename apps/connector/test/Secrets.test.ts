@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { withoutKeys, withoutSecrets } from "../src/Secrets.ts"
+import { hidingIn, withoutKeys, withoutSecrets } from "../src/Secrets.ts"
 
 // What a person reads when they are asked to allow a command. A yes is for what the card says, so nothing
 // that might run is taken out of it, whatever it is named or looks like. The keys here are made up, and put
@@ -80,6 +80,31 @@ describe("a command its person is asked to allow", () => {
 			"deploy --token [hidden] --all",
 		)
 		assert.strictEqual(withoutSecrets(`npx ${KEYS[0]}`), "npx [hidden]")
+	})
+})
+
+describe("a secret that stands again without its name", () => {
+	it("is hidden there too, and plain or short words are not", () => {
+		for (const [command, shown] of [
+			["PASSWORD=hunter2 run hunter2", "PASSWORD=[hidden] run [hidden]"],
+			["PASSWORD=hunter2; run 'hunter2'", "PASSWORD=[hidden] run [hidden]"],
+			["PASSWORD=hunter2 mysql -phunter2", "PASSWORD=[hidden] mysql -p[hidden]"],
+			[
+				"PASSWORD=hunter2 curl -u bob:hunter2 h.test",
+				"PASSWORD=[hidden] curl -u bob:[hidden] h.test",
+			],
+			['PASSWORD="a b c" sh -c "run hunter; go"', 'PASSWORD=[hidden] sh -c "run hunter; go"'],
+			[
+				"curl https://bob:hunter2@h.test; echo hunter2",
+				"curl https://[hidden]@h.test; echo [hidden]",
+			],
+			// a part of a longer word is another word
+			["PASSWORD=hunter2 run hunter22", "PASSWORD=[hidden] run hunter22"],
+			["USE_TOKEN=true run --all true", "USE_TOKEN=[hidden] run --all true"],
+			["KEY=ab run ab", "KEY=[hidden] run ab"],
+		] as const) {
+			assert.strictEqual(hidingIn([command])(command), shown)
+		}
 	})
 })
 

@@ -309,6 +309,7 @@ export const turnView = <M>(
 	const opened = openedBy(turn)
 	// the last turn, begun by a person: its words go again as they were
 	const again =
+		live &&
 		moves !== undefined &&
 		last &&
 		opening === undefined &&
@@ -410,7 +411,7 @@ export const turnView = <M>(
 							: { cost: cost._tag === "NotKnown" ? "cost not known" : costWords(cost) }),
 						copy: answer?._tag === "Text" ? answer.body : undefined,
 						// any finished answer may be quoted in the next message
-						...(moves !== undefined && answer?._tag === "Text" && answer.body.trim() !== ""
+						...(live && moves !== undefined && answer?._tag === "Text" && answer.body.trim() !== ""
 							? { quoted: moves.quote(answer.body) }
 							: {}),
 						...(moves?.pin !== undefined &&

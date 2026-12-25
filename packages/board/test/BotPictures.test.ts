@@ -206,6 +206,65 @@ describe("a picture a bot asks for", () => {
 		assert.strictEqual(spent(monthOf(DAY).to), 0)
 	})
 
+	it("is taken off what the agent service lets its bot spend, until the month ends", () => {
+		const { board, asked, limited } = world()
+		limited(1_000_000, 200_000)
+		const untold = (at = DAY) => board.botBudgets.untold(at, 9)
+		/** the service told what it is to be, and saying what is spent in models */
+		const told = (at = DAY, unpriced = false) => {
+			for (const { bot, agent, limit, less } of untold(at)) {
+				board.botBudgets.kept(
+					{ bot, agent },
+					{ budget: "bdg", limit, less, spent: 200_000, unpriced },
+					at,
+				)
+			}
+		}
+		assert.deepStrictEqual(untold(), [])
+		const most = 90_000 + 9 * 5
+		const id = asked("a")
+		assert.deepInclude(untold()[0], { limit: 1_000_000 - most, less: most, budget: "bdg" })
+		told()
+		assert.deepStrictEqual(untold(), [])
+		// the limit is still the one its person set
+		assert.deepInclude(board.botBudgets.standing(MAX, DAY), {
+			_tag: "Within",
+			limit: 1_000_000,
+			spent: 200_000 + most,
+		})
+		board.pictures.begin(id, DAY)
+		board.pictures.made(id, { blob: "pictures/1", size: 9, micros: 43_000 })
+		assert.deepInclude(untold()[0], { limit: 957_000, less: 43_000 })
+		told()
+		assert.isTrue(board.botBudgets.anyLess())
+		// a reading changes nothing of what was told
+		board.botBudgets.kept(
+			{ bot: MAX, agent: HOST },
+			{ budget: "bdg", limit: 957_000, spent: 957_000 },
+			DAY,
+		)
+		assert.deepInclude(board.botBudgets.standing(MAX, DAY), { _tag: "Reached", limit: 1_000_000 })
+		assert.deepStrictEqual(untold(), [])
+		assert.deepInclude(untold(monthOf(DAY).to)[0], { limit: 1_000_000, less: 0 })
+	})
+
+	it("that came to less lets go no bot stopped for a request with no price", () => {
+		const { board, asked, limited } = world()
+		limited(1_000_000, 0)
+		const id = asked("a")
+		const [due] = board.botBudgets.untold(DAY, 9)
+		board.botBudgets.kept(
+			{ bot: MAX, agent: HOST },
+			{ budget: "bdg", limit: due?.limit ?? 0, less: due?.less ?? 0, spent: 5, unpriced: true },
+			DAY,
+		)
+		board.pictures.begin(id, DAY)
+		board.pictures.refused(id, "No.")
+		assert.deepStrictEqual(board.botBudgets.untold(DAY, 9), [])
+		board.hosted.edit(MAX, { limit: 2_000_000 }, person(ADA, DAY))
+		assert.deepInclude(board.botBudgets.untold(DAY, 9)[0], { limit: 2_000_000, less: 0 })
+	})
+
 	it("is refused where it could pass the monthly limit, and pictures alone can reach it", () => {
 		const { board, ask, asked, limited } = world()
 		limited(150_000, 0)

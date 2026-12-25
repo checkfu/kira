@@ -166,4 +166,22 @@ describe("an email to an automation", () => {
 			assert.strictEqual(mail.id, null)
 		}),
 	)
+
+	it.effect("reads a page of a million letters made to be slow at once", () =>
+		Effect.gen(function* () {
+			const page = (words: string) =>
+				mailOf(
+					TO,
+					new TextEncoder().encode(
+						`From: zoe@example.net\r\nSubject: Hi\r\nContent-Type: text/html\r\n\r\n${words}`,
+					),
+				)
+			const from = performance.now()
+			const open = yield* page(`<p>One</p>${"<style>".repeat(150_000)}`)
+			const tags = yield* page(`<p>One</p>${"<br ".repeat(250_000)}`)
+			assert.strictEqual(open.words.text, "One")
+			assert.isTrue(tags.words.text.startsWith("One\n<br <br"))
+			assert.isBelow(performance.now() - from, 2000)
+		}),
+	)
 })

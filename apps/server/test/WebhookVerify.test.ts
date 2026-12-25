@@ -7,7 +7,7 @@ import type { SignatureVerdict, SigningKeyRefused } from "../src/WebhookVerify.t
 
 // A delivery checked by the scheme its automation picked: known signatures, made once with the
 // schemes' own rules, check; a changed one, an old one, and one missing its header are refused,
-// each with its own reason. Web Crypto verifies, so the comparison takes as long whichever way it
+// each with its own reason. Every byte is compared, so it takes as long whichever way it
 // goes; a secret that makes no key is an error, not a refusal, and never a fault.
 
 const BODY = `{"alert":"disk full"}`
@@ -239,6 +239,24 @@ describe("a delivery's signature", () => {
 			}
 			const refusal = yield* Effect.flip(verdict(STANDARD, "whsec_", headers))
 			assert.strictEqual(refusal._tag, "SigningKeyRefused")
+		}),
+	)
+
+	it.effect("reads a header of thousands of signatures, or of spaces, at once", () =>
+		Effect.gen(function* () {
+			const body = new Uint8Array(256 * 1024)
+			const mac = createHmac("sha256", SECRET).update(`${AT}.`).update(body).digest("hex")
+			const wrong = "v1=00,".repeat(20_000)
+			const from = performance.now()
+			assert.deepStrictEqual(
+				yield* verdict(STRIPE, SECRET, { "stripe-signature": `t=${AT},${wrong}v1=${mac}` }, body),
+				VERIFIED,
+			)
+			assert.deepStrictEqual(
+				yield* verdict(STRIPE, SECRET, { "stripe-signature": `t=${" ".repeat(120_000)}!` }, body),
+				MISSING,
+			)
+			assert.isBelow(performance.now() - from, 1000)
 		}),
 	)
 })
