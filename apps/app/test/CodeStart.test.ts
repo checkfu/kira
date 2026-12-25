@@ -3,7 +3,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator, Scene } from "effect/ui/testing"
 import { Checkbox as KitCheckbox, RadioGroup as KitRadioGroup } from "effect/ui/kit"
 import { Command, Component } from "effect/ui"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
 import type { Project } from "@kira/board/Projects"
@@ -50,6 +50,11 @@ const setUp = (agents: ReadonlyArray<{ id: string; name: string; command: string
 const SET_UP = setUp(AGENTS)
 /** What opens the ticks of what a session is given besides its project. */
 const gives = HtmlLocator.role("button", { name: "Change what it is given" })
+/** Why a start was refused, as the Composer is told it. */
+const readRefused = Schema.decodeUnknownSync(
+	Schema.Struct({ outcome: Schema.TaggedStruct("Refused", { reason: Schema.String }) }),
+)
+
 /** What a person sends to start: the words alone. */
 const sent = { _tag: "Sent" as const, text: "Tidy up", mode: null, queued: false }
 
@@ -596,9 +601,7 @@ describe("starting a session", () => {
 				.expectNone()
 			// the Composer says why, from the start's outcome
 			assert.deepStrictEqual(
-				Scene.children(s.view, Composer).map(({ props: { outcome } }) =>
-					outcome?._tag === "Refused" ? outcome.reason : outcome,
-				),
+				Scene.children(s.view, Composer).map(({ props }) => readRefused(props).outcome.reason),
 				["Studio is offline. Pick another place to run this, or send again once it is back."],
 			)
 		})
