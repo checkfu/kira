@@ -420,7 +420,7 @@ export const BotAsks = Html.component({
 										},
 									],
 									digest: ask.id,
-									actor: { id: h.props.bot, name: "The bot", kind: "agent" },
+									actor: { id: h.props.bot, name: h.props.name, kind: "agent" },
 									choices: CHOICES,
 									can: ["answer"],
 									whoMayAnswer: "Only you: it is your conversation",
