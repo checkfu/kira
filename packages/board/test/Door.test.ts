@@ -4217,6 +4217,27 @@ describe("the door", () => {
 			return { ...made, sessions, approvalIn }
 		}
 
+		it("says before a yes that its connector is too old for several repositories, and takes some left out", () => {
+			const { act, answer, board, call, sessions, approvalIn } = setup()
+			const [web, api] = ["https://github.com/acme/web", "https://github.com/acme/api"]
+			board.projects.create({ id: "p", title: "Shop", repo: web, code: true }, person(ADA, 5), "p")
+			board.projects.edit("p", "more_repos", null, api, person(ADA, 5), "m")
+			board.machines.saidConnector(MAC, "0.2.1")
+			const input = { ...start, project: "Shop" }
+			assert.include(
+				refusedBy(() => act({ command: "CodeStart", input, key: "s" }, call))?.message ?? "",
+				"too old to work on several repositories",
+			)
+			const id = approvalIn(() =>
+				act({ command: "CodeStart", input: { ...input, withoutRepos: [api] }, key: "t" }, call),
+			)
+			answer(id, true, person(ADA, 20))
+			assert.isDefined(sessions()[0])
+			assert.isUndefined(sessions()[0]?.repos)
+			board.machines.saidConnector(MAC, "0.2.2")
+			approvalIn(() => act({ command: "CodeStart", input, key: "u" }, call))
+		})
+
 		it("waits for its person's yes, and runs exactly what they read", () => {
 			const { act, answer, board, call, sessions, approvalIn } = setup()
 			const id = approvalIn(() => act({ command: "CodeStart", input: start, key: "s" }, call))

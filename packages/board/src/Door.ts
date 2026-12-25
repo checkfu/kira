@@ -19,7 +19,14 @@ import { WAITING_TEXT_MOST } from "./CodeWaiting.ts"
 import { runAskedOf } from "./DoorRunTalk.ts"
 import { plainly } from "./SetupWords.ts"
 import { reposGiven } from "./ProjectRepos.ts"
-import { LEEWAY_WORDS, NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
+import {
+	LEEWAY_WORDS,
+	NO_HOST,
+	pushesTo,
+	secretsFrom,
+	SENT_TO_HOST,
+	severalRefusedOn,
+} from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import { OPEN } from "./Issues.ts"
@@ -773,6 +780,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 			if (repos._tag === "Refused") {
 				throw refusal("BadInput", repos.why)
+			}
+			const tooOld =
+				machine === undefined || repos.repos.length < 2 || trustOf(base) === "foreign"
+					? null
+					: severalRefusedOn(machine)
+			if (tooOld !== null) {
+				throw refusal("BadInput", tooOld)
 			}
 			const started = board.sessions.codeStarted(actor.by, day)
 			if (
