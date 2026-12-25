@@ -524,7 +524,9 @@ export const bareSystem = (
 			? []
 			: [
 					"",
-					"Your instructions, the same for everyone you are shared with:",
+					bot.person === null
+						? `${bot.owner}'s instructions for you:`
+						: "Your instructions, the same for everyone you are shared with:",
 					bot.instructions.trim(),
 				]),
 	].join("\n")

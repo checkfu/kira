@@ -187,6 +187,12 @@ describe("a conversation of its person's that somebody else woke", () => {
 			refusedAs(() => act("CodeSay", { code, text: "Go on" }, "c2")),
 			"NeedsApproval",
 		)
+		// nor does it stop one: it may be of its person's own chat
+		assert.strictEqual(
+			refusedAs(() => act("CodeStop", { code }, "c3")),
+			"NotAllowedHere",
+		)
+		assert.isDefined(board.code.stoppable(code ?? "", own.actor))
 		const asked = board.approvals.open(DAY)
 		assert.deepStrictEqual(
 			asked.map((each) => [each.command, each.for]),
