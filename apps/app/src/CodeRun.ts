@@ -2024,8 +2024,7 @@ export const turnsOf = (
 					if (tool !== undefined) {
 						turn.restsOn = tool
 					}
-					// last in its turn while it rests: CodeSessionPage says it in its own words then. Said once,
-					// however many it asks for
+					// said once, however many it asks for
 					turn.items = turn.items.filter((item) => !saidAsked.has(item.id))
 					saidAsked.add(event.id)
 					turn.items.push({ _tag: "Text", id: event.id, body: askedWords(tool) })
@@ -2239,6 +2238,20 @@ export const turnsOf = (
 	} else if (cutOff?.state === "asked") {
 		cutOff.state = "unanswered"
 	}
+	// given one yes of several, an agent goes on writing while its turn still rests on the others
+	const last = turns.at(-1)
+	if (
+		last !== undefined &&
+		preview !== null &&
+		preview.text !== "" &&
+		(last.state === "running" || last.state === "asked")
+	) {
+		last.items.push({
+			_tag: preview.thinking === true ? "Thinking" : "Text",
+			id: preview.id,
+			body: preview.text,
+		})
+	}
 	const most = kind === "a coding session" ? CODE_CARRY_ON_MOST : BOT_CARRY_ON_MOST
 	/** how many turns in a row kira has carried on, up to the one looked at */
 	let carried = 0
@@ -2260,6 +2273,14 @@ export const turnsOf = (
 		if (turn.state === "running") {
 			continue
 		}
+		// What it asks is last while it rests, after all it said since: a page leaves the last item
+		// out and says it in its own words.
+		if (turn.state === "asked") {
+			turn.items = [
+				...turn.items.filter((item) => !saidAsked.has(item.id)),
+				...turn.items.filter((item) => saidAsked.has(item.id)),
+			]
+		}
 		// A call that never answered stopped with its turn. One that still waits on a yes waits
 		// only while its turn rests on it: once the turn is over, it was asked about and never ran.
 		for (const [at, item] of turn.items.entries()) {
@@ -2270,14 +2291,6 @@ export const turnsOf = (
 				item.calls = item.calls.map((call) => restedCall(call, turn, turn === turns.at(-1)))
 			}
 		}
-	}
-	const last = turns.at(-1)
-	if (last !== undefined && preview !== null && preview.text !== "" && last.state === "running") {
-		last.items.push({
-			_tag: preview.thinking === true ? "Thinking" : "Text",
-			id: preview.id,
-			body: preview.text,
-		})
 	}
 	return turns
 }
