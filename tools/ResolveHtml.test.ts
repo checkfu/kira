@@ -10,6 +10,7 @@ import { apply, empty, layersIn, tokensOf } from "../packages/board/src/Canvas.t
 import type { Canvas } from "../packages/board/src/Canvas.ts"
 import { aloneHtml, fromHtml } from "../packages/board/src/CanvasHtml.ts"
 import { drawnOps } from "../packages/board/src/DrawOps.ts"
+import { withDrawings } from "../packages/board/src/FromWeb.ts"
 import { DRAWN_RULES } from "../packages/board/src/LookDocument.ts"
 import { resolveGiven } from "../packages/board/src/ResolveGiven.ts"
 
@@ -41,7 +42,13 @@ const designed = (html: string): Canvas => {
 }
 
 /** A page brought in, and how much of its picture is another color once it is a design. */
-const brought = async (name: string, source: string, whole = true) => {
+const brought = async (
+	name: string,
+	source: string,
+	whole = true,
+	/** each drawing the page names, by its address, as whoever brings a page in reads it */
+	drawings: ReadonlyMap<string, string> = new Map(),
+) => {
 	const page = await browser.newPage({ viewport: SIZE })
 	await page.setContent(source)
 	const before = await page.screenshot()
@@ -51,7 +58,8 @@ const brought = async (name: string, source: string, whole = true) => {
 	assert.ok(typeof resolved === "object" && resolved !== null)
 	assert.ok("html" in resolved && typeof resolved.html === "string")
 	assert.ok("left" in resolved && Array.isArray(resolved.left))
-	const { html, left } = resolved
+	const { left } = resolved
+	const html = withDrawings(resolved.html, drawings)
 	const canvas = designed(html)
 	const tops = layersIn(canvas, { page: "page" })
 	// the stage draws a layer right after another, with no space between them
@@ -214,6 +222,47 @@ await describe("style sheets worked in", () => {
 		assert.equal(band?.styles.get("left"), "50%")
 		assert.equal(band?.styles.get("width"), "900px")
 		assert.ok(off < 0.004, `${(off * 100).toFixed(3)}% differs`)
+	})
+
+	void test("a drawing behind a box is a layer behind what is in it, where it was", async () => {
+		const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20"><path fill="#be185d" d="M0 0h40v20H0z"/><path fill="#fde047" d="M20 0h10v20H20z"/></svg>`
+		const address = `data:image/svg+xml,${encodeURIComponent(drawing)}`
+		const { canvas, left, off } = await brought(
+			"behind",
+			`<!doctype html><style>body{margin:20px;font:16px Arial}div{width:300px;height:60px;margin-bottom:12px;background:#e0e7ff url("${address}") no-repeat}
+			.own{background-position:0 0}.sized{background-size:80px 40px;background-position:100% 50%}.whole{background-size:contain;width:120px;background-position:center}.part{width:20px;height:20px;background-position:-20px 0}.words{background-position:10px 50%;padding:0 0 0 60px;line-height:60px}</style><div class="own"></div><div class="sized"></div><div class="whole"></div><div class="part"></div><div class="words">Beside it</div>`,
+			true,
+			new Map([[address, drawing]]),
+		)
+		assert.deepEqual(left, [])
+		assert.equal([...canvas.layers.values()].filter((each) => each.kind === "vector").length, 5)
+		assert.equal(inIt(canvas, "words").styles.get("background-color"), "rgb(224, 231, 255)")
+		assert.ok(off < 0.0002, `${(off * 100).toFixed(3)}% differs`)
+	})
+
+	void test("a drawing that would repeat is there once, and that is said", async () => {
+		const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><path fill="#be185d" d="M0 0h40v20H0z"/></svg>`
+		const address = `data:image/svg+xml,${encodeURIComponent(drawing)}`
+		const { left, off } = await brought(
+			"once",
+			`<!doctype html><style>body{margin:20px}h1{margin:0;width:40px;height:20px;background-image:url("${address}")}</style><h1></h1>`,
+			true,
+			new Map([[address, drawing]]),
+		)
+		assert.deepEqual(left, ["a drawing repeated behind a box, which is there once"])
+		assert.ok(off < 0.0002, `${(off * 100).toFixed(3)}% differs`)
+	})
+
+	void test("a box a mask cuts into an icon is said to be plain", async () => {
+		const page = await browser.newPage({ viewport: SIZE })
+		await page.setContent(
+			`<style>i{display:block;width:20px;height:20px;background:#111;mask-image:url("data:image/svg+xml,x")}</style><i></i>`,
+		)
+		const said = await page.evaluate(
+			`(() => { ${RESOLVER}; return resolveHtml(document, ${JSON.stringify(resolveGiven("", true))}).left })()`,
+		)
+		await page.close()
+		assert.deepEqual(said, ["the shape a mask cuts, so an icon made with one is a plain box"])
 	})
 
 	void test("a table's cells are side by side, as wide as they were", async () => {

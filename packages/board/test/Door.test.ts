@@ -5232,31 +5232,93 @@ describe("saying something more to a hosted session", () => {
 		)
 		theirs.board.code.attach("code_s", "sesn_run", person(BEN, 5), "a")
 		assert.strictEqual(refusedFor(theirs)?.tag, "NotYours")
-		// a session on a machine: only its person types in its terminal
-		const onMachine = door(true)
-		onMachine.board.machines.connect(
-			{ id: `machine_${"a".repeat(32)}`, name: "Studio" },
-			person(ADA, 2),
-		)
-		onMachine.board.machines.saidAcp(`machine_${"a".repeat(32)}`, true)
-		onMachine.board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 3))
-		onMachine.board.bots.set(CLAUDE, "trusted", true, person(ADA, 3))
-		onMachine.act(
-			{ command: "CodeStart", input: { prompt: "Go", harness: "acp", agent: "codex" }, key: "m" },
-			onMachine.call,
-		)
-		const [session] = sessionsOn(onMachine.board)
-		assert.include(
-			refusedBy(() =>
-				onMachine.act(
-					{ command: "CodeSay", input: { code: session?.id ?? "", text: "More" }, key: "m2" },
-					onMachine.call,
-				),
-			)?.message ?? "",
-			"runs on a machine",
-		)
 		// nothing at all
 		assert.strictEqual(refusedFor(withSession(), "")?.tag, "BadInput")
+	})
+
+	it("reaches one on its person's machine, where it waits for the agent to rest", () => {
+		// no host is needed for it
+		const { act, answer, board, call, get } = door(false)
+		const machine = `machine_${"a".repeat(32)}`
+		board.machines.connect({ id: machine, name: "Studio" }, person(ADA, 2))
+		board.machines.saidAcp(machine, true)
+		board.code.start(
+			{ id: "code_s", title: "Fix it", machine, harness: "acp", agent: "codex" },
+			person(ADA, 3),
+			"m",
+		)
+		const why = (text?: string, key = "early") =>
+			refusedBy(() => act({ ...say(text), key }, call))?.message ?? ""
+		assert.include(why(), "has not started")
+		board.code.placed("code_s", "agent", person(ADA, 4), "p")
+		board.code.told("code_s", "working", person(ADA, 4), 4)
+		assert.include(why("x".repeat(16_001)), "at most 16000")
+		// it waits for its person's yes, which names the machine and not the host
+		const id = approvalIn(() => act(say(), call))
+		const shown = board.approvals.get(id)?.shown ?? ""
+		assert.include(shown, "Machine: Studio")
+		assert.notInclude(shown, SENT_TO_HOST)
+		assert.deepStrictEqual(board.codeWaiting.list("code_s", person(ADA, 5)), [])
+		assert.strictEqual(answer(id, true, person(ADA, 5)).state, "used")
+		// kept once as the agent's own words, which its person takes back and never edits as theirs
+		const [waits, ...rest] = board.codeWaiting.list("code_s", person(ADA, 6))
+		assert.deepStrictEqual(
+			[waits?.text, waits?.by, waits?.state, rest.length],
+			["Also run the linter, then stop.", CLAUDE, "Waiting", 0],
+		)
+		assert.deepStrictEqual(board.code.unsaid(10), [])
+		assert.strictEqual(
+			refusedBy(() =>
+				board.codeWaiting.edit(
+					{ session: "code_s", id: waits?.id ?? "", was: waits?.text ?? "", text: "x", read: [] },
+					person(ADA, 7),
+				),
+			)?.tag,
+			"NotFound",
+		)
+		board.codeWaiting.remove(waits?.id ?? "", person(ADA, 8))
+		// its agent's latest reply is read by its person's agents, as outside words
+		board.code.said(
+			"code_s",
+			["Looking.", "Done."].map((text, i) => ({
+				seq: i + 1,
+				id: `e${i}`,
+				type: "agent.message",
+				at: "2027-01-15T08:00:00Z",
+				text,
+				tool: null,
+				toolId: null,
+				kind: null,
+				isError: false,
+				tokens: 0,
+			})),
+			person(ADA, 9),
+		)
+		const read = get({ code: "code_s" }, call).code
+		assert.deepStrictEqual([read?.said, read?.outside], ["Done.", true])
+		// over, or asked to end: nothing more is said to it
+		board.code.askEnd("code_s", 10)
+		assert.include(why("More", "late"), "has ended")
+	})
+
+	it("on a machine, is said without asking only to a session the agent started itself", () => {
+		const { act, board, call } = door(false)
+		const machine = `machine_${"a".repeat(32)}`
+		board.machines.connect({ id: machine, name: "Studio" }, person(ADA, 2))
+		board.machines.saidAcp(machine, true)
+		board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 3))
+		board.bots.set(CLAUDE, "trusted", true, person(ADA, 3))
+		const starts = { machine, harness: "acp", agent: "codex" } as const
+		board.code.start({ id: "code_s", title: "Ada's", ...starts }, person(ADA, 4), "a")
+		board.code.start({ id: "code_own", title: "Its own", ...starts }, call.actor, "b")
+		for (const id of ["code_s", "code_own"]) {
+			board.code.placed(id, "agent", person(ADA, 5), `p-${id}`)
+			board.code.told(id, "working", person(ADA, 5), 5)
+		}
+		approvalIn(() => act(say(), call))
+		assert.deepStrictEqual(board.codeWaiting.list("code_s", person(ADA, 6)), [])
+		act({ ...say(), input: { code: "code_own", text: "Go on" }, key: "own" }, call)
+		assert.strictEqual(board.codeWaiting.list("code_own", person(ADA, 6)).length, 1)
 	})
 
 	it("reads its turn and its agent's latest reply from the host, as outside words, at most 4,000 characters", () => {
