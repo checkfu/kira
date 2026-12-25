@@ -17,6 +17,7 @@ import { WebSocketConstructor } from "effect/socket/Socket"
 import * as Stdio from "effect/Stdio"
 import * as Stream from "effect/Stream"
 import * as Terminal from "effect/Terminal"
+import { addAgent, readAgents, shownAgent } from "./Agents.ts"
 import { paths } from "./Paths.ts"
 import { isAgreed, isArchiveAgreed, keepAgreed } from "./Agreed.ts"
 import type { ProjectText } from "./Agreed.ts"
@@ -65,6 +66,7 @@ const { resolve } = paths
  *   bun connector run [--dir <folder>]
  *   bun connector folder "<project name>" <folder>
  *   bun connector setup
+ *   bun connector agent list | add "<name>" --like <agent> --set NAME=value
  *   bun connector mcp <kira's door address>
  *   bun connector key <kira's door address>
  *   bun connector bot list | say <bot> "<words>" | wait <conversation> [--json]
@@ -80,6 +82,8 @@ const { resolve } = paths
  * starts, what it runs when you press Run, what it would run when one is archived, and the tool
  * servers its agents would use, and asks whether it may. Nothing of it runs until it was allowed this way.
  * Then it asks whether you may open terminals on this machine from kira: not until you say so there.
+ * `agent add` sets up another agent, such as one already here on a second account: what is set for it
+ * is given to it as it starts, and kira is told the names alone.
  * `mcp` is for an agent that only starts local programs: it passes the agent's calls to kira's
  * door and back (Mcp.ts), on a sign-in of its own.
  * `key` keeps a key for scripts (ScriptKey.ts), and `bot` talks to kira's bots on it (Bots.ts),
@@ -305,6 +309,42 @@ const cli = runCli<CliError.UserError, Needs>({
 		})
 		return yield* switching({ say, ask })
 	}).pipe(saying),
+	agents: Effect.gen(function* () {
+		const agents = yield* readAgents
+		return yield* Console.log(
+			agents.length === 0
+				? "No agent is set up here."
+				: agents
+						.map(shownAgent)
+						.map(({ id, name, command, variables: names = [] }) =>
+							[id, name, command, ...(names.length === 0 ? [] : [names.join(", ")])].join("  "),
+						)
+						.join("\n"),
+		)
+	}),
+	agentAdd: ({ asks, env, ...agent }) =>
+		Effect.gen(function* () {
+			const stdio = yield* Stdio.Stdio
+			if (asks.length > 0 && !(yield* stdio.stdinIsTerminal)) {
+				return yield* notDone("Run this in a terminal: --ask asks you for the value.")
+			}
+			const typed = yield* Effect.forEach(asks, (name) =>
+				Prompt.run(Prompt.Password({ message: name })).pipe(
+					Effect.mapError(() => new CliError.UserError({ cause: "Nothing was kept." })),
+					Effect.map((value) => [name, Redacted.value(value)] as const),
+				),
+			)
+			const {
+				id,
+				name,
+				variables: names = [],
+			} = yield* addAgent({ ...agent, env: [...env, ...typed] })
+			return yield* Console.log(
+				names.length === 0
+					? `${name} is set up here, as ${id}. Test it on the Machines page in kira.`
+					: `${name} is set up here, as ${id}, with ${names.join(", ")}. If its account is not signed in yet, sign in with the agent's own tool, started with the same set. Then test it on the Machines page in kira.`,
+			)
+		}).pipe(saying),
 	mcp: (address, name) =>
 		Effect.gen(function* () {
 			const stdio = yield* Stdio.Stdio

@@ -94,10 +94,11 @@ export const makeBotSecretRoutes = (board: Board, checkfu: Service | undefined) 
 			return secrets
 		})
 
+	/** The list as the vault has it, which settles what a restored workspace says of it. */
 	const read = (bot: string) =>
 		Effect.gen(function* () {
 			const on = yield* mineFor(yield* actorOf, bot)
-			return { secrets: yield* listed(on) }
+			return { secrets: yield* one.withPermits(1)(settled(bot, on)) }
 		})
 
 	/** Keeps a secret in the vault of a bot of the caller's; answers all the bot then holds. */
