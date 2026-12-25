@@ -456,6 +456,8 @@ export const automationsRuns = (core: AutomationsCore) => {
 			at: number,
 			branch?: string,
 			scope?: Scope,
+			/** what it is given holds words from outside that the run itself did not start with */
+			outside = false,
 		): Admitted => {
 			const key = `${CHILD}${parent}:${step}:${visit}${branch === undefined ? "" : `:${branch}`}`
 			const known = runOf(parent)
@@ -524,7 +526,7 @@ export const automationsRuns = (core: AutomationsCore) => {
 				{
 					key,
 					cause: { kind: "run", run: parent },
-					outside: known.outside,
+					outside: known.outside || outside,
 					forPerson: known.forPerson,
 					before: [...(kept?.before ?? []), known.automation],
 					dry: known.dry,

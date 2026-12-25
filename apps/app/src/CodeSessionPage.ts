@@ -148,6 +148,7 @@ import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { AgentApproval } from "./AgentApproval.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
+import { spokenInSession } from "./bots/CallWords.ts"
 import { ContextMeter } from "./ui/uicontext/components/ContextMeter.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf, firstChangedIn } from "./CodeChanges.ts"
@@ -170,6 +171,7 @@ import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
 import { onNarrow } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { AskForPullDialog } from "./PullForm.ts"
+import { UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import { PullWords } from "@kira/wire/Machine"
 import { askForPull, LandingLine, landingOf, nextStep } from "./CodeLanding.ts"
 import type { Landing } from "./CodeLanding.ts"
@@ -260,7 +262,7 @@ const TIGHT_QUERY = "(max-width: 1099px)"
 
 /** In the place of how its agent works, where its machine's connector is from before it could say. */
 export const OLDER_CONNECTOR = (machine: string) =>
-	`To choose how it works, update the connector on ${machine}: run the connect command there again.`
+	`To choose how it works, update the connector on ${machine}. ${UPDATE_CONNECTOR}`
 
 /** The chip of a session that stops to ask its person, and what it says in full. */
 export const ASKS_CHIP = "Asks first"
@@ -1408,21 +1410,35 @@ export const CodeSessionPage = Html.component({
 		// on its page a turn's yes is its person's to give: the card under the conversation
 		const told = heardIn(h.queries.feed)
 		const { events } = told
+		const tools = new Map(events.map((event) => [event.id, event.tool]))
+		const inWords = (turn: Turn): Turn => ({
+			...turn,
+			items: turn.items.map((item) =>
+				item._tag === "Tools"
+					? {
+							...item,
+							calls: item.calls.map((call) => spokenInSession(call, tools.get(call.id) ?? null)),
+						}
+					: item,
+			),
+		})
 		const turns = keptTurns(
 			events,
-			turnsOf(events, told.preview, root, "a coding session", ended).map((turn, index) =>
-				// the first turn is what it was asked, as the session keeps it: never found by cutting
-				// the message the host was sent, which begins with the project's brief and may hold a
-				// rule of the person's own. Without what kira told it of an
-				// earlier session. A fork's first turn is the session's it was made from: as it was said
-				index === 0 && turn.kira === undefined && (card?.forked ?? null) === null
-					? {
-							...turn,
-							...firstAsked(card?.prompt ?? turn.prompt, turn.files),
-							...notSent(card, onAgent, turn),
-						}
-					: turn,
-			),
+			turnsOf(events, told.preview, root, "a coding session", ended)
+				.map(inWords)
+				.map((turn, index) =>
+					// the first turn is what it was asked, as the session keeps it: never found by cutting
+					// the message the host was sent, which begins with the project's brief and may hold a
+					// rule of the person's own. Without what kira told it of an
+					// earlier session. A fork's first turn is the session's it was made from: as it was said
+					index === 0 && turn.kira === undefined && (card?.forked ?? null) === null
+						? {
+								...turn,
+								...firstAsked(card?.prompt ?? turn.prompt, turn.files),
+								...notSent(card, onAgent, turn),
+							}
+						: turn,
+				),
 		)
 		const history = Option.getOrElse(
 			Option.map(stillOpen(h.queries.detail), (detail) => detail.history),
@@ -1556,7 +1572,7 @@ export const CodeSessionPage = Html.component({
 									isAsleep("idle", card.updatedAt, now ?? card.updatedAt),
 							)
 		// where its work goes: the repository and its own branch, on the host
-		const where = card === undefined ? null : worksIn(card, project?.repo)
+		const where = card === undefined ? [] : worksIn(card, project?.repo)
 		// what its agent changed, folded from the feed: only once there is something
 		const changes = changesOf(events, root)
 		// on a machine there is no feed: its machine reads its worktree and says what changed
@@ -1906,20 +1922,25 @@ export const CodeSessionPage = Html.component({
 									FrameIcon(h, "cube", 12),
 									h.span.attrs(sx(factWords)).children(project.title),
 								),
-						where !== null &&
+						where.map(({ repo, branch, href }) =>
 							h.a
+								.key(`where:${repo}`)
 								.attrs({
-									href: where.href,
+									href,
 									target: "_blank",
 									rel: "noopener noreferrer",
-									"aria-label": `Works in ${where.repo}, on its own branch ${where.branch}, on GitHub`,
-									title: `${where.repo}, branch ${where.branch}`,
+									"aria-label": `Works in ${repo}, on its own branch ${branch}, on GitHub`,
+									title: `${repo}, branch ${branch}`,
 									...sx(...factLink(styles.where)),
 								})
 								.children(
 									FrameIcon(h, "branch", 12),
-									h.span.attrs(sx(styles.whereWords)).children(`${where.repo} · ${where.branch}`),
+									// its branch is of one name in each of several
+									h.span
+										.attrs(sx(styles.whereWords))
+										.children(where.length === 1 ? `${repo} · ${branch}` : repo),
 								),
+						),
 						// where it started from, when that is not its project's own base: a fork's pull
 						// request is someone else's code, and ran with none of the project's secrets
 						card !== undefined &&
