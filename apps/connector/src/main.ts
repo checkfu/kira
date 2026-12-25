@@ -309,10 +309,8 @@ const cli = runCli<CliError.UserError, Needs>({
 				? "No agent is set up here."
 				: agents
 						.map(shownAgent)
-						.map(({ id, name, command, variables = [] }) =>
-							[id, name, command, ...(variables.length === 0 ? [] : [variables.join(", ")])].join(
-								"  ",
-							),
+						.map(({ id, name, command, variables: names = [] }) =>
+							[id, name, command, ...(names.length === 0 ? [] : [names.join(", ")])].join("  "),
 						)
 						.join("\n"),
 		)
@@ -329,11 +327,15 @@ const cli = runCli<CliError.UserError, Needs>({
 					Effect.map((value) => [name, Redacted.value(value)] as const),
 				),
 			)
-			const { id, name, variables = [] } = yield* addAgent({ ...agent, env: [...env, ...typed] })
+			const {
+				id,
+				name,
+				variables: names = [],
+			} = yield* addAgent({ ...agent, env: [...env, ...typed] })
 			return yield* Console.log(
-				variables.length === 0
+				names.length === 0
 					? `${name} is set up here, as ${id}. Test it on the Machines page in kira.`
-					: `${name} is set up here, as ${id}, with ${variables.join(", ")}. If its account is not signed in yet, sign in with the agent's own tool, started with the same set. Then test it on the Machines page in kira.`,
+					: `${name} is set up here, as ${id}, with ${names.join(", ")}. If its account is not signed in yet, sign in with the agent's own tool, started with the same set. Then test it on the Machines page in kira.`,
 			)
 		}).pipe(saying),
 	mcp: (address, name) =>

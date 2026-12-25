@@ -92,6 +92,7 @@ bun install
 bun connector connect <door URL>
 bun connector run                          # reconnect
 bun connector folder "<project>" <folder>  # map a project
+bun connector agent add "Claude Code (work)" --like claude --set CLAUDE_CONFIG_DIR=~/.claude-work  # a second account
 bun connector mcp <door URL>               # give kira's tools to an agent that only starts local programs
 ```
 

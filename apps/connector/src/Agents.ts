@@ -1,5 +1,6 @@
 import type { MachineAgent } from "@kira/wire/MachineApi"
 import * as Config from "effect/Config"
+import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
@@ -125,9 +126,7 @@ export const writeAgents = (agents: ReadonlyArray<KeptAgent>) =>
 	})
 
 /** Why an agent was not added. */
-export class AgentNotAdded extends Schema.TaggedErrorClass<AgentNotAdded>()("AgentNotAdded", {
-	message: Schema.String,
-}) {}
+class AgentNotAdded extends Data.TaggedError("AgentNotAdded")<{ readonly message: string }> {}
 
 const VARIABLE = /^[A-Za-z_]\w*$/u
 
