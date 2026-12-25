@@ -1,5 +1,4 @@
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -16,6 +15,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Select } from "../ui/uicontext/components/FormControls.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What a person chooses about a bot they made here, on that bot's own page: pause it, let it
 // change things, and how much it does without asking.
@@ -137,14 +137,14 @@ export const BotChoices = Html.component({
 			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
 	view: (h, model) => {
-		const bot = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).find(
+		const bot = Option.getOrElse(stillOpen(h.queries.bots), () => []).find(
 			(each) => each.id === h.props.bot,
 		)
 		// not read yet, or not this reader's: nothing to choose
 		if (bot === undefined) {
 			return h.div.attrs(sx(styles.root))
 		}
-		const hosted = Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []).find(
+		const hosted = Option.getOrElse(stillOpen(h.queries.hosted), () => []).find(
 			(each) => each.id === h.props.bot,
 		)
 		const mode = hosted?.mode

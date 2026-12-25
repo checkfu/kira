@@ -5,8 +5,9 @@ import { whereRuns } from "@kira/board/CodeSessions"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { trustOf } from "@kira/board/SessionBase"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
+import type { AsyncResult } from "effect/reactivity"
 import { MergeStep } from "./MergeStep.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 /**
  * Where a session's start stands, as the page shows it: it has its run, it could not get one, it
@@ -109,7 +110,7 @@ export const landingBy = (action: Action): "push" | "merge" | null =>
 /** Whether the session read here runs on a person's machine. */
 export const isOnMachine = (
 	detail: AsyncResult.AsyncResult<{ readonly session: Pick<SessionRecord, "machine"> }, unknown>,
-): boolean => (Option.getOrUndefined(AsyncResult.value(detail))?.session.machine ?? null) !== null
+): boolean => (Option.getOrUndefined(stillOpen(detail))?.session.machine ?? null) !== null
 
 /** What is said once its machine has opened its pull request. */
 export const openedOnMachine = (left: number): string =>
@@ -224,7 +225,7 @@ export const STALLED_AFTER = 45_000
 /** The session the page shows, once it has been read. */
 export const sessionOf = (
 	detail: AsyncResult.AsyncResult<{ readonly session: SessionRecord }, unknown>,
-) => Option.getOrUndefined(Option.map(AsyncResult.value(detail), ({ session }) => session))
+) => Option.getOrUndefined(Option.map(stillOpen(detail), ({ session }) => session))
 
 /**
  * How a session's feed is read, by where the session is: `none` while there is no feed to ask

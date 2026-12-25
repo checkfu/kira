@@ -62,6 +62,7 @@ import { ProjectTools } from "./ProjectTools.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute, projectIssuesHref, issueHref, automationHref, channelHref } from "./routes.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 /** What still needs doing: the statuses Overview lists. */
 const OPEN_SHOWN = 8
@@ -311,9 +312,7 @@ const fillWidth = stylex.create({
 
 /** What its repository's webhook doesn't send kira, in words. */
 const hookOf = (detail: Detail): string | null =>
-	Option.getOrNull(
-		Option.flatMapNullishOr(AsyncResult.value(detail), ({ hook }) => hookWords(hook)),
-	)
+	Option.getOrNull(Option.flatMapNullishOr(stillOpen(detail), ({ hook }) => hookWords(hook)))
 
 type Detail = AsyncResult.AsyncResult<
 	{
@@ -330,10 +329,10 @@ type Detail = AsyncResult.AsyncResult<
 const codes = (project: DetailedProject): boolean => project.code || project.repo !== null
 
 const projectOf = (detail: Detail): Option.Option<DetailedProject> =>
-	Option.map(AsyncResult.value(detail), ({ project }) => project)
+	Option.map(stillOpen(detail), ({ project }) => project)
 
 const linksOf = (detail: Detail): ReadonlyArray<LinkShown> =>
-	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.links })
+	Option.match(stillOpen(detail), { onNone: () => [], onSome: (d) => d.links })
 
 /** A project's fields, as its activity words them. */
 /** Under the rows with the time limit: it counts as it stands when a session is looked at, not when it began. */
@@ -712,18 +711,15 @@ export const ProjectPage = Html.component({
 						model,
 						peopleOf(h.queries.people),
 						actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
-						historyRead(
-							Option.getOrUndefined(AsyncResult.value(h.queries.detail)),
-							h.queries.earlier,
-						),
+						historyRead(Option.getOrUndefined(stillOpen(h.queries.detail)), h.queries.earlier),
 						linksOf(h.queries.detail),
 						hookOf(h.queries.detail),
 						prefixShown(h.queries.me),
 						byStatus,
 						loadedIssues(h.queries.open),
-						Option.getOrUndefined(AsyncResult.value(h.queries.host)),
-						Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
-						Option.getOrElse(AsyncResult.value(h.queries.automations), () => []).filter(
+						Option.getOrUndefined(stillOpen(h.queries.host)),
+						Option.getOrElse(stillOpen(h.queries.channels), () => []),
+						Option.getOrElse(stillOpen(h.queries.automations), () => []).filter(
 							(automation) => automation.project === h.props.id,
 						),
 						AsyncResult.isInitial(h.queries.open),

@@ -101,6 +101,7 @@ import type { ActsHere, ShellCommand } from "./PaletteCommands.ts"
 import { AskPageAct } from "./PageActs.ts"
 import { SHOWN, standingOf } from "./CodeRows.ts"
 import { failedToast } from "./Toasts.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 const SearchMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
@@ -243,10 +244,7 @@ const namesAnIssueAmong = (text: string, had: ReadonlyArray<string>) =>
 const hadOf = (
 	prefix: string,
 	prefixes: AsyncResult.AsyncResult<{ readonly former: ReadonlyArray<string> }, unknown>,
-): ReadonlyArray<string> => [
-	prefix,
-	...(Option.getOrUndefined(AsyncResult.value(prefixes))?.former ?? []),
-]
+): ReadonlyArray<string> => [prefix, ...(Option.getOrUndefined(stillOpen(prefixes))?.former ?? [])]
 
 /** What every conversation found by its words shows: the line that holds them. */
 const saidHit = (said: Found["said"][number], query: string) => ({
@@ -831,15 +829,14 @@ const namedOf = (queries: {
 	readonly chats: Read<ReadonlyArray<BotChat>>
 }): Named => {
 	const listed = <A>(read: Read<ReadonlyArray<A>>) =>
-		Option.getOrElse(AsyncResult.value(read), (): ReadonlyArray<A> => [])
+		Option.getOrElse(stillOpen(read), (): ReadonlyArray<A> => [])
 	const open =
-		Option.getOrUndefined(AsyncResult.value(queries.pulls))?.pulls ??
-		([] as ReadonlyArray<SessionPull>)
+		Option.getOrUndefined(stillOpen(queries.pulls))?.pulls ?? ([] as ReadonlyArray<SessionPull>)
 	const chats = listed(queries.chats)
 	return {
 		tables: listed(queries.tables),
 		channels: listed(queries.channels),
-		prompts: Option.getOrUndefined(AsyncResult.value(queries.prompts)),
+		prompts: Option.getOrUndefined(stillOpen(queries.prompts)),
 		sessions: listed(queries.sessions).map((session) => ({
 			...session,
 			pull: open.find((each) => each.session === session.id)?.number ?? null,
@@ -865,13 +862,13 @@ const saidWhereBy =
 		readonly people: Parameters<typeof peopleOf>[0]
 	}) =>
 	(home: { readonly id: string; readonly title: string }) => {
-		const channel = Option.getOrElse(AsyncResult.value(queries.channels), () => []).find(
+		const channel = Option.getOrElse(stillOpen(queries.channels), () => []).find(
 			(each) => each.id === home.id,
 		)
 		return channel?.direct === true
 			? `with ${directName(
 					channel.members,
-					Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null,
+					Option.getOrUndefined(stillOpen(queries.me))?.email ?? null,
 					peopleOf(queries.people),
 				)}`
 			: `in ${channelName(home.title)}`
@@ -881,7 +878,7 @@ type Read<A> = AsyncResult.AsyncResult<A, unknown>
 
 /** The issue whose page is open, once read. */
 const openIssue = <I>(issue: Read<{ readonly issue: I }>) =>
-	Option.map(AsyncResult.value(issue), (detail) => detail.issue)
+	Option.map(stillOpen(issue), (detail) => detail.issue)
 
 /**
  * The open issue's commands, the actions palette's own: assign, status, priority, project; in a
@@ -902,7 +899,7 @@ const commandsOf = (
 		onNone: () => [],
 		onSome: (issue) => {
 			const people = peopleOf(queries.people)
-			const me = Option.getOrUndefined(AsyncResult.value(queries.me))?.email
+			const me = Option.getOrUndefined(stillOpen(queries.me))?.email
 			return paletteEntries(
 				{
 					items: [issue.id],
@@ -1299,7 +1296,7 @@ const SearchShown = Html.component({
 					),
 					$.model.step === "commands"
 						? groupsOf(
-								Option.getOrUndefined(AsyncResult.value($.queries.found)),
+								Option.getOrUndefined(stillOpen($.queries.found)),
 								prefix,
 								hadOf(prefix, $.queries.prefixes),
 								$.model.query,
@@ -1362,7 +1359,7 @@ const SearchShown = Html.component({
 		const groups = stepping
 			? []
 			: groupsOf(
-					Option.getOrUndefined(AsyncResult.value(h.queries.found)),
+					Option.getOrUndefined(stillOpen(h.queries.found)),
 					prefixShown(h.queries.me),
 					hadOf(prefixShown(h.queries.me), h.queries.prefixes),
 					model.query,

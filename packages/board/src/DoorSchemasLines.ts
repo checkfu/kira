@@ -187,6 +187,8 @@ export interface DoorCall {
 	readonly inRun?: string | undefined
 	/** The coding session whose own key the call came with: what it starts is started by that one. */
 	readonly code?: string | undefined
+	/** When what runs now on a person's yes was asked for: an undo puts back nothing done since. Never an agent's word. */
+	readonly askedAt?: number | undefined
 	/** A path in the app as a link a person can open. */
 	readonly link: (path: string) => string
 	/** Why each web address this call's commands name was not brought in, by the address (FromWeb.ts). */
@@ -198,8 +200,6 @@ export interface DoorCall {
 	 * where that is not known; the first is the usual one. Read only for a command that names a model.
 	 */
 	readonly models?: ReadonlyMap<string, number | null> | undefined
-	/** Its person said yes to this very command: what was weighed before they were asked is not weighed again. */
-	readonly approved?: boolean
 	/** The apps this call's offers name, as the agent service lists them; read only for those. */
 	readonly apps?: ReadonlyMap<string, CatalogDetail> | undefined
 	/** The machines, of those a CodeRun of this call is for, that can run a script now; left out where nobody looked. */

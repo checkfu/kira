@@ -1,7 +1,7 @@
-import { unseenWritten } from "./Approvals.ts"
+import { cardOf } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import { nextOf, onceCronOf, ONCE_WITHIN, TASKS_MOST } from "./BotTasks.ts"
-import { eventWords } from "./BotWatches.ts"
+import { eventWords, filterLines } from "./BotWatches.ts"
 import { isZone } from "./Cron.ts"
 import { priceAsked } from "./DoorModels.ts"
 import { onceAt } from "./DoorRunCore.ts"
@@ -14,7 +14,7 @@ import { refusal } from "./Refused.ts"
 // its person's own, when nothing says any more where they came from. So they are asked about where
 // the bot may be writing down someone else's.
 
-type AskedCall = Pick<DoorCall, "actor" | "approved" | "models">
+type AskedCall = Pick<DoorCall, "actor" | "askedAt" | "models">
 
 /**
  * A model a bot names for an automation of its own: one that costs no more than its own. A dearer
@@ -23,10 +23,10 @@ type AskedCall = Pick<DoorCall, "actor" | "approved" | "models">
 export const taskModel = (
 	board: Pick<Board, "hosted">,
 	model: string,
-	{ actor, approved, models }: AskedCall,
+	{ actor, askedAt, models }: AskedCall,
 ): string => {
 	const own = board.hosted.get(actor.by)?.model ?? null
-	if (approved !== true && model !== own && priceAsked([model], own, models) !== null) {
+	if (askedAt === undefined && model !== own && priceAsked([model], own, models) !== null) {
 		throw refusal(
 			"NotAllowedHere",
 			`${model} costs more than your own model, or its price isn't known: your person can pick it, on the automation's page.`,
@@ -82,13 +82,8 @@ interface StandingAsked {
 	readonly shown: string
 }
 
-/** The card's words: what the bot is told each time last, whole. */
-const card = (lines: ReadonlyArray<string>, prompt: string): string =>
-	[
-		...lines.map((line) => unseenWritten(line.replaceAll(/\s+/gu, " "))),
-		"",
-		unseenWritten(prompt),
-	].join("\n")
+const missed = (catchUp: boolean | undefined) =>
+	catchUp === undefined ? null : catchUp ? "Runs once when kira is back" : "Skipped"
 
 /**
  * What its person is asked before a bot keeps words for itself; undefined where there is nothing to
@@ -108,11 +103,12 @@ export const standingAsked = (
 			return {
 				input: JSON.stringify(given),
 				does: "do something on a schedule",
-				shown: card(
+				shown: cardOf(
 					[
-						`Automation: ${titleOf(given.prompt)}`,
-						`Runs: ${when}`,
-						...(model === undefined ? [] : [`Model: ${model}`]),
+						["Automation", titleOf(given.prompt)],
+						["Runs", when],
+						["If missed", missed(given.catchUp)],
+						["Model", model],
 					],
 					given.prompt,
 				),
@@ -129,12 +125,18 @@ export const standingAsked = (
 				: {
 						input: JSON.stringify(given),
 						does: "change what it does on a schedule",
-						shown: card(
+						shown: cardOf(
 							[
-								`Automation: ${made.title}`,
-								...(given.cron === undefined ? [] : [`Runs: on ${given.cron}`]),
-								...(given.timezone === undefined ? [] : [`Time zone: ${given.timezone}`]),
-								...(typeof given.model === "string" ? [`Model: ${given.model}`] : []),
+								["Automation", made.title],
+								["Runs", given.cron === undefined ? null : `on ${given.cron}`],
+								["Time zone", given.timezone],
+								["Last day", given.through === null ? "None" : given.through],
+								["If missed", missed(given.catchUp)],
+								["Model", given.model === null ? "The bot's own" : given.model],
+								[
+									"Paused",
+									given.paused === undefined ? null : given.paused ? "Yes" : "No, it runs again",
+								],
 							],
 							given.prompt,
 						),
@@ -148,15 +150,17 @@ export const standingAsked = (
 				...(given.event === undefined ? {} : { event: given.event }),
 				...(given.filters === undefined ? {} : { filters: given.filters }),
 			}
+			// it starts only when all of them hold
+			const only = filterLines(watch).join(", and ")
 			return given.when !== "event" || board.watches.cannotWatch(watch) !== undefined
 				? undefined
 				: {
 						input: JSON.stringify(given),
 						does: "start by itself when something happens in kira",
-						shown: card(
+						shown: cardOf(
 							[
-								`Starts when: ${eventWords(given.event ?? "")}`,
-								...(given.filters ?? []).map((filter) => `Only when: ${filter}`),
+								["Starts when", eventWords(given.event ?? "")],
+								["Only when", only === "" ? null : only],
 							],
 							given.prompt,
 						),

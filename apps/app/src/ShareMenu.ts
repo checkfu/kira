@@ -1,6 +1,5 @@
 import { LinkItem } from "@kira/board/PublicLinks"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -14,6 +13,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // Share, in the header of a design or a whiteboard: the ways to copy a link to it, to a part of it,
 // or to what is picked. The links are the app's own addresses, so they open for members and ask
@@ -82,7 +82,7 @@ export const ShareMenu = Html.component({
 		}),
 	view: (h, model) => {
 		const { rows, outside, warning, versions, doubt } = h.props
-		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.links))
+		const listed = Option.getOrUndefined(stillOpen(h.queries.links))
 		const item =
 			outside !== undefined && listed?.offers.includes(outside.kind) === true ? outside : undefined
 		const links =

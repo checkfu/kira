@@ -5,12 +5,12 @@ import { Id } from "@kira/board/Values"
 import { Effect, Option, Redacted, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { AsyncResult } from "effect/reactivity"
 import { UiRpc } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { bytesOf, makeUpload } from "./Messages.ts"
 import { KiraClient, withClient, Failure, Settled, together, held, refreshed } from "./Client.ts"
 import { RowsOf } from "./Tables.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 /** How often a page showing the imports reads them again while one can still move. */
 const WATCH = "3 seconds"
@@ -28,9 +28,7 @@ export class ImportsOf extends UiRpc.QueryService<ImportsOf>()("kira/Imports", {
 	tag: "ImportList",
 	staleTime: "0 seconds",
 	refetchInterval: (result) =>
-		Option.exists(AsyncResult.value(result), (imports) => imports.some(isOpenImport))
-			? WATCH
-			: undefined,
+		Option.exists(stillOpen(result), (imports) => imports.some(isOpenImport)) ? WATCH : undefined,
 }) {}
 
 /**

@@ -245,6 +245,18 @@ describe("a session that starts another", () => {
 		assert.strictEqual(helpers().length, 0)
 	})
 
+	it("starts none on a yes once it works another way than the card said", () => {
+		const { board, door, start, helpers } = led()
+		board.bots.mark(BOT, AT, "a page")
+		assert.include(start("one"), "NeedsApproval")
+		const [asked] = door.inbox(ada(AT))
+		assert.include(asked?.shown ?? "", "Works as: Plan")
+		const offered = WORKS.modes?.offered ?? []
+		board.code.offers("lead", { ...WORKS, modes: { current: "default", offered } }, ada(AT))
+		assert.strictEqual(door.answer(asked?.id ?? "", true, ada(AT + 1)).state, "failed")
+		assert.strictEqual(helpers().length, 0)
+	})
+
 	it("says more to one it started, and to no other", () => {
 		const { board, say, rested, waiting } = led()
 		const id = rested("one")

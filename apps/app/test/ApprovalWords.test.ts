@@ -215,10 +215,15 @@ describe("a card waiting for a yes", () => {
 		assert.include(saidOf(daily).facts, { label: "Runs", value: "on 0 9 * * * in UTC" })
 		const page = asking("WatchAdd", "Page: https://example.com/\nRead: Every 30 minutes\n\nSay so.")
 		assert.strictEqual(saidOf(page).title, "Watch a page")
-		assert.strictEqual(
-			saidOf(asking("WatchAdd", "Starts when: Issue\u2019s status changes\n\nSay so.")).title,
-			"Set itself a watch",
+		const event = asking(
+			"WatchAdd",
+			"Starts when: Issue\u2019s status changes\nOnly when: status = done\n\nSay so.",
 		)
+		assert.strictEqual(saidOf(event).title, "Set itself a watch")
+		assert.deepStrictEqual(saidOf(event).facts, [
+			{ label: "Starts when", value: "Issue\u2019s status changes" },
+			{ label: "Only when", value: "status = done" },
+		])
 	})
 
 	it("says which bot a bot asks to make, change or retire, and what comes with it", () => {

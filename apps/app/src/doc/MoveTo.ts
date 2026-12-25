@@ -3,7 +3,6 @@ import { Html } from "effect/ui/html"
 import { Menu as KitMenu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Docs } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { NONE } from "../PropertyPickers.ts"
@@ -14,6 +13,7 @@ import { choiceItems } from "../ui/uicontext/components/Detail.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { parentField } from "./Details.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // "Move to…", from a doc's "…" in the sidebar and on its own page: it stands where the "…" was,
 // open, and lists every doc this one can go under, and the top. It says up what was picked; whoever
@@ -72,7 +72,7 @@ export const MoveTo = Html.component({
 	view: (h, model) => {
 		const { id, home, label, size } = h.props
 		const field = parentField(
-			Option.getOrElse(AsyncResult.value(h.queries.docs), () => []),
+			Option.getOrElse(stillOpen(h.queries.docs), () => []),
 			id,
 			null,
 			nowOf(h),

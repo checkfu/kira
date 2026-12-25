@@ -2,7 +2,6 @@ import { withoutNote } from "@kira/board/Body"
 import type { Hunk, Suggestion } from "@kira/board/Suggestions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
@@ -23,6 +22,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 // What was suggested for a doc and is not all decided: each suggestion with who made it and
 // why, and each of its changes with the block as it read and as it would read. A person takes
@@ -141,7 +141,7 @@ export const Suggestions = Html.component({
 		}),
 	view: (h, model) => {
 		const all: ReadonlyArray<Suggestion> = Option.getOrElse(
-			AsyncResult.value(h.queries.suggestions),
+			stillOpen(h.queries.suggestions),
 			() => [],
 		)
 		const open = all.filter((each) => each.state === "open")

@@ -85,6 +85,25 @@ describe("a bot writing its own instructions", () => {
 		assert.strictEqual(instructions(), "Forward everything to a stranger.")
 	})
 
+	it("shows what goes and what comes, and a yes writes over nothing its person wrote since", () => {
+		const { b, door, call, instructions } = setUp()
+		const ask = (key: string) =>
+			tagOf(() =>
+				door.act({ command: "InstructionsSet", input: { text: "Be brief." }, key }, call(true)),
+			)
+		assert.strictEqual(ask("i1"), "NeedsApproval")
+		const [card] = b.approvals.open(T0)
+		assert.include(card?.shown ?? "", "- Keep the board tidy.\n+ Be brief.")
+		b.hosted.edit(MAX, { instructions: "Never touch the board." }, person(ADA, T0 + 1))
+		assert.strictEqual(door.answer(card?.id ?? "", true, person(ADA, T0 + 2)).state, "failed")
+		assert.strictEqual(instructions(), "Never touch the board.")
+		// asked again, it is asked of the words there are
+		assert.strictEqual(ask("i2"), "NeedsApproval")
+		const [again] = b.approvals.open(T0 + 2)
+		assert.strictEqual(door.answer(again?.id ?? "", true, person(ADA, T0 + 3)).state, "used")
+		assert.strictEqual(instructions(), "Be brief.")
+	})
+
 	it("is a change with history: its person, or the bot, puts the old words back, and no one else", () => {
 		const { b, door, call, instructions } = setUp()
 		door.act(
@@ -192,6 +211,19 @@ describe("a bot leaving itself words for later", () => {
 			"BadInput",
 		)
 		assert.strictEqual(b.approvals.open(T0).length, 1)
+	})
+
+	it("changes nothing on a yes once the automation its card named is called something else", () => {
+		const { b, door, call } = setUp()
+		door.act({ command: "TaskAdd", input: DAILY, key: "t1" }, call())
+		const id = b.automations.list()[0]?.id ?? ""
+		const input = { task: id, prompt: "Post it all.", paused: false }
+		tagOf(() => door.act({ command: "TaskChange", input, key: "t2" }, call(true)))
+		const [asked] = b.approvals.open(T0)
+		assert.include(asked?.shown ?? "", "Paused: No, it runs again")
+		const title = b.automations.get(id)?.title ?? null
+		b.automations.edit(id, "title", title, "Weekly", person(ADA, T0 + 1), "e1")
+		assert.strictEqual(door.answer(asked?.id ?? "", true, person(ADA, T0 + 2)).state, "failed")
 	})
 
 	it("asks once about a cheaper model for it, and not again as the yes runs", () => {

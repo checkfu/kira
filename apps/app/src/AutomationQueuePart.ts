@@ -24,6 +24,7 @@ import { DateField } from "./ui/uicontext/components/DateField.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { stillOpen } from "./StillOpen.ts"
 
 // The builder's lines for a start from a queue: which records, what each must be, and how many
 // are so now. Each one that comes to match starts one run, once.
@@ -122,7 +123,7 @@ const QueueCount = Html.component({
 	view: (h) => {
 		const { count } = h.queries
 		const noun = VIEW_NOUN[h.props.view]
-		const answered = Option.getOrUndefined(AsyncResult.value(count))
+		const answered = Option.getOrUndefined(stillOpen(count))
 		const many = answered?.[0]?.value ?? 0
 		return h.p
 			.attrs({ role: "status", ...sx(styles.note) })

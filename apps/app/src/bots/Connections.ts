@@ -14,7 +14,6 @@ import {
 	isBusy,
 	withoutFailure,
 } from "../Asked.ts"
-import { AsyncResult } from "effect/reactivity"
 import {
 	Bots,
 	ConfirmTools,
@@ -41,7 +40,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Sheet } from "../ui/uicontext/components/Sheet.ts"
 import { AppWall } from "./AppWall.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { peopleOf } from "../kira/Selectors.ts"
+import { isAdmin, peopleOf } from "../kira/Selectors.ts"
 import { plural } from "../Plural.ts"
 import { loading, part } from "./parts.ts"
 import { ConnectForm } from "./ConnectApp.ts"
@@ -61,6 +60,7 @@ import {
 	styles,
 } from "./ConnectionsParts.ts"
 import type { View } from "./ConnectionsParts.ts"
+import { stillOpen } from "../StillOpen.ts"
 
 /**
  * What stands open over the page: the form for a server by its address, an app's form, a
@@ -113,7 +113,7 @@ export const Connections = Html.component({
 			ConnectedCustomServerForm: () => $.evolve({ open: null }),
 			ConnectedConnectForm: () => $.evolve({ open: null }),
 			ClickedForWorkspace: ({ connection }) => {
-				const at = Option.getOrUndefined(AsyncResult.value($.queries.connections))?.find(
+				const at = Option.getOrUndefined(stillOpen($.queries.connections))?.find(
 					(each) => each.id === connection,
 				)
 				if (at === undefined || isBusy($.model.asked)) {
@@ -158,7 +158,7 @@ export const Connections = Html.component({
 			},
 			ClickedConfirm: ({ connection, was }) => {
 				const found =
-					Option.getOrUndefined(AsyncResult.value($.queries.connections))?.find(
+					Option.getOrUndefined(stillOpen($.queries.connections))?.find(
 						(each) => each.id === connection,
 					)?.found ?? []
 				const out = new Set($.model.leftOut[connection] ?? [])
@@ -286,15 +286,15 @@ export const Connections = Html.component({
 	view: (h, model) => {
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const me = Option.getOrUndefined(stillOpen(h.queries.me))
+		const bots = Option.getOrElse(stillOpen(h.queries.bots), () => [])
 		const mine = bots.filter((bot) => bot.owner === me?.email && bot.connected)
 		const nameOfOwner = (owner: string) =>
 			owner === WORKSPACE
 				? "The workspace"
 				: (bots.find((bot) => bot.id === owner)?.client ?? "A bot")
 		// a disconnected one is gone, and its key with it: the list is what can still be used
-		const connections = Option.getOrUndefined(AsyncResult.value(h.queries.connections))?.filter(
+		const connections = Option.getOrUndefined(stillOpen(h.queries.connections))?.filter(
 			(each) => each.state !== "disconnected",
 		)
 		const people = peopleOf(h.queries.people)
@@ -331,6 +331,7 @@ export const Connections = Html.component({
 		// what the parts need: who is here, and the choices already made
 		const view: View = {
 			me,
+			admin: isAdmin(h.queries.me, h.queries.people),
 			bots,
 			mine,
 			busy,
