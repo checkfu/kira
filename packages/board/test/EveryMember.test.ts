@@ -309,6 +309,8 @@ const NOT_RUN: Readonly<Partial<Record<Command, string>>> = {
 	WatchRemove: OF_THE_AGENT,
 	InstructionsSet: OF_THE_AGENT,
 	SelfSet: OF_THE_AGENT,
+	BotMake: OF_THE_AGENT,
+	BotChange: OF_THE_AGENT,
 	SecretAsk: OF_THE_AGENT,
 	ConnectionOffer: OF_THE_AGENT,
 	Handoff: OF_THE_AGENT,

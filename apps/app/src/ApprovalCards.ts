@@ -150,6 +150,16 @@ export const saidOf = (approval: HeldCommand): Said => {
 					),
 				),
 			)
+		case "BotMake":
+		case "BotChange":
+			return told(
+				facts(
+					...["Look", "Model", "Price", "Thinking", "May do", "Should do"].map(
+						(label) => [label, fields.get(label)] as const,
+					),
+					["New name", command === "BotChange" ? fields.get("Name") : undefined],
+				),
+			)
 		case "TableRemoveColumn":
 		case "TableChangeColumn":
 			return told(facts(["Affects", fields.get("Affects")]))

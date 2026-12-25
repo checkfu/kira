@@ -15,7 +15,7 @@ import { refusal } from "./Refused.ts"
 import { keepWith, KeptWithColumn } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Email } from "./Values.ts"
+import { Email, person as asPerson } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import {
 	ASIDE_KEPT_MS,
@@ -38,6 +38,7 @@ import {
 	titleOf,
 } from "./HostedBotTypes.ts"
 import type {
+	BotOther,
 	BotSelf,
 	ChatAtWork,
 	ChatStart,
@@ -500,6 +501,54 @@ export const makeHostedBots = (
 				const found = itself(id, actor)
 				for (const field of ["name", "emoji", "model", "effort", "backups"] as const) {
 					const value = field === "backups" ? backupsKept(to.backups) : to[field]
+					if (value !== undefined && value !== found[field]) {
+						changed(id, field, found[field], value, actor, `${key}:${field}`)
+					}
+				}
+				return get(id) ?? shownBot(found)
+			}),
+
+		/**
+		 * A bot makes another for its person, who said yes to it (Door.ts, `hold`). It may do no more than
+		 * the one that asked, or asking would be a way out of its person's limits: it has the same
+		 * mode, tools, spend limit and leave to change things, which its person may change after. Made
+		 * again with the same id it answers with the bot.
+		 */
+		makeFor: (from: string, input: NewHostedBot, actor: Actor): HostedBot =>
+			sql.atomically(() => {
+				const by = itself(from, actor)
+				const its = asPerson(by.owner, actor.at)
+				const before = row(input.id)
+				const made = makeBot({ ...input, mayWrite: by.mayWrite === 1 }, its, by.door)
+				if (before !== undefined) {
+					return made
+				}
+				const now = row(made.id)
+				for (const [field, was, to] of [
+					["mode", now?.mode ?? null, by.mode],
+					["tools_off", now?.toolsOff ?? null, by.toolsOff],
+					["spend_limit", now?.limit ?? null, by.limit],
+				] as const) {
+					if (was !== to) {
+						changed(made.id, field, was, to, its, `${made.id}:made:${field}`)
+					}
+				}
+				return get(made.id) ?? made
+			}),
+
+		/**
+		 * A bot changes another of its person's bots, who said yes to it (Door.ts, `hold`): each a line
+		 * of history under the bot that asked. What the other may do, spend or share is never among it.
+		 */
+		setOther: (from: string, id: string, to: BotOther, actor: Actor, key: string): HostedBot =>
+			sql.atomically(() => {
+				const { owner } = itself(from, actor)
+				const found = live(id)
+				if (found === undefined || found.owner !== owner) {
+					throw refusal("NotFound")
+				}
+				for (const field of ["name", "emoji", "model", "effort", "instructions"] as const) {
+					const value = field === "instructions" ? to.instructions?.trim() : to[field]
 					if (value !== undefined && value !== found[field]) {
 						changed(id, field, found[field], value, actor, `${key}:${field}`)
 					}

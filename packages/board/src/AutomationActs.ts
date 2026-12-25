@@ -31,6 +31,9 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	// what a bot should do is its person's to say, in a chat with it, not a run's
 	"InstructionsSet",
 	"SelfSet",
+	// another bot is its person's to make or change, asked for in a chat with them
+	"BotMake",
+	"BotChange",
 	// a secret, or an app to use, is asked of a person in their chat, not by a run
 	"SecretAsk",
 	"ConnectionOffer",

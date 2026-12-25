@@ -1,4 +1,5 @@
 import { botsIn } from "./BotMentions.ts"
+import { botInFull } from "./DoorBots.ts"
 import type { Schema } from "effect"
 import type { Definition } from "./Automations.ts"
 import type { EventCondition } from "./AutomationDefinition.ts"
@@ -160,7 +161,7 @@ const CONVERSATION_PAGE = 12_000
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), codes: true (your person's coding sessions), conversation (an earlier conversation of yours), chat (a conversation you started with BotAsk), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), pulls: true (the open pull requests), library: true (the whiteboard library), icons (words an icon is found by) or catalog (words of an app's name)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), codes: true (your person's coding sessions), conversation (an earlier conversation of yours), bot (another of your person's bots), chat (a conversation you started with BotAsk), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), pulls: true (the open pull requests), library: true (the whiteboard library), icons (words an icon is found by) or catalog (words of an app's name)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -213,6 +214,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		findIssue,
 		findProject,
 		findChannel,
+		anotherBot,
 
 		findDoc,
 	} = finders
@@ -998,6 +1000,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			readonly table?: string | undefined
 			readonly code?: string | undefined
 			readonly conversation?: string | undefined
+			readonly bot?: string | undefined
 			readonly chat?: string | undefined
 			readonly wait?: number | undefined
 			readonly automation?: string | undefined
@@ -1031,6 +1034,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.doc,
 			given.code,
 			given.conversation,
+			given.bot,
 			given.chat,
 			given.automation,
 			given.run,
@@ -1061,6 +1065,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 				)
 			}
 			return { template: templateHitOf(one) }
+		}
+		if (given.bot !== undefined) {
+			return { bot: botInFull(anotherBot(given.bot, call)) }
 		}
 		if (given.table !== undefined) {
 			return { table: tables.read(given.table, given, call) }

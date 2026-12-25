@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { anotherOf } from "./BotHandoffs.ts"
 import { BotId, connectionName } from "./Bots.ts"
 import type { Board } from "./Board.ts"
 import { HOSTED_HARNESS, NO_HOST } from "./CodeSessions.ts"
@@ -9,6 +10,8 @@ import { refusal } from "./Refused.ts"
 import type { IssueListed } from "./Issues.ts"
 import type { DoorCall, RunsAsLine } from "./DoorSchemas.ts"
 import { runsAutomations } from "./HostedBots.ts"
+import type { HostedBot } from "./HostedBots.ts"
+import { emailOf } from "./People.ts"
 import { ON_TRIAGE } from "./TriageOrder.ts"
 import { personFor } from "./Values.ts"
 
@@ -273,6 +276,17 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 			})
 		return [...lines.filter((line) => line.inKira), ...lines.filter((line) => !line.inKira)]
 	}
+	/** Another of the bots of the person a bot that lives in kira acts for: its own person, never a teammate. */
+	const anotherBot = (named: string, { actor }: DoorCall): HostedBot => {
+		const me = board.hosted.get(actor.by)
+		if (me === undefined) {
+			throw refusal("NotAllowedHere", "Only a bot that lives in kira does this.")
+		}
+		if (actor.for === null || emailOf(actor.for) !== me.owner) {
+			throw refusal("NotYours", "Only in a conversation with your own person.")
+		}
+		return anotherOf(board.hosted.of(me.owner), me.id, named)
+	}
 	const botOrNone = (value: string | null, call: DoorCall) =>
 		value === null ? null : botNamed(value, call)
 
@@ -314,6 +328,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		botNamed,
 		runsAsOf,
 		botOrNone,
+		anotherBot,
 		personOrNone,
 		projectOrNone,
 		findDoc,

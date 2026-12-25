@@ -73,6 +73,8 @@ describe("the gate", () => {
 			"WorkOffer",
 			"InstructionsSet",
 			"SelfSet",
+			"BotMake",
+			"BotChange",
 			"SecretAsk",
 			"ConnectionOffer",
 			"Handoff",

@@ -132,6 +132,8 @@ const NOT_MOVES = {
 	mayTell: "a read: a bot, for whoever may change what it is told",
 	nameToTell: "a read: its bot's name, when a conversation has not heard it",
 	nameTold: "what a conversation was told of its bot's name: how it stands is not changed",
+	setOther: "a bot changes another of its person's: nothing of a chat",
+	makeFor: "a bot makes another for its person: nothing of a chat",
 	setInstructions: "a bot writes its own instructions: nothing of a chat",
 	chatOnSession: "a read: the chat a host session is, and whose",
 	sessionsOf: "a read: the sessions a change to a bot's agent has still to reach",

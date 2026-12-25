@@ -20,7 +20,7 @@ import { DueIn, FiledAgain } from "./FiledAgain.ts"
 import { Estimate, SettableStatus, Status } from "./Issues.ts"
 import { Backups } from "./BotBackups.ts"
 import { ClientName } from "./Bots.ts"
-import { LOOKS, Model } from "./HostedBotTypes.ts"
+import { Instructions, LOOKS, Model } from "./HostedBotTypes.ts"
 import { CodeEffort } from "./SpendLimits.ts"
 import { LabelColor, LabelName } from "./Labels.ts"
 import { LookScale } from "./Looks.ts"
@@ -1312,6 +1312,46 @@ export const Acts = {
 				}),
 			),
 			effort: Schema.optional(CodeEffort),
+		}),
+	},
+	BotMake: {
+		does: "Only for a bot that lives in kira: make another bot for the person you act for, when they ask for one in this chat. It always waits for their yes, and they read all you wrote for it first. It may do no more than you may: it starts with your mode, tools and spend limit, and with none of your apps, notes, skills or secrets. It is theirs, to change or retire on its page. Say in a line what you asked for.",
+		input: Schema.Struct({
+			name: ClientName,
+			look: Schema.optional(Schema.Literals(LOOKS)),
+			instructions: Instructions.annotate({
+				description:
+					"What it should do and how, written to it: it knows nothing of this chat, so say it whole. At most 8000 characters",
+			}),
+			model: Schema.optional(
+				Model.annotate({
+					description:
+						"A model's id as the agent service lists it; left out, it runs on the one you do",
+				}),
+			),
+			effort: Schema.optional(CodeEffort),
+		}),
+	},
+	BotChange: {
+		does: "Only for a bot that lives in kira: change another bot of the person you act for (its name, look, model, how hard it thinks, or what it should do), when they ask for it in this chat. Give only what changes. It always waits for their yes. To change what it should do, read it first (get with bot) and send base with the whole new instructions. What it may do or spend, its apps and who it is shared with are theirs to change on its page. For yourself, use SelfSet and InstructionsSet.",
+		input: Schema.Struct({
+			bot: Schema.String.annotate({ description: "The other bot's name, or its id from whoami" }),
+			name: Schema.optional(ClientName),
+			look: Schema.optional(Schema.Literals(LOOKS)),
+			model: Schema.optional(
+				Model.annotate({ description: "A model's id as the agent service lists it" }),
+			),
+			effort: Schema.optional(CodeEffort),
+			instructions: Schema.optional(
+				Instructions.annotate({
+					description: "Its whole new instructions, as they should read from now on",
+				}),
+			),
+			base: Schema.optional(
+				Schema.String.annotate({
+					description: "With instructions: the base get gave with the ones it has now",
+				}),
+			),
 		}),
 	},
 	SecretAsk: {

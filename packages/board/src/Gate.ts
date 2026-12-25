@@ -48,6 +48,9 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	InstructionsSet: "HostedBotEdit",
 	// a bot changes its own name, look, model and effort; its person does on its page
 	SelfSet: "HostedBotEdit",
+	// a bot asks to make or change another of its person's; they do on the Bots pages
+	BotMake: "HostedBotMake",
+	BotChange: "HostedBotEdit",
 	// a bot asks for a secret; a person saves one themselves
 	SecretAsk: "POST /api/automations/secrets",
 	// a bot offers to use an app; a person connects one themselves

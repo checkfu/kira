@@ -203,6 +203,16 @@ describe("a card waiting for a yes", () => {
 		])
 	})
 
+	it("says which bot a bot asks to make or change, and what it would be given to do in Details", () => {
+		const made = asking("BotMake", "Name: Owl\nMay do: No more than Max may\n\nSort the inbox.")
+		assert.strictEqual(saidOf(made).title, "Make a bot called Owl")
+		assert.deepStrictEqual(saidOf(made).facts, [{ label: "May do", value: "No more than Max may" }])
+		assert.include(detailsOf(made), "Sort the inbox.")
+		const changed = asking("BotChange", "Bot: Owl\nName: Night owl")
+		assert.strictEqual(saidOf(changed).title, "Change the bot Owl")
+		assert.deepStrictEqual(saidOf(changed).facts, [{ label: "New name", value: "Night owl" }])
+	})
+
 	// SEEN: a run's page said the question, the run and the step twice each
 	it("says an automation's question, its run and its step once", () => {
 		const ask = (question: string, from = "") =>

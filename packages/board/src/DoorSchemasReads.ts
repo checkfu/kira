@@ -865,6 +865,23 @@ export const ConversationInFull = Schema.Struct({
 
 export type ConversationInFull = typeof ConversationInFull.Type
 
+export const BotInFull = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	look: Schema.String,
+	model: Schema.NullOr(Schema.String).annotate({
+		description: "Null: the first the agent service lists",
+	}),
+	effort: Schema.NullOr(Schema.String),
+	paused: Schema.Boolean,
+	instructions: Schema.String,
+	base: Schema.String.annotate({
+		description: "Pass as base to BotChange when you change its instructions",
+	}),
+})
+
+export type BotInFull = typeof BotInFull.Type
+
 export interface RowsWanted {
 	readonly filter?: typeof RowFilters.Type | undefined
 	readonly sort?: typeof RowSorts.Type | undefined

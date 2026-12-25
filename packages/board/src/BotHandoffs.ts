@@ -76,6 +76,32 @@ export const workingIn = (sql: Sql, bot: string, person: string): string | undef
 		emailOf(person),
 	)[0]?.id
 
+/** Another of a person's own bots, by its name or its id: `bots` are all of theirs, `from` the one that asks. */
+export const anotherOf = (
+	bots: ReadonlyArray<HostedBot>,
+	from: string,
+	named: string,
+): HostedBot => {
+	const said = named.trim()
+	const [one, ...more] = bots.filter(
+		(each) =>
+			each.id !== from && (each.id === said || each.name.toLowerCase() === said.toLowerCase()),
+	)
+	if (more.length > 0) {
+		throw refusal(
+			"Ambiguous",
+			`More than one of your person's bots is called "${said}": give its id.`,
+		)
+	}
+	if (one === undefined) {
+		throw refusal(
+			"NotFound",
+			"That isn't another of your person's bots. whoami's bots lists them: take one with inKira.",
+		)
+	}
+	return one
+}
+
 export const makeBotHandoffs = (
 	sql: Sql,
 	hosted: Pick<HostedBots, "get" | "of" | "nameOf">,
@@ -105,26 +131,7 @@ export const makeBotHandoffs = (
 				"Only a bot that lives in kira hands work on, and only to another of its own person's bots.",
 			)
 		}
-		const wanted = named.trim().toLowerCase()
-		const candidates = hosted
-			.of(owner)
-			.filter(
-				(each) =>
-					each.id !== from && (each.id === named.trim() || each.name.toLowerCase() === wanted),
-			)
-		if (candidates.length > 1) {
-			throw refusal(
-				"Ambiguous",
-				`More than one of your person's bots is called "${named.trim()}": give its id.`,
-			)
-		}
-		const to = candidates[0]
-		if (to === undefined) {
-			throw refusal(
-				"NotFound",
-				"That isn't another of your person's bots. whoami's bots lists the ones you may hand work to.",
-			)
-		}
+		const to = anotherOf(hosted.of(owner), from, named)
 		if (to.state !== "ready" || to.paused) {
 			throw refusal(
 				"Unavailable",

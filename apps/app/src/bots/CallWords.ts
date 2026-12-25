@@ -138,6 +138,8 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	WatchRemove: ["Removing a watch", "Removed a watch"],
 	InstructionsSet: ["Updating what it should do", "Updated what it should do"],
 	SelfSet: ["Changing its own settings", "Changed its own settings"],
+	BotMake: ["Asking to make a bot", "Asked to make a bot"],
+	BotChange: ["Asking to change a bot", "Asked to change a bot"],
 	Handoff: ["Handing work to another bot", "Handed work to another bot"],
 	BotAsk: ["Asking a bot", "Asked a bot"],
 	BotSay: ["Writing to a bot", "Wrote to a bot"],

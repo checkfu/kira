@@ -17,6 +17,7 @@ import {
 	DocSummary,
 	CodeInFull,
 	ConversationHit,
+	BotInFull,
 	ConversationInFull,
 	MentionsRead,
 	CatalogRead,
@@ -482,6 +483,12 @@ const Get = Tool.make("get", {
 					"An earlier conversation of yours with the person you act for, by its id, as search with conversations: true shows it: what was said, a page at a time (after takes its cursor, or a hit's place). The newest 100,000 characters of each are kept",
 			}),
 		),
+		bot: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"Only for a bot that lives in kira: another of your person's bots, by its name or id, with what it should do whole and the base BotChange takes",
+			}),
+		),
 		chat: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -549,6 +556,7 @@ const Get = Tool.make("get", {
 		table: Schema.optional(TableInFull),
 		code: Schema.optional(CodeInFull),
 		conversation: Schema.optional(ConversationInFull),
+		bot: Schema.optional(BotInFull),
 		chat: Schema.optional(AskedInFull),
 		automation: Schema.optional(AutomationInFull),
 		run: Schema.optional(RunInFull),
@@ -846,7 +854,13 @@ const readRunOf = Schema.decodeUnknownOption(
 )
 
 /** The commands by which a bot names a model, which the board holds to a price. */
-const MODEL_NAMED: ReadonlySet<string> = new Set(["SelfSet", "TaskAdd", "TaskChange"])
+const MODEL_NAMED: ReadonlySet<string> = new Set([
+	"SelfSet",
+	"BotMake",
+	"BotChange",
+	"TaskAdd",
+	"TaskChange",
+])
 const namesModel = Schema.is(
 	Schema.Union([
 		Schema.Struct({ model: Schema.String }),

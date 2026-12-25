@@ -99,6 +99,12 @@ export type HostedBotChanges = typeof HostedBotChanges.Type
 /** What a bot may change of itself. */
 export type BotSelf = Pick<HostedBotChanges, "name" | "emoji" | "model" | "effort" | "backups">
 
+/** What a bot may ask to change of another of its person's: what it may of itself, and what it should do. */
+export type BotOther = Pick<
+	HostedBotChanges,
+	"name" | "emoji" | "model" | "effort" | "instructions"
+>
+
 /**
  * How a bot stands on the host: waiting to be made there, ready, or refused (with why). A bot
  * whose instructions changed since the host last heard them is ready and `behind` until it hears.
