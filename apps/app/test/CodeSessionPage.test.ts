@@ -2771,6 +2771,38 @@ describe("a turn's calls", () => {
 		assert.strictEqual(turnsOf(asked, null, undefined, "a bot's chat")[0]?.state, "asked")
 	})
 
+	it("shows what an agent says after one yes while its turn still rests on another, before what it asks", () => {
+		const asked = [
+			event(1, "user.message", "Change both files", null, null),
+			event(2, "session.status_running", "", null, null),
+			event(3, "agent.tool_use", "left.txt", "edit", null),
+			event(4, "agent.tool_use", "right.txt", "edit", null),
+			event(5, "session.status_idle", "requires_action", null, null),
+		]
+		const asks = "**It stopped to ask for approval** (to use edit)."
+		const texts = (...given: Parameters<typeof turnsOf>) =>
+			turnsOf(...given).map((turn) => ({
+				state: turn.state,
+				says: turn.items.flatMap((item) => (item._tag === "Text" ? [item.body] : [])),
+				last: turn.items.at(-1)?.id,
+			}))
+		const rests = [{ state: "asked", says: ["I changed right.txt.", asks], last: "e5" }]
+		// while it is being written, and once it is said
+		assert.deepStrictEqual(
+			texts(asked, { id: "reply", text: "I changed right.txt." }, undefined, "a coding session"),
+			rests,
+		)
+		assert.deepStrictEqual(
+			texts(
+				[...asked, event(6, "agent.message", "I changed right.txt.", null, null)],
+				null,
+				undefined,
+				"a coding session",
+			),
+			rests,
+		)
+	})
+
 	/** An event at a second past the hour: what a turn's times are counted from. */
 	const timed = (
 		seq: number,

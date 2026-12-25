@@ -1709,7 +1709,8 @@ export const startStandin = (port: number): Promise<http.Server> => {
 		.createServer((req, res) => {
 			void serve(req, res)
 		})
-		.listen(port, () => {
+		// this machine's own alone: it answers anybody, with whatever a stage told it
+		.listen(port, "127.0.0.1", () => {
 			resolve(server)
 		})
 	return promise

@@ -401,7 +401,9 @@ const MembersShown = Html.component({
 			h.h3.attrs(sx(part.heading)).children(countLabel(h, members.length, "person")),
 			mine === "owner" &&
 				members.length > 1 &&
-				!members.some((person) => person.email !== me?.email && roleOf(person) !== "member") &&
+				!members.some(
+					(person) => person.email !== me?.email && ["owner", "admin"].includes(roleOf(person)),
+				) &&
 				h.p.attrs(sx(part.formHint)).children(say(h, "settings.members.onlyOwners")),
 			h.div.attrs(sx(part.card, part.afterHeading)).children(
 				nothingRead(h.queries.directory)
