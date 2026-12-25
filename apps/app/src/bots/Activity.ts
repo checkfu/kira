@@ -7,7 +7,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import type { AsyncResult } from "effect/reactivity"
+import { AsyncResult } from "effect/reactivity"
 import { keptDrawn } from "../Drawn.ts"
 import type { Described } from "../ActivityFeed.ts"
 import { AppCommand } from "../AppCommand.ts"
@@ -22,12 +22,14 @@ import {
 	failureText,
 	GetMe,
 	HostedBots,
+	HostedBotsShared,
 	People,
 	peopleOf,
 	prefixShown,
 	Projects,
 	projectsOf,
 	PutBackOnMachine,
+	readFailed,
 	ReadTimeline,
 	UndoChange,
 } from "../Kira.ts"
@@ -54,6 +56,7 @@ import type { Failure } from "../kira/Client.ts"
 import { commandSaid } from "./CallWords.ts"
 import { changeSaid, homeName } from "./Changes.ts"
 import { loading, part } from "./parts.ts"
+import { RetiredHome } from "./Retired.ts"
 import { BotTabs } from "./Tabs.ts"
 import { stillOpen } from "../StillOpen.ts"
 
@@ -355,6 +358,8 @@ export const BotActivity = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },
+		// a teammate's bot: what it did is not for whoever it is shared with
+		shared: { query: HostedBotsShared, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		timeline: {
 			query: BotTimelineOf,
@@ -553,6 +558,39 @@ export const BotActivity = Html.component({
 				)
 		}
 		const timeline = Option.getOrUndefined(stillOpen(h.queries.timeline))
+		// not read, and no bot of theirs: trying again would not change that
+		if (
+			id !== null &&
+			timeline === undefined &&
+			readFailed(h.queries.timeline) &&
+			AsyncResult.isSuccess(h.queries.hosted) &&
+			!AsyncResult.isInitial(h.queries.shared) &&
+			!h.queries.hosted.value.some((bot) => bot.id === id)
+		) {
+			const theirs = Option.getOrElse(stillOpen(h.queries.shared), () => []).find(
+				(bot) => bot.id === id,
+			)
+			return theirs === undefined
+				? RetiredHome(h, { key: `retired:${id}`, props: { id, unstopped: 0 } })
+				: Page(
+						h,
+						{
+							trail: [
+								{ label: "Your bots", href: botsYoursHref() },
+								{ label: theirs.name, href: hostedBotHref(id) },
+								{ label: "Activity" },
+							],
+						},
+						BotTabs(h, id, "activity", false),
+						PageColumn(
+							h,
+							{ style: part.body },
+							h.p
+								.attrs(sx(part.hint))
+								.children(`Only the person ${theirs.name} belongs to can see what it did.`),
+						),
+					)
+		}
 		return Page(
 			h,
 			{
