@@ -3,7 +3,7 @@ import { FIRST_PAGE } from "./CanvasStore.ts"
 import { Effect, Schema } from "effect"
 import type { RecordType, Records, Row } from "./Records.ts"
 import { refusal } from "./Refused.ts"
-import { containing } from "./Issues.ts"
+import { containing, phraseOf } from "./Issues.ts"
 import { openIssue } from "./IssueOpen.ts"
 import { mayReadHome, readable } from "./Channels.ts"
 import { namesPath } from "./DocLinks.ts"
@@ -680,9 +680,11 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				FoundRow,
 				`${FOUND}
 					${HOME_STANDS}
+					AND messages.rowid IN (SELECT rowid FROM message_words WHERE message_words MATCH ?)
 					AND instr(messages.body, ?) > 0
 					AND ${readable.message()}
 				ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
+				phraseOf(address),
 				address,
 				reader,
 				take * 5,
@@ -699,10 +701,11 @@ export const makeMessages = (sql: Sql, records: Records) => {
 			rows(
 				sql,
 				ProjectThread,
-				`SELECT projects.id, projects.title, MAX(messages.created_at) AS lastAt
-				FROM messages JOIN projects ON projects.id = messages.home AND projects.archived = 0
-				WHERE messages.home_type = 'project' AND messages.archived = 0
-				GROUP BY projects.id ORDER BY lastAt DESC, projects.id`,
+				`SELECT id, title, lastAt FROM (
+					SELECT id, title, (SELECT MAX(created_at) FROM messages
+						WHERE home_type = 'project' AND home = projects.id AND archived = 0) AS lastAt
+					FROM projects WHERE archived = 0
+				) WHERE lastAt IS NOT NULL ORDER BY lastAt DESC, id`,
 			),
 
 		/**
