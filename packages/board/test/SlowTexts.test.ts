@@ -74,4 +74,24 @@ describe("a text made to be slow", () => {
 			["i2"],
 		)
 	})
+
+	it("searches a table's rows for the same words over and over", () => {
+		const board = makeBoard(memory())
+		const ada = person("ada@example.com", 1)
+		board.people.join("ada@example.com", "Ada", ada)
+		board.tables.create({ id: "t1", title: "Rows" }, ada, "t1")
+		board.tables.addField("t1", { id: "name", name: "Name", kind: "text" }, ada, "f1")
+		for (let at = 0; at < 300; at += 1) {
+			board.tables.addRow(
+				{ id: `r${at}`, table: "t1", cells: { name: `a b ${at}` } },
+				ada,
+				`r${at}`,
+			)
+		}
+		const from = performance.now()
+		const found = board.tables.found("a b 7 ".repeat(5000), 200)
+		assert.isBelow(performance.now() - from, 1000)
+		assert.isTrue(found.some((row) => row.id === "r7"))
+		assert.isFalse(found.some((row) => row.id === "r8"))
+	})
 })
