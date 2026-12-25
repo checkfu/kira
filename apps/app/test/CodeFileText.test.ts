@@ -23,7 +23,7 @@ describe("a file's text in a field", () => {
 		// the line after a selection that ends at its start stays
 		const text = "\tx\na\n\nb\nc"
 		const moved = indented(text, 4, 8, false)
-		assert.deepStrictEqual(moved, { text: "\tx\n\ta\n\n\tb\nc", start: 5, end: 9 })
+		assert.deepStrictEqual(moved, { text: "\tx\n\ta\n\n\tb\nc", start: 5, end: 10 })
 		assert.strictEqual(indented(moved.text, moved.start, moved.end, true).text, text)
 		assert.deepStrictEqual(indented("a", 0, 0, true), { text: "a", start: 0, end: 0 })
 	})
