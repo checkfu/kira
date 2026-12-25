@@ -18,6 +18,7 @@ import { dirname, join } from "node:path"
 import { makeLanding, runHere } from "../src/Landing.ts"
 import { makePlaces } from "../src/Places.ts"
 import type { Git } from "../src/Places.ts"
+import { makeSessionPlaces } from "../src/SessionPlaces.ts"
 import { git, here } from "./machine.ts"
 
 // Against git itself: a session given only some of its repository's folders. What is pinned is that
@@ -281,7 +282,7 @@ describe("a session given some folders of its repository", () => {
 			put(cwd, "docs/a.txt", "mine\n")
 			put(cwd, "tools/new.txt", "mine\n")
 			yield* places.settle("code_a")
-			const landing = makeLanding(places, (program, at, args) =>
+			const landing = makeLanding(makeSessionPlaces(here), (program, at, args) =>
 				Effect.provide(runHere(program, at, args), NodeServices.layer),
 			)
 			const review = yield* landing.review("code_a")

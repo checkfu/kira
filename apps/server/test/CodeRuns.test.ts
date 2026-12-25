@@ -545,6 +545,43 @@ describe("starting a run", () => {
 			}),
 	)
 
+	it.effect("takes up the run an earlier try began, though the project has changed since", () =>
+		Effect.gen(function* () {
+			const { board, session } = started()
+			const { asked, checkfu } = checkfuAnswering([])
+			/** as the host does: the start is made, its answer is lost, and the same key is another start later */
+			const host = {
+				...checkfu,
+				start: (options: Parameters<typeof checkfu.start>[0]) => {
+					asked.push(options)
+					return Effect.fail(
+						asked.length === 1
+							? new CheckfuError({ status: 504, message: "no answer", unanswered: true })
+							: hostSaid(
+									409,
+									JSON.stringify({
+										type: "error",
+										error: {
+											type: "conflict_error",
+											message: "The key was used for another request.",
+											code: "idempotency_key_reused",
+										},
+									}),
+								),
+					)
+				},
+				startedFor: (id: string) => Effect.succeed(id === "s1" ? "cf_first" : null),
+			}
+			yield* startRun(board, host, session, ada)
+			assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "NotStarted", why: "unreachable" })
+			board.projects.edit("p", "description", "Ship it.", "Changed since", ada, "p-changed")
+			yield* startRun(board, host, session, ada)
+			assert.strictEqual(asked.length, 2)
+			const after = board.code.get("s1")
+			assert.strictEqual(after === undefined ? null : runIn(after.life), "cf_first")
+		}),
+	)
+
 	it.effect("ends on the host a run it could not keep, and says the start failed", () =>
 		Effect.gen(function* () {
 			const { board, session } = started()

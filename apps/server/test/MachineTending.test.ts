@@ -4,7 +4,9 @@ import type { Actor } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Logger from "effect/Logger"
+import type { HeldLine } from "../src/LineHolder.ts"
 import { makeMachineTending } from "../src/MachineTending.ts"
+import type { Leave } from "../src/OnItsLine.ts"
 import { Board } from "../src/Services.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 
@@ -25,18 +27,36 @@ const standing = () => {
 	board.code.placed("m1", "t1", person(ADA, 4), "k2")
 	const told: Array<string> = []
 	const answers = { drop: true }
-	const tend = Effect.runSync(
-		makeMachineTending({
+	/** The lines open on the machine, and what the gate says now of whoever has one to a session. */
+	const lines: { open: ReadonlyArray<HeldLine> } = { open: [] }
+	const leaves = new Map<string, Leave>()
+	const mayHave = (session: string): Leave => leaves.get(session) ?? { ok: true, machine: MINI.id }
+	const heard = (words: string, work: () => void = () => {}) =>
+		Effect.suspend(() =>
+			answers.drop
+				? Effect.sync(() => {
+						told.push(words)
+						work()
+					})
+				: Effect.fail("the machine's object did not answer"),
+		)
+	/** The workspace's object starts: all it has is the board. */
+	const starts = makeMachineTending(
+		{
 			getByName: (id) => ({
-				drop: () =>
-					answers.drop
-						? Effect.sync(() => void told.push(`drop ${id}`))
-						: Effect.fail("the machine's object did not answer"),
+				drop: () => heard(`drop ${id}`, () => void (lines.open = [])),
 				poke: () => Effect.sync(() => void told.push(`poke ${id}`)),
+				holding: () => Effect.sync(() => lines.open),
+				end: (over) =>
+					heard(
+						`end ${over.map(({ of, id: line }) => `${of} ${line}`).join(", ")}`,
+						() => void (lines.open = lines.open.filter((line) => !over.includes(line))),
+					),
 			}),
-		}).pipe(Effect.provideService(Board, board)),
-	)
-	return { board, told, answers, tend }
+		},
+		{ shellReach: mayHave, looks: ({ session }) => mayHave(session) },
+	).pipe(Effect.provideService(Board, board))
+	return { board, told, answers, lines, leaves, starts, tend: Effect.runSync(starts).tend }
 }
 
 describe("keeping the machines in step with the board", () => {
@@ -146,6 +166,92 @@ describe("keeping the machines in step with the board", () => {
 			assert.deepStrictEqual(told, [`drop ${MINI.id}`])
 			yield* tend.pipe(logs)
 			assert.deepStrictEqual(told, [`drop ${MINI.id}`])
+		}),
+	)
+
+	const REFUSED: Leave = { ok: false, status: 403, error: "Not yours" }
+	const heldBy = (of: HeldLine["of"], id: number, session: string): HeldLine => ({
+		of,
+		id,
+		holder:
+			of === "page"
+				? { _tag: "Owner", session, person: ADA }
+				: {
+						_tag: "Looker",
+						grant: {
+							use: "stay",
+							session,
+							run: "r1",
+							person: "ben@example.com",
+							port: 39_400,
+							picked: false,
+							until: 1,
+						},
+					},
+	})
+
+	it.effect("keeps its clock due while a drop is owed, and is still owed it after a restart", () =>
+		Effect.gen(function* () {
+			const { board, told, answers, lines, leaves, starts } = standing()
+			const before = yield* starts
+			yield* before.clock.tend(0)
+			assert.isNull(yield* before.clock.nextDue(1))
+			lines.open = [heldBy("page", 1, "m1"), heldBy("channel", 1, "m2")]
+			answers.drop = false
+			board.code.edit("m1", "archived", false, true, person(ADA, 5), "k3")
+			leaves.set("m1", REFUSED)
+			yield* before.tend
+			// due at once, and once it could do nothing the scheduler rings a minute later
+			assert.strictEqual(yield* before.clock.nextDue(2), 2)
+			assert.strictEqual((yield* Effect.flip(before.clock.tend(2)))._tag, "NothingDone")
+			// the alarm that was set rings in an object that remembers none of it
+			const after = yield* starts
+			answers.drop = true
+			assert.strictEqual(yield* after.clock.nextDue(3), 3)
+			yield* after.clock.tend(3)
+			assert.deepStrictEqual(told, ["end page 1"])
+			assert.isNull(yield* after.clock.nextDue(4))
+		}),
+	)
+
+	it.effect("ends only the lines that would not be opened now, once it has started", () =>
+		Effect.gen(function* () {
+			const { told, lines, leaves, starts } = standing()
+			leaves.set("lost", REFUSED)
+			leaves.set("broken", { ok: false, status: 500, error: "kira couldn't do that." })
+			leaves.set("moved", { ok: true, machine: "another" })
+			lines.open = [
+				heldBy("page", 1, "m1"),
+				heldBy("page", 2, "lost"),
+				heldBy("channel", 2, "m1"),
+				heldBy("channel", 3, "lost"),
+				heldBy("channel", 4, "moved"),
+				heldBy("channel", 5, "broken"),
+				{ of: "channel", id: 6, holder: null },
+			]
+			const { clock } = yield* starts
+			// the board broke on one of them: that is no answer, so it is asked again
+			assert.strictEqual((yield* Effect.flip(clock.tend(0)))._tag, "NothingDone")
+			assert.deepStrictEqual(told, ["end page 2, channel 3, channel 4, channel 6"])
+			leaves.delete("broken")
+			yield* clock.tend(1)
+			assert.lengthOf(told, 1)
+			assert.deepStrictEqual(
+				lines.open.map(({ id }) => id),
+				[1, 2, 5],
+			)
+			assert.isNull(yield* clock.nextDue(2))
+		}),
+	)
+
+	it.effect("drops a machine revoked lately once more, whatever it was told before", () =>
+		Effect.gen(function* () {
+			const { board, told, starts } = standing()
+			board.machines.revoke(MINI.id, person(ADA, 5))
+			const { clock } = yield* starts
+			yield* clock.tend(6)
+			assert.deepStrictEqual(told, [`drop ${MINI.id}`])
+			assert.isNull(yield* clock.nextDue(7))
 		}),
 	)
 

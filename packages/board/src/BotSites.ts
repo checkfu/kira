@@ -5,6 +5,8 @@ import { Option, Schema } from "effect"
 
 export const SITES_MOST = 50
 const HOST_MOST = 253
+// a browser's URL takes "two words.com" for a host and the server's does not: a site's name is these alone
+const HOST_NAME = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)+$/u
 
 /** What a bot may do with a site: read it, ask first each time, or never read it. */
 export const SiteSays = Schema.Literals(["allow", "ask", "block"])
@@ -27,7 +29,7 @@ export const hostOf = (address: string): string | undefined => {
 export const siteNamed = (typed: string): string | undefined => {
 	const text = typed.trim()
 	const host = hostOf(/^[a-z][a-z0-9+.-]*:\/\//iu.test(text) ? text : `https://${text}`)
-	return host !== undefined && host.includes(".") && host.length <= HOST_MOST ? host : undefined
+	return host !== undefined && HOST_NAME.test(host) && host.length <= HOST_MOST ? host : undefined
 }
 
 const SiteHost = Schema.String.check(

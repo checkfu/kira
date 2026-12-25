@@ -16,7 +16,7 @@ import { Answered, askBoard } from "./Answered.ts"
 import { sentFile } from "./SentFiles.ts"
 import { givenFile, typeOfBytes } from "./UploadedFiles.ts"
 import { hostSaid, passedOn } from "./Checkfu.ts"
-import { SecureRandom } from "effect/crypto"
+import { SaidName, saidOnce, waitsAs } from "./SaidOnce.ts"
 import { sendComments, sendPullComments, turnedAway } from "./CommentSending.ts"
 import { isGone } from "./CodeFeedKeeping.ts"
 import { stand } from "./CodeRuns.ts"
@@ -148,6 +148,7 @@ const MessageRequest = Schema.Struct({
 	attached: Schema.optional(SentFiles),
 	/** what the host does with it while the agent works; none, from a page that cannot say: as before */
 	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
+	said: SaidName,
 })
 /** What kira says of a picture sent to wait: only words are kept. */
 export const PICTURES_CANT_WAIT =
@@ -491,12 +492,11 @@ export const makeCodeRoutes = (
 						return yield* new Answered({ status: 400, message: PICTURES_CANT_WAIT })
 					}
 					const actor = yield* caller
-					const key = (yield* Effect.provide(
-						SecureRandom.SecureRandom,
-						SecureRandom.layerWebCrypto,
-					).pipe(Effect.flatMap((random) => random.ulid))).toLowerCase()
-					const waitingId = `wait_${key}`
-					yield* askBoard(() =>
+					const waitingId = yield* waitsAs(id, body.said)
+					yield* askBoard(() => {
+						if (board.codeWaiting.list(id, actor).some((each) => each.id === waitingId)) {
+							return
+						}
 						board.codeWaiting.add(
 							{
 								id: waitingId,
@@ -506,8 +506,8 @@ export const makeCodeRoutes = (
 								...(files.length === 0 ? {} : { attached: files }),
 							},
 							actor,
-						),
-					)
+						)
+					})
 					return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
 				}
 			}
@@ -519,7 +519,7 @@ export const makeCodeRoutes = (
 				run,
 				body.text,
 				pictures,
-				undefined,
+				saidOnce(id, body.said),
 				body.mode,
 				read.length === 0 && files.length === 0
 					? undefined

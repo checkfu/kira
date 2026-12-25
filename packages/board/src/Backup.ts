@@ -104,6 +104,7 @@ export const TABLES = [
 	"bot_mentions",
 	"hosted_bots",
 	"hosted_bot_keys",
+	"hosted_bot_people",
 	"bot_folders",
 	"bot_kept_files",
 	"model_keys",
@@ -397,6 +398,8 @@ export const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	skill_files: `digest IN (SELECT json_extract(file.value, '$.digest') FROM skills, json_each(skills.files) AS file WHERE ${SKILL_SEEN_BY("?1")})`,
 	// a bot's notes are its person's alone, and so is the old memory doc they came from
 	bot_notes: "person = ?1",
+	// whom a person shares a bot of theirs with: theirs alone, and not told to the people chosen
+	hosted_bot_people: "bot IN (SELECT id FROM bots WHERE owner = ?1)",
 	// which files a bot keeps for whom: theirs alone
 	bot_folders: "person = ?1",
 	bot_kept_files: "person = ?1",

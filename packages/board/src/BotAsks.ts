@@ -22,12 +22,12 @@ import type { Actor } from "./Values.ts"
 // person doesn't trust, it marks the bot as one that read words from outside before the bot reads it.
 
 /** The longest message an app sends a bot: less than a person's, for the words kira puts before it. */
-export const ASK_MOST = 15_000
+const ASK_MOST = 15_000
 /** How many messages one app sends bots in a day. */
 export const ASKS_A_DAY = 200
 
 /** The conversation an ask starts, and the message more words wait as: the same key is the same one. */
-export const askedChatId = (key: string) => `chat_${shortOf(key)}q`
+const askedChatId = (key: string) => `chat_${shortOf(key)}q`
 const askedWaitingId = (key: string) => `asked_${shortOf(key)}`
 
 /** What an app sent: `id` is the chat it started, or the message that waited to go to one. */

@@ -409,6 +409,7 @@ describe("the server's answers", () => {
 					mayJoin: true,
 					claiming: true,
 					agentService: false,
+					tracker: false,
 				})
 			}),
 	)
@@ -482,6 +483,7 @@ describe("the server's answers", () => {
 				mayJoin: true,
 				claiming: false,
 				agentService: false,
+				tracker: false,
 			})
 			const filed = yield* api.IssueFile({ issue: { id: "a", title: "First" }, key: "k1" }, ADA)
 			assert.strictEqual(filed.number, 1)
@@ -1045,6 +1047,32 @@ describe("the server's answers", () => {
 				)
 				assert.strictEqual(asked.length, 2)
 			}),
+	)
+
+	it.effect("gives an app connected from a bot's page to that bot, and only the caller's own", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			const start = (id: string, bot: string) =>
+				api.ConnectionStart(
+					{
+						connection: { id, owner: "workspace", server: "https://tools.example.com/mcp" },
+						bot,
+						key: `start-${id}`,
+					},
+					ADA,
+				)
+			const made = yield* start("c1", AGENT)
+			// sent again, it is the same connection, given once; its tools still wait to be confirmed
+			const again = yield* start("c1", AGENT)
+			assert.deepStrictEqual(
+				[made.attached, again.attached, again.state, again.tools.length],
+				[[AGENT], [AGENT], "checking", 0],
+			)
+			// a bot that isn't the caller's: refused whole, so nothing is connected either
+			assert.strictEqual(yield* refusedTag(start("c2", `agent_${"e".repeat(32)}`)), "NotFound")
+			assert.strictEqual(board.connections.get("c2"), undefined)
+		}),
 	)
 
 	it.effect("every person-only operation is refused to a bot acting for its person", () =>

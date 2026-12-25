@@ -7,8 +7,10 @@ import { mkdirSync, mkdtempSync, realpathSync, unlinkSync, writeFileSync } from 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { makeLanding, NOT_THERE, runHere, saidBy } from "../src/Landing.ts"
-import type { Ran } from "../src/Landing.ts"
-import { makePlaces } from "../src/Places.ts"
+import type { Ran, Run } from "../src/Landing.ts"
+import type { ReviewOutcome } from "@kira/wire/Machine"
+import { makePlaces, worktreesPath } from "../src/Places.ts"
+import { makeSessionPlaces } from "../src/SessionPlaces.ts"
 import { here } from "./machine.ts"
 import { saying, setUpWith } from "./fakeBridge.ts"
 
@@ -24,12 +26,35 @@ const sh = (cwd: string, ...args: ReadonlyArray<string>) =>
 const DONE: Ran = { code: 0, out: "", err: "" }
 const URL = "https://github.com/acme/web/pull/7"
 const HEAD = "b".repeat(40)
+/** A program that ran out of time. */
+const UNSEEN: Ran = { code: -1, out: "", err: "" }
+/** Where a pull request's branch is, as `gh` says it. */
+const headIn = (owner: string, name: string) => ({
+	headRepository: { name },
+	headRepositoryOwner: { login: owner },
+})
+const HERE = headIn("acme", "web")
+/** From a branch of the same name in a stranger's fork. */
+const STRANGERS = headIn("someone", "web")
+const listed = (...pulls: ReadonlyArray<Record<string, unknown>>): Ran => ({
+	...DONE,
+	out: JSON.stringify(pulls),
+})
+const seenAs = (told: Record<string, unknown>): Ran => ({
+	...DONE,
+	out: JSON.stringify({ headRefName: "kira/code_a", ...HERE, ...told }),
+})
 
 /** A session's worktree in a repository whose `origin` is a bare one, and a `gh` that answers as told. */
 const scratch = (
-	answers: Partial<Record<"auth" | "list" | "create" | "view" | "merge", Ran>> = {},
+	/** `after`: the pull requests listed once one was to be made; `state`: how it stands once it was to be merged */
+	answers: Partial<
+		Record<"auth" | "repo" | "list" | "create" | "after" | "view" | "merge" | "state", Ran>
+	> = {},
 	/** the session starts from pull request 7, whose branch is `fix/login` (or `main`), from a fork or not */
 	pull?: { readonly fork: boolean; readonly branch?: string },
+	/** the connection is lost after a push arrived: git fails, and the branch is there */
+	lost?: "arrives",
 ) =>
 	Effect.gen(function* () {
 		const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-landing-")))
@@ -72,21 +97,31 @@ const scratch = (
 					},
 		)
 		const asked: Array<ReadonlyArray<string>> = []
-		const landing = makeLanding(places, (program, at, args) =>
+		const landing = makeLanding(makeSessionPlaces(here), (program, at, args) =>
 			program === "git"
-				? Effect.provide(runHere(program, at, args), NodeServices.layer)
+				? Effect.map(Effect.provide(runHere(program, at, args), NodeServices.layer), (ran) =>
+						lost !== undefined && args[0] === "push" ? { ...ran, code: 1 } : ran,
+					)
 				: Effect.sync(() => {
 						asked.push(args)
 						const [first, second] = args
+						if (first === "repo") {
+							return answers.repo ?? { ...DONE, out: "acme/web\n" }
+						}
 						const of = first === "auth" ? "auth" : second
 						return of === "auth"
 							? (answers.auth ?? DONE)
 							: of === "list"
-								? (answers.list ?? { ...DONE, out: "[]\n" })
+								? ((asked.some((each) => each[1] === "create") ? answers.after : answers.list) ?? {
+										...DONE,
+										out: "[]\n",
+									})
 								: of === "create"
 									? (answers.create ?? { ...DONE, out: `${URL}\n` })
 									: of === "view"
-										? (answers.view ?? { ...DONE, out: "kira/code_a\n" })
+										? args.includes("state")
+											? (answers.state ?? { ...DONE, out: "OPEN\n" })
+											: (answers.view ?? seenAs({}))
 										: (answers.merge ?? DONE)
 					}),
 		)
@@ -285,10 +320,71 @@ describe("pushing a session's branch and opening its pull request", () => {
 	it.effect("answers with the one that is open already", () =>
 		Effect.gen(function* () {
 			const { asked, commit, landing } = yield* scratch({
-				list: { ...DONE, out: `[{"url":"${URL}"}]` },
+				list: listed({ url: URL, body: "", ...HERE }),
 			})
 			commit("b.txt", "Fix the login")
 			expect(yield* landing.push("code_a", null)).toEqual({ _tag: "Opened", url: URL, left: 0 })
+			expect(asked.some((args) => args[1] === "create")).toBe(false)
+		}),
+	)
+
+	it.effect("finds the one that was opened though gh never said so, and opens no second", () =>
+		Effect.gen(function* () {
+			for (const create of [UNSEEN, { ...DONE, code: 1, err: "connection reset" }]) {
+				const { asked, commit, landing } = yield* scratch({
+					create,
+					after: listed({ url: URL, body: "", ...HERE }),
+				})
+				commit("b.txt", "Fix the login")
+				expect(yield* landing.push("code_a", null)).toEqual({ _tag: "Opened", url: URL, left: 0 })
+				expect(asked.filter((args) => args[1] === "create")).toHaveLength(1)
+			}
+		}),
+	)
+
+	it.effect("says it is not known where neither gh nor the code host could say", () =>
+		Effect.gen(function* () {
+			const lost = yield* scratch({ create: UNSEEN, after: UNSEEN })
+			lost.commit("b.txt", "Fix the login")
+			expect(yield* lost.landing.push("code_a", null)).toMatchObject({ why: "not_known" })
+			const none = yield* scratch({ create: { ...DONE, code: 1, err: "no such scope" } })
+			none.commit("b.txt", "Fix the login")
+			expect(yield* none.landing.push("code_a", null)).toMatchObject({
+				why: "pull_failed",
+				said: "no such scope",
+			})
+		}),
+	)
+
+	it.effect("goes on from a push that arrived though git said it failed", () =>
+		Effect.gen(function* () {
+			const { commit, landing, cwd, remote } = yield* scratch({}, undefined, "arrives")
+			commit("b.txt", "Fix the login")
+			expect(yield* landing.push("code_a", null)).toEqual({ _tag: "Opened", url: URL, left: 0 })
+			expect(sh(remote, "rev-parse", "kira/code_a")).toBe(sh(cwd, "rev-parse", "HEAD"))
+		}),
+	)
+
+	it.effect("opens its own beside a stranger's from a branch of the same name", () =>
+		Effect.gen(function* () {
+			const theirs = "https://github.com/acme/web/pull/6"
+			const { asked, commit, landing } = yield* scratch({
+				list: listed({ url: theirs, body: "", ...STRANGERS }),
+			})
+			commit("b.txt", "Fix the login")
+			expect(yield* landing.push("code_a", null)).toEqual({ _tag: "Opened", url: URL, left: 0 })
+			expect(asked.some((args) => args[1] === "create")).toBe(true)
+		}),
+	)
+
+	it.effect("answers with the one from its person's own fork, which it pushes to", () =>
+		Effect.gen(function* () {
+			const { asked, commit, landing } = yield* scratch({
+				repo: { ...DONE, out: "ada/web\n" },
+				list: listed({ url: URL, body: "", ...headIn("Ada", "web") }),
+			})
+			commit("b.txt", "Fix the login")
+			expect(yield* landing.push("code_a", null)).toMatchObject({ url: URL })
 			expect(asked.some((args) => args[1] === "create")).toBe(false)
 		}),
 	)
@@ -486,9 +582,19 @@ describe("merging a session's pull request", () => {
 
 	it.effect("merges no pull request that is not from the session's own branch", () =>
 		Effect.gen(function* () {
-			const { asked, landing } = yield* scratch({ view: { ...DONE, out: "release\n" } })
+			const { asked, landing } = yield* scratch({ view: seenAs({ headRefName: "release" }) })
 			expect(yield* landing.merge("code_a", PULL)).toMatchObject({ why: "not_its_pull" })
 			expect(asked.some((args) => args[1] === "merge")).toBe(false)
+		}),
+	)
+
+	it.effect("merges none from a stranger's fork, or in another repository", () =>
+		Effect.gen(function* () {
+			for (const told of [STRANGERS, headIn("acme", "docs"), { headRepository: null }]) {
+				const { asked, landing } = yield* scratch({ view: seenAs(told) })
+				expect(yield* landing.merge("code_a", PULL)).toMatchObject({ why: "not_its_pull" })
+				expect(asked.some((args) => args[1] === "merge")).toBe(false)
+			}
 		}),
 	)
 
@@ -505,6 +611,220 @@ describe("merging a session's pull request", () => {
 				_tag: "Refused",
 				why: "merge_failed",
 				said: "Head branch was modified. Review and try the merge again.",
+			})
+		}),
+	)
+
+	it.effect("asks how it stands where gh never said, and says so where that can't be told", () =>
+		Effect.gen(function* () {
+			const { asked, landing } = yield* scratch({
+				merge: UNSEEN,
+				state: { ...DONE, out: "MERGED\n" },
+			})
+			expect(yield* landing.merge("code_a", PULL)).toEqual({ _tag: "Taken" })
+			expect(asked.filter((args) => args[1] === "merge")).toHaveLength(1)
+			const lost = yield* scratch({ merge: UNSEEN, state: UNSEEN })
+			expect(yield* lost.landing.merge("code_a", PULL)).toMatchObject({ why: "not_known" })
+			const open = yield* scratch({ merge: UNSEEN })
+			expect(yield* open.landing.merge("code_a", PULL)).toMatchObject({ why: "merge_failed" })
+		}),
+	)
+})
+
+describe("landing each of a session's several repositories", () => {
+	/** A session in `api` and `web`, each with its own remote, and a `gh` that keeps the pull requests it opens. */
+	const several = Effect.gen(function* () {
+		const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-landing-")))
+		vi.stubEnv("KIRA_CONFIG_DIR", join(root, "config"))
+		const start = { base: null, baseBranch: null }
+		const repos = ["api", "web"].map((name) => {
+			const remote = join(root, `${name}.git`)
+			const folder = join(root, name)
+			mkdirSync(remote)
+			mkdirSync(folder)
+			sh(remote, "init", "-q", "--bare", "-b", "main")
+			sh(folder, "init", "-q", "-b", "main")
+			sh(folder, "config", "user.name", "fixture")
+			sh(folder, "config", "user.email", "fixture@example.com")
+			writeFileSync(join(folder, "a.txt"), "one\n")
+			sh(folder, "add", ".")
+			sh(folder, "commit", "-q", "-m", "first")
+			sh(folder, "remote", "add", "origin", remote)
+			sh(folder, "push", "-q", "-u", "origin", "main")
+			return { name, folder, remote, start }
+		})
+		const places = makeSessionPlaces(here)
+		const made = yield* places.houseEach("code_a", repos)
+		expect(made._tag).toBe("Made")
+		const cwd = join(worktreesPath(), "code_a")
+		/** by the repository's name: what its pull request says */
+		const pulls = new Map<string, string>()
+		const refusing = new Set<string>()
+		const strangers = new Set<string>()
+		/** the branches it was asked the open pull requests of */
+		const heads: Array<string> = []
+		const run: Run = (program, at, args) =>
+			program === "git"
+				? Effect.provide(runHere(program, at, args), NodeServices.layer)
+				: Effect.sync(() => {
+						const name = at.split("/").at(-1) ?? ""
+						const url = `https://github.com/acme/${name}/pull/7`
+						const body = args[args.indexOf("--body") + 1] ?? ""
+						if (args[0] === "api") {
+							const [, of = ""] = /^repos\/acme\/(\w+)\/pulls\/7$/u.exec(args[3] ?? "") ?? []
+							pulls.set(of, args.at(-1)?.replace(/^body=/u, "") ?? "")
+							return DONE
+						}
+						switch (args[1]) {
+							case "list": {
+								heads.push(args[args.indexOf("--head") + 1] ?? "")
+								const said = pulls.get(name)
+								const from = headIn(strangers.has(name) ? "someone" : "acme", name)
+								return said === undefined ? listed() : listed({ url, body: said, ...from })
+							}
+							case "create": {
+								if (refusing.has(name)) {
+									return { code: 1, out: "", err: "no" }
+								}
+								pulls.set(name, body)
+								return { ...DONE, out: `${url}\n` }
+							}
+							case "view": {
+								if (args[0] === "repo") {
+									return { ...DONE, out: `acme/${name}\n` }
+								}
+								const [owner = "", of = ""] = args[args.indexOf("--repo") + 1]?.split("/") ?? []
+								return seenAs(headIn(owner, of))
+							}
+							default: {
+								return DONE
+							}
+						}
+					})
+		const landing = makeLanding(places, run)
+		const commit = (name: string, words: string) => {
+			writeFileSync(join(cwd, name, "new.txt"), `${words}\n`)
+			sh(join(cwd, name), "add", ".")
+			sh(join(cwd, name), "commit", "-q", "-m", words)
+		}
+		const there = (at: number) =>
+			sh(repos[at]?.remote ?? "", "for-each-ref", "--format=%(refname:short)", "refs/heads")
+		return { commit, cwd, heads, landing, places, pulls, refusing, run, strangers, there }
+	})
+	const snapshotOf = (seen: ReviewOutcome) => (seen._tag === "Reviewed" ? seen.snapshot : undefined)
+
+	it.effect("opens a pull request in each, and each names the other once", () =>
+		Effect.gen(function* () {
+			const { commit, landing, pulls, there } = yield* several
+			commit("api", "Answer faster")
+			commit("web", "Show it sooner")
+			const push = (repo: string) =>
+				Effect.flatMap(landing.review("code_a", repo), (seen) =>
+					landing.push("code_a", "KIR-12", snapshotOf(seen), {}, repo),
+				)
+			expect(yield* push("api")).toMatchObject({ url: "https://github.com/acme/api/pull/7" })
+			expect(there(1)).toBe("main")
+			expect(pulls.get("api")).toBe("Fixes KIR-12")
+			expect(yield* push("web")).toMatchObject({ url: "https://github.com/acme/web/pull/7" })
+			const linked = {
+				api: "Fixes KIR-12\n\nGoes with https://github.com/acme/web/pull/7",
+				web: "Fixes KIR-12\n\nGoes with https://github.com/acme/api/pull/7",
+			}
+			expect(Object.fromEntries(pulls)).toEqual(linked)
+			// asked again, the one that is open is answered, and nothing is said twice
+			expect(yield* push("api")).toMatchObject({ _tag: "Opened" })
+			expect(Object.fromEntries(pulls)).toEqual(linked)
+		}),
+	)
+
+	it.effect("tries again the one that failed, with the other left as it was", () =>
+		Effect.gen(function* () {
+			const { commit, landing, pulls, refusing } = yield* several
+			commit("api", "Answer faster")
+			commit("web", "Show it sooner")
+			refusing.add("web")
+			expect(yield* landing.push("code_a", null, undefined, {}, "api")).toMatchObject({
+				_tag: "Opened",
+			})
+			expect(yield* landing.push("code_a", null, undefined, {}, "web")).toMatchObject({
+				why: "pull_failed",
+			})
+			expect([...pulls.keys()]).toEqual(["api"])
+			refusing.clear()
+			expect(yield* landing.push("code_a", null, undefined, {}, "web")).toMatchObject({
+				_tag: "Opened",
+			})
+			expect(pulls.get("api")).toContain("https://github.com/acme/web/pull/7")
+		}),
+	)
+
+	it.effect("reviews and commits in the one that is named", () =>
+		Effect.gen(function* () {
+			const { cwd, landing } = yield* several
+			writeFileSync(join(cwd, "api", "a.txt"), "two\n")
+			writeFileSync(join(cwd, "web", "a.txt"), "two\n")
+			const seen = yield* landing.review("code_a", "web")
+			const request = { snapshot: snapshotOf(seen) ?? "", message: "Second", paths: ["a.txt"] }
+			// what was shown of one is no yes to the other
+			expect(yield* landing.commit("code_a", request, "api")).toMatchObject({ _tag: "Rejected" })
+			expect(yield* landing.commit("code_a", request, "web")).toMatchObject({ _tag: "Committed" })
+			expect(sh(join(cwd, "web"), "log", "-1", "--format=%s")).toBe("Second")
+			expect(sh(join(cwd, "api"), "log", "-1", "--format=%s")).toBe("first")
+			expect(yield* landing.review("code_a", "docs")).toMatchObject({ why: "no_worktree" })
+		}),
+	)
+
+	it.effect("leaves a stranger's pull request in the other as it is, and names it nowhere", () =>
+		Effect.gen(function* () {
+			const { commit, landing, pulls, strangers } = yield* several
+			pulls.set("web", "Theirs")
+			strangers.add("web")
+			commit("api", "Answer faster")
+			expect(yield* landing.push("code_a", "KIR-12", undefined, {}, "api")).toMatchObject({
+				_tag: "Opened",
+			})
+			expect(Object.fromEntries(pulls)).toEqual({ api: "Fixes KIR-12", web: "Theirs" })
+		}),
+	)
+
+	it.effect("names the pull request its first repository started from, and leaves its words", () =>
+		Effect.gen(function* () {
+			const { commit, heads, places, pulls, run } = yield* several
+			const from = { number: 7, branch: "fix/login", fork: false }
+			const started = Effect.fnUntraced(function* (session: string) {
+				const each = yield* places.landings(session)
+				return each.map((at, index) => (index === 0 ? { ...at, pull: from } : at))
+			})
+			pulls.set("api", "Someone's words")
+			commit("web", "Show it sooner")
+			const landing = makeLanding({ ...places, landings: started }, run)
+			expect(yield* landing.push("code_a", null, undefined, {}, "web")).toMatchObject({
+				_tag: "Opened",
+			})
+			expect(heads).toContain("fix/login")
+			expect(pulls.get("web")).toContain("Goes with https://github.com/acme/api/pull/7")
+			expect(pulls.get("api")).toBe("Someone's words")
+		}),
+	)
+
+	it.effect("merges the second's once the first is put away", () =>
+		Effect.gen(function* () {
+			const { places, run } = yield* several
+			const left = (session: string) =>
+				Effect.map(places.landings(session), (each) => each.slice(1))
+			const landing = makeLanding({ ...places, landings: left }, run)
+			const pull = { repo: "acme/web", number: 7, method: "squash", head: HEAD } as const
+			expect(yield* landing.merge("code_a", pull)).toEqual({ _tag: "Taken" })
+		}),
+	)
+
+	it.effect("merges the pull request of any of them, and none in another repository", () =>
+		Effect.gen(function* () {
+			const { landing } = yield* several
+			const pull = { repo: "acme/web", number: 7, method: "squash", head: HEAD } as const
+			expect(yield* landing.merge("code_a", pull)).toEqual({ _tag: "Taken" })
+			expect(yield* landing.merge("code_a", { ...pull, repo: "acme/docs" })).toMatchObject({
+				why: "not_its_pull",
 			})
 		}),
 	)

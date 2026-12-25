@@ -4,6 +4,7 @@ import * as Headers from "effect/http/Headers"
 import type { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import { holderHeaders } from "./LineHolder.ts"
 import { onItsLine } from "./OnItsLine.ts"
 import type { Leave, ReachLine } from "./OnItsLine.ts"
 import { openHeaders, LINE_HEADER, PAGE_LINE, SESSION_HEADER, SHELL_HEADER } from "./Machine.ts"
@@ -81,6 +82,10 @@ export const makePageLines =
 			const theirs = may(session, caller)
 			const leave = yield* onData ? onItsLine(theirs, reach) : theirs
 			return leave.ok
-				? yield* handOn(leave.machine, headers, request)
+				? yield* handOn(
+						leave.machine,
+						{ ...headers, ...holderHeaders({ _tag: "Owner", session, person: caller }) },
+						request,
+					)
 				: refused(leave.status, leave.error)
 		})

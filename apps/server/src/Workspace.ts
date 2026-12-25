@@ -349,20 +349,20 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							.say(session, said)
 							.pipe(Effect.orElseSucceed((): SayAsked => ({ _tag: "Unanswered" }))),
 					// as with words: one that failed on the way may have been done
-					commit: (machine, session, request, atRest) =>
+					commit: (machine, session, request, atRest, repo) =>
 						machines
 							.getByName(machine)
-							.commit(session, request, atRest)
+							.commit(session, request, atRest, repo)
 							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-					review: (machine, session) =>
+					review: (machine, session, repo) =>
 						machines
 							.getByName(machine)
-							.review(session)
+							.review(session, repo)
 							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
-					push: (machine, session, fixes, snapshot, as) =>
+					push: (machine, session, fixes, snapshot, as, repo) =>
 						machines
 							.getByName(machine)
-							.push(session, fixes, snapshot, as)
+							.push(session, fixes, snapshot, as, repo)
 							.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 					pushTo: (machine, session, number, branch, snapshot) =>
 						machines
@@ -760,7 +760,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.suspend(() => ringing.ring ?? Effect.void),
 				)
 				const clocksAlarm = yield* makeClocksAlarm(clocksRing, runtime)
-				const tendMachines = yield* makeMachineTending(machines).pipe(
+				const machineTending = yield* makeMachineTending(machines, gate).pipe(
 					Effect.provideService(Services.Board, board),
 				)
 				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
@@ -813,7 +813,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const settle = Effect.andThen(
 					Effect.andThen(tell, pushes.tend),
 					Effect.andThen(
-						tendMachines,
+						machineTending.tend,
 						Effect.andThen(
 							tendRuns,
 							Effect.andThen(
@@ -894,6 +894,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					pushes: pushes.clock,
 					gitHub: [gitHubApp.clock, lends.clock],
 					pictures: pictures.clock,
+					machines: machineTending.clock,
 					machineActs: machineActs.clock,
 					backups: backupClock(board, backupRecord, keepBackup, tell),
 					files: fileCopies.clock,
@@ -957,6 +958,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 											(up) => new Set(ids.filter((_, at) => up[at] === true)),
 										),
 									hosted: checkfu !== undefined,
+									tracker: Option.exists(trackerUrl, (url) => URL.canParse(url)),
 									goingOn: {
 										takesUp: (machine) =>
 											machines
@@ -1386,8 +1388,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									? ("unclaimed" as const)
 									: ("ended" as const),
 						),
-					/** A machine's line came up: a reading, so a beat, and open pages are told. */
-					lineOpened: () => Effect.andThen(Effect.sync(board.beat), tell),
+					/**
+					 * A machine's line came up: a reading, so a beat, and open pages are told. A workspace that
+					 * has only now started has its machines still to look at.
+					 */
+					lineOpened: () =>
+						Effect.andThen(Effect.andThen(Effect.sync(board.beat), tell), scheduler.wake),
 					// A page says only where it is; anything else is dropped unread.
 					webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
 						Effect.suspend(() => {

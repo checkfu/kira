@@ -959,6 +959,30 @@ describe("Code's routes", () => {
 		}),
 	)
 
+	it.effect("a message sent again after no answer came is taken once, now or in the queue", () =>
+		Effect.gen(function* () {
+			const { ask, board, call, messageFails, sent } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			const messages = `/api/code/sessions/${SESSION}/messages`
+			const said = "a1b2.0"
+			// the agent service took it, and its answer was lost
+			messageFails.push({ landed: true, status: 504 })
+			assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "Fix it", said }), 502)
+			assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "Fix it", said }), 204)
+			assert.deepStrictEqual(sent, ["cf_1: Fix it"])
+			// the same words under another name are another message
+			assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "Fix it", said: "a1b2.1" }), 204)
+			assert.lengthOf(sent, 2)
+			// one that waits its turn is in the queue once
+			board.code.stood(SESSION, "working", 6)
+			const wait = { text: "Then this", mode: "queue", said: "a1b2.2" }
+			const first = yield* call(ADA, "POST", messages, wait)
+			const second = yield* call(ADA, "POST", messages, wait)
+			assert.strictEqual(first.body.queued, second.body.queued)
+			assert.lengthOf(board.codeWaiting.list(SESSION, person(ADA, 7)), 1)
+		}),
+	)
+
 	// KIR-840: what a message names of kira goes with it, read for its sender
 	describe("a message that names an issue or a doc of kira", () => {
 		const named = () => {

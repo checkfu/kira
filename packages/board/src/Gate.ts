@@ -577,7 +577,7 @@ export const REACH = {
 	WorkspacePrefix: "read",
 	WorkspacePrefixSet: {
 		notYet:
-			"a bot has no use to rename the workspace's issue keys: a member changes them in Settings",
+			"a bot has no use to rename the workspace's issue keys: an admin changes them in Settings",
 		role: "admin",
 	},
 	ContactEdit: {

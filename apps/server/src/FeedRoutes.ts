@@ -2,11 +2,14 @@
 // a stream the Worker carries, which a router's handlers do not build.
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
+import * as Clock from "effect/Clock"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import * as Ref from "effect/Ref"
 import * as Stream from "effect/Stream"
 import { Answered } from "./Answered.ts"
 import { chatFeedMatters } from "./BotFeedKeeping.ts"
@@ -25,7 +28,14 @@ import { answeringFault } from "./Recover.ts"
  * review's findings, a run the host no longer has) is sent back to it, an item at a time, and only
  * the items that say something: a feed is mostly words the board does not keep. This is the one way
  * a feed is followed.
+ *
+ * A feed may stay open for as long as its run goes, and who follows it may be removed from the
+ * workspace, or the bot no longer shared with them, meanwhile. So the workspace is asked again as the
+ * feed goes on, and the feed ends once it says no.
  */
+
+/** How long the workspace's yes to a feed is good for: what comes after waits until it is asked again. */
+const YES_LASTS = Duration.toMillis("5 seconds")
 
 /** What the feed routes ask of the workspace. */
 export interface FeedGate {
@@ -104,6 +114,18 @@ export const makeFeedRoutes = <E>(kinds: ReadonlyArray<FeedKind>, host: FeedHost
 			if (run === null) {
 				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
 			}
+			// the body is read after this has answered, where no clock but this one is at hand
+			const clock = yield* Clock.Clock
+			const yesAt = yield* Ref.make(yield* clock.currentTimeMillis)
+			/** Whether it is still theirs to follow. Nobody is asked while the feed is quiet: nothing is sent then. */
+			const isStillTheirs = Effect.gen(function* () {
+				const now = yield* clock.currentTimeMillis
+				if (now - (yield* Ref.get(yesAt)) < YES_LASTS) {
+					return true
+				}
+				yield* Ref.set(yesAt, now)
+				return (yield* gate.opening(id, caller)).ok
+			})
 			const asked = new URL(request.url, "http://kira").searchParams
 			const after = Number(asked.get("after") ?? "0")
 			return HttpServerResponse.stream(
@@ -129,6 +151,8 @@ export const makeFeedRoutes = <E>(kinds: ReadonlyArray<FeedKind>, host: FeedHost
 											.pipe(told(`${whose}: a run gone from the host could not be kept`, id))
 									: Effect.void,
 							),
+							// where the workspace can't be asked the feed breaks, and its page asks for it again
+							Stream.takeWhileEffect(() => isStillTheirs),
 						),
 				),
 				{

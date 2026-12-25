@@ -2331,7 +2331,7 @@ const ComposerShown = Html.component({
 							"aria-label": hearing ? "Stop dictating" : "Dictate",
 							title: hearing
 								? "Stop dictating"
-								: "Dictate: your browser turns what you say into words here",
+								: "Dictate: your browser turns what you say into words here, and may send the sound to its maker to do it",
 							...sx(styles.attach, styles.dictate, hearing && styles.hearing),
 						})
 						.on("click", ComposerMessage.ClickedDictate())

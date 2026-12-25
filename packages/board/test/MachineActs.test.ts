@@ -210,12 +210,15 @@ describe("a bot in a folder on its person's computer", () => {
 			refusedAs(() => b.hosted.edit(MAX, change, person(BOB, T0))),
 			"NotYours",
 		)
+		// they never read where it works, nor by changing what is theirs to change
 		assert.deepStrictEqual(b.hosted.sharedWith(BOB)[0]?.machineFolders, [])
+		assert.deepStrictEqual(b.hosted.edit(MAX, { emoji: "X" }, person(BOB, T0)).machineFolders, [])
 	})
 
 	it("stops at once: shared, its folder taken away or the computer disconnected", () => {
 		const ends: ReadonlyArray<(made: ReturnType<typeof setUp>) => void> = [
 			({ b }) => b.hosted.edit(MAX, { shared: true }, ada()),
+			({ b }) => b.hosted.edit(MAX, { sharing: { _tag: "People", people: [BOB] } }, ada()),
 			({ b }) => b.machines.revoke(MINI, ada()),
 			({ give }) => give(null),
 		]

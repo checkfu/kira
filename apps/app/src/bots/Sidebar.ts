@@ -202,7 +202,7 @@ const said = (standing: Standing) => ({
  * nothing needs saying.
  */
 export const sessionStanding = (
-	chat: Pick<BotChat, "run" | "failure" | "standing">,
+	chat: Pick<BotChat, "run" | "failure" | "standing" | "needs">,
 ): { readonly status: WorkspaceStatus; readonly words: string } | null => {
 	switch (chatLifeOf(chat)._tag) {
 		case "Starting": {
@@ -336,9 +336,13 @@ export const groupUnread = (group: GroupListed, muted: ReadonlyArray<string>): b
 
 /** What a group's row says after its name: who is answering, or what its person last said, or its bots. */
 const noteOf = (group: GroupListed) => {
+	const waiting = group.members.find((member) => member.standing === "waiting")
+	if (waiting !== undefined) {
+		return `${waiting.name} needs you`
+	}
 	const speaking = speakerOf(group)
 	return speaking !== undefined
-		? `${speaking.name} ${speaking.standing === "waiting" ? "needs you" : "is answering"}`
+		? `${speaking.name} is answering`
 		: group.said !== null
 			? `You: ${group.said.replaceAll(/\s+/gu, " ").trim()}`
 			: group.members.map((member) => member.name).join(", ")

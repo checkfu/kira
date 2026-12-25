@@ -46,6 +46,7 @@ import { asPage, atFrameWidth, widthSet, widthsOf } from "./Widths.ts"
 import { collapsed, cutTo, piecesOf, richOf, RUN_PROPS } from "./Runs.ts"
 import { shaderIn, withStill } from "./Shader.ts"
 import { tagLooks } from "./TagLooks.ts"
+import { isStoredFile } from "./StoredFile.ts"
 import { resolved } from "./TokenKinds.ts"
 import type { Tokened } from "./TokenKinds.ts"
 import type { Piece, Rich, Run } from "./Runs.ts"
@@ -67,9 +68,6 @@ import type { Canvas, Kind, Layer, MayLoad, PartOverride, PropDef } from "./Canv
  *
  * Pure: no document, no clock, no ids. The caller names the layers it adds.
  */
-
-/** The address of a stored file: the only thing an image may show. */
-const STORED = /^\/api\/files\/[\w-]{1,80}$/u
 
 // ---- Out ------------------------------------------------------------------------------------
 
@@ -1488,7 +1486,7 @@ export const fromHtml = (
 					kind: "image",
 					name: element.attrs.get("alt")?.slice(0, NAME_LIMIT) ?? name,
 					// only a stored file's address is kept: the board says whether it is this design's
-					content: STORED.test(element.attrs.get("src") ?? "")
+					content: isStoredFile(element.attrs.get("src") ?? "")
 						? (element.attrs.get("src") ?? "")
 						: "",
 					styles,
