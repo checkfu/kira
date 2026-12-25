@@ -1453,6 +1453,13 @@ describe("a session on a machine, stopped and ended from kira", () => {
 						const log = { from: after, lines: ["ready"], more: false, going: true, ports: [] }
 						return { _tag: "Answered", outcome: { _tag: "Log", log } }
 					}),
+				pick: (machine, session, { run, port, to }) =>
+					Effect.sync((): LandAnswer<PickTold> => {
+						heard.push(`pick ${machine} ${session} ${run} ${port} ${to}`)
+						return port === 20_000
+							? { _tag: "Answered", outcome: { _tag: "Picking", port: 50_001, token: "t" } }
+							: { _tag: "Answered", outcome: { _tag: "Gone" } }
+					}),
 				takesFiles: () => Effect.sync(() => line.up && !line.outdated),
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 			},
@@ -2084,6 +2091,12 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				line.up = false
 				assert.strictEqual(yield* asks("GET", ADA, undefined, "/r1/log"), 409)
 				line.up = true
+				// its owner alone points at what it runs, from kira's own page
+				assert.strictEqual(yield* asks("POST", BEN, { port: 20_000 }, "/r1/pick"), 403)
+				assert.strictEqual(yield* asks("POST", ADA, { port: 20_000 }, "/r1/pick"), 400)
+				assert.strictEqual(yield* asks("POST", ADA, { port: 20_000 }, "/r1/pick", KIRAS), 200)
+				assert.strictEqual(heard.at(-1), `pick ${MINI} s1 r1 20000 https://kira.example`)
+				assert.strictEqual(yield* asks("POST", ADA, { port: 1 }, "/r1/pick", KIRAS), 409)
 				assert.strictEqual(yield* asks("DELETE", BEN, undefined, "/r1"), 403)
 				assert.isFalse(board.codeScriptRuns.wanted("s1")?.stopping)
 				assert.strictEqual(yield* asks("DELETE", ADA, undefined, "/r1"), 204)

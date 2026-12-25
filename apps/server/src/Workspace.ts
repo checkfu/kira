@@ -443,6 +443,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.takesFiles()
 								.pipe(Effect.orElseSucceed(() => false)),
 						// one that could not be told looks by itself, or when it is back
+						pick: (machine, session, want) =>
+							machines
+								.getByName(machine)
+								.pick(session, want)
+								.pipe(Effect.orElseSucceed(() => ({ _tag: "Unanswered" }) as const)),
 						poke: (machine) =>
 							machines
 								.getByName(machine)

@@ -23,6 +23,7 @@ import type {
 	PushOutcome,
 } from "@kira/wire/Machine"
 import type { MachineConversations } from "@kira/board/MachineConversations"
+import type { PickTold, PickWant } from "@kira/board/PickWords"
 import type { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import type { FilesTold, FilesWant, StartBranches, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 import type {
@@ -632,6 +633,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(ARRANGE_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<RunLogTold> => ({ _tag: "Unanswered" }))),
+					),
+				/** Shows a session's app on that computer, with the picker in it. */
+				pick: (session: string, want: PickWant): Effect.Effect<LandAnswer<PickTold>> =>
+					asking<LandAnswer<PickTold>>((resume) => {
+						const giveUp = relay.askPick(session, want, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(ARRANGE_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<PickTold> => ({ _tag: "Unanswered" }))),
 					),
 				/** The branches a session of a project can start from there. Nothing of it is kept here. */
 				branches: (of: BranchesOf): Effect.Effect<LandAnswer<StartBranches>> =>

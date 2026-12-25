@@ -66,6 +66,7 @@ export { Repo } from "@kira/board/RepoAddress"
 export * from "@kira/board/StayWords"
 export * from "@kira/board/SessionTurns"
 export * from "@kira/board/RunWords"
+export * from "@kira/board/PickWords"
 export {
 	CHANGE_TEXT_MOST,
 	CodeChange,
