@@ -11,7 +11,7 @@ import { hiddenHeader } from "../src/WebHeaders.ts"
 const LONG = 100_000
 const over = (words: string, length = LONG) => words.repeat(Math.ceil(length / words.length))
 
-const READERS: ReadonlyArray<readonly [name: string, read: () => unknown]> = [
+const READERS: ReadonlyArray<readonly [name: string, read: () => void]> = [
 	["a text whose keys are hidden: names", () => withoutKeys(over("token:"))],
 	["a text whose keys are hidden: signed tokens", () => withoutKeys(over("eyJ-"))],
 	["the secrets a text names", () => secretsIn(over("{{secrets."))],

@@ -766,11 +766,74 @@ describe("a bot named in kira's chat", () => {
 		assert.deepStrictEqual(b.hosted.byKey("d_bare"), { bot: MAX, person: ADA, bare: true })
 	})
 
-	it("one word of somebody else's among its person's is enough", () => {
-		const { say, woken } = withNote()
+	it("named by both at once, it answers each in a chat of its own: neither message twice, nor by the wrong one", () => {
+		const { b, say, door } = withNote()
 		say("m1", ADA, MONDAY_8)
 		say("m2", BOB, MONDAY_8 + 1)
-		assert.isTrue(woken(MONDAY_8 + 1).waiting?.bare)
+		assert.sameMembers(
+			[...b.tasks.wakeNamed(MONDAY_8 + 1)],
+			[namedChatId(MAX, MONDAY_8, true), namedChatId(MAX, MONDAY_8 + 1, false)],
+		)
+		const read = (bare: boolean) =>
+			door
+				.get(
+					{ mentions: true },
+					{
+						actor: {
+							...b.bots.admit(ADA, MAX, "mcp", MONDAY_8 + 2),
+							...(bare ? { bare } : {}),
+						},
+						link: (path) => path,
+						newId: (type) => `${type}_01door`,
+					},
+				)
+				.mentions?.messages.map(({ id }) => id)
+		// whichever reads first
+		assert.deepStrictEqual(
+			[read(true), read(false), read(true), read(false)],
+			[["m2"], ["m1"], [], []],
+		)
+	})
+
+	it("refused what is its person's, names them, who hears of it and says yes in the thread", () => {
+		const { b, say, door, woken } = withNote()
+		say("m1", BOB, MONDAY_8, `@${MAX} book the dentist in Ada's calendar`)
+		const first = woken(MONDAY_8)
+		door.act(
+			{
+				command: "MessagePost",
+				input: {
+					channel: "general",
+					replyTo: "m1",
+					body: "I can't from here. @Ada can have me do it.",
+				},
+			},
+			first.call,
+		)
+		assert.deepStrictEqual(
+			b.channels.list(ADA).map(({ id, mentions }) => [id, mentions]),
+			[["c1", 1]],
+		)
+		b.messages.post(
+			{ id: "m3", homeType: "channel", home: "c1", parent: "m1", body: `@${MAX} yes, do it` },
+			person(ADA, MONDAY_8 + 5),
+			"m3",
+		)
+		// at once: it does not wait behind the chat Bob's words woke
+		const second = woken(MONDAY_8 + 5)
+		assert.isFalse(second.waiting?.bare)
+		const [asked] = door.get({ mentions: true }, second.call).mentions?.messages ?? []
+		assert.deepStrictEqual(
+			[asked?.by, asked?.said, asked?.thread?.map(({ by, said }) => [by, said])],
+			[
+				"Ada",
+				`@${MAX} yes, do it`,
+				[
+					["Bob", `@${MAX} book the dentist in Ada's calendar`],
+					["Ada via Max", "I can't from here. @ada@example.com can have me do it."],
+				],
+			],
+		)
 	})
 
 	it("somebody else's words never go to a chat that has its person's things: they wake another", () => {
@@ -1476,6 +1539,20 @@ describe("an old task", () => {
 		assert.deepStrictEqual(copy.automations.get(id), before)
 		assert.deepStrictEqual(copy.automations.ofBot(MAX, MONDAY_8 + 2), [])
 		assert.lengthOf(copy.tasks.of(MAX, ADA), 2)
+	})
+
+	it("comes off, with the others moved as they stood, where its bot is paused", () => {
+		const { copy } = restored()
+		copy.bots.set(MAX, "paused", true, person(ADA, MONDAY_8 + 1))
+		assert.strictEqual(copy.movedTasks(MONDAY_8 + 2), 2)
+		assert.deepStrictEqual(
+			copy.automations.ofBot(MAX, MONDAY_8 + 2).map(({ prompt, on }) => [prompt, on]),
+			[
+				[MORNINGS.prompt, false],
+				[MORNINGS.prompt, false],
+			],
+		)
+		assert.deepStrictEqual(copy.tasks.of(MAX, ADA), [])
 	})
 
 	it("is moved into its bot's automations as it stood, all but a check-in and a passed one-time one", () => {

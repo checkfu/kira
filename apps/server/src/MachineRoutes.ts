@@ -15,7 +15,14 @@ import { PickAsked, PickWant } from "@kira/board/PickWords"
 import type { PickOpened, PickTold } from "@kira/board/PickWords"
 import { ownOrigin } from "./RouteCalls.ts"
 import { botSystem } from "./CheckfuTools.ts"
-import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
+import {
+	HOSTED_HARNESS,
+	SESSION_ENDED,
+	SHOWN_MOST,
+	shownKey,
+	stateIn,
+	terminalIn,
+} from "@kira/board/CodeSessions"
 import type { CodeSession, ForkedFrom, GoesOn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
@@ -1811,7 +1818,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				board.code.steered(id, onScreen(board, email, at)),
 			)
 			if (over) {
-				return yield* new Answered({ status: 409, message: "This session is over." })
+				return yield* new Answered({ status: 409, message: SESSION_ENDED })
 			}
 			const why = modeRefused(yield* hand.setting(machine, id, wanted))
 			if (why !== null) {
@@ -2111,7 +2118,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				),
 			)
 			if (over) {
-				return yield* new Answered({ status: 409, message: "This session has ended." })
+				return yield* new Answered({ status: 409, message: SESSION_ENDED })
 			}
 			const {
 				text,
@@ -2258,7 +2265,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				return HttpServerResponse.empty({ status: 204 })
 			}
 			if (over) {
-				return yield* new Answered({ status: 409, message: "This session has ended." })
+				return yield* new Answered({ status: 409, message: SESSION_ENDED })
 			}
 			if (change._tag === "Edit") {
 				yield* editWaiting(board, actor, id, found.id, email)
@@ -2302,7 +2309,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				board.code.steered(id, actor(), "Its agent has not started yet. Send them once it has."),
 			)
 			if (over) {
-				return yield* new Answered({ status: 409, message: "This session has ended." })
+				return yield* new Answered({ status: 409, message: SESSION_ENDED })
 			}
 			const say = (text: string, name: string, { kira }: SentWith) => {
 				const note = kira === undefined ? {} : { kira }

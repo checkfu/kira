@@ -1,5 +1,6 @@
 import { actorOf } from "@kira/board/Bots"
 import { person } from "@kira/board/Values"
+import type { HeldCall } from "@kira/wire/BotApi"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -49,7 +50,7 @@ const FIRST = `chat_${"1".repeat(32)}`
 const SECOND = `chat_${"2".repeat(32)}`
 const THIRD = `chat_${"3".repeat(32)}`
 
-type Held = ReadonlyArray<{ readonly id: string; readonly tool: string; readonly input: string }>
+type Held = ReadonlyArray<HeldCall>
 
 /** Bea's bot "Check helper" with three conversations: the standings given, and the held calls each has. */
 const seeded = (
@@ -93,6 +94,20 @@ describe("the inbox and what a bot waits on", () => {
 			yield* page.expect(row).toHaveCount(1)
 			yield* page.expect(row).toHaveAttribute("href", `/bots/chats/${FIRST}`)
 			yield* page.expect(Locator.text("Nothing is waiting on you")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says whose computer a bot on a machine would act on", async () => {
+		const on = { machine: "Mini", kind: "execute", folder: null }
+		const { layer } = seeded(
+			{ [FIRST]: "waiting" },
+			{ [FIRST]: [{ id: "ask_1", tool: "ls", input: "ls", on }] },
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /Check helper wants to run a command on Mini/u }))
+				.toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

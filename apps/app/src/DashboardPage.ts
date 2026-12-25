@@ -669,7 +669,8 @@ export const DashboardPage = Html.component({
 									.value(model.title ?? got.dashboard.title)
 									.on("input", ({ value }) => DashboardMessage.TypedTitle({ title: value }))
 									.on("change", ({ value }) => DashboardMessage.ChangedTitle({ title: value })),
-								model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+								model.error !== null &&
+									InlineNotice(h, { tone: "danger", text: model.error, comesIntoView: true }),
 								archived &&
 									InlineNotice(h, {
 										text: "This dashboard is archived: it is left out of the list. Restore brings it back.",

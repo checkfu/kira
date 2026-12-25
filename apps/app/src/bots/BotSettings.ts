@@ -274,7 +274,7 @@ export const BotSettings = Html.component({
 						h.p
 							.attrs(sx(part.hint))
 							.children(
-								`Each chats with ${name} in chats of their own. ${TEAMMATE_TRUST} They can read what it was told, and change that, its name and its look. Its watches, automations and memory stay yours. Any member can still name ${name} in a message or give it an issue: it then works for you.`,
+								`Each chats with ${name} in chats of their own. ${TEAMMATE_TRUST} They can read its instructions, and change them, its name and its look, so keep anything private out of those. Its watches, automations, memory and connected apps stay yours. You see what their chats cost, not what they say. Any member can still name ${name} in a message or give it an issue: it then works for you.`,
 							),
 					),
 				h.section

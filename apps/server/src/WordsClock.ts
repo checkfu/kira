@@ -5,6 +5,7 @@ import * as Option from "effect/Option"
 import { againAfter } from "./Backoff.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { faultOf } from "./HostWhy.ts"
+import { failedAgain } from "./HostAway.ts"
 import type { Clock } from "./Scheduler.ts"
 import { Board, Host } from "./Services.ts"
 
@@ -68,7 +69,7 @@ export const wordsClockOf = (
 						Effect.catch((error) => {
 							failures.set(conversation.session, {
 								at: now,
-								count: (failures.get(conversation.session)?.count ?? 0) + 1,
+								count: failedAgain(failures.get(conversation.session)?.count ?? 0, error),
 							})
 							return Effect.logWarning("Search: what was said in a conversation was not read", {
 								session: conversation.session,

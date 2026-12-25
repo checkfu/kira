@@ -19,7 +19,7 @@ import type { makeCheckfu } from "./Checkfu.ts"
 import { covers } from "./Checkfu.ts"
 import type { GitHubLends } from "./GitHubLends.ts"
 import { keepSecret, secretsAmong, takeSecret, travels, unkept, UNREAD } from "./MachineSecrets.ts"
-import { answeringFault } from "./Recover.ts"
+import { answeringWith } from "./RouteAnswers.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { memberCalling } from "./Callers.ts"
 
@@ -60,16 +60,7 @@ const OfSecret = Schema.Struct({ project: ProjectName, name: SecretPart })
 
 type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
 
-/** What a route answers with: a refusal in its words, any other fault plainly. */
-const answering = (answer: Answer) =>
-	answer.pipe(
-		Effect.catchTag("Answered", (refused) =>
-			Effect.succeed(
-				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-			),
-		),
-		answeringFault("projects: keeping a secret failed", "kira couldn't keep that."),
-	)
+const answering = answeringWith("projects: keeping a secret failed", "kira couldn't keep that.")
 const ofProject = (answer: (project: string) => Answer) =>
 	partsOf(OfProject).pipe(Effect.flatMap(({ project }) => answering(answer(project))))
 const ofSecret = (answer: (project: string, name: string) => Answer) =>

@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import type { BotHandoffs } from "./BotHandoffs.ts"
 import { shortOf } from "./BotTasks.ts"
 import { MAY_ACT_NOW } from "./Bots.ts"
+import { FAILED_FOR_GOOD } from "./HostAway.ts"
 import type { HostedBot, HostedBots } from "./HostedBots.ts"
 import { botCalled } from "./HostedBotTypes.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -165,7 +166,7 @@ export const makeBotHelpers = (
 			sql,
 			HelperRow,
 			`SELECT p.session AS chat, h.to_bot AS bot, b.name AS name, b.emoji AS emoji, s.title AS title,
-				s.model AS model, p.state AS state, p.said AS said, s.checkfu AS run, s.failure AS failure,
+				s.model AS model, p.state AS state, p.said AS said, s.checkfu AS run, ${FAILED_FOR_GOOD("s")} AS failure,
 				s.standing AS standing, s.archived AS archived
 			FROM bot_helpers p JOIN bot_handoffs h ON h.id = p.session
 			JOIN code_sessions s ON s.id = p.session JOIN hosted_bots b ON b.bot = h.to_bot
@@ -391,11 +392,17 @@ export const makeBotHelpers = (
 		neverStarts: (chat: string): void =>
 			sql.atomically(() => {
 				sql.run(
-					`UPDATE code_sessions SET failure = 'It was stopped before it started.'
-					WHERE id = ? AND checkfu IS NULL AND starting IS NULL AND failure IS NULL`,
+					`UPDATE code_sessions SET failure = 'It was stopped before it started.', away_at = NULL
+					WHERE id = ? AND checkfu IS NULL AND starting IS NULL AND (failure IS NULL OR away_at IS NOT NULL)`,
 					chat,
 				)
-				if (any(sql, "SELECT 1 FROM code_sessions WHERE id = ? AND failure IS NOT NULL", chat)) {
+				if (
+					any(
+						sql,
+						"SELECT 1 FROM code_sessions WHERE id = ? AND failure IS NOT NULL AND away_at IS NULL",
+						chat,
+					)
+				) {
 					ended(chat, { _tag: "Stopped", said: null })
 				}
 			}),

@@ -29,6 +29,7 @@ import { CheckfuError, failureOf, CheckfuRun as CheckfuRunSchema } from "../src/
 import type { Checkfu, CheckfuRun, OfRun, WaitAt } from "../src/Checkfu.ts"
 import { Board, Host, HostMoved } from "../src/Services.ts"
 import { makeHostMoved } from "../src/HostMoved.ts"
+import { RETRY_AFTER } from "../src/Scheduler.ts"
 import * as Layer from "effect/Layer"
 import { wholeRun } from "../src/AutomationBranches.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -92,6 +93,7 @@ const setUp = (heardFrom = makeHostMoved()) => {
 	/** The sessions each run opened, as the host lists them, and the branch each is in. */
 	const sessions = new Map<string, ReadonlyArray<OfRun>>()
 	let refuseStart = false
+	let startsUnheard = false
 	const gone = new Set<string>()
 	/** Copies of automations, and bots' agents, a replaced host no longer knows. */
 	const forgotten = new Set<string>()
@@ -173,18 +175,20 @@ const setUp = (heardFrom = makeHostMoved()) => {
 				asked.push(`archive ${checkfuId}`)
 			}),
 		runAutomation: (checkfuId: string, run: string, input: unknown) =>
-			forgotten.has(checkfuId)
-				? Effect.fail(notFound("Automation", checkfuId))
-				: bare.has(checkfuId)
-					? Effect.fail(new CheckfuError({ status: 404, message: "Not Found" }))
-					: refuseStart
-						? Effect.fail(new CheckfuError({ status: 400, message: "bad input" }))
-						: Effect.sync(() => {
-								onStart?.(run)
-								asked.push(`run ${checkfuId} ${run} ${JSON.stringify(input)}`)
-								runs.set(`cr_${run}`, { id: `cr_${run}`, status: "running", steps: [] })
-								return `cr_${run}`
-							}),
+			startsUnheard
+				? Effect.fail(new CheckfuError({ status: 502, message: "away", unanswered: true }))
+				: forgotten.has(checkfuId)
+					? Effect.fail(notFound("Automation", checkfuId))
+					: bare.has(checkfuId)
+						? Effect.fail(new CheckfuError({ status: 404, message: "Not Found" }))
+						: refuseStart
+							? Effect.fail(new CheckfuError({ status: 400, message: "bad input" }))
+							: Effect.sync(() => {
+									onStart?.(run)
+									asked.push(`run ${checkfuId} ${run} ${JSON.stringify(input)}`)
+									runs.set(`cr_${run}`, { id: `cr_${run}`, status: "running", steps: [] })
+									return `cr_${run}`
+								}),
 		signal: (checkfuRun: string, at: WaitAt) =>
 			Effect.sync(() => {
 				asked.push(`signal ${checkfuRun} ${at.node} ${at.visit}${inBranch(at)}`)
@@ -281,6 +285,7 @@ const setUp = (heardFrom = makeHostMoved()) => {
 		unpriced: (session: string) => void unpricedSessions.add(session),
 		spends: (session: string, cents: number | null) => void spent.set(session, cents),
 		refuse: () => void (refuseStart = true),
+		startsGo: (to: "heard" | "unheard") => void (startsUnheard = to === "unheard"),
 		fills: (to: boolean) => void (full = to),
 		/** The host forgets a run: it answers 404 for it from now on. */
 		forgets: (checkfuRun: string) => void gone.add(checkfuRun),
@@ -1460,6 +1465,28 @@ describe("running automations on Checkfu", () => {
 			}),
 	)
 
+	it.effect(
+		"asks again a minute on, not at once, for a run the service was not there to start",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
+				const { board, runner, asked, startsGo } = setUp()
+				startsGo("unheard")
+				board.automations.runNow("a1", person(ADA, 10), "k1")
+				yield* runner.pass
+				assert.strictEqual(board.automations.run("a1.1")?.state, "queued")
+				assert.strictEqual(runner.nextDue(200), 100 + RETRY_AFTER)
+				startsGo("heard")
+				yield* TestClock.setTime(100 + RETRY_AFTER)
+				yield* runner.pass
+				assert.strictEqual(board.automations.run("a1.1")?.state, "running")
+				assert.lengthOf(
+					asked.filter((line) => line.startsWith("run ")),
+					1,
+				)
+			}),
+	)
+
 	it.effect("stops runs going when automations are paused, without counting them as failures", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(100)
@@ -1476,6 +1503,32 @@ describe("running automations on Checkfu", () => {
 			assert.deepInclude(board.automations.pausing(), { _tag: "Paused", stopped: 1 })
 			assert.strictEqual(board.records.history("automation_run", "a1.1").at(-1)?.for, ADA)
 		}),
+	)
+
+	it.effect(
+		"asks again a while on, not at once, to stop a run the service would not stop as all are paused",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
+				const { board, runner, asked, failsCancels, later, now } = setUp()
+				board.automations.runNow("a1", person(ADA, 10), "k1")
+				yield* runner.pass
+				board.automations.pause(true, person(ADA, 11), "pause")
+				// the ask and each of its three tries again
+				failsCancels(4)
+				const passing = yield* Effect.forkChild(runner.pass)
+				yield* later(10_000)
+				yield* Fiber.join(passing)
+				assert.strictEqual(board.automations.run("a1.1")?.state, "running")
+				const at = yield* now
+				const due = runner.nextDue(at) ?? 0
+				assert.isAbove(due, at)
+				assert.isAtMost(due, at + FOLLOW_EVERY)
+				yield* later(due - at)
+				yield* runner.pass
+				assert.strictEqual(asked.at(-1), "cancel cr_a1.1")
+				assert.strictEqual(board.automations.run("a1.1")?.endedHow, "stopped")
+			}),
 	)
 
 	it.effect("retries a failed run from the step that failed, on Checkfu's run of it", () =>

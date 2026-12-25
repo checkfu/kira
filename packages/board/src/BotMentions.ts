@@ -131,12 +131,13 @@ export const makeBotMentions = (
 		)[0]?.count ?? 0) < WAKES_AN_HOUR
 	/**
 	 * Unread, still kept, and of a message that stands. A bot that lives in kira, at work with its
-	 * person's own things (?3 is 1), is handed their own words alone: anyone else's wait for a chat
-	 * without those things (BotTasks.ts, `wakeNamed`).
+	 * person's own things (?3 is 1), is handed their own words alone; at work without them, everyone
+	 * else's alone. So each message is one chat's to answer, and its person's never goes to a chat that
+	 * lacks what they ask for (BotTasks.ts, `wakeNamed`, wakes one for each).
 	 */
 	const WAITING = `FROM bot_mentions n JOIN messages m ON m.id = n.message AND m.archived = 0
 		WHERE n.bot = ?1 AND n.seen_at IS NULL AND n.at > ?2
-		AND (?3 = 0 OR ${BY_ITS_PERSON("n.bot")}
+		AND (${BY_ITS_PERSON("n.bot")} = ?3
 			OR NOT EXISTS (SELECT 1 FROM hosted_bots h WHERE h.bot = n.bot))`
 	const isPersonal = (actor: Actor): 0 | 1 =>
 		actor.bare === true ||

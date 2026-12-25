@@ -18,7 +18,7 @@ import { ConnectionApi } from "@kira/wire/ConnectionApi"
 import { Answered, askBoard } from "./Answered.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
-import { answeringWith, ofConnectionWith, shown } from "./RouteAnswers.ts"
+import { answeringWith, ofConnectionWith, serviceFailed, shown } from "./RouteAnswers.ts"
 import type { Answer } from "./RouteAnswers.ts"
 import { listSignedIn } from "./McpTools.ts"
 import { orNotOurs } from "./RouteCalls.ts"
@@ -62,13 +62,10 @@ const reasonOf = (failed: CheckfuError): string => {
 }
 
 export const unkept = (failed: CheckfuError): Answered =>
-	new Answered({
-		status: 502,
-		message:
-			failed.status >= 400 && failed.status < 500
-				? `The agent service refused it (${failed.status}).${reasonOf(failed)}`
-				: `The agent service couldn't be reached (${failed.status}), so nothing was saved: try again.`,
-	})
+	serviceFailed({
+		refused: `The agent service refused it.${reasonOf(failed)}`,
+		undone: "saved",
+	})(failed)
 
 const answering = answeringWith("connections: keeping a key failed", "kira couldn't keep that key.")
 const ofConnection = ofConnectionWith(answering)

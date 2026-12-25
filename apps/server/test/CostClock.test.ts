@@ -15,13 +15,19 @@ import { keepCosts, SETTLED_AFTER } from "../src/SessionCosts.ts"
 
 const ADA = "ada@example.com"
 
+/** What the service says of the one turn, or the status it refuses with. */
+interface Said {
+	micros: number | null
+	refuses: number | null
+	meanwhile: () => void
+}
+
 const setUp = Effect.gen(function* () {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.code.host({ id: "code_1", title: "Fix", prompt: "Fix", model: "m" }, person(ADA, 2), "s1")
 	board.code.attach("code_1", "run_1", person(ADA, 3), "a1")
-	/** what the service says of the one turn, or the status it refuses with */
-	const host: { micros: number | null; refuses: number | null; meanwhile: () => void } = {
+	const host: Said = {
 		micros: null,
 		refuses: null,
 		meanwhile: () => undefined,

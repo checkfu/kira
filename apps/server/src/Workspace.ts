@@ -316,8 +316,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				// a local run's stage: the backup it was started with goes in before anyone asks
 				yield* startFrom(board, Option.getOrUndefined(starting))
-				// a bot's task from before schedules were automations becomes one, once (KIR-771)
-				board.movedTasks(yield* Clock.currentTimeMillis)
+				// a bot's task from before schedules were automations becomes one, once (KIR-771). Should one
+				// not, they all stay tasks, and the workspace opens
+				const openedAt = yield* Clock.currentTimeMillis
+				yield* Effect.sync(() => board.movedTasks(openedAt)).pipe(
+					recovering("the bots' old tasks could not be moved", 0),
+				)
 				const sealing = makeSealing(board, Option.getOrUndefined(sealingKey))
 				const previewKeys = makePreviewKeys(Option.getOrUndefined(sealingKey))
 				const gitHubApp = makeGitHubApp(board, sealing)

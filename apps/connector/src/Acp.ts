@@ -26,7 +26,7 @@ import { withOneMore } from "./ToolServers.ts"
 import type { AgentServer } from "./ToolServers.ts"
 import { attachedBlock } from "@kira/wire/Machine"
 import type { ProbeResult } from "@kira/wire/MachineApi"
-import { inputSaid } from "@kira/wire/ToolInput"
+import { folderIn, inputSaid } from "@kira/wire/ToolInput"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 
@@ -134,6 +134,8 @@ export interface PermissionAsk {
 	readonly kind?: string | undefined
 	/** all it would run, where the ask itself says it */
 	readonly rawInput?: string
+	/** the folder it names, where that isn't its session's own */
+	readonly folder?: string | null
 	readonly options: ReadonlyArray<{
 		readonly id: string
 		readonly name: string
@@ -1024,6 +1026,7 @@ export const makeAcp = Effect.gen(function* () {
 							title: toolCall?.title ?? ways[0]?.name ?? "",
 							kind: toolCall?.kind ?? kinds.get(toolCall?.toolCallId ?? ""),
 							rawInput: inputSaid(toolCall?.rawInput, options.cwd),
+							folder: folderIn(toolCall?.rawInput, options.cwd),
 							options: ways,
 						})
 						return

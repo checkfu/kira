@@ -111,6 +111,8 @@ const said = (text: string): string => withoutSecrets(text)
 const INPUT_MOST = 4000
 /** The most of it where its person is asked: they say yes to what they read. */
 const ASK_SHOWN_MOST = 20_000
+/** The most of the folder a call names that the feed carries. */
+const FOLDER_SHOWN_MOST = 1000
 /** The most of either that is looked through for secrets: past what is shown, and no more, as it may be a whole file. */
 const INPUT_READ_MOST = 2 * ASK_SHOWN_MOST
 
@@ -414,6 +416,8 @@ export const make = (
 						isWhole ||
 						(kind === "allow_once" && (!isCut || meta.kind === "write")),
 				)
+			// everybody may read this one, as they may the event's own words
+			const folder = said((ask.folder ?? "").slice(0, INPUT_READ_MOST))
 			asks.set(ask.id, meta)
 			const card = event({
 				type: FEED_TYPES.toolUse,
@@ -430,6 +434,7 @@ export const make = (
 				ask: {
 					id: String(ask.id),
 					choices,
+					...(folder === "" ? {} : { folder: cutSaying(folder, FOLDER_SHOWN_MOST) }),
 					...(theirs.title === meta.title && theirs.input === text ? {} : { whole: theirs }),
 				},
 			})

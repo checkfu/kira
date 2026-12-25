@@ -86,7 +86,7 @@ export class LookAtPullNow extends AppCommand.Service<LookAtPullNow>()("kira/Loo
 /** Sends what a person does there, once: an answer that never came is not a refusal, and is said so. */
 const press = (http: HttpClient.HttpClient, path: string, body: Schema.Json) =>
 	http.execute(HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body))).pipe(
-		Effect.mapError(() => "Couldn't reach the server. Look on GitHub before you press again."),
+		Effect.mapError(() => "Couldn't reach the workspace. Look on GitHub before you press again."),
 		Effect.flatMap((response) =>
 			response.status < 300
 				? Effect.void

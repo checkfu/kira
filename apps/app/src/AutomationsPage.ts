@@ -538,7 +538,8 @@ export const AutomationsPage = Html.component({
 						.on("click", AutomationsMessage.ClickedNew())
 						.children(FrameIcon(h, "plus"), "New automation"),
 			},
-			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			model.error !== null &&
+				InlineNotice(h, { tone: "danger", text: model.error, comesIntoView: true }),
 			listHostNotice(h.queries.models, needing) !== null &&
 				InlineNotice(h, {
 					tone: "info",

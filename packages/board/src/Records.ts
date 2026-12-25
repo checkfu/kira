@@ -275,6 +275,14 @@ interface WayBack {
 }
 const PulseRow = Schema.Struct({ pulse: Schema.Int })
 
+/** Whose lines, of which time: one bot's, and where it acts for many people only those `for` one, or for nobody. */
+export interface ChangesOf {
+	readonly by: string
+	readonly from: number
+	readonly until: number
+	readonly for?: string
+}
+
 export const makeRecords = (
 	sql: Sql,
 	types: ReadonlyArray<RecordType>,
@@ -1358,13 +1366,15 @@ export const makeRecords = (
 		since: (
 			after: number | undefined,
 			take: number,
-			of?: { readonly by: string; readonly from: number; readonly until: number },
+			of?: ChangesOf,
 			/** Lines the reader may not see, held back: a clause over \`changes\` with its binds. */
 			held?: { readonly where: string; readonly binds: ReadonlyArray<string> },
 		): ReadonlyArray<Change> => {
-			const where = `${of === undefined ? "" : "AND by = ? AND at >= ? AND at < ?"} ${held === undefined ? "" : `AND ${held.where}`}`
+			const where = `${of === undefined ? "" : `AND by = ? AND at >= ? AND at < ?${of.for === undefined ? "" : ` AND ("for" IS NULL OR "for" = ?)`}`} ${held === undefined ? "" : `AND ${held.where}`}`
 			const scope = [
-				...(of === undefined ? [] : [of.by, of.from, of.until]),
+				...(of === undefined
+					? []
+					: [of.by, of.from, of.until, ...(of.for === undefined ? [] : [of.for])]),
 				...(held?.binds ?? []),
 			]
 			return after === undefined

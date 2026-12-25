@@ -452,7 +452,10 @@ describe("the bridge over agent sessions", () => {
 						ask,
 						session: "s1",
 						text: "",
-						pick: { ask: "9001", option: "allow_once" },
+						pick: {
+							ask: seen.said.findLast((each) => each.gate === "asked")?.ask?.id ?? "",
+							option: "allow_once",
+						},
 					})
 				yield* until(() => times("waiting") === 1, "the first ask")
 				yield* line.send(follow(1, "w1", "Allow once"))
@@ -1526,6 +1529,46 @@ const writing = Effect.gen(function* () {
 		git: (...args: ReadonlyArray<string>) => git(cwd, ...args),
 	}
 })
+
+it("starts no agent in the person's own checkout when git makes no folder for it", async () => {
+	await run(
+		Effect.gen(function* () {
+			const around = scratch()
+			const prompts = join(around, "prompts")
+			const repo = join(around, "repo")
+			mkdirSync(repo)
+			for (const args of [
+				["init", "-q"],
+				["config", "user.name", "t"],
+				["config", "user.email", "t@example.com"],
+				["commit", "-q", "--allow-empty", "-m", "first"],
+			]) {
+				execFileSync("git", ["-C", repo, ...args])
+			}
+			const seen = yield* setUpWith({
+				places: makeSessionPlaces({
+					...here,
+					git: (cwd, args, more) =>
+						args[0] === "worktree" && args[1] === "add"
+							? Effect.succeed({ code: -1, out: "" })
+							: here.git(cwd, args, more),
+				}),
+				cwd: repo,
+				arranging: agentsOf(() => [
+					{ ...FAKE_AGENT, command: `FAKE_ACP_MODE=write FAKE_ACP_PROMPTS=${prompts} bun ${FAKE}` },
+				]),
+			})
+			yield* seen.bridge.reconcile
+			yield* until(
+				() => seen.told.some(([id, state]) => id === "s1" && state === "ended"),
+				"it ended",
+			)
+			assert.isTrue(seen.said.some(({ text }) => text.includes("a folder of its own")))
+			assert.isFalse(existsSync(prompts))
+			assert.deepStrictEqual(readdirSync(repo), [".git"])
+		}),
+	)
+}, 60_000)
 
 describe("a session made from a turn of another", () => {
 	it("begins with the files of then, tells its agent what was said, and says it did not", async () => {

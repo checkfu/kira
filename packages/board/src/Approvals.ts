@@ -25,6 +25,16 @@ export const ApprovalState = Schema.Literals([
 ])
 export type ApprovalState = typeof ApprovalState.Type
 
+/** What a person who answers one that no longer waits is told of it. */
+const ALREADY: Readonly<Record<ApprovalState, string>> = {
+	asked: "This was answered already.",
+	used: "This was approved already, and it ran.",
+	failed: "This was approved already, but it didn't run.",
+	denied: "This was denied already: nothing ran.",
+	expired: "This expired before anyone answered: nothing ran.",
+	withdrawn: "This was withdrawn: nothing ran.",
+}
+
 /**
  * A person's yes or no to one exact command a bot sent, which the board
  * held instead of running. The command waits here, word for word, and is
@@ -438,10 +448,7 @@ export const makeApprovals = (
 				throw refusal("NotFound")
 			}
 			if (row.state !== "asked" || row.input === null) {
-				throw refusal(
-					"Changed",
-					`This was already ${row.state === "asked" ? "answered" : row.state}.`,
-				)
+				throw refusal("Changed", ALREADY[row.state])
 			}
 			return {
 				command: row.command,
