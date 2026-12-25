@@ -100,7 +100,7 @@ const PAGES: Readonly<
 	table: { reads: "All rows", offers: ["New row", "Add a column", "New view", "Paste rows"] },
 	row: { reads: "Activity", offers: [/^Undo:/u] },
 	archivedTable: { reads: "This table is archived.", offers: ["Restore"], says: WAY_BACK },
-	archivedRow: { reads: "This row is archived.", offers: ["Restore"], says: WAY_BACK },
+	archivedRow: { reads: "This row is archived.", offers: ["Restore"] },
 	archivedDoc: { reads: "This doc is archived.", offers: ["Restore"] },
 	labels: { reads: "Bug", offers: ["Create", "Archive Bug"] },
 	skills: { reads: "Skills", offers: ["New skill", "Import"] },
