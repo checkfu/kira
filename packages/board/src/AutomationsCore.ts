@@ -1279,7 +1279,7 @@ export const makeAutomationsCore = (
 			any(sql, `SELECT 1 FROM ${EVENT_RECORDS[on].table} WHERE id = ?`, id) &&
 			any(
 				sql,
-				`SELECT 1 FROM (SELECT ? AS type, ? AS record) AS line WHERE ${readable.change("line")}`,
+				`SELECT 1 FROM (SELECT ? AS type, ? AS record, '' AS field) AS line WHERE ${readable.change("line")}`,
 				type,
 				id,
 				AUTOMATIONS,
