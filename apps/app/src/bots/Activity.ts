@@ -530,6 +530,7 @@ export const BotActivity = Html.component({
 						.children(...words(did)),
 					did._tag === "Changed" &&
 						did.line.standing &&
+						did.line.undo &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({
 								"aria-label": `Undo: ${changeSaid(did.line, context.issue, context.project, context.actors)}`,

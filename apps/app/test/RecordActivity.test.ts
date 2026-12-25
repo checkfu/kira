@@ -387,23 +387,29 @@ describe("a record's activity", () => {
 			const page = yield* HtmlPlay.make(TheIssue, {})
 			const undo = (at: number) =>
 				HtmlLocator.role("button", { name: `Undo: renamed the issue to “T${at}”` })
+			// a line further back has a later name over it, so its button is the one that goes back to it
+			const line = (at: number) =>
+				HtmlLocator.role("button", {
+					name: `Go back to how it stood after this change: renamed the issue to “T${at}”`,
+				})
 			const earlier = (what: string) => HtmlLocator.role("button", { name: `Show earlier ${what}` })
 			const said = (at: number) => Locator.text(`Said ${at}.`)
 			yield* page.expect(undo(120)).toExist()
-			yield* page.expect(undo(71)).toExist()
-			yield* page.expect(undo(70)).toBeAbsent()
+			yield* page.expect(undo(119)).toBeAbsent()
+			yield* page.expect(line(71)).toExist()
+			yield* page.expect(line(70)).toBeAbsent()
 			yield* page.expect(said(71)).toExist()
 			yield* page.expect(said(70)).toBeAbsent()
 			yield* page.click(earlier("changes"))
-			yield* page.expect(undo(21)).toExist()
-			yield* page.expect(undo(20)).toBeAbsent()
+			yield* page.expect(line(21)).toExist()
+			yield* page.expect(line(20)).toBeAbsent()
 			// a change made here meanwhile takes no line away from those read
 			yield* page.click(undo(120))
-			yield* page.expect(undo(71)).toExist()
-			yield* page.expect(undo(70)).toExist()
+			yield* page.expect(line(71)).toExist()
+			yield* page.expect(line(70)).toExist()
 			assert.strictEqual(board.issues.get("issue_a")?.title, "T119")
 			yield* page.click(earlier("changes"))
-			yield* page.expect(undo(1)).toExist()
+			yield* page.expect(line(1)).toExist()
 			yield* page.expect(earlier("changes")).toBeAbsent()
 			yield* page.click(earlier("comments"))
 			yield* page.expect(said(21)).toExist()

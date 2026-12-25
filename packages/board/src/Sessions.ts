@@ -7,8 +7,8 @@ import type { Records } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { any, rows, tryOut } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Change, Door as DoorName, Id } from "./Values.ts"
-import type { Actor } from "./Values.ts"
+import { ChangeOffered, Door as DoorName, Id } from "./Values.ts"
+import type { Actor, Change } from "./Values.ts"
 
 const DAY = 86_400_000
 
@@ -51,11 +51,11 @@ export type Home = typeof Home.Type
 
 /** A line of history, with the issue or project it is on. */
 export const SessionLine = Schema.Struct({
-	...Change.fields,
+	...ChangeOffered.fields,
 	home: Schema.NullOr(Home),
-	/** whether it still stands: not put back by anyone, and not itself an undo, so Undo can still take it */
+	/** whether it still stands: not put back by anyone, and not itself an undo */
 	standing: Schema.Boolean,
-	/** whether no undo can put it back, such as an automation's saved version: it is neither standing nor put back */
+	/** whether no undo can ever put it back, such as an automation's saved version: it is neither standing nor put back */
 	fixed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** whether its record is erased: only then is a line with no home "erased since". A board from before it says not */
 	gone: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -329,7 +329,7 @@ const idsOf = (type: string, of: ReadonlyArray<{ readonly type: string; readonly
  */
 export const linesWithHomes = (
 	sql: Sql,
-	records: Pick<Records, "present" | "canPutBack">,
+	records: Pick<Records, "present" | "canPutBack" | "withUndo">,
 	lines: ReadonlyArray<Change>,
 	stands: (seq: number) => boolean,
 ): ReadonlyArray<SessionLine> => {
@@ -367,7 +367,7 @@ export const linesWithHomes = (
 					)
 		}),
 	)
-	const homed = lines.map((line) => {
+	const homed = records.withUndo(lines).map((line) => {
 		const place = placeOf(line.type, line.record)
 		return {
 			line,

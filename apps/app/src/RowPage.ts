@@ -8,7 +8,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { Cells, cellSaid } from "@kira/board/DataTables"
 import type { CellValue, DataTable, TableField } from "@kira/board/DataTables"
-import type { Change } from "@kira/board/Values"
+import type { Change, ChangeOffered } from "@kira/board/Values"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
 import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
 import {
@@ -177,8 +177,7 @@ const rowSaid = (
 }
 
 const linesOf = (
-	history: ReadonlyArray<Change>,
-	archived: boolean,
+	history: ReadonlyArray<ChangeOffered>,
 	table: DataTable,
 	names: ReadonlyMap<string, string>,
 	links: LinkWords = linkWord,
@@ -193,9 +192,7 @@ const linesOf = (
 			said: [shown],
 			...(line.outside === undefined ? {} : { outside: line.outside }),
 			actions:
-				table.archived ||
-				line.field === "purged" ||
-				(archived && !(line.field === "archived" && line.now === true))
+				table.archived || !line.undo
 					? []
 					: [{ key: "undo", label: "Undo", name: `Undo: ${shown}`, title: "Undo this change" }],
 		}
@@ -437,7 +434,7 @@ export const RowPage = Html.component({
 						home: row.id,
 						archived: locked !== undefined,
 						heading: "Activity",
-						lines: linesOf(history, row.archived, table, names, links),
+						lines: linesOf(history, table, names, links),
 					},
 					onEmit: only({
 						PressedLine: ({ line, action }) => RowPageMessage.PressedLine({ line, action }),
