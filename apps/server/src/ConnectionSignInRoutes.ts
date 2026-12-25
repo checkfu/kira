@@ -427,7 +427,7 @@ export const makeConnectionSignInRoutes = (
 			return yield* refused(WORDS.unreached)
 		}
 		board.hostKeys.letGo(
-			before.filter(({ id }) => id !== kept.success).map(({ id }) => ({ vault, credential: id })),
+			before.flatMap(({ id }) => (id === kept.success ? [] : [{ vault, credential: id }])),
 		)
 		// disconnected while the service was asked: this one goes too
 		board.hostKeys.kept(connection.id)
