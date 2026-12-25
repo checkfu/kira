@@ -47,12 +47,14 @@ export const sendToBot =
 		files = [],
 		interrupt = false,
 		how,
+		said,
 	}: {
 		readonly id: string
 		readonly text: string | null
 		readonly files?: ReadonlyArray<globalThis.File> | undefined
 		readonly interrupt?: boolean | undefined
 		readonly how?: "steer" | "queue" | "spoken" | undefined
+		readonly said?: string | undefined
 	}) =>
 		text === null
 			? call(http, HttpClientRequest.post(`/api/bots/chats/${id}/interrupt`), Schema.Unknown).pipe(
@@ -84,6 +86,7 @@ export const sendToBot =
 								pictures,
 								...(attached.length === 0 ? {} : { attached }),
 								...(how === undefined ? {} : { mode: how }),
+								...(said === undefined ? {} : { said }),
 							}),
 						),
 						Schema.Unknown,

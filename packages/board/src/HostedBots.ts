@@ -51,6 +51,7 @@ import type {
 	BotTemplate,
 	ChatStanding,
 	HostedBot,
+	Sharing,
 } from "./HostedBotTypes.ts"
 import {
 	BOT_SELECT,
@@ -141,6 +142,7 @@ export const makeHostedBots = (
 		)[0]?.value ?? null
 	/** What only a bot's person decides: whether it is shared or offered, what it may spend, how hard it thinks, what it asks before, what it goes without, which websites it may read and whether it sets up others. */
 	const PERSON_ONLY: ReadonlyArray<keyof HostedBotChanges> = [
+		"sharing",
 		"shared",
 		"offered",
 		"limit",
@@ -152,6 +154,62 @@ export const makeHostedBots = (
 		"pictures",
 		"mayManage",
 	]
+	/** A bot as its own person reads it: with whom they chose to share it with. */
+	const toItsPerson = (bot: HostedBot): HostedBot => ({
+		...bot,
+		people: rows(
+			sql,
+			Schema.Struct({ person: Email }),
+			"SELECT person FROM hosted_bot_people WHERE bot = ? ORDER BY person",
+			bot.id,
+		).map((each) => each.person),
+	})
+	/**
+	 * Sets who may use a bot. Whoever may not any more loses their key in the same write (triggers),
+	 * and their chats rest. The writes are in the order that spares the keys of who may still: the
+	 * list is written before `shared` is cleared, and cleared after `shared` is set.
+	 */
+	const share = (bot: { readonly id: string; readonly owner: string }, to: Sharing, at: number) => {
+		const everyone = (shared: boolean) =>
+			sql.run("UPDATE hosted_bots SET shared = ? WHERE bot = ?", shared ? 1 : 0, bot.id)
+		const onlyThese = (chosen: ReadonlyArray<string>) =>
+			sql.run(
+				"DELETE FROM hosted_bot_people WHERE bot = ? AND person NOT IN (SELECT value FROM json_each(?))",
+				bot.id,
+				JSON.stringify(chosen),
+			)
+		switch (to._tag) {
+			case "Everyone":
+				everyone(true)
+				onlyThese([])
+				return
+			case "Mine":
+				onlyThese([])
+				everyone(false)
+				return
+			case "People": {
+				const chosen = to.people.map(emailOf)
+				for (const person of chosen) {
+					if (person === bot.owner) {
+						throw refusal("BadInput", "It is yours already: choose other people.")
+					}
+					if (!people.has(person)) {
+						throw refusal("BadInput", `${person} isn't a member of this workspace.`)
+					}
+				}
+				onlyThese(chosen)
+				for (const person of chosen) {
+					sql.run(
+						"INSERT OR IGNORE INTO hosted_bot_people (bot, person, added_at) VALUES (?, ?, ?)",
+						bot.id,
+						person,
+						at,
+					)
+				}
+				everyone(false)
+			}
+		}
+	}
 	/** The bot to change: its person's, or a shared one any member changes but for what is its person's. */
 	const mayEdit = (id: string, actor: Actor, edit: HostedBotChanges) => {
 		const found = row(id)
@@ -555,11 +613,13 @@ export const makeHostedBots = (
 				if (edit.offered !== undefined) {
 					sql.run("UPDATE hosted_bots SET offered = ? WHERE bot = ?", edit.offered ? 1 : 0, id)
 				}
-				// unshared, every teammate's key goes in this write (a trigger), and their chats rest
-				if (edit.shared !== undefined) {
-					sql.run("UPDATE hosted_bots SET shared = ? WHERE bot = ?", edit.shared ? 1 : 0, id)
+				if (edit.sharing !== undefined) {
+					share(before, edit.sharing, actor.at)
+				} else if (edit.shared !== undefined) {
+					share(before, { _tag: edit.shared ? "Everyone" : "Mine" }, actor.at)
 				}
-				return get(id) ?? shownBot(before)
+				const now = get(id) ?? shownBot(before)
+				return before.owner === emailOf(actor.by) ? toItsPerson(now) : now
 			}),
 
 		/**
@@ -666,6 +726,7 @@ export const makeHostedBots = (
 			)
 			sql.run("DELETE FROM bot_folders WHERE bot = ?", id)
 			sql.run("DELETE FROM bot_kept_files WHERE bot = ?", id)
+			sql.run("DELETE FROM hosted_bot_people WHERE bot = ?", id)
 			sql.run(
 				`UPDATE hosted_bots SET retired_at = NULL, agent = NULL, vault = NULL, key_digest = NULL, applied = NULL,
 					failure = NULL, behind = 0, shared = 0, offered = 0, secrets = 0, updated_at = ? WHERE bot = ?`,
@@ -708,7 +769,7 @@ export const makeHostedBots = (
 				BotRow,
 				`${BOT_SELECT} WHERE b.owner = ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
 				emailOf(person),
-			).map(shownBot),
+			).map((each) => toItsPerson(shownBot(each))),
 
 		/** The bots teammates share, to anyone but their own person: newest first. */
 		sharedWith: (person: string): ReadonlyArray<HostedBot> =>
@@ -1776,8 +1837,8 @@ export const makeHostedBots = (
 					over: Flag,
 				}),
 				`SELECT s.id AS chat, s.checkfu AS run, s.updated_at AS movedAt, s.bot AS bot, s.owner AS person, (b.paused = 1 OR b.connected = 0) AS paused,
-					NOT ${DOES_WORK("s.owner")} AS over
-				FROM code_sessions s JOIN bots b ON b.id = s.bot
+					(NOT ${DOES_WORK("s.owner")} OR NOT ${reachedBy("s.owner")}) AS over
+				FROM code_sessions s JOIN bots b ON b.id = s.bot JOIN hosted_bots h ON h.bot = s.bot
 				WHERE s.bot IS NOT NULL AND s.standing = 'working' AND s.checkfu IS NOT NULL AND s.woken_at IS NULL
 				AND s.updated_at <= ? ORDER BY s.updated_at, s.id LIMIT ?`,
 				before,

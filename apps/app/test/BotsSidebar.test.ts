@@ -288,6 +288,7 @@ describe("what a conversation's row says", () => {
 		createdAt: 1,
 		paused: false,
 		shared: false,
+		people: [],
 		remadeAt: null,
 		purpose: "",
 		draft: null,

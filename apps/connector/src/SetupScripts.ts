@@ -138,9 +138,13 @@ export const makeSetupScripts = (
 					if (exit === undefined) {
 						return "going" as const
 					}
-					going.delete(session)
-					return exit._tag === "Success" ? exit.value : undefined
+					if (exit._tag === "Failure") {
+						going.delete(session)
+						return undefined
+					}
+					return exit.value
 				}),
+			heard: (session) => Effect.sync(() => void going.delete(session)),
 		}
 	})
 
@@ -148,8 +152,10 @@ export interface SetupScripts {
 	readonly has: (id: string) => boolean
 	readonly stop: (session: string) => Effect.Effect<void>
 	readonly stopBut: (live: ReadonlySet<string>) => Effect.Effect<void>
-	/** Starts one. It is asked about with `came` until it is over. */
+	/** Starts one. It is asked about with `came` until it is over and `heard`. */
 	readonly start: (session: string, run: SetupRun) => Effect.Effect<void>
-	/** How one ended, said once; "going" while it runs; nothing for a session with none. */
+	/** How one ended, until that was `heard`; "going" while it runs; nothing for a session with none. */
 	readonly came: (session: string) => Effect.Effect<SetupEnd | "going" | undefined>
+	/** kira has how it ended: it is not said again. Let go of before, the script would be run a second time. */
+	readonly heard: (session: string) => Effect.Effect<void>
 }

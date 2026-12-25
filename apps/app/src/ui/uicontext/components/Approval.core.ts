@@ -43,6 +43,8 @@ export const ApprovalProps = /* @__PURE__ */ Schema.Struct({
 	also: Schema.optional(Schema.String),
 	/** the card is the page, not one among others: `details` stands open, with nothing to fold it */
 	inFull: Schema.optional(Schema.Boolean),
+	/** the cards it stands among, by id: once they change, its answers take no press for a moment */
+	among: Schema.optional(Schema.String),
 	/** the answers to offer, such as Allow once and Deny; one may be primary */
 	choices: Schema.Array(ApprovalChoice),
 	/** "answer" when this person may answer; without it, `whoMayAnswer` says who can */

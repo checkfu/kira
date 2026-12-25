@@ -489,7 +489,7 @@ const sayRefused = (asked: SayAsked): string | null => {
 			return UPDATE_TO_SEND
 		}
 		case "Unanswered": {
-			return "Its machine did not answer. If this is not in its terminal, update the connector on that machine."
+			return "Its machine did not answer, so its agent may have this all the same. Look in the conversation before you send it again."
 		}
 		case "Answered": {
 			switch (asked.outcome) {
@@ -517,6 +517,16 @@ const sayRefused = (asked: SayAsked): string | null => {
 		}
 	}
 }
+
+/** Why an answer to an agent's ask was not taken, in words: what is not known is said so. */
+const notAnswered = (asked: SayAsked): string =>
+	asked._tag === "Unanswered"
+		? "Its machine did not say whether it took your answer. Look in the conversation before you answer again."
+		: asked._tag === "Answered"
+			? asked.outcome === "no_terminal"
+				? "Its agent is no longer running there, so this was not answered."
+				: "It no longer asks this, so your answer was not used."
+			: "Your answer did not reach the machine. It may be offline."
 
 /**
  * Whether what was said to an agent was turned away with nothing of it typed. No answer leaves that
@@ -580,6 +590,10 @@ const modeRefused = (asked: ModeAsked): string | null => {
 /** What git or gh said of it, after kira's own words. */
 const andSaid = (words: string, said: string) => (said === "" ? words : `${words} It said: ${said}`)
 
+/** What is said where nobody saw how it ended. */
+const MAY_BE_LANDED =
+	"Its machine did not answer in time, and it may be done all the same. Look on GitHub before you press again."
+
 /** Why a session's work did not land from its machine, in words. */
 const notLanded = (why: NotLanded, said: string): string => {
 	switch (why) {
@@ -616,6 +630,9 @@ const notLanded = (why: NotLanded, said: string): string => {
 		case "merge_failed": {
 			return andSaid("gh didn't merge it.", said)
 		}
+		case "not_known": {
+			return MAY_BE_LANDED
+		}
 	}
 }
 
@@ -647,9 +664,7 @@ const landed = <Done extends { readonly _tag: string }>(
 			return not("Update the connector on that machine to do this from here.")
 		}
 		case "Unanswered": {
-			return not(
-				"Its machine did not answer in time, and it may be done all the same. Look on GitHub before you press again.",
-			)
+			return not(MAY_BE_LANDED)
 		}
 		case "Answered": {
 			const { outcome } = asked
@@ -1911,10 +1926,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				if (asked._tag === "Answered" && asked.outcome === "sent") {
 					return HttpServerResponse.empty({ status: 204 })
 				}
-				return yield* new Answered({
-					status: 409,
-					message: "Your answer did not reach the machine. It may be offline.",
-				})
+				return yield* new Answered({ status: 409, message: notAnswered(asked) })
 			}
 			const words = text.trim()
 			const refused = refusedMessage(words, pictures)
