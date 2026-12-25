@@ -1,9 +1,11 @@
 #!/bin/bash
 # Each part of tools/quick.ts goes red on its own small fault, in a miniature workspace with the real
 # tools, and says what is wrong, where, and what it left unchecked.
-set -eu
+set -eEu
 root=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$root"' EXIT
+# a command that fails with no word of its own is named, with what the check said last
+trap 'echo "tools/quick.test.sh stopped at line $LINENO: $BASH_COMMAND" >&2; cat "$root/.git/output" >&2' ERR
 real=$PWD
 export PATH="$real/node_modules/.bin:$PATH"
 mkdir -p "$root/tools" "$root/apps/one/src" "$root/apps/one/node_modules/@kira" "$root/packages/board/src" "$root/packages/board/test"
