@@ -3,9 +3,10 @@ import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { migrate, NEWER_DATABASE, rows, stepsDone } from "../src/Sql.ts"
+import type { Sql } from "../src/Sql.ts"
 import { RunFrom, RunYes } from "../src/AutomationRunTypes.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
-import { memory, unmigrated } from "./sqlite.ts"
+import { unmigrated } from "./sqlite.ts"
 
 /** A definition as a row's JSON holds it, read as what a spread may take. */
 const stored = (definition: string): Record<string, Schema.Json> =>
@@ -352,7 +353,7 @@ const AROUND = SESSIONS + 4
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
 
 /** Every table and index a database holds, by name. */
-const schemaOf = (sql: ReturnType<typeof memory>) =>
+const schemaOf = (sql: Sql) =>
 	rows(
 		sql,
 		Schema.Struct({ type: Schema.String, name: Schema.String }),
