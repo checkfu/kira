@@ -313,77 +313,73 @@ const filesById = <E>(files: ReadonlyArray<ZipFile<E>>): ReadonlyMap<string, Zip
 		),
 	)
 
-/** The messages of one day of a conversation, in the order they were said: a thread's first before its replies. */
-const messagesOf = <E>(
-	day: string,
+/** What was said in one day of a conversation, in order: a thread's first before its replies. */
+const saidIn = (day: string): ReadonlyArray<typeof Message.Type> =>
+	Option.getOrElse(readDay(day), (): ReadonlyArray<unknown> => [])
+		.flatMap((each) => {
+			const message = Option.getOrUndefined(readMessage(each))
+			return message === undefined || LEFT_BEHIND.has(message.subtype ?? "") ? [] : [message]
+		})
+		.toSorted((a, b) => timeOf(a.ts) - timeOf(b.ts))
+
+/** A message as it comes in, and the files on it. */
+const messageOf = <E>(
+	message: typeof Message.Type,
 	conversation: string,
 	people: ReadonlyMap<string, string>,
 	channels: ReadonlyMap<string, string>,
 	held: ReadonlyMap<string, ZipFile<E>>,
-): ReadonlyArray<SaidWith<E>> =>
-	Option.getOrElse(readDay(day), (): ReadonlyArray<unknown> => [])
-		.flatMap((each): ReadonlyArray<SaidWith<E>> => {
-			const message = Option.getOrUndefined(readMessage(each))
-			if (message === undefined || LEFT_BEHIND.has(message.subtype ?? "")) {
-				return []
-			}
-			const id = messageIdOf(conversation, message.ts)
-			const files: Array<CarriedFile<E>> = []
-			const left: Array<LeftBehind> = []
-			const named: Array<string> = []
-			for (const [at, given] of (message.files ?? []).entries()) {
-				const name = given.name?.trim().slice(-255) || "a file"
-				const file = given.id === undefined ? undefined : held.get(given.id)
-				const why =
-					file === undefined
-						? "The export holds only its name."
-						: at >= FILES_A_HOME.message
-							? `A message carries at most ${FILES_A_HOME.message} files.`
-							: unfit(name, file.size)
-				if (file === undefined || why !== undefined) {
-					left.push({ what: name, why: why ?? "" })
-					named.push(`[${name}]`)
-				} else {
-					files.push({ id: `file_${hashOf(id)}${hashOf(`${at}`)}`, name, file })
-				}
-			}
-			const words = [markdownOf(message.text ?? "", people, channels), ...named]
-				.filter((part) => part.trim() !== "")
-				.join("\n\n")
-			// a message says something: one that was files alone says their names
-			const body = words === "" ? files.map(({ name }) => `[${name}]`).join(" ") : words
-			const thread = message.thread_ts
-			const authorName =
-				message.user === undefined
-					? (message.username ?? message.user_profile?.real_name)
-					: undefined
-			return [
-				{
-					files,
-					left,
-					message: {
-						id,
-						channelId: conversation,
-						parentId:
-							thread === undefined || thread === message.ts
-								? null
-								: messageIdOf(conversation, thread),
-						body,
-						authorId: message.user ?? null,
-						...(authorName === undefined ? {} : { authorName }),
-						createdAt: timeOf(message.ts),
-						reactions: (message.reactions ?? []).flatMap((reaction) => {
-							const emoji = emojiOf(reaction.name)
-							return emoji === undefined ? [] : [{ emoji, personIds: reaction.users ?? [] }]
-						}),
-						...(files.length === 0
-							? {}
-							: { files: files.map((file) => ({ id: file.id, name: file.name })) }),
-					},
-				},
-			]
-		})
-		.toSorted((a, b) => a.message.createdAt - b.message.createdAt)
+): SaidWith<E> => {
+	const id = messageIdOf(conversation, message.ts)
+	const files: Array<CarriedFile<E>> = []
+	const left: Array<LeftBehind> = []
+	const named: Array<string> = []
+	for (const [at, given] of (message.files ?? []).entries()) {
+		const name = given.name?.trim().slice(-255) || "a file"
+		const file = given.id === undefined ? undefined : held.get(given.id)
+		const why =
+			file === undefined
+				? "The export holds only its name."
+				: at >= FILES_A_HOME.message
+					? `A message carries at most ${FILES_A_HOME.message} files.`
+					: unfit(name, file.size)
+		if (file === undefined || why !== undefined) {
+			left.push({ what: name, why: why ?? "" })
+			named.push(`[${name}]`)
+		} else {
+			files.push({ id: `file_${hashOf(id)}${hashOf(`${at}`)}`, name, file })
+		}
+	}
+	const words = [markdownOf(message.text ?? "", people, channels), ...named]
+		.filter((part) => part.trim() !== "")
+		.join("\n\n")
+	// a message says something: one that was files alone says their names
+	const body = words === "" ? files.map(({ name }) => `[${name}]`).join(" ") : words
+	const thread = message.thread_ts
+	const authorName =
+		message.user === undefined ? (message.username ?? message.user_profile?.real_name) : undefined
+	return {
+		files,
+		left,
+		message: {
+			id,
+			channelId: conversation,
+			parentId:
+				thread === undefined || thread === message.ts ? null : messageIdOf(conversation, thread),
+			body,
+			authorId: message.user ?? null,
+			...(authorName === undefined ? {} : { authorName }),
+			createdAt: timeOf(message.ts),
+			reactions: (message.reactions ?? []).flatMap((reaction) => {
+				const emoji = emojiOf(reaction.name)
+				return emoji === undefined ? [] : [{ emoji, personIds: reaction.users ?? [] }]
+			}),
+			...(files.length === 0
+				? {}
+				: { files: files.map((file) => ({ id: file.id, name: file.name })) }),
+		},
+	}
+}
 
 /** How many records one step brings in. */
 const PAGE = 200
@@ -417,12 +413,21 @@ const placeOf = (after: string | null): Place => {
 	return { day: Number(day ?? 0), said: Number(said ?? 0), all: Number(all ?? 0) }
 }
 
+/**
+ * The day last read, kept from one step to the next: a busy one takes many steps, and its file would
+ * be read again for each. One at most, and none once its last message is in.
+ */
+interface DayKept {
+	last: { readonly of: string; readonly said: ReadonlyArray<typeof Message.Type> } | undefined
+}
+
 /** The messages from a place on: a page of them, or fewer when the days read for it were many or large. */
 const messagesFrom = <E extends UploadUnread | ZipError>(
 	roster: Roster<E>,
 	after: string | null,
 	held: ChatUpload,
 	key: string,
+	kept: DayKept,
 ) =>
 	Effect.gen(function* () {
 		const people = new Map(roster.people.map((person) => [person.id, person.name]))
@@ -440,14 +445,11 @@ const messagesFrom = <E extends UploadUnread | ZipError>(
 				break
 			}
 			read += at.file.size
-			const all = messagesOf(
-				text.decode(yield* at.file.bytes),
-				at.conversation,
-				people,
-				channels,
-				roster.held,
-			)
-			for (const each of all.slice(said, said + PAGE - items.length)) {
+			const of = `${key}\n${day}`
+			const all = kept.last?.of === of ? kept.last.said : saidIn(text.decode(yield* at.file.bytes))
+			kept.last = { of, said: all }
+			for (const message of all.slice(said, said + PAGE - items.length)) {
+				const each = messageOf(message, at.conversation, people, channels, roster.held)
 				const weight = each.files.reduce((sum, { file }) => sum + file.size, 0)
 				if (items.length > 0 && weight > 0 && read + weight > MOST_STEP) {
 					full = true
@@ -475,22 +477,27 @@ const messagesFrom = <E extends UploadUnread | ZipError>(
 				said += 1
 			}
 			if (said >= all.length) {
+				kept.last = undefined
 				day += 1
 				said = 0
 			}
 		}
 		const all = from.all + items.length
+		const next = day < roster.days.length && all < MOST_MESSAGES ? `${day}:${said}:${all}` : null
+		if (next === null) {
+			kept.last = undefined
+		}
 		return {
 			items: items.slice(0, Math.max(0, MOST_MESSAGES - from.all)),
-			next: day < roster.days.length && all < MOST_MESSAGES ? `${day}:${said}:${all}` : null,
+			next,
 			left,
 		} satisfies SourcePage
 	}).pipe(Effect.mapError(uploadError))
 
 /** A source over a chat export the person uploaded; none unless the key is an upload's id. */
-export const chatSource =
-	(held: ChatUpload) =>
-	(key: string): TrackerSource | undefined => {
+export const chatSource = (held: ChatUpload) => {
+	const kept: DayKept = { last: undefined }
+	return (key: string): TrackerSource | undefined => {
 		if (!FILE_ID.test(key)) {
 			return undefined
 		}
@@ -538,7 +545,8 @@ export const chatSource =
 							),
 						)
 					: kind === "messages"
-						? Effect.flatMap(read, (found) => messagesFrom(found, after, held, key))
+						? Effect.flatMap(read, (found) => messagesFrom(found, after, held, key, kept))
 						: Effect.succeed({ items: [], next: null }),
 		}
 	}
+}

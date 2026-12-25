@@ -171,6 +171,17 @@ export const LAYOUTS: ReadonlyArray<Path> = [
 		},
 	},
 	{
+		// SEEN: the name ran past the edge by its mark's width, and the whole page moved under a finger
+		name: "phone: a project's page does not move sideways",
+		size: "phone",
+		walk: async ({ page, open }) => {
+			const name = page.getByRole("textbox", { name: "Project name" })
+			await open("/project/look_launch", name)
+			const { x, width } = await boxOf(name)
+			must(x + width <= 390, `The name ends at ${x + width}px of 390`)
+		},
+	},
+	{
 		// SEEN: a new issue's notice lay over the bar at the bottom, and a tap on Chat did nothing; the
 		// notice that the app is offline lay over it too
 		name: "phone: a notice sits above the bar at the bottom, and so does the offline one",

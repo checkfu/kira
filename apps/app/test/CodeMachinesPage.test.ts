@@ -1,13 +1,16 @@
+import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { CONNECTOR_VERSION } from "@kira/wire/ConnectorInstall"
 import { Effect, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { ArrangeChange, Arranged, Arrangement, BotFolder } from "@kira/board/MachineArranging"
 import { CodeMachinesPage } from "../src/CodeMachinesPage.ts"
 import { ArrangeMachine, MachineSetupOf } from "../src/MachineSetup.ts"
+import { Machines } from "../src/kira/Code.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { doorLabels } from "../src/settings/locale/en/door.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -95,6 +98,39 @@ describe("The Machines screen", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: /^Copy: 3/u })).toBeAbsent()
 			yield* page.expect(Locator.text("bun run dev prints", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, local]), Effect.runPromise)
+	})
+
+	it("left open, learns by itself that a machine went away, though a read failed before", async () => {
+		const { board, layer } = world()
+		board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 5))
+		let online = true
+		let failing = false
+		const listed = Machines.toLayer(
+			Effect.succeed(() =>
+				Effect.suspend(() =>
+					failing
+						? Effect.fail(refusal("NotAllowedHere"))
+						: Effect.succeed(board.machines.all(person(BEA, 6)).map((one) => ({ ...one, online }))),
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const light = (name: string) => HtmlLocator.role("img", { name })
+			yield* page.expect(light("Online")).toExist()
+			failing = true
+			yield* TestClock.adjust("20 seconds")
+			yield* TestHost.settle
+			failing = false
+			online = false
+			yield* TestClock.adjust("20 seconds")
+			yield* TestHost.settle
+			yield* page.expect(light("Offline")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, door, listed, TestClock.layer()]),
+			Effect.runPromise,
+		)
 	})
 
 	it("says which machine's connector is behind this kira, and how to update it", async () => {
