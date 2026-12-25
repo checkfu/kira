@@ -242,9 +242,9 @@ const stop = (name: string) =>
 			["kv", "r2"].map((kind) => `${ROOT}.alchemy/local/${kind}/dev_${id}`),
 		)
 		const built = `${ROOT}.alchemy/bundles`
-		const bundles = ((yield* files.exists(built)) ? yield* files.readDirectory(built) : [])
-			.filter((each) => each.startsWith(`kira-${name}-`))
-			.map((each) => `${built}/${each}`)
+		const bundles = ((yield* files.exists(built)) ? yield* files.readDirectory(built) : []).flatMap(
+			(each) => (each.startsWith(`kira-${name}-`) ? [`${built}/${each}`] : []),
+		)
 		yield* Effect.forEach(
 			[...stores, ...bundles, state, startingFile(name), folderOf(name)],
 			(each) => files.remove(each, { recursive: true, force: true }),
