@@ -1,6 +1,7 @@
 import { cautionsOf } from "./SkillImport.ts"
 import { READY_BOTS } from "./ReadyBots.ts"
 import { LINES_A_PAGE } from "./Activity.ts"
+import { asksMoreNow } from "./AsksMore.ts"
 import { hostsFrom } from "./Attached.ts"
 import { attachedOrRefuse } from "./AttachedRead.ts"
 import { cantBeginWords, monthOf } from "./BotBudgets.ts"
@@ -548,7 +549,13 @@ export const handlers = (
 				}))
 			}),
 		Pulse: (_) => acting(() => board.pulse()),
-		HostedBots: (_) => acting((actor) => board.hosted.of(personFor(actor))),
+		HostedBots: (_) =>
+			acting((actor) =>
+				board.hosted.of(personFor(actor)).map((bot) => {
+					const more = asksMoreNow(board, bot, actor.at)
+					return more === undefined ? bot : { ...bot, asksMore: more }
+				}),
+			),
 		HostedBotsShared: (_) => acting((actor) => board.hosted.sharedWith(personFor(actor))),
 		// a bot is refused as a bot first; a person, where there is no host to make it on
 		HostedBotMake: ({ bot }, { headers }) =>

@@ -2,6 +2,7 @@ import { BotPlaces, BotPlacesChange } from "./BotPlaces.ts"
 import { BotReaction, SAID_MOST } from "./BotReactions.ts"
 import { EmojiMark } from "./Emoji.ts"
 import { Approval } from "./Approvals.ts"
+import { AsksMore } from "./AsksMore.ts"
 import { BudgetStanding } from "./BotBudgets.ts"
 import { BotFile, BotFileLooked, BotFileMade, BotFileOf, BotsBrought } from "./BotFile.ts"
 import { HandoffCard } from "./BotHandoffs.ts"
@@ -134,7 +135,13 @@ export class ScriptKeyMake extends Rpc.make("ScriptKeyMake", {
 
 /** The caller's own bots that live in kira, newest first. */
 export class HostedBots extends Rpc.make("HostedBots", {
-	success: Schema.Array(HostedBot),
+	success: Schema.Array(
+		Schema.Struct({
+			...HostedBot.fields,
+			/** why it asks before more than its person set, while it does */
+			asksMore: Schema.optional(AsksMore),
+		}),
+	),
 	error: Refused,
 }) {}
 
