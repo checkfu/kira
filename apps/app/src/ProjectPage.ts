@@ -230,6 +230,8 @@ const styles = stylex.create({
 	},
 	repoWords: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	// its mark beside its name, level with the name's first line however many it takes
+	// beside its mark: the shared field is as wide as the page and gives no way
+	name: { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: "auto", minWidth: 0 },
 	named: { display: "flex", alignItems: "flex-start", gap: 10 },
 	mark: {
 		display: "grid",
@@ -1002,7 +1004,7 @@ const projectView = (
 						rows: "1",
 						// an archived project is read, not written: Restore first
 						readonly: project.archived ? "" : undefined,
-						...sx(record.field, record.title),
+						...sx(record.field, record.title, styles.name),
 					})
 					.value(model.typing.title?.words ?? project.title)
 					.on("input", ({ value }) => ProjectPageMessage.TypedTitle({ title: value }))
