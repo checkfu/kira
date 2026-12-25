@@ -149,6 +149,7 @@ export const REACH = {
 	ProjectGet: "read",
 	DocList: "read",
 	DocGet: "read",
+	DocBodyGet: "read",
 	DocVersionGet: "read",
 	DocEdits: "read",
 	DocMentionedIn: "read",
@@ -215,6 +216,7 @@ export const REACH = {
 	},
 	DocCreate: { act: ["DocCreate", "DesignCreate", "WhiteboardCreate"] },
 	FileDuplicate: { act: ["DesignCopyFile", "WhiteboardCopyFile"] },
+	DesignGet: "read",
 	// a screen sends ops; an agent draws in HTML and names layers by id, on the same canvas
 	DesignEdit: {
 		act: [

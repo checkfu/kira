@@ -6,6 +6,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { HookAddress } from "./HookAddress.ts"
 import { People, peopleOf } from "./Kira.ts"
+import { lookingOf, lookingSource } from "./Looking.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import {
 	KIND_WORDS,
@@ -57,7 +58,7 @@ export const ShareVersion = Schema.Struct({ value: Schema.String, label: Schema.
 
 export const ShareOutside = Html.component({
 	name: "ShareOutside",
-	reads: { now: nowSource },
+	reads: { looking: lookingSource, now: nowSource },
 	props: Schema.Struct({
 		item: LinkItem,
 		open: Schema.Boolean,
@@ -139,6 +140,7 @@ export const ShareOutside = Html.component({
 			listed?.links.filter((each) => each.item.kind === item.kind && each.item.id === item.id) ?? []
 		const people = peopleOf(h.queries.people)
 		const allowed = listed?.on !== false
+		const looking = lookingOf(h)
 		const kind = KIND_WORDS[item.kind]
 		return Dialog(h, {
 			key: "share-outside",
@@ -173,7 +175,7 @@ export const ShareOutside = Html.component({
 										].join(", "),
 										people,
 										now: nowOf(h),
-										turnOff: Message.PressedTurnOff({ id: link.id }),
+										turnOff: looking ? null : Message.PressedTurnOff({ id: link.id }),
 									}),
 								),
 							),
@@ -186,49 +188,51 @@ export const ShareOutside = Html.component({
 											.attrs(sx(styles.words))
 											.children("Copy it now: kira doesn’t keep it, so it can’t be shown again."),
 									)
-							: allowed && [
-									versions.length > 0 &&
-										h.label.attrs(sx(styles.ends)).children(
-											h.span.children("Shows"),
-											Select(h)
-												.on("change", ({ value }) => Message.PickedVersion({ value }))
-												.children(
-													[{ value: "", label: `The ${kind} as it changes` }, ...versions].map(
-														(each) =>
-															h.option
-																.key(each.value)
-																.attrs({
-																	value: each.value,
-																	selected: each.value === model.version ? "" : undefined,
-																})
-																.children(
-																	each.value === ""
-																		? each.label
-																		: `Only the version “${each.label}”`,
-																),
+							: allowed &&
+									!looking && [
+										versions.length > 0 &&
+											h.label.attrs(sx(styles.ends)).children(
+												h.span.children("Shows"),
+												Select(h)
+													.on("change", ({ value }) => Message.PickedVersion({ value }))
+													.children(
+														[{ value: "", label: `The ${kind} as it changes` }, ...versions].map(
+															(each) =>
+																h.option
+																	.key(each.value)
+																	.attrs({
+																		value: each.value,
+																		selected: each.value === model.version ? "" : undefined,
+																	})
+																	.children(
+																		each.value === ""
+																			? each.label
+																			: `Only the version “${each.label}”`,
+																	),
+														),
 													),
-												),
+											),
+										h.div.attrs(sx(styles.ends)).children(
+											h.span.children("Stops working"),
+											SegmentedControl(h, {
+												key: "ends",
+												label: "Stops working",
+												value: model.ends,
+												options: ENDS.map(({ value, label }) => ({ value, label })),
+												onChange: (value) => Message.PickedEnd({ value }),
+											}),
 										),
-									h.div.attrs(sx(styles.ends)).children(
-										h.span.children("Stops working"),
-										SegmentedControl(h, {
-											key: "ends",
-											label: "Stops working",
-											value: model.ends,
-											options: ENDS.map(({ value, label }) => ({ value, label })),
-											onChange: (value) => Message.PickedEnd({ value }),
-										}),
-									),
-								],
+									],
 						failed(h, model.error),
 					),
 				),
 			footer: [
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.on("click", Message.ChangedOpen({ open: false }))
-					.children(model.address === null ? "Cancel" : "Done"),
+					.children(model.address === null && !looking ? "Cancel" : "Done"),
 				model.address === null &&
 					allowed &&
+					!looking &&
 					Button(h, { size: "sm", tone: "primary" })
 						.disabled(model.making || listed === undefined)
 						.on("click", Message.PressedMake())
