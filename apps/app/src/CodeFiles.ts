@@ -1,8 +1,8 @@
 import { FILE_READ_MOST, OLDER_HOST } from "@kira/board/MachineWords"
 import type { FileRead, FolderEntry } from "@kira/board/MachineWords"
 import { Option, Schema } from "effect"
-import { Component, UiSchema } from "effect/ui"
-import { changeable, FileBox, FileEditor, FileText } from "./CodeFileEditor.ts"
+import { UiSchema } from "effect/ui"
+import { changeable, FileEditor, FileText } from "./CodeFileEditor.ts"
 import type { CodeRefused } from "@kira/wire/CodeApi"
 import type { HttpApiClientError } from "effect/http-api"
 import { refusalWords } from "./CodeClient.ts"
@@ -10,7 +10,7 @@ import { FileOf, FolderOf, FoundIn, HostOffers, SavedKind } from "./SavedFiles.t
 import { bytesWords } from "./SizeWords.ts"
 import { parentOf } from "./CodeNames.ts"
 import { AsyncResult } from "effect/reactivity"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { CodeText } from "./ui/uicontext/components/CodeText.ts"
@@ -480,10 +480,7 @@ export const FilesPanel = Html.component({
 				$.model.file !== null
 					? $.evolve({ file: null })
 					: $.evolve({ path: parentOf($.model.path), pages: [] }),
-			ClickedEdit: ({ file }) =>
-				$.evolve({ editing: file })
-					.run(HtmlCommand.focus(FileBox, () => Component.noop))
-					.run(HtmlCommand.select(FileBox, () => Component.noop, { start: 0 })),
+			ClickedEdit: ({ file }) => $.evolve({ editing: file }),
 			ClosedEditor: () => $.evolve({ editing: null }),
 			TypedQuery: ({ query }) => $.evolve({ query }),
 			SubmittedSearch: () =>

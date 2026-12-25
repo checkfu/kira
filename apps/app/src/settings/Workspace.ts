@@ -18,11 +18,16 @@ import {
 } from "../Kira.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { countLabel, labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
+import type { LabelSource } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { PublicLinks } from "./PublicLinks.ts"
 import { HearFromHost } from "./HostHook.ts"
+import { generalLabels } from "./locale/en/general.ts"
 import { failed, header, part, row } from "./parts.ts"
-import { plural } from "../Plural.ts"
+
+const { t: say } = wordsOf(generalLabels)
 
 /**
  * Where the prefix field stands.
@@ -54,34 +59,44 @@ const capitals = (typed: string) =>
 
 /** What the prefix row says: how keys are made, the next one, and that the old ones still work. */
 const prefixWords = (
+	from: LabelSource,
 	prefix: string,
 	shown: { readonly next: number; readonly former: ReadonlyArray<string> } | undefined,
 	typed: string,
 ) => {
 	const next =
 		shown === undefined
-			? ""
-			: ` The next issue will be called ${issueKey(typed, { number: shown.next })}.`
-	const kept =
+			? []
+			: [say(from, "settings.general.next", { key: issueKey(typed, { number: shown.next }) })]
+	return [
+		say(from, "settings.general.before", { key: issueKey(prefix, { number: 12 }) }),
+		...next,
 		shown === undefined || shown.former.length === 0
-			? "links with an old prefix keep working"
-			: `links with ${shown.former.join(", ")} keep working`
-	return `Before each issue's number, as in ${issueKey(prefix, { number: 12 })}.${next} Changing it renames every issue, and ${kept}.`
+			? say(from, "settings.general.renames")
+			: say(from, "settings.general.renamesFrom", { prefixes: shown.former.join(", ") }),
+	].join(" ")
 }
 
 /** What the pause switch says: what pausing does, or who paused and what it stopped. */
 const pauseWords = (
+	from: LabelSource,
 	pause: Pause | undefined,
 	me: string | undefined,
 	people: ReadonlyArray<{ readonly email: string; readonly name: string }>,
 ) => {
 	if (pause?._tag !== "Paused" || pause.by === null) {
-		return "Nothing starts, runs going stop, and queued runs wait. No automation is turned off."
+		return say(from, "settings.general.pauses")
 	}
 	const by = pause.by
-	const who = by === me ? "you" : (people.find((person) => person.email === by)?.name ?? by)
-	const stopped = pause.stopped === 0 ? "" : ` It stopped ${plural(pause.stopped, "run")}.`
-	return `Paused by ${who}. Queued runs wait until it is turned off.${stopped}`
+	const name = people.find((person) => person.email === by)?.name ?? by
+	return [
+		by === me
+			? say(from, "settings.general.pausedByYou")
+			: say(from, "settings.general.pausedBy", { name }),
+		...(pause.stopped === 0
+			? []
+			: [say(from, "settings.general.stopped", { runs: countLabel(from, pause.stopped, "run") })]),
+	].join(" ")
 }
 
 const WorkspaceMessage = UiSchema.TaggedEnum({
@@ -96,6 +111,7 @@ const WorkspaceMessage = UiSchema.TaggedEnum({
 /** The workspace everyone here works in: the prefix of its issues, and the automations switch. */
 export const Workspace = Html.component({
 	name: "SettingsWorkspace",
+	reads: { locale: localeSource },
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
 		// a page kept in the browser's history by an earlier build has none
@@ -170,25 +186,25 @@ export const Workspace = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		const people = Option.getOrUndefined(AsyncResult.value(h.queries.directory)) ?? []
 		return h.div.attrs(sx(part.section)).children(
-			...header(h, "General", "The workspace everyone here works in."),
+			...header(h, say(h, "settings.general.title"), say(h, "settings.general.lede")),
 			h.div.attrs(sx(part.card)).children(
 				row(
 					h,
-					"Issue prefix",
+					say(h, "settings.general.prefix"),
 					prefixing._tag === "Refused"
 						? h.span
 								.attrs({ role: "alert", ...sx(part.hint, part.hintWrap) })
 								.children(prefixing.reason)
 						: h.span
 								.attrs(sx(part.hint, part.hintWrap))
-								.children(prefixWords(prefix, shown, typed)),
+								.children(prefixWords(h, prefix, shown, typed)),
 					h.form
 						.attrs(sx(part.named))
 						.on("submit", WorkspaceMessage.DonePrefix({ saved: prefix }), { preventDefault: true })
 						.children(
 							Input(h, { size: "sm" })
 								.attrs({
-									"aria-label": "Issue prefix",
+									"aria-label": say(h, "settings.general.prefix"),
 									maxlength: "5",
 									autocomplete: "off",
 									spellcheck: "false",
@@ -200,13 +216,13 @@ export const Workspace = Html.component({
 				),
 				row(
 					h,
-					"Pause automations",
-					h.span.attrs(sx(part.hint, part.hintWrap)).children(pauseWords(pause, me, people)),
+					say(h, "settings.general.pause"),
+					h.span.attrs(sx(part.hint, part.hintWrap)).children(pauseWords(h, pause, me, people)),
 					Switch(h, {
 						key: "pause-automations",
 						checked: paused === true,
 						disabled: paused === undefined,
-						ariaLabel: "Pause automations",
+						ariaLabel: say(h, "settings.general.pause"),
 						onToggle: (to) => WorkspaceMessage.ToggledPause({ paused: to }),
 					}),
 				),

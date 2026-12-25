@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { AttachedItems } from "./Attached.ts"
+import { reachedBy } from "./BotReach.ts"
 import type { CodeSession } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
 import {
@@ -107,6 +108,9 @@ const checkedText = (text: string) => {
 		throw refusal("BadInput", `A message is one to ${WAITING_TEXT_MOST} characters long.`)
 	}
 }
+
+/** What tells a session how one it started stands: the newest word on each of those waits, and no other. */
+const FROM_HELPER = "helper_"
 
 /** An agent's words as the agent that reads them is given them: they are never taken for its person's. */
 export const saidByAgent = (name: string, text: string): string =>
@@ -221,7 +225,9 @@ export const makeCodeWaiting = (
 				if (one(message.id) !== undefined) {
 					throw refusal("IdTaken")
 				}
-				if (queued(message.session).length >= WAITING_MOST) {
+				// how its helpers stand is kira's to say, and takes no room from what is written to it
+				const written = queued(message.session).filter(({ id }) => !id.startsWith(FROM_HELPER))
+				if (written.length >= WAITING_MOST) {
 					throw refusal(
 						"TooMany",
 						`${WAITING_MOST} messages wait at most. Take one back, or wait for one to go.`,
@@ -270,6 +276,32 @@ export const makeCodeWaiting = (
 				text,
 				personFor(actor),
 				actor.at,
+			)
+		},
+
+		/**
+		 * How a session another one started stands, for that one's next turn, in place of what was said
+		 * of it and not sent. Each has an id of its own, as what is sent under one id is taken once.
+		 */
+		fromHelper: (
+			lead: string,
+			helper: string,
+			said: { readonly text: string; readonly by: string; readonly at: number },
+		): void => {
+			const about = `${FROM_HELPER}${helper}_`
+			sql.run(
+				"DELETE FROM code_waiting WHERE session = ? AND sending_at IS NULL AND substr(id, 1, ?) = ?",
+				lead,
+				about.length,
+				about,
+			)
+			sql.run(
+				"INSERT INTO code_waiting (id, session, text, by, at, held) VALUES (?, ?, ?, ?, ?, NULL) ON CONFLICT (id) DO NOTHING",
+				`${about}${said.at}`,
+				lead,
+				said.text,
+				said.by,
+				said.at,
 			)
 		},
 
@@ -398,7 +430,7 @@ export const makeCodeWaiting = (
 				LEFT JOIN hosted_bot_keys k ON k.bot = s.bot AND k.person = s.owner
 				WHERE s.standing = 'idle' AND s.checkfu IS NOT NULL AND s.archived = 0 AND b.connected = 1
 				-- a teammate's chat goes on only while its person shares the bot, as one is begun
-				AND (s.owner = b.owner OR (h.shared = 1 AND k.key_digest IS NOT NULL))
+				AND (s.owner = b.owner OR (${reachedBy("s.owner")} AND k.key_digest IS NOT NULL))
 				AND (SELECT w.held IS NULL AND w.sending_at IS NULL FROM code_waiting w
 					WHERE w.session = s.id ORDER BY w.at, w.rowid LIMIT 1) = 1
 				ORDER BY s.updated_at, s.id LIMIT ?`,

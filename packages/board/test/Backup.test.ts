@@ -101,7 +101,7 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			project: "proj_1",
 			person: "ada@example.com",
 			type: "chatapp",
-			space: "D0ADA",
+			sender: "U0ADA",
 			path: "/v1/incoming/inc_000000000000000000000002",
 			agent: "agent_host_1",
 			application: "A0APP",
@@ -137,7 +137,7 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			bot: "agent_1",
 			person: "ada@example.com",
 			type: "chatapp",
-			space: "D0ADA",
+			sender: "U0ADA",
 			path: "/v1/incoming/inc_000000000000000000000001",
 			application: "A0APP",
 			team: "T0TEAM",
@@ -440,9 +440,9 @@ describe("a backup", () => {
 			bot_conversation_runs:
 				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind, answer, automation_visit, reply_seq",
 			bot_chat_channels:
-				"id, bot, person, type, space, path, application, team, created_at, revoked_at",
+				"id, bot, person, type, sender, path, application, team, created_at, revoked_at",
 			project_chat_channels:
-				"id, project, person, type, space, path, agent, application, team, created_at, revoked_at",
+				"id, project, person, type, sender, path, agent, application, team, created_at, revoked_at",
 			chat_app_sessions: "session, channel, at",
 			connection_signins:
 				"id, connection, person, state, why, return_to, client_id, token_endpoint, resource, scope, started_at, ended_at, verifier, redirect",
@@ -459,7 +459,7 @@ describe("a backup", () => {
 				"id, bot, person, chat, app, name, address, why, asked_at, outside, connection, ended_at, ended",
 			// a bot's ask for one: its words, never a value
 			secret_asks:
-				"id, bot, person, name, site, header, before, why, asked_at, outside, ended_at, ended, connection",
+				"id, bot, person, name, site, header, before, why, asked_at, outside, ended_at, ended, connection, own",
 		}
 		for (const [table, columns] of Object.entries(LOOKED_AT)) {
 			assert.strictEqual(

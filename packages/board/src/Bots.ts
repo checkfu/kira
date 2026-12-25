@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { reachedBy } from "./BotReach.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -253,7 +254,8 @@ export const makeBots = (
 			sql,
 			Schema.Struct({ one: Schema.Int }),
 			`SELECT 1 AS one FROM hosted_bot_keys k JOIN hosted_bots h ON h.bot = k.bot
-			WHERE k.bot = ? AND k.person = ? AND k.key_digest IS NOT NULL AND h.shared = 1`,
+			JOIN bots b ON b.id = k.bot
+			WHERE k.bot = ? AND k.person = ? AND k.key_digest IS NOT NULL AND ${reachedBy("k.person")}`,
 			bot,
 			emailOf(member),
 		).length > 0

@@ -4,7 +4,7 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { CheckfuError } from "../src/Checkfu.ts"
-import { checkTool, credentialsOf } from "../src/ToolCredentials.ts"
+import { checkTool, credentialsOf, leavingWith } from "../src/ToolCredentials.ts"
 import type { KeptCredential } from "../src/ToolCredentials.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 
@@ -192,5 +192,50 @@ describe("whose a credential is, where one app was connected more than once", ()
 	it("takes no key kira keeps for something else at that address", () => {
 		const held = [{ id: "chat", auth, metadata: { kira_key: "chat_app" } }]
 		assert.deepStrictEqual(ids(held, BO, [BO]), [])
+	})
+
+	describe("what goes with one that is disconnected", () => {
+		const CY = { ...BO, id: "c_cy", server: "https://tools.example.com/other" }
+		const goes = (
+			held: ReadonlyArray<KeptCredential>,
+			among: Parameters<typeof credentialsOf>[2],
+		) => leavingWith(held, ANA, among).map(({ id }) => id)
+		const named = (id: string, connection: string) => ({
+			id,
+			auth,
+			metadata: { kira_key: "oauth", kira_connection: connection },
+		})
+
+		it("is every one kira kept for it, with its name or from before, and never another's", () => {
+			const before = {
+				id: "before",
+				created_at: "2026-12-02T00:00:00Z",
+				auth,
+				metadata: { kira_key: "connection" },
+			}
+			assert.deepStrictEqual(goes([named("ana", ANA.id), named("bo", BO.id), before], all), [
+				"ana",
+				"before",
+			])
+		})
+
+		it("is not one whose address covers another still connected, until that one goes too", () => {
+			const wide = {
+				id: "wide",
+				created_at: "2026-12-02T00:00:00Z",
+				auth: { scope: { match: "prefix", targets: ["https://tools.example.com/"] } },
+				metadata: { kira_key: "connection" },
+			}
+			assert.deepStrictEqual(goes([wide], [ANA, CY]), [])
+			assert.deepStrictEqual(goes([wide], [ANA, { ...CY, state: "disconnected" }]), ["wide"])
+		})
+
+		it("is not one put there by hand, nor one kira keeps for something else", () => {
+			const held = [
+				{ id: "by-hand", auth },
+				{ id: "chat", auth, metadata: { kira_key: "chat_app" } },
+			]
+			assert.deepStrictEqual(goes(held, [ANA]), [])
+		})
 	})
 })

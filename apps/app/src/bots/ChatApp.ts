@@ -24,8 +24,8 @@ import { fullMoment } from "../Dates.ts"
 // A member's own private conversation in their team's chat app, linked to a bot: what they write
 // there starts the bot under their own vault, never anyone else's. The app's token and its signing
 // secret are typed here, sent, and never shown again: this component keeps them in no state, and
-// nothing of them is saved for Back or a reload. The app itself is made once by whoever runs the
-// team's workspace in it; a group conversation in the app is not linked.
+// nothing of them is saved for Back or a reload. The app itself is made in the chat app's own settings,
+// one for each link, as an app reports to one address; a group conversation in the app is not linked.
 
 export type { LinkState }
 
@@ -95,7 +95,7 @@ export class LinkChatApp extends AppCommand.Service<LinkChatApp>()("kira/LinkCha
 		app: Schema.String,
 		application: Id,
 		team: Id,
-		space: Id,
+		sender: Id,
 		token: Schema.Redacted(SecretValue),
 		signing: Schema.Redacted(SigningSecret),
 	},
@@ -141,10 +141,11 @@ const styles = stylex.create({
 	box: { display: "flex", flexDirection: "column", gap: space.sm },
 	row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
 	form: { display: "flex", flexDirection: "column", gap: space.sm, maxInlineSize: "28rem" },
+	steps: { margin: 0, paddingInlineStart: "1.25rem", overflowWrap: "anywhere" },
 })
 
 /**
- * What the line says of a member's link: which conversation, when it last heard, or what linking does.
+ * What the line says of a member's link: who it hears, when it last did, or what linking does.
  * A bot's chat reaches the bot; a project's starts a coding session in it.
  */
 export const linkWords = (
@@ -162,7 +163,7 @@ export const linkWords = (
 			? " Each message there can start a coding session, and a session costs money: this workspace pays for it, as for any session started in kira."
 			: ""
 	if (state.link === null) {
-		return `Link your own private conversation in your team's chat app: ${reaches}, never a teammate's.${costs} The app itself is made once by someone on your team, which is their own step. A group conversation in it can't be linked: the agent service doesn't say who wrote in one.`
+		return `Link your own private conversation in your team's chat app: ${reaches}, never a teammate's.${costs} It needs an app of its own there, made in the chat app's settings: an app reports to one address, so one app can't serve two links. Only what you write to the app yourself is heard, never a group conversation.`
 	}
 	const last = state.conversations
 		.map((each) => new Date(each.at))
@@ -170,7 +171,7 @@ export const linkWords = (
 		.sort((a, b) => b.getTime() - a.getTime())
 		.at(0)
 	return [
-		`Your private conversation ${state.link.space} is linked: ${reaches}. The app's token and signing secret are never shown again.`,
+		`Your private conversation with the app is linked, as ${state.link.sender}: ${reaches}. The app's token and signing secret are never shown again.`,
 		last === undefined ? null : `Last message from the app: ${fullMoment(last.getTime())}.`,
 	]
 		.filter((part) => part !== null)
@@ -180,7 +181,7 @@ export const linkWords = (
 export const WRONG_TOKEN = "A token is 8 characters or more, with no spaces."
 const WRONG_APP = "Pick the chat app your team uses."
 export const WRONG_ID =
-	"The app's ID, the workspace's ID and your conversation's ID are letters, numbers, dots, dashes or underscores."
+	"The app's ID, the workspace's ID and your user ID are letters, numbers, dots, dashes or underscores."
 
 const ChatAppMessage = UiSchema.TaggedEnum({
 	ClickedOpen: {},
@@ -237,8 +238,8 @@ export const ChatApp = Html.component({
 				}
 				const application = (fields["app-id"] ?? "").trim()
 				const team = (fields["app-team"] ?? "").trim()
-				const space = (fields["app-space"] ?? "").trim()
-				if (!Schema.is(Id)(application) || !Schema.is(Id)(team) || !Schema.is(Id)(space)) {
+				const sender = (fields["app-sender"] ?? "").trim()
+				if (!Schema.is(Id)(application) || !Schema.is(Id)(team) || !Schema.is(Id)(sender)) {
 					return $.evolve({ asked: ended(WRONG_ID) })
 				}
 				return $.evolve({ asked: BUSY }).run(
@@ -247,7 +248,7 @@ export const ChatApp = Html.component({
 						app,
 						application,
 						team,
-						space,
+						sender,
 						token: Redacted.make(token),
 						signing: Redacted.make(signing),
 					}).pipe(Command.map(({ error }) => ChatAppMessage.Settled({ error }))),
@@ -297,6 +298,15 @@ export const ChatApp = Html.component({
 			h.p
 				.attrs({ role: "status", ...sx(part.hint) })
 				.children(linkWords(state, h.props.name, h.props.kind)),
+			state.link !== null &&
+				state.steps.length > 0 && [
+					h.p
+						.attrs(sx(part.hint))
+						.children("No message has come in yet. In the chat app's own settings:"),
+					h.ol
+						.attrs(sx(part.hint, styles.steps))
+						.children(state.steps.map((step, at) => h.li.key(String(at)).children(step))),
+				],
 			model.open && noneListed
 				? // the read answered and the agent service lists no chat app: nothing can be linked, and it is said where one is made
 					h.div
@@ -337,18 +347,13 @@ export const ChatApp = Html.component({
 											),
 										),
 								),
-								field(
-									"app-id",
-									"App ID",
-									false,
-									"From the app's own page, made once for your team.",
-								),
+								field("app-id", "App ID", false, "From the app's own settings page."),
 								field("app-team", "Workspace ID", false),
 								field(
-									"app-space",
-									"Your private conversation's ID",
+									"app-sender",
+									"Your user ID",
 									false,
-									"Your own direct conversation with the app's bot, not a group.",
+									"Your own, from your profile in the chat app. Only what this person writes is heard, and it runs under your sign-ins.",
 								),
 								field("app-token", "Bot token", true),
 								field("app-signing", "Signing secret", true),

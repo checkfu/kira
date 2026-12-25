@@ -11,6 +11,7 @@ import { ChatAppOf, ChatAppsOf, LinkChatApp, UnlinkChatApp } from "./bots/ChatAp
 import { BeginSignIn, SignInOf } from "./bots/ConnectionSignIn.ts"
 import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/ConnectionKey.ts"
 import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
+import { AnswerServerForm } from "./FormCard.ts"
 import { SaveCloud } from "./ProjectCloud.ts"
 import { CatalogEntryOf, CatalogOf } from "./bots/ConnectApp.ts"
 import {
@@ -28,6 +29,7 @@ import {
 	TakeBackFromGroup,
 	SayToGroup,
 } from "./bots/GroupCalls.ts"
+import { BringLayers } from "./bots/BringCalls.ts"
 import { CodeFilesReads } from "./SavedFiles.ts"
 import { ForgetHostHook, HostHookOf, RegisterHostHook } from "./settings/HostHook.ts"
 import {
@@ -79,6 +81,7 @@ import {
 } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
 import { MachineBranches } from "./MachineBranches.ts"
+import { PullLayers } from "./PullAtHost.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
 import { ShowThinking, ThinkingShown } from "./bots/Thinking.ts"
 import { OpenInEditor, ReadEditor } from "./OpenIn.ts"
@@ -152,6 +155,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// how a person's own machine is set up: read from it and changed there
 		MachineSetupLayers,
 		MachineBranches.layer,
+		// a pull request's own page: its files, and the reader's review and merge
+		PullLayers,
 		// the turns of a session on a person's machine, and putting its files back to before one
 		TurnLayers,
 		// running a project's run script in a session on a person's machine
@@ -186,6 +191,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		TakeBackFromGroup.layer,
 		AnswerPass.layer,
 		PutAwayGroup.layer,
+		// bots brought in from a file
+		BringLayers.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),
 		// the apps a bot can be connected to: the agent service's own list, read through the server
 		CatalogOf.layer.pipe(Layer.provide(CatalogClient.layer)),
 		CatalogEntryOf.layer,
@@ -232,6 +239,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		AnswerBotAsk.layer,
 		DropBotAsk.layer,
 		AnswerBotQuestion.layer,
+		AnswerServerForm.layer,
 		// what a person says to their bot in a chat, passed on to its run
 		SendToBot.layer.pipe(Layer.provide(kira)),
 		// what a bot's run waits on a yes for, read while its card is up

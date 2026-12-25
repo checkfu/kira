@@ -9,9 +9,9 @@ import { Sheet } from "./ui/uicontext/components/Sheet.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// A project's team chat app: each member links their own private conversation in the app, and what they
+// A project's team chat app: each member links their own private conversation with an app, and what they
 // write there starts a coding session in the project, under their own sign-ins. The session shows in the
-// list as "From the chat app". The app itself is made once by someone on the team, which is their own step.
+// list as "From the chat app". The app itself is made in the chat app's own settings, which is their step.
 
 const styles = stylex.create({
 	words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
@@ -20,7 +20,7 @@ const styles = stylex.create({
 })
 
 const CHAT_APP_STEPS =
-	"The app is made once by someone on your team, in the chat app's own settings: that step is theirs, not kira's. It gives an app ID, a workspace ID, a bot token and a signing secret. Then each member gives their own private conversation's ID here. kira keeps the token in your own vault and the signing secret on the agent service, and never shows either again."
+	"Make an app in your team's chat app, in its own settings: that step is yours, not kira's. An app reports to one address, so each link needs an app of its own. It gives an app ID, a workspace ID, a bot token and a signing secret, which you give here with your own user ID. Once it is linked, the address to give the app is shown here. kira keeps the token in your own vault and the signing secret on the agent service, and never shows either again."
 
 const ChatAppMessage = UiSchema.TaggedEnum({ ChangedOpen: { open: Schema.Boolean } })
 

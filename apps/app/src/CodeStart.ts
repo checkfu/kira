@@ -22,6 +22,7 @@ import { filesNamed, folderNamed, localNames, wordsNamed } from "./CodeNames.ts"
 import { FolderOf, FoundIn } from "./SavedFiles.ts"
 import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
 import { fileQuery } from "@kira/board/MachineWords"
+import { HELPERS_MOST } from "@kira/board/CodeStarts"
 import { CodeEffort } from "@kira/board/SpendLimits"
 import { modelLabel, StartCode } from "./Code.ts"
 import { StartFromPicker } from "./StartFromPicker.ts"
@@ -506,7 +507,7 @@ export const StartIssue = Schema.Struct({
 })
 export type StartIssue = typeof StartIssue.Type
 
-/** The session a new one carries on: what was asked, on which model, and what the new one is told of it. */
+/** The session a new one goes on from. */
 export const StartAfter = Schema.Struct({
 	id: Schema.String,
 	title: Schema.String,
@@ -519,8 +520,10 @@ export const StartAfter = Schema.Struct({
 	asked: Schema.String,
 	/** the model it ran on; null for the host's first */
 	model: Schema.NullOr(Schema.String),
-	/** what the new session is told of it, after what is asked (CodeCarryOn.ts) */
-	preface: Schema.String,
+	/** the machine it ran on; null for the host */
+	machine: Schema.NullOr(Schema.String),
+	/** its open pull request, by number: what is pushed there can go along */
+	pull: Schema.NullOr(Schema.Int),
 })
 export type StartAfter = typeof StartAfter.Type
 
@@ -603,6 +606,7 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedStartFrom: { place: Schema.String, fork: Schema.NullOr(Schema.Boolean) },
 	/** whether a session on a machine is given kira's tools */
 	ToggledTools: { on: Schema.Boolean },
+	ToggledMayStart: { on: Schema.Boolean },
 	/** one of its project's tool servers, given to it or left out */
 	ToggledServer: { key: Schema.String, on: Schema.Boolean },
 	/** the issue it was started from is not to be linked */
@@ -610,6 +614,28 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	/** the words written after Send are kept for the session's box: the page may move there */
 	Carried: { id: Schema.String },
 })
+
+/** Where the form stands as it opens: where the session it goes on from ran, if that was a machine. */
+const ranOn = (after: StartAfter | null): Where =>
+	after === null || after.machine === null
+		? { _tag: "Unpicked" }
+		: { _tag: "Machine", id: after.machine }
+
+/** Whether it would work in the folder of the session it goes on from: on the machine that one ran on. */
+const inItsFolder = (after: StartAfter | null, machine: Mine | null | undefined) =>
+	after !== null && after.machine !== null && machine?.id === after.machine
+
+/** What goes along from the session it goes on from, and what does not. */
+const goesAlong = (after: StartAfter, machine: Mine | null | undefined): string =>
+	inItsFolder(after, machine)
+		? `The new session is told what was said there and works in the same folder, on the same branch, with every file as it is. The earlier one ends.`
+		: `The new session is told what was said there. It works in a folder of its own${
+				after.pull === null ? "" : `, begun from pull request #${after.pull}`
+			}: anything not pushed stays in the earlier one, which is left as it is.${
+				after.pull === null && after.machine !== null
+					? " To take its files along, open a pull request from it first."
+					: ""
+			}`
 
 /** What a start tells the page it is on. */
 export const StartSessionEvents = UiSchema.TaggedEnum({
@@ -674,14 +700,10 @@ interface Places {
 }
 
 /** The machine it would start on: null for the host, undefined for nowhere, or while that is not known. */
-const startsOn = (
-	props: { readonly after?: StartAfter | null | undefined },
-	model: { readonly where: Where },
-	queries: Places,
-): Mine | null | undefined =>
+const startsOn = (model: { readonly where: Where }, queries: Places): Mine | null | undefined =>
 	!startDrawn(queries)
 		? undefined
-		: (props.after ?? null) !== null || hosted(model.where, modelsOf(queries.models))
+		: hosted(model.where, modelsOf(queries.models))
 			? null
 			: machineOf(mineOf(queries), model.where)
 
@@ -802,6 +824,8 @@ export const StartSession = Html.component({
 		folder: FolderPick.pipe(Schema.withDecodingDefaultKey(Effect.succeed(CLONED))),
 		/** a session on a machine is given kira's tools: it reads kira and comments, on a key of its own */
 		tools: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** with those, it may start other sessions (CodeHelpers.ts in the board) */
+		mayStart: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the project's tool servers left out of it, by their keys */
 		without: Schema.Array(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed([] as ReadonlyArray<string>)),
@@ -840,7 +864,7 @@ export const StartSession = Html.component({
 		setup: {
 			query: MachineSetupOf,
 			args: ({ props, model, queries }) => {
-				const machine = startsOn(props, model, queries)
+				const machine = startsOn(model, queries)
 				return machine === undefined || machine === null ? undefined : { id: machine.id }
 			},
 		},
@@ -849,7 +873,7 @@ export const StartSession = Html.component({
 			query: FolderNames,
 			restore: false,
 			args: ({ props, model, queries }) => {
-				const machine = startsOn(props, model, queries)
+				const machine = startsOn(model, queries)
 				return machine === null ||
 					machine === undefined ||
 					model.naming === null ||
@@ -863,7 +887,7 @@ export const StartSession = Html.component({
 			query: CodeSessions,
 			args: ({ props, model, queries }) =>
 				model.naming !== null &&
-				startsOn(props, model, queries) === null &&
+				startsOn(model, queries) === null &&
 				repoOf(props.project, queries.projects) !== null
 					? {}
 					: undefined,
@@ -889,8 +913,8 @@ export const StartSession = Html.component({
 			$.set({
 				leeway: "works",
 				runs: STARTS_ON,
-				where: { _tag: "Unpicked" },
-				// one that carries a session on starts on that session's model
+				// one that goes on from a session stands where that one ran, on its model
+				where: ranOn($.props.after ?? null),
 				model: $.props.after?.model ?? null,
 				outcome: null,
 				typed: "",
@@ -901,6 +925,7 @@ export const StartSession = Html.component({
 				notGiven: [],
 				folder: CLONED,
 				tools: false,
+				mayStart: false,
 				without: [],
 				naming: null,
 			}).run(
@@ -935,8 +960,8 @@ export const StartSession = Html.component({
 					...(id === undefined ? {} : { id }),
 					...(attached.length === 0 ? {} : { attached }),
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),
-					// what it is told of the earlier session comes after what is asked
-					prompt: after === null ? text : `${text.trim()}${after.preface}`,
+					prompt: text,
+					...(after === null ? {} : { after: after.id }),
 					project: $.props.project,
 					model,
 					askedIn: $.props.from?.id ?? null,
@@ -948,8 +973,10 @@ export const StartSession = Html.component({
 			// the session on a person's own machine, on the tool picked there
 			const machineStart = (id: string | undefined, text: string, machine: string) => {
 				const offered = offeredOn($.queries.setup)
+				const after = $.props.after ?? null
 				return StartCode.make({
 					...(id === undefined ? {} : { id }),
+					...(after === null ? {} : { after: after.id }),
 					prompt: text,
 					project: $.props.project,
 					machine,
@@ -958,6 +985,7 @@ export const StartSession = Html.component({
 					...worksOn,
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),
 					...($.model.tools ? { tools: true } : {}),
+					...($.model.tools && $.model.mayStart ? { mayStart: true } : {}),
 					...withoutOf("machine"),
 				})
 			}
@@ -1027,22 +1055,13 @@ export const StartSession = Html.component({
 						return $.evolve({ outcome: refused(request, place.why) })
 					}
 					const models = modelsOf($.queries.models)
-					const after = $.props.after ?? null
 					const picked = files.flatMap(
 						(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
 					)
-					// one that carries a session on runs where that one did, on the host
-					if (after !== null || hosted($.model.where, models)) {
+					if (hosted($.model.where, models)) {
 						const model = modelOf($.model.model, models)
 						return model === undefined
-							? after === null
-								? $.model
-								: $.evolve({
-										outcome: refused(
-											request,
-											"A session that carries one on runs on the agent service, and none is set up here.",
-										),
-									})
+							? $.model
 							: picked.length > 0
 								? // files go ahead of the session, for the id made here
 									$.evolve({ outcome: pending(request), notGiven: [] }).run(
@@ -1150,7 +1169,8 @@ export const StartSession = Html.component({
 				Typed: ({ text }) => $.evolve({ typed: text }),
 				NamedFile: ({ query }) => $.evolve({ naming: query }),
 				PickedStartFrom: ({ place, fork }) => $.evolve({ startFrom: place, fork }),
-				ToggledTools: ({ on }) => $.evolve({ tools: on }),
+				ToggledTools: ({ on }) => $.evolve({ tools: on, mayStart: false }),
+				ToggledMayStart: ({ on }) => $.evolve({ mayStart: on }),
 				ToggledServer: ({ key, on }) =>
 					$.evolve({
 						without: on
@@ -1174,7 +1194,7 @@ export const StartSession = Html.component({
 			// key to be added, not a service to be set up
 			const keysConnected = hasAgentService(h.queries.keys) === true
 			const after = h.props.after ?? null
-			const onHost = after !== null || hosted(model.where, models)
+			const onHost = hosted(model.where, models)
 			const machine = onHost ? null : machineOf(mine, model.where)
 			// until your machines and the host's models are read there is nothing to offer or to ask for
 			if (!startDrawn(h.queries)) {
@@ -1191,6 +1211,16 @@ export const StartSession = Html.component({
 					mine.length > 0
 						? `${mine.length === 1 ? `${mine[0]?.name ?? "Your machine"} is` : "Your machines are"} offline. Run the kira connector there and a session can start on it.`
 						: null
+				// the machine picked is offline and so is any other, but the cloud can run it
+				if (models.length > 0) {
+					return h.div.attrs({ role: "status", ...sx(styles.nowhere) }).children(
+						h.p.attrs(sx(styles.note)).children(yours),
+						Button(h, { size: "sm" })
+							.on("click", () => StartSessionMessage.PickedMachine({ machine: HOST }))
+							.children("Start in the cloud"),
+						connect,
+					)
+				}
 				if (
 					h.props.toldWhere === true &&
 					mine.length === 0 &&
@@ -1254,27 +1284,6 @@ export const StartSession = Html.component({
 					: localNames([], model.naming, h.props.project ?? "", machine.id, h.queries.tracked)
 			const from = h.props.from
 			const issue = model.offIssue ? null : (h.props.issue ?? null)
-			// one that must run on the host, where the host offers nothing to run it on: said before
-			// a word is typed, not after it is sent
-			if (after !== null && models.length === 0) {
-				const what = "A session that carries one on"
-				return h.p.attrs({ role: "status", ...sx(styles.note) }).children(
-					AsyncResult.isFailure(h.queries.models)
-						? `${what} runs on the agent service, and it could not be reached. Reload to try again.`
-						: keysConnected
-							? [
-									`${what} runs on the agent service, and it has nothing to run on yet. Add a key in `,
-									h.a
-										.attrs({
-											href: AppRoute.SettingsSection.href({ params: { section: "models" } }),
-											...sx(styles.fromLink),
-										})
-										.children("Settings → AI models"),
-									".",
-								]
-							: `${what} runs on the agent service, and none is set up here.`,
-				)
-			}
 			return h.div.children(
 				// where its first words came from, with the way back
 				from !== null &&
@@ -1305,13 +1314,13 @@ export const StartSession = Html.component({
 							.on("click", () => StartSessionMessage.LetIssueGo())
 							.children(FrameIcon(h, "close")),
 					),
-				// which session it carries on, and what the new one is told
+				// which session it goes on from, and what of it goes along
 				after !== null &&
 					h.p.attrs(sx(styles.note, styles.from)).children(
-						"Carries on from ",
+						"Goes on from ",
 						h.a.attrs({ href: after.path, ...sx(styles.fromLink) }).children(after.title),
 						// a title that ends its own sentence is not given a second stop
-						`${/[.!?…]$/u.test(after.title) ? "" : "."} The new session is told which one that was, how it ended and where its work was. It starts on a branch of its own.`,
+						`${/[.!?…]$/u.test(after.title) ? "" : "."} ${goesAlong(after, machine)}`,
 					),
 				Composer(h, {
 					key: "start",
@@ -1377,7 +1386,8 @@ export const StartSession = Html.component({
 								leeway: model.leeway,
 								pickedLeeway: (leeway) => StartSessionMessage.PickedLeeway({ leeway }),
 								startFrom:
-									after === null &&
+									// in the folder of the one it goes on from, that is where it starts
+									!inItsFolder(after, machine) &&
 									liveProjectsOf(h.queries.projects).some(
 										(each) => each.id === h.props.project && each.repo !== null,
 									)
@@ -1391,7 +1401,7 @@ export const StartSession = Html.component({
 				// the workspace's repository on this machine: asked the first time, kept after
 				...(() => {
 					const asked =
-						machine === null || machine === undefined || after !== null
+						machine === null || machine === undefined
 							? undefined
 							: askedFolder(h.props.project, h.queries.projects, h.queries.setup)
 					return asked === undefined || machine === null || machine === undefined
@@ -1449,6 +1459,15 @@ export const StartSession = Html.component({
 						label: "Let it read kira and comment, on a key that ends with the session",
 						onToggle: (on) => StartSessionMessage.ToggledTools({ on }),
 					}),
+				machine !== null &&
+					machine !== undefined &&
+					model.tools &&
+					Checkbox(h, {
+						key: "may-start",
+						checked: model.mayStart,
+						label: `Let it start other sessions here without asking, up to ${HELPERS_MOST} at once, that work as it does`,
+						onToggle: (on) => StartSessionMessage.ToggledMayStart({ on }),
+					}),
 				// what its project gives it: each can be left out of this one session
 				...(() => {
 					const reads = onHost && model.leeway === "only_asks"
@@ -1482,7 +1501,8 @@ export const StartSession = Html.component({
 							]
 				})(),
 				// a pull request from a fork is someone else's code: said before the session starts
-				pullTyped(model.startFrom) &&
+				!inItsFolder(after, machine) &&
+					pullTyped(model.startFrom) &&
 					fork !== false &&
 					h.p
 						.attrs({
