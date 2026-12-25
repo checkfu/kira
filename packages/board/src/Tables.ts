@@ -4484,4 +4484,14 @@ WHEN new.shared = 0 BEGIN
 		AND person <> (SELECT owner FROM bots WHERE id = old.bot);
 END;
 `,
+	// when a bot, a key or a conversation last could not be begun for the agent service's being away, which
+	// is all its failure is then; since when the service has said nothing of a session, and when it last
+	// spoke again after a while of that (HostAway.ts)
+	`
+ALTER TABLE hosted_bots ADD COLUMN away_at INTEGER;
+ALTER TABLE hosted_bot_keys ADD COLUMN away_at INTEGER;
+ALTER TABLE code_sessions ADD COLUMN away_at INTEGER;
+CREATE INDEX code_sessions_away ON code_sessions (away_at) WHERE away_at IS NOT NULL;
+CREATE TABLE host_silences (session TEXT PRIMARY KEY, since INTEGER, spoke_at INTEGER) STRICT;
+`,
 ]
