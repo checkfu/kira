@@ -110,6 +110,8 @@ export class AnswerBotAsk extends AppCommand.Service<AnswerBotAsk>()("kira/Answe
 		ask: Schema.String,
 		allow: Schema.Boolean,
 		why: Schema.NullOr(Schema.String),
+		/** said in a call with the bot: the server takes it only where the call may be answered so */
+		spoken: Schema.optional(Schema.Boolean),
 	},
 	success: Schema.Void,
 	error: Schema.String,
@@ -118,11 +120,15 @@ export class AnswerBotAsk extends AppCommand.Service<AnswerBotAsk>()("kira/Answe
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, ask, allow, why }) =>
+				({ id, ask, allow, why, spoken }) =>
 					call(
 						http,
 						HttpClientRequest.post(`/api/bots/chats/${id}/asks/${encodeURIComponent(ask)}`).pipe(
-							HttpClientRequest.bodyJsonUnsafe(why === null ? { allow } : { allow, why }),
+							HttpClientRequest.bodyJsonUnsafe({
+								allow,
+								...(why === null ? {} : { why }),
+								...(spoken === true ? { spoken } : {}),
+							}),
 						),
 						Schema.Unknown,
 					).pipe(Effect.asVoid),

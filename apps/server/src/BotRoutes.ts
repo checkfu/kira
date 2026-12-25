@@ -1,3 +1,4 @@
+import { ANSWER_ON_SCREEN } from "@kira/board/Approvals"
 import { ASK_TOOL, HANDOFF_TOOL } from "@kira/board/CodeFeed"
 import { heldWords, LEFT_OVER, monthOf } from "@kira/board/BotBudgets"
 import type { WaitingHeld } from "@kira/board/CodeWaiting"
@@ -27,7 +28,7 @@ import { sentBytes } from "./BodyCap.ts"
 import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { libraryFrom, outputsKept } from "./BotLibrary.ts"
 import { forgets, hostSaid, passedOn } from "./Checkfu.ts"
-import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
+import type { CheckfuError, HostAsk, makeCheckfu } from "./Checkfu.ts"
 import { skipQuestions } from "./SkippedQuestions.ts"
 import { answerForm, shownAsk } from "./FormAsks.ts"
 import { sentFile } from "./SentFiles.ts"
@@ -123,6 +124,8 @@ const AnswerRequest = Schema.Union([
 		allow: Schema.Boolean,
 		/** for a no: what the bot is told, in its person's words */
 		why: Schema.optional(Words),
+		/** said in a call with the bot: taken only where the call may be answered `aloud` */
+		spoken: Schema.optional(Schema.Boolean),
 	}),
 	/** to the bot's own question: the words it is told */
 	Schema.Struct({ answer: Words }),
@@ -215,7 +218,7 @@ const STOP_FOR = Duration.seconds(10)
 const goneWords = (main: boolean) =>
 	`The agent service no longer has this conversation, so the message was not sent. To go on, ${main ? "choose Reset conversation in the ⋯ menu above" : "start a new conversation"}.`
 
-const ANSWER_ON_SCREEN = "The bot is waiting for your answer, on the screen. Answer that first."
+const WAITS_ON_SCREEN = "The bot is waiting for your answer, on the screen. Answer that first."
 
 const runOf = (chat: BotChat) =>
 	chat.run === null
@@ -293,7 +296,7 @@ export const makeBotRoutes = (
 			// what the bot waits on nor skip it
 			const spoken = body.mode === "spoken"
 			if (spoken && chat.standing === "waiting") {
-				return yield* new Answered({ status: 409, message: ANSWER_ON_SCREEN })
+				return yield* new Answered({ status: 409, message: WAITS_ON_SCREEN })
 			}
 			// "yes" or "no", alone, typed by the chat's own person, while exactly one call waits for a yes
 			// (the browser's take-over has its card): it answers that call, and is no message
@@ -425,14 +428,39 @@ export const makeBotRoutes = (
 			() => Effect.succeed([]),
 		)
 
+	/**
+	 * Which of a chat's held calls its person may answer by voice: a call to a connected app, which
+	 * can be read out whole, and none while the bot acts as marked, as words from outside may be what
+	 * is read to them. A question, a form, the bot's browser and its computer are for the screen.
+	 */
+	const aloudIn = (chat: BotChat) =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			const at = yield* Clock.currentTimeMillis
+			const marked = [chat.updatedAt, at].some((when) =>
+				board.bots.writesOutside(chat.bot, actor.by, when),
+			)
+			return (ask: HostAsk): boolean =>
+				!marked &&
+				ask.server !== undefined &&
+				ask.form === undefined &&
+				ask.tool !== ASK_TOOL &&
+				ask.tool !== HANDOFF_TOOL
+		})
+
 	const asksRead = (id: string) =>
 		Effect.gen(function* () {
-			const run = yield* Effect.flatMap(chatOf(id), runOf)
+			const chat = yield* chatOf(id)
+			const run = yield* runOf(chat)
 			const held = yield* heldOn(run)
+			const aloud = yield* aloudIn(chat)
 			// what its bot's list of websites settles is not asked of anyone
 			const asks = held
 				.filter((ask) => board.botSites.answer(id, ask) === undefined)
-				.map((ask) => shownAsk(board, ask))
+				.map((ask) => ({
+					...shownAsk(board, ask),
+					...(aloud(ask) ? { aloud: true } : {}),
+				}))
 			return asks.length > 0
 				? { asks }
 				: held.length > 0
@@ -446,7 +474,8 @@ export const makeBotRoutes = (
 	 */
 	const answer = (id: string, ask: string): Answer =>
 		Effect.gen(function* () {
-			const run = yield* Effect.flatMap(chatOf(id), runOf)
+			const chat = yield* chatOf(id)
+			const run = yield* runOf(chat)
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(AnswerRequest)),
@@ -465,6 +494,9 @@ export const makeBotRoutes = (
 					status: 409,
 					message: "The bot's list of websites answers this one.",
 				})
+			}
+			if ("spoken" in body && body.spoken === true && !(yield* aloudIn(chat))(asked)) {
+				return yield* new Answered({ status: 409, message: ANSWER_ON_SCREEN })
 			}
 			const { form } = shownAsk(board, asked)
 			if (form !== undefined) {

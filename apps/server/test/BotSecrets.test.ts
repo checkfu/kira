@@ -228,6 +228,24 @@ describe("a bot's own secrets", () => {
 		}),
 	)
 
+	it.effect("settle what a restored workspace says of them when their list is read", () =>
+		Effect.gen(function* () {
+			const { board, call, knows } = setUp()
+			made(board)
+			yield* call(ADA, "PUT", `${PATH}/ACME_KEY`, GIVEN)
+			// as a backup from before it was given says it
+			board.hosted.holdsSecrets(MAX, false, 10)
+			assert.isFalse(knows())
+			yield* call(ADA, "GET", PATH)
+			assert.isTrue(knows())
+			yield* call(ADA, "DELETE", `${PATH}/ACME_KEY`)
+			// and as one from before it was taken away does
+			board.hosted.holdsSecrets(MAX, true, 20)
+			yield* call(ADA, "GET", PATH)
+			assert.isFalse(knows())
+		}),
+	)
+
 	it.effect("say nothing of what the service refused, and leave the bot as it was", () =>
 		Effect.gen(function* () {
 			const { board, call, knows, refuse } = setUp()

@@ -313,7 +313,10 @@ const answered = Effect.fn("GitHub.ask")(
 			})
 		}
 		if (response.status >= 300) {
-			return yield* new SourceError({ why: `GitHub answered ${response.status}.` })
+			return yield* new SourceError({
+				why: `GitHub answered ${response.status}.`,
+				declined: response.status === 422,
+			})
 		}
 		return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
 	},
