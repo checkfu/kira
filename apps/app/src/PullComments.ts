@@ -14,7 +14,7 @@ import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { relativeTime } from "./ui/uicontext/components/domain/Time.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { stillOpen } from "./StillOpen.ts"
 
 // What people and bots wrote on a session's pull request at the code host: each with who wrote it and
@@ -69,7 +69,12 @@ const styles = stylex.create({
 		overflowY: "auto",
 	},
 	pick: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0 },
-	folded: { fontSize: font.sm, color: color.muted, cursor: "pointer", minHeight: 28 },
+	folded: {
+		fontSize: font.sm,
+		color: color.muted,
+		cursor: "pointer",
+		minBlockSize: density.control,
+	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	top: {
 		display: "flex",

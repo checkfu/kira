@@ -220,7 +220,8 @@ export const ShareOutside = Html.component({
 					),
 				),
 			Settled: () => $.model,
-			Failed: ({ reason }) => $.evolve({ error: reason, making: false }),
+			// a yes was to what they saw, which may have changed: it is asked anew
+			Failed: ({ reason }) => $.evolve({ error: reason, making: false, keys: null }),
 		}),
 	view: (h, model) => {
 		const { item, open, warning, versions, doubt, words } = h.props

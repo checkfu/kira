@@ -112,7 +112,7 @@ const WHENS = [
 	["event", "Something happens in kira"],
 	["webhook", "A webhook arrives"],
 	["page", "A page changes"],
-	["app", "A connected app answers something new"],
+	["app", "A connected app has something new"],
 ] as const
 const When = Schema.Literals(["message", "event", "webhook", "page", "app"])
 
