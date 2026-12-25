@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process"
 import { readdirSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { assert, describe, it } from "vitest"
+import { deployedStack } from "./DeployedStack.ts"
 
 // What a deploy rests on and nothing else would notice moving: the date each Worker's runtime
 // behaves as of, the code of the actions that hold the deploy's keys, and which stages the
@@ -25,7 +26,7 @@ const sources = [
 
 describe("the date the Workers' runtime behaves as of", () => {
 	const declared = sources.flatMap((path) => {
-		const text = read(path)
+		const text = deployedStack(read(path))
 		const workers = text.match(WORKER)?.length ?? 0
 		const dated = text.match(/compatibility: \{\s*date: COMPATIBILITY_DATE\b/gu)?.length ?? 0
 		return workers + dated > 0 ? [{ path, workers, dated }] : []
@@ -38,10 +39,10 @@ describe("the date the Workers' runtime behaves as of", () => {
 		)
 	})
 
-	it("is read from all five, and from the one that only a local stage has", () => {
+	it("is read from all five", () => {
 		assert.strictEqual(
 			declared.reduce((sum, { workers }) => sum + workers, 0),
-			6,
+			5,
 		)
 	})
 
@@ -49,7 +50,7 @@ describe("the date the Workers' runtime behaves as of", () => {
 		assert.deepStrictEqual(
 			declared.filter(
 				({ path, workers }) =>
-					read(path).match(/\bobservability: WORKER_LOGS\b/gu)?.length !== workers,
+					deployedStack(read(path)).match(/\bobservability: WORKER_LOGS\b/gu)?.length !== workers,
 			),
 			[],
 		)

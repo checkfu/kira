@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { assert, describe, it } from "vitest"
+import { deployedStack } from "./DeployedStack.ts"
 
 // Only the server hosts the workspace and the machines' objects. A Worker that binds one makes
 // Cloudflare give it a namespace of its own, a second empty store beside the real one, so every
@@ -16,8 +17,6 @@ const WORKERS: ReadonlyArray<readonly [string, boolean]> = [
 	["apps/door/src/Door.worker.ts", false],
 	["apps/door/src/Preview.worker.ts", false],
 	["apps/app/worker.ts", false],
-	// a local stage's alone (apps/app/test/AsWorker.test.ts holds that no deploy makes it)
-	["tools/As.worker.ts", false],
 ]
 
 const HOSTED = ["apps/server/src/Workspace.ts", "apps/server/src/Machine.ts"]
@@ -73,8 +72,23 @@ const doorHasNoPreviews = (stack: string): boolean => {
 }
 
 describe("the Workers", () => {
-	it("list every Worker the stack deploys", () => {
+	it("are all deployed but the one that lets a local stage's people in", () => {
+		const local = "tools/As.worker.ts"
+		const main = `main: "${local}"`
 		const stack = readFileSync(join(ROOT, "alchemy.run.ts"), "utf8")
+		assert.include(stack, main)
+		assert.notInclude(deployedStack(stack), main)
+		// out of its branch it would be deployed, and a second one is not excused by the first
+		const branch = '!dev || people === ""'
+		assert.include(deployedStack(stack.replace(branch, 'people === ""')), main)
+		assert.include(deployedStack(`${stack}\nyield* Cloudflare.Worker("B", { ${main} })`), main)
+		for (const hosted of HOSTED) {
+			assert.isFalse(reached(local).has(hosted), `${local} binds ${hosted}`)
+		}
+	})
+
+	it("list every Worker the stack deploys", () => {
+		const stack = deployedStack(readFileSync(join(ROOT, "alchemy.run.ts"), "utf8"))
 		for (const [, main] of stack.matchAll(/main: "([^"]+)"/gu)) {
 			assert.isTrue(
 				WORKERS.some(([entry]) => entry === main || entry === `apps/app/${main}`),
