@@ -6,8 +6,13 @@ import { READ_BACK } from "../Archiving.ts"
 import { failureText, GetMe, People, peopleOf, RenameMe } from "../Kira.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { profileLabels } from "./locale/en/profile.ts"
 import { header, part, row } from "./parts.ts"
+
+const { t: say } = wordsOf(profileLabels)
 
 /**
  * Where the name field stands.
@@ -40,6 +45,7 @@ const ProfileMessage = UiSchema.TaggedEnum({
 /** Who the reader is here: their name, which they may change, and the address they sign in with. */
 export const Profile = Html.component({
 	name: "SettingsProfile",
+	reads: { locale: localeSource },
 	model: Schema.Struct({
 		// a page kept in the browser's history by an earlier build has none
 		naming: Naming.pipe(Schema.withDecodingDefaultKey(Effect.succeed<Naming>(AS_SAVED))),
@@ -97,11 +103,11 @@ export const Profile = Html.component({
 				: (peopleOf(h.queries.directory).find((p) => p.email === me.email)?.name ?? me.name)
 		const naming = model.naming
 		return h.div.attrs(sx(part.section)).children(
-			...header(h, "Profile", "You sign in to kira with Cloudflare Access."),
+			...header(h, say(h, "settings.profile.title"), say(h, "settings.profile.lede")),
 			h.div.attrs(sx(part.card)).children(
 				row(
 					h,
-					"Name",
+					say(h, "settings.profile.name"),
 					naming._tag === "Refused"
 						? h.span
 								.attrs({ role: "alert", ...sx(part.hint, part.hintWrap) })
@@ -118,7 +124,7 @@ export const Profile = Html.component({
 									Avatar(h, { id: me.email, name }, 20),
 									Input(h, { size: "sm" })
 										.attrs({
-											"aria-label": "Name",
+											"aria-label": say(h, "settings.profile.name"),
 											autocomplete: "name",
 											maxlength: "100",
 										})
@@ -127,7 +133,12 @@ export const Profile = Html.component({
 										.on("blur", ProfileMessage.DoneTyping({ saved: name })),
 								),
 				),
-				row(h, "Email", null, h.span.attrs(sx(part.value)).children(me?.email ?? "")),
+				row(
+					h,
+					say(h, "settings.profile.email"),
+					null,
+					h.span.attrs(sx(part.value)).children(me?.email ?? ""),
+				),
 			),
 		)
 	},

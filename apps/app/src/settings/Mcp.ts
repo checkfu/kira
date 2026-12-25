@@ -1,14 +1,21 @@
 import { Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ConnectedBots } from "../ConnectedBots.ts"
+import { localeSource } from "../ui/uicontext/components/locale/key.ts"
+import { labels as wordsOf } from "../ui/uicontext/components/locale/labels.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { DesignSkill } from "./DesignSkill.ts"
+import { mcpLabels } from "./locale/en/mcp.ts"
+import { skillLabels } from "./locale/en/skill.ts"
 import { ConnectClients } from "./McpClients.ts"
 import { header, part } from "./parts.ts"
+
+const { t: say } = wordsOf({ ...mcpLabels, ...skillLabels })
 
 /** Where a bot connects to this workspace, how each common app is connected, and who is. */
 export const Mcp = Html.component({
 	name: "SettingsMcp",
+	reads: { locale: localeSource },
 	model: Schema.Struct({}),
 	message: Schema.Never,
 }).make({
@@ -18,25 +25,13 @@ export const Mcp = Html.component({
 		h.div
 			.attrs(sx(part.section))
 			.children(
-				...header(
-					h,
-					"Connect an AI app",
-					"Let an AI app read and change this workspace as you. It signs in as you and everything it does is recorded and can be undone.",
-				),
+				...header(h, say(h, "settings.mcp.title"), say(h, "settings.mcp.lede")),
 				ConnectClients(h, { key: "clients" }),
-				h.h3.attrs(sx(part.heading)).children("Design skill"),
-				h.p
-					.attrs(sx(part.lede, part.afterHeading))
-					.children(
-						"With it, a coding agent works by the design guide without being told to: it looks first, says a brief and checks what it drew. Download it, then run your agent's command.",
-					),
+				h.h3.attrs(sx(part.heading)).children(say(h, "settings.skill.title")),
+				h.p.attrs(sx(part.lede, part.afterHeading)).children(say(h, "settings.skill.lede")),
 				DesignSkill(h, { key: "design-skill" }),
-				h.h3.attrs(sx(part.heading)).children("Connected apps"),
-				h.p
-					.attrs(sx(part.lede, part.afterHeading))
-					.children(
-						"The apps connected as bots. Pause one and its calls are refused while it stays signed in; disconnect ends its access. What a bot you don't trust writes is marked as from outside.",
-					),
+				h.h3.attrs(sx(part.heading)).children(say(h, "settings.mcp.connected")),
+				h.p.attrs(sx(part.lede, part.afterHeading)).children(say(h, "settings.mcp.connectedLede")),
 				h.div.attrs(sx(part.sections)).children(ConnectedBots(h, { key: "connected" })),
 			),
 })
