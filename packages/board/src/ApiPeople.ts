@@ -77,6 +77,8 @@ export class Me extends Rpc.make("Me", {
 		 * that meets an older server reads it as none (withDecodingDefaultKey).
 		 */
 		agentService: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** Whether a tracker's address is set, to import from. None from an older server. */
+		tracker: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	/** SignedOut when the request names nobody: a refusal like any other, not a broken call. */
 	error: Refused,

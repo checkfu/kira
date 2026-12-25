@@ -103,7 +103,7 @@ const TOOLS: Readonly<Record<BotTool, { readonly name: string; readonly means: s
 }
 
 /** What letting it make pictures comes to. */
-const PICTURES = `An image model makes them, ${PICTURES_A_DAY} a day at most, with the workspace's ${PICTURE_SERVICE} key, which an admin gives in Settings. Each counts against this bot's monthly limit. What it asks for is sent to ${PICTURE_SERVICE}: that waits for a yes where kira knows its words may be from outside, which it can't tell of what the bot read with its own web search or browser.`
+const PICTURES = `An image model makes them, ${PICTURES_A_DAY} a day at most, with the workspace's ${PICTURE_SERVICE} key, which an admin gives in Settings → AI models. Each counts against this bot's monthly limit. What it asks for is sent to ${PICTURE_SERVICE}: that waits for a yes where kira knows its words may be from outside, which it can't tell of what the bot read with its own web search or browser.`
 /** What letting it set up its person's other bots comes to, and when it can't, whatever the switch says. */
 const MANAGES = `In a conversation with you, it can ask to make, change or retire a bot. You see the whole of it, and nothing happens until you say yes. It can ask only while How it asks is "${MODES.free.name}", and not on a day kira handed it words from outside. kira can't tell what it read on the web by itself, so read what it asks for.`
 

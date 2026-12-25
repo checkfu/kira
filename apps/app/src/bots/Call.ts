@@ -519,7 +519,8 @@ const standing = ({ state, words, passing }: CallModel, name: string): string =>
 	}
 }
 
-const CALL_NOTE = "Your browser turns what you say into words. kira keeps no sound."
+const CALL_NOTE =
+	"Your browser turns what you say into words, and may send the sound to its maker to do it. kira keeps no sound."
 
 const styles = stylex.create({
 	call: {
