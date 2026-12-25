@@ -473,6 +473,18 @@ export const makeConnections = (sql: Sql, records: Records) => {
 
 		listForBot,
 
+		/** The workspace's ones being checked that no bot takes yet and whose tools nobody has listed. */
+		unlisted: (): ReadonlyArray<Connection> =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS} FROM connections
+				WHERE owner = ? AND state = 'checking' AND checked IS NULL
+					AND NOT EXISTS (SELECT 1 FROM connection_bots WHERE connection = connections.id)
+				ORDER BY created_at, id LIMIT 20`,
+				WORKSPACE,
+			).map(shaped),
+
 		/** A person gives an agent a server: it is checked before anything is listed. */
 		start: (connection: NewConnection, actor: Actor, key: string): Connection =>
 			shaped(

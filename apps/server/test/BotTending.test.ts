@@ -1712,6 +1712,32 @@ describe("a bot's agent and its connections", () => {
 			}),
 		)
 
+		it.effect("lists those of a server no bot takes yet, and asks none whose key is kept", () =>
+			Effect.gen(function* () {
+				const asked: Array<string> = []
+				const { board, tend, land, creds } = yield* setUp({
+					lists: (server) =>
+						Effect.sync(() => {
+							asked.push(server)
+							return both
+						}),
+				})
+				board.settings.sayWorkspaceVaultId("vlt_workspace")
+				creds.push({ ...KEY, vault: "vlt_workspace", metadata: { kira_connection: "c_keyed" } })
+				for (const [id, server] of [
+					["c_open", "https://open.example.com/mcp"],
+					["c_keyed", SERVER],
+				] as const) {
+					board.connections.start({ id, owner: "workspace", server }, person(ADA, 10), id)
+				}
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(asked, ["https://open.example.com/mcp"])
+				assert.strictEqual(board.connections.get("c_open")?.found.length, 2)
+				assert.isNull(board.connections.get("c_keyed")?.foundDigest)
+			}),
+		)
+
 		it.effect("leaves a server that won't list to a typed name, and a key's to the same", () =>
 			Effect.gen(function* () {
 				const wont = yield* setUp({ lists: () => Effect.undefined })
