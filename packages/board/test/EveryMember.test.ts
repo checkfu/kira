@@ -804,6 +804,10 @@ const RESTRICTED = {
 		count: 3,
 		why: "comments on a machine's work are readable by who may read it; only its writer changes a comment's words",
 	},
+	"packages/board/src/CodeScriptRuns.ts": {
+		count: 2,
+		why: "a running app acts on its owner's computer: members open it once its owner shares it, and a viewer never does",
+	},
 	"packages/board/src/CodeSessionRows.ts": {
 		count: 5,
 		why: "a coding session is its owner's: reading what is on their machine, pinning, reviewing, forking, spend and putting files back are theirs; CodeSessions.test.ts",

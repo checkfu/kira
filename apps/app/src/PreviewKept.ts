@@ -14,6 +14,8 @@ export const Looked = Schema.Struct({
 	trail: Schema.NonEmptyArray(Schema.String),
 	at: Schema.Int,
 	width: Width,
+	/** from localhost, though kira could show it from anywhere */
+	here: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type Looked = typeof Looked.Type
 

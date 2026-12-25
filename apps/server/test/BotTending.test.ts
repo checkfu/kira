@@ -309,6 +309,7 @@ describe("tending bots that live in kira", () => {
 					from: "sesn_1",
 					title: "What day is it?",
 					toolsOff: [],
+					pagesHeld: false,
 					text: "What day is it?",
 				},
 			])
@@ -2228,6 +2229,7 @@ describe("a bot's agent and its connections", () => {
 					door: DOOR,
 					mode: "free",
 					toolsOff: ["browser"],
+					pagesHeld: false,
 				})
 				assert.strictEqual(byId("chat_00000002")?.vault, "vlt_ben")
 			}),

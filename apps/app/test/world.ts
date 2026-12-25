@@ -315,7 +315,9 @@ export const world = (
 		CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed([]))),
 		TakeBackWaiting.toLayer(Effect.succeed(() => Effect.void)),
 		CodeRunOf.toLayer(
-			Effect.succeed(() => Effect.succeed({ script: null, run: null, instead: null, yours: true })),
+			Effect.succeed(() =>
+				Effect.succeed({ script: null, run: null, instead: null, yours: true, away: false }),
+			),
 		),
 		SendWaitingNow.toLayer(Effect.succeed(() => Effect.void)),
 		BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),

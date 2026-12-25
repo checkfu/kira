@@ -67,7 +67,12 @@ const readBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))
 
 /** kira's server over the code host, and what the page had it write there. */
 const server = (
-	over: { readonly checks?: "passing" | "failing"; readonly refuses?: string } = {},
+	over: {
+		readonly checks?: "passing" | "failing"
+		readonly refuses?: string
+		/** GitHub can't be read */
+		readonly unread?: true
+	} = {},
 ) => {
 	const wrote: Array<{ readonly path: string; readonly body: Schema.Json }> = []
 	const now = {
@@ -98,7 +103,7 @@ const server = (
 			const { pathname } = new URL(request.url, "http://kira")
 			const answer = (response: Response) => HttpClientResponse.fromWeb(request, response)
 			if (request.method === "GET") {
-				const said = answers[pathname]
+				const said = over.unread === true ? undefined : answers[pathname]
 				return answer(
 					said === undefined ? new Response("{}", { status: 404 }) : Response.json(said),
 				)
@@ -214,6 +219,32 @@ describe("a pull request's own page", { timeout: 60_000 }, () => {
 				yield* page.expect(FILE).toHaveAttribute("aria-expanded", "true")
 				yield* page.expect(Locator.text("two")).toExist()
 			}),
+		))
+
+	it("says how its checks stand as kira last heard, where GitHub can't be read", () =>
+		opened(
+			server({ unread: true }),
+			(page) =>
+				Effect.gen(function* () {
+					yield* page.expect(HtmlLocator.role("heading", { name: "Make login work" })).toExist()
+					yield* page.expect(Locator.text("Its checks are failing.")).toExist()
+				}),
+			{
+				seed: (board) => {
+					seeded(board)
+					board.pullRequests.checked(
+						{
+							repo: "acme/web",
+							sha: HEAD,
+							name: "test",
+							status: "completed",
+							conclusion: "failure",
+							url: null,
+						},
+						9,
+					)
+				},
+			},
 		))
 
 	it("approves it as the reader, on the commit the page shows", async () => {

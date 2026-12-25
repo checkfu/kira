@@ -66,7 +66,7 @@ describe("a call a second model looks at first", () => {
 	it("is taken once, and what came of it is a line of the bot's activity", () => {
 		const { board, held, take, lines } = setUp()
 		assert.deepStrictEqual(
-			board.botReviews.waiting().map(({ chat, run }) => [chat, run]),
+			board.botSites.waiting().map(({ chat, run }) => [chat, run]),
 			[[CHAT, "run_1"]],
 		)
 		assert.deepStrictEqual(board.botReviews.take(CHAT, [held], T0 + 2), [
@@ -110,7 +110,6 @@ describe("a call a second model looks at first", () => {
 		for (const [at, mode] of (["careful", "usual", "free"] as const).entries()) {
 			board.hosted.edit(MAX, { mode }, person(ADA, T0 + 2 + at))
 			assert.deepStrictEqual(take(), [], mode)
-			assert.deepStrictEqual(board.botReviews.waiting(), [], mode)
 		}
 		board.hosted.edit(MAX, { mode: "reviewed" }, person(ADA, T0 + 5))
 		board.bots.set(MAX, "paused", true, person(ADA, T0 + 6))

@@ -45,26 +45,31 @@ const Stage = Html.component({
 
 const GOING: RunShown = {
 	script: "bun dev",
-	run: { id: "run_one", stopping: false, state: { _tag: "Going", port: 39_400 } },
+	run: { id: "run_one", stopping: false, state: { _tag: "Going", port: 39_400 }, shared: false },
 	instead: null,
 	yours: true,
+	away: false,
 }
-const layerOf = (ports: ReadonlyArray<number>, shown = GOING) =>
+const layerOf = (
+	ports: ReadonlyArray<number>,
+	shown = GOING,
+	/** where it answers after that */
+	later: Stream.Stream<ReadonlyArray<number>> = Stream.never,
+) =>
 	Layer.mergeAll(
 		world().layer,
 		CodeRunOf.toLayer(Effect.succeed(() => Effect.succeed(shown))),
 		RunLogOf.toLayer(
 			Effect.succeed(() =>
-				Stream.concat(
-					Stream.succeed({
+				Stream.concat(Stream.succeed(ports), later).pipe(
+					Stream.map((open) => ({
 						from: 0,
 						lines: [],
 						going: true,
-						ports: ports.map((port) => ({ port, kept: port < 39_410 })),
+						ports: open.map((port) => ({ port, kept: port < 39_410 })),
 						gone: false,
 						trouble: null,
-					}),
-					Stream.never,
+					})),
 				),
 			),
 		),
@@ -88,7 +93,9 @@ describe("the app a session runs, beside its conversation", () => {
 			yield* play.type(path, "https://example.com/")
 			yield* play.submit(Locator.tag("form"))
 			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:39400/login?next=1")
-			yield* play.expect(Locator.text("Only addresses on localhost:39400 open here.")).toExist()
+			yield* play
+				.expect(Locator.text("Only this app's own addresses open here, as on localhost:39400."))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layerOf([39_400])), Effect.runPromise)
 	})
 
@@ -98,6 +105,48 @@ describe("the app a session runs, beside its conversation", () => {
 			yield* play.click(HtmlLocator.role("radio", { name: "5173" }))
 			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:5173/")
 		}).pipe(Effect.scoped, Effect.provide(layerOf([39_400, 5173])), Effect.runPromise)
+	})
+
+	it("shows it through kira where it has a domain, and another port only at a press", async () => {
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			const through = "/api/code/sessions/code_one/run/run_one/preview?port="
+			yield* play.expect(frame).toHaveAttribute("src", `${through}39400&to=%2F`)
+			yield* play.click(HtmlLocator.role("radio", { name: "5173" }))
+			yield* play.expect(frame).toBeAbsent()
+			yield* play.click(button("Show port 5173"))
+			yield* play.expect(frame).toHaveAttribute("src", `${through}5173&to=%2F&picked=yes`)
+			// the picker is on the computer the app runs on
+			yield* play.expect(button("Pick")).toBeAbsent()
+			yield* play.click(HtmlLocator.role("radio", { name: "This computer" }))
+			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:5173/")
+			yield* play.expect(button("Pick")).toExist()
+			yield* play.click(HtmlLocator.role("radio", { name: "39400" }))
+			yield* play.expect(frame).toHaveAttribute("src", "http://localhost:39400/")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(layerOf([5173, 39_400], { ...GOING, away: true })),
+			Effect.runPromise,
+		)
+	})
+
+	it("shows someone else the port kept for it, once it is shared, and nothing before", async () => {
+		const theirs = (shared: boolean) => ({
+			...GOING,
+			run: GOING.run === null ? null : { ...GOING.run, shared },
+			yours: false,
+			away: true,
+		})
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.expect(Locator.text("This isn't shared with you")).toExist()
+			yield* play.expect(frame).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layerOf([], theirs(false))), Effect.runPromise)
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* play.expect(frame).toExist()
+			yield* play.expect(button("Stop sharing")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layerOf([], theirs(true))), Effect.runPromise)
 	})
 
 	it("frames nothing until the app answers, or once it has stopped", async () => {
@@ -178,6 +227,36 @@ describe("pointing at an element of the app", () => {
 		)
 	})
 
+	it("is off once the app it was pressed for is not the one shown, and one press turns it on again", async () => {
+		const asked: Array<number> = []
+		const picks = Layer.succeed(Picking, {
+			pick: ({ port }) => {
+				asked.push(port)
+				return Stream.concat(
+					Stream.succeed<PickHeard>({ _tag: "Shown", port: port + 10_000 }),
+					Stream.never,
+				)
+			},
+		})
+		await Effect.gen(function* () {
+			const moved = yield* Queue.unbounded<ReadonlyArray<number>>()
+			yield* Effect.gen(function* () {
+				const play = yield* HtmlPlay.make(Stage, {})
+				yield* play.click(button("Pick"))
+				yield* play.expect(frame).toHaveAttribute("src", "http://localhost:49400/")
+				yield* play.expect(button("Pick")).toHaveAttribute("aria-pressed", "true")
+				Queue.offerUnsafe(moved, [39_401])
+				yield* play.expect(frame).toHaveAttribute("src", "http://localhost:39401/")
+				yield* play.expect(button("Pick")).toHaveAttribute("aria-pressed", "false")
+				yield* play.click(button("Pick"))
+				yield* play.expect(frame).toHaveAttribute("src", "http://localhost:49401/")
+				assert.deepStrictEqual(asked, [39_400, 39_401])
+			}).pipe(
+				Effect.provide(Layer.mergeAll(layerOf([39_400], GOING, Stream.fromQueue(moved)), picks)),
+			)
+		}).pipe(Effect.scoped, Effect.runPromise)
+	})
+
 	it("hears it only from where the app is shown, with the token of that press, and whole", () => {
 		const from = { port: 50_001, token: "t1" }
 		const data = { kira: "picked", token: "t1", picked: SAVE }
@@ -213,7 +292,13 @@ it("reads an address in the bar as a path of this port, or as somewhere else", (
 })
 
 it("lets go of what was ahead when the bar goes somewhere new", () => {
-	const looked = { port: null, trail: ["/", "/a", "/b"], at: 1, width: "fit" } as const
+	const looked = {
+		port: null,
+		trail: ["/", "/a", "/b"],
+		at: 1,
+		width: "fit",
+		here: false,
+	} as const
 	assert.deepInclude(wentTo(looked, "/c"), {
 		trail: ["/", "/a", "/c"],
 		at: 2,
