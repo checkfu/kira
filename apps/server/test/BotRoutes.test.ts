@@ -1150,6 +1150,26 @@ describe("a plain yes or no in a chat", () => {
 		}),
 	)
 
+	it.effect("is never a spoken one's to give, nor to skip a question with", () =>
+		Effect.gen(function* () {
+			const { ask, confirmed, held, sent } = setUp()
+			// the host waits on a yes and the board has yet to hear of it: words go on as words
+			held.push({ id: "ask_1", tool: "bash" })
+			assert.strictEqual(yield* ask(ADA, { text: "yes", mode: "spoken" }), 204)
+			assert.deepStrictEqual(
+				[sent.map(({ text, mode }) => [text, mode]), confirmed],
+				[[["yes", "steer"]], []],
+			)
+			// once the board has heard, nothing spoken goes at all
+			const asking = setUp()
+			asking.held.splice(0, asking.held.length, { id: "ask_q", tool: "ask" })
+			asking.board.hosted.stood(CHAT, "waiting", 6)
+			assert.strictEqual(yield* asking.ask(ADA, { text: "yes", mode: "spoken" }), 409)
+			assert.strictEqual(yield* asking.ask(ADA, { text: "never mind", mode: "spoken" }), 409)
+			assert.deepStrictEqual([asking.sent, asking.confirmed, asking.questions], [[], [], []])
+		}),
+	)
+
 	it.effect("is only ever the chat's own person's: another member's message is refused", () =>
 		Effect.gen(function* () {
 			const { ask, confirmed, held } = setUp()

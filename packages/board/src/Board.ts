@@ -41,6 +41,7 @@ import { EventOn } from "./AutomationEvents.ts"
 import type { Happening } from "./AutomationEvents.ts"
 import { startedWords } from "./FieldWords.ts"
 import type { TaskHappened } from "./BotTasks.ts"
+import { makeBotBackups } from "./BotBackups.ts"
 import { budgetNotice, HELD_REPLY, leftWords, makeBotBudgets, monthOf } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
@@ -315,6 +316,7 @@ export const makeBoard = (
 		openedEarly,
 	)
 	const botBudgets = makeBotBudgets(sql, () => records.beat())
+	const botBackups = makeBotBackups(sql, botBudgets)
 	/**
 	 * Ends a bot's access, and leaves it no work: the open issues it was delegated lose it, each a
 	 * change in history by its person. The same for a connected app and a bot that lives here.
@@ -395,6 +397,7 @@ export const makeBoard = (
 				{ person, bot, task: watch, said, key: `watch_stopped:${watch}:${at}` },
 				at,
 			),
+		(bot) => connections.listForBot(bot),
 	)
 	// one bot hands work to another of its person's: the first is told in its chat when it stops
 	const handoffs = makeBotHandoffs(
@@ -1052,11 +1055,14 @@ export const makeBoard = (
 			...(theirs.watches.some((each) => each.kind === "hook")
 				? ["A watch that starts on a webhook: its address is its owner's"]
 				: []),
+			...(theirs.watches.some((each) => each.kind === "app")
+				? ["A watch on a connected app: connect the app, then set it again"]
+				: []),
 			"Its memory, its chats, and its connections with their keys: connect them again",
 		]
 		return {
 			tasks: theirs.tasks.filter((each) => !each.once && !each.ended),
-			watches: theirs.watches.filter((each) => each.kind !== "hook"),
+			watches: theirs.watches.filter((each) => each.kind !== "hook" && each.kind !== "app"),
 			left,
 		}
 	}
@@ -1879,6 +1885,7 @@ export const makeBoard = (
 					return goesOn
 				}),
 		},
+		botBackups,
 		botBudgets: {
 			...botBudgets,
 			/**
@@ -2483,7 +2490,11 @@ export const makeBoard = (
 					}
 					hosted.edit(
 						id,
-						{ mode: mine.mode, tools: mine.toolsOff.map((tool) => ({ tool, on: false })) },
+						{
+							mode: mine.mode,
+							tools: mine.toolsOff.map((tool) => ({ tool, on: false })),
+							backups: mine.backups,
+						},
 						actor,
 					)
 					if (mine.purpose !== "") {

@@ -2,7 +2,7 @@ import { SentFiles } from "@kira/board/SentWith"
 import { Api, HostedBotCopied } from "@kira/board/Api"
 import { BotId } from "@kira/board/Bots"
 import { BotWatch, WatchKind } from "@kira/board/BotWatches"
-import { PageAsked } from "@kira/board/WatchedPages"
+import { AppAsked, PageAsked } from "@kira/board/WatchedPages"
 import { RunsIn } from "@kira/board/ConversationRuns"
 import { BotChat, BotChatField, HostedBot } from "@kira/board/HostedBots"
 import { Value } from "@kira/board/Sql"
@@ -445,6 +445,7 @@ export class AddBotWatch extends AppCommand.Service<AddBotWatch>()("kira/AddBotW
 		event: Schema.optional(Schema.String),
 		filters: Schema.optional(Schema.Array(Schema.String)),
 		page: Schema.optional(PageAsked),
+		app: Schema.optional(AppAsked),
 	},
 	success: BotWatch,
 	error: Failure,
@@ -453,7 +454,7 @@ export class AddBotWatch extends AppCommand.Service<AddBotWatch>()("kira/AddBotW
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, _keyed, newId) =>
-				({ bot, prompt, phrase, runsIn, kind, event, filters, page }) =>
+				({ bot, prompt, phrase, runsIn, kind, event, filters, page, app }) =>
 					UiRpc.wrap(
 						Effect.flatMap(newId("watch"), (id) =>
 							client.BotWatchAdd({
@@ -467,6 +468,7 @@ export class AddBotWatch extends AppCommand.Service<AddBotWatch>()("kira/AddBotW
 									...(event === undefined ? {} : { event }),
 									...(filters === undefined ? {} : { filters }),
 									...(page === undefined ? {} : { page }),
+									...(app === undefined ? {} : { app }),
 								},
 							}),
 						),
@@ -475,7 +477,7 @@ export class AddBotWatch extends AppCommand.Service<AddBotWatch>()("kira/AddBotW
 	)
 }
 
-/** Has a watched page read now, whenever it was to be read next. */
+/** Has a watched page read, or a watched app asked, now, whenever that was to be next. */
 export class CheckWatchedPage extends UiRpc.CommandService<CheckWatchedPage>()(
 	"kira/CheckWatchedPage",
 	{

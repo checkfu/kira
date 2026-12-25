@@ -1516,6 +1516,7 @@ const sessionJson = (held: Session): Json => ({
 	...stamps,
 	archived_at: null,
 	agent: agentOf(held.agent),
+	overrides: { model: { id: held.model } },
 	resources: [],
 })
 
