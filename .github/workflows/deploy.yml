@@ -103,6 +103,9 @@ jobs:
           TRACKER_API_URL: ${{ vars.TRACKER_API_URL }}
           # the address automations are sent email at; unset, kira takes no email
           KIRA_EMAIL_ADDRESS: ${{ vars.KIRA_EMAIL_ADDRESS }}
+          # the domain sessions' running apps are shown at on other devices; unset, they are shown
+          # only on the computer they run on
+          KIRA_PREVIEW_DOMAIN: ${{ vars.KIRA_PREVIEW_DOMAIN }}
           # the agents' host, for Code's hosted sessions and bots that live in kira; both
           # left out, kira says they are not set up
           CHECKFU_URL: ${{ secrets.CHECKFU_URL }}

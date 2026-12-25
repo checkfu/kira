@@ -1,6 +1,6 @@
 import { AttachedItems } from "@kira/board/Attached"
 import type { AttachedItem } from "@kira/board/Attached"
-import { sentWithBlock, withAttached } from "@kira/board/SentWith"
+import { KiraNote, sentWithBlock, withAttached } from "@kira/board/SentWith"
 import { LEFT_BEHIND_MOST, LeftBehind } from "@kira/board/CodeSessions"
 import { ArrangeChange, Arranged, StartBranches } from "@kira/board/MachineArranging"
 import {
@@ -14,6 +14,7 @@ import {
 	ShellsWant,
 } from "@kira/board/MachineWords"
 import { MachineConversations } from "@kira/board/MachineConversations"
+import { PickTold, PickWant } from "@kira/board/PickWords"
 import { RunLogTold, RunLogWant } from "@kira/board/RunWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
 import { Repo } from "@kira/board/RepoAddress"
@@ -317,6 +318,11 @@ export const ToMachine = Schema.Union([
 		 */
 		attached: Schema.optionalKey(AttachedItems),
 		/**
+		 * Set when kira put the words together, not the session's person: its feed then shows the note's
+		 * line in their place, to open. A machine built before this shows the words as its person's.
+		 */
+		kira: Schema.optionalKey(KiraNote),
+		/**
 		 * What kira tells a bot ahead of its person's words, which are the message: said to its agent and
 		 * never shown as said. Sent only to a machine that `RUNS_BOTS`.
 		 */
@@ -437,6 +443,15 @@ export const ToMachine = Schema.Union([
 		session: Schema.String.check(Schema.isMaxLength(200)),
 		want: RunLogWant,
 	}),
+	/**
+	 * A session's owner points at something in the app it runs: it is shown at an address of its own
+	 * there, with the picker in it. Sent only to a machine that has said it has `picks_elements`.
+	 */
+	Schema.TaggedStruct("pick", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		want: PickWant,
+	}),
 ])
 export type ToMachine = typeof ToMachine.Type
 
@@ -494,7 +509,7 @@ export const CHECKS_PROGRAM = "checks_program"
  */
 export const ATTACHES = "attaches"
 
-export type { AttachedItem }
+export type { AttachedItem, KiraNote }
 
 /**
  * What a connector tells an agent besides a message's words, as a block of text of its own before
@@ -552,6 +567,9 @@ export const WRITES_FILES = "writes_files"
  * it wrote. One from before said `runs`, kept nothing a run wrote, and is not asked for one.
  */
 export const RUN_LOGS = "run_logs"
+
+/** What a connector says it can do: show a session's app with the picker in it, on its own computer. */
+export const PICKS_ELEMENTS = "picks_elements"
 
 /**
  * What a connector says it can do: fetch the files a person gave a session before it began, and say
@@ -662,6 +680,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("shelled", { ask: Ask, told: ShellsTold }),
 	/** What a `runLog` came to. */
 	Schema.TaggedStruct("runLogged", { ask: Ask, told: RunLogTold }),
+	/** What a `pick` came to. */
+	Schema.TaggedStruct("picking", { ask: Ask, told: PickTold }),
 	/** What a `forget` came to. */
 	Schema.TaggedStruct("forgotten", {
 		ask: Ask,

@@ -1,5 +1,5 @@
 import type { Attempt } from "./Deliveries.ts"
-import type { AttachedItem, ModeOutcome } from "@kira/wire/Machine"
+import type { AttachedItem, KiraNote, ModeOutcome } from "@kira/wire/Machine"
 import type { AgentOptions, MachineSession, PlanLimit, SessionState } from "@kira/wire/MachineApi"
 import { CodeEvent, MACHINE_EVENTS_MOST, MACHINE_BODY_MOST } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
@@ -115,6 +115,8 @@ export interface AcpRunner {
 		attempt?: Attempt,
 		/** told to the agent ahead of the words, and not shown as said */
 		before?: string,
+		/** set when kira put the words together: what its feed shows in their place */
+		kira?: KiraNote,
 	) => Effect.Effect<boolean | "asks" | "busy">
 	/** The person answered an ask of the agent: the gate goes on the call it belongs to. */
 	readonly pick: (askId: string, option: string | null) => Effect.Effect<void>
@@ -140,6 +142,8 @@ interface AcpRunnerOptions {
 	readonly title: string
 	/** the start command, looked up from the machine's agents by the session's agent; null when the machine has no such agent */
 	readonly command: string | null
+	/** what this machine's owner set for that agent: given to it as it starts, and said nowhere */
+	readonly env?: Readonly<Record<string, string>> | undefined
 	/** the agent's own id, for the words when it is missing */
 	readonly agentName: string | null
 	/** why the session may not start here at all: said in its chat, and it ends; null when it may */
@@ -282,6 +286,8 @@ interface Said {
 	readonly attached: ReadonlyArray<AttachedItem>
 	/** told to the agent ahead of them, and not shown as said */
 	readonly before?: string
+	/** set when kira put them together */
+	readonly kira?: KiraNote
 }
 
 /** One of the tools of kira's door, by either name an agent titles it with: the whole title, so no command passes for one. */
@@ -360,18 +366,22 @@ export const runAcpSession = (
 				from._tag === "Ended" ? [false, from] : [true, { _tag: "Ended", failure }],
 			)
 
+		/** the last place of the feed that kira has: past the conversation from before once that is said */
+		const has = yield* Ref.make(stood)
 		const startupFailure = (words: string) =>
-			uploadFeed(
-				options.session,
-				makeFeed({ seq: stood + 1, id: options.session }, now).died(words),
-				options.said,
-				(lastSeq) =>
-					options.keptWrite({
-						sessionId: options.kept?.sessionId ?? null,
-						loadSession: options.kept?.loadSession ?? false,
-						lastSeq,
-						...(options.kept?.mode === undefined ? {} : { mode: options.kept.mode }),
-					}),
+			Effect.flatMap(Ref.get(has), (last) =>
+				uploadFeed(
+					options.session,
+					makeFeed({ seq: last + 1, id: options.session }, now).died(words),
+					options.said,
+					(lastSeq) =>
+						options.keptWrite({
+							sessionId: options.kept?.sessionId ?? null,
+							loadSession: options.kept?.loadSession ?? false,
+							lastSeq,
+							...(options.kept?.mode === undefined ? {} : { mode: options.kept.mode }),
+						}),
+				),
 			).pipe(Effect.catch((error) => log(error.message)))
 		// a session that may not start, or no command for the agent it names: it ends with why
 		if ((options.refusal ?? null) !== null || options.command === null || options.command === "") {
@@ -398,7 +408,7 @@ export const runAcpSession = (
 		const connection = yield* options.run.run({
 			command: options.command,
 			cwd: options.cwd,
-			env: { KIRA_SESSION: options.session },
+			env: { ...options.env, KIRA_SESSION: options.session },
 		})
 
 		/** the agent could not do what was asked: its person is told in words with one thing to do, and the runner fails */
@@ -469,10 +479,10 @@ export const runAcpSession = (
 			)
 		}
 		const history = earlier === null ? [] : fromBefore(options.session, earlier.said, now)
-		yield* uploadFeed(options.session, history, options.said, () => Effect.void).pipe(
-			Effect.catch(({ message }) => failed(new AcpRefused({ message, tail: "" }))),
-		)
-		const seed = Math.max(stood, history.at(-1)?.seq ?? 0)
+		yield* uploadFeed(options.session, history, options.said, (seq) =>
+			Ref.update(has, (last) => Math.max(last, seq)),
+		).pipe(Effect.catch(({ message }) => failed(new AcpRefused({ message, tail: "" }))))
+		const seed = yield* Ref.get(has)
 		const feed = makeFeed({ seq: seed + 1, id: options.session }, now)
 		const opened =
 			loaded ??
@@ -687,7 +697,7 @@ export const runAcpSession = (
 				),
 			)
 		/** the turn: asked for, read while it goes, said when it ends */
-		const turn = ({ text, attached, paths = [], attempt, before }: Said) =>
+		const turn = ({ text, attached, paths = [], attempt, before, kira }: Said) =>
 			Effect.gen(function* () {
 				if ((yield* Ref.get(phase))._tag === "Ended") {
 					return
@@ -701,6 +711,7 @@ export const runAcpSession = (
 									.filter(Boolean)
 									.join("\n"),
 						attached,
+						kira,
 					)
 					opened = message.seq
 					// each is numbered as it is made: made in the order they are said, or the later is dropped
@@ -999,7 +1010,7 @@ export const runAcpSession = (
 
 		const runner: AcpRunner = {
 			session: options.session,
-			say: (text, attached = [], paths = [], attempt, before) =>
+			say: (text, attached = [], paths = [], attempt, before, kira) =>
 				Effect.gen(function* () {
 					if (
 						attempt === undefined &&
@@ -1017,6 +1028,7 @@ export const runAcpSession = (
 						paths,
 						attempt,
 						...(before === undefined ? {} : { before }),
+						...(kira === undefined ? {} : { kira }),
 					}
 					const admission = yield* Ref.modify(
 						phase,

@@ -162,7 +162,7 @@ const CONVERSATION_PAGE = 12_000
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), codes: true (your person's coding sessions), conversation (an earlier conversation of yours), chat (a conversation you started with BotAsk), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), pulls: true (the open pull requests), library: true (the whiteboard library), icons (words an icon is found by) or catalog (words of an app's name)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), table (a table's id), code (a coding session's id), codes: true (your person's coding sessions), conversation (an earlier conversation of yours), chat (a conversation you started with BotAsk), automation (an automation's id), run (an automation run's id), template (an issue template's name or id), dashboard (a dashboard's title or id), question (what to count, as a dashboard's chart asks), mentions: true (the messages that name you), cycles: true (the cycles work is planned into), pulls: true (the open pull requests), library: true (the whiteboard library), bot (another of your person's bots, if they let you set those up), icons (words an icon is found by) or catalog (words of an app's name)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -991,6 +991,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			readonly pulls?: boolean | undefined
 			readonly codes?: boolean | undefined
 			readonly library?: boolean | undefined
+			readonly bot?: string | undefined
 			readonly icons?: string | undefined
 			readonly catalog?: string | undefined
 			readonly key?: string | undefined
@@ -1041,6 +1042,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 			given.pulls === true ? "pulls" : undefined,
 			given.codes === true ? "codes" : undefined,
 			given.library === true ? "library" : undefined,
+			given.bot === undefined ? undefined : "bot",
 			given.icons === undefined ? undefined : "icons",
 			given.catalog === undefined ? undefined : "catalog",
 		].filter((subject) => subject !== undefined)
@@ -1200,6 +1202,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders, tables: DoorTab
 		}
 		if (given.library === true) {
 			return { library: libraryOf() }
+		}
+		if (given.bot !== undefined) {
+			return { bot: board.siblings.read(given.bot, call.actor) }
 		}
 		if (given.icons !== undefined) {
 			return { icons: icons ?? { names: [], more: 0 } }

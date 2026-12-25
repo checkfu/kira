@@ -114,6 +114,8 @@ describe("taking a bot out of a conversation", () => {
 						effort: null,
 						mode: "free" as const,
 						toolsOff: [],
+						pictures: false,
+						mayManage: false,
 						backups: [],
 						skills: [],
 					}

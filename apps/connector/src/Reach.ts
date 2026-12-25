@@ -1,4 +1,4 @@
-import { RESPONSE_MOST } from "@kira/wire/DataLine"
+import { PREVIEW_COOKIE, RESPONSE_MOST } from "@kira/wire/DataLine"
 import type { HeaderList, Open } from "@kira/wire/DataLine"
 import * as Effect from "effect/Effect"
 import * as Socket from "effect/socket/Socket"
@@ -37,7 +37,6 @@ const HOP = new Set([
 ])
 /** What is said of the way here, or is between kira and its reader: the app is told none of it. */
 const OURS = /^(?:x-kira-|cf-|x-forwarded-|x-real-ip$|cdn-loop$|true-client-ip$|forwarded$)/u
-const OUR_COOKIE = /^__Host-kira-preview/u
 
 const homeOf = (port: number) => `localhost:${port}`
 
@@ -53,7 +52,7 @@ export const askedWith = (port: number, headers: HeaderList): Record<string, str
 			const theirs = value
 				.split(";")
 				.map((each) => each.trim())
-				.filter((each) => each !== "" && !OUR_COOKIE.test(each))
+				.filter((each) => each !== "" && !each.startsWith(`${PREVIEW_COOKIE}=`))
 				.join("; ")
 			if (theirs !== "") {
 				asked[lower] = theirs
@@ -83,7 +82,7 @@ const sentTo = (port: number, to: string): string => {
 }
 
 /** How a body the app packed all the same is unpacked: kira passes on what it holds. */
-const unpacking = (how: string | undefined): (() => Duplex) | undefined =>
+export const unpacking = (how: string | undefined): (() => Duplex) | undefined =>
 	how === "gzip"
 		? createGunzip
 		: how === "br"

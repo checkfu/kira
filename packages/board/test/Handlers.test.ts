@@ -796,8 +796,6 @@ describe("the server's answers", () => {
 				[started.owner, started.machine, started.life],
 				["ada@example.com", machine, { _tag: "Starting" }],
 			)
-			// until its machine starts its terminal there is none to reach
-			assert.strictEqual(yield* refusedTag(api.CodeTerminal({ id: "s1" }, ADA)), "Unavailable")
 		}),
 	)
 

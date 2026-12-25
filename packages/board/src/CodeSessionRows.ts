@@ -275,10 +275,9 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 	},
 })
 
-/** An archived session that still has something on its machine to end: its agent, a terminal, a run, its setup. */
+/** An archived session that still has something on its machine to end: its agent, a run, its setup. */
 export const STILL_THERE = `(
 	(end_asked_at IS NOT NULL AND terminal IS NOT NULL AND state IS NOT 'ended')
-	OR EXISTS (SELECT 1 FROM code_terminals t WHERE t.session = code_sessions.id)
 	OR EXISTS (SELECT 1 FROM code_script_runs r WHERE r.session = code_sessions.id
 		AND CASE WHEN json_valid(r.state) THEN json_extract(r.state, '$._tag') END IS NOT 'Over')
 	OR (terminal IS NULL AND state IS NOT 'ended' AND CASE WHEN json_valid(setup) THEN json_extract(setup, '$._tag') END IS 'Running')

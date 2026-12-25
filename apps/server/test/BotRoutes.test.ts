@@ -988,6 +988,51 @@ describe("a chat's messages", () => {
 	)
 })
 
+describe("a held call answered by voice", () => {
+	const setUpHeld = (more: Pick<HostAsk, "server"> = { server: "app_0123456789ab" }) => {
+		const all = setUp()
+		all.held.splice(0, all.held.length, { id: "ask_s", tool: "send_message", ...more })
+		all.board.hosted.stood(CHAT, "waiting", 6)
+		const path = `/api/bots/chats/${CHAT}/asks`
+		return { ...all, path, one: `${path}/ask_s` }
+	}
+	it.effect("is taken for a connected app's tool, and the page is told it may be", () =>
+		Effect.gen(function* () {
+			const { answer, confirmed, one, path, read } = setUpHeld()
+			assert.deepStrictEqual((yield* read(ADA, path)).body, {
+				asks: [
+					{
+						id: "ask_s",
+						tool: "send_message",
+						server: "app_0123456789ab",
+						input: "{}",
+						aloud: true,
+					},
+				],
+			})
+			assert.strictEqual((yield* answer(ADA, one, { allow: true, spoken: true })).status, 204)
+			assert.deepStrictEqual(
+				confirmed.map(({ ask, allow }) => [ask, allow]),
+				[["ask_s", true]],
+			)
+		}),
+	)
+	it.effect("is refused once the bot is marked, and for the host's own tools", () =>
+		Effect.gen(function* () {
+			const marked = setUpHeld()
+			marked.board.bots.mark(MAX, 7, "It read a page.")
+			const own = setUpHeld({})
+			for (const { answer, confirmed, one, path, read } of [marked, own]) {
+				assert.notInclude(JSON.stringify((yield* read(ADA, path)).body), "aloud")
+				assert.strictEqual((yield* answer(ADA, one, { allow: true, spoken: true })).status, 409)
+				assert.deepStrictEqual(confirmed, [])
+				// pressed on the screen, it is an answer
+				assert.strictEqual((yield* answer(ADA, one, { allow: true })).status, 204)
+			}
+		}),
+	)
+})
+
 describe("a held question the agent service can no longer show", () => {
 	it.effect("keeps waiting through a failed lookup and answers the held call after recovery", () =>
 		Effect.gen(function* () {

@@ -834,6 +834,9 @@ describe("the door", () => {
 			["SecretAsk", { name: "TOKEN", header: "Authorization", why: "y" }],
 			["WatchAdd", { prompt: "x", when: "message", phrase: "hello" }],
 			["InstructionsSet", { text: "Be brief." }],
+			["BotMake", { name: "Owl", instructions: "Be brief." }],
+			["BotChange", { bot: "Owl", name: "Scout" }],
+			["BotRetire", { bot: "Owl" }],
 			["PictureMake", { name: "Harbour", prompt: "A harbour" }],
 		] as const
 		for (const [command, input] of asks) {

@@ -176,6 +176,12 @@ export const readFrame = (
 	}
 }
 
+/**
+ * What lets a browser look at an app from another device, on that app's own address alone. The app is
+ * never told of it, and can't set it.
+ */
+export const PREVIEW_COOKIE = "__Host-kira-preview"
+
 /** How much of a channel's room a message takes: an empty one takes some too. */
 export const sizeOf = (message: string | Uint8Array): number =>
 	Math.max(1, typeof message === "string" ? letters.encode(message).length : message.length)

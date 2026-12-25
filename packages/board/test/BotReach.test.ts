@@ -24,6 +24,8 @@ it("is one rule: nothing else reads whether a bot is shared", () => {
 	)
 	assert.deepStrictEqual(reads.toSorted(), [
 		"BotReach.ts: h.shared",
+		// the row as a bot that sets up its person's others is told it
+		"BotSiblings.ts: found.shared",
 		// the row as a page is told it
 		"HostedBotRows.ts: h.shared",
 		// whether anyone else uses it, so a change of what it is told waits as a draft

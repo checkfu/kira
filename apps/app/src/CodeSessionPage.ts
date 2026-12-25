@@ -158,7 +158,7 @@ import { filesNamed, folderNamed, wordsNamed, localNames } from "./CodeNames.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { agentCommands, promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
-import { PreviewPanel } from "./SessionPreview.ts"
+import { PreviewEvents, PreviewPanel } from "./SessionPreview.ts"
 import { TerminalPanel } from "./TerminalPanel.ts"
 import { RunButtons, RunEvents, RunPanel } from "./SessionRun.ts"
 import { PlanList } from "./CodePlan.ts"
@@ -555,6 +555,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	TookBack: { given: Given },
 	/** words of a reply, as quoted: for the box, after what is written */
 	Quoted: { text: Schema.String },
+	/** an element was picked in the app it runs: a file for the box, to read and send or take off */
+	PickedElement: { tag: Schema.String, text: Schema.String },
 	/** its person opened the field that sets what it may spend, or is done with it */
 	ToggledLimit: { open: Schema.Boolean },
 	/**
@@ -776,6 +778,10 @@ export const CodeSessionPage = Html.component({
 		limiting: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
 		held: HeldFiles,
+		/** the file last put in the box from the app it runs */
+		handed: Schema.NullOr(
+			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
+		),
 		/** the time, kept fresh while a run starts, to tell a slow start from a lost one */
 	}),
 	message: CodeSessionMessage,
@@ -786,6 +792,7 @@ export const CodeSessionPage = Html.component({
 		sending: null,
 		action: IDLE,
 		held: [],
+		handed: null,
 	}),
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
@@ -984,6 +991,7 @@ export const CodeSessionPage = Html.component({
 			fromAnswer: null,
 			dialog: null,
 			held: [],
+			handed: null,
 		}).run(
 			ReadEnter.make({}).pipe(Command.map((enter) => CodeSessionMessage.ReadEnter({ enter }))),
 		),
@@ -1253,6 +1261,16 @@ export const CodeSessionPage = Html.component({
 			AddedLines: ({ text }) =>
 				$.evolve({
 					given: givenAfter($.model.given, text),
+					...($.model.narrow ? { panel: "none" as const } : {}),
+				}),
+			PickedElement: ({ tag, text }) =>
+				$.evolve({
+					handed: (last) => ({
+						id: last?.id === "pick:one" ? "pick:other" : "pick:one",
+						file: new File([text], `Picked ${tag.replaceAll(/[^a-z0-9-]/gu, "")}.txt`, {
+							type: "text/plain",
+						}),
+					}),
 					...($.model.narrow ? { panel: "none" as const } : {}),
 				}),
 			OpenedFromAnswer: ({ text }) => $.evolve({ fromAnswer: text }),
@@ -1568,7 +1586,9 @@ export const CodeSessionPage = Html.component({
 			!card.archived &&
 			(card.life._tag === "Terminal" || card.life._tag === "Closed")
 		const runOpen = model.panel === "run" && runsHere
-		const previewOpen = model.panel === "preview" && runsHere
+		// anyone may look at the app it started, where its person shares it: RunButtons says whether
+		const looksHere = runsHere || (card !== undefined && onAgent && !mineToAnswer && !card.archived)
+		const previewOpen = model.panel === "preview" && looksHere
 		// its person's own shells in its folder, while its agent runs there
 		const terminalOpen = model.panel === "terminal" && steers
 		const hand = handOf(mineToAnswer && !onMachine ? handoffOf(events) : null, model.holding)
@@ -2093,7 +2113,7 @@ export const CodeSessionPage = Html.component({
 										.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
 										.on("click", CodeSessionMessage.ToggledProgress())
 										.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
-								runsHere &&
+								looksHere &&
 									RunButtons(h, {
 										key: `run:${h.props.id}`,
 										props: {
@@ -2404,7 +2424,11 @@ export const CodeSessionPage = Html.component({
 						changesHead(h, CodeSessionMessage.ToggledPreview(), "Preview", "Close preview"),
 						PreviewPanel(h, {
 							key: `preview:${h.props.id}`,
-							props: { id: h.props.id, machine: machineName, up: machineUp },
+							props: { id: h.props.id, machine: machineName, up: machineUp, writes: !ended },
+							onEmit: (event) =>
+								PreviewEvents.match(event, {
+									Picked: ({ tag, text }) => CodeSessionMessage.PickedElement({ tag, text }),
+								}),
 						}),
 					),
 				terminalOpen &&
@@ -2721,6 +2745,7 @@ export const CodeSessionPage = Html.component({
 								label: "Message the agent",
 								agentId: `code-composer:${h.props.id}`,
 								given: model.given,
+								handed: model.handed,
 								recall: earlierWords(turns.filter((turn) => !said.has(turn.id))),
 								dictation: true,
 								...keptAs(h.queries.me, `code:${h.props.id}`),
