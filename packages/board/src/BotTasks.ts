@@ -190,7 +190,7 @@ export const cappedWords =
 const LIMITED_WORDS: Readonly<Record<LimitStop, string>> = {
 	reached: "Stopped: it reached its spending limit. Raise the limit, then ask it to go on.",
 	unpriced:
-		"Stopped: a request had no price, so its spending limit can't be checked. Remove the limit on its page, then ask it to go on. With a higher limit, only its other conversations go on.",
+		"Stopped: a request had no price, so its spending limit can't be checked. Remove the limit on its page, then ask it to go on.",
 }
 
 /**

@@ -94,10 +94,6 @@ export const budgetStandingOf = (
 
 export const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`
 
-/** What a higher limit does not put right, after a request with no price. */
-const UNPRICED_THERE =
-	"The conversation that request was in goes on only once the limit is removed."
-
 /** What its person reads once it nears its limit, or reached it. */
 export const budgetNotice = (
 	stands: Extract<BudgetStanding, { readonly _tag: "Near" | "Reached" }>,
@@ -106,7 +102,7 @@ export const budgetNotice = (
 		? `It has spent ${dollars(stands.spent)} of its monthly limit of ${dollars(stands.limit)}. It stops when it gets there.`
 		: stands.why === "reached"
 			? `It stopped: it reached its monthly limit of ${dollars(stands.limit)}. Nothing it did is lost. Raise the limit on its page, or it goes on next month.`
-			: `It stopped: a request had no price, so its monthly limit of ${dollars(stands.limit)} can't be checked. Raise or remove the limit on its page to let it go on. ${UNPRICED_THERE}`
+			: `It stopped: a request had no price, so its monthly limit of ${dollars(stands.limit)} can't be checked. Raise or remove the limit on its page to let it go on.`
 
 /**
  * What is said where someone writes to a bot at its limit. `raiser` is whose the bot is, by name, who
@@ -127,7 +123,7 @@ const raised = ({ raiser }: AtLimit): string =>
 
 /** Over what waits for it in a conversation. */
 export const heldWords = (at: AtLimit): string =>
-	`Held: ${stopped(at)}. What you write waits here and goes, in order, once ${raised(at)}. If a new month begins first, it stays here for you to send.${at.why === "unpriced" ? ` ${UNPRICED_THERE}` : ""}`
+	`Held: ${stopped(at)}. What you write waits here and goes, in order, once ${raised(at)}. If a new month begins first, it stays here for you to send.${at.why === "unpriced" ? " The conversation that request was in goes on only once the limit is removed." : ""}`
 
 /** What a new conversation is refused with. */
 export const cantBeginWords = (at: AtLimit): string =>
