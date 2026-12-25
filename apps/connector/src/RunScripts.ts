@@ -157,6 +157,10 @@ const Note = Schema.fromJsonString(
 	}),
 )
 const notesPath = () => join(dirname(keptPath()), "runs")
+const noteOf = (session: string) => join(notesPath(), `${session}.json`)
+
+const over = (why: Extract<RunState, { _tag: "Over" }>["why"], code: number | null, output = "") =>
+	({ _tag: "Over", why, code, output }) as const satisfies RunState
 
 export const makeRunScripts = (
 	/** one ended by itself */
@@ -183,7 +187,6 @@ export const makeRunScripts = (
 				Option.getOrElse(said, () => "").trim(),
 			)
 
-		const noteOf = (session: string) => join(notesPath(), `${session}.json`)
 		const noted = (session: string, pid: number) =>
 			Effect.gen(function* () {
 				const note = yield* Schema.encodeEffect(Note)({
@@ -210,7 +213,12 @@ export const makeRunScripts = (
 						continue
 					}
 					if (then !== "" && (yield* began(pid)) === then) {
-						yield* Effect.ignore(Effect.try(() => process.kill(-pid, "SIGKILL")))
+						yield* Effect.ignore(
+							Effect.try({
+								try: () => process.kill(-pid, "SIGKILL"),
+								catch: () => "gone" as const,
+							}),
+						)
 					}
 				}
 				yield* Effect.ignore(files.remove(path))
@@ -274,12 +282,6 @@ export const makeRunScripts = (
 				}),
 			).pipe(Effect.ensuring(Deferred.succeed(started, null)))
 
-		const over = (
-			why: Extract<RunState, { _tag: "Over" }>["why"],
-			code: number | null,
-			output = "",
-		) => ({ _tag: "Over", why, code, output }) as const satisfies RunState
-
 		/** Where a run answers: what its processes listen on, or the ports kept for it that answer. */
 		const portsOf = (run: Held) =>
 			Effect.gen(function* () {
@@ -293,7 +295,13 @@ export const makeRunScripts = (
 				}
 				const mine = portsFrom(first)
 				const listed = yield* asked("lsof", [
-					...["-nP", "-a", "-g", String(going.pid), "-iTCP", "-sTCP:LISTEN", "-Fn"],
+					"-nP",
+					"-a",
+					"-g",
+					String(going.pid),
+					"-iTCP",
+					"-sTCP:LISTEN",
+					"-Fn",
 				])
 				const open = Option.isSome(listed)
 					? [...listed.value.matchAll(/^n.*:(\d+)$/gmu)].map(([, port]) => Number(port))

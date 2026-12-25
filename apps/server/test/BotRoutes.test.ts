@@ -1170,7 +1170,7 @@ describe("the bot's question", () => {
 describe("a connected server's form", () => {
 	const AIR = { id: "c1", owner: MAX, server: "https://air.example.com/mcp" }
 	const setUpForm = (
-		properties: Readonly<Record<string, object>> = { seat: { type: "string" } },
+		properties: Readonly<Record<string, Schema.JsonObject>> = { seat: { type: "string" } },
 	) => {
 		const all = setUp()
 		all.board.connections.start(AIR, person(ADA, 5), "k-air")

@@ -500,8 +500,11 @@ export const fromBefore = (
 	let isTurning = false
 	const begin = () => {
 		if (asked !== null) {
-			events.push(...(isTurning ? feed.ended("end_turn", null) : []), feed.userSaid(asked))
-			events.push(feed.running())
+			events.push(
+				...(isTurning ? feed.ended("end_turn", null) : []),
+				feed.userSaid(asked),
+				feed.running(),
+			)
 			asked = null
 			isTurning = true
 		}

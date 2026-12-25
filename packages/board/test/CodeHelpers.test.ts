@@ -74,7 +74,11 @@ const led = (mayStart = true) => {
 		link: (path) => path,
 		newId: (type) => `${type}_${String((ids += 1)).padStart(3, "0")}`,
 	})
-	const start = (key: string, input: object = {}, code: string | undefined = "lead") => {
+	const start = (
+		key: string,
+		input: Readonly<Record<string, string>> = {},
+		code: string | undefined = "lead",
+	) => {
 		const result = answering(() =>
 			door.act(
 				{ command: "CodeStart", input: { prompt: `Do ${key}`, ...input }, key },

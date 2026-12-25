@@ -624,6 +624,7 @@ const calls = (host: Checkfu) =>
 		interrupt: [host.interrupt(SESSION)],
 		wanted: [host.wanted(SESSION)],
 		asks: [host.asks(SESSION)],
+		askedSince: [host.askedSince(SESSION, 0)],
 		confirm: [
 			host.confirm(SESSION, "sevt_1", true, null),
 			host.confirm(SESSION, "sevt_1", false, "Not now"),

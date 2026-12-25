@@ -284,7 +284,7 @@ it("reads an address in the bar as a path of this port, or as somewhere else", (
 		["http://localhost:39400/x", "/x"],
 		["localhost:5173/x", undefined],
 		["//evil.example/x", undefined],
-		["/\\evil.example/x", undefined],
+		[String.raw`/\evil.example/x`, undefined],
 		["javascript:alert(1)", undefined],
 	] as const) {
 		assert.strictEqual(previewPath(typed, 39_400), read, typed)

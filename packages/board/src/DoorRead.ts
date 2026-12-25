@@ -41,6 +41,7 @@ import type {
 	PictureAsked,
 	RowsWanted,
 	TemplateHit,
+	CodeRunRead,
 } from "./DoorSchemas.ts"
 import type { DesignAsked } from "./DesignReads.ts"
 import { tokensOf } from "./Canvas.ts"
@@ -54,7 +55,6 @@ import {
 	runLinesOf,
 	saidOf,
 } from "./DoorSchemas.ts"
-import type { CodeRunRead } from "./DoorSchemas.ts"
 import type { RunWanted } from "./RunWords.ts"
 import { linksWhole, tablesNamed } from "./DocLinks.ts"
 import { makeDoorDashboards } from "./DoorDashboards.ts"
