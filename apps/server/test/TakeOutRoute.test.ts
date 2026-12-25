@@ -8,8 +8,10 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
+import { putOwnRows } from "../../../packages/board/test/ownRows.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { takeOutRoute } from "../src/TakeOutRoute.ts"
+import { takeOut } from "../src/TakeOut.ts"
 import type { Asked } from "../src/TakeOut.ts"
 import { workspaceSource } from "../src/WorkspaceExport.ts"
 import { inHand, listZip } from "../src/Zip.ts"
@@ -318,4 +320,26 @@ describe("the whole workspace taken out", () => {
 			assert.strictEqual((yield* made.taken("new@example.com", "docs")).status, 403)
 		}),
 	)
+})
+
+describe("what is one person's own", () => {
+	it("is in nobody else's: they take out the same with it there and without", () => {
+		const sql = memory()
+		const board = makeBoard(sql)
+		const bot = `agent_${"a".repeat(32)}`
+		board.people.join(ADA, "Ada", at(ADA, 1))
+		board.people.invite(BEA, at(ADA, 1))
+		board.people.join(BEA, "Bea", at(BEA, 1))
+		board.hosted.make({ id: bot, name: "Max", emoji: "M", instructions: "" }, at(ADA, 2), null)
+		board.docs.create({ id: "plan", title: "Plan", text: "Start" }, at(ADA, 3), "k")
+		const taken = () =>
+			Array.from(takeOut(board, at(BEA, 9), "everything"), (each) => [
+				each.path,
+				"words" in each ? [...each.words()].join("") : each.blob,
+			])
+		const before = taken()
+		assert.isNotEmpty(before)
+		putOwnRows(sql, { person: ADA, bot }, ["hosted_bots"])
+		assert.deepStrictEqual(taken(), before)
+	})
 })
