@@ -183,6 +183,11 @@ const setUp = (
 					options.archiving?.() ?? Effect.void,
 					Effect.sync(() => void archived.push(agent)),
 				),
+			archiveAutomation: (copy: string) =>
+				Effect.andThen(
+					options.archiving?.() ?? Effect.void,
+					Effect.sync(() => void archived.push(copy)),
+				),
 		}
 		const tend = yield* makeBotTending(
 			checkfu,
@@ -912,6 +917,29 @@ describe("tending a bot its person shares", () => {
 			assert.deepStrictEqual(archived, [agent])
 			assert.deepStrictEqual(board.hosted.agentsGone(5), [])
 		}),
+	)
+
+	it.effect(
+		"archives what the host kept for a watch that is gone, asked again until it answers",
+		() =>
+			Effect.gen(function* () {
+				let down = true
+				const { board, archived, tend, land } = yield* setUp({
+					archiving: () =>
+						down
+							? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+							: Effect.void,
+				})
+				// a copy made for a watch that went while it was being made
+				board.watches.appCopied("watch_gone", "auto_1", "digest")
+				yield* tend
+				yield* land
+				assert.deepStrictEqual([archived, board.watches.copiesGone(5)], [[], ["auto_1"]])
+				down = false
+				yield* tend
+				yield* land
+				assert.deepStrictEqual([archived, board.watches.copiesGone(5)], [["auto_1"], []])
+			}),
 	)
 
 	for (const order of ["the old vault dropped first", "the old vault dropped with the new key"]) {

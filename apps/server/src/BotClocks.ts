@@ -22,6 +22,7 @@ import type { Clock } from "./Scheduler.ts"
 import { askedAgainAt, NEVER_MOVED } from "./HostMoved.ts"
 import type { HostMoved } from "./HostMoved.ts"
 import { Board, Host, HostMoved as Moved } from "./Services.ts"
+import { watchedApps } from "./WatchedApps.ts"
 
 /** How many watched pages one ring reads, and the most bytes of one. */
 const PAGES_A_RING = 5
@@ -153,6 +154,12 @@ const botClocksOf = (
 				| "carryOn"
 				| "asks"
 				| "confirm"
+				| "credentials"
+				| "testTools"
+				| "twin"
+				| "runAutomation"
+				| "automationRun"
+				| "stepOutput"
 		  >
 		| undefined,
 	started: Effect.Effect<void>,
@@ -652,5 +659,18 @@ const botClocksOf = (
 		nextDue: () => Effect.sync(() => board.hosted.asideEnds()),
 		tend: (now) => Effect.sync(() => board.hosted.endAsides(now)),
 	}
-	return [tasks, heard, code, named, said, rest, delegated, checks, delivering, pages, asides]
+	return [
+		tasks,
+		heard,
+		code,
+		named,
+		said,
+		rest,
+		delegated,
+		checks,
+		delivering,
+		pages,
+		watchedApps(board, checkfu),
+		asides,
+	]
 }

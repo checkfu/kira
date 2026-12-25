@@ -390,6 +390,7 @@ export const makeBoard = (
 				{ person, bot, task: watch, said, key: `watch_stopped:${watch}:${at}` },
 				at,
 			),
+		(bot) => connections.listForBot(bot),
 	)
 	// one bot hands work to another of its person's: the first is told in its chat when it stops
 	const handoffs = makeBotHandoffs(
