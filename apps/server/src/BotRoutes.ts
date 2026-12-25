@@ -263,6 +263,23 @@ export const makeBotRoutes = (
 	const readOf = (id: string) =>
 		Effect.flatMap(actorOf, (actor) => askBoard(() => board.hosted.readChat(id, actor)))
 
+	/** The same, to set its bot going: one that is paused is told nothing until it is resumed. */
+	const awake = (id: string) =>
+		Effect.tap(chatOf(id), ({ bot }) =>
+			Effect.flatMap(
+				askBoard(() => board.hosted.get(bot)),
+				(found) =>
+					found?.paused === true
+						? Effect.fail(
+								new Answered({
+									status: 409,
+									message: `${found.name} is paused, so it was told nothing. Try again once it is resumed.`,
+								}),
+							)
+						: Effect.void,
+			),
+		)
+
 	/** Keeps a message to send later: once its turn comes, or once the bot's limit is raised. */
 	const keepWaiting = (
 		id: string,
@@ -311,7 +328,7 @@ export const makeBotRoutes = (
 
 	const message = (id: string): Answer =>
 		Effect.gen(function* () {
-			const chat = yield* chatOf(id)
+			const chat = yield* awake(id)
 			const run = yield* runOf(chat)
 			yield* keyed(chat)
 			const request = yield* HttpServerRequest
@@ -516,7 +533,7 @@ export const makeBotRoutes = (
 	 */
 	const answer = (id: string, ask: string): Answer =>
 		Effect.gen(function* () {
-			const chat = yield* chatOf(id)
+			const chat = yield* awake(id)
 			const run = yield* runOf(chat)
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
@@ -939,7 +956,7 @@ export const makeBotRoutes = (
 	/** Its person sends one now: one that may have been sent already goes again under its own name. */
 	const waitingSend = (id: string, waited: string): Answer =>
 		Effect.gen(function* () {
-			const chat = yield* chatOf(id)
+			const chat = yield* awake(id)
 			const run = yield* runOf(chat)
 			const actor = yield* actorOf
 			yield* askBoard(() => {

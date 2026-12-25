@@ -146,6 +146,15 @@ describe("an issue given to a bot with no repository to work in", () => {
 		assert.strictEqual(made.hosted.chat(chat)?.standing, "idle")
 	})
 
+	it("says it waits for its person, not that it is done, once its run was stopped", () => {
+		const made = board()
+		give(made, MAX, ada(T0))
+		const [chat = ""] = made.delegations.wake(T0 + 1)
+		made.hosted.attach(chat, "sess_1", T0 + 2)
+		made.tasks.told(chat, { _tag: "Halted", by: "paused" }, T0 + 3)
+		assert.strictEqual(made.delegations.stateOf("i1")?.state, "waiting")
+	})
+
 	it("says where the work stands: starting, working, waiting on its person, done with its last comment, or paused", () => {
 		const made = board()
 		assert.isNull(made.delegations.stateOf("i1"))

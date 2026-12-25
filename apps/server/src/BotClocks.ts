@@ -3,6 +3,7 @@ import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAIT, cappedWords } from "@kira/board/BotTasks"
 import { MACHINE_AWAY, MACHINE_AWAY_MOST, MACHINE_NOT_KNOWN } from "@kira/board/BotMachines"
 import {
+	BOT_PAUSED,
 	NAME_KNOWN,
 	runNote,
 	SEND_GIVE_UP,
@@ -140,6 +141,49 @@ const codeStoppedNote = (
 const heardOf = (said: string | null): Heard =>
 	said === null || said.trim() === "" ? { _tag: "Silent" } : { _tag: "Said", text: said }
 
+/** How a turn that is over ended: stopped short, and by what, or with what it said. */
+const endOf = (turn: HostTurn, answer: string | null, chat: MayHalt): Heard => {
+	const stop = limitStopOf(turn.stopped)
+	if (stop !== null) {
+		return { _tag: "Limited", stop }
+	}
+	// one on its person's machine is cut off by the pause itself
+	if (turn.interrupted === true || (chat.paused && turn.cut !== undefined)) {
+		return { _tag: "Halted", by: chat.over ? "over" : chat.paused ? "paused" : "stop" }
+	}
+	return turn.cut === undefined ? heardOf(answer) : { _tag: "Cut", why: turn.cut }
+}
+
+/** A chat that may be one whose turn is to be stopped: its bot is paused, or it is over. */
+interface MayHalt {
+	readonly chat: string
+	readonly paused: boolean
+	readonly over: boolean
+}
+const halts = (chat: MayHalt): boolean => chat.paused || chat.over
+
+/**
+ * The chats a clock has tried to stop: one that is new is stopped at once, and one that could not
+ * be is tried again as often as the clock asks. Kept in memory: a workspace that slept tries again.
+ */
+const makeHalting = () => {
+	let tried = new Set<string>()
+	const halted = (chats: ReadonlyArray<MayHalt>) =>
+		chats.flatMap((chat) => (halts(chat) ? [chat.chat] : []))
+	return {
+		/** Whether one of these is to be stopped and was not tried yet. */
+		fresh: (chats: ReadonlyArray<MayHalt>): boolean => {
+			const now = halted(chats)
+			// one that went on since is new again if it is to be stopped again
+			tried = new Set(now.filter((chat) => tried.has(chat)))
+			return now.some((chat) => !tried.has(chat))
+		},
+		tried: (chats: ReadonlyArray<MayHalt>): void => {
+			tried = new Set(halted(chats))
+		},
+	}
+}
+
 export const makeBotClocks = (
 	started: Effect.Effect<void>,
 	/** looks at a held call before its person is told of it, for the bots whose person chose that */
@@ -225,13 +269,17 @@ const botClocksOf = (
 							board.conversationRuns.ended(
 								run.id,
 								"skipped",
-								where._tag === "Busy" ? STILL_BUSY : "its conversation is gone",
+								where._tag === "Busy"
+									? STILL_BUSY
+									: where._tag === "Paused"
+										? BOT_PAUSED
+										: "its conversation is gone",
 								now,
 							),
 						)
 					}
 					// what the conversation is at may be this very run
-					return where._tag === "Busy" && now - sentAt < NAME_KNOWN
+					return where._tag !== "Nowhere" && now - sentAt < NAME_KNOWN
 						? Effect.void
 						: Effect.sync(() => board.conversationRuns.ended(run.id, "failed", notKnown, now))
 				}
@@ -339,10 +387,17 @@ const botClocksOf = (
 	// when there is something new to ask after. Kept in memory: a workspace that slept asks again.
 	let heardAt = 0
 	let codeAt = 0
+	const heardHalting = makeHalting()
 	const heard: Clock = {
 		name: "bot answers",
-		nextDue: () =>
-			Effect.sync(() => (board.tasks.listening() ? askedAgainAt(moved, heardAt, ASK_EVERY) : null)),
+		nextDue: (now) =>
+			Effect.sync(() =>
+				!board.tasks.listening()
+					? null
+					: heardHalting.fresh(board.tasks.unheard())
+						? now
+						: askedAgainAt(moved, heardAt, ASK_EVERY),
+			),
 		tend: (now) =>
 			Effect.suspend(() => {
 				heardAt = now
@@ -362,21 +417,23 @@ const botClocksOf = (
 				board.tasks.told(chat, { _tag: "Unconfirmed" }, now)
 			}
 		})
-	const heardOnce = (now: number) =>
-		Effect.forEach(
-			board.tasks.unheard(),
+	const heardOnce = (now: number) => {
+		const unheard = board.tasks.unheard()
+		heardHalting.tried(unheard)
+		return Effect.forEach(
+			unheard,
 			(chat) =>
 				checkfu.latest(chat.run).pipe(
 					Effect.flatMap((turn) =>
-						chat.over && (turn.turn === "working" || turn.asks)
-							? // its person does no work here now, or its bot is gone: it goes no further
+						halts(chat) && (turn.turn === "working" || turn.asks)
+							? // its bot is paused or gone, or its person does no work here now: it goes no further
 								Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run))
 							: Effect.succeed(turn),
 					),
 					// a turn the host ended at its cap is carried on, and is not its answer: the run answers
 					// when its last carried-on turn ends. A paused bot is not carried on, nor one that is over.
 					Effect.flatMap((turn) =>
-						chat.paused || chat.over
+						halts(chat)
 							? Effect.succeed({ turn, carried: "not" as const })
 							: Effect.map(goesOn(chat, turn, now), (carried) => ({
 									turn,
@@ -391,7 +448,7 @@ const botClocksOf = (
 								: // At rest on a yes: the host waits for someone to allow a tool. Nobody is in a
 									// chat kira started to give one, so the turn would wait for ever. It is stopped on
 									// the host, and its person told it stopped to ask: never that it finished.
-									turn.turn === "ready" && turn.asks
+									turn.turn === "ready" && turn.asks && !halts(chat)
 									? Effect.gen(function* () {
 											const held = yield* checkfu.asks(chat.run)
 											// a form is not waited on: nobody is here to fill it in
@@ -460,6 +517,10 @@ const botClocksOf = (
 												board.tasks.waitsNoMore(chat.chat)
 												return
 											}
+											// told to stop, and the host has not yet: it is asked after again
+											if (turn.asks) {
+												return
+											}
 											// a turn that stopped before the bot was woken is not its answer; without the
 											// host's time, idle before it said anything may be its run not begun yet
 											const answer = turn.current === undefined ? turn.said : turn.current
@@ -470,17 +531,7 @@ const botClocksOf = (
 														now - chat.startedAt < ASK_EVERY * 4
 													: turn.at <= chat.startedAt
 											if (!early) {
-												const stop = limitStopOf(turn.stopped)
-												board.tasks.told(
-													chat.chat,
-													stop !== null
-														? { _tag: "Limited", stop }
-														: turn.cut === undefined
-															? heardOf(answer)
-															: { _tag: "Cut", why: turn.cut },
-													now,
-													turn.replySeq,
-												)
+												board.tasks.told(chat.chat, endOf(turn, answer, chat), now, turn.replySeq)
 											} else if (now - chat.startedAt > GIVE_UP_AFTER) {
 												board.tasks.told(chat.chat, { _tag: "Unconfirmed" }, now)
 											}
@@ -494,36 +545,44 @@ const botClocksOf = (
 				),
 			{ discard: true, concurrency: 4 },
 		).pipe(Effect.andThen(started))
+	}
 	// A chat its person started is brought to rest by their open page, as it follows the run. With
 	// the page closed mid-turn nothing sees the turn end, and its row would say "working" for
 	// ever. So a chat left at work is asked after on the host until its turn is over. One that
 	// moved a moment ago is left alone: an open page is keeping it.
 	let restAt = 0
+	const restHalting = makeHalting()
 	const rest: Clock = {
 		name: "bot chats at work",
-		nextDue: () =>
-			Effect.sync(() =>
-				board.hosted.atWork(Number.MAX_SAFE_INTEGER, 1).length > 0
-					? askedAgainAt(moved, restAt, ASK_EVERY)
-					: null,
-			),
+		nextDue: (now) =>
+			Effect.sync(() => {
+				const chats = board.hosted.atWork(Number.MAX_SAFE_INTEGER)
+				return chats.length === 0
+					? null
+					: restHalting.fresh(chats)
+						? now
+						: askedAgainAt(moved, restAt, ASK_EVERY)
+			}),
 		tend: (now) =>
 			Effect.suspend(() => {
 				// the host said something moved: a chat that moved a moment ago is asked after too, as
 				// the turn may have ended in that moment
 				const pulsed = moved.at() > restAt
 				restAt = now
+				const chats = board.hosted.atWork(pulsed ? now : now - ASK_EVERY)
+				restHalting.tried(chats)
 				return Effect.forEach(
-					board.hosted.atWork(pulsed ? now : now - ASK_EVERY),
+					chats,
 					(chat) =>
-						(chat.over
-							? // its person does no work here now, or its bot is gone or no longer theirs to use
+						(halts(chat)
+							? // its bot is paused or gone or no longer theirs to use, or they do no work here now.
+								// Not asked first: what they sent a moment ago may not have begun
 								Effect.andThen(checkfu.interrupt(chat.run), checkfu.latest(chat.run))
 							: checkfu.latest(chat.run)
 						).pipe(
-							// a turn the host ended at its cap is carried on, unless its bot is paused or it was stopped here
+							// a turn the host ended at its cap is carried on, unless it was stopped here
 							Effect.flatMap((turn) =>
-								chat.paused || chat.over
+								halts(chat)
 									? Effect.succeed({ turn, carried: "not" as const })
 									: Effect.map(goesOn(chat, turn, now), (carried) => ({
 											turn,
@@ -581,10 +640,11 @@ const botClocksOf = (
 							),
 							// a run the host no longer has is at work on nothing; a host that cannot be
 							// reached is asked again, until it has waited as long as the answer clock waits:
-							// then the chat rests, and its page, opened, asks the host itself
+							// then the chat rests, and its page, opened, asks the host itself. One that is to
+							// be stopped is asked until it is
 							Effect.catch((error) =>
 								Effect.sync(() => {
-									if (isGone(error) || now - chat.movedAt > GIVE_UP_AFTER) {
+									if (isGone(error) || (!halts(chat) && now - chat.movedAt > GIVE_UP_AFTER)) {
 										board.hosted.stood(chat.chat, "idle", chat.movedAt)
 									}
 								}),

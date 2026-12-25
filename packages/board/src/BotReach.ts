@@ -16,6 +16,9 @@ export const reachedBy = (person: string): string =>
 export const isOver = (person: string): string =>
 	`(NOT ${DOES_WORK(person)} OR b.connected = 0 OR NOT ${reachedBy(person)})`
 
+/** Whether a turn in a chat of this person's is to be stopped: it is over, or its bot is paused. */
+export const isHalted = (person: string): string => `(b.paused = 1 OR ${isOver(person)})`
+
 /**
  * Whether a person may read their own chats with a bot, in a query as `reachedBy` has it: while it is
  * live, as they may use it; once it is retired or gone, as they could when it went, which the

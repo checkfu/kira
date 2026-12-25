@@ -3,7 +3,7 @@ import { AT_LIMIT, monthOf } from "./BotBudgets.ts"
 import type { BotMachines } from "./BotMachines.ts"
 import { MENTION_KEPT_MS } from "./BotMentions.ts"
 import { isOver } from "./BotReach.ts"
-import { BotId } from "./Bots.ts"
+import { BotId, MAY_ACT_NOW } from "./Bots.ts"
 import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage } from "./ConversationRuns.ts"
 import type { ConversationRuns } from "./ConversationRuns.ts"
 import { hasShortGap, isZone, nextSlot, parseCron } from "./Cron.ts"
@@ -161,6 +161,8 @@ export type Heard =
 	| { readonly _tag: "Cut"; readonly why: string }
 	/** the service stopped it for a spending limit */
 	| { readonly _tag: "Limited"; readonly stop: LimitStop }
+	/** its turn was stopped in the middle, and by what */
+	| { readonly _tag: "Halted"; readonly by: keyof typeof HALTED_WORDS }
 
 /** How long a run nobody watches waits for its person's yes before it is refused for want of one. */
 export const ASK_WAIT = 30 * 60_000
@@ -190,6 +192,20 @@ const LIMITED_WORDS: Readonly<Record<LimitStop, string>> = {
 	unpriced:
 		"Stopped: a request had no price, so its spending limit can't be checked. Remove the limit on its page, or give it another model.",
 }
+
+/**
+ * What its person reads of a run that was stopped in the middle: its bot was paused, someone pressed
+ * Stop, or its bot is retired or no longer theirs to use. Nothing sets it going again but them.
+ */
+const HALTED_WORDS = {
+	paused:
+		"Stopped before it finished: its bot was paused. It does not go on by itself. Once the bot is resumed, open the chat and tell it to go on.",
+	stop: "Stopped before it finished: its turn was stopped. It does not go on by itself. Open the chat and tell it to go on.",
+	over: "Stopped before it finished: its bot was retired, or can no longer be used here.",
+} as const
+
+/** Whether a run that stopped short says nothing against its task: a limit or a person stopped it. */
+const noFault = (heard: Heard): boolean => heard._tag === "Limited" || heard._tag === "Halted"
 
 /** What its person reads of a bot that stopped to ask for a yes. */
 const askedWords = (what: string | null) =>
@@ -300,7 +316,7 @@ interface UnheardChat {
 	readonly chat: string
 	readonly run: string
 	readonly startedAt: number
-	/** its bot is paused: nothing is carried on for it */
+	/** its bot is paused: its turn is stopped, and nothing is carried on for it */
 	readonly paused: boolean
 	/** its person does no work here now, or can no longer use the bot, or it is not here: its turn is stopped */
 	readonly over: boolean
@@ -1297,7 +1313,9 @@ export const makeBotTasks = (
 											? `Stopped before it was done. ${heard.why}`
 											: heard._tag === "Limited"
 												? LIMITED_WORDS[heard.stop]
-												: ""
+												: heard._tag === "Halted"
+													? HALTED_WORDS[heard.by]
+													: ""
 				// a run in the conversation ends with the answer that follows it: it did, or it did not
 				const ran = conversationRuns.answered(
 					chat,
@@ -1404,8 +1422,8 @@ export const makeBotTasks = (
 					}
 				}
 			})
-			// a run its limit stopped is no failure of the task's: it is not paused for it
-			for (const id of heard._tag === "Limited" ? [] : counting) {
+			// a run its limit or a person stopped is no failure of the task's: it is not paused for it
+			for (const id of noFault(heard) ? [] : counting) {
 				sql.atomically(() => counted(id, stopped(heard), at))
 			}
 			beat()
@@ -1449,8 +1467,8 @@ export const makeBotTasks = (
 				JOIN code_sessions AS ch ON ch.id = f.chat
 				LEFT JOIN people AS p ON p.email = ch.owner
 				WHERE f.told = 0 AND ch.checkfu IS NOT NULL
-					-- one that is retired is told once it is back
-					AND EXISTS (SELECT 1 FROM bots b WHERE b.id = ch.bot AND b.connected = 1)
+					-- one that is retired or paused is told once it is back
+					AND EXISTS (SELECT 1 FROM bots b WHERE b.id = ch.bot AND ${MAY_ACT_NOW("b")})
 				ORDER BY f.created_at LIMIT ?`,
 				take,
 			).map((row) => ({ ...row, archived: row.archived === 1 })),
