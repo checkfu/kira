@@ -1836,6 +1836,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				...answer,
 				...(result.message === undefined ? {} : { message: result.message }),
 				...(result.chat === undefined ? {} : { chat: result.chat }),
+				...(result.picture === undefined ? {} : { picture: result.picture }),
 				...(result.code === undefined ? {} : { code: result.code }),
 			}
 		},
@@ -1947,6 +1948,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					...(result.success.table === undefined ? {} : { table: result.success.table.id }),
 					...(result.success.message === undefined ? {} : { message: result.success.message }),
 					...(result.success.chat === undefined ? {} : { chat: result.success.chat }),
+					...(result.success.picture === undefined ? {} : { picture: result.success.picture }),
 					...(result.success.code === undefined ? {} : { code: result.success.code }),
 					...(result.success.rows === undefined ? {} : { rows: result.success.rows }),
 					...(result.success.change === undefined ? {} : { change: result.success.change }),
