@@ -6,7 +6,7 @@ import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import type { Duplex } from "node:stream"
-import { MACHINE_PROTOCOL } from "@kira/wire/Machine"
+import { LINE_REPLACED, MACHINE_PROTOCOL } from "@kira/wire/Machine"
 import { assert, it, vi } from "vitest"
 
 const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "")
@@ -155,6 +155,23 @@ it(
 			lines[0]?.destroy()
 			await vi.waitFor(() => assert.strictEqual(connector.exitCode, 1), soon)
 			await vi.waitFor(() => assert.throws(() => process.kill(running, 0)), soon)
+		}),
+	90_000,
+)
+
+it(
+	"ends its agents, and itself, once another connector took its place, and does not take it back",
+	() =>
+		holding(async ({ lines, agent, connector }) => {
+			const running = agent()
+			// a close frame, with the code kira gives the older of two lines
+			const why = Buffer.from("Replaced by a newer line")
+			const code = Buffer.alloc(2)
+			code.writeUInt16BE(LINE_REPLACED)
+			lines[0]?.write(Buffer.concat([Buffer.from([0x88, 2 + why.length]), code, why]))
+			await vi.waitFor(() => assert.strictEqual(connector.exitCode, 1), soon)
+			await vi.waitFor(() => assert.throws(() => process.kill(running, 0)), soon)
+			assert.strictEqual(lines.length, 1)
 		}),
 	90_000,
 )

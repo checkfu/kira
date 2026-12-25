@@ -110,6 +110,8 @@ bun connector mcp <door URL>               # give kira's tools to an agent that 
 
 A project's scripts and tool servers run on your machine only after you allow them there. `bun connector setup` shows each in full and asks: the setup script and the files it copies, the run and archive scripts, the tool servers, and then a browser for agents. If one changes, it has to be allowed again. It also turns two things on or off, both off at first: terminals from kira, with taking over a browser an agent has there, and commands from your bots.
 
+Run one connector for each machine. If another one is started for the same machine, in a terminal or by the Mac app, the first stops and says so.
+
 [Update](#update) the connector after each update of kira. **Code → Machines** shows each machine's version and says when one is older than kira.
 
 In a Git repository each session works in a worktree of its own, on the branch `kira/<session id>`. Its changes stay on your machine until you, the session's owner, publish them from its page. That uses your own Git, with push access to `origin`, and a signed-in GitHub CLI (`gh`). Pushing to a pull request the session started from needs Git alone.

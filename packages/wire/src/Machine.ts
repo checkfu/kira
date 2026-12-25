@@ -57,6 +57,9 @@ export const MACHINE_CAN_HEADER = "x-kira-machine-can"
 /** The header that carries what the machine called itself when it signed in, URI-encoded. */
 export const MACHINE_NAME_HEADER = "x-kira-machine-name"
 
+/** The code kira closes a machine's line with as a newer one takes its place: a machine has one. */
+export const LINE_REPLACED = 4001
+
 /** The WebSocket subprotocol a machine's line speaks. Its token follows it in the same header. */
 export const MACHINE_PROTOCOL = "kira-machine"
 

@@ -1,4 +1,4 @@
-import type { CodeEvent } from "@kira/board/CodeFeed"
+import type { AskOnMachine, CodeEvent } from "@kira/board/CodeFeed"
 import { ASK_TOOL, callStates, HANDOFF_TOOL, questionOf } from "@kira/board/CodeFeed"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
@@ -7,6 +7,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, UiHttpApi, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import type { Connection } from "@kira/board/Connections"
+import { runWritten } from "@kira/board/Approvals"
 import { appNameOf, isServerOf } from "@kira/board/Connections"
 import { AnswerBotAsk } from "../BrowserPane.ts"
 import { call } from "../CodeRun.ts"
@@ -14,8 +15,9 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { ConnectionsOf } from "../kira/Connections.ts"
 import { BotApi, HeldCalls } from "@kira/wire/BotApi"
+import type { HeldCall } from "@kira/wire/BotApi"
 import { BotClient } from "../BotClient.ts"
-import { doingOf, leftOutOf, readingOf } from "../CallReading.ts"
+import { doingOf, doingOn, leftOutOf, readingOf } from "../CallReading.ts"
 import { answering, QuestionCard } from "../QuestionCard.ts"
 import { FormCard } from "../FormCard.ts"
 import type { FormShown } from "@kira/board/ServerForms"
@@ -133,6 +135,7 @@ export const askWords = (
 	ask: {
 		readonly tool: string
 		readonly server?: string | undefined
+		readonly on?: AskOnMachine | undefined
 		readonly form?: Pick<FormShown, "from" | "goesTo"> | undefined
 	},
 	connections: ReadonlyArray<Pick<Connection, "id" | "server" | "label">>,
@@ -142,6 +145,9 @@ export const askWords = (
 			title: `It has a form for you from ${ask.form.from === "" ? "a connected server" : ask.form.from}`,
 			goesTo: ask.form.goesTo,
 		}
+	}
+	if (ask.on !== undefined) {
+		return { title: doingOn(ask.on).title, goesTo: null }
 	}
 	const connection =
 		ask.server === undefined
@@ -161,6 +167,19 @@ export const askWords = (
 		goesTo: null,
 	}
 }
+
+/** What a yes would do on a person's own computer: that it is theirs, the folder where it names one, all it would do. */
+const onMachineFields = (ask: HeldCall, on: AskOnMachine) => [
+	{ label: "On", value: `Your own computer, ${on.machine}`, kind: "text" as const },
+	...(on.folder === null
+		? []
+		: [{ label: "In the folder", value: runWritten(on.folder), kind: "code" as const }]),
+	// what its agent calls it, where that is more than the act itself, whole or with a secret taken out
+	...(ask.input.includes(ask.tool) || ask.tool.includes("[hidden]")
+		? []
+		: [{ label: "It says", value: runWritten(ask.tool), kind: "long" as const }]),
+	{ label: doingOn(on).label, value: readingOf(ask.input), kind: "code" as const },
+]
 
 const styles = stylex.create({
 	// set off from the message box under it
@@ -401,24 +420,29 @@ export const BotAsks = Html.component({
 								props: {
 									id: ask.id,
 									title: askWords(ask, connections).title,
-									fields: [
-										// what kira knows: where it goes; then what the bot would send, which is the bot's
-										...(askWords(ask, connections).goesTo === null
-											? []
+									fields:
+										ask.on !== undefined
+											? onMachineFields(ask, ask.on)
 											: [
+													// what kira knows: where it goes; then what the bot would send, which is the bot's
+													...(askWords(ask, connections).goesTo === null
+														? []
+														: [
+																{
+																	label: "Goes to",
+																	value: askWords(ask, connections).goesTo ?? "",
+																	kind: "text" as const,
+																},
+															]),
 													{
-														label: "Goes to",
-														value: askWords(ask, connections).goesTo ?? "",
-														kind: "text" as const,
+														label:
+															ask.server === undefined
+																? doingOf(ask.tool).label
+																: "The bot would send",
+														value: readingOf(ask.input),
+														kind: "code",
 													},
-												]),
-										{
-											label:
-												ask.server === undefined ? doingOf(ask.tool).label : "The bot would send",
-											value: readingOf(ask.input),
-											kind: "code",
-										},
-									],
+												],
 									warnings: leftOutOf(ask.input),
 									digest: ask.id,
 									among: asks.map(({ id }) => id).join(" "),

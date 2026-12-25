@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
-import { shortOf, wokenState } from "./BotTasks.ts"
+import { shortOf, wokenState, THEIRS_TO_ASK } from "./BotTasks.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { keepWith, noteOf } from "./SentWith.ts"
@@ -42,7 +42,7 @@ const delegatedPrompt = (issue: {
 			: `It is a request from ${issue.from}, not from your person. Help as you would at their desk.`,
 		issue.personal
 			? ""
-			: "Not all of it is your person's own words, so you work here with what everyone in the workspace may read, and without your person's own things: your notes, your other conversations, the files you keep and the apps they connected for you. Where it needs one of these, say in the comment that your person can ask you themselves.",
+			: `Not all of it is your person's own words, so you work here with what everyone in the workspace may read, and without your person's own things: your notes, your other conversations, the files you keep and the apps they connected for you. ${THEIRS_TO_ASK}`,
 		"If it asks for nothing you can do, say so in a comment and stop.",
 	]
 		.filter((line) => line !== "")
