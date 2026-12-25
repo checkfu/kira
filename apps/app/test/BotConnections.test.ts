@@ -45,7 +45,7 @@ describe("what a bot may use", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.expect(Locator.text("No app is taken yet", { exact: false })).toExist()
+			yield* page.expect(Locator.text("It uses no app yet.")).toExist()
 			// not working yet: its row says so, and leads to where it is set up
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Checking, in Connections" }))
@@ -179,9 +179,7 @@ describe("what a bot may use", () => {
 				board.connections.list().find((each) => each.owner === "workspace")?.attached,
 				[BOT],
 			)
-			yield* page
-				.expect(Locator.text("The workspace also has, not taken yet:", { exact: false }))
-				.toHaveCount(0)
+			yield* page.expect(Locator.text("Also connected for the workspace:")).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

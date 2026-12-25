@@ -197,7 +197,7 @@ export const BotConnections = Html.component({
 						.attrs({})
 						.children(
 							own.length === 0 && taken.length === 0
-								? h.p.attrs(sx(styles.note)).children("No app is taken yet.")
+								? h.p.attrs(sx(styles.note)).children("It uses no app yet.")
 								: h.ul
 										.attrs({ "aria-label": "Its apps", ...sx(styles.rows) })
 										.children([
@@ -208,7 +208,7 @@ export const BotConnections = Html.component({
 								h.div
 									.attrs({})
 									.children(
-										h.p.attrs(sx(styles.note)).children("The workspace also has, not taken yet:"),
+										h.p.attrs(sx(styles.note)).children("Also connected for the workspace:"),
 										h.ul
 											.attrs({ "aria-label": "The workspace's other apps", ...sx(styles.rows) })
 											.children(rest.map((each) => row(each))),
