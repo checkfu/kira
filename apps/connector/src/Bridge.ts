@@ -52,7 +52,6 @@ import {
 	RUNS_BOTS,
 	PULL_WORDS,
 	KEEPS_TURNS,
-	SEVERAL_REPOS,
 	READS_FILES,
 	RUN_LOGS,
 	WRITES_FILES,
@@ -1320,9 +1319,7 @@ export const makeBridge = (
 						RUNS_BOTS,
 						RUN_LOGS,
 						...(options.data === undefined ? [] : [DATA_LINE]),
-						...(places === undefined
-							? []
-							: [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES, SEVERAL_REPOS]),
+						...(places === undefined ? [] : [NAMES, KEEPS_TURNS, READS_FILES, WRITES_FILES]),
 						...(pictures === undefined ? [] : [FOLLOW_UP_PICTURES]),
 						...(options.arranging === undefined
 							? []
