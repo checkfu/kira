@@ -26,6 +26,7 @@ let url = "about:blank"
 let typed = ""
 let clicks = 0
 let down = false
+let pictures = 0
 
 const node = (
 	nodeId: string,
@@ -39,7 +40,8 @@ const node = (
 	...more,
 })
 
-const answer = (method: string, params: Schema.JsonObject): Schema.JsonObject => {
+/** What it answers; undefined where it never does. */
+const answer = (method: string, params: Schema.JsonObject): Schema.JsonObject | undefined => {
 	switch (method) {
 		case "Page.navigate": {
 			url = String(params["url"])
@@ -96,6 +98,10 @@ const answer = (method: string, params: Schema.JsonObject): Schema.JsonObject =>
 			return {}
 		}
 		case "Page.captureScreenshot":
+			pictures += url.includes("stalls") ? 1 : 0
+			if (url.endsWith("/stalls") || (url.endsWith("/stalls-once") && pictures === 1)) {
+				return undefined
+			}
 			return { data: Buffer.from("a picture").toString("base64") }
 		default:
 			return {}
@@ -110,13 +116,16 @@ createReadStream("", { fd: 3 })
 		for (const text of whole) {
 			const { id, method, params, sessionId } = Call(text)
 			const missing = typeof params["backendNodeId"] === "number" && params["backendNodeId"] > 13
-			say({
-				id,
-				...(sessionId === undefined ? {} : { sessionId }),
-				...(missing
-					? { error: { message: "No node with given id found" } }
-					: { result: answer(method, params) }),
-			})
+			const result = missing ? undefined : answer(method, params)
+			if (missing || result !== undefined) {
+				say({
+					id,
+					...(sessionId === undefined ? {} : { sessionId }),
+					...(result === undefined
+						? { error: { message: "No node with given id found" } }
+						: { result }),
+				})
+			}
 			if (method === "Target.setAutoAttach") {
 				say({
 					method: "Target.attachedToTarget",

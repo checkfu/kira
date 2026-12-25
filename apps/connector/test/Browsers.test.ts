@@ -211,7 +211,7 @@ describe("a browser of a session's own", () => {
 type Up = Extract<BrowserStands, { _tag: "Up" }>
 
 /** A page that shows a session's browser, as kira passes it on. */
-const watching = (browsers: Browsers, session: string) =>
+const watching = (browsers: Browsers, session: string, draws = true) =>
 	Effect.gen(function* () {
 		const shown = yield* Queue.unbounded<string | Uint8Array>()
 		const said = yield* Queue.unbounded<string>()
@@ -230,7 +230,9 @@ const watching = (browsers: Browsers, session: string) =>
 					const message = yield* Queue.take(shown)
 					if (typeof message !== "string") {
 						assert.include(["", "a picture"], Buffer.from(message).toString())
-						yield* say({ _tag: "Drew" })
+						if (draws) {
+							yield* say({ _tag: "Drew" })
+						}
 						continue
 					}
 					const stands = Option.getOrThrow(readStands(message))
@@ -241,7 +243,19 @@ const watching = (browsers: Browsers, session: string) =>
 			}).pipe(Effect.timeout("20 seconds"))
 		const up = (is: (stands: Up) => boolean) =>
 			until((stands) => stands._tag === "Up" && is(stands))
-		return { say, until, up }
+		/** Its next picture of a page. */
+		const picture = Effect.gen(function* () {
+			for (;;) {
+				const message = yield* Queue.take(shown)
+				if (typeof message !== "string") {
+					yield* say({ _tag: "Drew" })
+					if (message.byteLength > 0) {
+						return
+					}
+				}
+			}
+		})
+		return { say, until, up, picture }
 	})
 
 const CLICK = { x: 20, y: 15, clicks: 1, modifiers: 0 } as const
@@ -294,6 +308,47 @@ describe("a session's browser, as its person watches it", () => {
 				const read = yield* asked({ _tag: "Read" })
 				assert.include(read, String.raw`holding \"hi\"`)
 				assert.notInclude(read, "too soon")
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		60_000,
+	)
+
+	for (const { when, address, draws } of [
+		{
+			when: "its browser never answers for a picture",
+			address: "localhost:3000/stalls",
+			draws: true,
+		},
+		{ when: "the page never says it drew one", address: "localhost:3000/", draws: false },
+	]) {
+		it.live(
+			`says at once who has it where ${when}`,
+			() =>
+				Effect.gen(function* () {
+					const { browsers, allow } = yield* browsersHere
+					yield* allow
+					const server = yield* browsers.server("s1")
+					yield* asking(server, { _tag: "Open", address })
+					const page = yield* watching(browsers, "s1", draws)
+					yield* page.up((stands) => stands.address === `http://${address}` && !stands.held)
+					yield* page.say({ _tag: "Take" })
+					yield* page.up(({ held }) => held).pipe(Effect.timeout("2 seconds"))
+					yield* page.say({ _tag: "GiveBack" })
+					yield* page.up(({ held }) => !held).pipe(Effect.timeout("2 seconds"))
+				}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+			60_000,
+		)
+	}
+
+	it.live(
+		"is shown again after a picture its browser never answered for",
+		() =>
+			Effect.gen(function* () {
+				const { browsers, allow } = yield* browsersHere
+				yield* allow
+				const server = yield* browsers.server("s1")
+				yield* asking(server, { _tag: "Open", address: "localhost:3000/stalls-once" })
+				const page = yield* watching(browsers, "s1")
+				yield* page.picture.pipe(Effect.timeout("10 seconds"))
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 		60_000,
 	)
