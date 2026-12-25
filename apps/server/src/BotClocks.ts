@@ -1,6 +1,7 @@
 import type { Board as TheBoard } from "@kira/board/Board"
 import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAIT, cappedWords } from "@kira/board/BotTasks"
+import { MACHINE_AWAY, MACHINE_AWAY_MOST } from "@kira/board/BotMachines"
 import { runNote, SEND_GIVE_UP, STILL_BUSY } from "@kira/board/ConversationRuns"
 import type { Heard } from "@kira/board/BotTasks"
 import { limitStopOf } from "@kira/board/SpendLimits"
@@ -221,20 +222,28 @@ const botClocksOf = (
 								...faultOf(error),
 							}).pipe(
 								Effect.andThen(
-									now - run.slot > SEND_GIVE_UP
-										? Effect.sync(() => {
-												board.conversationRuns.ended(
-													run.id,
-													"failed",
-													"the agent service did not take it",
-													now,
+									// a machine is waited for longer, as it may be asleep: then that time is
+									// skipped, which is no failure of the task's
+									board.hosted.onMachine(where.chat)
+										? now - run.slot > Math.min(run.patience, MACHINE_AWAY_MOST)
+											? Effect.sync(() =>
+													board.conversationRuns.ended(run.id, "skipped", MACHINE_AWAY, now),
 												)
-												// a task that could not be put to its bot three times in a row is paused
-												if (run.source === "task") {
-													board.tasks.ranBadly(run.sourceId, now)
-												}
-											})
-										: Effect.void,
+											: Effect.void
+										: now - run.slot > SEND_GIVE_UP
+											? Effect.sync(() => {
+													board.conversationRuns.ended(
+														run.id,
+														"failed",
+														"the agent service did not take it",
+														now,
+													)
+													// a task that could not be put to its bot three times in a row is paused
+													if (run.source === "task") {
+														board.tasks.ranBadly(run.sourceId, now)
+													}
+												})
+											: Effect.void,
 								),
 							),
 						),
@@ -249,6 +258,20 @@ const botClocksOf = (
 			Effect.andThen(
 				Effect.sync(() => board.tasks.due(now)),
 				(chats) => Effect.andThen(deliver(now), chats.length === 0 ? Effect.void : started),
+			),
+	}
+	/** A task's chat whose machine did not come for it within the hour: that time is skipped. */
+	const away: Clock = {
+		name: "bot tasks whose machine is away",
+		nextDue: () => Effect.sync(() => board.botMachines.overdueAt()),
+		tend: (now) =>
+			Effect.andThen(
+				Effect.sync(() => {
+					for (const chat of board.botMachines.overdue(now)) {
+						board.tasks.away(chat, now)
+					}
+				}),
+				started,
 			),
 	}
 	// a run that waits for its conversation to rest is looked at again, until it is sent or skipped
@@ -684,6 +707,7 @@ const botClocksOf = (
 		pages,
 		watchedApps(board, checkfu),
 		asides,
+		away,
 		backClock(board, checkfu),
 	]
 }

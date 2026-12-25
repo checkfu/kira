@@ -21,6 +21,7 @@ import {
 	TAKES_SERVERS,
 	PULL_WORDS,
 	RUN_LOGS,
+	RUNS_BOTS,
 	MAX_KEYS,
 	packView,
 	readFromMachine,
@@ -159,6 +160,14 @@ export type ForgetAnswer =
 	| { readonly _tag: "Offline" }
 	| { readonly _tag: "Outdated" }
 	| { readonly _tag: "Unanswered" }
+
+/** A picture's kind as the end of its file's name on the machine. */
+export const PICTURE_KINDS = {
+	"image/png": "png",
+	"image/jpeg": "jpg",
+	"image/gif": "gif",
+	"image/webp": "webp",
+} as const
 
 /** What is said to an agent: its words and pictures, and how it goes in (see `say` on the wire). */
 export type Said = Omit<Extract<ToMachine, { readonly _tag: "say" }>, "_tag" | "ask" | "session">
@@ -497,7 +506,8 @@ export const makeRelay = (lines: Lines, first: number) => {
 				machine === undefined ||
 				!checksProgram(machine) ||
 				((said.pictures?.length ?? 0) > 0 && !machine.can.includes(FOLLOW_UP_PICTURES)) ||
-				((said.attached?.length ?? 0) > 0 && !attaches(machine))
+				((said.attached?.length ?? 0) > 0 && !attaches(machine)) ||
+				(said.before !== undefined && !machine.can.includes(RUNS_BOTS))
 			) {
 				answer({ _tag: machine === undefined ? "Offline" : "Outdated" })
 				return () => {}

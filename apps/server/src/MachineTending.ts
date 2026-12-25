@@ -29,7 +29,7 @@ const machineTendingOf = <E>(
 				.filter((each) => each.state === "active")
 				.map((each) => each.email),
 		),
-		sessions: board.code.liveOnMachines(),
+		sessions: [...board.code.liveOnMachines(), ...board.botMachines.live()],
 	})
 	let stood = standing()
 	/** The sessions whose machine has been told they wait for a terminal. */
@@ -43,8 +43,8 @@ const machineTendingOf = <E>(
 	 * Keeps the machines in step with the board, read after every change
 	 * so it holds however the change was made.
 	 *
-	 * A new session that waits for its terminal: its machine is told. A
-	 * machine that is away reads its sessions when it is back.
+	 * A new session that waits for its terminal, or one that is back: its
+	 * machine is told. A machine that is away reads its sessions when it is back.
 	 *
 	 * A session archived, a machine revoked, a member removed: lines opened
 	 * before may no longer be allowed, so the machines they touch drop
@@ -59,7 +59,11 @@ const machineTendingOf = <E>(
 				owedDrop.add(machine)
 			}
 		}
-		const owed = now.sessions.filter(({ terminal }) => terminal === null)
+		const were = new Set(stood.sessions.map(({ session }) => session))
+		// one that waits for its terminal, or is back: a bot that was paused goes on where it was
+		const owed = now.sessions.filter(
+			({ session, terminal }) => terminal === null || !were.has(session),
+		)
 		const fresh = new Set(
 			owed.filter(({ session }) => !poked.has(session)).map(({ machine }) => machine),
 		)

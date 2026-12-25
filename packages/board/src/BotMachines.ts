@@ -36,7 +36,7 @@ export const MACHINE_AWAY_MOST = 60 * 60_000
 /** What a conversation says that was over before its agent began. */
 const CLOSED = "Its bot no longer runs there. Try again to start it where the bot runs now."
 /** Why such a time did not run, as its run says it. */
-export const MACHINE_AWAY = "its machine was away for an hour"
+export const MACHINE_AWAY = "its machine was away"
 
 const MachineChat = Schema.Struct({
 	id: Schema.String,

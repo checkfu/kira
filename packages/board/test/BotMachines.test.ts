@@ -1,0 +1,297 @@
+import { assert, describe, it } from "vitest"
+import { chatOfMachineRun, machineRun } from "../src/BotEngine.ts"
+import { MACHINE_AWAY_MOST } from "../src/BotMachines.ts"
+import { makeBoard } from "../src/Board.ts"
+import { actorOf } from "../src/Bots.ts"
+import type { CodeEvent } from "../src/CodeFeed.ts"
+import type { Definition } from "../src/Automations.ts"
+import { isRefused } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// A bot that runs on its person's own machine (BotMachines.ts): who may put one there, whose words go
+// there, and what ends it at once.
+
+const ADA = "ada@example.com"
+const BOB = "bob@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+const MINI = `machine_${"1".repeat(32)}`
+const BOBS = `machine_${"2".repeat(32)}`
+const CHAT = "chat_00000001"
+const NEXT = "chat_00000002"
+const T0 = Date.UTC(2026, 11, 14, 8, 0)
+const NINE = T0 + 3_600_000
+const ada = (at = T0) => person(ADA, at)
+const ENGINE = { machine: MINI, tool: "claude", name: "Claude" }
+
+const setUp = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", ada(1))
+	board.people.invite(BOB, ada(1))
+	board.people.join(BOB, "Bob", person(BOB, 1))
+	board.machines.connect({ id: MINI, name: "Studio" }, ada(2))
+	board.machines.saidRunsBots(MINI, true)
+	board.machines.connect({ id: BOBS, name: "Laptop" }, person(BOB, 2))
+	board.machines.saidRunsBots(BOBS, true)
+	board.hosted.make({ id: MAX, name: "Max", emoji: "M", instructions: "" }, ada(3), null)
+	board.hosted.made(MAX, { agent: "agent_1", vault: "vlt_1", keyDigest: "d1" }, 4)
+	return board
+}
+type Made = ReturnType<typeof setUp>
+
+/** Max on Ada's machine, in a conversation that has begun there and whose key is `k1`. */
+const running = () => {
+	const board = setUp()
+	board.hosted.edit(MAX, { engine: ENGINE }, ada())
+	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi", main: true }, ada())
+	board.botMachines.keyed(CHAT, MINI, "k1")
+	board.botMachines.placed(CHAT, MINI, T0)
+	return board
+}
+
+const refusedAs = (work: () => void): string => {
+	try {
+		work()
+	} catch (error) {
+		return isRefused(error) ? error.tag : String(error)
+	}
+	return "none"
+}
+
+const event = (seq: number, type: string, more: Partial<CodeEvent> = {}): CodeEvent => ({
+	seq,
+	id: `e${seq}`,
+	type,
+	at: new Date(T0 + seq).toISOString(),
+	text: "",
+	tool: null,
+	toolId: null,
+	kind: null,
+	isError: false,
+	tokens: 0,
+	...more,
+})
+
+describe("where a bot runs", () => {
+	it("is its own person's to choose, on a machine of their own that can run one", () => {
+		const board = setUp()
+		const set = (engine: typeof ENGINE, by = ada()) =>
+			refusedAs(() => board.hosted.edit(MAX, { engine }, by))
+		assert.notStrictEqual(set(ENGINE, person(BOB, T0)), "none")
+		assert.notStrictEqual(set(ENGINE, actorOf(ADA, MAX, "mcp", T0)), "none")
+		assert.strictEqual(set({ ...ENGINE, machine: BOBS }), "BadInput")
+		// one whose connector is from before this, or went back to it
+		board.machines.saidRunsBots(MINI, false)
+		assert.strictEqual(set(ENGINE), "BadInput")
+		board.machines.saidRunsBots(MINI, true)
+		assert.strictEqual(set(ENGINE), "none")
+		assert.deepStrictEqual(board.hosted.get(MAX)?.engine, ENGINE)
+	})
+
+	it("is never a machine while it is shared, nor is one there shared", () => {
+		const board = setUp()
+		board.hosted.edit(MAX, { shared: true }, ada())
+		assert.strictEqual(
+			refusedAs(() => board.hosted.edit(MAX, { engine: ENGINE }, ada())),
+			"BadInput",
+		)
+		board.hosted.edit(MAX, { shared: false }, ada())
+		board.hosted.edit(MAX, { engine: ENGINE }, ada())
+		assert.strictEqual(
+			refusedAs(() => board.hosted.edit(MAX, { shared: true }, ada())),
+			"BadInput",
+		)
+	})
+
+	it("is put back by undo, which ends what it began on the machine", () => {
+		const board = running()
+		const line = board.history("hosted_bot", MAX).find(({ field }) => field === "engine")
+		board.undo(line?.seq ?? 0, ada(T0 + 1), "undo-1")
+		assert.isNull(board.hosted.get(MAX)?.engine)
+		assert.isUndefined(board.botMachines.byKey("k1"))
+		assert.deepStrictEqual(board.botMachines.onMachine(MINI), [])
+	})
+})
+
+describe("a conversation on a machine", () => {
+	it("is what its person starts, told to their machine alone, with a run of its own", () => {
+		const board = running()
+		assert.strictEqual(board.hosted.chat(CHAT)?.run, machineRun(CHAT))
+		assert.strictEqual(chatOfMachineRun(machineRun(CHAT)), CHAT)
+		assert.isNull(chatOfMachineRun("sesn_1"))
+		assert.deepStrictEqual(
+			board.botMachines.onMachine(MINI).map(({ id, person: whose }) => [id, whose]),
+			[[CHAT, ADA]],
+		)
+		assert.deepStrictEqual(board.botMachines.onMachine(BOBS), [])
+		assert.strictEqual(
+			refusedAs(() => board.botMachines.said(CHAT, BOBS, [event(1, "agent.message")])),
+			"NotFound",
+		)
+		assert.strictEqual(
+			refusedAs(() => board.botMachines.keyed(CHAT, BOBS, "theirs")),
+			"NotFound",
+		)
+		assert.deepStrictEqual(board.botMachines.byKey("k1"), { bot: MAX, person: ADA })
+	})
+
+	it("is not told to a connector that no longer says it can run one", () => {
+		const board = running()
+		board.machines.saidRunsBots(MINI, false)
+		assert.deepStrictEqual(board.botMachines.onMachine(MINI), [])
+	})
+
+	it("ends at once with its key, whichever way it is turned off", () => {
+		const ways: ReadonlyArray<readonly [string, (board: Made) => void]> = [
+			["set back to the service", (board) => board.hosted.edit(MAX, { engine: null }, ada())],
+			["the machine disconnected", (board) => void board.revokeMachine(MINI, ada())],
+			["its keys forgotten", (board) => board.botMachines.forgetKeys(MAX, ada())],
+			["retired", (board) => void board.disconnectBot(MAX, ada())],
+			["paused", (board) => void board.bots.set(MAX, "paused", true, ada())],
+		]
+		for (const [way, turnOff] of ways) {
+			const board = running()
+			assert.isDefined(board.botMachines.byKey("k1"), way)
+			turnOff(board)
+			assert.isUndefined(board.botMachines.byKey("k1"), way)
+			assert.isUndefined(board.botMachines.where(CHAT), way)
+			assert.deepStrictEqual(board.botMachines.onMachine(MINI), [], way)
+			assert.strictEqual(
+				refusedAs(() => board.botMachines.keyed(CHAT, MINI, "k2")),
+				"NotFound",
+				way,
+			)
+		}
+	})
+
+	it("has its keys forgotten by its person alone", () => {
+		const board = running()
+		for (const by of [person(BOB, T0), actorOf(ADA, MAX, "mcp", T0)]) {
+			assert.notStrictEqual(
+				refusedAs(() => board.botMachines.forgetKeys(MAX, by)),
+				"none",
+			)
+		}
+		assert.isDefined(board.botMachines.byKey("k1"))
+	})
+
+	it("says what its agent asks, until that is answered", () => {
+		const board = running()
+		const ask = {
+			id: "ask_1",
+			choices: [
+				{ id: "always", name: "Always", kind: "allow_always" as const },
+				{ id: "once", name: "Once", kind: "allow_once" as const },
+				{ id: "no", name: "No", kind: "reject_once" as const },
+			],
+		}
+		board.botMachines.said(CHAT, MINI, [
+			event(1, "user.message", { text: "Hi" }),
+			event(2, "agent.tool_use", { tool: "bash", toolId: "c1", text: "ls", gate: "asked", ask }),
+		])
+		board.botMachines.stood(CHAT, "waiting", T0)
+		assert.deepStrictEqual(board.botMachines.asks(CHAT), [
+			{ call: "c1", ask: "ask_1", tool: "bash", input: "ls", yes: "once", no: "no" },
+		])
+		board.botMachines.said(CHAT, MINI, [event(3, "user.tool_confirmation", { toolId: "c1" })])
+		assert.deepStrictEqual(board.botMachines.asks(CHAT), [])
+	})
+
+	it("that never began is tried again where its bot runs now", () => {
+		const board = setUp()
+		board.hosted.edit(MAX, { engine: ENGINE }, ada())
+		board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, ada())
+		board.hosted.edit(MAX, { engine: null }, ada())
+		assert.isNotNull(board.hosted.chat(CHAT)?.failure)
+		board.hosted.retryChat(CHAT, ada())
+		assert.isFalse(board.hosted.onMachine(CHAT))
+		assert.isNull(board.hosted.chat(CHAT)?.failure)
+	})
+})
+
+/** A flow of one chat step of Max's, in Ada's conversation with him. */
+const flow = (trigger: Definition["trigger"], prompt = "Read my inbox"): Definition => ({
+	trigger,
+	start: "say",
+	steps: { say: { kind: "chat", prompt, bot: MAX, runsIn: "chat", next: null } },
+	bot: MAX,
+	budget: 25,
+})
+const NINE_DAILY = {
+	kind: "schedule" as const,
+	cron: "0 9 * * *",
+	timezone: "UTC",
+	once: null,
+	catchUp: false,
+}
+
+/** Where the chat step of a run of this flow goes, saved and turned on by Ada. */
+const stepOf = (board: Made, definition: Definition, outside = false) => {
+	board.automations.create({ id: "a1", title: "Look" }, ada(), "a1")
+	const saved = board.automations.saveDraft("a1", 0, definition, ada(), "a1:d")
+	assert.deepStrictEqual(saved.problems, [])
+	board.automations.turnOn("a1", 1, saved.digest, {}, ada(), "on")
+	board.automations.runNow("a1", ada(NINE), "run-1")
+	const [run] = board.automations.runs("a1")
+	if (run === undefined) {
+		return assert.fail("no run was made")
+	}
+	const id = board.automations.chatOfStep(
+		{ ...run, forPerson: ADA, outside },
+		{ name: "say", visit: 1, bot: MAX, prompt: "Read my inbox", runsIn: "chat" },
+		"UTC",
+		NINE,
+	)
+	const due = board.conversationRuns.due().find((each) => each.run.id === id)
+	return { id, due }
+}
+
+describe("what goes to a machine by itself", () => {
+	it("is a schedule its person wrote, and never one that came from outside", () => {
+		const own = running()
+		own.hosted.stood(CHAT, "idle", T0)
+		assert.notStrictEqual(stepOf(own, flow(NINE_DAILY)).due?.where._tag, "Nowhere")
+
+		const outside = running()
+		outside.hosted.stood(CHAT, "idle", T0)
+		assert.isUndefined(stepOf(outside, flow(NINE_DAILY), true).due)
+		assert.deepStrictEqual(
+			outside.botMachines.onMachine(MINI).map(({ id }) => id),
+			[CHAT],
+		)
+	})
+
+	it("waits an hour for a machine that is away, and is then skipped in words", () => {
+		const board = setUp()
+		board.hosted.edit(MAX, { engine: ENGINE }, ada())
+		const task = `task_${"1".repeat(32)}`
+		board.tasks.add(
+			{ id: task, bot: MAX, prompt: "What's due?", cron: "0 9 * * *", timezone: "UTC" },
+			ada(),
+		)
+		const [chat] = board.tasks.due(NINE)
+		assert.deepStrictEqual(
+			board.botMachines.onMachine(MINI).map(({ id }) => id),
+			[chat],
+		)
+		assert.strictEqual(board.botMachines.overdueAt(), NINE + MACHINE_AWAY_MOST)
+		assert.deepStrictEqual(board.botMachines.overdue(NINE + MACHINE_AWAY_MOST - 1), [])
+		assert.deepStrictEqual(board.botMachines.overdue(NINE + MACHINE_AWAY_MOST), [chat])
+		board.tasks.away(chat ?? "", NINE + MACHINE_AWAY_MOST)
+		assert.include(board.tasks.history(task, ada())[0], {
+			state: "skipped",
+			why: "its machine was away",
+		})
+		assert.isNull(board.botMachines.overdueAt())
+		assert.deepStrictEqual(board.botMachines.onMachine(MINI), [])
+		assert.isFalse(board.tasks.of(MAX, ADA)[0]?.paused)
+	})
+
+	it("is nothing of another member's, who can't write to the bot at all", () => {
+		const board = running()
+		assert.notStrictEqual(
+			refusedAs(() => board.hosted.startChat({ id: NEXT, bot: MAX, text: "Hi" }, person(BOB, T0))),
+			"none",
+		)
+	})
+})
