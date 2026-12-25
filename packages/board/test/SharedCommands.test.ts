@@ -142,6 +142,7 @@ const AT_DOOR: Record<Read, { readonly by: string } | { readonly none: string }>
 	AutomationSecretList: { none: "names of secrets a person saved" },
 	AutomationSamples: { none: "example deliveries for the editor" },
 	SecretAsks: { none: "waits for its person" },
+	ConnectionOffers: { none: "waits for its person" },
 	AutomationRunGet: { by: "get run" },
 	AutomationRunTrace: { by: "get run" },
 	AutomationStepTest: { none: "tries an unsaved draft from the editor" },

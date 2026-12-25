@@ -49,6 +49,13 @@ describe("a chat's More menu", () => {
 		assert.deepStrictEqual(said({ narrow: true, ended: true }), ["Library", "Commands"])
 	})
 
+	it("holds Call on a phone, by what a press would do, where the bot can be called", () => {
+		assert.strictEqual(said({ narrow: true, call: "Call" })[0], "Call")
+		assert.strictEqual(said({ narrow: true, call: "End call" })[0], "End call")
+		assert.notInclude(said({ narrow: true, call: null }), "Call")
+		assert.notInclude(said({ call: "Call" }), "Call")
+	})
+
 	it("holds Add a bot on a phone, where the header has no room for its button, and nowhere else", () => {
 		assert.include(said({ narrow: true, main: true, addBot: true }), "Add a bot")
 		assert.notInclude(said({ narrow: true, main: true }), "Add a bot")

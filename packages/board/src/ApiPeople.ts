@@ -11,8 +11,9 @@ import { BotLearning as Learning } from "./BotLearning.ts"
 import { BotSuggestion, BotCheckIn as CheckIn, SuggestionAnswer } from "./BotSuggestions.ts"
 import { Timeline, TimelineAsked } from "./BotTimeline.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
-import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
+import { Bot, BotChoice, BotId, BotName, ClientName } from "./Bots.ts"
 import { Made, MadeAsked } from "./ChatMade.ts"
+import { ConnectionOfferShown, OfferId } from "./ConnectionOffers.ts"
 import { AccountLabel, Connection, NewConnection } from "./Connections.ts"
 import { RunsIn } from "./ConversationRuns.ts"
 import { Cost, TaskSpent, TurnSpent } from "./Costs.ts"
@@ -120,6 +121,13 @@ export class Bots extends Rpc.make("Bots", {
 export class BotDisconnect extends Rpc.make("BotDisconnect", {
 	payload: { id: BotId },
 	success: Bot,
+	error: Refused,
+}) {}
+
+/** Makes a key for the caller's scripts: a connected app of theirs, and its key, shown once and never kept. */
+export class ScriptKeyMake extends Rpc.make("ScriptKeyMake", {
+	payload: { name: ClientName },
+	success: Schema.Struct({ bot: Bot, key: Schema.String }),
 	error: Refused,
 }) {}
 
@@ -850,8 +858,33 @@ export class ConnectionGet extends Rpc.make("ConnectionGet", {
 
 /** Gives one of the person's own agents (or the workspace) an outside server, to be checked. People only. */
 export class ConnectionStart extends Rpc.make("ConnectionStart", {
-	payload: { connection: NewConnection, key: Key },
+	payload: {
+		connection: NewConnection,
+		/** the bot's offer it is begun for: that bot takes it, in the same write */
+		offer: Schema.optional(OfferId),
+		key: Key,
+	},
 	success: Connection,
+	error: Refused,
+}) {}
+
+/** The apps a bot of the caller's has offered to use, and they have not answered or not finished connecting. */
+export class ConnectionOffers extends Rpc.make("ConnectionOffers", {
+	payload: { bot: BotId },
+	success: Schema.Array(ConnectionOfferShown),
+	error: Refused,
+}) {}
+
+/** The caller has the bot take the connection the workspace has already. People only. */
+export class ConnectionOfferTake extends Rpc.make("ConnectionOfferTake", {
+	payload: { id: OfferId, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** The caller says not now to a bot's offer. People only. */
+export class ConnectionOfferDecline extends Rpc.make("ConnectionOfferDecline", {
+	payload: { id: OfferId },
 	error: Refused,
 }) {}
 
@@ -944,6 +977,7 @@ export const PeopleCalls = RpcGroup.make(
 	Bots,
 	BotNames,
 	BotDisconnect,
+	ScriptKeyMake,
 	HostedBots,
 	HostedBotsShared,
 	HostedBotMake,
@@ -1023,6 +1057,9 @@ export const PeopleCalls = RpcGroup.make(
 	Connections,
 	ConnectionGet,
 	ConnectionStart,
+	ConnectionOffers,
+	ConnectionOfferTake,
+	ConnectionOfferDecline,
 	ConnectionConfirm,
 	ConnectionToolName,
 	ConnectionLabel,

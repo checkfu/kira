@@ -34,6 +34,8 @@ const machineTendingOf = <E>(
 	let stood = standing()
 	/** The sessions whose machine has been told they wait for a terminal. */
 	let poked = new Set<string>()
+	/** The starts and stops of runs whose machine has been told to look. */
+	let runsPoked = new Set<string>()
 	/**
 	 * The machines still owed a drop: one whose drop failed keeps a line open that may no longer
 	 * be allowed, so it is asked again after the next change until it answers.
@@ -43,8 +45,8 @@ const machineTendingOf = <E>(
 	 * Keeps the machines in step with the board, read after every change
 	 * so it holds however the change was made.
 	 *
-	 * A new session that waits for its terminal: its machine is told. A
-	 * machine that is away reads its sessions when it is back.
+	 * A new session that waits for its terminal, or a run to start or stop: its
+	 * machine is told. A machine that is away reads its sessions when it is back.
 	 *
 	 * A session archived, a machine revoked, a member removed: lines opened
 	 * before may no longer be allowed, so the machines they touch drop
@@ -63,8 +65,15 @@ const machineTendingOf = <E>(
 		const fresh = new Set(
 			owed.filter(({ session }) => !poked.has(session)).map(({ machine }) => machine),
 		)
+		const runs = board.codeScriptRuns.unheard()
+		for (const { machine, what } of runs) {
+			if (!runsPoked.has(what)) {
+				fresh.add(machine)
+			}
+		}
 		stood = now
 		poked = new Set(owed.map(({ session }) => session))
+		runsPoked = new Set(runs.map(({ what }) => what))
 		return Effect.andThen(
 			Effect.forEach(
 				[...owedDrop],

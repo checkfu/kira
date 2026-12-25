@@ -184,10 +184,23 @@ const setUp = (
 					Effect.sync(() => void dropped.push(channel)),
 				),
 			dropFolder: (folder: string) => Effect.sync(() => void dropped.push(folder)),
+			modelsBeside: () => Effect.succeed(["house/usual", "house/fast", "house/unpriced"]),
+			prices: Effect.succeed(
+				new Map([
+					["house/usual", 10],
+					["house/fast", 2],
+					["house/unpriced", null],
+				]),
+			),
 			archiveAgent: (agent: string) =>
 				Effect.andThen(
 					options.archiving?.() ?? Effect.void,
 					Effect.sync(() => void archived.push(agent)),
+				),
+			archiveAutomation: (copy: string) =>
+				Effect.andThen(
+					options.archiving?.() ?? Effect.void,
+					Effect.sync(() => void archived.push(copy)),
 				),
 		}
 		const tend = yield* makeBotTending(
@@ -308,6 +321,37 @@ describe("tending bots that live in kira", () => {
 				aside?.failure,
 				"The agent service no longer has this conversation, so there is nothing to ask on the side.",
 			)
+		}),
+	)
+
+	it.effect("starts an automation's own chat on the model its step names, or says why not", () =>
+		Effect.gen(function* () {
+			const { board, started, tend, land } = yield* setUp()
+			board.automations.create({ id: "a1", title: "Daily" }, person(ADA, 3), "a1")
+			const asks = (number: number, model: string | null) =>
+				Effect.gen(function* () {
+					const run = board.automations.chatOfStep(
+						{ id: `a1.${number}`, automation: "a1", number, forPerson: ADA, outside: false },
+						{ name: "chat", visit: 1, prompt: "Is it up?", bot: MAX, runsIn: "local", model },
+						"UTC",
+						3 + number,
+					)
+					yield* tend
+					yield* land
+					return board.hosted.chat(board.conversationRuns.get(run)?.chat ?? "")
+				})
+			assert.isNull((yield* asks(1, "house/fast"))?.failure)
+			assert.strictEqual(started.at(-1)?.model, "house/fast")
+			assert.strictEqual(started.at(-1)?.sent?.kira?.line, "Automation: Daily, on fast")
+			yield* asks(2, null)
+			assert.isUndefined(started.at(-1)?.model)
+			assert.lengthOf(started, 2)
+			// another provider's, or no longer listed
+			assert.include((yield* asks(3, "other/x"))?.failure ?? "", "can't run on other/x")
+			// a cost that can't be held to the bot's limit
+			board.hosted.edit(MAX, { limit: 5_000_000 }, person(ADA, 20))
+			assert.include((yield* asks(30, "house/unpriced"))?.failure ?? "", "no known price")
+			assert.lengthOf(started, 2)
 		}),
 	)
 
@@ -920,6 +964,29 @@ describe("tending a bot its person shares", () => {
 			assert.deepStrictEqual(archived, [agent])
 			assert.deepStrictEqual(board.hosted.agentsGone(5), [])
 		}),
+	)
+
+	it.effect(
+		"archives what the host kept for a watch that is gone, asked again until it answers",
+		() =>
+			Effect.gen(function* () {
+				let down = true
+				const { board, archived, tend, land } = yield* setUp({
+					archiving: () =>
+						down
+							? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
+							: Effect.void,
+				})
+				// a copy made for a watch that went while it was being made
+				board.watches.appCopied("watch_gone", "auto_1", "digest")
+				yield* tend
+				yield* land
+				assert.deepStrictEqual([archived, board.watches.copiesGone(5)], [[], ["auto_1"]])
+				down = false
+				yield* tend
+				yield* land
+				assert.deepStrictEqual([archived, board.watches.copiesGone(5)], [["auto_1"], []])
+			}),
 	)
 
 	for (const order of ["the old vault dropped first", "the old vault dropped with the new key"]) {
@@ -1709,6 +1776,32 @@ describe("a bot's agent and its connections", () => {
 				)
 				assert.deepStrictEqual(held?.tools, [])
 				assert.isDefined(board)
+			}),
+		)
+
+		it.effect("lists those of a server no bot takes yet, and asks none whose key is kept", () =>
+			Effect.gen(function* () {
+				const asked: Array<string> = []
+				const { board, tend, land, creds } = yield* setUp({
+					lists: (server) =>
+						Effect.sync(() => {
+							asked.push(server)
+							return both
+						}),
+				})
+				board.settings.sayWorkspaceVaultId("vlt_workspace")
+				creds.push({ ...KEY, vault: "vlt_workspace", metadata: { kira_connection: "c_keyed" } })
+				for (const [id, server] of [
+					["c_open", "https://open.example.com/mcp"],
+					["c_keyed", SERVER],
+				] as const) {
+					board.connections.start({ id, owner: "workspace", server }, person(ADA, 10), id)
+				}
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(asked, ["https://open.example.com/mcp"])
+				assert.strictEqual(board.connections.get("c_open")?.found.length, 2)
+				assert.isNull(board.connections.get("c_keyed")?.foundDigest)
 			}),
 		)
 

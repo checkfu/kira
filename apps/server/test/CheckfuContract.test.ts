@@ -471,6 +471,7 @@ const calls = (host: Checkfu) =>
 		],
 		startChat: [
 			host.startChat(chatted),
+			host.startChat({ ...chatted, model: "house/b" }),
 			host.startChat({
 				...chatted,
 				folder: "memstore_1",
@@ -580,10 +581,17 @@ const calls = (host: Checkfu) =>
 				value,
 			),
 		],
-		addProjectSecret: [
-			host.addProjectSecret(
+		addSecret: [
+			host.addSecret(
 				"vlt_1",
-				{ name: "API_KEY", hosts: ["api.example.com"], project: "project_1", by: "Ada" },
+				{
+					name: "API_KEY",
+					hosts: ["api.example.com"],
+					header: "X-Api-Key",
+					before: "",
+					kept: { kira_key: "bot_secret", kira_bot: "agent_1" },
+					by: "Ada",
+				},
 				value,
 			),
 		],

@@ -3839,4 +3839,58 @@ CREATE TABLE bot_model_moves (
 	PRIMARY KEY (session, turn)
 ) STRICT, WITHOUT ROWID;
 `,
+	// a watch on a connected app: what it asks, the agent service's copy of that, and the run asked for and
+	// not answered yet. What a watch looks at goes with it, whoever deletes it, and its copy is then
+	// archived there
+	`
+ALTER TABLE bot_watch_pages ADD COLUMN connection TEXT;
+ALTER TABLE bot_watch_pages ADD COLUMN tool TEXT;
+ALTER TABLE bot_watch_pages ADD COLUMN input TEXT;
+ALTER TABLE bot_watch_pages ADD COLUMN copy TEXT;
+ALTER TABLE bot_watch_pages ADD COLUMN sent TEXT;
+ALTER TABLE bot_watch_pages ADD COLUMN run TEXT;
+ALTER TABLE bot_watch_pages ADD COLUMN run_at INTEGER;
+CREATE TABLE bot_watch_copies_gone (copy TEXT PRIMARY KEY) STRICT;
+DELETE FROM bot_watch_pages WHERE watch NOT IN (SELECT id FROM bot_watches);
+CREATE TRIGGER bot_watches_looked_at AFTER DELETE ON bot_watches BEGIN
+	DELETE FROM bot_watch_pages WHERE watch = old.id;
+END;
+CREATE TRIGGER bot_watch_pages_copy_gone AFTER DELETE ON bot_watch_pages
+WHEN old.copy IS NOT NULL BEGIN
+	INSERT OR IGNORE INTO bot_watch_copies_gone (copy) VALUES (old.copy);
+END;
+`,
+	// whether a bot's vault holds a secret of its own: neither its name nor anything of its value, which
+	// the agent service keeps. What it asks before may follow from it (HostedBots.ts, holdsSecrets)
+	`
+ALTER TABLE hosted_bots ADD COLUMN secrets INTEGER NOT NULL DEFAULT 0;
+`,
+	// the keys people made for their own scripts, each a connected app (ScriptKeys.ts): the key's digest,
+	// which no backup holds, so a workspace brought back from one has the app and a key that opens nothing
+	`
+CREATE TABLE script_keys (
+	bot TEXT PRIMARY KEY,
+	digest TEXT UNIQUE
+) STRICT;
+`,
+	// a bot offering to use an app, as a card in its person's chat (ConnectionOffers.ts): the chat it
+	// was in, and the connection its person began for it
+	`
+CREATE TABLE connection_offers (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	chat TEXT,
+	app TEXT,
+	name TEXT NOT NULL,
+	address TEXT NOT NULL,
+	why TEXT NOT NULL,
+	asked_at INTEGER NOT NULL,
+	outside INTEGER NOT NULL DEFAULT 0,
+	connection TEXT,
+	ended_at INTEGER,
+	ended TEXT
+) STRICT;
+CREATE INDEX connection_offers_bot ON connection_offers (bot, person, asked_at);
+`,
 ]

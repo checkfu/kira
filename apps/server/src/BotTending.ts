@@ -131,7 +131,10 @@ export const makeBotTending = (
 				| "dropFolder"
 				| "keptOutputs"
 				| "archiveAgent"
+				| "archiveAutomation"
 				| "credentials"
+				| "modelsBeside"
+				| "prices"
 		  >
 		| undefined,
 	later: (work: Effect.Effect<void>) => Effect.Effect<void>,
@@ -166,7 +169,10 @@ const tending = (
 				| "dropFolder"
 				| "keptOutputs"
 				| "archiveAgent"
+				| "archiveAutomation"
 				| "credentials"
+				| "modelsBeside"
+				| "prices"
 		  >
 		| undefined,
 	later: (work: Effect.Effect<void>) => Effect.Effect<void>,
@@ -185,6 +191,7 @@ const tending = (
 		effort: work.bot.effort,
 		mode: work.bot.mode,
 		toolsOff: work.bot.toolsOff,
+		secrets: work.secrets,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 		again: work.bot.remadeAt,
 	})
@@ -405,6 +412,17 @@ const tending = (
 			),
 		)
 
+	/** What the host kept for a watch on an app, once the watch is gone. */
+	const archiveCopy = (copy: string): Effect.Effect<boolean> =>
+		Effect.suspend(() => checkfu.archiveAutomation(copy)).pipe(
+			Effect.timeout(ASK_FOR),
+			Effect.andThen(Effect.sync(() => board.watches.copyDropped(copy))),
+			Effect.as(true),
+			Effect.catch((error) =>
+				Effect.as(Effect.logWarning(`bots: archiving a watch's copy: ${failureOf(error)}`), false),
+			),
+		)
+
 	/**
 	 * What each bot's agent last held of its connections, as a value to tell a change by: nothing
 	 * is held until it is pushed, which is also what a bot with none has. Kept here, not stored:
@@ -454,6 +472,66 @@ const tending = (
 		string,
 		{ readonly server: string; readonly confirmed: string; readonly until: number }
 	>()
+
+	/** What a server being checked said when asked for its tools with no key: whether its card says more now. */
+	const heardOf = (
+		connection: Connection,
+		said: Effect.Success<ReturnType<ListsTools>>,
+		now: number,
+	): boolean => {
+		if (said !== undefined && said !== "key" && "refused" in said) {
+			// the server answered and said no: said as it was, not left to run out of time
+			board.connections.refused(
+				connection.id,
+				`The server refused the check: it answered ${said.refused} when kira asked for its tools. Check its address, then check again.`,
+				now,
+			)
+			notListed.delete(connection.id)
+			return true
+		}
+		if (said === undefined || said === "key" || said.length === 0) {
+			notListed.set(connection.id, {
+				server: connection.server,
+				until: now + (said === undefined ? UNREACHED_KEPT : KEYS_KEPT),
+			})
+			return false
+		}
+		notListed.delete(connection.id)
+		board.connections.listed(connection.id, said, now)
+		return true
+	}
+	/** Whether a server being checked said a moment ago that it won't list its tools. */
+	const saidNo = (connection: Connection, now: number) => {
+		const no = notListed.get(connection.id)
+		return no !== undefined && no.server === connection.server && now < no.until
+	}
+
+	/**
+	 * Asks the workspace's servers that no bot takes yet for their tools, as a bot's look does for its own:
+	 * else one just connected waits out its check with nobody to ask it. One with a key was asked with it
+	 * when it was given (`listSignedIn`).
+	 */
+	const tendUnlisted = Effect.gen(function* () {
+		const now = yield* Clock.currentTimeMillis
+		const waiting = board.connections.unlisted().filter((each) => !saidNo(each, now))
+		if (lists === undefined || waiting.length === 0) {
+			return false
+		}
+		const vault = board.settings.workspaceVaultId()
+		const workspace =
+			vault === null ? [] : yield* checkfu.credentials(vault).pipe(Effect.timeout(ASK_FOR))
+		const asked = waiting.filter(
+			(each) =>
+				signInsIn([{ name: serverNameOf(each) }], [each], { own: [], workspace }).length === 0,
+		)
+		const said = yield* Effect.forEach(asked, (each) => lists(each.server), {
+			concurrency: LISTED_AT_ONCE,
+		})
+		if (asked.map((each, index) => heardOf(each, said[index], now)).includes(true)) {
+			yield* after
+		}
+		return false
+	}).pipe(Effect.orElseSucceed(() => false))
 
 	/**
 	 * Keeps a bot's agent holding the connections the board has for it: each working one that has a
@@ -525,8 +603,7 @@ const tending = (
 					if (keyed(connection)) {
 						continue
 					}
-					const no = notListed.get(connection.id)
-					if (no !== undefined && no.server === connection.server && now < no.until) {
+					if (saidNo(connection, now)) {
 						continue
 					}
 					asks.push({ connection, again: false })
@@ -538,42 +615,14 @@ const tending = (
 				let heard = false
 				asks.forEach(({ connection, again }, index) => {
 					const said = answers[index]
-					const refusal =
-						said !== undefined && said !== "key" && "refused" in said ? said : undefined
+					if (connection.state === "checking") {
+						heard = heardOf(connection, said, now) || heard
+						return
+					}
 					// a server that answered and said no is none that could be asked, outside its check
 					const answer =
 						said === undefined || said === "key" ? said : "refused" in said ? undefined : said
 					const until = now + (answer === undefined ? UNREACHED_KEPT : KEYS_KEPT)
-					if (connection.state === "checking") {
-						// the server answered and said no: said as it was, not left to run out of time
-						if (refusal !== undefined) {
-							board.connections.refused(
-								connection.id,
-								`The server refused the check: it answered ${refusal.refused} when kira asked for its tools. Check its address, then check again.`,
-								now,
-							)
-							notListed.delete(connection.id)
-							heard = true
-							return
-						}
-						if (answer === undefined || answer === "key" || answer.length === 0) {
-							notListed.set(connection.id, { server: connection.server, until })
-							return
-						}
-						notListed.delete(connection.id)
-						board.connections.listed(
-							connection.id,
-							answer.map(({ name, description, readOnly, inputSchema }) => ({
-								name,
-								description,
-								readOnly,
-								...(inputSchema === undefined ? {} : { inputSchema }),
-							})),
-							now,
-						)
-						heard = true
-						return
-					}
 					if (again) {
 						if (answer === "key") {
 							// it asks for a key now: not held on an old yes, and its card says so
@@ -688,6 +737,26 @@ const tending = (
 			: Effect.map(vaultsWith(vault), (vaults) => signInsIn(told, working, vaults))
 	}
 
+	/**
+	 * Why a chat can't run on the model asked for it alone; null when it can, or none was asked for.
+	 * Its bot's agent holds one provider's key, so another provider's model would be refused or paid by
+	 * somebody else; and what a model with no price costs could not be held to its bot's limit.
+	 */
+	const cannotRunOn = ({ chat, model, ownModel }: UnstartedChat) =>
+		Effect.gen(function* () {
+			if (ownModel === null) {
+				return null
+			}
+			if (!(yield* checkfu.modelsBeside(model)).includes(ownModel)) {
+				return `This bot can't run on ${ownModel}: the agent service doesn't list it, or it is another provider's. Pick another model for this step.`
+			}
+			const at = yield* Clock.currentTimeMillis
+			return board.botBudgets.standing(chat.bot, at)._tag !== "None" &&
+				typeof (yield* checkfu.prices).get(ownModel) !== "number"
+				? `This bot has a monthly limit, and ${ownModel} has no known price to hold to it. Pick another model for this step.`
+				: null
+		}).pipe(Effect.timeout(ASK_FOR))
+
 	/** What a conversation's own session starts with: what its bot keeps and knows for its person now. */
 	const startOf = ({
 		chat,
@@ -699,6 +768,7 @@ const tending = (
 		toolsOff,
 		teammate,
 		door,
+		ownModel,
 	}: UnstartedChat) =>
 		Effect.gen(function* () {
 			const kept = yield* gatherKept(board, checkfu, chat.bot, chat.person)
@@ -712,6 +782,7 @@ const tending = (
 				recalled: board.botRecall.toTell(chat.id, first, yield* Clock.currentTimeMillis),
 				teammate: teammate && door !== null ? { door, mode, toolsOff } : null,
 				signIns: teammate ? [] : yield* signInsNow(chat.bot, vault),
+				model: ownModel,
 			}
 			board.hosted.starting(chat.id, start)
 			return start
@@ -724,7 +795,7 @@ const tending = (
 	const freshSession = (waiting: UnstartedChat) =>
 		Effect.gen(function* () {
 			const { chat, first, sentWith } = waiting
-			const { recalled, teammate, ...start } = waiting.starting ?? (yield* startOf(waiting))
+			const { recalled, teammate, model, ...start } = waiting.starting ?? (yield* startOf(waiting))
 			board.botAsks.going(chat.id, yield* Clock.currentTimeMillis)
 			const run = yield* checkfu.startChat({
 				...start,
@@ -734,6 +805,7 @@ const tending = (
 				...(recalled.length === 0 ? {} : { notes: [{ _tag: "Recalled", notes: recalled }] }),
 				...(sentWith === null ? {} : keptOpening(sentWith)),
 				...(teammate === null ? {} : { teammate }),
+				...(model === null ? {} : { model }),
 			})
 			return { run, after: 0, recalled }
 		}).pipe(
@@ -764,6 +836,12 @@ const tending = (
 				return
 			}
 			const { from } = waiting
+			const unfit = starting === null ? yield* cannotRunOn(waiting) : null
+			if (unfit !== null) {
+				const at = yield* Clock.currentTimeMillis
+				board.hosted.failChat(chat.id, unfit, at)
+				return
+			}
 			if (chat.asideOf !== null && (from === null || !(yield* checkfu.forks))) {
 				const at = yield* Clock.currentTimeMillis
 				board.hosted.failChat(chat.id, NO_ASIDES, at)
@@ -854,6 +932,9 @@ const tending = (
 		board.hosted.foldersLeft(yield* Clock.currentTimeMillis)
 		const jobs = [
 			["workspace:vault", tendWorkspaceVault] as const,
+			...(board.connections.unlisted().length === 0
+				? []
+				: [["workspace:unlisted", tendUnlisted] as const]),
 			...board.hosted.work().map((work) => [`bot:${work.bot.id}`, tendBot(work)] as const),
 			...board.hosted
 				.unstarted(BOTS_A_TEND)
@@ -875,6 +956,9 @@ const tending = (
 			...board.hosted
 				.agentsGone(BOTS_A_TEND)
 				.map((agent) => [`agent:${agent}`, archiveAgent(agent)] as const),
+			...board.watches
+				.copiesGone(BOTS_A_TEND)
+				.map((copy) => [`watch:${copy}`, archiveCopy(copy)] as const),
 			// bots with connections (one being checked may be listed by its server), or that had some pushed: the rest have nothing to keep in step
 			...board.hosted
 				.onTheHost()

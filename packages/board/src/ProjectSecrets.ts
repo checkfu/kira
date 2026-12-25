@@ -1,10 +1,11 @@
 import { Schema } from "effect"
-import { SecretValue, SentSecret } from "./SecretRefs.ts"
+import { SecretHeader, SecretValue, SentSecret } from "./SecretRefs.ts"
 
 // A project's secrets, and its repository's access, as a person gives them: the one time kira sees a
-// value. Each goes straight to the agent service's vault; kira keeps none of it, only what the
-// service's credential says of it (a name, who set it, when). These are the limits the service
-// itself holds, so what the form accepts the service takes.
+// value. A bot's own secrets are the same thing in the bot's vault. Each goes straight to the agent
+// service's vault; kira keeps none of it, only what the service's credential says of it (a name, who
+// set it, when). These are the limits the service itself holds, so what the form accepts the service
+// takes.
 
 export { SecretValue }
 
@@ -66,6 +67,8 @@ export const SecretHosts = Schema.Array(SecretHost).check(
 export const GivenSecret = Schema.Struct({
 	value: SentSecret,
 	hosts: SecretHosts,
+	/** the header it travels in, the value alone; left out, Authorization as a bearer */
+	header: Schema.optional(SecretHeader),
 })
 export type GivenSecret = typeof GivenSecret.Type
 
@@ -79,6 +82,8 @@ export const GivenRepoAccess = Schema.Union([
 export const ProjectSecretShown = Schema.Struct({
 	name: Schema.String,
 	hosts: Schema.Array(Schema.String),
+	/** the header it travels in, where that is not Authorization */
+	header: Schema.optional(Schema.String),
 	by: Schema.NullOr(Schema.String),
 	at: Schema.NullOr(Schema.String),
 })

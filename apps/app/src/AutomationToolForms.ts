@@ -51,6 +51,12 @@ export const actionSchemaOf = (picked: ToolAction): Schema.Json => {
 		: null
 }
 
+/** A field's name as words: "replyTo" is "Reply to". */
+export const fieldWords = (name: string): string => {
+	const spaced = name.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase()
+	return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
 /** What a field's type is, once the parts that only say "may be none" are set aside. */
 const kindOf = (schema: Schema.Json): ToolFieldKind => {
 	if (!isRecord(schema)) {
@@ -129,7 +135,7 @@ const readInput = Schema.decodeUnknownOption(
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
 /** A step's input as the object it is, when it is one. */
-const objectOf = (text: string): Readonly<Record<string, Schema.Json>> | undefined =>
+export const objectOf = (text: string): Readonly<Record<string, Schema.Json>> | undefined =>
 	Option.getOrUndefined(readInput(text === "" ? "{}" : text))
 
 /** What sits at a path of an object, through the dotted parts of the path. */

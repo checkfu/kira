@@ -18,6 +18,14 @@ import type { Actor } from "./Values.ts"
 
 export const NewRun = Schema.Struct({ id: Id })
 
+/** The line of a session's history an agent's start or stop of a run leaves. */
+const RAN = "run"
+
+/** What an agent asks of a session's run. `can`: as for `start`. */
+export type RunAsked =
+	| { readonly do: "start"; readonly id: string; readonly can: boolean }
+	| { readonly do: "stop" }
+
 const Row = Schema.Struct({
 	id: Schema.String,
 	state: Schema.String,
@@ -29,7 +37,7 @@ const SENT: RunStands = { _tag: "Sent" }
 export const makeCodeScriptRuns = (
 	sql: Sql,
 	records: Records,
-	code: Pick<ReturnType<typeof makeCodeSessions>, "get" | "steered">,
+	code: Pick<ReturnType<typeof makeCodeSessions>, "get" | "steered" | "sayable">,
 	projects: Pick<ReturnType<typeof makeProjects>, "get">,
 	/** whether a person may type on a machine: its owner, and nobody else */
 	steers: (machine: string, actor: Actor) => boolean,
@@ -80,7 +88,107 @@ export const makeCodeScriptRuns = (
 		return other ?? null
 	}
 
+	/** Refuses a start that can't be, in words; false for one asked for before under the same id. */
+	const startable = (session: string, id: string, can: boolean): boolean => {
+		const before = of(session)
+		if (before?.id === id) {
+			return false
+		}
+		if (before !== null && before.state._tag !== "Over") {
+			throw refusal("Changed", "It runs already. Stop it first.")
+		}
+		if ((projectOf(session)?.run_script ?? null) === null) {
+			throw refusal("NotAllowedHere", "This project has no run script. Add one on its page.")
+		}
+		if (!can) {
+			throw refusal(
+				"Unavailable",
+				"Its machine isn't connected, or its connector is from before kira showed what a run writes. Update it there.",
+			)
+		}
+		if (
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM code_script_runs WHERE id = ?",
+				id,
+			).length > 0
+		) {
+			throw refusal("IdTaken")
+		}
+		return true
+	}
+	const begin = (session: string, id: string, at: number) =>
+		sql.atomically(() => {
+			records.beat()
+			sql.run("DELETE FROM code_script_runs WHERE session = ?", session)
+			sql.run(
+				"INSERT INTO code_script_runs (session, id, state, created_at) VALUES (?, ?, ?, ?)",
+				session,
+				id,
+				JSON.stringify(SENT),
+				at,
+			)
+		})
+	/** Asks for its end; one that is over already is put out of sight. */
+	const halt = (session: string, id: string, at: number) => {
+		const run = of(session)
+		if (run?.id === id && run.state._tag === "Over") {
+			remove(id)
+		} else if (run?.id === id && !run.stopping) {
+			records.beat()
+			sql.run("UPDATE code_script_runs SET stop_asked_at = ? WHERE id = ?", at, id)
+		}
+	}
+	/** Refuses, in words, what an agent may not have done in its person's session. */
+	const askable = (session: string, want: RunAsked, actor: Actor) => {
+		code.sayable(session, actor)
+		if ((code.get(session)?.machine ?? null) === null) {
+			throw refusal(
+				"NotAllowedHere",
+				"This session is on kira's host, where a project's run script can't be run yet.",
+			)
+		}
+		if (want.do === "start") {
+			startable(session, want.id, want.can)
+		} else if (of(session) === null) {
+			throw refusal("NotFound", "Nothing runs in this session.")
+		}
+	}
+
 	return {
+		askable,
+
+		/**
+		 * An agent has it started or stopped in a session of the person it acts for, and the session's
+		 * history says so. The script still runs only as its machine's owner allowed it there.
+		 */
+		asked: (session: string, want: RunAsked, actor: Actor, key: string): void => {
+			records.once(key, () => {
+				askable(session, want, actor)
+				const run = of(session)
+				if (want.do === "start") {
+					begin(session, want.id, actor.at)
+				} else if (run !== null) {
+					halt(session, run.id, actor.at)
+				}
+				const now = want.do === "start" ? "started" : "stopped"
+				records.noted("code_session", session, RAN, null, now, actor, key)
+				return session
+			})
+		},
+
+		/** The sessions whose machine has yet to hear of a start or a stop, by what it is to hear. */
+		unheard: () =>
+			rows(
+				sql,
+				Schema.Struct({ machine: Schema.String, run: Schema.String, stopping: Schema.Int }),
+				`SELECT s.machine, r.id AS run, r.stop_asked_at IS NOT NULL AS stopping
+				FROM code_script_runs r JOIN code_sessions s ON s.id = r.session
+				WHERE s.machine IS NOT NULL
+					AND (json_extract(r.state, '$._tag') = 'Sent' OR r.stop_asked_at IS NOT NULL)`,
+			).map(({ machine, run, stopping }) => ({ machine, what: `${run}:${stopping}` })),
+
 		/** What its machine is told of a session's run; null for a session with none. */
 		wanted: (session: string): RunWanted | null => {
 			const run = of(session)
@@ -108,43 +216,9 @@ export const makeCodeScriptRuns = (
 			if (over || (code.get(session)?.endAskedAt ?? null) !== null) {
 				throw refusal("NotAllowedHere", "This session has ended, so nothing is run in it.")
 			}
-			const before = of(session)
-			if (before?.id === id) {
-				return machine
+			if (startable(session, id, can)) {
+				begin(session, id, at)
 			}
-			if (before !== null && before.state._tag !== "Over") {
-				throw refusal("Changed", "It runs already. Stop it first.")
-			}
-			if ((projectOf(session)?.run_script ?? null) === null) {
-				throw refusal("NotAllowedHere", "This project has no run script. Add one on its page.")
-			}
-			if (!can) {
-				throw refusal(
-					"Unavailable",
-					"Its machine isn't connected, or its connector doesn't run scripts.",
-				)
-			}
-			if (
-				rows(
-					sql,
-					Schema.Struct({ id: Schema.String }),
-					"SELECT id FROM code_script_runs WHERE id = ?",
-					id,
-				).length > 0
-			) {
-				throw refusal("IdTaken")
-			}
-			sql.atomically(() => {
-				records.beat()
-				sql.run("DELETE FROM code_script_runs WHERE session = ?", session)
-				sql.run(
-					"INSERT INTO code_script_runs (session, id, state, created_at) VALUES (?, ?, ?, ?)",
-					session,
-					id,
-					JSON.stringify(SENT),
-					at,
-				)
-			})
 			return machine
 		},
 
@@ -154,13 +228,7 @@ export const makeCodeScriptRuns = (
 		 */
 		stop: (session: string, id: string, actor: Actor, at: number): string => {
 			const { machine } = code.steered(session, actor)
-			const run = of(session)
-			if (run?.id === id && run.state._tag === "Over") {
-				remove(id)
-			} else if (run?.id === id && !run.stopping) {
-				records.beat()
-				sql.run("UPDATE code_script_runs SET stop_asked_at = ? WHERE id = ?", at, id)
-			}
+			halt(session, id, at)
 			return machine
 		},
 
