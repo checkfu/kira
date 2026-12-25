@@ -232,7 +232,7 @@ export const automationsHosting = (core: AutomationsCore) => {
 						"spent",
 						seen.spent,
 						actor,
-						`mirror:${run}:spent:${at}`,
+						`mirror:${run}:spent:${seen.spent}:${at}`,
 					)
 				}
 			}),

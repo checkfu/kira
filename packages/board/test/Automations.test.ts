@@ -1527,6 +1527,23 @@ describe("running on Checkfu", () => {
 		assert.strictEqual(made.automations.run("a1.1")?.endedHow, "done")
 	})
 
+	it("goes from one wait to the next within one reading of the clock", () => {
+		const made = on()
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		manual(made, "k1", 20)
+		made.automations.started("a1.1", "run_1", 30)
+		const stands = () => {
+			const run = made.automations.run("a1.1")
+			return { life: run?.life, spent: run?.spent }
+		}
+		made.automations.mirrored("a1.1", { waitingOn: "look", spent: 1 }, 31)
+		assert.deepStrictEqual(stands(), { life: { _tag: "Waiting", on: "look" }, spent: 1 })
+		made.automations.mirrored("a1.1", { waitingOn: "tell", spent: 2 }, 31)
+		assert.deepStrictEqual(stands(), { life: { _tag: "Waiting", on: "tell" }, spent: 2 })
+		made.automations.mirrored("a1.1", { waitingOn: null, spent: 3 }, 31)
+		assert.deepStrictEqual(stands(), { life: { _tag: "Running" }, spent: 3 })
+	})
+
 	it("turns itself off after failures in a row at its limit, and its queued runs never start", () => {
 		const made = on()
 		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
