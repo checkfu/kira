@@ -9,7 +9,19 @@ import {
 	isModelError,
 	MODEL_DID_NOT_ANSWER,
 } from "@kira/board/CarryOn"
-import { Data, Effect, Equal, identity, Layer, Option, Ref, Result, Schema, Stream } from "effect"
+import {
+	Clock,
+	Data,
+	Effect,
+	Equal,
+	identity,
+	Layer,
+	Option,
+	Ref,
+	Result,
+	Schema,
+	Stream,
+} from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -120,6 +132,8 @@ interface Unanswered {
 	readonly words: string
 	/** null where that was not kira's own refusal: it was not heard, or does not know the address yet */
 	readonly status: number | null
+	/** no answer came, so what was asked may be done or not */
+	readonly lost?: boolean
 }
 
 const answerOf = <S extends Schema.Top & { readonly DecodingServices: never }>(
@@ -128,7 +142,11 @@ const answerOf = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	success: S,
 ) =>
 	http.execute(request).pipe(
-		Effect.mapError((): Unanswered => ({ words: "Couldn't reach the server.", status: null })),
+		Effect.mapError((): Unanswered => ({
+			words: "Couldn't reach the server.",
+			status: null,
+			lost: true,
+		})),
 		Effect.flatMap((response) =>
 			response.status < 300
 				? Effect.mapError(HttpClientResponse.schemaBodyJson(success)(response), (): Unanswered => ({
@@ -139,6 +157,8 @@ const answerOf = <S extends Schema.Top & { readonly DecodingServices: never }>(
 						Effect.fail<Unanswered>({
 							words: said ?? `The server answered ${response.status}.`,
 							status: said === null || said === MAYBE_UPDATING ? null : response.status,
+							// the server ended it part way, or something before it did
+							...(said === null && response.status >= 500 ? { lost: true } : {}),
 						}),
 					),
 		),
@@ -150,6 +170,38 @@ export const call = <S extends Schema.Top & { readonly DecodingServices: never }
 	request: HttpClientRequest.HttpClientRequest,
 	success: S,
 ) => Effect.mapError(answerOf(http, request, success), ({ words }) => words)
+
+/** The waits before a message with no answer is sent again, in milliseconds, and how old it may be by then. */
+const SENT_AGAIN_AFTER = [500, 1000, 2000, 4000]
+const SENT_AGAIN_WITHIN = 20_000
+
+/**
+ * Sends a message the server takes once under the name in it: one with no answer goes again by
+ * itself for a few seconds, before its person is told it did not go. Not after a longer while, a
+ * laptop's sleep say: what it was an answer to may have moved on, so its person sends it.
+ * `again` is whether the server does know this one by its name.
+ */
+export const callAgain = <S extends Schema.Top & { readonly DecodingServices: never }>(
+	http: HttpClient.HttpClient,
+	request: HttpClientRequest.HttpClientRequest,
+	success: S,
+	again: boolean,
+) =>
+	Effect.flatMap(Clock.currentTimeMillis, (since) => {
+		const send = (tries: number): Effect.Effect<S["Type"], Unanswered> =>
+			Effect.catch(answerOf(http, request, success), (why) => {
+				const wait = SENT_AGAIN_AFTER[tries]
+				return !again || why.lost !== true || wait === undefined
+					? Effect.fail(why)
+					: Effect.sleep(wait).pipe(
+							Effect.andThen(Clock.currentTimeMillis),
+							Effect.flatMap((now) =>
+								now - since > SENT_AGAIN_WITHIN ? Effect.fail(why) : send(tries + 1),
+							),
+						)
+			})
+		return Effect.mapError(send(0), ({ words }) => words)
+	})
 
 /**
  * Why a query's read failed: the server's words, and by its kind whether it is not there for this
