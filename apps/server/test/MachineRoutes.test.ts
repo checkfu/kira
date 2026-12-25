@@ -11,7 +11,7 @@ import {
 	MachineServer,
 	MachineSession,
 } from "@kira/wire/MachineApi"
-import type { RunLogTold, StartBranches } from "@kira/wire/MachineApi"
+import type { PickTold, RunLogTold, StartBranches } from "@kira/wire/MachineApi"
 import type { MergeOutcome, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
@@ -181,7 +181,7 @@ describe("the gates in front of a machine", () => {
 		assert.isTrue(gate.admit(MINI, ADA, "Studio Mac mini", 7))
 	})
 
-	it("answers where a session's terminal is: its owner steers, another member watches", () => {
+	it("lets a session's owner alone to a shell of it, on their own machine, until it is over", () => {
 		const { board, gate } = setUp()
 		gate.admit(MINI, ADA, "Studio Mac mini", 5)
 		board.machines.saidAcp(MINI, true)
@@ -190,29 +190,19 @@ describe("the gates in front of a machine", () => {
 			person(ADA, 6),
 			"k1",
 		)
-		assert.deepStrictEqual(gate.reach("s1", ADA, 7), {
-			ok: false,
-			status: 409,
-			error: "This session's terminal is still starting.",
-		})
+		assert.include(gate.shellReach("s1", ADA, 7), { ok: false, status: 409 })
 		board.code.placed("s1", "t7", person(ADA, 8), "k2")
-		assert.deepStrictEqual(gate.reach("s1", ADA, 9), {
-			ok: true,
-			machine: MINI,
-			terminal: "s1",
-			steer: true,
-		})
-		assert.deepStrictEqual(gate.reach("s1", BEN, 9), {
-			ok: true,
-			machine: MINI,
-			terminal: "s1",
-			steer: false,
-		})
-		assert.strictEqual(gate.reach("s1", "eve@example.com", 9).ok, false)
-		// someone who may only look opens no shell, nor connects one of their own
+		assert.deepStrictEqual(gate.shellReach("s1", ADA, 9), { ok: true, machine: MINI })
+		// a teammate, someone nobody knows, someone who may only look, and a session there is none of
+		assert.include(gate.shellReach("s1", BEN, 9), { ok: false, status: 403 })
+		assert.isFalse(gate.shellReach("s1", "eve@example.com", 9).ok)
+		assert.isFalse(gate.shellReach("s2", ADA, 9).ok)
 		board.setRole(BEN, "viewer", person(ADA, 10))
-		assert.include(gate.reach("s1", BEN, 11), { ok: false, status: 403 })
+		assert.include(gate.shellReach("s1", BEN, 11), { ok: false, status: 403 })
 		assert.isFalse(gate.admit(OTHER, BEN, "Ben's", 12))
+		// it ended: its shells are gone with it
+		board.code.told("s1", "ended", person(ADA, 13), 13)
+		assert.include(gate.shellReach("s1", ADA, 14), { ok: false, status: 409 })
 	})
 
 	it.effect(
@@ -1453,6 +1443,13 @@ describe("a session on a machine, stopped and ended from kira", () => {
 						const log = { from: after, lines: ["ready"], more: false, going: true, ports: [] }
 						return { _tag: "Answered", outcome: { _tag: "Log", log } }
 					}),
+				pick: (machine, session, { run, port, to }) =>
+					Effect.sync((): LandAnswer<PickTold> => {
+						heard.push(`pick ${machine} ${session} ${run} ${port} ${to}`)
+						return port === 20_000
+							? { _tag: "Answered", outcome: { _tag: "Picking", port: 50_001, token: "t" } }
+							: { _tag: "Answered", outcome: { _tag: "Gone" } }
+					}),
 				takesFiles: () => Effect.sync(() => line.up && !line.outdated),
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 			},
@@ -2003,13 +2000,6 @@ describe("a session on a machine, stopped and ended from kira", () => {
 			assert.strictEqual(yield* told(said), 200)
 			assert.strictEqual(yield* told({ ...said, terminal: "../x" }), 400)
 			assert.strictEqual(yield* told({ ...said, session: "none" }), 403)
-			assert.deepStrictEqual(gate.reach("s1", ADA, 9, "x1"), {
-				ok: true,
-				machine: MINI,
-				terminal: "t2",
-				steer: true,
-			})
-			assert.strictEqual(gate.reach("s1", ADA, 9, "x9").ok, false)
 			assert.strictEqual(yield* close(BEN), 403)
 			assert.strictEqual(yield* close(ADA), 204)
 			assert.isTrue(Option.isNone(gate.act("/api/code/sessions/s1/terminals/x1", "POST")))
@@ -2028,7 +2018,14 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				board.projects.create({ id: "p1", title: "Kiosk" }, person(ADA, 6), "r0")
 				board.projects.edit("p1", "run_script", null, "bun dev", person(ADA, 6), "r1")
 				board.code.edit("s1", "project", null, "p1", person(ADA, 6), "r2")
-				const request = (path: string, method: string, as: string, body?: Said) =>
+				const KIRAS = { origin: "https://kira.example" }
+				const request = (
+					path: string,
+					method: string,
+					as: string,
+					body?: Said,
+					more: Record<string, string> = {},
+				) =>
 					HttpServerRequest.fromWeb(
 						new Request(`http://kira${path}`, {
 							method,
@@ -2036,16 +2033,23 @@ describe("a session on a machine, stopped and ended from kira", () => {
 								[ACTOR_HEADER]: as,
 								[MACHINE_HEADER]: MINI,
 								"content-type": "application/json",
+								...more,
 							},
 							...(body === undefined ? {} : { body: JSON.stringify(body) }),
 						}),
 					)
-				const asks = (method: string, as: string, body?: Said, run = "") => {
+				const asks = (
+					method: string,
+					as: string,
+					body?: Said,
+					run = "",
+					more: Record<string, string> = {},
+				) => {
 					const path = `/api/code/sessions/s1/run${run}`
 					return Option.getOrThrow(gate.act(path.replace(/\?.*$/u, ""), method)).pipe(
 						Effect.provideService(
 							HttpServerRequest.HttpServerRequest,
-							request(path, method, as, body),
+							request(path, method, as, body, more),
 						),
 						Effect.map(({ status }) => status),
 					)
@@ -2084,6 +2088,12 @@ describe("a session on a machine, stopped and ended from kira", () => {
 				line.up = false
 				assert.strictEqual(yield* asks("GET", ADA, undefined, "/r1/log"), 409)
 				line.up = true
+				// its owner alone points at what it runs, from kira's own page
+				assert.strictEqual(yield* asks("POST", BEN, { port: 20_000 }, "/r1/pick"), 403)
+				assert.strictEqual(yield* asks("POST", ADA, { port: 20_000 }, "/r1/pick"), 400)
+				assert.strictEqual(yield* asks("POST", ADA, { port: 20_000 }, "/r1/pick", KIRAS), 200)
+				assert.strictEqual(heard.at(-1), `pick ${MINI} s1 r1 20000 https://kira.example`)
+				assert.strictEqual(yield* asks("POST", ADA, { port: 1 }, "/r1/pick", KIRAS), 409)
 				assert.strictEqual(yield* asks("DELETE", BEN, undefined, "/r1"), 403)
 				assert.isFalse(board.codeScriptRuns.wanted("s1")?.stopping)
 				assert.strictEqual(yield* asks("DELETE", ADA, undefined, "/r1"), 204)

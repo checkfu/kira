@@ -1430,7 +1430,7 @@ export const Acts = {
 		}),
 	},
 	PictureMake: {
-		does: `Only for a bot that lives in kira: make a picture, kept in the conversation you are in, where your person sees it marked as made by a model. Waits until it is made, up to four minutes, and answers what it cost. It spends your workspace's money and counts against your monthly limit, so make one only when your person wants a picture, one at a time, and tell them what it cost. Refused where the workspace has no key for pictures, or your person turned them off for you. At most ${PICTURES_A_DAY} a day. You can't open the picture yourself. Give act a key: the same key sent again never pays twice.`,
+		does: `Only for a bot that lives in kira: make a picture, kept in the conversation you are in, where your person sees it marked as made by a model. Waits until it is made, up to four minutes, and answers what it cost. It spends your workspace's money and counts against your monthly limit, so make one only when your person wants a picture, one at a time, and tell them what it cost. Refused where the workspace has no key for pictures, or until your person turns them on for you on your page. Where your words may be from outside it waits for your person's yes. At most ${PICTURES_A_DAY} a day. You can't open the picture yourself. Give act a key of its own for each, or it is refused: the same key sent again answers with the same picture and never pays twice.`,
 		input: Schema.Struct({
 			name: PictureName.annotate({
 				description:

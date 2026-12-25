@@ -12,20 +12,20 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"ApprovalAnswer": {
-		"payload": "79812eb1c97d5c73",
-		"success": "8b3704a1220dc1f9",
+		"payload": "95a82211a8710a0b",
+		"success": "3b8ff1ac94ebb699",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"Approvals": {
 		"payload": "3eacb7e067800267",
-		"success": "c8ef709c5d6eabfb",
+		"success": "483b6e15e51ce971",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"ApprovalsPast": {
 		"payload": "2f65e70264ee6676",
-		"success": "c8ef709c5d6eabfb",
+		"success": "483b6e15e51ce971",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1123,7 +1123,7 @@
 	},
 	"HostedBotCopy": {
 		"payload": "d172ebc13960ac55",
-		"success": "03dea7c0c46f4274",
+		"success": "10fc35b5a965c32f",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1134,14 +1134,14 @@
 		"middlewares": ["kira/board/Gated"]
 	},
 	"HostedBotEdit": {
-		"payload": "50ccb470cac95a6f",
-		"success": "88d8e3215dcf275a",
+		"payload": "d39fae167a6591a9",
+		"success": "73e1e92e7503a6ff",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
 	"HostedBotMake": {
 		"payload": "f4bb0849c1617387",
-		"success": "88d8e3215dcf275a",
+		"success": "73e1e92e7503a6ff",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1153,7 +1153,7 @@
 	},
 	"HostedBotRestore": {
 		"payload": "fdcc00d2e025450e",
-		"success": "88d8e3215dcf275a",
+		"success": "73e1e92e7503a6ff",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1165,7 +1165,7 @@
 	},
 	"HostedBotSkills": {
 		"payload": "c4f56e6095e6a32c",
-		"success": "88d8e3215dcf275a",
+		"success": "73e1e92e7503a6ff",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1177,7 +1177,7 @@
 	},
 	"HostedBots": {
 		"payload": "3eacb7e067800267",
-		"success": "540dff6763509ad2",
+		"success": "b180ddbca8123070",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},
@@ -1189,7 +1189,7 @@
 	},
 	"HostedBotsShared": {
 		"payload": "3eacb7e067800267",
-		"success": "540dff6763509ad2",
+		"success": "b180ddbca8123070",
 		"error": "1b40248a0fbd890e",
 		"middlewares": ["kira/board/Gated"]
 	},

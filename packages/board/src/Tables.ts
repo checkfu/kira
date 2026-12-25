@@ -4055,6 +4055,10 @@ CREATE VIEW lake_spend AS
 		WHERE picture.state <> 'refused'
 	);
 `,
+	// whether a bot may make pictures, which cost the workspace money: off until its person turns it on
+	`
+ALTER TABLE hosted_bots ADD COLUMN pictures INTEGER NOT NULL DEFAULT 0;
+`,
 	// whom a bot's person chose to share it with, where it is not everyone's (hosted_bots.shared). Off
 	// the list, in the same write, goes the key the bot acted for them by, as when it is unshared; and
 	// someone who leaves is on no list, nor is anyone on a list of theirs
